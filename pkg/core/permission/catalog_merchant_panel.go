@@ -8,7 +8,7 @@ package permission
 
 var (
 	MerchantProfileReadMerchant = permission(
-		"bnpl:merchant-profile:read:merchant",
+		"bnpl:merchantprofile:read:merchant",
 		"Read merchant BNPL profile",
 		"Allows a merchant operator to read the authenticated merchant BNPL profile.",
 	)
@@ -17,23 +17,23 @@ var (
 		"Read merchant BNPL stores",
 		"Allows a merchant operator to read stores belonging to the authenticated merchant.",
 	)
-	BranchesReadMerchant = permission(
-		"bnpl:branches:read:merchant",
+	OutletsReadMerchant = permission(
+		"bnpl:outlets:read:merchant",
 		"Read merchant BNPL branches",
 		"Allows a merchant operator to read branches belonging to the authenticated merchant.",
 	)
 	CheckoutSessionsCreateMerchant = permission(
-		"bnpl:checkout-sessions:create:merchant",
+		"bnpl:checkoutsessions:create:merchant",
 		"Create merchant BNPL checkout sessions",
 		"Allows a merchant operator to create BNPL checkout sessions for the authenticated merchant.",
 	)
 	CheckoutSessionsReadMerchant = permission(
-		"bnpl:checkout-sessions:read:merchant",
+		"bnpl:checkoutsessions:read:merchant",
 		"Read merchant BNPL checkout sessions",
 		"Allows a merchant operator to read BNPL checkout sessions for the authenticated merchant.",
 	)
 	CheckoutReturnDestinationsManageMerchant = permission(
-		"bnpl:checkout-return-destinations:manage:merchant",
+		"bnpl:checkoutreturndestinations:manage:merchant",
 		"Manage merchant BNPL checkout return destinations",
 		"Allows a merchant operator to register or update browser return destinations for the authenticated merchant.",
 	)
@@ -57,17 +57,82 @@ var (
 		"Read merchant BNPL reports",
 		"Allows a merchant operator to read BNPL reports for the authenticated merchant.",
 	)
+	MerchantTerminalsReadMerchant = permission(
+		"bnpl:merchantterminals:read:merchant",
+		"Read merchant partner terminals",
+		"Allows a merchant operator to read the partner terminal and API-key credential metadata of an outlet within the granted outlet scope.",
+	)
 	MerchantTerminalsManageMerchant = permission(
-		"bnpl:merchant-terminals:manage:merchant",
+		"bnpl:merchantterminals:manage:merchant",
 		"Manage merchant partner terminals",
-		"Allows a merchant operator to get, provision, rotate, and retire the partner terminal and API-key credentials for the authenticated merchant.",
+		"Allows a merchant operator to provision, rotate, and retire the partner terminal and API-key credentials of an outlet within the granted outlet scope.",
+	)
+	MerchantPaymentLinksReadMerchant = permission(
+		"bnpl:merchantpaymentlinks:read:merchant",
+		"Read merchant payment links",
+		"Allows a merchant operator to read payment links belonging to the authenticated merchant.",
+	)
+	MerchantPaymentLinksManageMerchant = permission(
+		"bnpl:merchantpaymentlinks:manage:merchant",
+		"Manage merchant payment links",
+		"Allows a merchant operator to create, rotate, and revoke payment links belonging to the authenticated merchant.",
+	)
+	MerchantParticipationsSubmitMerchant = permission(
+		"bnpl:merchant:participations:submit:merchant",
+		"Submit merchant BNPL participation request",
+		"Allows a merchant operator to submit a BNPL participation request for the authenticated merchant.",
+	)
+	MerchantParticipationsReadMerchant = permission(
+		"bnpl:merchant:participations:read:merchant",
+		"Read merchant BNPL participation requests",
+		"Allows a merchant operator to read the BNPL participation requests of the authenticated merchant.",
+	)
+	MerchantFinancingEligibilitiesRequestMerchant = permission(
+		"bnpl:merchant:financingeligibilities:request:merchant",
+		"Request merchant BNPL financing eligibility",
+		"Allows a merchant operator to request eligibility for a requestable BNPL financing plan.",
+	)
+	MerchantFinancingEligibilitiesReadMerchant = permission(
+		"bnpl:merchant:financingeligibilities:read:merchant",
+		"Read merchant BNPL financing eligibilities",
+		"Allows a merchant operator to read the BNPL financing catalog and eligibilities of the authenticated merchant.",
+	)
+	MerchantPurchaseChannelEligibilitiesRequestMerchant = permission(
+		"bnpl:merchant:purchasechanneleligibilities:request:merchant",
+		"Request merchant BNPL channel eligibility",
+		"Allows a merchant operator to request eligibility for a BNPL purchase channel.",
+	)
+	MerchantPurchaseChannelEligibilitiesReadMerchant = permission(
+		"bnpl:merchant:purchasechanneleligibilities:read:merchant",
+		"Read merchant BNPL channel eligibilities",
+		"Allows a merchant operator to read the BNPL purchase channel eligibilities of the authenticated merchant.",
+	)
+	AgreementsReadMerchant = permission(
+		"bnpl:agreements:read:merchant",
+		"Read merchant BNPL agreements",
+		"Allows a merchant operator to read the BNPL cooperation agreements of the authenticated merchant.",
+	)
+	MerchantCommissionsReadMerchant = permission(
+		"bnpl:merchantcommissions:read:merchant",
+		"Read merchant BNPL commissions",
+		"Allows a merchant-wide operator to read the assessed BNPL commission of contracts belonging to the authenticated merchant.",
+	)
+	MerchantSettlementsReadMerchant = permission(
+		"bnpl:merchantsettlements:read:merchant",
+		"Read merchant BNPL settlement plans",
+		"Allows a merchant-wide operator to read the BNPL settlement plan and installments of contracts belonging to the authenticated merchant.",
+	)
+	AgreementsAcceptMerchant = permission(
+		"bnpl:agreements:accept:merchant",
+		"Accept merchant BNPL agreement",
+		"Allows an authorized signatory of the authenticated merchant to accept a BNPL cooperation agreement.",
 	)
 )
 
 var merchantPanel = []Permission{
 	MerchantProfileReadMerchant,
 	StoresReadMerchant,
-	BranchesReadMerchant,
+	OutletsReadMerchant,
 	CheckoutSessionsCreateMerchant,
 	CheckoutSessionsReadMerchant,
 	CheckoutReturnDestinationsManageMerchant,
@@ -75,7 +140,20 @@ var merchantPanel = []Permission{
 	PaymentsReadMerchant,
 	SettlementsReadMerchant,
 	ReportsReadMerchant,
+	MerchantTerminalsReadMerchant,
 	MerchantTerminalsManageMerchant,
+	MerchantPaymentLinksReadMerchant,
+	MerchantPaymentLinksManageMerchant,
+	MerchantParticipationsSubmitMerchant,
+	MerchantParticipationsReadMerchant,
+	MerchantFinancingEligibilitiesRequestMerchant,
+	MerchantFinancingEligibilitiesReadMerchant,
+	MerchantPurchaseChannelEligibilitiesRequestMerchant,
+	MerchantPurchaseChannelEligibilitiesReadMerchant,
+	AgreementsReadMerchant,
+	AgreementsAcceptMerchant,
+	MerchantCommissionsReadMerchant,
+	MerchantSettlementsReadMerchant,
 }
 
 // MerchantPanel returns a defensive copy of merchant-panel catalog permissions.

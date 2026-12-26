@@ -7,7 +7,7 @@
 package collectionobligationv1
 
 import (
-	v1 "github.com/parstis/bnpl-backend/gen/proto/financial/common/v1"
+	v1 "github.com/parstis/bnpl-backend/gen/proto/parstis/financial/common/v1"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	timestamppb "google.golang.org/protobuf/types/known/timestamppb"
@@ -366,7 +366,7 @@ var File_financial_collectionobligation_v1_collection_obligation_proto protorefl
 
 const file_financial_collectionobligation_v1_collection_obligation_proto_rawDesc = "" +
 	"\n" +
-	"=financial/collectionobligation/v1/collection_obligation.proto\x12)parstis.financial.collectionobligation.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a financial/common/v1/common.proto\"\x1e\n" +
+	"=financial/collectionobligation/v1/collection_obligation.proto\x12)parstis.financial.collectionobligation.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a(parstis/financial/common/v1/common.proto\"\x1e\n" +
 	"\x1cPreRecognitionCashCollection\"V\n" +
 	"\x1cExistingReceivableCollection\x126\n" +
 	"\x17merchant_entitlement_id\x18\x01 \x01(\tR\x15merchantEntitlementId\"\x98\x02\n" +

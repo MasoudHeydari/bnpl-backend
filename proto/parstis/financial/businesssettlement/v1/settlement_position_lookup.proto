@@ -1,0 +1,42 @@
+syntax = "proto3";
+
+package parstis.financial.businesssettlement.v1;
+
+option java_multiple_files = true;
+option java_package = "ir.parstis.financial.contracts.businesssettlement.v1";
+option java_outer_classname = "SettlementPositionLookupProto";
+
+// Read contract only. Never registers, activates or changes a position.
+// A separate mTLS workload capability and entitlement source ownership are required.
+service SettlementPositionLookupService {
+  rpc LookupSettlementPosition(LookupSettlementPositionRequest)
+      returns (LookupSettlementPositionResponse);
+}
+
+message LookupSettlementPositionRequest {
+  // FC entitlement UUID returned by RecordMerchantEntitlement.
+  string merchant_entitlement_id = 1;
+}
+
+message LookupSettlementPositionResponse {
+  oneof outcome {
+    ActiveSettlementPosition active = 1;
+    SettlementPositionUnavailable not_eligible = 2;
+  }
+}
+
+message ActiveSettlementPosition {
+  string position_id = 1;
+  int64 position_version = 2;
+}
+
+message SettlementPositionUnavailable {
+  enum Reason {
+    REASON_UNSPECIFIED = 0;
+    // No matching active position was found. Does not authorize activation.
+    NO_ACTIVE_POSITION = 1;
+    // A candidate active position exists but cannot be used by this entitlement.
+    ACTIVE_POSITION_INELIGIBLE = 2;
+  }
+  Reason reason = 1;
+}

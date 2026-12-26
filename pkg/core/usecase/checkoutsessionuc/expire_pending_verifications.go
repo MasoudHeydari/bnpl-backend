@@ -18,9 +18,10 @@ type ExpirePendingMerchantVerificationsOutput struct {
 // ExpirePendingMerchantVerifications moves due verify_pending checkouts to
 // cancellation_pending without releasing credit or cancelling contracts.
 //
-// TODO: Integrate Financial Core refund/reversal for merchant verification
-// timeout. Keep checkout cancellation_pending until authoritative financial
-// compensation is completed; never release credit exposure prematurely.
+// TODO: Complete the deferred Financial Core cancellation and reversal
+// contract for merchant verification timeout. A financially successful
+// checkout can remain cancellation_pending until that authoritative
+// resolution is available. Do not release credit exposure prematurely.
 func (uc *UseCase) ExpirePendingMerchantVerifications(
 	ctx context.Context,
 ) (ExpirePendingMerchantVerificationsOutput, error) {

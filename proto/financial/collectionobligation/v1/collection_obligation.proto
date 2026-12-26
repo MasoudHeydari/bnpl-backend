@@ -5,7 +5,7 @@ package parstis.financial.collectionobligation.v1;
 option go_package = "github.com/parstis/bnpl-backend/gen/proto/financial/collectionobligation/v1;collectionobligationv1";
 
 import "google/protobuf/timestamp.proto";
-import "financial/common/v1/common.proto";
+import "parstis/financial/common/v1/common.proto";
 
 // Generic collection-obligation command boundary.
 //

@@ -19,7 +19,7 @@ func TestAuthContextRoundTrip(t *testing.T) {
 		TenantID:  model.TenantID(uuid.New()),
 		ContextID: model.ContextID(uuid.New()),
 		Permissions: []string{
-			permission.DecisionsCreateSelf.Code,
+			permission.DecisionsReadSelf.Code,
 			permission.PaymentsStartSelf.Code,
 		},
 	}
@@ -35,7 +35,7 @@ func TestAuthContextRoundTrip(t *testing.T) {
 	got.Permissions[0] = "mutated"
 	again, ok := permission.FromContext(ctx)
 	require.True(t, ok)
-	require.Equal(t, permission.DecisionsCreateSelf.Code, again.Permissions[0])
+	require.Equal(t, permission.DecisionsReadSelf.Code, again.Permissions[0])
 
 	subjectID, ok := permission.SubjectIDFromContext(ctx)
 	require.True(t, ok)
@@ -52,6 +52,6 @@ func TestHasAnyPermission(t *testing.T) {
 		Permissions: []string{permission.CreditLimitsCreateSelf.Code},
 	}
 	require.True(t, authCtx.HasAnyPermission(permission.CreditLimitsCreateSelf))
-	require.False(t, authCtx.HasAnyPermission(permission.DecisionsCreateSelf))
+	require.False(t, authCtx.HasAnyPermission(permission.DecisionsReadSelf))
 	require.False(t, authCtx.HasAnyPermission())
 }

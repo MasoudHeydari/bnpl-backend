@@ -9,14 +9,16 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 )
 
-// Start evaluates financing for the customer BNPL just authenticated on the
-// hosted checkout page (internal / first-party Hosted flow).
+// Start evaluates financing for an authenticated customer on the internal /
+// first-party Hosted flow (session id + external customer id).
 //
-// The authenticated customer must be the customer already attached to the
-// session (trusted internal on-behalf binding). A mismatch stops the checkout
-// instead of silently financing a different person. External Partner Hosted
-// checkouts prepare the offer during Partner Create and use StartExternal only
-// to request OTP — they do not call this method.
+// The authenticated customer must already be attached to the session (trusted
+// internal on-behalf binding). A mismatch stops the checkout instead of
+// silently financing a different person.
+//
+// Phase 5 Partner Hosted online/POS checkouts do not call this method: they
+// bind on Partner Create, create the Offer on customer PUT .../selection, and
+// authorize Confirm with phone + OTP. There is no HTTP POST .../start route.
 func (uc *UseCase) Start(ctx context.Context, input StartInput) (StartOutput, error) {
 	if err := input.validate(); err != nil {
 		return StartOutput{}, err
@@ -38,8 +40,9 @@ func (uc *UseCase) Start(ctx context.Context, input StartInput) (StartOutput, er
 // prepareOfferForBoundSession creates or replays the financing Decision/Offer for
 // a session whose customer identity is already resolved/bound.
 //
-// It is shared by internal authenticated Start and External Partner Create
-// offer preparation. It does not send OTP and does not authorize a purchase.
+// It is shared by internal authenticated Start and Partner Hosted selection
+// offer preparation (prepareExternalOffer). It does not send OTP and does not
+// authorize a purchase.
 func (uc *UseCase) prepareOfferForBoundSession(
 	ctx context.Context,
 	session model.CheckoutSession,

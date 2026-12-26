@@ -15,7 +15,7 @@ type Observer interface {
 	MerchantValidated(
 		ctx context.Context,
 		merchantProfileID model.MerchantProfileID,
-		branchID model.MerchantBranchProfileID,
+		branchID model.MerchantOutletID,
 	)
 	SessionCreated(ctx context.Context, sessionID model.CheckoutSessionID)
 	SessionReplayed(ctx context.Context, sessionID model.CheckoutSessionID)
@@ -23,9 +23,7 @@ type Observer interface {
 	CustomerResolutionStarted(ctx context.Context, sessionID model.CheckoutSessionID)
 	CustomerResolved(ctx context.Context, sessionID model.CheckoutSessionID, customerID model.CustomerID)
 	CustomerResolutionFailed(ctx context.Context, sessionID model.CheckoutSessionID, reasonCode string)
-	OfferPreparationStarted(ctx context.Context, sessionID model.CheckoutSessionID)
 	OfferPrepared(ctx context.Context, sessionID model.CheckoutSessionID, decisionID model.DecisionID)
-	OfferPreparationFailed(ctx context.Context, sessionID model.CheckoutSessionID, reasonCode string)
 	SessionStarted(ctx context.Context, sessionID model.CheckoutSessionID)
 	SessionStartReplayed(ctx context.Context, sessionID model.CheckoutSessionID)
 	ConfirmRequested(ctx context.Context, sessionID model.CheckoutSessionID)

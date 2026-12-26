@@ -171,6 +171,72 @@ func (_c *MerchantTerminalConnQueryer_GetByMerchantID_Call) RunAndReturn(run fun
 	return _c
 }
 
+// GetByOutletID provides a mock function for the type MerchantTerminalConnQueryer
+func (_mock *MerchantTerminalConnQueryer) GetByOutletID(ctx context.Context, outletID model.MerchantOutletID) (model.MerchantTerminal, error) {
+	ret := _mock.Called(ctx, outletID)
+
+	if len(ret) == 0 {
+		panic("no return value specified for GetByOutletID")
+	}
+
+	var r0 model.MerchantTerminal
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, model.MerchantOutletID) (model.MerchantTerminal, error)); ok {
+		return returnFunc(ctx, outletID)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, model.MerchantOutletID) model.MerchantTerminal); ok {
+		r0 = returnFunc(ctx, outletID)
+	} else {
+		r0 = ret.Get(0).(model.MerchantTerminal)
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, model.MerchantOutletID) error); ok {
+		r1 = returnFunc(ctx, outletID)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MerchantTerminalConnQueryer_GetByOutletID_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'GetByOutletID'
+type MerchantTerminalConnQueryer_GetByOutletID_Call struct {
+	*mock.Call
+}
+
+// GetByOutletID is a helper method to define mock.On call
+//   - ctx context.Context
+//   - outletID model.MerchantOutletID
+func (_e *MerchantTerminalConnQueryer_Expecter) GetByOutletID(ctx any, outletID any) *MerchantTerminalConnQueryer_GetByOutletID_Call {
+	return &MerchantTerminalConnQueryer_GetByOutletID_Call{Call: _e.mock.On("GetByOutletID", ctx, outletID)}
+}
+
+func (_c *MerchantTerminalConnQueryer_GetByOutletID_Call) Run(run func(ctx context.Context, outletID model.MerchantOutletID)) *MerchantTerminalConnQueryer_GetByOutletID_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 model.MerchantOutletID
+		if args[1] != nil {
+			arg1 = args[1].(model.MerchantOutletID)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *MerchantTerminalConnQueryer_GetByOutletID_Call) Return(merchantTerminal model.MerchantTerminal, err error) *MerchantTerminalConnQueryer_GetByOutletID_Call {
+	_c.Call.Return(merchantTerminal, err)
+	return _c
+}
+
+func (_c *MerchantTerminalConnQueryer_GetByOutletID_Call) RunAndReturn(run func(ctx context.Context, outletID model.MerchantOutletID) (model.MerchantTerminal, error)) *MerchantTerminalConnQueryer_GetByOutletID_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // GetByTerminalID provides a mock function for the type MerchantTerminalConnQueryer
 func (_mock *MerchantTerminalConnQueryer) GetByTerminalID(ctx context.Context, terminalID model.TerminalID) (model.MerchantTerminal, error) {
 	ret := _mock.Called(ctx, terminalID)

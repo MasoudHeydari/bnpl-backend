@@ -27,7 +27,7 @@ type TLSConfig struct {
 }
 
 // Dial opens a gRPC client connection with either plaintext or TLS/mTLS.
-func Dial(address string, insecureTransport bool, tlsCfg TLSConfig) (*grpc.ClientConn, error) {
+func Dial(address string, insecureTransport bool, tlsCfg TLSConfig, options ...grpc.DialOption) (*grpc.ClientConn, error) {
 	const op = "grpcclient.Dial"
 
 	if strings.TrimSpace(address) == "" {
@@ -39,7 +39,8 @@ func Dial(address string, insecureTransport bool, tlsCfg TLSConfig) (*grpc.Clien
 		return nil, fmt.Errorf("%s: %w", op, err)
 	}
 
-	conn, err := grpc.NewClient(address, grpc.WithTransportCredentials(transport))
+	// Callers provide only optional instrumentation; configured TLS remains authoritative.
+	conn, err := grpc.NewClient(address, append(options, grpc.WithTransportCredentials(transport))...)
 	if err != nil {
 		return nil, fmt.Errorf("%s: dial %q: %w", op, address, err)
 	}

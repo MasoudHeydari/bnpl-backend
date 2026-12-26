@@ -1,0 +1,17 @@
+# This profile targets the Hamravesh development namespace only.
+# Merchant Dev must also accept the same browser origin.
+manifest: common/gateway.yaml
+merchant_registration_dev_origin: http://localhost:3000
+
+# Operational constraints retained from the original Hamravesh snapshot:
+# - The public listener is TLS-only on 443; do not add a plaintext listener.
+# - Use the existing service DNS names and image-baked TLS certificate/key paths.
+# - Identity's JWT issuer and audiences must agree with the workload environment.
+# - Merchant is internal upstream infrastructure. Document gRPC, ClamAV and
+#   RustFS management must not be added as public routes.
+# - Private OIDC stays on loopback with two exact issuer hosts. The pilot alone
+#   uses its dedicated Identity cluster; the development issuer uses Identity.
+#   Never publish 8081 or forward public requests to it. Keep the private TLS
+#   edge in the same network namespace and preserve :authority.
+# - Coordinate upstream platform-infra snapshots; this manifest is authoritative
+#   only for the artifact generated inside this BNPL checkout.

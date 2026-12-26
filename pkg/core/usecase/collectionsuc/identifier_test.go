@@ -7,7 +7,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/identifier/uuidgen"
-	adaptertrace "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/trace"
+	adaptertrace "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/trace/ulid"
 )
 
 type fixedIdentifier string
@@ -44,7 +44,7 @@ func TestCollectionsIdentifier_RejectsULIDTraceProvider(t *testing.T) {
 
 	// Regression: DomainUUIDGenerator must not be wired to the Trace ULID
 	// provider. nextUUID fails closed when given a non-UUID string.
-	uc := &UseCase{idGenerator: adaptertrace.NewULIDProvider()}
+	uc := &UseCase{idGenerator: adaptertrace.New()}
 	_, err := uc.nextUUID()
 	require.Error(t, err)
 }

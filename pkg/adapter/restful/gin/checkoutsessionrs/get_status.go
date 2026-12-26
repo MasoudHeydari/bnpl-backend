@@ -13,7 +13,7 @@ import (
 //
 //	@Summary		Get partner checkout status
 //	@Description	Authoritative BNPL outcome inquiry for a checkout owned by the authenticated merchant.
-//	@Description	Returns checkout_session_id, merchant_order_id, status, amount_minor, currency, verification_deadline_at when verify_pending, and verified_at when verified_by_merchant.
+//	@Description	Returns checkout_session_id, merchant_order_id, status, amount_minor, currency, verification_deadline_at when verify_pending, and completed_at/completion_method when completed (verified_at only for merchant_verified).
 //	@Description	Read-only: never mutates checkout state, never verifies, and never enqueues lifecycle events. Browser return parameters are never payment confirmation.
 //	@Description	Does not expose customer credit, installment offers, provider selection, or Financial Core payment identifiers.
 //	@Tags			Checkout Sessions
@@ -60,7 +60,7 @@ func (rs *resource) GetPartnerStatus(c *gin.Context) {
 		return
 	}
 
-	merchantID, ok := authenticatedMerchantID(c)
+	principal, ok := authenticatedPartnerPrincipal(c)
 	if !ok {
 		return
 	}
@@ -69,7 +69,8 @@ func (rs *resource) GetPartnerStatus(c *gin.Context) {
 		c.Request.Context(),
 		checkoutsessionuc.GetPartnerStatusInput{
 			CheckoutSessionToken: token,
-			ExternalMerchantID:   merchantID,
+			ExternalMerchantID:   principal.ExternalMerchantID,
+			MerchantOutletID:     principal.MerchantOutletID,
 		},
 	)
 	if err != nil {

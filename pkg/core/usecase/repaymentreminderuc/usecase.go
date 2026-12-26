@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"reflect"
 	"sort"
 	"strings"
 	"time"
@@ -17,22 +18,24 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/identifier"
 	"github.com/parstis/bnpl-backend/pkg/core/metrics"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
-	"github.com/parstis/bnpl-backend/pkg/core/policy"
-	"github.com/parstis/bnpl-backend/pkg/core/policy/checkout"
-	notificationv1 "github.com/parstis/bnpl-backend/pkg/core/policy/defaultnotification/v1"
-	reminderv1 "github.com/parstis/bnpl-backend/pkg/core/policy/repaymentreminder/v1"
-	"github.com/parstis/bnpl-backend/pkg/core/policy/shortlinkdestination"
+	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy"
+	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/checkout"
+	configuredcheckout "github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/checkout/configured"
+	reminderv1 "github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/repaymentreminder/v1"
+	notificationv1 "github.com/parstis/bnpl-backend/pkg/core/policy/staticpolicy/defaultnotification/v1"
+	"github.com/parstis/bnpl-backend/pkg/core/policy/staticpolicy/shortlinkdestination"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
+	"github.com/parstis/bnpl-backend/pkg/core/usecase/policymanagementuc"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/shortlinkuc"
 )
 
-// UseCase evaluates installment due schedules and persists every independently
-// eligible reminder SMS request via the transactional outbox. Aggregation and
-// customer-day SMS ceilings are forbidden; semantic idempotency keys dedupe.
+// DefaultNoticeEvaluator provides collections-episode notice eligibility.
 type DefaultNoticeEvaluator interface {
 	DefaultNoticeOnTx(context.Context, repo.Tx, model.CustomerID, time.Time) (notificationv1.Eligibility, error)
 }
 
+// UseCase evaluates installment due schedules and persists independently
+// eligible reminder SMS requests via the transactional outbox.
 type UseCase struct {
 	defaultNotice        DefaultNoticeEvaluator
 	pool                 repo.Pool
@@ -47,7 +50,7 @@ type UseCase struct {
 	clock                clock.Clock
 	idGenerator          identifier.Generator
 	businessMetrics      metrics.BusinessMetrics
-	policy               reminderv1.Policy
+	managedRuntime       *policymanagementuc.Runtime
 	notificationTopic    string
 	publicHost           string
 	repaymentDestination string
@@ -73,8 +76,18 @@ func New(
 	publicHost string,
 	repaymentDestination string,
 	batchSize int,
+	managedRuntime *policymanagementuc.Runtime,
+	defaultNotice DefaultNoticeEvaluator,
 ) (*UseCase, error) {
 	const op = "repaymentreminderuc.New"
+
+	if err := managedRuntime.Validate(); err != nil {
+		return nil, fmt.Errorf("%s: managed policy runtime is required: %w", op, err)
+	}
+
+	if missingDefaultNoticeEvaluator(defaultNotice) {
+		return nil, fmt.Errorf("%s: default notice evaluator is required", op)
+	}
 
 	if pool == nil {
 		return nil, fmt.Errorf("%s: pool is required", op)
@@ -145,6 +158,8 @@ func New(
 	}
 
 	return &UseCase{
+		managedRuntime:       managedRuntime,
+		defaultNotice:        defaultNotice,
 		pool:                 pool,
 		installment:          installment,
 		contract:             contract,
@@ -157,13 +172,26 @@ func New(
 		clock:                clk,
 		idGenerator:          idGenerator,
 		businessMetrics:      businessMetrics,
-		policy:               reminderv1.New(),
 		notificationTopic:    strings.TrimSpace(notificationTopic),
 		publicHost:           strings.TrimSpace(strings.TrimSuffix(publicHost, "/")),
 		repaymentDestination: strings.TrimSpace(repaymentDestination),
 		batchSize:            batchSize,
-		maxReminderLeadDays:  maxLead,
+		maxReminderLeadDays:  max(maxLead, configuredcheckout.MaxReminderLeadDays),
 	}, nil
+}
+
+func missingDefaultNoticeEvaluator(evaluator DefaultNoticeEvaluator) bool {
+	value := reflect.ValueOf(evaluator)
+	switch value.Kind() {
+	case reflect.Invalid:
+		return true
+
+	case reflect.Chan, reflect.Func, reflect.Interface, reflect.Map, reflect.Pointer, reflect.Slice:
+		return value.IsNil()
+
+	default:
+		return false
+	}
 }
 
 // DispatchOutput reports one reminder dispatch run.
@@ -434,7 +462,7 @@ func (uc *UseCase) loadEligibleNotifications(
 				rows = append(rows, candidate.Installment)
 			}
 
-			leadByDecision, leadErr := uc.reminderLeadDaysByDecision(ctx, decisionQ, rows)
+			leadByDecision, leadErr := uc.reminderLeadDaysByDecision(ctx, tx, decisionQ, rows)
 			if leadErr != nil {
 				return leadErr
 			}
@@ -456,10 +484,13 @@ func (uc *UseCase) loadEligibleNotifications(
 				})
 			}
 
-			decisions = uc.policy.EvaluateAll(nowLocal, businessDate, facts)
+			selected, configured, e := uc.reminderPolicy(ctx, tx)
+			if e != nil {
+				return e
+			}
 
-			if uc.defaultNotice == nil {
-				return nil
+			if configured {
+				decisions = selected.EvaluateAll(nowLocal, businessDate, facts)
 			}
 
 			// Reserved remains informational for observability inside
@@ -536,7 +567,7 @@ func (uc *UseCase) notificationStillEligible(
 	businessDate := time.Date(nowLocal.Year(), nowLocal.Month(), nowLocal.Day(), 0, 0, 0, 0, loc)
 
 	if decision.ReminderType == model.DefaultReminderType {
-		if uc.defaultNotice == nil || decision.EpisodeID == nil {
+		if decision.EpisodeID == nil {
 			return false, nil
 		}
 
@@ -644,7 +675,7 @@ func (uc *UseCase) notificationStillEligible(
 	}
 
 	decisionQ := uc.decision.Tx(tx)
-	leadByDecision, leadErr := uc.reminderLeadDaysByDecision(ctx, decisionQ, []model.Installment{locked})
+	leadByDecision, leadErr := uc.reminderLeadDaysByDecision(ctx, tx, decisionQ, []model.Installment{locked})
 	if leadErr != nil {
 		return false, leadErr
 	}
@@ -657,10 +688,19 @@ func (uc *UseCase) notificationStillEligible(
 		Status:               locked.Status,
 		HasUnresolvedPayment: pending,
 	}}
-	for _, next := range uc.policy.EvaluateAll(nowLocal, businessDate, facts) {
+	selected, configured, e := uc.reminderPolicy(ctx, tx)
+	if e != nil {
+		return false, e
+	}
+
+	if !configured {
+		return false, nil
+	}
+
+	for _, next := range selected.EvaluateAll(nowLocal, businessDate, facts) {
 		if next.InstallmentID == decision.InstallmentID &&
 			next.ReminderType == decision.ReminderType &&
-			next.BusinessDate.Equal(decision.BusinessDate) {
+			next.BusinessDate.Equal(decision.BusinessDate) && next.PolicyVersion == decision.PolicyVersion {
 			return true, nil
 		}
 	}
@@ -845,7 +885,7 @@ func (uc *UseCase) buildNotificationPayload(
 }
 
 func (uc *UseCase) reminderLeadDaysByDecision(
-	ctx context.Context,
+	ctx context.Context, tx repo.Tx,
 	decisionQ repo.DecisionTxQueryer,
 	rows []model.Installment,
 ) (map[model.DecisionID]uint, error) {
@@ -862,10 +902,7 @@ func (uc *UseCase) reminderLeadDaysByDecision(
 			return nil, fmt.Errorf("%s: load decision %s: %w", op, row.DecisionID, err)
 		}
 
-		selected, err := uc.checkoutPolicies.Resolve(policy.Ref{
-			ID:      decision.PolicyID,
-			Version: decision.PolicyVersion,
-		})
+		selected, err := uc.managedRuntime.HistoricalCheckoutForDecision(ctx, tx, uc.checkoutPolicies, decision)
 		if err != nil {
 			return nil, fmt.Errorf("%s: resolve checkout policy for decision %s: %w", op, row.DecisionID, err)
 		}
@@ -900,10 +937,17 @@ func parseReminderID(raw string) (model.RepaymentReminderID, error) {
 	return model.RepaymentReminderID(id), nil
 }
 
-// WithDefaultNotifications wires episode-scoped Default notices as independent
-// notifications alongside ordinary reminders. Default eligibility never imposes
-// a customer-day SMS ceiling or suppresses other eligible installment messages.
-func (uc *UseCase) WithDefaultNotifications(e DefaultNoticeEvaluator) *UseCase {
-	uc.defaultNotice = e
-	return uc
+func (uc *UseCase) reminderPolicy(ctx context.Context, tx repo.Tx) (reminderv1.Evaluator, bool, error) {
+	p, err := uc.managedRuntime.CurrentRepaymentReminder(ctx, tx)
+	// Missing ordinary reminder policy disables only optional ordinary SMS;
+	// default notifications and debt processing remain independent.
+	if errors.Is(err, dynamicpolicy.ErrNotConfigured) {
+		return nil, false, nil
+	}
+
+	if err != nil {
+		return nil, false, err
+	}
+
+	return p, true, nil
 }

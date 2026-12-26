@@ -8,6 +8,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
+	"github.com/parstis/bnpl-backend/pkg/core/commandreceipt"
 	"github.com/parstis/bnpl-backend/pkg/core/messaging"
 )
 
@@ -37,4 +38,10 @@ func TestClassifyHandlerError_TransientErrorRemainsRetryable(t *testing.T) {
 
 	require.ErrorIs(t, err, transientErr)
 	assert.False(t, messaging.IsNonRetryable(err))
+}
+
+func TestClassifyHandlerError_FinancialEvidenceConflictIsNonRetryable(t *testing.T) {
+	t.Parallel()
+	err := classifyHandlerError(cerr.Conflict(commandreceipt.ErrFinancialEvidenceConflict))
+	require.True(t, messaging.IsNonRetryable(err))
 }

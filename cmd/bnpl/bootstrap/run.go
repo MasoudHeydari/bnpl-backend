@@ -10,6 +10,7 @@ import (
 	"syscall"
 
 	"github.com/parstis/bnpl-backend/pkg/adapter/config"
+	"github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/messaging/consumers"
 	adaptermetrics "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/metrics"
 	coreerrorreporting "github.com/parstis/bnpl-backend/pkg/core/errorreporting"
 	corelog "github.com/parstis/bnpl-backend/pkg/core/log"
@@ -27,7 +28,7 @@ func defaultNotifyContext(
 	return signalNotifyContext(parent, signals...)
 }
 
-// Boot loads configuration, starts HTTP/metrics listeners and background
+// Boot loads configuration, starts HTTP and optional auxiliary listeners and background
 // workers, then blocks until SIGINT or SIGTERM.
 //
 // The first signal cancels the process context and starts graceful shutdown.
@@ -51,7 +52,7 @@ func Boot() error {
 //	→ bind listeners (fail before starting workers if ports are taken)
 //	→ start workers + serve
 //	→ supervise until stop cause
-//	→ drain (readiness fails, drain_delay, HTTP/metrics shutdown)
+//	→ drain (readiness fails, drain_delay, listener shutdown)
 //	→ stop workers
 //	→ close App-owned resources (reverse dependency order)
 //
@@ -114,19 +115,27 @@ func Run(ctx context.Context) (err error) {
 		return fmt.Errorf("%s: initialize metrics server: %w", op, err)
 	}
 
-	// Bind before starting workers so a busy HTTP/metrics port fails fast
+	simulatorServer, simulatorLn, err := app.newDevelopmentSimulatorHTTPServer()
+	if err != nil {
+		return fmt.Errorf("%s: initialize development simulator: %w", op, err)
+	}
+
+	// Bind before starting workers so any occupied listener port fails fast
 	// without leaving background goroutines running for a few milliseconds.
 	httpLn, err := net.Listen("tcp", cfg.GetGinListeningAddress())
 	if err != nil {
-		return fmt.Errorf("%s: bind http listener: %w", op, err)
+		return errors.Join(fmt.Errorf("%s: bind http listener: %w", op, err), closeBoundListener(simulatorLn))
 	}
 
 	var metricsLn net.Listener
 	if metricsServer != nil {
 		metricsLn, err = net.Listen("tcp", cfg.GetMetricsListeningAddress())
 		if err != nil {
-			_ = httpLn.Close()
-			return fmt.Errorf("%s: bind metrics listener: %w", op, err)
+			return errors.Join(
+				fmt.Errorf("%s: bind metrics listener: %w", op, err),
+				closeBoundListener(httpLn),
+				closeBoundListener(simulatorLn),
+			)
 		}
 	}
 
@@ -142,104 +151,112 @@ func Run(ctx context.Context) (err error) {
 		},
 	}
 
-	runtimeCtx, stopRuntime := context.WithCancel(ctx)
+	servers := runtimeServers{
+		business:  boundHTTPServer{server, httpLn},
+		metrics:   boundHTTPServer{metricsServer, metricsLn},
+		simulator: boundHTTPServer{simulatorServer, simulatorLn},
+	}
+	err = app.serveUntilShutdown(ctx, servers, consumerRegistry)
+	releaseOnReturn = false
+
+	return err
+}
+
+type boundHTTPServer struct {
+	server httpServer
+	listen net.Listener
+}
+
+type runtimeServers struct {
+	business  boundHTTPServer
+	metrics   boundHTTPServer
+	simulator boundHTTPServer
+}
+
+func closeBoundListener(listener net.Listener) error {
+	if listener == nil {
+		return nil
+	}
+
+	return listener.Close()
+}
+
+// serveUntilShutdown runs the same supervisor for the real and isolated
+// application. Disabled surfaces have no goroutine and no result channel.
+func (a *App) serveUntilShutdown(
+	ctx context.Context,
+	servers runtimeServers,
+	consumerRegistry *consumers.Registry,
+) error {
+	// Process cancellation starts draining. Keep shared workers alive until
+	// HTTP handlers finish and stop them explicitly inside shutdown.
+	runtimeCtx, stopRuntime := context.WithCancel(context.WithoutCancel(ctx))
 	defer stopRuntime()
 
-	workers := app.startBackgroundWorkers(runtimeCtx, consumerRegistry)
+	workers := a.startBackgroundWorkers(runtimeCtx, consumerRegistry)
+	listeners := listenerResults{
+		business:  a.serveBoundListener(runtimeCtx, "http_server", servers.business),
+		metrics:   a.serveBoundListener(runtimeCtx, "metrics_server", servers.metrics),
+		simulator: a.serveBoundListener(runtimeCtx, "development_simulator", servers.simulator),
+	}
+	pending, stopErr := waitForStop(ctx, listeners, workers.FatalError())
+	if stopErr != nil {
+		a.Infrastructure.Logger.With("error", stopErr.Error()).Error(corelog.Msg("runtime stopped unexpectedly"))
+		if a.Infrastructure.ErrorReporter != nil {
+			a.Infrastructure.ErrorReporter.CaptureError(
+				runtimeCtx,
+				stopErr,
+				coreerrorreporting.Metadata{
+					Component: "runtime_supervisor",
+					Tags: map[string]string{
+						"phase": "serve",
+					},
+				},
+			)
+		}
+	}
 
-	httpListenErr := make(chan error, 1)
+	a.Infrastructure.LifecycleState.StartDraining()
+
+	shutdownCtx, cancel := shutdownContext(ctx, a.Config.GetShutdownTimeout())
+	defer cancel()
+
+	shutdownErr := a.shutdown(
+		shutdownCtx,
+		servers.business.server,
+		servers.metrics.server,
+		workers,
+		stopRuntime,
+		servers.simulator.server,
+	)
+	listenerErr := pending.await(shutdownCtx, a.Infrastructure.Logger)
+	if errors.Is(shutdownErr, ErrShutdownTimedOut) || errors.Is(listenerErr, context.DeadlineExceeded) {
+		a.Infrastructure.LifecycleState.MarkShutdownTimedOut()
+		if !errors.Is(shutdownErr, ErrShutdownTimedOut) {
+			shutdownErr = errors.Join(shutdownErr, ErrShutdownTimedOut)
+		}
+	}
+
+	return errors.Join(stopErr, shutdownErr, listenerErr)
+}
+
+func (a *App) serveBoundListener(ctx context.Context, component string, listener boundHTTPServer) <-chan error {
+	if listener.server == nil {
+		return nil
+	}
+
+	done := make(chan error, 1)
 	go func() {
-		httpListenErr <- serveWithPanicRecovery(
-			runtimeCtx,
-			"http_server",
-			func() error { return server.serve(httpLn) },
-			app.Infrastructure.Logger,
-			app.Infrastructure.ErrorReporter,
+		done <- serveWithPanicRecovery(
+			ctx,
+			component,
+			func() error { return listener.server.serve(listener.listen) },
+			a.Infrastructure.Logger,
+			a.Infrastructure.ErrorReporter,
 		)
 	}()
 
-	metricsListenErr := make(chan error, 1)
-	if metricsServer != nil {
-		go func() {
-			metricsListenErr <- serveWithPanicRecovery(
-				runtimeCtx,
-				"metrics_server",
-				func() error { return metricsServer.serve(metricsLn) },
-				app.Infrastructure.Logger,
-				app.Infrastructure.ErrorReporter,
-			)
-		}()
-	}
-
-	stopErr, listenerResult, listenerStopped, metricsResult, metricsStopped := waitForStop(
-		ctx,
-		httpListenErr,
-		metricsListenErr,
-		workers.FatalError(),
-	)
-
-	if stopErr != nil && app.Infrastructure.ErrorReporter != nil {
-		app.Infrastructure.ErrorReporter.CaptureError(
-			runtimeCtx,
-			stopErr,
-			coreerrorreporting.Metadata{
-				Component: "runtime_supervisor",
-				Tags: map[string]string{
-					"phase": "serve",
-				},
-			},
-		)
-	}
-
-	// Mark not-ready before stopping work so load balancers stop routing new
-	// traffic. Workers stay up until after HTTP drain so in-flight requests can
-	// still use DB/cache/messaging/external clients.
-	app.Infrastructure.LifecycleState.StartDraining()
-
-	shutdownCtx, cancel := shutdownContext(ctx, cfg.GetShutdownTimeout())
-	defer cancel()
-
-	shutdownErr := app.shutdown(
-		shutdownCtx,
-		server,
-		metricsServer,
-		workers,
-		stopRuntime,
-	)
-	if errors.Is(shutdownErr, ErrShutdownTimedOut) {
-		app.Infrastructure.LifecycleState.MarkShutdownTimedOut()
-	}
-
-	releaseOnReturn = false
-	// Close is idempotent; invoke once more so any future caller sees a finished App.
-	_ = app.Close()
-
-	// waitForStop may already have consumed a listener result. Read remaining
-	// results only when shutdown was initiated by context cancellation or a
-	// fatal worker.
-	if !listenerStopped {
-		select {
-		case listenerResult = <-httpListenErr:
-
-		case <-shutdownCtx.Done():
-			listenerResult = shutdownCtx.Err()
-		}
-	}
-
-	logListenError(app.Infrastructure.Logger, "http server", listenerResult)
-
-	if metricsListenErr != nil && !metricsStopped {
-		select {
-		case metricsResult = <-metricsListenErr:
-
-		case <-shutdownCtx.Done():
-			metricsResult = shutdownCtx.Err()
-		}
-	}
-
-	logListenError(app.Infrastructure.Logger, "metrics http server", metricsResult)
-
-	return errors.Join(stopErr, shutdownErr)
+	return done
 }
 
 func serveWithPanicRecovery(

@@ -50,6 +50,8 @@ func NewCancellationSagaDefinition(
 	clk clock.Clock,
 	retryBaseDelay time.Duration,
 	retryMaxDelay time.Duration,
+	merchantSettlement MerchantSettlementPlanner,
+	profiles repo.CustomerProfile,
 ) (*CancellationSagaDefinition, error) {
 	const op = "contractuc.NewCancellationSagaDefinition"
 
@@ -81,9 +83,18 @@ func NewCancellationSagaDefinition(
 		return nil, fmt.Errorf("%s: contract cancellation saga retry max delay must be greater than or equal to retry base delay", op)
 	}
 
+	if missingDependency(merchantSettlement) {
+		return nil, fmt.Errorf("%s: merchant settlement planner is required", op)
+	}
+
+	if missingDependency(profiles) {
+		return nil, fmt.Errorf("%s: customer profile repository is required", op)
+	}
+
 	local := &cancellationLocalStartedStep{
 		contract: contractRepo,
 		clock:    clk,
+		profiles: profiles,
 	}
 	external := &cancellationExternalRequestStep{
 		pool:           pool,
@@ -94,9 +105,13 @@ func NewCancellationSagaDefinition(
 		retryMaxDelay:  retryMaxDelay,
 	}
 	accepted := &cancellationExternalAcceptedStep{
-		contract:      contractRepo,
-		creditAccount: creditAccount,
-		clock:         clk,
+		contract:           contractRepo,
+		creditAccount:      creditAccount,
+		clock:              clk,
+		retryBaseDelay:     retryBaseDelay,
+		retryMaxDelay:      retryMaxDelay,
+		merchantSettlement: merchantSettlement,
+		profiles:           profiles,
 	}
 
 	return &CancellationSagaDefinition{
@@ -434,10 +449,13 @@ func (s *cancellationExternalRequestStep) Execute(
 }
 
 type cancellationExternalAcceptedStep struct {
-	profiles      repo.CustomerProfile
-	contract      repo.Contract
-	creditAccount repo.CreditAccount
-	clock         clock.Clock
+	profiles           repo.CustomerProfile
+	contract           repo.Contract
+	creditAccount      repo.CreditAccount
+	clock              clock.Clock
+	retryBaseDelay     time.Duration
+	retryMaxDelay      time.Duration
+	merchantSettlement MerchantSettlementPlanner
 }
 
 var _ saga.TransactionalStep = (*cancellationExternalAcceptedStep)(nil)
@@ -482,6 +500,25 @@ func (s *cancellationExternalAcceptedStep) ExecuteTx(
 	}
 
 	now := s.clock.Now().UTC()
+
+	// Settlement is canceled first: a worker-held claim writes nothing and
+	// retries the whole step, so the contract never becomes canceled while a
+	// payout is being executed.
+	settlement, err := s.merchantSettlement.CancelForContractTx(ctx, tx, contractID)
+	if err != nil {
+		return saga.StepResult{}, err
+	}
+
+	if settlement.Blocked {
+		retryAt := now.Add(cancellationSagaRetryDelay(instance.StepAttemptCount, s.retryBaseDelay, s.retryMaxDelay))
+		reason := boundedCancellationSagaReason(settlement.Reason)
+
+		return saga.StepResult{
+			Outcome: saga.StepOutcomeRetry,
+			RetryAt: &retryAt,
+			Reason:  &reason,
+		}, nil
+	}
 
 	// Financial Core has authoritatively accepted the cancellation, so the
 	// remaining principal no longer consumes BNPL capacity. Release it in the
@@ -619,19 +656,9 @@ func boundedCancellationSagaReason(value string) string {
 	return value
 }
 
-// WithCustomerSynchronization is wired before the executor starts. Cancellation
-// replays read existing state without locking an existing Saga under a customer
-// lock, so transactional Saga steps can safely acquire customer before contract.
-func (d *CancellationSagaDefinition) WithCustomerSynchronization(profiles repo.CustomerProfile) *CancellationSagaDefinition {
-	d.localStep.profiles = profiles
-	d.acceptedStep.profiles = profiles
-	return d
-}
+// Cancellation replays read existing state without locking an existing Saga
+// under a customer lock, so Saga steps acquire customer before Contract.
 func lockCancellationCustomer(ctx context.Context, tx repo.Tx, profiles repo.CustomerProfile, contracts repo.ContractTxQueryer, id model.ContractID) error {
-	if profiles == nil {
-		return nil
-	}
-
 	contract, err := contracts.GetByID(ctx, id)
 	if err != nil {
 		return err
@@ -639,5 +666,6 @@ func lockCancellationCustomer(ctx context.Context, tx repo.Tx, profiles repo.Cus
 
 	profileQ := profiles.Tx(tx)
 	_, err = profileQ.LockByID(ctx, contract.CustomerID)
+
 	return err
 }

@@ -1,0 +1,2 @@
+name: provider
+domains: [oidc-login.example.test, 'oidc-login.example.test:443']

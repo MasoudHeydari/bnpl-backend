@@ -1,0 +1,515 @@
+//go:build development && e2e
+
+package e2e_test
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+	"time"
+
+	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
+	"github.com/stretchr/testify/require"
+
+	"github.com/parstis/bnpl-backend/pkg/adapter/config"
+	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantonboardingdraftrp"
+	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/merchantpaymentlinkrs"
+	"github.com/parstis/bnpl-backend/pkg/adapter/restful/header"
+	extmerchant "github.com/parstis/bnpl-backend/pkg/core/external/merchant"
+	"github.com/parstis/bnpl-backend/pkg/core/model"
+	"github.com/parstis/bnpl-backend/pkg/core/permission"
+	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/merchantcommission"
+	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/merchantsettlement"
+	"github.com/parstis/bnpl-backend/pkg/core/repo"
+	"github.com/parstis/bnpl-backend/pkg/core/usecase/agreementuc"
+)
+
+func TestE2E_PointPaymentLinkManagementHTTP(t *testing.T) {
+	fx := activatePublishedPointLinkFixture(t)
+	manage := fx.manageHeaders
+	read := fx.readHeaders
+	selected := onboardingWorkspaceHeaders(fx.manager, fx.merchant, model.MerchantOutletScope{
+		Kind:      model.SelectedMerchantOutlets,
+		OutletIDs: []model.ExternalOutletID{model.ExternalOutletID(uuid.New())},
+	})
+
+	listed := fx.getJSON(t, "/api/v1/merchant/payment/links?point_id="+fx.point.String(), read, http.StatusOK)
+	var list merchantpaymentlinkrs.ListSuccessSchema
+	require.NoError(t, json.Unmarshal(listed.Body.Bytes(), &list))
+	require.Len(t, list.Data, 1)
+	require.Equal(t, fx.linkID, list.Data[0].LinkID)
+	require.NotNil(t, list.Data[0].PointID)
+	require.Equal(t, fx.point, *list.Data[0].PointID)
+	require.True(t, list.Data[0].PreviewOnly)
+	require.Nil(t, list.Data[0].ExternalOutletID)
+	require.NotContains(t, listed.Body.String(), "public_token")
+
+	got := fx.getJSON(t, "/api/v1/merchant/payment/links/"+fx.linkID.String(), read, http.StatusOK)
+	var current merchantpaymentlinkrs.GetSuccessSchema
+	require.NoError(t, json.Unmarshal(got.Body.Bytes(), &current))
+	require.Equal(t, fx.linkID, current.Data.LinkID)
+	require.True(t, current.Data.PreviewOnly)
+	require.Equal(t, fx.revision, current.Data.ActivationRevision)
+	require.NotContains(t, got.Body.String(), "public_token")
+
+	fx.getJSON(t, "/api/v1/merchant/payment/links?point_id="+fx.point.String(), selected, http.StatusForbidden)
+	fx.getJSON(t, "/api/v1/merchant/payment/links/"+fx.linkID.String(), selected, http.StatusForbidden)
+
+	callPaymentLinkAcceptance(t, fx.engine, paymentLinkAcceptanceRequest{
+		method: http.MethodGet, path: "/api/v1/payment/links/" + fx.publicToken, status: http.StatusOK,
+	})
+
+	rotateKey := uuid.NewString()
+	rotated := fx.postJSON(
+		t,
+		"/merchant/payment/links/"+fx.linkID.String()+"/rotate",
+		withHeader(manage, header.IdempotencyKey, rotateKey),
+		map[string]any{"grace_period_seconds": 1800},
+		http.StatusCreated,
+	)
+	var first merchantpaymentlinkrs.RotateSuccessSchema
+	require.NoError(t, json.Unmarshal(rotated.Body.Bytes(), &first))
+	require.NotEmpty(t, first.Data.PublicToken)
+	require.NotEqual(t, fx.publicToken, first.Data.PublicToken)
+	require.True(t, first.Data.PreviewOnly)
+	require.NotNil(t, first.Data.PointID)
+	require.Equal(t, fx.point, *first.Data.PointID)
+	require.Equal(t, fx.revision, first.Data.ActivationRevision)
+	require.NotNil(t, first.Data.Retiring)
+	require.Equal(t, fx.linkID, first.Data.Retiring.LinkID)
+	require.False(t, first.Data.Replayed)
+
+	replayed := fx.postJSON(
+		t,
+		"/merchant/payment/links/"+fx.linkID.String()+"/rotate",
+		withHeader(manage, header.IdempotencyKey, rotateKey),
+		map[string]any{"grace_period_seconds": 1800},
+		http.StatusOK,
+	)
+	var replay merchantpaymentlinkrs.RotateSuccessSchema
+	require.NoError(t, json.Unmarshal(replayed.Body.Bytes(), &replay))
+	require.Equal(t, first.Data.PublicToken, replay.Data.PublicToken)
+	require.True(t, replay.Data.Replayed)
+
+	callPaymentLinkAcceptance(t, fx.engine, paymentLinkAcceptanceRequest{
+		method: http.MethodGet, path: "/api/v1/payment/links/" + fx.publicToken, status: http.StatusOK,
+	})
+	callPaymentLinkAcceptance(t, fx.engine, paymentLinkAcceptanceRequest{
+		method: http.MethodGet, path: "/api/v1/payment/links/" + first.Data.PublicToken, status: http.StatusOK,
+	})
+
+	history := fx.getJSON(t, "/api/v1/merchant/payment/links/"+first.Data.LinkID.String()+"/history", read, http.StatusOK)
+	var versions merchantpaymentlinkrs.HistorySuccessSchema
+	require.NoError(t, json.Unmarshal(history.Body.Bytes(), &versions))
+	require.Len(t, versions.Data, 2)
+	require.NotContains(t, history.Body.String(), "public_token")
+
+	revoked := fx.postJSON(
+		t,
+		"/merchant/payment/links/"+first.Data.LinkID.String()+"/revoke",
+		manage,
+		nil,
+		http.StatusOK,
+	)
+	var revoke merchantpaymentlinkrs.RevokeSuccessSchema
+	require.NoError(t, json.Unmarshal(revoked.Body.Bytes(), &revoke))
+	require.Equal(t, fx.linkID, revoke.Data.RootLinkID)
+	require.NotEmpty(t, revoke.Data.RevokedIDs)
+	require.False(t, revoke.Data.RevokedAt.IsZero())
+
+	again := fx.postJSON(
+		t,
+		"/merchant/payment/links/"+first.Data.LinkID.String()+"/revoke",
+		manage,
+		nil,
+		http.StatusOK,
+	)
+	var replayRevoke merchantpaymentlinkrs.RevokeSuccessSchema
+	require.NoError(t, json.Unmarshal(again.Body.Bytes(), &replayRevoke))
+	require.Equal(t, revoke.Data.RevokedIDs, replayRevoke.Data.RevokedIDs)
+	require.Equal(t, revoke.Data.RevokedAt.UTC(), replayRevoke.Data.RevokedAt.UTC())
+
+	callPaymentLinkAcceptance(t, fx.engine, paymentLinkAcceptanceRequest{
+		method: http.MethodGet, path: "/api/v1/payment/links/" + fx.publicToken, status: http.StatusNotFound,
+	})
+	callPaymentLinkAcceptance(t, fx.engine, paymentLinkAcceptanceRequest{
+		method: http.MethodGet, path: "/api/v1/payment/links/" + first.Data.PublicToken, status: http.StatusNotFound,
+	})
+
+	afterRevoke := fx.getJSON(t, "/api/v1/merchant/payment/links?point_id="+fx.point.String(), read, http.StatusOK)
+	var empty merchantpaymentlinkrs.ListSuccessSchema
+	require.NoError(t, json.Unmarshal(afterRevoke.Body.Bytes(), &empty))
+	require.Empty(t, empty.Data)
+
+	historyAfter := fx.getJSON(t, "/api/v1/merchant/payment/links/"+fx.linkID.String()+"/history", read, http.StatusOK)
+	require.NoError(t, json.Unmarshal(historyAfter.Body.Bytes(), &versions))
+	require.Len(t, versions.Data, 2)
+	require.NotContains(t, historyAfter.Body.String(), "public_token")
+
+	reissued := fx.postJSON(
+		t,
+		"/merchant/payment/links",
+		withNewCommand(manage),
+		map[string]any{"point_id": fx.point, "expected_activation_revision": fx.revision},
+		http.StatusCreated,
+	)
+	var created merchantpaymentlinkrs.CreateSuccessSchema
+	require.NoError(t, json.Unmarshal(reissued.Body.Bytes(), &created))
+	require.NotEmpty(t, created.Data.PublicToken)
+	require.True(t, created.Data.PreviewOnly)
+
+	zero := fx.postJSON(
+		t,
+		"/merchant/payment/links/"+created.Data.LinkID.String()+"/rotate",
+		withNewCommand(manage),
+		map[string]any{"grace_period_seconds": 0},
+		http.StatusCreated,
+	)
+	var immediate merchantpaymentlinkrs.RotateSuccessSchema
+	require.NoError(t, json.Unmarshal(zero.Body.Bytes(), &immediate))
+	require.Nil(t, immediate.Data.Retiring)
+	callPaymentLinkAcceptance(t, fx.engine, paymentLinkAcceptanceRequest{
+		method: http.MethodGet, path: "/api/v1/payment/links/" + created.Data.PublicToken, status: http.StatusNotFound,
+	})
+	callPaymentLinkAcceptance(t, fx.engine, paymentLinkAcceptanceRequest{
+		method: http.MethodGet, path: "/api/v1/payment/links/" + immediate.Data.PublicToken, status: http.StatusOK,
+	})
+}
+
+type publishedPointLinkFixture struct {
+	engine        *gin.Engine
+	client        onboardingHTTP
+	merchant      model.ExternalMerchantID
+	point         model.MerchantAcceptancePointID
+	linkID        model.MerchantPaymentLinkID
+	publicToken   string
+	revision      int64
+	manager       permission.AuthContext
+	manageHeaders map[string]string
+	readHeaders   map[string]string
+}
+
+func (fx publishedPointLinkFixture) getJSON(
+	t *testing.T,
+	path string,
+	headers map[string]string,
+	status int,
+) *httptest.ResponseRecorder {
+	t.Helper()
+
+	return callFakePartnerCheckout(t, fx.client.router, fakePartnerRequest{
+		method: http.MethodGet, path: path, headers: headers, status: status,
+	})
+}
+
+func (fx publishedPointLinkFixture) postJSON(
+	t *testing.T,
+	path string,
+	headers map[string]string,
+	body map[string]any,
+	status int,
+) *httptest.ResponseRecorder {
+	t.Helper()
+
+	return fx.client.post(path, headers, body, status)
+}
+
+func activatePublishedPointLinkFixture(t *testing.T) publishedPointLinkFixture {
+	t.Helper()
+
+	db := newMerchantFreeDevelopmentDatabase(t)
+	base := fakeProviderCheckoutContext(t)
+	app := newFakeProviderApp(t, true, func(cfg *config.Config) {
+		cfg.Usecases.MerchantSettlement.FinancialCoreFeeEnabled = true
+	})
+	merchant, err := model.ParseExternalMerchantID("11111111-1111-4111-8111-111111111111")
+	require.NoError(t, err)
+
+	now := app.Infrastructure.Clock.Now().UTC()
+	createdAt, selectedAt := now.Add(-2*time.Minute), now.Add(-time.Minute)
+	app.External.MerchantReferenceClient = pointLinkMerchantReferenceFixture{
+		ReferenceClient: app.External.MerchantReferenceClient,
+	}
+	app.External.MerchantSalesChannels = pointCheckoutMerchantFixture{
+		SalesChannelReferenceClient: app.External.MerchantSalesChannels,
+		reference:                   testPointCheckoutChannel(merchant, app.Infrastructure.Clock.Now().UTC()),
+	}
+	app.External.CheckoutPaymentClient = pointCheckoutFCFixture{
+		Client: app.External.CheckoutPaymentClient,
+		read: func(_ context.Context, _ model.ExternalMerchantID) (model.SettlementDestinationReference, error) {
+			return model.SettlementDestinationReference{
+				ID: model.ExternalSettlementDestinationID(uuid.New()), Version: 2,
+				ObservedAt: app.Infrastructure.Clock.Now().UTC(),
+			}, nil
+		},
+	}
+	engine := newFakeProviderEngine(t, app)
+	client := onboardingHTTP{t: t, router: engine}
+	admin := localFakeProviderActor(permission.AgreementsManageAny)
+	ctx := permission.WithAuthContext(base, admin)
+	ref, err := app.External.MerchantReferenceClient.GetMerchant(ctx, merchant)
+	require.NoError(t, err)
+	draft, err := model.NewMerchantOnboardingDraft(
+		model.MerchantOnboardingDraftID(uuid.New()), merchant, admin.SubjectID, createdAt,
+	)
+	require.NoError(t, err)
+	drafts := merchantonboardingdraftrp.New()
+	channel, err := testPointCheckoutChannel(merchant, selectedAt).BindingSnapshot()
+	require.NoError(t, err)
+	_, err = db.Exec(ctx, `
+		INSERT INTO bnpl.merchant_profiles (external_merchant_id,display_name,status,currencies,risk_tier,
+		  max_tenure_months,jurisdiction,created_at,updated_at)
+		VALUES ($1,'Synthetic merchant','pending_review','["IRR"]','high',0,'IR',$2,$2)`,
+		merchant, createdAt)
+	require.NoError(t, err)
+
+	err = app.Pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
+		return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
+			draftsQ := drafts.Tx(tx)
+			if _, insertErr := draftsQ.Insert(ctx, draft); insertErr != nil {
+				return insertErr
+			}
+
+			selected, selectErr := draftsQ.SelectChannel(ctx, repo.MerchantOnboardingDraftSelection{
+				DraftID: draft.ID, Owner: merchant, ExpectedRevision: draft.Revision, ChannelID: channel.ID,
+				Observation: channel, Actor: admin.SubjectID, At: selectedAt,
+			})
+			if selectErr != nil {
+				return selectErr
+			}
+
+			yes, no := true, false
+			submission, prepareErr := selected.PrepareInitialSubmission(selected.Revision, model.InitialMerchantRegistrationFacts{
+				Owner: merchant, Individual: &yes, BaseRegistered: &yes, HasPhysicalOutlet: &no,
+				MerchantVersion: ref.AggregateVersion, ObservedAt: selectedAt,
+			}, channel)
+			if prepareErr != nil {
+				return prepareErr
+			}
+
+			sealed, sealErr := draftsQ.Seal(ctx, submission, admin.SubjectID, now)
+			draft = sealed
+			return sealErr
+		})
+	})
+	require.NoError(t, err)
+
+	agreements := app.UseCases.Agreement
+	tmpl, err := agreements.CreateTemplate(ctx, agreementuc.CreateTemplateInput{
+		CommandID: uuid.New(), Code: "master_point_link_http", AgreementType: model.MerchantMasterAgreementType,
+		Name: "Synthetic Master", Actor: admin.SubjectID,
+	})
+	require.NoError(t, err)
+	version, err := agreements.CreateVersion(ctx, agreementuc.CreateVersionInput{
+		CommandID: uuid.New(), TemplateID: tmpl.ID, Actor: admin.SubjectID,
+		HTMLBody: "<html lang=\"fa\" dir=\"rtl\"><body><h1>قرارداد اصلی آزمایشی</h1><p>{{.Party.name}}</p></body></html>",
+	})
+	require.NoError(t, err)
+	_, err = agreements.PublishVersion(ctx, agreementuc.PublishVersionInput{
+		CommandID: uuid.New(), TemplateID: tmpl.ID, Version: version.Version, Actor: admin.SubjectID,
+	})
+	require.NoError(t, err)
+	_, err = agreements.ActivateTemplate(ctx, agreementuc.ActivateTemplateInput{
+		CommandID: uuid.New(), TemplateID: tmpl.ID, Version: version.Version, Actor: admin.SubjectID,
+	})
+	require.NoError(t, err)
+
+	var issued struct {
+		Data struct {
+			ID     model.AgreementID `json:"id"`
+			SHA    string            `json:"document_sha256"`
+			Status string            `json:"status"`
+		}
+	}
+	client.decode(client.post("/admin/agreements/merchant-master/issue", onboardingCommand(admin), map[string]any{
+		"merchant_id": merchant, "draft_id": draft.ID, "draft_revision": draft.Revision, "template_code": tmpl.Code,
+	}, http.StatusCreated), &issued)
+
+	scope := model.MerchantOutletScope{Kind: model.AllMerchantOutlets}
+	signer := localFakeProviderActor(permission.AgreementsAcceptMerchant)
+	signer.SubjectID = model.SubjectID(ref.ContractingSubjectID.UUID())
+	consentID := uuid.New()
+	client.post(
+		"/merchant/master-agreements/"+issued.Data.ID.String()+"/accept",
+		withHeader(onboardingWorkspaceHeaders(signer, merchant, scope), header.IdempotencyKey, consentID.String()),
+		map[string]any{
+			"accepted": true, "template_id": tmpl.ID, "template_version": version.Version, "document_sha256": issued.Data.SHA,
+		},
+		http.StatusOK,
+	)
+	client.post(
+		"/admin/agreements/merchant-master/"+issued.Data.ID.String()+"/activate",
+		onboardingCommand(admin),
+		map[string]any{"consent_command_id": consentID},
+		http.StatusOK,
+	)
+
+	var profileID model.MerchantProfileID
+	require.NoError(t, db.QueryRow(ctx, "SELECT id FROM bnpl.merchant_profiles WHERE external_merchant_id=$1", merchant).Scan(&profileID))
+
+	point := model.MerchantAcceptancePointID(uuid.New())
+	_, err = db.Exec(ctx, `
+		INSERT INTO bnpl.merchant_acceptance_points (id,merchant_profile_id,external_merchant_id,
+		  external_sales_channel_id,sales_channel_kind,sales_channel_status,reference_version,destination_revision,observed_at)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
+		point,
+		profileID,
+		merchant,
+		channel.ID,
+		channel.Kind,
+		channel.Status,
+		channel.ReferenceVersion,
+		channel.DestinationRevision,
+		channel.ObservedAt,
+	)
+	require.NoError(t, err)
+
+	var plan model.FinancingPlanID
+	var planVersion model.FinancingPlanVersionID
+	require.NoError(t, db.QueryRow(ctx, `
+		SELECT p.id, v.id FROM bnpl.financing_plans p JOIN bnpl.financing_plan_versions v
+		  ON v.plan_id=p.id AND v.version=p.current_version
+		WHERE p.status='active' AND v.published_at IS NOT NULL ORDER BY p.code LIMIT 1`,
+	).Scan(&plan, &planVersion))
+	grant := localFakeProviderActor(permission.MerchantFinancingEligibilitiesManageAny, permission.MerchantPurchaseChannelEligibilitiesManageAny)
+	client.post("/admin/merchant/onboarding-points/eligibility", onboardingCommand(grant), map[string]any{
+		"merchant_id": merchant, "point_id": point, "plan_id": plan, "plan_version_id": planVersion, "status": "approved",
+	}, http.StatusOK)
+	seedAnnexPointPolicy(t, ctx, app, point, merchantcommission.FamilyCode, `{"default_rate_bps":123,"channel_rates":{},"currency":"IRR"}`)
+	seedAnnexPointPolicy(t, ctx, app, point, merchantsettlement.FamilyCode,
+		`{"installments":[{"month_offset":1,"day_of_month":5,"share_bps":10000}],"business_day_adjustment":"none"}`,
+	)
+
+	annexTemplate, err := agreements.CreateTemplate(ctx, agreementuc.CreateTemplateInput{
+		CommandID: uuid.New(), Code: "point_annex_link_http", AgreementType: model.AcceptancePointCommercialAnnexAgreementType,
+		Name: "Synthetic point Annex", Actor: admin.SubjectID,
+	})
+	require.NoError(t, err)
+	annexBody, err := agreements.CreateVersion(ctx, agreementuc.CreateVersionInput{
+		CommandID: uuid.New(), TemplateID: annexTemplate.ID, Actor: admin.SubjectID,
+		HTMLBody: "<html lang=\"fa\" dir=\"rtl\"><body><h1>پیوست آزمایشی نقطهٔ پذیرش</h1><p>{{.Party.name}}</p></body></html>",
+	})
+	require.NoError(t, err)
+	_, err = agreements.PublishVersion(ctx, agreementuc.PublishVersionInput{
+		CommandID: uuid.New(), TemplateID: annexTemplate.ID, Version: annexBody.Version, Actor: admin.SubjectID,
+	})
+	require.NoError(t, err)
+	_, err = agreements.ActivateTemplate(ctx, agreementuc.ActivateTemplateInput{
+		CommandID: uuid.New(), TemplateID: annexTemplate.ID, Version: annexBody.Version, Actor: admin.SubjectID,
+	})
+	require.NoError(t, err)
+
+	var annex struct {
+		Data struct {
+			ID              model.AgreementID         `json:"id"`
+			TemplateID      model.AgreementTemplateID `json:"template_id"`
+			TemplateVersion int                       `json:"template_version"`
+			SHA             string                    `json:"document_sha256"`
+		}
+	}
+	client.decode(client.post("/admin/agreements/point-annexes", onboardingCommand(admin), map[string]any{
+		"merchant_profile_id": profileID, "point_id": point, "master_id": issued.Data.ID,
+		"plan_id": plan, "plan_version_id": planVersion, "expected_approval_revision": 1, "template_code": annexTemplate.Code,
+	}, http.StatusOK), &annex)
+	client.decode(client.post("/admin/agreements/point-annexes/"+annex.Data.ID.String()+"/issue", onboardingCommand(admin), nil, http.StatusOK), &annex)
+	annexConsent := uuid.New()
+	client.post(
+		"/merchant/point-annexes/"+annex.Data.ID.String()+"/accept",
+		withHeader(onboardingWorkspaceHeaders(signer, merchant, scope), header.IdempotencyKey, annexConsent.String()),
+		map[string]any{
+			"accepted": true, "template_id": annex.Data.TemplateID, "template_version": annex.Data.TemplateVersion,
+			"document_sha256": annex.Data.SHA,
+		},
+		http.StatusOK,
+	)
+	client.post(
+		"/admin/agreements/point-annexes/"+annex.Data.ID.String()+"/activate",
+		onboardingCommand(admin),
+		map[string]any{"consent_command_id": annexConsent},
+		http.StatusOK,
+	)
+
+	manager := localFakeProviderActor(
+		permission.MerchantParticipationsSubmitMerchant,
+		permission.MerchantPaymentLinksManageMerchant,
+		permission.MerchantPaymentLinksReadMerchant,
+	)
+	manageHeaders := onboardingWorkspaceHeaders(manager, merchant, scope)
+	var activated struct {
+		Data struct {
+			Revision int64  `json:"revision"`
+			Status   string `json:"status"`
+		}
+	}
+	client.decode(client.post(
+		"/merchant/onboarding/points/"+point.String()+"/activate",
+		withNewCommand(manageHeaders),
+		map[string]any{"expected_revision": 0},
+		http.StatusOK,
+	), &activated)
+	require.Equal(t, "active", activated.Data.Status)
+	require.Positive(t, activated.Data.Revision)
+
+	created := client.post(
+		"/merchant/payment/links",
+		withNewCommand(manageHeaders),
+		map[string]any{"point_id": point, "expected_activation_revision": activated.Data.Revision},
+		http.StatusCreated,
+	)
+	var issuedLink merchantpaymentlinkrs.CreateSuccessSchema
+	client.decode(created, &issuedLink)
+	require.NotEmpty(t, issuedLink.Data.PublicToken)
+	require.True(t, issuedLink.Data.PreviewOnly)
+	require.NotNil(t, issuedLink.Data.PointID)
+	require.Equal(t, point, *issuedLink.Data.PointID)
+
+	reader := localFakeProviderActor(permission.MerchantPaymentLinksReadMerchant)
+	return publishedPointLinkFixture{
+		engine:        engine,
+		client:        client,
+		merchant:      merchant,
+		point:         point,
+		linkID:        issuedLink.Data.LinkID,
+		publicToken:   issuedLink.Data.PublicToken,
+		revision:      activated.Data.Revision,
+		manager:       manager,
+		manageHeaders: manageHeaders,
+		readHeaders:   onboardingWorkspaceHeaders(reader, merchant, scope),
+	}
+}
+
+// pointLinkMerchantReferenceFixture supplies the commercial registration facts
+// Point activation requires. The shared fake merchant payload omits them.
+type pointLinkMerchantReferenceFixture struct {
+	extmerchant.ReferenceClient
+}
+
+func (f pointLinkMerchantReferenceFixture) GetMerchant(
+	ctx context.Context,
+	merchantID model.ExternalMerchantID,
+) (extmerchant.MerchantRef, error) {
+	ref, err := f.ReferenceClient.GetMerchant(ctx, merchantID)
+	if err != nil {
+		return extmerchant.MerchantRef{}, err
+	}
+
+	if ref.MerchantType == nil {
+		individual := extmerchant.IndividualMerchantType
+		ref.MerchantType = &individual
+	}
+
+	if ref.BaseRegistration == nil {
+		completed := extmerchant.CompletedBaseRegistration
+		ref.BaseRegistration = &completed
+	}
+
+	if ref.HasPhysicalOutlet == nil {
+		no := false
+		ref.HasPhysicalOutlet = &no
+	}
+
+	return ref, nil
+}

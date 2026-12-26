@@ -10,16 +10,18 @@
 
 | | |
 | --- | --- |
-| Method / Path | `POST /api/v1/merchant/terminal` |
-| Auth | Gateway JWT → `x-auth-subject-id` = `external_merchant_id` |
-| Permission | `bnpl:merchant-terminals:manage:merchant` |
+| Method / Path | `POST /api/v1/merchant/outlets/{outlet_id}/terminal` |
+| Auth | Gateway JWT برای احراز کاربر و Merchant Workspace برای تعیین پذیرنده و شعب مجاز |
+| Permission | `bnpl:merchantterminals:manage:merchant` |
 | Header الزامی | `Idempotency-Key` (۱..۱۲۸ کاراکتر) |
-| Body | خالی / بدون فیلد الزامی |
+| Body | JSON الزامی: `{"channel":"online"}` یا `{"channel":"pos"}` |
+
+کانال را خودِ درخواست‌کننده برای همان شعبه انتخاب می‌کند. سرور آن را حدس نمی‌زند و مقدار پیش‌فرض ندارد. `payment_link` کانال ترمینال نیست. فیلد حذف‌شده یا مقدار خارج از فهرست، `422 VALIDATION_FAILED` می‌گیرد؛ بدنهٔ خالی، JSON خراب یا نوع نادرست، `400 INVALID_ARGUMENT` می‌گیرد.
 
 ## پیش‌شرط‌ها
 
 - پروفایل Merchant وجود داشته باشد و `status=active` باشد.
-- Merchant هنوز Terminal نداشته باشد (یا همین درخواست با همان Idempotency-Key در پنجرهٔ Replay باشد).
+- شعبه در دامنهٔ Workspace باشد، برای کانال انتخاب‌شده تأیید لازم را داشته باشد و هنوز Terminal نداشته باشد؛ یا درخواست، بازپخش دقیق در بازهٔ مجاز باشد.
 
 ## مراحل (موفق، اولین بار)
 
@@ -30,11 +32,11 @@ sequenceDiagram
   participant UC as merchantterminaluc
   participant DB as Postgres
 
-  UI->>API: POST /merchant/terminal + Idempotency-Key
-  API->>UC: Provision(external_merchant_id, key)
+  UI->>API: POST /merchant/outlets/{outlet_id}/terminal + Idempotency-Key + channel
+  API->>UC: Provision(external_merchant_id, external_outlet_id, channel, key)
   UC->>DB: Tx begin
   UC->>DB: Load active merchant profile
-  UC->>DB: LockByMerchantID (not found)
+  UC->>DB: Lock the authorized outlet and look up its terminal
   UC->>DB: Generate terminal_id + API key
   UC->>DB: INSERT terminal + credential(v1, active)
   UC->>DB: ReplacePermissions (partner seed)
@@ -47,7 +49,7 @@ sequenceDiagram
 
 جزئیات داخلی:
 
-1. Merchant از AuthContext خوانده می‌شود (نه از path/body).
+1. پذیرنده از Merchant Workspace معتبر خوانده می‌شود؛ شعبهٔ درخواست‌شده باید در دامنهٔ همین Workspace باشد. شناسهٔ کاربرِ احرازشده از Identity Service می‌آید و شناسهٔ پذیرنده نیست.
 2. `Idempotency-Key` با پیشوند داخلی `provision:` ذخیره می‌شود.
 3. `terminal_id` عددی بزرگ تولید می‌شود؛ در UI به‌صورت **string** نگه دارید.
 4. API Key با HMAC pepper شده hash می‌شود؛ plaintext فقط در SecretBox برای Replay TTL رمز می‌شود.
@@ -55,7 +57,7 @@ sequenceDiagram
 
 ## Idempotent Replay
 
-اگر Merchant از قبل Terminal دارد **و** همان `Idempotency-Key` به delivery همان Provision اشاره کند **و** هنوز داخل `issuance_delivery_ttl` باشد **و** credential مربوطه هنوز `active` باشد:
+اگر شعبه از قبل Terminal دارد **و** همان `Idempotency-Key` و همان `channel` به delivery همان Provision اشاره کنند **و** هنوز داخل `issuance_delivery_ttl` باشد **و** credential مربوطه هنوز `active` باشد:
 
 - همان `terminal_id` و همان `api_key` برمی‌گردد.
 - فیلد `replayed=true`.
@@ -66,7 +68,7 @@ sequenceDiagram
 | وضعیت | نتیجه |
 | --- | --- |
 | Terminal از قبل هست، key دیگر / بدون delivery | Conflict «already provisioned» |
-| Key با fingerprint متفاوت | `IDEMPOTENCY_CONFLICT` |
+| Key با fingerprint متفاوت، از جمله تغییر channel | `IDEMPOTENCY_CONFLICT` |
 | Replay بعد از TTL / scrub / rotate | `IDEMPOTENCY_CONFLICT` / unavailable |
 | Merchant غیرفعال | Forbidden / not active |
 | پروفایل نیست | Not found |

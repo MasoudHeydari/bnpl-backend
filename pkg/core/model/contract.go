@@ -53,6 +53,97 @@ func (id *ContractID) Scan(src any) error {
 
 func (id ContractID) Value() (driver.Value, error) { return uuid.UUID(id).Value() }
 
+// ExternalMerchantEntitlementID identifies a merchant entitlement issued by Financial Core.
+type ExternalMerchantEntitlementID uuid.UUID
+
+// ParseExternalMerchantEntitlementID validates a nonzero UUID before normalizing it.
+// Canonical, compact hexadecimal, braced and urn:uuid: forms are accepted with
+// case-insensitive hexadecimal digits and URN prefix. Whitespace is never trimmed.
+func ParseExternalMerchantEntitlementID(value string) (ExternalMerchantEntitlementID, error) {
+	const op = "model.ParseExternalMerchantEntitlementID"
+	// Parse alone accepts any 38-byte wrapper around a valid UUID. Validate
+	// the entire representation so malformed financial identifiers are rejected.
+	if err := uuid.Validate(value); err != nil {
+		return ExternalMerchantEntitlementID{}, fmt.Errorf("%s: invalid UUID: %w", op, err)
+	}
+
+	id, err := uuid.Parse(value)
+	if err != nil {
+		return ExternalMerchantEntitlementID{}, fmt.Errorf("%s: invalid UUID: %w", op, err)
+	}
+
+	if id == uuid.Nil {
+		return ExternalMerchantEntitlementID{}, fmt.Errorf("%s: UUID must not be zero", op)
+	}
+
+	return ExternalMerchantEntitlementID(id), nil
+}
+
+// UUID returns the underlying UUID.
+func (id ExternalMerchantEntitlementID) UUID() uuid.UUID { return uuid.UUID(id) }
+
+// String returns the canonical UUID representation.
+func (id ExternalMerchantEntitlementID) String() string { return id.UUID().String() }
+
+// IsZero reports whether the identifier is absent.
+func (id ExternalMerchantEntitlementID) IsZero() bool { return id.UUID() == uuid.Nil }
+
+// MarshalText encodes the canonical UUID.
+func (id ExternalMerchantEntitlementID) MarshalText() ([]byte, error) { return id.UUID().MarshalText() }
+
+// UnmarshalText decodes a nonzero UUID.
+func (id *ExternalMerchantEntitlementID) UnmarshalText(data []byte) error {
+	parsed, err := ParseExternalMerchantEntitlementID(string(data))
+	if err != nil {
+		return err
+	}
+
+	*id = parsed
+
+	return nil
+}
+
+// Scan reads a nonzero UUID from a database column.
+func (id *ExternalMerchantEntitlementID) Scan(src any) error {
+	const op = "model.ExternalMerchantEntitlementID.Scan"
+	// uuid.UUID.Scan also uses the permissive Parse for textual values.
+	// Route text through the strict parser; preserve support for raw 16-byte
+	// UUIDs supplied by a database driver.
+	switch value := src.(type) {
+	case string:
+		return id.UnmarshalText([]byte(value))
+
+	case []byte:
+		if len(value) != len(uuid.UUID{}) {
+			return id.UnmarshalText(value)
+		}
+	}
+
+	var value uuid.UUID
+	err := value.Scan(src)
+	if err != nil {
+		return err
+	}
+
+	if value == uuid.Nil {
+		return fmt.Errorf("%s: UUID must not be zero", op)
+	}
+
+	*id = ExternalMerchantEntitlementID(value)
+
+	return nil
+}
+
+// Value returns the UUID database value and rejects an absent identifier.
+func (id ExternalMerchantEntitlementID) Value() (driver.Value, error) {
+	const op = "model.ExternalMerchantEntitlementID.Value"
+	if id.IsZero() {
+		return nil, fmt.Errorf("%s: UUID must not be zero", op)
+	}
+
+	return id.UUID().Value()
+}
+
 // ContractStatus identifies the lifecycle state of a BNPL contract.
 type ContractStatus string
 
@@ -193,14 +284,50 @@ type Contract struct {
 	// CustomerID is the internal customer profile primary key for this contract.
 	CustomerID CustomerID `db:"customer_id" json:"customer_id"`
 
+	// CreditOwnerID identifies the immutable legal person behind this account.
+	CreditOwnerID CreditOwnerID `db:"credit_owner_id" json:"credit_owner_id"`
+
 	// CreditAccountID identifies the credit-capacity account whose exposure this contract consumes.
 	CreditAccountID CreditAccountID `db:"credit_account_id" json:"credit_account_id"`
 
 	// MerchantProfileID identifies the merchant BNPL profile for this contract.
 	MerchantProfileID MerchantProfileID `db:"merchant_profile_id" json:"merchant_profile_id"`
 
-	// MerchantBranchProfileID optionally identifies the branch profile used for checkout.
-	MerchantBranchProfileID *MerchantBranchProfileID `db:"merchant_branch_profile_id" json:"merchant_branch_profile_id,omitempty"`
+	// MerchantOutletID optionally identifies the branch profile used for checkout.
+	MerchantOutletID *MerchantOutletID `db:"merchant_outlet_id" json:"merchant_outlet_id,omitempty"`
+
+	// PointCheckoutSessionID is set only for a contract bound to immutable point decision evidence.
+	PointCheckoutSessionID *CheckoutSessionID `db:"point_checkout_session_id" json:"-"`
+
+	// PurchaseChannel is the trusted sales channel frozen from the checkout decision allocation.
+	PurchaseChannel PurchaseChannel `db:"purchase_channel" json:"purchase_channel"`
+
+	// CreditKind is the credit product of the consumed credit account.
+	CreditKind CreditKind `db:"credit_kind" json:"credit_kind"`
+
+	// FinancingPlanVersionID identifies the published plan version this contract was sold under.
+	FinancingPlanVersionID FinancingPlanVersionID `db:"financing_plan_version_id" json:"financing_plan_version_id"`
+
+	// FinancingPlanCode is the stable plan code snapshot used as the financing_plan_code policy fact.
+	FinancingPlanCode string `db:"financing_plan_code" json:"financing_plan_code"`
+
+	// FinancingPlanVersion and FinancingInitialPayment are read projections
+	// from the immutable version identified by FinancingPlanVersionID.
+	FinancingPlanInstallmentCount int  `db:"plan_installment_count" json:"-"`
+	FinancingPlanVersion          int  `db:"plan_version" json:"-"`
+	FinancingInitialPayment       bool `db:"plan_initial_payment" json:"-"`
+
+	// AgreementID freezes the merchant_cooperation Agreement copied from the
+	// checkout decision allocation at contract creation.
+	AgreementID AgreementID `db:"agreement_id" json:"agreement_id"`
+
+	// GuaranteeAgreementID permanently identifies the sponsor instrument.
+	GuaranteeAgreementID *AgreementID `db:"guarantee_agreement_id" json:"guarantee_agreement_id,omitempty"`
+
+	// AgreementTemplateID and AgreementTemplateVersion denormalize template
+	// evidence from the frozen allocation agreement.
+	AgreementTemplateID      AgreementTemplateID `db:"agreement_template_id" json:"agreement_template_id"`
+	AgreementTemplateVersion int                 `db:"agreement_template_version" json:"agreement_template_version"`
 
 	// Currency is the currency of all monetary fields on this contract.
 	Currency Currency `db:"currency" json:"currency"`
@@ -236,7 +363,7 @@ type Contract struct {
 	FinancialInvoiceID *string `db:"financial_invoice_id" json:"financial_invoice_id,omitempty"`
 
 	// FinancialMerchantEntitlementID is the Financial Core merchant entitlement recorded after activation.
-	FinancialMerchantEntitlementID *string `db:"financial_merchant_entitlement_id" json:"financial_merchant_entitlement_id,omitempty"`
+	FinancialMerchantEntitlementID *ExternalMerchantEntitlementID `db:"financial_merchant_entitlement_id" json:"financial_merchant_entitlement_id,omitempty"`
 
 	// FinancialReceivableID is the Financial Core receivable created for the financed principal.
 	FinancialReceivableID *string `db:"financial_receivable_id" json:"financial_receivable_id,omitempty"`

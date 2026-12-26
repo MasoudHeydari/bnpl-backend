@@ -1,0 +1,10 @@
+{
+  "event_id": "bc04a978-37e1-425d-9941-5b636432585d",
+  "schema_version": 1,
+  "correlation_id": "e56e255e-556e-4bfb-9b66-b221a639d047",
+  "occurred_at": "2026-11-29T08:30:00Z",
+  "merchant_id": "c4f139c9-8a44-42dd-9aad-6a0f60200b6d",
+  "event_type": "outlet_business_line_disabled",
+  "aggregate_version": 9,
+  "outlet_id": "2b4326be-ab7c-4082-82ed-667820e78698"
+}

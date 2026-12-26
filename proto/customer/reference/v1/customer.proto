@@ -7,8 +7,18 @@ option go_package = "github.com/parstis/bnpl-backend/gen/proto/customer/referenc
 // Customer-facing reference for services that must not see Identity subject ids.
 // Caller identity comes from mTLS, not from these messages.
 service CustomerReferenceService {
+  // Notification-only operation, separately enabled and authorized. Resolves current
+  // verified Identity contact; never returns a subject id or profile metadata.
+  // This authenticates the calling service, not the underlying BNPL sending decision.
+  rpc GetNotificationContact(GetCustomerRequest) returns (GetNotificationContactResponse);
+
   rpc ResolveCustomerByMobile(ResolveCustomerByMobileRequest)
       returns (ResolveCustomerByMobileResponse);
+
+  // BNPL workload only (mTLS). BNPL must derive subject_id from its verified
+  // ingress principal and authorize the user operation before this read.
+  rpc ResolveCustomerBySubject(ResolveCustomerBySubjectRequest)
+      returns (ResolveCustomerBySubjectResponse);
 
   rpc GetCustomer(GetCustomerRequest)
       returns (GetCustomerResponse);
@@ -27,7 +37,22 @@ message ResolveCustomerByMobileRequest {
 message ResolveCustomerByMobileResponse {
   string customer_id = 1;
   CustomerStatus status = 2;
+  // Required in every OK response: verified ten-digit code for the active customer.
+  // Without verified evidence, the RPC returns an error, not an OK with an absent field.
   string national_code = 3;
+}
+
+message ResolveCustomerBySubjectRequest {
+  // Canonical Identity subject UUID, not a Customer ID.
+  string subject_id = 1;
+}
+
+message ResolveCustomerBySubjectResponse {
+  string customer_id = 1;
+  CustomerStatus status = 2;
+  // Sensitive. Present only for an active subject with current verified evidence.
+  // Never log, forward to the browser, or treat absence as a verified mismatch.
+  optional string national_code = 3;
 }
 
 message GetCustomerRequest {
@@ -37,4 +62,9 @@ message GetCustomerRequest {
 message GetCustomerResponse {
   string customer_id = 1;
   CustomerStatus status = 2;
+}
+
+message GetNotificationContactResponse {
+  string customer_id = 1;
+  string verified_sms_number = 2;
 }

@@ -4,12 +4,21 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/parstis/bnpl-backend/internal/buildprofile"
+	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantacceptancepointrp"
+	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantonboardingdraftrp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin"
+	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/creditallocationrs"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/healthrs"
+	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/merchantparticipationrs"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/merchantrs"
+	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/paymentlinkrs"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/routes"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/shortlinkrs"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/swaggerrs"
+	"github.com/parstis/bnpl-backend/pkg/core/repo"
+	"github.com/parstis/bnpl-backend/pkg/core/usecase/agreementuc"
+	"github.com/parstis/bnpl-backend/pkg/core/usecase/merchantparticipationuc"
 )
 
 // RegisterRoutes registers the HTTP routes for App on the owned Gin engine.
@@ -34,6 +43,33 @@ func (a *App) RegisterRoutes(e *gin.Engine) error {
 		)
 	}
 
+	var developmentMasterDrafts repo.MerchantOnboardingDraft
+	var developmentPoints merchantparticipationrs.DevelopmentPointRepositories
+	var wizardStatus *merchantparticipationuc.OnboardingWizardReader
+	if buildprofile.IsDevelopment() {
+		developmentMasterDrafts = merchantonboardingdraftrp.New()
+		developmentPoints = merchantparticipationrs.DevelopmentPointRepositories{
+			Profiles: a.Repos.MerchantProfile,
+			Points:   merchantacceptancepointrp.New(),
+			Plans:    a.Repos.FinancingPlan,
+		}
+	}
+
+	if buildprofile.IsDevelopment() && a.UseCases.DevelopmentOnboardingDrafts != nil {
+		var err error
+		wizardStatus, err = merchantparticipationuc.NewOnboardingWizardReader(
+			a.Pool, a.Infrastructure.Clock, merchantonboardingdraftrp.ReadWizardSnapshot,
+		)
+		if err != nil {
+			return fmt.Errorf("%s: initialize onboarding status: %w", op, err)
+		}
+
+		_ = a.pointPaymentLinkOptions()
+		if a.UseCases.MerchantPaymentLink != nil {
+			wizardStatus.UsePreviewIssuanceEvaluator(a.UseCases.MerchantPaymentLink.EvaluatePointPreviewIssuance)
+		}
+	}
+
 	if err := routes.Register(
 		e,
 		a.UseCases.Health,
@@ -45,11 +81,37 @@ func (a *App) RegisterRoutes(e *gin.Engine) error {
 		a.UseCases.CustomerAccount,
 		a.UseCases.CustomerCredit,
 		a.UseCases.MerchantTerminal,
+		a.UseCases.MerchantPaymentLink,
 		routes.RegisterOptions{
-			RepaymentBatchProviderCode: a.Config.External.FinancialCore.CheckoutPaymentProviderCode,
-			RepaymentBatchReturnURL:    a.Config.External.FinancialCore.PaymentReturnURL,
-			Merchant: merchantrs.RegisterOptions{
-				CreditKind: a.UseCases.MerchantCreditKind,
+			PolicyManagement:          a.UseCases.PolicyManagement,
+			FinancingPlan:             a.UseCases.FinancingPlan,
+			BusinessPartner:           a.UseCases.BusinessPartner,
+			BusinessPartnerMembership: a.UseCases.BusinessPartnerMembership,
+			BusinessPartnerObligation: a.UseCases.BusinessPartnerObligation,
+			MerchantParticipation:     a.UseCases.MerchantParticipation,
+			MerchantEligibility:       a.UseCases.MerchantEligibility,
+			MerchantCommercialTerms:   a.UseCases.MerchantCommercialTerms,
+			Agreement:                 a.UseCases.Agreement,
+			MerchantAgreement:         a.UseCases.MerchantAgreement,
+			DevelopmentMasterDrafts:   developmentMasterDrafts,
+			DevelopmentPointAnnexSources: agreementuc.PointAnnexDraftSources{
+				Points: developmentPoints.Points, Plans: developmentPoints.Plans,
+				Policies: a.UseCases.DevelopmentPointAnnexPolicies,
+			},
+			DevelopmentOnboardingDrafts: a.UseCases.DevelopmentOnboardingDrafts,
+			DevelopmentOnboardingPoints: developmentPoints,
+			OnboardingWizardStatus:      wizardStatus,
+			AutoPointActivation:         a.AutoActivateMerchantPoint,
+			MerchantSettlement:          a.UseCases.MerchantSettlementReader,
+			CreditAllocation:            a.UseCases.CreditAllocation,
+			CreditAllocationOptions:     creditallocationrs.RegisterOptions{ImportMaxItems: a.Config.Usecases.CreditAllocation.EffectiveMaxItems(), ImportMaxBodyBytes: a.Config.Usecases.CreditAllocation.EffectiveMaxBodyBytes()},
+			RepaymentBatchProviderCode:  a.Config.External.FinancialCore.CheckoutPaymentProviderCode,
+			RepaymentBatchReturnURL:     a.Config.External.FinancialCore.PaymentReturnURL,
+			Merchant:                    merchantrs.RegisterOptions{},
+			MerchantPaymentLink:         a.pointPaymentLinkOptions(),
+			PaymentLink: paymentlinkrs.RegisterOptions{
+				ResolvePointAware: a.resolvePublicPaymentLink,
+				PointCheckout:     pointBuyerHTTP{app: a},
 			},
 			Health: healthrs.RegisterOptions{
 				Enabled: a.Config.Usecases.Health.Enabled,

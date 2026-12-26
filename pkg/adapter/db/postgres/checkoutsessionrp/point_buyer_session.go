@@ -1,0 +1,132 @@
+package checkoutsessionrp
+
+import (
+	"context"
+	"fmt"
+	"time"
+
+	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres"
+	"github.com/parstis/bnpl-backend/pkg/core/cerr"
+	"github.com/parstis/bnpl-backend/pkg/core/model"
+	"github.com/parstis/bnpl-backend/pkg/core/repo"
+)
+
+type publishedPointBuyerSessionRow struct {
+	pointOfferSourceRow
+	Token              model.CheckoutSessionToken  `db:"public_token"`
+	Origin             model.CheckoutSessionOrigin `db:"origin"`
+	Channel            model.PurchaseChannel       `db:"purchase_channel"`
+	AmountMinor        uint64                      `db:"requested_amount_minor"`
+	Currency           model.Currency              `db:"currency"`
+	SelectedKind       model.CreditKind            `db:"selected_kind"`
+	ExpiresAt          time.Time                   `db:"expires_at"`
+	DecisionID         *model.DecisionID           `db:"decision_id"`
+	ContractID         *model.ContractID           `db:"contract_id"`
+	ActivationRevision int64                       `db:"activation_revision"`
+	PlanKind           model.CreditKind            `db:"plan_kind"`
+	PlanCode           string                      `db:"plan_code"`
+	PlanVersion        int                         `db:"plan_version"`
+	PlanInstallments   int                         `db:"plan_installments"`
+	PlanInitialPayment bool                        `db:"plan_initial_payment"`
+	SourceUsable       bool                        `db:"source_usable"`
+	FinancialClaim     bool                        `db:"financial_claim"`
+	ContractStatus     model.ContractStatus        `db:"contract_status"`
+}
+
+// ReadPublishedPointBuyerSession authorizes the buyer through the stored
+// subject-to-profile mapping and matches the exact link token when present.
+// Revocation and suspension affect current admission, never historical reads.
+func (*Repo) ReadPublishedPointBuyerSession(
+	ctx context.Context,
+	conn repo.Conn,
+	in repo.PublishedPointBuyerSessionQuery,
+) (repo.PublishedPointBuyerSession, error) {
+	const op = "checkoutsessionrp.ReadPublishedPointBuyerSession"
+
+	if (in.SessionToken == "") == in.SessionID.IsZero() || in.Subject.IsZero() || in.At.IsZero() {
+		return repo.PublishedPointBuyerSession{}, cerr.InvalidArgument(fmt.Errorf("%s: exact session and buyer scope are required", op))
+	}
+
+	const statement = `
+SELECT s.id, s.customer_id, s.evaluation_generation, s.merchant_profile_id,
+       s.merchant_acceptance_point_id, s.merchant_payment_link_id, s.public_token,
+       s.origin, s.purchase_channel, s.requested_amount_minor, s.currency, s.expires_at,
+       s.decision_id, s.contract_id, l.point_activation_revision AS activation_revision,
+       COALESCE(a.credit_kind, '') AS selected_kind, COALESCE(k.status, '') AS contract_status,
+       p.credit_kind AS plan_kind, p.code AS plan_code, v.version AS plan_version,
+       v.installment_count AS plan_installments, v.initial_payment_required AS plan_initial_payment,
+       f.checkout_session_id IS NOT NULL AS financial_claim,
+       COALESCE(e.to_status='active' AND e.revision=l.point_activation_revision
+           AND m.status IN ('active', 'pending_review') AND m.commercial_status IN ('', 'ACTIVE')
+           AND l.valid_from <= $5
+           AND (l.status='active' OR (l.status='retiring' AND l.valid_until > $5)), false) AS source_usable
+FROM checkout_sessions s
+JOIN customer_profiles c ON c.id=s.customer_id
+JOIN merchant_payment_links l ON l.id=s.merchant_payment_link_id
+    AND l.merchant_profile_id=s.merchant_profile_id AND l.merchant_acceptance_point_id=s.merchant_acceptance_point_id
+JOIN merchant_profiles m ON m.id=s.merchant_profile_id AND m.external_merchant_id=l.external_merchant_id
+JOIN merchant_acceptance_point_lifecycle authorized ON authorized.acceptance_point_id=s.merchant_acceptance_point_id
+    AND authorized.merchant_profile_id=s.merchant_profile_id AND authorized.revision=l.point_activation_revision
+    AND authorized.to_status='active'
+JOIN financing_plan_versions v ON v.id::text=authorized.activation_evidence->>'plan_version_id'
+JOIN financing_plans p ON p.id=v.plan_id
+LEFT JOIN LATERAL (
+    SELECT revision, to_status FROM merchant_acceptance_point_lifecycle
+    WHERE acceptance_point_id=s.merchant_acceptance_point_id AND merchant_profile_id=s.merchant_profile_id
+    ORDER BY revision DESC LIMIT 1
+) e ON true
+LEFT JOIN checkout_decision_allocations a ON a.decision_id=s.decision_id AND a.customer_id=s.customer_id
+    AND a.merchant_profile_id=s.merchant_profile_id AND a.purchase_source_id=l.id
+    AND a.purchase_channel='payment_link' AND a.merchant_outlet_id IS NULL
+LEFT JOIN point_checkout_financial_confirmations f ON f.checkout_session_id=s.id AND f.customer_id=s.customer_id
+    AND f.buyer_subject_id=c.external_subject_id AND f.evaluation_generation=s.evaluation_generation
+    AND f.merchant_profile_id=s.merchant_profile_id AND f.acceptance_point_id=s.merchant_acceptance_point_id
+    AND f.payment_link_id=l.id AND f.activation_revision=l.point_activation_revision
+    AND f.decision_id=s.decision_id AND f.contract_id=s.contract_id
+LEFT JOIN contracts k ON k.id=s.contract_id AND k.point_checkout_session_id=s.id
+    AND k.customer_id=s.customer_id AND k.merchant_profile_id=s.merchant_profile_id AND k.decision_id=s.decision_id
+WHERE c.external_subject_id=$1
+    AND (CASE WHEN $2 <> '' THEN s.public_token=$2 ELSE s.id=$3 END)
+    AND ($4 = '' OR l.public_token=$4)
+    AND s.origin='internal' AND s.purchase_channel='payment_link'
+    AND s.merchant_outlet_id IS NULL AND s.merchant_acceptance_point_id IS NOT NULL
+    AND s.idempotency_key LIKE 'point-publication-preparation:%'
+    AND l.point_activation_revision > 0`
+
+	row, err := postgres.QueryOne[publishedPointBuyerSessionRow](
+		ctx,
+		postgres.MustConn(conn),
+		op,
+		statement,
+		in.Subject,
+		in.SessionToken,
+		in.SessionID,
+		in.LinkToken,
+		in.At.UTC(),
+	)
+	if err != nil {
+		return repo.PublishedPointBuyerSession{}, err
+	}
+
+	if !row.PlanKind.IsValid() || (row.DecisionID != nil && row.SelectedKind != row.PlanKind) ||
+		(row.ContractID != nil && row.ContractStatus == "") {
+		return repo.PublishedPointBuyerSession{}, cerr.InternalError(fmt.Errorf("%s: invalid published decision or financial binding", op))
+	}
+
+	return repo.PublishedPointBuyerSession{
+		Session: model.CheckoutSession{
+			ID: row.SessionID, PublicToken: row.Token, Origin: row.Origin,
+			MerchantProfileID: row.MerchantProfileID, PurchaseChannel: row.Channel,
+			MerchantPaymentLinkID: &row.PaymentLinkVersionID, CustomerID: &row.CustomerID,
+			RequestedAmountMinor: row.AmountMinor, Currency: row.Currency, SelectedCreditKind: row.SelectedKind,
+			ExpiresAt: row.ExpiresAt, DecisionID: row.DecisionID, ContractID: row.ContractID,
+			EvaluationGeneration: int(row.EvaluationGeneration),
+		},
+		Source: row.asPointCheckoutSource(), ActivationRevision: row.ActivationRevision,
+		PlanKind: row.PlanKind, Plan: model.FinancingPlanPresentation{
+			Code: row.PlanCode, Version: row.PlanVersion, InstallmentCount: row.PlanInstallments,
+			InitialPaymentRequired: row.PlanInitialPayment,
+		},
+		SourceUsable: row.SourceUsable, FinancialClaim: row.FinancialClaim, ContractStatus: row.ContractStatus,
+	}, nil
+}

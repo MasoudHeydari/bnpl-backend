@@ -1,0 +1,152 @@
+# Development/Test only. Scenarios drive the existing local state machines;
+# no static replies can create financial references or authorize monetary effects.
+version: 1
+services:
+  parstis.financial.payment.v1.CheckoutPaymentService:
+    methods:
+      CreateCheckoutPayment:
+        rules:
+          - match:
+              provider_code: bnpl-local-lost-response
+            simulate:
+              outcome: lost_response
+          - match:
+              provider_code: bnpl-local-unavailable
+            error:
+              code: UNAVAILABLE
+              message: Synthetic checkout transport failure
+        otherwise:
+          simulate:
+            outcome: pending
+      GetPaymentStatus:
+        otherwise:
+          simulate:
+            outcome: state
+  parstis.financial.collectionobligation.v1.CollectionObligationService:
+    methods:
+      PrepareCollectionObligation:
+        otherwise:
+          simulate:
+            outcome: state
+  parstis.financial.merchantentitlement.v1.MerchantEntitlementService:
+    methods:
+      RecordMerchantEntitlement:
+        otherwise:
+          simulate:
+            outcome: state
+      ReverseMerchantEntitlement:
+        otherwise:
+          error:
+            code: UNIMPLEMENTED
+            message: No BNPL adapter consumes this RPC
+  parstis.financial.collectionpayment.v1.CollectionPaymentService:
+    methods:
+      PrepareCollectionPayment:
+        otherwise:
+          simulate:
+            outcome: state
+      StartCollectionPayment:
+        rules:
+          - match:
+              provider_code: bnpl-local-lost-response
+            simulate:
+              outcome: lost_response
+          - match:
+              provider_code: bnpl-local-accounting-pending
+            simulate:
+              outcome: accounting_pending
+        otherwise:
+          simulate:
+            outcome: requires_customer_action
+      GetCollectionPayment:
+        otherwise:
+          simulate:
+            outcome: state
+  parstis.financial.merchantsettlement.v1.MerchantSettlementService:
+    methods:
+      ExecuteMerchantSettlement:
+        otherwise:
+          simulate:
+            outcome: accepted
+      GetMerchantSettlement:
+        otherwise:
+          simulate:
+            outcome: state
+      AdjustMerchantSettlement:
+        otherwise:
+          simulate:
+            outcome: accepted
+  parstis.financial.payoutdestination.v1.MerchantSettlementReadinessService:
+    methods:
+      GetMerchantSettlementReadiness:
+        rules:
+          - match:
+              merchant_id: 8ae8a0b4-377f-4731-9c25-a44a3afaf201
+            response:
+              ready:
+                destination_id: 91b587b6-46fb-45b5-b686-79dc26ad30df
+                destination_version: '1'
+              observed_at: '2026-01-01T10:00:00Z'
+          - match:
+              merchant_id: 11111111-1111-4111-8111-111111111111
+            response:
+              ready:
+                destination_id: 64bc227b-e390-4f13-bd9d-efe656bd11e2
+                destination_version: '1'
+              observed_at: '2026-01-01T10:00:00Z'
+          - match:
+              merchant_id: f90d9000-601e-5f14-b576-d7ff4c10b673
+            response:
+              ready:
+                destination_id: 42fbe825-d875-4f52-9321-c0100ca9ccaa
+                destination_version: '1'
+              observed_at: '2026-01-01T10:00:00Z'
+        otherwise:
+          response:
+            not_ready:
+              reason: NO_VERIFIED_DESTINATION
+            observed_at: '2026-01-01T10:00:00Z'
+  parstis.financial.businesssettlement.v1.BusinessSettlementService:
+    methods:
+      ActivateNewPosition:
+        otherwise:
+          simulate:
+            outcome: state
+      RequestSettlement:
+        rules:
+          - match:
+              provider_code: bnpl-local-settlement-success
+            simulate:
+              outcome: succeeded
+          - match:
+              provider_code: bnpl-local-settlement-lost-response
+            simulate:
+              outcome: lost_response
+          - match:
+              provider_code: bnpl-local-settlement-failed
+            simulate:
+              outcome: failed
+          - match:
+              provider_code: bnpl-local-settlement-cancelled
+            simulate:
+              outcome: cancelled
+        otherwise:
+          simulate:
+            outcome: requested
+      RequestApprovedSettlement:
+        otherwise:
+          error:
+            code: UNIMPLEMENTED
+            message: No BNPL consumer for this command
+  parstis.financial.businesssettlement.v1.SettlementPositionLookupService:
+    methods:
+      LookupSettlementPosition:
+        otherwise:
+          simulate:
+            outcome: state
+  parstis.financial.businesssettlement.v1.SettlementPayoutStatusService:
+    methods:
+      GetSettlementPayoutStatus:
+        otherwise:
+          simulate:
+            outcome: state

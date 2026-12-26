@@ -66,7 +66,7 @@ func TestConfirm_MatchingGenerationClaimsSessionAndLinksContract(t *testing.T) {
 				// Preparation cannot activate the Contract. Only the subsequent
 				// FC recognition may return ACTIVE plus durable entitlement IDs.
 				h.contracts.output.Contract.Status = model.PaymentPendingContractStatus
-				merchantEntitlementID, receivableID := "fc-entitlement", "fc-receivable"
+				merchantEntitlementID, receivableID := model.ExternalMerchantEntitlementID(uuid.MustParse("5238b70a-f02b-5d87-975c-3b6be32bc5d0")), "fc-receivable"
 				recognized := h.createdContract(false)
 				recognized.Contract.DecisionID = h.decisionID
 				recognized.Contract.FinancialMerchantEntitlementID = &merchantEntitlementID
@@ -344,8 +344,8 @@ func TestConfirm_RetryAfterProcessingOrFinancialSuccessReplaysExistingContract(t
 			policyVersion:   "",
 		},
 		{
-			name:            "verified_by_merchant is read-only terminal success",
-			status:          model.VerifiedByMerchantCheckoutSessionStatus,
+			name:            "completed is read-only terminal success",
+			status:          model.CompletedCheckoutSessionStatus,
 			paymentRequired: false,
 			connOnly:        1,
 			txCalls:         1,

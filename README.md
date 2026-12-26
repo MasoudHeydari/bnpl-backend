@@ -1,19 +1,53 @@
-SQL formatter: [pgFormatter official GitHub](https://github.com/darold/pgFormatter).
-Install `pg_format` yourself following its official installation instructions.
-Run `make sql-fmt` to format all regular `.sql` files, or
-`make sql-fmt SQL=assets/db/migrations/000006_example.sql` to format one.
-Run `make sql-fmt-check` (or pass `SQL=...`) for read-only verification.
-**Important:** formatting changes file bytes and SHA-256. Before the first
-Production release, the canonical `pkg/adapter/db/postgres/migrationsrp/000_schema.sql`
-may be revised. Its digest is checked
-in `pkg/adapter/db/postgres/migrationsrp/settler.go`; migration digests
-and PL/pgSQL function fingerprints are recorded in
-`pkg/adapter/db/postgres/invariants/registry.go` and
-`pkg/adapter/db/postgres/invariants/privilege_registry.go`. The baseline
-becomes immutable after the first Production release. Applied SQL
-migration checksums are also stored in `bnpl.migrations`. Review and
-synchronize checksums intentionally; formatting already-applied migration
-files can block upgrades. Never silently rewrite DB migration history.
+SQL formatter: [SQLFluff](https://github.com/sqlfluff/sqlfluff), pinned to 4.5.0.
+Run `make install-sqlfluff` for a project-local Python virtual environment (no
+system pip installation); `make install-tools` also installs it. An existing
+matching SQLFluff executable on PATH can be used without installation.
+
+- `make sql-fmt` formats every tracked regular PostgreSQL `.sql` source once.
+- `make sql-fmt SQL=assets/db/init/000_schema.sql` formats one file, resolving
+  the reference symlink to the canonical embedded schema. New SQL files can
+  be selected explicitly before adding them to Git.
+- `make sql-fmt-check` (or pass `SQL=...`) reports files that need formatting,
+  without modifying them.
+
+The checked-in `.sqlfluff` config uses the PostgreSQL dialect, four-space
+indentation, upper-case keywords and a 120-character line-length target.
+SQLFluff wraps long CHECK expressions, IN lists and other long SQL clauses;
+CASE branches (`WHEN` and `ELSE`) start on new lines. Long comments are
+exempt from line wrapping. Short composite-key,
+index and INSERT lists can remain compact because SQLFluff has no
+context-specific one-item-per-line setting for every DDL list. Formatting
+compares parsed SQL tokens and rejects parse errors or any changes beyond
+whitespace and keyword case. Only unfixable LT05 line-length findings may
+remain (for example long JSON literals); the formatter reports them without
+changing the literal. PL/pgSQL dollar-quoted bodies remain opaque
+and unchanged. It does not reformat SQL embedded in Go strings.
+
+**Important:** Before the first Production release, the canonical
+`pkg/adapter/db/postgres/migrationsrp/000_schema.sql` may be revised.
+The formatter updates the four reviewed baseline SHA-256 constants only when
+the prior schema matches them and the format-only token check passes. The
+function body fingerprints remain unchanged. Review source and digest diffs
+together. The baseline becomes immutable after the first Production release;
+never format already-applied migrations or rewrite database migration history.
+Formatting never accesses a database and cannot update recorded migration
+checksums in `bnpl.migrations`.
+
+Terminal database browser: [Rainfrog](https://github.com/achristmascarl/rainfrog).
+
+- `make install-rainfrog` downloads and verifies the pinned official release
+  (0.4.7) for Linux/macOS Intel or ARM64 into `build/tools/rainfrog/`; no Cargo,
+  package manager, or system-wide installation is needed. `make install-tools`
+  includes this target.
+- `make db-connect` (alias `make connect-db`) opens the project PostgreSQL
+  database using the same normal application role as BNPL. Start local
+  infrastructure with `make up` first if it is not already running.
+- Connection settings come from the existing `deploy/.env` and `.env` files:
+  `POSTGRES_HOST`, `POSTGRES_PORT`, `POSTGRES_DB`, `POSTGRES_SSL_MODE`, and
+  `POSTGRES_NORMAL_PGPASS`. The normal-role pgpass entry must match that exact
+  destination. No connection URL/password is stored in the repository or
+  passed on the command line. Rainfrog receives the derived URL via its
+  `DATABASE_URL` environment variable. It does not initialize or migrate the DB.
 
 Current database/security architecture: [roles](doc/architecture/database-roles.md),
 [privilege policy](doc/architecture/database-privileges.md), and
@@ -65,7 +99,7 @@ The intended platform will support:
 | PaymentAttempt | Payment initiation and reconciliation |
 | CreditLimit | Customer exposure management |
 | CollectionsCase / LegalCase | Delinquency and escalation workflows |
-| MerchantProfile / MerchantBranchProfile | Channel-neutral merchants and physical/online selling points |
+| MerchantProfile / MerchantOutlet | Channel-neutral merchants and physical/online selling points |
 | Restriction / Block | Risk controls |
 | Audit | Regulatory and operational traceability |
 
@@ -103,8 +137,8 @@ Details: [doc/architecture.md](doc/architecture.md) · ADRs: [doc/adr/](doc/adr/
 | `pkg/adapter/restful/gin/` | Gin wrapper, middleware, healthrs, serdser, pagination |
 | `pkg/core/mock/` | Mockery-generated test doubles |
 | `configs/runtime.yaml` | Canonical configuration shape |
-| `scripts/runtime/entrypoint.sh` | Runtime container startup; does not initialize the DB |
-| `assets/local-development/envoy/development/config.yaml` | Local Envoy snapshot (host-specific; gateway proof placeholder) |
+| `deploy/bnpl/entrypoint.sh` | Runtime container startup; does not initialize the DB |
+| `deploy/gateway/local/envoy/envoy.yaml` | Local Envoy snapshot (host-specific; gateway proof placeholder) |
 | `doc/` | Architecture, operations, security, and ADR documentation |
 
 ## Configuration Overview
@@ -130,29 +164,31 @@ PostgreSQL is still required for the HTTP server. Redis is only required when `C
 
 ## Local Development
 
-**Requirements:** Go 1.26.2, Docker with Compose (for local PostgreSQL; Kafka optional with noop messaging).
+**Requirements:** Go 1.26.2, Docker with Compose >= 2.20.3 and Python 3 (for the local infrastructure).
 
 ```bash
-cp .env.example .env          # adjust values for your workstation
+make -C deploy local-prepare  # creates missing per-service/shared .env files
+cp -n .env.example .env       # adjust application settings; shared settings in deploy/.env
+make -C deploy local-images   # build all local images explicitly
 make up                       # start infrastructure and bootstrap local Kafka topics
 make build                    # build build/bin/bnpl
 make init-dev                 # one-time (or reset): recreates schema bnpl
 make run                      # start app; does not re-init the database
-# or: ./build/bin/bnpl
+# make run loads both .env and deploy/.env
 ```
 
 
 Local Kafka topics are provisioned automatically by the one-shot `kafka-init`
 service in `docker-compose.local.yml`, after Kafka passes its healthcheck.
-The job uses topic names from `.env` (with local defaults), ignores duplicates,
+The job uses topic names from `deploy/.env` (with local defaults), ignores duplicates,
 and creates missing topics with **3 partitions / replication factor 1** on the
-single-broker development cluster. Existing topics are not modified. To use
+single-broker development cluster. Existing topics are not deleted; partition counts below the desired count are increased. To use
 Kafka messaging in the host-side BNPL process, set `MESSAGING_PROVIDER=kafka`
 in `.env` (the example defaults to `noop`).
 
 ```bash
-docker compose -f docker-compose.local.yml logs kafka-init
-docker compose -f docker-compose.local.yml ps -a kafka-init
+make -C deploy local-logs SERVICE=kafka-init
+make -C deploy local-ps
 docker exec bnpl-kafka /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --list
 ```
 
@@ -167,8 +203,6 @@ Direct CLI usage:
 ./build/bin/bnpl                                            # start HTTP server (default command)
 ./build/bin/bnpl-dbadmin-development --config configs/dbadmin.yaml db init-dev                                # reset schema and apply embedded bootstrap SQL
 ./build/bin/bnpl-dbadmin-development --config configs/dbadmin.yaml db migrate                                 # apply filesystem migrations
-./build/bin/bnpl policy-assignment import-trusted \
-  --file assets/csv/trusted-customers/trusted-customers.csv --actor ops@example          # bulk-assign the trusted policy bundle
 ```
 
 Full operational guide: [doc/operations.md](doc/operations.md)
@@ -197,11 +231,12 @@ Embedded SQL lives in `pkg/adapter/db/postgres/migrationsrp/` and is compiled in
 ## Docker Usage
 
 ```bash
-make build-image              # docker build -t bnpl-backend:v0.2.0 .
-make run-image                # runs container with default entrypoint
+make -C deploy/bnpl/local image-development
+make -C deploy/bnpl/local image-production
+# Runtime container needs explicit application configuration and network access.
 ```
 
-Container startup (`scripts/runtime/entrypoint.sh`):
+Container startup (`deploy/bnpl/entrypoint.sh`):
 
 1. Logs a short startup banner
 2. `exec bnpl` to start the HTTP server as PID 1
@@ -223,10 +258,21 @@ Database bootstrap is separate: `make init-dev`, `make init-prod`, or `bnpl db m
 | `make init-dev` | Destructive development schema recreate (`APP_ENVIRONMENT=development`) |
 | `make init-prod` | One-time production schema create (`APP_ENVIRONMENT=production`; refuses if exists) |
 | `make test` | Run unit tests |
-| `make test-integration` | Run integration tests in an isolated temporary PostgreSQL 18 container |
+| `make test-integration` | Run integration tests with isolated PostgreSQL 18 and Gotenberg containers |
 | `make test-coverage` | Generate coverage report |
 | `make lint` | Run golangci-lint |
-| `make build-image` | Build Docker image |
+| `make -C deploy/bnpl/local image-development` | Build BNPL runtime image |
+
+`make test` does not start Gotenberg. The real PDF integration tests (run by
+`make test-integration` and `make test-all`) use Testcontainers to start
+disposable renderers with randomized names and ports published only on
+loopback. Each fixture waits for health before use and is removed when its
+test ends. It does not use the development renderer or its PDF URL. Override
+the pinned `INTEGRATION_GOTENBERG_IMAGE` if needed.
+The development renderer started by `make up` is separate: Compose names
+it within the project, it retains the configured `GOTENBERG_PORT`, and its
+network name remains `gotenberg`. Read its logs with
+`make -C deploy/infrastructure/local logs SERVICE=gotenberg`.
 
 ## Release Preconditions and Known Limits
 

@@ -1,0 +1,14 @@
+# Public short-link codes on s.dev.dlend.ir (VH bnpl_short_links).
+- match:
+    safe_regex:
+      regex: "^/[A-Za-z0-9_-]+$"
+    headers:
+      - name: :method
+        string_match:
+          exact: GET
+  requires:
+    allow_missing_or_failed: {}
+- match:
+    path_separated_prefix: /bnpl/swagger
+  requires:
+    allow_missing_or_failed: {}

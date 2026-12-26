@@ -1,0 +1,25 @@
+apiVersion: 1
+
+datasources:
+  - name: Tempo
+    type: tempo
+    uid: tempo
+    access: proxy
+    url: http://tempo.parstis-technology-dpay-dev.svc:3200
+    isDefault: false
+    editable: false
+    jsonData:
+      tracesToLogsV2:
+        # The current Loki provisioning has no explicit UID. Read the UID
+        # from the deployed Grafana and set it in Darkoob; never rename Loki.
+        datasourceUid: $LOKI_DATASOURCE_UID
+        spanStartTimeShift: '-5m'
+        spanEndTimeShift: '5m'
+        tags:
+          - key: service.name
+            value: service
+        filterByTraceID: true
+        filterBySpanID: false
+        customQuery: false
+      nodeGraph:
+        enabled: true

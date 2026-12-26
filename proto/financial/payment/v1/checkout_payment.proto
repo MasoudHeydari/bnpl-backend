@@ -5,7 +5,7 @@ package parstis.financial.payment.v1;
 option go_package = "github.com/parstis/bnpl-backend/gen/proto/financial/payment/v1;paymentv1";
 
 import "google/protobuf/timestamp.proto";
-import "financial/common/v1/common.proto";
+import "parstis/financial/common/v1/common.proto";
 
 // Financial Core checkout payment service.
 //

@@ -9,13 +9,67 @@ structname: "{{.InterfaceName}}"
 # mocks under the development profile used by `make test` / local tooling.
 build-tags: "go_json,nomsgpack,development"
 
+# Keep mocks that reference use-case DTOs in isolated packages. Importing
+# them from the shared mock package would introduce cycles in core tests.
 packages:
   github.com/parstis/bnpl-backend/pkg/core/repo:
     interfaces:
+      Agreement:
+      AgreementConnQueryer:
+      AgreementQueryer:
+      AgreementTxQueryer:
+      BusinessPartnerMembership:
+      BusinessPartnerMembershipConnQueryer:
+      BusinessPartnerMembershipQueryer:
+      BusinessPartnerMembershipTxQueryer:
+      BusinessPartnerQueryer:
+      BusinessPartnerTxQueryer:
+      CommandReceipts:
+      FinancialCommandExecutions:
+      CreditOwner:
+      CreditOwnerConnQueryer:
+      CreditOwnerQueryer:
+      CreditOwnerTxQueryer:
+      FinancingPlan:
+      FinancingPlanConnQueryer:
+      FinancingPlanQueryer:
+      FinancingPlanTxQueryer:
+      GuaranteeCreditAccount:
+      GuaranteeCreditAccountConnQueryer:
+      GuaranteeCreditAccountQueryer:
+      GuaranteeCreditAccountTxQueryer:
+      ManagedPolicy:
+      ManagedPolicyReader:
+      ManagedPolicyTx:
+      MerchantCommercialTermsWriter:
+      MerchantFinancingEligibility:
+      MerchantFinancingEligibilityConnQueryer:
+      MerchantFinancingEligibilityQueryer:
+      MerchantFinancingEligibilityTxQueryer:
+      MerchantParticipationRequest:
+      MerchantParticipationRequestConnQueryer:
+      MerchantParticipationRequestQueryer:
+      MerchantParticipationRequestTxQueryer:
+      MerchantParticipationStatusWriter:
+      MerchantOnboardingProfileWriter:
+      MerchantPurchaseChannelEligibility:
+      MerchantPurchaseChannelEligibilityConnQueryer:
+      MerchantPurchaseChannelEligibilityQueryer:
+      MerchantPurchaseChannelEligibilityTxQueryer:
+      MerchantSettlementAdjustment:
+      MerchantSettlementAdjustmentTxQueryer:
+      SigningAuthorityQueryer:
+      SigningAuthorityTxQueryer:
       CreditAccount:
       CreditAccountConnQueryer:
       CreditAccountQueryer:
       CreditAccountTxQueryer:
+      CreditAccountProductQueryer:
+      CreditAccountProductTxQueryer:
+      SharedCredit:
+      SharedCreditTxQueryer:
+      CreditAllocation:
+      CreditAllocationTxQueryer:
       CheckoutDecisionAllocation:
       CheckoutDecisionAllocationConnQueryer:
       CheckoutDecisionAllocationQueryer:
@@ -24,6 +78,8 @@ packages:
       CheckoutSessionConnQueryer:
       CheckoutSessionQueryer:
       CheckoutSessionTxQueryer:
+      CheckoutSessionCreditKindTxQueryer:
+      CheckoutSessionPointTxQueryer:
       CustomerProfile:
       CustomerProfileConnQueryer:
       CustomerProfileQueryer:
@@ -40,6 +96,10 @@ packages:
       InboxConnQueryer:
       InboxQueryer:
       InboxTxQueryer:
+      OTP:
+      OTPConnQueryer:
+      OTPQueryer:
+      OTPTxQueryer:
       Contract:
       ContractConnQueryer:
       ContractQueryer:
@@ -54,18 +114,55 @@ packages:
           structname: RepoHealth
       HealthConnQueryer:
       HealthQueryer:
-      MerchantBranchProfile:
-      MerchantBranchProfileConnQueryer:
-      MerchantBranchProfileQueryer:
-      MerchantBranchProfileTxQueryer:
+      MerchantOnboardingDraft:
+      MerchantOnboardingDraftReader:
+      MerchantOnboardingDraftWriter:
+      MerchantAcceptancePoint:
+      MerchantAcceptancePointQueryer:
+      MerchantAcceptancePointTxQueryer:
+      MerchantOutlet:
+      MerchantOutletConnQueryer:
+      MerchantOutletQueryer:
+      MerchantOutletTxQueryer:
+      MerchantReferenceVersions:
+      MerchantReferenceVersionTxQueryer:
       MerchantProfile:
       MerchantProfileConnQueryer:
       MerchantProfileQueryer:
       MerchantProfileTxQueryer:
+      MerchantCommission:
+      MerchantCommissionConnQueryer:
+      MerchantCommissionQueryer:
+      MerchantCommissionTxQueryer:
+      MerchantSettlementPlan:
+      MerchantSettlementPlanConnQueryer:
+      MerchantSettlementPlanQueryer:
+      MerchantSettlementPlanTxQueryer:
+      MerchantSettlementInstallment:
+      MerchantSettlementInstallmentConnQueryer:
+      MerchantSettlementInstallmentQueryer:
+      MerchantSettlementInstallmentTxQueryer:
+      BusinessPartnerObligation:
+      BusinessPartnerObligationConnQueryer:
+      BusinessPartnerObligationQueryer:
+      BusinessPartnerObligationTxQueryer:
+      PaymentAttemptPayer:
+      PaymentAttemptPayerConnQueryer:
+      PaymentAttemptPayerQueryer:
+      PaymentAttemptPayerTxQueryer:
+      BusinessPartner:
+      BusinessPartnerConnQueryer:
+      SigningAuthority:
+      SigningAuthorityConnQueryer:
       MerchantTerminal:
       MerchantTerminalConnQueryer:
       MerchantTerminalQueryer:
       MerchantTerminalTxQueryer:
+      MerchantPaymentLink:
+      MerchantPaymentLinkConnQueryer:
+      MerchantPaymentLinkQueryer:
+      MerchantPaymentLinkTxQueryer:
+      MerchantPointPaymentLinkTxQueryer:
       Migrations:
       MigrationsConnQueryer:
       MigrationsQueryer:
@@ -86,6 +183,9 @@ packages:
       RepaymentReminderConnQueryer:
       RepaymentReminderQueryer:
       RepaymentReminderTxQueryer:
+      RepaymentBatch:
+      RepaymentBatchQueryer:
+      RepaymentBatchTxQueryer:
       DefaultEpisode:
       DefaultEpisodeConnQueryer:
       DefaultEpisodeQueryer:
@@ -140,15 +240,54 @@ packages:
   github.com/parstis/bnpl-backend/pkg/core/log:
     interfaces:
       Logger:
+      Event:
+        config:
+          structname: LogEvent
+      Field:
+        config:
+          structname: LogField
 
   github.com/parstis/bnpl-backend/pkg/core/usecase/otp:
     interfaces:
       Observer:
         config:
           structname: OTPObserver
+      IssuanceAuthorizer:
+        config:
+          dir: "pkg/core/mock/otpmock"
+          pkgname: "otpmock"
+          structname: OTPIssuanceAuthorizer
+      ConsumeAuthorizer:
+        config:
+          structname: OTPConsumeAuthorizer
 
   github.com/parstis/bnpl-backend/pkg/core/usecase/checkoutsessionuc:
     interfaces:
+      pointConfirmationReader:
+        config:
+          dir: "pkg/core/mock/checkoutsessionucmock"
+          pkgname: "checkoutsessionucmock"
+          structname: PointConfirmationReader
+      publishedPointBuyerSessionReader:
+        config:
+          dir: "pkg/core/mock/checkoutsessionucmock"
+          pkgname: "checkoutsessionucmock"
+          structname: PublishedPointBuyerSessionReader
+      contractCreator:
+        config:
+          dir: "pkg/core/mock/checkoutsessionucmock"
+          pkgname: "checkoutsessionucmock"
+          structname: ContractCreator
+      decisionCreator:
+        config:
+          dir: "pkg/core/mock/checkoutsessionucmock"
+          pkgname: "checkoutsessionucmock"
+          structname: DecisionCreator
+      otpService:
+        config:
+          dir: "pkg/core/mock/checkoutsessionucmock"
+          pkgname: "checkoutsessionucmock"
+          structname: OtpService
       Observer:
         config:
           structname: CheckoutSessionObserver
@@ -164,6 +303,9 @@ packages:
       Observer:
         config:
           structname: DecisionObserver
+      NewCreditUsageGuard:
+        config:
+          structname: DecisionNewCreditUsageGuard
 
   github.com/parstis/bnpl-backend/pkg/core/usecase/installmentlifecycleuc:
     interfaces:
@@ -173,12 +315,49 @@ packages:
 
   github.com/parstis/bnpl-backend/pkg/core/usecase/contractuc:
     interfaces:
+      pointFinancialConfirmationWriter:
+        config:
+          dir: "pkg/core/mock/contractucmock"
+          pkgname: "contractucmock"
+          structname: PointFinancialConfirmationWriter
+      pointFinancialConfirmationReader:
+        config:
+          dir: "pkg/core/mock/contractucmock"
+          pkgname: "contractucmock"
+          structname: PointFinancialConfirmationReader
+      pointPreConfirmationExpiryChecker:
+        config:
+          dir: "pkg/core/mock/contractucmock"
+          pkgname: "contractucmock"
+          structname: PointPreConfirmationExpiryChecker
+      MerchantAdmission:
+        config:
+          dir: "pkg/core/mock/contractucmock"
+          pkgname: "contractucmock"
+      MerchantSettlementPlanner:
+        config:
+          dir: "pkg/core/mock/contractucmock"
+          pkgname: "contractucmock"
       Observer:
         config:
           structname: ContractObserver
+      NewCreditUsageGuard:
+        config:
+          structname: ContractNewCreditUsageGuard
+      HostedCheckoutSync:
 
   github.com/parstis/bnpl-backend/pkg/core/usecase/financialcorepaymentresultuc:
     interfaces:
+      checkoutSessionPaymentHook:
+        config:
+          dir: "pkg/core/mock/financialcorepaymentresultucmock"
+          pkgname: "financialcorepaymentresultucmock"
+          structname: CheckoutSessionPaymentHook
+      optionalTypedID:
+        config:
+          dir: "pkg/core/mock/financialcorepaymentresultucmock"
+          pkgname: "financialcorepaymentresultucmock"
+          structname: OptionalTypedID
       Observer:
         config:
           structname: FinancialCorePaymentResultObserver
@@ -200,6 +379,10 @@ packages:
       Observer:
         config:
           structname: PaymentAttemptReconciliationObserver
+      PaymentStatusRecoverer:
+        config:
+          dir: "pkg/core/mock/paymentattemptreconciliationmock"
+          pkgname: "paymentattemptreconciliationmock"
 
   github.com/parstis/bnpl-backend/pkg/core/usecase/paymentattemptexpirationuc:
     interfaces:
@@ -212,6 +395,18 @@ packages:
       Observer:
         config:
           structname: OutboxPublisherObserver
+
+  github.com/parstis/bnpl-backend/pkg/core/usecase/repaymentbatchuc:
+    interfaces:
+      FinancialInstructionsResolver:
+        config:
+          dir: "pkg/core/mock/repaymentbatchmock"
+          pkgname: "repaymentbatchmock"
+      PostedApplier:
+
+  github.com/parstis/bnpl-backend/pkg/core/usecase/repaymentreminderuc:
+    interfaces:
+      DefaultNoticeEvaluator:
 
   github.com/parstis/bnpl-backend/pkg/core/cache:
     interfaces:
@@ -229,6 +424,11 @@ packages:
 
   github.com/parstis/bnpl-backend/pkg/core/objectstorage:
     interfaces:
+      disabledReporter:
+        config:
+          dir: "pkg/core/mock/objectstoragemock"
+          pkgname: "objectstoragemock"
+          structname: DisabledReporter
       Store:
         config:
           structname: ObjectStore
@@ -259,6 +459,7 @@ packages:
 
   github.com/parstis/bnpl-backend/pkg/core/external/installmentpayment:
     interfaces:
+      BusinessPartnerPayerClient:
       Client:
         config:
           structname: InstallmentPaymentClient
@@ -269,11 +470,31 @@ packages:
         config:
           structname: ContractCancellationClient
 
+  github.com/parstis/bnpl-backend/pkg/core/external/collectionpayment:
+    interfaces:
+      Client:
+        config:
+          structname: CollectionPaymentClient
+
+  github.com/parstis/bnpl-backend/pkg/core/external/merchant:
+    interfaces:
+      LegalReferenceClient:
+      SalesChannelReferenceClient:
+      ReferenceClient:
+        config:
+          structname: MerchantReferenceClient
+
   github.com/parstis/bnpl-backend/pkg/core/external/customer:
     interfaces:
       Resolver:
         config:
           structname: CustomerResolver
+      SubjectResolver:
+        config:
+          structname: CustomerSubjectResolver
+      ReferenceResolver:
+        config:
+          structname: CustomerReferenceResolver
 
   github.com/parstis/bnpl-backend/pkg/core/external/notification:
     interfaces:
@@ -322,6 +543,15 @@ packages:
       Client:
         config:
           structname: HTTPClient
+      NetworkPolicy:
+        config:
+          structname: HTTPNetworkPolicy
+      SecureProfile:
+        config:
+          structname: HTTPSecureProfile
+      SecureProfileExecutor:
+        config:
+          structname: HTTPSecureProfileExecutor
 
   github.com/parstis/bnpl-backend/pkg/core/metrics:
     interfaces:
@@ -329,17 +559,45 @@ packages:
       OutboundHTTPMetrics:
       RuntimeMetrics:
 
-  github.com/parstis/bnpl-backend/pkg/core/policy/checkout:
+  github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/checkout:
     interfaces:
       Policy:
         config:
           structname: CheckoutPolicy
 
-  github.com/parstis/bnpl-backend/pkg/core/policy/initialcreditlimit:
+  github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/initialcreditlimit:
     interfaces:
       Policy:
         config:
           structname: InitialCreditLimitPolicy
+
+  github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/collections:
+    interfaces:
+      ManagedPolicy:
+        config:
+          dir: "pkg/core/mock/collectionsmock"
+          pkgname: "collectionsmock"
+      Policy:
+        config:
+          structname: CollectionsPolicy
+
+  github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/merchantprovisioning:
+    interfaces:
+      Policy:
+        config:
+          structname: MerchantProvisioningPolicy
+
+  github.com/parstis/bnpl-backend/pkg/core/policy/staticpolicy/otp:
+    interfaces:
+      Policy:
+        config:
+          structname: OTPPolicy
+
+  github.com/parstis/bnpl-backend/pkg/core/policy/staticpolicy/shortlinkdestination:
+    interfaces:
+      Policy:
+        config:
+          structname: ShortLinkDestinationPolicy
 
   github.com/parstis/bnpl-backend/pkg/core/saga:
     interfaces:
@@ -368,3 +626,159 @@ packages:
       ConsumerStateWriter:
       DependencyChecker:
       LifecycleState:
+
+  github.com/parstis/bnpl-backend/pkg/core/external/identityorg:
+    interfaces:
+      OrganizationClient:
+
+  github.com/parstis/bnpl-backend/pkg/core/external/merchantsettlement:
+    interfaces:
+      BusinessSettlementClient:
+        config:
+          structname: MerchantBusinessSettlementClient
+      PositionLookupClient:
+        config:
+          structname: SettlementPositionLookupClient
+      PayoutStatusClient:
+        config:
+          structname: SettlementPayoutStatusClient
+      Client:
+        config:
+          structname: MerchantSettlementClient
+      RecoveryStatusClient:
+        config:
+          structname: MerchantSettlementRecoveryStatusClient
+
+  github.com/parstis/bnpl-backend/pkg/core/merchantadmission:
+    interfaces:
+      TermsVerifier:
+      planAdmissionLocker:
+        config:
+          dir: "pkg/core/mock/merchantadmissionmock"
+          pkgname: "merchantadmissionmock"
+          structname: PlanAdmissionLocker
+
+  github.com/parstis/bnpl-backend/pkg/core/pdf:
+    interfaces:
+      Renderer:
+      PreviewRenderer:
+
+  github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy:
+    interfaces:
+      Executable:
+        config:
+          dir: "pkg/core/mock/dynamicpolicymock"
+          pkgname: "dynamicpolicymock"
+
+  github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/checkout/configured:
+    interfaces:
+      Evaluator:
+        config:
+          dir: "pkg/core/mock/configuredmock"
+          pkgname: "configuredmock"
+
+  github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/customerfinancingfee:
+    interfaces:
+      Evaluator:
+        config:
+          dir: "pkg/core/mock/customerfinancingfeemock"
+          pkgname: "customerfinancingfeemock"
+
+  github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/merchantcommission:
+    interfaces:
+      Evaluator:
+        config:
+          dir: "pkg/core/mock/merchantcommissionmock"
+          pkgname: "merchantcommissionmock"
+
+  github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/merchantsettlement:
+    interfaces:
+      Evaluator:
+        config:
+          dir: "pkg/core/mock/merchantsettlementmock"
+          pkgname: "merchantsettlementmock"
+
+  github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/repaymentreminder/v1:
+    interfaces:
+      Evaluator:
+        config:
+          dir: "pkg/core/mock/repaymentremindermock"
+          pkgname: "repaymentremindermock"
+
+  github.com/parstis/bnpl-backend/pkg/core/purchasegate:
+    interfaces:
+      CheckoutOrganizationalGuarantee:
+      Decider:
+      GuaranteeEvidenceResolver:
+      OrganizationalGuarantee:
+      UsageGuard:
+
+  github.com/parstis/bnpl-backend/pkg/core/usecase/agreementuc:
+    interfaces:
+      PointAnnexPolicies:
+        config:
+          dir: "pkg/core/mock/agreementucmock"
+          pkgname: "agreementucmock"
+      AgreementPolicies:
+        config:
+          dir: "pkg/core/mock/agreementucmock"
+          pkgname: "agreementucmock"
+      GenerationSource:
+        config:
+          dir: "pkg/core/mock/agreementucmock"
+          pkgname: "agreementucmock"
+
+  github.com/parstis/bnpl-backend/pkg/core/usecase/businesspartnermembershipuc:
+    interfaces:
+      PartnerValidator:
+        config:
+          dir: "pkg/core/mock/businesspartnermembershipucmock"
+          pkgname: "businesspartnermembershipucmock"
+
+  github.com/parstis/bnpl-backend/pkg/core/usecase/businesspartnerobligationuc:
+    interfaces:
+      Repayment:
+        config:
+          dir: "pkg/core/mock/businesspartnerobligationucmock"
+          pkgname: "businesspartnerobligationucmock"
+
+  github.com/parstis/bnpl-backend/pkg/core/usecase/businesspartneruc:
+    interfaces:
+      GuaranteeValidator:
+        config:
+          dir: "pkg/core/mock/businesspartnerucmock"
+          pkgname: "businesspartnerucmock"
+
+  github.com/parstis/bnpl-backend/pkg/core/usecase/merchantparticipationuc:
+    interfaces:
+      OnboardingReference:
+  github.com/parstis/bnpl-backend/pkg/core/usecase/merchantcommercialtermsuc:
+    interfaces:
+      Policies:
+        config:
+          dir: "pkg/core/mock/merchantcommercialtermsucmock"
+          pkgname: "merchantcommercialtermsucmock"
+      officialMerchantFloorLocker:
+        config:
+          dir: "pkg/core/mock/merchantcommercialtermsucmock"
+          pkgname: "merchantcommercialtermsucmock"
+          structname: OfficialMerchantFloorLocker
+
+  github.com/parstis/bnpl-backend/pkg/core/usecase/merchantsettlementuc:
+    interfaces:
+      AgreementRepository:
+        config:
+          dir: "pkg/core/mock/merchantsettlementucmock"
+          pkgname: "merchantsettlementucmock"
+      HistoricalCommissionEvaluator:
+        config:
+          dir: "pkg/core/mock/merchantsettlementucmock"
+          pkgname: "merchantsettlementucmock"
+      HistoricalSettlementEvaluator:
+        config:
+          dir: "pkg/core/mock/merchantsettlementucmock"
+          pkgname: "merchantsettlementucmock"
+      PolicyResolver:
+        config:
+          dir: "pkg/core/mock/merchantsettlementucmock"
+          pkgname: "merchantsettlementucmock"

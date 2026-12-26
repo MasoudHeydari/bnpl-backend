@@ -16,11 +16,13 @@ func TestGetPartnerStatus_VerifiedIncludesCommercialFields(t *testing.T) {
 	h := newHarness(t)
 
 	verifiedAt := h.now.Add(-time.Minute)
+	method := model.MerchantVerifiedCheckoutCompletionMethod
 	session := h.session(
-		withStatus(model.VerifiedByMerchantCheckoutSessionStatus),
+		withStatus(model.CompletedCheckoutSessionStatus),
 		func(s *model.CheckoutSession) {
 			s.RequestedAmountMinor = 120_000_000
 			s.Currency = model.Currency("IRR")
+			s.CompletionMethod = &method
 			s.MerchantVerifiedAt = &verifiedAt
 			s.CompletedAt = &verifiedAt
 			s.MerchantOrderID = "DAMZ-ORDER-1001"
@@ -38,11 +40,12 @@ func TestGetPartnerStatus_VerifiedIncludesCommercialFields(t *testing.T) {
 	output, err := h.uc.GetPartnerStatus(h.ctx, GetPartnerStatusInput{
 		CheckoutSessionToken: h.publicToken,
 		ExternalMerchantID:   h.merchantID,
+		MerchantOutletID:     h.branchID,
 	})
 	require.NoError(t, err)
 	require.Equal(t, h.publicToken, output.CheckoutSessionToken)
 	require.Equal(t, "DAMZ-ORDER-1001", output.MerchantOrderID)
-	require.Equal(t, model.VerifiedByMerchantCheckoutSessionStatus, output.Status)
+	require.Equal(t, model.CompletedCheckoutSessionStatus, output.Status)
 	require.EqualValues(t, 120_000_000, output.AmountMinor)
 	require.Equal(t, model.Currency("IRR"), output.Currency)
 	require.NotNil(t, output.VerifiedAt)
@@ -75,6 +78,7 @@ func TestGetPartnerStatus_OpenPastExpiryProjectsExpiredWithoutWrite(t *testing.T
 	output, err := h.uc.GetPartnerStatus(h.ctx, GetPartnerStatusInput{
 		CheckoutSessionToken: h.publicToken,
 		ExternalMerchantID:   h.merchantID,
+		MerchantOutletID:     h.branchID,
 	})
 	require.NoError(t, err)
 	require.Equal(t, model.ExpiredCheckoutSessionStatus, output.Status)
@@ -101,6 +105,7 @@ func TestGetPartnerStatus_ForeignMerchantNotFound(t *testing.T) {
 	_, err := h.uc.GetPartnerStatus(h.ctx, GetPartnerStatusInput{
 		CheckoutSessionToken: h.publicToken,
 		ExternalMerchantID:   h.merchantID,
+		MerchantOutletID:     h.branchID,
 	})
 	requireCerr(t, err, cerr.CodeResourceNotFound, "error.checkout_session_not_found")
 }

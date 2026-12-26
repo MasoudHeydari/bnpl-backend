@@ -5,6 +5,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	"github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/trace/spancontext"
 	corelog "github.com/parstis/bnpl-backend/pkg/core/log"
 	"github.com/parstis/bnpl-backend/pkg/core/trace"
 )
@@ -112,6 +113,10 @@ func AccessLogger(logger corelog.Logger, opts AccessLoggerOptions) gin.HandlerFu
 			"http.response_size", c.Writer.Size(),
 			"http.latency", time.Since(startedAt).String(),
 			"http.aborted", c.IsAborted(),
+		}
+
+		if id := spancontext.SpanID(ctx); id != "" {
+			attrs = append(attrs, "span_id", id)
 		}
 
 		if opts.ResponseLogging.Enabled {

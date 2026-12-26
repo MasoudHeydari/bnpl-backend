@@ -7,7 +7,7 @@
 package collectionpaymentv1
 
 import (
-	v1 "github.com/parstis/bnpl-backend/gen/proto/financial/common/v1"
+	v1 "github.com/parstis/bnpl-backend/gen/proto/parstis/financial/common/v1"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	timestamppb "google.golang.org/protobuf/types/known/timestamppb"
@@ -1982,7 +1982,7 @@ var File_financial_collectionpayment_v1_collection_payment_proto protoreflect.Fi
 
 const file_financial_collectionpayment_v1_collection_payment_proto_rawDesc = "" +
 	"\n" +
-	"7financial/collectionpayment/v1/collection_payment.proto\x12&parstis.financial.collectionpayment.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a financial/common/v1/common.proto\"\x8f\x01\n" +
+	"7financial/collectionpayment/v1/collection_payment.proto\x12&parstis.financial.collectionpayment.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a(parstis/financial/common/v1/common.proto\"\x8f\x01\n" +
 	"\x0fCollectionParty\x12O\n" +
 	"\x04type\x18\x01 \x01(\x0e2;.parstis.financial.collectionpayment.v1.CollectionPartyTypeR\x04type\x12\x1e\n" +
 	"\bparty_id\x18\x02 \x01(\tH\x00R\apartyId\x88\x01\x01B\v\n" +

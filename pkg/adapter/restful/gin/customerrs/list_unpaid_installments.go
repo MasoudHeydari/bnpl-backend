@@ -116,7 +116,7 @@ type unpaidInstallmentResponse struct {
 	ID                      uuid.UUID                      `json:"id" example:"0a1b2c3d-4e5f-6789-abcd-ef0123456789" format:"uuid"`
 	ContractID              model.ContractID               `json:"contract_id" example:"3fa85f64-5717-4562-b3fc-2c963f66afa6" format:"uuid"`
 	MerchantProfileID       model.MerchantProfileID        `json:"merchant_profile_id" example:"8e1a2b3c-4d5e-4f6a-8b7c-9d0e1f2a3b4c" format:"uuid"`
-	MerchantBranchProfileID *model.MerchantBranchProfileID `json:"merchant_branch_profile_id,omitempty" format:"uuid"`
+	MerchantOutletID *model.MerchantOutletID `json:"merchant_outlet_id,omitempty" format:"uuid"`
 	InstallmentOrder        int                            `json:"installment_order" example:"2"`
 	PrincipalAmountMinor    uint64                         `json:"principal_amount_minor" example:"25000000"`
 	TotalAmountMinor        uint64                         `json:"total_amount_minor" example:"25000000"`
@@ -178,7 +178,7 @@ func toUnpaidInstallmentsListData(
 			ID:                         item.ID.UUID(),
 			ContractID:                 item.ContractID,
 			MerchantProfileID:          item.MerchantProfileID,
-			MerchantBranchProfileID:    item.MerchantBranchProfileID,
+			MerchantOutletID:    item.MerchantOutletID,
 			InstallmentOrder:           item.InstallmentOrder,
 			PrincipalAmountMinor:       item.PrincipalAmountMinor,
 			TotalAmountMinor:           item.TotalAmountMinor,

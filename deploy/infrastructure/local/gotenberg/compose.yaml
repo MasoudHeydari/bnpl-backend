@@ -1,0 +1,40 @@
+# Local development; image is built explicitly by this service Makefile.
+services:
+  gotenberg:
+    image: ${GOTENBERG_LOCAL_IMAGE:?set GOTENBERG_LOCAL_IMAGE}
+    pull_policy: never
+    # Let Compose name this container within the project.
+    restart: unless-stopped
+
+    # Bind only on the compose publish host / loopback-style access path used by
+    # local tooling. Application traffic uses the internal bnpl-net DNS name.
+    ports:
+      - "${COMPOSE_PUBLISH_HOST}:${GOTENBERG_PORT:-3000}:3000"
+
+    environment:
+      CHROMIUM_ALLOW_LIST: "^file:///tmp/|^data:|^about:blank$$"
+      API_DISABLE_DOWNLOAD_FROM: "true"
+      WEBHOOK_DISABLE: "true"
+      CHROMIUM_DISABLE_JAVASCRIPT: "true"
+      LIBREOFFICE_DISABLE_ROUTES: "true"
+      API_BODY_LIMIT: "15MB"
+
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:3000/health >/dev/null"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 25s
+
+    # Keep Chromium bounded on developer workstations.
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 1G
+        reservations:
+          cpus: "0.2"
+          memory: 512M
+
+    networks:
+      - bnpl-net

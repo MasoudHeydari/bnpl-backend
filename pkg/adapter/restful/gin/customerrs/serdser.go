@@ -59,7 +59,7 @@ type getResponse struct {
 	RequestedAmountMinor   uint64                          `json:"requested_amount_minor" example:"150000000"`
 	Currency               model.Currency                  `json:"currency" example:"IRR"`
 	CreditKind             model.CreditKind                `json:"credit_kind" enums:"pay_in_installments,pay_next_month"`
-	RepaymentPlan          model.RepaymentPlanKind         `json:"repayment_plan,omitempty" enums:"pay_in_3,pay_in_4"`
+	FinancingPlan          *financingPlanResponse          `json:"financing_plan,omitempty"`
 	InstallmentCount       int                             `json:"installment_count" example:"4"`
 	Status                 model.ContractStatus            `json:"status" example:"active" enums:"active,canceling"`
 	CreatedAt              time.Time                       `json:"created_at" example:"2026-08-09T12:00:00Z"`
@@ -98,7 +98,7 @@ func toGetResponse(output customeraccountuc.GetContractInstallmentsOutput) getRe
 		RequestedAmountMinor:   output.RequestedAmountMinor,
 		Currency:               output.Currency,
 		CreditKind:             output.CreditKind,
-		RepaymentPlan:          output.RepaymentPlan,
+		FinancingPlan:          financingPlanFromContract(output.FinancingPlan),
 		InstallmentCount:       output.InstallmentCount,
 		Status:                 output.Status,
 		CreatedAt:              output.CreatedAt,

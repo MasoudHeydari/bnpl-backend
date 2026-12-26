@@ -13,7 +13,10 @@ import (
 	"sync"
 	"time"
 
+	"github.com/google/uuid"
+
 	extcheckoutpayment "github.com/parstis/bnpl-backend/pkg/core/external/checkoutpayment"
+	"github.com/parstis/bnpl-backend/pkg/core/model"
 )
 
 // fcCallKind identifies which Financial Core checkout client method was invoked.
@@ -57,7 +60,8 @@ type committedCheckoutPayment struct {
 }
 
 type controllableCheckoutPaymentClient struct {
-	mu sync.Mutex
+	mu              sync.Mutex
+	recognitionTime func() time.Time
 
 	entitlementBehavior fcEntitlementBehavior
 	paymentBehavior     fcEntitlementBehavior
@@ -80,7 +84,16 @@ type controllableCheckoutPaymentClient struct {
 }
 
 func newControllableCheckoutPaymentClient() *controllableCheckoutPaymentClient {
+	return newControllableCheckoutPaymentClientWithRecognitionClock(time.Now)
+}
+
+func newControllableCheckoutPaymentClientWithRecognitionClock(now func() time.Time) *controllableCheckoutPaymentClient {
+	if now == nil {
+		panic("Financial Core fixture recognition clock is required")
+	}
+
 	return &controllableCheckoutPaymentClient{
+		recognitionTime:      now,
 		entitlementsBySource: make(map[string]extcheckoutpayment.RecordMerchantEntitlementResult),
 		obligationsBySource:  make(map[string]extcheckoutpayment.PrepareCollectionObligationResult),
 		paymentsByKey:        make(map[string]committedCheckoutPayment),
@@ -672,7 +685,8 @@ func (c *controllableCheckoutPaymentClient) RecordMerchantEntitlement(
 	}
 
 	result := extcheckoutpayment.RecordMerchantEntitlementResult{
-		MerchantEntitlementID: fmt.Sprintf("entitlement-%s", input.SourceID),
+		MerchantEntitlementID: model.ExternalMerchantEntitlementID(uuid.NewSHA1(uuid.NameSpaceOID, []byte("bnpl.fixture.entitlement:"+input.SourceID))),
+		RecognizedAt:          c.recognitionTime().UTC(),
 	}
 
 	c.mu.Lock()
@@ -690,4 +704,9 @@ func (c *controllableCheckoutPaymentClient) RecordMerchantEntitlement(
 	}
 
 	return result, nil
+}
+
+// Synthetic test authority; no production provider uses this fixture identity.
+func (c *controllableCheckoutPaymentClient) ReadSettlementDestination(_ context.Context, merchant model.ExternalMerchantID) (model.SettlementDestinationReference, error) {
+	return model.SettlementDestinationReference{ID: model.ExternalSettlementDestinationID(uuid.NewSHA1(uuid.NameSpaceOID, []byte("e2e-settlement-destination:"+merchant.String()))), Version: 1, ObservedAt: c.recognitionTime().UTC()}, nil
 }

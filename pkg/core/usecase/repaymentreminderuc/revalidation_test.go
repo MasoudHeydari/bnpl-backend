@@ -15,10 +15,10 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/mock"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
-	"github.com/parstis/bnpl-backend/pkg/core/policy/checkout"
-	checkoutv1 "github.com/parstis/bnpl-backend/pkg/core/policy/checkout/v1"
-	notificationv1 "github.com/parstis/bnpl-backend/pkg/core/policy/defaultnotification/v1"
-	"github.com/parstis/bnpl-backend/pkg/core/policy/shortlinkdestination"
+	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/checkout"
+	checkoutv1 "github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/checkout/v1"
+	notificationv1 "github.com/parstis/bnpl-backend/pkg/core/policy/staticpolicy/defaultnotification/v1"
+	"github.com/parstis/bnpl-backend/pkg/core/policy/staticpolicy/shortlinkdestination"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/repaymentreminderuc"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/shortlinkuc"
@@ -415,6 +415,8 @@ func (h *ordinaryHarness) dispatch(t *testing.T) repaymentreminderuc.DispatchOut
 		"dpay.ir",
 		"https://app.example/repayments",
 		10,
+		managedPolicyFixture(t, adapterclock.NewFixed(h.now, time.UTC)),
+		stubDefaultNotice{},
 	)
 	require.NoError(t, err)
 
@@ -642,9 +644,10 @@ func (h *defaultHarness) dispatch(t *testing.T) repaymentreminderuc.DispatchOutp
 		"dpay.ir",
 		"https://app.example/repayments",
 		10,
+		managedPolicyFixture(t, adapterclock.NewFixed(now, time.UTC)),
+		h.notice,
 	)
 	require.NoError(t, err)
-	uc.WithDefaultNotifications(h.notice)
 
 	out, err := uc.Dispatch(context.Background())
 	require.NoError(t, err)

@@ -9,10 +9,10 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestNewEvent_VerifiedByMerchantIncludesCommercialFields(t *testing.T) {
+func TestNewEvent_CompletedIncludesCommercialFields(t *testing.T) {
 	t.Parallel()
 
-	verifiedAt := time.Date(
+	completedAt := time.Date(
 		2026,
 		10,
 		5,
@@ -23,17 +23,18 @@ func TestNewEvent_VerifiedByMerchantIncludesCommercialFields(t *testing.T) {
 		time.UTC,
 	)
 	event, err := NewEvent(
-		"session:bnpl.checkout.verified_by_merchant.v1:verified_by_merchant",
-		EventTypeVerifiedByMerchant,
-		verifiedAt,
+		"session:bnpl.checkout.completed.v1:completed",
+		EventTypeCompleted,
+		completedAt,
 		EventData{
 			CheckoutSessionID:  "cs_" + strings.Repeat("a", 64),
 			MerchantOrderID:    "DAMZ-ORDER-1001",
 			ExternalMerchantID: "22222222-2222-2222-2222-222222222222",
-			Status:             "verified_by_merchant",
+			Status:             "completed",
 			AmountMinor:        120_000_000,
 			Currency:           "IRR",
-			VerifiedAt:         &verifiedAt,
+			CompletedAt:        &completedAt,
+			CompletionMethod:   "merchant_verified",
 			MerchantState:      "cart-42",
 		},
 	)
@@ -44,7 +45,8 @@ func TestNewEvent_VerifiedByMerchantIncludesCommercialFields(t *testing.T) {
 
 	require.Contains(t, string(raw), `"amount_minor":120000000`)
 	require.Contains(t, string(raw), `"currency":"IRR"`)
-	require.Contains(t, string(raw), `"verified_at":"2026-10-05T10:30:12Z"`)
+	require.Contains(t, string(raw), `"completed_at":"2026-10-05T10:30:12Z"`)
+	require.Contains(t, string(raw), `"completion_method":"merchant_verified"`)
 
 	for _, term := range []string{
 		"provider_code",
@@ -60,7 +62,7 @@ func TestNewEvent_VerifiedByMerchantIncludesCommercialFields(t *testing.T) {
 	}
 }
 
-func TestNewEvent_CanceledOmitsVerifiedAt(t *testing.T) {
+func TestNewEvent_CanceledOmitsCompletedAt(t *testing.T) {
 	t.Parallel()
 
 	event, err := NewEvent(

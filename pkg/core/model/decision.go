@@ -110,6 +110,23 @@ const (
 	// ManualOverrideDecisionType records a governed manual override of a prior
 	// decision.
 	ManualOverrideDecisionType DecisionType = "manual_override"
+
+	// PolicyGovernanceDecisionType records an approved business policy publication or activation.
+	PolicyGovernanceDecisionType DecisionType = "policy_governance"
+
+	// MembershipDecisionType records a business partner membership lifecycle
+	// transition that eligibility, restriction, or credit_limit decisions do
+	// not express, such as pending_termination and terminated.
+	//
+	// Termination is recorded as ApprovedDecisionOutcome with stable reason
+	// codes describing the cause. Membership accept/reject reuses
+	// EligibilityDecisionType, suspend reuses RestrictionDecisionType, and
+	// expiry reuses CreditLimitDecisionType.
+	MembershipDecisionType DecisionType = "membership"
+
+	// CreditScopeDecisionType records a governed credit scope transfer
+	// (personal <-> organizational) for a credit owner. Internal-only.
+	CreditScopeDecisionType DecisionType = "credit_scope"
 )
 
 // IsValid reports whether the decision type is known by the domain.
@@ -119,7 +136,9 @@ func (t DecisionType) IsValid() bool {
 		CreditLimitDecisionType,
 		RestrictionDecisionType,
 		ContractApprovalDecisionType,
-		ManualOverrideDecisionType:
+		ManualOverrideDecisionType, PolicyGovernanceDecisionType,
+		MembershipDecisionType,
+		CreditScopeDecisionType:
 		return true
 
 	default:
@@ -130,11 +149,21 @@ func (t DecisionType) IsValid() bool {
 // allowsOutcome reports whether the outcome is compatible with the decision type.
 func (t DecisionType) allowsOutcome(o DecisionOutcome) bool {
 	switch t {
-	case EligibilityDecisionType, ContractApprovalDecisionType:
+	case EligibilityDecisionType, ContractApprovalDecisionType, PolicyGovernanceDecisionType:
 		switch o {
 		case ApprovedDecisionOutcome,
 			DeniedDecisionOutcome,
 			ConditionalDecisionOutcome:
+			return true
+
+		default:
+			return false
+		}
+
+	case MembershipDecisionType, CreditScopeDecisionType:
+		switch o {
+		case ApprovedDecisionOutcome,
+			DeniedDecisionOutcome:
 			return true
 
 		default:
@@ -185,9 +214,9 @@ const (
 	// merchant's BNPL profile.
 	MerchantProfileDecisionTargetType DecisionTargetType = "merchant_profile"
 
-	// MerchantBranchProfileDecisionTargetType indicates the decision applies to
+	// MerchantOutletDecisionTargetType indicates the decision applies to
 	// a merchant branch BNPL profile.
-	MerchantBranchProfileDecisionTargetType DecisionTargetType = "merchant_branch_profile"
+	MerchantOutletDecisionTargetType DecisionTargetType = "merchant_outlet"
 
 	// ContractDecisionTargetType indicates the decision applies to a BNPL
 	// contract.
@@ -195,7 +224,41 @@ const (
 
 	// CheckoutKeyDecisionTargetType indicates the decision applies to a checkout
 	// identified by the canonical checkout key.
-	CheckoutKeyDecisionTargetType DecisionTargetType = "checkout_key"
+	CheckoutKeyDecisionTargetType      DecisionTargetType = "checkout_key"
+	PolicyVersionDecisionTargetType    DecisionTargetType = "policy_version"
+	PolicyAssignmentDecisionTargetType DecisionTargetType = "policy_assignment"
+
+	// BusinessPartnerDecisionTargetType indicates the decision applies to a
+	// business partner (BusinessPartnerID).
+	BusinessPartnerDecisionTargetType DecisionTargetType = "business_partner"
+
+	// BusinessPartnerMembershipDecisionTargetType indicates the decision
+	// applies to a business partner membership (BusinessPartnerMembershipID).
+	BusinessPartnerMembershipDecisionTargetType DecisionTargetType = "business_partner_membership"
+
+	// CreditOwnerDecisionTargetType indicates the decision applies to a credit
+	// owner (CreditOwnerID), for example a credit scope transfer.
+	CreditOwnerDecisionTargetType DecisionTargetType = "credit_owner"
+
+	// MerchantParticipationRequestDecisionTargetType indicates the decision
+	// applies to a merchant participation request
+	// (MerchantParticipationRequestID).
+	MerchantParticipationRequestDecisionTargetType DecisionTargetType = "merchant_participation_request"
+
+	// MerchantFinancingEligibilityDecisionTargetType indicates the decision
+	// applies to a merchant financing plan eligibility
+	// (MerchantFinancingEligibilityID).
+	MerchantFinancingEligibilityDecisionTargetType DecisionTargetType = "merchant_financing_eligibility"
+
+	// MerchantPurchaseChannelEligibilityDecisionTargetType indicates the
+	// decision applies to a merchant purchase channel eligibility
+	// (MerchantPurchaseChannelEligibilityID).
+	MerchantPurchaseChannelEligibilityDecisionTargetType DecisionTargetType = "merchant_purchase_channel_eligibility"
+
+	// AgreementDecisionTargetType indicates the decision applies to an
+	// agreement (AgreementID): generation, activation, expiry, or termination.
+	AgreementDecisionTargetType        DecisionTargetType = "agreement"
+	SigningAuthorityDecisionTargetType DecisionTargetType = "signing_authority"
 )
 
 // IsValid reports whether the decision target type is known by the domain.
@@ -203,9 +266,16 @@ func (t DecisionTargetType) IsValid() bool {
 	switch t {
 	case CustomerProfileDecisionTargetType,
 		MerchantProfileDecisionTargetType,
-		MerchantBranchProfileDecisionTargetType,
+		MerchantOutletDecisionTargetType,
 		ContractDecisionTargetType,
-		CheckoutKeyDecisionTargetType:
+		CheckoutKeyDecisionTargetType, PolicyVersionDecisionTargetType, PolicyAssignmentDecisionTargetType,
+		BusinessPartnerDecisionTargetType,
+		BusinessPartnerMembershipDecisionTargetType,
+		CreditOwnerDecisionTargetType,
+		MerchantParticipationRequestDecisionTargetType,
+		MerchantFinancingEligibilityDecisionTargetType,
+		MerchantPurchaseChannelEligibilityDecisionTargetType,
+		AgreementDecisionTargetType, SigningAuthorityDecisionTargetType:
 		return true
 
 	default:

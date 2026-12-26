@@ -51,7 +51,7 @@ func TestPlanRejectsPrincipalWaiverAndDuplicateItems(t *testing.T) {
 		Items: []Item{{
 			ID: uuid.New(), InstallmentID: installment, ContractID: contract,
 			CreditAccountID: account, CreditKind: model.PayInInstallmentsCreditKind,
-			MerchantID: merchant, MerchantEntitlementID: "entitlement-registered",
+			MerchantID: merchant, MerchantEntitlementID: model.ExternalMerchantEntitlementID(uuid.MustParse("12c9e6f4-b30a-5c66-97c6-319ee4be8d7c")),
 			FundingShares: []FundingShare{{
 				ID: share, Model: FundingPlatform,
 				Funder:                  Party{Type: "platform"},
@@ -64,7 +64,7 @@ func TestPlanRejectsPrincipalWaiverAndDuplicateItems(t *testing.T) {
 					ID: uuid.New(), Purpose: ReceivableRecoveryPurpose,
 					BeneficiaryType: "merchant", BeneficiaryID: merchant.String(),
 					AmountMinor: 1000, RuleReference: "distribution-rule-registered",
-					RuleVersion: "v1", EntitlementReference: "entitlement-registered",
+					RuleVersion: "v1", EntitlementReference: "12c9e6f4-b30a-5c66-97c6-319ee4be8d7c",
 					FundingShareID: &share,
 				}},
 			}},

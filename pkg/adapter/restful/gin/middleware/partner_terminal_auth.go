@@ -3,6 +3,7 @@ package middleware
 import (
 	"context"
 	"fmt"
+	"slices"
 
 	"github.com/gin-gonic/gin"
 
@@ -28,11 +29,8 @@ type TerminalAuthenticator interface {
 // PartnerTerminalAuth authenticates external partner requests under
 // /api/v1/partner/** with X-Terminal-Id and X-API-Key only.
 //
-// On success it attaches:
-//
-//   - MerchantPrincipal (terminal-owned Merchant identity + permissions)
-//   - permission.AuthContext with SubjectID = ExternalMerchantID and Permissions from
-//     the terminal assignment. TenantID and ContextID are left zero here.
+// On success it attaches the terminal-owned MerchantPrincipal. A terminal
+// authenticates a BNPL credential, not an Identity Service subject.
 //
 // JWT/Gateway X-Auth-* headers are not required and not trusted on Partner
 // routes. Financial Core payment scope for Partner Create is resolved from the
@@ -106,19 +104,37 @@ func PartnerTerminalAuthWith(authenticator TerminalAuthenticator) gin.HandlerFun
 			return
 		}
 
-		// Merchant identity + permissions come solely from the terminal.
-		// TenantID/ContextID stay zero; Partner Create resolves Financial Core
-		// scope from MerchantProfile, not from AuthContext.
-		authCtx := permission.AuthContext{
-			SubjectID:   model.SubjectID(principal.ExternalMerchantID),
-			Permissions: append([]string(nil), principal.Permissions...),
-		}
-
 		ctx := merchantterminal.WithMerchantPrincipal(c.Request.Context(), principal)
-		ctx = permission.WithAuthContext(ctx, authCtx)
 		c.Request = c.Request.WithContext(ctx)
 
 		c.Next()
+	}
+}
+
+// RequirePartnerTerminalAny authorizes a partner route from the authenticated
+// terminal's grants, without relying on or creating a gateway AuthContext.
+func RequirePartnerTerminalAny(expected ...permission.Permission) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		principal, ok := merchantterminal.MerchantPrincipalFromContext(c.Request.Context())
+		if !ok {
+			const op = "middleware.RequirePartnerTerminalAny"
+
+			serdser.SerErr(c, invalidTerminalCredentialsError(fmt.Errorf("%s: terminal principal is missing", op)))
+			c.Abort()
+
+			return
+		}
+
+		for _, required := range expected {
+			if slices.Contains(principal.Permissions, required.Code) {
+				c.Next()
+
+				return
+			}
+		}
+
+		serdser.SerErr(c, permissionForbiddenError(permissionsToStrings(expected)))
+		c.Abort()
 	}
 }
 

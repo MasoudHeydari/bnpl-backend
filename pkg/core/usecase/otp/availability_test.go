@@ -7,7 +7,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/parstis/bnpl-backend/pkg/core/model"
-	otppolicy "github.com/parstis/bnpl-backend/pkg/core/policy/otp"
+	otppolicy "github.com/parstis/bnpl-backend/pkg/core/policy/staticpolicy/otp"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/otp"
 )
 

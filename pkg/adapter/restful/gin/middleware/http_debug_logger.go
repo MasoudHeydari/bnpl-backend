@@ -17,6 +17,8 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	"github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/trace/spancontext"
+	"github.com/parstis/bnpl-backend/pkg/adapter/restful/header"
 	corelog "github.com/parstis/bnpl-backend/pkg/core/log"
 	"github.com/parstis/bnpl-backend/pkg/core/permission"
 	"github.com/parstis/bnpl-backend/pkg/core/trace"
@@ -79,9 +81,13 @@ type HTTPDebugLoggerOptions struct {
 // Eligible request/response metadata and bodies are recorded without intentional
 // redaction or sanitization, subject to (a) explicit capture size limits and
 // (b) HTTP transport constraints (e.g. hijacked connections, unread request
-// bodies). SanitizeHTTPPathForLog / SanitizeHTTPRefererForLog are deliberately
-// not applied to the fields this middleware emits; those helpers remain for
-// operational / error-reporting paths that still need them.
+// bodies). Payment Link exchanges are excluded entirely because they carry
+// reusable link credentials and the Gateway proof. Merchant Terminal exchanges
+// and requests carrying a Partner API key also bypass raw debug capture.
+// Agreement operator tooling keeps draft content and PDF bytes out of raw capture.
+// For other routes this
+// middleware does not apply SanitizeHTTPPathForLog or SanitizeHTTPRefererForLog.
+// Those helpers remain for operational and error-reporting paths.
 //
 // Capture behavior:
 //   - mirrors request body bytes the handler actually reads (bounded)
@@ -134,6 +140,12 @@ func HTTPDebugLogger(
 	}
 
 	return func(c *gin.Context) {
+		if isPaymentLinkHTTPExchange(c.Request.URL.Path) || isMerchantTerminalHTTPExchange(c.Request.URL.Path) ||
+			c.GetHeader(header.APIKey) != "" || isAgreementToolingExchange(c.FullPath()) {
+			c.Next()
+			return
+		}
+
 		startedAt := time.Now()
 
 		request := c.Request
@@ -275,6 +287,10 @@ func HTTPDebugLogger(
 			"http.errors",
 			ginErrors(c.Errors),
 		)
+
+		if id := spancontext.SpanID(request.Context()); id != "" {
+			entry = entry.With("span_id", id)
+		}
 
 		// Release retained response capture bytes after attributes are built.
 		responseCapture.ResetCapture()
@@ -463,6 +479,19 @@ func cloneHeaders(headers http.Header) map[string]any {
 	return result
 }
 
+// isMerchantTerminalHTTPExchange protects the show-once key returned by
+// Provision and Rotate, including idempotent replays.
+func isMerchantTerminalHTTPExchange(path string) bool {
+	remainder, ok := strings.CutPrefix(path, "/api/v1/merchant/outlets/")
+	if !ok {
+		return false
+	}
+
+	_, operation, ok := strings.Cut(remainder, "/")
+
+	return ok && (operation == "terminal" || strings.HasPrefix(operation, "terminal/"))
+}
+
 func requestScheme(request *http.Request) string {
 	if request.TLS != nil {
 		return "https"
@@ -510,5 +539,26 @@ func authLogFields(ctx context.Context) authLogFieldValues {
 		tenantID:         authCtx.TenantID.String(),
 		contextID:        authCtx.ContextID.String(),
 		permissionsCount: len(authCtx.Permissions),
+	}
+}
+
+// isPaymentLinkHTTPExchange identifies both families regardless of whether a
+// request matches a registered route. Merchant issuance responses carry tokens.
+func isPaymentLinkHTTPExchange(path string) bool {
+	const (
+		customerPath = "/api/v1/payment/links"
+		merchantPath = "/api/v1/merchant/payment/links"
+	)
+
+	return path == customerPath || strings.HasPrefix(path, customerPath+"/") ||
+		path == merchantPath || strings.HasPrefix(path, merchantPath+"/")
+}
+
+func isAgreementToolingExchange(route string) bool {
+	switch route {
+	case "/api/v1/admin/agreementtemplates/preview", "/api/v1/admin/agreements/:agreement_id/artifact-inspection":
+		return true
+	default:
+		return false
 	}
 }

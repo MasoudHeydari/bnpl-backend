@@ -1,0 +1,8 @@
+# ── Customer: APIs ────────────────────────────────────────────────────────
+# Keep the original path; existing /api/ JWT and Lua protections apply.
+- match:
+    safe_regex:
+      regex: "^/api/v[0-9]+/customers(/.*)?$"
+  route:
+    cluster: "customer_service"
+    timeout: 30s

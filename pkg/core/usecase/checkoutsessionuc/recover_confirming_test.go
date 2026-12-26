@@ -2,6 +2,7 @@ package checkoutsessionuc
 
 import (
 	"errors"
+	"github.com/google/uuid"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -44,7 +45,7 @@ func TestRecoverStaleConfirming_RelinksAndFinalizesRecognizedContract(t *testing
 	processing := h.session(withStatus(model.ProcessingCheckoutSessionStatus), withContract(h.contractID))
 	verifyPending := h.verifyPendingSession(withContract(h.contractID))
 
-	entitlementID, receivableID := "fc-entitlement", "fc-receivable"
+	entitlementID, receivableID := model.ExternalMerchantEntitlementID(uuid.MustParse("5238b70a-f02b-5d87-975c-3b6be32bc5d0")), "fc-receivable"
 	recognized := h.createdContract(false)
 	recognized.Contract.DecisionID = h.decisionID
 	recognized.Contract.FinancialMerchantEntitlementID = &entitlementID
@@ -87,7 +88,7 @@ func TestRecoverStaleConfirming_ResumesLinkedActivationPending(t *testing.T) {
 	pending := h.createdContract(false)
 	pending.Contract.DecisionID = h.decisionID
 	pending.Contract.Status = model.PaymentPendingContractStatus
-	entitlementID, receivableID := "fc-entitlement", "fc-receivable"
+	entitlementID, receivableID := model.ExternalMerchantEntitlementID(uuid.MustParse("5238b70a-f02b-5d87-975c-3b6be32bc5d0")), "fc-receivable"
 	recognized := h.createdContract(false)
 	recognized.Contract.DecisionID = h.decisionID
 	recognized.Contract.FinancialMerchantEntitlementID = &entitlementID
@@ -127,7 +128,7 @@ func TestRecoverStaleConfirming_ActiveNormalPaymentIsNotMerchantFunding(t *testi
 	processing := h.session(withStatus(model.ProcessingCheckoutSessionStatus), withContract(h.contractID))
 	active := h.createdContract(false).Contract
 	active.DecisionID = h.decisionID
-	entitlementID, receivableID := "payment-entitlement", "payment-receivable"
+	entitlementID, receivableID := model.ExternalMerchantEntitlementID(uuid.MustParse("54ea9800-b973-5a70-a57f-fc04ecbd6aed")), "payment-receivable"
 	active.FinancialMerchantEntitlementID = &entitlementID
 	active.FinancialReceivableID = &receivableID
 

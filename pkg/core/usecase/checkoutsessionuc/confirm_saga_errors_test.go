@@ -12,6 +12,7 @@ import (
 
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	extcheckoutpayment "github.com/parstis/bnpl-backend/pkg/core/external/checkoutpayment"
+	"github.com/parstis/bnpl-backend/pkg/core/merchantadmission"
 	"github.com/parstis/bnpl-backend/pkg/core/saga"
 )
 
@@ -309,6 +310,12 @@ func TestClassifyConfirmationExternalError(t *testing.T) {
 			err:          cerr.IdempotencyConflict(errors.New("same key different body")),
 			attemptCount: 1,
 			want:         saga.StepOutcomeManualReview,
+		},
+		{
+			name:         "revoked merchant admission compensates before a contract exists",
+			err:          cerr.Conflict(fmt.Errorf("prepare contract: %w", merchantadmission.ErrDenied)),
+			attemptCount: 1,
+			want:         saga.StepOutcomeCompensate,
 		},
 		{
 			name:         "wrapped deterministic business rejection compensates",

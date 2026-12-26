@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/event/paymentapplication"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
@@ -71,6 +72,13 @@ type ProcessInput struct {
 
 	// FailureCode is the provider failure code when payment failed.
 	FailureCode *string
+
+	// checkoutReportedIdentity keeps the original event facts separate from
+	// hydrated database metadata, which must not change the inbox fingerprint.
+	checkoutReportedIdentity *checkoutPaymentIdentity
+	// Non-success raw money hints are evidence for legacy Inbox identity
+	// only. They are never used as Financial Core payment evidence.
+	checkoutReportedMoney *checkoutReportedMoney
 }
 
 // Process applies a Financial Core payment result durably.
@@ -137,6 +145,8 @@ func (uc *UseCase) Process(
 	if isCompletedPaymentAttemptResult(output.Result) {
 		uc.businessMetrics.PaymentAttemptCompleted(ctx, string(input.PaymentStatus), "financial_core")
 	}
+
+	output.paymentStatus = input.PaymentStatus
 
 	return output, nil
 }
@@ -470,8 +480,11 @@ func (uc *UseCase) finishCheckoutTerminalPaymentResult(
 		return err
 	}
 
-	if contractRow.Status != model.PaymentPendingContractStatus &&
-		contractRow.Status != model.ExpiredContractStatus {
+	pointCheckout := contractRow.PointCheckoutSessionID != nil
+	terminalContractState := contractRow.Status == model.PaymentPendingContractStatus ||
+		contractRow.Status == model.ExpiredContractStatus ||
+		(contractRow.Status == model.CanceledContractStatus && pointCheckout)
+	if !terminalContractState && !pointCheckout {
 		return uc.persistUnmatchedTerminalCheckoutResult(
 			ctx,
 			inboxQ,
@@ -528,13 +541,94 @@ func (uc *UseCase) finishCheckoutTerminalPaymentResult(
 		)
 	}
 
+	identity, identityErr := resolveCheckoutPaymentIdentity(input, attempt, contractRow)
+	if identityErr != nil {
+		input.PaymentAttemptID = ""
+
+		return uc.persistUnmatchedTerminalCheckoutResult(
+			ctx,
+			inboxQ,
+			outboxQ,
+			inboxID,
+			input,
+			"payment_reference_mismatch",
+			"terminal checkout result does not match stored external references",
+			&attempt,
+			contractRow.ID,
+			now,
+			output,
+		)
+	}
+
+	input.applyCheckoutIdentity(identity)
+
+	// A second authoritative terminal observation of the exact Point attempt
+	// contradicts a committed collection, regardless of the servicing state.
+	// Persist reconciliation and its audit without reclassifying the attempt.
+	// Do not send a payment-application acknowledgement: that contract covers
+	// successful FC payments, not unsuccessful status observations.
+	if pointCheckout && attempt.State == model.SucceededPaymentAttemptState {
+		reason := model.InvalidPaymentAttemptStatePaymentReconciliationReason
+		if _, err := inboxQ.MarkReconciliationRequired(
+			ctx,
+			inboxID,
+			stringPtr(string(reason)),
+			nil,
+			now,
+			now,
+		); err != nil {
+			return err
+		}
+
+		if err := uc.insertReconciliationAudit(ctx, outboxQ, input, reconciliationAuditFacts{
+			InboxID:    inboxID,
+			Reason:     reason,
+			Attempt:    &attempt,
+			ContractID: contractRow.ID,
+		}, now); err != nil {
+			return err
+		}
+
+		output.Result = ProcessResultReconciliationRequired
+		output.outcomeReasonCode = string(reason)
+		return nil
+	}
+
+	if !terminalContractState {
+		return uc.persistUnmatchedTerminalCheckoutResult(
+			ctx,
+			inboxQ,
+			outboxQ,
+			inboxID,
+			input,
+			"invalid_contract_state",
+			"terminal checkout payment result does not match contract state",
+			&attempt,
+			contractRow.ID,
+			now,
+			output,
+		)
+	}
+
 	if input.PaymentStatus == model.FailedFinancialPaymentResultStatus &&
 		attempt.State == model.FailedPaymentAttemptState {
-		// The payment_pending Contract stays in place so a later Confirm can
-		// mint one replacement PaymentAttempt. Canceling it would force a new
-		// Contract for the same checkout.
-		if err := uc.checkoutSessionUC.ApplyPaymentRetryableFailure(ctx, tx, contractRow.ID, now); err != nil {
-			return err
+		// Outlet checkout keeps the payment_pending Contract so a later Confirm
+		// can mint one replacement PaymentAttempt. Point checkout instead
+		// terminates the unsuccessful purchase when Financial Core already
+		// reported a definitive failed outcome.
+		if err := uc.applyCheckoutTerminalFailure(ctx, tx, contractRow, now); err != nil {
+			return uc.persistPointTerminalFailureConflict(
+				ctx,
+				inboxQ,
+				outboxQ,
+				inboxID,
+				input,
+				attempt,
+				contractRow,
+				now,
+				output,
+				err,
+			)
 		}
 
 		return uc.finishTerminalInbox(
@@ -549,8 +643,19 @@ func (uc *UseCase) finishCheckoutTerminalPaymentResult(
 
 	if input.PaymentStatus == model.CanceledFinancialPaymentResultStatus &&
 		attempt.State == model.CanceledPaymentAttemptState {
-		if err := uc.checkoutSessionUC.ApplyPaymentRetryableFailure(ctx, tx, contractRow.ID, now); err != nil {
-			return err
+		if err := uc.applyCheckoutTerminalFailure(ctx, tx, contractRow, now); err != nil {
+			return uc.persistPointTerminalFailureConflict(
+				ctx,
+				inboxQ,
+				outboxQ,
+				inboxID,
+				input,
+				attempt,
+				contractRow,
+				now,
+				output,
+				err,
+			)
 		}
 
 		return uc.finishTerminalInbox(
@@ -703,10 +808,22 @@ func (uc *UseCase) finishCheckoutTerminalPaymentResult(
 		)
 	}
 
-	// PaymentAttempt FAILED/CANCELED is not CheckoutSession FAILED. Reopen the
-	// handoff (and bump evaluation generation) so the customer may Confirm again.
-	if err := uc.checkoutSessionUC.ApplyPaymentRetryableFailure(ctx, tx, contractRow.ID, now); err != nil {
-		return err
+	// Outlet PaymentAttempt FAILED/CANCELED is not CheckoutSession FAILED.
+	// Reopen the handoff so the customer may Confirm again. A confirmed Point
+	// purchase is terminated instead; replay cannot mint another attempt.
+	if err := uc.applyCheckoutTerminalFailure(ctx, tx, contractRow, now); err != nil {
+		return uc.persistPointTerminalFailureConflict(
+			ctx,
+			inboxQ,
+			outboxQ,
+			inboxID,
+			input,
+			enrichedAttempt,
+			contractRow,
+			now,
+			output,
+			err,
+		)
 	}
 
 	if _, err := inboxQ.MarkProcessed(ctx, inboxID, now, now); err != nil {
@@ -1109,27 +1226,42 @@ func (uc *UseCase) acquireInboxEvent(
 		return inboxAcquire{}, err
 	}
 
-	row, result, err := inboxQ.AcquireForProcessing(
-		ctx,
-		model.InboxEvent{
-			EventID:               input.EventID,
-			EventType:             input.EventType,
-			EventVersion:          input.EventVersion,
-			SourceService:         input.SourceService,
-			CorrelationID:         input.CorrelationID,
-			CausationID:           input.CausationID,
-			Payload:               input.RawPayload,
-			PayloadFingerprint:    payloadFingerprint,
-			ConsumerName:          model.FinancialCorePaymentResultInboxConsumerName,
-			SubjectType:           subjectType,
-			SubjectID:             subjectID,
-			ExternalReferenceType: externalReferenceType,
-			ExternalReference:     externalReference,
-		},
-		now,
-	)
+	event := model.InboxEvent{
+		EventID:               input.EventID,
+		EventType:             input.EventType,
+		EventVersion:          input.EventVersion,
+		SourceService:         input.SourceService,
+		CorrelationID:         input.CorrelationID,
+		CausationID:           input.CausationID,
+		Payload:               input.RawPayload,
+		PayloadFingerprint:    payloadFingerprint,
+		ConsumerName:          model.FinancialCorePaymentResultInboxConsumerName,
+		SubjectType:           subjectType,
+		SubjectID:             subjectID,
+		ExternalReferenceType: externalReferenceType,
+		ExternalReference:     externalReference,
+	}
+	row, result, err := inboxQ.AcquireForProcessing(ctx, event, now)
 	if err != nil {
 		return inboxAcquire{}, err
+	}
+
+	if result == model.InboxAcquirePayloadMismatch {
+		matchesLegacy, err := uc.matchesLegacyRecoveryFingerprint(row, input, purpose)
+		if err != nil {
+			return inboxAcquire{}, err
+		}
+
+		if matchesLegacy {
+			// The row is already locked by AcquireForProcessing. Delegate
+			// the status mapping to the same repository without rewriting
+			// its original payload or weakening its payload comparison.
+			event.PayloadFingerprint = row.PayloadFingerprint
+			row, result, err = inboxQ.AcquireForProcessing(ctx, event, now)
+			if err != nil {
+				return inboxAcquire{}, err
+			}
+		}
 	}
 
 	return inboxAcquire{Result: result, Row: row}, nil
@@ -1176,6 +1308,50 @@ const (
 	missingPaymentIntentFailureCode    = "missing_payment_intent"
 	missingPaymentIntentFailureMessage = "succeeded financial core payment result is missing financial payment intent id"
 )
+
+func (uc *UseCase) applyCheckoutTerminalFailure(
+	ctx context.Context,
+	tx repo.Tx,
+	contractRow model.Contract,
+	now time.Time,
+) error {
+	if contractRow.PointCheckoutSessionID != nil {
+		return uc.checkoutSessionUC.ApplyPointUpfrontPaymentTerminalFailure(ctx, tx, contractRow.ID, now)
+	}
+
+	return uc.checkoutSessionUC.ApplyPaymentRetryableFailure(ctx, tx, contractRow.ID, now)
+}
+
+func (uc *UseCase) persistPointTerminalFailureConflict(
+	ctx context.Context,
+	inboxQ repo.InboxTxQueryer,
+	outboxQ repo.OutboxTxQueryer,
+	inboxID model.InboxID,
+	input ProcessInput,
+	attempt model.PaymentAttempt,
+	contractRow model.Contract,
+	now time.Time,
+	output *ProcessOutput,
+	err error,
+) error {
+	if contractRow.PointCheckoutSessionID != nil && cerr.IsCode(err, cerr.CodeConflict) {
+		return uc.persistUnmatchedTerminalCheckoutResult(
+			ctx,
+			inboxQ,
+			outboxQ,
+			inboxID,
+			input,
+			"conflicting_point_upfront_failure",
+			"definitive unsuccessful upfront payment conflicts with local financial evidence",
+			&attempt,
+			contractRow.ID,
+			now,
+			output,
+		)
+	}
+
+	return err
+}
 
 func stringPtr(value string) *string {
 	return &value

@@ -1,0 +1,11 @@
+# ── Fallback ──────────────────────────────────────────────────────────────
+- match:
+    prefix: "/"
+  direct_response:
+    status: 404
+    body:
+      inline_string: ""
+  response_headers_to_add:
+    - header:
+        key: "content-type"
+        value: "application/json"

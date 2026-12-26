@@ -21,7 +21,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/messaging/consumers"
 	messagingnoop "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/messaging/noop"
 	tasknoop "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/task/noop"
-	adaptertrace "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/trace"
+	adaptertrace "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/trace/ulid"
 	"github.com/parstis/bnpl-backend/pkg/core/mock"
 )
 
@@ -284,7 +284,7 @@ func testShutdownApp(t *testing.T) *App {
 			Subscriber:     messagingnoop.NewSubscriber(),
 			Task:           tasknoop.New(lognoop.New()),
 			CircuitBreaker: cbnoop.New(),
-			Trace:          adaptertrace.NewULIDProvider(),
+			Trace:          adaptertrace.New(),
 		},
 	}
 }
@@ -305,35 +305,14 @@ func TestWaitForStopReturnsConsumedListenerResult(t *testing.T) {
 	t.Parallel()
 
 	listenErr := make(chan error, 1)
-	fatalErr := make(chan error)
 	listenerErr := errors.New("listen failed")
 	listenErr <- listenerErr
 
-	stopErr, result, listenerStopped, _, _ := waitForStop(
-		context.Background(),
-		listenErr,
-		nil,
-		fatalErr,
-	)
+	pending, stopErr := waitForStop(context.Background(), listenerResults{business: listenErr}, nil)
 
-	if !listenerStopped {
-		t.Fatal("expected listener result to be marked as consumed")
-	}
-
-	if !errors.Is(stopErr, listenerErr) {
-		t.Fatalf("stop error = %v, want listener error", stopErr)
-	}
-
-	if !errors.Is(result, listenerErr) {
-		t.Fatalf("listener result = %v, want %v", result, listenerErr)
-	}
-
-	select {
-	case <-listenErr:
-		t.Fatal("listener result must be consumed exactly once")
-
-	default:
-	}
+	require.Nil(t, pending.business, "the failed listener result must be consumed exactly once")
+	require.ErrorIs(t, stopErr, listenerErr)
+	require.Empty(t, listenErr)
 }
 
 func TestWaitForStopFatalWorkerLeavesListenerResultUnread(t *testing.T) {
@@ -344,24 +323,10 @@ func TestWaitForStopFatalWorkerLeavesListenerResultUnread(t *testing.T) {
 	fatal := errors.New("consumer failed")
 	fatalErr <- fatal
 
-	stopErr, result, listenerStopped, _, _ := waitForStop(
-		context.Background(),
-		listenErr,
-		nil,
-		fatalErr,
-	)
+	pending, stopErr := waitForStop(context.Background(), listenerResults{business: listenErr}, fatalErr)
 
-	if listenerStopped {
-		t.Fatal("listener result should remain unread when a worker fails first")
-	}
-
-	if result != nil {
-		t.Fatalf("listener result = %v, want nil", result)
-	}
-
-	if !errors.Is(stopErr, fatal) {
-		t.Fatalf("stop error = %v, want %v", stopErr, fatal)
-	}
+	require.Equal(t, (<-chan error)(listenErr), pending.business)
+	require.ErrorIs(t, stopErr, fatal)
 }
 
 func TestWaitForStopReturnsMetricsListenerError(t *testing.T) {
@@ -369,36 +334,46 @@ func TestWaitForStopReturnsMetricsListenerError(t *testing.T) {
 
 	listenErr := make(chan error)
 	metricsListenErr := make(chan error, 1)
-	fatalErr := make(chan error)
 	metricsErr := errors.New("metrics bind failed")
 	metricsListenErr <- metricsErr
 
-	stopErr, appResult, appStopped, metricsResult, metricsStopped := waitForStop(
-		context.Background(),
-		listenErr,
-		metricsListenErr,
-		fatalErr,
-	)
+	pending, stopErr := waitForStop(context.Background(), listenerResults{
+		business: listenErr,
+		metrics:  metricsListenErr,
+	}, nil)
 
-	if appStopped {
-		t.Fatal("application listener should remain unread when metrics fails first")
-	}
+	require.Equal(t, (<-chan error)(listenErr), pending.business)
+	require.Nil(t, pending.metrics)
+	require.ErrorIs(t, stopErr, metricsErr)
+}
 
-	if appResult != nil {
-		t.Fatalf("application listener result = %v, want nil", appResult)
-	}
+func TestWaitForStopReturnsSimulatorListenerError(t *testing.T) {
+	t.Parallel()
 
-	if !metricsStopped {
-		t.Fatal("expected metrics listener result to be marked as consumed")
-	}
+	listenErr := make(chan error)
+	simulatorListenErr := make(chan error, 1)
+	simulatorErr := errors.New("simulator stopped")
+	simulatorListenErr <- simulatorErr
 
-	if !errors.Is(stopErr, metricsErr) {
-		t.Fatalf("stop error = %v, want metrics error", stopErr)
-	}
+	pending, stopErr := waitForStop(context.Background(), listenerResults{
+		business:  listenErr,
+		simulator: simulatorListenErr,
+	}, nil)
 
-	if !errors.Is(metricsResult, metricsErr) {
-		t.Fatalf("metrics result = %v, want %v", metricsResult, metricsErr)
-	}
+	require.Equal(t, (<-chan error)(listenErr), pending.business)
+	require.Nil(t, pending.simulator)
+	require.ErrorIs(t, stopErr, simulatorErr)
+}
+
+func TestListenerResultsAwaitPreservesLateFailure(t *testing.T) {
+	t.Parallel()
+
+	listenErr := make(chan error, 1)
+	lateErr := errors.New("listener failed during shutdown")
+	listenErr <- lateErr
+	results := listenerResults{business: listenErr}
+
+	require.ErrorIs(t, results.await(context.Background(), lognoop.New()), lateErr)
 }
 
 func TestWaitDrainDelayUsesConfiguredValue(t *testing.T) {

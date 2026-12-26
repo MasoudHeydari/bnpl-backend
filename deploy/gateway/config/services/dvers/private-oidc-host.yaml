@@ -1,0 +1,4 @@
+name: oidc_issuer
+domains:
+- dvers.ir
+- dvers.ir:443

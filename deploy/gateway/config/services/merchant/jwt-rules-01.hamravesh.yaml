@@ -1,0 +1,164 @@
+- match:
+    prefix: /merchant/swagger/
+  requires:
+    allow_missing_or_failed: {}
+# Exact self-declaration route/method matches; no Identity JWT here.
+# An omitted requires field skips JWT only on these matches.
+# Cookie authority is still validated in the Merchant handler.
+- match:
+    safe_regex:
+      regex: '^/api/v[0-9]+/(?:merchant-guest|merchant-signup|merchant-onboarding/(?:internal|legal-signer-invitations/signing-preview))(?:/.*)?$'
+- match:
+    safe_regex:
+      regex: '^/api/v1/merchant-onboarding/(phone-challenges(?:/[a-f0-9]+-[a-f0-9-]+/(?:resend|verify))?|applications)$'
+    headers:
+      - name: ":method"
+        string_match:
+          exact: "POST"
+- match:
+    safe_regex:
+      regex: '^/api/v1/merchant-onboarding/applications$'
+    headers:
+      - name: ":method"
+        string_match:
+          exact: "GET"
+- match:
+    safe_regex:
+      regex: '^/api/v1/merchant-onboarding/applications/[a-f0-9]+-[a-f0-9-]+/resume$'
+    headers:
+      - name: ":method"
+        string_match:
+          exact: "POST"
+- match:
+    safe_regex:
+      regex: '^/api/v1/merchant-onboarding/applications/[a-f0-9]+-[a-f0-9-]+/postal-address-suggestions$'
+    headers:
+      - name: ":method"
+        string_match:
+          exact: "POST"
+- match:
+    safe_regex:
+      regex: '^/api/v1/merchant-onboarding/requirements$'
+    headers:
+      - name: ":method"
+        string_match:
+          exact: "GET"
+- match:
+    safe_regex:
+      regex: '^/api/v1/merchant-onboarding/applications/[a-f0-9]+-[a-f0-9-]+(?:/signer-selection)?$'
+    headers:
+      - name: ":method"
+        string_match:
+          exact: "GET"
+- match:
+    safe_regex:
+      regex: '^/api/v1/merchant-onboarding/applications/[a-f0-9]+-[a-f0-9-]+/(?:public-registry|signatories|members|bank-inquiry)-policy$'
+    headers:
+      - name: ":method"
+        string_match:
+          exact: "GET"
+- match:
+    safe_regex:
+      regex: '^/api/v1/merchant-onboarding/applications/[a-f0-9]+-[a-f0-9-]+/(?:owner|merchant-profile|company|settlement-account|signer-selection)$'
+    headers:
+      - name: ":method"
+        string_match:
+          exact: "PUT"
+- match:
+    safe_regex:
+      regex: '^/api/v1/merchant-onboarding/applications/[a-f0-9]+-[a-f0-9-]+/(?:consents|submit|owner-invitations|signer-selection/prepare)$'
+    headers:
+      - name: ":method"
+        string_match:
+          exact: "POST"
+- match:
+    safe_regex:
+      regex: '^/api/v1/merchant-onboarding/applications/[a-f0-9]+-[a-f0-9-]+/(?:public-registry|signatories|members|bank-inquiry)-consent$'
+    headers:
+      - name: ":method"
+        string_match:
+          exact: "POST"
+- match:
+    safe_regex:
+      regex: '^/api/v1/merchant-onboarding/applications/[a-f0-9]+-[a-f0-9-]+/signers/[a-f0-9]+-[a-f0-9-]+/invitation$'
+    headers:
+      - name: ":method"
+        string_match:
+          exact: "POST"
+- match:
+    safe_regex:
+      regex: '^/api/v1/merchant-onboarding/owner-invitations/[a-f0-9]+-[a-f0-9-]+(?:/(?:inquiry-policy|supplemental-inquiry-policy|tax-files))?$'
+    headers:
+      - name: ":method"
+        string_match:
+          exact: "GET"
+- match:
+    safe_regex:
+      regex: '^/api/v1/merchant-onboarding/owner-invitations/[a-f0-9]+-[a-f0-9-]+/access-challenges(?:/[a-f0-9]+-[a-f0-9-]+/(?:resend|verify))?$'
+    headers:
+      - name: ":method"
+        string_match:
+          exact: "POST"
+- match:
+    safe_regex:
+      regex: '^/api/v1/merchant-onboarding/owner-invitations/[a-f0-9]+-[a-f0-9-]+/(?:(?:supplemental-)?inquiry-consent|registry-checks)$'
+    headers:
+      - name: ":method"
+        string_match:
+          exact: "POST"
+- match:
+    safe_regex:
+      regex: '^/api/v1/merchant-onboarding/owner-invitations/[a-f0-9]+-[a-f0-9-]+/account-(?:preparation|challenges|acceptance)$'
+    headers:
+      - name: ":method"
+        string_match:
+          exact: "POST"
+- match:
+    safe_regex:
+      regex: '^/api/v1/merchant-onboarding/owner-invitations/[a-f0-9]+-[a-f0-9-]+/contract-(?:otp|acceptance)$'
+    headers:
+      - name: ":method"
+        string_match:
+          exact: "POST"
+- match:
+    safe_regex:
+      regex: '^/api/v1/merchant-onboarding/owner-invitations/[a-f0-9]+-[a-f0-9-]+/tax-files/selection$'
+    headers:
+      - name: ":method"
+        string_match:
+          exact: "PUT"
+- match:
+    safe_regex:
+      regex: '^/api/v1/merchant-onboarding/legal-manager-invitations/(?:inspect|phone-challenges(?:/[a-f0-9]+-[a-f0-9-]+/(?:resend|verify))?|account-acceptance)$'
+    headers:
+      - name: ":method"
+        string_match:
+          exact: "POST"
+- match:
+    safe_regex:
+      regex: '^/api/v1/merchant-onboarding/legal-signer-invitations/(?:civil-status|signing/(?:contract-acceptance|manager-nomination))$'
+    headers:
+      - name: ":method"
+        string_match:
+          exact: "GET"
+- match:
+    safe_regex:
+      regex: '^/api/v1/merchant-onboarding/legal-signer-invitations/(?:inspect|exchange|phone-challenges(?:/[a-f0-9]+-[a-f0-9-]+/(?:resend|verify))?)$'
+    headers:
+      - name: ":method"
+        string_match:
+          exact: "POST"
+- match:
+    safe_regex:
+      regex: '^/api/v1/merchant-onboarding/legal-signer-invitations/civil-(?:precheck|verification)$'
+    headers:
+      - name: ":method"
+        string_match:
+          exact: "POST"
+- match:
+    safe_regex:
+      regex: '^/api/v1/merchant-onboarding/legal-signer-invitations/signing/(?:access|contract-acceptance|manager-nomination)/(?:challenge|acceptance)$'
+    headers:
+      - name: ":method"
+        string_match:
+          exact: "POST"

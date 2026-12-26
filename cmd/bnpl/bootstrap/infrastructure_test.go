@@ -10,10 +10,10 @@ import (
 
 	"github.com/parstis/bnpl-backend/internal/buildprofile"
 	"github.com/parstis/bnpl-backend/pkg/adapter/config"
-	checkoutpaymentext "github.com/parstis/bnpl-backend/pkg/adapter/external/checkoutpayment"
-	creditassessmentext "github.com/parstis/bnpl-backend/pkg/adapter/external/creditassessment"
-	customerext "github.com/parstis/bnpl-backend/pkg/adapter/external/customer"
-	notificationext "github.com/parstis/bnpl-backend/pkg/adapter/external/notification"
+	creditassessmentext "github.com/parstis/bnpl-backend/pkg/adapter/external/services/creditassessment"
+	customerext "github.com/parstis/bnpl-backend/pkg/adapter/external/services/customer"
+	checkoutpaymentext "github.com/parstis/bnpl-backend/pkg/adapter/external/services/financialcore/checkoutpayment"
+	notificationext "github.com/parstis/bnpl-backend/pkg/adapter/external/services/notification"
 	adaptercache "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/cache"
 	"github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/circuitbreaker"
 	adapterhttpclient "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/httpclient"
@@ -89,10 +89,13 @@ func noopTestConfig() *config.Config {
 					{ID: "m1", Secret: model.NewSecret("dGVzdC1tZXJjaGFudC1hdXRoLWlzc3VhbmNlLWtleSE=")},
 				},
 			},
-			PolicyAssignment: config.PolicyAssignment{
-				MobileHashPepperKeys: config.KeyEntries{
-					{ID: "v1", Secret: model.NewSecret("test-policy-assignment-mobile-hash-pepper-32b")},
+			MerchantPaymentLink: config.MerchantPaymentLink{
+				Rotation: config.MerchantPaymentLinkRotation{
+					DefaultGracePeriod: time.Hour,
+					MaxGracePeriod:     24 * time.Hour,
 				},
+				IssuanceDeliveryTTL: 24 * time.Hour,
+				ExpireBatchSize:     100,
 			},
 		},
 		Infrastructure: config.Infrastructure{
@@ -125,6 +128,12 @@ func noopTestConfig() *config.Config {
 			},
 			CircuitBreaker: config.CircuitBreaker{
 				Provider: circuitbreaker.NoopProvider,
+			},
+			Renderer: config.Renderer{
+				Provider: "gotenberg",
+				Gotenberg: config.RendererGotenberg{
+					BaseURL: "http://gotenberg:3000",
+				},
 			},
 			Task: config.Task{
 				Provider: taskadapter.NoopProvider,
@@ -235,6 +244,20 @@ func testAppWithInfrastructure(t *testing.T, cfg *config.Config) *App {
 	app.External = external
 
 	return app
+}
+
+func TestNewInfrastructures_KafkaProducerErrorSurvivesCleanup(t *testing.T) {
+	t.Parallel()
+
+	cfg := noopTestConfig()
+	cfg.Infrastructure.Messaging.Provider = messaging.KafkaProvider
+	cfg.Infrastructure.Messaging.Kafka.Topics.PaymentResults = "financial-core.payment-results"
+	cfg.Infrastructure.Messaging.Kafka.Topics.InstallmentPaymentRequests = "bnpl.installment_payment_requests"
+	app := &App{Config: cfg}
+
+	_, err := app.NewInfrastructures(context.Background())
+	require.ErrorContains(t, err, "initialize messaging publisher")
+	require.ErrorContains(t, err, "kafka producer brokers: empty")
 }
 
 func TestNewInfrastructures_NoopConfig(t *testing.T) {

@@ -1,0 +1,8 @@
+# BNPL short links are publicly accessible only on their own host.
+# Needs DNS + TLS SAN including s.dev.dlend.ir.
+# Match authority with and without explicit :443.
+name: bnpl_short_links
+# SHORT_LINK_PUBLIC_HOST — TLS SAN must include s.dev.dlend.ir
+domains:
+  - "s.dev.dlend.ir"
+  - "s.dev.dlend.ir:443"

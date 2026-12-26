@@ -1,0 +1,40 @@
+syntax = "proto3";
+
+package parstis.financial.payoutdestination.v1;
+
+option java_multiple_files = true;
+option java_package = "ir.parstis.financial.contracts.payoutdestination.v1";
+import "google/protobuf/timestamp.proto";
+
+// Read-only observation. Does not reserve the destination or authorize a payout.
+service MerchantSettlementReadinessService {
+  rpc GetMerchantSettlementReadiness(GetMerchantSettlementReadinessRequest)
+      returns (GetMerchantSettlementReadinessResponse);
+}
+
+message GetMerchantSettlementReadinessRequest {
+  string merchant_id = 1;
+}
+
+message GetMerchantSettlementReadinessResponse {
+  oneof result {
+    Ready ready = 1;
+    NotReady not_ready = 2;
+  }
+  google.protobuf.Timestamp observed_at = 3;
+
+  message Ready {
+    string destination_id = 1;
+    int64 destination_version = 2;
+  }
+
+  message NotReady {
+    Reason reason = 1;
+  }
+
+  enum Reason {
+    REASON_UNSPECIFIED = 0;
+    NO_VERIFIED_DESTINATION = 1;
+    AMBIGUOUS_DESTINATION = 2;
+  }
+}

@@ -1,0 +1,17 @@
+# Exact pre-session financial routes. Payouts and membership administration
+# still match the Identity JWT rule immediately below.
+- match:
+    safe_regex:
+      regex: '^/api/v1/payment-sessions/[^/]+(?:/(?:success|failed|cancelled))?$'
+    headers:
+      - name: ":method"
+        string_match:
+          exact: GET
+- match:
+    safe_regex:
+      regex: '^/api/v1/payment-callbacks/[^/]+$'
+    headers:
+      - name: ":method"
+        string_match:
+          safe_regex:
+            regex: "^(GET|POST)$"

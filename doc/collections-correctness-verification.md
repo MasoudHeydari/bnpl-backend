@@ -109,11 +109,11 @@ DNS/TLS and live Envoy redirect delivery were not verified.
 - `pkg/core/mock/mock_repo_Conn.go`
 - `pkg/core/mock/mock_repo_CustomerProfileTxQueryer.go`
 - `pkg/core/model/installment.go`
-- `pkg/core/policy/collections/v1/policy.go`
-- `pkg/core/policy/collections/v1/policy_test.go`
-- `pkg/core/policy/repaymentreminder/v1/policy.go`
-- `pkg/core/policy/repaymentreminder/v1/policy_test.go`
-- `pkg/core/policy/shortlinkdestination/policy.go`
+- `pkg/core/policy/dynamicpolicy/collections/v1/policy.go`
+- `pkg/core/policy/dynamicpolicy/collections/v1/policy_test.go`
+- `pkg/core/policy/dynamicpolicy/repaymentreminder/v1/policy.go`
+- `pkg/core/policy/dynamicpolicy/repaymentreminder/v1/policy_test.go`
+- `pkg/core/policy/staticpolicy/shortlinkdestination/policy.go`
 - `pkg/core/repo/conn.go`
 - `pkg/core/repo/customer_profilerp.go`
 - `pkg/core/usecase/collectionsuc/assess.go`

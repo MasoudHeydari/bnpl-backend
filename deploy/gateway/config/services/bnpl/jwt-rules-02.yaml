@@ -1,0 +1,21 @@
+- match:
+    path_separated_prefix: /api/v1/partner
+  requires:
+    allow_missing_or_failed: {}
+# BNPL hosted checkout uses an unguessable token and SMS OTP,
+# not a Gateway JWT. Keep this rule above the /api/ catch-all.
+- match:
+    path_separated_prefix: /api/v1/checkout-sessions
+  requires:
+    allow_missing_or_failed: {}
+# Public payment-link resolve (GET only). Nested checkout
+# session routes still require a normal BNPL JWT.
+- match:
+    safe_regex:
+      regex: ^/api/v1/payment/links/[^/]+$
+    headers:
+      - name: :method
+        string_match:
+          exact: GET
+  requires:
+    allow_missing_or_failed: {}

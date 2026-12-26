@@ -3,6 +3,8 @@ package bootstrap
 import (
 	"errors"
 	"fmt"
+
+	adaptertrace "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/trace"
 )
 
 // releaseResources closes process-owned shared dependencies exactly once.
@@ -59,6 +61,9 @@ func (a *App) closeSharedResources(record func(step string, err error)) error {
 	step("task", a.Infrastructure.closeTask())
 	step("external", a.External.Close())
 	step("database", a.closePool())
+	if _, ok := a.Infrastructure.Trace.(adaptertrace.Instrumentation); ok {
+		step("trace", a.Infrastructure.closeTrace())
+	}
 
 	// Keep error reporting alive until every other shared dependency has been
 	// released so shutdown failures can still be reported before transport close.

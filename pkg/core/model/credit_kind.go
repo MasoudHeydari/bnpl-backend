@@ -20,21 +20,20 @@ type CreditKind string
 const (
 	// PayInInstallmentsCreditKind is installment credit. The actual installment
 	// count and repayment plan are determined by the persisted Checkout Policy
-	// (ordinary v1 uses four; trusted v2 uses three).
+	// (ordinary v1 uses four; v2 uses three).
 	PayInInstallmentsCreditKind CreditKind = "pay_in_installments"
 	// PayNextMonthCreditKind is credit repaid on the first of the next Jalali month.
 	PayNextMonthCreditKind CreditKind = "pay_next_month"
 )
 
-// IsValid reports whether a credit kind is supported by BNPL.
+// IsValid reports whether a credit kind is registered with BNPL.
+//
+// Registration is not financial activation: see CreditKindDefinition and
+// CreditKind.IsEnabled. The built-in kinds are always registered.
 func (k CreditKind) IsValid() bool {
-	switch k {
-	case PayInInstallmentsCreditKind, PayNextMonthCreditKind:
-		return true
+	_, ok := LookupCreditKind(k)
 
-	default:
-		return false
-	}
+	return ok
 }
 
 // String returns the canonical persisted representation.

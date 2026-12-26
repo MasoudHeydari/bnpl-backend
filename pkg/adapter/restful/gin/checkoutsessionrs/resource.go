@@ -40,39 +40,38 @@ func RegisterPartner(
 	}
 
 	rs := &resource{checkoutSession: checkoutSession}
-	authMW := middleware.AuthContext()
 
 	sessions := router.Group("/checkout-sessions")
 	sessions.POST(
 		"",
-		authMW.RequireAny(permission.CheckoutSessionsCreateMerchant),
+		middleware.RequirePartnerTerminalAny(permission.CheckoutSessionsCreateMerchant),
 		rs.CreatePartner,
 	)
 	sessions.GET(
 		"/:checkout_session_id",
-		authMW.RequireAny(permission.CheckoutSessionsReadMerchant),
+		middleware.RequirePartnerTerminalAny(permission.CheckoutSessionsReadMerchant),
 		rs.GetPartnerStatus,
 	)
 	sessions.PUT(
 		"/:checkout_session_id/credit-kind",
-		authMW.RequireAny(permission.CheckoutSessionsCreateMerchant),
+		middleware.RequirePartnerTerminalAny(permission.CheckoutSessionsCreateMerchant),
 		rs.SelectCreditKind,
 	)
 	sessions.POST(
 		"/:checkout_session_id/cancel",
-		authMW.RequireAny(permission.CheckoutSessionsCreateMerchant),
+		middleware.RequirePartnerTerminalAny(permission.CheckoutSessionsCreateMerchant),
 		rs.CancelByMerchant,
 	)
 	sessions.POST(
 		"/:checkout_session_id/verify",
-		authMW.RequireAny(permission.CheckoutSessionsCreateMerchant),
+		middleware.RequirePartnerTerminalAny(permission.CheckoutSessionsCreateMerchant),
 		rs.VerifyByMerchant,
 	)
 
 	returnDestinations := router.Group("/return-destinations")
 	returnDestinations.PUT(
 		"/:destination_name",
-		authMW.RequireAny(permission.CheckoutReturnDestinationsManageMerchant),
+		middleware.RequirePartnerTerminalAny(permission.CheckoutReturnDestinationsManageMerchant),
 		rs.UpsertReturnDestination,
 	)
 }
@@ -103,7 +102,7 @@ func RegisterCustomerToken(
 	sessions := router.Group("/checkout-sessions")
 	sessions.Use(middleware.HostedExternalHardening())
 	sessions.GET("/:token", rs.GetHostedExternal)
-	sessions.POST("/:token/start", rs.StartHostedExternal)
+	sessions.PUT("/:token/selection", rs.SelectSelection)
 	sessions.POST("/:token/otp", rs.RequestHostedExternalOTP)
 	sessions.POST("/:token/confirm", rs.ConfirmHostedExternal)
 	sessions.GET("/:token/confirmation-status", rs.GetHostedConfirmationStatus)

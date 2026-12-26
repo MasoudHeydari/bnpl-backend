@@ -1,0 +1,12 @@
+{
+  "event_id": "71df4be0-3256-431a-a8eb-0c24ffef2290",
+  "schema_version": 1,
+  "correlation_id": "e56e255e-556e-4bfb-9b66-b221a639d047",
+  "occurred_at": "2026-11-29T08:30:00Z",
+  "merchant_id": "c4f139c9-8a44-42dd-9aad-6a0f60200b6d",
+  "event_type": "merchant_business_line_participation_requested",
+  "application_id": "4d16a4fa-8bdc-4e50-9bb7-6d88fd7c1846",
+  "request_id": "0bb456eb-945a-401d-b5d7-d51a974a7426",
+  "business_line_code": "bnpl",
+  "declaration_revision": 2
+}

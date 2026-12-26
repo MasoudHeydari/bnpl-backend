@@ -1,0 +1,12 @@
+services:
+  envoy-logging:
+    # The existing Local Alloy reads this container's stdout and stderr.
+    # No extra collector, host log directory or Docker socket in Envoy.
+    labels:
+      logging.parstis.enabled: "true"
+      logging.parstis.envoy.log-level: ${ENVOY_LOG_LEVEL:-info}
+    logging:
+      driver: json-file
+      options:
+        max-size: "50m"
+        max-file: "5"

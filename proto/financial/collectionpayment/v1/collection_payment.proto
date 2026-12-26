@@ -5,7 +5,7 @@ package parstis.financial.collectionpayment.v1;
 option go_package = "github.com/parstis/bnpl-backend/gen/proto/financial/collectionpayment/v1;collectionpaymentv1";
 
 import "google/protobuf/timestamp.proto";
-import "financial/common/v1/common.proto";
+import "parstis/financial/common/v1/common.proto";
 
 // Public v1 aggregate collection contract. RPC implementation and runtime registration are separate
 // acceptance gates; publishing this module does not claim these RPCs are enabled.

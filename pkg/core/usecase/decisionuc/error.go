@@ -4,6 +4,22 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 )
 
+// newCheckoutNotAllowedError rejects NEW Decision origination when Merchant
+// Reference denies new_checkout_allowed (or marks the outlet
+// order-preparation-only). It uses the same public key as Partner checkout
+// admission so clients see one consistent contract.
+func newCheckoutNotAllowedError(cause error) error {
+	return cerr.NewPublic(
+		cerr.CodeForbidden,
+		"error.new_checkout_not_allowed",
+		cause,
+		cerr.Details{
+			Fields:     []string{},
+			Violations: []cerr.Violation{},
+		},
+	)
+}
+
 // invalidCheckoutKeyError translates a model.NormalizeCheckoutKey failure into
 // a client-safe public error.
 //
@@ -121,23 +137,23 @@ func purchaseChannelInvalidError() error {
 	)
 }
 
-// onlineStoreIDRequiredError returns a public validation error when an online
+// outletIDRequiredError returns a public validation error when an online
 // checkout has no store identity.
 //
 // There is no underlying technical failure; the use case detected invalid
 // input, so the error intentionally has no cause.
-func onlineStoreIDRequiredError() error {
+func outletIDRequiredError() error {
 	return cerr.NewPublic(
 		cerr.CodeInvalidArgument,
-		"error.online_store_id_required",
+		"error.outlet_id_required",
 		nil,
 		cerr.Details{
-			Fields: []string{"purchase_context.external_online_store_id"},
+			Fields: []string{"purchase_context.external_outlet_id"},
 			Violations: []cerr.Violation{
 				{
 					Code:       "REQUIRED",
-					MessageKey: "error.online_store_id_required",
-					Fields:     []string{"purchase_context.external_online_store_id"},
+					MessageKey: "error.outlet_id_required",
+					Fields:     []string{"purchase_context.external_outlet_id"},
 				},
 			},
 		},
@@ -166,23 +182,23 @@ func posGpsIDNotAllowedError() error {
 	)
 }
 
-// onlineStoreIDNotAllowedError rejects online-store data on a physical POS
+// outletIDNotAllowedError rejects online-store data on a physical POS
 // purchase context.
 //
 // There is no underlying technical failure; the use case detected invalid
 // input, so the error intentionally has no cause.
-func onlineStoreIDNotAllowedError() error {
+func outletIDNotAllowedError() error {
 	return cerr.NewPublic(
 		cerr.CodeInvalidArgument,
-		"error.online_store_id_not_allowed_for_pos_purchase",
+		"error.outlet_id_not_allowed_for_pos_purchase",
 		nil,
 		cerr.Details{
-			Fields: []string{"purchase_context.external_online_store_id"},
+			Fields: []string{"purchase_context.external_outlet_id"},
 			Violations: []cerr.Violation{
 				{
 					Code:       "NOT_ALLOWED",
-					MessageKey: "error.online_store_id_not_allowed_for_pos_purchase",
-					Fields:     []string{"purchase_context.external_online_store_id"},
+					MessageKey: "error.outlet_id_not_allowed_for_pos_purchase",
+					Fields:     []string{"purchase_context.external_outlet_id"},
 				},
 			},
 		},

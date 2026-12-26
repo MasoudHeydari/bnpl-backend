@@ -99,3 +99,35 @@ func TestCloseClosesUnderlyingClient(t *testing.T) {
 
 	require.NoError(t, c.Close())
 }
+
+func TestIncrementAcrossClientsKeepsOriginalExpiration(t *testing.T) {
+	t.Parallel()
+
+	first, server := newTestCache(t)
+	client := goredis.NewClient(&goredis.Options{Addr: server.Addr()})
+	second := redisadapter.New(client)
+	t.Cleanup(func() { _ = second.Close() })
+
+	ctx := context.Background()
+	const key = "shared-test-counter"
+
+	initial, err := first.Increment(ctx, key, 1, time.Minute)
+	require.NoError(t, err)
+	require.Equal(t, int64(1), initial)
+
+	server.FastForward(37 * time.Second)
+
+	shared, err := second.Increment(ctx, key, 1, time.Minute)
+	require.NoError(t, err)
+	require.Equal(t, int64(2), shared)
+
+	remaining, err := first.TTL(ctx, key)
+	require.NoError(t, err)
+	require.Equal(t, 23*time.Second, remaining)
+
+	server.FastForward(24 * time.Second)
+
+	next, err := second.Increment(ctx, key, 1, time.Minute)
+	require.NoError(t, err)
+	require.Equal(t, int64(1), next)
+}

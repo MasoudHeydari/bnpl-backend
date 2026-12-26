@@ -13,14 +13,15 @@ import (
 
 	"github.com/parstis/bnpl-backend/pkg/adapter/config"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres"
+	"github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/log/observer"
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/installmentrepaymentuc"
 )
 
 // TestE2E_InstallmentRepayment_LostFCResponse_ExpiresWithoutSessionRediscovery
-// drives logical time with the harness Fixed clock / aged created_at — it does not
-// sleep for PaymentSessionTTL.
+// advances the harness clock past the payment session TTL without changing
+// the immutable payment attempt or waiting in wall-clock time.
 func TestE2E_InstallmentRepayment_LostFCResponse_ExpiresWithoutSessionRediscovery(t *testing.T) {
 	resetDatabase(t)
 
@@ -46,6 +47,9 @@ func TestE2E_InstallmentRepayment_LostFCResponse_ExpiresWithoutSessionRediscover
 
 	pool := &postgres.Pool{Pool: testDB}
 	idGen := e2eUUIDIdentifierGenerator{}
+	repaymentObserver, err := observer.NewInstallmentRepayment(h.logger)
+	require.NoError(t, err)
+
 	repaymentUC, err := cfg.NewInstallmentRepaymentUseCase(
 		pool,
 		h.repos.CustomerProfile,
@@ -55,10 +59,13 @@ func TestE2E_InstallmentRepayment_LostFCResponse_ExpiresWithoutSessionRediscover
 		h.repos.InstallmentCharge,
 		h.repos.PaymentAttempt,
 		h.repos.Outbox,
+		h.repos.BusinessPartnerObligation,
+		h.repos.PaymentAttemptPayer,
 		h.fc,
 		h.clock,
 		h.logger,
 		idGen,
+		repaymentObserver,
 	)
 	require.NoError(t, err)
 
@@ -88,11 +95,10 @@ func TestE2E_InstallmentRepayment_LostFCResponse_ExpiresWithoutSessionRediscover
 	require.Nil(t, attempt.FinancialPaymentIntentID)
 	require.Equal(t, 1, h.fc.committedPaymentCount())
 
-	// Age past the immutable session TTL so local expiration may reclaim the row.
-	staleCreatedAt := h.clock.Now().UTC().Add(-model.InstallmentRepaymentPaymentSessionTTL - time.Minute)
-	updatePaymentAttemptCreatedAt(t, attempt.ID, staleCreatedAt)
-
-	h.advanceClock(time.Minute)
+	// Move past the attempt's session window without rewriting its immutable
+	// economic identity.
+	expiresAt := attempt.CreatedAt.Add(model.InstallmentRepaymentPaymentSessionTTL)
+	h.advanceClock(expiresAt.Sub(h.clock.Now()) + time.Minute)
 	_, err = repaymentUC.CreatePaymentAttempt(h.ctx, installmentrepaymentuc.CreatePaymentAttemptInput{
 		TenantID:          tenantID,
 		ContextID:         contextID,
@@ -109,7 +115,11 @@ func TestE2E_InstallmentRepayment_LostFCResponse_ExpiresWithoutSessionRediscover
 	afterTTL := queryInstallmentRepaymentAttemptByIdempotency(t, installmentID, idempotencyKey)
 	require.Equal(t, model.CreatedPaymentAttemptState, afterTTL.State)
 	require.Equal(t, attempt.ID, afterTTL.ID)
+	require.True(t, attempt.CreatedAt.Equal(afterTTL.CreatedAt))
 	require.Equal(t, idempotencyKey, afterTTL.IdempotencyKey)
+
+	expirationObserver, err := observer.NewPaymentAttemptExpiration(h.logger)
+	require.NoError(t, err)
 
 	expirationUC, err := cfg.NewPaymentAttemptExpirationUseCase(
 		pool,
@@ -117,13 +127,14 @@ func TestE2E_InstallmentRepayment_LostFCResponse_ExpiresWithoutSessionRediscover
 		h.repos.Outbox,
 		idGen,
 		h.clock,
-		h.logger,
+		expirationObserver,
 	)
 	require.NoError(t, err)
 	require.NoError(t, expirationUC.ProcessDue(h.ctx))
 
 	expired := queryInstallmentRepaymentAttemptByIdempotency(t, installmentID, idempotencyKey)
 	require.Equal(t, model.ExpiredPaymentAttemptState, expired.State)
+	require.True(t, attempt.CreatedAt.Equal(expired.CreatedAt))
 	require.False(t, expired.FinancialOutcomeResolved)
 	require.NotNil(t, expired.ExpiredAt)
 	require.Nil(t, expired.FinancialPaymentIntentID)
@@ -131,13 +142,18 @@ func TestE2E_InstallmentRepayment_LostFCResponse_ExpiresWithoutSessionRediscover
 	require.Equal(t, 1, h.fc.committedPaymentCount())
 	require.Equal(t, 1, countInstallmentRepaymentAttempts(t, contractRow.ID))
 
+	reconciliationObserver, err := observer.NewPaymentAttemptReconciliation(h.logger)
+	require.NoError(t, err)
+
 	reconciliationUC, err := cfg.NewPaymentAttemptReconciliationUseCase(
 		pool,
 		h.repos.PaymentAttempt,
 		h.repos.Contract,
 		h.repos.Outbox,
 		idGen,
+		h.PaymentResult,
 		h.clock,
+		reconciliationObserver,
 	)
 	require.NoError(t, err)
 	require.NoError(t, reconciliationUC.ProcessDue(h.ctx))
@@ -215,20 +231,6 @@ func queryInstallmentRepaymentAttemptByIdempotency(
 	require.NoError(t, err)
 
 	return attempt
-}
-
-func updatePaymentAttemptCreatedAt(t *testing.T, id model.PaymentAttemptID, createdAt time.Time) {
-	t.Helper()
-
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
-
-	_, err := testDB.Exec(ctx, `
-		UPDATE bnpl.payment_attempts
-		SET created_at = $2, updated_at = $2
-		WHERE id = $1
-	`, id, createdAt.UTC())
-	require.NoError(t, err)
 }
 
 func countInstallmentRepaymentAttempts(t *testing.T, contractID model.ContractID) int {

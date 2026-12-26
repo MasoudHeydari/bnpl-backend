@@ -8,8 +8,7 @@ import (
 
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
-	"github.com/parstis/bnpl-backend/pkg/core/policy"
-	"github.com/parstis/bnpl-backend/pkg/core/policy/checkout"
+	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/checkout"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 )
 
@@ -191,7 +190,15 @@ func (uc *UseCase) expirePaymentPendingContract(
 	// and merchant-funding policies. Never release that gate merely because local
 	// wall-clock expiry elapsed while an externally submitted payment or FC
 	// merchant-funding recognition has an unknown outcome.
-	safeToExpire, err := uc.paymentPendingContractSafeToExpire(ctx, paymentAttemptQ, decisionQ, contractRow)
+	var (
+		safeToExpire bool
+		err          error
+	)
+	if contractRow.PointCheckoutSessionID != nil {
+		safeToExpire, err = canExpireUnconfirmedPointContract(ctx, contractQ, contractRow.ID)
+	} else {
+		safeToExpire, err = uc.paymentPendingContractSafeToExpire(ctx, paymentAttemptQ, decisionQ, contractRow, tx)
+	}
 	if err != nil {
 		return expirePaymentPendingCounts{}, false, err
 	}
@@ -286,6 +293,7 @@ func (uc *UseCase) paymentPendingContractSafeToExpire(
 	paymentAttemptQ repo.PaymentAttemptTxQueryer,
 	decisionQ repo.DecisionTxQueryer,
 	contractRow model.Contract,
+	scopes ...repo.Tx,
 ) (bool, error) {
 	const op = "contractuc.UseCase.paymentPendingContractSafeToExpire"
 
@@ -294,7 +302,7 @@ func (uc *UseCase) paymentPendingContractSafeToExpire(
 	)
 	if err != nil {
 		if cerr.IsCode(err, cerr.CodeResourceNotFound) {
-			requiresPayment, modeErr := uc.contractRequiresInitialPaymentInTx(ctx, decisionQ, contractRow)
+			requiresPayment, modeErr := uc.contractRequiresInitialPaymentInTx(ctx, decisionQ, contractRow, scopes...)
 			if modeErr != nil {
 				return false, fmt.Errorf("%s: resolve activation mode: %w", op, modeErr)
 			}
@@ -331,6 +339,28 @@ func (uc *UseCase) paymentPendingContractSafeToExpire(
 	default:
 		return false, fmt.Errorf("unknown checkout payment attempt state %q", attempt.State)
 	}
+}
+
+// Point preparation can exist in either payment mode before the buyer claims
+// financial confirmation. Unlike legacy dispatch, that local-only work may
+// expire. Use the same exact proof in the queue and inside the locked writer.
+type pointPreConfirmationExpiryChecker interface {
+	CanExpireUnconfirmedPointContract(context.Context, model.ContractID) (bool, error)
+}
+
+func canExpireUnconfirmedPointContract(
+	ctx context.Context,
+	contractQ repo.ContractTxQueryer,
+	id model.ContractID,
+) (bool, error) {
+	const op = "contractuc.canExpireUnconfirmedPointContract"
+
+	checker, ok := contractQ.(pointPreConfirmationExpiryChecker)
+	if !ok {
+		return false, cerr.InternalError(fmt.Errorf("%s: cannot prove point expiry safety", op))
+	}
+
+	return checker.CanExpireUnconfirmedPointContract(ctx, id)
 }
 
 type paymentAttemptExpiryTransition struct {
@@ -408,6 +438,7 @@ func (uc *UseCase) contractRequiresInitialPaymentInTx(
 	ctx context.Context,
 	decisionQ repo.DecisionTxQueryer,
 	contractRow model.Contract,
+	scopes ...repo.Tx,
 ) (bool, error) {
 	const op = "contractuc.UseCase.contractRequiresInitialPaymentInTx"
 
@@ -416,10 +447,12 @@ func (uc *UseCase) contractRequiresInitialPaymentInTx(
 		return false, err
 	}
 
-	selected, err := uc.checkoutPolicies.Resolve(policy.Ref{
-		ID:      decision.PolicyID,
-		Version: decision.PolicyVersion,
-	})
+	var scope repo.Queryer
+	if len(scopes) > 0 {
+		scope = scopes[0]
+	}
+
+	selected, err := uc.managedRuntime.HistoricalCheckoutForDecision(ctx, scope, uc.checkoutPolicies, decision)
 	if err != nil {
 		return false, fmt.Errorf("%s: resolve checkout policy: %w", op, err)
 	}

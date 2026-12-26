@@ -1,56 +1,65 @@
-# Merchant terminal lifecycle smoke
+# Merchant terminal and browser return destination
 
-Non-interactive script that exercises panel terminal APIs and partner authenticate:
+Hits a local BNPL listener at `http://127.0.0.1:7080` with fixture identity
+headers. Requests go **directly to BNPL**, never through Envoy. See
+[suite setup](../README.md).
 
-1. `GET /api/v1/merchant/terminal`
-2. `POST` Provision (if empty) **or** Rotate with `grace_period_seconds=0` (if terminal already exists)
-3. Idempotent replay of that issuance (`Idempotency-Key`)
-4. Partner auth probe: wrong key → 401
-5. Rotate with grace → both keys accepted; `GET` shows `retiring`
-6. Retire retiring credential → old key 401; new key still accepted
-7. Print final `terminal_id` + `api_key` (and `export` lines) for other partner APIs
+Gateway / Envoy JWT checks live under `scripts/test/gateway-subject/`.
 
-Each HTTP call prints a colored **REQUEST** (headers + body) then **RESPONSE** block.
-
-Docs for each flow stay under [`doc/integration/merchant-terminal/`](../../../doc/integration/merchant-terminal/).
-
-## Run
-
-BNPL must be reachable (local compose / `make run`). Prefer the **app port**, not Envoy:
-
-```bash
-./scripts/test/merchant-terminal/run_terminal_lifecycle_flow.sh
+```sh
+./scripts/test/merchant-terminal/run_terminal_lifecycle_flow.sh --help
+./scripts/test/merchant-terminal/run_terminal_lifecycle_flow.sh issue
+./scripts/test/merchant-terminal/run_terminal_lifecycle_flow.sh lifecycle --channel online
 ```
 
-Or export the same vars and run `python3 scripts/test/merchant-terminal/terminal_lifecycle_flow.py`.
+Use the **external** Merchant and outlet UUIDs from the actual local profile;
+they are not internal BNPL IDs. Pass `--external-merchant-id` and
+`--external-outlet-id` or set the corresponding environment fields.
+The CLI has no fallback UUIDs. Use the per-suite ignored `.env` for local IDs.
+CLI options take precedence over process values, which take precedence over
+dotenv. Interactive issue prompts for missing identifiers.
+The local merchant actor must have the intended workspace and outlet scope.
+The `issue` default channel is `online`; explicitly select the approved
+`online` or `pos` channel for lifecycle or direct provision.
+`BNPL_ROTATE_GRACE_SECONDS` defaults to 3600 (positive for the grace path).
 
-## Why direct BNPL (not Envoy)
+| Action | Behavior |
+|---|---|
+| issue | Checks the actual active profile and workspace match, reads terminal, provisions or rotates after confirmation, validates the newly issued key with the Partner API, and then displays it once. Does not write a state or credential file. |
+| get | Reads `GET /api/v1/merchant/outlets/{external_outlet_id}/terminal`. |
+| provision | Creates an approved-channel terminal via POST on the same route. |
+| rotate | POSTs to `/credentials/rotate`; accepts optional `--grace-seconds`. |
+| retire | POSTs to `/credentials/{credential_id}/retire`; requires the retiring credential ID. |
+| probe | With a real issued Partner API key, authenticates to an unused checkout UUID. Only BNPL's structured `RESOURCE_NOT_FOUND` response passes. |
+| lifecycle | Reads, provisions or rotates, validates exact replay, tests retiring and active keys during grace, retires the old key, checks it is rejected and verifies that the active key still works. |
 
-Panel routes trust gateway `x-auth-*` headers that Envoy normally injects from JWT. This smoke injects those headers itself, so the base URL should be something like `http://127.0.0.1:7080`. Against Envoy, inbound `x-auth-*` are stripped unless you supply a real merchant JWT.
+Merchant calls use the fixture actor. Partner calls use only the terminal ID
+and real server-issued Partner API key. For `probe` and the return flow, use a
+private process environment `BNPL_TERMINAL_API_KEY` or the concealed prompt.
+Do not put keys in shell arguments or track them in environment samples.
 
-## Env
+Writes require confirmation, or `--confirm-write` with
+`--non-interactive`. Rotation can invalidate a credential immediately; run
+only on disposable test terminals. If a response is lost, reuse the exact
+operation and body with the same `--idempotency-key`, not a fresh key. For
+the lifecycle command optional `BNPL_PROVISION_IDEMPOTENCY_KEY`,
+`BNPL_ROTATE_ZERO_IDEMPOTENCY_KEY` and
+`BNPL_ROTATE_GRACE_IDEMPOTENCY_KEY` let you supply stable keys.
+`provision` and `rotate` can optionally store a credential via
+`--credential-output` at a new private destination; normal logs and state
+files never include the key. `issue` deliberately displays it only after
+the successful probe; run it in a private terminal without output capture.
 
-| Variable | Default |
-| --- | --- |
-| `BNPL_API_BASE` | `http://127.0.0.1:7080` |
-| `BNPL_EXTERNAL_MERCHANT_ID` | Damz seed `1e7c3dd4-0e8b-4ec1-aede-2a119f3ffecc` |
+Verbose mode (default) prints a colorful REQUEST / RESPONSE block for every
+call: method, URL, raw headers, request body, status, and response body.
+Use `--quiet` to suppress that. ANSI colors are always on; nothing is redacted.
 
-Dev seed (`000_dev.sql`) already provisions Damz/DMart partner terminals so most flows do not need Provision:
+## Browser return destination
 
-| Merchant | `X-Terminal-Id` | `X-API-Key` |
-| --- | --- | --- |
-| Damz | `1000000001` | `bnpl_ZGV2LWRhbXotcGFydG5lci1hcGkta2V5LXYxISEhISE` |
-| DMart | `1000000002` | `bnpl_ZGV2LWRtYXJ0LXBhcnRuZXItYXBpLWtleS12MSEhISE` |
+```sh
+./scripts/test/merchant-terminal/run_return_destination_flow.sh --name checkout-return --terminal-id 12345
+```
 
-Hashes use pepper `v1:dev-only-merchant-terminal-api-key-pepper-32b`. Damz also has `pay_in_installments` enabled in seed.
-| `BNPL_MERCHANT_TERMINAL_PERM` | `bnpl:merchant-terminals:manage:merchant` |
-| `BNPL_ROTATE_GRACE_SECONDS` | `3600` |
-| `BNPL_CA_CERT` / `BNPL_SSL_INSECURE` | same TLS helpers as checkout-flow |
-
-Also loads unset keys from the repo `.env` via `setdefault`.
-
-TTY output is colorized (JSON keys/strings/numbers, HTTP status, steps). Disable with `NO_COLOR=1` or `BNPL_NO_COLOR=1`; force with `FORCE_COLOR=1` / `BNPL_FORCE_COLOR=1`.
-
-## Side effects
-
-If the merchant already has a terminal (e.g. Damz used by checkout-flow), the script **rotates** credentials and prints the new `terminal_id` / `api_key`. Update `scripts/test/checkout-flow/run_hosted_confirm_flow.sh` afterward if you still need that key.
+Supply the browser return URL with `BNPL_RETURN_URL` or the concealed
+prompt. The command only invokes
+`PUT /api/v1/merchant/terminals/{terminal_id}/return-destination`.

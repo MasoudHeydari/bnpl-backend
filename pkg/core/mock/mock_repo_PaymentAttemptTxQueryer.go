@@ -2031,6 +2031,74 @@ func (_c *PaymentAttemptTxQueryer_ListInstallmentIDsWithNonTerminalAttempts_Call
 	return _c
 }
 
+// LockAllByContractID provides a mock function for the type PaymentAttemptTxQueryer
+func (_mock *PaymentAttemptTxQueryer) LockAllByContractID(ctx context.Context, contractID model.ContractID) ([]model.PaymentAttempt, error) {
+	ret := _mock.Called(ctx, contractID)
+
+	if len(ret) == 0 {
+		panic("no return value specified for LockAllByContractID")
+	}
+
+	var r0 []model.PaymentAttempt
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, model.ContractID) ([]model.PaymentAttempt, error)); ok {
+		return returnFunc(ctx, contractID)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, model.ContractID) []model.PaymentAttempt); ok {
+		r0 = returnFunc(ctx, contractID)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).([]model.PaymentAttempt)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, model.ContractID) error); ok {
+		r1 = returnFunc(ctx, contractID)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// PaymentAttemptTxQueryer_LockAllByContractID_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'LockAllByContractID'
+type PaymentAttemptTxQueryer_LockAllByContractID_Call struct {
+	*mock.Call
+}
+
+// LockAllByContractID is a helper method to define mock.On call
+//   - ctx context.Context
+//   - contractID model.ContractID
+func (_e *PaymentAttemptTxQueryer_Expecter) LockAllByContractID(ctx any, contractID any) *PaymentAttemptTxQueryer_LockAllByContractID_Call {
+	return &PaymentAttemptTxQueryer_LockAllByContractID_Call{Call: _e.mock.On("LockAllByContractID", ctx, contractID)}
+}
+
+func (_c *PaymentAttemptTxQueryer_LockAllByContractID_Call) Run(run func(ctx context.Context, contractID model.ContractID)) *PaymentAttemptTxQueryer_LockAllByContractID_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 model.ContractID
+		if args[1] != nil {
+			arg1 = args[1].(model.ContractID)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *PaymentAttemptTxQueryer_LockAllByContractID_Call) Return(paymentAttempts []model.PaymentAttempt, err error) *PaymentAttemptTxQueryer_LockAllByContractID_Call {
+	_c.Call.Return(paymentAttempts, err)
+	return _c
+}
+
+func (_c *PaymentAttemptTxQueryer_LockAllByContractID_Call) RunAndReturn(run func(ctx context.Context, contractID model.ContractID) ([]model.PaymentAttempt, error)) *PaymentAttemptTxQueryer_LockAllByContractID_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // LockByID provides a mock function for the type PaymentAttemptTxQueryer
 func (_mock *PaymentAttemptTxQueryer) LockByID(ctx context.Context, id model.PaymentAttemptID) (model.PaymentAttempt, error) {
 	ret := _mock.Called(ctx, id)
@@ -3443,6 +3511,75 @@ func (_c *PaymentAttemptTxQueryer_RecordReconciliationRequest_Call) Return(payme
 }
 
 func (_c *PaymentAttemptTxQueryer_RecordReconciliationRequest_Call) RunAndReturn(run func(ctx context.Context, id model.PaymentAttemptID, previousAttemptCount int, requestedAt time.Time, nextReconciliationAt time.Time, lastError *string, updatedAt time.Time) (model.PaymentAttempt, error)) *PaymentAttemptTxQueryer_RecordReconciliationRequest_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// RecordTerminalCheckoutSuccessEvidence provides a mock function for the type PaymentAttemptTxQueryer
+func (_mock *PaymentAttemptTxQueryer) RecordTerminalCheckoutSuccessEvidence(ctx context.Context, id model.PaymentAttemptID, paidAt time.Time, updatedAt time.Time) error {
+	ret := _mock.Called(ctx, id, paidAt, updatedAt)
+
+	if len(ret) == 0 {
+		panic("no return value specified for RecordTerminalCheckoutSuccessEvidence")
+	}
+
+	var r0 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, model.PaymentAttemptID, time.Time, time.Time) error); ok {
+		r0 = returnFunc(ctx, id, paidAt, updatedAt)
+	} else {
+		r0 = ret.Error(0)
+	}
+	return r0
+}
+
+// PaymentAttemptTxQueryer_RecordTerminalCheckoutSuccessEvidence_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'RecordTerminalCheckoutSuccessEvidence'
+type PaymentAttemptTxQueryer_RecordTerminalCheckoutSuccessEvidence_Call struct {
+	*mock.Call
+}
+
+// RecordTerminalCheckoutSuccessEvidence is a helper method to define mock.On call
+//   - ctx context.Context
+//   - id model.PaymentAttemptID
+//   - paidAt time.Time
+//   - updatedAt time.Time
+func (_e *PaymentAttemptTxQueryer_Expecter) RecordTerminalCheckoutSuccessEvidence(ctx any, id any, paidAt any, updatedAt any) *PaymentAttemptTxQueryer_RecordTerminalCheckoutSuccessEvidence_Call {
+	return &PaymentAttemptTxQueryer_RecordTerminalCheckoutSuccessEvidence_Call{Call: _e.mock.On("RecordTerminalCheckoutSuccessEvidence", ctx, id, paidAt, updatedAt)}
+}
+
+func (_c *PaymentAttemptTxQueryer_RecordTerminalCheckoutSuccessEvidence_Call) Run(run func(ctx context.Context, id model.PaymentAttemptID, paidAt time.Time, updatedAt time.Time)) *PaymentAttemptTxQueryer_RecordTerminalCheckoutSuccessEvidence_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 model.PaymentAttemptID
+		if args[1] != nil {
+			arg1 = args[1].(model.PaymentAttemptID)
+		}
+		var arg2 time.Time
+		if args[2] != nil {
+			arg2 = args[2].(time.Time)
+		}
+		var arg3 time.Time
+		if args[3] != nil {
+			arg3 = args[3].(time.Time)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+			arg3,
+		)
+	})
+	return _c
+}
+
+func (_c *PaymentAttemptTxQueryer_RecordTerminalCheckoutSuccessEvidence_Call) Return(err error) *PaymentAttemptTxQueryer_RecordTerminalCheckoutSuccessEvidence_Call {
+	_c.Call.Return(err)
+	return _c
+}
+
+func (_c *PaymentAttemptTxQueryer_RecordTerminalCheckoutSuccessEvidence_Call) RunAndReturn(run func(ctx context.Context, id model.PaymentAttemptID, paidAt time.Time, updatedAt time.Time) error) *PaymentAttemptTxQueryer_RecordTerminalCheckoutSuccessEvidence_Call {
 	_c.Call.Return(run)
 	return _c
 }

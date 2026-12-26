@@ -5,6 +5,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	adaptertrace "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/trace"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/header"
 	"github.com/parstis/bnpl-backend/pkg/core/trace"
 )
@@ -15,8 +16,9 @@ import (
 // Header behavior:
 //
 //   - X-Trace-Id:
-//     Reused from the incoming request when present; otherwise generated.
-//     Echoed back in the response.
+//     Resolved by the configured provider: legacy ULID reuses the incoming
+//     value, noop generates a local audit ID, and OTel uses the TraceID
+//     of its active SpanContext. Returned in the response.
 //
 //   - X-Request-Id:
 //     Reused from the incoming request when present; otherwise generated.
@@ -32,10 +34,7 @@ func TraceID(provider trace.Provider) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		ctx := c.Request.Context()
 
-		traceID := strings.TrimSpace(c.GetHeader(header.TraceID))
-		if traceID == "" {
-			traceID = provider.NewTraceID()
-		}
+		traceID := adaptertrace.RequestTraceID(provider, ctx, strings.TrimSpace(c.GetHeader(header.TraceID)))
 
 		ctx = trace.WithTraceID(ctx, traceID)
 		c.Header(header.TraceID, traceID)

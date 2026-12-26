@@ -1,0 +1,43 @@
+syntax = "proto3";
+
+package parstis.financial.businesssettlement.v1;
+
+option java_multiple_files = true;
+option java_package = "ir.parstis.financial.contracts.businesssettlement.v1";
+option java_outer_classname = "SettlementPayoutStatusProto";
+
+import "google/protobuf/timestamp.proto";
+
+// Read contract only. No provider call, execution, reservation or resend.
+// A separate mTLS workload capability and recorded source ownership are required.
+service SettlementPayoutStatusService {
+  rpc GetSettlementPayoutStatus(GetSettlementPayoutStatusRequest)
+      returns (GetSettlementPayoutStatusResponse);
+}
+
+message GetSettlementPayoutStatusRequest {
+  // FC payout UUID returned by RequestSettlement.
+  string payout_id = 1;
+}
+
+enum SettlementPayoutStatus {
+  SETTLEMENT_PAYOUT_STATUS_UNSPECIFIED = 0;
+  SETTLEMENT_PAYOUT_STATUS_REQUESTED = 1;
+  SETTLEMENT_PAYOUT_STATUS_PROCESSING = 2;
+  SETTLEMENT_PAYOUT_STATUS_UNKNOWN = 3;
+  SETTLEMENT_PAYOUT_STATUS_SUCCEEDED = 4;
+  SETTLEMENT_PAYOUT_STATUS_FAILED = 5;
+  SETTLEMENT_PAYOUT_STATUS_CANCELLED = 6;
+  // Provider reversal definitively recorded and booked by FC.
+  SETTLEMENT_PAYOUT_STATUS_REVERSED = 7;
+}
+
+message GetSettlementPayoutStatusResponse {
+  string payout_id = 1;
+  string allocation_id = 2;
+  optional string payout_attempt_id = 3;
+  SettlementPayoutStatus status = 4;
+  // Stored time for the reported transition, never the current read time.
+  // Absent if FC has no trustworthy persisted timestamp for the transition.
+  google.protobuf.Timestamp status_changed_at = 5;
+}

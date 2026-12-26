@@ -2,9 +2,11 @@ package merchantprofilerp
 
 import (
 	"context"
+	"fmt"
 	"time"
 
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres"
+	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 )
 
@@ -12,21 +14,19 @@ import (
 const merchantProfileColumns = `
 	id,
 	external_merchant_id,
+	external_subject_id,
 	display_name,
-	legal_name,
-	logo_url,
-	support_phone,
-	support_email,
 	status,
+	commercial_status,
 	funding_models,
 	settlement_models,
 	currencies,
 	risk_tier,
 	max_amount_minor,
-	max_amount_currency,
+	currency,
 	max_tenure_months,
-	requires_branch_mode,
 	jurisdiction,
+	aggregate_version,
 	created_at,
 	updated_at
 `
@@ -37,19 +37,14 @@ func Create[Q postgres.Queryer](
 	q Q,
 	merchantID model.ExternalMerchantID,
 	displayName string,
-	legalName string,
-	logoURL string,
-	supportPhone string,
-	supportEmail string,
 	status model.MerchantStatus,
 	fundingModels []model.FundingModel,
 	settlementModels []model.SettlementModel,
 	currencies []model.Currency,
 	riskTier model.RiskTier,
 	maxAmountMinor uint64,
-	maxAmountCurrency model.Currency,
+	currency model.Currency,
 	maxTenureMonths uint,
-	requiresBranchMode bool,
 	jurisdiction model.Jurisdiction,
 	createdAt time.Time,
 	updatedAt time.Time,
@@ -67,24 +62,19 @@ func Create[Q postgres.Queryer](
 INSERT INTO merchant_profiles (
 	external_merchant_id,
 	display_name,
-	legal_name,
-	logo_url,
-	support_phone,
-	support_email,
 	status,
 	funding_models,
 	settlement_models,
 	currencies,
 	risk_tier,
 	max_amount_minor,
-	max_amount_currency,
+	currency,
 	max_tenure_months,
-	requires_branch_mode,
 	jurisdiction,
 	created_at,
 	updated_at
 )
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
 RETURNING` + merchantProfileColumns
 
 	return postgres.QueryOne[model.MerchantProfile](
@@ -94,19 +84,14 @@ RETURNING` + merchantProfileColumns
 		query,
 		merchantID,
 		displayName,
-		legalName,
-		logoURL,
-		supportPhone,
-		supportEmail,
 		status,
 		fundingModels,
 		settlementModels,
 		currencies,
 		riskTier,
 		maxAmountMinor,
-		maxAmountCurrency,
+		currency,
 		maxTenureMonths,
-		requiresBranchMode,
 		jurisdiction,
 		createdAt,
 		updatedAt,
@@ -130,7 +115,7 @@ func GetByID[Q postgres.Queryer](
 	)
 }
 
-// GetByMerchantID returns a merchant profile by merchant identity id.
+// GetByMerchantID returns a merchant profile by Merchant Service identity.
 func GetByMerchantID[Q postgres.Queryer](
 	ctx context.Context,
 	q Q,
@@ -179,4 +164,68 @@ func LockByMerchantID[Q postgres.Queryer](
 		query,
 		merchantID,
 	)
+}
+
+// ApplyReferenceProjection updates Merchant-owned projection fields
+// for newer versions. The same version may only fill a previously unknown
+// subject when all other persisted facts match.
+func ApplyReferenceProjection[Q postgres.Queryer](
+	ctx context.Context,
+	q Q,
+	merchantID model.ExternalMerchantID,
+	contractingSubjectID *model.ExternalSubjectID,
+	displayName string,
+	commercialStatus model.MerchantCommercialStatus,
+	aggregateVersion int64,
+	updatedAt time.Time,
+) (bool, error) {
+	const op = "merchantprofilerp.ApplyReferenceProjection"
+
+	if aggregateVersion <= 0 {
+		return false, fmt.Errorf("%s: aggregate version must be positive", op)
+	}
+
+	if !commercialStatus.IsValid() {
+		return false, fmt.Errorf("%s: unsupported commercial status %q", op, commercialStatus)
+	}
+
+	if err := postgres.RequiredTimes(map[string]time.Time{"updated_at": updatedAt}); err != nil {
+		return false, err
+	}
+
+	const query = `
+UPDATE merchant_profiles
+SET
+	display_name = $2,
+	external_subject_id = COALESCE($6, external_subject_id),
+	commercial_status = $3,
+	aggregate_version = $4,
+	updated_at = $5
+WHERE external_merchant_id = $1
+  AND (aggregate_version < $4 OR
+       (aggregate_version = $4 AND external_subject_id IS NULL AND $6::uuid IS NOT NULL
+        AND display_name = $2 AND commercial_status = $3))
+RETURNING` + merchantProfileColumns
+
+	_, err := postgres.QueryOne[model.MerchantProfile](
+		ctx,
+		q,
+		"apply merchant reference projection",
+		query,
+		merchantID,
+		displayName,
+		commercialStatus,
+		aggregateVersion,
+		updatedAt,
+		contractingSubjectID,
+	)
+	if err != nil {
+		if cerr.IsCode(err, cerr.CodeResourceNotFound) {
+			return false, nil
+		}
+
+		return false, err
+	}
+
+	return true, nil
 }

@@ -28,7 +28,7 @@ func TestBuildExpirePaymentPendingAuditEvent(t *testing.T) {
 	previousAttemptState := model.SubmittedPaymentAttemptState
 	currentAttemptState := model.ManualReviewRequiredPaymentAttemptState
 	reason := "checkout_contract_expired_before_terminal_payment_result"
-	branchID := model.MerchantBranchProfileID(uuid.New())
+	branchID := model.MerchantOutletID(uuid.New())
 
 	event, err := buildExpirePaymentPendingAuditEvent(
 		"audit-event-id",
@@ -38,7 +38,7 @@ func TestBuildExpirePaymentPendingAuditEvent(t *testing.T) {
 				DecisionID:              model.DecisionID(uuid.New()),
 				CustomerID:              model.CustomerID(uuid.New()),
 				MerchantProfileID:       model.MerchantProfileID(uuid.New()),
-				MerchantBranchProfileID: &branchID,
+				MerchantOutletID: &branchID,
 				Status:                  model.PaymentPendingContractStatus,
 				ExpiresAt:               now.Add(-time.Minute),
 			},

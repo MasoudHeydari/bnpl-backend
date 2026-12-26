@@ -1,0 +1,13 @@
+{
+  "event_id": "2c33ea0e-36d5-4cd6-9ec8-aec288c69dd2",
+  "schema_version": 1,
+  "correlation_id": "e56e255e-556e-4bfb-9b66-b221a639d047",
+  "occurred_at": "2026-11-29T08:30:00Z",
+  "merchant_id": "c4f139c9-8a44-42dd-9aad-6a0f60200b6d",
+  "event_type": "merchant_business_line_participation_reactivated",
+  "aggregate_version": 9,
+  "request_id": "0bb456eb-945a-401d-b5d7-d51a974a7426",
+  "business_line_code": "bnpl",
+  "status": "READY",
+  "previous_status": "SUSPENDED"
+}

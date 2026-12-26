@@ -17,7 +17,7 @@ import (
 //	@Description	Production requires https return_url; development/test may use http only for localhost/loopback.
 //	@Description	Leading or trailing whitespace in return_url is rejected (not trimmed).
 //	@Description	enabled is optional: omit it to preserve the stored value (true on first registration).
-//	@Description	Requires the dedicated bnpl:checkout-return-destinations:manage:merchant permission.
+//	@Description	Requires the dedicated bnpl:checkoutreturndestinations:manage:merchant permission.
 //	@Tags			Checkout Sessions
 //	@Accept			json
 //	@Produce		json

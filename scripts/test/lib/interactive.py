@@ -22,7 +22,6 @@ _BRIGHT_CYAN = "\033[96m"
 _BRIGHT_GREEN = "\033[92m"
 _GRAY = "\033[90m"
 
-
 def select(title: str, options: Sequence[tuple[str, T]]) -> T:
     """Prompt for one of ``options`` as ``(label, value)`` pairs.
 
@@ -36,10 +35,8 @@ def select(title: str, options: Sequence[tuple[str, T]]) -> T:
 
     return _select_arrows(title, options)
 
-
 def _stdin_is_tty() -> bool:
     return hasattr(sys.stdin, "isatty") and sys.stdin.isatty()
-
 
 def _select_numbered(title: str, options: Sequence[tuple[str, T]]) -> T:
     print(cli_style.step(f"\n{title}"))
@@ -60,7 +57,6 @@ def _select_numbered(title: str, options: Sequence[tuple[str, T]]) -> T:
             return valid[choice]
 
         print(cli_style.warn(f"invalid choice; enter {keys}."))
-
 
 def _select_arrows(title: str, options: Sequence[tuple[str, T]]) -> T:
     print(cli_style.step(f"\n{title}"))
@@ -93,7 +89,6 @@ def _select_arrows(title: str, options: Sequence[tuple[str, T]]) -> T:
     finally:
         termios.tcsetattr(fd, termios.TCSADRAIN, old)
 
-
 def _draw_menu(
     options: Sequence[tuple[str, T]],
     index: int,
@@ -115,7 +110,6 @@ def _draw_menu(
 
     sys.stdout.flush()
 
-
 def _finalize_menu(options: Sequence[tuple[str, T]], index: int) -> None:
     """Leave the menu with only the chosen row highlighted."""
     sys.stdout.write(f"\033[{len(options)}A")
@@ -129,7 +123,6 @@ def _finalize_menu(options: Sequence[tuple[str, T]], index: int) -> None:
             sys.stdout.write(f"  {line}\n")
 
     sys.stdout.flush()
-
 
 def _read_key() -> str:
     ch = sys.stdin.read(1)

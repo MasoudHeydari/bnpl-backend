@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>BNPL local payment simulator</title>
+  <script defer src="/simulator.js"></script>
+</head>
+<body>
+  <main>
+    <h1>BNPL local payment simulator</h1>
+    <p>Development only. No money moves. Check BNPL normally after publication.</p>
+    <label for="token">Development token</label>
+    <input id="token" type="password" autocomplete="off" spellcheck="false">
+    <button id="load" type="button">Load payment details</button>
+    <p id="details" aria-live="polite"></p>
+    <fieldset id="outcomes" disabled>
+      <legend>Publish a simulated payment result</legend>
+      <button type="button" value="success">Success</button>
+      <button type="button" value="failure">Failure</button>
+      <button type="button" value="cancel">Cancel</button>
+      <button type="button" value="expire">Expire</button>
+    </fieldset>
+    <p id="result" aria-live="polite"></p>
+  </main>
+</body>
+</html>

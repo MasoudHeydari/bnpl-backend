@@ -1,0 +1,11 @@
+# Intentionally no access_log or wire logging: queries can contain codes.
+"@type": type.googleapis.com/envoy.extensions.filters.network.http_connection_manager.v3.HttpConnectionManager
+stat_prefix: oidc_pilot
+codec_type: AUTO
+normalize_path: true
+path_with_escaped_slashes_action: REJECT_REQUEST
+request_timeout: 30s
+stream_idle_timeout: 45s
+# Intentionally no access_log or wire logging (query strings can contain codes).
+route_config:
+  name: oidc_pilot

@@ -140,3 +140,33 @@ func TestCheckoutPaymentOutput_CustomerVisibleExpiresAtUsesEffectiveDeadline(t *
 	fromResult := checkoutPaymentOutputFromResult(result, fcExpiry, bnplDeadline)
 	require.Equal(t, bnplDeadline.UTC().Format(time.RFC3339), fromResult.ExpiresAt)
 }
+
+func TestPointConfirmationReplayDoesNotReplaceTerminalPaymentAttempt(t *testing.T) {
+	t.Parallel()
+
+	session := model.CheckoutSessionID{1}
+	contract := model.Contract{
+		PointCheckoutSessionID: &session,
+		Status:                 model.PaymentPendingContractStatus,
+		ExpiresAt:              time.Now().Add(time.Hour),
+	}
+
+	// Leave the DB, financial provider, and clock unset: replay of an
+	// already terminal attempt must not need any of them to fail closed.
+	uc := &UseCase{}
+	for _, state := range []model.PaymentAttemptState{
+		model.FailedPaymentAttemptState,
+		model.CanceledPaymentAttemptState,
+	} {
+		t.Run(string(state), func(t *testing.T) {
+			t.Parallel()
+
+			_, err := uc.ensureActiveCheckoutPaymentAttempt(
+				t.Context(), contract, model.PaymentAttempt{State: state},
+			)
+			var appErr *cerr.Error
+			require.ErrorAs(t, err, &appErr)
+			require.Equal(t, cerr.MessageKey("error.checkout_payment_attempt_terminal_state"), appErr.MessageKey)
+		})
+	}
+}

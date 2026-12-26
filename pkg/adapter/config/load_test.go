@@ -8,12 +8,14 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/parstis/bnpl-backend/internal/buildprofile"
 )
 
 const validVersionsYAML = `
 versions:
   database: 0.2.0
-  config: 0.3.0
+  config: 0.4.0
 `
 
 const validMinimalValidationYAML = `
@@ -68,8 +70,12 @@ usecases:
       max_grace_period: 168h
     issuance_delivery_ttl: 24h
     issuance_encryption_keys: m1:dGVzdC1tZXJjaGFudC1hdXRoLWlzc3VhbmNlLWtleSE=
-  policy_assignment:
-    mobile_hash_pepper_keys: v1:test-policy-assignment-mobile-hash-pepper-32b
+  merchant_payment_link:
+    rotation:
+      default_grace_period: 1h
+      max_grace_period: 24h
+    issuance_delivery_ttl: 24h
+    expire_batch_size: 100
 infrastructure:
   clock:
     location: UTC
@@ -95,6 +101,11 @@ infrastructure:
           interval: 10s
   circuit_breaker:
     provider: noop
+  renderer:
+    provider: gotenberg
+    noop:
+    gotenberg:
+      base_url: http://gotenberg:3000
 external:
   credit_assessment:
     provider: noop
@@ -285,4 +296,21 @@ func TestConfig_String_RedactsSecrets(t *testing.T) {
 	require.NotEmpty(t, out)
 	assert.NotContains(t, out, "secret-value")
 	assert.Contains(t, out, "REDACTED")
+}
+
+func TestLoadRetainsCompatibilityWithPreviousConfigVersion(t *testing.T) {
+	t.Parallel()
+
+	content := strings.Replace(validVersionsYAML, "config: 0.4.0", "config: 0.3.0", 1) + validMinimalValidationYAML
+	cfg, err := Load(writeConfigFile(t, content))
+	if buildprofile.IsProduction() {
+		// The previous schema passed version validation; the development-only
+		// noop fixture must still be rejected by the production binary.
+		require.ErrorContains(t, err, `logger provider "noop" is not allowed in production`)
+
+		return
+	}
+
+	require.NoError(t, err)
+	require.Equal(t, "0.3.0", cfg.Versions.Config.String())
 }

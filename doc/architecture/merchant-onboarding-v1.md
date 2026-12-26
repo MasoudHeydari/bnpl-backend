@@ -1,0 +1,481 @@
+# Merchant Onboarding V1: acceptance-point architecture
+
+This is the new target for natural-person onboarding, not a description of
+the currently deployed outlet-backed path. Baseline reviewed: `19018a70`.
+The scope is initial onboarding for a registered natural-person merchant
+without a physical outlet and with a valid website or social channel.
+Adding a physical outlet later must not revoke the existing online path.
+
+## Ownership
+
+Merchant Service owns Merchant, physical Outlet, and online Sales Channel
+identity and facts. BNPL owns Merchant participation and its own Acceptance
+Point, scoped terms and eligibility. A social account is a Sales Channel,
+not an Outlet. A Payment Link is BNPL's trusted Purchase Channel, not a Sales
+Channel. Financial Core executes settlement; no bank destination is collected
+by this workflow.
+
+A reference observation records the exact Merchant and Sales Channel, channel
+kind and status, source reference version, material destination revision, and
+observation time. These version fields are internal, opaque consumer evidence;
+they do not specify wire mappings, ordering, freshness, or provider guarantees.
+A display-only update may change the reference version without breaking the
+binding. A destination revision or channel kind change must not transfer the
+old binding. An inactive or incomplete observation cannot bind a point.
+A new local point is pending readiness, even when Merchant reports ACTIVE.
+
+## Baseline and gaps by delivery phase
+
+| Phase | Existing BNPL chain and what must change |
+| --- | --- |
+| 1. Point and reference | `pkg/core/model/merchant_outlet.go`, `pkg/core/external/merchant/reference.go`, and the official Merchant v1 Proto describe Merchant/Outlet facts. The local `MerchantAcceptancePoint` model and PostgreSQL store keep the trusted registration observation immutable and enforce owner and channel/destination uniqueness. The separate consumer port has no live adapter. No storefront or Outlet fallback. |
+| 2. Agreement scopes | `pkg/core/model/agreement.go`, `pkg/adapter/db/postgres/agreementrp/lineage.go` and the SQL governance guard support cooperation and organizational guarantees. A distinct Master and point-specific Annex have exact ownership, point lineage, and separate governing indexes. Only the internal initial Master can be issued and governed in Development through a separate approved command; Annex issuance remains closed. Legacy cooperation and guarantee lineage are not promoted into new legal evidence. |
+| 3. Point lifecycle | `pkg/core/usecase/merchantparticipationuc` and outlet lifecycle show local lifecycle patterns. An upstream channel status is a separate dimension; it cannot activate the point or clear a local suspension. Local suspension, return to readiness and termination are recorded as a scoped append-only history. Authorized command entry points, cross-service signals and activation are pending. |
+| 4. Commercial terms | The merchant commission, settlement and financing/channel eligibility consumers already use Policy Maker and versioned governing terms. The existing commission and settlement policy families can select an exact point assignment, without fallback, and an internal verifier checks accepted ranges and exact plan/channel approvals. PostgreSQL can record approval and revocation for the exact point, published plan version, and Payment Link channel in append-only history. Existing Merchant/Outlet eligibility does not populate these records. The Development-only administrative command `POST /api/v1/admin/merchant/onboarding-points/eligibility` requires both financing and purchase-channel management permissions and an idempotency key. It approves or revokes only the specified point and plan version. It does not activate a point or authorize a purchase. An internal Annex draft command freezes the approved point, plan version, eligibility revision and exact point-scoped policy terms against an effective Master. A separate internal issuance command renders the exact Annex and rechecks Merchant legal evidence, Master, point eligibility and the frozen policy terms before recording the PDF and moving to pending acceptance. It does not accept or activate terms. The Development API exposes draft reservation, issuance, contracting-party acceptance and independent activation under the point-annex routes. Activating the Annex does not activate the point, issue a Payment Link or prove settlement readiness. Checkout wiring remains pending. |
+| 5. Onboarding draft | `merchantparticipationuc/submit.go` already implements workspace-scoped command receipts and open-request handling. A persisted private draft now uses the same workspace boundary and command receipts, with scoped channel selection and optimistic revisions. The versioned snapshot can be sealed immutably; Development exposes workspace-scoped draft commands. Review lifecycle and Production routes are pending. Do not collect Merchant-owned data or invent provider fields. |
+| 6. Issuance and acceptance | The internal Master command reuses the immutable PDF and command receipt pipeline from `pkg/core/usecase/agreementuc/generate.go`, proving an exact sealed draft and current verified contracting person. Development exposes separate, authenticated issue, acknowledgment and independent activation routes; Production does not mount them. `accept.go` and SQL retain Signing Authority for the existing agreement types and reject V1 on that path. Internal Master acknowledgment records the exact PDF, merchant, authenticated actor and command in an append-only receipt. It does not activate the agreement or enable Annex issuance. |
+| 7. Checkout without an Outlet | `merchantpaymentlinkuc/create.go` and `checkoutsessionuc/create_payment_link.go` carry Outlet through link identity, replay and session attribution; `merchantadmission/guard.go` rechecks at commitment. Add a distinct point attribution through offer and contract, preserving exact comparison and trusted workspace scope. Making Outlet nullable alone silently weakens composite FKs; use an explicit exclusive source constraint and scoped FKs instead. |
+| 8. Automatic activation | Internal readiness diagnostics separate Merchant and Acceptance Point blockers. A current-looking channel observation can establish continuity, not provider freshness or authority; local suspension still denies participation. Legal acceptance, workspace authority, Financial Core readiness and origination are explicitly unresolved. This diagnostic cannot activate a point or authorize a purchase. |
+| 9. Financial and historical compatibility | `merchantsettlementuc/activation.go` freezes origination terms and replay does not recompute them from current Merchant state. Add point attribution before that freeze without rewriting old obligations. The PostgreSQL regression proves that terminating a point does not interrupt an already dispatched POS payout for the same Merchant: reconciliation keeps the original Financial Core key, entitlement, identities, amount and frozen settlement policy. It does not assert settlement of new point sales. |
+| 10. Tooling and observability | The internal read-only artifact inspector checks an exact, previously authorized agreement ID. It distinguishes missing, digest mismatch, inconsistent, and verified artifacts, including older reservations. It does not expose storage keys or documents, repair data, or enumerate orphaned files. The internal draft preview renders synthetic data through an explicitly preview-capable renderer and places a nonlegal notice in the renderer-owned page margin. The body, notice, and page counters use the same embedded Vazirmatn faces; BNPL rejects newly rendered PDFs with font substitution. It creates no agreement, document pointer, command receipt, acceptance or financial obligation. The existing admin gateway scope and permission checks protect the preview and inspection routes. Preview requires agreement management; exact artifact inspection requires agreement read-any. Neither tool is exposed on Merchant routes. |
+
+## Contracts that are not established
+
+- The vendored `proto/parstis/merchant/reference/v1` now defines
+  `GetSalesChannel` and `ListSalesChannels`. The BNPL adapter checks the
+  scoped Merchant and channel, exact destination identity, and source
+  observation. The definition and fake responses do not establish rollout
+  or workload access. Missing channel or registration facts must never be
+  inferred from an Outlet. The Development connection check returned an
+  active Merchant from `GetMerchant`, `Unavailable` from
+  `ListSalesChannels` and `PermissionDenied` from `ListOutlets`. These
+  checks are separate from the public Merchant registration HTTP flow.
+- Freeze the legal acceptance evidence and authorized actor semantics before
+  enabling acceptance without the legacy formal signing path.
+- The current Financial Core settlement contract is documented in
+  [Merchant settlement](../integration/financial-core/merchant-settlement-contract.md).
+  The names of Merchant and entitlement fields do not prove that the correct
+  verified destination can be selected. No local bank destination fallback.
+- Gateway proof and Merchant workspace permissions stay independent. Do not
+  infer control of a point from a caller-provided ID or an existing selected
+  Outlet grant; agree the required authority before exposing the new routes.
+
+## Local persistence and safety boundary
+
+The pre-release baseline adds `merchant_acceptance_points`. The composite
+foreign key binds both the BNPL Merchant profile and its external Merchant ID.
+A unique key on profile, external channel and destination revision prevents
+creating the same point twice despite display or provider version changes.
+A replacement destination requires a distinct point; this does not transfer
+participation, a contract, eligibility or old links. The SQL foreign key
+cannot prove upstream channel ownership on its own: the trusted registration
+observation and application-level validation are required. It does prevent a
+mismatched internal/external Merchant pair from being written.
+
+All stored bindings start in `pending_readiness` and Runtime can only SELECT and
+INSERT; it cannot mutate attribution, activate a point or delete the original
+observation. The current local status is derived from the latest immutable
+participation event. Repository reads require the exact merchant profile and point.
+Development can bind a pending point through its authorized onboarding
+command. No point activation, live checkout or Financial Core call is wired
+for this new scope. An upstream ACTIVE channel is not a BNPL participation status.
+
+The DB change updates the canonical **pre-release** schema and all matching
+repository fingerprints. It is additive and does not run against existing
+environments. Verify it on a disposable database; never reset the working
+database. Freeze the baseline at first Production release and use incremental
+migrations thereafter.
+
+## Agreement draft scope and compatibility
+
+The existing Agreement table holds internal Merchant Master and Acceptance
+Point Commercial Annex drafts. An Annex must point to a durable Acceptance
+Point for the same Merchant profile, and to an exact Merchant Master row of
+that same Merchant. A legacy cooperation agreement, guarantee, another Annex,
+or another Merchant cannot satisfy the Master FK. Two points belonging to the
+same Merchant can hold independent drafts and do not share a governing slot.
+
+The draft record is not a contractual commitment. Its point and Master
+references cannot be changed; public generation rejects the new types and the
+database independently prohibits moving them beyond draft, assigning a
+governing timestamp, or attaching issued PDF evidence while the legal flow
+is pending. Before a future issuance can use an Annex, it must lock and verify
+the exact current participating point and the governing Master (including the
+validity window); the structural FK alone does not establish acceptance or
+effectiveness. The old Agreement type, acceptance guard and receipts remain
+in force. New nullable identifiers are omitted from legacy serialized data.
+
+## Agreement artifact provenance
+
+The immutable PDF reservation binds an Annex to its exact Acceptance Point
+and Merchant Master. Recovery rejects a reserved artifact if either reference
+differs and never re-renders over that artifact. The new identifiers are
+omitted in legacy reservations, so their artifact fingerprints stay unchanged.
+
+Artifact integrity is separate from authorization. The internal Master command
+can issue a PDF to pending acknowledgment. Only an explicit action in the
+owning Merchant-wide workspace records a V1 consent in an append-only receipt,
+with the exact template version, PDF digest, authenticated actor and time.
+Only the verified individual contracting party can acknowledge the Master or
+Annex. A different workspace member cannot accept even with the accept
+permission. BNPL also refreshes Merchant legal facts before a new Master
+receipt; a retry only returns its already-recorded acknowledgment.
+The same command returns the original receipt; it does not edit the PDF, create
+formal signing evidence, or activate the Master. An independent administrator can govern the Master in Development after
+verifying the receipt and live legal attribution. The Annex remains draft-only.
+
+### Development HTTP flow
+
+1. An authorized administrator calls `POST /api/v1/admin/agreements/merchant-master/issue`
+   with `merchant_id`, `draft_id`, `draft_revision`, `template_code` and an
+   `Idempotency-Key`. The draft must be sealed. The service renders and stores
+   the actual Gotenberg PDF; this is not the preview route.
+2. With the verified Merchant-wide workspace and agreement read permission,
+   call `GET /api/v1/merchant/master-agreements` and follow the returned
+   `document_path` to download the stored bytes. Keep the listed template
+   ID, version and document SHA-256 for acknowledgment.
+3. With the agreement accept permission and the same workspace, call
+   `POST /api/v1/merchant/master-agreements/{id}/accept` with
+   `accepted: true`, `template_id`, `template_version`, `document_sha256`
+   and a new `Idempotency-Key`. Reusing that key for the same action returns
+   the original receipt. Issuance alone never records acknowledgment.
+4. A different authorized administrator calls
+   `POST /api/v1/admin/agreements/merchant-master/{id}/activate` with
+   `consent_command_id` and a new `Idempotency-Key`. BNPL checks the live
+   contracting party, exact PDF, agreement scope and the immutable receipt.
+   The activation decision governs only the Master; it does not admit a
+   purchase or authorize any Annex.
+
+Use synthetic fixtures in Development. The receipt is genuine BNPL evidence
+of the test action, not legacy formal signing or a Checkout approval.
+Only the separate activation decision makes the test Master governing.
+The new routes are absent from Production.
+
+## Point participation history
+
+The original channel observation and the local participation history are
+separate. A local command may suspend a pending point, return a suspended
+point to readiness, or terminate either state. Termination is terminal.
+No permitted event can mark the point active. An ACTIVE source channel does
+not clear local suspension, and one point's history does not affect any sibling.
+
+The history records the authorized scope, actor, command ID, previous and
+next states and revision. The owner FK, exact preceding state FK and unique
+revision prevent a skipped revision, stale competing transition or another
+Merchant's mutation. UPDATE and DELETE are not granted for history. No new
+public commands or emitted integration events are wired in this increment;
+entry-point authorization, command receipt/replay handling and active readiness
+verification will need to be composed with the existing flows before exposure.
+
+## Point commercial qualification
+
+The existing Policy Maker families `merchant_commission` and
+`merchant_settlement` recognize the internal `merchant_acceptance_point`
+scope. A scope must name a stored point. The point selector rejects global and
+merchant-wide matches; the legacy merchant selector does not supply a point
+scope and retains its existing fallbacks. Exact policy revisions and selection
+provenance come from the existing family revision fence and evaluator.
+
+The commercial check requires the exact effective Annex and its effective
+Master, a published exact plan version and approved plan and Payment Link
+channel outcomes for the same point. Commission can vary inside the accepted
+range; the accepted relative settlement schedule must still match. A sibling
+point, different plan version, changed schedule or missing explicit point
+policy does not inherit authority. This check only evaluates new terms.
+It does not re-evaluate historical settlement, create eligibility records,
+activate a point or make outletless checkout available yet.
+
+## Payment Link source boundary
+
+The pre-release schema can bind a link version to exactly one source: either
+an Outlet with its external ID, or an online Acceptance Point without either
+Outlet ID. The point reference must match both Merchant identifiers, and the
+root and each rotation must identify the same point. Lifecycle updates cannot
+change the source; a different material sales destination requires a new root.
+
+The existing Outlet-scoped repository cannot resolve, display, rotate, or
+retire a point-backed link. This holds even for an all-outlets workspace.
+The baseline now also ties an internal point-attributed checkout record to
+the exact link version, Merchant profile and Acceptance Point. A point row is
+unavailable. It can bind only its own exact Decision and Contract and cannot
+enter public confirmation or dispatch payment to Financial Core.
+The existing Outlet checkout repository does not read or advance point rows.
+The internal Payment Link preparation command now creates a version 1 root
+under the Merchant lifecycle lock using the exact Acceptance Point and both
+Merchant identifiers. A retry with the same Merchant and key replays only
+the same point's root; a different point cannot reuse that key. A suspended
+or terminated point cannot prepare or rotate a link. Rotation keeps the
+same source and logical root, applies the usual grace period, and replays
+only the same active version. Revocation can still invalidate the exact root
+after suspension without touching an originated checkout or an Outlet link.
+Neither the command results nor the outlet-facing repository expose the token.
+The authenticated internal start command can resolve a bearer link directly
+to its point version, with no client-supplied Merchant, Outlet or customer
+profile ID. It uses fresh Customer Reference evidence and checks that it matches
+the local Subject, Customer and verified legal person while the profile is
+locked. The write rechecks the exact link under the Merchant lifecycle lock.
+It returns source identifiers only, never either bearer token.
+Preparation does not authorize public issuance or operational checkout;
+those paths require point-specific activation and commitment evidence.
+
+## Point checkout offer evidence
+
+The point commercial verifier can build an internal offer freeze from trusted
+source rows and exact governing facts. The evidence binds the checkout,
+customer, evaluation generation, point, link version, accepted Master and
+Annex artifacts, published plan, and evaluated commission and settlement
+policies. Replacing a source, document, or policy does not replay the same
+offer. Settlement schedule data is copied rather than referenced through a
+mutable slice.
+
+An internal transaction can lock the point source only when the stored
+checkout, customer, generation, Merchant, point and exact link version all
+match. It also checks the latest local point lifecycle and locks the exact
+link version before testing usability. The point lifecycle writer shares
+the Merchant fence, so a stopped point cannot pass on a stale read after
+the writer commits. This read is isolated from ordinary Outlet checkout
+and never transitions the checkout to an operational state.
+
+The internal first-commitment preflight reuses the Customer subject trust
+contract to check the original customer and person binding, then reads the
+exact Merchant Sales Channel. Revoked buyer verification and channel
+retirement are independent reasons to refuse a new commitment; an unavailable
+dependency is not revocation. No fresh evidence is required to reconcile an
+already-originated payment.
+
+The transaction-side legal checker matches the exact Master and Annex
+artifacts frozen in the offer against two distinct, immutable V1 consent
+commands. It verifies the exact template, PDF digest, authenticated identity
+and agreement scope. Only the verified individual contracting party can
+acknowledge either document. A Master acknowledgment cannot be reused as
+an Annex acknowledgment, and neither agreement uses legacy formal signature
+acceptances. A separate administrator decision activates each agreement in
+Development; the agreement activation does not activate the sales point.
+
+The internal checkout preflight combines the stored session generation,
+exact point and link version, the governing documents and both consents,
+the approved plan version, and current point-specific Policy Maker terms.
+Revocation blocks new evidence even if the Annex and link remain valid.
+The internal checkout preparation command persists an outlet-free Checkout
+Session with the exact prepared link version and verified customer. It
+generates its own return URL, rejects replacing the source or amount for
+the same command, and returns no checkout bearer token. The isolated test
+exercises that writer and confirms the session stays unavailable even after
+its own Decision and Contract are linked. Separately, the internal
+decision binder records an evaluated allocation and the original checkout
+generation in the same transaction.
+The contract repository inherits the exact checkout from that Decision.
+Composite foreign keys permit the internal Checkout to link only the exact
+decision generation and the corresponding contract, instead of rejecting
+all attribution for an outlet-free Checkout. PostgreSQL rejects a different source, customer, plan, consent or contract
+financial snapshot. Point commercial quotes use both current policy
+assignments for the exact Acceptance Point and the accepted Annex, without
+falling back to the Merchant-wide quote path. Historical replay uses the
+pinned commission and relative settlement plan, not today's policy. Point activation, public offer evaluation and live
+purchase entry points are not enabled by this storage step. Financial
+Core's current merchant-entitlement and settlement contracts do not expose a read-only
+pre-sale verification of the destination and its readiness for a point.
+The application must not infer availability from an outlet, merchant-wide
+defaults, or a previous settlement. Existing obligations are unaffected.
+
+## Internal point credit evaluation
+
+The prepared Checkout can now be assessed without resolving an Outlet. The
+internal evaluator refreshes the buyer through Customer Reference outside
+the transaction, then compares the verified account/person to the exact
+Checkout customer. It resolves the existing owner/group checkout policy,
+allows only the plan already pinned by the active Annex and current point
+eligibility, and runs the same financing and Shared Credit gates used for
+Outlet checkout. Outlet absence is not a reason for denial when the trusted
+source is a valid Acceptance Point. A pending Merchant still cannot obtain
+approval. The assessment itself writes nothing. A separate internal command
+can persist that evaluated result, allocation, and exact decision source in
+one transaction, reusing the normal audit and installment writers. A denied
+decision may be replayed as history but cannot produce a contract. This still
+does not create a payment attempt or enable public purchase admission.
+
+## Internal point contract review
+
+The internal contract review checks fresh Customer and sales-channel evidence
+outside the transaction. Under the checkout and Shared Credit fences, it
+checks the exact historical Decision policy, accepted plan and documents,
+offered installments and current account capacity. A denied decision cannot
+be reviewed as a contract and no Payment Attempt or Contract is written by
+review. The internal preparation command reuses those checks in the same transaction
+that writes the contract, the frozen point quote, the installment links, and
+the exact checkout binding. A cash-based plan also writes its first local
+payment attempt; a merchant-funded plan does not. A failure rolls back the
+whole commitment. Repeating preparation for the same pending source does not
+create a second contract or attempt.
+
+The internal commitment entry point now resolves the real BNPL credit decision
+from the checkout generation and authenticated buyer. It passes only an
+approved or conditional decision to contract preparation; the caller cannot
+supply a Decision ID. A denied decision is returned without requesting
+financial readiness. Isolated checkout tests use synthetic Merchant/account
+state, but exercise the actual decision, offer, and contract writers.
+
+The internal resume entry point checks durable progress first using the exact
+authenticated buyer, checkout generation, point, link version, and credit
+kind. A committed contract or denial can be recovered after link revocation or
+a provider outage. Recovery reveals only the recorded decision and contract
+status. An unfinished preparation still runs all current admission checks;
+it never starts a financial operation from the recovered state.
+
+No public route invokes this command. It requires an authoritative readiness
+check for the exact point and channel, with no runtime implementation yet.
+Local preparation and a frozen quote are not authorization to dispatch
+payment or record merchant entitlement. Those still require point-specific
+public confirmation and Financial Core admission.
+
+### Financial Core destination binding
+
+The internal contract preparation reads Financial Core readiness by external
+Merchant ID, separately from the exact Merchant sales-channel check and
+before opening the write transaction. An absent, incomplete or future-dated
+observation cannot authorize preparation. The first successful preparation
+attaches the payout destination ID, version and observation time to the
+checkout in the same transaction as the contract binding. PostgreSQL rejects
+partial bindings and later substitution. Durable recovery returns that
+original pair without asking providers for current readiness.
+
+The observation is not a reservation. Operational dispatch remains closed
+until the official Financial Core wire contracts are imported and the same
+frozen pair can be sent when recording the entitlement and requesting
+settlement. A provider rejection of that pair must not trigger rebinding or
+selection of a replacement destination.
+
+## Draft progress before submission
+
+Merchant participation owns a private draft per external Merchant, even when
+the first local MerchantProfile does not exist. Opening again resumes the same
+draft. Reads, opening and selection use the verified merchant-wide Workspace
+and existing authorization/command receipt patterns. Selection uses trusted
+Merchant evidence already fetched outside the transaction. An outdated draft
+revision or ownership mismatch is rejected by the write path.
+
+This is saved progress, not a submitted participation request. It does not
+create a profile or point, issue or accept an agreement, fetch an external
+provider inside the transaction, or allow new credit. The internal seal requires explicit individual and complete registration facts,
+explicitly no physical outlet, and the same active channel and material
+destination as the exact selected draft revision. An unknown fact is not
+eligible. A display-only version change does not replace the destination.
+The sealed snapshot and revision are immutable under the Runtime role. This
+seal preserves the submission evidence; it does not enter the legacy Outlet
+review flow. Production does not expose this workflow.
+
+Development uses the verified merchant-wide workspace and
+`bnpl:merchant:participations:submit:merchant` for these operations:
+
+| Method | Path | Input |
+| --- | --- | --- |
+| POST | `/api/v1/merchant/onboarding-draft` | Opens or resumes the draft; `Idempotency-Key` UUID. |
+| GET | `/api/v1/merchant/onboarding-draft` | Reads the current workspace draft. |
+| PUT | `/api/v1/merchant/onboarding-draft/channel` | `draft_id`, `expected_revision`, `sales_channel_id`; `Idempotency-Key` UUID. |
+| POST | `/api/v1/merchant/onboarding-draft/seal` | `draft_id`, `expected_revision`; `Idempotency-Key` UUID. |
+
+The client sends only intent. BNPL reads the exact channel and registration
+facts from the Merchant Reference provider outside the write transaction.
+Unknown facts, unavailable providers and changed destinations never seal a
+draft. A successful retry returns the saved result even when Merchant is
+unavailable. The response does not contain provider snapshots, actor IDs or
+an approval.
+
+In Development an operator with `bnpl:merchant:participations:manage:any`
+can call `POST /api/v1/admin/merchant/onboarding-points/bind` with
+`merchant_id`, `draft_id`, `draft_revision` and a command UUID in
+`Idempotency-Key`. BNPL refreshes the selected channel, checks the exact
+sealed destination and binds it under the existing Merchant profile lock.
+The result is `pending_readiness`, never active. A replay returns the
+original point. No Outlet, terms approval, agreement or settlement is created.
+
+## Remaining end-to-end gates
+
+1. Confirm real Development workload access to the exact Merchant channel,
+   verified contracting-person evidence and initial registration facts. For
+   Merchant-side management, the Gateway must resolve selected workspace
+   authority rather than accepting a browser-provided scope.
+2. Establish a Financial Core pre-sale contract for the exact Merchant and
+   settlement destination revision. Settlement execution and status for an
+   accepted instruction are not readiness evidence. Missing or unavailable
+   readiness must not turn into approval.
+3. Connect point activation and authorized Payment Link delivery to public
+   Checkout confirmation and Financial Core fulfillment. The internal path
+   already makes the credit decision, prepares the exact contract, and
+   recovers committed preparation, but it does not create a public
+   confirmation attempt or dispatch payment. Preserve the existing
+   authority for already-dispatched and historical POS operations.
+4. In Development, exercise a genuine social-only Merchant from verified
+   onboarding through Master/Annex issuance and consent, then test the exact
+   Payment Link, checkout, Financial Core execution and reconciliation.
+   Isolated fixture passes establish BNPL behavior, not provider readiness.
+
+## Operator tools and observability
+
+The existing authorized Agreement Template Admin endpoints can manage,
+publish and activate versions for Merchant Master and Point Annex templates.
+Publishing a template is independent of issuing any legal agreement. It
+does not record consent, make a point ready, or open Checkout.
+
+The existing trusted admin gateway is the entry point:
+
+| Method and path | Permission | Result |
+| --- | --- | --- |
+| `POST /api/v1/admin/agreementtemplates/preview` | `bnpl:agreements:manage:any` | Downloads a synthetic, non-authoritative PDF marked "NOT FOR SIGNING". No agreement, accepted hash or storage pointer is created. |
+| `GET /api/v1/admin/agreements/{agreement_id}/artifact-inspection` | `bnpl:agreements:read:any` | Returns the status of the exact agreement. The optional RFC3339 `older_than` cutoff flags older reservations; it does not expire or delete them. |
+
+Inspection can distinguish an unreserved draft, a missing reserved PDF, a
+verified reserved PDF, a missing issued PDF, a verified issued PDF, a hash
+mismatch and other inconsistent artifact facts. A verified reservation is
+not an issued agreement. Use the existing authorized retry with the **same**
+generation command for a recoverable reservation. Do not repair mismatches
+by replacing PDFs or editing the recorded hash. Inspection checks one known
+agreement ID; it cannot enumerate orphaned objects or prove the whole storage
+bucket is consistent.
+
+### Development dashboard starting points
+
+Use the existing BNPL access logger and Central Alloy pipeline. Known Gin
+route templates, not raw URLs or IDs, are suitable dimensions. The two
+operator tool paths bypass raw Development HTTP debug capture; ordinary
+structured access logs remain available. Prometheus business counters, these
+log-derived request counts and Financial Core settlement records are separate
+sources and must not be interpreted interchangeably.
+
+Count operator calls and HTTP failures by route and status:
+
+```logql
+sum by (route, status) (
+  count_over_time(
+    {service="bnpl-service", application_env="development"}
+    |= "http request completed"
+    | json route="[\"http.route\"]", status="[\"http.status_code\"]"
+    | route=~"/api/v1/admin/agreementtemplates/preview|/api/v1/admin/agreements/:agreement_id/artifact-inspection"
+    | __error__=""
+    [5m]
+  )
+)
+```
+
+The same access-log view can show the existing Merchant participation,
+agreement and Payment Link request families. It counts HTTP calls, not
+agreements, point activations or successful sales; retries and authorization
+denials are requests too. The outlet-free activation, Sales Channel failure
+and purchase paths do not yet have verified live metrics. Do not infer their
+health from the existing Outlet routes.
+
+For dispatch and reconciliation, inspect the existing bounded batch events:
+
+```logql
+{service="bnpl-service", application_env="development"}
+|~ "merchant settlement execution (completed|failed)|merchant settlement not supported by financial core"
+| json
+```
+
+Check `unresolved_count`, `mismatched_count` and `manual_review_count` on
+completion records. These are batch observations, not proof that any
+particular instruction settled; confirm Financial Core's authoritative
+status before taking action. Correlate requests in Explore using structured
+`trace_id`, `request_id` and `correlation_id`; never promote them to index
+or metric labels. Do not add document content, legal identifiers, account
+details, JWTs, link tokens or financial instruction IDs to dashboard labels.

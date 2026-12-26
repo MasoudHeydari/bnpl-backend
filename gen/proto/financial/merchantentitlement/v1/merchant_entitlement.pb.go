@@ -7,9 +7,10 @@
 package merchantentitlementv1
 
 import (
-	v1 "github.com/parstis/bnpl-backend/gen/proto/financial/common/v1"
+	v1 "github.com/parstis/bnpl-backend/gen/proto/parstis/financial/common/v1"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
+	timestamppb "google.golang.org/protobuf/types/known/timestamppb"
 	reflect "reflect"
 	sync "sync"
 	unsafe "unsafe"
@@ -107,8 +108,10 @@ type RecordMerchantEntitlementRequest struct {
 	CustomerId                   string                        `protobuf:"bytes,6,opt,name=customer_id,json=customerId,proto3" json:"customer_id,omitempty"`
 	Economics                    *MerchantEntitlementEconomics `protobuf:"bytes,4,opt,name=economics,proto3" json:"economics,omitempty"`
 	CollectedCashPaymentIntentId *string                       `protobuf:"bytes,5,opt,name=collected_cash_payment_intent_id,json=collectedCashPaymentIntentId,proto3,oneof" json:"collected_cash_payment_intent_id,omitempty"`
-	unknownFields                protoimpl.UnknownFields
-	sizeCache                    protoimpl.SizeCache
+	// Required for a rollout-enrolled workload/merchant. FC validates and freezes this exact revision.
+	SettlementDestination *MerchantSettlementDestinationReference `protobuf:"bytes,7,opt,name=settlement_destination,json=settlementDestination,proto3" json:"settlement_destination,omitempty"`
+	unknownFields         protoimpl.UnknownFields
+	sizeCache             protoimpl.SizeCache
 }
 
 func (x *RecordMerchantEntitlementRequest) Reset() {
@@ -176,17 +179,78 @@ func (x *RecordMerchantEntitlementRequest) GetCollectedCashPaymentIntentId() str
 	return ""
 }
 
+func (x *RecordMerchantEntitlementRequest) GetSettlementDestination() *MerchantSettlementDestinationReference {
+	if x != nil {
+		return x.SettlementDestination
+	}
+	return nil
+}
+
+type MerchantSettlementDestinationReference struct {
+	state              protoimpl.MessageState `protogen:"open.v1"`
+	DestinationId      string                 `protobuf:"bytes,1,opt,name=destination_id,json=destinationId,proto3" json:"destination_id,omitempty"`
+	DestinationVersion int64                  `protobuf:"varint,2,opt,name=destination_version,json=destinationVersion,proto3" json:"destination_version,omitempty"`
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
+}
+
+func (x *MerchantSettlementDestinationReference) Reset() {
+	*x = MerchantSettlementDestinationReference{}
+	mi := &file_financial_merchantentitlement_v1_merchant_entitlement_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *MerchantSettlementDestinationReference) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*MerchantSettlementDestinationReference) ProtoMessage() {}
+
+func (x *MerchantSettlementDestinationReference) ProtoReflect() protoreflect.Message {
+	mi := &file_financial_merchantentitlement_v1_merchant_entitlement_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use MerchantSettlementDestinationReference.ProtoReflect.Descriptor instead.
+func (*MerchantSettlementDestinationReference) Descriptor() ([]byte, []int) {
+	return file_financial_merchantentitlement_v1_merchant_entitlement_proto_rawDescGZIP(), []int{2}
+}
+
+func (x *MerchantSettlementDestinationReference) GetDestinationId() string {
+	if x != nil {
+		return x.DestinationId
+	}
+	return ""
+}
+
+func (x *MerchantSettlementDestinationReference) GetDestinationVersion() int64 {
+	if x != nil {
+		return x.DestinationVersion
+	}
+	return 0
+}
+
 type RecordMerchantEntitlementResponse struct {
 	state                  protoimpl.MessageState `protogen:"open.v1"`
 	MerchantEntitlementId  string                 `protobuf:"bytes,1,opt,name=merchant_entitlement_id,json=merchantEntitlementId,proto3" json:"merchant_entitlement_id,omitempty"`
 	ReusedIdempotentResult bool                   `protobuf:"varint,2,opt,name=reused_idempotent_result,json=reusedIdempotentResult,proto3" json:"reused_idempotent_result,omitempty"`
-	unknownFields          protoimpl.UnknownFields
-	sizeCache              protoimpl.SizeCache
+	// The issuer supplies the first recognition instant; every replay returns it unchanged.
+	RecognizedAt  *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=recognized_at,json=recognizedAt,proto3" json:"recognized_at,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *RecordMerchantEntitlementResponse) Reset() {
 	*x = RecordMerchantEntitlementResponse{}
-	mi := &file_financial_merchantentitlement_v1_merchant_entitlement_proto_msgTypes[2]
+	mi := &file_financial_merchantentitlement_v1_merchant_entitlement_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -198,7 +262,7 @@ func (x *RecordMerchantEntitlementResponse) String() string {
 func (*RecordMerchantEntitlementResponse) ProtoMessage() {}
 
 func (x *RecordMerchantEntitlementResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_financial_merchantentitlement_v1_merchant_entitlement_proto_msgTypes[2]
+	mi := &file_financial_merchantentitlement_v1_merchant_entitlement_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -211,7 +275,7 @@ func (x *RecordMerchantEntitlementResponse) ProtoReflect() protoreflect.Message 
 
 // Deprecated: Use RecordMerchantEntitlementResponse.ProtoReflect.Descriptor instead.
 func (*RecordMerchantEntitlementResponse) Descriptor() ([]byte, []int) {
-	return file_financial_merchantentitlement_v1_merchant_entitlement_proto_rawDescGZIP(), []int{2}
+	return file_financial_merchantentitlement_v1_merchant_entitlement_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *RecordMerchantEntitlementResponse) GetMerchantEntitlementId() string {
@@ -226,6 +290,13 @@ func (x *RecordMerchantEntitlementResponse) GetReusedIdempotentResult() bool {
 		return x.ReusedIdempotentResult
 	}
 	return false
+}
+
+func (x *RecordMerchantEntitlementResponse) GetRecognizedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.RecognizedAt
+	}
+	return nil
 }
 
 // Capability-specific reversal economics. This intentionally remains separate
@@ -243,7 +314,7 @@ type MerchantEntitlementReversalEconomics struct {
 
 func (x *MerchantEntitlementReversalEconomics) Reset() {
 	*x = MerchantEntitlementReversalEconomics{}
-	mi := &file_financial_merchantentitlement_v1_merchant_entitlement_proto_msgTypes[3]
+	mi := &file_financial_merchantentitlement_v1_merchant_entitlement_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -255,7 +326,7 @@ func (x *MerchantEntitlementReversalEconomics) String() string {
 func (*MerchantEntitlementReversalEconomics) ProtoMessage() {}
 
 func (x *MerchantEntitlementReversalEconomics) ProtoReflect() protoreflect.Message {
-	mi := &file_financial_merchantentitlement_v1_merchant_entitlement_proto_msgTypes[3]
+	mi := &file_financial_merchantentitlement_v1_merchant_entitlement_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -268,7 +339,7 @@ func (x *MerchantEntitlementReversalEconomics) ProtoReflect() protoreflect.Messa
 
 // Deprecated: Use MerchantEntitlementReversalEconomics.ProtoReflect.Descriptor instead.
 func (*MerchantEntitlementReversalEconomics) Descriptor() ([]byte, []int) {
-	return file_financial_merchantentitlement_v1_merchant_entitlement_proto_rawDescGZIP(), []int{3}
+	return file_financial_merchantentitlement_v1_merchant_entitlement_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *MerchantEntitlementReversalEconomics) GetCurrency() string {
@@ -317,7 +388,7 @@ type ReverseMerchantEntitlementRequest struct {
 
 func (x *ReverseMerchantEntitlementRequest) Reset() {
 	*x = ReverseMerchantEntitlementRequest{}
-	mi := &file_financial_merchantentitlement_v1_merchant_entitlement_proto_msgTypes[4]
+	mi := &file_financial_merchantentitlement_v1_merchant_entitlement_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -329,7 +400,7 @@ func (x *ReverseMerchantEntitlementRequest) String() string {
 func (*ReverseMerchantEntitlementRequest) ProtoMessage() {}
 
 func (x *ReverseMerchantEntitlementRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_financial_merchantentitlement_v1_merchant_entitlement_proto_msgTypes[4]
+	mi := &file_financial_merchantentitlement_v1_merchant_entitlement_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -342,7 +413,7 @@ func (x *ReverseMerchantEntitlementRequest) ProtoReflect() protoreflect.Message 
 
 // Deprecated: Use ReverseMerchantEntitlementRequest.ProtoReflect.Descriptor instead.
 func (*ReverseMerchantEntitlementRequest) Descriptor() ([]byte, []int) {
-	return file_financial_merchantentitlement_v1_merchant_entitlement_proto_rawDescGZIP(), []int{4}
+	return file_financial_merchantentitlement_v1_merchant_entitlement_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *ReverseMerchantEntitlementRequest) GetMerchantEntitlementId() string {
@@ -377,7 +448,7 @@ type ReverseMerchantEntitlementResponse struct {
 
 func (x *ReverseMerchantEntitlementResponse) Reset() {
 	*x = ReverseMerchantEntitlementResponse{}
-	mi := &file_financial_merchantentitlement_v1_merchant_entitlement_proto_msgTypes[5]
+	mi := &file_financial_merchantentitlement_v1_merchant_entitlement_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -389,7 +460,7 @@ func (x *ReverseMerchantEntitlementResponse) String() string {
 func (*ReverseMerchantEntitlementResponse) ProtoMessage() {}
 
 func (x *ReverseMerchantEntitlementResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_financial_merchantentitlement_v1_merchant_entitlement_proto_msgTypes[5]
+	mi := &file_financial_merchantentitlement_v1_merchant_entitlement_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -402,7 +473,7 @@ func (x *ReverseMerchantEntitlementResponse) ProtoReflect() protoreflect.Message
 
 // Deprecated: Use ReverseMerchantEntitlementResponse.ProtoReflect.Descriptor instead.
 func (*ReverseMerchantEntitlementResponse) Descriptor() ([]byte, []int) {
-	return file_financial_merchantentitlement_v1_merchant_entitlement_proto_rawDescGZIP(), []int{5}
+	return file_financial_merchantentitlement_v1_merchant_entitlement_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *ReverseMerchantEntitlementResponse) GetMerchantEntitlementReversalId() string {
@@ -430,13 +501,13 @@ var File_financial_merchantentitlement_v1_merchant_entitlement_proto protoreflec
 
 const file_financial_merchantentitlement_v1_merchant_entitlement_proto_rawDesc = "" +
 	"\n" +
-	";financial/merchantentitlement/v1/merchant_entitlement.proto\x12(parstis.financial.merchantentitlement.v1\x1a financial/common/v1/common.proto\"\xc6\x02\n" +
+	";financial/merchantentitlement/v1/merchant_entitlement.proto\x12(parstis.financial.merchantentitlement.v1\x1a(parstis/financial/common/v1/common.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\xc6\x02\n" +
 	"\x1cMerchantEntitlementEconomics\x12\x1a\n" +
 	"\bcurrency\x18\x01 \x01(\tR\bcurrency\x12=\n" +
 	"\x1bcollected_cash_amount_minor\x18\x02 \x01(\x03R\x18collectedCashAmountMinor\x126\n" +
 	"\x17receivable_amount_minor\x18\x03 \x01(\x03R\x15receivableAmountMinor\x12A\n" +
 	"\x1dmerchant_payable_amount_minor\x18\x04 \x01(\x03R\x1amerchantPayableAmountMinor\x12P\n" +
-	"%merchant_transaction_fee_amount_minor\x18\x05 \x01(\x03R!merchantTransactionFeeAmountMinor\"\xa5\x03\n" +
+	"%merchant_transaction_fee_amount_minor\x18\x05 \x01(\x03R!merchantTransactionFeeAmountMinor\"\xaf\x04\n" +
 	" RecordMerchantEntitlementRequest\x12L\n" +
 	"\x06source\x18\x01 \x01(\v24.parstis.financial.common.v1.BusinessSourceReferenceR\x06source\x12\x1f\n" +
 	"\vmerchant_id\x18\x02 \x01(\tR\n" +
@@ -444,11 +515,16 @@ const file_financial_merchantentitlement_v1_merchant_entitlement_proto_rawDesc =
 	"\vcustomer_id\x18\x06 \x01(\tR\n" +
 	"customerId\x12d\n" +
 	"\teconomics\x18\x04 \x01(\v2F.parstis.financial.merchantentitlement.v1.MerchantEntitlementEconomicsR\teconomics\x12K\n" +
-	" collected_cash_payment_intent_id\x18\x05 \x01(\tH\x00R\x1ccollectedCashPaymentIntentId\x88\x01\x01B#\n" +
-	"!_collected_cash_payment_intent_idJ\x04\b\x03\x10\x04R\x13customer_subject_id\"\x95\x01\n" +
+	" collected_cash_payment_intent_id\x18\x05 \x01(\tH\x00R\x1ccollectedCashPaymentIntentId\x88\x01\x01\x12\x87\x01\n" +
+	"\x16settlement_destination\x18\a \x01(\v2P.parstis.financial.merchantentitlement.v1.MerchantSettlementDestinationReferenceR\x15settlementDestinationB#\n" +
+	"!_collected_cash_payment_intent_idJ\x04\b\x03\x10\x04R\x13customer_subject_id\"\x80\x01\n" +
+	"&MerchantSettlementDestinationReference\x12%\n" +
+	"\x0edestination_id\x18\x01 \x01(\tR\rdestinationId\x12/\n" +
+	"\x13destination_version\x18\x02 \x01(\x03R\x12destinationVersion\"\xd6\x01\n" +
 	"!RecordMerchantEntitlementResponse\x126\n" +
 	"\x17merchant_entitlement_id\x18\x01 \x01(\tR\x15merchantEntitlementId\x128\n" +
-	"\x18reused_idempotent_result\x18\x02 \x01(\bR\x16reusedIdempotentResult\"\x92\x03\n" +
+	"\x18reused_idempotent_result\x18\x02 \x01(\bR\x16reusedIdempotentResult\x12?\n" +
+	"\rrecognized_at\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\frecognizedAt\"\x92\x03\n" +
 	"$MerchantEntitlementReversalEconomics\x12\x1a\n" +
 	"\bcurrency\x18\x01 \x01(\tR\bcurrency\x12N\n" +
 	"$reversed_collected_cash_amount_minor\x18\x02 \x01(\x03R reversedCollectedCashAmountMinor\x12G\n" +
@@ -479,30 +555,34 @@ func file_financial_merchantentitlement_v1_merchant_entitlement_proto_rawDescGZI
 	return file_financial_merchantentitlement_v1_merchant_entitlement_proto_rawDescData
 }
 
-var file_financial_merchantentitlement_v1_merchant_entitlement_proto_msgTypes = make([]protoimpl.MessageInfo, 6)
+var file_financial_merchantentitlement_v1_merchant_entitlement_proto_msgTypes = make([]protoimpl.MessageInfo, 7)
 var file_financial_merchantentitlement_v1_merchant_entitlement_proto_goTypes = []any{
-	(*MerchantEntitlementEconomics)(nil),         // 0: parstis.financial.merchantentitlement.v1.MerchantEntitlementEconomics
-	(*RecordMerchantEntitlementRequest)(nil),     // 1: parstis.financial.merchantentitlement.v1.RecordMerchantEntitlementRequest
-	(*RecordMerchantEntitlementResponse)(nil),    // 2: parstis.financial.merchantentitlement.v1.RecordMerchantEntitlementResponse
-	(*MerchantEntitlementReversalEconomics)(nil), // 3: parstis.financial.merchantentitlement.v1.MerchantEntitlementReversalEconomics
-	(*ReverseMerchantEntitlementRequest)(nil),    // 4: parstis.financial.merchantentitlement.v1.ReverseMerchantEntitlementRequest
-	(*ReverseMerchantEntitlementResponse)(nil),   // 5: parstis.financial.merchantentitlement.v1.ReverseMerchantEntitlementResponse
-	(*v1.BusinessSourceReference)(nil),           // 6: parstis.financial.common.v1.BusinessSourceReference
+	(*MerchantEntitlementEconomics)(nil),           // 0: parstis.financial.merchantentitlement.v1.MerchantEntitlementEconomics
+	(*RecordMerchantEntitlementRequest)(nil),       // 1: parstis.financial.merchantentitlement.v1.RecordMerchantEntitlementRequest
+	(*MerchantSettlementDestinationReference)(nil), // 2: parstis.financial.merchantentitlement.v1.MerchantSettlementDestinationReference
+	(*RecordMerchantEntitlementResponse)(nil),      // 3: parstis.financial.merchantentitlement.v1.RecordMerchantEntitlementResponse
+	(*MerchantEntitlementReversalEconomics)(nil),   // 4: parstis.financial.merchantentitlement.v1.MerchantEntitlementReversalEconomics
+	(*ReverseMerchantEntitlementRequest)(nil),      // 5: parstis.financial.merchantentitlement.v1.ReverseMerchantEntitlementRequest
+	(*ReverseMerchantEntitlementResponse)(nil),     // 6: parstis.financial.merchantentitlement.v1.ReverseMerchantEntitlementResponse
+	(*v1.BusinessSourceReference)(nil),             // 7: parstis.financial.common.v1.BusinessSourceReference
+	(*timestamppb.Timestamp)(nil),                  // 8: google.protobuf.Timestamp
 }
 var file_financial_merchantentitlement_v1_merchant_entitlement_proto_depIdxs = []int32{
-	6, // 0: parstis.financial.merchantentitlement.v1.RecordMerchantEntitlementRequest.source:type_name -> parstis.financial.common.v1.BusinessSourceReference
+	7, // 0: parstis.financial.merchantentitlement.v1.RecordMerchantEntitlementRequest.source:type_name -> parstis.financial.common.v1.BusinessSourceReference
 	0, // 1: parstis.financial.merchantentitlement.v1.RecordMerchantEntitlementRequest.economics:type_name -> parstis.financial.merchantentitlement.v1.MerchantEntitlementEconomics
-	6, // 2: parstis.financial.merchantentitlement.v1.ReverseMerchantEntitlementRequest.source:type_name -> parstis.financial.common.v1.BusinessSourceReference
-	3, // 3: parstis.financial.merchantentitlement.v1.ReverseMerchantEntitlementRequest.economics:type_name -> parstis.financial.merchantentitlement.v1.MerchantEntitlementReversalEconomics
-	1, // 4: parstis.financial.merchantentitlement.v1.MerchantEntitlementService.RecordMerchantEntitlement:input_type -> parstis.financial.merchantentitlement.v1.RecordMerchantEntitlementRequest
-	4, // 5: parstis.financial.merchantentitlement.v1.MerchantEntitlementService.ReverseMerchantEntitlement:input_type -> parstis.financial.merchantentitlement.v1.ReverseMerchantEntitlementRequest
-	2, // 6: parstis.financial.merchantentitlement.v1.MerchantEntitlementService.RecordMerchantEntitlement:output_type -> parstis.financial.merchantentitlement.v1.RecordMerchantEntitlementResponse
-	5, // 7: parstis.financial.merchantentitlement.v1.MerchantEntitlementService.ReverseMerchantEntitlement:output_type -> parstis.financial.merchantentitlement.v1.ReverseMerchantEntitlementResponse
-	6, // [6:8] is the sub-list for method output_type
-	4, // [4:6] is the sub-list for method input_type
-	4, // [4:4] is the sub-list for extension type_name
-	4, // [4:4] is the sub-list for extension extendee
-	0, // [0:4] is the sub-list for field type_name
+	2, // 2: parstis.financial.merchantentitlement.v1.RecordMerchantEntitlementRequest.settlement_destination:type_name -> parstis.financial.merchantentitlement.v1.MerchantSettlementDestinationReference
+	8, // 3: parstis.financial.merchantentitlement.v1.RecordMerchantEntitlementResponse.recognized_at:type_name -> google.protobuf.Timestamp
+	7, // 4: parstis.financial.merchantentitlement.v1.ReverseMerchantEntitlementRequest.source:type_name -> parstis.financial.common.v1.BusinessSourceReference
+	4, // 5: parstis.financial.merchantentitlement.v1.ReverseMerchantEntitlementRequest.economics:type_name -> parstis.financial.merchantentitlement.v1.MerchantEntitlementReversalEconomics
+	1, // 6: parstis.financial.merchantentitlement.v1.MerchantEntitlementService.RecordMerchantEntitlement:input_type -> parstis.financial.merchantentitlement.v1.RecordMerchantEntitlementRequest
+	5, // 7: parstis.financial.merchantentitlement.v1.MerchantEntitlementService.ReverseMerchantEntitlement:input_type -> parstis.financial.merchantentitlement.v1.ReverseMerchantEntitlementRequest
+	3, // 8: parstis.financial.merchantentitlement.v1.MerchantEntitlementService.RecordMerchantEntitlement:output_type -> parstis.financial.merchantentitlement.v1.RecordMerchantEntitlementResponse
+	6, // 9: parstis.financial.merchantentitlement.v1.MerchantEntitlementService.ReverseMerchantEntitlement:output_type -> parstis.financial.merchantentitlement.v1.ReverseMerchantEntitlementResponse
+	8, // [8:10] is the sub-list for method output_type
+	6, // [6:8] is the sub-list for method input_type
+	6, // [6:6] is the sub-list for extension type_name
+	6, // [6:6] is the sub-list for extension extendee
+	0, // [0:6] is the sub-list for field type_name
 }
 
 func init() { file_financial_merchantentitlement_v1_merchant_entitlement_proto_init() }
@@ -517,7 +597,7 @@ func file_financial_merchantentitlement_v1_merchant_entitlement_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_financial_merchantentitlement_v1_merchant_entitlement_proto_rawDesc), len(file_financial_merchantentitlement_v1_merchant_entitlement_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   6,
+			NumMessages:   7,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

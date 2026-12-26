@@ -17,7 +17,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/require"
 
-	returndestination "github.com/parstis/bnpl-backend/pkg/core/policy/returndestination"
+	returndestination "github.com/parstis/bnpl-backend/pkg/core/policy/staticpolicy/returndestination"
 )
 
 func TestReturnDestinationConstraints_PostgreSQLEnforcesGrammar(t *testing.T) {
@@ -33,7 +33,7 @@ func TestReturnDestinationConstraints_PostgreSQLEnforcesGrammar(t *testing.T) {
 
 	merchantID := uuid.New()
 	merchantProfileID := seedMerchantProfile(t, ctx, tx, merchantID)
-	branchProfileID := seedOnlineBranchProfile(t, ctx, tx, merchantID)
+	outletProfileID := seedVirtualOutlet(t, ctx, tx, merchantProfileID, merchantID)
 
 	validName := "damz-web"
 	require.NoError(t, returndestination.ValidateDestinationName(validName))
@@ -42,8 +42,9 @@ func TestReturnDestinationConstraints_PostgreSQLEnforcesGrammar(t *testing.T) {
 		ctx,
 		`
 INSERT INTO bnpl.merchant_return_destinations (
-	external_merchant_id, destination_name, return_url, enabled
-) VALUES ($1, $2, $3, true)`,
+	merchant_outlet_id, external_merchant_id, destination_name, return_url, enabled
+) VALUES ($1, $2, $3, $4, true)`,
+		outletProfileID,
 		merchantID,
 		validName,
 		"https://merchant.example/return",
@@ -55,8 +56,8 @@ INSERT INTO bnpl.merchant_return_destinations (
 		`
 INSERT INTO bnpl.checkout_sessions (
 	merchant_profile_id,
-	merchant_branch_profile_id,
-	external_online_store_id,
+	merchant_outlet_id,
+	purchase_channel,
 	idempotency_key,
 	merchant_order_id,
 	customer_reference,
@@ -69,16 +70,14 @@ INSERT INTO bnpl.checkout_sessions (
 	currency,
 	status,
 	expires_at,
-	evaluation_generation,
-	offer_preparation_mode
+	evaluation_generation
 ) VALUES (
-	$1, $2, $3, $4, $5, '',
+	$1, $2, 'online', $3, $4, '',
 	'cs_' || md5(random()::text) || md5(random()::text), 'external_partner',
-	$6, $7, '', 1, 'IRR', 'open', now() + interval '1 hour', 1, 'on_start'
+	$5, $6, '', 1, 'IRR', 'open', now() + interval '1 hour', 1
 )`,
 		merchantProfileID,
-		branchProfileID,
-		uuid.New(),
+		outletProfileID,
 		"idem-"+uuid.NewString(),
 		"order-"+uuid.NewString(),
 		validName,
@@ -102,8 +101,9 @@ INSERT INTO bnpl.checkout_sessions (
 				tx,
 				`
 INSERT INTO bnpl.merchant_return_destinations (
-	external_merchant_id, destination_name, return_url, enabled
-) VALUES ($1, $2, $3, true)`,
+	merchant_outlet_id, external_merchant_id, destination_name, return_url, enabled
+) VALUES ($1, $2, $3, $4, true)`,
+				outletProfileID,
 				merchantID,
 				name,
 				"https://merchant.example/return",
@@ -119,8 +119,8 @@ INSERT INTO bnpl.merchant_return_destinations (
 				`
 INSERT INTO bnpl.checkout_sessions (
 	merchant_profile_id,
-	merchant_branch_profile_id,
-	external_online_store_id,
+	merchant_outlet_id,
+	purchase_channel,
 	idempotency_key,
 	merchant_order_id,
 	customer_reference,
@@ -133,16 +133,14 @@ INSERT INTO bnpl.checkout_sessions (
 	currency,
 	status,
 	expires_at,
-	evaluation_generation,
-	offer_preparation_mode
+	evaluation_generation
 ) VALUES (
-	$1, $2, $3, $4, $5, '',
+	$1, $2, 'online', $3, $4, '',
 	'cs_' || md5(random()::text) || md5(random()::text), 'external_partner',
-	$6, $7, '', 1, 'IRR', 'open', now() + interval '1 hour', 1, 'on_start'
+	$5, $6, '', 1, 'IRR', 'open', now() + interval '1 hour', 1
 )`,
 				merchantProfileID,
-				branchProfileID,
-				uuid.New(),
+				outletProfileID,
 				"idem-"+uuid.NewString(),
 				"order-"+uuid.NewString(),
 				name,
@@ -254,15 +252,21 @@ RETURNING id`, merchantID).Scan(&id)
 	return id
 }
 
-func seedOnlineBranchProfile(t *testing.T, ctx context.Context, tx pgx.Tx, merchantID uuid.UUID) uuid.UUID {
+func seedVirtualOutlet(
+	t *testing.T,
+	ctx context.Context,
+	tx pgx.Tx,
+	merchantProfileID uuid.UUID,
+	merchantID uuid.UUID,
+) uuid.UUID {
 	t.Helper()
 
 	var id uuid.UUID
 	err := tx.QueryRow(ctx, `
-INSERT INTO bnpl.merchant_branch_profiles (
-	external_merchant_id, external_branch_id, branch_type, status, jurisdiction
-) VALUES ($1, $2, 'online', 'active', 'IR')
-RETURNING id`, merchantID, uuid.New()).Scan(&id)
+INSERT INTO bnpl.merchant_outlets (
+	merchant_profile_id, external_merchant_id, external_outlet_id, status, presences, jurisdiction
+) VALUES ($1, $2, $3, 'active', '["VIRTUAL"]', 'IR')
+RETURNING id`, merchantProfileID, merchantID, uuid.New()).Scan(&id)
 	require.NoError(t, err)
 
 	return id

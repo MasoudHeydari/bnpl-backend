@@ -7,7 +7,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	customerext "github.com/parstis/bnpl-backend/pkg/adapter/external/customer"
+	customerext "github.com/parstis/bnpl-backend/pkg/adapter/external/services/customer"
 	circuitbreakernoop "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/circuitbreaker/noop"
 	lognoop "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/log/noop"
 )

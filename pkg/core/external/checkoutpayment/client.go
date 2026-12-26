@@ -3,6 +3,8 @@ package checkoutpayment
 import (
 	"context"
 	"time"
+
+	"github.com/parstis/bnpl-backend/pkg/core/model"
 )
 
 // PaymentStatus identifies the Financial Core checkout payment status.
@@ -56,7 +58,10 @@ const (
 // idempotency_record_id are intentionally absent: Financial Core owns them.
 //
 // BNPL CreateCheckoutPayment parties:
-//   - payer: PartyCustomer + trusted Customer Reference Service customer_id
+//   - payer: today PartyCustomer + trusted Customer Reference Service customer_id
+//     (debtor self-pay). Organizational payers (business_partner) require the
+//     proposed payer-debtor FC contract; BNPL Phase 2 models them in model.PayerRef
+//     but does not send them to FC yet.
 //   - payee: copied from PrepareCollectionObligationResult payment_recipient_*
 //     (new obligations typically PartyPlatform with empty party_id; never invent
 //     a default when Prepare omitted the recipient)
@@ -182,7 +187,7 @@ type PrepareCollectionObligationInput struct {
 	Currency              string
 	AmountMinor           int64
 	Application           CollectionApplication
-	MerchantEntitlementID string // required when Application is existing_receivable
+	MerchantEntitlementID model.ExternalMerchantEntitlementID // required when Application is existing_receivable
 	Description           string
 	DueAt                 time.Time
 }
@@ -214,16 +219,22 @@ type RecordMerchantEntitlementInput struct {
 	MerchantPayableAmountMinor        int64
 	CollectedCashPaymentIntentID      string
 	MerchantTransactionFeeAmountMinor int64
+	// SettlementDestination is the exact authoritative destination pinned before recognition.
+	SettlementDestination *model.SettlementDestinationReference
 }
 
 // RecordMerchantEntitlementResult identifies the durable FC merchant entitlement.
 type RecordMerchantEntitlementResult struct {
-	MerchantEntitlementID  string
+	MerchantEntitlementID model.ExternalMerchantEntitlementID
+	// RecognizedAt is Financial Core’s original recognition instant, unchanged on replay.
+	RecognizedAt           time.Time
 	ReusedIdempotentResult bool
 }
 
 // Client calls the Financial Core APIs required by checkout activation.
 type Client interface {
+	ReadSettlementDestination(ctx context.Context, merchant model.ExternalMerchantID) (model.SettlementDestinationReference, error)
+
 	PrepareCollectionObligation(ctx context.Context, input PrepareCollectionObligationInput) (PrepareCollectionObligationResult, error)
 
 	// CreateCheckoutPayment creates a checkout payment intent and session.

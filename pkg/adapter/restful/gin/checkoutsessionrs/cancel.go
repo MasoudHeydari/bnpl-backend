@@ -57,7 +57,7 @@ func (rs *resource) CancelByMerchant(c *gin.Context) {
 		return
 	}
 
-	merchantID, ok := authenticatedMerchantID(c)
+	principal, ok := authenticatedPartnerPrincipal(c)
 	if !ok {
 		return
 	}
@@ -66,7 +66,8 @@ func (rs *resource) CancelByMerchant(c *gin.Context) {
 		c.Request.Context(),
 		checkoutsessionuc.CancelByMerchantInput{
 			CheckoutSessionToken: token,
-			ExternalMerchantID:   merchantID,
+			ExternalMerchantID:   principal.ExternalMerchantID,
+			MerchantOutletID:     principal.MerchantOutletID,
 		},
 	)
 	if err != nil {

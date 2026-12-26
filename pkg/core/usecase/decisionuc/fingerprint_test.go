@@ -11,7 +11,9 @@ import (
 	sha256fingerprint "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/fingerprint/sha256"
 	"github.com/parstis/bnpl-backend/pkg/core/mock"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
-	checkoutcatalog "github.com/parstis/bnpl-backend/pkg/core/policy/checkout/catalog"
+	checkoutcatalog "github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/checkout/catalog"
+	"github.com/parstis/bnpl-backend/test/support/managedpolicyfixture"
+	"github.com/parstis/bnpl-backend/test/support/merchantversions"
 )
 
 func TestCheckoutFingerprint_DeterministicAndSensitiveToInputs(t *testing.T) {
@@ -26,22 +28,27 @@ func TestCheckoutFingerprint_DeterministicAndSensitiveToInputs(t *testing.T) {
 		mock.NewCustomerProfile(t),
 		mock.NewCreditAccount(t),
 		mock.NewMerchantProfile(t),
-		mock.NewMerchantBranchProfile(t),
+		mock.NewMerchantOutlet(t),
+		StubMerchantFinancingEligibility(),
+		StubMerchantPurchaseChannelEligibility(),
+		StubFinancingPlanCatalog(),
+		StubAgreementRepo(),
 		mock.NewCheckoutDecisionAllocation(t),
-		mock.NewPolicyAssignment(t),
 		mock.NewInstallment(t),
 		mock.NewInstallmentCharge(t),
 		mock.NewOutbox(t),
 		mock.NewClock(t),
 		sha256fingerprint.New(),
 		registry,
-		checkoutcatalog.DefaultRef(),
 		"bnpl.audit.events.v1",
 		mock.NewIdentifierGenerator(t),
 		mustTestJurisdictions(t),
 		metricsnoop.New(),
 		AllowAllNewCreditUsage{},
+		AllowNewCheckoutReference{},
+		merchantversions.New(),
 		newInternalTestObserver(t),
+		managedpolicyfixture.NewRuntime(t, mock.NewClock(t)),
 	)
 	require.NoError(t, err)
 

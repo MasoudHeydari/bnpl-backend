@@ -1,0 +1,137 @@
+//go:build development && integration
+
+package merchantonboardingdraftrp
+
+import (
+	"context"
+	"errors"
+	"os"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/stretchr/testify/require"
+
+	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres"
+	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantacceptancepointrp"
+	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantprofilerp"
+	"github.com/parstis/bnpl-backend/pkg/core/model"
+	"github.com/parstis/bnpl-backend/pkg/core/repo"
+)
+
+func TestWizardSnapshotAsRuntimeRole(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+	defer cancel()
+
+	dsn := os.Getenv("COLLECTIONS_RUNTIME_TEST_URL")
+	require.NotEmpty(t, dsn, "use the isolated integration database")
+	cfg, err := pgxpool.ParseConfig(dsn)
+	require.NoError(t, err)
+	cfg.ConnConfig.RuntimeParams["search_path"] = "bnpl,pg_catalog"
+	pool, err := postgres.NewPool(ctx, cfg)
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, pool.Close()) })
+
+	owner := model.ExternalMerchantID(uuid.New())
+	foreign := model.ExternalMerchantID(uuid.New())
+	now := time.Now().UTC().Truncate(time.Microsecond)
+	err = pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
+		out, err := ReadWizardSnapshot(ctx, conn, owner, now)
+		require.NoError(t, err)
+		require.Nil(t, out.Draft)
+		require.Nil(t, out.Profile)
+		require.Nil(t, out.Master)
+		require.Empty(t, out.Points)
+		return nil
+	})
+	require.NoError(t, err)
+
+	rollback := errors.New("rollback wizard fixtures")
+	err = pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
+		return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
+			db := postgres.MustTx(tx)
+			ownPoint := seedWizardPoint(t, ctx, tx, owner, now)
+			foreignPoint := seedWizardPoint(t, ctx, tx, foreign, now)
+
+			own, err := readWizardSnapshot(ctx, db, owner, now)
+			require.NoError(t, err)
+			require.NotNil(t, own.Draft)
+			require.True(t, own.Draft.Sealed)
+			require.EqualValues(t, 2, own.Draft.Revision)
+			require.Equal(t, ownPoint.MerchantProfileID, own.Profile.ID)
+			require.Equal(t, model.PendingReviewMerchantStatus, own.Profile.Status)
+			require.Len(t, own.Points, 1)
+			require.Equal(t, ownPoint.ID, own.Points[0].ID)
+			require.True(t, own.Points[0].Selected)
+			require.Empty(t, own.Points[0].Annexes)
+
+			other, err := readWizardSnapshot(ctx, db, foreign, now)
+			require.NoError(t, err)
+			require.Len(t, other.Points, 1)
+			require.Equal(t, foreignPoint.ID, other.Points[0].ID)
+			require.NotEqual(t, own.Draft.ID, other.Draft.ID)
+			return rollback
+		})
+	})
+	require.ErrorIs(t, err, rollback)
+}
+
+func seedWizardPoint(
+	t *testing.T,
+	ctx context.Context,
+	tx repo.Tx,
+	owner model.ExternalMerchantID,
+	now time.Time,
+) model.MerchantAcceptancePoint {
+	t.Helper()
+
+	actor := model.SubjectID(uuid.New())
+	draft, err := model.NewMerchantOnboardingDraft(model.MerchantOnboardingDraftID(uuid.New()), owner, actor, now)
+	require.NoError(t, err)
+	draftsQ := New().Tx(tx)
+	_, err = draftsQ.Insert(ctx, draft)
+	require.NoError(t, err)
+
+	channel := model.SalesChannelSnapshot{
+		ID: "test-wizard-channel", ExternalMerchantID: owner, Kind: model.SocialMediaSalesChannel,
+		Status: model.ActiveSalesChannel, ReferenceVersion: "1", DestinationRevision: "same", ObservedAt: now,
+	}
+	draft, err = draftsQ.SelectChannel(ctx, repo.MerchantOnboardingDraftSelection{
+		DraftID: draft.ID, Owner: owner, ExpectedRevision: draft.Revision, ChannelID: channel.ID,
+		Observation: channel, Actor: actor, At: now,
+	})
+	require.NoError(t, err)
+
+	_, err = draftsQ.Seal(ctx, model.MerchantOnboardingSubmissionSnapshot{
+		Schema: model.MerchantOnboardingSubmissionSchema, DraftID: draft.ID, Revision: draft.Revision,
+		Merchant: owner, MerchantVersion: 1, MerchantObservedAt: now, Channel: channel,
+	}, actor, now)
+	require.NoError(t, err)
+
+	profilesQ := merchantprofilerp.New().Tx(tx)
+	profile, err := profilesQ.Create(
+		ctx,
+		owner,
+		"Synthetic merchant",
+		model.PendingReviewMerchantStatus,
+		[]model.FundingModel{},
+		[]model.SettlementModel{},
+		[]model.Currency{},
+		model.HighRiskTier,
+		0,
+		"",
+		0,
+		model.IRJurisdiction,
+		now,
+		now,
+	)
+	require.NoError(t, err)
+
+	point, err := model.NewMerchantAcceptancePoint(model.MerchantAcceptancePointID(uuid.New()), profile, channel.ID, channel)
+	require.NoError(t, err)
+	pointsQ := merchantacceptancepointrp.New().Tx(tx)
+	point, err = pointsQ.Insert(ctx, point)
+	require.NoError(t, err)
+	return point
+}

@@ -49,7 +49,7 @@ func PanicRecovery(
 		}
 
 		if logger != nil {
-			logger.With(
+			logger.WithContext(requestContext(c)).With(
 				"panic",
 				fmt.Sprint(recovered),
 				"http_method",

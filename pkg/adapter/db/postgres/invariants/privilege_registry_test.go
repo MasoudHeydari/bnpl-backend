@@ -40,7 +40,26 @@ func TestPrivilegeRegistryMatchesInitialSchema(t *testing.T) {
 		}
 
 	}
-	require.Len(t, seen, 43)
+	require.Len(t, seen, 88)
+	require.Contains(t, seen, "financial_command_executions")
+	require.Contains(t, seen, "point_checkout_financial_confirmations")
+	require.Contains(t, seen, "checkout_point_decision_sources")
+	require.Contains(t, seen, "merchant_point_eligibility_history")
+	require.Contains(t, seen, "merchant_onboarding_consents")
+	require.Contains(t, seen, "merchant_onboarding_drafts")
+	require.Contains(t, seen, "merchant_acceptance_point_lifecycle")
+	require.Contains(t, seen, "merchant_acceptance_points")
+	require.NotContains(t, seen, "credit_eligibility_mobiles")
+	require.Contains(t, seen, "merchant_settlement_adjustments")
+	require.Contains(t, seen, "merchant_settlement_refund_inbox")
+	require.Contains(t, seen, "merchant_participation_requests")
+	require.Contains(t, seen, "merchant_financing_eligibilities")
+	require.NotContains(t, seen, "merchant_presences")
+	require.Contains(t, seen, "merchant_payment_links")
+	require.Contains(t, seen, "merchant_payment_link_issuance_deliveries")
+	require.Contains(t, seen, "agreements")
+	require.Contains(t, seen, "agreement_acceptances")
+	require.Contains(t, seen, "signing_authorities")
 	a := PrivilegeRegistry()
 	a[0].Operations[0] = "DELETE"
 	require.Equal(t, SelectOperation, PrivilegeRegistry()[0].Operations[0])

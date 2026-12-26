@@ -1,0 +1,286 @@
+# Synthetic Development/Test replies; never evidence of a real identity or legal authority.
+version: 1
+services:
+  parstis.merchant.reference.v1.MerchantReferenceService:
+    methods:
+      GetMerchant:
+        rules:
+          - match:
+              merchant_id: 8ae8a0b4-377f-4731-9c25-a44a3afaf201
+            response:
+              merchant:
+                merchant_id: 8ae8a0b4-377f-4731-9c25-a44a3afaf201
+                contracting_subject_id: 22222222-2222-4222-8222-222222222222
+                trade_name: Synthetic Social Shop
+                operational_status: MERCHANT_OPERATIONAL_STATUS_ACTIVE
+                merchant_version: 1
+                merchant_type: MERCHANT_TYPE_INDIVIDUAL
+                base_registration_status: BASE_REGISTRATION_STATUS_COMPLETED
+                has_physical_outlet: false
+              observed_at: '2026-01-01T10:00:00Z'
+          - match:
+              merchant_id: 11111111-1111-4111-8111-111111111111
+            response:
+              merchant:
+                merchant_id: 11111111-1111-4111-8111-111111111111
+                contracting_subject_id: 22222222-2222-4222-8222-222222222222
+                trade_name: Synthetic Shop
+                operational_status: MERCHANT_OPERATIONAL_STATUS_ACTIVE
+                merchant_version: 12
+              observed_at: '2020-12-01T10:00:00Z'
+        otherwise:
+          error:
+            code: NOT_FOUND
+            message: Synthetic reference outcome
+            details:
+              - '@type': type.googleapis.com/google.rpc.ErrorInfo
+                domain: parstis.merchant.reference.v1
+                reason: MERCHANT_NOT_FOUND
+      GetOutlet:
+        rules:
+          - match:
+              merchant_id: 11111111-1111-4111-8111-111111111111
+              outlet_id: 33333333-3333-4333-8333-333333333333
+            response:
+              outlet:
+                outlet_id: 33333333-3333-4333-8333-333333333333
+                merchant_id: 11111111-1111-4111-8111-111111111111
+                display_name: Test mixed outlet
+                operational_status: OUTLET_OPERATIONAL_STATUS_ACTIVE
+                outlet_version: 8
+                presences:
+                  - OUTLET_PRESENCE_PHYSICAL
+                  - OUTLET_PRESENCE_VIRTUAL
+                order_preparation_only: false
+                virtual_presence_attestation: VIRTUAL_PRESENCE_ATTESTATION_ATTESTED
+              observed_at: '2020-12-01T09:00:00Z'
+          - match:
+              merchant_id: 11111111-1111-4111-8111-111111111111
+              outlet_id: 44444444-4444-4444-8444-444444444444
+            response:
+              outlet:
+                outlet_id: 44444444-4444-4444-8444-444444444444
+                merchant_id: 11111111-1111-4111-8111-111111111111
+                display_name: Test outlet for preparation
+                operational_status: OUTLET_OPERATIONAL_STATUS_SUSPENDED
+                outlet_version: 9
+                presences:
+                  - OUTLET_PRESENCE_VIRTUAL
+                order_preparation_only: true
+                virtual_presence_attestation: VIRTUAL_PRESENCE_ATTESTATION_NOT_ATTESTED
+              observed_at: '2020-12-01T09:00:00Z'
+        otherwise:
+          error:
+            code: NOT_FOUND
+            message: Synthetic reference outcome
+            details:
+              - '@type': type.googleapis.com/google.rpc.ErrorInfo
+                domain: parstis.merchant.reference.v1
+                reason: OUTLET_NOT_FOUND
+      ListOutlets:
+        rules:
+          - match:
+              merchant_id: 11111111-1111-4111-8111-111111111111
+              page_size: 0
+              page_token: ''
+            response:
+              outlets:
+                - outlet_id: 33333333-3333-4333-8333-333333333333
+                  merchant_id: 11111111-1111-4111-8111-111111111111
+                  display_name: Test mixed outlet
+                  operational_status: OUTLET_OPERATIONAL_STATUS_ACTIVE
+                  outlet_version: 8
+                  presences:
+                    - OUTLET_PRESENCE_PHYSICAL
+                    - OUTLET_PRESENCE_VIRTUAL
+                  order_preparation_only: false
+                  virtual_presence_attestation: VIRTUAL_PRESENCE_ATTESTATION_ATTESTED
+                - outlet_id: 44444444-4444-4444-8444-444444444444
+                  merchant_id: 11111111-1111-4111-8111-111111111111
+                  display_name: Test outlet for preparation
+                  operational_status: OUTLET_OPERATIONAL_STATUS_SUSPENDED
+                  outlet_version: 9
+                  presences:
+                    - OUTLET_PRESENCE_VIRTUAL
+                  order_preparation_only: true
+                  virtual_presence_attestation: VIRTUAL_PRESENCE_ATTESTATION_NOT_ATTESTED
+              observed_at: '2020-12-01T09:00:00Z'
+              next_page_token: ''
+          - match:
+              merchant_id: 11111111-1111-4111-8111-111111111111
+              page_size: 1
+              page_token: ''
+            response:
+              outlets:
+                - outlet_id: 33333333-3333-4333-8333-333333333333
+                  merchant_id: 11111111-1111-4111-8111-111111111111
+                  display_name: Test mixed outlet
+                  operational_status: OUTLET_OPERATIONAL_STATUS_ACTIVE
+                  outlet_version: 8
+                  presences:
+                    - OUTLET_PRESENCE_PHYSICAL
+                    - OUTLET_PRESENCE_VIRTUAL
+                  order_preparation_only: false
+                  virtual_presence_attestation: VIRTUAL_PRESENCE_ATTESTATION_ATTESTED
+              observed_at: '2020-12-01T09:00:00Z'
+              next_page_token: synthetic-11111111-1111-4111-8111-111111111111-size-1-page-1
+          - match:
+              merchant_id: 11111111-1111-4111-8111-111111111111
+              page_size: 1
+              page_token: synthetic-11111111-1111-4111-8111-111111111111-size-1-page-1
+            response:
+              outlets:
+                - outlet_id: 44444444-4444-4444-8444-444444444444
+                  merchant_id: 11111111-1111-4111-8111-111111111111
+                  display_name: Test outlet for preparation
+                  operational_status: OUTLET_OPERATIONAL_STATUS_SUSPENDED
+                  outlet_version: 9
+                  presences:
+                    - OUTLET_PRESENCE_VIRTUAL
+                  order_preparation_only: true
+                  virtual_presence_attestation: VIRTUAL_PRESENCE_ATTESTATION_NOT_ATTESTED
+              observed_at: '2020-12-01T09:00:00Z'
+              next_page_token: ''
+          - match:
+              merchant_id: 11111111-1111-4111-8111-111111111111
+              page_size: 100
+              page_token: ''
+            response:
+              outlets:
+                - outlet_id: 33333333-3333-4333-8333-333333333333
+                  merchant_id: 11111111-1111-4111-8111-111111111111
+                  display_name: Test mixed outlet
+                  operational_status: OUTLET_OPERATIONAL_STATUS_ACTIVE
+                  outlet_version: 8
+                  presences:
+                    - OUTLET_PRESENCE_PHYSICAL
+                    - OUTLET_PRESENCE_VIRTUAL
+                  order_preparation_only: false
+                  virtual_presence_attestation: VIRTUAL_PRESENCE_ATTESTATION_ATTESTED
+                - outlet_id: 44444444-4444-4444-8444-444444444444
+                  merchant_id: 11111111-1111-4111-8111-111111111111
+                  display_name: Test outlet for preparation
+                  operational_status: OUTLET_OPERATIONAL_STATUS_SUSPENDED
+                  outlet_version: 9
+                  presences:
+                    - OUTLET_PRESENCE_VIRTUAL
+                  order_preparation_only: true
+                  virtual_presence_attestation: VIRTUAL_PRESENCE_ATTESTATION_NOT_ATTESTED
+              observed_at: '2020-12-01T09:00:00Z'
+              next_page_token: ''
+        otherwise:
+          error:
+            code: INVALID_ARGUMENT
+            message: Synthetic reference outcome
+            details:
+              - '@type': type.googleapis.com/google.rpc.ErrorInfo
+                domain: parstis.merchant.reference.v1
+                reason: INVALID_PAGE_TOKEN
+      GetSalesChannel:
+        rules:
+          - match:
+              merchant_id: 8ae8a0b4-377f-4731-9c25-a44a3afaf201
+              sales_channel_id: synthetic-social-channel
+            response:
+              sales_channel:
+                merchant_id: 8ae8a0b4-377f-4731-9c25-a44a3afaf201
+                sales_channel_id: synthetic-social-channel
+                type: SALES_CHANNEL_TYPE_SOCIAL_ACCOUNT
+                status: SALES_CHANNEL_STATUS_ACTIVE
+                channel_version: 2
+                social_account:
+                  platform_code: synthetic-network
+                  account_handle: test-shop
+              observed_at: '2026-01-01T10:00:00Z'
+          - match:
+              merchant_id: 11111111-1111-4111-8111-111111111111
+              sales_channel_id: synthetic-annex-channel
+            response:
+              sales_channel:
+                merchant_id: 11111111-1111-4111-8111-111111111111
+                sales_channel_id: synthetic-annex-channel
+                type: SALES_CHANNEL_TYPE_SOCIAL_ACCOUNT
+                status: SALES_CHANNEL_STATUS_ACTIVE
+                channel_version: 1
+                social_account:
+                  platform_code: instagram
+                  account_handle: bnpl-e2e
+              observed_at: '2026-01-01T10:00:00Z'
+        otherwise:
+          error:
+            code: NOT_FOUND
+            message: Synthetic reference outcome
+            details:
+              - '@type': type.googleapis.com/google.rpc.ErrorInfo
+                domain: parstis.merchant.reference.v1
+                reason: SALES_CHANNEL_NOT_FOUND
+      ListSalesChannels:
+        rules:
+          - match:
+              merchant_id: 8ae8a0b4-377f-4731-9c25-a44a3afaf201
+              page_size: 1
+              page_token: ''
+            response:
+              sales_channels:
+                - merchant_id: 8ae8a0b4-377f-4731-9c25-a44a3afaf201
+                  sales_channel_id: synthetic-social-channel
+                  type: SALES_CHANNEL_TYPE_SOCIAL_ACCOUNT
+                  status: SALES_CHANNEL_STATUS_ACTIVE
+                  channel_version: 2
+                  social_account:
+                    platform_code: synthetic-network
+                    account_handle: test-shop
+              next_page_token: second:synthetic
+              observed_at: '2026-01-01T10:00:00Z'
+          - match:
+              merchant_id: 8ae8a0b4-377f-4731-9c25-a44a3afaf201
+              page_size: 1
+              page_token: second:synthetic
+            response:
+              sales_channels:
+                - merchant_id: 8ae8a0b4-377f-4731-9c25-a44a3afaf201
+                  sales_channel_id: synthetic-website-channel
+                  type: SALES_CHANNEL_TYPE_WEBSITE
+                  status: SALES_CHANNEL_STATUS_RETIRED
+                  channel_version: 3
+                  website:
+                    public_url: https://synthetic.example.test
+              observed_at: '2026-01-01T10:00:00Z'
+        otherwise:
+          error:
+            code: NOT_FOUND
+            message: Synthetic reference outcome
+            details:
+              - '@type': type.googleapis.com/google.rpc.ErrorInfo
+                domain: parstis.merchant.reference.v1
+                reason: MERCHANT_NOT_FOUND
+  parstis.merchant.reference.v1.MerchantLegalReferenceService:
+    methods:
+      GetMerchantLegalReference:
+        rules:
+          - match:
+              merchant_id: 11111111-1111-4111-8111-111111111111
+              expected_contracting_subject_id: 22222222-2222-4222-8222-222222222222
+            response:
+              merchant_id: 11111111-1111-4111-8111-111111111111
+              contracting_subject_id: 22222222-2222-4222-8222-222222222222
+              verification_status: LEGAL_VERIFICATION_STATUS_VERIFIED
+              legal_data_version: individual-rev-3
+              evidence_reference: synthetic-merchant-evidence-1
+              verified_at: '2020-12-01T08:00:00Z'
+              observed_at: '2020-12-01T10:00:00Z'
+              valid_until: '2099-12-01T10:00:00Z'
+              legal_address: Synthetic customer address
+              postal_code: "0000000000"
+              individual:
+                national_code: "0100000005"
+                legal_given_name: Test Given
+                legal_family_name: Test Family
+        otherwise:
+          error:
+            code: NOT_FOUND
+            message: Synthetic reference outcome
+            details:
+              - '@type': type.googleapis.com/google.rpc.ErrorInfo
+                domain: parstis.merchant.reference.v1
+                reason: MERCHANT_NOT_FOUND

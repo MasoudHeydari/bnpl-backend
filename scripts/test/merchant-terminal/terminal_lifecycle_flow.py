@@ -1,33 +1,11 @@
 #!/usr/bin/env python3
-"""Smoke-test merchant terminal panel + partner authenticate flows.
-
-Flow:
-  1. GET /api/v1/merchant/terminal
-  2. Provision (if empty) OR Rotate grace=0 (if terminal already exists)
-  3. Idempotent replay of that issuance (same Idempotency-Key)
-  4. Partner auth probe: wrong key → 401
-  5. Rotate with short grace → retiring credential present
-  6. GET shows retiring; both old and new keys authenticate
-  7. Retire retiring credential
-  8. Old key → 401; new key still accepted; GET has no retiring
-  9. Print final terminal_id + api_key for other partner APIs
-
-Panel routes use synthetic gateway X-Auth-* headers. Hit BNPL directly
-(default http://127.0.0.1:7080), not Envoy — Envoy strips inbound X-Auth
-and expects a real JWT.
-
-Config (env, optional repo .env):
-  BNPL_API_BASE                 default http://127.0.0.1:7080
-  BNPL_EXTERNAL_MERCHANT_ID     default Damz seed (1e7c3dd4-…)
-  BNPL_MERCHANT_TERMINAL_PERM   default bnpl:merchant-terminals:manage:merchant
-  BNPL_ROTATE_GRACE_SECONDS     default 3600 (grace used in step 5)
-  BNPL_CA_CERT / BNPL_SSL_INSECURE  same TLS helpers as checkout-flow
-"""
+"""Manage terminals through the guarded local BNPL Development suite."""
 
 from __future__ import annotations
 
+import argparse
 import os
-import ssl
+import re
 import sys
 import time
 import uuid
@@ -38,60 +16,72 @@ SCRIPTS_DIR = Path(__file__).resolve().parents[1]
 if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR))
 
-from lib import cli_style  # noqa: E402
-from lib.api_client import APIClient  # noqa: E402
+from lib import cli_style, interactive  # noqa: E402
+from lib.env_config import EnvConfigError, load_suite_env  # noqa: E402
+from lib.merchant_flow import (  # noqa: E402
+    FlowError,
+    FlowSession,
+    Operation,
+    add_common_options,
+    secure_output,
+    validate_output,
+)
 
-REPO_ROOT = Path(__file__).resolve().parents[3]
+TERMINAL_PATH = "/api/v1/merchant/outlets/{external_outlet_id}/terminal"
+OPERATIONS = {
+    "get": Operation("GET", TERMINAL_PATH, "merchant"),
+    "provision": Operation(
+        "POST", TERMINAL_PATH, "merchant", (200, 201),
+        required=("channel",),
+        save={"terminal_id": "data.terminal_id"},
+        idempotent=True,
+        sensitive_response=True,
+    ),
+    "rotate": Operation(
+        "POST", TERMINAL_PATH + "/credentials/rotate", "merchant", (200, 201),
+        save={"terminal_id": "data.terminal_id"},
+        idempotent=True,
+        sensitive_response=True,
+    ),
+    "retire": Operation(
+        "POST", TERMINAL_PATH + "/credentials/{credential_id}/retire", "merchant",
+    ),
+}
 
-DEFAULT_EXTERNAL_MERCHANT_ID = "1e7c3dd4-0e8b-4ec1-aede-2a119f3ffecc"
-DEFAULT_MANAGE_PERM = "bnpl:merchant-terminals:manage:merchant"
 REQUEST_DELAY_SECONDS = 0.5
-
-
-def load_dotenv(path: Path) -> None:
-    if not path.is_file():
-        return
-
-    for raw in path.read_text(encoding="utf-8").splitlines():
-        line = raw.strip()
-        if not line or line.startswith("#") or "=" not in line:
-            continue
-
-        key, value = line.split("=", 1)
-        key = key.strip()
-        value = value.strip().strip("'").strip('"')
-        os.environ.setdefault(key, value)
 
 
 def optional_env(name: str, default: str = "") -> str:
     return os.environ.get(name, default).strip()
 
 
-def candidate_ca_files() -> list[Path]:
-    candidates: list[Path] = []
+def required_env(name: str) -> str:
+    value = os.environ.get(name, "")
+    if not value or value != value.strip():
+        raise SystemExit(f"{name} must be provided without surrounding whitespace")
 
-    explicit = optional_env("BNPL_CA_CERT")
-    if explicit:
-        candidates.append(Path(explicit).expanduser())
-
-    mkcert_root = Path.home() / ".local/share/mkcert/rootCA.pem"
-    candidates.append(mkcert_root)
-    candidates.append(REPO_ROOT / "assets/local-development/certs/ca.crt")
-    return candidates
+    return value
 
 
-def build_ssl_context() -> ssl.SSLContext | None:
-    if optional_env("BNPL_SSL_INSECURE") in {"1", "true", "TRUE", "yes", "YES"}:
-        ctx = ssl.create_default_context()
-        ctx.check_hostname = False
-        ctx.verify_mode = ssl.CERT_NONE
-        return ctx
+def outlet_uuid() -> str:
+    value = required_env("BNPL_EXTERNAL_OUTLET_ID")
+    try:
+        outlet = uuid.UUID(value)
+    except ValueError:
+        raise SystemExit("BNPL_EXTERNAL_OUTLET_ID must be a nonzero UUID") from None
 
-    for ca in candidate_ca_files():
-        if ca.is_file():
-            return ssl.create_default_context(cafile=str(ca))
+    if outlet.int == 0:
+        raise SystemExit("BNPL_EXTERNAL_OUTLET_ID must be a nonzero UUID")
 
-    return None
+    return str(outlet)
+
+
+def required_channel() -> str:
+    channel = required_env("BNPL_TERMINAL_CHANNEL")
+    if channel not in {"online", "pos"}:
+        raise SystemExit("BNPL_TERMINAL_CHANNEL must be exactly online or pos")
+
+    return channel
 
 
 def pause(seconds: float = REQUEST_DELAY_SECONDS) -> None:
@@ -106,15 +96,6 @@ def data_of(response: dict[str, Any]) -> Any:
     return response["data"]
 
 
-def panel_headers(external_merchant_id: str, permission: str) -> dict[str, str]:
-    return {
-        "x-auth-subject-id": external_merchant_id,
-        "x-auth-tenant-id": str(uuid.uuid4()),
-        "x-auth-context-id": str(uuid.uuid4()),
-        "x-auth-permissions": permission,
-    }
-
-
 def partner_headers(terminal_id: str, api_key: str) -> dict[str, str]:
     return {
         "X-Terminal-Id": terminal_id,
@@ -123,46 +104,33 @@ def partner_headers(terminal_id: str, api_key: str) -> dict[str, str]:
 
 
 def probe_partner_auth(
-    client: APIClient,
-    terminal_id: str,
-    api_key: str,
-    *,
-    expect_unauthorized: bool,
+        client: FlowSession,
+        terminal_id: str,
+        api_key: str,
+        *,
+        expect_unauthorized: bool,
 ) -> None:
-    """Probe PartnerTerminalAuth without creating a real checkout session.
-
-    Hits GET /partner/checkout-sessions/{cs_…} with a well-formed but
-    non-existent public token. Middleware runs first:
-      - 401 → credentials rejected
-      - anything else (typically 404) → credentials accepted; handler ran
-    """
-    # Canonical public token shape: cs_ + 64 lowercase hex (see CheckoutSessionToken).
-    probe_token = "cs_" + ("0" * 64)
-    path = f"/api/v1/partner/checkout-sessions/{probe_token}"
-    status, _ = client.request(
+    """Run the authenticated partner read route without creating a checkout."""
+    # The current Partner GET accepts a BNPL checkout session UUID, not a
+    # hosted customer token. An unused UUID must hit the not-found business path.
+    path = f"/api/v1/partner/checkout-sessions/{uuid.uuid4()}"
+    status, payload = client.request(
         "GET",
         path,
         headers=partner_headers(terminal_id, api_key),
-        accept_any_status=True,
+        statuses=(401,) if expect_unauthorized else (404,), sensitive_response=True,
     )
-    unauthorized = status == 401
-    if expect_unauthorized and not unauthorized:
-        raise SystemExit(
-            f"partner auth expected 401 with bad/retired key, got HTTP {status}"
-        )
+    if expect_unauthorized:
+        if status != 401:
+            raise SystemExit(f"partner auth expected 401 with bad/retired key, got HTTP {status}")
 
-    if not expect_unauthorized and unauthorized:
-        raise SystemExit("partner auth unexpected 401 with presented key")
-
-    if unauthorized:
         print(cli_style.ok("partner auth probe: rejected (401)"))
-    else:
-        print(
-            cli_style.ok(
-                f"partner auth probe: credentials accepted (HTTP {status}; "
-                "session lookup not the point of this step)"
-            )
-        )
+        return
+
+    if status != 404 or payload.get("code") != "RESOURCE_NOT_FOUND":
+        raise SystemExit(f"valid terminal key did not reach the BNPL checkout lookup (HTTP {status})")
+
+    print(cli_style.ok("partner auth probe: authenticated; unused checkout UUID returned 404"))
 
 
 def require_str(data: dict[str, Any], key: str) -> str:
@@ -170,45 +138,63 @@ def require_str(data: dict[str, Any], key: str) -> str:
     if not isinstance(value, str) or not value.strip():
         raise SystemExit(f"response data missing string field {key!r}")
 
+    if key == "api_key" and re.fullmatch(r"bnpl_[A-Za-z0-9_-]+", value) is None:
+        raise SystemExit("response contains an invalid API key format")
+
+    if key == "terminal_id" and re.fullmatch(r"[1-9][0-9]*", value) is None:
+        raise SystemExit("response contains an invalid terminal ID format")
+
+    if key == "credential_id":
+        try:
+            identifier = uuid.UUID(value)
+        except ValueError:
+            raise SystemExit("response contains an invalid credential ID format") from None
+
+        if identifier.int == 0:
+            raise SystemExit("response contains an invalid credential ID format")
+
+        return str(identifier)
+
     return value.strip()
 
 
-def main() -> None:
-    load_dotenv(REPO_ROOT / ".env")
+def require_terminal_write(action: str, non_interactive: bool, confirmed: bool) -> None:
+    if confirmed:
+        return
+    if non_interactive or not sys.stdin.isatty():
+        raise SystemExit("Terminal mutations require explicit --confirm-write")
+    if input(f"{action}? Type yes to continue: ").strip() != "yes":
+        raise SystemExit("Terminal change cancelled")
 
-    base_url = optional_env("BNPL_API_BASE", "http://127.0.0.1:7080")
-    external_merchant_id = optional_env(
-        "BNPL_EXTERNAL_MERCHANT_ID",
-        DEFAULT_EXTERNAL_MERCHANT_ID,
-    )
-    manage_perm = optional_env("BNPL_MERCHANT_TERMINAL_PERM", DEFAULT_MANAGE_PERM)
-    grace_seconds = int(optional_env("BNPL_ROTATE_GRACE_SECONDS", "3600"))
+
+def run_lifecycle(
+        client: FlowSession, *, non_interactive: bool = False, confirmed: bool = False,
+        outlet: str | None = None, channel: str | None = None,
+) -> None:
+    outlet = external_uuid(outlet, "External outlet ID") if outlet is not None else outlet_uuid()
+    channel = required_channel() if channel is None else channel
+    if channel not in {"online", "pos"}:
+        raise FlowError("Terminal channel must be online or pos")
+    terminal_path = f"/api/v1/merchant/outlets/{outlet}/terminal"
+    try:
+        grace_seconds = int(optional_env("BNPL_ROTATE_GRACE_SECONDS", "3600"))
+    except ValueError:
+        raise SystemExit("BNPL_ROTATE_GRACE_SECONDS must be a positive integer") from None
+
     if grace_seconds < 1:
         raise SystemExit("BNPL_ROTATE_GRACE_SECONDS must be >= 1 for the grace/retire path")
 
-    stamp = time.strftime("%Y%m%d%H%M%S")
-    provision_idem = optional_env(
-        "BNPL_PROVISION_IDEMPOTENCY_KEY",
-        f"smoke-provision-{stamp}",
-    )
-    rotate_zero_idem = optional_env(
-        "BNPL_ROTATE_ZERO_IDEMPOTENCY_KEY",
-        f"smoke-rotate-zero-{stamp}",
-    )
-    rotate_grace_idem = optional_env(
-        "BNPL_ROTATE_GRACE_IDEMPOTENCY_KEY",
-        f"smoke-rotate-grace-{stamp}",
-    )
+    stamp = uuid.uuid4().hex
+    provision_idem = optional_env("BNPL_PROVISION_IDEMPOTENCY_KEY", f"smoke-provision-{stamp}")
+    rotate_zero_idem = optional_env("BNPL_ROTATE_ZERO_IDEMPOTENCY_KEY", f"smoke-rotate-zero-{stamp}")
+    rotate_grace_idem = optional_env("BNPL_ROTATE_GRACE_IDEMPOTENCY_KEY", f"smoke-rotate-grace-{stamp}")
 
-    client = APIClient(base_url, build_ssl_context())
-    auth = panel_headers(external_merchant_id, manage_perm)
-
-    print(cli_style.step("1) GET /api/v1/merchant/terminal"))
+    print(cli_style.step("1) GET authorized outlet terminal"))
     _, get_resp = client.request(
         "GET",
-        "/api/v1/merchant/terminal",
-        headers=auth,
-        expect_statuses={200},
+        terminal_path,
+        actor="merchant", sensitive_response=True,
+        statuses=(200,),
     )
     terminals = data_of(get_resp)
     if not isinstance(terminals, list):
@@ -220,20 +206,21 @@ def main() -> None:
     issuance_path = ""
     issuance_idem = ""
     issuance_body: dict[str, Any] | None = None
-    final_issue_status = 0
 
     pause()
     if len(terminals) == 0:
-        print(cli_style.step("2) Provision (merchant has no terminal)"))
-        issuance_path = "/api/v1/merchant/terminal"
+        print(cli_style.step("2) Provision the outlet terminal"))
+        require_terminal_write("Provision a terminal and issue a key", non_interactive, confirmed)
+        issuance_path = terminal_path
         issuance_idem = provision_idem
-        issuance_body = None
+        issuance_body = {"channel": channel}
         issue_status, provision_resp = client.request(
             "POST",
             issuance_path,
-            body={},
-            headers={**auth, "Idempotency-Key": issuance_idem},
-            expect_statuses={200, 201},
+            body=issuance_body,
+            actor="merchant", sensitive_response=True,
+            headers={"Idempotency-Key": issuance_idem},
+            statuses=(200, 201),
         )
         provision_data = data_of(provision_resp)
         if not isinstance(provision_data, dict):
@@ -241,7 +228,6 @@ def main() -> None:
 
         terminal_id = require_str(provision_data, "terminal_id")
         api_key = require_str(provision_data, "api_key")
-        final_issue_status = issue_status
         if provision_data.get("replayed") is True:
             print(cli_style.warn("provision returned replayed=true on first call"))
     else:
@@ -256,15 +242,17 @@ def main() -> None:
                 "Rotate with grace_period_seconds=0 to obtain a known api_key"
             )
         )
-        issuance_path = "/api/v1/merchant/terminal/credentials/rotate"
+        require_terminal_write("Rotate the existing terminal key immediately", non_interactive, confirmed)
+        issuance_path = f"{terminal_path}/credentials/rotate"
         issuance_idem = rotate_zero_idem
         issuance_body = {"grace_period_seconds": 0}
         issue_status, rotate_resp = client.request(
             "POST",
             issuance_path,
             body=issuance_body,
-            headers={**auth, "Idempotency-Key": issuance_idem},
-            expect_statuses={200, 201},
+            actor="merchant", sensitive_response=True,
+            headers={"Idempotency-Key": issuance_idem},
+            statuses=(200, 201),
         )
         rotate_data = data_of(rotate_resp)
         if not isinstance(rotate_data, dict):
@@ -272,20 +260,20 @@ def main() -> None:
 
         terminal_id = require_str(rotate_data, "terminal_id")
         api_key = require_str(rotate_data, "api_key")
-        final_issue_status = issue_status
         if rotate_data.get("retiring") is not None:
             raise SystemExit("grace=0 rotate must not return retiring")
 
-    print(cli_style.ok(f"issued terminal_id={terminal_id} (HTTP {final_issue_status})"))
+    print(cli_style.ok(f"issued terminal_id={terminal_id} (HTTP {issue_status})"))
 
     pause()
     print(cli_style.step("3) Idempotent replay of issuance (same Idempotency-Key)"))
     _, replay_resp = client.request(
         "POST",
         issuance_path,
-        body=issuance_body if issuance_body is not None else {},
-        headers={**auth, "Idempotency-Key": issuance_idem},
-        expect_statuses={200, 201},
+        body=issuance_body,
+        actor="merchant", sensitive_response=True,
+        headers={"Idempotency-Key": issuance_idem},
+        statuses=(200, 201),
     )
     replay_data = data_of(replay_resp)
     if not isinstance(replay_data, dict):
@@ -313,35 +301,35 @@ def main() -> None:
 
     pause()
     print(cli_style.step(f"5) Rotate with grace_period_seconds={grace_seconds}"))
+    require_terminal_write("Rotate the current key with a grace period", non_interactive, confirmed)
     previous_api_key = api_key
     grace_status, grace_resp = client.request(
         "POST",
-        "/api/v1/merchant/terminal/credentials/rotate",
+        f"{terminal_path}/credentials/rotate",
         body={"grace_period_seconds": grace_seconds},
-        headers={**auth, "Idempotency-Key": rotate_grace_idem},
-        expect_statuses={200, 201},
+        actor="merchant", sensitive_response=True,
+        headers={"Idempotency-Key": rotate_grace_idem},
+        statuses=(200, 201),
     )
     grace_data = data_of(grace_resp)
     if not isinstance(grace_data, dict):
         raise SystemExit("grace rotate response data must be an object")
 
     api_key = require_str(grace_data, "api_key")
-    final_issue_status = grace_status
     retiring = grace_data.get("retiring")
     if not isinstance(retiring, dict):
         raise SystemExit("grace rotate must return retiring object")
 
     retiring_credential_id = require_str(retiring, "credential_id")
     print(cli_style.ok(f"active key issued (HTTP {grace_status})"))
-    print(cli_style.ok(f"retiring.credential_id={retiring_credential_id}"))
 
     pause()
     print(cli_style.step("6) GET after grace rotate — expect active + retiring"))
     _, get_after_rotate = client.request(
         "GET",
-        "/api/v1/merchant/terminal",
-        headers=auth,
-        expect_statuses={200},
+        terminal_path,
+        actor="merchant", sensitive_response=True,
+        statuses=(200,),
     )
     after_list = data_of(get_after_rotate)
     if not isinstance(after_list, list) or len(after_list) != 1:
@@ -371,13 +359,14 @@ def main() -> None:
     probe_partner_auth(client, terminal_id, api_key, expect_unauthorized=False)
 
     pause()
-    print(cli_style.step(f"7) Retire retiring credential {retiring_credential_id}"))
+    print(cli_style.step("7) Retire the retiring credential"))
+    require_terminal_write("Retire the previous terminal key before its grace ends", non_interactive, confirmed)
     _, retire_resp = client.request(
         "POST",
-        f"/api/v1/merchant/terminal/credentials/{retiring_credential_id}/retire",
+        f"{terminal_path}/credentials/{retiring_credential_id}/retire",
         body={},
-        headers=auth,
-        expect_statuses={200},
+        actor="merchant", sensitive_response=True,
+        statuses=(200,),
     )
     retire_data = data_of(retire_resp)
     if not isinstance(retire_data, dict):
@@ -406,9 +395,9 @@ def main() -> None:
     print(cli_style.step("9) GET after retire — retiring must be gone"))
     _, get_final = client.request(
         "GET",
-        "/api/v1/merchant/terminal",
-        headers=auth,
-        expect_statuses={200},
+        terminal_path,
+        actor="merchant", sensitive_response=True,
+        statuses=(200,),
     )
     final_list = data_of(get_final)
     if not isinstance(final_list, list) or len(final_list) != 1:
@@ -425,19 +414,216 @@ def main() -> None:
         raise SystemExit("GET after retire missing active_credential")
 
     print(cli_style.ok("merchant terminal lifecycle smoke OK"))
-    cli_style.print_credentials_block(
-        terminal_id=terminal_id,
-        api_key=api_key,
-        http_status=final_issue_status,
-        extra={"external_merchant_id": external_merchant_id},
+
+
+def external_uuid(value: Any, label: str) -> str:
+    try:
+        identifier = uuid.UUID(value) if isinstance(value, str) else uuid.UUID(int=0)
+    except ValueError:
+        raise FlowError(f"{label} must be a nonzero UUID") from None
+    if not identifier.int:
+        raise FlowError(f"{label} must be a nonzero UUID")
+    return str(identifier)
+
+
+def issue_terminal(args: argparse.Namespace) -> None:
+    """Issue a single server-generated credential and show it after Partner auth."""
+    if args.state_file or args.credential_output:
+        raise FlowError("issue prints the verified key to the terminal only; no state or credential file")
+    merchant_value = args.external_merchant_id
+    outlet_value = args.external_outlet_id
+    if not args.non_interactive and sys.stdin.isatty():
+        merchant_value = merchant_value or input("External merchant UUID: ").strip()
+        outlet_value = outlet_value or input("External outlet UUID: ").strip()
+    merchant = external_uuid(merchant_value, "External merchant ID")
+    outlet = external_uuid(outlet_value, "External outlet ID")
+    channel = "online" if args.channel is None else args.channel
+    if channel not in {"online", "pos"}:
+        raise FlowError("Terminal channel must be online or pos")
+    if args.grace_seconds is not None and args.grace_seconds < 0:
+        raise FlowError("Grace must be nonnegative")
+    if args.idempotency_key is not None and not re.fullmatch(r"[A-Za-z0-9._:-]{1,128}", args.idempotency_key):
+        raise FlowError("Invalid idempotency key")
+    session = FlowSession(
+        args.base_url,
+        non_interactive=args.non_interactive,
+        confirm_write=args.confirm_write,
+        state_file=args.state_file,
+        verbose=not args.quiet,
+        timeout=args.timeout,
     )
-    print(
-        cli_style.warn(
-            "If checkout-flow still points at Damz, update BNPL_TERMINAL_ID / "
-            "BNPL_API_KEY there to the values above."
+    path = TERMINAL_PATH.format(external_outlet_id=outlet)
+
+    def checked_data(payload: dict[str, Any]) -> dict[str, Any]:
+        data = payload.get("data")
+        if not isinstance(data, dict):
+            raise FlowError("Expected a Merchant response object")
+        if external_uuid(data.get("external_merchant_id"), "Merchant in response") != merchant:
+            raise FlowError("Authorized workspace or response does not match the requested merchant")
+        return data
+
+    try:
+        _, profile_payload = session.request("GET", "/api/v1/merchant", actor="merchant", sensitive_response=True)
+    except FlowError as exc:
+        raise FlowError(f"Merchant profile lookup failed: {exc}") from None
+    if checked_data(profile_payload).get("status") != "active":
+        raise FlowError("The BNPL Merchant profile is not active")
+
+    try:
+        _, payload = session.request("GET", path, actor="merchant", sensitive_response=True)
+    except FlowError as exc:
+        raise FlowError(f"Terminal lookup failed: {exc}") from None
+    terminals = payload.get("data")
+    if not isinstance(terminals, list) or len(terminals) > 1:
+        raise FlowError("Expected an empty or single-item terminal list")
+
+    terminal_id = None
+    if terminals:
+        current = checked_data({"data": terminals[0]})
+        terminal_id = require_str(current, "terminal_id")
+        if current.get("status") != "active":
+            raise FlowError("The existing terminal is not active")
+        operation = "rotate"
+        request_path = path + "/credentials/rotate"
+        body = {} if args.grace_seconds is None else {"grace_period_seconds": args.grace_seconds}
+        grace = "server default grace" if args.grace_seconds is None else f"grace={args.grace_seconds}s"
+        session.confirm(f"Rotate the key for terminal {terminal_id}, outlet {outlet} ({grace})?")
+    else:
+        operation = "provision"
+        request_path = path
+        body = {"channel": channel}
+        session.confirm(f"Provision the {channel} terminal for outlet {outlet}?")
+
+    replay_key = args.idempotency_key or str(uuid.uuid4())
+    if args.idempotency_key is None:
+        # Non-secret command identifier for exact replay if the response is lost.
+        print(f"{operation} Idempotency-Key: {replay_key}", file=sys.stderr)
+    try:
+        _, issued = session.request(
+            "POST", request_path, body=body, statuses=(200, 201),
+            actor="merchant", sensitive_response=True,
+            headers={"Idempotency-Key": replay_key},
         )
+    except FlowError as exc:
+        hint = (
+            "check the active BNPL outlet, approved channel, and live Merchant Reference provider"
+            if operation == "provision" else "check terminal manage permission and any retiring key"
+        )
+        raise FlowError(
+            f"{operation} failed: {exc}; {hint}. For a lost response use the same explicit "
+            "operation, body and Idempotency-Key; this command does not switch operations "
+            "after a failed POST"
+        ) from None
+
+    credential = checked_data(issued)
+    issued_terminal = require_str(credential, "terminal_id")
+    if terminal_id is not None and terminal_id != issued_terminal:
+        raise FlowError("Rotate response returned an unexpected terminal ID")
+    key = require_str(credential, "api_key")
+
+    # An authenticated lookup of an unused ID reaches BNPL and returns its
+    # structured 404. A generic route miss or authentication error does not pass.
+    _, probe = session.request(
+        "GET", f"/api/v1/partner/checkout-sessions/{uuid.uuid4()}",
+        headers=partner_headers(issued_terminal, key), statuses=(404,), sensitive_response=True,
     )
+    if probe.get("code") != "RESOURCE_NOT_FOUND":
+        raise FlowError("The issued key did not reach the authenticated Partner checkout lookup")
+    print(f"Merchant ID: {merchant}\nOutlet ID:   {outlet}\nTerminal ID: {issued_terminal}\nAPI Key:     {key}")
+
+
+def main(argv: list[str] | None = None) -> int:
+    try:
+        argv = load_suite_env(__file__, argv)
+    except EnvConfigError as exc:
+        print(str(exc), file=sys.stderr)
+        return 1
+    parser = argparse.ArgumentParser(
+        description="Manage a terminal against a local BNPL instance (direct HTTP, not Envoy)",
+    )
+    parser.add_argument("action", nargs="?", choices=("issue", *OPERATIONS, "lifecycle", "probe"))
+    add_common_options(parser)
+    parser.add_argument("--external-merchant-id", default=os.getenv("BNPL_EXTERNAL_MERCHANT_ID"))
+    parser.add_argument("--external-outlet-id", default=os.getenv("BNPL_EXTERNAL_OUTLET_ID"))
+    parser.add_argument("--channel", choices=("online", "pos"), default=os.getenv("BNPL_TERMINAL_CHANNEL"))
+    parser.add_argument("--credential-id", default=os.getenv("BNPL_TERMINAL_CREDENTIAL_ID"))
+    parser.add_argument("--terminal-id", default=os.getenv("BNPL_TERMINAL_ID"))
+    parser.add_argument("--grace-seconds", type=int)
+    parser.add_argument("--idempotency-key")
+    parser.add_argument("--credential-output", type=Path)
+    args = parser.parse_args(argv)
+    try:
+        if not args.action:
+            if args.non_interactive:
+                raise FlowError("Choose a terminal action; see --help")
+            args.action = interactive.select("Terminal action",
+                                             [(item, item) for item in ("issue", *OPERATIONS, "lifecycle", "probe")])
+        if args.action == "issue":
+            issue_terminal(args)
+            return 0
+        if args.action == "lifecycle":
+            session = FlowSession.from_args(args)
+            run_lifecycle(
+                session, non_interactive=session.non_interactive, confirmed=args.confirm_write,
+                outlet=args.external_outlet_id, channel=args.channel,
+            )
+            session.summary()
+            return 0
+        session = FlowSession.from_args(args)
+        if args.action == "probe":
+            terminal_id = require_str({"terminal_id": args.terminal_id or session.state.get("terminal_id")},
+                                      "terminal_id")
+            key = session.secret("BNPL_TERMINAL_API_KEY", "Terminal API key")
+            _, payload = session.request(
+                "GET", f"/api/v1/partner/checkout-sessions/{uuid.uuid4()}",
+                headers=partner_headers(terminal_id, key), statuses=(404,), sensitive_response=True,
+            )
+            if payload.get("code") != "RESOURCE_NOT_FOUND":
+                raise FlowError("A valid credential must reach the unknown checkout lookup")
+        else:
+            outlet = args.external_outlet_id or session.state.get("external_outlet_id")
+            if not outlet and not args.non_interactive:
+                outlet = input("External outlet UUID: ").strip()
+            identifier = uuid.UUID(outlet or "")
+            if not identifier.int:
+                raise ValueError("nonzero outlet UUID required")
+            params = {"external_outlet_id": str(identifier)}
+            body = None
+            if args.action == "provision":
+                if not args.channel and not args.non_interactive:
+                    args.channel = interactive.select("Approved terminal channel",
+                                                      [("online", "online"), ("pos", "pos")])
+                if args.channel not in {"online", "pos"}:
+                    raise FlowError("Provision requires --channel online or pos")
+                body = {"channel": args.channel}
+            if args.action == "rotate":
+                if args.grace_seconds is not None and args.grace_seconds < 0:
+                    raise FlowError("Grace must be nonnegative")
+                body = {} if args.grace_seconds is None else {"grace_period_seconds": args.grace_seconds}
+            if args.action == "retire":
+                params["credential_id"] = require_str({"credential_id": args.credential_id}, "credential_id")
+                body = {}
+            if args.credential_output and args.action not in {"provision", "rotate"}:
+                raise FlowError("Credential output is available only on provision or rotate")
+            if args.credential_output:
+                validate_output(args.credential_output)
+            payload = session.perform(
+                OPERATIONS[args.action], params=params, body=body, label=f"Terminal: {args.action}",
+                replay_key=args.idempotency_key,
+            )
+            if args.credential_output:
+                key = require_str(data_of(payload), "api_key")
+                secure_output(args.credential_output, (key + "\n").encode())
+                print("New terminal API key saved to the explicitly requested private output file.")
+        session.summary()
+    except (FlowError, OSError, ValueError, EOFError, KeyboardInterrupt, SystemExit) as exc:
+        if isinstance(exc, (FlowError, SystemExit)):
+            print(str(exc), file=sys.stderr)
+        else:
+            print("Invalid terminal input or private output failed.", file=sys.stderr)
+        return 1
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

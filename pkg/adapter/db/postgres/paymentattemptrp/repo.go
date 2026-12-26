@@ -419,6 +419,14 @@ func (q txQueryer) MarkReconciliationRequired(
 	)
 }
 
+func (q txQueryer) RecordTerminalCheckoutSuccessEvidence(
+	ctx context.Context,
+	id model.PaymentAttemptID,
+	paidAt, updatedAt time.Time,
+) error {
+	return RecordTerminalCheckoutSuccessEvidence(ctx, q.Tx, id, paidAt, updatedAt)
+}
+
 func (q txQueryer) IncrementFinancialSessionCreateAttemptCount(
 	ctx context.Context,
 	id model.PaymentAttemptID,
@@ -728,4 +736,11 @@ func (q txQueryer) HasBlockingAttemptForContract(
 	contractID model.ContractID,
 ) (bool, error) {
 	return HasBlockingAttemptForContract(ctx, q.Tx, contractID)
+}
+
+func (q txQueryer) LockAllByContractID(
+	ctx context.Context,
+	contractID model.ContractID,
+) ([]model.PaymentAttempt, error) {
+	return LockAllByContractID(ctx, q.Tx, contractID)
 }

@@ -76,7 +76,7 @@ func newInstallmentFCResponseHarness(t *testing.T) *installmentFCResponseHarness
 	contractID := model.ContractID(uuid.New())
 	installmentID := model.InstallmentID(uuid.New())
 	attemptID := model.PaymentAttemptID(uuid.New())
-	receivableID := "fc-receivable-1"
+	entitlementID := model.ExternalMerchantEntitlementID(uuid.MustParse("89b51042-cc1c-5d59-94d1-3683ef22a540"))
 	obligationID := "fc-obligation-1"
 	tenantID := "tenant-1"
 	contextID := "context-1"
@@ -116,7 +116,7 @@ func newInstallmentFCResponseHarness(t *testing.T) *installmentFCResponseHarness
 		MerchantProfileID:              merchantProfileID,
 		Status:                         model.ActiveContractStatus,
 		Currency:                       model.IRRCurrency,
-		FinancialMerchantEntitlementID: &receivableID,
+		FinancialMerchantEntitlementID: &entitlementID,
 	}, nil).Maybe()
 	h.customerProfile.EXPECT().Conn(h.conn).Return(h.customerCQ).Maybe()
 	h.customerCQ.EXPECT().GetByExternalSubjectID(testifymock.Anything, h.externalSubjectID).Return(model.CustomerProfile{
@@ -155,6 +155,8 @@ func newInstallmentFCResponseHarness(t *testing.T) *installmentFCResponseHarness
 		mock.NewInstallmentCharge(t),
 		h.paymentAttemptRepo,
 		h.outboxRepo,
+		mock.NewBusinessPartnerObligation(t),
+		mock.NewPaymentAttemptPayer(t),
 		h.checkoutClient,
 		adapterclock.NewFixed(now, time.UTC),
 		lognoop.New(),
@@ -578,6 +580,8 @@ func TestEnsureFinancialCoreInstallmentPayment_RequestedExpiryElapsedDoesNotCall
 		mock.NewInstallmentCharge(t),
 		h.paymentAttemptRepo,
 		mock.NewOutbox(t),
+		mock.NewBusinessPartnerObligation(t),
+		mock.NewPaymentAttemptPayer(t),
 		h.checkoutClient,
 		adapterclock.NewFixed(now, time.UTC),
 		lognoop.New(),

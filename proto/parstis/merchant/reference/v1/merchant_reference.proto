@@ -1,0 +1,198 @@
+syntax = "proto3";
+
+package parstis.merchant.reference.v1;
+
+import "google/protobuf/timestamp.proto";
+
+option java_multiple_files = true;
+option java_package = "ir.parstis.merchant.contracts.reference.v1";
+option java_outer_classname = "MerchantReferenceProto";
+option go_package = "github.com/pinto-team/parstis_super_app/merchant-service/contracts/external/reference/v1/gen/go/parstis/merchant/reference/v1;merchantreferencev1";
+
+// Private business reference. No legal names, national identifiers, bank data,
+// participation state, settlement readiness or operation grants are returned.
+service MerchantReferenceService {
+  rpc GetMerchant(GetMerchantRequest) returns (GetMerchantResponse);
+  rpc GetOutlet(GetOutletRequest) returns (GetOutletResponse);
+  rpc ListOutlets(ListOutletsRequest) returns (ListOutletsResponse);
+  // A channel is scoped to the requested Merchant and the caller's read grant.
+  rpc GetSalesChannel(GetSalesChannelRequest) returns (GetSalesChannelResponse);
+  // All registered channel states; an empty result is valid for an existing Merchant.
+  rpc ListSalesChannels(ListSalesChannelsRequest) returns (ListSalesChannelsResponse);
+}
+
+message GetMerchantRequest {
+  string merchant_id = 1;
+}
+
+message GetMerchantResponse {
+  MerchantReference merchant = 1;
+  // Server read time; not a validity guarantee.
+  google.protobuf.Timestamp observed_at = 2;
+}
+
+message MerchantReference {
+  string merchant_id = 1;
+  // Identity subject of the actual contracting party, not the panel operator.
+  string contracting_subject_id = 2;
+  string trade_name = 3;
+  MerchantOperationalStatus operational_status = 4;
+  // Positive Merchant record version. A contracting party change advances it.
+  // Outlet and legal-only changes do not advance it.
+  int64 merchant_version = 5;
+  // Absence means unknown or an older server. Never infer an affirmative fact.
+  optional MerchantType merchant_type = 6;
+  // Completion of base registration, not operational or BNPL status.
+  optional BaseRegistrationStatus base_registration_status = 7;
+  // An in-person sales location not permanently closed. Absent is not false.
+  optional bool has_physical_outlet = 8;
+}
+
+enum MerchantOperationalStatus {
+  MERCHANT_OPERATIONAL_STATUS_UNSPECIFIED = 0;
+  MERCHANT_OPERATIONAL_STATUS_INACTIVE = 1;
+  MERCHANT_OPERATIONAL_STATUS_ACTIVE = 2;
+  MERCHANT_OPERATIONAL_STATUS_SUSPENDED = 3;
+  MERCHANT_OPERATIONAL_STATUS_CLOSED = 4;
+}
+
+message GetOutletRequest {
+  string merchant_id = 1;
+  string outlet_id = 2;
+}
+
+message GetOutletResponse {
+  OutletReference outlet = 1;
+  google.protobuf.Timestamp observed_at = 2;
+}
+
+message ListOutletsRequest {
+  string merchant_id = 1;
+  // Zero selects the default of 50; accepted explicit values are 1 through 100.
+  uint32 page_size = 2;
+  // Empty on the first page; otherwise use the returned token unchanged.
+  string page_token = 3;
+}
+
+message ListOutletsResponse {
+  repeated OutletReference outlets = 1;
+  // Empty on the last page. A token does not grant access.
+  string next_page_token = 2;
+  google.protobuf.Timestamp observed_at = 3;
+}
+
+message OutletReference {
+  string outlet_id = 1;
+  string merchant_id = 2;
+  string display_name = 3;
+  // The Outlet's own state, not the effective state of the parent Merchant.
+  OutletOperationalStatus operational_status = 4;
+  // A nonempty set. Physical and virtual can coexist on the same Outlet.
+  repeated OutletPresence presences = 5;
+  // Explicit false means not preparation-only; absence is invalid on success.
+  optional bool order_preparation_only = 6;
+  // Positive Outlet record version; unrelated to the parent Merchant version.
+  int64 outlet_version = 7;
+  // Merchant reviewer attestation of eNamad. Not permission to sell or proof of
+  // current provider status. NOT_APPLICABLE when the Outlet is physical-only.
+  VirtualPresenceAttestation virtual_presence_attestation = 8;
+}
+
+enum OutletOperationalStatus {
+  OUTLET_OPERATIONAL_STATUS_UNSPECIFIED = 0;
+  OUTLET_OPERATIONAL_STATUS_INACTIVE = 1;
+  OUTLET_OPERATIONAL_STATUS_ACTIVE = 2;
+  OUTLET_OPERATIONAL_STATUS_SUSPENDED = 3;
+  OUTLET_OPERATIONAL_STATUS_CLOSED = 4;
+}
+
+enum OutletPresence {
+  OUTLET_PRESENCE_UNSPECIFIED = 0;
+  OUTLET_PRESENCE_PHYSICAL = 1;
+  OUTLET_PRESENCE_VIRTUAL = 2;
+}
+
+enum VirtualPresenceAttestation {
+  VIRTUAL_PRESENCE_ATTESTATION_UNSPECIFIED = 0;
+  VIRTUAL_PRESENCE_ATTESTATION_NOT_APPLICABLE = 1;
+  VIRTUAL_PRESENCE_ATTESTATION_NOT_ATTESTED = 2;
+  VIRTUAL_PRESENCE_ATTESTATION_ATTESTED = 3;
+}
+
+// Merchant-owned reference facts. This contract does not represent BNPL eligibility.
+enum MerchantType {
+  MERCHANT_TYPE_UNSPECIFIED = 0;
+  MERCHANT_TYPE_INDIVIDUAL = 1;
+  MERCHANT_TYPE_LEGAL_ENTITY = 2;
+}
+
+enum BaseRegistrationStatus {
+  BASE_REGISTRATION_STATUS_UNSPECIFIED = 0;
+  BASE_REGISTRATION_STATUS_NOT_COMPLETED = 1;
+  BASE_REGISTRATION_STATUS_COMPLETED = 2;
+}
+
+message GetSalesChannelRequest {
+  string merchant_id = 1;
+  string sales_channel_id = 2;
+}
+
+message GetSalesChannelResponse {
+  SalesChannelReference sales_channel = 1;
+  google.protobuf.Timestamp observed_at = 2;
+}
+
+message ListSalesChannelsRequest {
+  string merchant_id = 1;
+  // Zero selects 50; accepted explicit values are 1 through 100.
+  uint32 page_size = 2;
+  // Empty on the first page. A token does not grant authority.
+  string page_token = 3;
+}
+
+message ListSalesChannelsResponse {
+  repeated SalesChannelReference sales_channels = 1;
+  string next_page_token = 2;
+  google.protobuf.Timestamp observed_at = 3;
+}
+
+enum SalesChannelType {
+  SALES_CHANNEL_TYPE_UNSPECIFIED = 0;
+  SALES_CHANNEL_TYPE_WEBSITE = 1;
+  SALES_CHANNEL_TYPE_SOCIAL_ACCOUNT = 2;
+}
+
+enum SalesChannelStatus {
+  SALES_CHANNEL_STATUS_UNSPECIFIED = 0;
+  SALES_CHANNEL_STATUS_ACTIVE = 1;
+  SALES_CHANNEL_STATUS_INACTIVE = 2;
+  SALES_CHANNEL_STATUS_RETIRED = 3;
+}
+
+message SalesChannelReference {
+  // Never reused or reassigned. The replacement is created and this ID is
+  // retired in one Merchant transaction; neither takes effect on its own.
+  string sales_channel_id = 1;
+  string merchant_id = 2;
+  // Must agree with the corresponding destination variant.
+  SalesChannelType type = 3;
+  optional string display_name = 4;
+  // Channel's own state, not an authorization or effective Merchant status.
+  SalesChannelStatus status = 5;
+  // Positive revision of this row only. Display updates advance this version.
+  int64 channel_version = 6;
+  oneof destination {
+    WebsiteSalesChannel website = 7;
+    SocialAccountSalesChannel social_account = 8;
+  }
+}
+
+message WebsiteSalesChannel {
+  string public_url = 1;
+}
+
+message SocialAccountSalesChannel {
+  // Stable Merchant catalog slug; not an assertion of verified ownership.
+  string platform_code = 1;
+  string account_handle = 2;
+}
