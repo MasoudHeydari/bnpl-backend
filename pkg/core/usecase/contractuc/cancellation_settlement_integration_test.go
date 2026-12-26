@@ -11,6 +11,8 @@ import (
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 
+	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/commandreceiptrp"
+	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/financialcommandexecutionrp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/outboxrp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/sagarp"
 	adapterclock "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/clock"
@@ -28,47 +30,50 @@ import (
 type cancellationSettlementProvider struct {
 	extmerchantsettlement.Client
 
-	submitted  *extmerchantsettlement.ExecuteInput
+	submitted  *extmerchantsettlement.SettlementCommand
+	acceptance extmerchantsettlement.SettlementAcceptance
 	settledAt  time.Time
 	adjustCall int
 }
 
-func (p *cancellationSettlementProvider) Execute(
-	_ context.Context,
-	input extmerchantsettlement.ExecuteInput,
-) (extmerchantsettlement.ExecuteResult, error) {
-	if p.submitted != nil {
-		if *p.submitted != input {
-			return extmerchantsettlement.ExecuteResult{}, extmerchantsettlement.ErrPayloadConflict
-		}
-
-		return extmerchantsettlement.ExecuteResult{
-			Accepted: true, InstructionID: "settlement-1", ReusedIdempotentResult: true,
-		}, nil
+func (p *cancellationSettlementProvider) LookupSettlementPosition(
+	_ context.Context, entitlement model.ExternalMerchantEntitlementID,
+) (extmerchantsettlement.PositionLookupResult, error) {
+	if entitlement.IsZero() {
+		return extmerchantsettlement.PositionLookupResult{}, extmerchantsettlement.ErrPayloadConflict
 	}
-
-	p.submitted = &input
-
-	return extmerchantsettlement.ExecuteResult{Accepted: true, InstructionID: "settlement-1"}, nil
+	return extmerchantsettlement.PositionLookupResult{
+		Outcome:  extmerchantsettlement.PositionLookupActive,
+		Position: extmerchantsettlement.SettlementPosition{ID: uuid.NewSHA1(uuid.NameSpaceOID, []byte("cancellation-settlement-position:"+entitlement.String())), Version: 2},
+	}, nil
 }
 
-func (p *cancellationSettlementProvider) GetStatus(
-	_ context.Context,
-	input extmerchantsettlement.GetStatusInput,
-) (extmerchantsettlement.GetStatusResult, error) {
-	payout := p.submitted
-	if payout == nil || input.IdempotencyKey != payout.IdempotencyKey ||
-		(input.InstructionID != "" && input.InstructionID != "settlement-1") || p.settledAt.IsZero() {
-		return extmerchantsettlement.GetStatusResult{Status: extmerchantsettlement.StatusUnknown}, nil
-	}
+func (p *cancellationSettlementProvider) ActivateNewPosition(context.Context, extmerchantsettlement.NewPositionCommand) (extmerchantsettlement.SettlementPosition, error) {
+	return extmerchantsettlement.SettlementPosition{}, extmerchantsettlement.ErrNotSupported
+}
 
-	return extmerchantsettlement.GetStatusResult{
-		Status: extmerchantsettlement.StatusSucceeded, IdempotencyKey: payout.IdempotencyKey,
-		InstructionID: "settlement-1", SourceType: payout.SourceType, SourceID: payout.SourceID,
-		ExternalMerchantID: payout.ExternalMerchantID, MerchantEntitlementID: payout.MerchantEntitlementID,
-		Currency: payout.Currency, NetAmountMinor: payout.NetAmountMinor,
-		OccurredAt: &p.settledAt, SettledAt: &p.settledAt,
-	}, nil
+func (p *cancellationSettlementProvider) RequestSettlement(_ context.Context, input extmerchantsettlement.SettlementCommand) (extmerchantsettlement.SettlementAcceptance, error) {
+	if p.submitted != nil {
+		if *p.submitted != input {
+			return extmerchantsettlement.SettlementAcceptance{}, extmerchantsettlement.ErrPayloadConflict
+		}
+		return p.acceptance, nil
+	}
+	p.submitted = &input
+	p.acceptance = extmerchantsettlement.SettlementAcceptance{AllocationID: uuid.NewString(), PayoutID: uuid.NewString(), PayoutAttemptID: uuid.NewString()}
+	return p.acceptance, nil
+}
+
+func (p *cancellationSettlementProvider) GetSettlementPayoutStatus(_ context.Context, id uuid.UUID) (extmerchantsettlement.PayoutStatusObservation, error) {
+	if p.submitted == nil || id.String() != p.acceptance.PayoutID {
+		return extmerchantsettlement.PayoutStatusObservation{}, extmerchantsettlement.ErrNotSupported
+	}
+	result := extmerchantsettlement.PayoutStatusObservation{PayoutID: id, AllocationID: uuid.MustParse(p.acceptance.AllocationID), Status: extmerchantsettlement.PayoutUnknown}
+	if !p.settledAt.IsZero() {
+		result.Status = extmerchantsettlement.PayoutSucceeded
+		result.ChangedAt = &p.settledAt
+	}
+	return result, nil
 }
 
 func (p *cancellationSettlementProvider) Adjust(
@@ -126,12 +131,14 @@ JOIN merchant_settlement_plans p ON p.id=i.plan_id WHERE p.contract_id=$1`,
 		f.contract,
 	).Scan(&rowID, &due))
 	clk.Time = due.Add(time.Hour)
-	dispatched, err := settlementUC.ProcessDue(f.ctx)
+	lifecycle, err := merchantsettlementuc.NewSettlementLifecycle(f.pool, commandreceiptrp.New(), financialcommandexecutionrp.New(), clk, settlementProvider, "cancellation-fixture")
+	require.NoError(t, err)
+	dispatched, err := settlementUC.ProcessDue(f.ctx, lifecycle)
 	require.NoError(t, err)
 	require.Equal(t, 1, dispatched.Sent)
 	settlementProvider.settledAt = clk.Now()
 	clk.Time = clk.Time.Add(10 * time.Minute)
-	reconciled, err := settlementUC.ProcessDue(f.ctx)
+	reconciled, err := settlementUC.ProcessDue(f.ctx, lifecycle)
 	require.NoError(t, err)
 	require.Equal(t, 1, reconciled.Succeeded)
 
@@ -262,7 +269,7 @@ JOIN merchant_settlement_installments i ON i.plan_id=p.id WHERE i.id=$1`,
 	require.Equal(t, string(model.SucceededMerchantSettlementInstallmentStatus), installmentStatus)
 	require.Equal(t, uint64(189), amount)
 	require.Equal(t, amount, recoverable)
-	require.Equal(t, "settlement-1", instructionID)
+	require.Equal(t, provider.acceptance.PayoutID, instructionID)
 	require.True(t, provider.settledAt.Equal(succeededAt))
 }
 
