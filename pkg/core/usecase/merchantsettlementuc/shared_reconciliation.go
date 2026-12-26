@@ -51,6 +51,11 @@ func (w *SettlementLifecycle) readAcceptedPayout(ctx context.Context, row model.
 	if !found || stored != accepted {
 		return zero, cerr.Conflict(fmt.Errorf("%s: payout projection differs from original acceptance", op))
 	}
+	err = commandreceipt.RequireFinancialPrerequisites(ctx, w.pool, w.executions,
+		[]commandreceipt.ExecutionPrerequisite{executionReceiptPrerequisite(key.CommandID, settlementPayoutCommand, journal, accepted)})
+	if err != nil {
+		return zero, err
+	}
 	return accepted, nil
 }
 
@@ -68,18 +73,29 @@ func (uc *UseCase) reconcileSharedPayout(ctx context.Context, w *SettlementLifec
 	if err != nil {
 		return err
 	}
-	return uc.applySharedPayoutObservation(ctx, row, accepted, observed, result)
+	return uc.applySharedPayoutObservation(ctx, w, row, accepted, observed, result)
 }
 
 // applySharedPayoutObservation serializes authoritative results by the original
 // payout identity and FC transition timestamp. It records conflicting or
 // unorderable evidence without inventing timestamps or financial finality.
-func (uc *UseCase) applySharedPayoutObservation(ctx context.Context, leased model.MerchantSettlementInstallment, accepted extmerchantsettlement.SettlementAcceptance, observed extmerchantsettlement.PayoutStatusObservation, result *ProcessResult) error {
+func (uc *UseCase) applySharedPayoutObservation(ctx context.Context, w *SettlementLifecycle, leased model.MerchantSettlementInstallment, accepted extmerchantsettlement.SettlementAcceptance, observed extmerchantsettlement.PayoutStatusObservation, result *ProcessResult) error {
 	const op = "merchantsettlementuc.UseCase.applySharedPayoutObservation"
 	var appliedStatus extmerchantsettlement.PayoutStatus
 	var disposition payoutObservationDisposition
 	err := uc.pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
 		return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
+			// A conflict can arrive while the status RPC is in flight. Fence
+			// financial projection on the execution before the domain locks.
+			key := payoutJournalForInstallment(leased.ID)
+			execution, err := commandreceipt.SuccessfulFinancialExecutionTx(ctx, tx, w.executions, key.CommandID, settlementPayoutCommand)
+			if err != nil {
+				return err
+			}
+			var persisted extmerchantsettlement.SettlementAcceptance
+			if err := json.Unmarshal(execution.Result, &persisted); err != nil || persisted != accepted {
+				return cerr.IdempotencyConflict(fmt.Errorf("%s: accepted payout differs from execution", op))
+			}
 			planQ, installmentQ := uc.plan.Tx(tx), uc.installment.Tx(tx)
 			link, err := planQ.GetByID(ctx, leased.PlanID)
 			if err != nil {

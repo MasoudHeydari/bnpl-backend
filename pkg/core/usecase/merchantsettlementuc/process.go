@@ -79,6 +79,10 @@ func (uc *UseCase) releaseClaim(ctx context.Context, claimed model.MerchantSettl
 // releaseOwnedClaim releases the worker's exact lease, even if it expired
 // while preflight failed. It cannot revoke a successor or a committed dispatch.
 func (uc *UseCase) releaseOwnedClaim(ctx context.Context, claimed model.MerchantSettlementInstallment) (bool, error) {
+	return uc.releaseOwnedClaimWithReview(ctx, claimed, "")
+}
+
+func (uc *UseCase) releaseOwnedClaimWithReview(ctx context.Context, claimed model.MerchantSettlementInstallment, reason string) (bool, error) {
 	released := false
 	err := uc.pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
 		return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
@@ -101,7 +105,7 @@ func (uc *UseCase) releaseOwnedClaim(ctx context.Context, claimed model.Merchant
 				return nil
 			}
 
-			_, err = uc.releaseUndispatchedClaimTx(ctx, installmentQ, current)
+			_, err = uc.releaseUndispatchedClaimWithReviewTx(ctx, installmentQ, current, reason)
 			released = err == nil
 			return err
 		})
@@ -119,6 +123,10 @@ func (uc *UseCase) releaseUndispatchedClaimTx(
 	installmentQ repo.MerchantSettlementInstallmentTxQueryer,
 	current model.MerchantSettlementInstallment,
 ) (model.MerchantSettlementInstallment, error) {
+	return uc.releaseUndispatchedClaimWithReviewTx(ctx, installmentQ, current, "")
+}
+
+func (uc *UseCase) releaseUndispatchedClaimWithReviewTx(ctx context.Context, installmentQ repo.MerchantSettlementInstallmentTxQueryer, current model.MerchantSettlementInstallment, reason string) (model.MerchantSettlementInstallment, error) {
 	if current.Status != model.ClaimedMerchantSettlementInstallmentStatus || current.ClaimOwner == nil ||
 		current.ClaimGeneration <= 0 {
 		return model.MerchantSettlementInstallment{}, cerr.Conflict(ErrSettlementInFlight)
@@ -128,7 +136,7 @@ func (uc *UseCase) releaseUndispatchedClaimTx(
 	return installmentQ.ReleaseUndispatchedClaim(ctx, repo.ReleaseUndispatchedMerchantSettlementClaimParams{
 		ID: current.ID, ClaimOwner: *current.ClaimOwner, ClaimGeneration: current.ClaimGeneration,
 		CommandID: journal.CommandID, ReceiptID: journal.ReceiptID, BindingID: payoutBindingForInstallment(current.ID),
-		UpdatedAt: uc.clock.Now().UTC(),
+		UpdatedAt: uc.clock.Now().UTC(), ReviewReason: reason,
 	})
 }
 

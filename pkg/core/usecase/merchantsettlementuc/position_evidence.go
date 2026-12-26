@@ -9,6 +9,7 @@ import (
 
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/commandreceipt"
+	extcheckoutpayment "github.com/parstis/bnpl-backend/pkg/core/external/checkoutpayment"
 	extmerchantsettlement "github.com/parstis/bnpl-backend/pkg/core/external/merchantsettlement"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 )
@@ -47,7 +48,7 @@ func decodeImmutableReceipt[T any](row repo.CommandReceipt, id uuid.UUID, operat
 
 	err := json.Unmarshal(row.Result, &out)
 	if err != nil {
-		return out, cerr.ServiceUnavailable(fmt.Errorf("%s: invalid journal: %w", op, err))
+		return out, cerr.ServiceUnavailable(extcheckoutpayment.NewFailure(extcheckoutpayment.FailureClassPermanentInvalidInput, fmt.Errorf("%s: invalid journal: %w", op, err)))
 	}
 
 	fingerprint, err := commandreceipt.Fingerprint(out)

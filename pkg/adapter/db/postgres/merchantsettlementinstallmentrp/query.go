@@ -247,6 +247,7 @@ WHERE i.due_at <= $1
       WHERE p.id = i.plan_id
         AND p.status IN ($2, $3)
         AND c.status IN ('active', 'completed', 'defaulted')
+        AND LEFT(COALESCE(i.last_error_code, ''), 14) <> 'manual_review_'
         AND NOT EXISTS (
             SELECT 1 FROM merchant_settlement_refund_inbox AS r
             WHERE r.contract_id = p.contract_id AND r.applied_at IS NULL
@@ -357,6 +358,7 @@ WITH picked AS (
 	WHERE i.due_at <= $1
 	  AND p.status IN ($2, $3)
 	  AND c.status IN ('active', 'completed', 'defaulted')
+	  AND LEFT(COALESCE(i.last_error_code, ''), 14) <> 'manual_review_'
 	  AND (
 		i.status IN ($4, $5)
 		OR (
@@ -435,6 +437,7 @@ SET
     status = i.claim_origin_status,
     claim_owner = NULL,
     claim_until = NULL,
+    last_error_code = COALESCE(NULLIF($8::text, ''), i.last_error_code),
     updated_at = GREATEST(i.updated_at, $4::timestamptz)
 WHERE i.id = $1
     AND i.status = 'claimed'
@@ -467,6 +470,7 @@ RETURNING` + installmentColumns
 		params.CommandID,
 		params.ReceiptID,
 		params.BindingID,
+		params.ReviewReason,
 	)
 	if cerr.IsCode(err, cerr.CodeResourceNotFound) {
 		return model.MerchantSettlementInstallment{}, cerr.Conflict(fmt.Errorf("%s: claim is stale or committed financial evidence exists", op))
@@ -511,12 +515,7 @@ SET last_reconciled_at = $1,
 			* power(2, LEAST(si.reconcile_attempt_count, 8))
 			+ get_byte(uuid_send(si.id), 0)::double precision / 25) * INTERVAL '1 second'
 	),
-	reconcile_attempt_count = si.reconcile_attempt_count + 1,
-	last_error_code = CASE
-		WHEN si.status = 'sent' AND si.reconcile_attempt_count + 1 >= $4::integer
-		THEN COALESCE(si.last_error_code, 'manual_review_unresolved_dispatch')
-		ELSE si.last_error_code
-	END
+	reconcile_attempt_count = si.reconcile_attempt_count + 1
 FROM picked WHERE si.id = picked.picked_id
 RETURNING` + installmentColumns
 
@@ -528,7 +527,6 @@ RETURNING` + installmentColumns
 		now,
 		limit,
 		delay.Seconds(),
-		repo.MerchantSettlementManualReviewAttempts,
 	)
 }
 
@@ -554,6 +552,10 @@ SET
 	financial_settlement_instruction_id = COALESCE(si.financial_settlement_instruction_id, $3::text),
 	financial_settlement_attempt_id = COALESCE(si.financial_settlement_attempt_id, $4::text),
 	financial_settlement_allocation_id = COALESCE(si.financial_settlement_allocation_id, $13::text),
+	last_error_code = CASE
+		WHEN $13::text IS NOT NULL AND si.last_error_code = 'manual_review_retry_budget_exhausted' THEN NULL
+		ELSE si.last_error_code
+	END,
 	dispatch_merchant_id = COALESCE(si.dispatch_merchant_id, NULLIF($9::text, '')),
 	dispatch_entitlement_id = COALESCE(si.dispatch_entitlement_id, NULLIF($10::text, '')),
 	next_reconcile_at = CASE

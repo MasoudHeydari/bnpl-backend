@@ -125,3 +125,60 @@ payout evidence. Command journals carry the precise Position proof and request
 identity. Structured task counts and receipt-linked logs identify operations,
 without banking data, credentials or complete payloads. Metrics must not use
 contract/payout ID labels.
+
+## Automatic write budget and independent reconciliation
+
+Each exact `ActivateNewPosition` and `RequestSettlement` command has a budget
+of **eight total durable write authorizations**, including its first send,
+not eight retries after the first. The count is the cardinality of the immutable
+generation/token dispatch history under the existing execution-row lock. A
+plain installment claim, a rolled-back binding/dispatch transaction and a
+read-only RPC do not consume it. A committed authorization conservatively
+consumes one even if the worker crashes or cancellation/circuit opening stops
+transport before the provider handler is reached. The eighth failed attempt
+persists `unresolved` and subsequent claims cannot authorize a ninth send.
+The FC-specific gRPC Dial disables configured retries/service policy; the
+local wire tests count actual generated service handler invocations rather
+than assuming transport-level count equals application-level count.
+
+A permanent pre-dispatch failure restores the exact former pending/adjusted
+state and records a non-sensitive `manual_review_*` reason atomically under
+the original claim and generation. The due queries exclude reviewed
+installments. Permanent post-dispatch failures preserve the exact command and
+reject automatic replays. A stale/duplicate review update does not increment
+the count of newly recorded reviews. Neither review reason nor budget
+exhaustion marks a payout failed, releases a debt or replaces a command.
+
+For an already dispatched share with no acceptance, the existing capped
+backoff scheduler may check local durable evidence; after review it cannot
+send another financial write. A compatible generation-authenticated late
+success can restore the exact receipt and project payout IDs locally; budget
+review clears on accepted projection, not on a mere attempt. Real financial
+conflict remains durable and fences dependent projection. Known payout IDs
+use only the read-only status RPC; scheduled checks of successful payouts
+remain independent and continue until an authoritative reversal or other
+contracted final disposition. No read count converts a processing/unknown
+payout into failure or adds to the write budget.
+
+| Failure/evidence | Automatic retry and reconciliation | Review and financial meaning |
+| --- | --- | --- |
+| Local context cancellation, DB temporary failure before committed dispatch | Release owned claim; retry exact due work later; no write authorization consumed | No remote effect from that uncommitted attempt |
+| Context cancellation/deadline after durable dispatch; remote Canceled, Unknown, Internal | Exact replay within budget when acceptance missing; known payout uses read-only status | Outcome may already exist; exhausted budget requires review |
+| Unavailable, ResourceExhausted, circuit open/half-open refusal | Backoff and exact replay within budget; read-only queries remain independently scheduled | No authoritative proof of failure; authorization already committed counts conservatively |
+| Aborted / retryable concurrency | Same immutable identity within budget; retry lookup as appropriate | No authoritative payment conclusion |
+| PermissionDenied, Unauthenticated, InvalidArgument/OutOfRange, NotFound | Do not automatically replay immutable rejected write; known payout may be checked read-only | Distinct permanent review reason; absence/rejection is not proof no prior financial operation committed |
+| FailedPrecondition | Do not replay generic rejected command; for activation only, a fresh eligible official lookup may establish the winning concurrent Position | Review if no winner; no destination/position substitution |
+| Active Position ineligible, absent pinned destination, invalid local ID/amount, missing authoritative dependency | No new payout authorization; local validation review where permanent, transient prerequisite unavailability remains retryable | Preserve contract and obligation; no inferred replacement |
+| Malformed write acceptance | Keep individually valid partial facts, replay exact command within budget | Ambiguous remote effect; exhaustion is not financial failure |
+| Malformed read outcome / temporary status read failure | Safe read-only retry; cannot authorize a payout | No inferred status or absence |
+| Idempotency mismatch, contradictory financial evidence | Never replay or consume conflicting result; preserve incident | Distinct integrity review, not budget exhaustion |
+
+The write-budget check adds no claim-time query: it uses the execution row
+already locked by the command runner. For a failed opted-in write the same
+locked row is inspected before recording the result/releasing its lease. The
+local late-acceptance path reads the immutable journal, locks the execution,
+and creates the acceptance receipt only if there is valid full result
+evidence. Projection and status application acquire the execution lock before
+domain locks; this closes a race with late contradictory observations.
+No network call occurs inside these transactions. An unsuccessful review
+UPDATE inspects the current row only on the exceptional zero-row path.

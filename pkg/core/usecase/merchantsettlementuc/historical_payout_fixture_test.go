@@ -433,6 +433,17 @@ func (uc *UseCase) reportUnresolvedDispatch(
 	}
 
 	result.ManualReview++
+	// The historical test-only worker used poll count for review. Keep its
+	// fixture behavior separate from the shared write budget.
+	err := uc.pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
+		return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
+			_, err := uc.installment.Tx(tx).RecordManualReview(ctx, installment.ID, installment.ClaimGeneration, installment.ReconcileAttemptCount, "manual_review_unresolved_dispatch")
+			return err
+		})
+	})
+	if err != nil {
+		result.Unresolved++
+	}
 	uc.logger.WithContext(ctx).Warn(
 		log.Text("merchant_settlement.dispatch.manual_review", "merchant settlement dispatch requires manual review"),
 		log.TextAttr("installment_id", installment.ID.String()),

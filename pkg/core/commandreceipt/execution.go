@@ -22,6 +22,28 @@ const defaultExecutionLease = 30 * time.Second
 // It is retryable and does not establish a financial outcome.
 var ErrExecutionInProgress = errors.New("financial command is already executing")
 
+// ErrFinancialDispatchBudgetExhausted means the durable write authorization
+// budget is spent; no further sends are allowed. An authoritative late result
+// may still resolve the operation.
+var ErrFinancialDispatchBudgetExhausted = errors.New("financial command dispatch budget exhausted")
+
+func dispatchBudgetReached(row repo.FinancialCommandExecution, limit int) (bool, error) {
+	if limit == 0 {
+		return false, nil
+	}
+	var tokens map[string]uuid.UUID
+	if len(row.DispatchTokens) != 0 {
+		if err := json.Unmarshal(row.DispatchTokens, &tokens); err != nil {
+			return false, fmt.Errorf("commandreceipt.dispatchBudgetReached: decode financial dispatch history: %w", err)
+		}
+	}
+	return len(tokens) >= limit, nil
+}
+
+func dispatchBudgetError() error {
+	return cerr.ServiceUnavailable(ErrFinancialDispatchBudgetExhausted)
+}
+
 // ErrFinancialEvidenceConflict denotes a durable financial integrity incident.
 // A successful execution may still have such a conflict; do not dispatch or
 // consume its result until the incident has been authoritatively resolved.
@@ -116,6 +138,10 @@ type ExecutionRequest struct {
 	Clock         clock.Clock
 	Lease         time.Duration
 	Prerequisites []ExecutionPrerequisite
+	// MaxDispatches caps durable write authorizations, including the initial
+	// send. A rolled-back claim or binding does not consume one. Zero preserves
+	// the default policy for other financial command families.
+	MaxDispatches int
 	// BindDispatch persists domain bindings and command journals under the
 	// validated claim transaction. An error rolls back the claim and every
 	// binding. Implementations must not perform network I/O.
@@ -256,7 +282,7 @@ func RunExclusiveWithEvidence[T any](
 		return zero, cerr.ServiceUnavailable(fmt.Errorf("%s: financial command execution store is required", op))
 	}
 
-	if req.CommandID == uuid.Nil || req.Operation == "" {
+	if req.CommandID == uuid.Nil || req.Operation == "" || req.MaxDispatches < 0 {
 		return zero, cerr.InvalidArgument(fmt.Errorf("%s: command identity is required", op))
 	}
 
@@ -317,6 +343,18 @@ func RunExclusiveWithEvidence[T any](
 
 			now := executionTime(req.Clock)
 			if ensured.LeaseUntil != nil && ensured.LeaseUntil.After(now) {
+				return nil
+			}
+
+			exhausted, budgetErr := dispatchBudgetReached(ensured, req.MaxDispatches)
+			if budgetErr != nil {
+				return budgetErr
+			}
+			if exhausted {
+				if markErr := store.MarkUnresolved(ctx, tx, req.CommandID, 0, nil, now); markErr != nil {
+					return markErr
+				}
+				unresolvedErr = dispatchBudgetError()
 				return nil
 			}
 
@@ -405,6 +443,7 @@ func RunExclusiveWithEvidence[T any](
 	defer cancel()
 	if sendErr != nil && len(facts) == 0 {
 		finishedAt := executionTime(req.Clock)
+		var exhausted bool
 		persistErr := pool.Conn(persistCtx, func(ctx context.Context, conn repo.Conn) error {
 			return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
 				if req.Policy == NeverReplayAmbiguous && ambiguousExternalError(sendErr) {
@@ -422,6 +461,34 @@ func RunExclusiveWithEvidence[T any](
 					return nil
 				}
 
+				if req.MaxDispatches > 0 {
+					row, lockErr := store.Lock(ctx, tx, req.CommandID)
+					if lockErr != nil {
+						return lockErr
+					}
+					if row.HasFinancialConflict() {
+						return cerr.Conflict(ErrFinancialEvidenceConflict)
+					}
+					// A stale failure cannot mutate a new owner or reopen success.
+					if row.Status == repo.FinancialCommandSucceeded || row.Generation != claimed.Generation ||
+						row.LeaseToken == nil || *row.LeaseToken != *claimed.LeaseToken {
+						return nil
+					}
+					var budgetErr error
+					exhausted, budgetErr = dispatchBudgetReached(row, req.MaxDispatches)
+					if budgetErr != nil {
+						return budgetErr
+					}
+					if req.PersistDispatchFailure != nil {
+						if failureErr := req.PersistDispatchFailure(ctx, tx, sendErr); failureErr != nil {
+							return failureErr
+						}
+					}
+					if exhausted {
+						return store.MarkUnresolved(ctx, tx, req.CommandID, claimed.Generation, claimed.LeaseToken, finishedAt)
+					}
+					return store.ReleaseLease(ctx, tx, req.CommandID, claimed.Generation, *claimed.LeaseToken, finishedAt)
+				}
 				if req.PersistDispatchFailure != nil {
 					row, lockErr := store.Lock(ctx, tx, req.CommandID)
 					if lockErr != nil {
@@ -450,6 +517,9 @@ func RunExclusiveWithEvidence[T any](
 			return zero, errors.Join(sendErr, persistErr)
 		}
 
+		if exhausted {
+			return zero, errors.Join(sendErr, dispatchBudgetError())
+		}
 		return zero, sendErr
 	}
 
@@ -462,15 +532,48 @@ func RunExclusiveWithEvidence[T any](
 	}
 
 	finishedAt := executionTime(req.Clock)
-	var conflict bool
+	var conflict, exhausted bool
 	err = pool.Conn(persistCtx, func(ctx context.Context, conn repo.Conn) error {
 		return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
+			// Partial observations must still be retained at the last
+			// authorized attempt. Only the exact owner may mark its
+			// dispatch unresolved; never fence out newer valid evidence.
+			finalOwnedAttempt := false
+			if sendErr != nil && req.MaxDispatches > 0 {
+				row, lockErr := store.Lock(ctx, tx, req.CommandID)
+				if lockErr != nil {
+					return lockErr
+				}
+				if row.Status != repo.FinancialCommandSucceeded && !row.HasFinancialConflict() &&
+					row.Generation == claimed.Generation && row.LeaseToken != nil && *row.LeaseToken == leaseToken {
+					var budgetErr error
+					finalOwnedAttempt, budgetErr = dispatchBudgetReached(row, req.MaxDispatches)
+					if budgetErr != nil {
+						return budgetErr
+					}
+					if req.PersistDispatchFailure != nil {
+						if failureErr := req.PersistDispatchFailure(ctx, tx, sendErr); failureErr != nil {
+							return failureErr
+						}
+					}
+				}
+			}
 			var reconcileErr error
 			conflict, reconcileErr = store.ReconcileAuthoritativeResult(ctx, tx, repo.FinancialCommandObservation{
 				CommandID: req.CommandID, Operation: req.Operation, Fingerprint: fingerprint,
 				Generation: claimed.Generation, LeaseToken: leaseToken, Result: encoded, Evidence: facts,
 			}, finishedAt)
-			return reconcileErr
+			if reconcileErr != nil || conflict || !finalOwnedAttempt {
+				return reconcileErr
+			}
+			// Reconciliation releases the matching lease while holding
+			// the same row lock. The inspector transition is therefore
+			// fenced and commits alongside the retained partial evidence.
+			if markErr := store.MarkUnresolved(ctx, tx, req.CommandID, 0, nil, finishedAt); markErr != nil {
+				return markErr
+			}
+			exhausted = true
+			return nil
 		})
 	})
 	if err != nil {
@@ -499,6 +602,9 @@ func RunExclusiveWithEvidence[T any](
 		return zero, cerr.Conflict(ErrFinancialEvidenceConflict)
 	}
 	if sendErr != nil {
+		if exhausted {
+			return zero, errors.Join(sendErr, dispatchBudgetError())
+		}
 		return zero, sendErr
 	}
 

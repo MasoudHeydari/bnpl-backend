@@ -21,10 +21,11 @@ import (
 )
 
 const (
-	positionActivationCommand = "merchant_settlement.activate_new_position"
-	positionActivationReceipt = "merchant_settlement.accepted_position"
-	settlementPayoutCommand   = "merchant_settlement.request"
-	settlementPayoutReceipt   = "merchant_settlement.accepted_request"
+	positionActivationCommand    = "merchant_settlement.activate_new_position"
+	positionActivationReceipt    = "merchant_settlement.accepted_position"
+	settlementPayoutCommand      = "merchant_settlement.request"
+	settlementPayoutReceipt      = "merchant_settlement.accepted_request"
+	settlementWriteDispatchLimit = 8
 )
 
 // SettlementLifecycle journals official FC commands independent of sales
@@ -87,9 +88,9 @@ func isActivationPrecondition(err error) bool {
 	return errors.As(err, &failure) && failure.Class == extcheckoutpayment.FailureClassPermanentFailedPrecondition
 }
 
-func storedActivationRejection(op string) error {
+func storedActivationRejection(op string, reason extcheckoutpayment.FailureClass) error {
 	return cerr.Conflict(extcheckoutpayment.NewFailure(
-		extcheckoutpayment.FailureClassPermanentFailedPrecondition,
+		reason,
 		fmt.Errorf("%s: previous activation rejected; current eligible lookup is required", op),
 	))
 }
@@ -208,14 +209,18 @@ func (w *SettlementLifecycle) activateNewPosition(
 					return err
 				}
 
-				_, err = commandreceipt.Decode[positionActivationRejection](row, positionRejectionOperation, fingerprint)
+				rejection, err := commandreceipt.Decode[positionActivationRejection](row, positionRejectionOperation, fingerprint)
 				if err != nil {
 					return err
 				}
-				return storedActivationRejection(op)
+				if !rejection.Reason.RequiresOperationalIntervention() {
+					return cerr.Conflict(fmt.Errorf("%s: invalid activation rejection", op))
+				}
+				return storedActivationRejection(op, rejection.Reason)
 			},
 			persistFailure: func(ctx context.Context, tx repo.Tx, err error) error {
-				if !isActivationPrecondition(err) {
+				var failure *extcheckoutpayment.ClassifiedFailure
+				if !errors.As(err, &failure) || !failure.Class.RequiresOperationalIntervention() {
 					return nil
 				}
 
@@ -227,7 +232,7 @@ func (w *SettlementLifecycle) activateNewPosition(
 					positionRejectionOperation,
 					intent,
 					func() (positionActivationRejection, error) {
-						return positionActivationRejection{Reason: extcheckoutpayment.FailureClassPermanentFailedPrecondition}, nil
+						return positionActivationRejection{Reason: failure.Class}, nil
 					},
 				)
 				return saveErr
@@ -527,6 +532,7 @@ func runSettlementCommand[T, I any](
 			Policy:        binding.policy,
 			Clock:         w.clock,
 			Prerequisites: prerequisites,
+			MaxDispatches: settlementWriteDispatchLimit,
 			BindDispatch: func(ctx context.Context, tx repo.Tx) error {
 				if binding.domainGuard != nil {
 					if err := binding.domainGuard(ctx, tx); err != nil {
@@ -603,6 +609,70 @@ func runSettlementCommand[T, I any](
 	}
 
 	return saved, nil
+}
+
+// recoverAcceptedPayout materializes a late authoritative success from the
+// exact historical journal and execution. This path does not authorize writes
+// to FC or require that a historical Position is still currently eligible.
+func (w *SettlementLifecycle) recoverAcceptedPayout(ctx context.Context, intent SettlementPayoutIntent) (extmerchantsettlement.SettlementAcceptance, bool, error) {
+	const op = "merchantsettlementuc.SettlementLifecycle.recoverAcceptedPayout"
+	var accepted extmerchantsettlement.SettlementAcceptance
+	key := intent.Journal
+	journal, found, err := readImmutableReceipt[settlementPayoutCommandEvidence](ctx, w, key.CommandID, settlementPayoutCommand)
+	if err != nil || !found {
+		return accepted, false, err
+	}
+	want, err := commandreceipt.Fingerprint(intent)
+	if err != nil {
+		return accepted, false, err
+	}
+	got, err := commandreceipt.Fingerprint(journal.Intent)
+	if err != nil {
+		return accepted, false, err
+	}
+	if want != got {
+		return accepted, false, cerr.IdempotencyConflict(fmt.Errorf("%s: immutable payout intent differs", op))
+	}
+	journalFingerprint, err := commandreceipt.Fingerprint(journal)
+	if err != nil {
+		return accepted, false, err
+	}
+	recovered := false
+	err = w.pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
+		return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
+			execution, err := w.executions.Lock(ctx, tx, key.CommandID)
+			if err != nil {
+				return err
+			}
+			if execution.Operation != settlementPayoutCommand || execution.CommandID != key.CommandID || execution.Fingerprint != journalFingerprint {
+				return cerr.IdempotencyConflict(fmt.Errorf("%s: execution identity differs from journal", op))
+			}
+			if execution.HasFinancialConflict() {
+				return cerr.Conflict(commandreceipt.ErrFinancialEvidenceConflict)
+			}
+			if execution.Status != repo.FinancialCommandSucceeded {
+				return nil
+			}
+			var result extmerchantsettlement.SettlementAcceptance
+			if err := json.Unmarshal(execution.Result, &result); err != nil {
+				return cerr.IdempotencyConflict(fmt.Errorf("%s: malformed authoritative acceptance: %w", op, err))
+			}
+			normalized, ok := result.Normalize()
+			if !ok || normalized != result {
+				return cerr.IdempotencyConflict(fmt.Errorf("%s: invalid authoritative acceptance", op))
+			}
+			accepted, err = commandreceipt.Run(ctx, w.receipts, tx, key.ReceiptID, settlementPayoutReceipt, journal, func() (extmerchantsettlement.SettlementAcceptance, error) { return result, nil })
+			if err != nil {
+				return err
+			}
+			if accepted != result {
+				return cerr.IdempotencyConflict(fmt.Errorf("%s: receipt differs from authoritative acceptance", op))
+			}
+			recovered = true
+			return nil
+		})
+	})
+	return accepted, recovered, err
 }
 
 func executionReceiptPrerequisite[I, T any](id uuid.UUID, operation string, intent I, accepted T) commandreceipt.ExecutionPrerequisite {

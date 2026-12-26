@@ -9,6 +9,7 @@ import (
 
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/commandreceipt"
+	extcheckoutpayment "github.com/parstis/bnpl-backend/pkg/core/external/checkoutpayment"
 	extmerchantsettlement "github.com/parstis/bnpl-backend/pkg/core/external/merchantsettlement"
 )
 
@@ -79,7 +80,7 @@ func (w *SettlementLifecycle) ResolvePosition(
 		return observed, nil
 
 	case extmerchantsettlement.PositionLookupIneligible:
-		return PositionLookupEvidence{}, cerr.Conflict(fmt.Errorf("%s: active FC position is ineligible for this entitlement", op))
+		return PositionLookupEvidence{}, cerr.Conflict(extcheckoutpayment.NewFailure(extcheckoutpayment.FailureClassPermanentFailedPrecondition, fmt.Errorf("%s: active FC position is ineligible for this entitlement", op)))
 
 	case extmerchantsettlement.PositionLookupNoActive:
 		// The command's lease and journal preserve the original identity even

@@ -4,6 +4,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
+
+	"github.com/parstis/bnpl-backend/pkg/core/cerr"
+	"github.com/parstis/bnpl-backend/pkg/core/commandreceipt"
 
 	extcheckoutpayment "github.com/parstis/bnpl-backend/pkg/core/external/checkoutpayment"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
@@ -66,13 +70,49 @@ func (uc *UseCase) ProcessDue(ctx context.Context, w *SettlementLifecycle) (Proc
 	return result, batchErr
 }
 
-// A classified permanent rejection is retained and immediately made visible for
-// review. It is not proof of non-settlement or permission for replacement.
-func (uc *UseCase) flagPermanentPayoutReview(ctx context.Context, row model.MerchantSettlementInstallment, err error, result *ProcessResult) error {
+// payoutManualReviewReason classifies a known permanent restriction, never
+// a financial outcome. Lease/refund races and temporary failures stay retryable.
+func payoutManualReviewReason(err error) string {
+	switch {
+	case errors.Is(err, commandreceipt.ErrFinancialEvidenceConflict):
+		return repo.MerchantSettlementResultMismatch
+	case cerr.IsCode(err, cerr.CodeIdempotencyConflict):
+		return repo.MerchantSettlementResultMismatch
+	case cerr.IsCode(err, cerr.CodeInvalidArgument):
+		return "manual_review_permanent_invalid_input"
+	}
 	var failure *extcheckoutpayment.ClassifiedFailure
-	if !errors.As(err, &failure) || !failure.Class.RequiresOperationalIntervention() {
+	if errors.As(err, &failure) && failure.Class.RequiresOperationalIntervention() {
+		return "manual_review_" + string(failure.Class)
+	}
+	if errors.Is(err, commandreceipt.ErrFinancialDispatchBudgetExhausted) {
+		return "manual_review_retry_budget_exhausted"
+	}
+	if cerr.IsCode(err, cerr.CodeResourceNotFound) {
+		return "manual_review_not_found"
+	}
+	return ""
+}
+
+// A dispatched or accepted payout retains a durable review reason on the
+// exact row. Predispatch claims are handled atomically by their release CAS.
+func (uc *UseCase) flagPermanentPayoutReview(ctx context.Context, row model.MerchantSettlementInstallment, err error, result *ProcessResult) error {
+	reason := payoutManualReviewReason(err)
+	if reason == "" {
 		return nil
 	}
-	result.ManualReview++
-	return uc.recordReconciliationMismatch(ctx, row)
+	cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+	defer cancel()
+	var recorded bool
+	err = uc.pool.Conn(cleanupCtx, func(ctx context.Context, conn repo.Conn) error {
+		return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
+			var recordErr error
+			recorded, recordErr = uc.installment.Tx(tx).RecordManualReview(ctx, row.ID, row.ClaimGeneration, row.ReconcileAttemptCount, reason)
+			return recordErr
+		})
+	})
+	if err == nil && recorded {
+		result.ManualReview++
+	}
+	return err
 }

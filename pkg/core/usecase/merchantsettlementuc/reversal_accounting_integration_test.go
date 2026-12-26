@@ -361,7 +361,7 @@ func TestPostgreSQLSettlement_ReversalRefundConcurrentConservesMoney(t *testing.
 	go func() {
 		<-start
 		var result ProcessResult
-		done <- r.uc.applySharedPayoutObservation(r.f.ctx, row, accepted, reversed, &result)
+		done <- r.uc.applySharedPayoutObservation(r.f.ctx, r.worker, row, accepted, reversed, &result)
 	}()
 	go func() {
 		<-start
@@ -413,7 +413,7 @@ func TestPostgreSQLSettlement_ReversalCancellationAndRecoveryClaimRace(t *testin
 		go func() {
 			<-start
 			var result ProcessResult
-			done <- r.uc.applySharedPayoutObservation(r.f.ctx, row, accepted, observation, &result)
+			done <- r.uc.applySharedPayoutObservation(r.f.ctx, r.worker, row, accepted, observation, &result)
 		}()
 		go func() {
 			<-start
@@ -452,7 +452,7 @@ func TestPostgreSQLSettlement_ReversalCancellationAndRecoveryClaimRace(t *testin
 		go func() {
 			<-start
 			var result ProcessResult
-			done <- r.uc.applySharedPayoutObservation(r.f.ctx, row, accepted, observation, &result)
+			done <- r.uc.applySharedPayoutObservation(r.f.ctx, r.worker, row, accepted, observation, &result)
 		}()
 		go func() {
 			<-start

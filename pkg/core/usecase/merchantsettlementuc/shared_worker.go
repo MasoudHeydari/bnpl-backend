@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -38,15 +39,15 @@ func (w *SettlementLifecycle) payoutIntent(ctx context.Context, target execution
 	var zero SettlementPayoutIntent
 	merchant, err := model.ParseExternalMerchantID(target.externalMerchantID)
 	if err != nil {
-		return zero, err
+		return zero, cerr.InvalidArgument(err)
 	}
 	entitlement, err := model.ParseExternalMerchantEntitlementID(target.entitlementID)
 	if err != nil {
-		return zero, err
+		return zero, cerr.InvalidArgument(err)
 	}
 	amount, err := model.AmountMinorInt64(target.installment.AmountMinor)
 	if err != nil {
-		return zero, err
+		return zero, cerr.InvalidArgument(err)
 	}
 	intent := SettlementPayoutIntent{
 		Journal: payoutJournalForInstallment(target.installment.ID), MerchantID: merchant,
@@ -75,7 +76,7 @@ func (w *SettlementLifecycle) payoutIntent(ctx context.Context, target execution
 		return intent, nil
 	}
 	if target.installment.Status == model.SentMerchantSettlementInstallmentStatus {
-		return zero, cerr.Conflict(fmt.Errorf("%s: sent installment has no immutable command journal", op))
+		return zero, cerr.Conflict(extcheckoutpayment.NewFailure(extcheckoutpayment.FailureClassPermanentConflict, fmt.Errorf("%s: sent installment has no immutable command journal", op)))
 	}
 	// First dispatch requires exact successful entitlement evidence. Recheck
 	// under the shared execution fence immediately before the network send.
@@ -87,10 +88,10 @@ func (w *SettlementLifecycle) payoutIntent(ctx context.Context, target execution
 			}
 			var input extcheckoutpayment.RecordMerchantEntitlementInput
 			if err := json.Unmarshal(row.ImmutableInput, &input); err != nil {
-				return cerr.ServiceUnavailable(fmt.Errorf("%s: malformed entitlement input: %w", op, err))
+				return cerr.ServiceUnavailable(extcheckoutpayment.NewFailure(extcheckoutpayment.FailureClassPermanentInvalidInput, fmt.Errorf("%s: malformed entitlement input: %w", op, err)))
 			}
 			if input.SettlementDestination == nil || !input.SettlementDestination.IsValid() {
-				return cerr.ServiceUnavailable(fmt.Errorf("%s: confirmed entitlement has no pinned settlement destination", op))
+				return cerr.ServiceUnavailable(extcheckoutpayment.NewFailure(extcheckoutpayment.FailureClassPermanentFailedPrecondition, fmt.Errorf("%s: confirmed entitlement has no pinned settlement destination", op)))
 			}
 			gross, grossErr := model.AmountMinorInt64(target.plan.GrossPurchaseAmountMinor)
 			fee, feeErr := model.AmountMinorInt64(target.plan.CommissionAmountMinor)
@@ -128,17 +129,20 @@ func (uc *UseCase) loadSharedClaim(ctx context.Context, tx repo.Tx, claimed mode
 	if err != nil {
 		return zero, err
 	}
-	if !planAllowsPayout(plan.Status) || !contractAllowsPayout(contract.Status) || contract.FinancialMerchantEntitlementID == nil ||
-		contract.FinancialMerchantEntitlementID.IsZero() || contract.MerchantProfileID != plan.MerchantProfileID ||
-		contract.Currency != plan.Currency || current.AmountMinor == 0 {
+	if !planAllowsPayout(plan.Status) || !contractAllowsPayout(contract.Status) || current.AmountMinor == 0 {
 		return zero, cerr.Conflict(fmt.Errorf("%s: contract or settlement schedule does not allow dispatch", op))
+	}
+	if contract.FinancialMerchantEntitlementID == nil ||
+		contract.FinancialMerchantEntitlementID.IsZero() || contract.MerchantProfileID != plan.MerchantProfileID ||
+		contract.Currency != plan.Currency {
+		return zero, cerr.Conflict(extcheckoutpayment.NewFailure(extcheckoutpayment.FailureClassPermanentFailedPrecondition, fmt.Errorf("%s: contract settlement evidence or scope is incomplete", op)))
 	}
 	merchant, err := uc.merchantProfile.Tx(tx).GetByID(ctx, plan.MerchantProfileID)
 	if err != nil {
 		return zero, err
 	}
 	if merchant.ExternalMerchantID.IsZero() {
-		return zero, cerr.ServiceUnavailable(fmt.Errorf("%s: settlement merchant identity unavailable", op))
+		return zero, cerr.ServiceUnavailable(extcheckoutpayment.NewFailure(extcheckoutpayment.FailureClassPermanentFailedPrecondition, fmt.Errorf("%s: settlement merchant identity unavailable", op)))
 	}
 	return executionTarget{installment: current, plan: plan, externalMerchantID: merchant.ExternalMerchantID.String(), entitlementID: contract.FinancialMerchantEntitlementID.String()}, nil
 }
@@ -156,9 +160,13 @@ func (uc *UseCase) dispatchSharedClaim(ctx context.Context, w *SettlementLifecyc
 
 		cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 		defer cancel()
-		released, err := uc.releaseOwnedClaim(cleanupCtx, claimed)
+		reason := payoutManualReviewReason(retErr)
+		released, err := uc.releaseOwnedClaimWithReview(cleanupCtx, claimed, reason)
 		if released {
 			result.Released++
+			if reason != "" {
+				result.ManualReview++
+			}
 		}
 
 		if err != nil {
@@ -206,24 +214,33 @@ func (uc *UseCase) dispatchSharedClaim(ctx context.Context, w *SettlementLifecyc
 		log.TextAttr("entitlement_id", intent.EntitlementID.String()), log.TextAttr("installment_id", intent.InstallmentID.String()),
 		log.TextAttr("request_id", intent.Journal.CommandID.String()), log.TextAttr("allocation_id", accepted.AllocationID),
 		log.TextAttr("payout_id", accepted.PayoutID), log.TextAttr("payout_attempt_id", accepted.PayoutAttemptID))
-	return uc.recordSharedAcceptance(ctx, claimed, accepted, result)
+	return uc.recordSharedAcceptance(ctx, w, claimed, accepted, result)
 }
 
 // recordSharedAcceptance projects the durable FC acceptance onto the existing
 // installment read model. Allocation identity lives in the exact receipt and
 // is not recreated when the ACK is recovered after a crash.
-func (uc *UseCase) recordSharedAcceptance(ctx context.Context, installment model.MerchantSettlementInstallment, accepted extmerchantsettlement.SettlementAcceptance, result *ProcessResult) error {
+func (uc *UseCase) recordSharedAcceptance(ctx context.Context, w *SettlementLifecycle, installment model.MerchantSettlementInstallment, accepted extmerchantsettlement.SettlementAcceptance, result *ProcessResult) error {
 	accepted, valid := accepted.Normalize()
 	if !valid {
 		return cerr.ServiceUnavailable(fmt.Errorf("incomplete settlement acceptance"))
 	}
 	err := uc.pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
 		return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
+			key := payoutJournalForInstallment(installment.ID)
+			execution, err := commandreceipt.SuccessfulFinancialExecutionTx(ctx, tx, w.executions, key.CommandID, settlementPayoutCommand)
+			if err != nil {
+				return err
+			}
+			var persisted extmerchantsettlement.SettlementAcceptance
+			if err := json.Unmarshal(execution.Result, &persisted); err != nil || persisted != accepted {
+				return cerr.IdempotencyConflict(fmt.Errorf("merchantsettlementuc.recordSharedAcceptance: execution differs from accepted payout"))
+			}
 			if _, err := uc.plan.Tx(tx).LockByID(ctx, installment.PlanID); err != nil {
 				return err
 			}
 			now := uc.clock.Now().UTC()
-			_, err := uc.installment.Tx(tx).MarkSent(ctx, repo.MarkMerchantSettlementInstallmentSentParams{
+			_, err = uc.installment.Tx(tx).MarkSent(ctx, repo.MarkMerchantSettlementInstallmentSentParams{
 				ID: installment.ID, ClaimGeneration: installment.ClaimGeneration, ReconcileGeneration: installment.ReconcileAttemptCount,
 				FinancialSettlementAllocationID: &accepted.AllocationID, FinancialSettlementInstructionID: &accepted.PayoutID,
 				FinancialSettlementAttemptID: &accepted.PayoutAttemptID, ReconcileAt: now.Add(uc.settings.ReconcileDelay), UpdatedAt: now,
@@ -231,7 +248,7 @@ func (uc *UseCase) recordSharedAcceptance(ctx context.Context, installment model
 			return err
 		})
 	})
-	if cerr.IsCode(err, cerr.CodeConflict) {
+	if cerr.IsCode(err, cerr.CodeConflict) && !errors.Is(err, commandreceipt.ErrFinancialEvidenceConflict) {
 		// The exact receipt is already journaled. A successor can recover it.
 		result.Unresolved++
 		return nil
@@ -273,7 +290,19 @@ func (uc *UseCase) recoverSharedDispatch(ctx context.Context, w *SettlementLifec
 	if err != nil {
 		return err
 	}
-	accepted, err := w.requestSettlement(ctx, intent, func(ctx context.Context, tx repo.Tx) error {
+	// A persisted matching success can be projected locally even after the
+	// automatic write budget or rejection fence has stopped dispatch.
+	accepted, recovered, err := w.recoverAcceptedPayout(ctx, intent)
+	if err != nil {
+		return err
+	}
+	if recovered {
+		return uc.recordSharedAcceptance(ctx, w, leased, accepted, result)
+	}
+	if strings.HasPrefix(derefString(target.installment.LastErrorCode), "manual_review_") {
+		return nil // bounded scheduler may inspect local evidence, never resend
+	}
+	accepted, err = w.requestSettlement(ctx, intent, func(ctx context.Context, tx repo.Tx) error {
 		if _, err := uc.plan.Tx(tx).LockByID(ctx, leased.PlanID); err != nil {
 			return err
 		}
@@ -291,7 +320,7 @@ func (uc *UseCase) recoverSharedDispatch(ctx context.Context, w *SettlementLifec
 	if err != nil {
 		return err
 	}
-	return uc.recordSharedAcceptance(ctx, leased, accepted, result)
+	return uc.recordSharedAcceptance(ctx, w, leased, accepted, result)
 }
 
 func ownsSharedReconciliation(current, leased model.MerchantSettlementInstallment, now time.Time) bool {

@@ -950,6 +950,90 @@ func (_c *MerchantSettlementInstallmentTxQueryer_MarkSucceeded_Call) RunAndRetur
 	return _c
 }
 
+// RecordManualReview provides a mock function for the type MerchantSettlementInstallmentTxQueryer
+func (_mock *MerchantSettlementInstallmentTxQueryer) RecordManualReview(ctx context.Context, id model.MerchantSettlementInstallmentID, claimGeneration int64, reconcileGeneration int, reason string) (bool, error) {
+	ret := _mock.Called(ctx, id, claimGeneration, reconcileGeneration, reason)
+
+	if len(ret) == 0 {
+		panic("no return value specified for RecordManualReview")
+	}
+
+	var r0 bool
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, model.MerchantSettlementInstallmentID, int64, int, string) (bool, error)); ok {
+		return returnFunc(ctx, id, claimGeneration, reconcileGeneration, reason)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, model.MerchantSettlementInstallmentID, int64, int, string) bool); ok {
+		r0 = returnFunc(ctx, id, claimGeneration, reconcileGeneration, reason)
+	} else {
+		r0 = ret.Get(0).(bool)
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, model.MerchantSettlementInstallmentID, int64, int, string) error); ok {
+		r1 = returnFunc(ctx, id, claimGeneration, reconcileGeneration, reason)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MerchantSettlementInstallmentTxQueryer_RecordManualReview_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'RecordManualReview'
+type MerchantSettlementInstallmentTxQueryer_RecordManualReview_Call struct {
+	*mock.Call
+}
+
+// RecordManualReview is a helper method to define mock.On call
+//   - ctx context.Context
+//   - id model.MerchantSettlementInstallmentID
+//   - claimGeneration int64
+//   - reconcileGeneration int
+//   - reason string
+func (_e *MerchantSettlementInstallmentTxQueryer_Expecter) RecordManualReview(ctx any, id any, claimGeneration any, reconcileGeneration any, reason any) *MerchantSettlementInstallmentTxQueryer_RecordManualReview_Call {
+	return &MerchantSettlementInstallmentTxQueryer_RecordManualReview_Call{Call: _e.mock.On("RecordManualReview", ctx, id, claimGeneration, reconcileGeneration, reason)}
+}
+
+func (_c *MerchantSettlementInstallmentTxQueryer_RecordManualReview_Call) Run(run func(ctx context.Context, id model.MerchantSettlementInstallmentID, claimGeneration int64, reconcileGeneration int, reason string)) *MerchantSettlementInstallmentTxQueryer_RecordManualReview_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 model.MerchantSettlementInstallmentID
+		if args[1] != nil {
+			arg1 = args[1].(model.MerchantSettlementInstallmentID)
+		}
+		var arg2 int64
+		if args[2] != nil {
+			arg2 = args[2].(int64)
+		}
+		var arg3 int
+		if args[3] != nil {
+			arg3 = args[3].(int)
+		}
+		var arg4 string
+		if args[4] != nil {
+			arg4 = args[4].(string)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+			arg3,
+			arg4,
+		)
+	})
+	return _c
+}
+
+func (_c *MerchantSettlementInstallmentTxQueryer_RecordManualReview_Call) Return(b bool, err error) *MerchantSettlementInstallmentTxQueryer_RecordManualReview_Call {
+	_c.Call.Return(b, err)
+	return _c
+}
+
+func (_c *MerchantSettlementInstallmentTxQueryer_RecordManualReview_Call) RunAndReturn(run func(ctx context.Context, id model.MerchantSettlementInstallmentID, claimGeneration int64, reconcileGeneration int, reason string) (bool, error)) *MerchantSettlementInstallmentTxQueryer_RecordManualReview_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // RecordPayoutStatus provides a mock function for the type MerchantSettlementInstallmentTxQueryer
 func (_mock *MerchantSettlementInstallmentTxQueryer) RecordPayoutStatus(context1 context.Context, recordMerchantSettlementPayoutStatusParams repo.RecordMerchantSettlementPayoutStatusParams) (model.MerchantSettlementInstallment, error) {
 	ret := _mock.Called(context1, recordMerchantSettlementPayoutStatusParams)

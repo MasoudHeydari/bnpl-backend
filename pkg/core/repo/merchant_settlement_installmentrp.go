@@ -66,11 +66,12 @@ type ReleaseUndispatchedMerchantSettlementClaimParams struct {
 	CommandID       uuid.UUID
 	ReceiptID       uuid.UUID
 	BindingID       uuid.UUID
+	ReviewReason    string
 	UpdatedAt       time.Time
 }
 
-// MerchantSettlementManualReviewAttempts is the number of unresolved scheduled
-// status lookups after which a sent instruction is flagged for operator review.
+// MerchantSettlementManualReviewAttempts is retained for historical test fixtures.
+// The shared financial write budget is enforced against committed dispatch tokens.
 const MerchantSettlementManualReviewAttempts = 8
 
 // MerchantSettlementResultMismatch marks an identity or payload conflict.
@@ -231,6 +232,8 @@ type MerchantSettlementInstallmentTxQueryer interface {
 
 	// RecordReconciliationMismatch stores only a non-sensitive triage code.
 	RecordReconciliationMismatch(ctx context.Context, id model.MerchantSettlementInstallmentID, attempt int) error
+	// RecordManualReview fences a non-sensitive review reason to the precise dispatched row.
+	RecordManualReview(ctx context.Context, id model.MerchantSettlementInstallmentID, claimGeneration int64, reconcileGeneration int, reason string) (bool, error)
 
 	// MarkSent moves a row claimed by params.ClaimOwner to sent and releases
 	// the lease. A row that is not claimed by that owner is reported as a

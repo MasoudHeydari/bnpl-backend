@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres"
+	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 )
@@ -164,6 +165,42 @@ WHERE id = $1 AND status = 'sent' AND reconcile_attempt_count = $2`,
 	}
 
 	return nil
+}
+
+// RecordManualReview changes diagnostics only, never a financial outcome.
+func (q txQueryer) RecordManualReview(ctx context.Context, id model.MerchantSettlementInstallmentID, claimGeneration int64, reconcileGeneration int, reason string) (bool, error) {
+	const op = "merchantsettlementinstallmentrp.RecordManualReview"
+	affected, err := q.Exec(ctx, `UPDATE merchant_settlement_installments
+SET last_error_code = $4
+WHERE id = $1 AND claim_generation = $2 AND reconcile_attempt_count = $3
+	AND status IN ('sent', 'succeeded')
+	AND last_error_code IS DISTINCT FROM $4
+	AND (last_error_code IS DISTINCT FROM 'manual_review_result_mismatch' OR $4 = 'manual_review_result_mismatch')`,
+		id, claimGeneration, reconcileGeneration, reason)
+	if err != nil {
+		return false, fmt.Errorf("%s: %w", op, err)
+	}
+	if affected == 1 {
+		return true, nil
+	}
+	// Distinguish an obsolete generation/state or duplicate/stronger
+	// review from an unexpected refused update. Neither is counted as a
+	// newly persisted review.
+	current, lockErr := q.LockByID(ctx, id)
+	if cerr.IsCode(lockErr, cerr.CodeResourceNotFound) {
+		return false, nil
+	}
+	if lockErr != nil {
+		return false, lockErr
+	}
+	if current.ClaimGeneration != claimGeneration || current.ReconcileAttemptCount != reconcileGeneration ||
+		(current.Status != model.SentMerchantSettlementInstallmentStatus && current.Status != model.SucceededMerchantSettlementInstallmentStatus) {
+		return false, nil
+	}
+	if current.LastErrorCode != nil && (*current.LastErrorCode == reason || *current.LastErrorCode == repo.MerchantSettlementResultMismatch) {
+		return false, nil
+	}
+	return false, cerr.Conflict(fmt.Errorf("%s: matching review update refused", op))
 }
 
 func (q txQueryer) MarkSent(

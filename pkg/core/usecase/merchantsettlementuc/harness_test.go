@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"sort"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -641,10 +642,6 @@ func (q installmentQ) ClaimReconciliation(
 		next := now.Add(max(delay, 15*time.Second))
 		row.LastReconciledAt, row.NextReconcileAt = &now, &next
 		row.ReconcileAttemptCount++
-		if row.ReconcileAttemptCount >= repo.MerchantSettlementManualReviewAttempts && row.LastErrorCode == nil {
-			code := "manual_review_unresolved_dispatch"
-			row.LastErrorCode = &code
-		}
 
 		q.s.installments[row.ID] = row
 		out[i] = row
@@ -699,6 +696,9 @@ func (q installmentQ) ClaimDue(
 			continue
 		}
 
+		if strings.HasPrefix(derefString(row.LastErrorCode), "manual_review_") {
+			continue
+		}
 		switch row.Status {
 		case model.PendingMerchantSettlementInstallmentStatus, model.AdjustedMerchantSettlementInstallmentStatus:
 			if !row.DueAt.After(params.Now) {
@@ -759,6 +759,9 @@ func (q installmentQ) ReleaseUndispatchedClaim(
 	}
 
 	row.Status = *row.ClaimOriginStatus
+	if params.ReviewReason != "" {
+		row.LastErrorCode = &params.ReviewReason
+	}
 	row.ClaimOriginStatus = nil
 	row.ClaimOwner, row.ClaimUntil = nil, nil
 	row.UpdatedAt = params.UpdatedAt
@@ -782,6 +785,20 @@ func (q installmentQ) RecordReconciliationMismatch(
 	}
 
 	return nil
+}
+
+func (q installmentQ) RecordManualReview(_ context.Context, id model.MerchantSettlementInstallmentID, claimGeneration int64, reconcileGeneration int, reason string) (bool, error) {
+	q.s.mu.Lock()
+	defer q.s.mu.Unlock()
+	row := q.s.installments[id]
+	if row.ClaimGeneration != claimGeneration || row.ReconcileAttemptCount != reconcileGeneration ||
+		(row.Status != model.SentMerchantSettlementInstallmentStatus && row.Status != model.SucceededMerchantSettlementInstallmentStatus) ||
+		derefString(row.LastErrorCode) == reason || (derefString(row.LastErrorCode) == repo.MerchantSettlementResultMismatch && reason != repo.MerchantSettlementResultMismatch) {
+		return false, nil
+	}
+	row.LastErrorCode = &reason
+	q.s.installments[id] = row
+	return true, nil
 }
 
 func (q installmentQ) MarkSent(
@@ -824,6 +841,10 @@ func (q installmentQ) MarkSent(
 
 		row.FinancialSettlementInstructionID = params.FinancialSettlementInstructionID
 		row.FinancialSettlementAttemptID = params.FinancialSettlementAttemptID
+		row.FinancialSettlementAllocationID = params.FinancialSettlementAllocationID
+		if params.FinancialSettlementAllocationID != nil && derefString(row.LastErrorCode) == "manual_review_retry_budget_exhausted" {
+			row.LastErrorCode = nil
+		}
 		if row.LastReconciledAt == nil {
 			row.NextReconcileAt = &params.ReconcileAt
 		}
