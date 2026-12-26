@@ -71,7 +71,7 @@ func (m *MemoryExecutions) Claim(
 		return repo.FinancialCommandExecution{}, false, cerr.ResourceNotFound(fmt.Errorf("financial command execution not found"))
 	}
 
-	if stored.Status == repo.FinancialCommandSucceeded {
+	if stored.Status == repo.FinancialCommandSucceeded || stored.HasFinancialConflict() {
 		return cloneExecution(stored), false, nil
 	}
 
@@ -106,7 +106,7 @@ func (m *MemoryExecutions) MarkDispatching(
 		return cerr.Conflict(fmt.Errorf("execution ownership changed"))
 	}
 
-	if stored.Status != repo.FinancialCommandPending && stored.Status != repo.FinancialCommandDispatching {
+	if stored.HasFinancialConflict() || (stored.Status != repo.FinancialCommandPending && stored.Status != repo.FinancialCommandDispatching) {
 		return cerr.Conflict(fmt.Errorf("execution ownership changed"))
 	}
 

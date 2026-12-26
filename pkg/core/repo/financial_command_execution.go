@@ -27,6 +27,11 @@ type FinancialCommandExecution struct {
 	UpdatedAt        time.Time       `db:"updated_at"`
 }
 
+// HasFinancialConflict reports a durable, unresolved integrity incident independently of execution status.
+func (r FinancialCommandExecution) HasFinancialConflict() bool {
+	return len(r.ConflictEvidence) != 0
+}
+
 const (
 	// FinancialCommandPending means identity is stored and dispatch has not started.
 	FinancialCommandPending = "pending"

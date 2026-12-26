@@ -103,6 +103,7 @@ SET generation = generation + 1,
     updated_at = $4
 WHERE command_id = $1
   AND status <> 'succeeded'
+  AND conflict_evidence IS NULL
   AND (lease_until IS NULL OR lease_until <= $4 OR lease_token = $2)
 RETURNING ` + executionColumns
 
@@ -143,7 +144,7 @@ func (r *Repo) MarkDispatching(
 UPDATE financial_command_executions
 SET status = 'dispatching', updated_at = $4,
     dispatch_tokens = dispatch_tokens || jsonb_build_object($2::bigint::text, $3::uuid::text)
-WHERE command_id = $1 AND generation = $2 AND lease_token = $3 AND status IN ('pending', 'dispatching')`
+WHERE command_id = $1 AND generation = $2 AND lease_token = $3 AND status IN ('pending', 'dispatching') AND conflict_evidence IS NULL`
 
 	affected, err := postgres.MustTx(tx).Exec(ctx, statement, id, generation, leaseToken, now.UTC())
 	if err != nil {

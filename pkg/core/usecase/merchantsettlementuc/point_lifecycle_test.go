@@ -2,6 +2,7 @@ package merchantsettlementuc
 
 import (
 	"context"
+	"encoding/json"
 	"testing"
 	"time"
 
@@ -10,6 +11,7 @@ import (
 
 	adapterclock "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/clock"
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
+	"github.com/parstis/bnpl-backend/pkg/core/commandreceipt"
 	extmerchantsettlement "github.com/parstis/bnpl-backend/pkg/core/external/merchantsettlement"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
@@ -168,4 +170,55 @@ func verifyPointSettlementLifecycle(
 	require.NoError(t, err)
 	require.Equal(t, accepted, replayed)
 	require.Len(t, peer.requests, 1)
+}
+
+func TestPointSettlementReceiptDoesNotBypassFinancialConflict(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+	h := newHarness(t, settlementAzarFifth)
+	peer := &pointTestPeer{}
+	executions := NewMemoryExecutions()
+	clk := adapterclock.NewFixed(time.Unix(1000, 0), time.UTC)
+	worker, err := NewPointLifecycle(
+		h.useCase(defaultSettings("worker")).pool,
+		pointTestReceipts{},
+		executions,
+		clk,
+		peer,
+		"confirmed-payout-provider",
+	)
+	require.NoError(t, err)
+	key := PointJournalKey{CommandID: uuid.New(), ReceiptID: uuid.New()}
+	position := PointPositionIntent{
+		Journal: key,
+		Command: extmerchantsettlement.NewPositionCommand{
+			RequestID: key.CommandID, PositionID: uuid.New(),
+			MerchantID: model.ExternalMerchantID(uuid.New()), EntitlementID: "entitlement",
+		},
+	}
+	_, err = worker.ActivateNewPosition(ctx, position)
+	require.NoError(t, err)
+	row, err := executions.Lock(ctx, nil, key.CommandID)
+	require.NoError(t, err)
+	var tokens map[string]uuid.UUID
+	require.NoError(t, json.Unmarshal(row.DispatchTokens, &tokens))
+	conflict, err := executions.ReconcileAuthoritativeResult(ctx, nil, repo.FinancialCommandObservation{
+		CommandID: key.CommandID, Operation: row.Operation, Fingerprint: row.Fingerprint,
+		Generation: row.Generation, LeaseToken: tokens["1"], Result: json.RawMessage(`{"version":3}`),
+	}, clk.Now())
+	require.NoError(t, err)
+	require.True(t, conflict)
+	_, err = worker.ActivateNewPosition(ctx, position)
+	require.ErrorIs(t, err, commandreceipt.ErrFinancialEvidenceConflict)
+	_, err = worker.RequestSettlement(ctx, PointPayoutIntent{
+		Journal:  PointJournalKey{CommandID: uuid.New(), ReceiptID: uuid.New()},
+		Position: position, ContractID: model.ContractID(uuid.New()),
+		InstallmentID: model.MerchantSettlementInstallmentID(uuid.New()),
+		Destination:   model.SettlementDestinationReference{ID: model.ExternalSettlementDestinationID(uuid.New()), Version: 1, ObservedAt: clk.Now()},
+		Currency:      model.Currency("IRR"), AmountMinor: 125,
+	})
+	require.ErrorIs(t, err, commandreceipt.ErrFinancialEvidenceConflict)
+	require.Len(t, peer.positionCalls, 1)
+	require.Empty(t, peer.requests)
 }

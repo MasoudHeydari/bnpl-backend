@@ -158,6 +158,17 @@ func (w *PointLifecycle) RequestSettlement(
 		return extmerchantsettlement.SettlementAcceptance{}, cerr.ServiceUnavailable(fmt.Errorf("%s: authoritative position receipt is unavailable", op))
 	}
 
+	err = commandreceipt.RequireNoFinancialConflict(
+		ctx,
+		w.pool,
+		w.executions,
+		position.Journal.CommandID,
+		pointPositionCommand,
+	)
+	if err != nil {
+		return extmerchantsettlement.SettlementAcceptance{}, err
+	}
+
 	request := extmerchantsettlement.SettlementCommand{
 		RequestID:     key.CommandID,
 		EntitlementID: position.Command.EntitlementID,
@@ -253,8 +264,17 @@ func runPointCommand[T, I any](
 		receiptOperation,
 		intent,
 	)
-	if err != nil || found {
-		return saved, err
+	if err != nil {
+		return zero, err
+	}
+
+	if found {
+		err = commandreceipt.RequireNoFinancialConflict(ctx, w.pool, w.executions, key.CommandID, operation)
+		if err != nil {
+			return zero, err
+		}
+
+		return saved, nil
 	}
 
 	result, err := commandreceipt.RunExclusive(

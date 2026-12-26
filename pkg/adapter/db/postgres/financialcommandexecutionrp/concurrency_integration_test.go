@@ -544,6 +544,11 @@ func TestFinancialCommandExecutionConflictingLateResultPostgreSQL(t *testing.T) 
 	stored := loadExecution(t, ctx, observer, store, id)
 	require.Equal(t, repo.FinancialCommandSucceeded, stored.Status)
 	require.JSONEq(t, `{"id":"ent-owner"}`, string(stored.Result))
+	_, err = commandreceipt.RunExclusive(ctx, observer, store, reqB, func(context.Context) (map[string]string, error) {
+		t.Error("prior success must not bypass conflict")
+		return nil, nil
+	})
+	require.ErrorIs(t, err, commandreceipt.ErrFinancialEvidenceConflict)
 }
 
 func TestFinancialCommandExecutionClaimRollbackPreservesOwnershipPostgreSQL(t *testing.T) {
@@ -618,12 +623,26 @@ func TestFinancialCommandExecutionPartialEvidenceJSONBPostgreSQL(t *testing.T) {
 	require.Empty(t, conflicting.Result)
 	require.Contains(t, string(conflicting.Evidence), "9007199254740993")
 	require.Contains(t, string(conflicting.ConflictEvidence), "9007199254740992")
-	c := claimExecution(t, ctx, pool, store, id, now.Add(2*time.Second), time.Second)
-	require.NoError(t, observeExecution(ctx, pool, store, id, c, json.RawMessage(`{"id":"ent-1","amount":9007199254740993}`), json.RawMessage(`{"amount":9007199254740993,"id":"ent-1"}`), now.Add(2*time.Second)))
+	// A new worker cannot claim, even after expiry; an already dispatched
+	// worker can still contribute evidence, but cannot resolve the incident.
+	req := commandreceipt.ExecutionRequest{
+		CommandID: id, Operation: "merchant_entitlement.record", Intent: intent,
+		Policy: commandreceipt.ReplayExactIdempotent, Clock: adapterclock.NewFixed(now.Add(2*time.Second), time.UTC),
+	}
+	_, err = commandreceipt.RunExclusive(ctx, observer, store, req, func(context.Context) (map[string]string, error) {
+		t.Error("conflicted command must not send")
+		return nil, nil
+	})
+	require.ErrorIs(t, err, commandreceipt.ErrFinancialEvidenceConflict)
+	err = observeExecution(ctx, pool, store, id, a, json.RawMessage(`{"id":"ent-1","amount":9007199254740993}`), json.RawMessage(`{"amount":9007199254740993,"id":"ent-1"}`), now.Add(2*time.Second))
+	require.True(t, cerr.IsCode(err, cerr.CodeConflict), "%v", err)
 	final := loadExecution(t, ctx, observer, store, id)
-	require.Equal(t, repo.FinancialCommandSucceeded, final.Status)
-	require.Contains(t, string(final.Result), "9007199254740993")
-	require.Equal(t, conflicting.ConflictEvidence, final.ConflictEvidence)
+	require.Empty(t, final.Result)
+	require.True(t, final.HasFinancialConflict())
+	require.Contains(t, string(final.ConflictEvidence), "observation_after_conflict")
+	require.Contains(t, string(final.ConflictEvidence), "9007199254740993")
+	require.Contains(t, string(final.ConflictEvidence), "9007199254740992")
+	require.Equal(t, conflicting.Generation, final.Generation)
 }
 
 func TestFinancialCommandExecutionIndependentAndCanceledPostgreSQL(t *testing.T) {

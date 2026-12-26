@@ -69,26 +69,56 @@ func ReconcileFinancialCommandObservation(row FinancialCommandExecution, observa
 			return row, false, cerr.InvalidArgument(fmt.Errorf("%s: invalid financial evidence", op))
 		}
 	}
-	conflict := len(row.Result) != 0 && len(observation.Result) != 0 && !FinancialCommandResultsEqual(row.Result, observation.Result)
+	reason := ""
+	if len(row.Result) != 0 && len(observation.Result) != 0 && !FinancialCommandResultsEqual(row.Result, observation.Result) {
+		reason = "different_financial_result"
+	}
+
 	for k, v := range incoming {
 		if previous, exists := evidence[k]; exists && !FinancialCommandResultsEqual(previous, v) {
-			conflict = true
+			reason = "different_financial_evidence"
 		}
 	}
+
+	conflict := reason != "" || row.HasFinancialConflict()
 	owns := row.Generation == observation.Generation && row.LeaseToken != nil && *row.LeaseToken == observation.LeaseToken
 	if conflict {
-		// Preserve the first contradictory observation alongside the immutable
-		// original result/evidence without overwriting either.
-		if len(row.ConflictEvidence) == 0 {
-			raw, err := json.Marshal(struct {
-				Generation int64           `json:"generation"`
-				Result     json.RawMessage `json:"result,omitempty"`
-				Evidence   json.RawMessage `json:"evidence,omitempty"`
-			}{observation.Generation, observation.Result, observation.Evidence})
-			if err != nil {
-				return row, false, err
+		// Retain each distinct authoritative observation without altering the
+		// original facts or treating a later compatible response as resolution.
+		if reason == "" {
+			reason = "observation_after_conflict"
+		}
+
+		if len(observation.Result) != 0 || len(incoming) != 0 {
+			var observations []financialConflictObservation
+			if row.HasFinancialConflict() {
+				err := json.Unmarshal(row.ConflictEvidence, &observations)
+				if err != nil {
+					return row, false, fmt.Errorf("%s: decode conflict evidence: %w", op, err)
+				}
 			}
-			row.ConflictEvidence = raw
+
+			duplicate := false
+			for _, previous := range observations {
+				if previous.Generation == observation.Generation && optionalFinancialJSONEqual(previous.Result, observation.Result) &&
+					optionalFinancialJSONEqual(previous.Evidence, observation.Evidence) {
+					duplicate = true
+					break
+				}
+			}
+
+			if !duplicate {
+				observations = append(observations, financialConflictObservation{
+					Generation: observation.Generation, DetectedAt: now.UTC(), Reason: reason,
+					Result: observation.Result, Evidence: observation.Evidence,
+				})
+				raw, err := json.Marshal(observations)
+				if err != nil {
+					return row, false, err
+				}
+
+				row.ConflictEvidence = raw
+			}
 		}
 	} else {
 		for k, v := range incoming {
@@ -116,6 +146,22 @@ func ReconcileFinancialCommandObservation(row FinancialCommandExecution, observa
 		row.UpdatedAt = now.UTC()
 	}
 	return row, conflict, nil
+}
+
+type financialConflictObservation struct {
+	Generation int64           `json:"generation"`
+	DetectedAt time.Time       `json:"detected_at"`
+	Reason     string          `json:"reason"`
+	Result     json.RawMessage `json:"result,omitempty"`
+	Evidence   json.RawMessage `json:"evidence,omitempty"`
+}
+
+func optionalFinancialJSONEqual(left, right json.RawMessage) bool {
+	if len(left) == 0 && len(right) == 0 {
+		return true
+	}
+
+	return FinancialCommandResultsEqual(left, right)
 }
 
 // FinancialCommandResultsEqual compares JSON values without float64 conversion.

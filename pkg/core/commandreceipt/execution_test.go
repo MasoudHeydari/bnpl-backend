@@ -3,6 +3,7 @@ package commandreceipt
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -673,4 +674,41 @@ func TestRunExclusiveActiveLeaseHasBoundedStoreCalls(t *testing.T) {
 			require.Zero(t, store.locks.Load())
 		})
 	}
+}
+
+func TestRunExclusiveConflictingEvidenceCannotBeReplayed(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+	store := NewMemoryExecutions()
+	clock := adapterclock.NewFixed(time.Unix(1000, 0), time.UTC)
+	req := ExecutionRequest{CommandID: uuid.New(), Operation: "merchant_entitlement.record", Intent: map[string]string{"source_id": "contract"}, Clock: clock}
+	pool := memoryPool{store: store}
+	partial := errors.New("recognition missing")
+	evidence := func(result map[string]string) map[string]any {
+		out := map[string]any{}
+		for k, v := range result {
+			out[k] = v
+		}
+		return out
+	}
+	_, err := RunExclusiveWithEvidence(ctx, pool, store, req, func(context.Context) (map[string]string, error) {
+		return map[string]string{"id": "e1"}, partial
+	}, evidence)
+	require.ErrorIs(t, err, partial)
+	_, err = RunExclusiveWithEvidence(ctx, pool, store, req, func(context.Context) (map[string]string, error) {
+		return map[string]string{"id": "e2", "recognized_at": "t1"}, nil
+	}, evidence)
+	require.ErrorIs(t, err, ErrFinancialEvidenceConflict)
+	_, err = RunExclusiveWithEvidence(ctx, pool, store, req, func(context.Context) (map[string]string, error) {
+		t.Error("conflicting command must not be sent again")
+		return map[string]string{"id": "e1", "recognized_at": "t1"}, nil
+	}, evidence)
+	require.ErrorIs(t, err, ErrFinancialEvidenceConflict)
+	row, err := store.Lock(ctx, memoryTx{}, req.CommandID)
+	require.NoError(t, err)
+	require.Empty(t, row.Result)
+	require.True(t, row.HasFinancialConflict())
+	require.Contains(t, string(row.ConflictEvidence), "detected_at")
+	require.Contains(t, string(row.ConflictEvidence), "different_financial_evidence")
 }

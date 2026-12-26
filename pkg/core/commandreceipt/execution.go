@@ -20,6 +20,40 @@ const defaultExecutionLease = 30 * time.Second
 // It is retryable and does not establish a financial outcome.
 var ErrExecutionInProgress = errors.New("financial command is already executing")
 
+// ErrFinancialEvidenceConflict denotes a durable financial integrity incident.
+// A successful execution may still have such a conflict; do not dispatch or
+// consume its result until the incident has been authoritatively resolved.
+var ErrFinancialEvidenceConflict = errors.New("financial command evidence requires reconciliation")
+
+// RequireNoFinancialConflict checks a previously recorded command before a
+// dependent operation consumes its result. Missing records are not success.
+func RequireNoFinancialConflict(ctx context.Context, pool repo.Pool, store repo.FinancialCommandExecutions, id uuid.UUID, operation string) error {
+	return pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
+		return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
+			return RequireNoFinancialConflictTx(ctx, tx, store, id, operation)
+		})
+	})
+}
+
+// RequireNoFinancialConflictTx protects a dependent transaction with the same
+// execution-row lock used to persist new financial evidence.
+func RequireNoFinancialConflictTx(ctx context.Context, tx repo.Tx, store repo.FinancialCommandExecutions, id uuid.UUID, operation string) error {
+	row, err := store.Lock(ctx, tx, id)
+	if err != nil {
+		return err
+	}
+
+	if row.CommandID != id || row.Operation != operation {
+		return cerr.IdempotencyConflict(fmt.Errorf("financial command identity differs"))
+	}
+
+	if row.HasFinancialConflict() {
+		return cerr.Conflict(ErrFinancialEvidenceConflict)
+	}
+
+	return nil
+}
+
 // ReplayPolicy decides whether an ambiguous external outcome may be resent.
 type ReplayPolicy int
 
@@ -118,6 +152,10 @@ func RunExclusiveWithEvidence[T any](
 				return cerr.IdempotencyConflict(fmt.Errorf("command_id was already used for a different command"))
 			}
 
+			if ensured.HasFinancialConflict() {
+				return cerr.Conflict(ErrFinancialEvidenceConflict)
+			}
+
 			if ensured.Status == repo.FinancialCommandSucceeded {
 				return nil
 			}
@@ -178,6 +216,10 @@ func RunExclusiveWithEvidence[T any](
 
 	if unresolvedErr != nil {
 		return zero, unresolvedErr
+	}
+
+	if claimed.HasFinancialConflict() {
+		return zero, cerr.Conflict(ErrFinancialEvidenceConflict)
 	}
 
 	if claimed.Status == repo.FinancialCommandSucceeded && len(claimed.Result) > 0 {
@@ -279,7 +321,7 @@ func RunExclusiveWithEvidence[T any](
 		return zero, fmt.Errorf("%s: persist authoritative result: %w", op, err)
 	}
 	if conflict {
-		return zero, cerr.Conflict(fmt.Errorf("%s: conflicting financial command evidence", op))
+		return zero, cerr.Conflict(ErrFinancialEvidenceConflict)
 	}
 	if sendErr != nil {
 		return zero, sendErr
@@ -324,6 +366,10 @@ func readSucceededResult[T any](
 
 	if stored.CommandID != id || stored.Operation != operation || stored.Fingerprint != fingerprint {
 		return zero, false, cerr.IdempotencyConflict(fmt.Errorf("command_id was already used for a different command"))
+	}
+
+	if stored.HasFinancialConflict() {
+		return zero, false, cerr.Conflict(ErrFinancialEvidenceConflict)
 	}
 
 	if stored.Status != repo.FinancialCommandSucceeded || len(stored.Result) == 0 {

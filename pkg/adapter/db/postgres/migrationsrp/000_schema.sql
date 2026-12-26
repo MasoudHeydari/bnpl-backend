@@ -701,7 +701,7 @@ CREATE TABLE IF NOT EXISTS financial_command_executions (
     result jsonb NULL CHECK (result IS NULL OR jsonb_typeof(result) IN ('object', 'array')),
     dispatch_tokens jsonb NOT NULL DEFAULT '{}'::jsonb CHECK (jsonb_typeof(dispatch_tokens) = 'object'),
     evidence jsonb NULL CHECK (evidence IS NULL OR jsonb_typeof(evidence) = 'object'),
-    conflict_evidence jsonb NULL CHECK (conflict_evidence IS NULL OR jsonb_typeof(conflict_evidence) = 'object'),
+    conflict_evidence jsonb NULL CHECK (conflict_evidence IS NULL OR (jsonb_typeof(conflict_evidence) = 'array' AND jsonb_array_length(conflict_evidence) > 0)),
     created_at timestamptz NOT NULL,
     updated_at timestamptz NOT NULL,
     CONSTRAINT chk_financial_command_executions_lease_pair CHECK ((lease_token IS NULL) = (lease_until IS NULL)),
@@ -731,6 +731,15 @@ BEGIN
         RAISE EXCEPTION 'succeeded financial command cannot be reopened' USING ERRCODE = '23514';
     END IF;
 
+    IF TG_OP = 'UPDATE' AND OLD.conflict_evidence IS NOT NULL AND (
+        NEW.generation IS DISTINCT FROM OLD.generation
+        OR (OLD.result IS NULL AND NEW.result IS NOT NULL)
+        OR (NEW.lease_token IS NOT NULL AND NEW.lease_token IS DISTINCT FROM OLD.lease_token)
+        OR (NEW.lease_until IS NOT NULL AND NEW.lease_until IS DISTINCT FROM OLD.lease_until)
+    ) THEN
+        RAISE EXCEPTION 'unresolved financial conflict blocks new execution' USING ERRCODE = '23514';
+    END IF;
+
     IF TG_OP = 'UPDATE' AND OLD.result IS NOT NULL AND NEW.result IS DISTINCT FROM OLD.result THEN
         RAISE EXCEPTION 'financial command result is immutable' USING ERRCODE = '23514';
     END IF;
@@ -738,7 +747,7 @@ BEGIN
     IF TG_OP = 'UPDATE' AND (
         NOT (NEW.dispatch_tokens @> OLD.dispatch_tokens)
         OR (OLD.evidence IS NOT NULL AND (NEW.evidence IS NULL OR NOT (NEW.evidence @> OLD.evidence)))
-        OR (OLD.conflict_evidence IS NOT NULL AND NEW.conflict_evidence IS DISTINCT FROM OLD.conflict_evidence)
+        OR (OLD.conflict_evidence IS NOT NULL AND (NEW.conflict_evidence IS NULL OR NOT (NEW.conflict_evidence @> OLD.conflict_evidence)))
     ) THEN
         RAISE EXCEPTION 'financial command evidence is immutable' USING ERRCODE = '23514';
     END IF;
