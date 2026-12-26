@@ -856,8 +856,11 @@ func assertPointDecisionAndContractSource(
 	)
 
 	input := checkoutsessionuc.PointCommitmentInput{Checkout: source, Subject: subject, Kind: model.PayInInstallmentsCreditKind}
+	// With official readiness wired, the original deliberately stale
+	// Merchant fixture is now the preflight blocker, not a missing FC client.
 	_, err = app.PreparePointCheckoutCommitment(ctx, input)
-	require.True(t, cerr.IsCode(err, cerr.CodeServiceUnavailable), "%v", err)
+	require.True(t, cerr.IsCode(err, cerr.CodeExternalServiceUnavailable), "%v", err)
+	require.ErrorContains(t, err, "invalid sales channel observation time")
 	var count int
 	err = db.QueryRow(ctx, "SELECT count(*) FROM bnpl.contracts WHERE point_checkout_session_id=$1", source.SessionID).Scan(&count)
 	require.NoError(t, err)
