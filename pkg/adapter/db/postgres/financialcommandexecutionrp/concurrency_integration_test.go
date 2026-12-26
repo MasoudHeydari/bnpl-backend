@@ -694,3 +694,35 @@ func TestFinancialCommandExecutionIndependentAndCanceledPostgreSQL(t *testing.T)
 	require.Equal(t, repo.FinancialCommandSucceeded, a.Status)
 	require.JSONEq(t, `{"id":"ent-A"}`, string(a.Result))
 }
+
+func TestFinancialCommandExecutionConflictedPrerequisitePostgreSQL(t *testing.T) {
+	ctx, pool := runtimePool(t)
+	observer := secondRuntimePool(t, ctx)
+	store := financialcommandexecutionrp.New()
+	now := time.Now().UTC()
+	id := uuid.New()
+	intent := map[string]string{"request_id": uuid.NewString()}
+	ensureExecution(t, ctx, pool, store, id, "point_settlement.activate_new_position", intent, now)
+	worker := claimExecution(t, ctx, pool, store, id, now, time.Second)
+	require.NoError(t, observeExecution(ctx, pool, store, id, worker, json.RawMessage(`{"version":2}`), nil, now))
+	err := observeExecution(ctx, observer, store, id, worker, json.RawMessage(`{"version":3}`), nil, now)
+	require.True(t, cerr.IsCode(err, cerr.CodeConflict))
+
+	dependent := commandreceipt.ExecutionRequest{
+		CommandID: uuid.New(), Operation: "point_settlement.request", Intent: intent,
+		Clock: adapterclock.NewFixed(now, time.UTC), Policy: commandreceipt.NeverReplayAmbiguous,
+		Prerequisite: &commandreceipt.ExecutionPrerequisite{CommandID: id, Operation: "point_settlement.activate_new_position"},
+	}
+	_, err = commandreceipt.RunExclusive(ctx, pool, store, dependent, func(context.Context) (map[string]string, error) {
+		t.Error("dependent financial command must not dispatch")
+		return nil, nil
+	})
+	require.ErrorIs(t, err, commandreceipt.ErrFinancialEvidenceConflict)
+	err = pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
+		return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
+			_, err := store.Lock(ctx, tx, dependent.CommandID)
+			return err
+		})
+	})
+	require.True(t, cerr.IsCode(err, cerr.CodeResourceNotFound))
+}

@@ -97,6 +97,7 @@ func (w *PointLifecycle) ActivateNewPosition(
 		pointPositionCommand,
 		pointPositionReceipt,
 		intent,
+		nil,
 		func(ctx context.Context) (extmerchantsettlement.SettlementPosition, error) {
 			result, err := w.client.ActivateNewPosition(ctx, input)
 			if err != nil {
@@ -207,6 +208,7 @@ func (w *PointLifecycle) RequestSettlement(
 		pointPayoutCommand,
 		pointPayoutReceipt,
 		evidence,
+		&commandreceipt.ExecutionPrerequisite{CommandID: position.Journal.CommandID, Operation: pointPositionCommand},
 		func(ctx context.Context) (extmerchantsettlement.SettlementAcceptance, error) {
 			result, err := w.client.RequestSettlement(ctx, request)
 			if err != nil {
@@ -235,6 +237,7 @@ func runPointCommand[T, I any](
 	operation string,
 	receiptOperation string,
 	intent I,
+	prerequisite *commandreceipt.ExecutionPrerequisite,
 	send func(context.Context) (T, error),
 ) (T, error) {
 	const op = "merchantsettlementuc.runPointCommand"
@@ -282,11 +285,12 @@ func runPointCommand[T, I any](
 		w.pool,
 		w.executions,
 		commandreceipt.ExecutionRequest{
-			CommandID: key.CommandID,
-			Operation: operation,
-			Intent:    intent,
-			Policy:    commandreceipt.NeverReplayAmbiguous,
-			Clock:     w.clock,
+			CommandID:    key.CommandID,
+			Operation:    operation,
+			Intent:       intent,
+			Policy:       commandreceipt.NeverReplayAmbiguous,
+			Clock:        w.clock,
+			Prerequisite: prerequisite,
 		},
 		send,
 	)

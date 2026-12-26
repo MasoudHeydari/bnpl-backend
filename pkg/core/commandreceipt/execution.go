@@ -51,6 +51,10 @@ func RequireNoFinancialConflictTx(ctx context.Context, tx repo.Tx, store repo.Fi
 		return cerr.Conflict(ErrFinancialEvidenceConflict)
 	}
 
+	if row.Status != repo.FinancialCommandSucceeded || len(row.Result) == 0 {
+		return cerr.ServiceUnavailable(fmt.Errorf("authoritative financial command result is unavailable"))
+	}
+
 	return nil
 }
 
@@ -66,14 +70,22 @@ const (
 	NeverReplayAmbiguous
 )
 
-// ExecutionRequest is the immutable local identity persisted before a network call.
-type ExecutionRequest struct {
+// ExecutionPrerequisite identifies a successful command whose evidence must remain
+// conflict-free when a dependent dispatch is claimed.
+type ExecutionPrerequisite struct {
 	CommandID uuid.UUID
 	Operation string
-	Intent    any
-	Policy    ReplayPolicy
-	Clock     clock.Clock
-	Lease     time.Duration
+}
+
+// ExecutionRequest is the immutable local identity persisted before a network call.
+type ExecutionRequest struct {
+	CommandID    uuid.UUID
+	Operation    string
+	Intent       any
+	Policy       ReplayPolicy
+	Clock        clock.Clock
+	Lease        time.Duration
+	Prerequisite *ExecutionPrerequisite
 }
 
 // RunExclusive persists command identity, claims a durable lease, and then
@@ -139,6 +151,17 @@ func RunExclusiveWithEvidence[T any](
 	leaseToken := uuid.New()
 	err = pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
 		return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
+			if req.Prerequisite != nil {
+				if req.Prerequisite.CommandID == req.CommandID {
+					return cerr.InvalidArgument(fmt.Errorf("financial command cannot depend on itself"))
+				}
+
+				guardErr := RequireNoFinancialConflictTx(ctx, tx, store, req.Prerequisite.CommandID, req.Prerequisite.Operation)
+				if guardErr != nil {
+					return guardErr
+				}
+			}
+
 			ensured, ensureErr := store.Ensure(ctx, tx, repo.FinancialCommandExecution{
 				CommandID: req.CommandID, Operation: req.Operation, Fingerprint: fingerprint,
 				ImmutableInput: rawIntent, CreatedAt: executionTime(req.Clock),
