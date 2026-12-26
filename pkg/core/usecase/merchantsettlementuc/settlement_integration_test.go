@@ -1093,3 +1093,43 @@ func TestPostgreSQLCommissionQuote_SignedHistoricalTermsAndTechnicalFailure(t *t
 	require.Equal(t, uint64(97_000_000), f.plan(t, contract.ID).NetSettlementAmountMinor)
 	require.Len(t, f.installments(t, contract.ID), 1)
 }
+
+func TestPostgreSQLSettlement_RefundCannotReallocateFailedShare(t *testing.T) {
+	f := newPGSettlementFixture(t, settlementTwoMonths)
+	uc := f.useCase(t, "worker-a", f.client)
+	contract := f.contract(t)
+	f.activate(t, uc, contract)
+	before := f.installments(t, contract.ID)
+	require.Len(t, before, 2)
+	f.clock.Set(before[0].DueAt.Add(time.Hour))
+	_, err := uc.ProcessDue(f.ctx)
+	require.NoError(t, err)
+	row := f.installments(t, contract.ID)[0]
+	net, err := model.AmountMinorInt64(row.AmountMinor)
+	require.NoError(t, err)
+	f.client.mu.Lock()
+	f.client.statuses[row.IdempotencyKey] = exactStatus(row, extmerchantsettlement.StatusFailed, f.clock.Now(), net)
+	f.client.mu.Unlock()
+	f.clock.Set(f.clock.Now().Add(time.Hour))
+	result, err := uc.ProcessDue(f.ctx)
+	require.NoError(t, err)
+	require.Equal(t, 1, result.Failed)
+	// The original 50% allocation is consumed even after FC failure. A
+	// refund cannot increase the other, genuinely unallocated 50% share.
+	out, err := uc.AdjustForRefund(f.ctx, AdjustForRefundInput{ContractID: contract.ID, RemainingGrossAmountMinor: 80_000_000, AdjustmentKey: "refund-after-failed-allocation"})
+	require.NoError(t, err)
+	require.Equal(t, uint64(77_600_000), out.RevisedNetAmountMinor)
+	after := f.installments(t, contract.ID)
+	require.Equal(t, model.FailedMerchantSettlementInstallmentStatus, after[0].Status)
+	require.Equal(t, before[0].AmountMinor, after[0].AmountMinor)
+	require.Equal(t, before[1].AmountMinor, after[1].AmountMinor)
+	var residual uint64
+	require.NoError(t, f.pool.Pool.QueryRow(f.ctx, "SELECT manual_payable_amount_minor FROM merchant_settlement_adjustments WHERE command_key=$1", "refund-after-failed-allocation").Scan(&residual))
+	require.Equal(t, uint64(29_100_000), residual)
+	f.clock.Set(after[1].DueAt.Add(time.Hour))
+	result, err = uc.ProcessDue(f.ctx)
+	require.NoError(t, err)
+	require.Equal(t, 1, result.Sent)
+	require.Len(t, f.client.executes, 2)
+	require.Equal(t, int64(before[1].AmountMinor), f.client.executes[1].NetAmountMinor)
+}

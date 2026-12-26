@@ -273,9 +273,22 @@ func (uc *UseCase) adjustForRefundTx(
 		remainingNet = 0
 	}
 
-	if len(unpaid) == 0 && failed {
-		manualPayable = remainingNet
-		remainingNet = 0
+	// FC allocation capacity is consumed on acceptance, including a failed
+	// payout. A refund may shrink a genuinely unallocated scheduled share,
+	// but may not move the already allocated failure into a fresh request.
+	var unallocated uint64
+	for _, installment := range unpaid {
+		unallocated, err = model.AddAmountMinor(unallocated, installment.AmountMinor)
+		if err != nil {
+			return AdjustForRefundOutput{}, cerr.InternalError(fmt.Errorf("%s: unallocated settlement amount: %w", op, err))
+		}
+	}
+	if remainingNet > unallocated {
+		if !failed {
+			return AdjustForRefundOutput{}, cerr.Conflict(fmt.Errorf("%s: payable exceeds unallocated schedule", op))
+		}
+		manualPayable = remainingNet - unallocated
+		remainingNet = unallocated
 	}
 
 	amounts, err := distributeByShare(remainingNet, unpaid)
@@ -447,6 +460,25 @@ func distributeByShare(amount uint64, installments []model.MerchantSettlementIns
 
 		out[i] = part.Uint64()
 		allocated += out[i]
+	}
+
+	// Proportional rounding or a previously reduced share cannot increase
+	// any individual allocation. Redistribute only within the still-unused
+	// headroom of the same original shares.
+	var overflow uint64
+	for i, installment := range installments {
+		if out[i] > installment.AmountMinor {
+			overflow += out[i] - installment.AmountMinor
+			out[i] = installment.AmountMinor
+		}
+	}
+	for i, installment := range installments {
+		add := min(overflow, installment.AmountMinor-out[i])
+		out[i] += add
+		overflow -= add
+	}
+	if overflow != 0 {
+		return nil, fmt.Errorf("%s: payable exceeds unallocated installment capacity", op)
 	}
 
 	return out, nil

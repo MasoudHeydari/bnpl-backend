@@ -5421,6 +5421,7 @@ BEGIN
         ))
         OR (OLD.status IN ('sent', 'succeeded', 'failed', 'canceled') AND OLD.amount_minor <> NEW.amount_minor)
         OR (NEW.amount_minor <> OLD.amount_minor AND NEW.status <> 'adjusted')
+        OR NEW.amount_minor > OLD.amount_minor
         OR (OLD.financial_settlement_instruction_id IS NOT NULL AND NEW.financial_settlement_instruction_id IS DISTINCT FROM OLD.financial_settlement_instruction_id)
         OR (OLD.financial_settlement_attempt_id IS NOT NULL AND NEW.financial_settlement_attempt_id IS DISTINCT FROM OLD.financial_settlement_attempt_id)
         OR (OLD.dispatch_merchant_id IS NOT NULL AND NEW.dispatch_merchant_id IS DISTINCT FROM OLD.dispatch_merchant_id)
@@ -5820,10 +5821,10 @@ BEGIN
         OR (NOT commercially_canceled AND (
             scheduled + failed_current + manual_payable <> greatest(revised_net - paid, 0)
             OR plan_recoverable <> greatest(paid - revised_net, 0) OR recovery_authorized <> plan_recoverable
-            OR (manual_payable > 0 AND (scheduled_count <> 0 OR NOT EXISTS (
+            OR (manual_payable > 0 AND NOT EXISTS (
                 SELECT 1 FROM bnpl.merchant_settlement_installments
                 WHERE plan_id = settlement_plan_id AND status = 'failed'
-            )))
+            ))
         ))
         OR (plan_status = 'completed' AND (scheduled_count <> 0 OR (NOT commercially_canceled AND failed_current + manual_payable <> 0)))
     THEN

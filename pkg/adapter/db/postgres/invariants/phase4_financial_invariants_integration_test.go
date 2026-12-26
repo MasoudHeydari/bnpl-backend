@@ -269,7 +269,7 @@ func TestRuntimePhase4FinancialIntegrity(t *testing.T) {
 	)
 	check(
 		"23514",
-		"verify_merchant_settlement_installment_totals",
+		"guard_merchant_settlement_installment",
 		`UPDATE merchant_settlement_installments SET amount_minor=98, status='adjusted' WHERE id=$1`,
 		installment,
 	)
