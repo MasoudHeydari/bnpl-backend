@@ -313,27 +313,34 @@ func (c *Client) RecordMerchantEntitlement(
 		)
 	}
 
-	if response == nil || strings.TrimSpace(response.GetMerchantEntitlementId()) == "" {
+	if response == nil {
 		return extcheckoutpayment.RecordMerchantEntitlementResult{}, fmt.Errorf("%s: invalid response", op)
 	}
 
 	var recognizedAt time.Time
 	if timestamp := response.GetRecognizedAt(); timestamp != nil {
 		if err = timestamp.CheckValid(); err != nil {
-			return extcheckoutpayment.RecordMerchantEntitlementResult{}, extcheckoutpayment.NewFailure(
-				extcheckoutpayment.FailureClassAmbiguous,
-				fmt.Errorf("%s: invalid recognition timestamp: %w", op, err),
-			)
+			return extcheckoutpayment.RecordMerchantEntitlementResult{
+					MerchantEntitlementID:  response.GetMerchantEntitlementId(),
+					ReusedIdempotentResult: response.GetReusedIdempotentResult(),
+				}, extcheckoutpayment.NewFailure(
+					extcheckoutpayment.FailureClassAmbiguous,
+					fmt.Errorf("%s: invalid recognition timestamp: %w", op, err),
+				)
 		}
 
 		recognizedAt = timestamp.AsTime()
 	}
 
-	return extcheckoutpayment.RecordMerchantEntitlementResult{
+	result := extcheckoutpayment.RecordMerchantEntitlementResult{
 		MerchantEntitlementID:  response.GetMerchantEntitlementId(),
 		RecognizedAt:           recognizedAt,
 		ReusedIdempotentResult: response.GetReusedIdempotentResult(),
-	}, nil
+	}
+	if strings.TrimSpace(result.MerchantEntitlementID) == "" {
+		return result, extcheckoutpayment.NewFailure(extcheckoutpayment.FailureClassAmbiguous, fmt.Errorf("%s: invalid response", op))
+	}
+	return result, nil
 }
 
 // MapFinancialCoreDependencyError converts transport failures into core error

@@ -2,7 +2,6 @@ package contractuc
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"sync"
 	"sync/atomic"
@@ -128,42 +127,36 @@ func (s *entitlementExecStore) MarkDispatching(
 		return cerr.Conflict(fmt.Errorf("execution ownership changed"))
 	}
 
+	tokens, err := repo.DispatchTokensWith(stored.DispatchTokens, generation, leaseToken)
+	if err != nil {
+		return err
+	}
+	stored.DispatchTokens = tokens
 	stored.Status = repo.FinancialCommandDispatching
 	stored.UpdatedAt = now.UTC()
 	s.rows[id] = stored
 	return nil
 }
 
-func (s *entitlementExecStore) MarkSucceeded(
+func (s *entitlementExecStore) ReconcileAuthoritativeResult(
 	_ context.Context,
 	_ repo.Tx,
-	id uuid.UUID,
-	result json.RawMessage,
+	observation repo.FinancialCommandObservation,
 	now time.Time,
-) error {
+) (bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	stored, ok := s.rows[id]
+	stored, ok := s.rows[observation.CommandID]
 	if !ok {
-		return cerr.ResourceNotFound(fmt.Errorf("financial command execution not found"))
+		return false, cerr.ResourceNotFound(fmt.Errorf("financial command execution not found"))
 	}
-
-	if stored.Status == repo.FinancialCommandSucceeded {
-		if string(stored.Result) != string(result) {
-			return cerr.Conflict(fmt.Errorf("conflicting financial command result"))
-		}
-
-		return nil
+	next, conflict, err := repo.ReconcileFinancialCommandObservation(stored, observation, now)
+	if err != nil {
+		return false, err
 	}
-
-	stored.Status = repo.FinancialCommandSucceeded
-	stored.Result = append(json.RawMessage(nil), result...)
-	stored.LeaseToken = nil
-	stored.LeaseUntil = nil
-	stored.UpdatedAt = now.UTC()
-	s.rows[id] = stored
-	return nil
+	s.rows[observation.CommandID] = next
+	return conflict, nil
 }
 
 func (s *entitlementExecStore) MarkUnresolved(
@@ -317,6 +310,7 @@ func TestPointEntitlementIncompleteRecognizedAtThenExactReplay(t *testing.T) {
 	_, err := uc.recordMerchantEntitlementWithFinancialCore(t.Context(), contractRow, input, true)
 	require.Error(t, err)
 	require.NotEqual(t, repo.FinancialCommandSucceeded, store.status(commandIDForContract(contractRow.ID)))
+	require.JSONEq(t, `{"merchant_entitlement_id":"ent-complete"}`, string(store.rows[commandIDForContract(contractRow.ID)].Evidence))
 
 	got, err := uc.recordMerchantEntitlementWithFinancialCore(t.Context(), contractRow, input, true)
 	require.NoError(t, err)
@@ -483,4 +477,25 @@ func TestPointEntitlementRecoveryPreservesOriginalCommandIdentity(t *testing.T) 
 	require.Equal(t, input.ReceivableAmountMinor, seen[1].ReceivableAmountMinor)
 	require.Equal(t, input.MerchantPayableAmountMinor, seen[1].MerchantPayableAmountMinor)
 	require.Equal(t, input.SettlementDestination, seen[1].SettlementDestination)
+}
+
+func TestPointEntitlementConflictingPartialEvidence(t *testing.T) {
+	t.Parallel()
+	uc, store, contractRow, input, client := pointEntitlementFixture(t, false)
+	recognizedAt := contractRow.CreatedAt.Add(time.Minute)
+	client.EXPECT().RecordMerchantEntitlement(testifymock.Anything, input).Return(
+		extcheckoutpayment.RecordMerchantEntitlementResult{MerchantEntitlementID: "ent-original"}, nil,
+	).Once()
+	client.EXPECT().RecordMerchantEntitlement(testifymock.Anything, input).Return(
+		extcheckoutpayment.RecordMerchantEntitlementResult{MerchantEntitlementID: "ent-conflict", RecognizedAt: recognizedAt}, nil,
+	).Once()
+	_, err := uc.recordMerchantEntitlementWithFinancialCore(t.Context(), contractRow, input, true)
+	require.Error(t, err)
+	_, err = uc.recordMerchantEntitlementWithFinancialCore(t.Context(), contractRow, input, true)
+	require.True(t, cerr.IsCode(err, cerr.CodeConflict), "%v", err)
+	row := store.rows[commandIDForContract(contractRow.ID)]
+	require.NotEqual(t, repo.FinancialCommandSucceeded, row.Status)
+	require.Empty(t, row.Result)
+	require.JSONEq(t, `{"merchant_entitlement_id":"ent-original"}`, string(row.Evidence))
+	require.Contains(t, string(row.ConflictEvidence), "ent-conflict")
 }

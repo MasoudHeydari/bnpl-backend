@@ -22,7 +22,7 @@ var _ repo.FinancialCommandExecutions = (*Repo)(nil)
 func New() *Repo { return &Repo{} }
 
 const executionColumns = `command_id, operation, fingerprint, immutable_input, status,
-	generation, lease_token, lease_until, result, created_at, updated_at`
+	generation, lease_token, lease_until, result, dispatch_tokens, evidence, conflict_evidence, created_at, updated_at`
 
 // Ensure persists the immutable command identity, or returns the stored row when
 // the same command_id is retried with the same operation and fingerprint.
@@ -141,7 +141,8 @@ func (r *Repo) MarkDispatching(
 	const op = "financialcommandexecutionrp.Repo.MarkDispatching"
 	const statement = `
 UPDATE financial_command_executions
-SET status = 'dispatching', updated_at = $4
+SET status = 'dispatching', updated_at = $4,
+    dispatch_tokens = dispatch_tokens || jsonb_build_object($2::bigint::text, $3::uuid::text)
 WHERE command_id = $1 AND generation = $2 AND lease_token = $3 AND status IN ('pending', 'dispatching')`
 
 	affected, err := postgres.MustTx(tx).Exec(ctx, statement, id, generation, leaseToken, now.UTC())
@@ -156,44 +157,45 @@ WHERE command_id = $1 AND generation = $2 AND lease_token = $3 AND status IN ('p
 	return nil
 }
 
-// MarkSucceeded stores the first authoritative result and closes the lease.
-// A later matching result is accepted; a conflicting stored result is rejected.
-func (r *Repo) MarkSucceeded(
+// ReconcileAuthoritativeResult locks and validates the exact dispatched identity,
+// then retains the authoritative result or contradictory evidence atomically.
+func (r *Repo) ReconcileAuthoritativeResult(
 	ctx context.Context,
 	tx repo.Tx,
-	id uuid.UUID,
-	result json.RawMessage,
+	observation repo.FinancialCommandObservation,
 	now time.Time,
-) error {
-	const op = "financialcommandexecutionrp.Repo.MarkSucceeded"
+) (bool, error) {
+	const op = "financialcommandexecutionrp.Repo.ReconcileAuthoritativeResult"
+	row, err := r.Lock(ctx, tx, observation.CommandID)
+	if err != nil {
+		return false, err
+	}
+	next, conflict, err := repo.ReconcileFinancialCommandObservation(row, observation, now)
+	if err != nil {
+		return false, err
+	}
 	const statement = `
 UPDATE financial_command_executions
-SET status = 'succeeded',
-    result = COALESCE(result, $2::jsonb),
-    lease_token = NULL,
-    lease_until = NULL,
-    updated_at = $3
-WHERE command_id = $1 AND (status <> 'succeeded' OR result = $2::jsonb)`
-
-	affected, err := postgres.MustTx(tx).Exec(ctx, statement, id, string(result), now.UTC())
+SET status = $2, result = $3::jsonb, evidence = $4::jsonb, conflict_evidence = $5::jsonb,
+    lease_token = $6, lease_until = $7, updated_at = $8
+WHERE command_id = $1`
+	affected, err := postgres.MustTx(tx).Exec(ctx, statement, row.CommandID, next.Status,
+		nullableJSON(next.Result), nullableJSON(next.Evidence), nullableJSON(next.ConflictEvidence),
+		next.LeaseToken, next.LeaseUntil, next.UpdatedAt)
 	if err != nil {
-		return fmt.Errorf("%s: persist authoritative result: %w", op, postgres.MapError(err))
+		return false, fmt.Errorf("%s: persist observation: %w", op, postgres.MapError(err))
 	}
-
 	if affected != 1 {
-		stored, lockErr := r.Lock(ctx, tx, id)
-		if lockErr != nil {
-			return lockErr
-		}
-
-		if stored.Status == repo.FinancialCommandSucceeded && string(stored.Result) == string(result) {
-			return nil
-		}
-
-		return cerr.Conflict(fmt.Errorf("%s: conflicting financial command result", op))
+		return false, cerr.Conflict(fmt.Errorf("%s: execution disappeared", op))
 	}
+	return conflict, nil
+}
 
-	return nil
+func nullableJSON(value json.RawMessage) any {
+	if len(value) == 0 {
+		return nil
+	}
+	return string(value)
 }
 
 // MarkUnresolved retains an ambiguous settlement command without resending it.

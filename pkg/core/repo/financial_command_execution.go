@@ -11,17 +11,20 @@ import (
 // FinancialCommandExecution is the durable exclusive-execution record for one
 // Financial Core command identity. It is not a successful receipt.
 type FinancialCommandExecution struct {
-	CommandID      uuid.UUID       `db:"command_id"`
-	Operation      string          `db:"operation"`
-	Fingerprint    string          `db:"fingerprint"`
-	ImmutableInput json.RawMessage `db:"immutable_input"`
-	Status         string          `db:"status"`
-	Generation     int64           `db:"generation"`
-	LeaseToken     *uuid.UUID      `db:"lease_token"`
-	LeaseUntil     *time.Time      `db:"lease_until"`
-	Result         json.RawMessage `db:"result"`
-	CreatedAt      time.Time       `db:"created_at"`
-	UpdatedAt      time.Time       `db:"updated_at"`
+	CommandID        uuid.UUID       `db:"command_id"`
+	Operation        string          `db:"operation"`
+	Fingerprint      string          `db:"fingerprint"`
+	ImmutableInput   json.RawMessage `db:"immutable_input"`
+	Status           string          `db:"status"`
+	Generation       int64           `db:"generation"`
+	LeaseToken       *uuid.UUID      `db:"lease_token"`
+	LeaseUntil       *time.Time      `db:"lease_until"`
+	Result           json.RawMessage `db:"result"`
+	DispatchTokens   json.RawMessage `db:"dispatch_tokens"`
+	Evidence         json.RawMessage `db:"evidence"`
+	ConflictEvidence json.RawMessage `db:"conflict_evidence"`
+	CreatedAt        time.Time       `db:"created_at"`
+	UpdatedAt        time.Time       `db:"updated_at"`
 }
 
 const (
@@ -42,7 +45,10 @@ type FinancialCommandExecutions interface {
 	Lock(context.Context, Tx, uuid.UUID) (FinancialCommandExecution, error)
 	Claim(context.Context, Tx, uuid.UUID, uuid.UUID, time.Time, time.Duration) (FinancialCommandExecution, bool, error)
 	MarkDispatching(context.Context, Tx, uuid.UUID, int64, uuid.UUID, time.Time) error
-	MarkSucceeded(context.Context, Tx, uuid.UUID, json.RawMessage, time.Time) error
+	// ReconcileAuthoritativeResult validates the dispatched identity and records
+	// financial evidence. A true conflict is persisted and must be committed
+	// before the caller returns a semantic conflict.
+	ReconcileAuthoritativeResult(context.Context, Tx, FinancialCommandObservation, time.Time) (bool, error)
 	// MarkUnresolved retains an ambiguous command. A non-nil lease token fences
 	// the mutation to the current owner. A nil token is an inspector transition
 	// that applies only when the command is already unresolved or its lease has

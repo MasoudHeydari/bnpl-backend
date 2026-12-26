@@ -109,28 +109,13 @@ func TestFinancialCommandExecutionStaleResultRejectedPostgreSQL(t *testing.T) {
 	store := financialcommandexecutionrp.New()
 	id := uuid.New()
 	now := time.Now().UTC()
-	fingerprint, err := commandreceipt.Fingerprint(map[string]string{"source_id": "c1"})
-	require.NoError(t, err)
-	require.NoError(t, pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
-		return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
-			_, err := store.Ensure(ctx, tx, repo.FinancialCommandExecution{
-				CommandID: id, Operation: "merchant_entitlement.record", Fingerprint: fingerprint,
-				ImmutableInput: json.RawMessage(`{"source_id":"c1"}`), CreatedAt: now,
-			})
-			if err != nil {
-				return err
-			}
-
-			return store.MarkSucceeded(ctx, tx, id, json.RawMessage(`{"id":"ent-1"}`), now)
-		})
-	}))
-
-	err = pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
-		return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
-			return store.MarkSucceeded(ctx, tx, id, json.RawMessage(`{"id":"ent-2"}`), now)
-		})
-	})
-	require.Error(t, err)
+	intent := map[string]string{"source_id": "c1"}
+	ensureExecution(t, ctx, pool, store, id, "merchant_entitlement.record", intent, now)
+	worker := claimExecution(t, ctx, pool, store, id, now, time.Second)
+	require.NoError(t, observeExecution(ctx, pool, store, id, worker, json.RawMessage(`{"id":"ent-1"}`), nil, now))
+	err := observeExecution(ctx, pool, store, id, worker, json.RawMessage(`{"id":"ent-2"}`), nil, now)
+	require.True(t, cerr.IsCode(err, cerr.CodeConflict), "%v", err)
+	require.NotEmpty(t, loadExecution(t, ctx, pool, store, id).ConflictEvidence)
 }
 
 func secondRuntimePool(t *testing.T, ctx context.Context) *postgres.Pool {
@@ -183,8 +168,9 @@ func seedDispatchingExecution(
 	intent map[string]string,
 	now time.Time,
 	lease time.Duration,
-) {
+) claimedLease {
 	t.Helper()
+	var owner claimedLease
 
 	fingerprint, err := commandreceipt.Fingerprint(intent)
 	require.NoError(t, err)
@@ -209,9 +195,11 @@ func seedDispatchingExecution(
 				return cerr.Conflict(fmt.Errorf("seed claim failed"))
 			}
 
+			owner = claimedLease{generation: claimed.Generation, token: *claimed.LeaseToken}
 			return store.MarkDispatching(ctx, tx, id, claimed.Generation, *claimed.LeaseToken, now)
 		})
 	}))
+	return owner
 }
 
 func TestFinancialCommandExecutionExpiredDispatchPersistsUnresolvedPostgreSQL(t *testing.T) {
@@ -276,7 +264,7 @@ func TestFinancialCommandExecutionConcurrentSuccessIsNotOverwrittenPostgreSQL(t 
 	id := uuid.New()
 	now := time.Now().UTC().Add(-2 * time.Second)
 	intent := map[string]string{"request_id": uuid.NewString()}
-	seedDispatchingExecution(t, ctx, pool, store, id, "point_settlement.request", intent, now, time.Second)
+	worker := seedDispatchingExecution(t, ctx, pool, store, id, "point_settlement.request", intent, now, time.Second)
 
 	start := make(chan struct{})
 	var wg sync.WaitGroup
@@ -297,11 +285,7 @@ func TestFinancialCommandExecutionConcurrentSuccessIsNotOverwrittenPostgreSQL(t 
 	go func() {
 		defer wg.Done()
 		<-start
-		succeedErr = observer.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
-			return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
-				return store.MarkSucceeded(ctx, tx, id, json.RawMessage(`{"id":"accepted"}`), time.Now().UTC())
-			})
-		})
+		succeedErr = observeExecution(ctx, observer, store, id, worker, json.RawMessage(`{"id":"accepted"}`), nil, time.Now().UTC())
 	}()
 	close(start)
 	wg.Wait()
@@ -449,29 +433,29 @@ func TestFinancialCommandExecutionLeaseFencingPostgreSQL(t *testing.T) {
 	require.Equal(t, repo.FinancialCommandDispatching, held.Status)
 	require.Equal(t, workerB.token, *held.LeaseToken)
 
-	require.NoError(t, pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
-		return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
-			return store.MarkSucceeded(ctx, tx, id, json.RawMessage(`{"id":"accepted"}`), expiredAt)
-		})
-	}))
+	// A stale partial observation must not clear the active generation's lease.
+	require.NoError(t, observeExecution(ctx, pool, store, id, workerA, nil, json.RawMessage(`{"id":"accepted"}`), expiredAt))
+	held = loadExecution(t, ctx, observer, store, id)
+	require.Equal(t, workerB.token, *held.LeaseToken)
+
+	bad := claimedLease{generation: workerA.generation, token: uuid.New()}
+	err = observeExecution(ctx, pool, store, id, bad, json.RawMessage(`{"id":"invalid"}`), nil, expiredAt)
+	require.True(t, cerr.IsCode(err, cerr.CodeConflict), "%v", err)
+	held = loadExecution(t, ctx, observer, store, id)
+	require.Equal(t, workerB.token, *held.LeaseToken)
+
+	require.NoError(t, observeExecution(ctx, pool, store, id, workerA, json.RawMessage(`{"id":"accepted"}`), nil, expiredAt))
 	succeeded := loadExecution(t, ctx, observer, store, id)
 	require.Equal(t, repo.FinancialCommandSucceeded, succeeded.Status)
 	require.JSONEq(t, `{"id":"accepted"}`, string(succeeded.Result))
+	require.Nil(t, succeeded.LeaseToken)
 
-	err = observer.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
-		return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
-			return store.MarkSucceeded(ctx, tx, id, json.RawMessage(`{"id":"accepted"}`), expiredAt)
-		})
-	})
-	require.NoError(t, err)
-
-	err = pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
-		return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
-			return store.MarkSucceeded(ctx, tx, id, json.RawMessage(`{"id":"other"}`), expiredAt)
-		})
-	})
+	require.NoError(t, observeExecution(ctx, observer, store, id, workerB, json.RawMessage(`{"id":"accepted"}`), nil, expiredAt))
+	err = observeExecution(ctx, pool, store, id, workerB, json.RawMessage(`{"id":"other"}`), nil, expiredAt)
 	require.True(t, cerr.IsCode(err, cerr.CodeConflict), "%v", err)
-	require.JSONEq(t, `{"id":"accepted"}`, string(loadExecution(t, ctx, observer, store, id).Result))
+	result := loadExecution(t, ctx, observer, store, id)
+	require.JSONEq(t, `{"id":"accepted"}`, string(result.Result))
+	require.NotEmpty(t, result.ConflictEvidence)
 }
 
 func TestFinancialCommandExecutionLateSuccessReconcilesPostgreSQL(t *testing.T) {
@@ -479,10 +463,11 @@ func TestFinancialCommandExecutionLateSuccessReconcilesPostgreSQL(t *testing.T) 
 	observer := secondRuntimePool(t, ctx)
 	store := financialcommandexecutionrp.New()
 	id := uuid.New()
+	now := time.Now().UTC()
 	intent := map[string]string{"source_id": uuid.NewString()}
 	req := commandreceipt.ExecutionRequest{
 		CommandID: id, Operation: "merchant_entitlement.record", Intent: intent,
-		Policy: commandreceipt.ReplayExactIdempotent, Clock: adapterclock.NewSystem(time.UTC, time.UTC), Lease: 400 * time.Millisecond,
+		Policy: commandreceipt.ReplayExactIdempotent, Clock: adapterclock.NewFixed(now, time.UTC), Lease: time.Second,
 	}
 
 	started := make(chan struct{})
@@ -504,8 +489,8 @@ func TestFinancialCommandExecutionLateSuccessReconcilesPostgreSQL(t *testing.T) 
 	}()
 	<-started
 
-	time.Sleep(700 * time.Millisecond)
 	reqB := req
+	reqB.Clock = adapterclock.NewFixed(now.Add(2*time.Second), time.UTC)
 	gotB, err := commandreceipt.RunExclusive(ctx, observer, store, reqB, func(context.Context) (map[string]string, error) {
 		sends.Add(1)
 		return map[string]string{"id": "ent-1"}, nil
@@ -525,10 +510,11 @@ func TestFinancialCommandExecutionConflictingLateResultPostgreSQL(t *testing.T) 
 	observer := secondRuntimePool(t, ctx)
 	store := financialcommandexecutionrp.New()
 	id := uuid.New()
+	now := time.Now().UTC()
 	intent := map[string]string{"source_id": uuid.NewString()}
 	req := commandreceipt.ExecutionRequest{
 		CommandID: id, Operation: "merchant_entitlement.record", Intent: intent,
-		Policy: commandreceipt.ReplayExactIdempotent, Clock: adapterclock.NewSystem(time.UTC, time.UTC), Lease: 400 * time.Millisecond,
+		Policy: commandreceipt.ReplayExactIdempotent, Clock: adapterclock.NewFixed(now, time.UTC), Lease: time.Second,
 	}
 
 	started := make(chan struct{})
@@ -545,8 +531,8 @@ func TestFinancialCommandExecutionConflictingLateResultPostgreSQL(t *testing.T) 
 	}()
 	<-started
 
-	time.Sleep(700 * time.Millisecond)
 	reqB := req
+	reqB.Clock = adapterclock.NewFixed(now.Add(2*time.Second), time.UTC)
 	gotB, err := commandreceipt.RunExclusive(ctx, observer, store, reqB, func(context.Context) (map[string]string, error) {
 		return map[string]string{"id": "ent-owner"}, nil
 	})
@@ -585,4 +571,57 @@ func TestFinancialCommandExecutionClaimRollbackPreservesOwnershipPostgreSQL(t *t
 	require.NotNil(t, held.LeaseToken)
 	require.Equal(t, workerA.token, *held.LeaseToken)
 	require.Equal(t, repo.FinancialCommandDispatching, held.Status)
+}
+
+// observeExecution commits the contradictory evidence before reporting conflict.
+func observeExecution(ctx context.Context, pool *postgres.Pool, store repo.FinancialCommandExecutions, id uuid.UUID, lease claimedLease, result, evidence json.RawMessage, now time.Time) error {
+	var conflict bool
+	err := pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
+		return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
+			row, err := store.Lock(ctx, tx, id)
+			if err != nil {
+				return err
+			}
+			conflict, err = store.ReconcileAuthoritativeResult(ctx, tx, repo.FinancialCommandObservation{
+				CommandID: id, Operation: row.Operation, Fingerprint: row.Fingerprint,
+				Generation: lease.generation, LeaseToken: lease.token, Result: result, Evidence: evidence,
+			}, now)
+			return err
+		})
+	})
+	if err != nil {
+		return err
+	}
+	if conflict {
+		return cerr.Conflict(fmt.Errorf("conflicting financial command evidence"))
+	}
+	return nil
+}
+
+func TestFinancialCommandExecutionPartialEvidenceJSONBPostgreSQL(t *testing.T) {
+	ctx, pool := runtimePool(t)
+	observer := secondRuntimePool(t, ctx)
+	store := financialcommandexecutionrp.New()
+	id := uuid.New()
+	now := time.Now().UTC()
+	intent := map[string]string{"source_id": uuid.NewString()}
+	ensureExecution(t, ctx, pool, store, id, "merchant_entitlement.record", intent, now)
+	a := claimExecution(t, ctx, pool, store, id, now, time.Second)
+	require.NoError(t, observeExecution(ctx, pool, store, id, a, nil, json.RawMessage(`{"id":"ent-1","amount":9007199254740993}`), now))
+	partial := loadExecution(t, ctx, observer, store, id)
+	require.Empty(t, partial.Result)
+	require.JSONEq(t, `{"id":"ent-1","amount":9007199254740993}`, string(partial.Evidence))
+	b := claimExecution(t, ctx, observer, store, id, now.Add(time.Second), time.Second)
+	err := observeExecution(ctx, observer, store, id, b, json.RawMessage(`{"id":"ent-2","amount":9007199254740992}`), json.RawMessage(`{"id":"ent-2","amount":9007199254740992}`), now.Add(time.Second))
+	require.True(t, cerr.IsCode(err, cerr.CodeConflict), "%v", err)
+	conflicting := loadExecution(t, ctx, pool, store, id)
+	require.Empty(t, conflicting.Result)
+	require.Contains(t, string(conflicting.Evidence), "9007199254740993")
+	require.Contains(t, string(conflicting.ConflictEvidence), "9007199254740992")
+	c := claimExecution(t, ctx, pool, store, id, now.Add(2*time.Second), time.Second)
+	require.NoError(t, observeExecution(ctx, pool, store, id, c, json.RawMessage(`{"id":"ent-1","amount":9007199254740993}`), json.RawMessage(`{"amount":9007199254740993,"id":"ent-1"}`), now.Add(2*time.Second)))
+	final := loadExecution(t, ctx, observer, store, id)
+	require.Equal(t, repo.FinancialCommandSucceeded, final.Status)
+	require.Contains(t, string(final.Result), "9007199254740993")
+	require.Equal(t, conflicting.ConflictEvidence, final.ConflictEvidence)
 }

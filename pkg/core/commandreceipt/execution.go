@@ -1,12 +1,10 @@
 package commandreceipt
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"reflect"
 	"time"
 
 	"github.com/google/uuid"
@@ -53,6 +51,19 @@ func RunExclusive[T any](
 	store repo.FinancialCommandExecutions,
 	req ExecutionRequest,
 	send func(context.Context) (T, error),
+) (T, error) {
+	return RunExclusiveWithEvidence(ctx, pool, store, req, send, nil)
+}
+
+// RunExclusiveWithEvidence durably retains validated facts from incomplete
+// responses, without treating them as successful command results.
+func RunExclusiveWithEvidence[T any](
+	ctx context.Context,
+	pool repo.Pool,
+	store repo.FinancialCommandExecutions,
+	req ExecutionRequest,
+	send func(context.Context) (T, error),
+	evidence func(T) map[string]any,
 ) (T, error) {
 	const op = "commandreceipt.RunExclusive"
 
@@ -178,9 +189,20 @@ func RunExclusive[T any](
 	}
 
 	result, sendErr := send(ctx)
-	if sendErr != nil {
+	var facts json.RawMessage
+	if evidence != nil {
+		if observed := evidence(result); len(observed) != 0 {
+			facts, err = json.Marshal(observed)
+			if err != nil {
+				return zero, fmt.Errorf("%s: encode authoritative evidence: %w", op, err)
+			}
+		}
+	}
+	persistCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+	defer cancel()
+	if sendErr != nil && len(facts) == 0 {
 		finishedAt := executionTime(req.Clock)
-		persistErr := pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
+		persistErr := pool.Conn(persistCtx, func(ctx context.Context, conn repo.Conn) error {
 			return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
 				if req.Policy == NeverReplayAmbiguous && ambiguousExternalError(sendErr) {
 					return store.MarkUnresolved(
@@ -214,19 +236,34 @@ func RunExclusive[T any](
 		return zero, sendErr
 	}
 
-	encoded, err := json.Marshal(result)
-	if err != nil {
-		return zero, fmt.Errorf("%s: encode authoritative result: %w", op, err)
+	var encoded json.RawMessage
+	if sendErr == nil {
+		encoded, err = json.Marshal(result)
+		if err != nil {
+			return zero, fmt.Errorf("%s: encode authoritative result: %w", op, err)
+		}
 	}
 
 	finishedAt := executionTime(req.Clock)
-	err = pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
+	var conflict bool
+	err = pool.Conn(persistCtx, func(ctx context.Context, conn repo.Conn) error {
 		return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
-			return store.MarkSucceeded(ctx, tx, req.CommandID, encoded, finishedAt)
+			var reconcileErr error
+			conflict, reconcileErr = store.ReconcileAuthoritativeResult(ctx, tx, repo.FinancialCommandObservation{
+				CommandID: req.CommandID, Operation: req.Operation, Fingerprint: fingerprint,
+				Generation: claimed.Generation, LeaseToken: leaseToken, Result: encoded, Evidence: facts,
+			}, finishedAt)
+			return reconcileErr
 		})
 	})
 	if err != nil {
-		stored, found, readErr := readSucceededResult[T](ctx, pool, store, req.CommandID, req.Operation, fingerprint)
+		if sendErr != nil {
+			return zero, errors.Join(sendErr, err)
+		}
+		if conflict {
+			return zero, fmt.Errorf("%s: persist conflicting evidence: %w", op, err)
+		}
+		stored, found, readErr := readSucceededResult[T](persistCtx, pool, store, req.CommandID, req.Operation, fingerprint)
 		if readErr != nil {
 			return zero, readErr
 		}
@@ -240,6 +277,12 @@ func RunExclusive[T any](
 		}
 
 		return zero, fmt.Errorf("%s: persist authoritative result: %w", op, err)
+	}
+	if conflict {
+		return zero, cerr.Conflict(fmt.Errorf("%s: conflicting financial command evidence", op))
+	}
+	if sendErr != nil {
+		return zero, sendErr
 	}
 
 	return result, nil
@@ -296,29 +339,7 @@ func readSucceededResult[T any](
 }
 
 func executionResultsEqual(stored, incoming json.RawMessage) bool {
-	if !json.Valid(stored) || !json.Valid(incoming) {
-		return false
-	}
-
-	if bytes.Equal(stored, incoming) {
-		return true
-	}
-
-	var left any
-	var right any
-	leftDecoder := json.NewDecoder(bytes.NewReader(stored))
-	leftDecoder.UseNumber()
-	if err := leftDecoder.Decode(&left); err != nil {
-		return false
-	}
-
-	rightDecoder := json.NewDecoder(bytes.NewReader(incoming))
-	rightDecoder.UseNumber()
-	if err := rightDecoder.Decode(&right); err != nil {
-		return false
-	}
-
-	return reflect.DeepEqual(left, right)
+	return repo.FinancialCommandResultsEqual(stored, incoming)
 }
 
 func executionTime(clk clock.Clock) time.Time {

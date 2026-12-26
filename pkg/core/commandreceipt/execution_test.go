@@ -2,6 +2,7 @@ package commandreceipt
 
 import (
 	"context"
+	"encoding/json"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -250,10 +251,24 @@ func TestRunExclusiveStaleWorkerCannotOverwrite(t *testing.T) {
 		ImmutableInput: []byte(`{"source_id":"contract-1"}`), CreatedAt: now,
 	})
 	require.NoError(t, err)
-	require.NoError(t, store.MarkSucceeded(context.Background(), memoryTx{}, id, []byte(`{"id":"ent-1"}`), now))
+	token := uuid.New()
+	row, owned, err := store.Claim(context.Background(), memoryTx{}, id, token, now, time.Second)
+	require.NoError(t, err)
+	require.True(t, owned)
+	require.NoError(t, store.MarkDispatching(context.Background(), memoryTx{}, id, row.Generation, token, now))
+	observation := repo.FinancialCommandObservation{CommandID: id, Operation: row.Operation, Fingerprint: fingerprint, Generation: row.Generation, LeaseToken: token, Result: []byte(`{"id":"ent-1"}`)}
+	conflict, err := store.ReconcileAuthoritativeResult(context.Background(), memoryTx{}, observation, now)
+	require.NoError(t, err)
+	require.False(t, conflict)
 
-	err = store.MarkSucceeded(context.Background(), memoryTx{}, id, []byte(`{"id":"ent-2"}`), now)
-	require.True(t, cerr.IsCode(err, cerr.CodeConflict), "%v", err)
+	observation.Result = []byte(`{"id":"ent-2"}`)
+	conflict, err = store.ReconcileAuthoritativeResult(context.Background(), memoryTx{}, observation, now)
+	require.NoError(t, err)
+	require.True(t, conflict)
+	stored, err := store.Lock(context.Background(), memoryTx{}, id)
+	require.NoError(t, err)
+	require.NotEmpty(t, stored.ConflictEvidence)
+	require.JSONEq(t, `{"id":"ent-1"}`, string(stored.Result))
 }
 
 func TestRunExclusiveLateSuccessAfterUnresolvedIsPreserved(t *testing.T) {
@@ -271,7 +286,16 @@ func TestRunExclusiveLateSuccessAfterUnresolvedIsPreserved(t *testing.T) {
 	})
 	require.ErrorIs(t, err, context.DeadlineExceeded)
 
-	require.NoError(t, store.MarkSucceeded(context.Background(), memoryTx{}, id, []byte(`{"id":"accepted"}`), now.Add(time.Second)))
+	row, err := store.Lock(context.Background(), memoryTx{}, id)
+	require.NoError(t, err)
+	var tokens map[string]uuid.UUID
+	require.NoError(t, json.Unmarshal(row.DispatchTokens, &tokens))
+	conflict, err := store.ReconcileAuthoritativeResult(context.Background(), memoryTx{}, repo.FinancialCommandObservation{
+		CommandID: id, Operation: row.Operation, Fingerprint: row.Fingerprint, Generation: row.Generation,
+		LeaseToken: tokens["1"], Result: []byte(`{"id":"accepted"}`),
+	}, now.Add(time.Second))
+	require.NoError(t, err)
+	require.False(t, conflict)
 	got, err := RunExclusive(context.Background(), memoryPool{store: store}, store, req, func(context.Context) (map[string]string, error) {
 		t.Fatal("late authoritative success must replay without resending")
 		return nil, nil

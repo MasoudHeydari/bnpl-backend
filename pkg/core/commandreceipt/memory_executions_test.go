@@ -110,42 +110,36 @@ func (m *MemoryExecutions) MarkDispatching(
 		return cerr.Conflict(fmt.Errorf("execution ownership changed"))
 	}
 
+	tokens, err := repo.DispatchTokensWith(stored.DispatchTokens, generation, leaseToken)
+	if err != nil {
+		return err
+	}
+	stored.DispatchTokens = tokens
 	stored.Status = repo.FinancialCommandDispatching
 	stored.UpdatedAt = now.UTC()
 	m.rows[id] = stored
 	return nil
 }
 
-func (m *MemoryExecutions) MarkSucceeded(
+func (m *MemoryExecutions) ReconcileAuthoritativeResult(
 	_ context.Context,
 	_ repo.Tx,
-	id uuid.UUID,
-	result json.RawMessage,
+	observation repo.FinancialCommandObservation,
 	now time.Time,
-) error {
+) (bool, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
-	stored, ok := m.rows[id]
+	stored, ok := m.rows[observation.CommandID]
 	if !ok {
-		return cerr.ResourceNotFound(fmt.Errorf("financial command execution not found"))
+		return false, cerr.ResourceNotFound(fmt.Errorf("financial command execution not found"))
 	}
-
-	if stored.Status == repo.FinancialCommandSucceeded {
-		if string(stored.Result) != string(result) {
-			return cerr.Conflict(fmt.Errorf("conflicting financial command result"))
-		}
-
-		return nil
+	next, conflict, err := repo.ReconcileFinancialCommandObservation(stored, observation, now)
+	if err != nil {
+		return false, err
 	}
-
-	stored.Status = repo.FinancialCommandSucceeded
-	stored.Result = append(json.RawMessage(nil), result...)
-	stored.LeaseToken = nil
-	stored.LeaseUntil = nil
-	stored.UpdatedAt = now.UTC()
-	m.rows[id] = stored
-	return nil
+	m.rows[observation.CommandID] = next
+	return conflict, nil
 }
 
 func (m *MemoryExecutions) MarkUnresolved(
@@ -238,6 +232,9 @@ func (m *MemoryExecutions) restore(rows map[uuid.UUID]repo.FinancialCommandExecu
 
 func cloneExecution(row repo.FinancialCommandExecution) repo.FinancialCommandExecution {
 	out := row
+	out.DispatchTokens = append(json.RawMessage(nil), row.DispatchTokens...)
+	out.Evidence = append(json.RawMessage(nil), row.Evidence...)
+	out.ConflictEvidence = append(json.RawMessage(nil), row.ConflictEvidence...)
 	if row.LeaseToken != nil {
 		token := *row.LeaseToken
 		out.LeaseToken = &token

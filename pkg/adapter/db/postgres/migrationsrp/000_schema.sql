@@ -699,6 +699,9 @@ CREATE TABLE IF NOT EXISTS financial_command_executions (
     lease_token uuid NULL,
     lease_until timestamptz NULL,
     result jsonb NULL CHECK (result IS NULL OR jsonb_typeof(result) IN ('object', 'array')),
+    dispatch_tokens jsonb NOT NULL DEFAULT '{}'::jsonb CHECK (jsonb_typeof(dispatch_tokens) = 'object'),
+    evidence jsonb NULL CHECK (evidence IS NULL OR jsonb_typeof(evidence) = 'object'),
+    conflict_evidence jsonb NULL CHECK (conflict_evidence IS NULL OR jsonb_typeof(conflict_evidence) = 'object'),
     created_at timestamptz NOT NULL,
     updated_at timestamptz NOT NULL,
     CONSTRAINT chk_financial_command_executions_lease_pair CHECK ((lease_token IS NULL) = (lease_until IS NULL)),
@@ -730,6 +733,14 @@ BEGIN
 
     IF TG_OP = 'UPDATE' AND OLD.result IS NOT NULL AND NEW.result IS DISTINCT FROM OLD.result THEN
         RAISE EXCEPTION 'financial command result is immutable' USING ERRCODE = '23514';
+    END IF;
+
+    IF TG_OP = 'UPDATE' AND (
+        NOT (NEW.dispatch_tokens @> OLD.dispatch_tokens)
+        OR (OLD.evidence IS NOT NULL AND (NEW.evidence IS NULL OR NOT (NEW.evidence @> OLD.evidence)))
+        OR (OLD.conflict_evidence IS NOT NULL AND NEW.conflict_evidence IS DISTINCT FROM OLD.conflict_evidence)
+    ) THEN
+        RAISE EXCEPTION 'financial command evidence is immutable' USING ERRCODE = '23514';
     END IF;
 
     RETURN NEW;

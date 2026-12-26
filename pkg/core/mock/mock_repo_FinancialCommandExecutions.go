@@ -6,7 +6,6 @@ package mock
 
 import (
 	"context"
-	"encoding/json"
 	"time"
 
 	"github.com/google/uuid"
@@ -362,81 +361,6 @@ func (_c *FinancialCommandExecutions_MarkDispatching_Call) RunAndReturn(run func
 	return _c
 }
 
-// MarkSucceeded provides a mock function for the type FinancialCommandExecutions
-func (_mock *FinancialCommandExecutions) MarkSucceeded(context1 context.Context, tx repo.Tx, uUID uuid.UUID, rawMessage json.RawMessage, time1 time.Time) error {
-	ret := _mock.Called(context1, tx, uUID, rawMessage, time1)
-
-	if len(ret) == 0 {
-		panic("no return value specified for MarkSucceeded")
-	}
-
-	var r0 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, repo.Tx, uuid.UUID, json.RawMessage, time.Time) error); ok {
-		r0 = returnFunc(context1, tx, uUID, rawMessage, time1)
-	} else {
-		r0 = ret.Error(0)
-	}
-	return r0
-}
-
-// FinancialCommandExecutions_MarkSucceeded_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'MarkSucceeded'
-type FinancialCommandExecutions_MarkSucceeded_Call struct {
-	*mock.Call
-}
-
-// MarkSucceeded is a helper method to define mock.On call
-//   - context1 context.Context
-//   - tx repo.Tx
-//   - uUID uuid.UUID
-//   - rawMessage json.RawMessage
-//   - time1 time.Time
-func (_e *FinancialCommandExecutions_Expecter) MarkSucceeded(context1 any, tx any, uUID any, rawMessage any, time1 any) *FinancialCommandExecutions_MarkSucceeded_Call {
-	return &FinancialCommandExecutions_MarkSucceeded_Call{Call: _e.mock.On("MarkSucceeded", context1, tx, uUID, rawMessage, time1)}
-}
-
-func (_c *FinancialCommandExecutions_MarkSucceeded_Call) Run(run func(context1 context.Context, tx repo.Tx, uUID uuid.UUID, rawMessage json.RawMessage, time1 time.Time)) *FinancialCommandExecutions_MarkSucceeded_Call {
-	_c.Call.Run(func(args mock.Arguments) {
-		var arg0 context.Context
-		if args[0] != nil {
-			arg0 = args[0].(context.Context)
-		}
-		var arg1 repo.Tx
-		if args[1] != nil {
-			arg1 = args[1].(repo.Tx)
-		}
-		var arg2 uuid.UUID
-		if args[2] != nil {
-			arg2 = args[2].(uuid.UUID)
-		}
-		var arg3 json.RawMessage
-		if args[3] != nil {
-			arg3 = args[3].(json.RawMessage)
-		}
-		var arg4 time.Time
-		if args[4] != nil {
-			arg4 = args[4].(time.Time)
-		}
-		run(
-			arg0,
-			arg1,
-			arg2,
-			arg3,
-			arg4,
-		)
-	})
-	return _c
-}
-
-func (_c *FinancialCommandExecutions_MarkSucceeded_Call) Return(err error) *FinancialCommandExecutions_MarkSucceeded_Call {
-	_c.Call.Return(err)
-	return _c
-}
-
-func (_c *FinancialCommandExecutions_MarkSucceeded_Call) RunAndReturn(run func(context1 context.Context, tx repo.Tx, uUID uuid.UUID, rawMessage json.RawMessage, time1 time.Time) error) *FinancialCommandExecutions_MarkSucceeded_Call {
-	_c.Call.Return(run)
-	return _c
-}
-
 // MarkUnresolved provides a mock function for the type FinancialCommandExecutions
 func (_mock *FinancialCommandExecutions) MarkUnresolved(context1 context.Context, tx repo.Tx, uUID uuid.UUID, n int64, uUID1 *uuid.UUID, time1 time.Time) error {
 	ret := _mock.Called(context1, tx, uUID, n, uUID1, time1)
@@ -514,6 +438,84 @@ func (_c *FinancialCommandExecutions_MarkUnresolved_Call) Return(err error) *Fin
 }
 
 func (_c *FinancialCommandExecutions_MarkUnresolved_Call) RunAndReturn(run func(context1 context.Context, tx repo.Tx, uUID uuid.UUID, n int64, uUID1 *uuid.UUID, time1 time.Time) error) *FinancialCommandExecutions_MarkUnresolved_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// ReconcileAuthoritativeResult provides a mock function for the type FinancialCommandExecutions
+func (_mock *FinancialCommandExecutions) ReconcileAuthoritativeResult(context1 context.Context, tx repo.Tx, financialCommandObservation repo.FinancialCommandObservation, time1 time.Time) (bool, error) {
+	ret := _mock.Called(context1, tx, financialCommandObservation, time1)
+
+	if len(ret) == 0 {
+		panic("no return value specified for ReconcileAuthoritativeResult")
+	}
+
+	var r0 bool
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, repo.Tx, repo.FinancialCommandObservation, time.Time) (bool, error)); ok {
+		return returnFunc(context1, tx, financialCommandObservation, time1)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, repo.Tx, repo.FinancialCommandObservation, time.Time) bool); ok {
+		r0 = returnFunc(context1, tx, financialCommandObservation, time1)
+	} else {
+		r0 = ret.Get(0).(bool)
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, repo.Tx, repo.FinancialCommandObservation, time.Time) error); ok {
+		r1 = returnFunc(context1, tx, financialCommandObservation, time1)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// FinancialCommandExecutions_ReconcileAuthoritativeResult_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ReconcileAuthoritativeResult'
+type FinancialCommandExecutions_ReconcileAuthoritativeResult_Call struct {
+	*mock.Call
+}
+
+// ReconcileAuthoritativeResult is a helper method to define mock.On call
+//   - context1 context.Context
+//   - tx repo.Tx
+//   - financialCommandObservation repo.FinancialCommandObservation
+//   - time1 time.Time
+func (_e *FinancialCommandExecutions_Expecter) ReconcileAuthoritativeResult(context1 any, tx any, financialCommandObservation any, time1 any) *FinancialCommandExecutions_ReconcileAuthoritativeResult_Call {
+	return &FinancialCommandExecutions_ReconcileAuthoritativeResult_Call{Call: _e.mock.On("ReconcileAuthoritativeResult", context1, tx, financialCommandObservation, time1)}
+}
+
+func (_c *FinancialCommandExecutions_ReconcileAuthoritativeResult_Call) Run(run func(context1 context.Context, tx repo.Tx, financialCommandObservation repo.FinancialCommandObservation, time1 time.Time)) *FinancialCommandExecutions_ReconcileAuthoritativeResult_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 repo.Tx
+		if args[1] != nil {
+			arg1 = args[1].(repo.Tx)
+		}
+		var arg2 repo.FinancialCommandObservation
+		if args[2] != nil {
+			arg2 = args[2].(repo.FinancialCommandObservation)
+		}
+		var arg3 time.Time
+		if args[3] != nil {
+			arg3 = args[3].(time.Time)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+			arg3,
+		)
+	})
+	return _c
+}
+
+func (_c *FinancialCommandExecutions_ReconcileAuthoritativeResult_Call) Return(b bool, err error) *FinancialCommandExecutions_ReconcileAuthoritativeResult_Call {
+	_c.Call.Return(b, err)
+	return _c
+}
+
+func (_c *FinancialCommandExecutions_ReconcileAuthoritativeResult_Call) RunAndReturn(run func(context1 context.Context, tx repo.Tx, financialCommandObservation repo.FinancialCommandObservation, time1 time.Time) (bool, error)) *FinancialCommandExecutions_ReconcileAuthoritativeResult_Call {
 	_c.Call.Return(run)
 	return _c
 }

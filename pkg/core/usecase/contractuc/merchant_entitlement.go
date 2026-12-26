@@ -342,7 +342,7 @@ func (uc *UseCase) recordMerchantEntitlementWithFinancialCore(
 	}
 
 	commandID := uuid.NewSHA1(uuid.NameSpaceOID, []byte("bnpl.merchant-entitlement.v1:"+contractRow.ID.String()))
-	stable, err := commandreceipt.RunExclusive(
+	stable, err := commandreceipt.RunExclusiveWithEvidence(
 		ctx,
 		uc.pool,
 		uc.financialExecutions,
@@ -355,8 +355,17 @@ func (uc *UseCase) recordMerchantEntitlementWithFinancialCore(
 		},
 		func(ctx context.Context) (pointEntitlementEvidence, error) {
 			result, sendErr := uc.checkoutPaymentClient.RecordMerchantEntitlement(ctx, input)
+			partial := pointEntitlementEvidence{}
+			id := strings.TrimSpace(result.MerchantEntitlementID)
+			if id != "" && len(id) <= maxFinancialIdentifierLength {
+				partial.MerchantEntitlementID = id
+			}
+			recognizedAt := result.RecognizedAt.UTC().Truncate(time.Microsecond)
+			if validateMerchantFundingRecognitionTime(recognizedAt, contractRow.CreatedAt) == nil {
+				partial.RecognizedAt = recognizedAt
+			}
 			if sendErr != nil {
-				return pointEntitlementEvidence{}, sendErr
+				return partial, sendErr
 			}
 
 			id, recognizedAt, validateErr := validateRecordedMerchantEntitlementResult(
@@ -365,10 +374,20 @@ func (uc *UseCase) recordMerchantEntitlementWithFinancialCore(
 				requireRecognition,
 			)
 			if validateErr != nil {
-				return pointEntitlementEvidence{}, validateErr
+				return partial, validateErr
 			}
 
 			return pointEntitlementEvidence{MerchantEntitlementID: id, RecognizedAt: recognizedAt}, nil
+		},
+		func(observed pointEntitlementEvidence) map[string]any {
+			facts := map[string]any{}
+			if observed.MerchantEntitlementID != "" {
+				facts["merchant_entitlement_id"] = observed.MerchantEntitlementID
+			}
+			if !observed.RecognizedAt.IsZero() {
+				facts["recognized_at"] = observed.RecognizedAt
+			}
+			return facts
 		},
 	)
 	return extcheckoutpayment.RecordMerchantEntitlementResult{
