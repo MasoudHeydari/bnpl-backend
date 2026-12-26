@@ -216,3 +216,39 @@ P5-01 is **ACCEPTED_RISK**: after Customer Reference binding, the existing pre-O
 P5-07 is **DEFERRED**: financially successful checkouts whose merchant verification expires enter `cancellation_pending` and may stay there until authoritative financial resolution becomes available. This is not success, a completed cancellation, a refund, a credit release, or a basis for verifying late. Phase 4 Cancellation, Refund and new Recovery remain deferred.
 
 Managed Preview, Selection and historical Offer identity are resolved or frozen plan code, version, installment count and initial-payment requirement. The historical contract view references the exact immutable version. Product-specific rejection leaves selection open when no global restriction applies. The Preview is advisory; final commitment and provider authority remain separate gates.
+
+## Durable Point financial command execution
+
+- The command identity (command ID, operation, fingerprint and immutable input)
+  is persisted before dispatch. A short transaction locks the row, claims a
+  generation and lease token, and records the dispatch. The RPC runs outside the
+  transaction.
+- An active lease returns an in-progress outcome immediately. No synchronous
+  polling or second external request occurs. The existing Point confirmation
+  in-progress conflict is retryable using the same confirmation, not a new
+  purchase or payment attempt. Workers use existing recovery scheduling.
+- In the ordinary PostgreSQL path, a successful replay or active-lease rejection
+  takes one locked read; first dispatch takes four statements (locked lookup,
+  insert-returning, conditional claim, mark dispatching), expired exact-replay
+  dispatch takes three. Result reconciliation takes a locked read and update.
+  These counts exclude transaction/connection management, rare concurrent
+  insert fallback and application-specific queries; they do not depend on lease duration.
+- Exact replay keeps the original financial command identity and input.
+  Settlement operations without an authoritative exact-replay guarantee remain
+  unresolved after ambiguous dispatch; transport errors are not evidence of failure.
+- Dispatch history authenticates late responses using the original generation
+  and token as well as command ID, operation and fingerprint. Only compatible,
+  complete authoritative evidence may finalize the command across generations.
+  A stale failure, partial response or conflict cannot clear a newer lease.
+  Valid incomplete entitlement evidence (ID or recognition timestamp) survives
+  retries; only a complete validated receipt becomes successful. Entitlement
+  replay metadata is not a financial fact. Conflicting evidence is retained
+  alongside the original facts; JSON comparison retains integer precision.
+- A confirmed Point checkout with definitive unsuccessful upfront payment and
+  no collection/entitlement evidence is canceled atomically. The buyer may
+  begin a new checkout; the recorded confirmation and original payment attempt
+  cannot be repurposed. Unknown outcomes remain pending. A verified late
+  successful payment for a terminal attempt is persisted and routed to
+  reconciliation, not silently discarded or treated as a fresh purchase.
+- These execution guarantees do not enable the separate Point financial
+  confirmation gate or automatic settlement dispatch.
