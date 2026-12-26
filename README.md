@@ -1,19 +1,31 @@
-SQL formatter: [pgFormatter official GitHub](https://github.com/darold/pgFormatter).
-Install `pg_format` yourself following its official installation instructions.
-Run `make sql-fmt` to format all regular `.sql` files, or
-`make sql-fmt SQL=assets/db/migrations/000006_example.sql` to format one.
-Run `make sql-fmt-check` (or pass `SQL=...`) for read-only verification.
-**Important:** formatting changes file bytes and SHA-256. Before the first
-Production release, the canonical `pkg/adapter/db/postgres/migrationsrp/000_schema.sql`
-may be revised. Its digest is checked
-in `pkg/adapter/db/postgres/migrationsrp/settler.go`; migration digests
-and PL/pgSQL function fingerprints are recorded in
-`pkg/adapter/db/postgres/invariants/registry.go` and
-`pkg/adapter/db/postgres/invariants/privilege_registry.go`. The baseline
-becomes immutable after the first Production release. Applied SQL
-migration checksums are also stored in `bnpl.migrations`. Review and
-synchronize checksums intentionally; formatting already-applied migration
-files can block upgrades. Never silently rewrite DB migration history.
+SQL formatter: [SQLFluff](https://github.com/sqlfluff/sqlfluff), pinned to 4.5.0.
+Run `make install-sqlfluff` for a project-local Python virtual environment (no
+system pip installation); `make install-tools` also installs it. An existing
+matching SQLFluff executable on PATH can be used without installation.
+
+- `make sql-fmt` formats every tracked regular PostgreSQL `.sql` source once.
+- `make sql-fmt SQL=assets/db/init/000_schema.sql` formats one file, resolving
+  the reference symlink to the canonical embedded schema. New SQL files can
+  be selected explicitly before adding them to Git.
+- `make sql-fmt-check` (or pass `SQL=...`) reports files that need formatting,
+  without modifying them.
+
+The checked-in `.sqlfluff` config uses the PostgreSQL dialect, four-space
+indentation and upper-case keywords. It enables layout and keyword-case rules
+only, without forcing a hard 120-character wrap on SQL strings. Formatting
+compares parsed SQL tokens and rejects parse errors or any changes beyond
+whitespace and keyword case. PL/pgSQL dollar-quoted bodies remain opaque
+and unchanged. It does not reformat SQL embedded in Go strings.
+
+**Important:** Before the first Production release, the canonical
+`pkg/adapter/db/postgres/migrationsrp/000_schema.sql` may be revised.
+The formatter updates the four reviewed baseline SHA-256 constants only when
+the prior schema matches them and the format-only token check passes. The
+function body fingerprints remain unchanged. Review source and digest diffs
+together. The baseline becomes immutable after the first Production release;
+never format already-applied migrations or rewrite database migration history.
+Formatting never accesses a database and cannot update recorded migration
+checksums in `bnpl.migrations`.
 
 Current database/security architecture: [roles](doc/architecture/database-roles.md),
 [privilege policy](doc/architecture/database-privileges.md), and

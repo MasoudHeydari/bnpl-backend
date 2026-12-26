@@ -1,8 +1,8 @@
 # Application targets create .env from .env.example when missing.
 # GNU Make rebuilds included makefiles using their rules below, then reloads them.
 # The .env recipe preserves an existing file without overwriting local settings.
-# The standalone offline script suite does not read or materialize runtime env.
-ifneq ($(MAKECMDGOALS),test-scripts)
+# Offline developer tools do not read or materialize runtime env.
+ifneq ($(filter-out test-scripts sql-fmt sql-fmt-check install-sqlfluff,$(or $(MAKECMDGOALS),all)),)
 include deploy/.env
 include .env
 export
@@ -37,6 +37,9 @@ GOTESTSUM ?= gotestsum
 GOTESTSUM_FORMAT ?= pkgname
 REVIVE_VERSION ?= v1.17.1
 GOIMPORTS_VERSION ?= v0.44.0
+SQLFLUFF_VERSION ?= 4.5.0
+SQLFLUFF_VENV := $(CURDIR)/build/tools/sqlfluff/.venv
+SQLFLUFF ?= $(if $(wildcard $(SQLFLUFF_VENV)/bin/sqlfluff),$(SQLFLUFF_VENV)/bin/sqlfluff,sqlfluff)
 PROTOC_GEN_GO_VERSION ?= v1.36.11
 PROTOC_GEN_GO_GRPC_VERSION ?= v1.6.2
 # Swag OpenAPI generation
@@ -225,7 +228,7 @@ down:
 # -----------------------------------------------------------------------------
 
 .PHONY: install-tools
-install-tools: install-golangci-lint install-staticcheck install-revive install-goimports install-mockery install-proto-tools install-swag install-gotestsum install-hooks install-shfmt
+install-tools: install-golangci-lint install-staticcheck install-revive install-goimports install-mockery install-proto-tools install-swag install-gotestsum install-hooks install-shfmt install-sqlfluff
 
 .PHONY: install-golangci-lint
 install-golangci-lint:
@@ -282,6 +285,11 @@ install-hooks:
 		if [ "$$(git config --local --get core.hooksPath || true)" != .githooks ]; then git config --local core.hooksPath .githooks; fi; \
 		echo "Git hooks installed successfully."; \
 	fi
+
+.PHONY: install-sqlfluff
+install-sqlfluff:
+	@python3 -m venv "$(SQLFLUFF_VENV)"
+	@"$(SQLFLUFF_VENV)/bin/python" -m pip install "sqlfluff==$(SQLFLUFF_VERSION)"
 
 .PHONY: install-shfmt
 install-shfmt:
@@ -365,7 +373,6 @@ clean:
 # Runtime and DB Admin configs are separate; CLI --config can override them.
 CONFIG ?= configs/dbadmin.yaml
 RUNTIME_CONFIG ?= configs/runtime.yaml
-PG_FORMAT ?= pg_format
 
 # -----------------------------------------------------------------------------
 # DB Admin binaries
@@ -444,35 +451,21 @@ verify-docker-boundaries:
 	$(MAKE) -C deploy/bnpl/local verify-docker-boundaries
 
 # -----------------------------------------------------------------------------
-# SQL formatting: pgFormatter is an external developer tool (see README).
-# SQL=file.sql formats one file; SQL omitted formats all regular *.sql files.
+# SQLFluff formats PostgreSQL source files only, not Go strings or symlinks.
+# SQL=file.sql selects one project file; omitted selects tracked SQL sources.
 # -----------------------------------------------------------------------------
 
 SQL ?=
+SQL_FORMAT_COMMAND = python3 scripts/verification/format_sql.py --sqlfluff "$(SQLFLUFF)" \
+  --expected-version "$(SQLFLUFF_VERSION)" $(if $(strip $(SQL)),--file "$(SQL)")
 
 .PHONY: sql-fmt
 sql-fmt:
-	@command -v $(PG_FORMAT) >/dev/null || { echo "Install pgFormatter first (see README.md)" >&2; exit 1; }
-	@if [ -n "$(SQL)" ]; then \
-		test -f "$(SQL)" || { echo "SQL file not found: $(SQL)" >&2; exit 1; }; \
-		$(PG_FORMAT) --no-rcfile --config .pg_format --inplace "$(SQL)"; \
-	else \
-		find . -type f -name '*.sql' \
-			-not -path './.git/*' -not -path './vendor/*' -not -path './build/*' \
-			-print0 | xargs -0 -r -n 1 $(PG_FORMAT) --no-rcfile --config .pg_format --inplace; \
-	fi
+	@$(SQL_FORMAT_COMMAND)
 
 .PHONY: sql-fmt-check
 sql-fmt-check:
-	@command -v $(PG_FORMAT) >/dev/null || { echo "Install pgFormatter first (see README.md)" >&2; exit 1; }
-	@if [ -n "$(SQL)" ]; then \
-		test -f "$(SQL)" || { echo "SQL file not found: $(SQL)" >&2; exit 1; }; \
-		$(PG_FORMAT) --no-rcfile --config .pg_format "$(SQL)" | diff -u "$(SQL)" -; \
-	else \
-		find . -type f -name '*.sql' \
-			-not -path './.git/*' -not -path './vendor/*' -not -path './build/*' \
-			-print0 | xargs -0 -r -n 1 sh -c '$(PG_FORMAT) --no-rcfile --config .pg_format "$$0" | diff -u "$$0" -'; \
-	fi
+	@$(SQL_FORMAT_COMMAND) --check
 
 # -----------------------------------------------------------------------------
 # Shell formatting: shfmt is an external developer tool (see README).
