@@ -135,7 +135,7 @@ func (a *App) ReadPointActivationObservation(
 // never publication, read-only evaluation, or recovery of an existing claim.
 func (a *App) requireNewPointConfirmationSettlement() error {
 	const op = "bootstrap.App.requireNewPointConfirmationSettlement"
-	if a.UseCases.PointSettlementLifecycle == nil {
+	if a.UseCases.SettlementLifecycle == nil {
 		return cerr.ServiceUnavailable(fmt.Errorf("%s: Point settlement provider is not configured", op))
 	}
 

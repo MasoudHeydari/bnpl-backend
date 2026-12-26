@@ -188,9 +188,9 @@ type UseCases struct {
 	// MerchantSettlement assesses merchant commission and pays settlement.
 	MerchantSettlement *merchantsettlementuc.UseCase
 
-	// PointSettlementLifecycle is configured independently of the legacy
+	// SettlementLifecycle is configured independently of the legacy
 	// worker. Its presence does not authorize a position or payout.
-	PointSettlementLifecycle *merchantsettlementuc.PointLifecycle
+	SettlementLifecycle *merchantsettlementuc.SettlementLifecycle
 
 	// MerchantSettlementReader serves read-only merchant commission and
 	// settlement plan queries for the admin and merchant HTTP APIs.
@@ -425,14 +425,14 @@ func (a *App) NewUseCases() (UseCases, error) {
 		return UseCases{}, fmt.Errorf("%s: construct merchant settlement use case: %w", op, err)
 	}
 
-	var pointSettlementLifecycle *merchantsettlementuc.PointLifecycle
+	var settlementLifecycle *merchantsettlementuc.SettlementLifecycle
 	if code := a.Config.External.FinancialCore.PointSettlementProviderCode; code != "" {
 		client, ok := a.External.CheckoutPaymentClient.(extmerchantsettlement.BusinessSettlementClient)
 		if !ok {
 			return UseCases{}, fmt.Errorf("%s: configured point settlement provider requires the official Financial Core client", op)
 		}
 
-		pointSettlementLifecycle, err = merchantsettlementuc.NewPointLifecycle(
+		settlementLifecycle, err = merchantsettlementuc.NewSettlementLifecycle(
 			a.Pool,
 			commandreceiptrp.New(),
 			financialcommandexecutionrp.New(),
@@ -1277,7 +1277,7 @@ func (a *App) NewUseCases() (UseCases, error) {
 		RepaymentReminder:                  repaymentReminderUseCase,
 		Collections:                        collectionsUseCase,
 		MerchantSettlement:                 merchantSettlementUseCase,
-		PointSettlementLifecycle:           pointSettlementLifecycle,
+		SettlementLifecycle:                settlementLifecycle,
 		MerchantSettlementReader:           merchantSettlementReader,
 	}, nil
 }

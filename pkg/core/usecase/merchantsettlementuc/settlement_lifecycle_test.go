@@ -20,16 +20,28 @@ import (
 )
 
 type pointTestPeer struct {
-	failFirst     bool
-	positionCalls []extmerchantsettlement.NewPositionCommand
-	requests      []extmerchantsettlement.SettlementCommand
-	lookupCalls   []model.ExternalMerchantEntitlementID
-	lookupResult  extmerchantsettlement.PositionLookupResult
-	lookupErr     error
+	failFirst       bool
+	positionCalls   []extmerchantsettlement.NewPositionCommand
+	requests        []extmerchantsettlement.SettlementCommand
+	lookupCalls     []model.ExternalMerchantEntitlementID
+	lookupResult    extmerchantsettlement.PositionLookupResult
+	lookupErr       error
+	activateErr     error
+	lookupResponses []extmerchantsettlement.PositionLookupResult
 }
 
 func (p *pointTestPeer) LookupSettlementPosition(_ context.Context, id model.ExternalMerchantEntitlementID) (extmerchantsettlement.PositionLookupResult, error) {
 	p.lookupCalls = append(p.lookupCalls, id)
+	if len(p.lookupResponses) > 0 {
+		out := p.lookupResponses[0]
+		p.lookupResponses = p.lookupResponses[1:]
+		return out, p.lookupErr
+	}
+
+	if p.lookupResult.Outcome == "" && p.lookupErr == nil {
+		return extmerchantsettlement.PositionLookupResult{Outcome: extmerchantsettlement.PositionLookupNoActive}, nil
+	}
+
 	return p.lookupResult, p.lookupErr
 }
 
@@ -39,7 +51,13 @@ func (p *pointTestPeer) ActivateNewPosition(_ context.Context, in extmerchantset
 		return extmerchantsettlement.SettlementPosition{}, context.DeadlineExceeded
 	}
 
-	return extmerchantsettlement.SettlementPosition{ID: in.PositionID, Version: 2}, nil
+	if p.activateErr != nil {
+		return extmerchantsettlement.SettlementPosition{}, p.activateErr
+	}
+
+	accepted := extmerchantsettlement.SettlementPosition{ID: in.PositionID, Version: 2}
+	p.lookupResult = extmerchantsettlement.PositionLookupResult{Outcome: extmerchantsettlement.PositionLookupActive, Position: accepted}
+	return accepted, nil
 }
 
 func (p *pointTestPeer) RequestSettlement(_ context.Context, in extmerchantsettlement.SettlementCommand) (extmerchantsettlement.SettlementAcceptance, error) {
@@ -78,10 +96,10 @@ func TestPointSettlementRequiresPositionReceiptAndReplaysExactCommands(t *testin
 	t.Parallel()
 
 	h := newHarness(t, settlementAzarFifth)
-	verifyPointSettlementLifecycle(t, h.useCase(defaultSettings("worker")).pool, pointTestReceipts{}, NewMemoryExecutions())
+	verifySettlementLifecycle(t, h.useCase(defaultSettings("worker")).pool, pointTestReceipts{}, NewMemoryExecutions())
 }
 
-func TestPointSettlementTimeoutDoesNotReplayAmbiguousCommand(t *testing.T) {
+func TestSettlementActivationTimeoutReplaysExactCommand(t *testing.T) {
 	t.Parallel()
 
 	h := newHarness(t, settlementAzarFifth)
@@ -89,7 +107,7 @@ func TestPointSettlementTimeoutDoesNotReplayAmbiguousCommand(t *testing.T) {
 	executions := NewMemoryExecutions()
 	pool := h.useCase(defaultSettings("worker")).pool
 	clk := adapterclock.NewFixed(time.Unix(1000, 0), time.UTC)
-	worker, err := NewPointLifecycle(
+	worker, err := NewSettlementLifecycle(
 		pool,
 		pointTestReceipts{},
 		executions,
@@ -99,8 +117,8 @@ func TestPointSettlementTimeoutDoesNotReplayAmbiguousCommand(t *testing.T) {
 	)
 	require.NoError(t, err)
 
-	posJournal := PointJournalKey{CommandID: uuid.New(), ReceiptID: uuid.New()}
-	position := PointPositionIntent{
+	posJournal := SettlementJournalKey{CommandID: uuid.New(), ReceiptID: uuid.New()}
+	position := PositionActivationIntent{
 		Journal:    posJournal,
 		ContractID: model.ContractID(uuid.New()),
 		Command: extmerchantsettlement.NewPositionCommand{
@@ -109,14 +127,16 @@ func TestPointSettlementTimeoutDoesNotReplayAmbiguousCommand(t *testing.T) {
 		},
 	}
 	seedPointEntitlement(t, pool, executions, position, model.SettlementDestinationReference{}, clk.Now())
-	_, err = worker.ActivateNewPosition(context.Background(), position)
+	_, err = worker.activateNewPosition(context.Background(), position, nil)
 	require.ErrorIs(t, err, context.DeadlineExceeded)
-	_, err = worker.ActivateNewPosition(context.Background(), position)
-	require.True(t, cerr.IsCode(err, cerr.CodeServiceUnavailable), "%v", err)
-	require.Len(t, peer.positionCalls, 1)
+	accepted, err := worker.activateNewPosition(context.Background(), position, nil)
+	require.NoError(t, err)
+	require.Equal(t, position.Command.PositionID, accepted.ID)
+	require.Len(t, peer.positionCalls, 2)
+	require.Equal(t, peer.positionCalls[0], peer.positionCalls[1])
 }
 
-func verifyPointSettlementLifecycle(
+func verifySettlementLifecycle(
 	t *testing.T,
 	pool repo.Pool,
 	receipts repo.CommandReceipts,
@@ -127,15 +147,15 @@ func verifyPointSettlementLifecycle(
 	ctx := context.Background()
 	peer := &pointTestPeer{}
 	clk := adapterclock.NewFixed(time.Unix(1000, 0), time.UTC)
-	newWorker := func(provider string) *PointLifecycle {
-		worker, err := NewPointLifecycle(pool, receipts, executions, clk, peer, provider)
+	newWorker := func(provider string) *SettlementLifecycle {
+		worker, err := NewSettlementLifecycle(pool, receipts, executions, clk, peer, provider)
 		require.NoError(t, err)
 
 		return worker
 	}
 	worker := newWorker("confirmed-payout-provider")
-	posJournal := PointJournalKey{CommandID: uuid.New(), ReceiptID: uuid.New()}
-	position := PointPositionIntent{
+	posJournal := SettlementJournalKey{CommandID: uuid.New(), ReceiptID: uuid.New()}
+	position := PositionActivationIntent{
 		Journal:    posJournal,
 		ContractID: model.ContractID(uuid.New()),
 		Command: extmerchantsettlement.NewPositionCommand{
@@ -143,8 +163,8 @@ func verifyPointSettlementLifecycle(
 			MerchantID: model.ExternalMerchantID(uuid.New()), EntitlementID: "912b4b07-981c-5281-b287-f14ad88800e1",
 		},
 	}
-	intent := PointPayoutIntent{
-		Journal:  PointJournalKey{CommandID: uuid.New(), ReceiptID: uuid.New()},
+	intent := SettlementPayoutIntent{
+		Journal:  SettlementJournalKey{CommandID: uuid.New(), ReceiptID: uuid.New()},
 		Position: position, ContractID: position.ContractID,
 		EntitlementID: mustPointEntitlement(t, position.Command.EntitlementID),
 		InstallmentID: model.MerchantSettlementInstallmentID(uuid.New()),
@@ -156,7 +176,7 @@ func verifyPointSettlementLifecycle(
 	require.Empty(t, peer.requests)
 
 	seedPointEntitlement(t, pool, executions, position, intent.Destination, clk.Now())
-	acceptedPosition, err := worker.ActivateNewPosition(ctx, position)
+	acceptedPosition, err := worker.activateNewPosition(ctx, position, nil)
 	require.NoError(t, err)
 	require.EqualValues(t, 2, acceptedPosition.Version)
 	require.Len(t, peer.positionCalls, 1)
@@ -164,7 +184,7 @@ func verifyPointSettlementLifecycle(
 	restarted := newWorker("confirmed-payout-provider")
 	equivalent := position
 	equivalent.Command.EntitlementID = strings.ToUpper(position.Command.EntitlementID)
-	replayedPosition, err := restarted.ActivateNewPosition(ctx, equivalent)
+	replayedPosition, err := restarted.activateNewPosition(ctx, equivalent, nil)
 	require.NoError(t, err)
 	require.Equal(t, acceptedPosition, replayedPosition)
 	require.Len(t, peer.positionCalls, 1)
@@ -178,7 +198,7 @@ func verifyPointSettlementLifecycle(
 	changed.Destination.Version++
 	_, err = restarted.RequestSettlement(ctx, changed)
 	require.Error(t, err)
-	changed.Journal = PointJournalKey{CommandID: uuid.New(), ReceiptID: uuid.New()}
+	changed.Journal = SettlementJournalKey{CommandID: uuid.New(), ReceiptID: uuid.New()}
 	_, err = restarted.RequestSettlement(ctx, changed)
 	require.Error(t, err)
 	_, err = newWorker("other-provider").RequestSettlement(ctx, intent)
@@ -201,7 +221,7 @@ func TestPointSettlementReceiptDoesNotBypassFinancialConflict(t *testing.T) {
 	clk := adapterclock.NewFixed(time.Unix(1000, 0), time.UTC)
 	pool := h.useCase(defaultSettings("worker")).pool
 	destination := model.SettlementDestinationReference{ID: model.ExternalSettlementDestinationID(uuid.New()), Version: 1, ObservedAt: clk.Now()}
-	worker, err := NewPointLifecycle(
+	worker, err := NewSettlementLifecycle(
 		pool,
 		pointTestReceipts{},
 		executions,
@@ -210,8 +230,8 @@ func TestPointSettlementReceiptDoesNotBypassFinancialConflict(t *testing.T) {
 		"confirmed-payout-provider",
 	)
 	require.NoError(t, err)
-	key := PointJournalKey{CommandID: uuid.New(), ReceiptID: uuid.New()}
-	position := PointPositionIntent{
+	key := SettlementJournalKey{CommandID: uuid.New(), ReceiptID: uuid.New()}
+	position := PositionActivationIntent{
 		Journal:    key,
 		ContractID: model.ContractID(uuid.New()),
 		Command: extmerchantsettlement.NewPositionCommand{
@@ -220,7 +240,7 @@ func TestPointSettlementReceiptDoesNotBypassFinancialConflict(t *testing.T) {
 		},
 	}
 	seedPointEntitlement(t, pool, executions, position, destination, clk.Now())
-	_, err = worker.ActivateNewPosition(ctx, position)
+	_, err = worker.activateNewPosition(ctx, position, nil)
 	require.NoError(t, err)
 	row, err := executions.Lock(ctx, nil, key.CommandID)
 	require.NoError(t, err)
@@ -232,10 +252,10 @@ func TestPointSettlementReceiptDoesNotBypassFinancialConflict(t *testing.T) {
 	}, clk.Now())
 	require.NoError(t, err)
 	require.True(t, conflict)
-	_, err = worker.ActivateNewPosition(ctx, position)
+	_, err = worker.activateNewPosition(ctx, position, nil)
 	require.ErrorIs(t, err, commandreceipt.ErrFinancialEvidenceConflict)
-	_, err = worker.RequestSettlement(ctx, PointPayoutIntent{
-		Journal:  PointJournalKey{CommandID: uuid.New(), ReceiptID: uuid.New()},
+	_, err = worker.RequestSettlement(ctx, SettlementPayoutIntent{
+		Journal:  SettlementJournalKey{CommandID: uuid.New(), ReceiptID: uuid.New()},
 		Position: position, ContractID: position.ContractID,
 		EntitlementID: mustPointEntitlement(t, position.Command.EntitlementID),
 		InstallmentID: model.MerchantSettlementInstallmentID(uuid.New()),
@@ -252,7 +272,7 @@ func TestPointPositionRejectsMissingEntitlement(t *testing.T) {
 
 	h := newHarness(t, settlementAzarFifth)
 	peer := &pointTestPeer{}
-	worker, err := NewPointLifecycle(
+	worker, err := NewSettlementLifecycle(
 		h.useCase(defaultSettings("worker")).pool,
 		pointTestReceipts{},
 		NewMemoryExecutions(),
@@ -261,15 +281,15 @@ func TestPointPositionRejectsMissingEntitlement(t *testing.T) {
 		"confirmed-payout-provider",
 	)
 	require.NoError(t, err)
-	key := PointJournalKey{CommandID: uuid.New(), ReceiptID: uuid.New()}
-	_, err = worker.ActivateNewPosition(context.Background(), PointPositionIntent{
+	key := SettlementJournalKey{CommandID: uuid.New(), ReceiptID: uuid.New()}
+	_, err = worker.activateNewPosition(context.Background(), PositionActivationIntent{
 		Journal:    key,
 		ContractID: model.ContractID(uuid.New()),
 		Command: extmerchantsettlement.NewPositionCommand{
 			RequestID: key.CommandID, PositionID: uuid.New(),
 			MerchantID: model.ExternalMerchantID(uuid.New()), EntitlementID: uuid.NewString(),
 		},
-	})
+	}, nil)
 	require.Error(t, err)
 	require.Empty(t, peer.positionCalls)
 }
@@ -285,7 +305,7 @@ func seedPointEntitlement(
 	t *testing.T,
 	pool repo.Pool,
 	executions repo.FinancialCommandExecutions,
-	position PointPositionIntent,
+	position PositionActivationIntent,
 	destination model.SettlementDestinationReference,
 	now time.Time,
 ) {
@@ -358,8 +378,8 @@ func verifySharedPositionEntitlementFencing(
 	ctx := context.Background()
 	clk := adapterclock.NewFixed(time.Unix(1000, 0), time.UTC)
 	peer := &pointTestPeer{}
-	newWorker := func() *PointLifecycle {
-		worker, err := NewPointLifecycle(pool, receipts, executions, clk, peer, "confirmed-payout-provider")
+	newWorker := func() *SettlementLifecycle {
+		worker, err := NewSettlementLifecycle(pool, receipts, executions, clk, peer, "confirmed-payout-provider")
 		require.NoError(t, err)
 		return worker
 	}
@@ -367,9 +387,9 @@ func verifySharedPositionEntitlementFencing(
 	destination := model.SettlementDestinationReference{
 		ID: model.ExternalSettlementDestinationID(uuid.New()), Version: 1, ObservedAt: clk.Now(),
 	}
-	makePosition := func() PointPositionIntent {
-		key := PointJournalKey{CommandID: uuid.New(), ReceiptID: uuid.New()}
-		return PointPositionIntent{
+	makePosition := func() PositionActivationIntent {
+		key := SettlementJournalKey{CommandID: uuid.New(), ReceiptID: uuid.New()}
+		return PositionActivationIntent{
 			Journal: key, ContractID: model.ContractID(uuid.New()),
 			Command: extmerchantsettlement.NewPositionCommand{
 				RequestID: key.CommandID, PositionID: uuid.New(),
@@ -382,26 +402,26 @@ func verifySharedPositionEntitlementFencing(
 	badActivation := makePosition()
 	seedPointEntitlement(t, pool, executions, badActivation, destination, clk.Now())
 	conflictPointExecution(t, pool, executions, commandreceipt.MerchantEntitlementCommandID(badActivation.ContractID), json.RawMessage(`{"MerchantEntitlementID":"`+uuid.NewString()+`"}`), clk.Now())
-	_, err := newWorker().ActivateNewPosition(ctx, badActivation)
+	_, err := newWorker().activateNewPosition(ctx, badActivation, nil)
 	require.ErrorIs(t, err, commandreceipt.ErrFinancialEvidenceConflict)
 	require.Empty(t, peer.positionCalls)
 
 	unrelated := origin
-	unrelated.Journal = PointJournalKey{CommandID: uuid.New(), ReceiptID: uuid.New()}
+	unrelated.Journal = SettlementJournalKey{CommandID: uuid.New(), ReceiptID: uuid.New()}
 	unrelated.Command.RequestID = unrelated.Journal.CommandID
 	unrelated.Command.EntitlementID = uuid.NewString()
-	_, err = newWorker().ActivateNewPosition(ctx, unrelated)
+	_, err = newWorker().activateNewPosition(ctx, unrelated, nil)
 	require.True(t, cerr.IsCode(err, cerr.CodeIdempotencyConflict))
 	require.Empty(t, peer.positionCalls)
-	_, err = newWorker().ActivateNewPosition(ctx, origin)
+	_, err = newWorker().activateNewPosition(ctx, origin, nil)
 	require.NoError(t, err)
 	require.Len(t, peer.positionCalls, 1)
 
 	other := makePosition()
 	seedPointEntitlement(t, pool, executions, other, destination, clk.Now())
-	makePayout := func(sale PointPositionIntent) PointPayoutIntent {
-		return PointPayoutIntent{
-			Journal:  PointJournalKey{CommandID: uuid.New(), ReceiptID: uuid.New()},
+	makePayout := func(sale PositionActivationIntent) SettlementPayoutIntent {
+		return SettlementPayoutIntent{
+			Journal:  SettlementJournalKey{CommandID: uuid.New(), ReceiptID: uuid.New()},
 			Position: origin, ContractID: sale.ContractID,
 			EntitlementID: mustPointEntitlement(t, sale.Command.EntitlementID),
 			InstallmentID: model.MerchantSettlementInstallmentID(uuid.New()),
@@ -426,7 +446,7 @@ func verifySharedPositionEntitlementFencing(
 	// new installment. No RPC was attempted for the incorrect entitlement.
 	payoutB := mismatched
 	payoutB.EntitlementID = mustPointEntitlement(t, other.Command.EntitlementID)
-	payoutB.Journal = PointJournalKey{CommandID: uuid.New(), ReceiptID: uuid.New()}
+	payoutB.Journal = SettlementJournalKey{CommandID: uuid.New(), ReceiptID: uuid.New()}
 	_, err = newWorker().RequestSettlement(ctx, payoutB)
 	require.NoError(t, err)
 	require.Len(t, peer.requests, 1)

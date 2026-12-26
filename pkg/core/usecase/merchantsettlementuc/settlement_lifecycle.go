@@ -4,7 +4,9 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"sort"
 	"strings"
 
 	"github.com/google/uuid"
@@ -12,22 +14,22 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/clock"
 	"github.com/parstis/bnpl-backend/pkg/core/commandreceipt"
+	extcheckoutpayment "github.com/parstis/bnpl-backend/pkg/core/external/checkoutpayment"
 	extmerchantsettlement "github.com/parstis/bnpl-backend/pkg/core/external/merchantsettlement"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 )
 
 const (
-	pointPositionCommand = "point_settlement.activate_new_position"
-	pointPositionReceipt = "point_settlement.accepted_position"
-	pointPayoutCommand   = "point_settlement.request"
-	pointPayoutReceipt   = "point_settlement.accepted_request"
+	positionActivationCommand = "merchant_settlement.activate_new_position"
+	positionActivationReceipt = "merchant_settlement.accepted_position"
+	settlementPayoutCommand   = "merchant_settlement.request"
+	settlementPayoutReceipt   = "merchant_settlement.accepted_request"
 )
 
-// PointLifecycle journals the official FC commands without using the legacy
-// settlement client. It cannot determine whether a position is new or which
-// provider owns a route. Those authoritative inputs must precede composition.
-type PointLifecycle struct {
+// SettlementLifecycle journals official FC commands independent of sales
+// channel. Financial Core owns the position scope and payment provider routing.
+type SettlementLifecycle struct {
 	pool         repo.Pool
 	receipts     repo.CommandReceipts
 	executions   repo.FinancialCommandExecutions
@@ -36,55 +38,84 @@ type PointLifecycle struct {
 	providerCode string
 }
 
-// NewPointLifecycle requires a separately approved settlement provider code;
+// NewSettlementLifecycle requires a separately approved settlement provider code;
 // the checkout collection provider is not a suitable default.
-func NewPointLifecycle(
+func NewSettlementLifecycle(
 	pool repo.Pool,
 	receipts repo.CommandReceipts,
 	executions repo.FinancialCommandExecutions,
 	clk clock.Clock,
 	client extmerchantsettlement.BusinessSettlementClient,
 	providerCode string,
-) (*PointLifecycle, error) {
-	const op = "merchantsettlementuc.NewPointLifecycle"
+) (*SettlementLifecycle, error) {
+	const op = "merchantsettlementuc.NewSettlementLifecycle"
 
 	if nilDependency(pool) || nilDependency(receipts) || nilDependency(executions) || nilDependency(clk) ||
 		nilDependency(client) || providerCode == "" || strings.TrimSpace(providerCode) != providerCode {
 		return nil, fmt.Errorf("%s: complete durable settlement dependency and approved routing configuration are required", op)
 	}
 
-	return &PointLifecycle{
+	return &SettlementLifecycle{
 		pool: pool, receipts: receipts, executions: executions, clock: clk, client: client, providerCode: providerCode,
 	}, nil
 }
 
-// PointJournalKey pairs the first durable command with its independently
+// SettlementJournalKey pairs the first durable command with its independently
 // journaled authoritative receipt. Replays always use both original IDs.
-type PointJournalKey struct {
+type SettlementJournalKey struct {
 	CommandID uuid.UUID
 	ReceiptID uuid.UUID
 }
 
-func (k PointJournalKey) valid() bool {
+func (k SettlementJournalKey) valid() bool {
 	return k.CommandID != uuid.Nil && k.ReceiptID != uuid.Nil && k.CommandID != k.ReceiptID
 }
 
-// PointPositionIntent is allowed only after explicit authority that this is a
-// NEW position. A missing reference must not be interpreted as this intent.
-type PointPositionIntent struct {
-	Journal    PointJournalKey
-	ContractID model.ContractID
-	Command    extmerchantsettlement.NewPositionCommand
+const positionBindingOperation = "merchant_settlement.position_binding"
+const positionRejectionOperation = "merchant_settlement.position_activation_rejected"
+
+type positionActivationRejection struct {
+	Reason extcheckoutpayment.FailureClass
 }
 
-// ActivateNewPosition stores the exact first command before network I/O and
-// then stores the correlated FC position version. A failed or ambiguous response
-// cannot create a receipt. The caller must not retry permanent outcomes.
-func (w *PointLifecycle) ActivateNewPosition(
+func positionRejectionID(commandID uuid.UUID) uuid.UUID {
+	return uuid.NewSHA1(uuid.NameSpaceOID, []byte("bnpl.merchant-settlement.activation-rejection.v1:"+commandID.String()))
+}
+
+func isActivationPrecondition(err error) bool {
+	var failure *extcheckoutpayment.ClassifiedFailure
+	return errors.As(err, &failure) && failure.Class == extcheckoutpayment.FailureClassPermanentFailedPrecondition
+}
+
+func storedActivationRejection(op string) error {
+	return cerr.Conflict(extcheckoutpayment.NewFailure(
+		extcheckoutpayment.FailureClassPermanentFailedPrecondition,
+		fmt.Errorf("%s: previous activation rejected; current eligible lookup is required", op),
+	))
+}
+
+func positionBindingID(positionID uuid.UUID) uuid.UUID {
+	return uuid.NewSHA1(uuid.NameSpaceOID, []byte("bnpl.merchant-settlement.position-binding.v1:"+positionID.String()))
+}
+
+// PositionActivationIntent is allowed only after an authoritative negative
+// lookup. A missing reference must not be interpreted as this intent.
+type PositionActivationIntent struct {
+	Journal       SettlementJournalKey
+	ContractID    model.ContractID
+	Command       extmerchantsettlement.NewPositionCommand
+	LookupOutcome extmerchantsettlement.PositionLookupOutcome
+}
+
+// activateNewPosition stores the exact first command before network I/O.
+// Only ResolvePosition is used by production callers; the lower-level method
+// also supports exact recovery of the original journal.
+func (w *SettlementLifecycle) activateNewPosition(
 	ctx context.Context,
-	intent PointPositionIntent,
+	intent PositionActivationIntent,
+	observation *PositionLookupEvidence,
 ) (extmerchantsettlement.SettlementPosition, error) {
-	const op = "merchantsettlementuc.PointLifecycle.ActivateNewPosition"
+	const op = "merchantsettlementuc.SettlementLifecycle.ActivateNewPosition"
 
 	key, input := intent.Journal, intent.Command
 	entitlementID, err := model.ParseExternalMerchantEntitlementID(input.EntitlementID)
@@ -94,20 +125,114 @@ func (w *PointLifecycle) ActivateNewPosition(
 
 	input.EntitlementID = entitlementID.String()
 	intent.Command = input
+	if intent.LookupOutcome != "" && intent.LookupOutcome != extmerchantsettlement.PositionLookupNoActive {
+		return extmerchantsettlement.SettlementPosition{}, cerr.InvalidArgument(fmt.Errorf("%s: invalid activation observation", op))
+	}
+
+	intent.LookupOutcome = extmerchantsettlement.PositionLookupNoActive
 	if intent.ContractID.IsZero() || !key.valid() || key.CommandID != input.RequestID || input.PositionID == uuid.Nil ||
 		input.PositionID == key.CommandID || input.PositionID == key.ReceiptID ||
 		input.MerchantID.IsZero() || strings.TrimSpace(input.EntitlementID) == "" {
 		return extmerchantsettlement.SettlementPosition{}, cerr.InvalidArgument(fmt.Errorf("%s: incomplete explicitly new position identity", op))
 	}
 
-	return runPointCommand(
+	// An existing journal proves a first dispatch was bound under a valid
+	// negative lookup. Recover that exact command, never replace its IDs.
+	_, journaled, err := commandreceipt.Read[PositionActivationIntent](
+		ctx,
+		w.pool,
+		w.receipts,
+		key.CommandID,
+		positionActivationCommand,
+		intent,
+	)
+	if err != nil {
+		return extmerchantsettlement.SettlementPosition{}, err
+	}
+
+	if !journaled {
+		lookupIntent := PositionLookupIntent{
+			ContractID: intent.ContractID, MerchantID: input.MerchantID, EntitlementID: entitlementID,
+		}
+		if observation == nil {
+			observed, lookupErr := w.LookupPosition(ctx, lookupIntent)
+			if lookupErr != nil {
+				return extmerchantsettlement.SettlementPosition{}, lookupErr
+			}
+
+			observation = &observed
+		}
+
+		if observation.Intent != lookupIntent || !observation.Result.IsValid() ||
+			observation.Result.Outcome != extmerchantsettlement.PositionLookupNoActive {
+			return extmerchantsettlement.SettlementPosition{}, cerr.Conflict(fmt.Errorf("%s: authoritative lookup does not permit new position activation", op))
+		}
+	}
+
+	slotID := positionBindingID(input.PositionID)
+	if slotID == key.CommandID || slotID == key.ReceiptID {
+		return extmerchantsettlement.SettlementPosition{}, cerr.InvalidArgument(fmt.Errorf("%s: position binding and command identities must be distinct", op))
+	}
+
+	rejectionID := positionRejectionID(key.CommandID)
+	if rejectionID == key.CommandID || rejectionID == key.ReceiptID || rejectionID == slotID {
+		return extmerchantsettlement.SettlementPosition{}, cerr.InvalidArgument(fmt.Errorf("%s: rejection identity must be distinct", op))
+	}
+
+	return runSettlementCommand(
 		ctx,
 		w,
 		key,
-		pointPositionCommand,
-		pointPositionReceipt,
+		positionActivationCommand,
+		positionActivationReceipt,
 		intent,
-		uuid.Nil,
+		settlementDispatchBinding{
+			slotID: slotID, slotOperation: positionBindingOperation, policy: commandreceipt.ReplayExactIdempotent,
+			guardID: rejectionID,
+			guard: func(ctx context.Context, tx repo.Tx) error {
+				if err := w.receipts.Lock(ctx, tx, rejectionID); err != nil {
+					return err
+				}
+
+				row, err := w.receipts.Get(ctx, tx, rejectionID)
+				if cerr.IsCode(err, cerr.CodeResourceNotFound) {
+					return nil
+				}
+
+				if err != nil {
+					return err
+				}
+
+				fingerprint, err := commandreceipt.Fingerprint(intent)
+				if err != nil {
+					return err
+				}
+
+				_, err = commandreceipt.Decode[positionActivationRejection](row, positionRejectionOperation, fingerprint)
+				if err != nil {
+					return err
+				}
+				return storedActivationRejection(op)
+			},
+			persistFailure: func(ctx context.Context, tx repo.Tx, err error) error {
+				if !isActivationPrecondition(err) {
+					return nil
+				}
+
+				_, saveErr := commandreceipt.Run(
+					ctx,
+					w.receipts,
+					tx,
+					rejectionID,
+					positionRejectionOperation,
+					intent,
+					func() (positionActivationRejection, error) {
+						return positionActivationRejection{Reason: extcheckoutpayment.FailureClassPermanentFailedPrecondition}, nil
+					},
+				)
+				return saveErr
+			},
+		},
 		[]commandreceipt.ExecutionPrerequisite{commandreceipt.MerchantEntitlementPrerequisite(
 			intent.ContractID,
 			input.MerchantID,
@@ -130,11 +255,11 @@ func (w *PointLifecycle) ActivateNewPosition(
 	)
 }
 
-// PointPayoutIntent uses trusted original Contract/plan attribution, including
+// SettlementPayoutIntent uses trusted original Contract/plan attribution, including
 // the exact destination observed for checkout. It is not an HTTP input.
-type PointPayoutIntent struct {
-	Journal    PointJournalKey
-	Position   PointPositionIntent
+type SettlementPayoutIntent struct {
+	Journal    SettlementJournalKey
+	Position   PositionActivationIntent
 	ContractID model.ContractID
 	// EntitlementID identifies this sale, not necessarily the sale that activated Position.
 	EntitlementID model.ExternalMerchantEntitlementID
@@ -146,11 +271,11 @@ type PointPayoutIntent struct {
 
 // RequestSettlement uses only an already accepted position. No legacy payout,
 // destination replacement, or position recreation is available on this path.
-func (w *PointLifecycle) RequestSettlement(
+func (w *SettlementLifecycle) RequestSettlement(
 	ctx context.Context,
-	intent PointPayoutIntent,
+	intent SettlementPayoutIntent,
 ) (extmerchantsettlement.SettlementAcceptance, error) {
-	const op = "merchantsettlementuc.PointLifecycle.RequestSettlement"
+	const op = "merchantsettlementuc.SettlementLifecycle.RequestSettlement"
 
 	key, position := intent.Journal, intent.Position
 	positionEntitlementID, err := model.ParseExternalMerchantEntitlementID(position.Command.EntitlementID)
@@ -159,6 +284,7 @@ func (w *PointLifecycle) RequestSettlement(
 	}
 
 	position.Command.EntitlementID = positionEntitlementID.String()
+	position.LookupOutcome = extmerchantsettlement.PositionLookupNoActive
 	intent.Position = position
 	if !key.valid() || !position.Journal.valid() ||
 		key.CommandID == position.Journal.CommandID || key.CommandID == position.Journal.ReceiptID ||
@@ -174,7 +300,7 @@ func (w *PointLifecycle) RequestSettlement(
 		w.pool,
 		w.receipts,
 		position.Journal.ReceiptID,
-		pointPositionReceipt,
+		positionActivationReceipt,
 		position,
 	)
 	if err != nil {
@@ -197,7 +323,7 @@ func (w *PointLifecycle) RequestSettlement(
 			&intent.Destination,
 			intent.Currency,
 		),
-		pointPositionPrerequisite(position, accepted),
+		positionActivationPrerequisite(position, accepted),
 	}
 
 	request := extmerchantsettlement.SettlementCommand{
@@ -213,23 +339,25 @@ func (w *PointLifecycle) RequestSettlement(
 		Destination:   intent.Destination,
 		ProviderCode:  w.providerCode,
 	}
-	evidence := pointPayoutCommandEvidence{Intent: intent, Request: request}
+	evidence := settlementPayoutCommandEvidence{Intent: intent, Request: request}
 
 	// The installment may never be rerouted under a fresh request ID. This
 	// local slot is separate from the FC request identity and survives restart.
-	slotID := uuid.NewSHA1(uuid.NameSpaceOID, []byte("bnpl.point-settlement.installment.v1:"+intent.InstallmentID.String()))
+	slotID := uuid.NewSHA1(uuid.NameSpaceOID, []byte("bnpl.merchant-settlement.installment.v1:"+intent.InstallmentID.String()))
 	if slotID == key.CommandID || slotID == key.ReceiptID {
 		return extmerchantsettlement.SettlementAcceptance{}, cerr.InvalidArgument(fmt.Errorf("%s: installment binding and command identities must be distinct", op))
 	}
 
-	return runPointCommand(
+	return runSettlementCommand(
 		ctx,
 		w,
 		key,
-		pointPayoutCommand,
-		pointPayoutReceipt,
+		settlementPayoutCommand,
+		settlementPayoutReceipt,
 		evidence,
-		slotID,
+		settlementDispatchBinding{
+			slotID: slotID, slotOperation: "merchant_settlement.installment_binding", policy: commandreceipt.NeverReplayAmbiguous,
+		},
 		prerequisites,
 		func(ctx context.Context) (extmerchantsettlement.SettlementAcceptance, error) {
 			result, err := w.client.RequestSettlement(ctx, request)
@@ -247,23 +375,32 @@ func (w *PointLifecycle) RequestSettlement(
 	)
 }
 
-type pointPayoutCommandEvidence struct {
-	Intent  PointPayoutIntent
+type settlementPayoutCommandEvidence struct {
+	Intent  SettlementPayoutIntent
 	Request extmerchantsettlement.SettlementCommand
 }
 
-func runPointCommand[T, I any](
+type settlementDispatchBinding struct {
+	slotID         uuid.UUID
+	slotOperation  string
+	policy         commandreceipt.ReplayPolicy
+	guardID        uuid.UUID
+	guard          func(context.Context, repo.Tx) error
+	persistFailure func(context.Context, repo.Tx, error) error
+}
+
+func runSettlementCommand[T, I any](
 	ctx context.Context,
-	w *PointLifecycle,
-	key PointJournalKey,
+	w *SettlementLifecycle,
+	key SettlementJournalKey,
 	operation string,
 	receiptOperation string,
 	intent I,
-	slotID uuid.UUID,
+	binding settlementDispatchBinding,
 	prerequisites []commandreceipt.ExecutionPrerequisite,
 	send func(context.Context) (T, error),
 ) (T, error) {
-	const op = "merchantsettlementuc.runPointCommand"
+	const op = "merchantsettlementuc.runSettlementCommand"
 
 	var zero T
 	// The receipt is only a fast replay path. The dispatch transaction below
@@ -300,7 +437,7 @@ func runPointCommand[T, I any](
 			CommandID:     key.CommandID,
 			Operation:     operation,
 			Intent:        intent,
-			Policy:        commandreceipt.NeverReplayAmbiguous,
+			Policy:        binding.policy,
 			Clock:         w.clock,
 			Prerequisites: prerequisites,
 			BindDispatch: func(ctx context.Context, tx repo.Tx) error {
@@ -317,27 +454,35 @@ func runPointCommand[T, I any](
 					return err
 				}
 
-				// Receipt locks follow the execution row locks and are taken
-				// in UUID byte order, even when two workers use distinct
-				// requests for the same installment.
-				if slotID != uuid.Nil && bytes.Compare(slotID[:], key.CommandID[:]) < 0 {
-					if err := bind(slotID, "point_settlement.installment_binding"); err != nil {
+				// Every receipt lock follows all prerequisite/target execution
+				// locks and is acquired in ascending UUID order.
+				type receiptStep struct {
+					id  uuid.UUID
+					run func() error
+				}
+				steps := []receiptStep{{id: key.CommandID, run: func() error { return bind(key.CommandID, operation) }}}
+				if binding.slotID != uuid.Nil {
+					steps = append(steps, receiptStep{id: binding.slotID, run: func() error {
+						return bind(binding.slotID, binding.slotOperation)
+					}})
+				}
+
+				if binding.guard != nil {
+					steps = append(steps, receiptStep{id: binding.guardID, run: func() error {
+						return binding.guard(ctx, tx)
+					}})
+				}
+
+				sort.Slice(steps, func(i, j int) bool { return bytes.Compare(steps[i].id[:], steps[j].id[:]) < 0 })
+				for _, step := range steps {
+					if err := step.run(); err != nil {
 						return err
 					}
-
-					return bind(key.CommandID, operation)
-				}
-
-				if err := bind(key.CommandID, operation); err != nil {
-					return err
-				}
-
-				if slotID != uuid.Nil {
-					return bind(slotID, "point_settlement.installment_binding")
 				}
 
 				return nil
 			},
+			PersistDispatchFailure: binding.persistFailure,
 		},
 		send,
 	)
@@ -361,10 +506,10 @@ func runPointCommand[T, I any](
 	return saved, nil
 }
 
-// pointPositionPrerequisite proves that the accepted position matches the exact
+// positionActivationPrerequisite proves that the accepted position matches the exact
 // activation command and receipt, not just a successful command of that kind.
-func pointPositionPrerequisite(intent PointPositionIntent, accepted extmerchantsettlement.SettlementPosition) commandreceipt.ExecutionPrerequisite {
-	return executionReceiptPrerequisite(intent.Journal.CommandID, pointPositionCommand, intent, accepted)
+func positionActivationPrerequisite(intent PositionActivationIntent, accepted extmerchantsettlement.SettlementPosition) commandreceipt.ExecutionPrerequisite {
+	return executionReceiptPrerequisite(intent.Journal.CommandID, positionActivationCommand, intent, accepted)
 }
 
 func executionReceiptPrerequisite[I, T any](id uuid.UUID, operation string, intent I, accepted T) commandreceipt.ExecutionPrerequisite {

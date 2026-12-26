@@ -24,7 +24,7 @@ import (
 
 func TestPointSettlementDurableReplayPostgreSQL(t *testing.T) {
 	f := newPGSettlementFixture(t, settlementTwoMonths)
-	verifyPointSettlementLifecycle(t, f.pool, commandreceiptrp.New(), financialcommandexecutionrp.New())
+	verifySettlementLifecycle(t, f.pool, commandreceiptrp.New(), financialcommandexecutionrp.New())
 }
 
 func TestPointSettlementSharedPositionEntitlementFencingPostgreSQL(t *testing.T) {
@@ -96,8 +96,8 @@ func TestPointSettlementPreDispatchRollbackPostgreSQL(t *testing.T) {
 	executions := financialcommandexecutionrp.New()
 	clk := adapterclock.NewFixed(time.Unix(1000, 0), time.UTC)
 	peer := &pointTestPeer{}
-	newWorker := func(r repo.CommandReceipts, e repo.FinancialCommandExecutions) *PointLifecycle {
-		w, err := NewPointLifecycle(
+	newWorker := func(r repo.CommandReceipts, e repo.FinancialCommandExecutions) *SettlementLifecycle {
+		w, err := NewSettlementLifecycle(
 			f.pool,
 			r,
 			e,
@@ -108,8 +108,8 @@ func TestPointSettlementPreDispatchRollbackPostgreSQL(t *testing.T) {
 		require.NoError(t, err)
 		return w
 	}
-	position := PointPositionIntent{
-		Journal:    PointJournalKey{CommandID: uuid.New(), ReceiptID: uuid.New()},
+	position := PositionActivationIntent{
+		Journal:    SettlementJournalKey{CommandID: uuid.New(), ReceiptID: uuid.New()},
 		ContractID: model.ContractID(uuid.New()),
 		Command: extmerchantsettlement.NewPositionCommand{
 			PositionID: uuid.New(), MerchantID: model.ExternalMerchantID(uuid.New()),
@@ -122,13 +122,13 @@ func TestPointSettlementPreDispatchRollbackPostgreSQL(t *testing.T) {
 	}
 	seedPointEntitlement(t, f.pool, executions, position, destination, clk.Now())
 	w := newWorker(receipts, executions)
-	_, err := w.ActivateNewPosition(ctx, position)
+	_, err := w.activateNewPosition(ctx, position, nil)
 	require.NoError(t, err)
 
 	for _, name := range []string{"destination", "destination_version", "entitlement", "missing_prerequisite", "binding", "journal", "claim", "dispatch"} {
 		t.Run(name, func(t *testing.T) {
-			intent := PointPayoutIntent{
-				Journal:  PointJournalKey{CommandID: uuid.New(), ReceiptID: uuid.New()},
+			intent := SettlementPayoutIntent{
+				Journal:  SettlementJournalKey{CommandID: uuid.New(), ReceiptID: uuid.New()},
 				Position: position, ContractID: position.ContractID,
 				EntitlementID: mustPointEntitlement(t, position.Command.EntitlementID),
 				InstallmentID: model.MerchantSettlementInstallmentID(uuid.New()),
@@ -151,10 +151,10 @@ func TestPointSettlementPreDispatchRollbackPostgreSQL(t *testing.T) {
 				intent.ContractID = bad.ContractID
 
 			case "binding":
-				failed = newWorker(bindingFailureReceipts{receipts, "point_settlement.installment_binding"}, executions)
+				failed = newWorker(bindingFailureReceipts{receipts, "merchant_settlement.installment_binding"}, executions)
 
 			case "journal":
-				failed = newWorker(bindingFailureReceipts{receipts, pointPayoutCommand}, executions)
+				failed = newWorker(bindingFailureReceipts{receipts, settlementPayoutCommand}, executions)
 
 			case "claim", "dispatch":
 				failed = newWorker(receipts, bindingFailureExecutions{executions, name})
@@ -164,7 +164,7 @@ func TestPointSettlementPreDispatchRollbackPostgreSQL(t *testing.T) {
 			_, err := failed.RequestSettlement(ctx, bad)
 			require.Error(t, err)
 			require.Len(t, peer.requests, before)
-			slot := uuid.NewSHA1(uuid.NameSpaceOID, []byte("bnpl.point-settlement.installment.v1:"+intent.InstallmentID.String()))
+			slot := uuid.NewSHA1(uuid.NameSpaceOID, []byte("bnpl.merchant-settlement.installment.v1:"+intent.InstallmentID.String()))
 			err = f.pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
 				for _, id := range []uuid.UUID{slot, intent.Journal.CommandID, intent.Journal.ReceiptID} {
 					_, err := receipts.Read(ctx, conn, id)
@@ -204,15 +204,15 @@ func TestPointSettlementPreDispatchRollbackPostgreSQL(t *testing.T) {
 	}
 
 	t.Run("ambiguous_dispatch_keeps_binding", func(t *testing.T) {
-		intent := PointPayoutIntent{
-			Journal:  PointJournalKey{CommandID: uuid.New(), ReceiptID: uuid.New()},
+		intent := SettlementPayoutIntent{
+			Journal:  SettlementJournalKey{CommandID: uuid.New(), ReceiptID: uuid.New()},
 			Position: position, ContractID: position.ContractID,
 			EntitlementID: mustPointEntitlement(t, position.Command.EntitlementID),
 			InstallmentID: model.MerchantSettlementInstallmentID(uuid.New()),
 			Destination:   destination, Currency: model.Currency("IRR"), AmountMinor: 125,
 		}
 		timedOut := &pointTestPeer{failFirst: true}
-		worker, err := NewPointLifecycle(
+		worker, err := NewSettlementLifecycle(
 			f.pool,
 			receipts,
 			executions,
@@ -225,7 +225,7 @@ func TestPointSettlementPreDispatchRollbackPostgreSQL(t *testing.T) {
 		require.ErrorIs(t, err, context.DeadlineExceeded)
 		require.Len(t, timedOut.requests, 1)
 		changed := intent
-		changed.Journal = PointJournalKey{CommandID: uuid.New(), ReceiptID: uuid.New()}
+		changed.Journal = SettlementJournalKey{CommandID: uuid.New(), ReceiptID: uuid.New()}
 		changed.AmountMinor++
 		_, err = worker.RequestSettlement(ctx, changed)
 		require.True(t, cerr.IsCode(err, cerr.CodeIdempotencyConflict), "%v", err)
@@ -235,8 +235,8 @@ func TestPointSettlementPreDispatchRollbackPostgreSQL(t *testing.T) {
 	})
 
 	t.Run("concurrent_dispatch", func(t *testing.T) {
-		intent := PointPayoutIntent{
-			Journal:  PointJournalKey{CommandID: uuid.New(), ReceiptID: uuid.New()},
+		intent := SettlementPayoutIntent{
+			Journal:  SettlementJournalKey{CommandID: uuid.New(), ReceiptID: uuid.New()},
 			Position: position, ContractID: position.ContractID,
 			EntitlementID: mustPointEntitlement(t, position.Command.EntitlementID),
 			InstallmentID: model.MerchantSettlementInstallmentID(uuid.New()),
@@ -247,8 +247,8 @@ func TestPointSettlementPreDispatchRollbackPostgreSQL(t *testing.T) {
 			started:                  make(chan struct{}),
 			release:                  make(chan struct{}),
 		}
-		newConcurrentWorker := func() *PointLifecycle {
-			w, err := NewPointLifecycle(
+		newConcurrentWorker := func() *SettlementLifecycle {
+			w, err := NewSettlementLifecycle(
 				f.pool,
 				receipts,
 				executions,
@@ -278,7 +278,7 @@ func TestPointSettlementPreDispatchRollbackPostgreSQL(t *testing.T) {
 		_, err := workerB.RequestSettlement(ctx, intent)
 		require.ErrorIs(t, err, commandreceipt.ErrExecutionInProgress)
 		different := intent
-		different.Journal = PointJournalKey{CommandID: uuid.New(), ReceiptID: uuid.New()}
+		different.Journal = SettlementJournalKey{CommandID: uuid.New(), ReceiptID: uuid.New()}
 		different.AmountMinor++
 		_, err = workerB.RequestSettlement(ctx, different)
 		require.True(t, cerr.IsCode(err, cerr.CodeIdempotencyConflict), "%v", err)
@@ -334,4 +334,9 @@ func (p *bindingBlockingPeer) RequestSettlement(ctx context.Context, cmd extmerc
 func TestPositionLookupRequiresExactEntitlementPostgreSQL(t *testing.T) {
 	f := newPGSettlementFixture(t, settlementTwoMonths)
 	verifyPositionLookup(t, f.pool, commandreceiptrp.New(), financialcommandexecutionrp.New())
+}
+
+func TestSharedPositionResolutionPostgreSQL(t *testing.T) {
+	f := newPGSettlementFixture(t, settlementTwoMonths)
+	verifySharedPositionResolution(t, f.pool, commandreceiptrp.New(), financialcommandexecutionrp.New())
 }

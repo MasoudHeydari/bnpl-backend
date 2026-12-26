@@ -32,7 +32,7 @@ func verifyPositionLookup(
 	ctx := t.Context()
 	clk := adapterclock.NewFixed(time.Unix(1000, 0), time.UTC)
 	peer := &pointTestPeer{}
-	worker, err := NewPointLifecycle(
+	worker, err := NewSettlementLifecycle(
 		pool,
 		receipts,
 		executions,
@@ -52,7 +52,7 @@ func verifyPositionLookup(
 		t,
 		pool,
 		executions,
-		PointPositionIntent{
+		PositionActivationIntent{
 			ContractID: sale.ContractID,
 			Command: extmerchantsettlement.NewPositionCommand{
 				EntitlementID: entitlementID.String(), MerchantID: sale.MerchantID,

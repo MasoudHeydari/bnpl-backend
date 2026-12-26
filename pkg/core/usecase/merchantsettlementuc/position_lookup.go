@@ -28,7 +28,7 @@ type PositionLookupEvidence struct {
 
 // LookupPosition checks the recognized entitlement before querying FC. It does
 // not send any financial write, mutate a Position or infer tenant/boundary.
-func (w *PointLifecycle) LookupPosition(ctx context.Context, intent PositionLookupIntent) (PositionLookupEvidence, error) {
+func (w *SettlementLifecycle) LookupPosition(ctx context.Context, intent PositionLookupIntent) (PositionLookupEvidence, error) {
 	const op = "merchantsettlementuc.LookupPosition"
 
 	if intent.ContractID.IsZero() || intent.MerchantID.IsZero() || intent.EntitlementID.IsZero() {

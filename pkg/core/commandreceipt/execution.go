@@ -116,6 +116,10 @@ type ExecutionRequest struct {
 	// validated claim transaction. An error rolls back the claim and every
 	// binding. Implementations must not perform network I/O.
 	BindDispatch func(context.Context, repo.Tx) error
+	// PersistDispatchFailure records a caller-classified failure while the
+	// exact generation/token still owns the locked execution, before releasing
+	// the lease. It must not perform network I/O or assert financial success.
+	PersistDispatchFailure func(context.Context, repo.Tx, error) error
 }
 
 func orderedPrerequisites(prerequisites []ExecutionPrerequisite, target uuid.UUID) ([]ExecutionPrerequisite, error) {
@@ -402,6 +406,20 @@ func RunExclusiveWithEvidence[T any](
 
 				if claimed.LeaseToken == nil {
 					return nil
+				}
+
+				if req.PersistDispatchFailure != nil {
+					row, lockErr := store.Lock(ctx, tx, req.CommandID)
+					if lockErr != nil {
+						return lockErr
+					}
+
+					if row.Status != repo.FinancialCommandSucceeded && row.Generation == claimed.Generation &&
+						row.LeaseToken != nil && *row.LeaseToken == *claimed.LeaseToken {
+						if failureErr := req.PersistDispatchFailure(ctx, tx, sendErr); failureErr != nil {
+							return failureErr
+						}
+					}
 				}
 
 				return store.ReleaseLease(
