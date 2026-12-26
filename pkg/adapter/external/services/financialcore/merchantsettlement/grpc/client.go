@@ -12,11 +12,12 @@ import (
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
-	financialcommonv1 "github.com/parstis/bnpl-backend/gen/proto/parstis/financial/common/v1"
 	merchantsettlementv1 "github.com/parstis/bnpl-backend/gen/proto/financial/merchantsettlement/v1"
+	financialcommonv1 "github.com/parstis/bnpl-backend/gen/proto/parstis/financial/common/v1"
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/circuitbreaker"
 	extmerchantsettlement "github.com/parstis/bnpl-backend/pkg/core/external/merchantsettlement"
+	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/trace"
 )
 
@@ -64,6 +65,13 @@ func (c *Client) Execute(
 	input extmerchantsettlement.ExecuteInput,
 ) (extmerchantsettlement.ExecuteResult, error) {
 	const op = "grpc.Client.Execute"
+
+	entitlementID, err := model.ParseExternalMerchantEntitlementID(input.MerchantEntitlementID)
+	if err != nil {
+		return extmerchantsettlement.ExecuteResult{}, cerr.InvalidArgument(fmt.Errorf("%s: invalid entitlement UUID", op))
+	}
+
+	input.MerchantEntitlementID = entitlementID.String()
 
 	if strings.TrimSpace(input.IdempotencyKey) == "" {
 		return extmerchantsettlement.ExecuteResult{}, fmt.Errorf("%s: idempotency key is required", op)
@@ -134,6 +142,16 @@ func (c *Client) GetStatus(
 		return extmerchantsettlement.GetStatusResult{}, fmt.Errorf("%s: nil response", op)
 	}
 
+	entitlementID := response.GetMerchantEntitlementId()
+	if entitlementID != "" {
+		parsed, parseErr := model.ParseExternalMerchantEntitlementID(entitlementID)
+		if parseErr != nil {
+			return extmerchantsettlement.GetStatusResult{}, cerr.ExternalServiceUnavailable(fmt.Errorf("%s: invalid entitlement UUID", op))
+		}
+
+		entitlementID = parsed.String()
+	}
+
 	result := extmerchantsettlement.GetStatusResult{
 		InstructionID:          strings.TrimSpace(response.GetSettlementInstructionId()),
 		AttemptID:              strings.TrimSpace(response.GetSettlementAttemptId()),
@@ -145,7 +163,7 @@ func (c *Client) GetStatus(
 		SourceType:             response.GetSource().GetType(),
 		SourceID:               response.GetSource().GetId(),
 		ExternalMerchantID:     response.GetMerchantId(),
-		MerchantEntitlementID:  response.GetMerchantEntitlementId(),
+		MerchantEntitlementID:  entitlementID,
 		DefinitivelyNotSettled: response.GetDefinitivelyNotSettled(),
 	}
 
@@ -168,6 +186,13 @@ func (c *Client) Adjust(
 	input extmerchantsettlement.AdjustInput,
 ) (extmerchantsettlement.AdjustResult, error) {
 	const op = "grpc.Client.Adjust"
+
+	entitlementID, err := model.ParseExternalMerchantEntitlementID(input.MerchantEntitlementID)
+	if err != nil {
+		return extmerchantsettlement.AdjustResult{}, cerr.InvalidArgument(fmt.Errorf("%s: invalid entitlement UUID", op))
+	}
+
+	input.MerchantEntitlementID = entitlementID.String()
 
 	if strings.TrimSpace(input.IdempotencyKey) == "" {
 		return extmerchantsettlement.AdjustResult{}, fmt.Errorf("%s: idempotency key is required", op)

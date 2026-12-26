@@ -477,6 +477,11 @@ func (uc *UseCase) finalizeMerchantFundingActivation(
 				return err
 			}
 
+			err = uc.requirePointEntitlementConflictFreeTx(ctx, tx, contractRow)
+			if err != nil {
+				return err
+			}
+
 			if contractRow.Status == model.ActiveContractStatus {
 				if !financialRecognitionMatches(contractRow, recorded) {
 					return cerr.Conflict(
@@ -718,6 +723,6 @@ func financialRecognitionMatches(contractRow model.Contract, recorded merchantEn
 		return false
 	}
 
-	return strings.TrimSpace(*contractRow.FinancialMerchantEntitlementID) == recorded.MerchantEntitlementID &&
+	return *contractRow.FinancialMerchantEntitlementID == recorded.MerchantEntitlementID &&
 		strings.TrimSpace(*contractRow.FinancialReceivableID) == recorded.ReceivableID
 }

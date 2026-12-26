@@ -67,9 +67,9 @@ func TestRunExclusiveSerializesConcurrentSend(t *testing.T) {
 			sends.Add(1)
 			close(started)
 			<-release
-			return "ent-1", nil
+			return "11fab439-fc79-5ec2-b55f-2fd36f7030b8", nil
 		})
-		if err == nil && got != "ent-1" {
+		if err == nil && got != "11fab439-fc79-5ec2-b55f-2fd36f7030b8" {
 			t.Error("incorrect result")
 		}
 		done <- err
@@ -94,7 +94,7 @@ func TestRunExclusiveReplaysPersistedResult(t *testing.T) {
 		Intent: map[string]string{"source_id": "contract-1"}, Policy: ReplayExactIdempotent, Clock: adapterclock.NewFixed(time.Unix(100, 0).UTC(), time.UTC),
 	}
 	first, err := RunExclusive(context.Background(), memoryPool{store: store}, store, req, func(context.Context) (map[string]string, error) {
-		return map[string]string{"id": "ent-1"}, nil
+		return map[string]string{"id": "11fab439-fc79-5ec2-b55f-2fd36f7030b8"}, nil
 	})
 	require.NoError(t, err)
 
@@ -114,13 +114,13 @@ func TestRunExclusiveRejectsChangedFingerprint(t *testing.T) {
 	_, err := RunExclusive(context.Background(), memoryPool{store: store}, store, ExecutionRequest{
 		CommandID: id, Operation: "merchant_entitlement.record",
 		Intent: map[string]string{"destination": "a"}, Policy: ReplayExactIdempotent, Clock: adapterclock.NewFixed(time.Unix(100, 0).UTC(), time.UTC),
-	}, func(context.Context) (string, error) { return "ent-1", nil })
+	}, func(context.Context) (string, error) { return "11fab439-fc79-5ec2-b55f-2fd36f7030b8", nil })
 	require.NoError(t, err)
 
 	_, err = RunExclusive(context.Background(), memoryPool{store: store}, store, ExecutionRequest{
 		CommandID: id, Operation: "merchant_entitlement.record",
 		Intent: map[string]string{"destination": "b"}, Policy: ReplayExactIdempotent, Clock: adapterclock.NewFixed(time.Unix(100, 0).UTC(), time.UTC),
-	}, func(context.Context) (string, error) { return "ent-2", nil })
+	}, func(context.Context) (string, error) { return "2ed6911e-ce0e-5b19-a9c8-4798961ae506", nil })
 	require.True(t, cerr.IsCode(err, cerr.CodeIdempotencyConflict), "%v", err)
 }
 
@@ -164,10 +164,10 @@ func TestRunExclusiveExactRetryAfterTimeout(t *testing.T) {
 
 	got, err := RunExclusive(context.Background(), memoryPool{store: store}, store, req, func(context.Context) (string, error) {
 		sends.Add(1)
-		return "ent-1", nil
+		return "11fab439-fc79-5ec2-b55f-2fd36f7030b8", nil
 	})
 	require.NoError(t, err)
-	require.Equal(t, "ent-1", got)
+	require.Equal(t, "11fab439-fc79-5ec2-b55f-2fd36f7030b8", got)
 	require.EqualValues(t, 2, sends.Load())
 }
 
@@ -196,10 +196,10 @@ func TestRunExclusiveLeaseExpiryAllowsExactReplay(t *testing.T) {
 
 	req.Clock = adapterclock.NewFixed(now.Add(2*time.Second), time.UTC)
 	got, err := RunExclusive(context.Background(), memoryPool{store: store}, store, req, func(context.Context) (string, error) {
-		return "ent-1", nil
+		return "11fab439-fc79-5ec2-b55f-2fd36f7030b8", nil
 	})
 	require.NoError(t, err)
-	require.Equal(t, "ent-1", got)
+	require.Equal(t, "11fab439-fc79-5ec2-b55f-2fd36f7030b8", got)
 }
 
 func TestRunExclusiveStaleWorkerCannotReleaseNewLease(t *testing.T) {
@@ -257,19 +257,19 @@ func TestRunExclusiveStaleWorkerCannotOverwrite(t *testing.T) {
 	require.NoError(t, err)
 	require.True(t, owned)
 	require.NoError(t, store.MarkDispatching(context.Background(), memoryTx{}, id, row.Generation, token, now))
-	observation := repo.FinancialCommandObservation{CommandID: id, Operation: row.Operation, Fingerprint: fingerprint, Generation: row.Generation, LeaseToken: token, Result: []byte(`{"id":"ent-1"}`)}
+	observation := repo.FinancialCommandObservation{CommandID: id, Operation: row.Operation, Fingerprint: fingerprint, Generation: row.Generation, LeaseToken: token, Result: []byte(`{"id":"11fab439-fc79-5ec2-b55f-2fd36f7030b8"}`)}
 	conflict, err := store.ReconcileAuthoritativeResult(context.Background(), memoryTx{}, observation, now)
 	require.NoError(t, err)
 	require.False(t, conflict)
 
-	observation.Result = []byte(`{"id":"ent-2"}`)
+	observation.Result = []byte(`{"id":"2ed6911e-ce0e-5b19-a9c8-4798961ae506"}`)
 	conflict, err = store.ReconcileAuthoritativeResult(context.Background(), memoryTx{}, observation, now)
 	require.NoError(t, err)
 	require.True(t, conflict)
 	stored, err := store.Lock(context.Background(), memoryTx{}, id)
 	require.NoError(t, err)
 	require.NotEmpty(t, stored.ConflictEvidence)
-	require.JSONEq(t, `{"id":"ent-1"}`, string(stored.Result))
+	require.JSONEq(t, `{"id":"11fab439-fc79-5ec2-b55f-2fd36f7030b8"}`, string(stored.Result))
 }
 
 func TestRunExclusiveLateSuccessAfterUnresolvedIsPreserved(t *testing.T) {
@@ -448,7 +448,7 @@ func TestRunExclusiveRetryClaimsAfterClockAdvance(t *testing.T) {
 	var sends atomic.Int32
 	send := func(context.Context) (string, error) {
 		sends.Add(1)
-		return "ent-1", nil
+		return "11fab439-fc79-5ec2-b55f-2fd36f7030b8", nil
 	}
 	_, err = RunExclusive(context.Background(), memoryPool{store: store}, store, req, send)
 	require.ErrorIs(t, err, ErrExecutionInProgress)
@@ -456,7 +456,7 @@ func TestRunExclusiveRetryClaimsAfterClockAdvance(t *testing.T) {
 	clk.Advance(3 * time.Second)
 	got, err := RunExclusive(context.Background(), memoryPool{store: store}, store, req, send)
 	require.NoError(t, err)
-	require.Equal(t, "ent-1", got)
+	require.Equal(t, "11fab439-fc79-5ec2-b55f-2fd36f7030b8", got)
 	require.EqualValues(t, 1, sends.Load())
 
 	stored, err := store.Lock(context.Background(), memoryTx{}, id)
@@ -512,7 +512,7 @@ func TestRunExclusiveCompletionUsesFreshClock(t *testing.T) {
 	}
 	_, err := RunExclusive(context.Background(), memoryPool{store: store}, store, req, func(context.Context) (string, error) {
 		clk.Advance(5 * time.Second)
-		return "ent-1", nil
+		return "11fab439-fc79-5ec2-b55f-2fd36f7030b8", nil
 	})
 	require.NoError(t, err)
 
@@ -693,16 +693,16 @@ func TestRunExclusiveConflictingEvidenceCannotBeReplayed(t *testing.T) {
 		return out
 	}
 	_, err := RunExclusiveWithEvidence(ctx, pool, store, req, func(context.Context) (map[string]string, error) {
-		return map[string]string{"id": "e1"}, partial
+		return map[string]string{"id": "22ff28fd-d189-5a3b-89c7-2f3d471b37e3"}, partial
 	}, evidence)
 	require.ErrorIs(t, err, partial)
 	_, err = RunExclusiveWithEvidence(ctx, pool, store, req, func(context.Context) (map[string]string, error) {
-		return map[string]string{"id": "e2", "recognized_at": "t1"}, nil
+		return map[string]string{"id": "e6660b19-3d88-500f-bd4e-e958ea0aad79", "recognized_at": "t1"}, nil
 	}, evidence)
 	require.ErrorIs(t, err, ErrFinancialEvidenceConflict)
 	_, err = RunExclusiveWithEvidence(ctx, pool, store, req, func(context.Context) (map[string]string, error) {
 		t.Error("conflicting command must not be sent again")
-		return map[string]string{"id": "e1", "recognized_at": "t1"}, nil
+		return map[string]string{"id": "22ff28fd-d189-5a3b-89c7-2f3d471b37e3", "recognized_at": "t1"}, nil
 	}, evidence)
 	require.ErrorIs(t, err, ErrFinancialEvidenceConflict)
 	row, err := store.Lock(ctx, memoryTx{}, req.CommandID)

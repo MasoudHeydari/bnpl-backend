@@ -1,6 +1,7 @@
 package checkoutsessionuc
 
 import (
+	"github.com/google/uuid"
 	"testing"
 
 	testifymock "github.com/stretchr/testify/mock"
@@ -112,7 +113,7 @@ func TestTerminateCheckoutSafely_ConfirmedMerchantEntitlementBlocks(t *testing.T
 		withStatus(model.ProcessingCheckoutSessionStatus),
 		withContract(h.contractID),
 	)
-	entitlementID := "me_123"
+	entitlementID := model.ExternalMerchantEntitlementID(uuid.MustParse("ca8f178f-5ae8-54cb-a1d6-3fbdd50435c1"))
 
 	h.sessionTx.EXPECT().LockByID(h.ctx, h.sessionID).Return(session, nil).Once()
 	h.contractTx.EXPECT().LockByID(h.ctx, h.contractID).Return(model.Contract{

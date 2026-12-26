@@ -1087,7 +1087,7 @@ func (uc *UseCase) contractRequiresInitialPayment(ctx context.Context, contract 
 func hasFinancialRecognition(contract model.Contract) bool {
 	return contract.FinancialMerchantEntitlementID != nil &&
 		contract.FinancialReceivableID != nil &&
-		*contract.FinancialMerchantEntitlementID != "" &&
+		!contract.FinancialMerchantEntitlementID.IsZero() &&
 		*contract.FinancialReceivableID != ""
 }
 
@@ -1105,7 +1105,7 @@ func (uc *UseCase) completeRecognizedCheckout(
 	if contract.Status != model.ActiveContractStatus ||
 		contract.FinancialMerchantEntitlementID == nil ||
 		contract.FinancialReceivableID == nil ||
-		*contract.FinancialMerchantEntitlementID == "" ||
+		contract.FinancialMerchantEntitlementID.IsZero() ||
 		*contract.FinancialReceivableID == "" {
 		return model.CheckoutSession{}, checkoutConfirmationInProgressError(
 			fmt.Errorf("%s: financial core recognition is not durably recorded", op),
@@ -1124,7 +1124,7 @@ func (uc *UseCase) completeRecognizedCheckout(
 			if current.Status != model.ActiveContractStatus ||
 				current.FinancialMerchantEntitlementID == nil ||
 				current.FinancialReceivableID == nil ||
-				*current.FinancialMerchantEntitlementID == "" ||
+				current.FinancialMerchantEntitlementID.IsZero() ||
 				*current.FinancialReceivableID == "" {
 				return checkoutConfirmationInProgressError(fmt.Errorf("%s: contract not authoritatively activated", op))
 			}

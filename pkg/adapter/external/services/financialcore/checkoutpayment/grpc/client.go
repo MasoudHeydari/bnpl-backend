@@ -25,6 +25,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/circuitbreaker"
 	extcheckoutpayment "github.com/parstis/bnpl-backend/pkg/core/external/checkoutpayment"
 	"github.com/parstis/bnpl-backend/pkg/core/log"
+	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/trace"
 )
 
@@ -317,11 +318,19 @@ func (c *Client) RecordMerchantEntitlement(
 		return extcheckoutpayment.RecordMerchantEntitlementResult{}, fmt.Errorf("%s: invalid response", op)
 	}
 
+	entitlementID, err := model.ParseExternalMerchantEntitlementID(response.GetMerchantEntitlementId())
+	if err != nil {
+		return extcheckoutpayment.RecordMerchantEntitlementResult{}, extcheckoutpayment.NewFailure(
+			extcheckoutpayment.FailureClassAmbiguous,
+			fmt.Errorf("%s: invalid merchant entitlement UUID", op),
+		)
+	}
+
 	var recognizedAt time.Time
 	if timestamp := response.GetRecognizedAt(); timestamp != nil {
 		if err = timestamp.CheckValid(); err != nil {
 			return extcheckoutpayment.RecordMerchantEntitlementResult{
-					MerchantEntitlementID:  response.GetMerchantEntitlementId(),
+					MerchantEntitlementID:  entitlementID,
 					ReusedIdempotentResult: response.GetReusedIdempotentResult(),
 				}, extcheckoutpayment.NewFailure(
 					extcheckoutpayment.FailureClassAmbiguous,
@@ -333,12 +342,9 @@ func (c *Client) RecordMerchantEntitlement(
 	}
 
 	result := extcheckoutpayment.RecordMerchantEntitlementResult{
-		MerchantEntitlementID:  response.GetMerchantEntitlementId(),
+		MerchantEntitlementID:  entitlementID,
 		RecognizedAt:           recognizedAt,
 		ReusedIdempotentResult: response.GetReusedIdempotentResult(),
-	}
-	if strings.TrimSpace(result.MerchantEntitlementID) == "" {
-		return result, extcheckoutpayment.NewFailure(extcheckoutpayment.FailureClassAmbiguous, fmt.Errorf("%s: invalid response", op))
 	}
 	return result, nil
 }
@@ -593,15 +599,15 @@ func mapCollectionApplication(
 		}, nil
 
 	case extcheckoutpayment.ExistingReceivableCollectionApplication:
-		entitlementID := strings.TrimSpace(input.MerchantEntitlementID)
-		if entitlementID == "" {
+		entitlementID := input.MerchantEntitlementID
+		if entitlementID.IsZero() {
 			return nil, fmt.Errorf("%s: merchant entitlement id is required for existing receivable collection", op)
 		}
 
 		return &collectionobligationv1.CollectionApplication{
 			Kind: &collectionobligationv1.CollectionApplication_ExistingReceivable{
 				ExistingReceivable: &collectionobligationv1.ExistingReceivableCollection{
-					MerchantEntitlementId: entitlementID,
+					MerchantEntitlementId: entitlementID.String(),
 				},
 			},
 		}, nil

@@ -259,7 +259,7 @@ func (uc *UseCase) prepareExecution(
 
 			entitlementID := ""
 			if contract.FinancialMerchantEntitlementID != nil {
-				entitlementID = strings.TrimSpace(*contract.FinancialMerchantEntitlementID)
+				entitlementID = contract.FinancialMerchantEntitlementID.String()
 			}
 
 			if contract.PointCheckoutSessionID != nil ||
@@ -1011,4 +1011,13 @@ func derefString(value *string) string {
 	}
 
 	return strings.TrimSpace(*value)
+}
+
+// entitlementString converts the optional typed financial identity for the legacy settlement wire contract.
+func entitlementString(id *model.ExternalMerchantEntitlementID) string {
+	if id == nil || id.IsZero() {
+		return ""
+	}
+
+	return id.String()
 }

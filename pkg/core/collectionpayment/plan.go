@@ -150,7 +150,7 @@ type Item struct {
 	CreditAccountID       model.CreditAccountID
 	CreditKind            model.CreditKind
 	MerchantID            model.ExternalMerchantID
-	MerchantEntitlementID string
+	MerchantEntitlementID model.ExternalMerchantEntitlementID
 	FundingShares         []FundingShare
 	Components            []Component
 }
@@ -163,11 +163,11 @@ type Plan struct {
 	CustomerID         model.CustomerID
 	// Payer optionally identifies who funds the collection. Nil means the
 	// debtor customer (CustomerID) pays for themselves.
-	Payer              *model.PayerRef
-	Currency           model.Currency
-	Items              []Item
-	TotalMinor         uint64
-	Description        string
+	Payer       *model.PayerRef
+	Currency    model.Currency
+	Items       []Item
+	TotalMinor  uint64
+	Description string
 }
 
 // Validate checks immutable IDs and monetary conservation, not FC authority.
@@ -195,7 +195,7 @@ func (p Plan) Validate() error {
 	for _, item := range p.Items {
 		if item.ID == uuid.Nil || item.InstallmentID.IsZero() || item.ContractID.IsZero() ||
 			item.CreditAccountID.IsZero() || !item.CreditKind.IsValid() ||
-			item.MerchantID.IsZero() || strings.TrimSpace(item.MerchantEntitlementID) == "" ||
+			item.MerchantID.IsZero() || item.MerchantEntitlementID.IsZero() ||
 			len(item.FundingShares) == 0 || len(item.Components) == 0 {
 			return fmt.Errorf("%s: incomplete installment or financial relationship", op)
 		}

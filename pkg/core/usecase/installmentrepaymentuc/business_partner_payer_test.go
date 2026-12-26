@@ -85,7 +85,7 @@ func newBusinessPartnerRepaymentHarness(t *testing.T) *businessPartnerRepaymentH
 	}
 
 	contractID := model.ContractID(uuid.New())
-	receivableID := "fc-receivable-1"
+	entitlementID := model.ExternalMerchantEntitlementID(uuid.MustParse("89b51042-cc1c-5d59-94d1-3683ef22a540"))
 	h.contract = model.Contract{
 		ID:                             contractID,
 		CustomerID:                     h.debtorID,
@@ -93,7 +93,7 @@ func newBusinessPartnerRepaymentHarness(t *testing.T) *businessPartnerRepaymentH
 		MerchantProfileID:              model.MerchantProfileID(uuid.New()),
 		Status:                         model.ActiveContractStatus,
 		Currency:                       model.IRRCurrency,
-		FinancialMerchantEntitlementID: &receivableID,
+		FinancialMerchantEntitlementID: &entitlementID,
 	}
 	h.installment = model.Installment{
 		ID:                   model.InstallmentID(uuid.New()),

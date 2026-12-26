@@ -218,7 +218,7 @@ func (uc *UseCase) recordLateSettlementRecoveryTx(
 	}
 
 	key := "late_settlement:" + installment.ID.String()
-	entitlement := derefString(contract.FinancialMerchantEntitlementID)
+	entitlement := entitlementString(contract.FinancialMerchantEntitlementID)
 	revision := refundRevision{
 		ContractID: plan.ContractID, Key: key, Reason: "late_settlement_after_cancel",
 		AuthorityFingerprint: []byte(derefString(installment.FinancialSettlementInstructionID)),

@@ -836,7 +836,7 @@ func TestSubmitPreparedCheckoutFulfillment_MerchantFunding_ResumeAfterOriginatio
 	decisionID := model.DecisionID(uuid.New())
 	contractID := model.ContractID(uuid.New())
 	customerID := model.CustomerID(uuid.New())
-	entitlementID := "fc-entitlement-v2"
+	entitlementID := model.ExternalMerchantEntitlementID(uuid.MustParse("6230d6cb-a919-5d76-a99d-0104b5a9342b"))
 	receivableID := "fc-receivable-v2"
 
 	contractRow := model.Contract{

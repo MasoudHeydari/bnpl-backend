@@ -134,7 +134,7 @@ func TestEnsureMerchantEntitlement_PersistsEntitlementAndReceivableWithExternalI
 				in.SourceID == contractID.String()
 		},
 	)).Return(extcheckoutpayment.RecordMerchantEntitlementResult{
-		MerchantEntitlementID: "fc-entitlement-1",
+		MerchantEntitlementID: model.ExternalMerchantEntitlementID(uuid.MustParse("8018a5e5-cb46-5893-beb2-0a328d7aaede")),
 	}, nil).Once()
 
 	pool.EXPECT().Conn(ctx, testifymock.Anything).RunAndReturn(
@@ -148,9 +148,9 @@ func TestEnsureMerchantEntitlement_PersistsEntitlementAndReceivableWithExternalI
 		},
 	).Once()
 	contractRepo.EXPECT().Tx(tx).Return(contractTx).Once()
-	contractTx.EXPECT().BindMerchantEntitlementIfAbsent(ctx, contractID, "fc-entitlement-1", now).
+	contractTx.EXPECT().BindMerchantEntitlementIfAbsent(ctx, contractID, model.ExternalMerchantEntitlementID(uuid.MustParse("8018a5e5-cb46-5893-beb2-0a328d7aaede")), now).
 		Return(contractRow, nil).Once()
-	contractTx.EXPECT().BindReceivableIfAbsent(ctx, contractID, "fc-entitlement-1", now).
+	contractTx.EXPECT().BindReceivableIfAbsent(ctx, contractID, "8018a5e5-cb46-5893-beb2-0a328d7aaede", now).
 		Return(contractRow, nil).Once()
 
 	uc := &UseCase{
@@ -249,15 +249,16 @@ func TestMerchantFundingRecognitionReplayRejectsDifferentAuthoritativeInstant(t 
 		0,
 		time.UTC,
 	)
-	entitlementID := "entitlement-replay"
+	entitlementID := model.ExternalMerchantEntitlementID(uuid.MustParse("e8acb726-3b87-5da0-a942-92d6ae7503d4"))
+	receivableID := entitlementID.String()
 	contract := model.Contract{
 		ActivatedAt:                    &recognizedAt,
 		FinancialMerchantEntitlementID: &entitlementID,
-		FinancialReceivableID:          &entitlementID,
+		FinancialReceivableID:          &receivableID,
 	}
 	recorded := merchantEntitlementRecord{
 		MerchantEntitlementID: entitlementID,
-		ReceivableID:          entitlementID,
+		ReceivableID:          receivableID,
 		RecognizedAt:          recognizedAt,
 	}
 
@@ -399,13 +400,14 @@ func TestPointEntitlementConcurrentActivationReusesBoundRecognition(t *testing.T
 	contractQ := mock.NewContractConnQueryer(t)
 	contractID := model.ContractID{1}
 	sessionID := model.CheckoutSessionID{2}
-	entitlementID := "fc-existing-entitlement"
+	entitlementID := model.ExternalMerchantEntitlementID(uuid.MustParse("81c95ee4-bb7f-572b-b9c5-53efb236dd37"))
+	receivableID := entitlementID.String()
 	bound := model.Contract{
 		ID:                             contractID,
 		Status:                         model.ActiveContractStatus,
 		PointCheckoutSessionID:         &sessionID,
 		FinancialMerchantEntitlementID: &entitlementID,
-		FinancialReceivableID:          &entitlementID,
+		FinancialReceivableID:          &receivableID,
 	}
 
 	pool.EXPECT().Conn(ctx, testifymock.Anything).RunAndReturn(
@@ -416,9 +418,27 @@ func TestPointEntitlementConcurrentActivationReusesBoundRecognition(t *testing.T
 	contracts.EXPECT().Conn(conn).Return(contractQ).Once()
 	contractQ.EXPECT().GetByID(ctx, contractID).Return(bound, nil).Once()
 
-	// No provider or other repositories: a competing activation has already
-	// committed the original Financial Core identifiers.
-	uc := &UseCase{pool: pool, contract: contracts}
+	// No provider call: a competing activation already committed the command.
+	tx := mock.NewTx(t)
+	store := mock.NewFinancialCommandExecutions(t)
+	pool.EXPECT().Conn(ctx, testifymock.Anything).RunAndReturn(
+		func(ctx context.Context, handler repo.ConnHandler) error {
+			return handler(ctx, conn)
+		},
+	).Once()
+	conn.EXPECT().Tx(ctx, testifymock.Anything).RunAndReturn(
+		func(ctx context.Context, handler repo.TxHandler) error {
+			return handler(ctx, tx)
+		},
+	).Once()
+	id := merchantEntitlementCommandID(contractID)
+	store.EXPECT().Lock(ctx, tx, id).Return(repo.FinancialCommandExecution{
+		CommandID: id,
+		Operation: merchantEntitlementOperation,
+		Status:    repo.FinancialCommandSucceeded,
+		Result:    []byte(`{"merchant_entitlement_id":"81c95ee4-bb7f-572b-b9c5-53efb236dd37"}`),
+	}, nil).Once()
+	uc := &UseCase{pool: pool, contract: contracts, financialExecutions: store}
 	got, err := uc.recordMerchantEntitlement(ctx, contractID, model.PaymentPendingContractStatus)
 	require.NoError(t, err)
 	require.True(t, got.AlreadyBound)

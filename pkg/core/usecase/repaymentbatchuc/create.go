@@ -265,7 +265,7 @@ func (uc *UseCase) CreateForCustomer(
 			}
 
 			if contract.FinancialMerchantEntitlementID == nil ||
-				*contract.FinancialMerchantEntitlementID == "" {
+				contract.FinancialMerchantEntitlementID.IsZero() {
 				return cerr.ServiceUnavailable(fmt.Errorf("%s: existing entitlement is not bound by FC", op))
 			}
 

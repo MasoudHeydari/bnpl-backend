@@ -289,7 +289,7 @@ func (q txQueryer) BindSuccessfulCheckoutPaymentIdentity(
 func (q txQueryer) BindMerchantEntitlementIfAbsent(
 	ctx context.Context,
 	id model.ContractID,
-	merchantEntitlementID string,
+	merchantEntitlementID model.ExternalMerchantEntitlementID,
 	updatedAt time.Time,
 ) (model.Contract, error) {
 	return BindMerchantEntitlementIfAbsent(

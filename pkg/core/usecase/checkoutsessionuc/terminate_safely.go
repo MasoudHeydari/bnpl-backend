@@ -386,7 +386,7 @@ func (uc *UseCase) evaluateSafeTerminationEvidence(
 
 func hasConfirmedFinancialIdentity(contractRow model.Contract) bool {
 	if contractRow.FinancialMerchantEntitlementID != nil &&
-		strings.TrimSpace(*contractRow.FinancialMerchantEntitlementID) != "" {
+		!contractRow.FinancialMerchantEntitlementID.IsZero() {
 		return true
 	}
 

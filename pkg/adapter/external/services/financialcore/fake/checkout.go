@@ -7,6 +7,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/google/uuid"
+
 	obligationv1 "github.com/parstis/bnpl-backend/gen/proto/financial/collectionobligation/v1"
 	entitlementv1 "github.com/parstis/bnpl-backend/gen/proto/financial/merchantentitlement/v1"
 	paymentv1 "github.com/parstis/bnpl-backend/gen/proto/financial/payment/v1"
@@ -14,6 +16,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/adapter/external/services/financialcore/fakerules"
 	lognoop "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/log/noop"
 	"github.com/parstis/bnpl-backend/pkg/core/external/checkoutpayment"
+	"github.com/parstis/bnpl-backend/pkg/core/model"
 )
 
 type obligation struct {
@@ -65,12 +68,12 @@ func (c *Client) PrepareCollectionObligation(
 
 	switch input.Application {
 	case checkoutpayment.PreRecognitionCashCollectionApplication:
-		if input.MerchantEntitlementID != "" {
+		if !input.MerchantEntitlementID.IsZero() {
 			return checkoutpayment.PrepareCollectionObligationResult{}, invalid(op, "pre-recognition cannot reference an entitlement")
 		}
 
 	case checkoutpayment.ExistingReceivableCollectionApplication:
-		if input.MerchantEntitlementID == "" {
+		if input.MerchantEntitlementID.IsZero() {
 			return checkoutpayment.PrepareCollectionObligationResult{}, invalid(op, "existing receivable requires an entitlement")
 		}
 
@@ -113,7 +116,7 @@ func (c *Client) PrepareCollectionObligation(
 
 	var receivable *entitlement
 	if input.Application == checkoutpayment.ExistingReceivableCollectionApplication {
-		ent, ok := c.entitlementsByID[input.MerchantEntitlementID]
+		ent, ok := c.entitlementsByID[input.MerchantEntitlementID.String()]
 		if !ok || ent.merchantID != input.ExternalMerchantID || ent.customerID != input.ExternalCustomerID ||
 			ent.currency != input.Currency || ent.outstanding < input.AmountMinor {
 			return checkoutpayment.PrepareCollectionObligationResult{}, precondition(op, "collection requires matching recognized receivable")
@@ -482,7 +485,7 @@ func (c *Client) RecordMerchantEntitlement(
 	}
 
 	result := checkoutpayment.RecordMerchantEntitlementResult{
-		MerchantEntitlementID: externalID(),
+		MerchantEntitlementID: model.ExternalMerchantEntitlementID(uuid.New()),
 		RecognizedAt:          c.clock.Now().UTC(),
 	}
 	entry := &entitlement{
@@ -499,7 +502,7 @@ func (c *Client) RecordMerchantEntitlement(
 	}
 
 	c.entitlements[key] = entry
-	c.entitlementsByID[result.MerchantEntitlementID] = entry
+	c.entitlementsByID[result.MerchantEntitlementID.String()] = entry
 
 	return result, nil
 }

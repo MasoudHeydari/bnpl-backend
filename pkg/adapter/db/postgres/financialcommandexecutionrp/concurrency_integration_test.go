@@ -63,7 +63,7 @@ func TestFinancialCommandExecutionConcurrentClaimPostgreSQL(t *testing.T) {
 			sends.Add(1)
 			close(started)
 			<-release
-			return map[string]string{"id": "ent-1"}, nil
+			return map[string]string{"id": "11fab439-fc79-5ec2-b55f-2fd36f7030b8"}, nil
 		})
 		done <- err
 	}()
@@ -83,7 +83,7 @@ func TestFinancialCommandExecutionConcurrentClaimPostgreSQL(t *testing.T) {
 		return nil, nil
 	})
 	require.NoError(t, err)
-	require.Equal(t, "ent-1", replayed["id"])
+	require.Equal(t, "11fab439-fc79-5ec2-b55f-2fd36f7030b8", replayed["id"])
 }
 
 func TestFinancialCommandExecutionFingerprintConflictPostgreSQL(t *testing.T) {
@@ -94,13 +94,17 @@ func TestFinancialCommandExecutionFingerprintConflictPostgreSQL(t *testing.T) {
 	_, err := commandreceipt.RunExclusive(ctx, pool, store, commandreceipt.ExecutionRequest{
 		CommandID: id, Operation: "merchant_entitlement.record",
 		Intent: map[string]string{"destination": "a"}, Policy: commandreceipt.ReplayExactIdempotent, Clock: adapterclock.NewFixed(now, time.UTC),
-	}, func(context.Context) (map[string]string, error) { return map[string]string{"id": "ent-1"}, nil })
+	}, func(context.Context) (map[string]string, error) {
+		return map[string]string{"id": "11fab439-fc79-5ec2-b55f-2fd36f7030b8"}, nil
+	})
 	require.NoError(t, err)
 
 	_, err = commandreceipt.RunExclusive(ctx, pool, store, commandreceipt.ExecutionRequest{
 		CommandID: id, Operation: "merchant_entitlement.record",
 		Intent: map[string]string{"destination": "b"}, Policy: commandreceipt.ReplayExactIdempotent, Clock: adapterclock.NewFixed(now, time.UTC),
-	}, func(context.Context) (map[string]string, error) { return map[string]string{"id": "ent-2"}, nil })
+	}, func(context.Context) (map[string]string, error) {
+		return map[string]string{"id": "2ed6911e-ce0e-5b19-a9c8-4798961ae506"}, nil
+	})
 	require.True(t, cerr.IsCode(err, cerr.CodeIdempotencyConflict), "%v", err)
 }
 
@@ -112,8 +116,8 @@ func TestFinancialCommandExecutionStaleResultRejectedPostgreSQL(t *testing.T) {
 	intent := map[string]string{"source_id": "c1"}
 	ensureExecution(t, ctx, pool, store, id, "merchant_entitlement.record", intent, now)
 	worker := claimExecution(t, ctx, pool, store, id, now, time.Second)
-	require.NoError(t, observeExecution(ctx, pool, store, id, worker, json.RawMessage(`{"id":"ent-1"}`), nil, now))
-	err := observeExecution(ctx, pool, store, id, worker, json.RawMessage(`{"id":"ent-2"}`), nil, now)
+	require.NoError(t, observeExecution(ctx, pool, store, id, worker, json.RawMessage(`{"id":"11fab439-fc79-5ec2-b55f-2fd36f7030b8"}`), nil, now))
+	err := observeExecution(ctx, pool, store, id, worker, json.RawMessage(`{"id":"2ed6911e-ce0e-5b19-a9c8-4798961ae506"}`), nil, now)
 	require.True(t, cerr.IsCode(err, cerr.CodeConflict), "%v", err)
 	require.NotEmpty(t, loadExecution(t, ctx, pool, store, id).ConflictEvidence)
 }
@@ -484,7 +488,7 @@ func TestFinancialCommandExecutionLateSuccessReconcilesPostgreSQL(t *testing.T) 
 				<-releaseA
 			}
 
-			return map[string]string{"id": "ent-1"}, nil
+			return map[string]string{"id": "11fab439-fc79-5ec2-b55f-2fd36f7030b8"}, nil
 		})
 	}()
 	<-started
@@ -493,14 +497,14 @@ func TestFinancialCommandExecutionLateSuccessReconcilesPostgreSQL(t *testing.T) 
 	reqB.Clock = adapterclock.NewFixed(now.Add(2*time.Second), time.UTC)
 	gotB, err := commandreceipt.RunExclusive(ctx, observer, store, reqB, func(context.Context) (map[string]string, error) {
 		sends.Add(1)
-		return map[string]string{"id": "ent-1"}, nil
+		return map[string]string{"id": "11fab439-fc79-5ec2-b55f-2fd36f7030b8"}, nil
 	})
 	require.NoError(t, err)
-	require.Equal(t, "ent-1", gotB["id"])
+	require.Equal(t, "11fab439-fc79-5ec2-b55f-2fd36f7030b8", gotB["id"])
 	close(releaseA)
 	<-doneA
 	require.NoError(t, workerAErr)
-	require.Equal(t, "ent-1", workerAGot["id"])
+	require.Equal(t, "11fab439-fc79-5ec2-b55f-2fd36f7030b8", workerAGot["id"])
 	require.EqualValues(t, 2, sends.Load())
 	require.Equal(t, repo.FinancialCommandSucceeded, loadExecution(t, ctx, observer, store, id).Status)
 }
@@ -526,7 +530,7 @@ func TestFinancialCommandExecutionConflictingLateResultPostgreSQL(t *testing.T) 
 		_, workerAErr = commandreceipt.RunExclusive(ctx, pool, store, req, func(context.Context) (map[string]string, error) {
 			close(started)
 			<-releaseA
-			return map[string]string{"id": "ent-late"}, nil
+			return map[string]string{"id": "86164c6e-da61-5391-8dbf-231d165870b8"}, nil
 		})
 	}()
 	<-started
@@ -534,16 +538,16 @@ func TestFinancialCommandExecutionConflictingLateResultPostgreSQL(t *testing.T) 
 	reqB := req
 	reqB.Clock = adapterclock.NewFixed(now.Add(2*time.Second), time.UTC)
 	gotB, err := commandreceipt.RunExclusive(ctx, observer, store, reqB, func(context.Context) (map[string]string, error) {
-		return map[string]string{"id": "ent-owner"}, nil
+		return map[string]string{"id": "5136857c-806c-514d-80ed-1f46efb3290f"}, nil
 	})
 	require.NoError(t, err)
-	require.Equal(t, "ent-owner", gotB["id"])
+	require.Equal(t, "5136857c-806c-514d-80ed-1f46efb3290f", gotB["id"])
 	close(releaseA)
 	<-doneA
 	require.True(t, cerr.IsCode(workerAErr, cerr.CodeConflict), "%v", workerAErr)
 	stored := loadExecution(t, ctx, observer, store, id)
 	require.Equal(t, repo.FinancialCommandSucceeded, stored.Status)
-	require.JSONEq(t, `{"id":"ent-owner"}`, string(stored.Result))
+	require.JSONEq(t, `{"id":"5136857c-806c-514d-80ed-1f46efb3290f"}`, string(stored.Result))
 	_, err = commandreceipt.RunExclusive(ctx, observer, store, reqB, func(context.Context) (map[string]string, error) {
 		t.Error("prior success must not bypass conflict")
 		return nil, nil
@@ -612,12 +616,12 @@ func TestFinancialCommandExecutionPartialEvidenceJSONBPostgreSQL(t *testing.T) {
 	intent := map[string]string{"source_id": uuid.NewString()}
 	ensureExecution(t, ctx, pool, store, id, "merchant_entitlement.record", intent, now)
 	a := claimExecution(t, ctx, pool, store, id, now, time.Second)
-	require.NoError(t, observeExecution(ctx, pool, store, id, a, nil, json.RawMessage(`{"id":"ent-1","amount":9007199254740993}`), now))
+	require.NoError(t, observeExecution(ctx, pool, store, id, a, nil, json.RawMessage(`{"id":"11fab439-fc79-5ec2-b55f-2fd36f7030b8","amount":9007199254740993}`), now))
 	partial := loadExecution(t, ctx, observer, store, id)
 	require.Empty(t, partial.Result)
-	require.JSONEq(t, `{"id":"ent-1","amount":9007199254740993}`, string(partial.Evidence))
+	require.JSONEq(t, `{"id":"11fab439-fc79-5ec2-b55f-2fd36f7030b8","amount":9007199254740993}`, string(partial.Evidence))
 	b := claimExecution(t, ctx, observer, store, id, now.Add(time.Second), time.Second)
-	err := observeExecution(ctx, observer, store, id, b, json.RawMessage(`{"id":"ent-2","amount":9007199254740992}`), json.RawMessage(`{"id":"ent-2","amount":9007199254740992}`), now.Add(time.Second))
+	err := observeExecution(ctx, observer, store, id, b, json.RawMessage(`{"id":"2ed6911e-ce0e-5b19-a9c8-4798961ae506","amount":9007199254740992}`), json.RawMessage(`{"id":"2ed6911e-ce0e-5b19-a9c8-4798961ae506","amount":9007199254740992}`), now.Add(time.Second))
 	require.True(t, cerr.IsCode(err, cerr.CodeConflict), "%v", err)
 	conflicting := loadExecution(t, ctx, pool, store, id)
 	require.Empty(t, conflicting.Result)
@@ -634,7 +638,7 @@ func TestFinancialCommandExecutionPartialEvidenceJSONBPostgreSQL(t *testing.T) {
 		return nil, nil
 	})
 	require.ErrorIs(t, err, commandreceipt.ErrFinancialEvidenceConflict)
-	err = observeExecution(ctx, pool, store, id, a, json.RawMessage(`{"id":"ent-1","amount":9007199254740993}`), json.RawMessage(`{"amount":9007199254740993,"id":"ent-1"}`), now.Add(2*time.Second))
+	err = observeExecution(ctx, pool, store, id, a, json.RawMessage(`{"id":"11fab439-fc79-5ec2-b55f-2fd36f7030b8","amount":9007199254740993}`), json.RawMessage(`{"amount":9007199254740993,"id":"11fab439-fc79-5ec2-b55f-2fd36f7030b8"}`), now.Add(2*time.Second))
 	require.True(t, cerr.IsCode(err, cerr.CodeConflict), "%v", err)
 	final := loadExecution(t, ctx, observer, store, id)
 	require.Empty(t, final.Result)
@@ -643,6 +647,25 @@ func TestFinancialCommandExecutionPartialEvidenceJSONBPostgreSQL(t *testing.T) {
 	require.Contains(t, string(final.ConflictEvidence), "9007199254740993")
 	require.Contains(t, string(final.ConflictEvidence), "9007199254740992")
 	require.Equal(t, conflicting.Generation, final.Generation)
+
+	// Exercise the real runtime role, not just repository guards: an update
+	// cannot remove the incident or create an additional dispatch generation.
+	for _, statement := range []string{
+		"UPDATE financial_command_executions SET conflict_evidence = NULL WHERE command_id = $1",
+		"UPDATE financial_command_executions SET generation = generation + 1 WHERE command_id = $1",
+	} {
+		err = pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
+			return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
+				_, err := postgres.MustTx(tx).Exec(ctx, statement, id)
+				return err
+			})
+		})
+		require.ErrorContains(t, err, "23514")
+	}
+
+	protected := loadExecution(t, ctx, observer, store, id)
+	require.JSONEq(t, string(final.ConflictEvidence), string(protected.ConflictEvidence))
+	require.Equal(t, final.Generation, protected.Generation)
 }
 
 func TestFinancialCommandExecutionIndependentAndCanceledPostgreSQL(t *testing.T) {
@@ -671,7 +694,7 @@ func TestFinancialCommandExecutionIndependentAndCanceledPostgreSQL(t *testing.T)
 		_, err := commandreceipt.RunExclusive(callCtx, pool, store, req, func(context.Context) (map[string]string, error) {
 			close(started)
 			<-release
-			return map[string]string{"id": "ent-A"}, nil
+			return map[string]string{"id": "3380f1e4-ed8c-5a43-b897-64f33c7f9dd2"}, nil
 		})
 		done <- err
 	}()
@@ -682,17 +705,17 @@ func TestFinancialCommandExecutionIndependentAndCanceledPostgreSQL(t *testing.T)
 	bounded, stop := context.WithTimeout(ctx, 3*time.Second)
 	defer stop()
 	got, err := commandreceipt.RunExclusive(bounded, observer, store, reqB, func(context.Context) (map[string]string, error) {
-		return map[string]string{"id": "ent-B"}, nil
+		return map[string]string{"id": "029c2d9f-8068-5663-9b0c-284df6d71ecb"}, nil
 	})
 	// Always release A even if B fails, so a failed assertion cannot leak it.
 	cancelCall()
 	close(release)
 	require.NoError(t, err)
-	require.Equal(t, "ent-B", got["id"])
+	require.Equal(t, "029c2d9f-8068-5663-9b0c-284df6d71ecb", got["id"])
 	require.NoError(t, <-done)
 	a := loadExecution(t, ctx, observer, store, req.CommandID)
 	require.Equal(t, repo.FinancialCommandSucceeded, a.Status)
-	require.JSONEq(t, `{"id":"ent-A"}`, string(a.Result))
+	require.JSONEq(t, `{"id":"3380f1e4-ed8c-5a43-b897-64f33c7f9dd2"}`, string(a.Result))
 }
 
 func TestFinancialCommandExecutionConflictedPrerequisitePostgreSQL(t *testing.T) {

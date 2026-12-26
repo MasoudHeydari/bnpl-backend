@@ -129,7 +129,7 @@ func TestFixtureSettlementRequiresLocalEntitlement(t *testing.T) {
 	}
 	_, err = settlement.Execute(ctx, input)
 	require.Error(t, err)
-	input.MerchantEntitlementID = recognized.MerchantEntitlementID
+	input.MerchantEntitlementID = recognized.MerchantEntitlementID.String()
 	executed, err := settlement.Execute(ctx, input)
 	require.NoError(t, err)
 	require.True(t, executed.Accepted)

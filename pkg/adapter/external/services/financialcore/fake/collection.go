@@ -112,7 +112,7 @@ func (c *Client) Prepare(ctx context.Context, plan collectionpayment.Plan, key s
 		},
 	}
 	for _, item := range plan.Items {
-		ent, ok := c.entitlementsByID[item.MerchantEntitlementID]
+		ent, ok := c.entitlementsByID[item.MerchantEntitlementID.String()]
 		if !ok || ent.merchantID != item.MerchantID.String() || ent.customerID != plan.ExternalCustomerID.String() ||
 			ent.currency != string(plan.Currency) || ent.source.typ != "bnpl_contract" ||
 			ent.source.id != item.ContractID.String() {
@@ -124,8 +124,8 @@ func (c *Client) Prepare(ctx context.Context, plan collectionpayment.Plan, key s
 			for _, allocation := range component.Allocations {
 				if allocation.Purpose == collectionpayment.ReceivableRecoveryPurpose {
 					amount := allocation.AmountMinor
-					if amount > math.MaxInt64 || allocation.EntitlementReference != item.MerchantEntitlementID ||
-						component.FinancialClaimID != item.MerchantEntitlementID ||
+					if amount > math.MaxInt64 || allocation.EntitlementReference != item.MerchantEntitlementID.String() ||
+						component.FinancialClaimID != item.MerchantEntitlementID.String() ||
 						ent.recognitionID == "" || allocation.RecognitionReference != ent.recognitionID {
 						return external.Result{}, precondition(op, "allocation requires matching recognized receivable")
 					}

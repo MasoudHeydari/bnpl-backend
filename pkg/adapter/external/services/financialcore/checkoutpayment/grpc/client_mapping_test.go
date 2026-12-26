@@ -2,6 +2,8 @@ package grpc
 
 import (
 	"context"
+	"github.com/google/uuid"
+	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"testing"
 	"time"
 
@@ -285,8 +287,8 @@ func TestMapCollectionApplication_ExistingReceivableRequiresMerchantEntitlementI
 
 	app, err := mapCollectionApplication(extcheckoutpayment.PrepareCollectionObligationInput{
 		Application:           extcheckoutpayment.ExistingReceivableCollectionApplication,
-		MerchantEntitlementID: "me-1",
+		MerchantEntitlementID: model.ExternalMerchantEntitlementID(uuid.MustParse("41e2f405-cfa8-532c-8e53-66dc4d41bc5f")),
 	})
 	require.NoError(t, err)
-	require.Equal(t, "me-1", app.GetExistingReceivable().GetMerchantEntitlementId())
+	require.Equal(t, "41e2f405-cfa8-532c-8e53-66dc4d41bc5f", app.GetExistingReceivable().GetMerchantEntitlementId())
 }

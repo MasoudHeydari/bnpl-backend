@@ -228,10 +228,15 @@ func BindMerchantEntitlementIfAbsent[Q postgres.Queryer](
 	ctx context.Context,
 	q Q,
 	id model.ContractID,
-	merchantEntitlementID string,
+	merchantEntitlementID model.ExternalMerchantEntitlementID,
 	updatedAt time.Time,
 ) (model.Contract, error) {
 	const op = "contractrp.BindMerchantEntitlementIfAbsent"
+
+	if merchantEntitlementID.IsZero() {
+		return model.Contract{}, cerr.InvalidArgument(fmt.Errorf("%s: merchant entitlement id is required", op))
+	}
+
 	const query = `
 UPDATE contracts
 SET financial_merchant_entitlement_id = $2, updated_at = $3

@@ -3,6 +3,7 @@ package merchantsettlementuc
 import (
 	"context"
 	"encoding/json"
+	"strings"
 	"testing"
 	"time"
 
@@ -92,7 +93,7 @@ func TestPointSettlementTimeoutDoesNotReplayAmbiguousCommand(t *testing.T) {
 		Journal: posJournal,
 		Command: extmerchantsettlement.NewPositionCommand{
 			RequestID: posJournal.CommandID, PositionID: uuid.New(),
-			MerchantID: model.ExternalMerchantID(uuid.New()), EntitlementID: "entitlement",
+			MerchantID: model.ExternalMerchantID(uuid.New()), EntitlementID: "912b4b07-981c-5281-b287-f14ad88800e1",
 		},
 	}
 	_, err = worker.ActivateNewPosition(context.Background(), position)
@@ -125,7 +126,7 @@ func verifyPointSettlementLifecycle(
 		Journal: posJournal,
 		Command: extmerchantsettlement.NewPositionCommand{
 			RequestID: posJournal.CommandID, PositionID: uuid.New(),
-			MerchantID: model.ExternalMerchantID(uuid.New()), EntitlementID: "entitlement",
+			MerchantID: model.ExternalMerchantID(uuid.New()), EntitlementID: "912b4b07-981c-5281-b287-f14ad88800e1",
 		},
 	}
 	intent := PointPayoutIntent{
@@ -145,7 +146,9 @@ func verifyPointSettlementLifecycle(
 	require.Len(t, peer.positionCalls, 1)
 
 	restarted := newWorker("confirmed-payout-provider")
-	replayedPosition, err := restarted.ActivateNewPosition(ctx, position)
+	equivalent := position
+	equivalent.Command.EntitlementID = strings.ToUpper(position.Command.EntitlementID)
+	replayedPosition, err := restarted.ActivateNewPosition(ctx, equivalent)
 	require.NoError(t, err)
 	require.Equal(t, acceptedPosition, replayedPosition)
 	require.Len(t, peer.positionCalls, 1)
@@ -194,7 +197,7 @@ func TestPointSettlementReceiptDoesNotBypassFinancialConflict(t *testing.T) {
 		Journal: key,
 		Command: extmerchantsettlement.NewPositionCommand{
 			RequestID: key.CommandID, PositionID: uuid.New(),
-			MerchantID: model.ExternalMerchantID(uuid.New()), EntitlementID: "entitlement",
+			MerchantID: model.ExternalMerchantID(uuid.New()), EntitlementID: "912b4b07-981c-5281-b287-f14ad88800e1",
 		},
 	}
 	_, err = worker.ActivateNewPosition(ctx, position)

@@ -2986,7 +2986,7 @@ CREATE TABLE IF NOT EXISTS contracts (
     payment_reference text NULL,
     payment_id uuid NULL,
     financial_invoice_id text NULL,
-    financial_merchant_entitlement_id text NULL,
+    financial_merchant_entitlement_id uuid NULL,
     financial_receivable_id text NULL,
     financial_collection_obligation_id text NULL,
     financial_payment_intent_id text NULL,
@@ -5458,7 +5458,7 @@ BEGIN
                     AND p.gross_purchase_amount_minor = NEW.original_gross_amount_minor
                     AND m.commission_rate_bps = NEW.commission_rate_bps
                     AND mp.external_merchant_id = NEW.external_merchant_id
-                    AND coalesce(c.financial_merchant_entitlement_id, '') = NEW.merchant_entitlement_id
+                    AND coalesce(c.financial_merchant_entitlement_id::text, '') = NEW.merchant_entitlement_id
                 FOR UPDATE OF p
             ) THEN
             RAISE EXCEPTION '%', 'settlement adjustment does not match its financial commitment'
@@ -5593,7 +5593,7 @@ BEGIN
     END IF;
 
     IF NEW.financial_merchant_entitlement_id IS NOT NULL AND (
-        btrim(NEW.financial_merchant_entitlement_id) = ''
+        NEW.financial_merchant_entitlement_id = '00000000-0000-0000-0000-000000000000'::uuid
         OR NOT EXISTS (SELECT 1 FROM bnpl.merchant_commission_quotes WHERE contract_id = NEW.id)
     ) THEN
         RAISE EXCEPTION '%', 'merchant financial recognition requires a frozen contract quote'

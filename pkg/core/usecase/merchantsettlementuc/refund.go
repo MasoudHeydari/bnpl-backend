@@ -163,7 +163,7 @@ func (uc *UseCase) adjustForRefundTx(
 		return AdjustForRefundOutput{}, fmt.Errorf("%s: load merchant: %w", op, err)
 	}
 
-	entitlement := derefString(contract.FinancialMerchantEntitlementID)
+	entitlement := entitlementString(contract.FinancialMerchantEntitlementID)
 	previous, err := adjustmentQ.FindAdjustment(ctx, key)
 	if err == nil {
 		fingerprint, err := in.fingerprint(previous.ExternalMerchantID, previous.Currency, previous.MerchantEntitlementID)

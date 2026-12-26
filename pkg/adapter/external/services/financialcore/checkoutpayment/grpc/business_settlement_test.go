@@ -61,7 +61,7 @@ func TestBusinessSettlementWireReplay(t *testing.T) {
 		ID: model.ExternalSettlementDestinationID{2}, Version: 2, ObservedAt: time.Unix(1, 0),
 	}
 	activateID, positionID, settlementID := uuid.New(), uuid.New(), uuid.New()
-	const entitlement = "entitlement-test"
+	const entitlement = "1a4b7f55-efdb-4ffb-bdfd-ba56ac404600"
 	wantActivate := &businesssettlementv1.ActivateNewPositionRequest{
 		RequestId: activateID.String(), PositionId: positionID.String(), MerchantId: merchant.String(),
 		MerchantEntitlementId: entitlement, ExpectedPositionVersion: 1,

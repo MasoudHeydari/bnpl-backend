@@ -53,6 +53,76 @@ func (id *ContractID) Scan(src any) error {
 
 func (id ContractID) Value() (driver.Value, error) { return uuid.UUID(id).Value() }
 
+// ExternalMerchantEntitlementID identifies a merchant entitlement issued by Financial Core.
+type ExternalMerchantEntitlementID uuid.UUID
+
+// ParseExternalMerchantEntitlementID parses a nonzero UUID and normalizes its wire representation.
+func ParseExternalMerchantEntitlementID(value string) (ExternalMerchantEntitlementID, error) {
+	const op = "model.ParseExternalMerchantEntitlementID"
+	id, err := uuid.Parse(value)
+	if err != nil {
+		return ExternalMerchantEntitlementID{}, fmt.Errorf("%s: invalid UUID: %w", op, err)
+	}
+
+	if id == uuid.Nil {
+		return ExternalMerchantEntitlementID{}, fmt.Errorf("%s: UUID must not be zero", op)
+	}
+
+	return ExternalMerchantEntitlementID(id), nil
+}
+
+// UUID returns the underlying UUID.
+func (id ExternalMerchantEntitlementID) UUID() uuid.UUID { return uuid.UUID(id) }
+
+// String returns the canonical UUID representation.
+func (id ExternalMerchantEntitlementID) String() string { return id.UUID().String() }
+
+// IsZero reports whether the identifier is absent.
+func (id ExternalMerchantEntitlementID) IsZero() bool { return id.UUID() == uuid.Nil }
+
+// MarshalText encodes the canonical UUID.
+func (id ExternalMerchantEntitlementID) MarshalText() ([]byte, error) { return id.UUID().MarshalText() }
+
+// UnmarshalText decodes a nonzero UUID.
+func (id *ExternalMerchantEntitlementID) UnmarshalText(data []byte) error {
+	parsed, err := ParseExternalMerchantEntitlementID(string(data))
+	if err != nil {
+		return err
+	}
+
+	*id = parsed
+
+	return nil
+}
+
+// Scan reads a nonzero UUID from a database column.
+func (id *ExternalMerchantEntitlementID) Scan(src any) error {
+	const op = "model.ExternalMerchantEntitlementID.Scan"
+	var value uuid.UUID
+	err := value.Scan(src)
+	if err != nil {
+		return err
+	}
+
+	if value == uuid.Nil {
+		return fmt.Errorf("%s: UUID must not be zero", op)
+	}
+
+	*id = ExternalMerchantEntitlementID(value)
+
+	return nil
+}
+
+// Value returns the UUID database value and rejects an absent identifier.
+func (id ExternalMerchantEntitlementID) Value() (driver.Value, error) {
+	const op = "model.ExternalMerchantEntitlementID.Value"
+	if id.IsZero() {
+		return nil, fmt.Errorf("%s: UUID must not be zero", op)
+	}
+
+	return id.UUID().Value()
+}
+
 // ContractStatus identifies the lifecycle state of a BNPL contract.
 type ContractStatus string
 
@@ -272,7 +342,7 @@ type Contract struct {
 	FinancialInvoiceID *string `db:"financial_invoice_id" json:"financial_invoice_id,omitempty"`
 
 	// FinancialMerchantEntitlementID is the Financial Core merchant entitlement recorded after activation.
-	FinancialMerchantEntitlementID *string `db:"financial_merchant_entitlement_id" json:"financial_merchant_entitlement_id,omitempty"`
+	FinancialMerchantEntitlementID *ExternalMerchantEntitlementID `db:"financial_merchant_entitlement_id" json:"financial_merchant_entitlement_id,omitempty"`
 
 	// FinancialReceivableID is the Financial Core receivable created for the financed principal.
 	FinancialReceivableID *string `db:"financial_receivable_id" json:"financial_receivable_id,omitempty"`

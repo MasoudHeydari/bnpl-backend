@@ -3,6 +3,7 @@ package grpc
 import (
 	"context"
 	"net"
+	"strings"
 	"testing"
 	"time"
 
@@ -374,7 +375,8 @@ func TestGetPaymentStatus_GRPCContract_NoDelegation(t *testing.T) {
 type merchantEntitlementRecognitionServer struct {
 	merchantentitlementv1.UnimplementedMerchantEntitlementServiceServer
 
-	recognizedAt *timestamppb.Timestamp
+	recognizedAt  *timestamppb.Timestamp
+	entitlementID string
 }
 
 func (s merchantEntitlementRecognitionServer) RecordMerchantEntitlement(
@@ -382,7 +384,7 @@ func (s merchantEntitlementRecognitionServer) RecordMerchantEntitlement(
 	*merchantentitlementv1.RecordMerchantEntitlementRequest,
 ) (*merchantentitlementv1.RecordMerchantEntitlementResponse, error) {
 	return &merchantentitlementv1.RecordMerchantEntitlementResponse{
-		MerchantEntitlementId:  "entitlement-recognition",
+		MerchantEntitlementId:  s.entitlementID,
 		ReusedIdempotentResult: true,
 		RecognizedAt:           s.recognizedAt,
 	}, nil
@@ -404,7 +406,7 @@ func TestMerchantEntitlementRecognitionTimestamp_GRPCContract(t *testing.T) {
 			client := startCheckoutPaymentBufconn(
 				t,
 				&capturingCheckoutPaymentServer{},
-				merchantEntitlementRecognitionServer{recognizedAt: tc.timestamp},
+				merchantEntitlementRecognitionServer{recognizedAt: tc.timestamp, entitlementID: "bb104993-3dc3-53d0-b334-5875c31a4905"},
 			)
 			got, err := client.RecordMerchantEntitlement(
 				withTestCorrelation(context.Background()),
@@ -418,7 +420,7 @@ func TestMerchantEntitlementRecognitionTimestamp_GRPCContract(t *testing.T) {
 				require.ErrorAs(t, err, &failure)
 				require.Equal(t, extcheckoutpayment.FailureClassAmbiguous, failure.Class)
 
-				require.Equal(t, "entitlement-recognition", got.MerchantEntitlementID)
+				require.Equal(t, "bb104993-3dc3-53d0-b334-5875c31a4905", got.MerchantEntitlementID.String())
 				require.True(t, got.RecognizedAt.IsZero())
 
 				return
@@ -427,6 +429,50 @@ func TestMerchantEntitlementRecognitionTimestamp_GRPCContract(t *testing.T) {
 			require.NoError(t, err)
 			require.True(t, got.ReusedIdempotentResult)
 			require.True(t, tc.wantAt.Equal(got.RecognizedAt))
+		})
+	}
+}
+
+func TestRecordMerchantEntitlementUUID_GRPCContract(t *testing.T) {
+	const canonical = "bb104993-3dc3-53d0-b334-5875c31a4905"
+	recognizedAt := time.Unix(1_795_293_799, 123_456_000).UTC()
+	for _, tc := range []struct {
+		name   string
+		wireID string
+		valid  bool
+	}{
+		{name: "canonical", wireID: canonical, valid: true},
+		{name: "uppercase", wireID: strings.ToUpper(canonical), valid: true},
+		{name: "unhyphenated", wireID: strings.ReplaceAll(canonical, "-", ""), valid: true},
+		{name: "zero", wireID: "00000000-0000-0000-0000-000000000000"},
+		{name: "malformed", wireID: "not-an-entitlement-uuid"},
+		{name: "empty_or_missing"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			client := startCheckoutPaymentBufconn(
+				t,
+				&capturingCheckoutPaymentServer{},
+				merchantEntitlementRecognitionServer{
+					entitlementID: tc.wireID,
+					recognizedAt:  timestamppb.New(recognizedAt),
+				},
+			)
+			got, err := client.RecordMerchantEntitlement(
+				withTestCorrelation(t.Context()),
+				extcheckoutpayment.RecordMerchantEntitlementInput{SourceType: "bnpl_contract", SourceID: "contract-uuid"},
+			)
+			if tc.valid {
+				require.NoError(t, err)
+				require.Equal(t, canonical, got.MerchantEntitlementID.String())
+				require.Equal(t, recognizedAt, got.RecognizedAt)
+				return
+			}
+
+			var failure *extcheckoutpayment.ClassifiedFailure
+			require.ErrorAs(t, err, &failure)
+			require.Equal(t, extcheckoutpayment.FailureClassAmbiguous, failure.Class)
+			require.True(t, got.MerchantEntitlementID.IsZero())
+			require.True(t, got.RecognizedAt.IsZero())
 		})
 	}
 }

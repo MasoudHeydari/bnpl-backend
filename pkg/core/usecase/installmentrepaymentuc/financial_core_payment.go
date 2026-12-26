@@ -131,7 +131,7 @@ func (uc *UseCase) ensureFinancialCoreInstallmentPayment(
 			return contractNotActiveError()
 		}
 
-		if contractRow.FinancialMerchantEntitlementID == nil || strings.TrimSpace(*contractRow.FinancialMerchantEntitlementID) == "" {
+		if contractRow.FinancialMerchantEntitlementID == nil || contractRow.FinancialMerchantEntitlementID.IsZero() {
 			return financialReceivableNotReadyError()
 		}
 
@@ -193,7 +193,7 @@ func (uc *UseCase) ensureFinancialCoreInstallmentPayment(
 		Currency:              string(attempt.Currency),
 		AmountMinor:           amountMinor,
 		Application:           extcheckoutpayment.ExistingReceivableCollectionApplication,
-		MerchantEntitlementID: strings.TrimSpace(*contractRow.FinancialMerchantEntitlementID),
+		MerchantEntitlementID: *contractRow.FinancialMerchantEntitlementID,
 		Description:           "BNPL installment repayment",
 		DueAt:                 installmentRow.DueAt,
 	})

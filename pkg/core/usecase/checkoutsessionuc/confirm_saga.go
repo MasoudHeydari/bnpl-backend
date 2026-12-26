@@ -992,7 +992,7 @@ func (s *confirmMerchantRecognizedStep) ExecuteTx(
 	if contractRow.Status != model.ActiveContractStatus ||
 		contractRow.FinancialMerchantEntitlementID == nil ||
 		contractRow.FinancialReceivableID == nil ||
-		*contractRow.FinancialMerchantEntitlementID == "" ||
+		contractRow.FinancialMerchantEntitlementID.IsZero() ||
 		*contractRow.FinancialReceivableID == "" {
 		reason := fmt.Sprintf("contract %s lacks durable Financial Core recognition", contractRow.ID)
 		return saga.StepResult{Outcome: saga.StepOutcomeReconcile, Reason: &reason}, nil

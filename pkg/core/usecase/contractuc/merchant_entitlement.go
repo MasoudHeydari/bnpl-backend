@@ -18,9 +18,10 @@ import (
 )
 
 type merchantEntitlementRecord struct {
-	MerchantEntitlementID string
+	MerchantEntitlementID model.ExternalMerchantEntitlementID
 	ReceivableID          string
 	AlreadyBound          bool
+	Point                 bool
 	RecognizedAt          time.Time
 
 	// Quote is the commission assessed before the Financial Core call. It is
@@ -57,6 +58,18 @@ func (uc *UseCase) EnsureMerchantEntitlement(
 	return uc.pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
 		return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
 			contractQ := uc.contract.Tx(tx)
+			if recorded.Point {
+				contractRow, bindErr := contractQ.LockByID(ctx, contractID)
+				if bindErr != nil {
+					return bindErr
+				}
+
+				bindErr = uc.requirePointEntitlementConflictFreeTx(ctx, tx, contractRow)
+				if bindErr != nil {
+					return bindErr
+				}
+			}
+
 			if _, bindErr := contractQ.BindMerchantEntitlementIfAbsent(
 				ctx,
 				contractID,
@@ -183,8 +196,25 @@ func (uc *UseCase) recordMerchantEntitlement(
 	}
 
 	if contractHasFinancialRecognition(contractRow) {
+		if contractRow.PointCheckoutSessionID != nil {
+			if uc.financialExecutions == nil {
+				return merchantEntitlementRecord{}, cerr.ServiceUnavailable(fmt.Errorf("%s: durable point entitlement execution is not configured", op))
+			}
+
+			err = commandreceipt.RequireNoFinancialConflict(
+				ctx,
+				uc.pool,
+				uc.financialExecutions,
+				merchantEntitlementCommandID(contractRow.ID),
+				merchantEntitlementOperation,
+			)
+			if err != nil {
+				return merchantEntitlementRecord{}, err
+			}
+		}
+
 		return merchantEntitlementRecord{
-			MerchantEntitlementID: strings.TrimSpace(*contractRow.FinancialMerchantEntitlementID),
+			MerchantEntitlementID: *contractRow.FinancialMerchantEntitlementID,
 			ReceivableID:          strings.TrimSpace(*contractRow.FinancialReceivableID),
 			AlreadyBound:          true,
 		}, nil
@@ -294,9 +324,10 @@ func (uc *UseCase) recordMerchantEntitlement(
 	// legacy receivable-gated paths remain durable until they are retired.
 	return merchantEntitlementRecord{
 		MerchantEntitlementID: entitlementID,
-		ReceivableID:          entitlementID,
+		ReceivableID:          entitlementID.String(),
 		RecognizedAt:          recognizedAt,
 		Quote:                 quote,
+		Point:                 contractRow.PointCheckoutSessionID != nil,
 	}, nil
 }
 
@@ -319,7 +350,7 @@ func validateMerchantFundingRecognitionTime(recognizedAt, createdAt time.Time) e
 // pointEntitlementEvidence holds only authoritative, immutable financial facts.
 // Transport replay metadata is deliberately excluded.
 type pointEntitlementEvidence struct {
-	MerchantEntitlementID string
+	MerchantEntitlementID model.ExternalMerchantEntitlementID
 	RecognizedAt          time.Time
 }
 
@@ -341,14 +372,14 @@ func (uc *UseCase) recordMerchantEntitlementWithFinancialCore(
 		)
 	}
 
-	commandID := uuid.NewSHA1(uuid.NameSpaceOID, []byte("bnpl.merchant-entitlement.v1:"+contractRow.ID.String()))
+	commandID := merchantEntitlementCommandID(contractRow.ID)
 	stable, err := commandreceipt.RunExclusiveWithEvidence(
 		ctx,
 		uc.pool,
 		uc.financialExecutions,
 		commandreceipt.ExecutionRequest{
 			CommandID: commandID,
-			Operation: "merchant_entitlement.record",
+			Operation: merchantEntitlementOperation,
 			Intent:    input,
 			Policy:    commandreceipt.ReplayExactIdempotent,
 			Clock:     uc.clock,
@@ -356,12 +387,12 @@ func (uc *UseCase) recordMerchantEntitlementWithFinancialCore(
 		func(ctx context.Context) (pointEntitlementEvidence, error) {
 			result, sendErr := uc.checkoutPaymentClient.RecordMerchantEntitlement(ctx, input)
 			partial := pointEntitlementEvidence{}
-			id := strings.TrimSpace(result.MerchantEntitlementID)
-			if id != "" && len(id) <= maxFinancialIdentifierLength {
+			id := result.MerchantEntitlementID
+			if !id.IsZero() {
 				partial.MerchantEntitlementID = id
 			}
 			recognizedAt := result.RecognizedAt.UTC().Truncate(time.Microsecond)
-			if validateMerchantFundingRecognitionTime(recognizedAt, contractRow.CreatedAt) == nil {
+			if !id.IsZero() && validateMerchantFundingRecognitionTime(recognizedAt, contractRow.CreatedAt) == nil {
 				partial.RecognizedAt = recognizedAt
 			}
 			if sendErr != nil {
@@ -381,7 +412,7 @@ func (uc *UseCase) recordMerchantEntitlementWithFinancialCore(
 		},
 		func(observed pointEntitlementEvidence) map[string]any {
 			facts := map[string]any{}
-			if observed.MerchantEntitlementID != "" {
+			if !observed.MerchantEntitlementID.IsZero() {
 				facts["merchant_entitlement_id"] = observed.MerchantEntitlementID
 			}
 			if !observed.RecognizedAt.IsZero() {
@@ -404,12 +435,12 @@ func validateRecordedMerchantEntitlementResult(
 	result extcheckoutpayment.RecordMerchantEntitlementResult,
 	contractRow model.Contract,
 	requireRecognition bool,
-) (string, time.Time, error) {
+) (model.ExternalMerchantEntitlementID, time.Time, error) {
 	const op = "contractuc.validateRecordedMerchantEntitlementResult"
 
-	entitlementID := strings.TrimSpace(result.MerchantEntitlementID)
-	if entitlementID == "" || len(entitlementID) > maxFinancialIdentifierLength {
-		return "", time.Time{}, financialCoreCheckoutPaymentUnavailableError(
+	entitlementID := result.MerchantEntitlementID
+	if entitlementID.IsZero() {
+		return model.ExternalMerchantEntitlementID{}, time.Time{}, financialCoreCheckoutPaymentUnavailableError(
 			extcheckoutpayment.NewFailure(
 				extcheckoutpayment.FailureClassAmbiguous,
 				fmt.Errorf("%s: financial core returned invalid merchant entitlement id", op),
@@ -420,7 +451,7 @@ func validateRecordedMerchantEntitlementResult(
 	recognizedAt := result.RecognizedAt.UTC().Truncate(time.Microsecond)
 	if requireRecognition {
 		if err := validateMerchantFundingRecognitionTime(recognizedAt, contractRow.CreatedAt); err != nil {
-			return "", time.Time{}, financialCoreCheckoutPaymentUnavailableError(
+			return model.ExternalMerchantEntitlementID{}, time.Time{}, financialCoreCheckoutPaymentUnavailableError(
 				extcheckoutpayment.NewFailure(extcheckoutpayment.FailureClassAmbiguous, err),
 			)
 		}
@@ -441,5 +472,30 @@ func contractStatusAllowed(status model.ContractStatus, allowed []model.Contract
 
 func contractHasFinancialRecognition(contractRow model.Contract) bool {
 	return contractRow.FinancialMerchantEntitlementID != nil &&
-		strings.TrimSpace(*contractRow.FinancialMerchantEntitlementID) != ""
+		!contractRow.FinancialMerchantEntitlementID.IsZero()
+}
+
+const merchantEntitlementOperation = "merchant_entitlement.record"
+
+func merchantEntitlementCommandID(contractID model.ContractID) uuid.UUID {
+	return uuid.NewSHA1(uuid.NameSpaceOID, []byte("bnpl.merchant-entitlement.v1:"+contractID.String()))
+}
+
+func (uc *UseCase) requirePointEntitlementConflictFreeTx(ctx context.Context, tx repo.Tx, contractRow model.Contract) error {
+	const op = "contractuc.UseCase.requirePointEntitlementConflictFreeTx"
+	if contractRow.PointCheckoutSessionID == nil {
+		return nil
+	}
+
+	if uc.financialExecutions == nil {
+		return cerr.ServiceUnavailable(fmt.Errorf("%s: durable point entitlement execution is not configured", op))
+	}
+
+	return commandreceipt.RequireNoFinancialConflictTx(
+		ctx,
+		tx,
+		uc.financialExecutions,
+		merchantEntitlementCommandID(contractRow.ID),
+		merchantEntitlementOperation,
+	)
 }

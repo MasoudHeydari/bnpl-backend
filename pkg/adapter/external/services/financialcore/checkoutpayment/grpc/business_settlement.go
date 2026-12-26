@@ -12,6 +12,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	extcheckoutpayment "github.com/parstis/bnpl-backend/pkg/core/external/checkoutpayment"
 	extmerchantsettlement "github.com/parstis/bnpl-backend/pkg/core/external/merchantsettlement"
+	"github.com/parstis/bnpl-backend/pkg/core/model"
 )
 
 // These aliases preserve the adapter-facing command names.
@@ -30,6 +31,11 @@ func (c *Client) ActivateNewPosition(
 ) (SettlementPosition, error) {
 	const op = "grpc.Client.ActivateNewPosition"
 
+	entitlementID, err := model.ParseExternalMerchantEntitlementID(input.EntitlementID)
+	if err != nil {
+		return SettlementPosition{}, cerr.InvalidArgument(fmt.Errorf("%s: invalid entitlement UUID", op))
+	}
+
 	if input.RequestID == uuid.Nil || input.PositionID == uuid.Nil || input.RequestID == input.PositionID ||
 		input.MerchantID.IsZero() || strings.TrimSpace(input.EntitlementID) == "" {
 		return SettlementPosition{}, cerr.InvalidArgument(fmt.Errorf("%s: incomplete position command", op))
@@ -38,7 +44,7 @@ func (c *Client) ActivateNewPosition(
 	callCtx, cancel := context.WithTimeout(ctx, c.timeout)
 	defer cancel()
 
-	callCtx, err := withOutboundCorrelationMetadata(callCtx)
+	callCtx, err = withOutboundCorrelationMetadata(callCtx)
 	if err != nil {
 		return SettlementPosition{}, fmt.Errorf("%s: %w", op, err)
 	}
@@ -46,7 +52,7 @@ func (c *Client) ActivateNewPosition(
 	request := &businesssettlementv1.ActivateNewPositionRequest{
 		RequestId:               input.RequestID.String(),
 		PositionId:              input.PositionID.String(),
-		MerchantEntitlementId:   input.EntitlementID,
+		MerchantEntitlementId:   entitlementID.String(),
 		MerchantId:              input.MerchantID.String(),
 		ExpectedPositionVersion: 1,
 	}
@@ -77,6 +83,11 @@ func (c *Client) RequestSettlement(
 ) (SettlementAcceptance, error) {
 	const op = "grpc.Client.RequestSettlement"
 
+	entitlementID, err := model.ParseExternalMerchantEntitlementID(input.EntitlementID)
+	if err != nil {
+		return SettlementAcceptance{}, cerr.InvalidArgument(fmt.Errorf("%s: invalid entitlement UUID", op))
+	}
+
 	if input.RequestID == uuid.Nil || input.MerchantID.IsZero() ||
 		strings.TrimSpace(input.EntitlementID) == "" || input.AmountMinor <= 0 ||
 		strings.TrimSpace(string(input.Currency)) == "" || strings.TrimSpace(input.SourceType) == "" ||
@@ -89,14 +100,14 @@ func (c *Client) RequestSettlement(
 	callCtx, cancel := context.WithTimeout(ctx, c.timeout)
 	defer cancel()
 
-	callCtx, err := withOutboundCorrelationMetadata(callCtx)
+	callCtx, err = withOutboundCorrelationMetadata(callCtx)
 	if err != nil {
 		return SettlementAcceptance{}, fmt.Errorf("%s: %w", op, err)
 	}
 
 	request := &businesssettlementv1.RequestSettlementRequest{
 		RequestId:             input.RequestID.String(),
-		MerchantEntitlementId: input.EntitlementID,
+		MerchantEntitlementId: entitlementID.String(),
 		MerchantId:            input.MerchantID.String(),
 		Amount:                &financialcommonv1.Money{Currency: string(input.Currency), AmountMinor: input.AmountMinor},
 		SourceType:            input.SourceType,

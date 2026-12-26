@@ -158,7 +158,7 @@ func (f *pgSettlementFixture) contractWithGross(t *testing.T, gross uint64) mode
 	t.Helper()
 
 	contractID, decisionID := uuid.New(), uuid.New()
-	entitlement := "fc-entitlement-" + contractID.String()
+	entitlement := model.ExternalMerchantEntitlementID(uuid.NewSHA1(uuid.NameSpaceOID, []byte("bnpl.fixture.entitlement:"+contractID.String())))
 
 	f.exec(t, `INSERT INTO decisions(id,type,target_type,target_id,outcome,reason_codes,policy_id,policy_version,jurisdiction,actor_type,decided_at,idempotency_key,idempotency_fingerprint) VALUES($1,'credit_limit','customer_profile',$2,'approved',ARRAY['CHECKOUT_APPROVED'],'checkout_contract_approval','settlement_it','IR','system',now(),$3,$4)`, decisionID, f.customer, uuid.NewString(), "sha256:"+strings.Repeat("0", 64))
 	f.exec(
@@ -299,7 +299,7 @@ func (f *pgSettlementFixture) activationQuote(t *testing.T, uc *UseCase, contrac
 	}
 
 	f.exec(t, `UPDATE contracts
-	    SET financial_merchant_entitlement_id = $2, financial_receivable_id = $2
+	    SET financial_merchant_entitlement_id = $2::uuid, financial_receivable_id = $2::uuid::text
 	    WHERE id = $1 AND financial_merchant_entitlement_id IS NULL`,
 		contract.ID,
 		*contract.FinancialMerchantEntitlementID,

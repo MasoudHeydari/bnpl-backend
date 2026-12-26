@@ -7,7 +7,7 @@ const Migration = "000_schema.sql"
 const policyRevisionTrigger = "bump_managed_policy_assignment_revision"
 
 // MigrationSHA256 fingerprints the reviewed baseline schema SQL.
-const MigrationSHA256 = "sha256:b28b78a7a3626c3910daa91ce2d8ec27b93f9aed31ca5fa5d69635b9728962f3"
+const MigrationSHA256 = "sha256:4a2d26289eab1df2a17385d5175db0e60c1ec73459b33ff3dbe7fc41145ef443"
 
 var managed = []Invariant{
 	{
@@ -95,14 +95,14 @@ var managed = []Invariant{
 		Schema: "bnpl", Table: "contracts", Trigger: "guard_contract_merchant_financial_binding", Function: "guard_contract_merchant_financial_binding", Migration: Migration,
 		Guidance: "Inspect phase-four financial integrity and restore through a reviewed migration.",
 		Code:     "pkg/core/usecase/merchantsettlementuc", EnabledState: "O",
-		TriggerType: 19, Deferred: false, FunctionSHA256: "861cfd5b183b7e010bad0efa2438986bd0471b892b509ac7db59ef87cac100fa",
+		TriggerType: 19, Deferred: false, FunctionSHA256: "32be93312534471cfc224f39514a5bc1299dcd0d91e7e1d293ee663e58eb6b37",
 	},
 	{
 		Name: "verify_contract_insert_merchant_financial_binding", Description: "Recognized contracts require a matching quote on commit.", Owner: "MerchantSettlement",
 		Schema: "bnpl", Table: "contracts", Trigger: "verify_contract_insert_merchant_financial_binding", Function: "guard_contract_merchant_financial_binding", Migration: Migration,
 		Guidance: "Inspect phase-four financial integrity and restore through a reviewed migration.",
 		Code:     "pkg/core/usecase/merchantsettlementuc", EnabledState: "O",
-		TriggerType: 5, Deferred: true, FunctionSHA256: "861cfd5b183b7e010bad0efa2438986bd0471b892b509ac7db59ef87cac100fa",
+		TriggerType: 5, Deferred: true, FunctionSHA256: "32be93312534471cfc224f39514a5bc1299dcd0d91e7e1d293ee663e58eb6b37",
 	},
 	{
 		Name: "verify_merchant_settlement_installment_totals", Description: "Payout installments conserve frozen or refund-adjusted net.", Owner: "MerchantSettlement",
@@ -193,7 +193,7 @@ var managed = []Invariant{
 		Guidance: "Inspect phase-four financial integrity and restore through a reviewed migration.",
 		Code:     "pkg/core/usecase/merchantsettlementuc", EnabledState: "O",
 		TriggerType: 23, Deferred: false,
-		FunctionSHA256: "dfbe3feb0a27d64f1e66466ed934d64600e1afe9c8100e77ad3b09f917206782",
+		FunctionSHA256: "362283d388d1d78e8954f4c1e7a391cd29ac8c00f9c1186b2d39e9565605a639",
 	},
 	{
 		Name: "verify_merchant_settlement_adjusted_totals", Description: "Current installment totals match the revised settlement obligation.", Owner: "MerchantSettlement",

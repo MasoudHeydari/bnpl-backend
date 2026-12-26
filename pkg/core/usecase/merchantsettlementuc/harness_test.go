@@ -29,7 +29,7 @@ import (
 
 const (
 	testGrossAmountMinor = uint64(100_000_000)
-	testEntitlementID    = "fc-entitlement-1"
+	testEntitlementID    = "8018a5e5-cb46-5893-beb2-0a328d7aaede"
 )
 
 func tehran(t *testing.T) *time.Location {
@@ -1273,7 +1273,7 @@ func newHarness(t *testing.T, settlementJSON string) *harness {
 	}
 	s.merchants[merchant.ID] = merchant
 
-	entitlement := testEntitlementID
+	entitlement := model.ExternalMerchantEntitlementID(uuid.MustParse(testEntitlementID))
 	planCode := "pay_in_4_upfront"
 	contract := model.Contract{
 		ID:                             model.ContractID(uuid.New()),

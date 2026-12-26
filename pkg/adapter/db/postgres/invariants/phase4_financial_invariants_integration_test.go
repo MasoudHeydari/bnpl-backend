@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/stretchr/testify/require"
 
+	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/test/support/agreementfixture"
 	"github.com/parstis/bnpl-backend/test/support/financingplanfixture"
 )
@@ -65,7 +66,7 @@ INSERT INTO merchant_settlement_adjustments (
     revised_net_amount_minor, paid_amount_minor, recoverable_amount_minor, recovery_delta_amount_minor,
     manual_payable_amount_minor, financial_idempotency_key, state, next_attempt_at, created_at, updated_at
 )
-VALUES ($1, $2, $3, decode(repeat('00', 32), 'hex'), 'fixture-refund', $4, 'test-entitlement', 'IRR',
+VALUES ($1, $2, $3, decode(repeat('00', 32), 'hex'), 'fixture-refund', $4, '5f3c3efa-a26d-5baf-83b2-6165269a2dcc', 'IRR',
     100, $5, 50, 300, 2, 48, $6, 49, 49, 0, $3, 'pending', now(), now(), now())
 `
 
@@ -184,11 +185,18 @@ func TestRuntimePhase4FinancialIntegrity(t *testing.T) {
 	check(
 		"23514",
 		"guard_contract_merchant_financial_binding",
-		`UPDATE contracts SET financial_merchant_entitlement_id='test-entitlement' WHERE id=$1`,
+		`UPDATE contracts SET financial_merchant_entitlement_id='5f3c3efa-a26d-5baf-83b2-6165269a2dcc' WHERE id=$1`,
 		source.contract,
 	)
 	mustExec(insertPayoutQuoteSQL, source.contract, 3)
-	mustExec(`UPDATE contracts SET financial_merchant_entitlement_id='test-entitlement' WHERE id=$1`, source.contract)
+	check("22P02", "", `UPDATE contracts SET financial_merchant_entitlement_id='invalid' WHERE id=$1`, source.contract)
+	check("22P02", "", `UPDATE contracts SET financial_merchant_entitlement_id='' WHERE id=$1`, source.contract)
+	check("23514", "guard_contract_merchant_financial_binding", `UPDATE contracts SET financial_merchant_entitlement_id='00000000-0000-0000-0000-000000000000' WHERE id=$1`, source.contract)
+	mustExec(`UPDATE contracts SET financial_merchant_entitlement_id='5F3C3EFA-A26D-5BAF-83B2-6165269A2DCC' WHERE id=$1`, source.contract)
+	var storedEntitlement model.ExternalMerchantEntitlementID
+	err = f.runtime.QueryRow(f.ctx, `SELECT financial_merchant_entitlement_id FROM contracts WHERE id=$1`, source.contract).Scan(&storedEntitlement)
+	require.NoError(t, err)
+	require.Equal(t, "5f3c3efa-a26d-5baf-83b2-6165269a2dcc", storedEntitlement.String())
 	check(
 		"23514",
 		"guard_contract_merchant_financial_binding",
@@ -276,7 +284,7 @@ func TestRuntimePhase4FinancialIntegrity(t *testing.T) {
 	mustExec(
 		`UPDATE merchant_settlement_installments
           SET status='sent', claim_owner=NULL, claim_until=NULL, next_reconcile_at=now(),
-              dispatch_merchant_id=$2::uuid::text, dispatch_entitlement_id='test-entitlement', updated_at=now()
+              dispatch_merchant_id=$2::uuid::text, dispatch_entitlement_id='5f3c3efa-a26d-5baf-83b2-6165269a2dcc', updated_at=now()
           WHERE id=$1`,
 		installment, source.externalMerchant,
 	)

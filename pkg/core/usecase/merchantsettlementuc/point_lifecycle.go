@@ -84,6 +84,13 @@ func (w *PointLifecycle) ActivateNewPosition(
 	const op = "merchantsettlementuc.PointLifecycle.ActivateNewPosition"
 
 	key, input := intent.Journal, intent.Command
+	entitlementID, err := model.ParseExternalMerchantEntitlementID(input.EntitlementID)
+	if err != nil {
+		return extmerchantsettlement.SettlementPosition{}, cerr.InvalidArgument(err)
+	}
+
+	input.EntitlementID = entitlementID.String()
+	intent.Command = input
 	if !key.valid() || key.CommandID != input.RequestID || input.PositionID == uuid.Nil ||
 		input.PositionID == key.CommandID || input.PositionID == key.ReceiptID ||
 		input.MerchantID.IsZero() || strings.TrimSpace(input.EntitlementID) == "" {
@@ -134,6 +141,13 @@ func (w *PointLifecycle) RequestSettlement(
 	const op = "merchantsettlementuc.PointLifecycle.RequestSettlement"
 
 	key, position := intent.Journal, intent.Position
+	entitlementID, err := model.ParseExternalMerchantEntitlementID(position.Command.EntitlementID)
+	if err != nil {
+		return extmerchantsettlement.SettlementAcceptance{}, cerr.InvalidArgument(err)
+	}
+
+	position.Command.EntitlementID = entitlementID.String()
+	intent.Position = position
 	if !key.valid() || !position.Journal.valid() ||
 		key.CommandID == position.Journal.CommandID || key.CommandID == position.Journal.ReceiptID ||
 		key.ReceiptID == position.Journal.CommandID || key.ReceiptID == position.Journal.ReceiptID ||

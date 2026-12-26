@@ -38,7 +38,8 @@ func TestPostgreSQLSettlement_PointTerminationDoesNotInterruptPOSReconciliation(
 	sent := f.installments(t, contract.ID)[0]
 	require.Equal(t, model.SentMerchantSettlementInstallmentStatus, sent.Status)
 	require.NotNil(t, sent.DispatchMerchantID)
-	require.Equal(t, contract.FinancialMerchantEntitlementID, sent.DispatchEntitlementID)
+	require.NotNil(t, sent.DispatchEntitlementID)
+	require.Equal(t, contract.FinancialMerchantEntitlementID.String(), *sent.DispatchEntitlementID)
 	require.NotNil(t, sent.NextReconcileAt)
 
 	f.exec(t, `INSERT INTO merchant_acceptance_point_lifecycle (

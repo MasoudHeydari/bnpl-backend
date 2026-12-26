@@ -73,7 +73,7 @@ func (c *recordingCheckoutPaymentClient) RecordMerchantEntitlement(
 
 	c.calls = append(c.calls, input)
 
-	return extcheckoutpayment.RecordMerchantEntitlementResult{MerchantEntitlementID: "fc-entitlement-fee-aware"}, nil
+	return extcheckoutpayment.RecordMerchantEntitlementResult{MerchantEntitlementID: model.ExternalMerchantEntitlementID(uuid.MustParse("6c8aead7-269e-5764-8e0b-6574ef9a2147"))}, nil
 }
 
 type fixedMerchantPolicies struct {

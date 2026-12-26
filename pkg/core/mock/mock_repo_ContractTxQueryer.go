@@ -41,7 +41,7 @@ func (_m *ContractTxQueryer) EXPECT() *ContractTxQueryer_Expecter {
 }
 
 // BindMerchantEntitlementIfAbsent provides a mock function for the type ContractTxQueryer
-func (_mock *ContractTxQueryer) BindMerchantEntitlementIfAbsent(ctx context.Context, id model.ContractID, merchantEntitlementID string, updatedAt time.Time) (model.Contract, error) {
+func (_mock *ContractTxQueryer) BindMerchantEntitlementIfAbsent(ctx context.Context, id model.ContractID, merchantEntitlementID model.ExternalMerchantEntitlementID, updatedAt time.Time) (model.Contract, error) {
 	ret := _mock.Called(ctx, id, merchantEntitlementID, updatedAt)
 
 	if len(ret) == 0 {
@@ -50,15 +50,15 @@ func (_mock *ContractTxQueryer) BindMerchantEntitlementIfAbsent(ctx context.Cont
 
 	var r0 model.Contract
 	var r1 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, model.ContractID, string, time.Time) (model.Contract, error)); ok {
+	if returnFunc, ok := ret.Get(0).(func(context.Context, model.ContractID, model.ExternalMerchantEntitlementID, time.Time) (model.Contract, error)); ok {
 		return returnFunc(ctx, id, merchantEntitlementID, updatedAt)
 	}
-	if returnFunc, ok := ret.Get(0).(func(context.Context, model.ContractID, string, time.Time) model.Contract); ok {
+	if returnFunc, ok := ret.Get(0).(func(context.Context, model.ContractID, model.ExternalMerchantEntitlementID, time.Time) model.Contract); ok {
 		r0 = returnFunc(ctx, id, merchantEntitlementID, updatedAt)
 	} else {
 		r0 = ret.Get(0).(model.Contract)
 	}
-	if returnFunc, ok := ret.Get(1).(func(context.Context, model.ContractID, string, time.Time) error); ok {
+	if returnFunc, ok := ret.Get(1).(func(context.Context, model.ContractID, model.ExternalMerchantEntitlementID, time.Time) error); ok {
 		r1 = returnFunc(ctx, id, merchantEntitlementID, updatedAt)
 	} else {
 		r1 = ret.Error(1)
@@ -74,13 +74,13 @@ type ContractTxQueryer_BindMerchantEntitlementIfAbsent_Call struct {
 // BindMerchantEntitlementIfAbsent is a helper method to define mock.On call
 //   - ctx context.Context
 //   - id model.ContractID
-//   - merchantEntitlementID string
+//   - merchantEntitlementID model.ExternalMerchantEntitlementID
 //   - updatedAt time.Time
 func (_e *ContractTxQueryer_Expecter) BindMerchantEntitlementIfAbsent(ctx any, id any, merchantEntitlementID any, updatedAt any) *ContractTxQueryer_BindMerchantEntitlementIfAbsent_Call {
 	return &ContractTxQueryer_BindMerchantEntitlementIfAbsent_Call{Call: _e.mock.On("BindMerchantEntitlementIfAbsent", ctx, id, merchantEntitlementID, updatedAt)}
 }
 
-func (_c *ContractTxQueryer_BindMerchantEntitlementIfAbsent_Call) Run(run func(ctx context.Context, id model.ContractID, merchantEntitlementID string, updatedAt time.Time)) *ContractTxQueryer_BindMerchantEntitlementIfAbsent_Call {
+func (_c *ContractTxQueryer_BindMerchantEntitlementIfAbsent_Call) Run(run func(ctx context.Context, id model.ContractID, merchantEntitlementID model.ExternalMerchantEntitlementID, updatedAt time.Time)) *ContractTxQueryer_BindMerchantEntitlementIfAbsent_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
@@ -90,9 +90,9 @@ func (_c *ContractTxQueryer_BindMerchantEntitlementIfAbsent_Call) Run(run func(c
 		if args[1] != nil {
 			arg1 = args[1].(model.ContractID)
 		}
-		var arg2 string
+		var arg2 model.ExternalMerchantEntitlementID
 		if args[2] != nil {
-			arg2 = args[2].(string)
+			arg2 = args[2].(model.ExternalMerchantEntitlementID)
 		}
 		var arg3 time.Time
 		if args[3] != nil {
@@ -113,7 +113,7 @@ func (_c *ContractTxQueryer_BindMerchantEntitlementIfAbsent_Call) Return(contrac
 	return _c
 }
 
-func (_c *ContractTxQueryer_BindMerchantEntitlementIfAbsent_Call) RunAndReturn(run func(ctx context.Context, id model.ContractID, merchantEntitlementID string, updatedAt time.Time) (model.Contract, error)) *ContractTxQueryer_BindMerchantEntitlementIfAbsent_Call {
+func (_c *ContractTxQueryer_BindMerchantEntitlementIfAbsent_Call) RunAndReturn(run func(ctx context.Context, id model.ContractID, merchantEntitlementID model.ExternalMerchantEntitlementID, updatedAt time.Time) (model.Contract, error)) *ContractTxQueryer_BindMerchantEntitlementIfAbsent_Call {
 	_c.Call.Return(run)
 	return _c
 }

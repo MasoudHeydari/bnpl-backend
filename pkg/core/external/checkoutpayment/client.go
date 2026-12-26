@@ -187,7 +187,7 @@ type PrepareCollectionObligationInput struct {
 	Currency              string
 	AmountMinor           int64
 	Application           CollectionApplication
-	MerchantEntitlementID string // required when Application is existing_receivable
+	MerchantEntitlementID model.ExternalMerchantEntitlementID // required when Application is existing_receivable
 	Description           string
 	DueAt                 time.Time
 }
@@ -225,7 +225,7 @@ type RecordMerchantEntitlementInput struct {
 
 // RecordMerchantEntitlementResult identifies the durable FC merchant entitlement.
 type RecordMerchantEntitlementResult struct {
-	MerchantEntitlementID string
+	MerchantEntitlementID model.ExternalMerchantEntitlementID
 	// RecognizedAt is Financial Core’s original recognition instant, unchanged on replay.
 	RecognizedAt           time.Time
 	ReusedIdempotentResult bool

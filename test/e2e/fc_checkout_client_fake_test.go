@@ -13,7 +13,10 @@ import (
 	"sync"
 	"time"
 
+	"github.com/google/uuid"
+
 	extcheckoutpayment "github.com/parstis/bnpl-backend/pkg/core/external/checkoutpayment"
+	"github.com/parstis/bnpl-backend/pkg/core/model"
 )
 
 // fcCallKind identifies which Financial Core checkout client method was invoked.
@@ -682,7 +685,7 @@ func (c *controllableCheckoutPaymentClient) RecordMerchantEntitlement(
 	}
 
 	result := extcheckoutpayment.RecordMerchantEntitlementResult{
-		MerchantEntitlementID: fmt.Sprintf("entitlement-%s", input.SourceID),
+		MerchantEntitlementID: model.ExternalMerchantEntitlementID(uuid.NewSHA1(uuid.NameSpaceOID, []byte("bnpl.fixture.entitlement:"+input.SourceID))),
 		RecognizedAt:          c.recognitionTime().UTC(),
 	}
 

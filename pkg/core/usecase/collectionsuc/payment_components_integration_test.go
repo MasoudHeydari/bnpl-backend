@@ -86,7 +86,7 @@ func TestPostgreSQLRepayment_RejectsSecondPaymentAfterPaid(t *testing.T) {
 	var contract model.ContractID
 	var externalSubjectID model.ExternalSubjectID
 	require.NoError(t, f.pool.Pool.QueryRow(f.ctx, `SELECT contract_id FROM installments WHERE id=$1`, installment).Scan(&contract))
-	f.pinMerchantRecognition(t, contract, "entitlement-1")
+	f.pinMerchantRecognition(t, contract, "12f08852-12b0-58d8-ac98-cc4de3678ac8")
 	require.NoError(t, f.pool.Pool.QueryRow(f.ctx, `SELECT external_subject_id FROM customer_profiles WHERE id=$1`, customer).Scan(&externalSubjectID))
 	uc, e := installmentrepaymentuc.New(
 		f.pool,
@@ -198,7 +198,7 @@ func testFullCommandSettlement(t *testing.T, restricted bool) {
 	require.NoError(t, f.pool.Pool.QueryRow(f.ctx, `SELECT external_subject_id FROM customer_profiles WHERE id=$1`, customer).Scan(&externalSubjectID))
 	f.exec(t, `UPDATE installments SET due_at=$2,grace_period_days=0 WHERE id=$1`, target, f.now.Add(-48*time.Hour))
 	f.exec(t, `UPDATE contracts SET requested_amount_minor=200,approved_financed_amount_minor=200,remaining_principal_amount_minor=100 WHERE id=$1`, contract)
-	f.pinMerchantRecognition(t, contract, "entitlement-complete")
+	f.pinMerchantRecognition(t, contract, "4f9ff7b3-19b1-5c53-a010-65d7eafbca2b")
 	f.exec(t, `UPDATE credit_accounts SET limit_amount_minor=1000,exposure_amount_minor=100 WHERE customer_id=$1`, customer)
 	f.exec(t, `INSERT INTO installment_charges(installment_id,charge_type,charge_status,amount_minor,currency,payer_type,recipient_type,policy_id,policy_version,assessed_at,metadata) VALUES($1,'late_fee','applied',20,'IRR','customer','platform','test','v1',$2,'{}'),($1,'discount','applied',10,'IRR','customer','platform','test','v1',$2,'{}')`, target, f.now)
 	individualDeny := f.denyAllocationForInstallment(t, target)

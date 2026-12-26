@@ -321,7 +321,7 @@ func (uc *UseCase) deferPointTerminalRecovery(
 }
 
 func pointContractHasCollectionOrEntitlement(contractRow model.Contract) bool {
-	if contractRow.FinancialMerchantEntitlementID != nil && strings.TrimSpace(*contractRow.FinancialMerchantEntitlementID) != "" {
+	if contractRow.FinancialMerchantEntitlementID != nil && !contractRow.FinancialMerchantEntitlementID.IsZero() {
 		return true
 	}
 

@@ -80,7 +80,7 @@ func TestEnsureCheckoutCollectionObligation_UsesPreRecognitionCashAndExternalIDs
 		func(in extcheckoutpayment.PrepareCollectionObligationInput) bool {
 			return in.Application == extcheckoutpayment.PreRecognitionCashCollectionApplication &&
 				in.AmountMinor == 40 &&
-				in.MerchantEntitlementID == "" &&
+				in.MerchantEntitlementID.IsZero() &&
 				in.ExternalMerchantID == merchantID.String() &&
 				in.ExternalCustomerID == externalCustomerID.String() &&
 				in.ExternalMerchantID != merchantProfileID.String() &&

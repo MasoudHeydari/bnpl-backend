@@ -294,9 +294,9 @@ func collectionPlan(t *testing.T, client *financialcorefake.Client, now time.Tim
 		MerchantPayableAmountMinor: 500,
 	})
 	require.NoError(t, err)
-	recognitionID, err := client.RecognizedReceivableReference(entitlement.MerchantEntitlementID)
+	recognitionID, err := client.RecognizedReceivableReference(entitlement.MerchantEntitlementID.String())
 	require.NoError(t, err)
-	require.NotEqual(t, entitlement.MerchantEntitlementID, recognitionID)
+	require.NotEqual(t, entitlement.MerchantEntitlementID.String(), recognitionID)
 	shareID := uuid.New()
 
 	return collectionpayment.Plan{
@@ -323,7 +323,7 @@ func collectionPlan(t *testing.T, client *financialcorefake.Client, now time.Tim
 			Components: []collectionpayment.Component{{
 				ID:               uuid.New(),
 				Kind:             collectionpayment.PrincipalComponent,
-				FinancialClaimID: entitlement.MerchantEntitlementID,
+				FinancialClaimID: entitlement.MerchantEntitlementID.String(),
 				Assessment: collectionpayment.Assessment{
 					SourceType:      "fixture",
 					SourceID:        "assessment",
@@ -341,7 +341,7 @@ func collectionPlan(t *testing.T, client *financialcorefake.Client, now time.Tim
 					AmountMinor:          500,
 					RuleReference:        "collection-rule",
 					RuleVersion:          "1",
-					EntitlementReference: entitlement.MerchantEntitlementID,
+					EntitlementReference: entitlement.MerchantEntitlementID.String(),
 					RecognitionReference: recognitionID,
 					FundingShareID:       &shareID,
 				}},

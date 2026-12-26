@@ -1,6 +1,7 @@
 package checkoutsessionuc
 
 import (
+	"github.com/google/uuid"
 	"testing"
 	"time"
 
@@ -46,7 +47,7 @@ func TestPointContractHasCollectionOrEntitlement(t *testing.T) {
 
 	require.False(t, pointContractHasCollectionOrEntitlement(model.Contract{}))
 
-	entitlement := "ent-1"
+	entitlement := model.ExternalMerchantEntitlementID(uuid.MustParse("82806897-2d08-50b1-ba85-a5895fdef1cf"))
 	require.True(t, pointContractHasCollectionOrEntitlement(model.Contract{FinancialMerchantEntitlementID: &entitlement}))
 
 	success := "pay-1"
