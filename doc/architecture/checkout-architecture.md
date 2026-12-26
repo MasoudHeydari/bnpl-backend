@@ -242,9 +242,15 @@ Managed Preview, Selection and historical Offer identity are resolved or frozen 
   A stale failure, partial response or conflict cannot clear a newer lease.
   A valid, nonzero FC entitlement UUID survives an incomplete recognition
   response; an invalid or absent UUID contributes no trusted evidence. UUIDs
-  are parsed at external boundaries and stored canonically (the dedicated
-  contract binding is PostgreSQL UUID; generic receivable references remain
-  distinct). Only a complete validated receipt becomes successful. Entitlement
+  are structurally validated before parsing at external boundaries and stored
+  canonically (the dedicated contract binding is PostgreSQL UUID; generic
+  receivable references remain distinct). Canonical, case-insensitive
+  hexadecimal, compact 32-digit, correctly braced and case-insensitive
+  `urn:uuid:` representations are valid. Zero, whitespace (including leading
+  or trailing whitespace), invalid prefixes/suffixes, arbitrary wrappers,
+  invalid separators and invalid hexadecimal are rejected. Text SQL scans and
+  text/JSON decoding use the same validator; raw 16-byte database UUIDs remain
+  supported but zero is rejected. Only a complete validated receipt becomes successful. Entitlement
   replay metadata is not a financial fact; timestamp comparisons use the
   database's microsecond precision, and JSON retains integer precision.
 - An unresolved financial integrity incident is independent of execution
@@ -253,10 +259,38 @@ Managed Preview, Selection and historical Offer identity are resolved or frozen 
   and immutable command/aggregate identity. A prior success stays succeeded;
   a later compatible response cannot resolve an incident automatically. No
   claim, replay or new dependent dispatch can consume conflicted evidence.
-  Existing Point position receipts and contract binding transactions check the
-  durable conflict; a dependent settlement claim locks its prerequisite row
-  before recording dispatch. The ordinary replay/claim SQL counts above are
-  unchanged; a dependent claim adds a prerequisite lock. Kafka takes a
+  Contract binding transactions check the durable conflict. A position
+  activation depends on the successful entitlement of its originating sale;
+  its command ID is derived from the exact contract ID and the immutable
+  source type, source ID/version, external merchant and accepted entitlement
+  ID are checked. Settlement depends independently on the current sale's
+  entitlement and the accepted position execution (exact activation identity
+  and result); it also checks the pinned destination and currency. A shared
+  position is not treated as belonging to its originating sale: conflict on
+  one entitlement blocks that sale, not other healthy entitlements; conflict
+  on the position blocks new operations depending on that position.
+- All dependent execution rows, including the target, are locked once in
+  ascending UUID order inside the same short Claim transaction; duplicate or
+  self-referential dependencies are rejected. Claim and marking dispatch are
+  committed only if every prerequisite is successful, related and free of
+  durable conflict. Cached receipts are checked against the execution result
+  and the same dependency guards; a receipt read for historical inspection
+  is not authorization for new financial work. A contradiction committed
+  before Claim blocks dispatch. A contradiction committed after Claim
+  cannot atomically cancel an external RPC: reconcile the already-started
+  operation and preserve its valid late result, without authorizing another
+  dispatch or resolving the dependency incident. No network call occurs under
+  these locks. The ordinary replay/claim SQL counts above are unchanged; add
+  one locked read for position activation, two for settlement Claim. The
+  separate pre-Claim position conflict transaction is removed.
+- PostgreSQL protects `conflict_evidence` as an ordered JSONB array: the exact
+  prefix (ordinal and JSONB equality) must remain unchanged, including duplicate
+  observations and nested values. Containment alone was insufficient. Evidence
+  maps protect each existing top-level value by JSONB equality; new facts may
+  be appended without modifying previous facts. Dispatch-token map values are
+  scalar UUID strings and the existing containment guard remains sufficient
+  for old generation keys. Successful results, generation and lease fencing
+  remain unchanged. Kafka takes a
   committed financial-evidence conflict through its existing nonretryable/DLQ
   route; ordinary conflicts and in-progress outcomes remain retryable. No
   manual resolution API exists: preserve the evidence for operational review
@@ -267,6 +301,13 @@ Managed Preview, Selection and historical Offer identity are resolved or frozen 
   locked read, claim, append and reconcile server time was about 3.5 ms; this
   excludes network, transaction and Go overhead. TOAST handles larger values.
   No observed production retry rate justifies a redesign or history pruning.
+  A separate PostgreSQL 18.7 runtime-role benchmark on ordered conflict
+  histories of 0/1/10/100/1000 observations measured approximately
+  0.090/0.157/0.241/1.493/10.912 ms per row for ordinary Claim at zero or
+  appending one observation otherwise. At 1000 observations, the prior
+  containment guard took 236.719 ms per row. These synthetic server-only
+  figures exclude Go, network and commit costs. No new application SQL round trips, table,
+  or history pruning are introduced.
 - A confirmed Point checkout with definitive unsuccessful upfront payment and
   no collection/entitlement evidence is canceled atomically. The buyer may
   begin a new checkout; the recorded confirmation and original payment attempt
