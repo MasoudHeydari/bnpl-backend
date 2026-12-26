@@ -93,7 +93,7 @@ var privileges = []TablePrivilegePolicy{
 		Operations:  []Operation{SelectOperation, InsertOperation},
 	},
 	{Schema: "bnpl", Table: "financial_command_executions", Migration: PrivilegeMigration,
-		Description: "Durable exclusive execution leases, immutable command identity and persistent financial conflicts.",
+		Description: "Durable exclusive execution leases, immutable command identity and append-only financial conflict history.",
 		Operations:  []Operation{SelectOperation, InsertOperation, UpdateOperation},
 	},
 	{Schema: "bnpl", Table: "policy_command_receipts", Migration: PrivilegeMigration, Description: "Immutable successful policy command receipts.", Operations: []Operation{SelectOperation, InsertOperation}},
@@ -359,9 +359,9 @@ var privileges = []TablePrivilegePolicy{
 }
 
 // PrivilegeMigrationSHA256 fingerprints the reviewed baseline privilege grants.
-const PrivilegeMigrationSHA256 = "sha256:4a2d26289eab1df2a17385d5175db0e60c1ec73459b33ff3dbe7fc41145ef443"
+const PrivilegeMigrationSHA256 = "sha256:a54ed595d5d7946cf343e39e4ba52c83bb065a56025c6f4a03fc60aa7d4e5784"
 
 const PermissionHistoryMigration = "000_schema.sql"
 
 // PermissionHistoryMigrationSHA256 pins the canonical baseline and grant definitions.
-const PermissionHistoryMigrationSHA256 = "sha256:4a2d26289eab1df2a17385d5175db0e60c1ec73459b33ff3dbe7fc41145ef443"
+const PermissionHistoryMigrationSHA256 = "sha256:a54ed595d5d7946cf343e39e4ba52c83bb065a56025c6f4a03fc60aa7d4e5784"

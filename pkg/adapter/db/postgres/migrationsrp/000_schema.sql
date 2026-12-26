@@ -744,12 +744,43 @@ BEGIN
         RAISE EXCEPTION 'financial command result is immutable' USING ERRCODE = '23514';
     END IF;
 
-    IF TG_OP = 'UPDATE' AND (
-        NOT (NEW.dispatch_tokens @> OLD.dispatch_tokens)
-        OR (OLD.evidence IS NOT NULL AND (NEW.evidence IS NULL OR NOT (NEW.evidence @> OLD.evidence)))
-        OR (OLD.conflict_evidence IS NOT NULL AND (NEW.conflict_evidence IS NULL OR NOT (NEW.conflict_evidence @> OLD.conflict_evidence)))
-    ) THEN
+    -- Dispatch tokens are a map of generation to UUID string: containment
+    -- protects existing scalar values while allowing new generation keys.
+    IF NOT (NEW.dispatch_tokens @> OLD.dispatch_tokens) THEN
         RAISE EXCEPTION 'financial command evidence is immutable' USING ERRCODE = '23514';
+    END IF;
+
+    -- Evidence may contain arbitrary nested JSON. New top-level facts may be
+    -- added, but containment is too weak to protect an existing fact's value.
+    IF OLD.evidence IS NOT NULL AND NEW.evidence IS DISTINCT FROM OLD.evidence THEN
+        IF NEW.evidence IS NULL OR EXISTS (
+            SELECT 1
+            FROM jsonb_each(OLD.evidence) AS previous(key, value)
+            WHERE NEW.evidence -> previous.key IS DISTINCT FROM previous.value
+        ) THEN
+            RAISE EXCEPTION 'financial command evidence is immutable' USING ERRCODE = '23514';
+        END IF;
+    END IF;
+
+    -- Conflict observations form an ordered, append-only history. Require
+    -- every prior observation to remain exactly equal at its old ordinal;
+    -- set containment would allow reordering, duplicates to disappear, and
+    -- nested edits. Expand each JSONB array once, rather than repeatedly
+    -- extracting from a potentially TOASTed value inside a loop.
+    IF OLD.conflict_evidence IS NOT NULL AND NEW.conflict_evidence IS DISTINCT FROM OLD.conflict_evidence THEN
+        IF jsonb_typeof(NEW.conflict_evidence) IS DISTINCT FROM 'array' THEN
+            RAISE EXCEPTION 'financial command conflict history is append-only' USING ERRCODE = '23514';
+        END IF;
+
+        IF EXISTS (
+            SELECT 1
+            FROM jsonb_array_elements(OLD.conflict_evidence) WITH ORDINALITY AS previous(value, ordinal)
+            LEFT JOIN jsonb_array_elements(NEW.conflict_evidence) WITH ORDINALITY AS revised(value, ordinal)
+                USING (ordinal)
+            WHERE revised.value IS DISTINCT FROM previous.value
+        ) THEN
+            RAISE EXCEPTION 'financial command conflict history is append-only' USING ERRCODE = '23514';
+        END IF;
     END IF;
 
     RETURN NEW;
