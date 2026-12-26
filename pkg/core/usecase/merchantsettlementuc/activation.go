@@ -519,7 +519,7 @@ func (uc *UseCase) RecordActivationTx(
 	}
 
 	if net == 0 {
-		return uc.completePlanIfSettled(ctx, planQ, installmentQ, plan, now)
+		return uc.completePlanIfSettled(ctx, tx, planQ, installmentQ, plan, now)
 	}
 
 	return nil

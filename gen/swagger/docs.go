@@ -45733,10 +45733,23 @@ const docTemplate = `{
         "merchantsettlementrs.settlementPayoutResponse": {
             "type": "object",
             "properties": {
+                "allocated_amount_minor": {
+                    "type": "integer"
+                },
+                "allocation_uncertainty_amount_minor": {
+                    "type": "integer"
+                },
+                "already_recovered_amount_minor": {
+                    "type": "integer"
+                },
                 "authoritatively_paid_amount_minor": {
                     "type": "integer"
                 },
                 "effective_recoverable_amount_minor": {
+                    "type": "integer"
+                },
+                "gross_overpayment_amount_minor": {
+                    "description": "Gross overpayment before confirmed recovery, not a new dispatch authorization.",
                     "type": "integer"
                 },
                 "historical_paid_amount_minor": {
@@ -45745,6 +45758,9 @@ const docTemplate = `{
                 "needs_review": {
                     "type": "boolean"
                 },
+                "outstanding_merchant_obligation_amount_minor": {
+                    "type": "integer"
+                },
                 "residual_payable_amount_minor": {
                     "type": "integer"
                 },
@@ -45752,6 +45768,9 @@ const docTemplate = `{
                     "type": "integer"
                 },
                 "scheduled_amount_minor": {
+                    "type": "integer"
+                },
+                "unallocated_amount_minor": {
                     "type": "integer"
                 },
                 "unresolved_amount_minor": {

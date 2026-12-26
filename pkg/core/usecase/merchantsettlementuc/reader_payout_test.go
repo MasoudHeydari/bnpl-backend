@@ -30,7 +30,7 @@ func BenchmarkSettlementPayoutReadProjection(b *testing.B) {
 	b.ReportAllocs()
 
 	for b.Loop() {
-		if got := view.payout(); got.ScheduledAmountMinor != 1_200 {
+		if got, err := view.payout(); err != nil || got.ScheduledAmountMinor != 1_200 {
 			b.Fatal("unexpected scheduled amount")
 		}
 	}
@@ -43,7 +43,8 @@ func TestPayoutProjectionReversalPreservesHistoryAndOutstanding(t *testing.T) {
 	historical := at.Add(-time.Hour)
 	row := model.MerchantSettlementInstallment{Status: model.SucceededMerchantSettlementInstallmentStatus, AmountMinor: 60, SucceededAt: &historical, PayoutStatusEvidence: evidence}
 	view := SettlementPlanView{Plan: model.MerchantSettlementPlan{NetSettlementAmountMinor: 100}, ContractStatus: model.ActiveContractStatus, Installments: []model.MerchantSettlementInstallment{row, {Status: model.PendingMerchantSettlementInstallmentStatus, AmountMinor: 40}}}
-	projected := view.payout()
+	projected, err := view.payout()
+	require.NoError(t, err)
 	require.EqualValues(t, 60, projected.HistoricalPaidAmountMinor)
 	require.EqualValues(t, 0, projected.AuthoritativelyPaidAmountMinor)
 	require.EqualValues(t, 60, projected.ReversedAmountMinor)

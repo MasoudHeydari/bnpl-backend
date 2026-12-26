@@ -43,9 +43,9 @@ type AdjustForRefundOutput struct {
 	RevisedCommissionAmountMinor uint64
 	// RevisedNetAmountMinor is remaining gross minus revised commission.
 	RevisedNetAmountMinor uint64
-	// PaidAmountMinor is the total of succeeded installments (never rewritten).
+	// PaidAmountMinor is authoritative effective paid at the immutable revision instant.
 	PaidAmountMinor uint64
-	// RecoverableAmountMinor is the plan's cumulative overpayment.
+	// RecoverableAmountMinor is the gross overpayment snapshot before prior recoveries.
 	RecoverableAmountMinor uint64
 	// RecoverableDeltaAmountMinor is the overpayment added by this adjustment.
 	RecoverableDeltaAmountMinor uint64
@@ -226,9 +226,14 @@ func (uc *UseCase) adjustForRefundTx(
 		return AdjustForRefundOutput{}, fmt.Errorf("%s: restore expired undispatched claims: %w", op, err)
 	}
 
+	position, err := settlementFinancialPosition(plan, installments, summary, canceled)
+	if err != nil {
+		return AdjustForRefundOutput{}, cerr.InternalError(fmt.Errorf("%s: financial position: %w", op, err))
+	}
+
+	paid := position.AuthoritativelyPaidAmountMinor
 	var (
 		failed bool
-		paid   uint64
 		unpaid []model.MerchantSettlementInstallment
 	)
 
@@ -241,10 +246,7 @@ func (uc *UseCase) adjustForRefundTx(
 			}
 
 		case model.SucceededMerchantSettlementInstallmentStatus:
-			paid, err = model.AddAmountMinor(paid, installment.AmountMinor)
-			if err != nil {
-				return AdjustForRefundOutput{}, cerr.InternalError(fmt.Errorf("%s: paid: %w", op, err))
-			}
+			failed = failed || CurrentInstallmentPayout(installment).Status == "reversed"
 
 		case model.FailedMerchantSettlementInstallmentStatus:
 			failed = true
@@ -327,8 +329,19 @@ func (uc *UseCase) adjustForRefundTx(
 	}
 
 	var delta uint64
-	if !canceled && recoverable > plan.RecoverableAmountMinor {
-		delta = recoverable - plan.RecoverableAmountMinor
+	if !canceled && recoverable > position.GrossOverpaymentAmountMinor {
+		exposure, err := model.AddAmountMinor(summary.PendingAmountMinor, summary.DispatchedExposureAmountMinor)
+		if err != nil {
+			return AdjustForRefundOutput{}, cerr.InternalError(fmt.Errorf("%s: recovery exposure: %w", op, err))
+		}
+
+		delta = min(recoverable-position.GrossOverpaymentAmountMinor, recoverable-min(recoverable, exposure))
+		for _, installment := range installments {
+			if installment.PayoutStatusConflict {
+				delta = 0
+				break
+			}
+		}
 	}
 
 	entry := historyEntry{
@@ -356,7 +369,7 @@ func (uc *UseCase) adjustForRefundTx(
 
 	nextPlanStatus := plan.Status
 	switch {
-	case open == 0 && manualPayable == 0 && plan.Status.CanTransitionTo(model.CompletedMerchantSettlementPlanStatus):
+	case open == 0 && manualPayable == 0 && summary.SucceededAmountMinor <= recoverable && plan.Status.CanTransitionTo(model.CompletedMerchantSettlementPlanStatus):
 		nextPlanStatus = model.CompletedMerchantSettlementPlanStatus
 
 	case plan.Status.CanTransitionTo(model.AdjustedMerchantSettlementPlanStatus):

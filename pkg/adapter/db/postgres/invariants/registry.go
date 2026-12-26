@@ -7,7 +7,7 @@ const Migration = "000_schema.sql"
 const policyRevisionTrigger = "bump_managed_policy_assignment_revision"
 
 // MigrationSHA256 fingerprints the reviewed baseline schema SQL.
-const MigrationSHA256 = "sha256:0cb435140a0b3df691dbfb34d5461a4916284fe324fcab9fc2892f79ab602675"
+const MigrationSHA256 = "sha256:57866656c12521924ae1270106d2fc71a99d5b5554699416b28ea448892047aa"
 
 var managed = []Invariant{
 	{
@@ -109,28 +109,28 @@ var managed = []Invariant{
 		Schema: "bnpl", Table: "merchant_settlement_installments", Trigger: "verify_merchant_settlement_installment_totals", Function: "verify_merchant_settlement_installment_totals", Migration: Migration,
 		Guidance: "Inspect phase-four financial integrity and restore through a reviewed migration.",
 		Code:     "pkg/core/usecase/merchantsettlementuc", EnabledState: "O",
-		TriggerType: 21, Deferred: true, FunctionSHA256: "d274a9d3261f1c4d026141302855f9e80fe2600b83c44d67adf55e86bdaf4526",
+		TriggerType: 21, Deferred: true, FunctionSHA256: "30d53135edcfba5cd18d9b59a07097d2ccd9c3bcca0285926e5b0be32bc02a88",
 	},
 	{
 		Name: "verify_merchant_adjustment_position", Description: "Commercial adjustment agrees with the final durable financial position.", Owner: "MerchantSettlement",
 		Schema: "bnpl", Table: "merchant_settlement_adjustments", Trigger: "verify_merchant_adjustment_position", Function: "verify_merchant_settlement_installment_totals", Migration: Migration,
 		Guidance: "Inspect phase-four financial integrity and restore through a reviewed migration.",
 		Code:     "pkg/core/usecase/merchantsettlementuc", EnabledState: "O",
-		TriggerType: 5, Deferred: true, FunctionSHA256: "d274a9d3261f1c4d026141302855f9e80fe2600b83c44d67adf55e86bdaf4526",
+		TriggerType: 5, Deferred: true, FunctionSHA256: "30d53135edcfba5cd18d9b59a07097d2ccd9c3bcca0285926e5b0be32bc02a88",
 	},
 	{
 		Name: "verify_merchant_commission_cancel_position", Description: "Merchant commission cancellation agrees with the final durable financial position.", Owner: "MerchantSettlement",
 		Schema: "bnpl", Table: "merchant_commissions", Trigger: "verify_merchant_commission_cancel_position", Function: "verify_merchant_settlement_installment_totals", Migration: Migration,
 		Guidance: "Inspect phase-four financial integrity and restore through a reviewed migration.",
 		Code:     "pkg/core/usecase/merchantsettlementuc", EnabledState: "O",
-		TriggerType: 17, Deferred: true, FunctionSHA256: "d274a9d3261f1c4d026141302855f9e80fe2600b83c44d67adf55e86bdaf4526",
+		TriggerType: 17, Deferred: true, FunctionSHA256: "30d53135edcfba5cd18d9b59a07097d2ccd9c3bcca0285926e5b0be32bc02a88",
 	},
 	{
 		Name: "verify_merchant_settlement_plan_position", Description: "Merchant settlement agrees with the final durable financial position.", Owner: "MerchantSettlement",
 		Schema: "bnpl", Table: "merchant_settlement_plans", Trigger: "verify_merchant_settlement_plan_position", Function: "verify_merchant_settlement_installment_totals", Migration: Migration,
 		Guidance: "Inspect phase-four financial integrity and restore through a reviewed migration.",
 		Code:     "pkg/core/usecase/merchantsettlementuc", EnabledState: "O",
-		TriggerType: 17, Deferred: true, FunctionSHA256: "d274a9d3261f1c4d026141302855f9e80fe2600b83c44d67adf55e86bdaf4526",
+		TriggerType: 17, Deferred: true, FunctionSHA256: "30d53135edcfba5cd18d9b59a07097d2ccd9c3bcca0285926e5b0be32bc02a88",
 	},
 	{
 		Name: "guard_merchant_commission_quote", Description: "Quote matches contract and integer fee.", Owner: "MerchantSettlement",
@@ -166,7 +166,7 @@ var managed = []Invariant{
 		Guidance: "Inspect phase-four financial integrity and restore through a reviewed migration.",
 		Code:     "pkg/core/usecase/merchantsettlementuc", EnabledState: "O",
 		TriggerType: 23, Deferred: false,
-		FunctionSHA256: "026e28cf67aee99a2b37a6c74e62d946ed6e95dd74c173208ecb04a5cb6184b1",
+		FunctionSHA256: "3e048cea53a1efcbf716d033a0203c1259ccde7a6c43800209501984ce24cbb9",
 	},
 	{
 		Name: "verify_merchant_settlement_initial_totals", Description: "Initial installment amounts and full shares match the settled net.", Owner: "MerchantSettlement",
@@ -193,7 +193,7 @@ var managed = []Invariant{
 		Guidance: "Inspect phase-four financial integrity and restore through a reviewed migration.",
 		Code:     "pkg/core/usecase/merchantsettlementuc", EnabledState: "O",
 		TriggerType: 23, Deferred: false,
-		FunctionSHA256: "362283d388d1d78e8954f4c1e7a391cd29ac8c00f9c1186b2d39e9565605a639",
+		FunctionSHA256: "49f8c107331db3b02e8284f9a6bb38049dc01dcb1ae5d1d19b9648c7e77e0b38",
 	},
 	{
 		Name: "verify_merchant_settlement_adjusted_totals", Description: "Current installment totals match the revised settlement obligation.", Owner: "MerchantSettlement",
@@ -202,7 +202,7 @@ var managed = []Invariant{
 		Guidance: "Inspect phase-four financial integrity and restore through a reviewed migration.",
 		Code:     "pkg/core/usecase/merchantsettlementuc", EnabledState: "O",
 		TriggerType: 5, Deferred: true,
-		FunctionSHA256: "93954500c1e7c77db839a9c7b4e21d5802f20261f988fd375b80d573dc8f0cea",
+		FunctionSHA256: "7a5b6e22d8fad118d57bf9245e94a3057b9db6d72923d44fd7122a20eef410a5",
 	},
 	{
 		Name:           "checkout_guarantee_history",

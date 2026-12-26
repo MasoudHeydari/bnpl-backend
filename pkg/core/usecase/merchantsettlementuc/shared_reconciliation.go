@@ -85,7 +85,8 @@ func (uc *UseCase) applySharedPayoutObservation(ctx context.Context, leased mode
 			if err != nil {
 				return err
 			}
-			contract, err := uc.contract.Tx(tx).LockByID(ctx, link.ContractID)
+			contractQ := uc.contract.Tx(tx)
+			contract, err := contractQ.LockByID(ctx, link.ContractID)
 			if err != nil {
 				return err
 			}
@@ -170,11 +171,57 @@ func (uc *UseCase) applySharedPayoutObservation(ctx context.Context, leased mode
 			if err != nil {
 				return err
 			}
+			if disposition == payoutObservationAdvance && observed.Status == extmerchantsettlement.PayoutReversed {
+				adjustmentQ := uc.adjustment.Tx(tx)
+				summary, err := adjustmentQ.SummaryByPlanID(ctx, plan.ID)
+				if err != nil {
+					return err
+				}
+
+				rows, err := installmentQ.ListByPlanID(ctx, plan.ID)
+				if err != nil {
+					return err
+				}
+
+				canceled := contract.Status.IsCanceled() || plan.Status == model.CanceledMerchantSettlementPlanStatus
+				if contract.Status.IsCanceling() && plan.Status == model.CompletedMerchantSettlementPlanStatus {
+					commissionQ := uc.commission.Tx(tx)
+					commission, err := commissionQ.LockByContractID(ctx, contract.ID)
+					if err != nil {
+						return err
+					}
+
+					canceled = commission.Status == model.CanceledMerchantCommissionStatus
+				}
+				position, err := settlementFinancialPosition(plan, rows, summary, canceled)
+				if err != nil {
+					return err
+				}
+
+				if position.GrossOverpaymentAmountMinor != plan.RecoverableAmountMinor {
+					_, err = planQ.UpdateStatus(ctx, repo.UpdateMerchantSettlementPlanStatusParams{
+						ID: plan.ID, Status: plan.Status, RecoverableAmountMinor: &position.GrossOverpaymentAmountMinor, UpdatedAt: now,
+					})
+					if err != nil {
+						return err
+					}
+				}
+
+				return adjustmentQ.SuppressInvalidPendingRecoveries(ctx, plan.ID, now)
+			}
+
+			if disposition == payoutObservationConflict {
+				adjustmentQ := uc.adjustment.Tx(tx)
+				if err := adjustmentQ.SuppressInvalidPendingRecoveries(ctx, plan.ID, now); err != nil {
+					return err
+				}
+			}
+
 			if appliedStatus == extmerchantsettlement.PayoutSucceeded {
 				if contract.Status == model.CanceledContractStatus || plan.Status == model.CanceledMerchantSettlementPlanStatus {
 					return uc.recordLateSuccessAfterCancel(ctx, tx, planQ, plan, current, now)
 				}
-				return uc.completePlanIfSettled(ctx, planQ, installmentQ, plan, now)
+				return uc.completePlanIfSettled(ctx, tx, planQ, installmentQ, plan, now)
 			}
 			return nil
 		})

@@ -18,6 +18,8 @@ type MerchantSettlementAdjustmentTxQueryer interface {
 	InsertAdjustment(context.Context, model.MerchantSettlementAdjustment) (model.MerchantSettlementAdjustment, error)
 	FindAdjustment(context.Context, string) (model.MerchantSettlementAdjustment, error)
 	ClaimRecoveries(context.Context, ClaimMerchantRecoveries) ([]model.MerchantSettlementAdjustment, error)
+	AuthorizeRecoveryDispatch(context.Context, model.MerchantSettlementAdjustmentID, int64, time.Time) (bool, error)
+	SuppressInvalidPendingRecoveries(context.Context, model.MerchantSettlementPlanID, time.Time) error
 	ResolveRecovery(context.Context, ResolveMerchantRecovery) (bool, error)
 	InsertRefund(context.Context, model.AuthoritativeMerchantRefund) (bool, error)
 	FindRefund(context.Context, model.AuthoritativeMerchantRefund) (model.AuthoritativeMerchantRefund, error)

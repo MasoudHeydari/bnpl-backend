@@ -138,8 +138,12 @@ func (uc *UseCase) CancelForContractTx(
 
 	now := uc.clock.Now().UTC()
 
+	position, err := settlementFinancialPosition(plan, installments, model.MerchantSettlementAdjustmentSummary{}, true)
+	if err != nil {
+		return CancelOutcome{}, cerr.InternalError(fmt.Errorf("%s: financial position: %w", op, err))
+	}
+	paid := position.AuthoritativelyPaidAmountMinor
 	var (
-		paid     uint64
 		canceled int
 		inFlight int
 	)
@@ -153,12 +157,6 @@ func (uc *UseCase) CancelForContractTx(
 			}
 
 			canceled++
-
-		case model.SucceededMerchantSettlementInstallmentStatus:
-			paid, err = model.AddAmountMinor(paid, installment.AmountMinor)
-			if err != nil {
-				return CancelOutcome{}, cerr.InternalError(fmt.Errorf("%s: paid amount: %w", op, err))
-			}
 
 		case model.SentMerchantSettlementInstallmentStatus:
 			// Financial Core already holds the instruction; reconciliation
@@ -215,6 +213,11 @@ func (uc *UseCase) CancelForContractTx(
 		UpdatedAt: now,
 	}); err != nil {
 		return CancelOutcome{}, fmt.Errorf("%s: cancel commission: %w", op, err)
+	}
+
+	adjustmentQ := uc.adjustment.Tx(tx)
+	if err = adjustmentQ.SuppressInvalidPendingRecoveries(ctx, plan.ID, now); err != nil {
+		return CancelOutcome{}, fmt.Errorf("%s: suppress pending recoveries: %w", op, err)
 	}
 
 	return CancelOutcome{}, nil

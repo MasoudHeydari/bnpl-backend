@@ -101,6 +101,7 @@ type MerchantSettlementAdjustment struct {
 	FinancialAdjustmentID        *string                        `db:"financial_adjustment_id"`
 	AuthoritativeResultRef       *string                        `db:"authoritative_result_ref"`
 	AuthoritativeOccurredAt      *time.Time                     `db:"authoritative_occurred_at"`
+	DispatchAuthorizedAt         *time.Time                     `db:"dispatch_authorized_at"`
 	ClaimGeneration              int64                          `db:"claim_generation"`
 	NextAttemptAt                time.Time                      `db:"next_attempt_at"`
 	CreatedAt                    time.Time                      `db:"created_at"`
@@ -137,6 +138,11 @@ type MerchantSettlementAdjustmentSummary struct {
 	AcceptedAmountMinor    uint64 `db:"accepted_amount_minor"`
 	SucceededAmountMinor   uint64 `db:"succeeded_amount_minor"`
 	OutstandingAmountMinor uint64 `db:"outstanding_amount_minor"`
+	// PendingAmountMinor is not yet durably authorized for dispatch.
+	PendingAmountMinor uint64 `db:"pending_amount_minor"`
+	// DispatchedExposureAmountMinor includes succeeded and potentially sent commands, excluding definitively failed recovery.
+	DispatchedExposureAmountMinor uint64 `db:"dispatched_exposure_amount_minor"`
+	NeedsReview                   bool   `db:"needs_review"`
 
 	// CancellationRequiresReview means previously dispatched recovery may
 	// economically overlap a new reversal; resolved success is not proof that

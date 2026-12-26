@@ -288,11 +288,11 @@ var privileges = []TablePrivilegePolicy{
 		Schema: "bnpl", Table: "merchant_settlement_adjustments", Migration: PrivilegeMigration,
 		Description:   "Immutable refund financial identity and amounts; only recovery lifecycle fields may update.",
 		Operations:    []Operation{SelectOperation, InsertOperation},
-		UpdateColumns: []string{"authoritative_occurred_at", "authoritative_result_ref", "claim_generation", "financial_adjustment_id", "next_attempt_at", "state", "updated_at"},
+		UpdateColumns: []string{"authoritative_occurred_at", "authoritative_result_ref", "claim_generation", "dispatch_authorized_at", "financial_adjustment_id", "next_attempt_at", "state", "updated_at"},
 	},
 	{
 		Schema: "bnpl", Table: "merchant_settlement_installments", Migration: PrivilegeMigration,
-		Description: "Scheduled merchant payout shares; schedule identity, idempotency key, claim origin, and failure revision attribution are read-only; " +
+		Description: "Scheduled merchant payout shares; schedule identity, idempotency key, claim origin, and failure/reversal revision attribution are read-only; " +
 			"claim lease, payout lifecycle, FC evidence, and revised unpaid amount are column-granted.",
 		Operations: []Operation{SelectOperation, InsertOperation},
 		UpdateColumns: []string{
@@ -363,9 +363,9 @@ var privileges = []TablePrivilegePolicy{
 }
 
 // PrivilegeMigrationSHA256 fingerprints the reviewed baseline privilege grants.
-const PrivilegeMigrationSHA256 = "sha256:0cb435140a0b3df691dbfb34d5461a4916284fe324fcab9fc2892f79ab602675"
+const PrivilegeMigrationSHA256 = "sha256:57866656c12521924ae1270106d2fc71a99d5b5554699416b28ea448892047aa"
 
 const PermissionHistoryMigration = "000_schema.sql"
 
 // PermissionHistoryMigrationSHA256 pins the canonical baseline and grant definitions.
-const PermissionHistoryMigrationSHA256 = "sha256:0cb435140a0b3df691dbfb34d5461a4916284fe324fcab9fc2892f79ab602675"
+const PermissionHistoryMigrationSHA256 = "sha256:57866656c12521924ae1270106d2fc71a99d5b5554699416b28ea448892047aa"

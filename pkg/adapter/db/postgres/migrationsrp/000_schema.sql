@@ -5790,6 +5790,7 @@ CREATE TABLE IF NOT EXISTS merchant_settlement_adjustments (
     financial_adjustment_id text UNIQUE,
     authoritative_result_ref text UNIQUE,
     authoritative_occurred_at timestamptz,
+    dispatch_authorized_at timestamptz,
     claim_generation bigint NOT NULL DEFAULT 0 CHECK (claim_generation >= 0),
     next_attempt_at timestamptz NOT NULL,
     created_at timestamptz NOT NULL,
@@ -5806,6 +5807,9 @@ CREATE TABLE IF NOT EXISTS merchant_settlement_adjustments (
     CHECK (manual_payable_amount_minor BETWEEN 0 AND greatest(revised_net_amount_minor - paid_amount_minor, 0)),
     CHECK (recovery_delta_amount_minor = 0 OR btrim(merchant_entitlement_id) <> ''),
     CHECK ((state = 'not_required') = (recovery_delta_amount_minor = 0)),
+    CHECK (dispatch_authorized_at IS NULL OR (claim_generation > 0 AND dispatch_authorized_at >= created_at)),
+    CHECK (state NOT IN ('accepted', 'unresolved', 'succeeded', 'failed') OR dispatch_authorized_at IS NOT NULL),
+    CHECK (state NOT IN ('not_required', 'pending') OR dispatch_authorized_at IS NULL),
     CHECK (state NOT IN ('accepted', 'succeeded') OR financial_adjustment_id IS NOT NULL),
     CHECK (
         state NOT IN ('succeeded', 'failed')
@@ -5826,6 +5830,13 @@ WHERE state IN ('pending', 'accepted', 'unresolved');
 -- timestamp: provider/BNPL clocks and retries need not share an ordering.
 ALTER TABLE merchant_settlement_installments
 ADD COLUMN IF NOT EXISTS failed_commercial_adjustment_id uuid
+REFERENCES merchant_settlement_adjustments (id);
+
+-- A historical success can later be reversed. Pin the observation to the
+-- current commercial revision so a subsequent refund absorbs that residual
+-- exactly once without relaxing the frozen schedule conservation equation.
+ALTER TABLE merchant_settlement_installments
+ADD COLUMN IF NOT EXISTS reversal_commercial_adjustment_id uuid
 REFERENCES merchant_settlement_adjustments (id);
 
 
@@ -5990,6 +6001,7 @@ BEGIN
             OR NEW.claim_generation <> 0
             OR NEW.claim_origin_status IS NOT NULL
             OR NEW.failed_commercial_adjustment_id IS NOT NULL
+            OR NEW.reversal_commercial_adjustment_id IS NOT NULL
             OR num_nonnulls(NEW.financial_settlement_instruction_id, NEW.financial_settlement_attempt_id,
                 NEW.dispatch_merchant_id, NEW.dispatch_entitlement_id, NEW.succeeded_at, NEW.failed_at,
                 NEW.financial_settlement_allocation_id, NEW.payout_status_evidence) <> 0
@@ -6018,7 +6030,8 @@ BEGIN
         NEW.claim_origin_status := NULL;
     END IF;
 
-    IF NEW.failed_commercial_adjustment_id IS DISTINCT FROM OLD.failed_commercial_adjustment_id THEN
+    IF NEW.failed_commercial_adjustment_id IS DISTINCT FROM OLD.failed_commercial_adjustment_id
+        OR NEW.reversal_commercial_adjustment_id IS DISTINCT FROM OLD.reversal_commercial_adjustment_id THEN
         RAISE EXCEPTION '%', 'failed settlement attribution is assigned by the database'
             USING ERRCODE = '23514', CONSTRAINT = 'guard_merchant_settlement_installment';
     END IF;
@@ -6050,6 +6063,11 @@ BEGIN
         OR jsonb_array_length(NEW.payout_status_history) > jsonb_array_length(OLD.payout_status_history) + 1
         OR (NEW.payout_status_evidence IS DISTINCT FROM OLD.payout_status_evidence AND (
             NEW.payout_status_evidence IS NULL OR NEW.financial_settlement_allocation_id IS NULL OR OLD.payout_status_conflict
+            OR coalesce(NEW.payout_status_evidence ->> 'status_changed_at', '') = ''
+            OR (OLD.payout_status_evidence ->> 'status' IN ('failed', 'cancelled', 'reversed')
+                AND NEW.payout_status_evidence ->> 'status' IS DISTINCT FROM OLD.payout_status_evidence ->> 'status')
+            OR (OLD.payout_status_evidence ->> 'status' = 'succeeded'
+                AND NEW.payout_status_evidence ->> 'status' NOT IN ('succeeded', 'reversed'))
             OR jsonb_array_length(NEW.payout_status_history) <> jsonb_array_length(OLD.payout_status_history) + 1
             OR NEW.payout_status_history->-1 IS DISTINCT FROM jsonb_build_object('disposition', 'advance', 'observation', NEW.payout_status_evidence)
         ))
@@ -6084,6 +6102,14 @@ BEGIN
         LIMIT 1;
     END IF;
 
+    IF NEW.status = 'succeeded' AND NEW.payout_status_evidence ->> 'status' = 'reversed'
+        AND OLD.payout_status_evidence ->> 'status' IS DISTINCT FROM 'reversed' THEN
+        SELECT id INTO NEW.reversal_commercial_adjustment_id
+        FROM bnpl.merchant_settlement_adjustments
+        WHERE plan_id = NEW.plan_id AND reason_code <> 'late_settlement_after_cancel'
+        ORDER BY revised_gross_amount_minor ASC, created_at DESC, id DESC
+        LIMIT 1;
+    END IF;
     RETURN NEW;
 END;
 $body$;
@@ -6161,6 +6187,9 @@ LANGUAGE plpgsql SET search_path = pg_catalog, bnpl AS $body$
 DECLARE
     previous_gross bigint;
     late_after_cancel boolean;
+    gross_overpayment numeric;
+    effective_paid numeric;
+    pending_exposure numeric;
 BEGIN
     IF TG_OP = 'INSERT' THEN
         late_after_cancel := NEW.reason_code = 'late_settlement_after_cancel'
@@ -6168,6 +6197,7 @@ BEGIN
         IF ((late_after_cancel AND NEW.state <> 'manual_review')
                 OR (NOT late_after_cancel AND NEW.state NOT IN ('not_required', 'pending')))
             OR NEW.claim_generation <> 0
+            OR NEW.dispatch_authorized_at IS NOT NULL
             OR num_nonnulls(NEW.financial_adjustment_id, NEW.authoritative_result_ref, NEW.authoritative_occurred_at) <> 0
             OR NEW.revised_commission_amount_minor <>
                 div(NEW.revised_gross_amount_minor::numeric * NEW.commission_rate_bps + 5000, 10000)
@@ -6220,16 +6250,60 @@ BEGIN
             RAISE EXCEPTION '%', 'settlement adjustment uses a superseded gross amount'
                 USING ERRCODE = '23514', CONSTRAINT = 'guard_merchant_settlement_adjustment';
         END IF;
-    ELSIF (to_jsonb(NEW) - '{state,financial_adjustment_id,authoritative_result_ref,authoritative_occurred_at,claim_generation,next_attempt_at,updated_at}'::text[])
-            IS DISTINCT FROM (to_jsonb(OLD) - '{state,financial_adjustment_id,authoritative_result_ref,authoritative_occurred_at,claim_generation,next_attempt_at,updated_at}'::text[])
+        -- Freeze the true paid amount at revision time. Subsequent
+        -- authoritative reversals may change current economics, not this snapshot.
+        SELECT coalesce(sum(i.amount_minor) FILTER (WHERE i.status = 'succeeded'
+            AND coalesce(i.payout_status_evidence ->> 'status', 'succeeded') = 'succeeded'), 0)
+        INTO effective_paid FROM bnpl.merchant_settlement_installments i WHERE i.plan_id = NEW.plan_id;
+        IF effective_paid <> NEW.paid_amount_minor THEN
+            RAISE EXCEPTION '%', 'adjustment paid snapshot disagrees with effective payout evidence'
+                USING ERRCODE = '23514', CONSTRAINT = 'guard_merchant_settlement_adjustment';
+        END IF;
+        IF NEW.state = 'pending' THEN
+            -- Commercial revision may precede the plan cache update.
+            gross_overpayment := greatest(effective_paid - NEW.revised_net_amount_minor, 0);
+            SELECT coalesce(sum(a.recovery_delta_amount_minor), 0) INTO pending_exposure
+            FROM bnpl.merchant_settlement_adjustments a WHERE a.plan_id = NEW.plan_id
+                AND (a.state = 'pending' OR (a.dispatch_authorized_at IS NOT NULL AND a.state <> 'failed'));
+            IF pending_exposure + NEW.recovery_delta_amount_minor > gross_overpayment
+                OR EXISTS (SELECT 1 FROM bnpl.merchant_settlement_installments i
+                    WHERE i.plan_id = NEW.plan_id AND i.payout_status_conflict) THEN
+                RAISE EXCEPTION '%', 'recovery instruction exceeds current effective overpayment'
+                    USING ERRCODE = '23514', CONSTRAINT = 'guard_merchant_settlement_adjustment';
+            END IF;
+        END IF;
+    ELSIF (to_jsonb(NEW) - '{state,financial_adjustment_id,authoritative_result_ref,authoritative_occurred_at,dispatch_authorized_at,claim_generation,next_attempt_at,updated_at}'::text[])
+            IS DISTINCT FROM (to_jsonb(OLD) - '{state,financial_adjustment_id,authoritative_result_ref,authoritative_occurred_at,dispatch_authorized_at,claim_generation,next_attempt_at,updated_at}'::text[])
         OR (OLD.state IN ('not_required', 'succeeded', 'failed', 'manual_review') AND NEW IS DISTINCT FROM OLD)
         OR NEW.claim_generation::numeric NOT BETWEEN OLD.claim_generation::numeric AND OLD.claim_generation::numeric + 1
+        OR (OLD.dispatch_authorized_at IS NOT NULL AND NEW.dispatch_authorized_at IS DISTINCT FROM OLD.dispatch_authorized_at)
+        OR (NEW.dispatch_authorized_at IS DISTINCT FROM OLD.dispatch_authorized_at AND NOT (
+            OLD.state = 'pending' AND NEW.state = 'unresolved' AND NEW.claim_generation = OLD.claim_generation
+            AND NEW.dispatch_authorized_at < OLD.next_attempt_at AND NEW.dispatch_authorized_at >= OLD.updated_at
+        ))
+        OR (OLD.state = 'pending' AND NEW.state NOT IN ('pending', 'manual_review', 'unresolved'))
+        OR (OLD.state IN ('accepted', 'unresolved') AND NEW.state NOT IN ('accepted', 'unresolved', 'succeeded', 'failed', 'manual_review'))
         OR (OLD.financial_adjustment_id IS NOT NULL AND NEW.financial_adjustment_id IS DISTINCT FROM OLD.financial_adjustment_id)
         OR (OLD.authoritative_result_ref IS NOT NULL AND NEW.authoritative_result_ref IS DISTINCT FROM OLD.authoritative_result_ref)
         OR (OLD.authoritative_occurred_at IS NOT NULL AND NEW.authoritative_occurred_at IS DISTINCT FROM OLD.authoritative_occurred_at)
         OR (NEW.state NOT IN ('succeeded', 'failed') AND num_nonnulls(NEW.authoritative_result_ref, NEW.authoritative_occurred_at) <> 0) THEN
         RAISE EXCEPTION '%', 'settlement recovery identity or outcome is immutable'
             USING ERRCODE = '23514', CONSTRAINT = 'guard_merchant_settlement_adjustment';
+    END IF;
+    IF TG_OP = 'UPDATE' AND NEW.dispatch_authorized_at IS NOT NULL AND OLD.dispatch_authorized_at IS NULL THEN
+        SELECT p.recoverable_amount_minor INTO STRICT gross_overpayment
+        FROM bnpl.merchant_settlement_plans p JOIN bnpl.contracts c ON c.id = p.contract_id
+        WHERE p.id = NEW.plan_id AND c.status = 'active' FOR UPDATE OF p;
+        SELECT coalesce(sum(a.recovery_delta_amount_minor), 0) INTO pending_exposure
+        FROM bnpl.merchant_settlement_adjustments a WHERE a.plan_id = NEW.plan_id
+            AND (a.state = 'pending' OR (a.dispatch_authorized_at IS NOT NULL AND a.state <> 'failed'));
+        IF pending_exposure > gross_overpayment OR EXISTS (
+            SELECT 1 FROM bnpl.merchant_settlement_installments i
+            WHERE i.plan_id = NEW.plan_id AND i.payout_status_conflict
+        ) THEN
+            RAISE EXCEPTION '%', 'recovery dispatch exceeds current effective overpayment'
+                USING ERRCODE = '23514', CONSTRAINT = 'guard_merchant_settlement_adjustment';
+        END IF;
     END IF;
     RETURN NEW;
 END;
@@ -6243,7 +6317,6 @@ FOR EACH ROW EXECUTE FUNCTION bnpl.guard_merchant_settlement_adjustment();
 CREATE OR REPLACE FUNCTION bnpl.verify_merchant_settlement_adjusted_totals() RETURNS trigger
 LANGUAGE plpgsql SET search_path = pg_catalog, bnpl AS $body$
 DECLARE
-    paid_minor numeric;
     remaining_minor numeric;
     canceled_plan boolean;
 BEGIN
@@ -6259,9 +6332,8 @@ BEGIN
         RETURN NULL;
     END IF;
 
-    SELECT coalesce(sum(amount_minor) FILTER (WHERE status = 'succeeded'), 0),
-        coalesce(sum(amount_minor) FILTER (WHERE status IN ('pending', 'adjusted', 'claimed', 'sent')), 0)
-    INTO paid_minor, remaining_minor
+    SELECT coalesce(sum(amount_minor) FILTER (WHERE status IN ('pending', 'adjusted', 'claimed', 'sent')), 0)
+    INTO remaining_minor
     FROM bnpl.merchant_settlement_installments
     WHERE plan_id = NEW.plan_id;
 
@@ -6270,8 +6342,7 @@ BEGIN
     JOIN bnpl.merchant_commissions m ON m.id = p.merchant_commission_id
     WHERE p.id = NEW.plan_id;
 
-    IF paid_minor <> NEW.paid_amount_minor
-        OR (canceled_plan AND NEW.manual_payable_amount_minor <> 0)
+    IF (canceled_plan AND NEW.manual_payable_amount_minor <> 0)
         OR (NOT canceled_plan AND remaining_minor + NEW.manual_payable_amount_minor <>
             greatest(NEW.revised_net_amount_minor - NEW.paid_amount_minor, 0)) THEN
         RAISE EXCEPTION '%', 'revised settlement installment totals do not match refund evidence'
@@ -6360,6 +6431,13 @@ DECLARE
     revised_net bigint;
     manual_payable bigint;
     paid numeric;
+    reversed_historical numeric;
+    reversed_current numeric;
+    pending_recoveries numeric;
+    dispatched_exposure numeric;
+    recovered numeric;
+    review_conflict boolean;
+    newly_completed boolean := false;
     scheduled numeric;
     failed_current numeric;
     recovery_authorized numeric;
@@ -6389,7 +6467,10 @@ BEGIN
 
         -- Lease/dispatch/reconciliation transitions within the same payable
         -- class do not change the financial position.
-        IF NEW.amount_minor = OLD.amount_minor AND (NEW.status = OLD.status OR (
+        IF NEW.amount_minor = OLD.amount_minor
+            AND NEW.payout_status_evidence IS NOT DISTINCT FROM OLD.payout_status_evidence
+            AND NEW.payout_status_conflict IS NOT DISTINCT FROM OLD.payout_status_conflict
+            AND (NEW.status = OLD.status OR (
             NEW.status IN ('pending', 'adjusted', 'claimed', 'sent')
             AND OLD.status IN ('pending', 'adjusted', 'claimed', 'sent')
         )) THEN
@@ -6402,6 +6483,7 @@ BEGIN
         END IF;
 
         settlement_plan_id := NEW.id;
+        newly_completed := OLD.status <> 'completed' AND NEW.status = 'completed';
     ELSIF TG_TABLE_NAME = 'merchant_commissions' THEN
         IF NEW.status = OLD.status OR NEW.status <> 'canceled' THEN
             RETURN NULL;
@@ -6413,6 +6495,19 @@ BEGIN
         END IF;
     ELSE
         settlement_plan_id := NEW.plan_id;
+    END IF;
+
+    -- Official allocated rows cannot become terminal without the
+    -- correlated authoritative status. Legacy fixture rows lack that receipt.
+    IF EXISTS (
+        SELECT 1 FROM bnpl.merchant_settlement_installments i
+        WHERE i.plan_id = settlement_plan_id AND i.financial_settlement_allocation_id IS NOT NULL AND (
+            (i.status = 'succeeded' AND coalesce(i.payout_status_evidence ->> 'status', '') NOT IN ('succeeded', 'reversed'))
+            OR (i.status = 'failed' AND coalesce(i.payout_status_evidence ->> 'status', '') NOT IN ('failed', 'cancelled', 'reversed'))
+        )
+    ) THEN
+        RAISE EXCEPTION '%', 'terminal allocated payout requires authoritative evidence'
+            USING ERRCODE = '23514', CONSTRAINT = 'verify_merchant_settlement_installment_totals';
     END IF;
 
     SELECT p.status, p.net_settlement_amount_minor, p.recoverable_amount_minor, m.status, c.status
@@ -6430,17 +6525,26 @@ BEGIN
     ORDER BY revised_gross_amount_minor ASC, created_at DESC, id DESC
     LIMIT 1;
 
-    SELECT coalesce(sum(amount_minor) FILTER (WHERE status = 'succeeded'), 0),
+    SELECT coalesce(sum(amount_minor) FILTER (WHERE status = 'succeeded'
+            AND coalesce(payout_status_evidence ->> 'status', 'succeeded') = 'succeeded'), 0),
+        coalesce(sum(amount_minor) FILTER (WHERE status = 'succeeded' AND payout_status_evidence ->> 'status' = 'reversed'), 0),
+        coalesce(sum(amount_minor) FILTER (WHERE status = 'succeeded' AND payout_status_evidence ->> 'status' = 'reversed'
+            AND reversal_commercial_adjustment_id IS NOT DISTINCT FROM latest_adjustment), 0),
+        coalesce(bool_or(payout_status_conflict), false),
         coalesce(sum(amount_minor) FILTER (WHERE status IN ('pending', 'adjusted', 'claimed', 'sent')), 0),
         coalesce(sum(amount_minor) FILTER (WHERE status = 'failed'
             AND failed_commercial_adjustment_id IS NOT DISTINCT FROM latest_adjustment), 0),
         count(*) FILTER (WHERE status IN ('pending', 'adjusted', 'claimed', 'sent')),
         count(*) FILTER (WHERE status IN ('pending', 'adjusted', 'claimed'))
-    INTO paid, scheduled, failed_current, scheduled_count, unsent_count
+    INTO paid, reversed_historical, reversed_current, review_conflict, scheduled, failed_current, scheduled_count, unsent_count
     FROM bnpl.merchant_settlement_installments
     WHERE plan_id = settlement_plan_id;
 
-    SELECT coalesce(sum(recovery_delta_amount_minor), 0) INTO recovery_authorized
+    SELECT coalesce(sum(recovery_delta_amount_minor), 0),
+        coalesce(sum(recovery_delta_amount_minor) FILTER (WHERE state = 'pending'), 0),
+        coalesce(sum(recovery_delta_amount_minor) FILTER (WHERE dispatch_authorized_at IS NOT NULL AND state <> 'failed'), 0),
+        coalesce(sum(recovery_delta_amount_minor) FILTER (WHERE state = 'succeeded'), 0)
+    INTO recovery_authorized, pending_recoveries, dispatched_exposure, recovered
     FROM bnpl.merchant_settlement_adjustments WHERE plan_id = settlement_plan_id;
 
     commercially_canceled := plan_status = 'canceled' OR commission_status = 'canceled';
@@ -6449,17 +6553,22 @@ BEGIN
 
     IF (commercially_canceled AND (
             commission_status <> 'canceled' OR contract_status NOT IN ('canceling', 'canceled') OR unsent_count <> 0
-            OR plan_recoverable <> paid OR recovery_authorized > paid
+            OR plan_recoverable <> paid OR recovery_authorized > paid + reversed_historical
         ))
         OR (NOT commercially_canceled AND (
-            scheduled + failed_current + manual_payable <> greatest(revised_net - paid, 0)
-            OR plan_recoverable <> greatest(paid - revised_net, 0) OR recovery_authorized <> plan_recoverable
-            OR (manual_payable > 0 AND NOT EXISTS (
+            scheduled + failed_current + manual_payable <> greatest(revised_net - paid - reversed_current, 0)
+            OR plan_recoverable <> greatest(paid - revised_net, 0)
+            OR (reversed_historical = 0 AND NOT review_conflict AND recovery_authorized <> plan_recoverable)
+            OR pending_recoveries > greatest(plan_recoverable - dispatched_exposure, 0)
+            OR (review_conflict AND pending_recoveries <> 0)
+            OR (manual_payable > 0 AND reversed_historical = 0 AND NOT EXISTS (
                 SELECT 1 FROM bnpl.merchant_settlement_installments
                 WHERE plan_id = settlement_plan_id AND status = 'failed'
             ))
         ))
-        OR (plan_status = 'completed' AND (scheduled_count <> 0 OR (NOT commercially_canceled AND failed_current + manual_payable <> 0)))
+        OR (plan_status = 'completed' AND scheduled_count <> 0)
+        OR (newly_completed AND NOT commercially_canceled AND revised_net + recovered > paid)
+        OR (plan_status = 'completed' AND NOT commercially_canceled AND reversed_historical = 0 AND failed_current + manual_payable <> 0)
     THEN
         RAISE EXCEPTION '%', 'settlement financial position does not match its durable disposition'
             USING ERRCODE = '23514', CONSTRAINT = 'verify_merchant_settlement_installment_totals';
@@ -7930,6 +8039,7 @@ GRANT UPDATE (
     authoritative_result_ref,
     authoritative_occurred_at,
     claim_generation,
+    dispatch_authorized_at,
     next_attempt_at,
     updated_at
 ) ON bnpl.merchant_settlement_adjustments TO bnpl;

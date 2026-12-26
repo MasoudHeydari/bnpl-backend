@@ -34,7 +34,7 @@ const adjustmentColumns = `
  recoverable_amount_minor, recovery_delta_amount_minor, manual_payable_amount_minor, financial_idempotency_key,
  state, next_attempt_at, created_at, updated_at,
  financial_adjustment_id, authoritative_result_ref,
- authoritative_occurred_at, claim_generation`
+ authoritative_occurred_at, dispatch_authorized_at, claim_generation`
 const refundColumns = `
  event_id, refund_id, contract_id, revision,
  financial_refund_ref, external_merchant_id, currency, remaining_gross_amount_minor,
@@ -110,7 +110,7 @@ func (q txQueryer) ClaimRecoveries(ctx context.Context, params repo.ClaimMerchan
  WHERE a.next_attempt_at <= $1
  AND (
   a.state IN ('accepted','unresolved')
-  OR (a.state='pending' AND (a.claim_generation > 0 OR (NOT $4::boolean AND c.status='active')))
+  OR (a.state='pending' AND NOT $4::boolean AND c.status='active')
  )
  ORDER BY a.next_attempt_at, a.id LIMIT $3 FOR UPDATE OF c,p,a SKIP LOCKED
  ), claimed AS (
@@ -130,6 +130,41 @@ func (q txQueryer) ClaimRecoveries(ctx context.Context, params repo.ClaimMerchan
 	)
 }
 
+// SuppressInvalidPendingRecoveries requires the caller's contract and plan lock.
+// Pending means no durable dispatch authorization exists. Keep the immutable
+// adjustment, but stop an instruction whose cumulative basis no longer holds.
+func (q txQueryer) SuppressInvalidPendingRecoveries(ctx context.Context, id model.MerchantSettlementPlanID, now time.Time) error {
+	const query = `UPDATE merchant_settlement_adjustments a
+ SET state='manual_review',updated_at=GREATEST(a.updated_at,$2)
+ FROM merchant_settlement_plans p JOIN contracts c ON c.id=p.contract_id
+ WHERE a.plan_id=$1 AND p.id=a.plan_id AND a.state='pending' AND a.dispatch_authorized_at IS NULL
+ AND (c.status IN ('canceling','canceled') OR EXISTS (
+  SELECT 1 FROM merchant_settlement_installments i WHERE i.plan_id=p.id AND i.payout_status_conflict
+ ) OR (
+  SELECT COALESCE(SUM(x.recovery_delta_amount_minor) FILTER (WHERE x.state='pending'),0)
+  FROM merchant_settlement_adjustments x WHERE x.plan_id=p.id
+ ) > GREATEST(p.recoverable_amount_minor - (
+  SELECT COALESCE(SUM(x.recovery_delta_amount_minor) FILTER (WHERE x.dispatch_authorized_at IS NOT NULL AND x.state<>'failed'),0)
+  FROM merchant_settlement_adjustments x WHERE x.plan_id=p.id
+ ),0))`
+	_, err := q.Exec(ctx, query, id, now)
+	return err
+}
+
+// AuthorizeRecoveryDispatch marks the last durable boundary before network I/O.
+// After that boundary, even a crash before the actual RPC is possible dispatch.
+func (q txQueryer) AuthorizeRecoveryDispatch(ctx context.Context, id model.MerchantSettlementAdjustmentID, generation int64, now time.Time) (bool, error) {
+	const query = `UPDATE merchant_settlement_adjustments a SET state='unresolved',dispatch_authorized_at=$3,updated_at=GREATEST(a.updated_at,$3)
+ FROM merchant_settlement_plans p JOIN contracts c ON c.id=p.contract_id
+ WHERE a.id=$1 AND a.claim_generation=$2 AND a.next_attempt_at>$3 AND a.state='pending' AND a.dispatch_authorized_at IS NULL
+ AND p.id=a.plan_id AND c.status='active'
+ AND NOT EXISTS (SELECT 1 FROM merchant_settlement_installments i WHERE i.plan_id=p.id AND i.payout_status_conflict)
+ AND (SELECT COALESCE(SUM(x.recovery_delta_amount_minor),0) FROM merchant_settlement_adjustments x
+      WHERE x.plan_id=p.id AND (x.state='pending' OR (x.dispatch_authorized_at IS NOT NULL AND x.state<>'failed'))) <= p.recoverable_amount_minor`
+	n, err := q.Exec(ctx, query, id, generation, now)
+	return n == 1, err
+}
+
 func (q txQueryer) ResolveRecovery(ctx context.Context, params repo.ResolveMerchantRecovery) (bool, error) {
 	const op = "merchantsettlementadjustmentrp.txQueryer.ResolveRecovery"
 	const query = `UPDATE merchant_settlement_adjustments SET
@@ -137,7 +172,7 @@ func (q txQueryer) ResolveRecovery(ctx context.Context, params repo.ResolveMerch
  authoritative_result_ref=$5::text, authoritative_occurred_at=$6::timestamptz,
  next_attempt_at=$7::timestamptz, updated_at=$8::timestamptz
  WHERE id=$1 AND claim_generation=$2 AND next_attempt_at>$8::timestamptz
- AND state IN ('pending','accepted','unresolved')
+ AND state IN ('accepted','unresolved') AND dispatch_authorized_at IS NOT NULL
  AND ($4::text IS NULL OR financial_adjustment_id IS NULL OR financial_adjustment_id=$4::text)`
 	result, err := q.Exec(
 		ctx,
@@ -277,21 +312,27 @@ func (q txQueryer) SummaryByPlanID(ctx context.Context, id model.MerchantSettlem
 
 	hasLatest := err == nil
 	const totalsQuery = `SELECT
- COALESCE(SUM(a.recovery_delta_amount_minor) FILTER (WHERE a.claim_generation > 0),0)::bigint AS requested_amount_minor,
+ COALESCE(SUM(a.recovery_delta_amount_minor) FILTER (WHERE a.dispatch_authorized_at IS NOT NULL),0)::bigint AS requested_amount_minor,
  COALESCE(SUM(a.recovery_delta_amount_minor) FILTER (WHERE a.financial_adjustment_id IS NOT NULL AND a.state <> 'failed'),0)::bigint AS accepted_amount_minor,
  COALESCE(SUM(a.recovery_delta_amount_minor) FILTER (WHERE a.state='succeeded'),0)::bigint AS succeeded_amount_minor,
  GREATEST(p.recoverable_amount_minor - COALESCE(SUM(a.recovery_delta_amount_minor) FILTER (WHERE a.state='succeeded'),0),0)::bigint AS outstanding_amount_minor,
- COALESCE(BOOL_OR(a.claim_generation > 0 AND a.state <> 'failed'),false) AS cancellation_requires_review
+ COALESCE(BOOL_OR(a.dispatch_authorized_at IS NOT NULL AND a.state <> 'failed'),false) AS cancellation_requires_review,
+ COALESCE(SUM(a.recovery_delta_amount_minor) FILTER (WHERE a.state='pending'),0)::bigint AS pending_amount_minor,
+ COALESCE(SUM(a.recovery_delta_amount_minor) FILTER (WHERE a.dispatch_authorized_at IS NOT NULL AND a.state<>'failed'),0)::bigint AS dispatched_exposure_amount_minor,
+ COALESCE(BOOL_OR(a.state='manual_review'),false) AS needs_review
  FROM merchant_settlement_plans p
  LEFT JOIN merchant_settlement_adjustments a ON a.plan_id=p.id
  WHERE p.id=$1 GROUP BY p.id`
 	// The generic strict row scanner does not accept a projection missing Latest.
 	type totals struct {
-		RequestedAmountMinor       uint64 `db:"requested_amount_minor"`
-		AcceptedAmountMinor        uint64 `db:"accepted_amount_minor"`
-		SucceededAmountMinor       uint64 `db:"succeeded_amount_minor"`
-		OutstandingAmountMinor     uint64 `db:"outstanding_amount_minor"`
-		CancellationRequiresReview bool   `db:"cancellation_requires_review"`
+		RequestedAmountMinor          uint64 `db:"requested_amount_minor"`
+		AcceptedAmountMinor           uint64 `db:"accepted_amount_minor"`
+		SucceededAmountMinor          uint64 `db:"succeeded_amount_minor"`
+		OutstandingAmountMinor        uint64 `db:"outstanding_amount_minor"`
+		CancellationRequiresReview    bool   `db:"cancellation_requires_review"`
+		PendingAmountMinor            uint64 `db:"pending_amount_minor"`
+		DispatchedExposureAmountMinor uint64 `db:"dispatched_exposure_amount_minor"`
+		NeedsReview                   bool   `db:"needs_review"`
 	}
 
 	row, err := postgres.QueryOne[totals](ctx, q.Tx, "sum settlement recovery", totalsQuery, id)
@@ -303,6 +344,7 @@ func (q txQueryer) SummaryByPlanID(ctx context.Context, id model.MerchantSettlem
 		RequestedAmountMinor: row.RequestedAmountMinor, AcceptedAmountMinor: row.AcceptedAmountMinor,
 		SucceededAmountMinor: row.SucceededAmountMinor, OutstandingAmountMinor: row.OutstandingAmountMinor,
 		CancellationRequiresReview: row.CancellationRequiresReview,
+		PendingAmountMinor:         row.PendingAmountMinor, DispatchedExposureAmountMinor: row.DispatchedExposureAmountMinor, NeedsReview: row.NeedsReview,
 	}
 	if hasLatest {
 		summary.Latest = &latest

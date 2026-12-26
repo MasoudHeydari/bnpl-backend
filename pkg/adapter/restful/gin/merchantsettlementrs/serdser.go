@@ -327,19 +327,32 @@ type settlementPayoutResponse struct {
 	HistoricalPaidAmountMinor       uint64 `json:"historical_paid_amount_minor"`
 	ReversedAmountMinor             uint64 `json:"reversed_amount_minor"`
 	EffectiveRecoverableAmountMinor uint64 `json:"effective_recoverable_amount_minor"`
-	NeedsReview                     bool   `json:"needs_review"`
+	// Gross overpayment before confirmed recovery, not a new dispatch authorization.
+	GrossOverpaymentAmountMinor              uint64 `json:"gross_overpayment_amount_minor"`
+	AllocatedAmountMinor                     uint64 `json:"allocated_amount_minor"`
+	UnallocatedAmountMinor                   uint64 `json:"unallocated_amount_minor"`
+	AllocationUncertaintyAmountMinor         uint64 `json:"allocation_uncertainty_amount_minor"`
+	OutstandingMerchantObligationAmountMinor uint64 `json:"outstanding_merchant_obligation_amount_minor"`
+	AlreadyRecoveredAmountMinor              uint64 `json:"already_recovered_amount_minor"`
+	NeedsReview                              bool   `json:"needs_review"`
 }
 
 func toSettlementPayoutResponse(payout merchantsettlementuc.SettlementPayoutView) settlementPayoutResponse {
 	return settlementPayoutResponse{
-		AuthoritativelyPaidAmountMinor:  payout.AuthoritativelyPaidAmountMinor,
-		ScheduledAmountMinor:            payout.ScheduledAmountMinor,
-		UnresolvedAmountMinor:           payout.UnresolvedAmountMinor,
-		ResidualPayableAmountMinor:      payout.ResidualPayableAmountMinor,
-		HistoricalPaidAmountMinor:       payout.HistoricalPaidAmountMinor,
-		ReversedAmountMinor:             payout.ReversedAmountMinor,
-		EffectiveRecoverableAmountMinor: payout.EffectiveRecoverableAmountMinor,
-		NeedsReview:                     payout.NeedsReview,
+		AuthoritativelyPaidAmountMinor:           payout.AuthoritativelyPaidAmountMinor,
+		ScheduledAmountMinor:                     payout.ScheduledAmountMinor,
+		UnresolvedAmountMinor:                    payout.UnresolvedAmountMinor,
+		ResidualPayableAmountMinor:               payout.ResidualPayableAmountMinor,
+		HistoricalPaidAmountMinor:                payout.HistoricalPaidAmountMinor,
+		ReversedAmountMinor:                      payout.ReversedAmountMinor,
+		EffectiveRecoverableAmountMinor:          payout.EffectiveRecoverableAmountMinor,
+		GrossOverpaymentAmountMinor:              payout.GrossOverpaymentAmountMinor,
+		AllocatedAmountMinor:                     payout.AllocatedAmountMinor,
+		UnallocatedAmountMinor:                   payout.UnallocatedAmountMinor,
+		AllocationUncertaintyAmountMinor:         payout.AllocationUncertaintyAmountMinor,
+		OutstandingMerchantObligationAmountMinor: payout.OutstandingMerchantObligationAmountMinor,
+		AlreadyRecoveredAmountMinor:              payout.AlreadyRecoveredAmountMinor,
+		NeedsReview:                              payout.NeedsReview,
 	}
 }
 

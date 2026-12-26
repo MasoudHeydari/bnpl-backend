@@ -236,12 +236,15 @@ func TestReader_Admin_PlanReturnsInstallments(t *testing.T) {
 	require.Equal(t, rows, view.Installments)
 	require.Equal(t, model.ActiveContractStatus, view.ContractStatus)
 	require.Equal(t, merchantsettlementuc.SettlementPayoutView{
-		AuthoritativelyPaidAmountMinor: 400,
-		HistoricalPaidAmountMinor:      400,
-		NeedsReview:                    true,
-		ScheduledAmountMinor:           300,
-		UnresolvedAmountMinor:          200,
-		ResidualPayableAmountMinor:     100,
+		AuthoritativelyPaidAmountMinor:           400,
+		HistoricalPaidAmountMinor:                400,
+		NeedsReview:                              true,
+		ScheduledAmountMinor:                     300,
+		UnresolvedAmountMinor:                    200,
+		ResidualPayableAmountMinor:               100,
+		OutstandingMerchantObligationAmountMinor: 600,
+		AllocationUncertaintyAmountMinor:         600,
+		UnallocatedAmountMinor:                   400,
 	}, view.Payout)
 }
 

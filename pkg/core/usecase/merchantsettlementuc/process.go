@@ -200,10 +200,18 @@ func (uc *UseCase) recordLateSuccessAfterCancel(
 ) error {
 	const op = "merchantsettlementuc.UseCase.recordLateSuccessAfterCancel"
 
-	recoverable, err := model.AddAmountMinor(plan.RecoverableAmountMinor, installment.AmountMinor)
+	installmentQ := uc.installment.Tx(tx)
+	rows, err := installmentQ.ListByPlanID(ctx, plan.ID)
 	if err != nil {
-		return cerr.InternalError(fmt.Errorf("%s: recoverable amount: %w", op, err))
+		return fmt.Errorf("%s: list installments: %w", op, err)
 	}
+
+	position, err := settlementFinancialPosition(plan, rows, model.MerchantSettlementAdjustmentSummary{}, true)
+	if err != nil {
+		return cerr.InternalError(fmt.Errorf("%s: financial position: %w", op, err))
+	}
+
+	recoverable := position.GrossOverpaymentAmountMinor
 
 	metadata, err := appendHistory(plan.Metadata, historyEntry{
 		Event:                       "late_success_after_cancel",
@@ -235,6 +243,7 @@ func (uc *UseCase) recordLateSuccessAfterCancel(
 // installment is succeeded or canceled.
 func (uc *UseCase) completePlanIfSettled(
 	ctx context.Context,
+	tx repo.Tx,
 	planQ repo.MerchantSettlementPlanTxQueryer,
 	installmentQ repo.MerchantSettlementInstallmentTxQueryer,
 	plan model.MerchantSettlementPlan,
@@ -249,9 +258,28 @@ func (uc *UseCase) completePlanIfSettled(
 		return err
 	}
 
+	var reversed bool
 	for _, installment := range installments {
+		reversed = reversed || CurrentInstallmentPayout(installment).Status == "reversed"
 		if installment.Status != model.SucceededMerchantSettlementInstallmentStatus &&
 			installment.Status != model.CanceledMerchantSettlementInstallmentStatus {
+			return nil
+		}
+	}
+
+	if reversed {
+		adjustmentQ := uc.adjustment.Tx(tx)
+		summary, err := adjustmentQ.SummaryByPlanID(ctx, plan.ID)
+		if err != nil {
+			return err
+		}
+
+		position, err := settlementFinancialPosition(plan, installments, summary, false)
+		if err != nil {
+			return err
+		}
+
+		if position.OutstandingMerchantObligationAmountMinor > 0 {
 			return nil
 		}
 	}

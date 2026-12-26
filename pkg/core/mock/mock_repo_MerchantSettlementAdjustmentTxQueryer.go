@@ -40,6 +40,84 @@ func (_m *MerchantSettlementAdjustmentTxQueryer) EXPECT() *MerchantSettlementAdj
 	return &MerchantSettlementAdjustmentTxQueryer_Expecter{mock: &_m.Mock}
 }
 
+// AuthorizeRecoveryDispatch provides a mock function for the type MerchantSettlementAdjustmentTxQueryer
+func (_mock *MerchantSettlementAdjustmentTxQueryer) AuthorizeRecoveryDispatch(context1 context.Context, merchantSettlementAdjustmentID model.MerchantSettlementAdjustmentID, n int64, time1 time.Time) (bool, error) {
+	ret := _mock.Called(context1, merchantSettlementAdjustmentID, n, time1)
+
+	if len(ret) == 0 {
+		panic("no return value specified for AuthorizeRecoveryDispatch")
+	}
+
+	var r0 bool
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, model.MerchantSettlementAdjustmentID, int64, time.Time) (bool, error)); ok {
+		return returnFunc(context1, merchantSettlementAdjustmentID, n, time1)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, model.MerchantSettlementAdjustmentID, int64, time.Time) bool); ok {
+		r0 = returnFunc(context1, merchantSettlementAdjustmentID, n, time1)
+	} else {
+		r0 = ret.Get(0).(bool)
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, model.MerchantSettlementAdjustmentID, int64, time.Time) error); ok {
+		r1 = returnFunc(context1, merchantSettlementAdjustmentID, n, time1)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MerchantSettlementAdjustmentTxQueryer_AuthorizeRecoveryDispatch_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'AuthorizeRecoveryDispatch'
+type MerchantSettlementAdjustmentTxQueryer_AuthorizeRecoveryDispatch_Call struct {
+	*mock.Call
+}
+
+// AuthorizeRecoveryDispatch is a helper method to define mock.On call
+//   - context1 context.Context
+//   - merchantSettlementAdjustmentID model.MerchantSettlementAdjustmentID
+//   - n int64
+//   - time1 time.Time
+func (_e *MerchantSettlementAdjustmentTxQueryer_Expecter) AuthorizeRecoveryDispatch(context1 any, merchantSettlementAdjustmentID any, n any, time1 any) *MerchantSettlementAdjustmentTxQueryer_AuthorizeRecoveryDispatch_Call {
+	return &MerchantSettlementAdjustmentTxQueryer_AuthorizeRecoveryDispatch_Call{Call: _e.mock.On("AuthorizeRecoveryDispatch", context1, merchantSettlementAdjustmentID, n, time1)}
+}
+
+func (_c *MerchantSettlementAdjustmentTxQueryer_AuthorizeRecoveryDispatch_Call) Run(run func(context1 context.Context, merchantSettlementAdjustmentID model.MerchantSettlementAdjustmentID, n int64, time1 time.Time)) *MerchantSettlementAdjustmentTxQueryer_AuthorizeRecoveryDispatch_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 model.MerchantSettlementAdjustmentID
+		if args[1] != nil {
+			arg1 = args[1].(model.MerchantSettlementAdjustmentID)
+		}
+		var arg2 int64
+		if args[2] != nil {
+			arg2 = args[2].(int64)
+		}
+		var arg3 time.Time
+		if args[3] != nil {
+			arg3 = args[3].(time.Time)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+			arg3,
+		)
+	})
+	return _c
+}
+
+func (_c *MerchantSettlementAdjustmentTxQueryer_AuthorizeRecoveryDispatch_Call) Return(b bool, err error) *MerchantSettlementAdjustmentTxQueryer_AuthorizeRecoveryDispatch_Call {
+	_c.Call.Return(b, err)
+	return _c
+}
+
+func (_c *MerchantSettlementAdjustmentTxQueryer_AuthorizeRecoveryDispatch_Call) RunAndReturn(run func(context1 context.Context, merchantSettlementAdjustmentID model.MerchantSettlementAdjustmentID, n int64, time1 time.Time) (bool, error)) *MerchantSettlementAdjustmentTxQueryer_AuthorizeRecoveryDispatch_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // ClaimRecoveries provides a mock function for the type MerchantSettlementAdjustmentTxQueryer
 func (_mock *MerchantSettlementAdjustmentTxQueryer) ClaimRecoveries(context1 context.Context, claimMerchantRecoveries repo.ClaimMerchantRecoveries) ([]model.MerchantSettlementAdjustment, error) {
 	ret := _mock.Called(context1, claimMerchantRecoveries)
@@ -697,6 +775,69 @@ func (_c *MerchantSettlementAdjustmentTxQueryer_SummaryByPlanID_Call) Return(mer
 }
 
 func (_c *MerchantSettlementAdjustmentTxQueryer_SummaryByPlanID_Call) RunAndReturn(run func(context1 context.Context, merchantSettlementPlanID model.MerchantSettlementPlanID) (model.MerchantSettlementAdjustmentSummary, error)) *MerchantSettlementAdjustmentTxQueryer_SummaryByPlanID_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// SuppressInvalidPendingRecoveries provides a mock function for the type MerchantSettlementAdjustmentTxQueryer
+func (_mock *MerchantSettlementAdjustmentTxQueryer) SuppressInvalidPendingRecoveries(context1 context.Context, merchantSettlementPlanID model.MerchantSettlementPlanID, time1 time.Time) error {
+	ret := _mock.Called(context1, merchantSettlementPlanID, time1)
+
+	if len(ret) == 0 {
+		panic("no return value specified for SuppressInvalidPendingRecoveries")
+	}
+
+	var r0 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, model.MerchantSettlementPlanID, time.Time) error); ok {
+		r0 = returnFunc(context1, merchantSettlementPlanID, time1)
+	} else {
+		r0 = ret.Error(0)
+	}
+	return r0
+}
+
+// MerchantSettlementAdjustmentTxQueryer_SuppressInvalidPendingRecoveries_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'SuppressInvalidPendingRecoveries'
+type MerchantSettlementAdjustmentTxQueryer_SuppressInvalidPendingRecoveries_Call struct {
+	*mock.Call
+}
+
+// SuppressInvalidPendingRecoveries is a helper method to define mock.On call
+//   - context1 context.Context
+//   - merchantSettlementPlanID model.MerchantSettlementPlanID
+//   - time1 time.Time
+func (_e *MerchantSettlementAdjustmentTxQueryer_Expecter) SuppressInvalidPendingRecoveries(context1 any, merchantSettlementPlanID any, time1 any) *MerchantSettlementAdjustmentTxQueryer_SuppressInvalidPendingRecoveries_Call {
+	return &MerchantSettlementAdjustmentTxQueryer_SuppressInvalidPendingRecoveries_Call{Call: _e.mock.On("SuppressInvalidPendingRecoveries", context1, merchantSettlementPlanID, time1)}
+}
+
+func (_c *MerchantSettlementAdjustmentTxQueryer_SuppressInvalidPendingRecoveries_Call) Run(run func(context1 context.Context, merchantSettlementPlanID model.MerchantSettlementPlanID, time1 time.Time)) *MerchantSettlementAdjustmentTxQueryer_SuppressInvalidPendingRecoveries_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 model.MerchantSettlementPlanID
+		if args[1] != nil {
+			arg1 = args[1].(model.MerchantSettlementPlanID)
+		}
+		var arg2 time.Time
+		if args[2] != nil {
+			arg2 = args[2].(time.Time)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+		)
+	})
+	return _c
+}
+
+func (_c *MerchantSettlementAdjustmentTxQueryer_SuppressInvalidPendingRecoveries_Call) Return(err error) *MerchantSettlementAdjustmentTxQueryer_SuppressInvalidPendingRecoveries_Call {
+	_c.Call.Return(err)
+	return _c
+}
+
+func (_c *MerchantSettlementAdjustmentTxQueryer_SuppressInvalidPendingRecoveries_Call) RunAndReturn(run func(context1 context.Context, merchantSettlementPlanID model.MerchantSettlementPlanID, time1 time.Time) error) *MerchantSettlementAdjustmentTxQueryer_SuppressInvalidPendingRecoveries_Call {
 	_c.Call.Return(run)
 	return _c
 }

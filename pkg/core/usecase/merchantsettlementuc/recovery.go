@@ -45,9 +45,32 @@ func (uc *UseCase) processRecoveries(ctx context.Context, observeOnly bool) erro
 
 	var jobsErr error
 	for _, job := range work {
-		response := uc.observeRecovery(ctx, job)
+		dispatch := job.State == model.MerchantRecoveryPending
+		if dispatch {
+			authorized, err := uc.authorizeRecovery(ctx, job)
+			if err != nil {
+				jobsErr = errors.Join(jobsErr, fmt.Errorf("%s: authorize recovery: %w", op, err))
+				continue
+			}
+
+			if !authorized {
+				continue
+			}
+		}
+
+		response := uc.observeRecovery(ctx, job, dispatch)
 		err := uc.pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
 			return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
+				contractQ := uc.contract.Tx(tx)
+				if _, err := contractQ.LockByID(ctx, job.ContractID); err != nil {
+					return err
+				}
+
+				planQ := uc.plan.Tx(tx)
+				if _, err := planQ.LockByID(ctx, job.PlanID); err != nil {
+					return err
+				}
+
 				queueQ := uc.adjustment.Tx(tx)
 				_, err := queueQ.ResolveRecovery(ctx, response)
 
@@ -62,7 +85,35 @@ func (uc *UseCase) processRecoveries(ctx context.Context, observeOnly bool) erro
 	return jobsErr
 }
 
-func (uc *UseCase) observeRecovery(ctx context.Context, row model.MerchantSettlementAdjustment) repo.ResolveMerchantRecovery {
+func (uc *UseCase) authorizeRecovery(ctx context.Context, row model.MerchantSettlementAdjustment) (bool, error) {
+	var authorized bool
+	err := uc.pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
+		return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
+			contractQ := uc.contract.Tx(tx)
+			if _, err := contractQ.LockByID(ctx, row.ContractID); err != nil {
+				return err
+			}
+
+			planQ := uc.plan.Tx(tx)
+			if _, err := planQ.LockByID(ctx, row.PlanID); err != nil {
+				return err
+			}
+
+			queueQ := uc.adjustment.Tx(tx)
+			now := uc.clock.Now().UTC()
+			if err := queueQ.SuppressInvalidPendingRecoveries(ctx, row.PlanID, now); err != nil {
+				return err
+			}
+
+			var err error
+			authorized, err = queueQ.AuthorizeRecoveryDispatch(ctx, row.ID, row.ClaimGeneration, now)
+			return err
+		})
+	})
+	return authorized, err
+}
+
+func (uc *UseCase) observeRecovery(ctx context.Context, row model.MerchantSettlementAdjustment, dispatch bool) repo.ResolveMerchantRecovery {
 	baseDelay := min(max(uc.settings.ReconcileDelay, time.Minute), time.Hour)
 	baseDelay = min(baseDelay*(1<<min(max(row.ClaimGeneration-1, 0), 5)), time.Hour)
 	result := repo.ResolveMerchantRecovery{
@@ -70,10 +121,10 @@ func (uc *UseCase) observeRecovery(ctx context.Context, row model.MerchantSettle
 		FinancialAdjustmentID: row.FinancialAdjustmentID,
 	}
 
-	// The first claimed generation durably reserves the economic operation.
-	// After a crash or ambiguous reply, retry only the observation. Without a
+	// The durable dispatch authorization reserves the economic operation.
+	// After that boundary or ambiguous reply, retry only the observation. Without a
 	// provider contract, a missing status is not proof that resending is safe.
-	if row.State != model.MerchantRecoveryPending || row.ClaimGeneration != 1 {
+	if !dispatch {
 		if row.State == model.MerchantRecoveryPending {
 			result.State = model.MerchantRecoveryUnresolved
 		}

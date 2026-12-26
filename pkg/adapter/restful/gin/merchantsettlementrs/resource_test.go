@@ -416,6 +416,26 @@ func TestSettlementPlanResponseSeparatesOriginalRevisionAndAuthoritativeRecovery
 	require.Equal(t, got.Payout, admin.Payout)
 }
 
+func TestSettlementPlanResponseShowsReversalAndRecoveredMoney(t *testing.T) {
+	view := merchantsettlementuc.SettlementPlanView{
+		Plan: model.MerchantSettlementPlan{Status: model.CompletedMerchantSettlementPlanStatus, NetSettlementAmountMinor: 100},
+		Payout: merchantsettlementuc.SettlementPayoutView{HistoricalPaidAmountMinor: 100, ReversedAmountMinor: 100,
+			AllocatedAmountMinor: 100, OutstandingMerchantObligationAmountMinor: 100, ResidualPayableAmountMinor: 100, AlreadyRecoveredAmountMinor: 20, NeedsReview: true},
+	}
+	merchant := toMerchantSettlementPlanResponse(view)
+	admin := toAdminSettlementPlanResponse(view)
+	require.Equal(t, merchant.Payout, admin.Payout)
+	require.EqualValues(t, 100, merchant.Payout.HistoricalPaidAmountMinor)
+	require.Zero(t, merchant.Payout.AuthoritativelyPaidAmountMinor)
+	require.EqualValues(t, 100, merchant.Payout.ReversedAmountMinor)
+	require.EqualValues(t, 100, merchant.Payout.AllocatedAmountMinor)
+	require.Zero(t, merchant.Payout.UnallocatedAmountMinor)
+	require.EqualValues(t, 100, merchant.Payout.OutstandingMerchantObligationAmountMinor)
+	require.EqualValues(t, 20, merchant.Payout.AlreadyRecoveredAmountMinor)
+	require.Zero(t, merchant.Payout.EffectiveRecoverableAmountMinor)
+	require.True(t, merchant.Payout.NeedsReview)
+}
+
 func TestGetSettlementPlan_EmptyInstallmentsSerializeAsArray(t *testing.T) {
 	t.Parallel()
 

@@ -49,7 +49,7 @@ func (q adjustmentTxQ) ClaimRecoveries(_ context.Context, in repo.ClaimMerchantR
 	var out []model.MerchantSettlementAdjustment
 	for _, row := range q.s.adjustments {
 		active := q.s.contracts[row.ContractID].Status == model.ActiveContractStatus
-		initialOrRetried := row.State == model.MerchantRecoveryPending && (row.ClaimGeneration > 0 || (!in.ObserveOnly && active))
+		initialOrRetried := row.State == model.MerchantRecoveryPending && (!in.ObserveOnly && active)
 		if (initialOrRetried || row.State == model.MerchantRecoveryAccepted || row.State == model.MerchantRecoveryUnresolved) && !row.NextAttemptAt.After(in.Now) {
 			out = append(out, row)
 		}
@@ -74,6 +74,53 @@ func (q adjustmentTxQ) ClaimRecoveries(_ context.Context, in repo.ClaimMerchantR
 	}
 
 	return out, nil
+}
+
+func (q adjustmentTxQ) AuthorizeRecoveryDispatch(_ context.Context, id model.MerchantSettlementAdjustmentID, generation int64, now time.Time) (bool, error) {
+	q.s.mu.Lock()
+	defer q.s.mu.Unlock()
+	row, ok := q.s.adjustments[id]
+	if !ok || row.ClaimGeneration != generation || row.State != model.MerchantRecoveryPending || !row.NextAttemptAt.After(now) ||
+		q.s.contracts[row.ContractID].Status != model.ActiveContractStatus {
+		return false, nil
+	}
+
+	row.DispatchAuthorizedAt = &now
+	row.State = model.MerchantRecoveryUnresolved
+	q.s.adjustments[id] = row
+	return true, nil
+}
+
+func (q adjustmentTxQ) SuppressInvalidPendingRecoveries(_ context.Context, id model.MerchantSettlementPlanID, now time.Time) error {
+	q.s.mu.Lock()
+	defer q.s.mu.Unlock()
+	var exposure, pending uint64
+	for _, row := range q.s.adjustments {
+		if row.PlanID != id {
+			continue
+		}
+		if row.DispatchAuthorizedAt != nil && row.State != model.MerchantRecoveryFailed {
+			exposure += row.RecoveryDeltaAmountMinor
+		}
+		if row.State == model.MerchantRecoveryPending {
+			pending += row.RecoveryDeltaAmountMinor
+		}
+	}
+
+	plan := q.s.plans[id]
+	for key, row := range q.s.adjustments {
+		if row.PlanID != id || row.State != model.MerchantRecoveryPending {
+			continue
+		}
+		status := q.s.contracts[row.ContractID].Status
+		if status == model.CancelingContractStatus || status == model.CanceledContractStatus ||
+			pending > plan.RecoverableAmountMinor-min(exposure, plan.RecoverableAmountMinor) {
+			row.State = model.MerchantRecoveryManualReview
+			row.UpdatedAt = now
+			q.s.adjustments[key] = row
+		}
+	}
+	return nil
 }
 
 func (q adjustmentTxQ) ResolveRecovery(_ context.Context, in repo.ResolveMerchantRecovery) (bool, error) {
@@ -192,10 +239,19 @@ func (q adjustmentTxQ) SummaryByPlanID(_ context.Context, id model.MerchantSettl
 			out.Latest = &row
 		}
 
-		if row.ClaimGeneration > 0 {
+		if row.DispatchAuthorizedAt != nil {
 			out.RequestedAmountMinor += row.RecoveryDeltaAmountMinor
 			out.CancellationRequiresReview = out.CancellationRequiresReview || row.State != model.MerchantRecoveryFailed
+			if row.State != model.MerchantRecoveryFailed {
+				out.DispatchedExposureAmountMinor += row.RecoveryDeltaAmountMinor
+			}
 		}
+
+		if row.State == model.MerchantRecoveryPending {
+			out.PendingAmountMinor += row.RecoveryDeltaAmountMinor
+		}
+
+		out.NeedsReview = out.NeedsReview || row.State == model.MerchantRecoveryManualReview
 
 		if row.FinancialAdjustmentID != nil && row.State != model.MerchantRecoveryFailed {
 			out.AcceptedAmountMinor += row.RecoveryDeltaAmountMinor

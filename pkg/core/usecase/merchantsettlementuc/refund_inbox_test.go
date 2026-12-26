@@ -126,13 +126,21 @@ func TestRecoveryDispatchRetainsAmbiguousAndRejectedOutcomes(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			h := newHarness(t, settlementTwoMonths)
 			uc := h.useCase(defaultSettings("worker-a"))
-			merchant := h.store.merchants[h.contract.MerchantProfileID]
-			row := model.MerchantSettlementAdjustment{
-				ID: model.MerchantSettlementAdjustmentID(uuid.New()), ContractID: h.contract.ID, PlanID: model.MerchantSettlementPlanID(uuid.New()),
-				ExternalMerchantID: merchant.ExternalMerchantID, MerchantEntitlementID: "entitlement-1", Currency: h.contract.Currency,
-				RecoveryDeltaAmountMinor: 100, FinancialIdempotencyKey: "stable-key", State: model.MerchantRecoveryPending, NextAttemptAt: h.clock.Now(),
+			h.activate(uc)
+			h.clock.Set(h.installments()[0].DueAt.Add(time.Hour))
+			_, err := uc.processLegacyFixtureDue(context.Background())
+			require.NoError(t, err)
+			h.client.succeed(t, h.installments()[0], h.clock.Now())
+			h.clock.Set(h.clock.Now().Add(10 * time.Minute))
+			_, err = uc.processLegacyFixtureDue(context.Background())
+			require.NoError(t, err)
+			_, err = uc.AdjustForRefund(context.Background(), AdjustForRefundInput{ContractID: h.contract.ID, RemainingGrossAmountMinor: 30_000_000, AdjustmentKey: "recovery-test"})
+			require.NoError(t, err)
+			var row model.MerchantSettlementAdjustment
+			for _, item := range h.store.adjustments {
+				row = item
 			}
-			h.store.adjustments[row.ID] = row
+			require.False(t, row.ID.IsZero())
 			c := recordingAdjustClient{Client: h.client, adjust: first}
 			uc.client = &c
 			ctx := context.Background()
@@ -147,7 +155,7 @@ func TestRecoveryDispatchRetainsAmbiguousAndRejectedOutcomes(t *testing.T) {
 			}
 			restarted.client = &c
 			require.NoError(t, restarted.ProcessRecoveries(ctx))
-			require.Equal(t, []string{"stable-key"}, c.keys)
+			require.Equal(t, []string{row.FinancialIdempotencyKey}, c.keys)
 			require.Equal(t, model.MerchantRecoveryUnresolved, h.store.adjustments[row.ID].State)
 			require.Nil(t, h.store.adjustments[row.ID].AuthoritativeResultRef, "unknown status is not a financial result")
 

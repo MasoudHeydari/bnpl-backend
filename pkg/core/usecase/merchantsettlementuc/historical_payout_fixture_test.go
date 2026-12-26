@@ -230,7 +230,7 @@ func (uc *UseCase) prepareExecution(
 					return err
 				}
 
-				return uc.completePlanIfSettled(ctx, planQ, installmentQ, plan, uc.clock.Now().UTC())
+				return uc.completePlanIfSettled(ctx, tx, planQ, installmentQ, plan, uc.clock.Now().UTC())
 			}
 
 			merchant, err := merchantProfileQ.GetByID(ctx, plan.MerchantProfileID)
@@ -669,7 +669,7 @@ func (uc *UseCase) applySucceeded(
 				)
 			}
 
-			return uc.completePlanIfSettled(ctx, planQ, installmentQ, plan, now)
+			return uc.completePlanIfSettled(ctx, tx, planQ, installmentQ, plan, now)
 		})
 	})
 	if err != nil {
