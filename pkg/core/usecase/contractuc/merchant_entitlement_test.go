@@ -121,6 +121,7 @@ func TestEnsureMerchantEntitlement_PersistsEntitlementAndReceivableWithExternalI
 		},
 	}, nil).Once()
 
+	checkoutClient.EXPECT().ReadSettlementDestination(ctx, merchantID).Return(model.SettlementDestinationReference{ID: model.ExternalSettlementDestinationID(uuid.New()), Version: 1, ObservedAt: now}, nil).Once()
 	checkoutClient.EXPECT().RecordMerchantEntitlement(ctx, testifymock.MatchedBy(
 		func(in extcheckoutpayment.RecordMerchantEntitlementInput) bool {
 			return in.ExternalMerchantID == merchantID.String() &&
@@ -143,12 +144,12 @@ func TestEnsureMerchantEntitlement_PersistsEntitlementAndReceivableWithExternalI
 		func(ctx context.Context, handler repo.ConnHandler) error {
 			return handler(ctx, conn)
 		},
-	).Times(3)
+	).Times(4)
 	conn.EXPECT().Tx(testifymock.Anything, testifymock.Anything).RunAndReturn(
 		func(ctx context.Context, handler repo.TxHandler) error {
 			return handler(ctx, tx)
 		},
-	).Times(3)
+	).Times(4)
 	contractRepo.EXPECT().Tx(tx).Return(contractTx).Once()
 	contractTx.EXPECT().LockByID(ctx, contractID).Return(contractRow, nil).Once()
 	contractTx.EXPECT().BindMerchantEntitlementIfAbsent(ctx, contractID, model.ExternalMerchantEntitlementID(uuid.MustParse("8018a5e5-cb46-5893-beb2-0a328d7aaede")), now).
@@ -365,6 +366,7 @@ func TestRecordMerchantEntitlement_ActivationPendingCallsFinancialCoreOnceAndDoe
 		},
 	}, nil).Once()
 
+	checkoutClient.EXPECT().ReadSettlementDestination(ctx, merchantID).Return(model.SettlementDestinationReference{ID: model.ExternalSettlementDestinationID(uuid.New()), Version: 1, ObservedAt: time.Unix(1000, 0).UTC()}, nil).Once()
 	checkoutClient.EXPECT().RecordMerchantEntitlement(ctx, testifymock.MatchedBy(
 		func(in extcheckoutpayment.RecordMerchantEntitlementInput) bool {
 			return in.ExternalMerchantID == merchantID.String() &&
@@ -383,12 +385,12 @@ func TestRecordMerchantEntitlement_ActivationPendingCallsFinancialCoreOnceAndDoe
 		func(ctx context.Context, handler repo.ConnHandler) error {
 			return handler(ctx, conn)
 		},
-	).Twice()
+	).Times(3)
 	conn.EXPECT().Tx(testifymock.Anything, testifymock.Anything).RunAndReturn(
 		func(ctx context.Context, handler repo.TxHandler) error {
 			return handler(ctx, tx)
 		},
-	).Twice()
+	).Times(3)
 
 	uc := &UseCase{
 		pool:                  pool,

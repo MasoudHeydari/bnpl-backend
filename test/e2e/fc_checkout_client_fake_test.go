@@ -705,3 +705,8 @@ func (c *controllableCheckoutPaymentClient) RecordMerchantEntitlement(
 
 	return result, nil
 }
+
+// Synthetic test authority; no production provider uses this fixture identity.
+func (c *controllableCheckoutPaymentClient) ReadSettlementDestination(_ context.Context, merchant model.ExternalMerchantID) (model.SettlementDestinationReference, error) {
+	return model.SettlementDestinationReference{ID: model.ExternalSettlementDestinationID(uuid.NewSHA1(uuid.NameSpaceOID, []byte("e2e-settlement-destination:"+merchant.String()))), Version: 1, ObservedAt: c.recognitionTime().UTC()}, nil
+}

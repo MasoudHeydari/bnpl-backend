@@ -219,7 +219,7 @@ type RecordMerchantEntitlementInput struct {
 	MerchantPayableAmountMinor        int64
 	CollectedCashPaymentIntentID      string
 	MerchantTransactionFeeAmountMinor int64
-	// SettlementDestination is required for point checkout. Legacy callers omit it.
+	// SettlementDestination is the exact authoritative destination pinned before recognition.
 	SettlementDestination *model.SettlementDestinationReference
 }
 
@@ -233,6 +233,8 @@ type RecordMerchantEntitlementResult struct {
 
 // Client calls the Financial Core APIs required by checkout activation.
 type Client interface {
+	ReadSettlementDestination(ctx context.Context, merchant model.ExternalMerchantID) (model.SettlementDestinationReference, error)
+
 	PrepareCollectionObligation(ctx context.Context, input PrepareCollectionObligationInput) (PrepareCollectionObligationResult, error)
 
 	// CreateCheckoutPayment creates a checkout payment intent and session.

@@ -307,6 +307,10 @@ func (uc *UseCase) recordMerchantEntitlement(
 	// Recognition is a required immutable financial fact for the shared
 	// settlement lifecycle. The activation timestamp of an upfront-paid
 	// contract remains the authoritative payment timestamp, not this value.
+	input, err = uc.pinMerchantEntitlementDestination(ctx, contractRow, input)
+	if err != nil {
+		return merchantEntitlementRecord{}, err
+	}
 	result, err := uc.recordMerchantEntitlementWithFinancialCore(ctx, contractRow, input)
 	if err != nil {
 		return merchantEntitlementRecord{}, err

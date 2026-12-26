@@ -13,6 +13,7 @@ import (
 	entitlementv1 "github.com/parstis/bnpl-backend/gen/proto/financial/merchantentitlement/v1"
 	settlementv1 "github.com/parstis/bnpl-backend/gen/proto/financial/merchantsettlement/v1"
 	paymentv1 "github.com/parstis/bnpl-backend/gen/proto/financial/payment/v1"
+	payoutdestinationv1 "github.com/parstis/bnpl-backend/gen/proto/parstis/financial/payoutdestination/v1"
 	"github.com/parstis/bnpl-backend/pkg/adapter/external/services/fakereply"
 )
 
@@ -35,6 +36,7 @@ func Load(path string) (*fakereply.Conn, error) {
 
 	return fakereply.LoadWithSimulation(path, outcomes,
 		paymentv1.File_financial_payment_v1_checkout_payment_proto.Services().ByName("CheckoutPaymentService"),
+		payoutdestinationv1.File_parstis_financial_payoutdestination_v1_merchant_settlement_readiness_proto.Services().ByName("MerchantSettlementReadinessService"),
 		obligationv1.File_financial_collectionobligation_v1_collection_obligation_proto.Services().ByName("CollectionObligationService"),
 		entitlementv1.File_financial_merchantentitlement_v1_merchant_entitlement_proto.Services().ByName("MerchantEntitlementService"),
 		collectionv1.File_financial_collectionpayment_v1_collection_payment_proto.Services().ByName("CollectionPaymentService"),

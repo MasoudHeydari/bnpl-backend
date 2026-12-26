@@ -8,6 +8,7 @@ import (
 	"context"
 
 	"github.com/parstis/bnpl-backend/pkg/core/external/checkoutpayment"
+	"github.com/parstis/bnpl-backend/pkg/core/model"
 	mock "github.com/stretchr/testify/mock"
 )
 
@@ -232,6 +233,72 @@ func (_c *CheckoutPaymentClient_PrepareCollectionObligation_Call) Return(prepare
 }
 
 func (_c *CheckoutPaymentClient_PrepareCollectionObligation_Call) RunAndReturn(run func(ctx context.Context, input checkoutpayment.PrepareCollectionObligationInput) (checkoutpayment.PrepareCollectionObligationResult, error)) *CheckoutPaymentClient_PrepareCollectionObligation_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// ReadSettlementDestination provides a mock function for the type CheckoutPaymentClient
+func (_mock *CheckoutPaymentClient) ReadSettlementDestination(ctx context.Context, merchant model.ExternalMerchantID) (model.SettlementDestinationReference, error) {
+	ret := _mock.Called(ctx, merchant)
+
+	if len(ret) == 0 {
+		panic("no return value specified for ReadSettlementDestination")
+	}
+
+	var r0 model.SettlementDestinationReference
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, model.ExternalMerchantID) (model.SettlementDestinationReference, error)); ok {
+		return returnFunc(ctx, merchant)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, model.ExternalMerchantID) model.SettlementDestinationReference); ok {
+		r0 = returnFunc(ctx, merchant)
+	} else {
+		r0 = ret.Get(0).(model.SettlementDestinationReference)
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, model.ExternalMerchantID) error); ok {
+		r1 = returnFunc(ctx, merchant)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// CheckoutPaymentClient_ReadSettlementDestination_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ReadSettlementDestination'
+type CheckoutPaymentClient_ReadSettlementDestination_Call struct {
+	*mock.Call
+}
+
+// ReadSettlementDestination is a helper method to define mock.On call
+//   - ctx context.Context
+//   - merchant model.ExternalMerchantID
+func (_e *CheckoutPaymentClient_Expecter) ReadSettlementDestination(ctx any, merchant any) *CheckoutPaymentClient_ReadSettlementDestination_Call {
+	return &CheckoutPaymentClient_ReadSettlementDestination_Call{Call: _e.mock.On("ReadSettlementDestination", ctx, merchant)}
+}
+
+func (_c *CheckoutPaymentClient_ReadSettlementDestination_Call) Run(run func(ctx context.Context, merchant model.ExternalMerchantID)) *CheckoutPaymentClient_ReadSettlementDestination_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 model.ExternalMerchantID
+		if args[1] != nil {
+			arg1 = args[1].(model.ExternalMerchantID)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *CheckoutPaymentClient_ReadSettlementDestination_Call) Return(settlementDestinationReference model.SettlementDestinationReference, err error) *CheckoutPaymentClient_ReadSettlementDestination_Call {
+	_c.Call.Return(settlementDestinationReference, err)
+	return _c
+}
+
+func (_c *CheckoutPaymentClient_ReadSettlementDestination_Call) RunAndReturn(run func(ctx context.Context, merchant model.ExternalMerchantID) (model.SettlementDestinationReference, error)) *CheckoutPaymentClient_ReadSettlementDestination_Call {
 	_c.Call.Return(run)
 	return _c
 }

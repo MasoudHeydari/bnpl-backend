@@ -425,3 +425,7 @@ func TestPostgreSQLFirstInstallment_NonZeroFeeActivationKeepsFeeOutOfExposureEnt
 		verifyCancellationOfCompletedSettlement(t, f, uc, settlementUC, settlementClient, clk)
 	})
 }
+
+func (c *recordingCheckoutPaymentClient) ReadSettlementDestination(_ context.Context, merchant model.ExternalMerchantID) (model.SettlementDestinationReference, error) {
+	return model.SettlementDestinationReference{ID: model.ExternalSettlementDestinationID(uuid.NewSHA1(uuid.NameSpaceOID, []byte("fee-aware-fixture:"+merchant.String()))), Version: 1, ObservedAt: c.recognizedAt}, nil
+}

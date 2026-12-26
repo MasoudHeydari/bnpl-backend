@@ -43,15 +43,15 @@ func TestFakeConfigurationCoversOwnedRPCDescriptors(t *testing.T) {
 			"parstis.financial.collectionpayment.v1.CollectionPaymentService",
 			"parstis.financial.merchantentitlement.v1.MerchantEntitlementService",
 			"parstis.financial.merchantsettlement.v1.MerchantSettlementService",
+			"parstis.financial.payoutdestination.v1.MerchantSettlementReadinessService",
 		},
 	}
 	classified := map[protoreflect.FullName]string{
-		"parstis.financial.businesssettlement.v1.BusinessSettlementService":         "FC-owned writes; gRPC contract tests only until a durable point settlement caller exists",
-		"parstis.financial.businesssettlement.v1.SettlementPositionLookupService":   "FC-owned read contract imported from fcc7cdc83; classified before adapter wiring",
-		"parstis.financial.businesssettlement.v1.SettlementPayoutStatusService":     "FC-owned read contract imported from fcc7cdc83; classified before adapter wiring",
-		"parstis.financial.payoutdestination.v1.MerchantSettlementReadinessService": "FC-owned read; verified through gRPC contract tests; the fake provider does not assert settlement readiness",
-		"parstis.merchant.workspace.access.v1.MerchantWorkspaceAccessService":       "gateway-owned, not a BNPL outbound RPC",
-		"parstis.merchant.participation.v1.MerchantParticipationService":            "coordination contract, not registered or invoked by BNPL",
+		"parstis.financial.businesssettlement.v1.BusinessSettlementService":       "FC-owned writes; gRPC contract tests only until a durable point settlement caller exists",
+		"parstis.financial.businesssettlement.v1.SettlementPositionLookupService": "FC-owned read contract imported from fcc7cdc83; classified before adapter wiring",
+		"parstis.financial.businesssettlement.v1.SettlementPayoutStatusService":   "FC-owned read contract imported from fcc7cdc83; classified before adapter wiring",
+		"parstis.merchant.workspace.access.v1.MerchantWorkspaceAccessService":     "gateway-owned, not a BNPL outbound RPC",
+		"parstis.merchant.participation.v1.MerchantParticipationService":          "coordination contract, not registered or invoked by BNPL",
 	}
 
 	for file, names := range fixtureServices {

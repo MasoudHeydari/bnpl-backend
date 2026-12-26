@@ -6,6 +6,7 @@ import (
 
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	extcheckoutpayment "github.com/parstis/bnpl-backend/pkg/core/external/checkoutpayment"
+	"github.com/parstis/bnpl-backend/pkg/core/model"
 )
 
 var _ extcheckoutpayment.Client = (*Client)(nil)
@@ -48,4 +49,9 @@ func (c *Client) RecordMerchantEntitlement(
 	_ extcheckoutpayment.RecordMerchantEntitlementInput,
 ) (extcheckoutpayment.RecordMerchantEntitlementResult, error) {
 	return extcheckoutpayment.RecordMerchantEntitlementResult{}, cerr.ExternalServiceUnavailable(errors.New("Financial Core checkout integration is disabled"))
+}
+
+// ReadSettlementDestination fails closed without a configured FC authority.
+func (*Client) ReadSettlementDestination(context.Context, model.ExternalMerchantID) (model.SettlementDestinationReference, error) {
+	return model.SettlementDestinationReference{}, cerr.ExternalServiceUnavailable(errors.New("Financial Core settlement readiness is disabled"))
 }

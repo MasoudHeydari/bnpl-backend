@@ -19,6 +19,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/external/checkoutpayment"
 	external "github.com/parstis/bnpl-backend/pkg/core/external/collectionpayment"
 	"github.com/parstis/bnpl-backend/pkg/core/external/merchantsettlement"
+	"github.com/parstis/bnpl-backend/pkg/core/model"
 )
 
 const sampleFixture = "../../../../../../configs/fakes/financial-core.yaml"
@@ -161,4 +162,16 @@ func TestFinancialFixtureCannotDeclareStaticSuccess(t *testing.T) {
 	invalid := strings.Replace(string(data), pending, "response: {}", 1)
 	require.NoError(t, os.WriteFile(path, []byte(invalid), 0o600))
 	require.ErrorContains(t, financialcorefake.ValidateFixture(path), "static response not allowed")
+}
+
+func TestFixtureSettlementReadinessUsesExplicitMerchantDestinations(t *testing.T) {
+	client, err := financialcorefake.NewWithFixtures(financialcorefake.Config{}, fixedClock(), sampleFixture, "")
+	require.NoError(t, err)
+	merchant := model.ExternalMerchantID(uuid.MustParse("11111111-1111-4111-8111-111111111111"))
+	destination, err := client.ReadSettlementDestination(t.Context(), merchant)
+	require.NoError(t, err)
+	require.Equal(t, "64bc227b-e390-4f13-bd9d-efe656bd11e2", destination.ID.String())
+	require.EqualValues(t, 1, destination.Version)
+	_, err = client.ReadSettlementDestination(t.Context(), model.ExternalMerchantID(uuid.New()))
+	require.True(t, cerr.IsCode(err, cerr.CodeConflict))
 }

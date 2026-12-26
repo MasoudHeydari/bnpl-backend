@@ -40,6 +40,12 @@ func (c *Client) ReadSettlementDestination(
 		return model.SettlementDestinationReference{}, MapFinancialCoreDependencyError(c.logger, op, err)
 	}
 
+	return MapSettlementReadinessResponse(response)
+}
+
+// MapSettlementReadinessResponse validates the official read response for both the real adapter and its fixture transport.
+func MapSettlementReadinessResponse(response *payoutdestinationv1.GetMerchantSettlementReadinessResponse) (model.SettlementDestinationReference, error) {
+	const op = "grpc.MapSettlementReadinessResponse"
 	observedAt := response.GetObservedAt()
 	if observedAt == nil || observedAt.CheckValid() != nil {
 		return model.SettlementDestinationReference{}, cerr.ExternalServiceUnavailable(fmt.Errorf("%s: invalid observation timestamp", op))
