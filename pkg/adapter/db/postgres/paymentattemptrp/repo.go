@@ -419,6 +419,14 @@ func (q txQueryer) MarkReconciliationRequired(
 	)
 }
 
+func (q txQueryer) RecordTerminalCheckoutSuccessEvidence(
+	ctx context.Context,
+	id model.PaymentAttemptID,
+	paidAt, updatedAt time.Time,
+) error {
+	return RecordTerminalCheckoutSuccessEvidence(ctx, q.Tx, id, paidAt, updatedAt)
+}
+
 func (q txQueryer) IncrementFinancialSessionCreateAttemptCount(
 	ctx context.Context,
 	id model.PaymentAttemptID,

@@ -310,6 +310,7 @@ func TestProcessSucceededCheckoutPaymentResult_PointSuccessAfterFailedAttemptReq
 	paymentAttemptRepo.EXPECT().Tx(tx).Return(paymentAttemptQ).Once()
 	paymentAttemptQ.EXPECT().GetByFinancialPaymentIntentIDWithItems(ctx, intentID).Return(attempt, nil).Once()
 	paymentAttemptQ.EXPECT().LockByIDWithItems(ctx, attemptID).Return(attempt, nil).Once()
+	paymentAttemptQ.EXPECT().RecordTerminalCheckoutSuccessEvidence(ctx, attemptID, occurredAt, now).Return(nil).Once()
 	paymentAttemptQ.EXPECT().LockByID(ctx, attemptID).Return(attempt, nil).Once()
 	inboxQ.EXPECT().MarkReconciliationRequired(
 		ctx, inboxID, testifymock.Anything, (*string)(nil), now, now,

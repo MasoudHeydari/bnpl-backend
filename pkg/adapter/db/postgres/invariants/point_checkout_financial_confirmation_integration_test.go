@@ -209,8 +209,6 @@ func seedPointFinancialCommitment(
 ) {
 	t.Helper()
 
-	const lifetime = 45 * time.Second
-	expiresAt := time.Now().UTC().Add(lifetime)
 	accountID := uuid.New()
 	_, err := f.runtime.Pool.Exec(
 		f.ctx,
@@ -220,8 +218,17 @@ func seedPointFinancialCommitment(
 		claim.Source.CustomerID,
 	)
 	require.NoError(t, err)
+	seedPointFinancialCommitmentWithAccount(t, f, claim, proof, withTx, accountID)
+}
 
-	_, err = f.runtime.Pool.Exec(
+func seedPointFinancialCommitmentWithAccount(
+	t *testing.T, f *securityFixture, claim model.PointCheckoutFinancialConfirmation,
+	proof model.PointActivationEvidence, withTx func(repo.TxHandler) error, accountID uuid.UUID,
+) {
+	t.Helper()
+	const lifetime = 45 * time.Second
+	expiresAt := time.Now().UTC().Add(lifetime)
+	_, err := f.runtime.Pool.Exec(
 		f.ctx,
 		`INSERT INTO decisions(id,type,target_type,target_id,outcome,policy_id,policy_version,jurisdiction,actor_type,expires_at,decided_at)
 		VALUES($1,'contract_approval','checkout_key',$2,'approved','checkout_default','v1','IR','system',$3,now())`,

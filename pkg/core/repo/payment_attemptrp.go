@@ -237,6 +237,11 @@ type PaymentAttemptTxQueryer interface {
 		updatedAt time.Time,
 	) (model.PaymentAttempt, error)
 
+	// RecordTerminalCheckoutSuccessEvidence preserves the first authoritative paid
+	// timestamp on an unsuccessful terminal checkout attempt for reconciliation.
+	// It must never reopen the attempt or mark a payment as locally applied.
+	RecordTerminalCheckoutSuccessEvidence(ctx context.Context, id model.PaymentAttemptID, paidAt, updatedAt time.Time) error
+
 	// IncrementFinancialSessionCreateAttemptCount reserves one sync CreateCheckoutPayment
 	// attempt while the payment attempt remains created and under the configured budget.
 	IncrementFinancialSessionCreateAttemptCount(

@@ -16,16 +16,28 @@ import (
 
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/checkoutsessionrp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/contractrp"
+	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/creditaccountrp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/customerprofilerp"
+	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/inboxrp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/installmentchargerp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/installmentrp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantacceptancepointrp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantpaymentlinkrp"
+	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/outboxrp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/paymentattemptrp"
 	adapterclock "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/clock"
+	sha256fingerprint "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/fingerprint/sha256"
+	"github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/identifier/uuidgen"
+	lognoop "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/log/noop"
+	"github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/log/observer"
+	metricsnoop "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/metrics/noop"
+	"github.com/parstis/bnpl-backend/pkg/core/cerr"
+	fc "github.com/parstis/bnpl-backend/pkg/core/external/checkoutpayment"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/checkoutsessionuc"
+	"github.com/parstis/bnpl-backend/pkg/core/usecase/contractuc"
+	"github.com/parstis/bnpl-backend/pkg/core/usecase/financialcorepaymentresultuc"
 )
 
 var pointTerminalNationalSeq atomic.Uint64
@@ -274,6 +286,12 @@ func (fx *pointTerminalRecoveryFixture) seedFailedPurchase(t *testing.T, key str
 	)
 	require.NoError(t, err)
 
+	return fx.seedPurchase(t, key, customer, subject, uuid.Nil, true)
+}
+
+func (fx *pointTerminalRecoveryFixture) seedPurchase(t *testing.T, key string, customer model.CustomerID, subject model.ExternalSubjectID, accountID uuid.UUID, failed bool) pointTerminalPurchase {
+	t.Helper()
+
 	token, err := model.GenerateCheckoutSessionToken(rand.Reader)
 	require.NoError(t, err)
 	now := time.Now().UTC()
@@ -309,7 +327,11 @@ func (fx *pointTerminalRecoveryFixture) seedFailedPurchase(t *testing.T, key str
 		in.Source = source
 		return nil
 	}))
-	seedPointFinancialCommitment(t, fx.f, in, fx.proof, fx.withTx)
+	if accountID == uuid.Nil {
+		seedPointFinancialCommitment(t, fx.f, in, fx.proof, fx.withTx)
+	} else {
+		seedPointFinancialCommitmentWithAccount(t, fx.f, in, fx.proof, fx.withTx, accountID)
+	}
 	require.NoError(t, fx.withTx(func(ctx context.Context, tx repo.Tx) error {
 		_, claimErr := checkoutsessionrp.New().ClaimPointFinancialConfirmation(ctx, tx, in)
 		return claimErr
@@ -357,13 +379,15 @@ func (fx *pointTerminalRecoveryFixture) seedFailedPurchase(t *testing.T, key str
 		return insertErr
 	}))
 
-	_, err = fx.f.runtime.Pool.Exec(fx.f.ctx, `
+	if failed {
+		_, err = fx.f.runtime.Pool.Exec(fx.f.ctx, `
 		UPDATE payment_attempts
 		SET state='failed', failed_at=clock_timestamp(), failure_code='provider_failed',
 			financial_outcome_resolved=true, updated_at=clock_timestamp()
 		WHERE id=$1`, attemptID)
-	require.NoError(t, err)
+		require.NoError(t, err)
 
+	}
 	return pointTerminalPurchase{claim: in, installmentID: installmentID, attemptID: attemptID}
 }
 
@@ -395,4 +419,241 @@ func (fx *pointTerminalRecoveryFixture) requirePending(t *testing.T, purchase po
 		purchase.claim.ContractID,
 	).Scan(&status))
 	require.Equal(t, string(model.PaymentPendingContractStatus), status)
+}
+
+// Only the authoritative external status boundary is simulated. Process, its
+// durable Inbox/Outbox, all aggregate row locks and recovery use real Postgres.
+type pointAuthoritativePaymentClient struct {
+	fc.Client
+	status fc.GetPaymentStatusResult
+}
+
+func (c pointAuthoritativePaymentClient) GetPaymentStatus(context.Context, fc.GetPaymentStatusInput) (fc.GetPaymentStatusResult, error) {
+	return c.status, nil
+}
+
+func (fx *pointTerminalRecoveryFixture) paymentResult(t *testing.T, purchase pointTerminalPurchase, status fc.PaymentStatus) (*financialcorepaymentresultuc.UseCase, financialcorepaymentresultuc.ProcessInput) {
+	t.Helper()
+	intent := "point-intent-" + purchase.attemptID.String()
+	session := "point-session-" + purchase.attemptID.String()
+	invoice := "point-invoice-" + purchase.attemptID.String()
+	_, err := fx.f.runtime.Pool.Exec(fx.f.ctx, `UPDATE payment_attempts SET financial_payment_intent_id=$2, financial_payment_session_id=$3 WHERE id=$1`, purchase.attemptID, intent, session)
+	require.NoError(t, err)
+	now := time.Now().UTC().Truncate(time.Microsecond)
+	client := pointAuthoritativePaymentClient{status: fc.GetPaymentStatusResult{
+		PaymentIntentID: intent, Status: status, AmountMinor: 100, Currency: "IRR", CompletedAt: now,
+	}}
+	o, err := observer.NewFinancialCorePaymentResult(lognoop.New())
+	require.NoError(t, err)
+	uc, err := financialcorepaymentresultuc.New(
+		fx.f.runtime,
+		&contractuc.UseCase{},
+		fx.recovery,
+		client,
+		inboxrp.New(),
+		outboxrp.New(),
+		paymentattemptrp.New(),
+		contractrp.New(),
+		installmentrp.New(),
+		installmentchargerp.New(),
+		creditaccountrp.New(),
+		uuidgen.New(),
+		sha256fingerprint.New(),
+		"fc.payment.applications",
+		"bnpl.audit.events.v1",
+		adapterclock.NewSystem(time.UTC, time.UTC),
+		0,
+		metricsnoop.New(),
+		o,
+	)
+	require.NoError(t, err)
+	uc.WithCollectionsCoordination(customerprofilerp.New(), nil)
+	return uc, financialcorepaymentresultuc.ProcessInput{
+		EventID: uuid.NewString(), EventType: "financial_core.payment_result.v1", EventVersion: "1", SourceService: "financial-core",
+		RawPayload: []byte(`{}`), PaymentPurpose: model.CheckoutFirstInstallmentFinancialCorePaymentPurpose,
+		PaymentIntentID: intent, PaymentSessionID: session, InvoiceID: invoice,
+		EventOccurredAt: now, SourceType: "bnpl_contract", SourceID: purchase.claim.ContractID.String(),
+	}
+}
+
+func (fx *pointTerminalRecoveryFixture) requireLateSuccessEvidence(t *testing.T, purchase pointTerminalPurchase, eventID string, paidAt time.Time) {
+	t.Helper()
+	var state string
+	var recorded, applied *time.Time
+	require.NoError(t, fx.f.runtime.Pool.QueryRow(fx.f.ctx, `SELECT state, financial_paid_at, applied_at FROM payment_attempts WHERE id=$1`, purchase.attemptID).Scan(&state, &recorded, &applied))
+	require.Equal(t, "failed", state)
+	require.NotNil(t, recorded)
+	require.True(t, paidAt.Equal(*recorded))
+	require.Nil(t, applied)
+	var inboxStatus string
+	require.NoError(t, fx.f.runtime.Pool.QueryRow(fx.f.ctx, `SELECT status FROM integration_inbox WHERE event_id=$1`, eventID).Scan(&inboxStatus))
+	require.Equal(t, "reconciliation_required", inboxStatus)
+	var count int
+	require.NoError(t, fx.f.runtime.Pool.QueryRow(fx.f.ctx, `SELECT count(*) FROM payment_attempts WHERE contract_id=$1`, purchase.claim.ContractID).Scan(&count))
+	require.Equal(t, 1, count)
+}
+
+func TestPostgreSQLPointLateSuccessBlocksTerminalRecovery(t *testing.T) {
+	fx := newPointTerminalRecoveryFixture(t, 25)
+	purchase := fx.seedFailedPurchase(t, "late-success-before-recovery")
+	uc, input := fx.paymentResult(t, purchase, fc.SucceededPaymentStatus)
+	out, err := uc.Process(fx.f.ctx, input)
+	require.NoError(t, err)
+	require.Equal(t, financialcorepaymentresultuc.ProcessResultReconciliationRequired, out.Result)
+	fx.requireLateSuccessEvidence(t, purchase, input.EventID, input.EventOccurredAt)
+	recovered, err := fx.recovery.RecoverConfirmedPointTerminalUpfrontFailures(fx.f.ctx)
+	require.NoError(t, err)
+	require.Zero(t, recovered)
+	fx.requirePending(t, purchase)
+	require.Error(t, fx.withTx(func(ctx context.Context, tx repo.Tx) error {
+		return fx.recovery.ApplyPointUpfrontPaymentTerminalFailure(ctx, tx, purchase.claim.ContractID, time.Now().UTC())
+	}))
+}
+
+func TestPostgreSQLPointLateSuccessAfterCancellationPreservesEvidence(t *testing.T) {
+	fx := newPointTerminalRecoveryFixture(t, 25)
+	purchase := fx.seedFailedPurchase(t, "late-success-after-recovery")
+	uc, input := fx.paymentResult(t, purchase, fc.SucceededPaymentStatus)
+	recovered, err := fx.recovery.RecoverConfirmedPointTerminalUpfrontFailures(fx.f.ctx)
+	require.NoError(t, err)
+	require.Equal(t, 1, recovered)
+	out, err := uc.Process(fx.f.ctx, input)
+	require.NoError(t, err)
+	require.Equal(t, financialcorepaymentresultuc.ProcessResultReconciliationRequired, out.Result)
+	fx.requireLateSuccessEvidence(t, purchase, input.EventID, input.EventOccurredAt)
+	fx.requireCanceled(t, purchase)
+}
+
+func TestPostgreSQLPointTerminalRecoveryRacesAuthoritativeSuccess(t *testing.T) {
+	fx := newPointTerminalRecoveryFixture(t, 25)
+	purchase := fx.seedFailedPurchase(t, "success-recovery-race")
+	uc, input := fx.paymentResult(t, purchase, fc.SucceededPaymentStatus)
+	start := make(chan struct{})
+	successResult := make(chan error, 1)
+	recoveryResult := make(chan error, 1)
+	go func() {
+		<-start
+		_, err := uc.Process(fx.f.ctx, input)
+		successResult <- err
+	}()
+	go func() {
+		<-start
+		_, err := fx.recovery.RecoverConfirmedPointTerminalUpfrontFailures(fx.f.ctx)
+		recoveryResult <- err
+	}()
+	close(start)
+	require.NoError(t, <-successResult)
+	// The recovery may have selected the candidate before success persisted.
+	// In that ordering a conflict is expected, but no unrelated error is.
+	if err := <-recoveryResult; err != nil {
+		require.True(t, cerr.IsCode(err, cerr.CodeConflict), "%v", err)
+	}
+	fx.requireLateSuccessEvidence(t, purchase, input.EventID, input.EventOccurredAt)
+	recovered, err := fx.recovery.RecoverConfirmedPointTerminalUpfrontFailures(fx.f.ctx)
+	require.NoError(t, err)
+	require.Zero(t, recovered)
+}
+
+func TestPostgreSQLPointDuplicateTerminalEventsAreIdempotent(t *testing.T) {
+	fx := newPointTerminalRecoveryFixture(t, 25)
+	purchase := fx.seedFailedPurchase(t, "duplicate-terminal-failure")
+	uc, input := fx.paymentResult(t, purchase, fc.FailedPaymentStatus)
+	start := make(chan struct{})
+	errs := make(chan error, 2)
+	for range 2 {
+		go func() {
+			<-start
+			_, err := uc.Process(fx.f.ctx, input)
+			errs <- err
+		}()
+	}
+	close(start)
+	for range 2 {
+		require.NoError(t, <-errs)
+	}
+	fx.requireCanceled(t, purchase)
+	var count int
+	require.NoError(t, fx.f.runtime.Pool.QueryRow(fx.f.ctx, `SELECT count(*) FROM integration_inbox WHERE event_id=$1`, input.EventID).Scan(&count))
+	require.Equal(t, 1, count)
+}
+
+func TestPostgreSQLPointTerminalRecoveryUnknownOutcome(t *testing.T) {
+	fx := newPointTerminalRecoveryFixture(t, 25)
+	purchase := fx.seedFailedPurchase(t, "unknown-terminal-outcome")
+	_, err := fx.f.runtime.Pool.Exec(fx.f.ctx, `UPDATE payment_attempts SET financial_outcome_resolved=false WHERE id=$1`, purchase.attemptID)
+	require.NoError(t, err)
+	recovered, err := fx.recovery.RecoverConfirmedPointTerminalUpfrontFailures(fx.f.ctx)
+	require.NoError(t, err)
+	require.Zero(t, recovered)
+	fx.requirePending(t, purchase)
+	require.Error(t, fx.withTx(func(ctx context.Context, tx repo.Tx) error {
+		return fx.recovery.ApplyPointUpfrontPaymentTerminalFailure(ctx, tx, purchase.claim.ContractID, time.Now().UTC())
+	}))
+}
+
+func TestPostgreSQLPointTerminalConcurrentFailureAndSuccess(t *testing.T) {
+	fx := newPointTerminalRecoveryFixture(t, 25)
+	purchase := fx.seedFailedPurchase(t, "failure-success-race")
+	success, successful := fx.paymentResult(t, purchase, fc.SucceededPaymentStatus)
+	failure, failed := fx.paymentResult(t, purchase, fc.FailedPaymentStatus)
+	start := make(chan struct{})
+	successErr := make(chan error, 1)
+	failureErr := make(chan error, 1)
+	go func() {
+		<-start
+		_, err := success.Process(fx.f.ctx, successful)
+		successErr <- err
+	}()
+	go func() {
+		<-start
+		_, err := failure.Process(fx.f.ctx, failed)
+		failureErr <- err
+	}()
+	close(start)
+	require.NoError(t, <-successErr)
+	require.NoError(t, <-failureErr)
+	fx.requireLateSuccessEvidence(t, purchase, successful.EventID, successful.EventOccurredAt)
+	recovered, err := fx.recovery.RecoverConfirmedPointTerminalUpfrontFailures(fx.f.ctx)
+	require.NoError(t, err)
+	require.Zero(t, recovered)
+}
+
+func TestPostgreSQLPointTerminalRecoveryAllowsNextOwnerPurchase(t *testing.T) {
+	fx := newPointTerminalRecoveryFixture(t, 25)
+	first := fx.seedFailedPurchase(t, "previous-purchase")
+	var accountID uuid.UUID
+	var ownerID model.CreditOwnerID
+	require.NoError(t, fx.f.runtime.Pool.QueryRow(fx.f.ctx, "SELECT credit_account_id, credit_owner_id FROM contracts WHERE id=$1", first.claim.ContractID).Scan(&accountID, &ownerID))
+	recovered, err := fx.recovery.RecoverConfirmedPointTerminalUpfrontFailures(fx.f.ctx)
+	require.NoError(t, err)
+	require.Equal(t, 1, recovered)
+	fx.requireCanceled(t, first)
+	second := fx.seedPurchase(t, "next-owner-purchase", first.claim.Source.CustomerID, first.claim.BuyerSubjectID, accountID, false)
+	require.NotEqual(t, first.claim.ContractID, second.claim.ContractID)
+	var nextOwner model.CreditOwnerID
+	require.NoError(t, fx.f.runtime.Pool.QueryRow(fx.f.ctx, "SELECT credit_owner_id FROM contracts WHERE id=$1", second.claim.ContractID).Scan(&nextOwner))
+	require.Equal(t, ownerID, nextOwner)
+	fx.requirePending(t, second)
+	require.Error(t, fx.withTx(func(ctx context.Context, tx repo.Tx) error {
+		return fx.recovery.ApplyPointUpfrontPaymentTerminalFailure(ctx, tx, second.claim.ContractID, time.Now().UTC())
+	}))
+	recovered, err = fx.recovery.RecoverConfirmedPointTerminalUpfrontFailures(fx.f.ctx)
+	require.NoError(t, err)
+	require.Zero(t, recovered)
+}
+
+func TestPostgreSQLPointTerminalRecoveryPreservesFinancialBinding(t *testing.T) {
+	fx := newPointTerminalRecoveryFixture(t, 25)
+	purchase := fx.seedFailedPurchase(t, "terminal-financial-binding")
+	require.NoError(t, fx.withTx(func(ctx context.Context, tx repo.Tx) error {
+		_, err := contractrp.New().Tx(tx).BindReceivableIfAbsent(ctx, purchase.claim.ContractID, "financial-test-receivable-"+uuid.NewString(), time.Now().UTC())
+		return err
+	}))
+	recovered, err := fx.recovery.RecoverConfirmedPointTerminalUpfrontFailures(fx.f.ctx)
+	require.NoError(t, err)
+	require.Zero(t, recovered)
+	fx.requirePending(t, purchase)
+	require.Error(t, fx.withTx(func(ctx context.Context, tx repo.Tx) error {
+		return fx.recovery.ApplyPointUpfrontPaymentTerminalFailure(ctx, tx, purchase.claim.ContractID, time.Now().UTC())
+	}))
 }

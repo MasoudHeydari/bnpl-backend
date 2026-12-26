@@ -911,6 +911,38 @@ RETURNING` + paymentAttemptColumns
 	return row, nil
 }
 
+// RecordTerminalCheckoutSuccessEvidence retains collection evidence even when
+// the checkout attempt is already failed or canceled. The first observation
+// is immutable here; subsequent provider observations remain in Inbox/Outbox.
+func RecordTerminalCheckoutSuccessEvidence[Q postgres.Queryer](
+	ctx context.Context,
+	q Q,
+	id model.PaymentAttemptID,
+	paidAt, updatedAt time.Time,
+) error {
+	const op = "paymentattemptrp.RecordTerminalCheckoutSuccessEvidence"
+	if err := postgres.RequiredTimes(map[string]time.Time{"paid_at": paidAt, "updated_at": updatedAt}); err != nil {
+		return err
+	}
+
+	const statement = `
+UPDATE payment_attempts
+SET financial_paid_at = COALESCE(financial_paid_at, $2),
+    updated_at = GREATEST(updated_at, $3)
+WHERE id = $1 AND purpose = 'checkout_first_installment'
+  AND state IN ('failed', 'canceled')`
+	count, err := q.Exec(ctx, statement, id, paidAt, updatedAt)
+	if err != nil {
+		return fmt.Errorf("%s: %w", op, postgres.MapError(err))
+	}
+
+	if count != 1 {
+		return cerr.Conflict(fmt.Errorf("%s: unsuccessful checkout attempt is required", op))
+	}
+
+	return nil
+}
+
 // MarkReconciliationRequired transitions an attempt to reconciliation_required.
 func MarkReconciliationRequired[Q postgres.Queryer](
 	ctx context.Context,

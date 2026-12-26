@@ -187,6 +187,16 @@ func (uc *UseCase) processSucceededCheckoutPaymentResult(
 	}
 
 	if attempt.State == model.FailedPaymentAttemptState || attempt.State == model.CanceledPaymentAttemptState {
+		if contractRow.PointCheckoutSessionID != nil {
+			// The authoritative payment belongs to this exact intent and amount.
+			// Preserve its evidence under the existing aggregate lock before the
+			// reconciliation event is committed. A recovery worker must never
+			// subsequently treat the unsuccessful attempt as no collection.
+			if err := paymentAttemptQ.RecordTerminalCheckoutSuccessEvidence(ctx, attempt.ID, input.PaidAt, now); err != nil {
+				return err
+			}
+		}
+
 		return uc.persistCheckoutAttemptReconciliation(
 			ctx,
 			inboxQ,

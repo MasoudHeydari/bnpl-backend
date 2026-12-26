@@ -3515,6 +3515,75 @@ func (_c *PaymentAttemptTxQueryer_RecordReconciliationRequest_Call) RunAndReturn
 	return _c
 }
 
+// RecordTerminalCheckoutSuccessEvidence provides a mock function for the type PaymentAttemptTxQueryer
+func (_mock *PaymentAttemptTxQueryer) RecordTerminalCheckoutSuccessEvidence(ctx context.Context, id model.PaymentAttemptID, paidAt time.Time, updatedAt time.Time) error {
+	ret := _mock.Called(ctx, id, paidAt, updatedAt)
+
+	if len(ret) == 0 {
+		panic("no return value specified for RecordTerminalCheckoutSuccessEvidence")
+	}
+
+	var r0 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, model.PaymentAttemptID, time.Time, time.Time) error); ok {
+		r0 = returnFunc(ctx, id, paidAt, updatedAt)
+	} else {
+		r0 = ret.Error(0)
+	}
+	return r0
+}
+
+// PaymentAttemptTxQueryer_RecordTerminalCheckoutSuccessEvidence_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'RecordTerminalCheckoutSuccessEvidence'
+type PaymentAttemptTxQueryer_RecordTerminalCheckoutSuccessEvidence_Call struct {
+	*mock.Call
+}
+
+// RecordTerminalCheckoutSuccessEvidence is a helper method to define mock.On call
+//   - ctx context.Context
+//   - id model.PaymentAttemptID
+//   - paidAt time.Time
+//   - updatedAt time.Time
+func (_e *PaymentAttemptTxQueryer_Expecter) RecordTerminalCheckoutSuccessEvidence(ctx any, id any, paidAt any, updatedAt any) *PaymentAttemptTxQueryer_RecordTerminalCheckoutSuccessEvidence_Call {
+	return &PaymentAttemptTxQueryer_RecordTerminalCheckoutSuccessEvidence_Call{Call: _e.mock.On("RecordTerminalCheckoutSuccessEvidence", ctx, id, paidAt, updatedAt)}
+}
+
+func (_c *PaymentAttemptTxQueryer_RecordTerminalCheckoutSuccessEvidence_Call) Run(run func(ctx context.Context, id model.PaymentAttemptID, paidAt time.Time, updatedAt time.Time)) *PaymentAttemptTxQueryer_RecordTerminalCheckoutSuccessEvidence_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 model.PaymentAttemptID
+		if args[1] != nil {
+			arg1 = args[1].(model.PaymentAttemptID)
+		}
+		var arg2 time.Time
+		if args[2] != nil {
+			arg2 = args[2].(time.Time)
+		}
+		var arg3 time.Time
+		if args[3] != nil {
+			arg3 = args[3].(time.Time)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+			arg3,
+		)
+	})
+	return _c
+}
+
+func (_c *PaymentAttemptTxQueryer_RecordTerminalCheckoutSuccessEvidence_Call) Return(err error) *PaymentAttemptTxQueryer_RecordTerminalCheckoutSuccessEvidence_Call {
+	_c.Call.Return(err)
+	return _c
+}
+
+func (_c *PaymentAttemptTxQueryer_RecordTerminalCheckoutSuccessEvidence_Call) RunAndReturn(run func(ctx context.Context, id model.PaymentAttemptID, paidAt time.Time, updatedAt time.Time) error) *PaymentAttemptTxQueryer_RecordTerminalCheckoutSuccessEvidence_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // ResolveAuthoritativeCancellationOnLocalCancel provides a mock function for the type PaymentAttemptTxQueryer
 func (_mock *PaymentAttemptTxQueryer) ResolveAuthoritativeCancellationOnLocalCancel(ctx context.Context, id model.PaymentAttemptID, failureCode *string, canceledAt time.Time, updatedAt time.Time) (model.PaymentAttempt, error) {
 	ret := _mock.Called(ctx, id, failureCode, canceledAt, updatedAt)
