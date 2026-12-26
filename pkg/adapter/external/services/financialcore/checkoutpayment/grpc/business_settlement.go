@@ -130,16 +130,16 @@ func (c *Client) RequestSettlement(
 		return SettlementAcceptance{}, MapFinancialCoreDependencyError(c.logger, op, err)
 	}
 
-	if strings.TrimSpace(response.GetAllocationId()) == "" ||
-		strings.TrimSpace(response.GetPayoutId()) == "" || strings.TrimSpace(response.GetPayoutAttemptId()) == "" {
-		return SettlementAcceptance{}, invalidSettlementAcceptance(op)
-	}
-
-	return SettlementAcceptance{
+	accepted, valid := (SettlementAcceptance{
 		AllocationID:    response.GetAllocationId(),
 		PayoutID:        response.GetPayoutId(),
 		PayoutAttemptID: response.GetPayoutAttemptId(),
-	}, nil
+	}).Normalize()
+	if !valid {
+		return accepted, invalidSettlementAcceptance(op)
+	}
+
+	return accepted, nil
 }
 
 func invalidSettlementAcceptance(op string) error {

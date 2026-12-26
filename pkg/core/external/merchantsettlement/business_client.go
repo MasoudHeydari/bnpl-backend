@@ -81,6 +81,29 @@ type SettlementAcceptance struct {
 	PayoutAttemptID string
 }
 
+// Normalize validates opaque FC acceptance UUIDs individually. Valid partial
+// facts are retained for authoritative replay instead of asserting success.
+func (a SettlementAcceptance) Normalize() (SettlementAcceptance, bool) {
+	canonical := func(raw string) string {
+		if uuid.Validate(raw) != nil {
+			return ""
+		}
+
+		id, err := uuid.Parse(raw)
+		if err != nil || id == uuid.Nil {
+			return ""
+		}
+
+		return id.String()
+	}
+	a = SettlementAcceptance{
+		AllocationID:    canonical(a.AllocationID),
+		PayoutID:        canonical(a.PayoutID),
+		PayoutAttemptID: canonical(a.PayoutAttemptID),
+	}
+	return a, a.AllocationID != "" && a.PayoutID != "" && a.PayoutAttemptID != ""
+}
+
 // BusinessSettlementClient uses the official BusinessSettlement contract. Its receipts
 // acknowledge a command, not payout finality.
 type BusinessSettlementClient interface {

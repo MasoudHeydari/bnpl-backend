@@ -128,8 +128,8 @@ func TestPointSettlementPreDispatchRollbackPostgreSQL(t *testing.T) {
 	for _, name := range []string{"destination", "destination_version", "entitlement", "missing_prerequisite", "binding", "journal", "claim", "dispatch"} {
 		t.Run(name, func(t *testing.T) {
 			intent := SettlementPayoutIntent{
-				Journal:  SettlementJournalKey{CommandID: uuid.New(), ReceiptID: uuid.New()},
-				Position: position, ContractID: position.ContractID,
+				Journal:    SettlementJournalKey{CommandID: uuid.New(), ReceiptID: uuid.New()},
+				MerchantID: position.Command.MerchantID, ContractID: position.ContractID,
 				EntitlementID: mustPointEntitlement(t, position.Command.EntitlementID),
 				InstallmentID: model.MerchantSettlementInstallmentID(uuid.New()),
 				Destination:   destination, Currency: model.Currency("IRR"), AmountMinor: 125,
@@ -193,7 +193,7 @@ func TestPointSettlementPreDispatchRollbackPostgreSQL(t *testing.T) {
 			// would reject a changed destination or entitlement here.
 			accepted, err := w.RequestSettlement(ctx, intent)
 			require.NoError(t, err)
-			require.Equal(t, "payout", accepted.PayoutID)
+			require.Equal(t, fakePayoutAcceptance(intent.Journal.CommandID).PayoutID, accepted.PayoutID)
 			require.Len(t, peer.requests, before+1)
 			require.Equal(t, intent.Journal.CommandID, peer.requests[before].RequestID)
 			require.Equal(t, destination, peer.requests[before].Destination)
@@ -205,13 +205,19 @@ func TestPointSettlementPreDispatchRollbackPostgreSQL(t *testing.T) {
 
 	t.Run("ambiguous_dispatch_keeps_binding", func(t *testing.T) {
 		intent := SettlementPayoutIntent{
-			Journal:  SettlementJournalKey{CommandID: uuid.New(), ReceiptID: uuid.New()},
-			Position: position, ContractID: position.ContractID,
+			Journal:    SettlementJournalKey{CommandID: uuid.New(), ReceiptID: uuid.New()},
+			MerchantID: position.Command.MerchantID, ContractID: position.ContractID,
 			EntitlementID: mustPointEntitlement(t, position.Command.EntitlementID),
 			InstallmentID: model.MerchantSettlementInstallmentID(uuid.New()),
 			Destination:   destination, Currency: model.Currency("IRR"), AmountMinor: 125,
 		}
-		timedOut := &pointTestPeer{failFirst: true}
+		timedOut := &pointTestPeer{
+			failFirst: true,
+			lookupResult: extmerchantsettlement.PositionLookupResult{
+				Outcome:  extmerchantsettlement.PositionLookupActive,
+				Position: extmerchantsettlement.SettlementPosition{ID: position.Command.PositionID, Version: 2},
+			},
+		}
 		worker, err := NewSettlementLifecycle(
 			f.pool,
 			receipts,
@@ -229,15 +235,17 @@ func TestPointSettlementPreDispatchRollbackPostgreSQL(t *testing.T) {
 		changed.AmountMinor++
 		_, err = worker.RequestSettlement(ctx, changed)
 		require.True(t, cerr.IsCode(err, cerr.CodeIdempotencyConflict), "%v", err)
-		_, err = worker.RequestSettlement(ctx, intent)
-		require.Error(t, err)
-		require.Len(t, timedOut.requests, 1)
+		accepted, err := worker.RequestSettlement(ctx, intent)
+		require.NoError(t, err)
+		require.Equal(t, fakePayoutAcceptance(intent.Journal.CommandID), accepted)
+		require.Len(t, timedOut.requests, 2)
+		require.Equal(t, timedOut.requests[0], timedOut.requests[1])
 	})
 
 	t.Run("concurrent_dispatch", func(t *testing.T) {
 		intent := SettlementPayoutIntent{
-			Journal:  SettlementJournalKey{CommandID: uuid.New(), ReceiptID: uuid.New()},
-			Position: position, ContractID: position.ContractID,
+			Journal:    SettlementJournalKey{CommandID: uuid.New(), ReceiptID: uuid.New()},
+			MerchantID: position.Command.MerchantID, ContractID: position.ContractID,
 			EntitlementID: mustPointEntitlement(t, position.Command.EntitlementID),
 			InstallmentID: model.MerchantSettlementInstallmentID(uuid.New()),
 			Destination:   destination, Currency: model.Currency("IRR"), AmountMinor: 125,
@@ -339,4 +347,9 @@ func TestPositionLookupRequiresExactEntitlementPostgreSQL(t *testing.T) {
 func TestSharedPositionResolutionPostgreSQL(t *testing.T) {
 	f := newPGSettlementFixture(t, settlementTwoMonths)
 	verifySharedPositionResolution(t, f.pool, commandreceiptrp.New(), financialcommandexecutionrp.New())
+}
+
+func TestSharedPayoutUsesCurrentPositionAndExactReplayPostgreSQL(t *testing.T) {
+	f := newPGSettlementFixture(t, settlementTwoMonths)
+	verifySharedPayout(t, f.pool, commandreceiptrp.New(), financialcommandexecutionrp.New())
 }

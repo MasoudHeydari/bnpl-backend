@@ -101,6 +101,10 @@ type ExecutionPrerequisite struct {
 	CommandID uuid.UUID
 	Operation string
 	Validate  func(repo.FinancialCommandExecution) error
+	// ConflictFenceOnly is used for a Position whose current eligibility is
+	// independently proven by the official FC lookup. A local activation
+	// result can be missing, but an unresolved conflict can never be ignored.
+	ConflictFenceOnly bool
 }
 
 // ExecutionRequest is the immutable local identity persisted before a network call.
@@ -145,9 +149,19 @@ func lockPrerequisite(ctx context.Context, tx repo.Tx, store repo.FinancialComma
 		return err
 	}
 
-	err = requireSuccessfulExecution(row, prerequisite.CommandID, prerequisite.Operation)
-	if err != nil {
-		return err
+	if prerequisite.ConflictFenceOnly {
+		if row.CommandID != prerequisite.CommandID || row.Operation != prerequisite.Operation {
+			return cerr.IdempotencyConflict(fmt.Errorf("financial command identity differs"))
+		}
+
+		if row.HasFinancialConflict() {
+			return cerr.Conflict(ErrFinancialEvidenceConflict)
+		}
+	} else {
+		err = requireSuccessfulExecution(row, prerequisite.CommandID, prerequisite.Operation)
+		if err != nil {
+			return err
+		}
 	}
 
 	return prerequisite.Validate(row)

@@ -92,7 +92,7 @@ func TestBusinessSettlementWireReplay(t *testing.T) {
 				}
 
 				return &businesssettlementv1.RequestApprovedSettlementResponse{
-					AllocationId: "allocation", PayoutId: "payout", PayoutAttemptId: "attempt",
+					AllocationId: uuid.NewSHA1(settlementID, []byte("allocation")).String(), PayoutId: uuid.NewSHA1(settlementID, []byte("payout")).String(), PayoutAttemptId: uuid.NewSHA1(settlementID, []byte("attempt")).String(),
 				}, nil
 			},
 		})
@@ -108,7 +108,7 @@ func TestBusinessSettlementWireReplay(t *testing.T) {
 				Position: position, Destination: destination, ProviderCode: "accepted-test-provider",
 			})
 			require.NoError(t, err)
-			require.Equal(t, SettlementAcceptance{AllocationID: "allocation", PayoutID: "payout", PayoutAttemptID: "attempt"}, accepted)
+			require.Equal(t, SettlementAcceptance{AllocationID: uuid.NewSHA1(settlementID, []byte("allocation")).String(), PayoutID: uuid.NewSHA1(settlementID, []byte("payout")).String(), PayoutAttemptID: uuid.NewSHA1(settlementID, []byte("attempt")).String()}, accepted)
 		}
 	})
 

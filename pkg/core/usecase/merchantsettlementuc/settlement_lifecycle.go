@@ -252,16 +252,16 @@ func (w *SettlementLifecycle) activateNewPosition(
 
 			return result, nil
 		},
+		nil,
 	)
 }
 
-// SettlementPayoutIntent uses trusted original Contract/plan attribution, including
-// the exact destination observed for checkout. It is not an HTTP input.
+// SettlementPayoutIntent is derived from trusted contract and installment
+// facts by the shared worker. The caller does not choose a Position.
 type SettlementPayoutIntent struct {
-	Journal    SettlementJournalKey
-	Position   PositionActivationIntent
-	ContractID model.ContractID
-	// EntitlementID identifies this sale, not necessarily the sale that activated Position.
+	Journal       SettlementJournalKey
+	MerchantID    model.ExternalMerchantID
+	ContractID    model.ContractID
 	EntitlementID model.ExternalMerchantEntitlementID
 	InstallmentID model.MerchantSettlementInstallmentID
 	Destination   model.SettlementDestinationReference
@@ -269,83 +269,110 @@ type SettlementPayoutIntent struct {
 	AmountMinor   int64
 }
 
-// RequestSettlement uses only an already accepted position. No legacy payout,
-// destination replacement, or position recreation is available on this path.
+// RequestSettlement resolves current FC authority for a new payout. An already
+// dispatched payout reuses its exact durable input without another lookup.
 func (w *SettlementLifecycle) RequestSettlement(
 	ctx context.Context,
 	intent SettlementPayoutIntent,
 ) (extmerchantsettlement.SettlementAcceptance, error) {
+	return w.requestSettlement(ctx, intent, nil)
+}
+
+func (w *SettlementLifecycle) requestSettlement(
+	ctx context.Context,
+	intent SettlementPayoutIntent,
+	validateDomain func(context.Context, repo.Tx) error,
+) (extmerchantsettlement.SettlementAcceptance, error) {
 	const op = "merchantsettlementuc.SettlementLifecycle.RequestSettlement"
 
-	key, position := intent.Journal, intent.Position
-	positionEntitlementID, err := model.ParseExternalMerchantEntitlementID(position.Command.EntitlementID)
-	if err != nil {
-		return extmerchantsettlement.SettlementAcceptance{}, cerr.InvalidArgument(err)
-	}
-
-	position.Command.EntitlementID = positionEntitlementID.String()
-	position.LookupOutcome = extmerchantsettlement.PositionLookupNoActive
-	intent.Position = position
-	if !key.valid() || !position.Journal.valid() ||
-		key.CommandID == position.Journal.CommandID || key.CommandID == position.Journal.ReceiptID ||
-		key.ReceiptID == position.Journal.CommandID || key.ReceiptID == position.Journal.ReceiptID ||
-		key.CommandID == position.Command.PositionID || key.ReceiptID == position.Command.PositionID ||
-		intent.ContractID.IsZero() || intent.EntitlementID.IsZero() || position.ContractID.IsZero() || intent.InstallmentID.IsZero() || intent.AmountMinor <= 0 ||
+	var zero extmerchantsettlement.SettlementAcceptance
+	key := intent.Journal
+	if !key.valid() || intent.ContractID.IsZero() || intent.EntitlementID.IsZero() ||
+		intent.MerchantID.IsZero() || intent.InstallmentID.IsZero() || intent.AmountMinor <= 0 ||
 		!intent.Currency.IsValid() || !intent.Destination.IsValid() {
-		return extmerchantsettlement.SettlementAcceptance{}, cerr.InvalidArgument(fmt.Errorf("%s: incomplete original point settlement binding", op))
+		return zero, cerr.InvalidArgument(fmt.Errorf("%s: incomplete settlement binding", op))
 	}
 
-	accepted, found, err := commandreceipt.Read[extmerchantsettlement.SettlementPosition](
+	saleGuard := commandreceipt.MerchantEntitlementPrerequisite(
+		intent.ContractID,
+		intent.MerchantID,
+		intent.EntitlementID,
+		&intent.Destination,
+		intent.Currency,
+	)
+	evidence, journaled, err := readImmutableReceipt[settlementPayoutCommandEvidence](
 		ctx,
-		w.pool,
-		w.receipts,
-		position.Journal.ReceiptID,
-		positionActivationReceipt,
-		position,
+		w,
+		key.CommandID,
+		settlementPayoutCommand,
 	)
 	if err != nil {
-		return extmerchantsettlement.SettlementAcceptance{}, err
+		return zero, err
 	}
 
-	if !found || accepted.ID != position.Command.PositionID || accepted.Version != 2 {
-		return extmerchantsettlement.SettlementAcceptance{}, cerr.ServiceUnavailable(fmt.Errorf("%s: authoritative position receipt is unavailable", op))
+	if !journaled {
+		// Avoid even a Position activation for an invalid sale/destination.
+		err = commandreceipt.RequireFinancialPrerequisites(ctx, w.pool, w.executions, []commandreceipt.ExecutionPrerequisite{saleGuard})
+		if err != nil {
+			return zero, err
+		}
+
+		observed, err := w.ResolvePosition(ctx, PositionLookupIntent{
+			ContractID: intent.ContractID, MerchantID: intent.MerchantID, EntitlementID: intent.EntitlementID,
+		})
+		if err != nil {
+			return zero, err
+		}
+
+		owner, err := w.positionActivationOwner(ctx, observed)
+		if err != nil {
+			return zero, err
+		}
+
+		evidence = settlementPayoutCommandEvidence{
+			Intent: intent, Lookup: observed, Activation: owner,
+			Request: w.payoutCommand(intent, observed.Result.Position),
+		}
 	}
 
-	// The receipt points to an accepted position, but the authoritative
-	// execution row is checked again inside the final claim transaction.
-	// The activation's original entitlement is deliberately NOT a dependency
-	// of other sales using that same position.
-	prerequisites := []commandreceipt.ExecutionPrerequisite{
-		commandreceipt.MerchantEntitlementPrerequisite(
-			intent.ContractID,
-			position.Command.MerchantID,
-			intent.EntitlementID,
-			&intent.Destination,
-			intent.Currency,
-		),
-		positionActivationPrerequisite(position, accepted),
+	// Reject changed economics even if the caller is reusing a request ID.
+	want, err := commandreceipt.Fingerprint(intent)
+	if err != nil {
+		return zero, err
 	}
 
-	request := extmerchantsettlement.SettlementCommand{
-		RequestID:     key.CommandID,
-		EntitlementID: intent.EntitlementID.String(),
-		MerchantID:    position.Command.MerchantID,
-		AmountMinor:   intent.AmountMinor,
-		Currency:      intent.Currency,
-		SourceType:    "bnpl_contract",
-		SourceID:      intent.ContractID.String(),
-		SourceVersion: 1,
-		Position:      accepted,
-		Destination:   intent.Destination,
-		ProviderCode:  w.providerCode,
+	actual, err := commandreceipt.Fingerprint(evidence.Intent)
+	if err != nil {
+		return zero, err
 	}
-	evidence := settlementPayoutCommandEvidence{Intent: intent, Request: request}
 
-	// The installment may never be rerouted under a fresh request ID. This
-	// local slot is separate from the FC request identity and survives restart.
+	cmd := w.payoutCommand(intent, evidence.Lookup.Result.Position)
+	expectedRequest, err := commandreceipt.Fingerprint(cmd)
+	if err != nil {
+		return zero, err
+	}
+
+	storedRequest, err := commandreceipt.Fingerprint(evidence.Request)
+	if err != nil {
+		return zero, err
+	}
+
+	if actual != want || storedRequest != expectedRequest ||
+		evidence.Lookup.Intent != (PositionLookupIntent{ContractID: intent.ContractID, MerchantID: intent.MerchantID, EntitlementID: intent.EntitlementID}) ||
+		evidence.Lookup.Result.Outcome != extmerchantsettlement.PositionLookupActive || !evidence.Lookup.Result.IsValid() {
+		return zero, cerr.IdempotencyConflict(fmt.Errorf("%s: payout does not match immutable entitlement/position lookup", op))
+	}
+
+	prerequisites := []commandreceipt.ExecutionPrerequisite{saleGuard}
+	if evidence.Activation != nil {
+		prerequisites = append(prerequisites, activePositionConflictPrerequisite(*evidence.Activation, evidence.Lookup))
+	}
+
 	slotID := uuid.NewSHA1(uuid.NameSpaceOID, []byte("bnpl.merchant-settlement.installment.v1:"+intent.InstallmentID.String()))
-	if slotID == key.CommandID || slotID == key.ReceiptID {
-		return extmerchantsettlement.SettlementAcceptance{}, cerr.InvalidArgument(fmt.Errorf("%s: installment binding and command identities must be distinct", op))
+	ownerSlot := positionBindingID(cmd.Position.ID)
+	if slotID == key.CommandID || slotID == key.ReceiptID || ownerSlot == key.CommandID ||
+		ownerSlot == key.ReceiptID || ownerSlot == slotID {
+		return zero, cerr.InvalidArgument(fmt.Errorf("%s: settlement binding identities must be distinct", op))
 	}
 
 	return runSettlementCommand(
@@ -356,28 +383,65 @@ func (w *SettlementLifecycle) RequestSettlement(
 		settlementPayoutReceipt,
 		evidence,
 		settlementDispatchBinding{
-			slotID: slotID, slotOperation: "merchant_settlement.installment_binding", policy: commandreceipt.NeverReplayAmbiguous,
+			slotID: slotID, slotOperation: "merchant_settlement.installment_binding", policy: commandreceipt.ReplayExactIdempotent,
+			guardID: ownerSlot,
+			guard: func(ctx context.Context, tx repo.Tx) error {
+				return w.verifyPositionOwnerTx(ctx, tx, ownerSlot, evidence.Activation)
+			},
+			domainGuard: validateDomain,
 		},
 		prerequisites,
 		func(ctx context.Context) (extmerchantsettlement.SettlementAcceptance, error) {
-			result, err := w.client.RequestSettlement(ctx, request)
+			result, err := w.client.RequestSettlement(ctx, evidence.Request)
+			accepted, valid := result.Normalize()
 			if err != nil {
-				return extmerchantsettlement.SettlementAcceptance{}, err
+				return accepted, err
 			}
 
-			if strings.TrimSpace(result.AllocationID) == "" || strings.TrimSpace(result.PayoutID) == "" ||
-				strings.TrimSpace(result.PayoutAttemptID) == "" {
-				return extmerchantsettlement.SettlementAcceptance{}, cerr.ExternalServiceUnavailable(fmt.Errorf("%s: incomplete Financial Core settlement acceptance", op))
+			if !valid {
+				return accepted, cerr.ExternalServiceUnavailable(fmt.Errorf("%s: incomplete Financial Core settlement acceptance", op))
 			}
 
-			return result, nil
+			return accepted, nil
 		},
+		settlementAcceptanceEvidence,
 	)
 }
 
+func (w *SettlementLifecycle) payoutCommand(
+	intent SettlementPayoutIntent,
+	position extmerchantsettlement.SettlementPosition,
+) extmerchantsettlement.SettlementCommand {
+	return extmerchantsettlement.SettlementCommand{
+		RequestID: intent.Journal.CommandID, EntitlementID: intent.EntitlementID.String(), MerchantID: intent.MerchantID,
+		AmountMinor: intent.AmountMinor, Currency: intent.Currency, SourceType: "bnpl_contract",
+		SourceID: intent.ContractID.String(), SourceVersion: 1, Position: position,
+		Destination: intent.Destination, ProviderCode: w.providerCode,
+	}
+}
+
+func settlementAcceptanceEvidence(a extmerchantsettlement.SettlementAcceptance) map[string]any {
+	facts := map[string]any{}
+	if a.AllocationID != "" {
+		facts["allocation_id"] = a.AllocationID
+	}
+
+	if a.PayoutID != "" {
+		facts["payout_id"] = a.PayoutID
+	}
+
+	if a.PayoutAttemptID != "" {
+		facts["payout_attempt_id"] = a.PayoutAttemptID
+	}
+
+	return facts
+}
+
 type settlementPayoutCommandEvidence struct {
-	Intent  SettlementPayoutIntent
-	Request extmerchantsettlement.SettlementCommand
+	Intent     SettlementPayoutIntent
+	Request    extmerchantsettlement.SettlementCommand
+	Lookup     PositionLookupEvidence
+	Activation *PositionActivationIntent
 }
 
 type settlementDispatchBinding struct {
@@ -387,6 +451,7 @@ type settlementDispatchBinding struct {
 	guardID        uuid.UUID
 	guard          func(context.Context, repo.Tx) error
 	persistFailure func(context.Context, repo.Tx, error) error
+	domainGuard    func(context.Context, repo.Tx) error
 }
 
 func runSettlementCommand[T, I any](
@@ -399,6 +464,7 @@ func runSettlementCommand[T, I any](
 	binding settlementDispatchBinding,
 	prerequisites []commandreceipt.ExecutionPrerequisite,
 	send func(context.Context) (T, error),
+	evidenceReader func(T) map[string]any,
 ) (T, error) {
 	const op = "merchantsettlementuc.runSettlementCommand"
 
@@ -429,7 +495,7 @@ func runSettlementCommand[T, I any](
 		return saved, nil
 	}
 
-	result, err := commandreceipt.RunExclusive(
+	result, err := commandreceipt.RunExclusiveWithEvidence(
 		ctx,
 		w.pool,
 		w.executions,
@@ -441,6 +507,12 @@ func runSettlementCommand[T, I any](
 			Clock:         w.clock,
 			Prerequisites: prerequisites,
 			BindDispatch: func(ctx context.Context, tx repo.Tx) error {
+				if binding.domainGuard != nil {
+					if err := binding.domainGuard(ctx, tx); err != nil {
+						return err
+					}
+				}
+
 				bind := func(id uuid.UUID, kind string) error {
 					_, err := commandreceipt.Run(
 						ctx,
@@ -485,6 +557,7 @@ func runSettlementCommand[T, I any](
 			PersistDispatchFailure: binding.persistFailure,
 		},
 		send,
+		evidenceReader,
 	)
 	if err != nil {
 		return zero, err
@@ -504,12 +577,6 @@ func runSettlementCommand[T, I any](
 	}
 
 	return saved, nil
-}
-
-// positionActivationPrerequisite proves that the accepted position matches the exact
-// activation command and receipt, not just a successful command of that kind.
-func positionActivationPrerequisite(intent PositionActivationIntent, accepted extmerchantsettlement.SettlementPosition) commandreceipt.ExecutionPrerequisite {
-	return executionReceiptPrerequisite(intent.Journal.CommandID, positionActivationCommand, intent, accepted)
 }
 
 func executionReceiptPrerequisite[I, T any](id uuid.UUID, operation string, intent I, accepted T) commandreceipt.ExecutionPrerequisite {
