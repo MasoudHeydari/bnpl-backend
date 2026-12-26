@@ -480,9 +480,11 @@ func (uc *UseCase) finishCheckoutTerminalPaymentResult(
 		return err
 	}
 
-	if contractRow.Status != model.PaymentPendingContractStatus &&
-		contractRow.Status != model.ExpiredContractStatus &&
-		(contractRow.Status != model.CanceledContractStatus || contractRow.PointCheckoutSessionID == nil) {
+	pointCheckout := contractRow.PointCheckoutSessionID != nil
+	terminalContractState := contractRow.Status == model.PaymentPendingContractStatus ||
+		contractRow.Status == model.ExpiredContractStatus ||
+		(contractRow.Status == model.CanceledContractStatus && pointCheckout)
+	if !terminalContractState && !pointCheckout {
 		return uc.persistUnmatchedTerminalCheckoutResult(
 			ctx,
 			inboxQ,
@@ -559,6 +561,54 @@ func (uc *UseCase) finishCheckoutTerminalPaymentResult(
 	}
 
 	input.applyCheckoutIdentity(identity)
+
+	// A second authoritative terminal observation of the exact Point attempt
+	// contradicts a committed collection, regardless of the servicing state.
+	// Persist reconciliation and its audit without reclassifying the attempt.
+	// Do not send a payment-application acknowledgement: that contract covers
+	// successful FC payments, not unsuccessful status observations.
+	if pointCheckout && attempt.State == model.SucceededPaymentAttemptState {
+		reason := model.InvalidPaymentAttemptStatePaymentReconciliationReason
+		if _, err := inboxQ.MarkReconciliationRequired(
+			ctx,
+			inboxID,
+			stringPtr(string(reason)),
+			nil,
+			now,
+			now,
+		); err != nil {
+			return err
+		}
+
+		if err := uc.insertReconciliationAudit(ctx, outboxQ, input, reconciliationAuditFacts{
+			InboxID:    inboxID,
+			Reason:     reason,
+			Attempt:    &attempt,
+			ContractID: contractRow.ID,
+		}, now); err != nil {
+			return err
+		}
+
+		output.Result = ProcessResultReconciliationRequired
+		output.outcomeReasonCode = string(reason)
+		return nil
+	}
+
+	if !terminalContractState {
+		return uc.persistUnmatchedTerminalCheckoutResult(
+			ctx,
+			inboxQ,
+			outboxQ,
+			inboxID,
+			input,
+			"invalid_contract_state",
+			"terminal checkout payment result does not match contract state",
+			&attempt,
+			contractRow.ID,
+			now,
+			output,
+		)
+	}
 
 	if input.PaymentStatus == model.FailedFinancialPaymentResultStatus &&
 		attempt.State == model.FailedPaymentAttemptState {

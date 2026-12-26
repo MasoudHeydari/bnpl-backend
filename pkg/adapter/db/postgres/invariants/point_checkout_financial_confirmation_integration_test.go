@@ -226,15 +226,38 @@ func seedPointFinancialCommitmentWithAccount(
 	proof model.PointActivationEvidence, withTx func(repo.TxHandler) error, accountID uuid.UUID,
 ) {
 	t.Helper()
+	seedPointFinancialCommitmentWithTerms(t, f, claim, proof, withTx, accountID, false)
+}
+
+func seedPointFinancialCommitmentWithTerms(
+	t *testing.T,
+	f *securityFixture,
+	claim model.PointCheckoutFinancialConfirmation,
+	proof model.PointActivationEvidence,
+	withTx func(repo.TxHandler) error,
+	accountID uuid.UUID,
+	initialPaymentRequired bool,
+) {
+	t.Helper()
+
+	policyID := "checkout_default"
+	installmentCount := 2
+	var payableNow int64
+	if initialPaymentRequired {
+		policyID = "checkout_contract_approval"
+		installmentCount = 4
+		payableNow = 1_250_000
+	}
 	const lifetime = 45 * time.Second
 	expiresAt := time.Now().UTC().Add(lifetime)
 	_, err := f.runtime.Pool.Exec(
 		f.ctx,
 		`INSERT INTO decisions(id,type,target_type,target_id,outcome,policy_id,policy_version,jurisdiction,actor_type,expires_at,decided_at)
-		VALUES($1,'contract_approval','checkout_key',$2,'approved','checkout_default','v1','IR','system',$3,now())`,
+		VALUES($1,'contract_approval','checkout_key',$2,'approved',$4,'v1','IR','system',$3,now())`,
 		claim.DecisionID,
 		claim.Source.SessionID,
 		expiresAt,
+		policyID,
 	)
 	require.NoError(t, err)
 
@@ -246,8 +269,8 @@ func seedPointFinancialCommitmentWithAccount(
 			financing_plan_id,financing_plan_version_id,financing_plan_code,initial_payment_required,
 			agreement_id,agreement_template_id,agreement_template_version,business_rule_id,business_rule_version,expires_at
 		) SELECT $1,s.id::text,s.customer_id,s.merchant_profile_id,'payment_link',s.merchant_payment_link_id,
-			s.requested_amount_minor,s.requested_amount_minor,s.currency,2,'pay_in_installments',
-			v.plan_id,v.id,p.code,FALSE,an.id,an.template_id,an.template_version,'checkout_full_financing_only','v1',$2
+			s.requested_amount_minor,s.requested_amount_minor,s.currency,$6,'pay_in_installments',
+			v.plan_id,v.id,p.code,$7,an.id,an.template_id,an.template_version,'checkout_full_financing_only','v1',$2
 		FROM checkout_sessions s JOIN financing_plan_versions v ON v.id = $3
 		JOIN financing_plans p ON p.id = v.plan_id JOIN agreements an ON an.id = $4
 		WHERE s.id = $5`,
@@ -256,6 +279,8 @@ func seedPointFinancialCommitmentWithAccount(
 		proof.PlanVersionID,
 		proof.Annex.ID,
 		claim.Source.SessionID,
+		installmentCount,
+		initialPaymentRequired,
 	)
 	require.NoError(t, err)
 
@@ -293,12 +318,13 @@ func seedPointFinancialCommitmentWithAccount(
 				payable_now_amount_minor,remaining_principal_amount_minor,status,expires_at,point_checkout_session_id
 			) SELECT $1,a.decision_id,a.checkout_key,a.customer_id,$2,a.merchant_profile_id,a.purchase_channel,
 				a.credit_kind,a.financing_plan_version_id,a.financing_plan_code,a.agreement_id,a.agreement_template_id,a.agreement_template_version,
-				a.currency,a.requested_amount_minor,a.approved_financed_amount_minor,a.installment_count,0,a.approved_financed_amount_minor,
+				a.currency,a.requested_amount_minor,a.approved_financed_amount_minor,a.installment_count,$5,a.approved_financed_amount_minor,
 				'payment_pending',a.expires_at,$3 FROM checkout_decision_allocations a WHERE a.decision_id = $4`,
 			claim.ContractID,
 			accountID,
 			claim.Source.SessionID,
 			claim.DecisionID,
+			payableNow,
 		)
 		if err != nil {
 			return err

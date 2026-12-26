@@ -236,6 +236,15 @@ func insertActivationPointPolicy(
 	t.Helper()
 
 	id := uuid.New()
+	configuration := "{}"
+	switch family {
+	case "merchant_commission":
+		configuration = `{"default_rate_bps":0,"channel_rates":{"payment_link":0},"currency":"IRR"}`
+
+	case "merchant_settlement":
+		configuration = `{"installments":[{"month_offset":1,"day_of_month":10,"share_bps":10000}],"business_day_adjustment":"none"}`
+	}
+
 	_, err := f.runtime.Exec(
 		f.ctx,
 		`WITH p AS (
@@ -245,7 +254,7 @@ func insertActivationPointPolicy(
 			INSERT INTO bnpl.policy_versions
 				(id,policy_id,version,revision,schema_version,evaluator_version,configuration,
 				 created_by,created_at,updated_by,updated_at,published_by,published_at)
-			SELECT gen_random_uuid(),p.id,1,1,1,'v1','{}'::jsonb,$3,$4,$3,$4,$3,$4 FROM p RETURNING id,policy_id
+			SELECT gen_random_uuid(),p.id,1,1,1,'v1',$6::jsonb,$3,$4,$3,$4,$3,$4 FROM p RETURNING id,policy_id
 		)
 		INSERT INTO bnpl.policy_assignments
 			(managed_version_id,policy_family,policy_id,policy_version,subject_type,subject_id,
@@ -257,6 +266,7 @@ func insertActivationPointPolicy(
 		uuid.New(),
 		at,
 		point.String(),
+		configuration,
 	)
 	require.NoError(t, err)
 

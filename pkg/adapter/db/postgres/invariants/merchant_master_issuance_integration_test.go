@@ -16,6 +16,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/agreementrp"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
+	"github.com/parstis/bnpl-backend/test/support/merchanttermsfixture"
 )
 
 func TestMerchantMasterIssuanceOnlyForExactSealedDraft(t *testing.T) {
@@ -220,6 +221,18 @@ func TestMerchantMasterIssuanceOnlyForExactSealedDraft(t *testing.T) {
 
 func testPointAnnexIssuanceEvidence(t *testing.T, f *securityFixture, owner model.MerchantProfile, masterID model.AgreementID) {
 	t.Helper()
+	testPointAnnexIssuanceEvidenceForPlan(t, f, owner, masterID, 1, false)
+}
+
+func testPointAnnexIssuanceEvidenceForPlan(
+	t *testing.T,
+	f *securityFixture,
+	owner model.MerchantProfile,
+	masterID model.AgreementID,
+	installmentCount int,
+	initialPaymentRequired bool,
+) {
+	t.Helper()
 
 	_, err := f.runtime.Pool.Exec(f.ctx, `
 		WITH d AS (
@@ -238,14 +251,17 @@ func testPointAnnexIssuanceEvidence(t *testing.T, f *securityFixture, owner mode
 	err = f.admin.QueryRow(f.ctx, `
 		INSERT INTO bnpl.financing_plans (code,name,credit_kind,status,current_version,created_at,updated_at)
 		SELECT 'point_annex_test','Annex test',code,'active',1,now(),now()
-		FROM bnpl.credit_kinds ORDER BY code LIMIT 1 RETURNING id`,
+		FROM bnpl.credit_kinds WHERE code='pay_in_installments' RETURNING id`,
 	).Scan(&plan)
 	require.NoError(t, err)
 	err = f.admin.QueryRow(f.ctx, `
 		INSERT INTO bnpl.financing_plan_versions (plan_id,version,installment_count,initial_payment_required,schedule,
 		  created_by,created_at,published_by,published_at)
-		VALUES ($1,1,1,false,'{}',gen_random_uuid(),now(),gen_random_uuid(),now()) RETURNING id`,
+		VALUES ($1,1,$2,$3,$4::jsonb,gen_random_uuid(),now(),gen_random_uuid(),now()) RETURNING id`,
 		plan,
+		installmentCount,
+		initialPaymentRequired,
+		merchanttermsfixture.ScheduleJSON(model.PayInInstallmentsCreditKind, installmentCount, initialPaymentRequired),
 	).Scan(&version)
 	require.NoError(t, err)
 

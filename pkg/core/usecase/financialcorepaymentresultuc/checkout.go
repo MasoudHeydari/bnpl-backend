@@ -211,6 +211,25 @@ func (uc *UseCase) processSucceededCheckoutPaymentResult(
 		)
 	}
 
+	// A different authoritative collection timestamp under the same Point
+	// payment intent is not a harmless duplicate. PostgreSQL stores microsecond
+	// precision; preserve the first complete result and reconcile the new one.
+	if contractRow.PointCheckoutSessionID != nil && attempt.State == model.SucceededPaymentAttemptState &&
+		(attempt.FinancialPaidAt == nil || !attempt.FinancialPaidAt.Truncate(time.Microsecond).Equal(input.PaidAt.Truncate(time.Microsecond))) {
+		return uc.persistCheckoutAttemptReconciliation(
+			ctx,
+			inboxQ,
+			outboxQ,
+			paymentAttemptQ,
+			inboxRow.ID,
+			input,
+			ack,
+			model.DuplicateSuccessfulPaymentPaymentReconciliationReason,
+			now,
+			output,
+		)
+	}
+
 	enrichedAttempt, enrichErr := enrichAttemptIdentityFromResult(
 		ctx,
 		paymentAttemptQ,
