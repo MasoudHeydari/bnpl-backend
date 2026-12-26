@@ -243,9 +243,9 @@ func TestPointSettlementPreDispatchRollbackPostgreSQL(t *testing.T) {
 			Destination:   destination, Currency: model.Currency("IRR"), AmountMinor: 125,
 		}
 		blocking := &bindingBlockingPeer{
-			PointClient: peer,
-			started:     make(chan struct{}),
-			release:     make(chan struct{}),
+			BusinessSettlementClient: peer,
+			started:                  make(chan struct{}),
+			release:                  make(chan struct{}),
 		}
 		newConcurrentWorker := func() *PointLifecycle {
 			w, err := NewPointLifecycle(
@@ -311,7 +311,7 @@ func TestPointSettlementPreDispatchRollbackPostgreSQL(t *testing.T) {
 }
 
 type bindingBlockingPeer struct {
-	extmerchantsettlement.PointClient
+	extmerchantsettlement.BusinessSettlementClient
 	started chan struct{}
 	release chan struct{}
 	calls   atomic.Int32
@@ -324,9 +324,14 @@ func (p *bindingBlockingPeer) RequestSettlement(ctx context.Context, cmd extmerc
 
 	select {
 	case <-p.release:
-		return p.PointClient.RequestSettlement(ctx, cmd)
+		return p.BusinessSettlementClient.RequestSettlement(ctx, cmd)
 
 	case <-ctx.Done():
 		return extmerchantsettlement.SettlementAcceptance{}, ctx.Err()
 	}
+}
+
+func TestPositionLookupRequiresExactEntitlementPostgreSQL(t *testing.T) {
+	f := newPGSettlementFixture(t, settlementTwoMonths)
+	verifyPositionLookup(t, f.pool, commandreceiptrp.New(), financialcommandexecutionrp.New())
 }

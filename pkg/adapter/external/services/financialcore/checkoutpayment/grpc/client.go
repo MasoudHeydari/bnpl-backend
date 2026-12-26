@@ -54,6 +54,7 @@ type Client struct {
 	merchantEntitlementClient  merchantentitlementv1.MerchantEntitlementServiceClient
 	payoutReadinessClient      payoutdestinationv1.MerchantSettlementReadinessServiceClient
 	businessSettlementClient   businesssettlementv1.BusinessSettlementServiceClient
+	positionLookupClient       businesssettlementv1.SettlementPositionLookupServiceClient
 	timeout                    time.Duration
 	breaker                    circuitbreaker.CircuitBreaker
 	logger                     log.Logger
@@ -97,6 +98,7 @@ func New(
 		merchantEntitlementClient:  merchantentitlementv1.NewMerchantEntitlementServiceClient(conn),
 		payoutReadinessClient:      payoutdestinationv1.NewMerchantSettlementReadinessServiceClient(conn),
 		businessSettlementClient:   businesssettlementv1.NewBusinessSettlementServiceClient(conn),
+		positionLookupClient:       businesssettlementv1.NewSettlementPositionLookupServiceClient(conn),
 		timeout:                    timeout,
 		breaker:                    breaker,
 		logger:                     logger,

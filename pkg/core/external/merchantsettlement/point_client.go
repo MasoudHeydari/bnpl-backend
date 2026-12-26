@@ -23,6 +23,41 @@ type SettlementPosition struct {
 	Version int64
 }
 
+// PositionLookupOutcome distinguishes a current eligible position from the two
+// normal negative outcomes. A transport failure is never NoActivePosition.
+type PositionLookupOutcome string
+
+const (
+	PositionLookupActive     PositionLookupOutcome = "active"
+	PositionLookupNoActive   PositionLookupOutcome = "no_active_position"
+	PositionLookupIneligible PositionLookupOutcome = "active_position_ineligible"
+)
+
+// PositionLookupResult is FC's observation for the queried entitlement, not an
+// activation receipt or a reservation. The caller must not infer the FC scope.
+type PositionLookupResult struct {
+	Outcome  PositionLookupOutcome
+	Position SettlementPosition
+}
+
+func (r PositionLookupResult) IsValid() bool {
+	switch r.Outcome {
+	case PositionLookupActive:
+		return r.Position.ID != uuid.Nil && r.Position.Version > 0
+
+	case PositionLookupNoActive, PositionLookupIneligible:
+		return r.Position.ID == uuid.Nil && r.Position.Version == 0
+
+	default:
+		return false
+	}
+}
+
+// PositionLookupClient is a read-only FC authority, keyed by entitlement.
+type PositionLookupClient interface {
+	LookupSettlementPosition(context.Context, model.ExternalMerchantEntitlementID) (PositionLookupResult, error)
+}
+
 // SettlementCommand contains the exact persisted FC write facts for one attempt.
 // Retries must reuse the entire command, including RequestID and ProviderCode.
 type SettlementCommand struct {
@@ -46,9 +81,10 @@ type SettlementAcceptance struct {
 	PayoutAttemptID string
 }
 
-// PointClient uses the official BusinessSettlement contract. Its receipts
+// BusinessSettlementClient uses the official BusinessSettlement contract. Its receipts
 // acknowledge a command, not payout finality.
-type PointClient interface {
+type BusinessSettlementClient interface {
+	PositionLookupClient
 	ActivateNewPosition(context.Context, NewPositionCommand) (SettlementPosition, error)
 	RequestSettlement(context.Context, SettlementCommand) (SettlementAcceptance, error)
 }

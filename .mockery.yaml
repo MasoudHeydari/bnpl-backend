@@ -633,9 +633,12 @@ packages:
 
   github.com/parstis/bnpl-backend/pkg/core/external/merchantsettlement:
     interfaces:
-      PointClient:
+      BusinessSettlementClient:
         config:
-          structname: MerchantPointSettlementClient
+          structname: MerchantBusinessSettlementClient
+      PositionLookupClient:
+        config:
+          structname: SettlementPositionLookupClient
       Client:
         config:
           structname: MerchantSettlementClient

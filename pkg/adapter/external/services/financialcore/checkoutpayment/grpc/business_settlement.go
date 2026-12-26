@@ -21,7 +21,7 @@ type SettlementPosition = extmerchantsettlement.SettlementPosition
 type SettlementCommand = extmerchantsettlement.SettlementCommand
 type SettlementAcceptance = extmerchantsettlement.SettlementAcceptance
 
-var _ extmerchantsettlement.PointClient = (*Client)(nil)
+var _ extmerchantsettlement.BusinessSettlementClient = (*Client)(nil)
 
 // ActivateNewPosition submits only an explicitly new position. A missing reference
 // to an existing position must be resolved by the caller, not by calling this RPC.

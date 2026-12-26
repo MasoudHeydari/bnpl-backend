@@ -32,7 +32,7 @@ type PointLifecycle struct {
 	receipts     repo.CommandReceipts
 	executions   repo.FinancialCommandExecutions
 	clock        clock.Clock
-	client       extmerchantsettlement.PointClient
+	client       extmerchantsettlement.BusinessSettlementClient
 	providerCode string
 }
 
@@ -43,7 +43,7 @@ func NewPointLifecycle(
 	receipts repo.CommandReceipts,
 	executions repo.FinancialCommandExecutions,
 	clk clock.Clock,
-	client extmerchantsettlement.PointClient,
+	client extmerchantsettlement.BusinessSettlementClient,
 	providerCode string,
 ) (*PointLifecycle, error) {
 	const op = "merchantsettlementuc.NewPointLifecycle"

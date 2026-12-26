@@ -23,6 +23,14 @@ type pointTestPeer struct {
 	failFirst     bool
 	positionCalls []extmerchantsettlement.NewPositionCommand
 	requests      []extmerchantsettlement.SettlementCommand
+	lookupCalls   []model.ExternalMerchantEntitlementID
+	lookupResult  extmerchantsettlement.PositionLookupResult
+	lookupErr     error
+}
+
+func (p *pointTestPeer) LookupSettlementPosition(_ context.Context, id model.ExternalMerchantEntitlementID) (extmerchantsettlement.PositionLookupResult, error) {
+	p.lookupCalls = append(p.lookupCalls, id)
+	return p.lookupResult, p.lookupErr
 }
 
 func (p *pointTestPeer) ActivateNewPosition(_ context.Context, in extmerchantsettlement.NewPositionCommand) (extmerchantsettlement.SettlementPosition, error) {

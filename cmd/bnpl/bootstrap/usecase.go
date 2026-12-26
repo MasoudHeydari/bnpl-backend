@@ -427,7 +427,7 @@ func (a *App) NewUseCases() (UseCases, error) {
 
 	var pointSettlementLifecycle *merchantsettlementuc.PointLifecycle
 	if code := a.Config.External.FinancialCore.PointSettlementProviderCode; code != "" {
-		client, ok := a.External.CheckoutPaymentClient.(extmerchantsettlement.PointClient)
+		client, ok := a.External.CheckoutPaymentClient.(extmerchantsettlement.BusinessSettlementClient)
 		if !ok {
 			return UseCases{}, fmt.Errorf("%s: configured point settlement provider requires the official Financial Core client", op)
 		}
