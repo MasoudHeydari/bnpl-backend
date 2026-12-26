@@ -11,6 +11,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/commandreceipt"
 	extmerchantsettlement "github.com/parstis/bnpl-backend/pkg/core/external/merchantsettlement"
+	"github.com/parstis/bnpl-backend/pkg/core/log"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 )
@@ -180,6 +181,24 @@ func (uc *UseCase) applySharedPayoutObservation(ctx context.Context, leased mode
 	})
 	if err != nil {
 		return err
+	}
+	if disposition == payoutObservationAdvance {
+		switch observed.Status {
+		case extmerchantsettlement.PayoutRequested:
+			result.Requested++
+		case extmerchantsettlement.PayoutProcessing:
+			result.Processing++
+		case extmerchantsettlement.PayoutUnknown:
+			result.Unknown++
+		case extmerchantsettlement.PayoutReversed:
+			result.Reversed++
+		}
+	}
+	if disposition != payoutObservationDuplicate {
+		uc.logger.WithContext(ctx).Info(log.Text("merchant_settlement.payout.observed", "Financial Core payout observation recorded"),
+			log.TextAttr("installment_id", leased.ID.String()), log.TextAttr("request_id", payoutJournalForInstallment(leased.ID).CommandID.String()),
+			log.TextAttr("allocation_id", accepted.AllocationID), log.TextAttr("payout_id", accepted.PayoutID), log.TextAttr("payout_attempt_id", accepted.PayoutAttemptID),
+			log.TextAttr("financial_status", string(observed.Status)), log.TextAttr("disposition", string(disposition)))
 	}
 	switch appliedStatus {
 	case extmerchantsettlement.PayoutSucceeded:

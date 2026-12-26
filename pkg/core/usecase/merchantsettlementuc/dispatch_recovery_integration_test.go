@@ -125,7 +125,7 @@ func runNextDispatchReconciliation(
 	require.NotNil(t, row.NextReconcileAt)
 	f.clock.Set(row.NextReconcileAt.Add(time.Second))
 
-	out, err := uc.ProcessDue(f.ctx)
+	out, err := uc.processLegacyFixtureDue(f.ctx)
 	require.NoError(t, err)
 
 	return out
@@ -294,7 +294,7 @@ func TestPostgreSQLDispatchRecovery_RecordErrorDoesNotStopIndependentClaims(t *t
 	f.exec(t, "UPDATE merchant_profiles SET external_merchant_id = $1 WHERE id = $2", uuid.Nil, invalidMerchantID)
 	f.clock.Set(f.installments(t, invalid.ID)[0].DueAt.Add(time.Hour))
 
-	result, err := worker.ProcessDue(f.ctx)
+	result, err := worker.processLegacyFixtureDue(f.ctx)
 	require.ErrorContains(t, err, "settlement merchant identity is unavailable")
 	require.Equal(t, 2, result.Claimed)
 	require.Positive(t, result.Unresolved, "includes the record error and may include reconciliation")

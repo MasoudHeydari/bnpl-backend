@@ -45,7 +45,7 @@ func TestPostgreSQLAuthoritativeRefundFencesNewPayoutAndProcessesInOrder(t *test
 
 	require.NoError(t, uc.AcceptAuthoritativeRefund(f.ctx, second))
 	require.NoError(t, uc.ProcessAuthoritativeRefunds(f.ctx))
-	out, err := uc.ProcessDue(f.ctx)
+	out, err := uc.processLegacyFixtureDue(f.ctx)
 	require.NoError(t, err)
 	require.Zero(t, out.Claimed, "an unapplied authoritative refund fences new settlement claims")
 	require.Empty(t, f.client.executeKeys())
@@ -77,7 +77,7 @@ func TestPostgreSQLAuthoritativeRefundFencesNewPayoutAndProcessesInOrder(t *test
 	require.NoError(t, restarted.ProcessRecoveries(f.ctx))
 	require.Empty(t, f.client.adjusts, "a refund before payout creates no recovery")
 
-	out, err = restarted.ProcessDue(f.ctx)
+	out, err = restarted.processLegacyFixtureDue(f.ctx)
 	require.NoError(t, err)
 	require.Positive(t, out.Claimed, "pending refund fence releases after applying both revisions")
 }

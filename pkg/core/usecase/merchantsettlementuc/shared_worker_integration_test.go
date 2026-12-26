@@ -173,7 +173,7 @@ func verifySharedWorkerDispatch(t *testing.T, timeout bool) {
 	reversedAt := paid.NextReconcileAt.Add(time.Second)
 	f.clock.Set(reversedAt)
 	peer.observation = extmerchantsettlement.PayoutStatusObservation{PayoutID: uuid.MustParse(acceptance.PayoutID), AllocationID: uuid.MustParse(acceptance.AllocationID), Status: extmerchantsettlement.PayoutReversed, ChangedAt: &reversedAt}
-	review, err := uc.ProcessSharedDue(f.ctx, worker)
+	review, err := uc.ProcessDue(f.ctx, worker)
 	require.NoError(t, err)
 	require.Zero(t, review.Claimed)
 	reversed := f.installments(t, contract.ID)[0]
@@ -198,7 +198,7 @@ func verifySharedWorkerDispatch(t *testing.T, timeout bool) {
 		at := f.clock.Now()
 		peer.observation = extmerchantsettlement.PayoutStatusObservation{PayoutID: uuid.MustParse(secondAcceptance.PayoutID), AllocationID: uuid.MustParse(secondAcceptance.AllocationID), Status: extmerchantsettlement.PayoutRequested, ChangedAt: &at}
 	}
-	got, err := uc.ProcessSharedDue(f.ctx, worker)
+	got, err := uc.ProcessDue(f.ctx, worker)
 	require.NoError(t, err)
 	require.Equal(t, 1, got.Claimed)
 	require.Equal(t, 1, got.Sent)

@@ -402,7 +402,7 @@ func TestPostgreSQLSettlement_ConcurrentReplicasExecuteEachInstallmentOnce(t *te
 			<-start
 
 			for range 6 {
-				if _, err := uc.ProcessDue(f.ctx); err != nil {
+				if _, err := uc.processLegacyFixtureDue(f.ctx); err != nil {
 					errs <- err
 				}
 			}
@@ -450,7 +450,7 @@ func TestPostgreSQLSettlement_LeaseExpiryReclaimsWithSameKeyAndFencesStaleWorker
 	require.Len(t, claimedByA, 1)
 
 	// The live lease blocks the second replica.
-	result, err := workerB.ProcessDue(f.ctx)
+	result, err := workerB.processLegacyFixtureDue(f.ctx)
 	require.NoError(t, err)
 	require.Zero(t, result.Claimed)
 	require.Empty(t, f.client.executeKeys())
@@ -458,7 +458,7 @@ func TestPostgreSQLSettlement_LeaseExpiryReclaimsWithSameKeyAndFencesStaleWorker
 	// Worker A stalls past its lease; worker B re-claims the same row.
 	f.clock.Set(due.Add(time.Hour + 6*time.Minute))
 
-	result, err = workerB.ProcessDue(f.ctx)
+	result, err = workerB.processLegacyFixtureDue(f.ctx)
 	require.NoError(t, err)
 	require.Equal(t, 1, result.Claimed)
 	require.Equal(t, 1, result.Sent)
@@ -526,7 +526,7 @@ func TestPostgreSQLSettlement_ReconcileBatchRotatesIndependentlyOfBusinessTimest
 
 	f.clock.Set(due.Add(time.Hour))
 	for _, count := range []int{50, 2} {
-		result, err := uc.ProcessDue(f.ctx)
+		result, err := uc.processLegacyFixtureDue(f.ctx)
 		require.NoError(t, err)
 		require.Equal(t, count, result.Claimed)
 	}
@@ -539,7 +539,7 @@ func TestPostgreSQLSettlement_ReconcileBatchRotatesIndependentlyOfBusinessTimest
 	}
 
 	for range 2 {
-		_, err := uc.ProcessDue(f.ctx)
+		_, err := uc.processLegacyFixtureDue(f.ctx)
 		require.NoError(t, err)
 	}
 
@@ -563,7 +563,7 @@ func TestPostgreSQLSettlement_TimeoutIsNotTerminalAndReconcilesOriginalKey(t *te
 	f.clock.Set(due.Add(time.Hour))
 	f.client.executeErrs = []error{cerr.ServiceUnavailable(context.DeadlineExceeded)}
 
-	result, err := uc.ProcessDue(f.ctx)
+	result, err := uc.processLegacyFixtureDue(f.ctx)
 	require.NoError(t, err)
 	require.Equal(t, 1, result.Unresolved)
 	require.Zero(t, result.Failed)
@@ -574,14 +574,14 @@ func TestPostgreSQLSettlement_TimeoutIsNotTerminalAndReconcilesOriginalKey(t *te
 	require.NotNil(t, row.NextReconcileAt)
 	require.Nil(t, row.SucceededAt)
 
-	result, err = uc.ProcessDue(f.ctx)
+	result, err = uc.processLegacyFixtureDue(f.ctx)
 	require.NoError(t, err)
 	require.Zero(t, result.Claimed, "nothing is re-executed while the lease holds")
 
 	f.clock.Set(due.Add(time.Hour + 6*time.Minute))
 
 	f.client.succeed(t, row, f.clock.Now())
-	result, err = uc.ProcessDue(f.ctx)
+	result, err = uc.processLegacyFixtureDue(f.ctx)
 	require.NoError(t, err)
 	require.Equal(t, 1, result.Succeeded)
 	require.Equal(t, []string{row.IdempotencyKey}, f.client.executeKeys())
@@ -597,13 +597,13 @@ func TestPostgreSQLSettlement_SucceededInstallmentCannotBeReexecutedOrRewritten(
 	due := f.installments(t, contract.ID)[0].DueAt
 	f.clock.Set(due.Add(time.Hour))
 
-	_, err := uc.ProcessDue(f.ctx)
+	_, err := uc.processLegacyFixtureDue(f.ctx)
 	require.NoError(t, err)
 
 	f.client.succeed(t, f.installments(t, contract.ID)[0], f.clock.Now())
 	f.clock.Set(f.clock.Now().Add(10 * time.Minute))
 
-	result, err := uc.ProcessDue(f.ctx)
+	result, err := uc.processLegacyFixtureDue(f.ctx)
 	require.NoError(t, err)
 	require.Equal(t, 1, result.Succeeded)
 
@@ -614,7 +614,7 @@ func TestPostgreSQLSettlement_SucceededInstallmentCannotBeReexecutedOrRewritten(
 	// Any later run, even far beyond every lease, never re-executes it.
 	f.clock.Set(due.AddDate(0, 3, 0))
 
-	result, err = uc.ProcessDue(f.ctx)
+	result, err = uc.processLegacyFixtureDue(f.ctx)
 	require.NoError(t, err)
 	require.Zero(t, result.Claimed)
 	require.Len(t, f.client.executeKeys(), 1)
@@ -674,7 +674,7 @@ func TestPostgreSQLSettlement_ReconcileRecoversInFlightAndSentInstallments(t *te
 	// the other is accepted normally.
 	f.client.executeErrs = []error{extmerchantsettlement.ErrInFlight, nil}
 
-	result, err := uc.ProcessDue(f.ctx)
+	result, err := uc.processLegacyFixtureDue(f.ctx)
 	require.NoError(t, err)
 	require.Equal(t, 2, result.Claimed)
 
@@ -687,7 +687,7 @@ func TestPostgreSQLSettlement_ReconcileRecoversInFlightAndSentInstallments(t *te
 	}
 
 	// Without an authoritative result nothing is marked succeeded.
-	result, err = uc.ProcessDue(f.ctx)
+	result, err = uc.processLegacyFixtureDue(f.ctx)
 	require.NoError(t, err)
 	require.Zero(t, result.Succeeded)
 
@@ -696,7 +696,7 @@ func TestPostgreSQLSettlement_ReconcileRecoversInFlightAndSentInstallments(t *te
 	}
 	f.clock.Set(f.clock.Now().Add(10 * time.Minute))
 
-	result, err = uc.ProcessDue(f.ctx)
+	result, err = uc.processLegacyFixtureDue(f.ctx)
 	require.NoError(t, err)
 	require.Equal(t, 2, result.Succeeded)
 
@@ -765,14 +765,14 @@ func TestPostgreSQLSettlement_RefundsAfterPartialPayoutAreCumulativeAndNeverRewr
 	// The first share is paid with its original key and adjusted amount.
 	f.clock.Set(f.installments(t, contract.ID)[0].DueAt.Add(time.Hour))
 
-	_, err = uc.ProcessDue(f.ctx)
+	_, err = uc.processLegacyFixtureDue(f.ctx)
 	require.NoError(t, err)
 
 	first := f.installments(t, contract.ID)[0]
 	f.client.succeed(t, first, f.clock.Now())
 	f.clock.Set(f.clock.Now().Add(10 * time.Minute))
 
-	result, err := uc.ProcessDue(f.ctx)
+	result, err := uc.processLegacyFixtureDue(f.ctx)
 	require.NoError(t, err)
 	require.Equal(t, 1, result.Succeeded)
 
@@ -813,7 +813,7 @@ func TestPostgreSQLSettlement_CancelThenLateSuccessIsRecoverable(t *testing.T) {
 
 	f.clock.Set(f.installments(t, contract.ID)[0].DueAt.Add(time.Hour))
 
-	result, err := uc.ProcessDue(f.ctx)
+	result, err := uc.processLegacyFixtureDue(f.ctx)
 	require.NoError(t, err)
 	require.Equal(t, 1, result.Sent)
 
@@ -838,7 +838,7 @@ func TestPostgreSQLSettlement_CancelThenLateSuccessIsRecoverable(t *testing.T) {
 	f.client.succeed(t, rows[0], f.clock.Now())
 	f.clock.Set(f.clock.Now().Add(10 * time.Minute))
 
-	result, err = uc.ProcessDue(f.ctx)
+	result, err = uc.processLegacyFixtureDue(f.ctx)
 	require.NoError(t, err)
 	require.Equal(t, 1, result.Succeeded)
 
@@ -858,7 +858,7 @@ func TestPostgreSQLSettlement_AuthoritativeFailureIsTerminalAndNeverReclaimed(t 
 	due := f.installments(t, contract.ID)[0].DueAt
 	f.clock.Set(due.Add(time.Hour))
 
-	_, err := uc.ProcessDue(f.ctx)
+	_, err := uc.processLegacyFixtureDue(f.ctx)
 	require.NoError(t, err)
 
 	row := f.installments(t, contract.ID)[0]
@@ -869,7 +869,7 @@ func TestPostgreSQLSettlement_AuthoritativeFailureIsTerminalAndNeverReclaimed(t 
 	f.client.mu.Unlock()
 	f.clock.Set(f.clock.Now().Add(time.Hour))
 
-	result, err := uc.ProcessDue(f.ctx)
+	result, err := uc.processLegacyFixtureDue(f.ctx)
 	require.NoError(t, err)
 	require.Equal(t, 1, result.Failed)
 
@@ -879,7 +879,7 @@ func TestPostgreSQLSettlement_AuthoritativeFailureIsTerminalAndNeverReclaimed(t 
 
 	f.clock.Set(due.AddDate(0, 1, 0))
 
-	result, err = uc.ProcessDue(f.ctx)
+	result, err = uc.processLegacyFixtureDue(f.ctx)
 	require.NoError(t, err)
 	require.Zero(t, result.Claimed, "a failed payout needs an explicit, FC-coordinated retry")
 	require.Len(t, f.client.executeKeys(), 1)
@@ -1102,7 +1102,7 @@ func TestPostgreSQLSettlement_RefundCannotReallocateFailedShare(t *testing.T) {
 	before := f.installments(t, contract.ID)
 	require.Len(t, before, 2)
 	f.clock.Set(before[0].DueAt.Add(time.Hour))
-	_, err := uc.ProcessDue(f.ctx)
+	_, err := uc.processLegacyFixtureDue(f.ctx)
 	require.NoError(t, err)
 	row := f.installments(t, contract.ID)[0]
 	net, err := model.AmountMinorInt64(row.AmountMinor)
@@ -1111,7 +1111,7 @@ func TestPostgreSQLSettlement_RefundCannotReallocateFailedShare(t *testing.T) {
 	f.client.statuses[row.IdempotencyKey] = exactStatus(row, extmerchantsettlement.StatusFailed, f.clock.Now(), net)
 	f.client.mu.Unlock()
 	f.clock.Set(f.clock.Now().Add(time.Hour))
-	result, err := uc.ProcessDue(f.ctx)
+	result, err := uc.processLegacyFixtureDue(f.ctx)
 	require.NoError(t, err)
 	require.Equal(t, 1, result.Failed)
 	// The original 50% allocation is consumed even after FC failure. A
@@ -1127,7 +1127,7 @@ func TestPostgreSQLSettlement_RefundCannotReallocateFailedShare(t *testing.T) {
 	require.NoError(t, f.pool.Pool.QueryRow(f.ctx, "SELECT manual_payable_amount_minor FROM merchant_settlement_adjustments WHERE command_key=$1", "refund-after-failed-allocation").Scan(&residual))
 	require.Equal(t, uint64(29_100_000), residual)
 	f.clock.Set(after[1].DueAt.Add(time.Hour))
-	result, err = uc.ProcessDue(f.ctx)
+	result, err = uc.processLegacyFixtureDue(f.ctx)
 	require.NoError(t, err)
 	require.Equal(t, 1, result.Sent)
 	require.Len(t, f.client.executes, 2)

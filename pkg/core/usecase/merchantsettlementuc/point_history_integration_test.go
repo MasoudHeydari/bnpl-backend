@@ -32,7 +32,7 @@ func TestPostgreSQLSettlement_PointTerminationDoesNotInterruptPOSReconciliation(
 
 	f.clock.Set(due.Add(time.Hour))
 	f.client.executeErrs = []error{cerr.ServiceUnavailable(context.DeadlineExceeded)}
-	dispatched, err := uc.ProcessDue(f.ctx)
+	dispatched, err := uc.processLegacyFixtureDue(f.ctx)
 	require.NoError(t, err)
 	require.Equal(t, 1, dispatched.Unresolved)
 	sent := f.installments(t, contract.ID)[0]
@@ -50,7 +50,7 @@ func TestPostgreSQLSettlement_PointTerminationDoesNotInterruptPOSReconciliation(
 
 	f.clock.Set(sent.NextReconcileAt.Add(time.Second))
 	f.client.succeed(t, sent, f.clock.Now())
-	reconciled, err := uc.ProcessDue(f.ctx)
+	reconciled, err := uc.processLegacyFixtureDue(f.ctx)
 	require.NoError(t, err)
 	require.Equal(t, 1, reconciled.Succeeded)
 	require.Equal(t, []string{sent.IdempotencyKey}, f.client.executeKeys())

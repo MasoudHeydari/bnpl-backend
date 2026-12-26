@@ -55,7 +55,7 @@ func TestAdjustForRefund_FailsClosedWhileExecutionInFlight(t *testing.T) {
 
 	h.client.succeed(t, installments[0], h.clock.Now())
 
-	result, err = uc.ProcessDue(ctx)
+	result, err = uc.processLegacyFixtureDue(ctx)
 	require.NoError(t, err)
 	require.Equal(t, 1, result.Succeeded)
 
@@ -113,14 +113,14 @@ func TestAdjustForRefund_MultipleRefundsAfterFullSettlementAreCumulative(t *test
 
 	h.clock.Set(h.installments()[0].DueAt.Add(time.Hour))
 
-	result, err := uc.ProcessDue(ctx)
+	result, err := uc.processLegacyFixtureDue(ctx)
 	require.NoError(t, err)
 	require.Equal(t, 1, result.Sent)
 
 	h.client.succeed(t, h.installments()[0], h.clock.Now())
 	h.clock.Set(h.clock.Now().Add(10 * time.Minute))
 
-	result, err = uc.ProcessDue(ctx)
+	result, err = uc.processLegacyFixtureDue(ctx)
 	require.NoError(t, err)
 	require.Equal(t, 1, result.Succeeded)
 	require.Equal(t, model.CompletedMerchantSettlementPlanStatus, h.plan().Status)
@@ -188,13 +188,13 @@ func TestAdjustForRefund_RecoveryNotSupportedIsRecordedLocallyOnly(t *testing.T)
 
 	h.clock.Set(h.installments()[0].DueAt.Add(time.Hour))
 
-	_, err := uc.ProcessDue(ctx)
+	_, err := uc.processLegacyFixtureDue(ctx)
 	require.NoError(t, err)
 
 	h.client.succeed(t, h.installments()[0], h.clock.Now())
 	h.clock.Set(h.clock.Now().Add(10 * time.Minute))
 
-	_, err = uc.ProcessDue(ctx)
+	_, err = uc.processLegacyFixtureDue(ctx)
 	require.NoError(t, err)
 
 	h.client.notSupported = true
@@ -246,7 +246,7 @@ func TestAdjustForRefund_BeforePayoutRedistributesUnpaidNet(t *testing.T) {
 	// The adjusted share is still paid with its original idempotency key.
 	h.clock.Set(h.installments()[0].DueAt.Add(time.Hour))
 
-	result, err := uc.ProcessDue(ctx)
+	result, err := uc.processLegacyFixtureDue(ctx)
 	require.NoError(t, err)
 	require.Equal(t, 1, result.Sent)
 	require.Equal(t, []string{InstallmentIdempotencyKey(h.plan().ID, 1)}, h.client.executeKeys())

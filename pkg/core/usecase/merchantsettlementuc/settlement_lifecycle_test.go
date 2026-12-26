@@ -205,9 +205,13 @@ func verifySettlementLifecycle(
 	changed.Journal = SettlementJournalKey{CommandID: uuid.New(), ReceiptID: uuid.New()}
 	_, err = restarted.RequestSettlement(ctx, changed)
 	require.Error(t, err)
-	_, err = newWorker("other-provider").RequestSettlement(ctx, intent)
-	require.Error(t, err)
+	// Configuration changes apply only to new requests. A previously
+	// accepted command recovers its original provider and exact receipt.
+	otherProviderReplay, err := newWorker("other-provider").RequestSettlement(ctx, intent)
+	require.NoError(t, err)
+	require.Equal(t, accepted, otherProviderReplay)
 	require.Len(t, peer.requests, 1)
+	require.Equal(t, "confirmed-payout-provider", peer.requests[0].ProviderCode)
 
 	replayed, err := newWorker("confirmed-payout-provider").RequestSettlement(ctx, intent)
 	require.NoError(t, err)

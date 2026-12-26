@@ -28,7 +28,7 @@ func TestProcessDue_SecondWorkerCannotClaimLeasedInstallment(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, claimedByA, 1)
 
-	resultB, err := workerB.ProcessDue(ctx)
+	resultB, err := workerB.processLegacyFixtureDue(ctx)
 	require.NoError(t, err)
 	require.Zero(t, resultB.Claimed)
 	require.Empty(t, h.client.executeKeys())
@@ -36,7 +36,7 @@ func TestProcessDue_SecondWorkerCannotClaimLeasedInstallment(t *testing.T) {
 	// Worker A stalls past its lease; worker B takes the row over.
 	h.clock.Set(due.Add(time.Hour + 6*time.Minute))
 
-	resultB, err = workerB.ProcessDue(ctx)
+	resultB, err = workerB.processLegacyFixtureDue(ctx)
 	require.NoError(t, err)
 	require.Equal(t, 1, resultB.Claimed)
 	require.Equal(t, 1, resultB.Sent)
@@ -66,7 +66,7 @@ func TestProcessDue_TimeoutIsNotTerminalAndReconcilesOriginalKey(t *testing.T) {
 	h.clock.Set(due.Add(time.Hour))
 	h.client.executeErrs = []error{cerr.ServiceUnavailable(context.DeadlineExceeded)}
 
-	result, err := uc.ProcessDue(ctx)
+	result, err := uc.processLegacyFixtureDue(ctx)
 	require.NoError(t, err)
 	require.Equal(t, 1, result.Claimed)
 	require.Equal(t, 1, result.Unresolved)
@@ -74,7 +74,7 @@ func TestProcessDue_TimeoutIsNotTerminalAndReconcilesOriginalKey(t *testing.T) {
 	require.Equal(t, model.SentMerchantSettlementInstallmentStatus, h.installments()[0].Status)
 
 	// The lease is the retry backoff: nothing is re-executed while it holds.
-	result, err = uc.ProcessDue(ctx)
+	result, err = uc.processLegacyFixtureDue(ctx)
 	require.NoError(t, err)
 	require.Zero(t, result.Claimed)
 	require.Len(t, h.client.executeKeys(), 1)
@@ -89,7 +89,7 @@ func TestProcessDue_TimeoutIsNotTerminalAndReconcilesOriginalKey(t *testing.T) {
 
 	h.client.succeed(t, row, h.clock.Now())
 
-	result, err = uc.ProcessDue(ctx)
+	result, err = uc.processLegacyFixtureDue(ctx)
 	require.NoError(t, err)
 	require.Equal(t, 1, result.Succeeded)
 	require.Equal(t, model.SucceededMerchantSettlementInstallmentStatus, h.installments()[0].Status)
@@ -107,7 +107,7 @@ func TestProcessDue_NotSupportedNeverMarksSettled(t *testing.T) {
 	h.client.notSupported = true
 	h.clock.Set(h.installments()[1].DueAt.Add(time.Hour))
 
-	result, err := uc.ProcessDue(ctx)
+	result, err := uc.processLegacyFixtureDue(ctx)
 	require.NoError(t, err)
 	require.True(t, result.NotSupported)
 	require.Equal(t, 2, result.Claimed)
@@ -141,7 +141,7 @@ func TestProcessDue_CancelingContractReleasesClaimWithoutExecute(t *testing.T) {
 	h.setContractStatus(model.CancelingContractStatus)
 	h.clock.Set(h.installments()[0].DueAt.Add(time.Hour))
 
-	result, err := uc.ProcessDue(ctx)
+	result, err := uc.processLegacyFixtureDue(ctx)
 	require.NoError(t, err)
 	require.Equal(t, 1, result.Claimed)
 	require.Equal(t, 1, result.Released)
@@ -159,7 +159,7 @@ func TestReconcile_LateSuccessAfterCancelIsRecordedAsRecoverable(t *testing.T) {
 
 	h.clock.Set(h.installments()[0].DueAt.Add(time.Hour))
 
-	result, err := uc.ProcessDue(ctx)
+	result, err := uc.processLegacyFixtureDue(ctx)
 	require.NoError(t, err)
 	require.Equal(t, 1, result.Sent)
 
@@ -179,7 +179,7 @@ func TestReconcile_LateSuccessAfterCancelIsRecordedAsRecoverable(t *testing.T) {
 	h.client.succeed(t, sent, h.clock.Now())
 	h.clock.Set(h.clock.Now().Add(time.Minute))
 
-	result, err = uc.ProcessDue(ctx)
+	result, err = uc.processLegacyFixtureDue(ctx)
 	require.NoError(t, err)
 	require.Equal(t, 1, result.Succeeded)
 
@@ -190,7 +190,7 @@ func TestReconcile_LateSuccessAfterCancelIsRecordedAsRecoverable(t *testing.T) {
 	require.Equal(t, model.SucceededMerchantSettlementInstallmentStatus, h.installments()[0].Status)
 
 	// Replaying the reconcile does not double-count the recoverable amount.
-	result, err = uc.ProcessDue(ctx)
+	result, err = uc.processLegacyFixtureDue(ctx)
 	require.NoError(t, err)
 	require.Zero(t, result.Succeeded)
 	require.Equal(t, sent.AmountMinor, h.plan().RecoverableAmountMinor)
@@ -250,7 +250,7 @@ func TestFinancialResultNeedsExactCorrelation(t *testing.T) {
 	h.clock.Set(h.installments()[0].DueAt.Add(time.Hour))
 
 	ctx := context.Background()
-	_, err := uc.ProcessDue(ctx)
+	_, err := uc.processLegacyFixtureDue(ctx)
 	require.NoError(t, err)
 	row := h.installments()[0]
 	net, err := model.AmountMinorInt64(row.AmountMinor)

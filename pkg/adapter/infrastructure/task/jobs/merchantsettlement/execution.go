@@ -21,7 +21,7 @@ func Execution(
 ) task.Job {
 	return func(ctx context.Context) error {
 		ctx = trace.EnsureIdentifiers(ctx, traceProvider)
-		out, err := uc.ProcessSharedDue(ctx, lifecycle)
+		out, err := uc.ProcessDue(ctx, lifecycle)
 		// Preserve authoritative refund intake and status lookup, but do not
 		// dispatch new recovery instructions before the Financial Core contract is ready.
 		err = errors.Join(err, uc.ProcessAuthoritativeRefunds(ctx), uc.ReconcileRecoveries(ctx))
@@ -49,6 +49,8 @@ func Execution(
 			out.Succeeded,
 			"failed_count",
 			out.Failed,
+			"requested_count", out.Requested, "processing_count", out.Processing, "unknown_count", out.Unknown,
+			"reversed_count", out.Reversed, "reconciled_count", out.Reconciled,
 			"released_count",
 			out.Released,
 			"unresolved_count",

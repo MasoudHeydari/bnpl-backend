@@ -66,7 +66,7 @@ func TestZeroValueSettlementSharesNeverBecomeFinancialTransfers(t *testing.T) {
 			}
 
 			h.clock.Set(second.DueAt)
-			_, err = uc.ProcessDue(ctx)
+			_, err = uc.processLegacyFixtureDue(ctx)
 			require.NoError(t, err)
 			if tc.net == 0 {
 				require.Empty(t, h.client.executeKeys())

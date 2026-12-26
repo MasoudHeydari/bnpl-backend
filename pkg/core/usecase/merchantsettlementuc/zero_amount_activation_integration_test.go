@@ -72,7 +72,7 @@ func TestPostgreSQLSettlement_ZeroAndOneMinorUnitActivation(t *testing.T) {
 			require.Equal(t, 1, assessmentCount)
 
 			f.clock.Set(rows[1].DueAt)
-			_, err = uc.ProcessDue(f.ctx)
+			_, err = uc.processLegacyFixtureDue(f.ctx)
 			require.NoError(t, err)
 			if tc.net == 0 {
 				require.Equal(t, model.CompletedMerchantSettlementPlanStatus, plan.Status)

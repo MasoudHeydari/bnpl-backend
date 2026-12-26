@@ -12,6 +12,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/commandreceipt"
 	extcheckoutpayment "github.com/parstis/bnpl-backend/pkg/core/external/checkoutpayment"
 	extmerchantsettlement "github.com/parstis/bnpl-backend/pkg/core/external/merchantsettlement"
+	"github.com/parstis/bnpl-backend/pkg/core/log"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 )
@@ -176,6 +177,11 @@ func (uc *UseCase) dispatchSharedClaim(ctx context.Context, w *SettlementLifecyc
 	if err != nil {
 		return err
 	}
+	uc.logger.WithContext(ctx).Info(log.Text("merchant_settlement.request.accepted", "Financial Core accepted settlement request"),
+		log.TextAttr("contract_id", intent.ContractID.String()), log.TextAttr("merchant_id", intent.MerchantID.String()),
+		log.TextAttr("entitlement_id", intent.EntitlementID.String()), log.TextAttr("installment_id", intent.InstallmentID.String()),
+		log.TextAttr("request_id", intent.Journal.CommandID.String()), log.TextAttr("allocation_id", accepted.AllocationID),
+		log.TextAttr("payout_id", accepted.PayoutID), log.TextAttr("payout_attempt_id", accepted.PayoutAttemptID))
 	return uc.recordSharedAcceptance(ctx, claimed, accepted, result)
 }
 
