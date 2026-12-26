@@ -376,7 +376,7 @@ func (uc *UseCase) recordMerchantEntitlementWithFinancialCore(
 			if !id.IsZero() {
 				partial.MerchantEntitlementID = id
 			}
-			recognizedAt := result.RecognizedAt.UTC().Truncate(time.Microsecond)
+			recognizedAt := result.RecognizedAt.UTC()
 			if !id.IsZero() && validateMerchantFundingRecognitionTime(recognizedAt, contractRow.CreatedAt) == nil {
 				partial.RecognizedAt = recognizedAt
 			}
@@ -431,7 +431,7 @@ func validateRecordedMerchantEntitlementResult(
 		)
 	}
 
-	recognizedAt := result.RecognizedAt.UTC().Truncate(time.Microsecond)
+	recognizedAt := result.RecognizedAt.UTC()
 	if err := validateMerchantFundingRecognitionTime(recognizedAt, contractRow.CreatedAt); err != nil {
 		return model.ExternalMerchantEntitlementID{}, time.Time{}, financialCoreCheckoutPaymentUnavailableError(
 			extcheckoutpayment.NewFailure(extcheckoutpayment.FailureClassAmbiguous, err),

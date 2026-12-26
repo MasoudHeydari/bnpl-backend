@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
@@ -630,14 +631,14 @@ func (uc *UseCase) finalizeMerchantFundingActivation(
 				nil,
 				nil,
 				plan.ReceivableAmountMinor,
-				recorded.RecognizedAt,
+				recorded.RecognizedAt.Truncate(time.Microsecond),
 				now,
 			)
 			if err != nil {
 				return err
 			}
 
-			if err = uc.merchantSettlement.RecordActivationTx(ctx, tx, recorded.Quote, recorded.RecognizedAt); err != nil {
+			if err = uc.merchantSettlement.RecordActivationTx(ctx, tx, recorded.Quote, recorded.RecognizedAt.Truncate(time.Microsecond)); err != nil {
 				return err
 			}
 
@@ -719,7 +720,7 @@ func financialRecognitionMatches(contractRow model.Contract, recorded merchantEn
 		return false
 	}
 
-	if recorded.RecognizedAt.IsZero() || contractRow.ActivatedAt == nil || !recorded.RecognizedAt.Equal(*contractRow.ActivatedAt) {
+	if recorded.RecognizedAt.IsZero() || contractRow.ActivatedAt == nil || !recorded.RecognizedAt.Truncate(time.Microsecond).Equal(contractRow.ActivatedAt.Truncate(time.Microsecond)) {
 		return false
 	}
 

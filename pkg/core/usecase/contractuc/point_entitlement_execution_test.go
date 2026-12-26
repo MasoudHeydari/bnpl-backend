@@ -294,7 +294,7 @@ func TestPointEntitlementIncompleteRecognizedAtThenExactReplay(t *testing.T) {
 	t.Parallel()
 
 	uc, store, contractRow, input, client := pointEntitlementFixture(t, false)
-	recognizedAt := contractRow.CreatedAt.Add(time.Minute)
+	recognizedAt := contractRow.CreatedAt.Add(time.Minute + 123*time.Nanosecond)
 	client.EXPECT().RecordMerchantEntitlement(testifymock.Anything, input).Return(
 		extcheckoutpayment.RecordMerchantEntitlementResult{MerchantEntitlementID: model.ExternalMerchantEntitlementID(uuid.MustParse("11f382b1-46e6-54ba-9ad5-3bdfffe910e7"))},
 		nil,
@@ -601,4 +601,16 @@ func seedBoundEntitlementExecution(t *testing.T, uc *UseCase, contract model.Con
 		CommandID: id, Operation: merchantEntitlementOperation,
 		Status: repo.FinancialCommandSucceeded, Result: result, ImmutableInput: input,
 	}
+}
+
+func TestEntitlementRecognitionConflictingNanosecondsAreNotCollapsed(t *testing.T) {
+	uc, _, contractRow, input, client := pointEntitlementFixture(t, false)
+	id := model.ExternalMerchantEntitlementID(uuid.New())
+	first := contractRow.CreatedAt.Add(time.Minute + 123*time.Nanosecond)
+	client.EXPECT().RecordMerchantEntitlement(testifymock.Anything, input).Return(extcheckoutpayment.RecordMerchantEntitlementResult{MerchantEntitlementID: id, RecognizedAt: first}, context.DeadlineExceeded).Once()
+	_, err := uc.recordMerchantEntitlementWithFinancialCore(t.Context(), contractRow, input)
+	require.Error(t, err)
+	client.EXPECT().RecordMerchantEntitlement(testifymock.Anything, input).Return(extcheckoutpayment.RecordMerchantEntitlementResult{MerchantEntitlementID: id, RecognizedAt: first.Add(time.Nanosecond)}, nil).Once()
+	_, err = uc.recordMerchantEntitlementWithFinancialCore(t.Context(), contractRow, input)
+	require.ErrorIs(t, err, commandreceipt.ErrFinancialEvidenceConflict)
 }
