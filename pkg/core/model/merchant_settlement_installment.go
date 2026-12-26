@@ -172,6 +172,9 @@ type MerchantSettlementInstallment struct {
 	// ClaimGeneration distinguishes successive leases, even for the same worker.
 	ClaimGeneration int64 `db:"claim_generation" json:"-"`
 
+	// ClaimOriginStatus is the exact editable lifecycle state before this lease.
+	ClaimOriginStatus *MerchantSettlementInstallmentStatus `db:"claim_origin_status" json:"-"`
+
 	// LastReconciledAt and NextReconcileAt track technical status polling.
 	LastReconciledAt      *time.Time `db:"last_reconciled_at" json:"-"`
 	NextReconcileAt       *time.Time `db:"next_reconcile_at" json:"-"`

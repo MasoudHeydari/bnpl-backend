@@ -292,7 +292,7 @@ var privileges = []TablePrivilegePolicy{
 	},
 	{
 		Schema: "bnpl", Table: "merchant_settlement_installments", Migration: PrivilegeMigration,
-		Description: "Scheduled merchant payout shares; schedule identity, idempotency key, and failure revision attribution are read-only; " +
+		Description: "Scheduled merchant payout shares; schedule identity, idempotency key, claim origin, and failure revision attribution are read-only; " +
 			"claim lease, payout lifecycle, FC evidence, and revised unpaid amount are column-granted.",
 		Operations: []Operation{SelectOperation, InsertOperation},
 		UpdateColumns: []string{
@@ -363,9 +363,9 @@ var privileges = []TablePrivilegePolicy{
 }
 
 // PrivilegeMigrationSHA256 fingerprints the reviewed baseline privilege grants.
-const PrivilegeMigrationSHA256 = "sha256:2c8b8357b3dc6922d8a39e24d28a9ecb15f461d87a40da927d068edaf4512ca2"
+const PrivilegeMigrationSHA256 = "sha256:0cb435140a0b3df691dbfb34d5461a4916284fe324fcab9fc2892f79ab602675"
 
 const PermissionHistoryMigration = "000_schema.sql"
 
 // PermissionHistoryMigrationSHA256 pins the canonical baseline and grant definitions.
-const PermissionHistoryMigrationSHA256 = "sha256:2c8b8357b3dc6922d8a39e24d28a9ecb15f461d87a40da927d068edaf4512ca2"
+const PermissionHistoryMigrationSHA256 = "sha256:0cb435140a0b3df691dbfb34d5461a4916284fe324fcab9fc2892f79ab602675"

@@ -127,6 +127,13 @@ func (q txQueryer) ClaimDue(
 	return ClaimDue(ctx, q.Tx, params)
 }
 
+func (q txQueryer) ReleaseUndispatchedClaim(
+	ctx context.Context,
+	params repo.ReleaseUndispatchedMerchantSettlementClaimParams,
+) (model.MerchantSettlementInstallment, error) {
+	return ReleaseUndispatchedClaim(ctx, q.Tx, params)
+}
+
 func (q txQueryer) ClaimReconciliation(
 	ctx context.Context,
 	now time.Time,

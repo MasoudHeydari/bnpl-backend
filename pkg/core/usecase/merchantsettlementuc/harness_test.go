@@ -723,6 +723,11 @@ func (q installmentQ) ClaimDue(
 	for i, row := range candidates {
 		owner := params.ClaimOwner
 		until := params.ClaimUntil
+		if row.Status != model.ClaimedMerchantSettlementInstallmentStatus {
+			origin := row.Status
+			row.ClaimOriginStatus = &origin
+		}
+
 		row.Status = model.ClaimedMerchantSettlementInstallmentStatus
 		row.ClaimOwner = &owner
 		row.ClaimUntil = &until
@@ -733,6 +738,32 @@ func (q installmentQ) ClaimDue(
 	}
 
 	return candidates, nil
+}
+
+func (q installmentQ) ReleaseUndispatchedClaim(
+	_ context.Context,
+	params repo.ReleaseUndispatchedMerchantSettlementClaimParams,
+) (model.MerchantSettlementInstallment, error) {
+	q.s.mu.Lock()
+	defer q.s.mu.Unlock()
+
+	row, ok := q.s.installments[params.ID]
+	if !ok {
+		return model.MerchantSettlementInstallment{}, notFound()
+	}
+
+	if row.Status != model.ClaimedMerchantSettlementInstallmentStatus || row.ClaimOwner == nil ||
+		*row.ClaimOwner != params.ClaimOwner || row.ClaimGeneration != params.ClaimGeneration ||
+		row.ClaimOriginStatus == nil || row.DispatchMerchantID != nil || row.DispatchEntitlementID != nil {
+		return model.MerchantSettlementInstallment{}, conflict()
+	}
+
+	row.Status = *row.ClaimOriginStatus
+	row.ClaimOriginStatus = nil
+	row.ClaimOwner, row.ClaimUntil = nil, nil
+	row.UpdatedAt = params.UpdatedAt
+	q.s.installments[row.ID] = row
+	return row, nil
 }
 
 func (q installmentQ) RecordReconciliationMismatch(
@@ -782,6 +813,7 @@ func (q installmentQ) MarkSent(
 		row.DispatchEntitlementID = &params.DispatchEntitlementID
 		row.NextReconcileAt = &params.ReconcileAt
 		row.Status = model.SentMerchantSettlementInstallmentStatus
+		row.ClaimOriginStatus = nil
 		row.ClaimOwner = nil
 		row.ClaimUntil = nil
 

@@ -213,19 +213,19 @@ func (uc *UseCase) prepareExecution(
 
 			if contract.PointCheckoutSessionID != nil ||
 				!planAllowsPayout(plan.Status) || !contractAllowsPayout(contract.Status) || entitlementID == "" {
-				_, err = installmentQ.UpdateStatus(
-					ctx,
-					installment.ID,
-					model.PendingMerchantSettlementInstallmentStatus,
-					uc.clock.Now().UTC(),
-				)
+				_, err = uc.releaseUndispatchedClaimTx(ctx, installmentQ, installment)
 
 				return err
 			}
 
 			// A zero-value share is not a Financial Core instruction.
 			if installment.AmountMinor == 0 {
-				_, err = installmentQ.UpdateStatus(ctx, installment.ID, model.CanceledMerchantSettlementInstallmentStatus, uc.clock.Now().UTC())
+				_, err = uc.releaseUndispatchedClaimTx(ctx, installmentQ, installment)
+				if err != nil {
+					return err
+				}
+
+				_, err = installmentQ.MarkCanceled(ctx, installment.ID, uc.clock.Now().UTC())
 				if err != nil {
 					return err
 				}
@@ -256,7 +256,7 @@ func (uc *UseCase) prepareExecution(
 			if cerr.IsCode(err, cerr.CodeConflict) {
 				// An authoritative refund can arrive after batch selection.
 				// Only the current still-locked pre-dispatch claim is released.
-				_, err = installmentQ.UpdateStatus(ctx, installment.ID, model.PendingMerchantSettlementInstallmentStatus, now)
+				_, err = uc.releaseUndispatchedClaimTx(ctx, installmentQ, installment)
 
 				return err
 			}

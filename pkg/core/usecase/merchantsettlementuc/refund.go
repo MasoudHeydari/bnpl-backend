@@ -221,6 +221,11 @@ func (uc *UseCase) adjustForRefundTx(
 		return AdjustForRefundOutput{}, fmt.Errorf("%s: list settlement installments: %w", op, err)
 	}
 
+	installments, err = uc.restoreExpiredClaimsTx(ctx, installmentQ, installments)
+	if err != nil {
+		return AdjustForRefundOutput{}, fmt.Errorf("%s: restore expired undispatched claims: %w", op, err)
+	}
+
 	var (
 		failed bool
 		paid   uint64

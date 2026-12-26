@@ -52,6 +52,11 @@ func (uc *UseCase) EnsureCancelableTx(ctx context.Context, tx repo.Tx, contractI
 		return fmt.Errorf("%s: list settlement installments: %w", op, err)
 	}
 
+	installments, err = uc.restoreExpiredClaimsTx(ctx, installmentQ, installments)
+	if err != nil {
+		return err
+	}
+
 	if countInFlight(installments) > 0 {
 		return cerr.Conflict(fmt.Errorf("%s: %w", op, ErrSettlementInFlight))
 	}
@@ -115,6 +120,11 @@ func (uc *UseCase) CancelForContractTx(
 	installments, err := installmentQ.ListByPlanID(ctx, plan.ID)
 	if err != nil {
 		return CancelOutcome{}, fmt.Errorf("%s: list settlement installments: %w", op, err)
+	}
+
+	installments, err = uc.restoreExpiredClaimsTx(ctx, installmentQ, installments)
+	if err != nil {
+		return CancelOutcome{}, err
 	}
 
 	for _, installment := range installments {

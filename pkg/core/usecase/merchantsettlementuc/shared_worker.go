@@ -3,6 +3,7 @@ package merchantsettlementuc
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"time"
 
@@ -24,6 +25,10 @@ func payoutJournalForInstallment(id model.MerchantSettlementInstallmentID) Settl
 		CommandID: uuid.NewSHA1(uuid.NameSpaceOID, []byte("bnpl.merchant-settlement.request.v1:"+id.String())),
 		ReceiptID: uuid.NewSHA1(uuid.NameSpaceOID, []byte("bnpl.merchant-settlement.receipt.v1:"+id.String())),
 	}
+}
+
+func payoutBindingForInstallment(id model.MerchantSettlementInstallmentID) uuid.UUID {
+	return uuid.NewSHA1(uuid.NameSpaceOID, []byte("bnpl.merchant-settlement.installment.v1:"+id.String()))
 }
 
 // payoutIntent derives the destination solely from the successful recognition
@@ -140,7 +145,26 @@ func (uc *UseCase) loadSharedClaim(ctx context.Context, tx repo.Tx, claimed mode
 
 // dispatchSharedClaim sends one due share through the official shared FC
 // lifecycle. The legacy Execute method is never used by this path.
-func (uc *UseCase) dispatchSharedClaim(ctx context.Context, w *SettlementLifecycle, claimed model.MerchantSettlementInstallment, result *ProcessResult) error {
+func (uc *UseCase) dispatchSharedClaim(ctx context.Context, w *SettlementLifecycle, claimed model.MerchantSettlementInstallment, result *ProcessResult) (retErr error) {
+	// All errors before a committed MarkSent must relinquish the claim, not
+	// hold up refund/cancellation until a lease expires. After dispatch the
+	// status and financial evidence fence make the same cleanup a no-op.
+	defer func() {
+		if retErr == nil {
+			return
+		}
+
+		cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+		defer cancel()
+		released, err := uc.releaseOwnedClaim(cleanupCtx, claimed)
+		if released {
+			result.Released++
+		}
+
+		if err != nil {
+			retErr = errors.Join(retErr, err)
+		}
+	}()
 	var target executionTarget
 	err := uc.pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
 		return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {

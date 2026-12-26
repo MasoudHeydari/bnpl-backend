@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"time"
 
+	"github.com/google/uuid"
+
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 )
 
@@ -53,6 +55,18 @@ type ClaimDueMerchantSettlementInstallmentsParams struct {
 
 	// Limit bounds the number of claimed rows and must be positive.
 	Limit int
+}
+
+// ReleaseUndispatchedMerchantSettlementClaimParams fences the precise lease
+// and durable financial command/journal identities before restoring its state.
+type ReleaseUndispatchedMerchantSettlementClaimParams struct {
+	ID              model.MerchantSettlementInstallmentID
+	ClaimOwner      string
+	ClaimGeneration int64
+	CommandID       uuid.UUID
+	ReceiptID       uuid.UUID
+	BindingID       uuid.UUID
+	UpdatedAt       time.Time
 }
 
 // MerchantSettlementManualReviewAttempts is the number of unresolved scheduled
@@ -197,7 +211,8 @@ type MerchantSettlementInstallmentTxQueryer interface {
 
 	// ClaimDue atomically selects due installments with FOR UPDATE SKIP LOCKED
 	// (pending or adjusted with due_at <= now, or claimed with an expired
-	// lease) of pending or adjusted plans, marks them claimed for the owner
+	// lease) of pending or adjusted plans with payout-eligible contracts and no
+	// unapplied refund, marks them claimed for the owner
 	// until the lease expiry, and returns them. Concurrent workers claim
 	// disjoint rows. Financial Core must be called outside the claiming
 	// transaction.
@@ -205,6 +220,11 @@ type MerchantSettlementInstallmentTxQueryer interface {
 		ctx context.Context,
 		params ClaimDueMerchantSettlementInstallmentsParams,
 	) ([]model.MerchantSettlementInstallment, error)
+
+	// ReleaseUndispatchedClaim restores the original editable state for exactly
+	// this generation and owner. No committed payout command, receipt, binding
+	// or financial dispatch identity may exist. Caller holds plan/row locks.
+	ReleaseUndispatchedClaim(context.Context, ReleaseUndispatchedMerchantSettlementClaimParams) (model.MerchantSettlementInstallment, error)
 
 	// ClaimReconciliation reserves one batch of due status lookups.
 	ClaimReconciliation(ctx context.Context, now time.Time, delay time.Duration, limit int) ([]model.MerchantSettlementInstallment, error)
@@ -252,10 +272,9 @@ type MerchantSettlementInstallmentTxQueryer interface {
 		updatedAt time.Time,
 	) (model.MerchantSettlementInstallment, error)
 
-	// UpdateStatus performs a lifecycle change that needs no extra evidence
-	// (pending, failed, canceled, or adjusted) and releases any lease. Targets
-	// claimed, sent, and succeeded must use ClaimDue, MarkSent, and
-	// MarkSucceeded. Rows that are succeeded or canceled cannot change.
+	// UpdateStatus performs an editable pending/adjusted lifecycle change.
+	// Claimed rows must use the fenced ReleaseUndispatchedClaim or MarkSent;
+	// sent and terminal rows cannot be changed by this generic method.
 	UpdateStatus(
 		ctx context.Context,
 		id model.MerchantSettlementInstallmentID,

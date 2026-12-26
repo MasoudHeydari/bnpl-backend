@@ -5650,6 +5650,8 @@ CREATE TABLE IF NOT EXISTS merchant_settlement_installments (
     status text NOT NULL,
     claim_owner text NULL,
     claim_until timestamptz NULL,
+    -- Managed by the lifecycle trigger: exact editable state before the lease.
+    claim_origin_status text NULL,
     claim_generation bigint NOT NULL DEFAULT 0 CHECK (claim_generation >= 0),
     last_reconciled_at timestamptz NULL,
     next_reconcile_at timestamptz NULL,
@@ -5682,6 +5684,8 @@ CREATE TABLE IF NOT EXISTS merchant_settlement_installments (
     CONSTRAINT chk_merchant_settlement_installments_claim CHECK (
         (status = 'claimed') = (claim_owner IS NOT NULL AND claim_until IS NOT NULL)
         AND (claim_owner IS NULL) = (claim_until IS NULL)
+        AND (status = 'claimed') = (claim_origin_status IS NOT NULL)
+        AND (claim_origin_status IS NULL OR claim_origin_status IN ('pending', 'adjusted'))
     ),
     CONSTRAINT chk_merchant_settlement_installments_claim_owner CHECK (
         claim_owner IS NULL OR char_length(claim_owner) BETWEEN 1 AND 256
@@ -5984,6 +5988,7 @@ BEGIN
     IF TG_OP = 'INSERT' THEN
         IF NOT (NEW.status = 'pending' OR (NEW.status = 'canceled' AND NEW.amount_minor = 0))
             OR NEW.claim_generation <> 0
+            OR NEW.claim_origin_status IS NOT NULL
             OR NEW.failed_commercial_adjustment_id IS NOT NULL
             OR num_nonnulls(NEW.financial_settlement_instruction_id, NEW.financial_settlement_attempt_id,
                 NEW.dispatch_merchant_id, NEW.dispatch_entitlement_id, NEW.succeeded_at, NEW.failed_at,
@@ -5993,6 +5998,24 @@ BEGIN
                 USING ERRCODE = '23514', CONSTRAINT = 'guard_merchant_settlement_installment';
         END IF;
         RETURN NEW;
+    END IF;
+
+    -- A claim is a lease, not a financial transition. Preserve the exact
+    -- editable state through reclaims; restore it on an undispatched release.
+    -- This field is database-managed and not writable by the runtime role.
+    IF NEW.claim_origin_status IS DISTINCT FROM OLD.claim_origin_status THEN
+        RAISE EXCEPTION '%', 'settlement claim origin is assigned by the database'
+            USING ERRCODE = '23514', CONSTRAINT = 'guard_merchant_settlement_installment';
+    END IF;
+
+    IF OLD.status <> 'claimed' AND NEW.status = 'claimed' THEN
+        NEW.claim_origin_status := OLD.status;
+    ELSIF OLD.status = 'claimed' AND NEW.status <> 'claimed' THEN
+        IF NEW.status IN ('pending', 'adjusted') AND NEW.status IS DISTINCT FROM OLD.claim_origin_status THEN
+            RAISE EXCEPTION '%', 'undispatched claim must restore its original status'
+                USING ERRCODE = '23514', CONSTRAINT = 'guard_merchant_settlement_installment';
+        END IF;
+        NEW.claim_origin_status := NULL;
     END IF;
 
     IF NEW.failed_commercial_adjustment_id IS DISTINCT FROM OLD.failed_commercial_adjustment_id THEN

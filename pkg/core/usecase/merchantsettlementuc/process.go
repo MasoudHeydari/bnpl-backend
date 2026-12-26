@@ -26,7 +26,7 @@ type ProcessResult struct {
 	Unknown    int
 	Reversed   int
 	Reconciled int
-	// Released is the number of claims returned to pending without dispatch
+	// Released is the number of claims restored to the editable state without dispatch
 	// (blocked contract or plan, or unsupported capability).
 	Released int
 	// Unresolved counts outcomes that have not been authoritatively recorded.
@@ -70,35 +70,110 @@ func (uc *UseCase) claimDue(ctx context.Context) ([]model.MerchantSettlementInst
 	return claimed, err
 }
 
-// releaseClaim returns an installment claimed by this worker to pending.
+// releaseClaim is used by callers that do not need to count the release.
 func (uc *UseCase) releaseClaim(ctx context.Context, claimed model.MerchantSettlementInstallment) error {
-	return uc.pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
+	_, err := uc.releaseOwnedClaim(ctx, claimed)
+	return err
+}
+
+// releaseOwnedClaim releases the worker's exact lease, even if it expired
+// while preflight failed. It cannot revoke a successor or a committed dispatch.
+func (uc *UseCase) releaseOwnedClaim(ctx context.Context, claimed model.MerchantSettlementInstallment) (bool, error) {
+	released := false
+	err := uc.pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
 		return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
 			planQ := uc.plan.Tx(tx)
-			if _, err := planQ.LockByID(ctx, claimed.PlanID); err != nil {
-				return err
-			}
-
-			installmentQ := uc.installment.Tx(tx)
-			installment, err := installmentQ.LockByID(ctx, claimed.ID)
+			_, err := planQ.LockByID(ctx, claimed.PlanID)
 			if err != nil {
 				return err
 			}
 
-			if !claimedBy(installment, claimed, uc.settings.ClaimOwner, uc.clock.Now().UTC()) {
+			installmentQ := uc.installment.Tx(tx)
+			current, err := installmentQ.LockByID(ctx, claimed.ID)
+			if err != nil {
+				return err
+			}
+
+			if current.PlanID != claimed.PlanID || current.Status != model.ClaimedMerchantSettlementInstallmentStatus ||
+				current.ClaimOwner == nil || claimed.ClaimOwner == nil ||
+				*current.ClaimOwner != uc.settings.ClaimOwner || *claimed.ClaimOwner != uc.settings.ClaimOwner ||
+				current.ClaimGeneration != claimed.ClaimGeneration {
 				return nil
 			}
 
-			_, err = installmentQ.UpdateStatus(
-				ctx,
-				installment.ID,
-				model.PendingMerchantSettlementInstallmentStatus,
-				uc.clock.Now().UTC(),
-			)
-
+			_, err = uc.releaseUndispatchedClaimTx(ctx, installmentQ, current)
+			released = err == nil
 			return err
 		})
 	})
+
+	return released, err
+}
+
+// releaseUndispatchedClaimTx requires the Plan and Installment row locks.
+// It does not lock the financial execution: BindDispatch locks that execution
+// before the Plan, so doing so here would invert the lock order. The repository
+// checks for committed payout evidence under the same Plan/Installment fence.
+func (uc *UseCase) releaseUndispatchedClaimTx(
+	ctx context.Context,
+	installmentQ repo.MerchantSettlementInstallmentTxQueryer,
+	current model.MerchantSettlementInstallment,
+) (model.MerchantSettlementInstallment, error) {
+	if current.Status != model.ClaimedMerchantSettlementInstallmentStatus || current.ClaimOwner == nil ||
+		current.ClaimGeneration <= 0 {
+		return model.MerchantSettlementInstallment{}, cerr.Conflict(ErrSettlementInFlight)
+	}
+
+	journal := payoutJournalForInstallment(current.ID)
+	return installmentQ.ReleaseUndispatchedClaim(ctx, repo.ReleaseUndispatchedMerchantSettlementClaimParams{
+		ID: current.ID, ClaimOwner: *current.ClaimOwner, ClaimGeneration: current.ClaimGeneration,
+		CommandID: journal.CommandID, ReceiptID: journal.ReceiptID, BindingID: payoutBindingForInstallment(current.ID),
+		UpdatedAt: uc.clock.Now().UTC(),
+	})
+}
+
+// restoreExpiredClaimsTx is the common refund/cancellation crash recovery
+// under the Plan lock. Active leases are left to their owners. Each expired
+// lease is re-read under its row lock, then restored only if no committed
+// financial evidence exists. A refused release leaves the operation blocked.
+func (uc *UseCase) restoreExpiredClaimsTx(
+	ctx context.Context,
+	installmentQ repo.MerchantSettlementInstallmentTxQueryer,
+	installments []model.MerchantSettlementInstallment,
+) ([]model.MerchantSettlementInstallment, error) {
+	now := uc.clock.Now().UTC()
+	for i, installment := range installments {
+		if installment.Status != model.ClaimedMerchantSettlementInstallmentStatus ||
+			installment.ClaimUntil == nil || installment.ClaimUntil.After(now) {
+			continue
+		}
+
+		current, err := installmentQ.LockByID(ctx, installment.ID)
+		if err != nil {
+			return nil, err
+		}
+
+		if current.Status == model.ClaimedMerchantSettlementInstallmentStatus &&
+			current.ClaimUntil != nil && !current.ClaimUntil.After(now) {
+			restored, err := uc.releaseUndispatchedClaimTx(ctx, installmentQ, current)
+			if cerr.IsCode(err, cerr.CodeConflict) {
+				// A committed financial journal or a stale lease is not safe
+				// to rewrite. The normal in-flight checks remain authoritative.
+				installments[i] = current
+				continue
+			}
+
+			if err != nil {
+				return nil, err
+			}
+
+			current = restored
+		}
+
+		installments[i] = current
+	}
+
+	return installments, nil
 }
 
 func (uc *UseCase) recordReconciliationMismatch(ctx context.Context, installment model.MerchantSettlementInstallment) error {

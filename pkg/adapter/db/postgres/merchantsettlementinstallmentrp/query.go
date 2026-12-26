@@ -8,6 +8,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/google/uuid"
+
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres"
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
@@ -36,6 +38,7 @@ const installmentColumns = `
 	claim_owner,
 	claim_until,
 	claim_generation,
+	claim_origin_status,
 	last_reconciled_at,
 	next_reconcile_at,
 	reconcile_attempt_count,
@@ -237,9 +240,18 @@ func ListDue[Q postgres.Queryer](
 	const query = `
 SELECT` + installmentColumns + `
 FROM merchant_settlement_installments AS i
-INNER JOIN merchant_settlement_plans AS p ON p.id = i.plan_id
 WHERE i.due_at <= $1
-  AND p.status IN ($2, $3)
+  AND EXISTS (
+      SELECT 1 FROM merchant_settlement_plans AS p
+      INNER JOIN contracts AS c ON c.id = p.contract_id
+      WHERE p.id = i.plan_id
+        AND p.status IN ($2, $3)
+        AND c.status IN ('active', 'completed', 'defaulted')
+        AND NOT EXISTS (
+            SELECT 1 FROM merchant_settlement_refund_inbox AS r
+            WHERE r.contract_id = p.contract_id AND r.applied_at IS NULL
+        )
+  )
   AND (
 	i.status IN ($4, $5)
 	OR (
@@ -344,6 +356,7 @@ WITH picked AS (
 	INNER JOIN contracts AS c ON c.id = p.contract_id
 	WHERE i.due_at <= $1
 	  AND p.status IN ($2, $3)
+	  AND c.status IN ('active', 'completed', 'defaulted')
 	  AND (
 		i.status IN ($4, $5)
 		OR (
@@ -353,10 +366,10 @@ WITH picked AS (
 		)
 	  )
 	  AND (i.claim_until IS NULL OR i.claim_until <= $1)
-	  AND (i.status = $6 OR NOT EXISTS (
+	  AND NOT EXISTS (
 		SELECT 1 FROM merchant_settlement_refund_inbox r
 		WHERE r.contract_id = p.contract_id AND r.applied_at IS NULL
-	  ))
+	  )
 	ORDER BY GREATEST(i.due_at, i.claim_until) ASC, i.id ASC
 	LIMIT $7
 	FOR UPDATE OF i SKIP LOCKED
@@ -392,6 +405,74 @@ RETURNING` + installmentColumns
 	}
 
 	return rows, nil
+}
+
+// ReleaseUndispatchedClaim restores only the precise pre-dispatch lease.
+// Financial execution and journal rows are checked without taking their locks:
+// the caller holds the Plan and Installment locks that also fence the atomic
+// command/MarkSent commit. An uncommitted dispatcher waiting on the plan must
+// recheck the revoked lease before it can commit.
+func ReleaseUndispatchedClaim[Q postgres.Queryer](
+	ctx context.Context,
+	q Q,
+	params repo.ReleaseUndispatchedMerchantSettlementClaimParams,
+) (model.MerchantSettlementInstallment, error) {
+	const op = "merchantsettlementinstallmentrp.ReleaseUndispatchedClaim"
+
+	if params.ID.IsZero() || strings.TrimSpace(params.ClaimOwner) == "" || params.ClaimGeneration <= 0 ||
+		params.CommandID == uuid.Nil || params.ReceiptID == uuid.Nil || params.BindingID == uuid.Nil {
+		return model.MerchantSettlementInstallment{}, cerr.InvalidArgument(fmt.Errorf("%s: incomplete release identity", op))
+	}
+
+	err := postgres.RequiredTime("updated_at", params.UpdatedAt)
+	if err != nil {
+		return model.MerchantSettlementInstallment{}, err
+	}
+
+	const query = `
+UPDATE merchant_settlement_installments AS i
+SET
+    status = i.claim_origin_status,
+    claim_owner = NULL,
+    claim_until = NULL,
+    updated_at = GREATEST(i.updated_at, $4::timestamptz)
+WHERE i.id = $1
+    AND i.status = 'claimed'
+    AND i.claim_owner = $2
+    AND i.claim_generation = $3
+    AND i.claim_origin_status IN ('pending', 'adjusted')
+    AND i.dispatch_merchant_id IS NULL
+    AND i.dispatch_entitlement_id IS NULL
+    AND i.financial_settlement_instruction_id IS NULL
+    AND i.financial_settlement_attempt_id IS NULL
+    AND i.financial_settlement_allocation_id IS NULL
+    AND NOT EXISTS (
+        SELECT 1 FROM financial_command_executions AS e
+        WHERE e.command_id = $5
+    )
+    AND NOT EXISTS (
+        SELECT 1 FROM admin_command_receipts AS r
+        WHERE r.command_id IN ($5, $6, $7)
+    )
+RETURNING` + installmentColumns
+	row, err := postgres.QueryOne[model.MerchantSettlementInstallment](
+		ctx,
+		q,
+		"release undispatched settlement claim",
+		query,
+		params.ID,
+		params.ClaimOwner,
+		params.ClaimGeneration,
+		params.UpdatedAt,
+		params.CommandID,
+		params.ReceiptID,
+		params.BindingID,
+	)
+	if cerr.IsCode(err, cerr.CodeResourceNotFound) {
+		return model.MerchantSettlementInstallment{}, cerr.Conflict(fmt.Errorf("%s: claim is stale or committed financial evidence exists", op))
+	}
+
+	return row, err
 }
 
 // ClaimReconciliation leases due status lookups by advancing their next-poll
@@ -797,7 +878,7 @@ SET
 	claim_until = NULL,
 	updated_at = $3
 WHERE id = $1
-  AND status IN ($4, $5, $6)
+  AND status IN ($4, $5)
 RETURNING` + installmentColumns
 
 	row, err := postgres.QueryOne[model.MerchantSettlementInstallment](
@@ -808,7 +889,6 @@ RETURNING` + installmentColumns
 		id,
 		status,
 		updatedAt,
-		model.ClaimedMerchantSettlementInstallmentStatus,
 		model.PendingMerchantSettlementInstallmentStatus,
 		model.AdjustedMerchantSettlementInstallmentStatus,
 	)

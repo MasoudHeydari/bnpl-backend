@@ -1079,6 +1079,72 @@ func (_c *MerchantSettlementInstallmentTxQueryer_RecordReconciliationMismatch_Ca
 	return _c
 }
 
+// ReleaseUndispatchedClaim provides a mock function for the type MerchantSettlementInstallmentTxQueryer
+func (_mock *MerchantSettlementInstallmentTxQueryer) ReleaseUndispatchedClaim(context1 context.Context, releaseUndispatchedMerchantSettlementClaimParams repo.ReleaseUndispatchedMerchantSettlementClaimParams) (model.MerchantSettlementInstallment, error) {
+	ret := _mock.Called(context1, releaseUndispatchedMerchantSettlementClaimParams)
+
+	if len(ret) == 0 {
+		panic("no return value specified for ReleaseUndispatchedClaim")
+	}
+
+	var r0 model.MerchantSettlementInstallment
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, repo.ReleaseUndispatchedMerchantSettlementClaimParams) (model.MerchantSettlementInstallment, error)); ok {
+		return returnFunc(context1, releaseUndispatchedMerchantSettlementClaimParams)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, repo.ReleaseUndispatchedMerchantSettlementClaimParams) model.MerchantSettlementInstallment); ok {
+		r0 = returnFunc(context1, releaseUndispatchedMerchantSettlementClaimParams)
+	} else {
+		r0 = ret.Get(0).(model.MerchantSettlementInstallment)
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, repo.ReleaseUndispatchedMerchantSettlementClaimParams) error); ok {
+		r1 = returnFunc(context1, releaseUndispatchedMerchantSettlementClaimParams)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MerchantSettlementInstallmentTxQueryer_ReleaseUndispatchedClaim_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ReleaseUndispatchedClaim'
+type MerchantSettlementInstallmentTxQueryer_ReleaseUndispatchedClaim_Call struct {
+	*mock.Call
+}
+
+// ReleaseUndispatchedClaim is a helper method to define mock.On call
+//   - context1 context.Context
+//   - releaseUndispatchedMerchantSettlementClaimParams repo.ReleaseUndispatchedMerchantSettlementClaimParams
+func (_e *MerchantSettlementInstallmentTxQueryer_Expecter) ReleaseUndispatchedClaim(context1 any, releaseUndispatchedMerchantSettlementClaimParams any) *MerchantSettlementInstallmentTxQueryer_ReleaseUndispatchedClaim_Call {
+	return &MerchantSettlementInstallmentTxQueryer_ReleaseUndispatchedClaim_Call{Call: _e.mock.On("ReleaseUndispatchedClaim", context1, releaseUndispatchedMerchantSettlementClaimParams)}
+}
+
+func (_c *MerchantSettlementInstallmentTxQueryer_ReleaseUndispatchedClaim_Call) Run(run func(context1 context.Context, releaseUndispatchedMerchantSettlementClaimParams repo.ReleaseUndispatchedMerchantSettlementClaimParams)) *MerchantSettlementInstallmentTxQueryer_ReleaseUndispatchedClaim_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 repo.ReleaseUndispatchedMerchantSettlementClaimParams
+		if args[1] != nil {
+			arg1 = args[1].(repo.ReleaseUndispatchedMerchantSettlementClaimParams)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *MerchantSettlementInstallmentTxQueryer_ReleaseUndispatchedClaim_Call) Return(merchantSettlementInstallment model.MerchantSettlementInstallment, err error) *MerchantSettlementInstallmentTxQueryer_ReleaseUndispatchedClaim_Call {
+	_c.Call.Return(merchantSettlementInstallment, err)
+	return _c
+}
+
+func (_c *MerchantSettlementInstallmentTxQueryer_ReleaseUndispatchedClaim_Call) RunAndReturn(run func(context1 context.Context, releaseUndispatchedMerchantSettlementClaimParams repo.ReleaseUndispatchedMerchantSettlementClaimParams) (model.MerchantSettlementInstallment, error)) *MerchantSettlementInstallmentTxQueryer_ReleaseUndispatchedClaim_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // UpdateStatus provides a mock function for the type MerchantSettlementInstallmentTxQueryer
 func (_mock *MerchantSettlementInstallmentTxQueryer) UpdateStatus(ctx context.Context, id model.MerchantSettlementInstallmentID, status model.MerchantSettlementInstallmentStatus, updatedAt time.Time) (model.MerchantSettlementInstallment, error) {
 	ret := _mock.Called(ctx, id, status, updatedAt)

@@ -7,7 +7,7 @@ const Migration = "000_schema.sql"
 const policyRevisionTrigger = "bump_managed_policy_assignment_revision"
 
 // MigrationSHA256 fingerprints the reviewed baseline schema SQL.
-const MigrationSHA256 = "sha256:2c8b8357b3dc6922d8a39e24d28a9ecb15f461d87a40da927d068edaf4512ca2"
+const MigrationSHA256 = "sha256:0cb435140a0b3df691dbfb34d5461a4916284fe324fcab9fc2892f79ab602675"
 
 var managed = []Invariant{
 	{
@@ -160,13 +160,13 @@ var managed = []Invariant{
 		FunctionSHA256: "d867d10a7200d85041e79b05798169bb08e7df54d79cffc5b3ac46ed9f17900e",
 	},
 	{
-		Name: "guard_merchant_settlement_installment", Description: "Payout payload, claim generation, and terminal history are protected.", Owner: "MerchantSettlement",
+		Name: "guard_merchant_settlement_installment", Description: "Payout payload, claim generation/original editable status, and terminal history are protected.", Owner: "MerchantSettlement",
 		Schema: "bnpl", Table: "merchant_settlement_installments", Trigger: "guard_merchant_settlement_installment",
 		Function: "guard_merchant_settlement_installment", Migration: Migration,
 		Guidance: "Inspect phase-four financial integrity and restore through a reviewed migration.",
 		Code:     "pkg/core/usecase/merchantsettlementuc", EnabledState: "O",
 		TriggerType: 23, Deferred: false,
-		FunctionSHA256: "27bdcbdc13477578f9ceea2e58a70b680c051f580431acad83f2b9c21543d4e4",
+		FunctionSHA256: "026e28cf67aee99a2b37a6c74e62d946ed6e95dd74c173208ecb04a5cb6184b1",
 	},
 	{
 		Name: "verify_merchant_settlement_initial_totals", Description: "Initial installment amounts and full shares match the settled net.", Owner: "MerchantSettlement",

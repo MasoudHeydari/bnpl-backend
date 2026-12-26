@@ -376,7 +376,7 @@ func (w *SettlementLifecycle) requestSettlement(
 		prerequisites = append(prerequisites, activePositionConflictPrerequisite(*evidence.Activation, evidence.Lookup))
 	}
 
-	slotID := uuid.NewSHA1(uuid.NameSpaceOID, []byte("bnpl.merchant-settlement.installment.v1:"+intent.InstallmentID.String()))
+	slotID := payoutBindingForInstallment(intent.InstallmentID)
 	ownerSlot := positionBindingID(cmd.Position.ID)
 	rejectionID := payoutRejectionID(key.CommandID)
 	if rejectionID == slotID || rejectionID == ownerSlot || rejectionID == key.ReceiptID || rejectionID == key.CommandID {
