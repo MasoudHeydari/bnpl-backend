@@ -240,15 +240,45 @@ Managed Preview, Selection and historical Offer identity are resolved or frozen 
   and token as well as command ID, operation and fingerprint. Only compatible,
   complete authoritative evidence may finalize the command across generations.
   A stale failure, partial response or conflict cannot clear a newer lease.
-  Valid incomplete entitlement evidence (ID or recognition timestamp) survives
-  retries; only a complete validated receipt becomes successful. Entitlement
-  replay metadata is not a financial fact. Conflicting evidence is retained
-  alongside the original facts; JSON comparison retains integer precision.
+  A valid, nonzero FC entitlement UUID survives an incomplete recognition
+  response; an invalid or absent UUID contributes no trusted evidence. UUIDs
+  are parsed at external boundaries and stored canonically (the dedicated
+  contract binding is PostgreSQL UUID; generic receivable references remain
+  distinct). Only a complete validated receipt becomes successful. Entitlement
+  replay metadata is not a financial fact; timestamp comparisons use the
+  database's microsecond precision, and JSON retains integer precision.
+- An unresolved financial integrity incident is independent of execution
+  status. `conflict_evidence` retains append-only authoritative observations,
+  generation, detection time and reason alongside the original result, evidence,
+  and immutable command/aggregate identity. A prior success stays succeeded;
+  a later compatible response cannot resolve an incident automatically. No
+  claim, replay or new dependent dispatch can consume conflicted evidence.
+  Existing Point position receipts and contract binding transactions check the
+  durable conflict; a dependent settlement claim locks its prerequisite row
+  before recording dispatch. The ordinary replay/claim SQL counts above are
+  unchanged; a dependent claim adds a prerequisite lock. Kafka takes a
+  committed financial-evidence conflict through its existing nonretryable/DLQ
+  route; ordinary conflicts and in-progress outcomes remain retryable. No
+  manual resolution API exists: preserve the evidence for operational review
+  against the authoritative FC record. Never delete or rewrite the incident.
+- The dispatch-token history stays append-only JSONB: in an isolated PostgreSQL
+  18.4 experiment, 1/10/100/1000 dispatches occupied approximately
+  50/459/4596/46897 bytes per JSONB value. At 1000 dispatches, the combined
+  locked read, claim, append and reconcile server time was about 3.5 ms; this
+  excludes network, transaction and Go overhead. TOAST handles larger values.
+  No observed production retry rate justifies a redesign or history pruning.
 - A confirmed Point checkout with definitive unsuccessful upfront payment and
   no collection/entitlement evidence is canceled atomically. The buyer may
   begin a new checkout; the recorded confirmation and original payment attempt
   cannot be repurposed. Unknown outcomes remain pending. A verified late
   successful payment for a terminal attempt is persisted and routed to
   reconciliation, not silently discarded or treated as a fresh purchase.
+  A matched unsuccessful observation after confirmed success, or a later
+  successful observation with a different authoritative paid-at timestamp, is
+  also a durable reconciliation incident; the original successful attempt and
+  exposure are not reversed. The unsuccessful observation does not generate a
+  successful-payment application acknowledgement. Recovery cannot infer
+  financial failure from absent or expired leases, and duplicate success while
+  the entitlement call is in progress does not dispatch another entitlement.
 - These execution guarantees do not enable the separate Point financial
   confirmation gate or automatic settlement dispatch.
