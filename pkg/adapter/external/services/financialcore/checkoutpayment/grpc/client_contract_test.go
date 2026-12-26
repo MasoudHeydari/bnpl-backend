@@ -4,6 +4,7 @@ import (
 	"context"
 	"net"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -444,6 +445,11 @@ func TestRecordMerchantEntitlementUUID_GRPCContract(t *testing.T) {
 		{name: "canonical", wireID: canonical, valid: true},
 		{name: "uppercase", wireID: strings.ToUpper(canonical), valid: true},
 		{name: "unhyphenated", wireID: strings.ReplaceAll(canonical, "-", ""), valid: true},
+		{name: "braced", wireID: "{" + canonical + "}", valid: true},
+		{name: "URN", wireID: "urn:uuid:" + canonical, valid: true},
+		{name: "arbitrary_wrapper", wireID: "x" + canonical + "y"},
+		{name: "malformed_brace", wireID: "{" + canonical + "]"},
+		{name: "whitespace_wrapper", wireID: " " + canonical + " "},
 		{name: "zero", wireID: "00000000-0000-0000-0000-000000000000"},
 		{name: "malformed", wireID: "not-an-entitlement-uuid"},
 		{name: "empty_or_missing"},
@@ -475,4 +481,98 @@ func TestRecordMerchantEntitlementUUID_GRPCContract(t *testing.T) {
 			require.True(t, got.RecognizedAt.IsZero())
 		})
 	}
+}
+
+// lateMalformedEntitlementServer delays the first response until an exact
+// retry receives a valid receipt for the same immutable financial source.
+type lateMalformedEntitlementServer struct {
+	merchantentitlementv1.UnimplementedMerchantEntitlementServiceServer
+	calls   atomic.Int32
+	started chan struct{}
+	release chan struct{}
+}
+
+func (s *lateMalformedEntitlementServer) RecordMerchantEntitlement(
+	ctx context.Context,
+	_ *merchantentitlementv1.RecordMerchantEntitlementRequest,
+) (*merchantentitlementv1.RecordMerchantEntitlementResponse, error) {
+	const canonical = "550e8400-e29b-41d4-a716-446655440000"
+	call := s.calls.Add(1)
+	wireID := "x" + canonical + "y"
+	if call == 1 {
+		close(s.started)
+		select {
+		case <-s.release:
+
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
+	}
+
+	if call == 2 {
+		wireID = canonical
+	}
+
+	return &merchantentitlementv1.RecordMerchantEntitlementResponse{
+		MerchantEntitlementId:  wireID,
+		RecognizedAt:           timestamppb.New(time.Unix(1_795_293_799, 123_456_000).UTC()),
+		ReusedIdempotentResult: call > 1,
+	}, nil
+}
+
+func TestRecordMerchantEntitlementRejectsMalformedLateAndRetryResponses_GRPCContract(t *testing.T) {
+	const canonical = "550e8400-e29b-41d4-a716-446655440000"
+	srv := &lateMalformedEntitlementServer{
+		started: make(chan struct{}),
+		release: make(chan struct{}),
+	}
+	client := startCheckoutPaymentBufconn(t, &capturingCheckoutPaymentServer{}, srv)
+	ctx, cancel := context.WithTimeout(withTestCorrelation(t.Context()), 5*time.Second)
+	defer cancel()
+	input := extcheckoutpayment.RecordMerchantEntitlementInput{SourceType: "bnpl_contract", SourceID: "contract-uuid"}
+	type outcome struct {
+		result extcheckoutpayment.RecordMerchantEntitlementResult
+		err    error
+	}
+	late := make(chan outcome, 1)
+	go func() {
+		result, err := client.RecordMerchantEntitlement(ctx, input)
+		late <- outcome{result: result, err: err}
+	}()
+
+	select {
+	case <-srv.started:
+
+	case <-ctx.Done():
+		t.Fatal("original request did not reach the server")
+	}
+
+	valid, err := client.RecordMerchantEntitlement(ctx, input)
+	close(srv.release)
+	require.NoError(t, err)
+	require.Equal(t, canonical, valid.MerchantEntitlementID.String())
+	require.False(t, valid.RecognizedAt.IsZero())
+	require.True(t, valid.ReusedIdempotentResult)
+
+	var lateResult outcome
+	select {
+	case lateResult = <-late:
+
+	case <-ctx.Done():
+		t.Fatal("late response did not arrive")
+	}
+
+	assertMalformed := func(result extcheckoutpayment.RecordMerchantEntitlementResult, err error) {
+		t.Helper()
+		var failure *extcheckoutpayment.ClassifiedFailure
+		require.ErrorAs(t, err, &failure)
+		require.Equal(t, extcheckoutpayment.FailureClassAmbiguous, failure.Class)
+		require.True(t, result.MerchantEntitlementID.IsZero())
+		require.True(t, result.RecognizedAt.IsZero())
+	}
+	assertMalformed(lateResult.result, lateResult.err)
+
+	replayed, err := client.RecordMerchantEntitlement(ctx, input)
+	assertMalformed(replayed, err)
+	require.EqualValues(t, 3, srv.calls.Load())
 }

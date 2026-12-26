@@ -56,9 +56,17 @@ func (id ContractID) Value() (driver.Value, error) { return uuid.UUID(id).Value(
 // ExternalMerchantEntitlementID identifies a merchant entitlement issued by Financial Core.
 type ExternalMerchantEntitlementID uuid.UUID
 
-// ParseExternalMerchantEntitlementID parses a nonzero UUID and normalizes its wire representation.
+// ParseExternalMerchantEntitlementID validates a nonzero UUID before normalizing it.
+// Canonical, compact hexadecimal, braced and urn:uuid: forms are accepted with
+// case-insensitive hexadecimal digits and URN prefix. Whitespace is never trimmed.
 func ParseExternalMerchantEntitlementID(value string) (ExternalMerchantEntitlementID, error) {
 	const op = "model.ParseExternalMerchantEntitlementID"
+	// Parse alone accepts any 38-byte wrapper around a valid UUID. Validate
+	// the entire representation so malformed financial identifiers are rejected.
+	if err := uuid.Validate(value); err != nil {
+		return ExternalMerchantEntitlementID{}, fmt.Errorf("%s: invalid UUID: %w", op, err)
+	}
+
 	id, err := uuid.Parse(value)
 	if err != nil {
 		return ExternalMerchantEntitlementID{}, fmt.Errorf("%s: invalid UUID: %w", op, err)
@@ -98,6 +106,19 @@ func (id *ExternalMerchantEntitlementID) UnmarshalText(data []byte) error {
 // Scan reads a nonzero UUID from a database column.
 func (id *ExternalMerchantEntitlementID) Scan(src any) error {
 	const op = "model.ExternalMerchantEntitlementID.Scan"
+	// uuid.UUID.Scan also uses the permissive Parse for textual values.
+	// Route text through the strict parser; preserve support for raw 16-byte
+	// UUIDs supplied by a database driver.
+	switch value := src.(type) {
+	case string:
+		return id.UnmarshalText([]byte(value))
+
+	case []byte:
+		if len(value) != len(uuid.UUID{}) {
+			return id.UnmarshalText(value)
+		}
+	}
+
 	var value uuid.UUID
 	err := value.Scan(src)
 	if err != nil {
