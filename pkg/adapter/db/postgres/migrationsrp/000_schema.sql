@@ -38,7 +38,7 @@ CREATE TABLE IF NOT EXISTS migrations (
 -- consumption; downstream consumers must handle duplicate messages idempotently.
 CREATE TABLE IF NOT EXISTS integration_outbox (
     -- Unique message identifier assigned by the database.
-    id uuid PRIMARY KEY DEFAULT gen_random_uuid (),
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     -- Logical destination for this message.
     -- Examples: kafka.audit_events, kafka.notifications, kafka.payments.
     destination text NOT NULL,
@@ -82,11 +82,11 @@ CREATE TABLE IF NOT EXISTS integration_outbox (
 -- Efficient polling for messages ready to be published.
 CREATE INDEX IF NOT EXISTS idx_integration_outbox_pending ON integration_outbox (next_attempt_at ASC, created_at ASC)
 WHERE
-    status = 'pending';
+status = 'pending';
 
 CREATE INDEX IF NOT EXISTS idx_integration_outbox_processing_locked_at ON integration_outbox (locked_at)
 WHERE
-    status = 'processing';
+status = 'processing';
 
 CREATE INDEX IF NOT EXISTS idx_integration_outbox_status_locked_next_attempt ON integration_outbox (status, locked_at, next_attempt_at);
 
@@ -96,7 +96,7 @@ CREATE INDEX IF NOT EXISTS idx_integration_outbox_destination_status ON integrat
 -- Aggregate-scoped lookup for traceability.
 CREATE INDEX IF NOT EXISTS idx_integration_outbox_aggregate ON integration_outbox (aggregate_type, created_at DESC)
 WHERE
-    aggregate_type IS NOT NULL;
+aggregate_type IS NOT NULL;
 
 -- -----------------------------------------------------------------------------
 -- Integration Inbox
@@ -106,7 +106,7 @@ WHERE
 -- Producers insert rows when an event is first received. Business handlers update
 -- processing status in the same transaction as domain changes.
 CREATE TABLE IF NOT EXISTS integration_inbox (
-    id uuid PRIMARY KEY DEFAULT gen_random_uuid (),
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     event_id text NOT NULL,
     event_type text NOT NULL,
     event_version text NOT NULL,
@@ -138,15 +138,15 @@ CREATE INDEX IF NOT EXISTS idx_integration_inbox_status_received_at ON integrati
 
 CREATE INDEX IF NOT EXISTS idx_integration_inbox_consumer_subject ON integration_inbox (consumer_name, subject_type, subject_id)
 WHERE
-    subject_id IS NOT NULL;
+subject_id IS NOT NULL;
 
 CREATE INDEX IF NOT EXISTS idx_integration_inbox_external_reference ON integration_inbox (external_reference_type, external_reference)
 WHERE
-    external_reference IS NOT NULL;
+external_reference IS NOT NULL;
 
 -- Records payload identity conflicts for reused event ids without mutating terminal inbox rows.
 CREATE TABLE IF NOT EXISTS integration_inbox_conflicts (
-    id uuid PRIMARY KEY DEFAULT gen_random_uuid (),
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     inbox_id uuid NOT NULL REFERENCES integration_inbox (id),
     source_service text NOT NULL,
     event_id text NOT NULL,
@@ -171,7 +171,7 @@ CREATE INDEX IF NOT EXISTS idx_integration_inbox_conflicts_inbox_id ON integrati
 -- coordination metadata required for recovery, retries, leasing, fencing, and
 -- compensation progress.
 CREATE TABLE IF NOT EXISTS saga_instances (
-    id uuid PRIMARY KEY DEFAULT gen_random_uuid (),
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     saga_type text NOT NULL,
     definition_version integer NOT NULL,
     business_key text NOT NULL,
@@ -211,53 +211,55 @@ CREATE TABLE IF NOT EXISTS saga_instances (
 -- for immediately runnable work and non-NULL for delayed retries.
 CREATE INDEX IF NOT EXISTS idx_saga_instances_running_due ON saga_instances (next_attempt_at ASC, created_at ASC, id ASC)
 WHERE
-    status = 'running';
+status = 'running';
 
 -- Supports stale-lease recovery and operational inspection of active claims.
 CREATE INDEX IF NOT EXISTS idx_saga_instances_running_lease ON saga_instances (lease_until ASC)
 WHERE
-    status = 'running' AND lease_until IS NOT NULL;
+status = 'running' AND lease_until IS NOT NULL;
 
 -- Optional subject lookup for operational tooling and event-driven resumption.
 CREATE INDEX IF NOT EXISTS idx_saga_instances_subject ON saga_instances (subject_type, subject_id, created_at DESC)
 WHERE
-    subject_id IS NOT NULL;
+subject_id IS NOT NULL;
 
 -- Records committed forward-step completions in durable execution order. The
 -- history is used to determine compensation order and must not be inferred from
 -- the current Saga snapshot.
 CREATE TABLE IF NOT EXISTS saga_forward_step_completions (
-    id uuid PRIMARY KEY DEFAULT gen_random_uuid (),
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     saga_id uuid NOT NULL REFERENCES saga_instances (id),
     step text NOT NULL,
     sequence bigint
-        NOT NULL,
-        attempt_count integer NOT NULL,
-        compensation_state text NOT NULL DEFAULT 'not_compensated',
-        completed_at timestamptz NOT NULL,
-        compensation_resolved_at timestamptz NULL,
-        CONSTRAINT uq_saga_forward_step_completions_saga_sequence UNIQUE (saga_id, SEQUENCE),
-        CONSTRAINT chk_saga_forward_step_completions_sequence CHECK (SEQUENCE >
-            0),
-            CONSTRAINT chk_saga_forward_step_completions_attempt_count CHECK (attempt_count > 0),
-            CONSTRAINT chk_saga_forward_step_completions_compensation_state CHECK (compensation_state IN ('not_compensated', 'compensated', 'not_required')),
-            CONSTRAINT chk_saga_forward_step_completions_resolution CHECK ((compensation_state = 'not_compensated' AND compensation_resolved_at IS NULL) OR (compensation_state IN ('compensated', 'not_required') AND compensation_resolved_at IS NOT NULL)),
-            CONSTRAINT chk_saga_forward_step_completions_timestamps CHECK (compensation_resolved_at IS NULL OR compensation_resolved_at >= completed_at),
-            CONSTRAINT chk_saga_forward_step_completions_step_length CHECK (char_length(step) BETWEEN 1 AND 128)
+    NOT NULL,
+    attempt_count integer NOT NULL,
+    compensation_state text NOT NULL DEFAULT 'not_compensated',
+    completed_at timestamptz NOT NULL,
+    compensation_resolved_at timestamptz NULL,
+    CONSTRAINT uq_saga_forward_step_completions_saga_sequence UNIQUE (saga_id, SEQUENCE),
+    CONSTRAINT chk_saga_forward_step_completions_sequence CHECK (
+        SEQUENCE
+        > 0
+    ),
+    CONSTRAINT chk_saga_forward_step_completions_attempt_count CHECK (attempt_count > 0),
+    CONSTRAINT chk_saga_forward_step_completions_compensation_state CHECK (compensation_state IN ('not_compensated', 'compensated', 'not_required')),
+    CONSTRAINT chk_saga_forward_step_completions_resolution CHECK ((compensation_state = 'not_compensated' AND compensation_resolved_at IS NULL) OR (compensation_state IN ('compensated', 'not_required') AND compensation_resolved_at IS NOT NULL)),
+    CONSTRAINT chk_saga_forward_step_completions_timestamps CHECK (compensation_resolved_at IS NULL OR compensation_resolved_at >= completed_at),
+    CONSTRAINT chk_saga_forward_step_completions_step_length CHECK (char_length(step) BETWEEN 1 AND 128)
 );
 
 -- Compensation walks unresolved forward completions in reverse completion order.
 CREATE INDEX IF NOT EXISTS idx_saga_forward_step_completions_unresolved ON saga_forward_step_completions (saga_id, SEQUENCE DESC
 )
 WHERE
-    compensation_state = 'not_compensated';
+compensation_state = 'not_compensated';
 
 -- -----------------------------------------------------------------------------
 -- Decisions
 -- -----------------------------------------------------------------------------
 -- Immutable audit envelope for governed BNPL decisions.
 CREATE TABLE IF NOT EXISTS decisions (
-    id uuid PRIMARY KEY DEFAULT gen_random_uuid (),
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     type text NOT NULL,
     target_type text NOT NULL,
     target_id uuid NOT NULL,
@@ -275,28 +277,35 @@ CREATE TABLE IF NOT EXISTS decisions (
     created_at timestamptz NOT NULL DEFAULT now(),
     idempotency_key text NOT NULL DEFAULT '',
     -- Self-describing idempotency fingerprint in algorithm:digest form (for example sha256:<64-hex>).
-    idempotency_fingerprint text NOT NULL DEFAULT '' CHECK (idempotency_fingerprint = ''
-    OR idempotency_fingerprint ~ '^sha256:[0-9a-f]{64}$'),
-CONSTRAINT chk_decisions_idempotency CHECK ((idempotency_key = '' AND idempotency_fingerprint = '')
-    OR (idempotency_key <> '' AND idempotency_fingerprint <> '')),
-CONSTRAINT chk_decisions_type CHECK (type IN ('eligibility', 'credit_limit', 'restriction', 'contract_approval', 'manual_override', 'policy_governance', 'membership', 'credit_scope')),
-CONSTRAINT chk_decisions_target_type CHECK (target_type IN ('customer_profile', 'merchant_profile', 'merchant_outlet', 'contract', 'checkout_key', 'policy_version', 'policy_assignment', 'business_partner', 'business_partner_membership', 'credit_owner', 'merchant_participation_request', 'merchant_financing_eligibility', 'merchant_purchase_channel_eligibility', 'agreement', 'signing_authority')),
-CONSTRAINT chk_decisions_outcome CHECK (outcome IN ('approved', 'denied', 'conditional', 'limit_set', 'restricted', 'unrestricted')),
-CONSTRAINT chk_decisions_actor_type CHECK (actor_type IN ('system', 'admin')),
-CONSTRAINT chk_decisions_jurisdiction CHECK (jurisdiction IN ('IR')),
-CONSTRAINT chk_decisions_text_lengths CHECK (char_length(policy_id) BETWEEN 1 AND 128
-AND char_length(policy_version) BETWEEN 1 AND 64
-AND char_length(idempotency_key) <= 256));
+    idempotency_fingerprint text NOT NULL DEFAULT '' CHECK (
+        idempotency_fingerprint = ''
+        OR idempotency_fingerprint ~ '^sha256:[0-9a-f]{64}$'
+    ),
+    CONSTRAINT chk_decisions_idempotency CHECK (
+        (idempotency_key = '' AND idempotency_fingerprint = '')
+        OR (idempotency_key <> '' AND idempotency_fingerprint <> '')
+    ),
+    CONSTRAINT chk_decisions_type CHECK (type IN ('eligibility', 'credit_limit', 'restriction', 'contract_approval', 'manual_override', 'policy_governance', 'membership', 'credit_scope')),
+    CONSTRAINT chk_decisions_target_type CHECK (target_type IN ('customer_profile', 'merchant_profile', 'merchant_outlet', 'contract', 'checkout_key', 'policy_version', 'policy_assignment', 'business_partner', 'business_partner_membership', 'credit_owner', 'merchant_participation_request', 'merchant_financing_eligibility', 'merchant_purchase_channel_eligibility', 'agreement', 'signing_authority')),
+    CONSTRAINT chk_decisions_outcome CHECK (outcome IN ('approved', 'denied', 'conditional', 'limit_set', 'restricted', 'unrestricted')),
+    CONSTRAINT chk_decisions_actor_type CHECK (actor_type IN ('system', 'admin')),
+    CONSTRAINT chk_decisions_jurisdiction CHECK (jurisdiction IN ('IR')),
+    CONSTRAINT chk_decisions_text_lengths CHECK (
+        char_length(policy_id) BETWEEN 1 AND 128
+        AND char_length(policy_version) BETWEEN 1 AND 64
+        AND char_length(idempotency_key) <= 256
+    )
+);
 
 CREATE UNIQUE INDEX IF NOT EXISTS idx_decisions_idempotency_key ON decisions (idempotency_key)
 WHERE
-    idempotency_key <> '';
+idempotency_key <> '';
 
 CREATE INDEX IF NOT EXISTS idx_decisions_target ON decisions (target_type, target_id);
 
 CREATE INDEX IF NOT EXISTS idx_decisions_prior_decision_id ON decisions (prior_decision_id)
 WHERE
-    prior_decision_id IS NOT NULL;
+prior_decision_id IS NOT NULL;
 
 -- -----------------------------------------------------------------------------
 -- Credit owners (one immutable Iranian national code per legal person)
@@ -304,7 +313,7 @@ WHERE
 -- Raw national_code is intentionally stored as text. It is never a mobile
 -- number or a Customer Reference Service account identifier.
 CREATE TABLE IF NOT EXISTS credit_owners (
-    id uuid PRIMARY KEY DEFAULT gen_random_uuid (),
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     national_code text NOT NULL UNIQUE,
     created_at timestamptz NOT NULL DEFAULT now(),
     -- The one valid credit scope of this legal person. NULL means no explicit
@@ -347,7 +356,7 @@ EXECUTE FUNCTION bnpl.guard_credit_owner_scope_generation();
 
 -- A legitimate correction is an operator-reviewed process, not an UPDATE on
 -- an existing national code or on a profile's immutable legal-person link.
-CREATE OR REPLACE FUNCTION bnpl.guard_credit_owner_identity () RETURNS trigger
+CREATE OR REPLACE FUNCTION bnpl.guard_credit_owner_identity() RETURNS trigger
 LANGUAGE plpgsql SET search_path = bnpl, pg_temp AS $guard_credit_owner$
 BEGIN
     IF TG_OP = 'DELETE' THEN
@@ -362,7 +371,7 @@ $guard_credit_owner$;
 
 CREATE TRIGGER credit_owners_identity_immutable
 BEFORE UPDATE OR DELETE ON credit_owners FOR EACH ROW
-EXECUTE FUNCTION bnpl.guard_credit_owner_identity ();
+EXECUTE FUNCTION bnpl.guard_credit_owner_identity();
 
 -- -----------------------------------------------------------------------------
 -- Business partners (legal-entity organizations sponsoring organizational credit)
@@ -371,7 +380,7 @@ EXECUTE FUNCTION bnpl.guard_credit_owner_identity ();
 -- organization reference. It carries no person identity and is intentionally
 -- independent from merchant_profiles.
 CREATE TABLE IF NOT EXISTS business_partners (
-    id uuid PRIMARY KEY DEFAULT gen_random_uuid (),
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     -- Identity Service organization id; never an authenticated subject id.
     external_organization_id uuid NOT NULL,
     display_name text NOT NULL,
@@ -419,7 +428,7 @@ ON business_partner_membership_eligibilities FOR EACH ROW EXECUTE FUNCTION bnpl.
 -- at most one open membership; open memberships block membership in another
 -- organization and credit scope transfer.
 CREATE TABLE IF NOT EXISTS business_partner_memberships (
-    id uuid PRIMARY KEY DEFAULT gen_random_uuid (),
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     business_partner_id uuid NOT NULL REFERENCES business_partners (id),
     credit_owner_id uuid NOT NULL REFERENCES credit_owners (id),
     eligibility_decision_id uuid NOT NULL UNIQUE,
@@ -434,13 +443,17 @@ CREATE TABLE IF NOT EXISTS business_partner_memberships (
     CONSTRAINT chk_business_partner_memberships_status CHECK (status IN ('pending', 'active', 'suspended', 'pending_termination', 'terminated')),
     CONSTRAINT chk_business_partner_memberships_suspended_at CHECK (status <> 'suspended' OR suspended_at IS NOT NULL),
     CONSTRAINT chk_business_partner_memberships_termination_request CHECK (
-        CASE WHEN status = 'pending_termination'
-             THEN termination_requested_at IS NOT NULL AND termination_prior_status IS NOT NULL
-                  AND termination_prior_status IN ('active', 'suspended')
-             ELSE termination_requested_at IS NULL AND termination_prior_status IS NULL END),
+        CASE
+            WHEN status = 'pending_termination'
+                THEN
+                    termination_requested_at IS NOT NULL AND termination_prior_status IS NOT NULL
+                    AND termination_prior_status IN ('active', 'suspended')
+            ELSE termination_requested_at IS NULL AND termination_prior_status IS NULL
+        END
+    ),
     CONSTRAINT fk_membership_approved_eligibility
-        FOREIGN KEY (eligibility_decision_id, business_partner_id, credit_owner_id)
-        REFERENCES business_partner_membership_eligibilities (decision_id, business_partner_id, credit_owner_id),
+    FOREIGN KEY (eligibility_decision_id, business_partner_id, credit_owner_id)
+    REFERENCES business_partner_membership_eligibilities (decision_id, business_partner_id, credit_owner_id),
     CONSTRAINT chk_business_partner_memberships_terminated_at CHECK ((status = 'terminated') = (terminated_at IS NOT NULL)),
     CONSTRAINT uq_business_partner_memberships_id_credit_owner UNIQUE (id, credit_owner_id)
 );
@@ -449,7 +462,7 @@ CREATE TABLE IF NOT EXISTS business_partner_memberships (
 -- credit owner. Owners and memberships reference each other, so this foreign
 -- key is added once both tables exist.
 ALTER TABLE credit_owners
-    ADD CONSTRAINT fk_credit_owners_open_membership FOREIGN KEY (open_membership_id, id) REFERENCES business_partner_memberships (id, credit_owner_id);
+ADD CONSTRAINT fk_credit_owners_open_membership FOREIGN KEY (open_membership_id, id) REFERENCES business_partner_memberships (id, credit_owner_id);
 
 -- Identity and lifecycle are immutable except for explicit transitions.
 CREATE OR REPLACE FUNCTION bnpl.guard_business_partner_membership() RETURNS trigger
@@ -579,7 +592,7 @@ DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION bnpl.guard_credit_ow
 
 CREATE UNIQUE INDEX IF NOT EXISTS uq_business_partner_memberships_open_credit_owner ON business_partner_memberships (credit_owner_id)
 WHERE
-    status IN ('pending', 'active', 'suspended', 'pending_termination');
+status IN ('pending', 'active', 'suspended', 'pending_termination');
 
 CREATE INDEX IF NOT EXISTS idx_business_partner_memberships_partner ON business_partner_memberships (business_partner_id, created_at, id);
 
@@ -597,7 +610,7 @@ CREATE INDEX IF NOT EXISTS idx_business_partner_memberships_partner ON business_
 -- external_customer_id.
 CREATE TABLE IF NOT EXISTS customer_profiles (
     -- Unique profile identifier assigned by the database.
-    id uuid PRIMARY KEY DEFAULT gen_random_uuid (),
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     -- Identity Service subject UUID (x-auth-subject-id).
     external_subject_id uuid NOT NULL UNIQUE,
     -- Customer Reference Service customer_id this BNPL profile belongs to.
@@ -619,7 +632,7 @@ CREATE TABLE IF NOT EXISTS customer_profiles (
 
 CREATE INDEX IF NOT EXISTS idx_customer_profiles_credit_owner ON customer_profiles (credit_owner_id);
 
-CREATE OR REPLACE FUNCTION bnpl.guard_customer_profile_identity () RETURNS trigger
+CREATE OR REPLACE FUNCTION bnpl.guard_customer_profile_identity() RETURNS trigger
 LANGUAGE plpgsql SET search_path = bnpl, pg_temp AS $guard_customer_identity$
 BEGIN
     IF OLD.id IS DISTINCT FROM NEW.id
@@ -634,7 +647,7 @@ $guard_customer_identity$;
 
 CREATE TRIGGER customer_profiles_identity_immutable
 BEFORE UPDATE ON customer_profiles FOR EACH ROW
-EXECUTE FUNCTION bnpl.guard_customer_profile_identity ();
+EXECUTE FUNCTION bnpl.guard_customer_profile_identity();
 
 COMMENT ON COLUMN customer_profiles.external_subject_id IS 'Identity Service subject UUID from x-auth-subject-id; never NULL; distinct from Customer Reference Service customer_id (external_customer_id) and from customer_profiles.id.';
 
@@ -674,7 +687,7 @@ CREATE TABLE IF NOT EXISTS policy_command_receipts (
     response jsonb NOT NULL,
     PRIMARY KEY (operation, command_id)
 );
-CREATE INDEX IF NOT EXISTS idx_policy_command_editors ON policy_command_receipts (target_id,actor_id) WHERE operation='edit_draft';
+CREATE INDEX IF NOT EXISTS idx_policy_command_editors ON policy_command_receipts (target_id, actor_id) WHERE operation = 'edit_draft';
 
 -- Administrative receipts share one command namespace across membership,
 -- eligibility configuration and financing plan commands. Runtime reads and
@@ -683,7 +696,7 @@ CREATE TABLE IF NOT EXISTS admin_command_receipts (
     command_id uuid PRIMARY KEY CHECK (command_id <> '00000000-0000-0000-0000-000000000000'::uuid),
     operation text NOT NULL CHECK (operation ~ '^[a-z][a-z0-9._]{0,95}$'),
     fingerprint text NOT NULL CHECK (fingerprint ~ '^[0-9a-f]{64}$'),
-    result jsonb NOT NULL CHECK (jsonb_typeof(result) IN ('object','array'))
+    result jsonb NOT NULL CHECK (jsonb_typeof(result) IN ('object', 'array'))
 );
 
 -- Durable exclusive execution for Financial Core commands. Identity and
@@ -709,8 +722,8 @@ CREATE TABLE IF NOT EXISTS financial_command_executions (
 );
 
 CREATE INDEX IF NOT EXISTS idx_financial_command_executions_lease
-    ON financial_command_executions (lease_until, command_id)
-    WHERE lease_until IS NOT NULL;
+ON financial_command_executions (lease_until, command_id)
+WHERE lease_until IS NOT NULL;
 
 CREATE OR REPLACE FUNCTION bnpl.guard_financial_command_execution() RETURNS trigger
 LANGUAGE plpgsql
@@ -842,14 +855,14 @@ CREATE TABLE IF NOT EXISTS decision_reasons (
     reason_code text NOT NULL CHECK (char_length(reason_code) BETWEEN 1 AND 128),
     rule_code text NOT NULL CHECK (char_length(rule_code) BETWEEN 1 AND 128),
     rule_version text NOT NULL CHECK (char_length(rule_version) BETWEEN 1 AND 64),
-    evaluation_outcome text NOT NULL CHECK (evaluation_outcome IN ('passed','failed','not_applicable')),
+    evaluation_outcome text NOT NULL CHECK (evaluation_outcome IN ('passed', 'failed', 'not_applicable')),
     evidence jsonb NOT NULL DEFAULT '{}'::jsonb CHECK (jsonb_typeof(evidence) = 'object'),
     created_at timestamptz NOT NULL,
     PRIMARY KEY (decision_id, sequence_no)
 );
 
 CREATE TABLE IF NOT EXISTS policy_assignments (
-    id uuid PRIMARY KEY DEFAULT gen_random_uuid (),
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     managed_version_id uuid NULL REFERENCES policy_versions (id),
     priority integer NOT NULL DEFAULT 0 CHECK (priority BETWEEN -100000 AND 100000),
     subject_type text NOT NULL,
@@ -871,7 +884,7 @@ CREATE TABLE IF NOT EXISTS policy_assignments (
 -- Historical rows remain queryable after they are closed.
 CREATE UNIQUE INDEX IF NOT EXISTS uq_policy_assignments_open ON policy_assignments (subject_type, subject_id, policy_family)
 WHERE
-    valid_until IS NULL AND managed_version_id IS NULL;
+valid_until IS NULL AND managed_version_id IS NULL;
 
 -- Managed rows can have several simultaneously applicable priorities.
 CREATE INDEX IF NOT EXISTS idx_managed_policy_assignment_scope ON policy_assignments (policy_family, subject_type, subject_id, priority DESC, valid_from) WHERE managed_version_id IS NOT NULL;
@@ -1025,7 +1038,7 @@ FOR EACH ROW EXECUTE FUNCTION bnpl.bump_managed_policy_assignment_revision();
 -- is independent. The original source file and row number provide the audit
 -- cross-reference.
 CREATE TABLE IF NOT EXISTS policy_assignment_imports (
-    id uuid PRIMARY KEY DEFAULT gen_random_uuid (),
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     import_type text NOT NULL,
     source_file text NOT NULL,
     status text NOT NULL,
@@ -1041,7 +1054,7 @@ CREATE TABLE IF NOT EXISTS policy_assignment_imports (
 );
 
 CREATE TABLE IF NOT EXISTS policy_assignment_import_items (
-    id uuid PRIMARY KEY DEFAULT gen_random_uuid (),
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     import_id uuid NOT NULL REFERENCES policy_assignment_imports (id) ON DELETE RESTRICT,
     row_number integer NOT NULL,
     -- Subject identifier for the imported row (NULL when invalid or unavailable).
@@ -1079,7 +1092,7 @@ CREATE TABLE credit_kinds (
 );
 INSERT INTO credit_kinds (code, display_name, enabled, requires_evaluator_version)
 VALUES ('pay_in_installments', 'Pay in installments', TRUE, TRUE),
-       ('pay_next_month', 'Pay next month', TRUE, TRUE);
+('pay_next_month', 'Pay next month', TRUE, TRUE);
 
 -- Financing Plans are repayment arrangements (installment count, initial
 -- payment, schedule) with an identity independent from Policy Maker policies.
@@ -1087,7 +1100,7 @@ VALUES ('pay_in_installments', 'Pay in installments', TRUE, TRUE),
 -- repayment arrangement is. `current_version` selects the activated published
 -- version and is 0 until the first activation.
 CREATE TABLE financing_plans (
-    id uuid PRIMARY KEY DEFAULT gen_random_uuid (),
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     code text NOT NULL CHECK (code ~ '^[a-z][a-z0-9_]{0,63}$'),
     name text NOT NULL CHECK (char_length(btrim(name)) BETWEEN 1 AND 200),
     credit_kind text NOT NULL REFERENCES credit_kinds (code),
@@ -1106,7 +1119,7 @@ CREATE TABLE financing_plans (
 -- never change after insert; only the one-time publication transition is
 -- allowed (see guard_financing_plan_version_update).
 CREATE TABLE financing_plan_versions (
-    id uuid PRIMARY KEY DEFAULT gen_random_uuid (),
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     plan_id uuid NOT NULL REFERENCES financing_plans (id),
     version integer NOT NULL CHECK (version > 0),
     installment_count integer NOT NULL CHECK (installment_count BETWEEN 1 AND 12),
@@ -1161,7 +1174,7 @@ CREATE TABLE credit_groups (
 
 -- Imported identity pairs are not authoritative until compared with CRS.
 CREATE TABLE credit_eligibility_entries (
-    id uuid PRIMARY KEY DEFAULT gen_random_uuid (),
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     national_code text NOT NULL UNIQUE CHECK (national_code ~ '^[0-9]{10}$'),
     credit_owner_id uuid UNIQUE,
     created_by text NOT NULL,
@@ -1182,7 +1195,7 @@ CREATE TABLE credit_group_memberships (
 -- Rules are immutable revisions; a request retains the exact rule ID used.
 -- 'inherit' removes an override; 'disabled' defers; 'deny' rejects explicitly.
 CREATE TABLE credit_allocation_rules (
-    id uuid PRIMARY KEY DEFAULT gen_random_uuid (),
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     scope text NOT NULL,
     group_code text REFERENCES credit_groups (code),
     eligibility_id uuid REFERENCES credit_eligibility_entries (id),
@@ -1193,9 +1206,11 @@ CREATE TABLE credit_allocation_rules (
     version bigint NOT NULL CHECK (version > 0),
     created_by text NOT NULL,
     created_at timestamptz NOT NULL,
-    CHECK ((scope = 'default' AND group_code IS NULL AND eligibility_id IS NULL AND strategy IN ('disabled', 'risk_based')) OR
-           (scope = 'group' AND group_code IS NOT NULL AND eligibility_id IS NULL) OR
-           (scope = 'individual' AND group_code IS NULL AND eligibility_id IS NOT NULL)),
+    CHECK (
+        (scope = 'default' AND group_code IS NULL AND eligibility_id IS NULL AND strategy IN ('disabled', 'risk_based'))
+        OR (scope = 'group' AND group_code IS NOT NULL AND eligibility_id IS NULL)
+        OR (scope = 'individual' AND group_code IS NULL AND eligibility_id IS NOT NULL)
+    ),
     CHECK ((strategy = 'fixed_limit' AND fixed_amount_minor > 0) OR (strategy <> 'fixed_limit' AND fixed_amount_minor = 0))
 );
 CREATE UNIQUE INDEX uq_credit_allocation_default_version ON credit_allocation_rules (credit_kind, currency, version) WHERE scope = 'default';
@@ -1205,10 +1220,10 @@ CREATE UNIQUE INDEX uq_credit_allocation_individual_version ON credit_allocation
 -- Initially only explicitly configured persons/groups may receive credit.
 INSERT INTO credit_allocation_rules (scope, credit_kind, currency, strategy, version, created_by, created_at)
 VALUES ('default', 'pay_in_installments', 'IRR', 'disabled', 1, 'bnpl', now()),
-       ('default', 'pay_next_month', 'IRR', 'disabled', 1, 'bnpl', now());
+('default', 'pay_next_month', 'IRR', 'disabled', 1, 'bnpl', now());
 
 CREATE TABLE credit_requests (
-    id uuid PRIMARY KEY DEFAULT gen_random_uuid (),
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     credit_owner_id uuid NOT NULL REFERENCES credit_owners (id),
     credit_scope text NOT NULL CHECK (credit_scope IN ('personal', 'organizational')),
     scope_generation bigint NOT NULL CHECK (scope_generation > 0),
@@ -1253,7 +1268,7 @@ CREATE INDEX idx_credit_requests_pending ON credit_requests (credit_kind, reques
 -- Every request belongs to exactly one scope generation. Production commands
 -- take the owner fence before locking the request. Re-check the binding for a
 -- new request, worker claim, and grant even if a future adapter writes directly.
-CREATE OR REPLACE FUNCTION bnpl.guard_credit_request_scope () RETURNS trigger
+CREATE OR REPLACE FUNCTION bnpl.guard_credit_request_scope() RETURNS trigger
 LANGUAGE plpgsql SET search_path = pg_catalog, bnpl AS $body$
 DECLARE
     generation bigint;
@@ -1295,9 +1310,9 @@ $body$;
 
 CREATE TRIGGER credit_requests_enforce_scope
 BEFORE INSERT OR UPDATE ON credit_requests FOR EACH ROW
-EXECUTE FUNCTION bnpl.guard_credit_request_scope ();
+EXECUTE FUNCTION bnpl.guard_credit_request_scope();
 
-CREATE OR REPLACE FUNCTION bnpl.cancel_superseded_credit_requests () RETURNS trigger
+CREATE OR REPLACE FUNCTION bnpl.cancel_superseded_credit_requests() RETURNS trigger
 LANGUAGE plpgsql SET search_path = pg_catalog, bnpl AS $body$
 BEGIN
     IF OLD.scope_generation IS NOT DISTINCT FROM NEW.scope_generation THEN
@@ -1318,7 +1333,7 @@ $body$;
 -- No lock inversion: the owner row is already held, then open requests lock.
 CREATE TRIGGER credit_owners_cancel_superseded_requests
 AFTER UPDATE ON credit_owners FOR EACH ROW
-EXECUTE FUNCTION bnpl.cancel_superseded_credit_requests ();
+EXECUTE FUNCTION bnpl.cancel_superseded_credit_requests();
 
 
 -- -----------------------------------------------------------------------------
@@ -1353,7 +1368,7 @@ CREATE TABLE IF NOT EXISTS merchant_reference_versions (
 
 CREATE TABLE IF NOT EXISTS merchant_profiles (
     -- Unique profile identifier assigned by the database.
-    id uuid PRIMARY KEY DEFAULT gen_random_uuid (),
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     -- Commercial identity owned by Merchant Service.
     external_merchant_id uuid NOT NULL UNIQUE,
     -- Optional merchant subject owned by Identity Service, never inferred from an actor.
@@ -1415,7 +1430,7 @@ CREATE TABLE merchant_acceptance_points (
     observed_at timestamptz NOT NULL CHECK (isfinite(observed_at) AND observed_at > TIMESTAMPTZ '0001-01-01 00:00:00+00'),
     status text NOT NULL DEFAULT 'pending_readiness' CHECK (status = 'pending_readiness'),
     CONSTRAINT fk_acceptance_points_merchant_owner FOREIGN KEY (merchant_profile_id, external_merchant_id)
-        REFERENCES merchant_profiles (id, external_merchant_id),
+    REFERENCES merchant_profiles (id, external_merchant_id),
     CONSTRAINT uq_acceptance_points_id_profile UNIQUE (id, merchant_profile_id),
     CONSTRAINT uq_acceptance_points_merchant_binding UNIQUE (id, merchant_profile_id, external_merchant_id),
     CONSTRAINT uq_acceptance_points_channel_destination UNIQUE (merchant_profile_id, external_sales_channel_id, destination_revision)
@@ -1428,7 +1443,7 @@ CREATE TABLE merchant_acceptance_point_lifecycle (
     merchant_profile_id uuid NOT NULL,
     revision bigint NOT NULL CHECK (revision > 0),
     predecessor_revision bigint GENERATED ALWAYS AS
-        (CASE WHEN revision > 1 THEN revision - 1 END) STORED,
+    (CASE WHEN revision > 1 THEN revision - 1 END) STORED,
     from_status text NOT NULL,
     to_status text NOT NULL,
     actor_subject_id uuid NOT NULL CHECK (actor_subject_id <> '00000000-0000-0000-0000-000000000000'::uuid),
@@ -1440,14 +1455,16 @@ CREATE TABLE merchant_acceptance_point_lifecycle (
     CONSTRAINT uq_acceptance_point_lifecycle_command UNIQUE (command_id),
     CONSTRAINT uq_acceptance_point_lifecycle_predecessor UNIQUE (acceptance_point_id, revision, to_status),
     CONSTRAINT fk_acceptance_point_lifecycle_owner FOREIGN KEY (acceptance_point_id, merchant_profile_id)
-        REFERENCES merchant_acceptance_points (id, merchant_profile_id),
+    REFERENCES merchant_acceptance_points (id, merchant_profile_id),
     CONSTRAINT fk_acceptance_point_lifecycle_predecessor
-        FOREIGN KEY (acceptance_point_id, predecessor_revision, from_status)
-        REFERENCES merchant_acceptance_point_lifecycle (acceptance_point_id, revision, to_status),
+    FOREIGN KEY (acceptance_point_id, predecessor_revision, from_status)
+    REFERENCES merchant_acceptance_point_lifecycle (acceptance_point_id, revision, to_status),
     CONSTRAINT chk_acceptance_point_lifecycle_initial CHECK (revision <> 1 OR from_status = 'pending_readiness'),
     CONSTRAINT chk_acceptance_point_lifecycle_transition CHECK (
-        (from_status = 'pending_readiness' AND to_status = 'active'
-            AND jsonb_typeof(activation_evidence) IS NOT DISTINCT FROM 'object')
+        (
+            from_status = 'pending_readiness' AND to_status = 'active'
+            AND jsonb_typeof(activation_evidence) IS NOT DISTINCT FROM 'object'
+        )
         OR (activation_evidence IS NULL AND (
             (from_status IN ('pending_readiness', 'active') AND to_status IN ('suspended', 'terminated'))
             OR (from_status = 'suspended' AND to_status IN ('pending_readiness', 'terminated'))
@@ -1465,10 +1482,10 @@ CREATE TABLE merchant_point_eligibility_history (
     channel text NOT NULL CHECK (channel = 'payment_link'),
     revision bigint NOT NULL CHECK (revision > 0),
     predecessor_revision bigint GENERATED ALWAYS AS
-        (CASE WHEN revision > 1 THEN revision - 1 END) STORED,
+    (CASE WHEN revision > 1 THEN revision - 1 END) STORED,
     status text NOT NULL CHECK (status IN ('approved', 'revoked')),
     predecessor_status text GENERATED ALWAYS AS
-        (CASE status WHEN 'approved' THEN 'revoked' WHEN 'revoked' THEN 'approved' END) STORED,
+    (CASE status WHEN 'approved' THEN 'revoked' WHEN 'revoked' THEN 'approved' END) STORED,
     actor_subject_id uuid NOT NULL CHECK (actor_subject_id <> '00000000-0000-0000-0000-000000000000'::uuid),
     command_id uuid NOT NULL CHECK (command_id <> '00000000-0000-0000-0000-000000000000'::uuid),
     occurred_at timestamptz NOT NULL CHECK (isfinite(occurred_at) AND occurred_at > TIMESTAMPTZ '0001-01-01 00:00:00+00'),
@@ -1476,12 +1493,12 @@ CREATE TABLE merchant_point_eligibility_history (
     CONSTRAINT uq_point_eligibility_command UNIQUE (command_id),
     CONSTRAINT uq_point_eligibility_predecessor UNIQUE (acceptance_point_id, financing_plan_version_id, channel, revision, status),
     CONSTRAINT fk_point_eligibility_owner FOREIGN KEY (acceptance_point_id, merchant_profile_id)
-        REFERENCES merchant_acceptance_points (id, merchant_profile_id),
+    REFERENCES merchant_acceptance_points (id, merchant_profile_id),
     CONSTRAINT fk_point_eligibility_plan FOREIGN KEY (financing_plan_version_id, financing_plan_id)
-        REFERENCES financing_plan_versions (id, plan_id),
+    REFERENCES financing_plan_versions (id, plan_id),
     CONSTRAINT fk_point_eligibility_predecessor
-        FOREIGN KEY (acceptance_point_id, financing_plan_version_id, channel, predecessor_revision, predecessor_status)
-        REFERENCES merchant_point_eligibility_history (acceptance_point_id, financing_plan_version_id, channel, revision, status),
+    FOREIGN KEY (acceptance_point_id, financing_plan_version_id, channel, predecessor_revision, predecessor_status)
+    REFERENCES merchant_point_eligibility_history (acceptance_point_id, financing_plan_version_id, channel, revision, status),
     CONSTRAINT chk_point_eligibility_initial CHECK (revision <> 1 OR status = 'approved')
 );
 
@@ -1646,27 +1663,31 @@ CREATE TABLE merchant_onboarding_drafts (
     sealed_at timestamptz,
     CONSTRAINT chk_onboarding_draft_seal CHECK (
         (sealed_at IS NULL AND submission_snapshot IS NULL)
-        OR (sealed_at IS NOT NULL AND sealed_at = updated_at AND selected_channel_id IS NOT NULL
+        OR (
+            sealed_at IS NOT NULL AND sealed_at = updated_at AND selected_channel_id IS NOT NULL
             AND submission_snapshot IS NOT NULL
-            AND submission_snapshot->>'Schema' IS NOT DISTINCT FROM '1'
-            AND submission_snapshot->>'DraftID' IS NOT DISTINCT FROM id::text
-            AND submission_snapshot->>'Revision' IS NOT DISTINCT FROM revision::text
-            AND submission_snapshot->>'Merchant' IS NOT DISTINCT FROM external_merchant_id::text
-            AND submission_snapshot#>>'{Channel,ID}' IS NOT DISTINCT FROM selected_channel_id
-            AND submission_snapshot#>>'{Channel,ExternalMerchantID}' IS NOT DISTINCT FROM external_merchant_id::text
-            AND submission_snapshot#>>'{Channel,Status}' IS NOT DISTINCT FROM 'active'
-            AND submission_snapshot#>>'{Channel,DestinationRevision}' IS NOT DISTINCT FROM
-                selected_channel_observation->>'DestinationRevision')
+            AND submission_snapshot ->> 'Schema' IS NOT DISTINCT FROM '1'
+            AND submission_snapshot ->> 'DraftID' IS NOT DISTINCT FROM id::text
+            AND submission_snapshot ->> 'Revision' IS NOT DISTINCT FROM revision::text
+            AND submission_snapshot ->> 'Merchant' IS NOT DISTINCT FROM external_merchant_id::text
+            AND submission_snapshot #>> '{Channel,ID}' IS NOT DISTINCT FROM selected_channel_id
+            AND submission_snapshot #>> '{Channel,ExternalMerchantID}' IS NOT DISTINCT FROM external_merchant_id::text
+            AND submission_snapshot #>> '{Channel,Status}' IS NOT DISTINCT FROM 'active'
+            AND submission_snapshot #>> '{Channel,DestinationRevision}' IS NOT DISTINCT FROM
+            selected_channel_observation ->> 'DestinationRevision'
+        )
     ),
     updated_by uuid NOT NULL CHECK (updated_by <> '00000000-0000-0000-0000-000000000000'::uuid),
     created_at timestamptz NOT NULL,
     updated_at timestamptz NOT NULL CHECK (updated_at >= created_at),
     CONSTRAINT chk_onboarding_draft_channel CHECK (
         (selected_channel_id IS NULL AND selected_channel_observation IS NULL)
-        OR (selected_channel_id IS NOT NULL AND selected_channel_observation IS NOT NULL
-            AND selected_channel_observation->>'ID' IS NOT DISTINCT FROM selected_channel_id
-            AND selected_channel_observation->>'ExternalMerchantID' IS NOT DISTINCT FROM external_merchant_id::text
-            AND selected_channel_observation->>'Status' IS NOT DISTINCT FROM 'active')
+        OR (
+            selected_channel_id IS NOT NULL AND selected_channel_observation IS NOT NULL
+            AND selected_channel_observation ->> 'ID' IS NOT DISTINCT FROM selected_channel_id
+            AND selected_channel_observation ->> 'ExternalMerchantID' IS NOT DISTINCT FROM external_merchant_id::text
+            AND selected_channel_observation ->> 'Status' IS NOT DISTINCT FROM 'active'
+        )
     )
 );
 
@@ -1703,7 +1724,7 @@ FOR EACH ROW EXECUTE FUNCTION bnpl.guard_merchant_onboarding_draft();
 -- Approve ≠ activate credit sales. Activation requires a valid cooperation
 -- agreement, financing/channel eligibility, and local BNPL status gates.
 CREATE TABLE merchant_participation_requests (
-    id uuid PRIMARY KEY DEFAULT gen_random_uuid (),
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     external_merchant_id uuid NOT NULL,
     merchant_profile_id uuid,
     status text NOT NULL,
@@ -1729,7 +1750,7 @@ CREATE TABLE merchant_participation_requests (
     CONSTRAINT uq_merchant_participation_requests_command UNIQUE (command_id),
     CONSTRAINT uq_merchant_participation_requests_idempotency UNIQUE (idempotency_key),
     CONSTRAINT fk_merchant_participation_requests_profile FOREIGN KEY (merchant_profile_id, external_merchant_id)
-        REFERENCES merchant_profiles (id, external_merchant_id),
+    REFERENCES merchant_profiles (id, external_merchant_id),
     CONSTRAINT chk_merchant_participation_requests_status CHECK (
         status IN ('submitted', 'under_review', 'approved', 'rejected', 'withdrawn')
     ),
@@ -1749,7 +1770,7 @@ CREATE INDEX idx_merchant_participation_requests_status ON merchant_participatio
 -- At most one open (submitted or under_review) request per merchant.
 CREATE UNIQUE INDEX uq_merchant_participation_requests_open_merchant ON merchant_participation_requests (external_merchant_id)
 WHERE
-    status IN ('submitted', 'under_review');
+status IN ('submitted', 'under_review');
 
 COMMENT ON TABLE merchant_participation_requests IS 'BNPL-owned participation lifecycle. Kafka request ingestion and Merchant ReportProgress are retired.';
 
@@ -1757,7 +1778,7 @@ COMMENT ON TABLE merchant_participation_requests IS 'BNPL-owned participation li
 -- Merchant Financing Eligibility (relational; not Policy Maker duplication)
 -- -----------------------------------------------------------------------------
 CREATE TABLE merchant_financing_eligibilities (
-    id uuid PRIMARY KEY DEFAULT gen_random_uuid (),
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     merchant_profile_id uuid NOT NULL REFERENCES merchant_profiles (id),
     financing_plan_id uuid NOT NULL REFERENCES financing_plans (id),
     financing_plan_version_id uuid NOT NULL,
@@ -1769,7 +1790,7 @@ CREATE TABLE merchant_financing_eligibilities (
     updated_at timestamptz NOT NULL DEFAULT now(),
     CONSTRAINT uq_mfe_merchant_plan_version UNIQUE (merchant_profile_id, financing_plan_id, financing_plan_version_id),
     CONSTRAINT fk_mfe_exact_plan_version FOREIGN KEY (financing_plan_version_id, financing_plan_id)
-        REFERENCES financing_plan_versions (id, plan_id),
+    REFERENCES financing_plan_versions (id, plan_id),
     CONSTRAINT chk_merchant_financing_eligibilities_status CHECK (
         status IN ('requested', 'approved', 'suspended', 'revoked', 'rejected')
     ),
@@ -1806,7 +1827,7 @@ ON merchant_financing_eligibilities FOR EACH ROW EXECUTE FUNCTION bnpl.guard_mer
 -- Merchant Purchase Channel Eligibility
 -- -----------------------------------------------------------------------------
 CREATE TABLE merchant_purchase_channel_eligibilities (
-    id uuid PRIMARY KEY DEFAULT gen_random_uuid (),
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     merchant_profile_id uuid NOT NULL REFERENCES merchant_profiles (id),
     channel text NOT NULL,
     status text NOT NULL,
@@ -1826,7 +1847,7 @@ CREATE TABLE merchant_purchase_channel_eligibilities (
 -- Signing Authority evidence (Authentication ≠ Authorization ≠ Signing Authority)
 -- -----------------------------------------------------------------------------
 CREATE TABLE signing_authorities (
-    id uuid PRIMARY KEY DEFAULT gen_random_uuid (),
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     -- Identity subject of the prospective signer.
     subject_id uuid NOT NULL,
     party_type text NOT NULL,
@@ -1952,14 +1973,14 @@ END;
 $body$;
 
 CREATE TRIGGER signing_authorities_guard_history
-    BEFORE INSERT OR UPDATE OR DELETE ON signing_authorities
-    FOR EACH ROW EXECUTE FUNCTION guard_signing_authority_history ();
+BEFORE INSERT OR UPDATE OR DELETE ON signing_authorities
+FOR EACH ROW EXECUTE FUNCTION guard_signing_authority_history();
 
 -- -----------------------------------------------------------------------------
 -- Agreement templates and instances (distinct from customer purchase contracts)
 -- -----------------------------------------------------------------------------
 CREATE TABLE agreement_templates (
-    id uuid PRIMARY KEY DEFAULT gen_random_uuid (),
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     code text NOT NULL,
     agreement_type text NOT NULL,
     name text NOT NULL,
@@ -1977,7 +1998,7 @@ CREATE TABLE agreement_templates (
 );
 
 CREATE TABLE agreement_template_versions (
-    id uuid PRIMARY KEY DEFAULT gen_random_uuid (),
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     template_id uuid NOT NULL REFERENCES agreement_templates (id),
     version integer NOT NULL,
     -- Versioned HTML body used by the PDF renderer (immutable after publish).
@@ -2011,7 +2032,7 @@ CREATE TRIGGER guard_agreement_template_version_update BEFORE UPDATE ON agreemen
 FOR EACH ROW EXECUTE FUNCTION bnpl.guard_agreement_template_version_update();
 
 CREATE TABLE agreements (
-    id uuid PRIMARY KEY DEFAULT gen_random_uuid (),
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     agreement_type text NOT NULL,
     template_id uuid NOT NULL REFERENCES agreement_templates (id),
     template_version integer NOT NULL,
@@ -2021,7 +2042,7 @@ CREATE TABLE agreements (
     acceptance_point_id uuid,
     master_agreement_id uuid,
     master_agreement_type text GENERATED ALWAYS AS
-        (CASE WHEN master_agreement_id IS NOT NULL THEN 'merchant_master'::text END) STORED,
+    (CASE WHEN master_agreement_id IS NOT NULL THEN 'merchant_master'::text END) STORED,
     status text NOT NULL,
     change_kind text NOT NULL DEFAULT 'initial',
     predecessor_id uuid REFERENCES agreements (id),
@@ -2062,52 +2083,70 @@ CREATE TABLE agreements (
         OR (change_kind IN ('renewal', 'replacement', 'addendum') AND predecessor_id IS NOT NULL AND predecessor_id <> id)
     ),
     CONSTRAINT chk_agreements_scope_type CHECK (
-        (agreement_type IN ('merchant_cooperation', 'merchant_master') AND party_type = 'merchant'
-            AND acceptance_point_id IS NULL AND master_agreement_id IS NULL)
-        OR (agreement_type = 'acceptance_point_commercial_annex' AND party_type = 'merchant'
-            AND acceptance_point_id IS NOT NULL AND master_agreement_id IS NOT NULL AND master_agreement_id <> id)
-        OR (agreement_type = 'organizational_credit_guarantee' AND party_type = 'business_partner'
-            AND acceptance_point_id IS NULL AND master_agreement_id IS NULL)
+        (
+            agreement_type IN ('merchant_cooperation', 'merchant_master') AND party_type = 'merchant'
+            AND acceptance_point_id IS NULL AND master_agreement_id IS NULL
+        )
+        OR (
+            agreement_type = 'acceptance_point_commercial_annex' AND party_type = 'merchant'
+            AND acceptance_point_id IS NOT NULL AND master_agreement_id IS NOT NULL AND master_agreement_id <> id
+        )
+        OR (
+            agreement_type = 'organizational_credit_guarantee' AND party_type = 'business_partner'
+            AND acceptance_point_id IS NULL AND master_agreement_id IS NULL
+        )
     ),
     CONSTRAINT uq_agreements_id_merchant_type UNIQUE (id, merchant_profile_id, agreement_type),
     CONSTRAINT fk_agreements_acceptance_point_owner FOREIGN KEY (acceptance_point_id, merchant_profile_id)
-        REFERENCES merchant_acceptance_points (id, merchant_profile_id),
+    REFERENCES merchant_acceptance_points (id, merchant_profile_id),
     CONSTRAINT fk_agreements_merchant_master_scope FOREIGN KEY (master_agreement_id, merchant_profile_id, master_agreement_type)
-        REFERENCES agreements (id, merchant_profile_id, agreement_type),
+    REFERENCES agreements (id, merchant_profile_id, agreement_type),
     -- An initial Master may govern only after the separate activation guard.
     -- A point Annex can be issued, but remains non-governing until separately enabled.
     CONSTRAINT chk_agreements_onboarding_draft_only CHECK (
         agreement_type NOT IN ('merchant_master', 'acceptance_point_commercial_annex')
-        OR (status = 'draft' AND governing_since IS NULL AND document_storage_key = ''
-            AND document_sha256 = '' AND generation_command_id IS NULL)
-        OR (agreement_type = 'acceptance_point_commercial_annex' AND generation_command_id IS NULL
+        OR (
+            status = 'draft' AND governing_since IS NULL AND document_storage_key = ''
+            AND document_sha256 = '' AND generation_command_id IS NULL
+        )
+        OR (
+            agreement_type = 'acceptance_point_commercial_annex' AND generation_command_id IS NULL
             AND governing_since IS NULL AND superseded_at IS NULL AND last_decision_id IS NULL
             AND change_kind = 'initial' AND predecessor_id IS NULL AND required_acceptance_count = 1
             AND status IN ('draft', 'pending_acceptance')
             AND document_storage_key = 'agreements/' || id::text || '/issued.pdf'
-            AND document_sha256 ~ '^[0-9a-f]{64}$' AND document_content_type = 'application/pdf')
-        OR (agreement_type = 'merchant_master' AND generation_command_id IS NOT NULL
+            AND document_sha256 ~ '^[0-9a-f]{64}$' AND document_content_type = 'application/pdf'
+        )
+        OR (
+            agreement_type = 'merchant_master' AND generation_command_id IS NOT NULL
             AND governing_since IS NULL AND superseded_at IS NULL AND last_decision_id IS NULL
             AND change_kind = 'initial' AND predecessor_id IS NULL
             AND (
                 (status = 'draft' AND document_storage_key = '' AND document_sha256 = '')
-                OR (status IN ('draft', 'pending_acceptance')
+                OR (
+                    status IN ('draft', 'pending_acceptance')
                     AND document_storage_key = 'agreements/' || id::text || '/issued.pdf'
                     AND document_sha256 ~ '^[0-9a-f]{64}$'
-                    AND document_content_type = 'application/pdf')
-            ))
-        OR (agreement_type = 'acceptance_point_commercial_annex' AND generation_command_id IS NULL
+                    AND document_content_type = 'application/pdf'
+                )
+            )
+        )
+        OR (
+            agreement_type = 'acceptance_point_commercial_annex' AND generation_command_id IS NULL
             AND governing_since IS NOT NULL AND superseded_at IS NULL AND last_decision_id IS NOT NULL
             AND change_kind = 'initial' AND required_acceptance_count = 1
             AND status IN ('active', 'suspended', 'expired', 'terminated')
             AND document_storage_key = 'agreements/' || id::text || '/issued.pdf'
-            AND document_sha256 ~ '^[0-9a-f]{64}$' AND document_content_type = 'application/pdf')
-        OR (agreement_type = 'merchant_master' AND generation_command_id IS NOT NULL
+            AND document_sha256 ~ '^[0-9a-f]{64}$' AND document_content_type = 'application/pdf'
+        )
+        OR (
+            agreement_type = 'merchant_master' AND generation_command_id IS NOT NULL
             AND change_kind = 'initial' AND predecessor_id IS NULL
             AND governing_since IS NOT NULL AND superseded_at IS NULL AND last_decision_id IS NOT NULL
             AND status IN ('active', 'suspended', 'expired', 'terminated')
             AND document_storage_key = 'agreements/' || id::text || '/issued.pdf'
-            AND document_sha256 ~ '^[0-9a-f]{64}$' AND document_content_type = 'application/pdf')
+            AND document_sha256 ~ '^[0-9a-f]{64}$' AND document_content_type = 'application/pdf'
+        )
     ),
     CONSTRAINT chk_agreements_governance CHECK (
         (status NOT IN ('active', 'suspended', 'expired', 'superseded') OR governing_since IS NOT NULL)
@@ -2134,49 +2173,59 @@ CREATE TABLE agreements (
             AND COALESCE(party_snapshot #>> '{issuer,registration_id}', '') <> ''
             AND COALESCE(party_snapshot #>> '{counterparty,name}', '') <> ''
             AND (
-                (agreement_type IN ('merchant_cooperation', 'merchant_master')
-                 AND CASE WHEN agreement_type = 'merchant_cooperation' THEN
-                     jsonb_typeof(terms_snapshot -> 'merchant_terms') IS NOT DISTINCT FROM 'array'
-                     AND terms_snapshot -> 'merchant_terms' IS DISTINCT FROM '[]'::jsonb
-                 ELSE
-                     guaranteed_limit_currency = 'IRR'
-                     AND jsonb_typeof(terms_snapshot -> 'onboarding_draft_id') IS NOT DISTINCT FROM 'string'
-                     AND COALESCE(terms_snapshot ->> 'onboarding_draft_id', '') ~ '^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$'
-                     AND jsonb_typeof(terms_snapshot -> 'onboarding_draft_revision') IS NOT DISTINCT FROM 'number'
-                     AND COALESCE(terms_snapshot ->> 'onboarding_draft_revision', '') ~ '^[1-9][0-9]*$'
-                     AND terms_snapshot - ARRAY['schema', 'currency', 'onboarding_draft_id', 'onboarding_draft_revision'] = '{}'::jsonb
-                 END
-                 AND CASE WHEN party_snapshot #>> '{counterparty,source}' = 'merchant_legal_reference_v1' THEN
-                     -- Official evidence has a dedicated typed object, not legacy registration fields.
-                     jsonb_typeof(party_snapshot #> '{counterparty,merchant_legal}') IS NOT DISTINCT FROM 'object'
-                     AND COALESCE(party_snapshot #>> '{counterparty,registration_id}', '') = ''
-                     AND COALESCE(party_snapshot #>> '{counterparty,authority_subject_id}', '') = ''
-                     AND COALESCE(party_snapshot #>> '{counterparty,merchant_version}', '') ~ '^[1-9][0-9]*$'
-                     AND COALESCE(party_snapshot #>> '{counterparty,merchant_legal,external_merchant_id}', '') <> ''
-                     AND COALESCE(party_snapshot #>> '{counterparty,merchant_legal,subject_id}', '') <> ''
-                     AND btrim(COALESCE(party_snapshot #>> '{counterparty,merchant_legal,legal_data_version}', '')) <> ''
-                     AND btrim(COALESCE(party_snapshot #>> '{counterparty,merchant_legal,evidence_reference}', '')) <> ''
-                     AND COALESCE(party_snapshot #>> '{counterparty,merchant_legal,verified_at}', '') <> ''
-                     AND CASE party_snapshot #>> '{counterparty,merchant_legal,kind}'
-                         WHEN 'individual' THEN
-                             COALESCE(party_snapshot #>> '{counterparty,merchant_legal,national_code}', '') ~ '^[0-9]{10}$'
-                             AND COALESCE(party_snapshot #>> '{counterparty,merchant_legal,national_identifier}', '') = ''
-                         WHEN 'company' THEN
-                             agreement_type = 'merchant_cooperation'
-                             AND COALESCE(party_snapshot #>> '{counterparty,merchant_legal,national_identifier}', '') ~ '^[0-9]{11}$'
-                             AND COALESCE(party_snapshot #>> '{counterparty,merchant_legal,national_code}', '') = ''
-                         ELSE false
-                     END
-                 ELSE
-                     -- Only structural historical compatibility; not a current authorization.
-                     agreement_type = 'merchant_cooperation'
-                     AND COALESCE(party_snapshot #>> '{counterparty,registration_id}', '') <> ''
-                 END)
+                (
+                    agreement_type IN ('merchant_cooperation', 'merchant_master')
+                    AND CASE
+                        WHEN agreement_type = 'merchant_cooperation'
+                            THEN
+                                jsonb_typeof(terms_snapshot -> 'merchant_terms') IS NOT DISTINCT FROM 'array'
+                                AND terms_snapshot -> 'merchant_terms' IS DISTINCT FROM '[]'::jsonb
+                        ELSE
+                            guaranteed_limit_currency = 'IRR'
+                            AND jsonb_typeof(terms_snapshot -> 'onboarding_draft_id') IS NOT DISTINCT FROM 'string'
+                            AND COALESCE(terms_snapshot ->> 'onboarding_draft_id', '') ~ '^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$'
+                            AND jsonb_typeof(terms_snapshot -> 'onboarding_draft_revision') IS NOT DISTINCT FROM 'number'
+                            AND COALESCE(terms_snapshot ->> 'onboarding_draft_revision', '') ~ '^[1-9][0-9]*$'
+                            AND terms_snapshot - ARRAY['schema', 'currency', 'onboarding_draft_id', 'onboarding_draft_revision'] = '{}'::jsonb
+                    END
+                    AND CASE
+                        WHEN party_snapshot #>> '{counterparty,source}' = 'merchant_legal_reference_v1'
+                            THEN
+                                -- Official evidence has a dedicated typed object, not legacy registration fields.
+                                jsonb_typeof(party_snapshot #> '{counterparty,merchant_legal}') IS NOT DISTINCT FROM 'object'
+                                AND COALESCE(party_snapshot #>> '{counterparty,registration_id}', '') = ''
+                                AND COALESCE(party_snapshot #>> '{counterparty,authority_subject_id}', '') = ''
+                                AND COALESCE(party_snapshot #>> '{counterparty,merchant_version}', '') ~ '^[1-9][0-9]*$'
+                                AND COALESCE(party_snapshot #>> '{counterparty,merchant_legal,external_merchant_id}', '') <> ''
+                                AND COALESCE(party_snapshot #>> '{counterparty,merchant_legal,subject_id}', '') <> ''
+                                AND btrim(COALESCE(party_snapshot #>> '{counterparty,merchant_legal,legal_data_version}', '')) <> ''
+                                AND btrim(COALESCE(party_snapshot #>> '{counterparty,merchant_legal,evidence_reference}', '')) <> ''
+                                AND COALESCE(party_snapshot #>> '{counterparty,merchant_legal,verified_at}', '') <> ''
+                                AND CASE party_snapshot #>> '{counterparty,merchant_legal,kind}'
+                                    WHEN 'individual'
+                                        THEN
+                                            COALESCE(party_snapshot #>> '{counterparty,merchant_legal,national_code}', '') ~ '^[0-9]{10}$'
+                                            AND COALESCE(party_snapshot #>> '{counterparty,merchant_legal,national_identifier}', '') = ''
+                                    WHEN 'company'
+                                        THEN
+                                            agreement_type = 'merchant_cooperation'
+                                            AND COALESCE(party_snapshot #>> '{counterparty,merchant_legal,national_identifier}', '') ~ '^[0-9]{11}$'
+                                            AND COALESCE(party_snapshot #>> '{counterparty,merchant_legal,national_code}', '') = ''
+                                    ELSE false
+                                END
+                        ELSE
+                            -- Only structural historical compatibility; not a current authorization.
+                            agreement_type = 'merchant_cooperation'
+                            AND COALESCE(party_snapshot #>> '{counterparty,registration_id}', '') <> ''
+                    END
+                )
                 OR
-                (agreement_type = 'organizational_credit_guarantee'
-                 AND COALESCE(party_snapshot #>> '{counterparty,registration_id}', '') <> ''
-                 AND terms_snapshot -> 'guaranteed_limit_minor' IS NOT DISTINCT FROM to_jsonb(guaranteed_limit_minor)
-                 AND terms_snapshot ->> 'coverage' IS NOT DISTINCT FROM 'organizational_credit_commitments')
+                (
+                    agreement_type = 'organizational_credit_guarantee'
+                    AND COALESCE(party_snapshot #>> '{counterparty,registration_id}', '') <> ''
+                    AND terms_snapshot -> 'guaranteed_limit_minor' IS NOT DISTINCT FROM to_jsonb(guaranteed_limit_minor)
+                    AND terms_snapshot ->> 'coverage' IS NOT DISTINCT FROM 'organizational_credit_commitments'
+                )
             )
         )
     ),
@@ -2186,8 +2235,8 @@ CREATE TABLE agreements (
 );
 
 CREATE UNIQUE INDEX uq_agreements_master_onboarding_revision
-    ON agreements ((terms_snapshot ->> 'onboarding_draft_id'), (terms_snapshot ->> 'onboarding_draft_revision'))
-    WHERE agreement_type = 'merchant_master' AND generation_command_id IS NOT NULL;
+ON agreements ((terms_snapshot ->> 'onboarding_draft_id'), (terms_snapshot ->> 'onboarding_draft_revision'))
+WHERE agreement_type = 'merchant_master' AND generation_command_id IS NOT NULL;
 
 CREATE INDEX idx_agreements_merchant ON agreements (merchant_profile_id) WHERE merchant_profile_id IS NOT NULL;
 
@@ -2198,18 +2247,18 @@ CREATE INDEX idx_agreements_status_type ON agreements (agreement_type, status);
 -- Governing heads persist across expiry/termination. Only an explicit,
 -- accepted successor can take the slot, so an older row can never resurrect.
 CREATE UNIQUE INDEX uq_agreements_governing_merchant
-    ON agreements (merchant_profile_id, agreement_type)
-    WHERE merchant_profile_id IS NOT NULL AND acceptance_point_id IS NULL
-        AND governing_since IS NOT NULL AND superseded_at IS NULL;
+ON agreements (merchant_profile_id, agreement_type)
+WHERE merchant_profile_id IS NOT NULL AND acceptance_point_id IS NULL
+AND governing_since IS NOT NULL AND superseded_at IS NULL;
 CREATE UNIQUE INDEX uq_agreements_governing_point_annex
-    ON agreements (acceptance_point_id)
-    WHERE acceptance_point_id IS NOT NULL AND governing_since IS NOT NULL AND superseded_at IS NULL;
+ON agreements (acceptance_point_id)
+WHERE acceptance_point_id IS NOT NULL AND governing_since IS NOT NULL AND superseded_at IS NULL;
 CREATE UNIQUE INDEX uq_agreements_governing_guarantee
-    ON agreements (business_partner_id, agreement_type, guaranteed_limit_currency)
-    WHERE business_partner_id IS NOT NULL AND governing_since IS NOT NULL AND superseded_at IS NULL;
+ON agreements (business_partner_id, agreement_type, guaranteed_limit_currency)
+WHERE business_partner_id IS NOT NULL AND governing_since IS NOT NULL AND superseded_at IS NULL;
 CREATE UNIQUE INDEX uq_agreements_activated_successor
-    ON agreements (predecessor_id)
-    WHERE predecessor_id IS NOT NULL AND governing_since IS NOT NULL;
+ON agreements (predecessor_id)
+WHERE predecessor_id IS NOT NULL AND governing_since IS NOT NULL;
 
 CREATE OR REPLACE FUNCTION bnpl.guard_agreement_lineage() RETURNS trigger
 LANGUAGE plpgsql SET search_path = pg_catalog, bnpl AS $body$
@@ -2447,7 +2496,7 @@ ON merchant_acceptance_point_lifecycle FOR EACH ROW EXECUTE FUNCTION bnpl.guard_
 
 -- Multi-signer acceptances: one row per authorized signer on an agreement.
 CREATE TABLE agreement_acceptances (
-    id uuid PRIMARY KEY DEFAULT gen_random_uuid (),
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     agreement_id uuid NOT NULL REFERENCES agreements (id),
     signer_subject_id uuid NOT NULL,
     signing_authority_id uuid NOT NULL REFERENCES signing_authorities (id),
@@ -2460,7 +2509,7 @@ CREATE TABLE agreement_acceptances (
 );
 
 ALTER TABLE agreements ADD CONSTRAINT fk_agreements_published_version_identity
-    FOREIGN KEY (template_id, template_version) REFERENCES agreement_template_versions (template_id, version);
+FOREIGN KEY (template_id, template_version) REFERENCES agreement_template_versions (template_id, version);
 
 CREATE INDEX idx_agreement_acceptances_agreement ON agreement_acceptances (agreement_id);
 
@@ -2686,7 +2735,7 @@ FOR EACH ROW EXECUTE FUNCTION bnpl.guard_agreement_acceptance_insert();
 -- BNPL status is independent from Merchant Service commercial/operational status.
 CREATE TABLE IF NOT EXISTS merchant_outlets (
     -- Unique outlet identifier assigned by the database.
-    id uuid PRIMARY KEY DEFAULT gen_random_uuid (),
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     -- Internal parent merchant profile FK.
     merchant_profile_id uuid NOT NULL,
     -- Parent merchant identity (external natural key).
@@ -2711,7 +2760,7 @@ CREATE TABLE IF NOT EXISTS merchant_outlets (
     created_at timestamptz NOT NULL DEFAULT now(),
     updated_at timestamptz NOT NULL DEFAULT now(),
     CONSTRAINT fk_merchant_outlets_merchant_profile FOREIGN KEY (merchant_profile_id, external_merchant_id)
-        REFERENCES merchant_profiles (id, external_merchant_id),
+    REFERENCES merchant_profiles (id, external_merchant_id),
     CONSTRAINT uq_merchant_outlets_merchant_external UNIQUE (merchant_profile_id, external_outlet_id),
     -- Composite parent keys: child tables reference (outlet, merchant) pairs so
     -- an outlet can never be combined with a merchant that does not own it.
@@ -2744,7 +2793,7 @@ COMMENT ON COLUMN merchant_outlets.presences IS 'Outlet sales-surface capabiliti
 -- Maps external POS/GPS device identities to outlets with PHYSICAL presence.
 CREATE TABLE IF NOT EXISTS merchant_pos_terminals (
     -- Internal mapping identifier assigned by the database.
-    id uuid PRIMARY KEY DEFAULT gen_random_uuid (),
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     -- Outlet that owns this POS/GPS device mapping.
     merchant_outlet_id uuid NOT NULL REFERENCES merchant_outlets (id),
     -- External POS/GPS terminal identity supplied by physical checkout clients.
@@ -2770,7 +2819,7 @@ CREATE INDEX IF NOT EXISTS idx_merchant_pos_terminals_outlet_id ON merchant_pos_
 -- It is not a cash balance or financial ledger; Financial Core remains the
 -- authority for payment and money-movement facts.
 CREATE TABLE IF NOT EXISTS credit_accounts (
-    id uuid PRIMARY KEY DEFAULT gen_random_uuid (),
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     -- The immutable account that originally obtained this credit; retained for
     -- audit and the credit-limit Decision. Other enrolled accounts share it.
     customer_id uuid NOT NULL REFERENCES customer_profiles (id),
@@ -2796,10 +2845,11 @@ CREATE TABLE IF NOT EXISTS credit_accounts (
     updated_at timestamptz NOT NULL DEFAULT now(),
     CONSTRAINT uq_credit_accounts_owner_gen_currency_kind UNIQUE (credit_owner_id, scope_generation, currency, credit_kind),
     CONSTRAINT fk_credit_accounts_membership_owner FOREIGN KEY (membership_id, credit_owner_id)
-        REFERENCES business_partner_memberships (id, credit_owner_id),
+    REFERENCES business_partner_memberships (id, credit_owner_id),
     CONSTRAINT chk_credit_accounts_scope_identity CHECK (
         (credit_scope = 'personal' AND membership_id IS NULL)
-        OR (credit_scope = 'organizational' AND membership_id IS NOT NULL)),
+        OR (credit_scope = 'organizational' AND membership_id IS NOT NULL)
+    ),
     CONSTRAINT uq_credit_accounts_id_owner UNIQUE (id, credit_owner_id),
     CONSTRAINT uq_credit_accounts_id_owner_currency UNIQUE (id, credit_owner_id, currency),
     CONSTRAINT fk_credit_accounts_origin_owner FOREIGN KEY (customer_id, credit_owner_id) REFERENCES customer_profiles (id, credit_owner_id),
@@ -2812,16 +2862,16 @@ CREATE TABLE IF NOT EXISTS credit_accounts (
 
 CREATE INDEX IF NOT EXISTS idx_credit_accounts_last_limit_decision_id ON credit_accounts (last_limit_decision_id)
 WHERE
-    last_limit_decision_id IS NOT NULL;
+last_limit_decision_id IS NOT NULL;
 
 -- Match inherited sponsorship and currency without scanning unrelated owners
 -- or trusting the owner's mutable current membership pointer.
 CREATE INDEX IF NOT EXISTS idx_credit_accounts_guarantee_membership_currency
-    ON credit_accounts (membership_id, currency)
-    WHERE credit_scope = 'organizational';
+ON credit_accounts (membership_id, currency)
+WHERE credit_scope = 'organizational';
 
 -- Credit account creator cannot spoof a different legal-person owner.
-CREATE OR REPLACE FUNCTION bnpl.set_credit_account_owner () RETURNS trigger
+CREATE OR REPLACE FUNCTION bnpl.set_credit_account_owner() RETURNS trigger
 LANGUAGE plpgsql SET search_path = pg_catalog, bnpl AS $body$
 DECLARE
     actual_owner uuid;
@@ -2886,7 +2936,7 @@ $body$;
 
 CREATE TRIGGER credit_accounts_enforce_owner
 BEFORE INSERT OR UPDATE ON credit_accounts FOR EACH ROW
-EXECUTE FUNCTION bnpl.set_credit_account_owner ();
+EXECUTE FUNCTION bnpl.set_credit_account_owner();
 
 -- -----------------------------------------------------------------------------
 -- Customer-credit enrollments (per-account permission to use person capacity)
@@ -2903,7 +2953,7 @@ CREATE TABLE IF NOT EXISTS customer_credit_enrollments (
 CREATE INDEX IF NOT EXISTS idx_customer_credit_enrollments_account ON customer_credit_enrollments (credit_account_id);
 
 -- The origin account receives enrollment atomically with first credit grant.
-CREATE OR REPLACE FUNCTION bnpl.enroll_origin_credit_account () RETURNS trigger
+CREATE OR REPLACE FUNCTION bnpl.enroll_origin_credit_account() RETURNS trigger
 LANGUAGE plpgsql SET search_path = bnpl, pg_temp AS $enroll_origin$
 BEGIN
     INSERT INTO customer_credit_enrollments (customer_id, credit_account_id, credit_owner_id, enrolled_at)
@@ -2913,10 +2963,10 @@ END
 $enroll_origin$;
 CREATE TRIGGER credit_accounts_enroll_origin
 AFTER INSERT ON credit_accounts FOR EACH ROW
-EXECUTE FUNCTION bnpl.enroll_origin_credit_account ();
+EXECUTE FUNCTION bnpl.enroll_origin_credit_account();
 
 -- Enrollment identity is immutable, even for the database owner.
-CREATE OR REPLACE FUNCTION bnpl.guard_credit_enrollment () RETURNS trigger
+CREATE OR REPLACE FUNCTION bnpl.guard_credit_enrollment() RETURNS trigger
 LANGUAGE plpgsql SET search_path = pg_catalog, bnpl AS $body$
 BEGIN
     IF TG_OP = 'INSERT' THEN
@@ -2943,7 +2993,7 @@ END
 $body$;
 CREATE TRIGGER customer_credit_enrollments_immutable
 BEFORE INSERT OR UPDATE OR DELETE ON customer_credit_enrollments FOR EACH ROW
-EXECUTE FUNCTION bnpl.guard_credit_enrollment ();
+EXECUTE FUNCTION bnpl.guard_credit_enrollment();
 
 -- -----------------------------------------------------------------------------
 -- Credit Transactions
@@ -2953,7 +3003,7 @@ EXECUTE FUNCTION bnpl.guard_credit_enrollment ();
 -- and a positive delta for all other types. Idempotency is tied to the causal business fact,
 -- not to an arbitrary retry token.
 CREATE TABLE IF NOT EXISTS credit_transactions (
-    id uuid PRIMARY KEY DEFAULT gen_random_uuid (),
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     credit_account_id uuid NOT NULL REFERENCES credit_accounts (id),
     type text NOT NULL,
     amount_minor bigint NOT NULL,
@@ -2981,7 +3031,7 @@ CREATE INDEX IF NOT EXISTS idx_credit_transactions_account_occurred ON credit_tr
 -- PaymentAttempt exists) or for Financial Core merchant funding / economic
 -- recognition (no PaymentAttempt). No credit exposure is consumed until active.
 CREATE TABLE IF NOT EXISTS contracts (
-    id uuid PRIMARY KEY DEFAULT gen_random_uuid (),
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     decision_id uuid NOT NULL REFERENCES decisions (id),
     checkout_key text NOT NULL,
     customer_id uuid NOT NULL REFERENCES customer_profiles (id),
@@ -3064,7 +3114,7 @@ CREATE TABLE IF NOT EXISTS contracts (
     CONSTRAINT fk_contracts_outlet_merchant FOREIGN KEY (merchant_outlet_id, merchant_profile_id) REFERENCES merchant_outlets (id, merchant_profile_id)
 );
 
-CREATE OR REPLACE FUNCTION bnpl.set_contract_credit_owner () RETURNS trigger
+CREATE OR REPLACE FUNCTION bnpl.set_contract_credit_owner() RETURNS trigger
 LANGUAGE plpgsql SET search_path = bnpl, pg_temp AS $set_contract_owner$
 DECLARE actual_owner uuid;
 BEGIN
@@ -3086,7 +3136,7 @@ END
 $set_contract_owner$;
 CREATE TRIGGER contracts_enforce_credit_owner
 BEFORE INSERT OR UPDATE ON contracts FOR EACH ROW
-EXECUTE FUNCTION bnpl.set_contract_credit_owner ();
+EXECUTE FUNCTION bnpl.set_contract_credit_owner();
 
 CREATE UNIQUE INDEX IF NOT EXISTS idx_contracts_decision_id ON contracts (decision_id);
 
@@ -3097,7 +3147,7 @@ CREATE INDEX IF NOT EXISTS idx_contracts_customer_status ON contracts (customer_
 -- credit_accounts.exposure_amount_minor is unchanged until local activation.
 CREATE UNIQUE INDEX IF NOT EXISTS idx_contracts_one_pre_activation_per_credit_account ON contracts (credit_account_id)
 WHERE
-    status = 'payment_pending';
+status = 'payment_pending';
 
 CREATE UNIQUE INDEX IF NOT EXISTS idx_contracts_one_pre_activation_per_credit_owner ON contracts (credit_owner_id)
 WHERE status = 'payment_pending';
@@ -3106,13 +3156,13 @@ COMMENT ON COLUMN contracts.status IS 'Contract lifecycle status. payment_pendin
 
 CREATE INDEX IF NOT EXISTS idx_contracts_customer_active_created_id ON contracts (customer_id, created_at DESC, id DESC)
 WHERE
-    status IN ('active', 'canceling');
+status IN ('active', 'canceling');
 
 -- Merchant Sales uses immutable creation order and durable activation evidence
 -- without restricting the current debt status.
 CREATE INDEX IF NOT EXISTS idx_contracts_activated_merchant_sales_created
-    ON contracts (merchant_profile_id, created_at DESC, id DESC)
-    WHERE activated_at IS NOT NULL;
+ON contracts (merchant_profile_id, created_at DESC, id DESC)
+WHERE activated_at IS NOT NULL;
 
 CREATE UNIQUE INDEX IF NOT EXISTS idx_contracts_checkout_key ON contracts (checkout_key);
 
@@ -3124,7 +3174,7 @@ CREATE INDEX IF NOT EXISTS idx_contracts_status_expires_at ON contracts (status,
 -- Per-installment offer rows for checkout decisions. Offered installments
 -- become contract installments after successful first payment and activation.
 CREATE TABLE IF NOT EXISTS installments (
-    id uuid PRIMARY KEY DEFAULT gen_random_uuid (),
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     decision_id uuid NOT NULL REFERENCES decisions (id),
     contract_id uuid NULL REFERENCES contracts (id),
     customer_id uuid NOT NULL REFERENCES customer_profiles (id),
@@ -3177,13 +3227,13 @@ CREATE INDEX IF NOT EXISTS idx_installments_status_due_at ON installments (statu
 
 CREATE INDEX IF NOT EXISTS idx_installments_offered_decision_id ON installments (decision_id)
 WHERE
-    status = 'offered';
+status = 'offered';
 
 -- -----------------------------------------------------------------------------
 -- Installment Charges
 -- -----------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS installment_charges (
-    id uuid PRIMARY KEY DEFAULT gen_random_uuid (),
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     installment_id uuid NOT NULL REFERENCES installments (id),
     charge_type text NOT NULL,
     charge_status text NOT NULL,
@@ -3211,16 +3261,16 @@ CREATE INDEX IF NOT EXISTS idx_installment_charges_type_status ON installment_ch
 
 CREATE INDEX IF NOT EXISTS idx_installment_charges_offered_installment_id ON installment_charges (installment_id)
 WHERE
-    charge_status = 'offered';
+charge_status = 'offered';
 
 -- One late_fee charge per installment per overdue business date (due_at stores
 -- midnight of that business day). Canceled rows do not consume the slot.
 CREATE UNIQUE INDEX IF NOT EXISTS uq_installment_charges_late_fee_business_date
 ON installment_charges (installment_id, due_at)
 WHERE
-    charge_type = 'late_fee'
-    AND due_at IS NOT NULL
-    AND charge_status <> 'canceled';
+charge_type = 'late_fee'
+AND due_at IS NOT NULL
+AND charge_status <> 'canceled';
 
 -- -----------------------------------------------------------------------------
 -- Payment Attempts
@@ -3229,7 +3279,7 @@ WHERE
 --
 -- Financial Core remains authoritative for monetary truth and provider attempts.
 CREATE TABLE IF NOT EXISTS payment_attempts (
-    id uuid PRIMARY KEY DEFAULT gen_random_uuid (),
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     contract_id uuid NOT NULL REFERENCES contracts (id),
     installment_id uuid NOT NULL REFERENCES installments (id),
     amount_minor bigint NOT NULL,
@@ -3277,7 +3327,7 @@ CREATE TABLE IF NOT EXISTS payment_attempts (
     -- Authoritative payment outcome state, resolved by Financial Core.
     financial_outcome_resolved boolean NOT NULL DEFAULT FALSE,
     -- Records the transaction that created the immutable payment snapshot.
-    snapshot_xid xid8 NOT NULL DEFAULT pg_current_xact_id (),
+    snapshot_xid xid8 NOT NULL DEFAULT pg_current_xact_id(),
     applied_at timestamptz NULL,
     failed_at timestamptz NULL,
     canceled_at timestamptz NULL,
@@ -3306,26 +3356,26 @@ CREATE TABLE IF NOT EXISTS payment_attempts (
 
 CREATE UNIQUE INDEX IF NOT EXISTS uq_payment_attempts_financial_payment_intent_id ON payment_attempts (financial_payment_intent_id)
 WHERE
-    financial_payment_intent_id IS NOT NULL;
+financial_payment_intent_id IS NOT NULL;
 
 CREATE UNIQUE INDEX IF NOT EXISTS uq_payment_attempts_financial_payment_attempt_id ON payment_attempts (financial_payment_attempt_id)
 WHERE
-    financial_payment_attempt_id IS NOT NULL;
+financial_payment_attempt_id IS NOT NULL;
 
 CREATE UNIQUE INDEX IF NOT EXISTS uq_payment_attempts_succeeded_installment ON payment_attempts (installment_id)
 WHERE
-    state = 'succeeded';
+state = 'succeeded';
 
 -- Active customer payment for one installment. Locally canceled session-creation
 -- retry exhaustion and abandoned session-creation expiration are deliberately
 -- excluded so a new PaymentAttempt (new idempotency key) may proceed.
 CREATE UNIQUE INDEX IF NOT EXISTS uq_payment_attempts_active_installment ON payment_attempts (installment_id)
 WHERE
-    state IN ('created', 'submitted', 'reconciliation_required', 'manual_review_required') OR (state = 'expired' AND NOT financial_outcome_resolved AND NOT (purpose = 'installment_repayment' AND submitted_at IS NULL AND (payment_url IS NULL OR btrim(payment_url) = '') AND (financial_payment_session_id IS NULL OR btrim(financial_payment_session_id) = '')));
+state IN ('created', 'submitted', 'reconciliation_required', 'manual_review_required') OR (state = 'expired' AND NOT financial_outcome_resolved AND NOT (purpose = 'installment_repayment' AND submitted_at IS NULL AND (payment_url IS NULL OR btrim(payment_url) = '') AND (financial_payment_session_id IS NULL OR btrim(financial_payment_session_id) = '')));
 
 CREATE INDEX IF NOT EXISTS idx_payment_attempts_session_creation_expiration ON payment_attempts (created_at ASC, id ASC)
 WHERE
-    purpose = 'installment_repayment' AND state IN ('created', 'reconciliation_required') AND NOT financial_outcome_resolved;
+purpose = 'installment_repayment' AND state IN ('created', 'reconciliation_required') AND NOT financial_outcome_resolved;
 
 CREATE INDEX IF NOT EXISTS idx_payment_attempts_contract_id ON payment_attempts (contract_id);
 
@@ -3335,16 +3385,16 @@ CREATE INDEX IF NOT EXISTS idx_payment_attempts_state ON payment_attempts (state
 
 CREATE INDEX IF NOT EXISTS idx_payment_attempts_reconciliation_due ON payment_attempts (next_reconciliation_at ASC, created_at ASC)
 WHERE
-    state IN ('created', 'submitted', 'reconciliation_required');
+state IN ('created', 'submitted', 'reconciliation_required');
 
 CREATE INDEX IF NOT EXISTS idx_payment_attempts_submitted_expires_at ON payment_attempts (financial_payment_expires_at)
 WHERE
-    state = 'submitted';
+state = 'submitted';
 
 -- Optional local payment orchestration pointer on contracts. Declared after
 -- payment_attempts because contracts are created earlier in the baseline.
 ALTER TABLE contracts
-    ADD CONSTRAINT fk_contracts_payment_id FOREIGN KEY (payment_id) REFERENCES payment_attempts (id);
+ADD CONSTRAINT fk_contracts_payment_id FOREIGN KEY (payment_id) REFERENCES payment_attempts (id);
 
 -- -----------------------------------------------------------------------------
 -- Payment Attempt Payers (BusinessPartner repayment attribution)
@@ -3373,7 +3423,7 @@ CREATE INDEX IF NOT EXISTS idx_payment_attempt_payers_partner ON payment_attempt
 -- -----------------------------------------------------------------------------
 -- Snapshotted payable obligation items captured when a repayment attempt starts.
 CREATE TABLE IF NOT EXISTS payment_attempt_items (
-    id uuid PRIMARY KEY DEFAULT gen_random_uuid (),
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     payment_attempt_id uuid NOT NULL REFERENCES payment_attempts (id),
     item_type text NOT NULL,
     source_id uuid NOT NULL,
@@ -3391,7 +3441,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS uq_payment_attempt_items_source ON payment_att
 
 CREATE UNIQUE INDEX IF NOT EXISTS uq_payment_attempt_items_principal ON payment_attempt_items (payment_attempt_id)
 WHERE
-    item_type = 'principal';
+item_type = 'principal';
 
 -- -----------------------------------------------------------------------------
 -- Checkout Decision Allocations
@@ -3522,7 +3572,7 @@ CREATE INDEX idx_checkout_allocations_guarantee_evidence ON checkout_decision_al
 -- outlet-scoped; Partner mutations apply only to the authenticated outlet.
 CREATE TABLE IF NOT EXISTS merchant_return_destinations (
     -- Internal destination identifier assigned by the database.
-    id uuid PRIMARY KEY DEFAULT gen_random_uuid (),
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     -- Outlet that owns this destination.
     merchant_outlet_id uuid NOT NULL,
     -- Merchant identity denormalized for lookups; fk_merchant_return_destinations_outlet_merchant
@@ -3571,7 +3621,7 @@ CREATE INDEX IF NOT EXISTS idx_merchant_return_destinations_outlet_id ON merchan
 -- retryable failure returns processing back to open.
 CREATE TABLE IF NOT EXISTS checkout_sessions (
     -- Internal checkout session primary key; never exposed to merchants or browsers.
-    id uuid PRIMARY KEY DEFAULT gen_random_uuid (),
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     -- Unguessable public checkout handle (cs_<64 hex>); the only identifier
     -- shared with merchants and browsers.
     public_token text NOT NULL,
@@ -3724,24 +3774,32 @@ CREATE TABLE IF NOT EXISTS checkout_sessions (
         completion_method IS NULL OR completion_method IN ('merchant_verified', 'automatic')
     ),
     CONSTRAINT chk_checkout_sessions_completed CHECK (
-        (status = 'completed'
+        (
+            status = 'completed'
             AND completed_at IS NOT NULL
             AND completion_method IS NOT NULL
             AND cancellation_pending_at IS NULL
             AND (
-                (completion_method = 'merchant_verified'
+                (
+                    completion_method = 'merchant_verified'
                     AND merchant_verified_at IS NOT NULL
                     AND completed_at = merchant_verified_at
-                    AND merchant_verified_terminal_id IS NOT NULL)
-                OR (completion_method = 'automatic'
+                    AND merchant_verified_terminal_id IS NOT NULL
+                )
+                OR (
+                    completion_method = 'automatic'
                     AND merchant_verified_at IS NULL
-                    AND merchant_verified_terminal_id IS NULL)
-            ))
-        OR (status <> 'completed'
+                    AND merchant_verified_terminal_id IS NULL
+                )
+            )
+        )
+        OR (
+            status <> 'completed'
             AND completed_at IS NULL
             AND completion_method IS NULL
             AND merchant_verified_at IS NULL
-            AND merchant_verified_terminal_id IS NULL)
+            AND merchant_verified_terminal_id IS NULL
+        )
     ),
     CONSTRAINT chk_checkout_sessions_cancellation_pending CHECK (
         (status = 'cancellation_pending' AND cancellation_pending_at IS NOT NULL)
@@ -3781,12 +3839,12 @@ CREATE UNIQUE INDEX IF NOT EXISTS uq_checkout_sessions_idempotency_key ON checko
 -- a new attempt; verified success is refused at the application layer.
 CREATE UNIQUE INDEX IF NOT EXISTS uq_checkout_sessions_active_merchant_order ON checkout_sessions (merchant_profile_id, merchant_order_id)
 WHERE
-    status IN ('open', 'confirming', 'processing', 'verify_pending', 'cancellation_pending');
+status IN ('open', 'confirming', 'processing', 'verify_pending', 'cancellation_pending');
 
 -- Supports the merchant verification timeout worker.
 CREATE INDEX IF NOT EXISTS idx_checkout_sessions_verify_pending_deadline ON checkout_sessions (verification_deadline_at ASC, id ASC)
 WHERE
-    status = 'verify_pending';
+status = 'verify_pending';
 
 -- Supports resolving the most recent session for a merchant order.
 CREATE INDEX IF NOT EXISTS idx_checkout_sessions_merchant_order_created ON checkout_sessions (merchant_profile_id, merchant_order_id, created_at DESC, id DESC);
@@ -3797,21 +3855,21 @@ CREATE INDEX IF NOT EXISTS idx_checkout_sessions_merchant_status_created ON chec
 -- Supports resolving the customer's own hosted checkouts.
 CREATE INDEX IF NOT EXISTS idx_checkout_sessions_customer_status ON checkout_sessions (customer_id, status)
 WHERE
-    customer_id IS NOT NULL;
+customer_id IS NOT NULL;
 
 -- Supports expiring open handoffs whose lifetime elapsed.
 CREATE INDEX IF NOT EXISTS idx_checkout_sessions_open_expires_at ON checkout_sessions (expires_at)
 WHERE
-    status = 'open';
+status = 'open';
 
 -- Supports resolving a checkout from its Decision or Contract.
 CREATE INDEX IF NOT EXISTS idx_checkout_sessions_decision_id ON checkout_sessions (decision_id)
 WHERE
-    decision_id IS NOT NULL;
+decision_id IS NOT NULL;
 
 CREATE INDEX IF NOT EXISTS idx_checkout_sessions_contract_id ON checkout_sessions (contract_id)
 WHERE
-    contract_id IS NOT NULL;
+contract_id IS NOT NULL;
 
 -- -----------------------------------------------------------------------------
 -- One in-flight checkout per legal person across all accounts / credit kinds.
@@ -3835,7 +3893,7 @@ ON credit_owner_checkout_claims (credit_owner_id) WHERE released_at IS NULL;
 
 -- Runtime is permitted to update ONLY released_at. This additional trigger
 -- makes an early/manual release impossible even with that SQL permission.
-CREATE OR REPLACE FUNCTION bnpl.guard_checkout_claim_history () RETURNS trigger
+CREATE OR REPLACE FUNCTION bnpl.guard_checkout_claim_history() RETURNS trigger
 LANGUAGE plpgsql SET search_path = bnpl, pg_temp AS $guard_checkout_claim$
 BEGIN
     IF TG_OP = 'DELETE' THEN
@@ -3860,12 +3918,12 @@ $guard_checkout_claim$;
 
 CREATE TRIGGER credit_owner_checkout_claims_immutable
 BEFORE UPDATE OR DELETE ON credit_owner_checkout_claims FOR EACH ROW
-EXECUTE FUNCTION bnpl.guard_checkout_claim_history ();
+EXECUTE FUNCTION bnpl.guard_checkout_claim_history();
 
 -- Applied in the same INSERT/UPDATE that binds an authenticated CRS account
 -- to the Session. All SQL is executed with the normal Runtime privileges;
 -- no SECURITY DEFINER bypasses the strict BNPL function-security registry.
-CREATE OR REPLACE FUNCTION bnpl.maintain_credit_owner_checkout_claim () RETURNS trigger
+CREATE OR REPLACE FUNCTION bnpl.maintain_credit_owner_checkout_claim() RETURNS trigger
 LANGUAGE plpgsql SET search_path = bnpl, pg_temp AS $checkout_claim$
 DECLARE owner_id uuid;
 DECLARE holder_id uuid;
@@ -3923,7 +3981,7 @@ $checkout_claim$;
 
 CREATE TRIGGER checkout_sessions_person_claim
 AFTER INSERT OR UPDATE ON checkout_sessions FOR EACH ROW
-EXECUTE FUNCTION bnpl.maintain_credit_owner_checkout_claim ();
+EXECUTE FUNCTION bnpl.maintain_credit_owner_checkout_claim();
 
 -- -----------------------------------------------------------------------------
 -- OTP challenges
@@ -3934,7 +3992,7 @@ EXECUTE FUNCTION bnpl.maintain_credit_owner_checkout_claim ();
 --
 -- purpose = hosted_checkout_confirm → subject_key is the public checkout token.
 CREATE TABLE IF NOT EXISTS otp_challenges (
-    id uuid PRIMARY KEY DEFAULT gen_random_uuid (),
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     purpose text NOT NULL,
     subject_key text NOT NULL,
     context_version text NOT NULL DEFAULT '',
@@ -4010,7 +4068,7 @@ COMMENT ON COLUMN otp_rate_limits.scope_key IS 'Opaque bucket key: keyed phone f
 -- use partner API-key authentication.
 CREATE TABLE IF NOT EXISTS merchant_terminals (
     -- Internal primary key; never presented to partners.
-    id uuid PRIMARY KEY DEFAULT gen_random_uuid (),
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     -- Owning outlet (merchant_outlets.id).
     merchant_outlet_id uuid NOT NULL,
     -- Merchant Service identity (merchant_profiles.external_merchant_id);
@@ -4050,7 +4108,7 @@ COMMENT ON COLUMN merchant_terminals.channel IS 'Trusted PurchaseChannel for Par
 
 -- checkout_sessions is declared before merchant_terminals, so its terminal FK is attached here.
 ALTER TABLE checkout_sessions
-    ADD CONSTRAINT fk_checkout_sessions_merchant_terminal FOREIGN KEY (merchant_terminal_id, merchant_outlet_id) REFERENCES merchant_terminals (id, merchant_outlet_id);
+ADD CONSTRAINT fk_checkout_sessions_merchant_terminal FOREIGN KEY (merchant_terminal_id, merchant_outlet_id) REFERENCES merchant_terminals (id, merchant_outlet_id);
 
 COMMENT ON COLUMN merchant_terminals.status IS 'Lifecycle gate for partner authentication (active, suspended, revoked).';
 
@@ -4063,7 +4121,7 @@ COMMENT ON COLUMN merchant_terminals.merchant_outlet_id IS 'Outlet that owns thi
 -- verifier of the API key only; plaintext API keys must never appear here.
 CREATE TABLE IF NOT EXISTS merchant_terminal_credentials (
     -- Unique credential identifier assigned by the database.
-    id uuid PRIMARY KEY DEFAULT gen_random_uuid (),
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     -- Terminal this credential authenticates.
     merchant_terminal_id uuid NOT NULL REFERENCES merchant_terminals (id),
     -- Monotonic credential generation within the terminal (starts at 1).
@@ -4108,12 +4166,12 @@ CREATE INDEX IF NOT EXISTS idx_merchant_terminal_credentials_terminal_status ON 
 -- At most one active credential per terminal.
 CREATE UNIQUE INDEX IF NOT EXISTS uq_merchant_terminal_credentials_active ON merchant_terminal_credentials (merchant_terminal_id)
 WHERE
-    status = 'active';
+status = 'active';
 
 -- At most one retiring credential per terminal (defense-in-depth with use case).
 CREATE UNIQUE INDEX IF NOT EXISTS uq_merchant_terminal_credentials_retiring ON merchant_terminal_credentials (merchant_terminal_id)
 WHERE
-    status = 'retiring';
+status = 'retiring';
 
 -- -----------------------------------------------------------------------------
 -- Merchant Terminal Issuance Deliveries
@@ -4126,7 +4184,7 @@ WHERE
 -- credential.
 CREATE TABLE IF NOT EXISTS merchant_terminal_issuance_deliveries (
     -- Unique delivery identifier assigned by the database.
-    id uuid PRIMARY KEY DEFAULT gen_random_uuid (),
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     -- Terminal the issuance belongs to.
     merchant_terminal_id uuid NOT NULL REFERENCES merchant_terminals (id),
     -- Credential created by the issuance.
@@ -4176,7 +4234,7 @@ COMMENT ON COLUMN merchant_terminal_issuance_deliveries.purged_at IS 'When ciphe
 -- Supports scrubbing expired, still-unpurged deliveries.
 CREATE INDEX IF NOT EXISTS idx_merchant_terminal_issuance_deliveries_expires_unpurged ON merchant_terminal_issuance_deliveries (expires_at)
 WHERE
-    purged_at IS NULL;
+purged_at IS NULL;
 
 -- -----------------------------------------------------------------------------
 -- Merchant Terminal Permissions
@@ -4187,7 +4245,7 @@ WHERE
 -- (provision / future admin flows), never by partner request headers.
 CREATE TABLE IF NOT EXISTS merchant_terminal_permissions (
     -- Unique assignment identifier.
-    id uuid PRIMARY KEY DEFAULT gen_random_uuid (),
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     -- Terminal that receives the permission (not a credential version).
     merchant_terminal_id uuid NOT NULL REFERENCES merchant_terminals (id),
     -- Catalog wire permission code (for example bnpl:checkoutsessions:create:merchant).
@@ -4214,7 +4272,7 @@ COMMENT ON COLUMN merchant_terminal_permissions.revoked_at IS 'Revocation eviden
 
 CREATE UNIQUE INDEX uq_merchant_terminal_permissions_active ON merchant_terminal_permissions (merchant_terminal_id, permission)
 WHERE
-    revoked_at IS NULL;
+revoked_at IS NULL;
 
 -- Auth lookup of all grants for one terminal.
 CREATE INDEX IF NOT EXISTS idx_merchant_terminal_permissions_terminal ON merchant_terminal_permissions (merchant_terminal_id);
@@ -4226,7 +4284,7 @@ CREATE INDEX IF NOT EXISTS idx_merchant_terminal_permissions_terminal ON merchan
 -- chain; previous_link_id chains rotations. Exactly one active version per
 -- root. public_token is high-entropy and globally unique; never log it.
 CREATE TABLE IF NOT EXISTS merchant_payment_links (
-    id uuid PRIMARY KEY DEFAULT gen_random_uuid (),
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     merchant_profile_id uuid NOT NULL,
     merchant_outlet_id uuid NULL,
     merchant_acceptance_point_id uuid NULL,
@@ -4258,22 +4316,22 @@ CREATE TABLE IF NOT EXISTS merchant_payment_links (
     CONSTRAINT uq_merchant_payment_links_checkout_attribution UNIQUE (id, merchant_profile_id, merchant_outlet_id),
     CONSTRAINT uq_merchant_payment_links_issuance_attribution UNIQUE (id, root_link_id, external_merchant_id),
     CONSTRAINT fk_merchant_payment_links_outlet_profile FOREIGN KEY (merchant_outlet_id, merchant_profile_id)
-        REFERENCES merchant_outlets (id, merchant_profile_id),
+    REFERENCES merchant_outlets (id, merchant_profile_id),
     CONSTRAINT fk_merchant_payment_links_outlet_merchant FOREIGN KEY (merchant_outlet_id, external_merchant_id)
-        REFERENCES merchant_outlets (id, external_merchant_id),
+    REFERENCES merchant_outlets (id, external_merchant_id),
     CONSTRAINT fk_merchant_payment_links_outlet_external FOREIGN KEY (merchant_outlet_id, external_outlet_id)
-        REFERENCES merchant_outlets (id, external_outlet_id),
+    REFERENCES merchant_outlets (id, external_outlet_id),
     CONSTRAINT fk_merchant_payment_links_root FOREIGN KEY (root_link_id, root_version, merchant_outlet_id)
-        REFERENCES merchant_payment_links (id, version, merchant_outlet_id),
+    REFERENCES merchant_payment_links (id, version, merchant_outlet_id),
     CONSTRAINT fk_payment_links_point_owner FOREIGN KEY (merchant_acceptance_point_id, merchant_profile_id, external_merchant_id)
-        REFERENCES merchant_acceptance_points (id, merchant_profile_id, external_merchant_id),
+    REFERENCES merchant_acceptance_points (id, merchant_profile_id, external_merchant_id),
     CONSTRAINT fk_payment_links_point_activation FOREIGN KEY
-        (merchant_acceptance_point_id, point_activation_revision, point_activation_status)
-        REFERENCES merchant_acceptance_point_lifecycle (acceptance_point_id, revision, to_status),
+    (merchant_acceptance_point_id, point_activation_revision, point_activation_status)
+    REFERENCES merchant_acceptance_point_lifecycle (acceptance_point_id, revision, to_status),
     CONSTRAINT fk_payment_links_point_root FOREIGN KEY (root_link_id, root_version, merchant_acceptance_point_id)
-        REFERENCES merchant_payment_links (id, version, merchant_acceptance_point_id),
+    REFERENCES merchant_payment_links (id, version, merchant_acceptance_point_id),
     CONSTRAINT fk_merchant_payment_links_previous FOREIGN KEY (previous_link_id, root_link_id, previous_version)
-        REFERENCES merchant_payment_links (id, root_link_id, version),
+    REFERENCES merchant_payment_links (id, root_link_id, version),
     CONSTRAINT chk_payment_links_exact_source CHECK (
         (merchant_outlet_id IS NOT NULL AND external_outlet_id IS NOT NULL AND merchant_acceptance_point_id IS NULL)
         OR (merchant_outlet_id IS NULL AND external_outlet_id IS NULL AND merchant_acceptance_point_id IS NOT NULL)
@@ -4314,7 +4372,7 @@ COMMENT ON COLUMN merchant_payment_links.status IS 'active | retiring | expired 
 COMMENT ON COLUMN merchant_payment_links.valid_until IS 'Deadline until which a retiring version remains accepted.';
 
 -- Terminal versions are immutable; a lifecycle write may not re-open them.
-CREATE OR REPLACE FUNCTION bnpl.enforce_merchant_payment_link_lifecycle ()
+CREATE OR REPLACE FUNCTION bnpl.enforce_merchant_payment_link_lifecycle()
 RETURNS trigger
 LANGUAGE plpgsql
 SET search_path = pg_catalog, bnpl
@@ -4383,19 +4441,19 @@ END;
 $body$;
 
 CREATE TRIGGER enforce_merchant_payment_link_lifecycle
-    BEFORE INSERT OR UPDATE ON merchant_payment_links
-    FOR EACH ROW
-    EXECUTE FUNCTION bnpl.enforce_merchant_payment_link_lifecycle ();
+BEFORE INSERT OR UPDATE ON merchant_payment_links
+FOR EACH ROW
+EXECUTE FUNCTION bnpl.enforce_merchant_payment_link_lifecycle();
 
 -- At most one active version per logical root.
 CREATE UNIQUE INDEX IF NOT EXISTS uq_merchant_payment_links_active_root ON merchant_payment_links (root_link_id)
 WHERE
-    status = 'active';
+status = 'active';
 
 -- At most one retiring version per logical root.
 CREATE UNIQUE INDEX IF NOT EXISTS uq_merchant_payment_links_retiring_root ON merchant_payment_links (root_link_id)
 WHERE
-    status = 'retiring';
+status = 'retiring';
 
 CREATE INDEX IF NOT EXISTS idx_merchant_payment_links_merchant ON merchant_payment_links (external_merchant_id);
 
@@ -4406,18 +4464,18 @@ CREATE INDEX IF NOT EXISTS idx_merchant_payment_links_root ON merchant_payment_l
 -- Supports ExpireDue: retiring versions whose grace window has elapsed.
 CREATE INDEX IF NOT EXISTS idx_merchant_payment_links_retiring_due ON merchant_payment_links (valid_until)
 WHERE
-    status = 'retiring';
+status = 'retiring';
 
 -- checkout_sessions is declared before merchant_payment_links, so the FK is attached here.
 ALTER TABLE checkout_sessions
-    ADD CONSTRAINT fk_checkout_sessions_merchant_payment_link
-    FOREIGN KEY (merchant_payment_link_id, merchant_profile_id, merchant_outlet_id)
-    REFERENCES merchant_payment_links (id, merchant_profile_id, merchant_outlet_id);
+ADD CONSTRAINT fk_checkout_sessions_merchant_payment_link
+FOREIGN KEY (merchant_payment_link_id, merchant_profile_id, merchant_outlet_id)
+REFERENCES merchant_payment_links (id, merchant_profile_id, merchant_outlet_id);
 
 ALTER TABLE checkout_sessions
-    ADD CONSTRAINT fk_checkout_sessions_payment_link_point
-    FOREIGN KEY (merchant_payment_link_id, merchant_profile_id, merchant_acceptance_point_id)
-    REFERENCES merchant_payment_links (id, merchant_profile_id, merchant_acceptance_point_id);
+ADD CONSTRAINT fk_checkout_sessions_payment_link_point
+FOREIGN KEY (merchant_payment_link_id, merchant_profile_id, merchant_acceptance_point_id)
+REFERENCES merchant_payment_links (id, merchant_profile_id, merchant_acceptance_point_id);
 
 -- Immutable attribution for a point-backed Decision. Consent rows carry the
 -- exact accepted template revision and artifact digest, not merely an agreement type.
@@ -4436,11 +4494,11 @@ CREATE TABLE checkout_point_decision_sources (
     CONSTRAINT uq_checkout_point_decision_generation UNIQUE (checkout_session_id, evaluation_generation),
     CONSTRAINT uq_checkout_point_exact_decision UNIQUE (decision_id, checkout_session_id, evaluation_generation),
     CONSTRAINT fk_checkout_point_decision_link
-        FOREIGN KEY (payment_link_version_id, merchant_profile_id, acceptance_point_id)
-        REFERENCES merchant_payment_links (id, merchant_profile_id, merchant_acceptance_point_id)
+    FOREIGN KEY (payment_link_version_id, merchant_profile_id, acceptance_point_id)
+    REFERENCES merchant_payment_links (id, merchant_profile_id, merchant_acceptance_point_id)
 );
 
-CREATE OR REPLACE FUNCTION bnpl.guard_checkout_point_decision_source () RETURNS trigger
+CREATE OR REPLACE FUNCTION bnpl.guard_checkout_point_decision_source() RETURNS trigger
 LANGUAGE plpgsql SET search_path = pg_catalog, bnpl AS $body$
 BEGIN
     IF TG_OP <> 'INSERT' THEN
@@ -4488,41 +4546,43 @@ $body$;
 
 CREATE TRIGGER guard_checkout_point_decision_source
 BEFORE INSERT OR UPDATE OR DELETE ON checkout_point_decision_sources
-FOR EACH ROW EXECUTE FUNCTION bnpl.guard_checkout_point_decision_source ();
+FOR EACH ROW EXECUTE FUNCTION bnpl.guard_checkout_point_decision_source();
 
 ALTER TABLE contracts
-    ADD COLUMN point_checkout_session_id uuid REFERENCES checkout_sessions (id),
-    ADD CONSTRAINT uq_point_contract_checkout_decision UNIQUE (id, point_checkout_session_id, decision_id);
+ADD COLUMN point_checkout_session_id uuid REFERENCES checkout_sessions (id),
+ADD CONSTRAINT uq_point_contract_checkout_decision UNIQUE (id, point_checkout_session_id, decision_id);
 
 ALTER TABLE checkout_sessions
-    ADD COLUMN point_bound_decision_id uuid GENERATED ALWAYS AS (
-        CASE WHEN merchant_acceptance_point_id IS NOT NULL THEN decision_id END
-    ) STORED,
-    ADD COLUMN point_bound_contract_id uuid GENERATED ALWAYS AS (
-        CASE WHEN merchant_acceptance_point_id IS NOT NULL THEN contract_id END
-    ) STORED,
-    ADD CONSTRAINT fk_checkout_point_bound_decision FOREIGN KEY (point_bound_decision_id, id, evaluation_generation)
-        REFERENCES checkout_point_decision_sources (decision_id, checkout_session_id, evaluation_generation),
-    ADD CONSTRAINT fk_checkout_point_bound_contract FOREIGN KEY (point_bound_contract_id, id, decision_id)
-        REFERENCES contracts (id, point_checkout_session_id, decision_id);
+ADD COLUMN point_bound_decision_id uuid GENERATED ALWAYS AS (
+    CASE WHEN merchant_acceptance_point_id IS NOT NULL THEN decision_id END
+) STORED,
+ADD COLUMN point_bound_contract_id uuid GENERATED ALWAYS AS (
+    CASE WHEN merchant_acceptance_point_id IS NOT NULL THEN contract_id END
+) STORED,
+ADD CONSTRAINT fk_checkout_point_bound_decision FOREIGN KEY (point_bound_decision_id, id, evaluation_generation)
+REFERENCES checkout_point_decision_sources (decision_id, checkout_session_id, evaluation_generation),
+ADD CONSTRAINT fk_checkout_point_bound_contract FOREIGN KEY (point_bound_contract_id, id, decision_id)
+REFERENCES contracts (id, point_checkout_session_id, decision_id);
 
 -- Capture the exact FC payout destination atomically with the internal point
 -- commitment; this is not availability evidence for a new purchase.
 ALTER TABLE checkout_sessions
-    ADD COLUMN settlement_destination_id uuid,
-    ADD COLUMN settlement_destination_version bigint,
-    ADD COLUMN settlement_destination_observed_at timestamptz,
-    ADD CONSTRAINT chk_checkout_point_settlement_destination CHECK (
-        CASE WHEN point_bound_contract_id IS NOT NULL THEN
-            num_nonnulls(settlement_destination_id, settlement_destination_version, settlement_destination_observed_at) = 3
-            AND settlement_destination_id <> '00000000-0000-0000-0000-000000000000'::uuid
-            AND settlement_destination_version > 0 AND isfinite(settlement_destination_observed_at)
+ADD COLUMN settlement_destination_id uuid,
+ADD COLUMN settlement_destination_version bigint,
+ADD COLUMN settlement_destination_observed_at timestamptz,
+ADD CONSTRAINT chk_checkout_point_settlement_destination CHECK (
+    CASE
+        WHEN point_bound_contract_id IS NOT NULL
+            THEN
+                num_nonnulls(settlement_destination_id, settlement_destination_version, settlement_destination_observed_at) = 3
+                AND settlement_destination_id <> '00000000-0000-0000-0000-000000000000'::uuid
+                AND settlement_destination_version > 0 AND isfinite(settlement_destination_observed_at)
         ELSE
             num_nonnulls(settlement_destination_id, settlement_destination_version, settlement_destination_observed_at) = 0
-        END
-    );
+    END
+);
 
-CREATE FUNCTION bnpl.guard_checkout_point_settlement_destination () RETURNS trigger
+CREATE FUNCTION bnpl.guard_checkout_point_settlement_destination() RETURNS trigger
 LANGUAGE plpgsql SET search_path = pg_catalog, bnpl AS $body$
 BEGIN
     IF OLD.settlement_destination_id IS NOT NULL AND
@@ -4538,9 +4598,9 @@ $body$;
 
 CREATE TRIGGER guard_checkout_point_settlement_destination
 BEFORE UPDATE ON checkout_sessions
-FOR EACH ROW EXECUTE FUNCTION bnpl.guard_checkout_point_settlement_destination ();
+FOR EACH ROW EXECUTE FUNCTION bnpl.guard_checkout_point_settlement_destination();
 
-CREATE OR REPLACE FUNCTION bnpl.guard_contract_point_decision_source () RETURNS trigger
+CREATE OR REPLACE FUNCTION bnpl.guard_contract_point_decision_source() RETURNS trigger
 LANGUAGE plpgsql SET search_path = pg_catalog, bnpl AS $body$
 DECLARE
     source bnpl.checkout_point_decision_sources%ROWTYPE;
@@ -4594,7 +4654,7 @@ $body$;
 
 CREATE TRIGGER guard_contract_point_decision_source
 BEFORE INSERT OR UPDATE ON contracts
-FOR EACH ROW EXECUTE FUNCTION bnpl.guard_contract_point_decision_source ();
+FOR EACH ROW EXECUTE FUNCTION bnpl.guard_contract_point_decision_source();
 
 -- A durable, independent authorization to start one financial checkout.
 -- Recording it does not change legacy confirmation attempts or dispatch work.
@@ -4611,21 +4671,23 @@ CREATE TABLE point_checkout_financial_confirmations (
     contract_id uuid NOT NULL UNIQUE,
     destination_id uuid NOT NULL CHECK (destination_id <> '00000000-0000-0000-0000-000000000000'::uuid),
     destination_version bigint NOT NULL CHECK (destination_version > 0),
-    destination_observed_at timestamptz NOT NULL CHECK (isfinite(destination_observed_at)
-        AND destination_observed_at > TIMESTAMPTZ '0001-01-01 00:00:00+00'),
+    destination_observed_at timestamptz NOT NULL CHECK (
+        isfinite(destination_observed_at)
+        AND destination_observed_at > TIMESTAMPTZ '0001-01-01 00:00:00+00'
+    ),
     command_id uuid NOT NULL UNIQUE CHECK (command_id <> '00000000-0000-0000-0000-000000000000'::uuid),
     claimed_at timestamptz NOT NULL CHECK (isfinite(claimed_at)),
     CONSTRAINT fk_point_financial_confirmation_decision FOREIGN KEY (decision_id, checkout_session_id, evaluation_generation)
-        REFERENCES checkout_point_decision_sources (decision_id, checkout_session_id, evaluation_generation),
+    REFERENCES checkout_point_decision_sources (decision_id, checkout_session_id, evaluation_generation),
     CONSTRAINT fk_point_financial_confirmation_contract FOREIGN KEY (contract_id, checkout_session_id, decision_id)
-        REFERENCES contracts (id, point_checkout_session_id, decision_id),
+    REFERENCES contracts (id, point_checkout_session_id, decision_id),
     CONSTRAINT fk_point_financial_confirmation_link FOREIGN KEY (payment_link_id, merchant_profile_id, acceptance_point_id)
-        REFERENCES merchant_payment_links (id, merchant_profile_id, merchant_acceptance_point_id),
+    REFERENCES merchant_payment_links (id, merchant_profile_id, merchant_acceptance_point_id),
     CONSTRAINT fk_point_financial_confirmation_activation FOREIGN KEY (acceptance_point_id, activation_revision)
-        REFERENCES merchant_acceptance_point_lifecycle (acceptance_point_id, revision)
+    REFERENCES merchant_acceptance_point_lifecycle (acceptance_point_id, revision)
 );
 
-CREATE FUNCTION bnpl.guard_point_checkout_financial_confirmation () RETURNS trigger
+CREATE FUNCTION bnpl.guard_point_checkout_financial_confirmation() RETURNS trigger
 LANGUAGE plpgsql SET search_path = pg_catalog, bnpl AS $body$
 BEGIN
     IF TG_OP <> 'INSERT' THEN
@@ -4703,12 +4765,12 @@ $body$;
 
 CREATE TRIGGER guard_point_checkout_financial_confirmation
 BEFORE INSERT OR UPDATE OR DELETE ON point_checkout_financial_confirmations
-FOR EACH ROW EXECUTE FUNCTION bnpl.guard_point_checkout_financial_confirmation ();
+FOR EACH ROW EXECUTE FUNCTION bnpl.guard_point_checkout_financial_confirmation();
 
 CREATE INDEX IF NOT EXISTS idx_checkout_sessions_merchant_payment_link
-    ON checkout_sessions (merchant_payment_link_id)
+ON checkout_sessions (merchant_payment_link_id)
 WHERE
-    merchant_payment_link_id IS NOT NULL;
+merchant_payment_link_id IS NOT NULL;
 
 -- -----------------------------------------------------------------------------
 -- Merchant Payment Link Issuance Deliveries
@@ -4716,7 +4778,7 @@ WHERE
 -- Idempotency history for Create/Rotate. The public token lives on
 -- merchant_payment_links; this table tracks caller keys and replay windows.
 CREATE TABLE IF NOT EXISTS merchant_payment_link_issuance_deliveries (
-    id uuid PRIMARY KEY DEFAULT gen_random_uuid (),
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     -- Logical root for rotate/create-root scoping. For create, equals the new link id.
     root_link_id uuid NOT NULL REFERENCES merchant_payment_links (id),
     -- Version created by this issuance.
@@ -4729,8 +4791,8 @@ CREATE TABLE IF NOT EXISTS merchant_payment_link_issuance_deliveries (
     created_at timestamptz NOT NULL DEFAULT now(),
     CONSTRAINT uq_merchant_payment_link_issuance_deliveries_idempotency UNIQUE (root_link_id, idempotency_key),
     CONSTRAINT fk_payment_link_issuance_delivery_attribution
-        FOREIGN KEY (link_id, root_link_id, external_merchant_id)
-        REFERENCES merchant_payment_links (id, root_link_id, external_merchant_id),
+    FOREIGN KEY (link_id, root_link_id, external_merchant_id)
+    REFERENCES merchant_payment_links (id, root_link_id, external_merchant_id),
     CONSTRAINT chk_merchant_payment_link_issuance_deliveries_key CHECK (
         char_length(idempotency_key) BETWEEN 1 AND 160
     )
@@ -4739,14 +4801,14 @@ CREATE TABLE IF NOT EXISTS merchant_payment_link_issuance_deliveries (
 COMMENT ON TABLE merchant_payment_link_issuance_deliveries IS 'Idempotency delivery for payment-link Create/Rotate; token material stays on merchant_payment_links.';
 
 CREATE UNIQUE INDEX IF NOT EXISTS uq_merchant_payment_link_issuance_deliveries_create_key
-    ON merchant_payment_link_issuance_deliveries (external_merchant_id, idempotency_key)
+ON merchant_payment_link_issuance_deliveries (external_merchant_id, idempotency_key)
 WHERE idempotency_key LIKE 'create:%';
 
 -- -----------------------------------------------------------------------------
 -- Short Links (modular URL shortener; no BNPL domain FKs)
 -- -----------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS short_links (
-    id uuid PRIMARY KEY DEFAULT gen_random_uuid (),
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     -- Public opaque path segment (generated or configured static alias).
     code text NOT NULL,
     -- HTTPS destination browsers are redirected to.
@@ -4770,7 +4832,7 @@ COMMENT ON COLUMN short_links.destination_url IS 'HTTPS destination returned as 
 
 CREATE INDEX IF NOT EXISTS short_links_active_code_idx ON short_links (code)
 WHERE
-    revoked_at IS NULL;
+revoked_at IS NULL;
 
 -- -----------------------------------------------------------------------------
 -- Repayment Batches (Financial Core CollectionPayment orchestration)
@@ -4813,13 +4875,13 @@ CREATE TABLE IF NOT EXISTS repayment_batches (
 CREATE INDEX IF NOT EXISTS idx_repayment_batches_reconcile_due
 ON repayment_batches (next_reconciliation_at, created_at)
 WHERE
-    status IN ('created', 'prepared', 'starting', 'requires_action', 'reconciling', 'accounting_pending');
+status IN ('created', 'prepared', 'starting', 'requires_action', 'reconciling', 'accounting_pending');
 
 -- Active installment reservation for a repayment batch. Claims are released
 -- logically (released_at) so Runtime never needs DELETE. At most one active
 -- claim may exist per installment.
 CREATE TABLE IF NOT EXISTS repayment_batch_installment_claims (
-    id uuid PRIMARY KEY DEFAULT gen_random_uuid (),
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     installment_id uuid NOT NULL REFERENCES installments (id),
     batch_id uuid NOT NULL REFERENCES repayment_batches (id),
     created_at timestamptz NOT NULL,
@@ -4832,7 +4894,7 @@ CREATE TABLE IF NOT EXISTS repayment_batch_installment_claims (
 CREATE UNIQUE INDEX IF NOT EXISTS uq_repayment_batch_claims_active_installment
 ON repayment_batch_installment_claims (installment_id)
 WHERE
-    released_at IS NULL;
+released_at IS NULL;
 
 CREATE INDEX IF NOT EXISTS idx_repayment_batch_claims_batch
 ON repayment_batch_installment_claims (batch_id);
@@ -4884,7 +4946,7 @@ ON repayment_batch_settlement_allocations (settlement_id);
 -- cancellations move status (assessed -> adjusted | canceled) and append
 -- history in metadata. Money movement stays in Financial Core.
 CREATE TABLE IF NOT EXISTS merchant_commissions (
-    id uuid PRIMARY KEY DEFAULT gen_random_uuid (),
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     -- One commission snapshot per contract.
     contract_id uuid NOT NULL REFERENCES contracts (id),
     merchant_profile_id uuid NOT NULL REFERENCES merchant_profiles (id),
@@ -4927,7 +4989,7 @@ ON merchant_commissions (merchant_profile_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_merchant_commissions_agreement
 ON merchant_commissions (agreement_id)
 WHERE
-    agreement_id IS NOT NULL;
+agreement_id IS NOT NULL;
 
 -- Commission quote pinned before the first Financial Core merchant entitlement
 -- call. Entitlement retries and the activation record replay this exact quote,
@@ -4975,7 +5037,7 @@ CREATE TABLE IF NOT EXISTS merchant_commission_quotes (
 -- Settlement plan freezes gross / commission / net for one contract. The
 -- invariant net = gross - commission is enforced by the database as well.
 CREATE TABLE IF NOT EXISTS merchant_settlement_plans (
-    id uuid PRIMARY KEY DEFAULT gen_random_uuid (),
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     -- One active settlement plan snapshot per contract.
     contract_id uuid NOT NULL REFERENCES contracts (id),
     merchant_commission_id uuid NOT NULL,
@@ -5022,7 +5084,7 @@ ON merchant_settlement_plans (merchant_profile_id, status, created_at DESC);
 -- (claim_owner / claim_until); Financial Core is called outside the claim
 -- transaction and idempotency_key is stable across every retry.
 CREATE TABLE IF NOT EXISTS merchant_settlement_installments (
-    id uuid PRIMARY KEY DEFAULT gen_random_uuid (),
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     plan_id uuid NOT NULL REFERENCES merchant_settlement_plans (id),
     sequence integer NOT NULL,
     -- Share of net in basis points; shares of one plan sum to 10000 (use-case invariant).
@@ -5075,18 +5137,18 @@ ON merchant_settlement_installments (plan_id, sequence);
 CREATE INDEX IF NOT EXISTS idx_merchant_settlement_installments_due
 ON merchant_settlement_installments (due_at, id)
 WHERE
-    status IN ('pending', 'adjusted');
+status IN ('pending', 'adjusted');
 
 CREATE INDEX IF NOT EXISTS idx_merchant_settlement_installments_claim_expiry
 ON merchant_settlement_installments (claim_until)
 WHERE
-    status = 'claimed';
+status = 'claimed';
 
 -- Reconciliation scan for instructions sent to Financial Core but unresolved.
 CREATE INDEX IF NOT EXISTS idx_merchant_settlement_installments_sent
 ON merchant_settlement_installments (next_reconcile_at, id)
 WHERE
-    status = 'sent';
+status = 'sent';
 
 -- Authoritative refund inbox: unresolved entries fence new settlement claims.
 CREATE TABLE IF NOT EXISTS merchant_settlement_refund_inbox (
@@ -5119,7 +5181,7 @@ WHERE applied_at IS NULL;
 -- This queue records the commercial adjustment and the recovery instruction,
 -- not a ledger entry. Financial success requires separate authoritative evidence.
 CREATE TABLE IF NOT EXISTS merchant_settlement_adjustments (
-    id uuid PRIMARY KEY DEFAULT gen_random_uuid (),
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     plan_id uuid NOT NULL REFERENCES merchant_settlement_plans (id),
     contract_id uuid NOT NULL REFERENCES contracts (id),
     command_key text NOT NULL CHECK (char_length(command_key) BETWEEN 1 AND 128),
@@ -5157,8 +5219,10 @@ CREATE TABLE IF NOT EXISTS merchant_settlement_adjustments (
     CHECK (recovery_delta_amount_minor = 0 OR btrim(merchant_entitlement_id) <> ''),
     CHECK ((state = 'not_required') = (recovery_delta_amount_minor = 0)),
     CHECK (state NOT IN ('accepted', 'succeeded') OR financial_adjustment_id IS NOT NULL),
-    CHECK (state NOT IN ('succeeded', 'failed') OR
-        (financial_adjustment_id IS NOT NULL AND authoritative_result_ref IS NOT NULL AND authoritative_occurred_at IS NOT NULL))
+    CHECK (
+        state NOT IN ('succeeded', 'failed')
+        OR (financial_adjustment_id IS NOT NULL AND authoritative_result_ref IS NOT NULL AND authoritative_occurred_at IS NOT NULL)
+    )
 );
 
 CREATE INDEX IF NOT EXISTS idx_merchant_settlement_adjustments_recovery_due
@@ -5169,14 +5233,14 @@ WHERE state IN ('pending', 'accepted', 'unresolved');
 -- Pin definitive failures to the then-current commercial adjustment, not a
 -- timestamp: provider/BNPL clocks and retries need not share an ordering.
 ALTER TABLE merchant_settlement_installments
-    ADD COLUMN IF NOT EXISTS failed_commercial_adjustment_id uuid
-    REFERENCES merchant_settlement_adjustments (id);
+ADD COLUMN IF NOT EXISTS failed_commercial_adjustment_id uuid
+REFERENCES merchant_settlement_adjustments (id);
 
 
 -- Phase 4 financial snapshots and lifecycle are protected for direct Runtime
 -- SQL as well as repository calls. Triggers do not verify external messages:
 -- the adapter/use case still owns Financial Core authority and correlation.
-CREATE OR REPLACE FUNCTION bnpl.guard_merchant_commission_quote () RETURNS trigger
+CREATE OR REPLACE FUNCTION bnpl.guard_merchant_commission_quote() RETURNS trigger
 LANGUAGE plpgsql SET search_path = pg_catalog, bnpl AS $body$
 BEGIN
     IF NEW.commission_amount_minor <>
@@ -5227,9 +5291,9 @@ $body$;
 DROP TRIGGER IF EXISTS guard_merchant_commission_quote ON merchant_commission_quotes;
 CREATE TRIGGER guard_merchant_commission_quote
 BEFORE INSERT ON merchant_commission_quotes
-FOR EACH ROW EXECUTE FUNCTION bnpl.guard_merchant_commission_quote ();
+FOR EACH ROW EXECUTE FUNCTION bnpl.guard_merchant_commission_quote();
 
-CREATE OR REPLACE FUNCTION bnpl.guard_merchant_commission_snapshot () RETURNS trigger
+CREATE OR REPLACE FUNCTION bnpl.guard_merchant_commission_snapshot() RETURNS trigger
 LANGUAGE plpgsql SET search_path = pg_catalog, bnpl AS $body$
 BEGIN
     IF TG_OP = 'INSERT' THEN
@@ -5276,9 +5340,9 @@ $body$;
 DROP TRIGGER IF EXISTS guard_merchant_commission_snapshot ON merchant_commissions;
 CREATE TRIGGER guard_merchant_commission_snapshot
 BEFORE INSERT OR UPDATE ON merchant_commissions
-FOR EACH ROW EXECUTE FUNCTION bnpl.guard_merchant_commission_snapshot ();
+FOR EACH ROW EXECUTE FUNCTION bnpl.guard_merchant_commission_snapshot();
 
-CREATE OR REPLACE FUNCTION bnpl.guard_merchant_settlement_plan_snapshot () RETURNS trigger
+CREATE OR REPLACE FUNCTION bnpl.guard_merchant_settlement_plan_snapshot() RETURNS trigger
 LANGUAGE plpgsql SET search_path = pg_catalog, bnpl AS $body$
 BEGIN
     IF TG_OP = 'INSERT' THEN
@@ -5324,9 +5388,9 @@ $body$;
 DROP TRIGGER IF EXISTS guard_merchant_settlement_plan_snapshot ON merchant_settlement_plans;
 CREATE TRIGGER guard_merchant_settlement_plan_snapshot
 BEFORE INSERT OR UPDATE ON merchant_settlement_plans
-FOR EACH ROW EXECUTE FUNCTION bnpl.guard_merchant_settlement_plan_snapshot ();
+FOR EACH ROW EXECUTE FUNCTION bnpl.guard_merchant_settlement_plan_snapshot();
 
-CREATE OR REPLACE FUNCTION bnpl.guard_merchant_settlement_installment () RETURNS trigger
+CREATE OR REPLACE FUNCTION bnpl.guard_merchant_settlement_installment() RETURNS trigger
 LANGUAGE plpgsql SET search_path = pg_catalog, bnpl AS $body$
 BEGIN
     IF TG_OP = 'INSERT' THEN
@@ -5397,9 +5461,9 @@ $body$;
 DROP TRIGGER IF EXISTS guard_merchant_settlement_installment ON merchant_settlement_installments;
 CREATE TRIGGER guard_merchant_settlement_installment
 BEFORE INSERT OR UPDATE ON merchant_settlement_installments
-FOR EACH ROW EXECUTE FUNCTION bnpl.guard_merchant_settlement_installment ();
+FOR EACH ROW EXECUTE FUNCTION bnpl.guard_merchant_settlement_installment();
 
-CREATE OR REPLACE FUNCTION bnpl.verify_merchant_settlement_initial_totals () RETURNS trigger
+CREATE OR REPLACE FUNCTION bnpl.verify_merchant_settlement_initial_totals() RETURNS trigger
 LANGUAGE plpgsql SET search_path = pg_catalog, bnpl AS $body$
 DECLARE
     total_shares bigint;
@@ -5422,10 +5486,10 @@ DROP TRIGGER IF EXISTS verify_merchant_settlement_initial_totals ON merchant_set
 CREATE CONSTRAINT TRIGGER verify_merchant_settlement_initial_totals
 AFTER INSERT ON merchant_settlement_plans
 DEFERRABLE INITIALLY DEFERRED
-FOR EACH ROW EXECUTE FUNCTION bnpl.verify_merchant_settlement_initial_totals ();
+FOR EACH ROW EXECUTE FUNCTION bnpl.verify_merchant_settlement_initial_totals();
 
 
-CREATE OR REPLACE FUNCTION bnpl.guard_merchant_settlement_refund_inbox () RETURNS trigger
+CREATE OR REPLACE FUNCTION bnpl.guard_merchant_settlement_refund_inbox() RETURNS trigger
 LANGUAGE plpgsql SET search_path = pg_catalog, bnpl AS $body$
 BEGIN
     IF TG_OP = 'INSERT' THEN
@@ -5454,7 +5518,7 @@ $body$;
 DROP TRIGGER IF EXISTS guard_merchant_settlement_refund_inbox ON merchant_settlement_refund_inbox;
 CREATE TRIGGER guard_merchant_settlement_refund_inbox
 BEFORE INSERT OR UPDATE ON merchant_settlement_refund_inbox
-FOR EACH ROW EXECUTE FUNCTION bnpl.guard_merchant_settlement_refund_inbox ();
+FOR EACH ROW EXECUTE FUNCTION bnpl.guard_merchant_settlement_refund_inbox();
 
 -- At most one value-changing refund can spend the same prior gross.
 -- This also fences competing writers using a repeatable-read snapshot.
@@ -5462,7 +5526,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS uq_msa_nonzero_prior_gross
 ON merchant_settlement_adjustments (plan_id, prior_gross_amount_minor)
 WHERE revised_gross_amount_minor < prior_gross_amount_minor AND reason_code <> 'late_settlement_after_cancel';
 
-CREATE OR REPLACE FUNCTION bnpl.guard_merchant_settlement_adjustment () RETURNS trigger
+CREATE OR REPLACE FUNCTION bnpl.guard_merchant_settlement_adjustment() RETURNS trigger
 LANGUAGE plpgsql SET search_path = pg_catalog, bnpl AS $body$
 DECLARE
     previous_gross bigint;
@@ -5544,9 +5608,9 @@ $body$;
 DROP TRIGGER IF EXISTS guard_merchant_settlement_adjustment ON merchant_settlement_adjustments;
 CREATE TRIGGER guard_merchant_settlement_adjustment
 BEFORE INSERT OR UPDATE ON merchant_settlement_adjustments
-FOR EACH ROW EXECUTE FUNCTION bnpl.guard_merchant_settlement_adjustment ();
+FOR EACH ROW EXECUTE FUNCTION bnpl.guard_merchant_settlement_adjustment();
 
-CREATE OR REPLACE FUNCTION bnpl.verify_merchant_settlement_adjusted_totals () RETURNS trigger
+CREATE OR REPLACE FUNCTION bnpl.verify_merchant_settlement_adjusted_totals() RETURNS trigger
 LANGUAGE plpgsql SET search_path = pg_catalog, bnpl AS $body$
 DECLARE
     paid_minor numeric;
@@ -5591,10 +5655,10 @@ DROP TRIGGER IF EXISTS verify_merchant_settlement_adjusted_totals ON merchant_se
 CREATE CONSTRAINT TRIGGER verify_merchant_settlement_adjusted_totals
 AFTER INSERT ON merchant_settlement_adjustments
 DEFERRABLE INITIALLY DEFERRED
-FOR EACH ROW EXECUTE FUNCTION bnpl.verify_merchant_settlement_adjusted_totals ();
+FOR EACH ROW EXECUTE FUNCTION bnpl.verify_merchant_settlement_adjusted_totals();
 
 
-CREATE OR REPLACE FUNCTION bnpl.guard_contract_merchant_financial_binding () RETURNS trigger
+CREATE OR REPLACE FUNCTION bnpl.guard_contract_merchant_financial_binding() RETURNS trigger
 LANGUAGE plpgsql SET search_path = pg_catalog, bnpl AS $body$
 BEGIN
     IF TG_OP = 'UPDATE' THEN
@@ -5637,19 +5701,19 @@ $body$;
 DROP TRIGGER IF EXISTS guard_contract_merchant_financial_binding ON contracts;
 CREATE TRIGGER guard_contract_merchant_financial_binding
 BEFORE UPDATE ON contracts
-FOR EACH ROW EXECUTE FUNCTION bnpl.guard_contract_merchant_financial_binding ();
+FOR EACH ROW EXECUTE FUNCTION bnpl.guard_contract_merchant_financial_binding();
 
 DROP TRIGGER IF EXISTS verify_contract_insert_merchant_financial_binding ON contracts;
 CREATE CONSTRAINT TRIGGER verify_contract_insert_merchant_financial_binding
 AFTER INSERT ON contracts
 DEFERRABLE INITIALLY DEFERRED
-FOR EACH ROW EXECUTE FUNCTION bnpl.guard_contract_merchant_financial_binding ();
+FOR EACH ROW EXECUTE FUNCTION bnpl.guard_contract_merchant_financial_binding();
 
 CREATE UNIQUE INDEX IF NOT EXISTS uq_merchant_settlement_instruction_identity
 ON merchant_settlement_installments (financial_settlement_instruction_id)
 WHERE financial_settlement_instruction_id IS NOT NULL;
 
-CREATE OR REPLACE FUNCTION bnpl.verify_merchant_settlement_installment_totals () RETURNS trigger
+CREATE OR REPLACE FUNCTION bnpl.verify_merchant_settlement_installment_totals() RETURNS trigger
 LANGUAGE plpgsql SET search_path = pg_catalog, bnpl AS $body$
 DECLARE
     settlement_plan_id uuid;
@@ -5782,25 +5846,25 @@ DROP TRIGGER IF EXISTS verify_merchant_settlement_installment_totals ON merchant
 CREATE CONSTRAINT TRIGGER verify_merchant_settlement_installment_totals
 AFTER INSERT OR UPDATE ON merchant_settlement_installments
 DEFERRABLE INITIALLY DEFERRED
-FOR EACH ROW EXECUTE FUNCTION bnpl.verify_merchant_settlement_installment_totals ();
+FOR EACH ROW EXECUTE FUNCTION bnpl.verify_merchant_settlement_installment_totals();
 
 DROP TRIGGER IF EXISTS verify_merchant_settlement_plan_position ON merchant_settlement_plans;
 CREATE CONSTRAINT TRIGGER verify_merchant_settlement_plan_position
 AFTER UPDATE ON merchant_settlement_plans
 DEFERRABLE INITIALLY DEFERRED
-FOR EACH ROW EXECUTE FUNCTION bnpl.verify_merchant_settlement_installment_totals ();
+FOR EACH ROW EXECUTE FUNCTION bnpl.verify_merchant_settlement_installment_totals();
 
 DROP TRIGGER IF EXISTS verify_merchant_commission_cancel_position ON merchant_commissions;
 CREATE CONSTRAINT TRIGGER verify_merchant_commission_cancel_position
 AFTER UPDATE ON merchant_commissions
 DEFERRABLE INITIALLY DEFERRED
-FOR EACH ROW EXECUTE FUNCTION bnpl.verify_merchant_settlement_installment_totals ();
+FOR EACH ROW EXECUTE FUNCTION bnpl.verify_merchant_settlement_installment_totals();
 
 DROP TRIGGER IF EXISTS verify_merchant_adjustment_position ON merchant_settlement_adjustments;
 CREATE CONSTRAINT TRIGGER verify_merchant_adjustment_position
 AFTER INSERT ON merchant_settlement_adjustments
 DEFERRABLE INITIALLY DEFERRED
-FOR EACH ROW EXECUTE FUNCTION bnpl.verify_merchant_settlement_installment_totals ();
+FOR EACH ROW EXECUTE FUNCTION bnpl.verify_merchant_settlement_installment_totals();
 
 -- -----------------------------------------------------------------------------
 -- Repayment Reminders (per-installment SMS request audit + semantic dedupe)
@@ -5810,7 +5874,7 @@ FOR EACH ROW EXECUTE FUNCTION bnpl.verify_merchant_settlement_installment_totals
 -- identity), not by a customer-day quota. Phone numbers are never stored here;
 -- Notification Service resolves recipients from external_customer_id.
 CREATE TABLE IF NOT EXISTS repayment_reminders (
-    id uuid PRIMARY KEY DEFAULT gen_random_uuid (),
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     customer_id uuid NOT NULL REFERENCES customer_profiles (id),
     -- External Customer Reference / Identity identifier for Notification Service.
     external_customer_id uuid NOT NULL,
@@ -5854,7 +5918,7 @@ CREATE INDEX IF NOT EXISTS repayment_reminders_short_link_id_idx ON repayment_re
 -- The general-purpose decisions table is intentionally unchanged. Specialized
 -- Collections records reference Decision IDs via foreign keys.
 CREATE TABLE IF NOT EXISTS default_episodes (
-    id uuid PRIMARY KEY DEFAULT gen_random_uuid (),
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     customer_id uuid NOT NULL REFERENCES customer_profiles (id),
     credit_owner_id uuid NOT NULL REFERENCES credit_owners (id),
     status text NOT NULL,
@@ -5870,7 +5934,7 @@ CREATE TABLE IF NOT EXISTS default_episodes (
     CONSTRAINT fk_default_episode_customer_owner FOREIGN KEY (customer_id, credit_owner_id) REFERENCES customer_profiles (id, credit_owner_id)
 );
 
-CREATE OR REPLACE FUNCTION bnpl.set_default_episode_owner () RETURNS trigger
+CREATE OR REPLACE FUNCTION bnpl.set_default_episode_owner() RETURNS trigger
 LANGUAGE plpgsql SET search_path = bnpl, pg_temp AS $default_owner$
 DECLARE owner_id uuid;
 BEGIN
@@ -5890,13 +5954,13 @@ END
 $default_owner$;
 CREATE TRIGGER default_episodes_owner
 BEFORE INSERT OR UPDATE ON default_episodes FOR EACH ROW
-EXECUTE FUNCTION bnpl.set_default_episode_owner ();
+EXECUTE FUNCTION bnpl.set_default_episode_owner();
 
 COMMENT ON TABLE default_episodes IS 'One continuous customer default period; recovered episodes are retained forever.';
 
 CREATE UNIQUE INDEX IF NOT EXISTS default_episodes_one_active_per_customer_idx ON default_episodes (customer_id)
 WHERE
-    status = 'active';
+status = 'active';
 
 CREATE INDEX IF NOT EXISTS default_episodes_customer_started_idx ON default_episodes (customer_id, started_at DESC);
 
@@ -5923,7 +5987,7 @@ CREATE TABLE IF NOT EXISTS default_episode_triggers (
     )
 );
 
-CREATE OR REPLACE FUNCTION bnpl.set_default_trigger_customer () RETURNS trigger
+CREATE OR REPLACE FUNCTION bnpl.set_default_trigger_customer() RETURNS trigger
 LANGUAGE plpgsql SET search_path = bnpl, pg_temp AS $default_trigger_customer$
 BEGIN
     SELECT customer_id INTO STRICT NEW.customer_id FROM default_episodes WHERE id = NEW.episode_id;
@@ -5932,7 +5996,7 @@ END
 $default_trigger_customer$;
 CREATE TRIGGER default_episode_triggers_owner
 BEFORE INSERT ON default_episode_triggers FOR EACH ROW
-EXECUTE FUNCTION bnpl.set_default_trigger_customer ();
+EXECUTE FUNCTION bnpl.set_default_trigger_customer();
 
 -- Each installment records default-entry evidence at most once across episodes.
 CREATE UNIQUE INDEX IF NOT EXISTS uq_default_episode_triggers_installment
@@ -5941,7 +6005,7 @@ ON default_episode_triggers (installment_id);
 COMMENT ON TABLE default_episode_triggers IS 'Immutable per-installment default evidence; multiple installments may join one active episode.';
 
 CREATE TABLE IF NOT EXISTS customer_restrictions (
-    id uuid PRIMARY KEY DEFAULT gen_random_uuid (),
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     customer_id uuid NOT NULL REFERENCES customer_profiles (id),
     credit_owner_id uuid NOT NULL REFERENCES credit_owners (id),
     restriction_type text NOT NULL,
@@ -5962,7 +6026,7 @@ CREATE TABLE IF NOT EXISTS customer_restrictions (
     CONSTRAINT fk_restriction_episode_customer FOREIGN KEY (default_episode_id, customer_id) REFERENCES default_episodes (id, customer_id)
 );
 
-CREATE OR REPLACE FUNCTION bnpl.set_customer_restriction_owner () RETURNS trigger
+CREATE OR REPLACE FUNCTION bnpl.set_customer_restriction_owner() RETURNS trigger
 LANGUAGE plpgsql SET search_path = bnpl, pg_temp AS $restriction_owner$
 DECLARE owner_id uuid;
 BEGIN
@@ -5983,7 +6047,7 @@ END
 $restriction_owner$;
 CREATE TRIGGER customer_restrictions_owner
 BEFORE INSERT OR UPDATE ON customer_restrictions FOR EACH ROW
-EXECUTE FUNCTION bnpl.set_customer_restriction_owner ();
+EXECUTE FUNCTION bnpl.set_customer_restriction_owner();
 
 CREATE INDEX IF NOT EXISTS idx_customer_restrictions_owner_active ON customer_restrictions (credit_owner_id, applied_at)
 WHERE status = 'active';
@@ -5992,14 +6056,14 @@ COMMENT ON TABLE customer_restrictions IS 'Durable customer capability restricti
 
 CREATE UNIQUE INDEX IF NOT EXISTS customer_restrictions_one_active_reason_idx ON customer_restrictions (customer_id, restriction_type, reason)
 WHERE
-    status = 'active';
+status = 'active';
 
 CREATE INDEX IF NOT EXISTS customer_restrictions_customer_active_idx ON customer_restrictions (customer_id)
 WHERE
-    status = 'active';
+status = 'active';
 
 CREATE TABLE IF NOT EXISTS collections_cases (
-    id uuid PRIMARY KEY DEFAULT gen_random_uuid (),
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     customer_id uuid NOT NULL REFERENCES customer_profiles (id),
     default_episode_id uuid NOT NULL REFERENCES default_episodes (id) ON DELETE RESTRICT,
     opening_decision_id uuid NOT NULL REFERENCES decisions (id),
@@ -6017,7 +6081,7 @@ COMMENT ON TABLE collections_cases IS 'Human/legal collections workflow for one 
 CREATE INDEX IF NOT EXISTS collections_cases_customer_created_idx ON collections_cases (customer_id, created_at DESC);
 
 CREATE TABLE IF NOT EXISTS collections_case_events (
-    id uuid PRIMARY KEY DEFAULT gen_random_uuid (),
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     case_id uuid NOT NULL REFERENCES collections_cases (id) ON DELETE RESTRICT,
     event_type text NOT NULL,
     decision_id uuid REFERENCES decisions (id),
@@ -6037,11 +6101,11 @@ CREATE INDEX IF NOT EXISTS collections_case_events_case_occurred_idx ON collecti
 -- FINANCIAL INTEGRITY: canonical initial definitions (pre-release)
 -- Guards run on every newly initialized database, not via a later migration.
 -- -----------------------------------------------------------------------------
-CREATE FUNCTION bnpl.guard_installment_charge ()
-    RETURNS TRIGGER
-    LANGUAGE plpgsql
-    SET search_path = pg_catalog, bnpl
-    AS $body$
+CREATE FUNCTION bnpl.guard_installment_charge()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SET search_path = pg_catalog, bnpl
+AS $body$
 DECLARE
     parent bnpl.installments%ROWTYPE;
     frozen boolean;
@@ -6124,11 +6188,11 @@ BEGIN
 END
 $body$;
 
-CREATE FUNCTION bnpl.guard_installment_settlement ()
-    RETURNS TRIGGER
-    LANGUAGE plpgsql
-    SET search_path = pg_catalog, bnpl
-    AS $body$
+CREATE FUNCTION bnpl.guard_installment_settlement()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SET search_path = pg_catalog, bnpl
+AS $body$
 BEGIN
     IF TG_OP = 'DELETE' THEN
         RAISE EXCEPTION
@@ -6217,11 +6281,11 @@ WHERE
 END
 $body$;
 
-CREATE FUNCTION bnpl.guard_payment_attempt_freeze ()
-    RETURNS TRIGGER
-    LANGUAGE plpgsql
-    SET search_path = pg_catalog, bnpl
-    AS $body$
+CREATE FUNCTION bnpl.guard_payment_attempt_freeze()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SET search_path = pg_catalog, bnpl
+AS $body$
 DECLARE
     parent bnpl.installments%ROWTYPE;
 BEGIN
@@ -6299,11 +6363,11 @@ OLD.applied_at))) THEN
 END
 $body$;
 
-CREATE FUNCTION bnpl.guard_payment_items ()
-    RETURNS TRIGGER
-    LANGUAGE plpgsql
-    SET search_path = pg_catalog, bnpl
-    AS $body$
+CREATE FUNCTION bnpl.guard_payment_items()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SET search_path = pg_catalog, bnpl
+AS $body$
 DECLARE
     parent_id uuid;
     creator xid8;
@@ -6345,11 +6409,11 @@ $body$;
 
 -- Deferred validation permits ordered item inserts, and checkout's successful
 -- attempt bookkeeping after charge application, but never an incomplete commit.
-CREATE FUNCTION bnpl.verify_payment_snapshot_commit ()
-    RETURNS TRIGGER
-    LANGUAGE plpgsql
-    SET search_path = pg_catalog, bnpl
-    AS $body$
+CREATE FUNCTION bnpl.verify_payment_snapshot_commit()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SET search_path = pg_catalog, bnpl
+AS $body$
 DECLARE
     pid uuid;
     p bnpl.payment_attempts%ROWTYPE;
@@ -6556,19 +6620,19 @@ END
 $body$;
 
 CREATE TRIGGER installment_no_charges_after_paid
-    BEFORE INSERT OR UPDATE OR DELETE ON bnpl.installment_charges
-    FOR EACH ROW
-    EXECUTE FUNCTION bnpl.guard_installment_charge ();
+BEFORE INSERT OR UPDATE OR DELETE ON bnpl.installment_charges
+FOR EACH ROW
+EXECUTE FUNCTION bnpl.guard_installment_charge();
 
 
 -- Legacy single-installment payment creation must respect active batch ownership.
 -- Without this guard an old API path could create a second PaymentAttempt while
 -- a CollectionPayment snapshot still holds an active installment claim.
-CREATE FUNCTION bnpl.reject_claimed_installment_payment_attempt ()
-    RETURNS TRIGGER
-    LANGUAGE plpgsql
-    SET search_path = pg_catalog, bnpl
-    AS $body$
+CREATE FUNCTION bnpl.reject_claimed_installment_payment_attempt()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SET search_path = pg_catalog, bnpl
+AS $body$
 BEGIN
     -- Use the same installment row lock as repayment batch creation.
     -- This closes the READ COMMITTED race in which a legacy attempt could
@@ -6591,44 +6655,44 @@ END
 $body$;
 
 CREATE TRIGGER installment_complete_settlement
-    BEFORE INSERT OR UPDATE OR DELETE ON bnpl.installments
-    FOR EACH ROW
-    EXECUTE FUNCTION bnpl.guard_installment_settlement ();
+BEFORE INSERT OR UPDATE OR DELETE ON bnpl.installments
+FOR EACH ROW
+EXECUTE FUNCTION bnpl.guard_installment_settlement();
 
 CREATE TRIGGER installment_payment_freeze
-    BEFORE INSERT OR UPDATE OR DELETE ON bnpl.payment_attempts
-    FOR EACH ROW
-    EXECUTE FUNCTION bnpl.guard_payment_attempt_freeze ();
+BEFORE INSERT OR UPDATE OR DELETE ON bnpl.payment_attempts
+FOR EACH ROW
+EXECUTE FUNCTION bnpl.guard_payment_attempt_freeze();
 
 CREATE TRIGGER installment_snapshot_immutable
-    BEFORE INSERT OR UPDATE OR DELETE ON bnpl.payment_attempt_items
-    FOR EACH ROW
-    EXECUTE FUNCTION bnpl.guard_payment_items ();
+BEFORE INSERT OR UPDATE OR DELETE ON bnpl.payment_attempt_items
+FOR EACH ROW
+EXECUTE FUNCTION bnpl.guard_payment_items();
 
 CREATE CONSTRAINT TRIGGER installment_snapshot_complete
-    AFTER INSERT ON bnpl.payment_attempts DEFERRABLE INITIALLY DEFERRED
-    FOR EACH ROW
-    EXECUTE FUNCTION bnpl.verify_payment_snapshot_commit ();
+AFTER INSERT ON bnpl.payment_attempts DEFERRABLE INITIALLY DEFERRED
+FOR EACH ROW
+EXECUTE FUNCTION bnpl.verify_payment_snapshot_commit();
 
 CREATE CONSTRAINT TRIGGER installment_items_complete
-    AFTER INSERT ON bnpl.payment_attempt_items DEFERRABLE INITIALLY DEFERRED
-    FOR EACH ROW
-    EXECUTE FUNCTION bnpl.verify_payment_snapshot_commit ();
+AFTER INSERT ON bnpl.payment_attempt_items DEFERRABLE INITIALLY DEFERRED
+FOR EACH ROW
+EXECUTE FUNCTION bnpl.verify_payment_snapshot_commit();
 
 CREATE CONSTRAINT TRIGGER installment_components_settled
-    AFTER UPDATE ON bnpl.installment_charges DEFERRABLE INITIALLY DEFERRED
-    FOR EACH ROW
-    EXECUTE FUNCTION bnpl.verify_payment_snapshot_commit ();
+AFTER UPDATE ON bnpl.installment_charges DEFERRABLE INITIALLY DEFERRED
+FOR EACH ROW
+EXECUTE FUNCTION bnpl.verify_payment_snapshot_commit();
 
 CREATE CONSTRAINT TRIGGER installment_paid_evidence
-    AFTER INSERT OR UPDATE ON bnpl.installments DEFERRABLE INITIALLY DEFERRED
-    FOR EACH ROW
-    EXECUTE FUNCTION bnpl.verify_payment_snapshot_commit ();
+AFTER INSERT OR UPDATE ON bnpl.installments DEFERRABLE INITIALLY DEFERRED
+FOR EACH ROW
+EXECUTE FUNCTION bnpl.verify_payment_snapshot_commit();
 
 CREATE TRIGGER trg_payment_attempt_repayment_batch_claim
-    BEFORE INSERT ON payment_attempts
-    FOR EACH ROW
-    EXECUTE FUNCTION bnpl.reject_claimed_installment_payment_attempt ();
+BEFORE INSERT ON payment_attempts
+FOR EACH ROW
+EXECUTE FUNCTION bnpl.reject_claimed_installment_payment_attempt();
 
 
 -- -----------------------------------------------------------------------------
@@ -6718,10 +6782,10 @@ GRANT SELECT, INSERT ON bnpl.customer_profiles TO bnpl;
 
 GRANT UPDATE (status, updated_at) ON bnpl.customer_profiles TO bnpl;
 
-GRANT EXECUTE ON FUNCTION bnpl.guard_policy_version_update () TO bnpl;
-GRANT EXECUTE ON FUNCTION bnpl.guard_policy_assignment_update () TO bnpl;
-GRANT EXECUTE ON FUNCTION bnpl.guard_policy_assignment_insert () TO bnpl;
-GRANT EXECUTE ON FUNCTION bnpl.guard_policy_family_revision_update () TO bnpl;
+GRANT EXECUTE ON FUNCTION bnpl.guard_policy_version_update() TO bnpl;
+GRANT EXECUTE ON FUNCTION bnpl.guard_policy_assignment_update() TO bnpl;
+GRANT EXECUTE ON FUNCTION bnpl.guard_policy_assignment_insert() TO bnpl;
+GRANT EXECUTE ON FUNCTION bnpl.guard_policy_family_revision_update() TO bnpl;
 GRANT SELECT, INSERT ON bnpl.policies TO bnpl;
 -- The owner-bound assignment trigger is the only runtime revision writer.
 GRANT SELECT ON bnpl.policy_family_revisions TO bnpl;
@@ -6758,7 +6822,7 @@ GRANT UPDATE (error_code, error_message, status, updated_at) ON bnpl.policy_assi
 GRANT SELECT, INSERT ON bnpl.merchant_participation_requests TO bnpl;
 GRANT SELECT, INSERT ON bnpl.merchant_onboarding_drafts TO bnpl;
 GRANT UPDATE (revision, sealed_at, selected_channel_id, selected_channel_observation, submission_snapshot, updated_at, updated_by) ON bnpl.merchant_onboarding_drafts TO bnpl;
-GRANT EXECUTE ON FUNCTION bnpl.guard_merchant_onboarding_draft () TO bnpl;
+GRANT EXECUTE ON FUNCTION bnpl.guard_merchant_onboarding_draft() TO bnpl;
 
 GRANT UPDATE (
     status,
@@ -6774,7 +6838,7 @@ GRANT SELECT, INSERT ON bnpl.merchant_financing_eligibilities TO bnpl;
 
 GRANT UPDATE (status, last_decision_id, requested_at, decided_at, updated_at) ON bnpl.merchant_financing_eligibilities TO bnpl;
 
-GRANT EXECUTE ON FUNCTION bnpl.guard_merchant_financing_eligibility () TO bnpl;
+GRANT EXECUTE ON FUNCTION bnpl.guard_merchant_financing_eligibility() TO bnpl;
 
 GRANT SELECT, INSERT ON bnpl.merchant_purchase_channel_eligibilities TO bnpl;
 
@@ -6782,7 +6846,7 @@ GRANT UPDATE (status, last_decision_id, requested_at, decided_at, updated_at) ON
 
 GRANT SELECT, INSERT ON bnpl.signing_authorities TO bnpl;
 
-GRANT EXECUTE ON FUNCTION bnpl.guard_signing_authority_history () TO bnpl;
+GRANT EXECUTE ON FUNCTION bnpl.guard_signing_authority_history() TO bnpl;
 
 GRANT UPDATE (
     validated_by,
@@ -6802,13 +6866,13 @@ GRANT SELECT, INSERT ON bnpl.agreement_template_versions TO bnpl;
 
 GRANT UPDATE (published_at, published_by) ON bnpl.agreement_template_versions TO bnpl;
 
-GRANT EXECUTE ON FUNCTION bnpl.guard_agreement_template_version_update () TO bnpl;
+GRANT EXECUTE ON FUNCTION bnpl.guard_agreement_template_version_update() TO bnpl;
 
 GRANT SELECT, INSERT ON bnpl.agreements TO bnpl;
 GRANT UPDATE (governing_since, superseded_at) ON bnpl.agreements TO bnpl;
-GRANT EXECUTE ON FUNCTION bnpl.guard_agreement_lineage () TO bnpl;
-GRANT EXECUTE ON FUNCTION bnpl.check_agreement_handoff () TO bnpl;
-GRANT EXECUTE ON FUNCTION bnpl.guard_contract_guarantee_evidence () TO bnpl;
+GRANT EXECUTE ON FUNCTION bnpl.guard_agreement_lineage() TO bnpl;
+GRANT EXECUTE ON FUNCTION bnpl.check_agreement_handoff() TO bnpl;
+GRANT EXECUTE ON FUNCTION bnpl.guard_contract_guarantee_evidence() TO bnpl;
 
 GRANT UPDATE (
     status,
@@ -6829,17 +6893,17 @@ GRANT UPDATE (
 GRANT SELECT, INSERT ON bnpl.agreement_acceptances TO bnpl;
 GRANT SELECT, INSERT ON bnpl.merchant_onboarding_consents TO bnpl;
 
-GRANT EXECUTE ON FUNCTION bnpl.guard_agreement_legal_record (), bnpl.guard_agreement_acceptance_insert (), bnpl.guard_merchant_onboarding_consent () TO bnpl;
+GRANT EXECUTE ON FUNCTION bnpl.guard_agreement_legal_record(), bnpl.guard_agreement_acceptance_insert(), bnpl.guard_merchant_onboarding_consent() TO bnpl;
 
 GRANT SELECT, INSERT ON bnpl.merchant_reference_versions TO bnpl;
 GRANT UPDATE (version, participation_request_id, event_version, event_fingerprint, reference_version, reference_fingerprint) ON bnpl.merchant_reference_versions TO bnpl;
 
-GRANT EXECUTE ON FUNCTION bnpl.guard_merchant_commercial_terms () TO bnpl;
+GRANT EXECUTE ON FUNCTION bnpl.guard_merchant_commercial_terms() TO bnpl;
 
 GRANT SELECT, INSERT ON bnpl.merchant_profiles TO bnpl;
 GRANT SELECT, INSERT ON bnpl.merchant_acceptance_points, bnpl.merchant_acceptance_point_lifecycle TO bnpl;
 GRANT SELECT, INSERT ON bnpl.merchant_point_eligibility_history TO bnpl;
-GRANT EXECUTE ON FUNCTION bnpl.guard_merchant_point_eligibility (), bnpl.guard_merchant_acceptance_point_lifecycle () TO bnpl;
+GRANT EXECUTE ON FUNCTION bnpl.guard_merchant_point_eligibility(), bnpl.guard_merchant_acceptance_point_lifecycle() TO bnpl;
 
 GRANT UPDATE (
     display_name, external_subject_id, status, commercial_status, aggregate_version, reference_sync_after, updated_at,
@@ -6898,8 +6962,8 @@ GRANT SELECT, INSERT ON bnpl.payment_attempt_payers TO bnpl;
 
 GRANT SELECT, INSERT ON bnpl.checkout_point_decision_sources TO bnpl;
 GRANT SELECT, INSERT ON bnpl.point_checkout_financial_confirmations TO bnpl;
-GRANT EXECUTE ON FUNCTION bnpl.guard_point_checkout_financial_confirmation () TO bnpl;
-GRANT EXECUTE ON FUNCTION bnpl.guard_checkout_point_decision_source (), bnpl.guard_contract_point_decision_source (), bnpl.guard_checkout_point_settlement_destination () TO bnpl;
+GRANT EXECUTE ON FUNCTION bnpl.guard_point_checkout_financial_confirmation() TO bnpl;
+GRANT EXECUTE ON FUNCTION bnpl.guard_checkout_point_decision_source(), bnpl.guard_contract_point_decision_source(), bnpl.guard_checkout_point_settlement_destination() TO bnpl;
 
 GRANT SELECT, INSERT ON bnpl.checkout_decision_allocations TO bnpl;
 
@@ -6941,7 +7005,7 @@ GRANT SELECT, INSERT ON bnpl.merchant_payment_links TO bnpl;
 
 GRANT UPDATE (status, updated_at, valid_until) ON bnpl.merchant_payment_links TO bnpl;
 
-GRANT EXECUTE ON FUNCTION bnpl.enforce_merchant_payment_link_lifecycle () TO bnpl;
+GRANT EXECUTE ON FUNCTION bnpl.enforce_merchant_payment_link_lifecycle() TO bnpl;
 
 GRANT SELECT, INSERT ON bnpl.merchant_payment_link_issuance_deliveries TO bnpl;
 
@@ -7007,14 +7071,14 @@ GRANT SELECT, INSERT ON bnpl.merchant_settlement_refund_inbox, bnpl.merchant_set
 GRANT UPDATE (next_attempt_at, applied_at) ON bnpl.merchant_settlement_refund_inbox TO bnpl;
 GRANT UPDATE (state, financial_adjustment_id, authoritative_result_ref, authoritative_occurred_at, claim_generation, next_attempt_at, updated_at) ON bnpl.merchant_settlement_adjustments TO bnpl;
 
-GRANT EXECUTE ON FUNCTION bnpl.guard_financing_plan_version_update () TO bnpl;
+GRANT EXECUTE ON FUNCTION bnpl.guard_financing_plan_version_update() TO bnpl;
 
-GRANT EXECUTE ON FUNCTION bnpl.guard_credit_owner_open_membership () TO bnpl;
-GRANT EXECUTE ON FUNCTION bnpl.guard_membership_eligibility (), bnpl.guard_business_partner_membership () TO bnpl;
-GRANT EXECUTE ON FUNCTION bnpl.guard_credit_owner_scope_generation () TO bnpl;
-GRANT EXECUTE ON FUNCTION bnpl.guard_credit_request_scope (), bnpl.cancel_superseded_credit_requests () TO bnpl;
-GRANT EXECUTE ON FUNCTION bnpl.set_credit_account_owner () TO bnpl;
-GRANT EXECUTE ON FUNCTION bnpl.guard_credit_enrollment () TO bnpl;
+GRANT EXECUTE ON FUNCTION bnpl.guard_credit_owner_open_membership() TO bnpl;
+GRANT EXECUTE ON FUNCTION bnpl.guard_membership_eligibility(), bnpl.guard_business_partner_membership() TO bnpl;
+GRANT EXECUTE ON FUNCTION bnpl.guard_credit_owner_scope_generation() TO bnpl;
+GRANT EXECUTE ON FUNCTION bnpl.guard_credit_request_scope(), bnpl.cancel_superseded_credit_requests() TO bnpl;
+GRANT EXECUTE ON FUNCTION bnpl.set_credit_account_owner() TO bnpl;
+GRANT EXECUTE ON FUNCTION bnpl.guard_credit_enrollment() TO bnpl;
 
 GRANT SELECT, INSERT ON bnpl.financing_plans TO bnpl;
 
@@ -7034,17 +7098,17 @@ GRANT SELECT, INSERT ON bnpl.business_partner_memberships TO bnpl;
 
 GRANT UPDATE (status, suspended_at, termination_requested_at, termination_prior_status, terminated_at, last_decision_id, updated_at) ON bnpl.business_partner_memberships TO bnpl;
 
-GRANT EXECUTE ON FUNCTION bnpl.guard_installment_charge (), bnpl.guard_installment_settlement (), bnpl.guard_payment_attempt_freeze (), bnpl.guard_payment_items (), bnpl.verify_payment_snapshot_commit (), bnpl.reject_claimed_installment_payment_attempt () TO bnpl;
+GRANT EXECUTE ON FUNCTION bnpl.guard_installment_charge(), bnpl.guard_installment_settlement(), bnpl.guard_payment_attempt_freeze(), bnpl.guard_payment_items(), bnpl.verify_payment_snapshot_commit(), bnpl.reject_claimed_installment_payment_attempt() TO bnpl;
 
 GRANT EXECUTE ON FUNCTION
-    bnpl.guard_merchant_commission_quote (),
-    bnpl.guard_merchant_commission_snapshot (),
-    bnpl.guard_merchant_settlement_plan_snapshot (),
-    bnpl.guard_merchant_settlement_installment (),
-    bnpl.verify_merchant_settlement_initial_totals (),
-    bnpl.guard_merchant_settlement_refund_inbox (),
-    bnpl.guard_merchant_settlement_adjustment (),
-    bnpl.verify_merchant_settlement_adjusted_totals ()
+bnpl.guard_merchant_commission_quote(),
+bnpl.guard_merchant_commission_snapshot(),
+bnpl.guard_merchant_settlement_plan_snapshot(),
+bnpl.guard_merchant_settlement_installment(),
+bnpl.verify_merchant_settlement_initial_totals(),
+bnpl.guard_merchant_settlement_refund_inbox(),
+bnpl.guard_merchant_settlement_adjustment(),
+bnpl.verify_merchant_settlement_adjusted_totals()
 TO bnpl;
 
-GRANT EXECUTE ON FUNCTION bnpl.guard_contract_merchant_financial_binding (), bnpl.verify_merchant_settlement_installment_totals () TO bnpl;
+GRANT EXECUTE ON FUNCTION bnpl.guard_contract_merchant_financial_binding(), bnpl.verify_merchant_settlement_installment_totals() TO bnpl;
