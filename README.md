@@ -27,6 +27,22 @@ never format already-applied migrations or rewrite database migration history.
 Formatting never accesses a database and cannot update recorded migration
 checksums in `bnpl.migrations`.
 
+Terminal database browser: [Rainfrog](https://github.com/achristmascarl/rainfrog).
+
+- `make install-rainfrog` downloads and verifies the pinned official release
+  (0.4.7) for Linux/macOS Intel or ARM64 into `build/tools/rainfrog/`; no Cargo,
+  package manager, or system-wide installation is needed. `make install-tools`
+  includes this target.
+- `make db-connect` (alias `make connect-db`) opens the project PostgreSQL
+  database using the same normal application role as BNPL. Start local
+  infrastructure with `make up` first if it is not already running.
+- Connection settings come from the existing `deploy/.env` and `.env` files:
+  `POSTGRES_HOST`, `POSTGRES_PORT`, `POSTGRES_DB`, `POSTGRES_SSL_MODE`, and
+  `POSTGRES_NORMAL_PGPASS`. The normal-role pgpass entry must match that exact
+  destination. No connection URL/password is stored in the repository or
+  passed on the command line. Rainfrog receives the derived URL via its
+  `DATABASE_URL` environment variable. It does not initialize or migrate the DB.
+
 Current database/security architecture: [roles](doc/architecture/database-roles.md),
 [privilege policy](doc/architecture/database-privileges.md), and
 [build/deployment commands](doc/architecture/database-deployment.md).

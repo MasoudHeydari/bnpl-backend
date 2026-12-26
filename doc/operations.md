@@ -13,6 +13,7 @@ Optional dev tools (Makefile `install-tools`):
 - golangci-lint v2.12.2
 - staticcheck, revive, goimports
 - mockery, protoc (proto dir may be empty)
+- SQLFluff and Rainfrog (see the developer commands in [README](../README.md))
 
 ## Local Development
 
@@ -46,6 +47,17 @@ password secret and Alloy log dirs when missing):
 - Envoy uses host networking (see envoy config); BNPL itself still binds via `GIN_HOST`
 
 Redis is **not** included in Compose. Start Redis separately or use `CACHE_PROVIDER=noop` (default).
+
+To browse the running local PostgreSQL database interactively:
+
+```bash
+make install-rainfrog   # once; also included by make install-tools
+make db-connect         # or make connect-db
+```
+
+This uses the normal BNPL role and the existing local environment settings,
+not the database bootstrap administrator. It performs no automatic migrations
+or initialization. No project-specific Rainfrog config file is necessary.
 
 ### 3. Build
 

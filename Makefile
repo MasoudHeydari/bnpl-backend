@@ -2,7 +2,7 @@
 # GNU Make rebuilds included makefiles using their rules below, then reloads them.
 # The .env recipe preserves an existing file without overwriting local settings.
 # Offline developer tools do not read or materialize runtime env.
-ifneq ($(filter-out test-scripts sql-fmt sql-fmt-check install-sqlfluff,$(or $(MAKECMDGOALS),all)),)
+ifneq ($(filter-out test-scripts sql-fmt sql-fmt-check install-sqlfluff install-rainfrog,$(or $(MAKECMDGOALS),all)),)
 include deploy/.env
 include .env
 export
@@ -233,7 +233,7 @@ down:
 # -----------------------------------------------------------------------------
 
 .PHONY: install-tools
-install-tools: install-golangci-lint install-staticcheck install-revive install-goimports install-mockery install-proto-tools install-swag install-gotestsum install-hooks install-shfmt install-sqlfluff
+install-tools: install-golangci-lint install-staticcheck install-revive install-goimports install-mockery install-proto-tools install-swag install-gotestsum install-hooks install-shfmt install-sqlfluff install-rainfrog
 
 .PHONY: install-golangci-lint
 install-golangci-lint:
@@ -295,6 +295,16 @@ install-hooks:
 install-sqlfluff:
 	@python3 -m venv "$(SQLFLUFF_VENV)"
 	@"$(SQLFLUFF_VENV)/bin/python" -m pip install "sqlfluff==$(SQLFLUFF_VERSION)"
+
+.PHONY: install-rainfrog
+install-rainfrog:
+	@python3 scripts/verification/rainfrog.py install
+
+.PHONY: db-connect connect-db
+db-connect:
+	@python3 scripts/verification/rainfrog.py connect
+
+connect-db: db-connect
 
 .PHONY: install-shfmt
 install-shfmt:

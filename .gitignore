@@ -41,6 +41,7 @@ cmake-build-*/
 # IntelliJ / local build outputs
 out/
 build/bin/*
+/build/tools/rainfrog/
 
 # JIRA plugin
 atlassian-ide-plugin.xml
