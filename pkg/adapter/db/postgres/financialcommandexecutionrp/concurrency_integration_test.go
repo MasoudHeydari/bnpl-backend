@@ -625,3 +625,53 @@ func TestFinancialCommandExecutionPartialEvidenceJSONBPostgreSQL(t *testing.T) {
 	require.Contains(t, string(final.Result), "9007199254740993")
 	require.Equal(t, conflicting.ConflictEvidence, final.ConflictEvidence)
 }
+
+func TestFinancialCommandExecutionIndependentAndCanceledPostgreSQL(t *testing.T) {
+	ctx, pool := runtimePool(t)
+	observer := secondRuntimePool(t, ctx)
+	store := financialcommandexecutionrp.New()
+	req := commandreceipt.ExecutionRequest{
+		CommandID: uuid.New(), Operation: "merchant_entitlement.record",
+		Intent: map[string]string{"source_id": uuid.NewString()},
+		Policy: commandreceipt.ReplayExactIdempotent, Clock: adapterclock.NewSystem(time.UTC, time.UTC),
+	}
+	canceled, cancel := context.WithCancel(ctx)
+	cancel()
+	_, err := commandreceipt.RunExclusive(canceled, pool, store, req, func(context.Context) (map[string]string, error) {
+		t.Error("canceled caller must not send")
+		return nil, nil
+	})
+	require.ErrorIs(t, err, context.Canceled)
+
+	started := make(chan struct{})
+	release := make(chan struct{})
+	done := make(chan error, 1)
+	callCtx, cancelCall := context.WithCancel(ctx)
+	defer cancelCall()
+	go func() {
+		_, err := commandreceipt.RunExclusive(callCtx, pool, store, req, func(context.Context) (map[string]string, error) {
+			close(started)
+			<-release
+			return map[string]string{"id": "ent-A"}, nil
+		})
+		done <- err
+	}()
+	<-started
+	reqB := req
+	reqB.CommandID = uuid.New()
+	reqB.Intent = map[string]string{"source_id": uuid.NewString()}
+	bounded, stop := context.WithTimeout(ctx, 3*time.Second)
+	defer stop()
+	got, err := commandreceipt.RunExclusive(bounded, observer, store, reqB, func(context.Context) (map[string]string, error) {
+		return map[string]string{"id": "ent-B"}, nil
+	})
+	// Always release A even if B fails, so a failed assertion cannot leak it.
+	cancelCall()
+	close(release)
+	require.NoError(t, err)
+	require.Equal(t, "ent-B", got["id"])
+	require.NoError(t, <-done)
+	a := loadExecution(t, ctx, observer, store, req.CommandID)
+	require.Equal(t, repo.FinancialCommandSucceeded, a.Status)
+	require.JSONEq(t, `{"id":"ent-A"}`, string(a.Result))
+}
