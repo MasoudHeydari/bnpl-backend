@@ -106,3 +106,47 @@ services:
             not_ready:
               reason: NO_VERIFIED_DESTINATION
             observed_at: '2026-01-01T10:00:00Z'
+  parstis.financial.businesssettlement.v1.BusinessSettlementService:
+    methods:
+      ActivateNewPosition:
+        otherwise:
+          simulate:
+            outcome: state
+      RequestSettlement:
+        rules:
+          - match:
+              provider_code: bnpl-local-settlement-success
+            simulate:
+              outcome: succeeded
+          - match:
+              provider_code: bnpl-local-settlement-lost-response
+            simulate:
+              outcome: lost_response
+          - match:
+              provider_code: bnpl-local-settlement-failed
+            simulate:
+              outcome: failed
+          - match:
+              provider_code: bnpl-local-settlement-cancelled
+            simulate:
+              outcome: cancelled
+        otherwise:
+          simulate:
+            outcome: requested
+      RequestApprovedSettlement:
+        otherwise:
+          error:
+            code: UNIMPLEMENTED
+            message: No BNPL consumer for this command
+  parstis.financial.businesssettlement.v1.SettlementPositionLookupService:
+    methods:
+      LookupSettlementPosition:
+        otherwise:
+          simulate:
+            outcome: state
+  parstis.financial.businesssettlement.v1.SettlementPayoutStatusService:
+    methods:
+      GetSettlementPayoutStatus:
+        otherwise:
+          simulate:
+            outcome: state

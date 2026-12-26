@@ -241,9 +241,9 @@ type ExternalFinancialCore struct {
 	// default provider policy.
 	CheckoutPaymentProviderCode string `yaml:"checkout_payment_provider_code"`
 
-	// PointSettlementProviderCode explicitly selects the approved provider for
-	// official Point settlement. Do not copy the checkout collection provider.
-	PointSettlementProviderCode string `yaml:"point_settlement_provider_code"`
+	// SettlementProviderCode explicitly selects the approved provider for
+	// official shared settlement. Do not copy the checkout collection provider.
+	SettlementProviderCode string `yaml:"settlement_provider_code"`
 
 	// Noop contains configuration for the noop Financial Core provider.
 	Noop ExternalFinancialCoreNoop `yaml:"noop"`

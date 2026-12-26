@@ -16,11 +16,12 @@ import (
 func Execution(
 	logger corelog.Logger,
 	uc *merchantsettlementuc.UseCase,
+	lifecycle *merchantsettlementuc.SettlementLifecycle,
 	traceProvider trace.Provider,
 ) task.Job {
 	return func(ctx context.Context) error {
 		ctx = trace.EnsureIdentifiers(ctx, traceProvider)
-		out, err := uc.ProcessDue(ctx)
+		out, err := uc.ProcessSharedDue(ctx, lifecycle)
 		// Preserve authoritative refund intake and status lookup, but do not
 		// dispatch new recovery instructions before the Financial Core contract is ready.
 		err = errors.Join(err, uc.ProcessAuthoritativeRefunds(ctx), uc.ReconcileRecoveries(ctx))

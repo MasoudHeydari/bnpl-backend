@@ -28,14 +28,16 @@ type obligation struct {
 
 type entitlement struct {
 	receipt[checkoutpayment.RecordMerchantEntitlementResult]
-	source        source
-	merchantID    string
-	customerID    string
-	currency      string
-	outstanding   int64
-	reserved      int64
-	merchantNet   int64
-	recognitionID string
+	source                source
+	merchantID            string
+	customerID            string
+	currency              string
+	outstanding           int64
+	reserved              int64
+	merchantNet           int64
+	settlementAllocated   int64
+	settlementDestination *model.SettlementDestinationReference
+	recognitionID         string
 }
 
 type checkout struct {
@@ -496,6 +498,10 @@ func (c *Client) RecordMerchantEntitlement(
 		currency:    input.Currency,
 		outstanding: input.ReceivableAmountMinor,
 		merchantNet: input.MerchantPayableAmountMinor - input.MerchantTransactionFeeAmountMinor,
+	}
+	if input.SettlementDestination != nil {
+		destination := *input.SettlementDestination
+		entry.settlementDestination = &destination
 	}
 	if entry.outstanding > 0 {
 		entry.recognitionID = externalID()

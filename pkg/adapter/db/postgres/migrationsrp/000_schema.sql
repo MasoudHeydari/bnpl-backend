@@ -5166,8 +5166,7 @@ status = 'claimed';
 -- Reconciliation scan for instructions sent to Financial Core but unresolved.
 CREATE INDEX IF NOT EXISTS idx_merchant_settlement_installments_sent
 ON merchant_settlement_installments (next_reconcile_at, id)
-WHERE
-status = 'sent';
+WHERE status = 'sent' OR (status = 'succeeded' AND financial_settlement_allocation_id IS NOT NULL);
 
 -- Authoritative refund inbox: unresolved entries fence new settlement claims.
 CREATE TABLE IF NOT EXISTS merchant_settlement_refund_inbox (

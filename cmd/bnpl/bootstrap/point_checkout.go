@@ -136,8 +136,8 @@ func (a *App) ReadPointActivationObservation(
 func (a *App) requireNewPointConfirmationSettlement() error {
 	const op = "bootstrap.App.requireNewPointConfirmationSettlement"
 	if a.UseCases.SettlementLifecycle == nil {
-		return cerr.ServiceUnavailable(fmt.Errorf("%s: Point settlement provider is not configured", op))
+		return cerr.ServiceUnavailable(fmt.Errorf("%s: shared settlement provider is not configured", op))
 	}
 
-	return cerr.ServiceUnavailable(fmt.Errorf("%s: authoritative Point settlement position scope is not configured", op))
+	return nil
 }

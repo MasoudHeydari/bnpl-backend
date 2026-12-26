@@ -127,6 +127,7 @@ usecases:
     batch_size: ${MERCHANT_SETTLEMENT_BATCH_SIZE}
     claim_lease: ${MERCHANT_SETTLEMENT_CLAIM_LEASE}
     reconcile_delay: ${MERCHANT_SETTLEMENT_RECONCILE_DELAY}
+    successful_payout_reconcile_delay: ${MERCHANT_SETTLEMENT_SUCCESSFUL_PAYOUT_RECONCILE_DELAY}
     worker_id: ${MERCHANT_SETTLEMENT_WORKER_ID}
 
   customer_credit_limit:
@@ -664,8 +665,8 @@ external:
     payment_return_url: ${FINANCIAL_CORE_PAYMENT_RETURN_URL}
     # Local/simulated FC requires exactly sandbox_payment. Leave empty for FC-owned defaults.
     checkout_payment_provider_code: ${EXTERNAL_FINANCIAL_CORE_CHECKOUT_PAYMENT_PROVIDER_CODE}
-    # Official Point settlement provider approved by FC. Empty leaves Point payout unavailable.
-    point_settlement_provider_code: ${EXTERNAL_FINANCIAL_CORE_POINT_SETTLEMENT_PROVIDER_CODE}
+    # Official shared settlement provider approved by FC. Empty leaves automatic payout unavailable.
+    settlement_provider_code: ${EXTERNAL_FINANCIAL_CORE_SETTLEMENT_PROVIDER_CODE}
 
     merchant_settlement:
       # noop (default) reports settlement as unsupported; grpc requires the

@@ -84,12 +84,16 @@ external:
   financial_core:     # noop | grpc; payment_return_url (HTTPS); checkout_payment_provider_code (local FC: sandbox_payment)
 ```
 
-Point settlement has a separate, empty-by-default
-`EXTERNAL_FINANCIAL_CORE_POINT_SETTLEMENT_PROVIDER_CODE`. Set it only to an
-FC-approved payout provider for this environment and only with the gRPC
-Financial Core adapter. This config wires the official command lifecycle; it
-does not authorize a new position, permit fallback to legacy settlement, or
-assert payout finality.
+POS, Website and Point use the same official Financial Core settlement command
+and reconciliation lifecycle. Set `EXTERNAL_FINANCIAL_CORE_SETTLEMENT_PROVIDER_CODE`
+to the FC-approved payout routing code for the environment. The real gRPC adapter
+has no default code and never substitutes the checkout provider; Development
+with the fake FC uses the explicitly synthetic `bnpl-local-settlement-success`
+scenario if no code is supplied. The scheduled job uses only the official shared
+worker. `MERCHANT_SETTLEMENT_SUCCESSFUL_PAYOUT_RECONCILE_DELAY` controls periodic
+read-only reversal checks after payout success (default `24h`, not a business
+cutoff or expiry). `TASK_MERCHANT_SETTLEMENT_EXECUTION_ENABLED` controls the
+existing scheduled task; it is enabled in the local environment example.
 
 ### Version validation
 

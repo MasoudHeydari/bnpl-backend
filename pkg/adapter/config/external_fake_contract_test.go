@@ -44,14 +44,14 @@ func TestFakeConfigurationCoversOwnedRPCDescriptors(t *testing.T) {
 			"parstis.financial.merchantentitlement.v1.MerchantEntitlementService",
 			"parstis.financial.merchantsettlement.v1.MerchantSettlementService",
 			"parstis.financial.payoutdestination.v1.MerchantSettlementReadinessService",
+			"parstis.financial.businesssettlement.v1.BusinessSettlementService",
+			"parstis.financial.businesssettlement.v1.SettlementPositionLookupService",
+			"parstis.financial.businesssettlement.v1.SettlementPayoutStatusService",
 		},
 	}
 	classified := map[protoreflect.FullName]string{
-		"parstis.financial.businesssettlement.v1.BusinessSettlementService":       "FC-owned writes; gRPC contract tests only until a durable point settlement caller exists",
-		"parstis.financial.businesssettlement.v1.SettlementPositionLookupService": "FC-owned read contract imported from fcc7cdc83; classified before adapter wiring",
-		"parstis.financial.businesssettlement.v1.SettlementPayoutStatusService":   "FC-owned read contract imported from fcc7cdc83; classified before adapter wiring",
-		"parstis.merchant.workspace.access.v1.MerchantWorkspaceAccessService":     "gateway-owned, not a BNPL outbound RPC",
-		"parstis.merchant.participation.v1.MerchantParticipationService":          "coordination contract, not registered or invoked by BNPL",
+		"parstis.merchant.workspace.access.v1.MerchantWorkspaceAccessService": "gateway-owned, not a BNPL outbound RPC",
+		"parstis.merchant.participation.v1.MerchantParticipationService":      "coordination contract, not registered or invoked by BNPL",
 	}
 
 	for file, names := range fixtureServices {

@@ -39,6 +39,8 @@ type MerchantSettlement struct {
 	// ReconcileDelay is how long a sent installment waits before GetStatus.
 	ReconcileDelay time.Duration `yaml:"reconcile_delay"`
 
+	SuccessfulPayoutReconcileDelay time.Duration `yaml:"successful_payout_reconcile_delay"`
+
 	// WorkerID prefixes the per-process claim owner.
 	WorkerID string `yaml:"worker_id"`
 }
@@ -55,6 +57,10 @@ func (m *MerchantSettlement) ApplyDefaults() {
 
 	if m.ReconcileDelay == 0 {
 		m.ReconcileDelay = defaultMerchantSettlementReconcileDelay
+	}
+
+	if m.SuccessfulPayoutReconcileDelay == 0 {
+		m.SuccessfulPayoutReconcileDelay = 24 * time.Hour
 	}
 
 	if strings.TrimSpace(m.WorkerID) == "" {
@@ -76,6 +82,10 @@ func (m MerchantSettlement) Validate() error {
 		return fmt.Errorf("%s: claim_lease must be positive", op)
 	}
 
+	if m.SuccessfulPayoutReconcileDelay < 0 {
+		return fmt.Errorf("%s: successful_payout_reconcile_delay must be positive", op)
+	}
+
 	if m.ReconcileDelay < 0 {
 		return fmt.Errorf("%s: reconcile_delay must not be negative", op)
 	}
@@ -91,9 +101,9 @@ func (c *Config) validateMerchantSettlement() error {
 	}
 
 	financialCore := c.External.FinancialCore
-	if code := financialCore.PointSettlementProviderCode; code != "" {
-		if strings.TrimSpace(code) != code || strings.TrimSpace(financialCore.Provider) != "grpc" {
-			return fmt.Errorf("%s: point_settlement_provider_code requires an exact approved code and the grpc provider", op)
+	if code := financialCore.SettlementProviderCode; code != "" {
+		if strings.TrimSpace(code) != code || (strings.TrimSpace(financialCore.Provider) != "grpc" && strings.TrimSpace(financialCore.Provider) != "fake") {
+			return fmt.Errorf("%s: settlement_provider_code requires an exact approved code and the grpc or fake provider", op)
 		}
 	}
 
@@ -182,11 +192,12 @@ func (m MerchantSettlement) newUseCase(
 		clk,
 		logger,
 		merchantsettlementuc.Settings{
-			FinancialCoreFeeEnabled: m.FinancialCoreFeeEnabled,
-			BatchSize:               m.BatchSize,
-			ClaimLease:              m.ClaimLease,
-			ReconcileDelay:          m.ReconcileDelay,
-			ClaimOwner:              strings.TrimSpace(m.WorkerID) + ":" + idGenerator.Generate(),
+			FinancialCoreFeeEnabled:        m.FinancialCoreFeeEnabled,
+			BatchSize:                      m.BatchSize,
+			ClaimLease:                     m.ClaimLease,
+			ReconcileDelay:                 m.ReconcileDelay,
+			SuccessfulPayoutReconcileDelay: m.SuccessfulPayoutReconcileDelay,
+			ClaimOwner:                     strings.TrimSpace(m.WorkerID) + ":" + idGenerator.Generate(),
 		},
 	)
 }

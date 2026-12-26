@@ -188,8 +188,8 @@ type UseCases struct {
 	// MerchantSettlement assesses merchant commission and pays settlement.
 	MerchantSettlement *merchantsettlementuc.UseCase
 
-	// SettlementLifecycle is configured independently of the legacy
-	// worker. Its presence does not authorize a position or payout.
+	// SettlementLifecycle is the shared official payout engine used by the
+	// scheduled settlement worker. Position eligibility is always read from FC.
 	SettlementLifecycle *merchantsettlementuc.SettlementLifecycle
 
 	// MerchantSettlementReader serves read-only merchant commission and
@@ -426,10 +426,16 @@ func (a *App) NewUseCases() (UseCases, error) {
 	}
 
 	var settlementLifecycle *merchantsettlementuc.SettlementLifecycle
-	if code := a.Config.External.FinancialCore.PointSettlementProviderCode; code != "" {
+	settlementCode := a.Config.External.FinancialCore.SettlementProviderCode
+	// The development fake has an explicit local success scenario. Never
+	// use this synthetic code or the checkout provider for a real FC.
+	if settlementCode == "" && a.Config.External.FinancialCore.Provider == "fake" {
+		settlementCode = "bnpl-local-settlement-success"
+	}
+	if code := settlementCode; code != "" {
 		client, ok := a.External.CheckoutPaymentClient.(extmerchantsettlement.BusinessSettlementClient)
 		if !ok {
-			return UseCases{}, fmt.Errorf("%s: configured point settlement provider requires the official Financial Core client", op)
+			return UseCases{}, fmt.Errorf("%s: configured settlement provider requires the official Financial Core client", op)
 		}
 
 		settlementLifecycle, err = merchantsettlementuc.NewSettlementLifecycle(
@@ -441,7 +447,7 @@ func (a *App) NewUseCases() (UseCases, error) {
 			code,
 		)
 		if err != nil {
-			return UseCases{}, fmt.Errorf("%s: configure point settlement: %w", op, err)
+			return UseCases{}, fmt.Errorf("%s: configure shared settlement: %w", op, err)
 		}
 	}
 

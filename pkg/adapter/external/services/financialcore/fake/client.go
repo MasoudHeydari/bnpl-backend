@@ -24,6 +24,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/external/collectionpayment"
 	"github.com/parstis/bnpl-backend/pkg/core/external/contractcancellation"
 	"github.com/parstis/bnpl-backend/pkg/core/external/installmentpayment"
+	"github.com/parstis/bnpl-backend/pkg/core/external/merchantsettlement"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 )
 
@@ -59,21 +60,25 @@ type Client struct {
 	rules           *fakereply.Conn
 	defaultProvider string
 
-	mu                    sync.Mutex
-	obligations           map[source]obligation
-	obligationsByID       map[string]source
-	entitlements          map[source]*entitlement
-	entitlementsByID      map[string]*entitlement
-	checkouts             map[string]*checkout
-	checkoutsByIntent     map[string]*checkout
-	checkoutsBySession    map[string]*checkout
-	collections           map[uuid.UUID]*collection
-	collectionsByID       map[string]*collection
-	collectionPrepareKeys map[string]*collection
-	collectionStartKeys   map[string]*collection
-	collectionClaims      map[model.InstallmentID]*collection
-	installments          map[string]receipt[installmentpayment.CreateInstallmentPaymentResult]
-	cancellations         map[string]receipt[contractcancellation.RequestCancellationResult]
+	mu                         sync.Mutex
+	obligations                map[source]obligation
+	obligationsByID            map[string]source
+	entitlements               map[source]*entitlement
+	entitlementsByID           map[string]*entitlement
+	checkouts                  map[string]*checkout
+	checkoutsByIntent          map[string]*checkout
+	checkoutsBySession         map[string]*checkout
+	collections                map[uuid.UUID]*collection
+	collectionsByID            map[string]*collection
+	collectionPrepareKeys      map[string]*collection
+	collectionStartKeys        map[string]*collection
+	collectionClaims           map[model.InstallmentID]*collection
+	installments               map[string]receipt[installmentpayment.CreateInstallmentPaymentResult]
+	cancellations              map[string]receipt[contractcancellation.RequestCancellationResult]
+	settlementPositions        map[fixtureSettlementScope]merchantsettlement.SettlementPosition
+	settlementPositionRequests map[uuid.UUID]receipt[merchantsettlement.SettlementPosition]
+	settlementRequests         map[uuid.UUID]receipt[merchantsettlement.SettlementAcceptance]
+	settlementPayouts          map[uuid.UUID]merchantsettlement.PayoutStatusObservation
 }
 
 type receipt[T any] struct {
@@ -145,22 +150,26 @@ func New(config Config, clk clock.Clock) (*Client, error) {
 	}
 
 	return &Client{
-		clock:                 clk,
-		config:                config,
-		obligations:           make(map[source]obligation),
-		obligationsByID:       make(map[string]source),
-		entitlements:          make(map[source]*entitlement),
-		entitlementsByID:      make(map[string]*entitlement),
-		checkouts:             make(map[string]*checkout),
-		checkoutsByIntent:     make(map[string]*checkout),
-		checkoutsBySession:    make(map[string]*checkout),
-		collections:           make(map[uuid.UUID]*collection),
-		collectionsByID:       make(map[string]*collection),
-		collectionPrepareKeys: make(map[string]*collection),
-		collectionStartKeys:   make(map[string]*collection),
-		collectionClaims:      make(map[model.InstallmentID]*collection),
-		installments:          make(map[string]receipt[installmentpayment.CreateInstallmentPaymentResult]),
-		cancellations:         make(map[string]receipt[contractcancellation.RequestCancellationResult]),
+		clock:                      clk,
+		config:                     config,
+		obligations:                make(map[source]obligation),
+		obligationsByID:            make(map[string]source),
+		entitlements:               make(map[source]*entitlement),
+		entitlementsByID:           make(map[string]*entitlement),
+		checkouts:                  make(map[string]*checkout),
+		checkoutsByIntent:          make(map[string]*checkout),
+		checkoutsBySession:         make(map[string]*checkout),
+		collections:                make(map[uuid.UUID]*collection),
+		collectionsByID:            make(map[string]*collection),
+		collectionPrepareKeys:      make(map[string]*collection),
+		collectionStartKeys:        make(map[string]*collection),
+		collectionClaims:           make(map[model.InstallmentID]*collection),
+		installments:               make(map[string]receipt[installmentpayment.CreateInstallmentPaymentResult]),
+		cancellations:              make(map[string]receipt[contractcancellation.RequestCancellationResult]),
+		settlementPositions:        make(map[fixtureSettlementScope]merchantsettlement.SettlementPosition),
+		settlementPositionRequests: make(map[uuid.UUID]receipt[merchantsettlement.SettlementPosition]),
+		settlementRequests:         make(map[uuid.UUID]receipt[merchantsettlement.SettlementAcceptance]),
+		settlementPayouts:          make(map[uuid.UUID]merchantsettlement.PayoutStatusObservation),
 	}, nil
 }
 

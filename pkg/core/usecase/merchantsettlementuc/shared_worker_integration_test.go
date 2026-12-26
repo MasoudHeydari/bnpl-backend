@@ -168,8 +168,14 @@ func verifySharedWorkerDispatch(t *testing.T, timeout bool) {
 	observed(extmerchantsettlement.PayoutSucceeded, paidAt)
 	observed(extmerchantsettlement.PayoutProcessing, start)
 	require.Equal(t, 1, result.Succeeded)
-	reversedAt := paidAt.Add(3 * time.Minute)
-	observed(extmerchantsettlement.PayoutReversed, reversedAt)
+	// Run the actual scheduled reversal review when the successful payout
+	// becomes due again, not a financial replacement command.
+	reversedAt := paid.NextReconcileAt.Add(time.Second)
+	f.clock.Set(reversedAt)
+	peer.observation = extmerchantsettlement.PayoutStatusObservation{PayoutID: uuid.MustParse(acceptance.PayoutID), AllocationID: uuid.MustParse(acceptance.AllocationID), Status: extmerchantsettlement.PayoutReversed, ChangedAt: &reversedAt}
+	review, err := uc.ProcessSharedDue(f.ctx, worker)
+	require.NoError(t, err)
+	require.Zero(t, review.Claimed)
 	reversed := f.installments(t, contract.ID)[0]
 	require.Equal(t, paid.SucceededAt, reversed.SucceededAt, "reversal must not erase the historical success")
 	require.Nil(t, reversed.NextReconcileAt)
@@ -181,4 +187,21 @@ func verifySharedWorkerDispatch(t *testing.T, timeout bool) {
 	require.Len(t, history, 6)
 	require.Len(t, peer.requests, expectedCalls)
 	require.Equal(t, 6, peer.statusReads)
+	// Exercise the actual scheduled entry point for the remaining tranche.
+	second := f.installments(t, contract.ID)[1]
+	f.clock.Set(second.DueAt.Add(time.Hour))
+	peer.lookupErr = nil
+	peer.inspect = func(in extmerchantsettlement.SettlementCommand) {
+		require.Equal(t, payoutJournalForInstallment(second.ID).CommandID, in.RequestID)
+		require.Equal(t, int64(second.AmountMinor), in.AmountMinor)
+		secondAcceptance := fakePayoutAcceptance(in.RequestID)
+		at := f.clock.Now()
+		peer.observation = extmerchantsettlement.PayoutStatusObservation{PayoutID: uuid.MustParse(secondAcceptance.PayoutID), AllocationID: uuid.MustParse(secondAcceptance.AllocationID), Status: extmerchantsettlement.PayoutRequested, ChangedAt: &at}
+	}
+	got, err := uc.ProcessSharedDue(f.ctx, worker)
+	require.NoError(t, err)
+	require.Equal(t, 1, got.Claimed)
+	require.Equal(t, 1, got.Sent)
+	require.Len(t, peer.requests, expectedCalls+1)
+	require.Equal(t, 7, peer.statusReads, "only the newly accepted payout is polled; reversal is not redispatched")
 }

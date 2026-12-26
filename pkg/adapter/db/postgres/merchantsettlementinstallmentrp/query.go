@@ -342,7 +342,7 @@ WITH picked AS (
 	FROM merchant_settlement_installments AS i
 	INNER JOIN merchant_settlement_plans AS p ON p.id = i.plan_id
 	INNER JOIN contracts AS c ON c.id = p.contract_id
-	WHERE c.point_checkout_session_id IS NULL AND i.due_at <= $1
+	WHERE i.due_at <= $1
 	  AND p.status IN ($2, $3)
 	  AND (
 		i.status IN ($4, $5)
@@ -416,7 +416,9 @@ WITH picked AS (
 	SELECT i.id AS picked_id FROM merchant_settlement_installments i
 	INNER JOIN merchant_settlement_plans p ON p.id = i.plan_id
 	INNER JOIN contracts c ON c.id = p.contract_id
-	WHERE c.point_checkout_session_id IS NULL AND i.status = 'sent' AND i.next_reconcile_at <= $1
+	WHERE i.next_reconcile_at <= $1
+	  AND (i.status = 'sent' OR (i.status = 'succeeded' AND i.financial_settlement_allocation_id IS NOT NULL
+	    AND COALESCE(i.payout_status_evidence->>'status', '') <> 'reversed'))
 	ORDER BY i.next_reconcile_at, i.id
 	LIMIT $2
 	FOR UPDATE OF i SKIP LOCKED
@@ -430,7 +432,7 @@ SET last_reconciled_at = $1,
 	),
 	reconcile_attempt_count = si.reconcile_attempt_count + 1,
 	last_error_code = CASE
-		WHEN si.reconcile_attempt_count + 1 >= $4::integer
+		WHEN si.status = 'sent' AND si.reconcile_attempt_count + 1 >= $4::integer
 		THEN COALESCE(si.last_error_code, 'manual_review_unresolved_dispatch')
 		ELSE si.last_error_code
 	END

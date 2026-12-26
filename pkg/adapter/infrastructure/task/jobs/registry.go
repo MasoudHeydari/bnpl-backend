@@ -57,6 +57,7 @@ type Registry struct {
 	traceProvider                  trace.Provider
 	merchantSettlement             *merchantsettlementuc.UseCase
 	merchantSettlementTrace        trace.Provider
+	settlementLifecycle            *merchantsettlementuc.SettlementLifecycle
 }
 
 // NewRegistry creates a task job registry.
@@ -103,8 +104,9 @@ func (r Registry) WithCreditRequests(uc *customercredituc.UseCase, provider trac
 }
 
 // WithMerchantSettlement installs merchant settlement execution.
-func (r Registry) WithMerchantSettlement(uc *merchantsettlementuc.UseCase, provider trace.Provider) Registry {
+func (r Registry) WithMerchantSettlement(uc *merchantsettlementuc.UseCase, lifecycle *merchantsettlementuc.SettlementLifecycle, provider trace.Provider) Registry {
 	r.merchantSettlement = uc
+	r.settlementLifecycle = lifecycle
 	r.merchantSettlementTrace = provider
 	return r
 }
@@ -219,7 +221,7 @@ func (r Registry) Resolve(handler string) (coretask.Job, error) {
 			return nil, fmt.Errorf("%s: merchant settlement use case is not configured", op)
 		}
 
-		return merchantsettlementjob.Execution(r.logger, r.merchantSettlement, r.merchantSettlementTrace), nil
+		return merchantsettlementjob.Execution(r.logger, r.merchantSettlement, r.settlementLifecycle, r.merchantSettlementTrace), nil
 
 	default:
 		return nil, fmt.Errorf("%s: unknown task handler: %q", op, handler)
