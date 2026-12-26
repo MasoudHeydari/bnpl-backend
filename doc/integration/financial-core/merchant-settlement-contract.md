@@ -4,6 +4,19 @@ Status: **proposed by BNPL**. Financial Core does **not** implement these RPCs
 yet. BNPL completes domain, task, adapters, and mocks; production must not mark
 settlement installments as financially settled without authoritative FC results.
 
+## Official BusinessSettlement v1 contract source
+
+Financial Core supplied the additive read contracts from source commit `fcc7cdc83`.
+The original `business_settlement.proto` and `common.proto` are byte-identical
+to the existing tracked copies. The new official files are
+`proto/parstis/financial/businesssettlement/v1/settlement_position_lookup.proto`
+and `settlement_payout_status.proto` in the same directory; `make proto` generates
+their Go clients using the existing package and Google well-known types.
+The supplied package states that these read RPCs are not yet registered on a
+runtime listener. Generated contracts do not prove LAN access or payout
+execution. The legacy proposal below remains a description of the old path
+until its callers are migrated to official BusinessSettlement v1.
+
 Related entitlement semantics (also proposed): Option A in
 [`fees-and-settlement.md`](../../architecture/fees-and-settlement.md).
 
