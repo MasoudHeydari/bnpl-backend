@@ -95,6 +95,10 @@ type ExecutionRequest struct {
 	Clock         clock.Clock
 	Lease         time.Duration
 	Prerequisites []ExecutionPrerequisite
+	// BindDispatch persists domain bindings and command journals under the
+	// validated claim transaction. An error rolls back the claim and every
+	// binding. Implementations must not perform network I/O.
+	BindDispatch func(context.Context, repo.Tx) error
 }
 
 func orderedPrerequisites(prerequisites []ExecutionPrerequisite, target uuid.UUID) ([]ExecutionPrerequisite, error) {
@@ -314,6 +318,12 @@ func RunExclusiveWithEvidence[T any](
 			claimed, owned = row, claimedNow
 			if !owned {
 				return nil
+			}
+
+			if req.BindDispatch != nil {
+				if bindErr := req.BindDispatch(ctx, tx); bindErr != nil {
+					return bindErr
+				}
 			}
 
 			return store.MarkDispatching(

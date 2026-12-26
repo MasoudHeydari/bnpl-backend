@@ -414,7 +414,11 @@ func verifySharedPositionEntitlementFencing(
 	require.True(t, cerr.IsCode(err, cerr.CodeIdempotencyConflict))
 	require.Empty(t, peer.requests)
 
-	payoutB := makePayout(other)
+	// Correct the invalid pre-dispatch command for the same installment, not a
+	// new installment. No RPC was attempted for the incorrect entitlement.
+	payoutB := mismatched
+	payoutB.EntitlementID = mustPointEntitlement(t, other.Command.EntitlementID)
+	payoutB.Journal = PointJournalKey{CommandID: uuid.New(), ReceiptID: uuid.New()}
 	_, err = newWorker().RequestSettlement(ctx, payoutB)
 	require.NoError(t, err)
 	require.Len(t, peer.requests, 1)

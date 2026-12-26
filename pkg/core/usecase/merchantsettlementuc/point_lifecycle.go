@@ -1,6 +1,7 @@
 package merchantsettlementuc
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -106,6 +107,7 @@ func (w *PointLifecycle) ActivateNewPosition(
 		pointPositionCommand,
 		pointPositionReceipt,
 		intent,
+		uuid.Nil,
 		[]commandreceipt.ExecutionPrerequisite{commandreceipt.MerchantEntitlementPrerequisite(
 			intent.ContractID,
 			input.MerchantID,
@@ -216,17 +218,8 @@ func (w *PointLifecycle) RequestSettlement(
 	// The installment may never be rerouted under a fresh request ID. This
 	// local slot is separate from the FC request identity and survives restart.
 	slotID := uuid.NewSHA1(uuid.NameSpaceOID, []byte("bnpl.point-settlement.installment.v1:"+intent.InstallmentID.String()))
-	_, _, err = commandreceipt.RunInPool(
-		ctx,
-		w.pool,
-		w.receipts,
-		slotID,
-		"point_settlement.installment_binding",
-		evidence,
-		func(_ context.Context, _ repo.Tx) (pointPayoutCommandEvidence, error) { return evidence, nil },
-	)
-	if err != nil {
-		return extmerchantsettlement.SettlementAcceptance{}, err
+	if slotID == key.CommandID || slotID == key.ReceiptID {
+		return extmerchantsettlement.SettlementAcceptance{}, cerr.InvalidArgument(fmt.Errorf("%s: installment binding and command identities must be distinct", op))
 	}
 
 	return runPointCommand(
@@ -236,6 +229,7 @@ func (w *PointLifecycle) RequestSettlement(
 		pointPayoutCommand,
 		pointPayoutReceipt,
 		evidence,
+		slotID,
 		prerequisites,
 		func(ctx context.Context) (extmerchantsettlement.SettlementAcceptance, error) {
 			result, err := w.client.RequestSettlement(ctx, request)
@@ -265,28 +259,16 @@ func runPointCommand[T, I any](
 	operation string,
 	receiptOperation string,
 	intent I,
+	slotID uuid.UUID,
 	prerequisites []commandreceipt.ExecutionPrerequisite,
 	send func(context.Context) (T, error),
 ) (T, error) {
 	const op = "merchantsettlementuc.runPointCommand"
 
 	var zero T
-	// Journal the first command even if the RPC response is lost. Changed
-	// inputs under the same ID fail before any further call. Neither receipt
-	// operation updates the old settlement installment to financially settled.
-	_, _, err := commandreceipt.RunInPool(
-		ctx,
-		w.pool,
-		w.receipts,
-		key.CommandID,
-		operation,
-		intent,
-		func(_ context.Context, _ repo.Tx) (I, error) { return intent, nil },
-	)
-	if err != nil {
-		return zero, err
-	}
-
+	// The receipt is only a fast replay path. The dispatch transaction below
+	// validates prerequisite rows, claims the immutable command, and binds
+	// the installment/journal together before any external call.
 	saved, found, err := commandreceipt.Read[T](
 		ctx,
 		w.pool,
@@ -321,6 +303,41 @@ func runPointCommand[T, I any](
 			Policy:        commandreceipt.NeverReplayAmbiguous,
 			Clock:         w.clock,
 			Prerequisites: prerequisites,
+			BindDispatch: func(ctx context.Context, tx repo.Tx) error {
+				bind := func(id uuid.UUID, kind string) error {
+					_, err := commandreceipt.Run(
+						ctx,
+						w.receipts,
+						tx,
+						id,
+						kind,
+						intent,
+						func() (I, error) { return intent, nil },
+					)
+					return err
+				}
+
+				// Receipt locks follow the execution row locks and are taken
+				// in UUID byte order, even when two workers use distinct
+				// requests for the same installment.
+				if slotID != uuid.Nil && bytes.Compare(slotID[:], key.CommandID[:]) < 0 {
+					if err := bind(slotID, "point_settlement.installment_binding"); err != nil {
+						return err
+					}
+
+					return bind(key.CommandID, operation)
+				}
+
+				if err := bind(key.CommandID, operation); err != nil {
+					return err
+				}
+
+				if slotID != uuid.Nil {
+					return bind(slotID, "point_settlement.installment_binding")
+				}
+
+				return nil
+			},
 		},
 		send,
 	)
