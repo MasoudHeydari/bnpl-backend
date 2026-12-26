@@ -2,6 +2,7 @@ package merchantsettlement
 
 import (
 	"context"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -104,10 +105,57 @@ func (a SettlementAcceptance) Normalize() (SettlementAcceptance, bool) {
 	return a, a.AllocationID != "" && a.PayoutID != "" && a.PayoutAttemptID != ""
 }
 
+// PayoutStatus is the canonical state observed through the official FC read
+// contract, distinct from the local dispatch lease and acceptance receipt.
+type PayoutStatus string
+
+const (
+	PayoutRequested  PayoutStatus = "requested"
+	PayoutProcessing PayoutStatus = "processing"
+	PayoutUnknown    PayoutStatus = "unknown"
+	PayoutSucceeded  PayoutStatus = "succeeded"
+	PayoutFailed     PayoutStatus = "failed"
+	PayoutCancelled  PayoutStatus = "cancelled"
+	PayoutReversed   PayoutStatus = "reversed"
+)
+
+func (s PayoutStatus) IsValid() bool {
+	switch s {
+	case PayoutRequested, PayoutProcessing, PayoutUnknown, PayoutSucceeded,
+		PayoutFailed, PayoutCancelled, PayoutReversed:
+		return true
+
+	default:
+		return false
+	}
+}
+
+// PayoutStatusObservation is read-only. ChangedAt may be absent according to
+// FC; such an observation cannot advance local financial truth. AttemptID is
+// optional and may describe a later provider attempt without replacing history.
+type PayoutStatusObservation struct {
+	PayoutID     uuid.UUID
+	AllocationID uuid.UUID
+	AttemptID    *uuid.UUID
+	Status       PayoutStatus
+	ChangedAt    *time.Time
+}
+
+func (o PayoutStatusObservation) IsValid() bool {
+	return o.PayoutID != uuid.Nil && o.AllocationID != uuid.Nil &&
+		(o.AttemptID == nil || *o.AttemptID != uuid.Nil) && o.Status.IsValid() &&
+		(o.ChangedAt == nil || !o.ChangedAt.IsZero())
+}
+
+type PayoutStatusClient interface {
+	GetSettlementPayoutStatus(context.Context, uuid.UUID) (PayoutStatusObservation, error)
+}
+
 // BusinessSettlementClient uses the official BusinessSettlement contract. Its receipts
 // acknowledge a command, not payout finality.
 type BusinessSettlementClient interface {
 	PositionLookupClient
+	PayoutStatusClient
 	ActivateNewPosition(context.Context, NewPositionCommand) (SettlementPosition, error)
 	RequestSettlement(context.Context, SettlementCommand) (SettlementAcceptance, error)
 }

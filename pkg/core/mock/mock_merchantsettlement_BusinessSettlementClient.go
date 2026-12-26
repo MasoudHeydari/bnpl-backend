@@ -7,6 +7,7 @@ package mock
 import (
 	"context"
 
+	"github.com/google/uuid"
 	"github.com/parstis/bnpl-backend/pkg/core/external/merchantsettlement"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	mock "github.com/stretchr/testify/mock"
@@ -101,6 +102,72 @@ func (_c *MerchantBusinessSettlementClient_ActivateNewPosition_Call) Return(sett
 }
 
 func (_c *MerchantBusinessSettlementClient_ActivateNewPosition_Call) RunAndReturn(run func(context1 context.Context, newPositionCommand merchantsettlement.NewPositionCommand) (merchantsettlement.SettlementPosition, error)) *MerchantBusinessSettlementClient_ActivateNewPosition_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// GetSettlementPayoutStatus provides a mock function for the type MerchantBusinessSettlementClient
+func (_mock *MerchantBusinessSettlementClient) GetSettlementPayoutStatus(context1 context.Context, uUID uuid.UUID) (merchantsettlement.PayoutStatusObservation, error) {
+	ret := _mock.Called(context1, uUID)
+
+	if len(ret) == 0 {
+		panic("no return value specified for GetSettlementPayoutStatus")
+	}
+
+	var r0 merchantsettlement.PayoutStatusObservation
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, uuid.UUID) (merchantsettlement.PayoutStatusObservation, error)); ok {
+		return returnFunc(context1, uUID)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, uuid.UUID) merchantsettlement.PayoutStatusObservation); ok {
+		r0 = returnFunc(context1, uUID)
+	} else {
+		r0 = ret.Get(0).(merchantsettlement.PayoutStatusObservation)
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, uuid.UUID) error); ok {
+		r1 = returnFunc(context1, uUID)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MerchantBusinessSettlementClient_GetSettlementPayoutStatus_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'GetSettlementPayoutStatus'
+type MerchantBusinessSettlementClient_GetSettlementPayoutStatus_Call struct {
+	*mock.Call
+}
+
+// GetSettlementPayoutStatus is a helper method to define mock.On call
+//   - context1 context.Context
+//   - uUID uuid.UUID
+func (_e *MerchantBusinessSettlementClient_Expecter) GetSettlementPayoutStatus(context1 any, uUID any) *MerchantBusinessSettlementClient_GetSettlementPayoutStatus_Call {
+	return &MerchantBusinessSettlementClient_GetSettlementPayoutStatus_Call{Call: _e.mock.On("GetSettlementPayoutStatus", context1, uUID)}
+}
+
+func (_c *MerchantBusinessSettlementClient_GetSettlementPayoutStatus_Call) Run(run func(context1 context.Context, uUID uuid.UUID)) *MerchantBusinessSettlementClient_GetSettlementPayoutStatus_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 uuid.UUID
+		if args[1] != nil {
+			arg1 = args[1].(uuid.UUID)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *MerchantBusinessSettlementClient_GetSettlementPayoutStatus_Call) Return(payoutStatusObservation merchantsettlement.PayoutStatusObservation, err error) *MerchantBusinessSettlementClient_GetSettlementPayoutStatus_Call {
+	_c.Call.Return(payoutStatusObservation, err)
+	return _c
+}
+
+func (_c *MerchantBusinessSettlementClient_GetSettlementPayoutStatus_Call) RunAndReturn(run func(context1 context.Context, uUID uuid.UUID) (merchantsettlement.PayoutStatusObservation, error)) *MerchantBusinessSettlementClient_GetSettlementPayoutStatus_Call {
 	_c.Call.Return(run)
 	return _c
 }

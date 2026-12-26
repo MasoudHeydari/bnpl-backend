@@ -30,6 +30,10 @@ type pointTestPeer struct {
 	lookupResponses []extmerchantsettlement.PositionLookupResult
 }
 
+func (p *pointTestPeer) GetSettlementPayoutStatus(context.Context, uuid.UUID) (extmerchantsettlement.PayoutStatusObservation, error) {
+	return extmerchantsettlement.PayoutStatusObservation{}, extmerchantsettlement.ErrNotSupported
+}
+
 func (p *pointTestPeer) LookupSettlementPosition(_ context.Context, id model.ExternalMerchantEntitlementID) (extmerchantsettlement.PositionLookupResult, error) {
 	p.lookupCalls = append(p.lookupCalls, id)
 	if len(p.lookupResponses) > 0 {

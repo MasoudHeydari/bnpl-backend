@@ -639,6 +639,9 @@ packages:
       PositionLookupClient:
         config:
           structname: SettlementPositionLookupClient
+      PayoutStatusClient:
+        config:
+          structname: SettlementPayoutStatusClient
       Client:
         config:
           structname: MerchantSettlementClient
