@@ -132,11 +132,17 @@ type adminSettlementInstallmentResponse struct {
 	IdempotencyKey                   string                                    `json:"idempotency_key"`
 	FinancialSettlementInstructionID *string                                   `json:"financial_settlement_instruction_id,omitempty"`
 	FinancialSettlementAttemptID     *string                                   `json:"financial_settlement_attempt_id,omitempty"`
-	LastErrorCode                    *string                                   `json:"last_error_code,omitempty"`
-	SucceededAt                      *time.Time                                `json:"succeeded_at,omitempty"`
-	Metadata                         json.RawMessage                           `json:"metadata" swaggertype:"object"`
-	CreatedAt                        time.Time                                 `json:"created_at" example:"2026-08-09T12:00:00Z"`
-	UpdatedAt                        time.Time                                 `json:"updated_at" example:"2026-08-09T12:00:00Z"`
+	FinancialSettlementAllocationID  *string                                   `json:"financial_settlement_allocation_id,omitempty"`
+	PayoutStatus                     string                                    `json:"payout_status" example:"processing"`
+	PayoutStatusChangedAt            *time.Time                                `json:"payout_status_changed_at,omitempty"`
+	PayoutNeedsReview                bool                                      `json:"payout_needs_review"`
+	PayoutStatusHistory              json.RawMessage                           `json:"payout_status_history,omitempty" swaggertype:"array,object"`
+
+	LastErrorCode *string         `json:"last_error_code,omitempty"`
+	SucceededAt   *time.Time      `json:"succeeded_at,omitempty"`
+	Metadata      json.RawMessage `json:"metadata" swaggertype:"object"`
+	CreatedAt     time.Time       `json:"created_at" example:"2026-08-09T12:00:00Z"`
+	UpdatedAt     time.Time       `json:"updated_at" example:"2026-08-09T12:00:00Z"`
 }
 
 // adminSettlementPlanResponse is the full operator view of a settlement plan
@@ -171,6 +177,7 @@ func toAdminSettlementPlanResponse(view merchantsettlementuc.SettlementPlanView)
 	installments := make([]adminSettlementInstallmentResponse, 0, len(view.Installments))
 
 	for _, item := range view.Installments {
+		payout := merchantsettlementuc.CurrentInstallmentPayout(item)
 		installments = append(installments, adminSettlementInstallmentResponse{
 			ID:                               item.ID,
 			PlanID:                           item.PlanID,
@@ -184,6 +191,11 @@ func toAdminSettlementPlanResponse(view merchantsettlementuc.SettlementPlanView)
 			IdempotencyKey:                   item.IdempotencyKey,
 			FinancialSettlementInstructionID: item.FinancialSettlementInstructionID,
 			FinancialSettlementAttemptID:     item.FinancialSettlementAttemptID,
+			FinancialSettlementAllocationID:  item.FinancialSettlementAllocationID,
+			PayoutStatus:                     payout.Status,
+			PayoutStatusChangedAt:            payout.ChangedAt,
+			PayoutNeedsReview:                payout.NeedsReview,
+			PayoutStatusHistory:              item.PayoutStatusHistory,
 			LastErrorCode:                    item.LastErrorCode,
 			SucceededAt:                      item.SucceededAt,
 			Metadata:                         normalizeMetadata(item.Metadata),
@@ -222,13 +234,16 @@ func toAdminSettlementPlanResponse(view merchantsettlementuc.SettlementPlanView)
 // view. Worker claim state, idempotency key, Financial Core identifiers, error
 // codes, and metadata are omitted.
 type merchantSettlementInstallmentResponse struct {
-	ID          model.MerchantSettlementInstallmentID     `json:"id" format:"uuid" example:"9b2e28ba-2fa1-11d2-883f-0016d3cca427"`
-	Sequence    int                                       `json:"sequence" example:"1"`
-	ShareBPS    int                                       `json:"share_bps" example:"5000"`
-	AmountMinor uint64                                    `json:"amount_minor" example:"48750000"`
-	DueAt       time.Time                                 `json:"due_at" example:"2026-08-12T20:30:00Z"`
-	Status      model.MerchantSettlementInstallmentStatus `json:"status" example:"pending"`
-	SucceededAt *time.Time                                `json:"succeeded_at,omitempty"`
+	ID                    model.MerchantSettlementInstallmentID     `json:"id" format:"uuid" example:"9b2e28ba-2fa1-11d2-883f-0016d3cca427"`
+	Sequence              int                                       `json:"sequence" example:"1"`
+	ShareBPS              int                                       `json:"share_bps" example:"5000"`
+	AmountMinor           uint64                                    `json:"amount_minor" example:"48750000"`
+	DueAt                 time.Time                                 `json:"due_at" example:"2026-08-12T20:30:00Z"`
+	Status                model.MerchantSettlementInstallmentStatus `json:"status" example:"pending"`
+	SucceededAt           *time.Time                                `json:"succeeded_at,omitempty"`
+	PayoutStatus          string                                    `json:"payout_status" example:"processing"`
+	PayoutStatusChangedAt *time.Time                                `json:"payout_status_changed_at,omitempty"`
+	PayoutNeedsReview     bool                                      `json:"payout_needs_review"`
 }
 
 // merchantSettlementPlanResponse is the merchant-facing settlement plan view.
@@ -259,14 +274,18 @@ func toMerchantSettlementPlanResponse(view merchantsettlementuc.SettlementPlanVi
 	installments := make([]merchantSettlementInstallmentResponse, 0, len(view.Installments))
 
 	for _, item := range view.Installments {
+		payout := merchantsettlementuc.CurrentInstallmentPayout(item)
 		installments = append(installments, merchantSettlementInstallmentResponse{
-			ID:          item.ID,
-			Sequence:    item.Sequence,
-			ShareBPS:    item.ShareBPS,
-			AmountMinor: item.AmountMinor,
-			DueAt:       item.DueAt,
-			Status:      item.Status,
-			SucceededAt: item.SucceededAt,
+			ID:                    item.ID,
+			Sequence:              item.Sequence,
+			ShareBPS:              item.ShareBPS,
+			AmountMinor:           item.AmountMinor,
+			DueAt:                 item.DueAt,
+			Status:                item.Status,
+			SucceededAt:           item.SucceededAt,
+			PayoutStatus:          payout.Status,
+			PayoutStatusChangedAt: payout.ChangedAt,
+			PayoutNeedsReview:     payout.NeedsReview,
 		})
 	}
 
@@ -301,18 +320,26 @@ type settlementRevisionResponse struct {
 }
 
 type settlementPayoutResponse struct {
-	AuthoritativelyPaidAmountMinor uint64 `json:"authoritatively_paid_amount_minor"`
-	ScheduledAmountMinor           uint64 `json:"scheduled_amount_minor"`
-	UnresolvedAmountMinor          uint64 `json:"unresolved_amount_minor"`
-	ResidualPayableAmountMinor     uint64 `json:"residual_payable_amount_minor"`
+	AuthoritativelyPaidAmountMinor  uint64 `json:"authoritatively_paid_amount_minor"`
+	ScheduledAmountMinor            uint64 `json:"scheduled_amount_minor"`
+	UnresolvedAmountMinor           uint64 `json:"unresolved_amount_minor"`
+	ResidualPayableAmountMinor      uint64 `json:"residual_payable_amount_minor"`
+	HistoricalPaidAmountMinor       uint64 `json:"historical_paid_amount_minor"`
+	ReversedAmountMinor             uint64 `json:"reversed_amount_minor"`
+	EffectiveRecoverableAmountMinor uint64 `json:"effective_recoverable_amount_minor"`
+	NeedsReview                     bool   `json:"needs_review"`
 }
 
 func toSettlementPayoutResponse(payout merchantsettlementuc.SettlementPayoutView) settlementPayoutResponse {
 	return settlementPayoutResponse{
-		AuthoritativelyPaidAmountMinor: payout.AuthoritativelyPaidAmountMinor,
-		ScheduledAmountMinor:           payout.ScheduledAmountMinor,
-		UnresolvedAmountMinor:          payout.UnresolvedAmountMinor,
-		ResidualPayableAmountMinor:     payout.ResidualPayableAmountMinor,
+		AuthoritativelyPaidAmountMinor:  payout.AuthoritativelyPaidAmountMinor,
+		ScheduledAmountMinor:            payout.ScheduledAmountMinor,
+		UnresolvedAmountMinor:           payout.UnresolvedAmountMinor,
+		ResidualPayableAmountMinor:      payout.ResidualPayableAmountMinor,
+		HistoricalPaidAmountMinor:       payout.HistoricalPaidAmountMinor,
+		ReversedAmountMinor:             payout.ReversedAmountMinor,
+		EffectiveRecoverableAmountMinor: payout.EffectiveRecoverableAmountMinor,
+		NeedsReview:                     payout.NeedsReview,
 	}
 }
 

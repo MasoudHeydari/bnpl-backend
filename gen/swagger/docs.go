@@ -44449,6 +44449,9 @@ const docTemplate = `{
                 "can_issue_payment_link": {
                     "type": "boolean"
                 },
+                "can_issue_preview_payment_link": {
+                    "type": "boolean"
+                },
                 "completed_stages": {
                     "type": "array",
                     "items": {
@@ -44467,11 +44470,17 @@ const docTemplate = `{
                 "merchant_profile": {
                     "$ref": "#/definitions/repo.OnboardingWizardProfile"
                 },
+                "new_commitment_allowed": {
+                    "type": "boolean"
+                },
                 "next_actions": {
                     "type": "array",
                     "items": {
                         "type": "string"
                     }
+                },
+                "purchase_available": {
+                    "type": "boolean"
                 },
                 "readiness": {
                     "$ref": "#/definitions/merchantparticipationuc.OnboardingWizardReadiness"
@@ -44705,6 +44714,11 @@ const docTemplate = `{
         "merchantpaymentlinkrs.LinkResponseSchema": {
             "type": "object",
             "properties": {
+                "activation_revision": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "example": 1
+                },
                 "created_at": {
                     "type": "string",
                     "example": "2026-08-09T12:00:00Z"
@@ -44725,6 +44739,14 @@ const docTemplate = `{
                     "example": "7f3d9a10-2b4c-4e5f-9a6b-1c2d3e4f5a6b"
                 },
                 "lifecycle_usable": {
+                    "type": "boolean",
+                    "example": true
+                },
+                "point_id": {
+                    "type": "string",
+                    "format": "uuid"
+                },
+                "preview_only": {
                     "type": "boolean",
                     "example": true
                 },
@@ -44825,6 +44847,11 @@ const docTemplate = `{
         "merchantpaymentlinkrs.RotateResponseSchema": {
             "type": "object",
             "properties": {
+                "activation_revision": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "example": 1
+                },
                 "external_merchant_id": {
                     "type": "string",
                     "format": "uuid",
@@ -44834,6 +44861,14 @@ const docTemplate = `{
                     "type": "string",
                     "format": "uuid",
                     "example": "7f3d9a10-2b4c-4e5f-9a6b-1c2d3e4f5a6b"
+                },
+                "point_id": {
+                    "type": "string",
+                    "format": "uuid"
+                },
+                "preview_only": {
+                    "type": "boolean",
+                    "example": true
                 },
                 "public_token": {
                     "type": "string",
@@ -45579,6 +45614,9 @@ const docTemplate = `{
                     "type": "string",
                     "example": "2026-08-12T20:30:00Z"
                 },
+                "financial_settlement_allocation_id": {
+                    "type": "string"
+                },
                 "financial_settlement_attempt_id": {
                     "type": "string"
                 },
@@ -45598,6 +45636,22 @@ const docTemplate = `{
                 },
                 "metadata": {
                     "type": "object"
+                },
+                "payout_needs_review": {
+                    "type": "boolean"
+                },
+                "payout_status": {
+                    "type": "string",
+                    "example": "processing"
+                },
+                "payout_status_changed_at": {
+                    "type": "string"
+                },
+                "payout_status_history": {
+                    "type": "array",
+                    "items": {
+                        "type": "object"
+                    }
                 },
                 "plan_id": {
                     "type": "string",
@@ -45645,6 +45699,16 @@ const docTemplate = `{
                     "format": "uuid",
                     "example": "9b2e28ba-2fa1-11d2-883f-0016d3cca427"
                 },
+                "payout_needs_review": {
+                    "type": "boolean"
+                },
+                "payout_status": {
+                    "type": "string",
+                    "example": "processing"
+                },
+                "payout_status_changed_at": {
+                    "type": "string"
+                },
                 "sequence": {
                     "type": "integer",
                     "example": 1
@@ -45672,7 +45736,19 @@ const docTemplate = `{
                 "authoritatively_paid_amount_minor": {
                     "type": "integer"
                 },
+                "effective_recoverable_amount_minor": {
+                    "type": "integer"
+                },
+                "historical_paid_amount_minor": {
+                    "type": "integer"
+                },
+                "needs_review": {
+                    "type": "boolean"
+                },
                 "residual_payable_amount_minor": {
+                    "type": "integer"
+                },
+                "reversed_amount_minor": {
                     "type": "integer"
                 },
                 "scheduled_amount_minor": {

@@ -2,9 +2,13 @@ package merchantsettlementuc
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
+	"strings"
+	"time"
 
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
+	extmerchantsettlement "github.com/parstis/bnpl-backend/pkg/core/external/merchantsettlement"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 )
@@ -32,19 +36,83 @@ type SettlementPlanView struct {
 // SettlementPayoutView is a read-only projection of the validated payout schedule.
 // An unresolved instruction is not an authoritative payout or a retryable balance.
 type SettlementPayoutView struct {
-	AuthoritativelyPaidAmountMinor uint64
-	ScheduledAmountMinor           uint64
-	UnresolvedAmountMinor          uint64
-	ResidualPayableAmountMinor     uint64
+	AuthoritativelyPaidAmountMinor  uint64
+	ScheduledAmountMinor            uint64
+	UnresolvedAmountMinor           uint64
+	ResidualPayableAmountMinor      uint64
+	HistoricalPaidAmountMinor       uint64
+	ReversedAmountMinor             uint64
+	EffectiveRecoverableAmountMinor uint64
+	NeedsReview                     bool
+}
+
+// InstallmentPayoutView expresses current FC payout truth independently of
+// the immutable commercial/dispatch history. An acceptance is not a payment.
+type InstallmentPayoutView struct {
+	Status      string
+	ChangedAt   *time.Time
+	NeedsReview bool
+}
+
+func CurrentInstallmentPayout(row model.MerchantSettlementInstallment) InstallmentPayoutView {
+	out := InstallmentPayoutView{NeedsReview: row.PayoutStatusConflict || strings.HasPrefix(derefString(row.LastErrorCode), "manual_review")}
+	if len(row.PayoutStatusEvidence) > 0 {
+		var evidence extmerchantsettlement.PayoutStatusObservation
+		if err := json.Unmarshal(row.PayoutStatusEvidence, &evidence); err != nil || !evidence.IsValid() {
+			out.Status = "unknown"
+			out.NeedsReview = true
+			return out
+		}
+		out.Status = string(evidence.Status)
+		out.ChangedAt = evidence.ChangedAt
+		switch evidence.Status {
+		case extmerchantsettlement.PayoutFailed, extmerchantsettlement.PayoutCancelled, extmerchantsettlement.PayoutReversed:
+			out.NeedsReview = true
+		}
+		return out
+	}
+	switch row.Status {
+	case model.PendingMerchantSettlementInstallmentStatus, model.AdjustedMerchantSettlementInstallmentStatus:
+		out.Status = "scheduled"
+	case model.ClaimedMerchantSettlementInstallmentStatus:
+		out.Status = "awaiting_dispatch"
+	case model.SentMerchantSettlementInstallmentStatus:
+		if row.FinancialSettlementAllocationID != nil {
+			out.Status = "accepted"
+		} else {
+			out.Status = "awaiting_acceptance"
+		}
+	case model.SucceededMerchantSettlementInstallmentStatus:
+		out.Status = "succeeded"
+		out.ChangedAt = row.SucceededAt
+	case model.FailedMerchantSettlementInstallmentStatus:
+		out.Status = "failed"
+		out.ChangedAt = row.FailedAt
+		out.NeedsReview = true
+	case model.CanceledMerchantSettlementInstallmentStatus:
+		out.Status = "not_dispatched_cancelled"
+	default:
+		out.Status = "unknown"
+		out.NeedsReview = true
+	}
+	return out
 }
 
 func (v SettlementPlanView) payout() SettlementPayoutView {
 	var payout SettlementPayoutView
 
 	for _, row := range v.Installments {
+		current := CurrentInstallmentPayout(row)
+		payout.NeedsReview = payout.NeedsReview || current.NeedsReview
+		if current.Status == string(extmerchantsettlement.PayoutReversed) {
+			payout.ReversedAmountMinor += row.AmountMinor
+		}
 		switch row.Status {
 		case model.SucceededMerchantSettlementInstallmentStatus:
-			payout.AuthoritativelyPaidAmountMinor += row.AmountMinor
+			payout.HistoricalPaidAmountMinor += row.AmountMinor
+			if current.Status == string(extmerchantsettlement.PayoutSucceeded) {
+				payout.AuthoritativelyPaidAmountMinor += row.AmountMinor
+			}
 
 		case model.PendingMerchantSettlementInstallmentStatus,
 			model.ClaimedMerchantSettlementInstallmentStatus,
@@ -57,6 +125,7 @@ func (v SettlementPlanView) payout() SettlementPayoutView {
 	}
 
 	if v.ContractStatus.IsCanceled() || v.Plan.Status == model.CanceledMerchantSettlementPlanStatus {
+		payout.EffectiveRecoverableAmountMinor = payout.AuthoritativelyPaidAmountMinor
 		return payout
 	}
 
@@ -68,6 +137,8 @@ func (v SettlementPlanView) payout() SettlementPayoutView {
 	remaining := net - min(net, payout.AuthoritativelyPaidAmountMinor)
 	remaining -= min(remaining, payout.ScheduledAmountMinor)
 	payout.ResidualPayableAmountMinor = remaining - min(remaining, payout.UnresolvedAmountMinor)
+	payout.EffectiveRecoverableAmountMinor = payout.AuthoritativelyPaidAmountMinor - min(net, payout.AuthoritativelyPaidAmountMinor)
+	payout.NeedsReview = payout.NeedsReview || payout.ResidualPayableAmountMinor > 0
 
 	return payout
 }

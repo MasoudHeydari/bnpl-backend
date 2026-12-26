@@ -3779,6 +3779,8 @@ definitions:
         type: array
       can_issue_payment_link:
         type: boolean
+      can_issue_preview_payment_link:
+        type: boolean
       completed_stages:
         items:
           type: string
@@ -3791,10 +3793,14 @@ definitions:
         $ref: '#/definitions/merchantparticipationuc.OnboardingWizardDocument'
       merchant_profile:
         $ref: '#/definitions/repo.OnboardingWizardProfile'
+      new_commitment_allowed:
+        type: boolean
       next_actions:
         items:
           type: string
         type: array
+      purchase_available:
+        type: boolean
       readiness:
         $ref: '#/definitions/merchantparticipationuc.OnboardingWizardReadiness'
     type: object
@@ -3951,6 +3957,10 @@ definitions:
     type: object
   merchantpaymentlinkrs.LinkResponseSchema:
     properties:
+      activation_revision:
+        example: 1
+        minimum: 1
+        type: integer
       created_at:
         example: "2026-08-09T12:00:00Z"
         type: string
@@ -3967,6 +3977,12 @@ definitions:
         format: uuid
         type: string
       lifecycle_usable:
+        example: true
+        type: boolean
+      point_id:
+        format: uuid
+        type: string
+      preview_only:
         example: true
         type: boolean
       purchase_channel:
@@ -4033,6 +4049,10 @@ definitions:
     type: object
   merchantpaymentlinkrs.RotateResponseSchema:
     properties:
+      activation_revision:
+        example: 1
+        minimum: 1
+        type: integer
       external_merchant_id:
         example: 8e1a2b3c-4d5e-4f6a-8b7c-9d0e1f2a3b4c
         format: uuid
@@ -4041,6 +4061,12 @@ definitions:
         example: 7f3d9a10-2b4c-4e5f-9a6b-1c2d3e4f5a6b
         format: uuid
         type: string
+      point_id:
+        format: uuid
+        type: string
+      preview_only:
+        example: true
+        type: boolean
       public_token:
         example: mpl_example
         type: string
@@ -4540,6 +4566,8 @@ definitions:
       due_at:
         example: "2026-08-12T20:30:00Z"
         type: string
+      financial_settlement_allocation_id:
+        type: string
       financial_settlement_attempt_id:
         type: string
       financial_settlement_instruction_id:
@@ -4554,6 +4582,17 @@ definitions:
         type: string
       metadata:
         type: object
+      payout_needs_review:
+        type: boolean
+      payout_status:
+        example: processing
+        type: string
+      payout_status_changed_at:
+        type: string
+      payout_status_history:
+        items:
+          type: object
+        type: array
       plan_id:
         example: 5a1e28ba-2fa1-11d2-883f-0016d3cca427
         format: uuid
@@ -4586,6 +4625,13 @@ definitions:
         example: 9b2e28ba-2fa1-11d2-883f-0016d3cca427
         format: uuid
         type: string
+      payout_needs_review:
+        type: boolean
+      payout_status:
+        example: processing
+        type: string
+      payout_status_changed_at:
+        type: string
       sequence:
         example: 1
         type: integer
@@ -4603,7 +4649,15 @@ definitions:
     properties:
       authoritatively_paid_amount_minor:
         type: integer
+      effective_recoverable_amount_minor:
+        type: integer
+      historical_paid_amount_minor:
+        type: integer
+      needs_review:
+        type: boolean
       residual_payable_amount_minor:
+        type: integer
+      reversed_amount_minor:
         type: integer
       scheduled_amount_minor:
         type: integer
