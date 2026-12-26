@@ -734,7 +734,7 @@ func TestFinancialCommandExecutionConflictedPrerequisitePostgreSQL(t *testing.T)
 	dependent := commandreceipt.ExecutionRequest{
 		CommandID: uuid.New(), Operation: "point_settlement.request", Intent: intent,
 		Clock: adapterclock.NewFixed(now, time.UTC), Policy: commandreceipt.NeverReplayAmbiguous,
-		Prerequisite: &commandreceipt.ExecutionPrerequisite{CommandID: id, Operation: "point_settlement.activate_new_position"},
+		Prerequisites: []commandreceipt.ExecutionPrerequisite{{CommandID: id, Operation: "point_settlement.activate_new_position", Validate: func(repo.FinancialCommandExecution) error { return nil }}},
 	}
 	_, err = commandreceipt.RunExclusive(ctx, pool, store, dependent, func(context.Context) (map[string]string, error) {
 		t.Error("dependent financial command must not dispatch")

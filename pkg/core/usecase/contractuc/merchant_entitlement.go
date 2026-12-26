@@ -347,13 +347,6 @@ func validateMerchantFundingRecognitionTime(recognizedAt, createdAt time.Time) e
 	return nil
 }
 
-// pointEntitlementEvidence holds only authoritative, immutable financial facts.
-// Transport replay metadata is deliberately excluded.
-type pointEntitlementEvidence struct {
-	MerchantEntitlementID model.ExternalMerchantEntitlementID
-	RecognizedAt          time.Time
-}
-
 func (uc *UseCase) recordMerchantEntitlementWithFinancialCore(
 	ctx context.Context,
 	contractRow model.Contract,
@@ -384,9 +377,9 @@ func (uc *UseCase) recordMerchantEntitlementWithFinancialCore(
 			Policy:    commandreceipt.ReplayExactIdempotent,
 			Clock:     uc.clock,
 		},
-		func(ctx context.Context) (pointEntitlementEvidence, error) {
+		func(ctx context.Context) (commandreceipt.MerchantEntitlementEvidence, error) {
 			result, sendErr := uc.checkoutPaymentClient.RecordMerchantEntitlement(ctx, input)
-			partial := pointEntitlementEvidence{}
+			partial := commandreceipt.MerchantEntitlementEvidence{}
 			id := result.MerchantEntitlementID
 			if !id.IsZero() {
 				partial.MerchantEntitlementID = id
@@ -408,9 +401,9 @@ func (uc *UseCase) recordMerchantEntitlementWithFinancialCore(
 				return partial, validateErr
 			}
 
-			return pointEntitlementEvidence{MerchantEntitlementID: id, RecognizedAt: recognizedAt}, nil
+			return commandreceipt.MerchantEntitlementEvidence{MerchantEntitlementID: id, RecognizedAt: recognizedAt}, nil
 		},
-		func(observed pointEntitlementEvidence) map[string]any {
+		func(observed commandreceipt.MerchantEntitlementEvidence) map[string]any {
 			facts := map[string]any{}
 			if !observed.MerchantEntitlementID.IsZero() {
 				facts["merchant_entitlement_id"] = observed.MerchantEntitlementID
@@ -475,10 +468,10 @@ func contractHasFinancialRecognition(contractRow model.Contract) bool {
 		!contractRow.FinancialMerchantEntitlementID.IsZero()
 }
 
-const merchantEntitlementOperation = "merchant_entitlement.record"
+const merchantEntitlementOperation = commandreceipt.MerchantEntitlementOperation
 
 func merchantEntitlementCommandID(contractID model.ContractID) uuid.UUID {
-	return uuid.NewSHA1(uuid.NameSpaceOID, []byte("bnpl.merchant-entitlement.v1:"+contractID.String()))
+	return commandreceipt.MerchantEntitlementCommandID(contractID)
 }
 
 func (uc *UseCase) requirePointEntitlementConflictFreeTx(ctx context.Context, tx repo.Tx, contractRow model.Contract) error {

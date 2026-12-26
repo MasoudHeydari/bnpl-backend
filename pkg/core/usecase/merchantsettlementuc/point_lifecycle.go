@@ -2,6 +2,7 @@ package merchantsettlementuc
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"strings"
 
@@ -70,8 +71,9 @@ func (k PointJournalKey) valid() bool {
 // PointPositionIntent is allowed only after explicit authority that this is a
 // NEW position. A missing reference must not be interpreted as this intent.
 type PointPositionIntent struct {
-	Journal PointJournalKey
-	Command extmerchantsettlement.NewPositionCommand
+	Journal    PointJournalKey
+	ContractID model.ContractID
+	Command    extmerchantsettlement.NewPositionCommand
 }
 
 // ActivateNewPosition stores the exact first command before network I/O and
@@ -91,7 +93,7 @@ func (w *PointLifecycle) ActivateNewPosition(
 
 	input.EntitlementID = entitlementID.String()
 	intent.Command = input
-	if !key.valid() || key.CommandID != input.RequestID || input.PositionID == uuid.Nil ||
+	if intent.ContractID.IsZero() || !key.valid() || key.CommandID != input.RequestID || input.PositionID == uuid.Nil ||
 		input.PositionID == key.CommandID || input.PositionID == key.ReceiptID ||
 		input.MerchantID.IsZero() || strings.TrimSpace(input.EntitlementID) == "" {
 		return extmerchantsettlement.SettlementPosition{}, cerr.InvalidArgument(fmt.Errorf("%s: incomplete explicitly new position identity", op))
@@ -104,7 +106,13 @@ func (w *PointLifecycle) ActivateNewPosition(
 		pointPositionCommand,
 		pointPositionReceipt,
 		intent,
-		nil,
+		[]commandreceipt.ExecutionPrerequisite{commandreceipt.MerchantEntitlementPrerequisite(
+			intent.ContractID,
+			input.MerchantID,
+			entitlementID,
+			nil,
+			"",
+		)},
 		func(ctx context.Context) (extmerchantsettlement.SettlementPosition, error) {
 			result, err := w.client.ActivateNewPosition(ctx, input)
 			if err != nil {
@@ -123,9 +131,11 @@ func (w *PointLifecycle) ActivateNewPosition(
 // PointPayoutIntent uses trusted original Contract/plan attribution, including
 // the exact destination observed for checkout. It is not an HTTP input.
 type PointPayoutIntent struct {
-	Journal       PointJournalKey
-	Position      PointPositionIntent
-	ContractID    model.ContractID
+	Journal    PointJournalKey
+	Position   PointPositionIntent
+	ContractID model.ContractID
+	// EntitlementID identifies this sale, not necessarily the sale that activated Position.
+	EntitlementID model.ExternalMerchantEntitlementID
 	InstallmentID model.MerchantSettlementInstallmentID
 	Destination   model.SettlementDestinationReference
 	Currency      model.Currency
@@ -141,18 +151,18 @@ func (w *PointLifecycle) RequestSettlement(
 	const op = "merchantsettlementuc.PointLifecycle.RequestSettlement"
 
 	key, position := intent.Journal, intent.Position
-	entitlementID, err := model.ParseExternalMerchantEntitlementID(position.Command.EntitlementID)
+	positionEntitlementID, err := model.ParseExternalMerchantEntitlementID(position.Command.EntitlementID)
 	if err != nil {
 		return extmerchantsettlement.SettlementAcceptance{}, cerr.InvalidArgument(err)
 	}
 
-	position.Command.EntitlementID = entitlementID.String()
+	position.Command.EntitlementID = positionEntitlementID.String()
 	intent.Position = position
 	if !key.valid() || !position.Journal.valid() ||
 		key.CommandID == position.Journal.CommandID || key.CommandID == position.Journal.ReceiptID ||
 		key.ReceiptID == position.Journal.CommandID || key.ReceiptID == position.Journal.ReceiptID ||
 		key.CommandID == position.Command.PositionID || key.ReceiptID == position.Command.PositionID ||
-		intent.ContractID.IsZero() || intent.InstallmentID.IsZero() || intent.AmountMinor <= 0 ||
+		intent.ContractID.IsZero() || intent.EntitlementID.IsZero() || position.ContractID.IsZero() || intent.InstallmentID.IsZero() || intent.AmountMinor <= 0 ||
 		!intent.Currency.IsValid() || !intent.Destination.IsValid() {
 		return extmerchantsettlement.SettlementAcceptance{}, cerr.InvalidArgument(fmt.Errorf("%s: incomplete original point settlement binding", op))
 	}
@@ -173,20 +183,24 @@ func (w *PointLifecycle) RequestSettlement(
 		return extmerchantsettlement.SettlementAcceptance{}, cerr.ServiceUnavailable(fmt.Errorf("%s: authoritative position receipt is unavailable", op))
 	}
 
-	err = commandreceipt.RequireNoFinancialConflict(
-		ctx,
-		w.pool,
-		w.executions,
-		position.Journal.CommandID,
-		pointPositionCommand,
-	)
-	if err != nil {
-		return extmerchantsettlement.SettlementAcceptance{}, err
+	// The receipt points to an accepted position, but the authoritative
+	// execution row is checked again inside the final claim transaction.
+	// The activation's original entitlement is deliberately NOT a dependency
+	// of other sales using that same position.
+	prerequisites := []commandreceipt.ExecutionPrerequisite{
+		commandreceipt.MerchantEntitlementPrerequisite(
+			intent.ContractID,
+			position.Command.MerchantID,
+			intent.EntitlementID,
+			&intent.Destination,
+			intent.Currency,
+		),
+		pointPositionPrerequisite(position, accepted),
 	}
 
 	request := extmerchantsettlement.SettlementCommand{
 		RequestID:     key.CommandID,
-		EntitlementID: position.Command.EntitlementID,
+		EntitlementID: intent.EntitlementID.String(),
 		MerchantID:    position.Command.MerchantID,
 		AmountMinor:   intent.AmountMinor,
 		Currency:      intent.Currency,
@@ -222,7 +236,7 @@ func (w *PointLifecycle) RequestSettlement(
 		pointPayoutCommand,
 		pointPayoutReceipt,
 		evidence,
-		&commandreceipt.ExecutionPrerequisite{CommandID: position.Journal.CommandID, Operation: pointPositionCommand},
+		prerequisites,
 		func(ctx context.Context) (extmerchantsettlement.SettlementAcceptance, error) {
 			result, err := w.client.RequestSettlement(ctx, request)
 			if err != nil {
@@ -251,7 +265,7 @@ func runPointCommand[T, I any](
 	operation string,
 	receiptOperation string,
 	intent I,
-	prerequisite *commandreceipt.ExecutionPrerequisite,
+	prerequisites []commandreceipt.ExecutionPrerequisite,
 	send func(context.Context) (T, error),
 ) (T, error) {
 	const op = "merchantsettlementuc.runPointCommand"
@@ -286,7 +300,9 @@ func runPointCommand[T, I any](
 	}
 
 	if found {
-		err = commandreceipt.RequireNoFinancialConflict(ctx, w.pool, w.executions, key.CommandID, operation)
+		own := executionReceiptPrerequisite(key.CommandID, operation, intent, saved)
+		guards := append(append([]commandreceipt.ExecutionPrerequisite(nil), prerequisites...), own)
+		err = commandreceipt.RequireFinancialPrerequisites(ctx, w.pool, w.executions, guards)
 		if err != nil {
 			return zero, err
 		}
@@ -299,12 +315,12 @@ func runPointCommand[T, I any](
 		w.pool,
 		w.executions,
 		commandreceipt.ExecutionRequest{
-			CommandID:    key.CommandID,
-			Operation:    operation,
-			Intent:       intent,
-			Policy:       commandreceipt.NeverReplayAmbiguous,
-			Clock:        w.clock,
-			Prerequisite: prerequisite,
+			CommandID:     key.CommandID,
+			Operation:     operation,
+			Intent:        intent,
+			Policy:        commandreceipt.NeverReplayAmbiguous,
+			Clock:         w.clock,
+			Prerequisites: prerequisites,
 		},
 		send,
 	)
@@ -326,4 +342,50 @@ func runPointCommand[T, I any](
 	}
 
 	return saved, nil
+}
+
+// pointPositionPrerequisite proves that the accepted position matches the exact
+// activation command and receipt, not just a successful command of that kind.
+func pointPositionPrerequisite(intent PointPositionIntent, accepted extmerchantsettlement.SettlementPosition) commandreceipt.ExecutionPrerequisite {
+	return executionReceiptPrerequisite(intent.Journal.CommandID, pointPositionCommand, intent, accepted)
+}
+
+func executionReceiptPrerequisite[I, T any](id uuid.UUID, operation string, intent I, accepted T) commandreceipt.ExecutionPrerequisite {
+	return commandreceipt.ExecutionPrerequisite{
+		CommandID: id,
+		Operation: operation,
+		Validate: func(row repo.FinancialCommandExecution) error {
+			const op = "merchantsettlementuc.executionReceiptPrerequisite"
+			fingerprint, err := commandreceipt.Fingerprint(intent)
+			if err != nil {
+				return err
+			}
+
+			if row.Fingerprint != fingerprint {
+				return cerr.IdempotencyConflict(fmt.Errorf("%s: execution input differs from receipt identity", op))
+			}
+
+			var persisted T
+			err = json.Unmarshal(row.Result, &persisted)
+			if err != nil {
+				return cerr.ServiceUnavailable(fmt.Errorf("%s: invalid accepted execution result: %w", op, err))
+			}
+
+			actual, err := commandreceipt.Fingerprint(persisted)
+			if err != nil {
+				return err
+			}
+
+			expected, err := commandreceipt.Fingerprint(accepted)
+			if err != nil {
+				return err
+			}
+
+			if actual != expected {
+				return cerr.IdempotencyConflict(fmt.Errorf("%s: accepted execution result differs from receipt", op))
+			}
+
+			return nil
+		},
+	}
 }

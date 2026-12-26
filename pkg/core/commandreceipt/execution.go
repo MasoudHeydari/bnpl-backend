@@ -1,10 +1,12 @@
 package commandreceipt
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"sort"
 	"time"
 
 	"github.com/google/uuid"
@@ -43,6 +45,10 @@ func RequireNoFinancialConflictTx(ctx context.Context, tx repo.Tx, store repo.Fi
 		return err
 	}
 
+	return requireSuccessfulExecution(row, id, operation)
+}
+
+func requireSuccessfulExecution(row repo.FinancialCommandExecution, id uuid.UUID, operation string) error {
 	if row.CommandID != id || row.Operation != operation {
 		return cerr.IdempotencyConflict(fmt.Errorf("financial command identity differs"))
 	}
@@ -70,22 +76,115 @@ const (
 	NeverReplayAmbiguous
 )
 
-// ExecutionPrerequisite identifies a successful command whose evidence must remain
-// conflict-free when a dependent dispatch is claimed.
+// ExecutionPrerequisite identifies a successful financial operation. Validate
+// binds its immutable input and result to the dependent operation's domain
+// identity. A successful operation of the same kind alone is insufficient.
+// Validate must be pure: no repository or network calls under the row lock.
 type ExecutionPrerequisite struct {
 	CommandID uuid.UUID
 	Operation string
+	Validate  func(repo.FinancialCommandExecution) error
 }
 
 // ExecutionRequest is the immutable local identity persisted before a network call.
 type ExecutionRequest struct {
-	CommandID    uuid.UUID
-	Operation    string
-	Intent       any
-	Policy       ReplayPolicy
-	Clock        clock.Clock
-	Lease        time.Duration
-	Prerequisite *ExecutionPrerequisite
+	CommandID     uuid.UUID
+	Operation     string
+	Intent        any
+	Policy        ReplayPolicy
+	Clock         clock.Clock
+	Lease         time.Duration
+	Prerequisites []ExecutionPrerequisite
+}
+
+func orderedPrerequisites(prerequisites []ExecutionPrerequisite, target uuid.UUID) ([]ExecutionPrerequisite, error) {
+	const op = "commandreceipt.orderedPrerequisites"
+	ordered := append([]ExecutionPrerequisite(nil), prerequisites...)
+	sort.Slice(ordered, func(i, j int) bool {
+		return bytes.Compare(ordered[i].CommandID[:], ordered[j].CommandID[:]) < 0
+	})
+	for i, prerequisite := range ordered {
+		if prerequisite.CommandID == uuid.Nil || prerequisite.CommandID == target ||
+			prerequisite.Operation == "" || prerequisite.Validate == nil ||
+			(i > 0 && prerequisite.CommandID == ordered[i-1].CommandID) {
+			return nil, cerr.InvalidArgument(fmt.Errorf("%s: invalid, duplicate, or self-referential financial prerequisite", op))
+		}
+	}
+
+	return ordered, nil
+}
+
+func lockPrerequisite(ctx context.Context, tx repo.Tx, store repo.FinancialCommandExecutions, prerequisite ExecutionPrerequisite) error {
+	row, err := store.Lock(ctx, tx, prerequisite.CommandID)
+	if err != nil {
+		return err
+	}
+
+	err = requireSuccessfulExecution(row, prerequisite.CommandID, prerequisite.Operation)
+	if err != nil {
+		return err
+	}
+
+	return prerequisite.Validate(row)
+}
+
+// RequireFinancialPrerequisites verifies cached accepted results using the same
+// deterministic locking and domain checks as dispatch Claim. Historical reads
+// remain available through receipt readers, not through this authorization.
+func RequireFinancialPrerequisites(ctx context.Context, pool repo.Pool, store repo.FinancialCommandExecutions, prerequisites []ExecutionPrerequisite) error {
+	ordered, err := orderedPrerequisites(prerequisites, uuid.Nil)
+	if err != nil {
+		return err
+	}
+
+	return pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
+		return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
+			for _, prerequisite := range ordered {
+				err := lockPrerequisite(ctx, tx, store, prerequisite)
+				if err != nil {
+					return err
+				}
+			}
+
+			return nil
+		})
+	})
+}
+
+// ensureWithPrerequisites acquires all execution rows (target included) in
+// ascending UUID byte order. The target's Ensure owns its row lock; the other
+// rows are locked exactly once. A failed prerequisite rolls back any insert.
+func ensureWithPrerequisites(
+	ctx context.Context,
+	tx repo.Tx,
+	store repo.FinancialCommandExecutions,
+	target repo.FinancialCommandExecution,
+	ordered []ExecutionPrerequisite,
+) (repo.FinancialCommandExecution, error) {
+	var ensured repo.FinancialCommandExecution
+	targetLocked := false
+	for _, prerequisite := range ordered {
+		if !targetLocked && bytes.Compare(target.CommandID[:], prerequisite.CommandID[:]) < 0 {
+			var err error
+			ensured, err = store.Ensure(ctx, tx, target)
+			if err != nil {
+				return repo.FinancialCommandExecution{}, err
+			}
+
+			targetLocked = true
+		}
+
+		err := lockPrerequisite(ctx, tx, store, prerequisite)
+		if err != nil {
+			return repo.FinancialCommandExecution{}, err
+		}
+	}
+
+	if !targetLocked {
+		return store.Ensure(ctx, tx, target)
+	}
+
+	return ensured, nil
 }
 
 // RunExclusive persists command identity, claims a durable lease, and then
@@ -145,27 +244,21 @@ func RunExclusiveWithEvidence[T any](
 		return zero, err
 	}
 
+	ordered, err := orderedPrerequisites(req.Prerequisites, req.CommandID)
+	if err != nil {
+		return zero, err
+	}
+
 	var claimed repo.FinancialCommandExecution
 	var owned bool
 	var unresolvedErr error
 	leaseToken := uuid.New()
 	err = pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
 		return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
-			if req.Prerequisite != nil {
-				if req.Prerequisite.CommandID == req.CommandID {
-					return cerr.InvalidArgument(fmt.Errorf("financial command cannot depend on itself"))
-				}
-
-				guardErr := RequireNoFinancialConflictTx(ctx, tx, store, req.Prerequisite.CommandID, req.Prerequisite.Operation)
-				if guardErr != nil {
-					return guardErr
-				}
-			}
-
-			ensured, ensureErr := store.Ensure(ctx, tx, repo.FinancialCommandExecution{
+			ensured, ensureErr := ensureWithPrerequisites(ctx, tx, store, repo.FinancialCommandExecution{
 				CommandID: req.CommandID, Operation: req.Operation, Fingerprint: fingerprint,
 				ImmutableInput: rawIntent, CreatedAt: executionTime(req.Clock),
-			})
+			}, ordered)
 			if ensureErr != nil {
 				return ensureErr
 			}
