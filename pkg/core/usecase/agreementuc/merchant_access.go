@@ -280,13 +280,9 @@ func authorizeMerchantWorkspace(ctx context.Context, id model.ExternalMerchantID
 	}
 
 	workspace, ok := permission.MerchantWorkspaceFromContext(ctx)
-	// LOCAL TEST: permission grants are not enforced.
-	// if !ok || workspace.MerchantID != id || !workspace.Scope.IsAllOutlets() || !auth.HasAnyPermission(perm) {
-	if !ok || workspace.MerchantID != id || !workspace.Scope.IsAllOutlets() {
+	if !ok || workspace.MerchantID != id || !workspace.Scope.IsAllOutlets() || !auth.HasAnyPermission(perm) {
 		return cerr.Forbidden(fmt.Errorf("authorized merchant workspace is required"))
 	}
-
-	_ = perm
 
 	return nil
 }

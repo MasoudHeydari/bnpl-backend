@@ -173,16 +173,12 @@ func (uc *UseCase) Accept(ctx context.Context, in AcceptInput) (Output, error) {
 }
 
 func acceptPermission(auth permission.AuthContext, party model.AgreementPartyType) bool {
-	// LOCAL TEST: permission grants are not enforced.
-	_ = auth
 	switch party {
 	case model.MerchantAgreementPartyType:
-		return true
-		// return auth.HasAnyPermission(permission.AgreementsAcceptMerchant)
+		return auth.HasAnyPermission(permission.AgreementsAcceptMerchant)
 
 	case model.BusinessPartnerAgreementPartyType:
-		return true
-		// return auth.HasAnyPermission(permission.AgreementsAcceptBusinessPartner)
+		return auth.HasAnyPermission(permission.AgreementsAcceptBusinessPartner)
 
 	default:
 		return false

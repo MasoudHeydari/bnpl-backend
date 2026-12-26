@@ -45,11 +45,9 @@ func (u *OnboardingDrafts) DecidePointEligibility(
 		return model.PointEligibilityEvent{}, cerr.Unauthorized(fmt.Errorf("%s: authenticated administrator is required", op))
 	}
 
-	// LOCAL TEST: permission grants are not enforced.
-	// if auth.TenantID.IsZero() || auth.ContextID.IsZero() ||
-	// 	!auth.HasAnyPermission(permission.MerchantFinancingEligibilitiesManageAny) ||
-	// 	!auth.HasAnyPermission(permission.MerchantPurchaseChannelEligibilitiesManageAny) {
-	if auth.TenantID.IsZero() || auth.ContextID.IsZero() {
+	if auth.TenantID.IsZero() || auth.ContextID.IsZero() ||
+		!auth.HasAnyPermission(permission.MerchantFinancingEligibilitiesManageAny) ||
+		!auth.HasAnyPermission(permission.MerchantPurchaseChannelEligibilitiesManageAny) {
 		return model.PointEligibilityEvent{}, cerr.Forbidden(fmt.Errorf("%s: both financing and channel management permissions are required", op))
 	}
 

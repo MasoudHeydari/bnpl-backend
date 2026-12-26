@@ -187,13 +187,9 @@ func requireMerchantWorkspace(
 	}
 
 	workspace, ok := permission.MerchantWorkspaceFromContext(ctx)
-	// LOCAL TEST: permission grants are not enforced.
-	// if !ok || !auth.HasAnyPermission(required) || (merchantWide && !workspace.Scope.IsAllOutlets()) {
-	if !ok || (merchantWide && !workspace.Scope.IsAllOutlets()) {
+	if !ok || !auth.HasAnyPermission(required) || (merchantWide && !workspace.Scope.IsAllOutlets()) {
 		return permission.MerchantWorkspace{}, cerr.Forbidden(fmt.Errorf("%s: merchant workspace does not authorize this operation", op))
 	}
-
-	_ = required
 
 	return workspace, nil
 }

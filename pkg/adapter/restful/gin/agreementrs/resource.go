@@ -1579,9 +1579,5 @@ func belongsToPartner(agreement model.Agreement, partnerID model.BusinessPartner
 
 func hasPlatformAgreementRead(c *gin.Context) bool {
 	auth, ok := permission.FromContext(c.Request.Context())
-	// LOCAL TEST: permission grants are not enforced.
-	// return ok && auth.HasAnyPermission(permission.AgreementsReadAny)
-	_ = auth
-	_ = ok
-	return true
+	return ok && auth.HasAnyPermission(permission.AgreementsReadAny)
 }

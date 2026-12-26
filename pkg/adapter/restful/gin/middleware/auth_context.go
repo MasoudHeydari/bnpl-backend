@@ -55,14 +55,11 @@ func (AuthContextMiddleware) RequireAny(expected ...permission.Permission) gin.H
 			return
 		}
 
-		// LOCAL TEST: permission grants are not enforced.
-		// if !authCtx.HasAnyPermission(expected...) {
-		// 	serdser.SerErr(c, permissionForbiddenError(permissionsToStrings(expected)))
-		// 	c.Abort()
-		// 	return
-		// }
-		_ = authCtx
-		_ = expected
+		if !authCtx.HasAnyPermission(expected...) {
+			serdser.SerErr(c, permissionForbiddenError(permissionsToStrings(expected)))
+			c.Abort()
+			return
+		}
 
 		c.Next()
 	}
@@ -80,16 +77,13 @@ func (AuthContextMiddleware) RequireAll(expected ...permission.Permission) gin.H
 			return
 		}
 
-		// LOCAL TEST: permission grants are not enforced.
-		// for _, required := range expected {
-		// 	if !authCtx.HasAnyPermission(required) {
-		// 		serdser.SerErr(c, permissionForbiddenError(permissionsToStrings(expected)))
-		// 		c.Abort()
-		// 		return
-		// 	}
-		// }
-		_ = authCtx
-		_ = expected
+		for _, required := range expected {
+			if !authCtx.HasAnyPermission(required) {
+				serdser.SerErr(c, permissionForbiddenError(permissionsToStrings(expected)))
+				c.Abort()
+				return
+			}
+		}
 
 		c.Next()
 	}
@@ -112,12 +106,8 @@ func authContextFromHeaders(c *gin.Context) (permission.AuthContext, error) {
 	}
 
 	rawPermissions, ok := singleHeaderValue(c, header.AuthPermissions)
-	// LOCAL TEST: missing x-auth-permissions is allowed.
-	// if !ok {
-	// 	return permission.AuthContext{}, authHeaderRequiredError(header.AuthPermissions)
-	// }
 	if !ok {
-		rawPermissions = ""
+		return permission.AuthContext{}, authHeaderRequiredError(header.AuthPermissions)
 	}
 
 	permissions, err := permissionsFromHeader(rawPermissions)
@@ -134,12 +124,8 @@ func authContextFromHeaders(c *gin.Context) (permission.AuthContext, error) {
 }
 
 func permissionsFromHeader(value string) ([]string, error) {
-	// LOCAL TEST: empty permission header is allowed.
-	// if strings.TrimSpace(value) == "" {
-	// 	return nil, authHeaderRequiredError(header.AuthPermissions)
-	// }
 	if strings.TrimSpace(value) == "" {
-		return []string{}, nil
+		return nil, authHeaderRequiredError(header.AuthPermissions)
 	}
 
 	parts := strings.Split(value, ",")
@@ -160,20 +146,12 @@ func permissionsFromHeader(value string) ([]string, error) {
 		permissions = append(permissions, trimmed)
 	}
 
-	// LOCAL TEST: empty permission list is allowed.
-	// if len(permissions) == 0 {
-	// 	return nil, authHeaderRequiredError(header.AuthPermissions)
-	// }
+	if len(permissions) == 0 {
+		return nil, authHeaderRequiredError(header.AuthPermissions)
+	}
 
 	return permissions, nil
 }
-
-// LOCAL TEST: keep grant-check helpers referenced while permission enforcement
-// is commented so the original authorization path stays in source.
-var (
-	_ = permissionsToStrings
-	_ = permissionForbiddenError
-)
 
 func permissionsToStrings(permissions []permission.Permission) []string {
 	values := make([]string, 0, len(permissions))

@@ -132,13 +132,9 @@ func requireActor(ctx context.Context, input permission.AuthContext, grant permi
 	}
 
 	_, merchantWorkspace := permission.MerchantWorkspaceFromContext(ctx)
-	// LOCAL TEST: permission grants are not enforced.
-	// if merchantWorkspace || !auth.HasAnyPermission(grant) {
-	if merchantWorkspace {
+	if merchantWorkspace || !auth.HasAnyPermission(grant) {
 		return actor{}, cerr.Forbidden(fmt.Errorf("%s: platform commercial terms permission required", op))
 	}
-
-	_ = grant
 
 	return actor{Subject: auth.SubjectID, Tenant: auth.TenantID, Context: auth.ContextID}, nil
 }

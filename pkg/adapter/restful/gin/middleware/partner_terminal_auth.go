@@ -125,21 +125,16 @@ func RequirePartnerTerminalAny(expected ...permission.Permission) gin.HandlerFun
 			return
 		}
 
-		// LOCAL TEST: terminal permission grants are not enforced.
-		// for _, required := range expected {
-		// 	if slices.Contains(principal.Permissions, required.Code) {
-		// 		c.Next()
-		//
-		// 		return
-		// 	}
-		// }
-		//
-		// serdser.SerErr(c, permissionForbiddenError(permissionsToStrings(expected)))
-		// c.Abort()
-		_ = principal
-		_ = expected
-		_ = slices.Contains([]string(nil), "")
-		c.Next()
+		for _, required := range expected {
+			if slices.Contains(principal.Permissions, required.Code) {
+				c.Next()
+
+				return
+			}
+		}
+
+		serdser.SerErr(c, permissionForbiddenError(permissionsToStrings(expected)))
+		c.Abort()
 	}
 }
 

@@ -40,10 +40,8 @@ func (u *OnboardingDrafts) BindSealedPoint(
 		return model.MerchantAcceptancePoint{}, cerr.Unauthorized(fmt.Errorf("%s: authenticated administrator is required", op))
 	}
 
-	// LOCAL TEST: permission grants are not enforced.
-	// if auth.TenantID.IsZero() || auth.ContextID.IsZero() ||
-	// 	!auth.HasAnyPermission(permission.MerchantParticipationsManageAny) {
-	if auth.TenantID.IsZero() || auth.ContextID.IsZero() {
+	if auth.TenantID.IsZero() || auth.ContextID.IsZero() ||
+		!auth.HasAnyPermission(permission.MerchantParticipationsManageAny) {
 		return model.MerchantAcceptancePoint{}, cerr.Forbidden(fmt.Errorf("%s: authorized administrator scope is required", op))
 	}
 

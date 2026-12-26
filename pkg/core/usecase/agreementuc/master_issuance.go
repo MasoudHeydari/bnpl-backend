@@ -55,10 +55,9 @@ func (uc *UseCase) GenerateMerchantMaster(
 		return Output{}, cerr.Unauthorized(fmt.Errorf("%s: authenticated administrator is required", op))
 	}
 
-	// LOCAL TEST: permission grants are not enforced.
-	// if !auth.HasAnyPermission(permission.AgreementsManageAny) {
-	// 	return Output{}, cerr.Forbidden(fmt.Errorf("%s: agreement management permission is required", op))
-	// }
+	if !auth.HasAnyPermission(permission.AgreementsManageAny) {
+		return Output{}, cerr.Forbidden(fmt.Errorf("%s: agreement management permission is required", op))
+	}
 
 	input.TemplateCode = strings.TrimSpace(input.TemplateCode)
 	if input.CommandID == uuid.Nil || input.MerchantID.IsZero() || input.DraftID.IsZero() ||

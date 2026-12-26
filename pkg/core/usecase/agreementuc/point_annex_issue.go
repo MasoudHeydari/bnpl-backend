@@ -37,9 +37,7 @@ func (uc *UseCase) IssuePointAnnex(ctx context.Context, sources PointAnnexDraftS
 		return Output{}, cerr.Unauthorized(fmt.Errorf("%s: administrator identity required", op))
 	}
 
-	// LOCAL TEST: permission grants are not enforced.
-	// if auth.TenantID.IsZero() || auth.ContextID.IsZero() || !auth.HasAnyPermission(permission.AgreementsManageAny) {
-	if auth.TenantID.IsZero() || auth.ContextID.IsZero() {
+	if auth.TenantID.IsZero() || auth.ContextID.IsZero() || !auth.HasAnyPermission(permission.AgreementsManageAny) {
 		return Output{}, cerr.Forbidden(fmt.Errorf("%s: scoped agreement management is required", op))
 	}
 
