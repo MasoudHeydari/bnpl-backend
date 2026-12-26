@@ -225,29 +225,24 @@ and [FC-009](../coordination/financial-core/README.md#fc-009).
 
 ---
 
-## 6) Financial Core — merchant settlement payout (proposed)
+## 6) Financial Core — shared merchant settlement payout
 
-**Capability:** Push merchant commission settlement batches to FC.
+**Contract:** Official Entitlement, MerchantSettlementReadiness, BusinessSettlement v1,
+SettlementPositionLookup and SettlementPayoutStatus clients are wired in BNPL.
+See [the shared contract](financial-core/merchant-settlement-contract.md).
 
-**Proto / API:** Proposed MerchantSettlementService over FC gRPC transport
-(`doc/integration/financial-core/merchant-settlement-contract.md`).
+**Lifecycle:** Recognize and pin destination → authoritative Position lookup →
+activate only after confirmed absence → atomically bind scheduled installment
+→ acceptance → read-only payout reconciliation. Failed/cancelled/reversed
+allocations are never reused for replacement. No legacy payout worker fallback.
 
-**Sample:** Batch claim → FC accept/reject per entitlement (see contract doc).
+**Configuration:** FC-approved `EXTERNAL_FINANCIAL_CORE_SETTLEMENT_PROVIDER_CODE`
+with real gRPC access and the existing scheduled settlement job. The Development
+fake uses explicitly synthetic scenarios; it never proves live payment.
 
-**Permission:** Same FC private credentials.
-
-**Error semantics:** Noop reports capability unsupported — BNPL must not invent
-payout success.
-
-**BNPL status:** Assessment/claim worker exists; payout client defaults to
-**noop** until FC ships.
-
-**Production activation:** `merchant_settlement.provider=grpc` only with
-`financial_core.provider=grpc`.
-
-**Fail-closed:** Yes.
-
-**Gaps:** **External-team** (RPC). BNPL must not fake settlement.
+**Remaining external verification:** Listener registration for official reads,
+workload authorization, routing code, and live FC integration. Unsupported
+replacement/recovery writes remain unavailable.
 
 ---
 

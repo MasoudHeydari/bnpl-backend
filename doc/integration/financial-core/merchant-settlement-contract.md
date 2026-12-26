@@ -1,157 +1,127 @@
-# Financial Core — Merchant Settlement (proposed)
+# Shared merchant financial lifecycle (BusinessSettlement v1)
 
-Status: **proposed by BNPL**. Financial Core does **not** implement these RPCs
-yet. BNPL completes domain, task, adapters, and mocks; production must not mark
-settlement installments as financially settled without authoritative FC results.
+**Scope:** POS, Website and Point Payment Link use one merchant entitlement and
+settlement lifecycle. Business admission, agreement/commission selection,
+customer repayment, and schedule calculation remain BNPL-owned. FC owns
+financial recognition, scope/boundary of a Position, allocation, payout and
+provider execution. No old `ExecuteMerchantSettlement`/`GetMerchantSettlement`
+worker runs in the application. No public checkout endpoint was introduced.
 
-## Official BusinessSettlement v1 contract source
+## Official contracts and deployment evidence
 
-Financial Core supplied the additive read contracts from source commit `fcc7cdc83`.
-The original `business_settlement.proto` and `common.proto` are byte-identical
-to the existing tracked copies. The new official files are
-`proto/parstis/financial/businesssettlement/v1/settlement_position_lookup.proto`
-and `settlement_payout_status.proto` in the same directory; `make proto` generates
-their Go clients using the existing package and Google well-known types.
-The supplied package states that these read RPCs are not yet registered on a
-runtime listener. Generated contracts do not prove LAN access or payout
-execution. The legacy proposal below remains a description of the old path
-until its callers are migrated to official BusinessSettlement v1.
+The locally provided FC packages are the source of truth: the settlement
+readiness and business-settlement contracts from FC `4d7696e64`, the entitlement
+response containing `recognized_at`, and Position Lookup/Payout Status reads
+from `fcc7cdc83`. See the exact tracked `.proto` files under
+[`proto/parstis/financial`](../../../proto/parstis/financial) and
+[`proto/financial/merchantentitlement/v1`](../../../proto/financial/merchantentitlement/v1).
+They compile into generated clients. Importing the packages does not prove that
+a listener registers those methods, a workload has permission, or a provider
+can execute a live payout. The previously confirmed LAN readiness read is not
+proof of a financial write. No real financial operations were used for this
+implementation's tests.
 
-Related entitlement semantics (also proposed): Option A in
-[`fees-and-settlement.md`](../../architecture/fees-and-settlement.md).
-
-## Concepts
-
-| BNPL | Meaning |
-| --- | --- |
-| Gross merchant entitlement | Full purchase amount recognized at activation |
-| Merchant commission | BNPL fee on gross; sent as `merchant_transaction_fee_amount_minor` |
-| Net settlement amount | Gross − commission; amount FC should pay the merchant |
-
-Settlement Execute carries **net only**. FC must not subtract commission again.
-
-## Proposed service
-
-Package path mirrors existing financial protos:
-
-`proto/financial/merchantsettlement/v1/merchant_settlement.proto`
-
-```protobuf
-service MerchantSettlementService {
-  rpc ExecuteMerchantSettlement(ExecuteMerchantSettlementRequest)
-      returns (ExecuteMerchantSettlementResponse);
-  rpc GetMerchantSettlement(GetMerchantSettlementRequest)
-      returns (GetMerchantSettlementResponse);
-  rpc AdjustMerchantSettlement(AdjustMerchantSettlementRequest)
-      returns (AdjustMerchantSettlementResponse);
-}
-```
-
-### ExecuteMerchantSettlementRequest (sketch)
-
-| Field | Notes |
-| --- | --- |
-| `source` | `BusinessSourceReference` (type/id/version) |
-| `idempotency_key` | Stable per BNPL settlement installment |
-| `merchant_id` | External merchant id |
-| `merchant_entitlement_id` | Recognition binding |
-| `currency` | IRR |
-| `net_amount_minor` | Payout amount (commission already removed) |
-| `due_at` | Informational schedule instant |
-
-### ExecuteMerchantSettlementResponse
-
-| Field | Notes |
-| --- | --- |
-| `settlement_instruction_id` | FC durable id |
-| `settlement_attempt_id` | Optional attempt id |
-| `accepted` | Transport acceptance, **not** money success |
-| `reused_idempotent_result` | Retry safety |
-
-### GetMerchantSettlement
-
-Lookup by `settlement_instruction_id` or `idempotency_key`. Status enum:
-`unknown` | `accepted` | `succeeded` | `failed` | `canceled`.
-
-Timeout on Execute ⇒ **not** terminal failure; BNPL reconciles via Get.
-
-### AdjustMerchantSettlement
-
-Used after refund when prior successful payouts exceed revised net. Carries
-`recoverable_amount_minor`. Actual clawback is FC-owned; BNPL only records the
-obligation and tracks FC outcome. No cross-purchase offset inside BNPL.
-
-## Sample economics (activation entitlement, Option A)
-
-Purchase 100_000_000, financed 80_000_000, upfront 20_000_000, commission 10%:
-
-```json
-{
-  "collected_cash_amount_minor": 20000000,
-  "receivable_amount_minor": 80000000,
-  "merchant_payable_amount_minor": 100000000,
-  "merchant_transaction_fee_amount_minor": 10000000
-}
-```
-
-Net settlement installment (single 100% share): `net_amount_minor = 90000000`.
-
-## BNPL production gate
-
-Until FC confirms Option A + settlement RPCs:
-
-1. Non-zero `merchant_transaction_fee_amount_minor` must not be sent on the live
-   entitlement adapter (feature flag / unsupported error).
-2. Settlement Execute against live FC returns `ErrNotSupported`; installments
-   stay `pending`/`failed` with reconcile — never fake `succeeded`.
-3. Mocks/fakes cover BNPL tests end-to-end.
-
-### How the gate is implemented
-
-| Setting | Default | Effect |
+| Operation | Input/authority | Result |
 | --- | --- | --- |
-| `usecases.merchant_settlement.assessment_enabled` | `false` | Off: activation sends fee `0` and creates no commission/plan (legacy). |
-| `usecases.merchant_settlement.financial_core_fee_enabled` | `false` | Off with assessment on: an activation whose assessed commission is non-zero fails with `service_unavailable` **before** `RecordMerchantEntitlement`. A zero-rate commission still activates. There is no zero-fee fallback. Startup rejects `true` without assessment. |
-| `external.financial_core.merchant_settlement.provider` | `noop` | `noop` returns `ErrNotSupported` for Execute/Get/Adjust. `grpc` requires `financial_core.provider=grpc`. |
-| `infrastructure.task.scheduled.merchant_settlement_execution` | disabled | Handler `merchant_settlement_execution` runs `ProcessDue`. |
+| `GetMerchantSettlementReadiness` | Merchant UUID; read-only | `ready` with destination UUID/version and observed time, or normal `not_ready` |
+| `RecordMerchantEntitlement` | Stable contract source/version, customer, merchant, currency, integer economics and pinned destination | Entitlement UUID and original immutable `recognized_at`; transport replay metadata is not financial identity |
+| `LookupSettlementPosition` | Entitlement UUID only; read-only | Active eligible Position ID/current version; no active Position; or active ineligible |
+| `ActivateNewPosition` | Explicit no-active evidence; separate stable request and proposed Position IDs; expected version 1 | Accepted matching Position/version 2 |
+| `RequestSettlement` | One stable installment request; exact merchant/entitlement/source, amount, currency, Position/version, destination/version and approved provider | Allocation, payout and attempt UUIDs; acceptance is not final payment |
+| `GetSettlementPayoutStatus` | Accepted payout UUID; read-only | Matched payout, allocation, optional attempt, status and optional authoritative transition timestamp |
 
-While the transport is unsupported the worker releases every claim back to
-`pending`, records nothing as sent or succeeded, and reports `NotSupported`.
+## Identity and transaction boundaries
 
-### Activation hooks
+1. Merchant readiness is read outside SQL transactions. Point uses its pinned
+   financial confirmation destination; POS and Website pin official readiness
+   before first recognition. An existing command reuses its original destination,
+   even if the current readiness or deployment routing code changes.
+2. The financial execution table freezes the command fingerprint and payload,
+   claims an exclusive generation/token, and commits before sending. Receipt
+   conflicts retain evidence and fence dependent writes. The exact original
+   `recognized_at` (including nanoseconds) is stored in the financial JSON
+   journal; PostgreSQL activation columns use their native microsecond precision.
+   No-upfront schedules use FC recognition time, upfront schedules use the
+   confirmed payment time.
+3. FC Position Lookup establishes eligibility and current version. An active
+   remote-only Position is usable without a fabricated local activation receipt.
+   No-active permits one explicit durable activation. Ineligible, malformed,
+   unauthorized and unavailable are never treated as absence. An activation
+   `FAILED_PRECONDITION` requires an authoritative subsequent lookup of the
+   winner; BNPL cannot infer scope from Merchant or acceptance point.
+4. The existing due-installment worker takes a short lease and checks the actual
+   contract, plan, immutable recognized economics and installment. After FC
+   Position resolution, the shared command claim transaction revalidates the
+   lease, amount, plan and refund fence. It commits the installment's `sent`
+   disposition, command journal and immutable installment binding atomically.
+   A failed pre-dispatch validation rolls all these writes back. The network
+   send always runs outside the transaction.
+5. Request acceptance is durably journaled and projects the three identities
+   onto the installment. After an ambiguous send, only the exact persisted
+   request may be replayed. A valid acceptance is recovered without another
+   financial write; reconciliation reads the accepted payout ID. Generic
+   permanent rejection is retained for review, not reinterpreted as authority
+   to substitute a destination, version, provider, or request ID.
 
-Both activation paths in `contractuc` call
-`merchantsettlementuc.QuoteActivation` before the Financial Core entitlement
-call (no DB transaction is held across the call), send the quoted commission
-as `merchant_transaction_fee_amount_minor` with `merchant_payable` left gross,
-and then call `RecordActivationTx` inside the transaction that binds the
-entitlement. The schedule anchor is `contracts.activated_at` (FC-authoritative
-paid time) on the payment path, and the local finalize instant on the
-merchant-funding path.
+## Payout state and recovery
 
-### Open Financial Core blockers
+`requested`, `processing`, `unknown` are not paid. `succeeded` requires valid
+FC status. `failed`, `cancelled`, `reversed` never free the original entitlement
+allocation or create a replacement payout. Only genuinely unallocated scheduled
+shares can be used; refund revisions cannot increase a later installment to
+absorb a failed share. DB guards enforce nonincreasing scheduled amounts and
+immutable accepted allocation/payout/attempt identity.
 
-1. Confirm Option A: `merchant_payable` = gross and
-   `merchant_transaction_fee` = commission, net payout = gross − fee.
-2. Ship `MerchantSettlementService` (Execute / Get / Adjust) with idempotency
-   by `idempotency_key`, and `AlreadyExists`/`FailedPrecondition` semantics for
-   in-flight and already-succeeded keys.
-3. Confirm that the contract cancellation FC accepts also reverses the
-   merchant entitlement; BNPL does not send a separate reversal.
-4. Define clawback/recovery semantics for `AdjustMerchantSettlement` (BNPL
-   records `recoverable_amount_minor` and does not offset across purchases).
+The payout status observation and append-only history are stored alongside the
+historical installment state. Correlation is checked against the exact durable
+receipt. Duplicate or stale observations cannot repeat economic effects;
+same-timestamp contradictions and changed attempt identity without a contracted
+explanation are kept for review. A missing transition timestamp is legitimate
+wire evidence but cannot establish a chronological local transition; no local
+clock is substituted. Successful payouts remain eligible for periodic read-only
+reversal checks; there is no invented final reversal window. Reversal preserves
+historical `succeeded_at` and original amounts while the current payout
+projection removes the reversed share from confirmed paid and includes the
+outstanding obligation. Commercial refund/cancellation snapshots and historical
+recovery evidence remain separate from this effective payout view. Automatic
+replacement and unsupported recovery writes are not part of BusinessSettlement
+v1. Previously dispatched historical recovery observations remain read-only.
 
-### Known BNPL gaps
+The merchant API exposes `payout_status`, `payout_status_changed_at`,
+`payout_needs_review` per installment; the plan payout summary distinguishes
+`historical_paid_amount_minor`, `authoritatively_paid_amount_minor`,
+`reversed_amount_minor`, `residual_payable_amount_minor`, and
+`effective_recoverable_amount_minor`. Historical plan/contract lifecycle status
+is not current payout finality. Admin can inspect status history and accepted
+allocation ID; merchant responses omit internal financial IDs and worker data.
+GETs never initiate financial operations and existing permissions remain.
 
-- No producer calls `AdjustForRefund` yet (refund flow is not wired), and a
-  failed Adjust is resubmitted only by replaying the same adjustment key.
-- `failed` installments are not retried automatically; an operator resets
-  them to `pending`.
-- `FinancingPlanCode` is not yet available on the contract, so commission and
-  settlement policy facts omit it.
-- Contracts recognized before assessment was enabled have no plan.
-- Refunds fail closed with a conflict while any installment is `claimed`,
-  `sent`, or `failed`; the caller retries after the outcome resolves.
-- The domain transition table lists `adjusted → canceled/adjusted` only, while
-  `ClaimDue` (SQL) also claims `adjusted` rows. The SQL behavior is the
-  intended one; the table should add `adjusted → claimed`.
+## Configuration and limitations
+
+- `EXTERNAL_FINANCIAL_CORE_SETTLEMENT_PROVIDER_CODE` is a real FC-approved
+  payout routing code, not the checkout payment provider. No real default is
+  fabricated. The Development fake's explicit local success scenario is
+  `bnpl-local-settlement-success`.
+- `TASK_MERCHANT_SETTLEMENT_EXECUTION_ENABLED` configures the existing task;
+  the runtime job uses only the official shared path. Its absence is not a
+  fallback to a legacy payout adapter. Missing real provider configuration
+  prevents new Point financial confirmation and automatic payout dispatch.
+- `MERCHANT_SETTLEMENT_SUCCESSFUL_PAYOUT_RECONCILE_DELAY` defaults to 24h
+  between read-only success reviews, not the end of reversal eligibility.
+- The fee policy gate remains independent; nonzero merchant commission requires
+  the explicitly enabled Option A transport contract. BNPL never substitutes
+  zero for a nonzero policy. No real FC integration/write is claimed here.
+- Live FC listener registration of imported reads, workload permissions,
+  provider routing code and operational semantics for recovery, attempt change,
+  and reversal observation without timestamp still require FC confirmation.
+
+## Evidence and operator trace
+
+The relevant records are `financial_command_executions`, `command_receipts`,
+`merchant_commission_quotes`, `merchant_settlement_plans`,
+`merchant_settlement_installments` and immutable commercial adjustments. The
+installment carries accepted allocation/payout/attempt IDs and chronological
+payout evidence. Command journals carry the precise Position proof and request
+identity. Structured task counts and receipt-linked logs identify operations,
+without banking data, credentials or complete payloads. Metrics must not use
+contract/payout ID labels.

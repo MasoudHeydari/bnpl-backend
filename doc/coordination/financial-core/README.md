@@ -6,7 +6,7 @@ Financial Core تنها مرجع اجرای پرداخت، انتقال و اص�
 
 <a id="fc-001"></a>
 
-## آمادگی مقصد تسویه برای خرید بدون شعبه
+## آمادگی مقصد تسویه و چرخه مشترک همه کانال‌ها
 
 [قرارداد رسمی آمادگی مقصد](../../../proto/parstis/financial/payoutdestination/v1/merchant_settlement_readiness.proto)
 از نسخهٔ FC `4d7696e649557d44a4d5566f6680a3682a3ce83e` وارد شده است.
@@ -19,7 +19,7 @@ Financial Core تنها مرجع اجرای پرداخت، انتقال و اص�
 1. `GetMerchantSettlementReadiness` فقط با `merchant_id`. زوج مقصد
    برگشتی برای Checkout ثبت می‌شود و در مراحل بعد جایگزین نمی‌شود.
 2. `RecordMerchantEntitlement` با همان زوج در `settlement_destination`
-   و منشأ پایدار قرارداد. پاسخ فعلی فقط شناسهٔ تعهد و وضعیت replay دارد.
+   و منشأ پایدار قرارداد. پاسخ شامل شناسهٔ تعهد و `recognized_at` ثابت و مرجع است.
 3. `ActivateNewPosition` برای موقعیت جدید با شناسهٔ پیشنهادی BNPL،
    شناسهٔ درخواست پایدار و مستقل، مرجع تعهد و
    `expected_position_version=1`. مرجع و نسخهٔ پذیرفته‌شدهٔ FC برای
@@ -32,10 +32,9 @@ Financial Core تنها مرجع اجرای پرداخت، انتقال و اص�
 
 `FAILED_PRECONDITION` توقف و بررسی است، نه انتخاب دوبارهٔ مقصد؛ علت
 خاص را نباید از متن خطا استنباط کرد. در خطای مبهم انتقال، هر retry فقط با
-همان شناسه و بدنه مجاز است. دامنهٔ یکتایی و منبع مرجع موقعیت موجود باید
-پیش از اتصال بازیابی سرتاسری مشخص باشد.
+همان شناسه و بدنه مجاز است. دامنه و مرجع موقعیت موجود اکنون از قرارداد رسمی `LookupSettlementPosition` بر مبنای Entitlement خوانده می‌شود؛ BNPL آن را حدس نمی‌زند.
 
-ارسال تعهد و تسویهٔ بدون شعبه هنوز فعال نیست. بستهٔ قراردادی FC
+ثبت تعهد و Worker مشترک در BNPL برای هر سه کانال پیاده شده‌اند. بستهٔ قراردادی FC
 `2.2.0` فیلد `recognized_at = 3` با نوع `google.protobuf.Timestamp`
 را به‌عنوان زمان ثبت‌شدهٔ مرجع تعهد، ثابت در اجرای اول و تکرار دقیق،
 تأیید می‌کند. این فیلد با شماره و نوع مورد انتظار BNPL سازگار است.
@@ -71,32 +70,21 @@ Manifest بسته `PACKAGING_ONLY_NOT_PUBLISHED` است؛ پاسخ واقعی ه
 
 <a id="fc-003"></a>
 
-## FC-003: اجرای دستور تسویه
+## FC-003: اجرای دستور تسویه مشترک
 
-**فاز:** ۴، P4-04/P4-05 · **اولویت:** حیاتی · **وضعیت:** `proposed` · **مانع Production:** برای payout واقعی بله.
+**وضعیت:** آداپتر و Worker مشترک BNPL پیاده‌سازی شده؛ تست واقعی عملیات نوشتنی FC همچنان جداست.
 
-- **قرارداد و درخواست:** [Proto محلی پیشنهادی](../../../proto/financial/merchantsettlement/v1/merchant_settlement.proto) شامل `ExecuteMerchantSettlement` است. مثال مفهومی:
-  `{"source":{"type":"merchant_settlement_installment","id":"<installment-id>"},"idempotency_key":"<stable-instruction-key>","merchant_id":"<external-merchant-id>","merchant_entitlement_id":"ent-01","currency":"IRR","net_amount_minor":90000,"due_at":"2026-12-01T04:30:00Z"}`.
-- **پاسخ پیشنهادی:** `{"settlement_instruction_id":"si-01","settlement_attempt_id":"sa-01","accepted":true,"reused_idempotent_result":false}`. تعریف طرف مقابل برای وضعیت `accepted=false` و اعتبار قطعی/اختیاری Attempt باید مشخص شود. `due_at` زمان برنامه است، نه مدرک پرداخت.
-- **تکرار و خطا:** Scope یکتایی کلید، مدت نگهداری، نتیجهٔ درخواست هم‌هویت در وضعیت in-flight، پاسخ `ALREADY_EXISTS` برای Fingerprint متناقض، و `FAILED_PRECONDITION` برای حالت‌های غیراجرایی صریح شوند. Claim worker و renewal کلید مالی تازه نمی‌سازند. پس از timeout، ارسال/بازپرداخت بر پایهٔ حدس انجام نمی‌شود؛ Lookup همان کلید لازم است.
-- **رفتار و پذیرش:** قابلیت منتشرنشده اجرای موفق نمی‌سازد. دو replica، restart و پاسخ گم‌شده باید حداکثر یک پرداخت واقعی برای یک محتوا و یک کلید ایجاد کنند. کلید ثابت با Net یا Currency متفاوت باید رد شود.
-
-- **تکمیل بازبینی P4-R01:** بین ثبت پایدار دستور و اولین RPC ممکن است فرایند متوقف شود. برای بازیابی، FC باید یکی از دو قرارداد را کتبی تأیید کند: (۱) ارسال دوبارهٔ دقیق همان دستور با همان کلید و fingerprint در تمام بازهٔ بازیابی بدون اثر اقتصادی دوم، یا (۲) پاسخ منفی قطعی و معتبر که ثابت کند دستور پیش‌تر پذیرفته نشده و اجرای دیررس آن ممکن نیست. `NotFound` عادی، نتیجهٔ نامعلوم، timeout یا Lookup ناموجود هیچ‌کدام این مدرک نیستند. پیش‌فرض BNPL بدون قرارداد تأییدشده: تطبیق، backoff و ارجاع عملیاتی؛ نه ساخت کلید جدید و نه پرداخت مجدد به‌اتکای حدس. معیار پذیرش مشترک: توقف پیش از اولین RPC، توقف پس از پذیرش و پیش از ACK، retry هم‌زمان دو کارگر و پاسخ دیررس؛ حداکثر یک اثر مالی و بدون گم‌شدن تعهد.
+- قرارداد رسمی `BusinessSettlementService` با `RequestSettlement` جایگزین موتور payout قبلی است. شناسه‌های allocation، payout و attempt رسید پذیرش‌اند نه مدرک واریز. ورودی و شناسه درخواست دقیق قبل از RPC ثبت می‌شوند؛ Retry همان دستور است.
+- Position از `LookupSettlementPosition` با شناسه Entitlement تعیین می‌شود. دامنه Merchant یا Point در BNPL استنتاج نمی‌شود. نسخه جاری و مقصد ثابت و Provider مصوب محیط فرستاده می‌شوند.
+- مانع محیط واقعی: فعال بودن listener، مجوز workload و Provider مصوب باید تأیید شود. قراردادهای جدید با آداپترهای محلی و Fake سازگار تست شده‌اند؛ هیچ عملیات نوشتنی واقعی انجام نشده است.
 
 <a id="fc-004"></a>
 
-## FC-004: نتیجهٔ قطعی، هویت و Finality تسویه
+## FC-004: استعلام و تطبیق وضعیت Payout
 
-**فاز:** ۴، P4-04/P4-08/P4-09 · **اولویت:** حیاتی · **وضعیت:** `proposed` · **مانع Production:** برای بستن دستور و صدور Attempt جایگزین بله.
+`SettlementPayoutStatusService/GetSettlementPayoutStatus` از بسته رسمی `fcc7cdc83` وارد شده و بر اساس payout ID پذیرش اولیه خوانده می‌شود. شناسه‌ها و زمان مرجع دقیق تطبیق داده می‌شوند؛ نبود زمان با زمان محلی جایگزین نمی‌شود. پاسخ تکراری/قدیمی اثر مالی دوباره ندارد و نتیجه متناقض برای بررسی حفظ می‌شود. REVERSED سابقه موفقیت را حذف نمی‌کند اما مانده قابل پرداخت را برمی‌گرداند. FAILED/CANCELLED/UNKNOWN/REVERSED مجوز درخواست جانشین نیست. بازبینی بعد از SUCCEEDED با فاصله فنی قابل تنظیم انجام می‌شود. semantics تغییر Attempt و وضعیت‌های فاقد timestamp و دسترسی واقعی RPC باید با FC بررسی شوند.
 
-- **درخواست:** `GetMerchantSettlement` با `settlement_instruction_id` یا `idempotency_key` همان دستور. نمونه پاسخ پیشنهادی معنی‌دار:
-  `{"settlement_instruction_id":"si-01","settlement_attempt_id":"sa-01","idempotency_key":"<stable-instruction-key>","source":{"type":"merchant_settlement_installment","id":"<installment-id>"},"merchant_id":"<external-merchant-id>","merchant_entitlement_id":"ent-01","status":"succeeded","currency":"IRR","net_amount_minor":90000,"occurred_at":"2026-12-01T04:31:00Z","settled_at":"2026-12-01T04:31:00Z"}`.
-- **تفاوت با نسخهٔ قبل:** پیش‌نویس پایهٔ پاسخ تا `currency = 7` بود. Proto محلی فاز ۴ فیلدهای `idempotency_key = 8`، `source = 9`، `merchant_id = 10`، `merchant_entitlement_id = 11`، `occurred_at = 12` و `definitively_not_settled = 13` را به‌عنوان پیشنهاد افزایشی دارد؛ نسخهٔ منتشرشدهٔ FC تأیید نشده است.
-- **تصمیم طرف مقابل:** هویت/Source باید از دستور ذخیره‌شده بازگردد و از پارامتر Lookup ساخته نشود. هویت Attemptهای متعدد، پاسخ قدیمی، نهایی‌بودن `failed` و `canceled`، و معنی `definitively_not_settled` روشن شود؛ true یعنی این دستور اکنون و در آینده پول منتقل نمی‌کند. اگر نسخه یا شماره ترتیبی نتیجه لازم است، باید در قرارداد مشترک مشخص شود.
-- **تکرار و خطا:** مبلغ برابر به‌تنهایی کافی نیست. هویت/ارز/زمان نامعتبر یا وضعیت ناشناخته unresolved و قابل بررسی می‌ماند، نه Failure مالی. تأخیر معتبر از همان دستور تحت قفل و اعتبارسنجی اعمال می‌شود. بدون تضمین صریح عدم پرداخت و قرارداد جایگزینی، دستور جدید با کلید تازه برای همان بدهی صادر نشود.
-- **پذیرش:** آزمون پرتعداد نتایج pending بدون starvation، موفقیت دیررس و replay، اختلاف هویت با مبلغ مساوی، Attempt قدیمی، نتیجه خارج از ترتیب، و قطع پاسخ در محیط مشترک. مرجع: [Proto](../../../proto/financial/merchantsettlement/v1/merchant_settlement.proto) و [کارگر تسویه](../../../pkg/core/usecase/merchantsettlementuc/process.go).
-
-- **تکمیل بازبینی P4-R01/P4-R03:** برای هر قابلیت Lookup مشخص کنید دامنه و مدت اعتبار پاسخ منفی چیست و آیا پیام دیررس می‌تواند بعد از آن معتبر شود. تکنیک تطبیق محلی هرگز از فقدان پاسخ، نتیجهٔ مالی قطعی نمی‌سازد. شکست قطعی یک دستور لزوماً بدهی فروشنده را از بین نمی‌برد؛ وضعیت و مدرک دستور باید جدا از ماندهٔ تعهد گزارش شود.
+مرجع: [قرارداد مشترک](../../integration/financial-core/merchant-settlement-contract.md).
 
 <a id="fc-005"></a>
 

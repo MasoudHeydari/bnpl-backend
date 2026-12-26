@@ -96,12 +96,13 @@ The latest binding and outstanding cross-team checks are in the
 [Financial Core coordination register](../coordination/financial-core/README.md).
 The proposed wire changes are not evidence of live service support.
 
-### Dispatch recovery and economic disposition
+### Shared financial execution and economic disposition
 
-- The durable sent row preserves the original installment, financial key and payload before RPC. The execution worker and reconciliation keep their fences separate from verified Financial Core evidence. An absent/unknown lookup is not negative proof. Real retry requires a confirmed, key-scoped fenced absence or an exact-key/payload replay guarantee; otherwise reconcile and raise the item for review, leaving the debt visible.
-- A net-zero plan records its frozen schedule and commission in the activation transaction and completes only after local obligations are settled by the zero-transfer disposition. No zero payout or fabricated success timestamp exists.
-- Historical payout success is immutable. Commercial contract cancellation, settled amount, unsettled schedule, unresolved instruction, and remaining residual payable are distinct. A definitive dispatch failure leaves the commercial residual visible; a completed schedule does not imply confirmed recovery.
-- Refund and cancellation serialize locally; unresolved or successful Recovery cannot be assumed already included in a new reversal. Confirmed results for earlier operations remain admissible. Financial Core agreement on overlap and finality is still pending; see [FC-005](../coordination/financial-core/README.md#fc-005) and [FC-008](../coordination/financial-core/README.md#fc-008).
+- POS, Website and Point share one durable merchant-entitlement and payout worker. Pin FC readiness on the first entitlement, resolve Position through the official entitlement-keyed lookup, activate only with explicit no-active evidence, and bind the actual installment to its immutable `RequestSettlement` command in the same transaction as the execution claim. Acceptance is not payment.
+- Exact replay retains the original request, provider and destination. Known payout IDs use `GetSettlementPayoutStatus` only. No replacement is made for unknown, failed, cancelled or reversed allocations. Subsequent independent tranches cannot consume an earlier failed allocation via refund redistribution.
+- Preserve historical success and its original instant. Current payout status and outstanding liability come from authoritative FC observations; a reversal subtracts the formerly paid share from effective paid without deleting historical evidence. Subsequent successful-payout reviews are scheduled with a configurable delay, not an invented reversal cutoff.
+- A net-zero plan records its schedule/commission in the activation transaction and never sends a zero payout. Refund and cancellation preserve immutable commercial revision and historical recovery evidence, separate from the current effective payout view. No unsupported recovery write runs in the scheduled worker.
+- See [the official shared financial contract](../integration/financial-core/merchant-settlement-contract.md) for precise receipt correlation, retry, configuration and outstanding live FC dependencies.
 
 ## HTTP API (read-only)
 
@@ -111,7 +112,7 @@ summary are read in one read-only database snapshot. Original monetary
 amounts remain in their original fields. `revised_financial_terms` is present
 when a revision exists; `recovery` separately reports requested, accepted,
 authoritatively succeeded, and outstanding amounts. Acceptance can overlap
-success; it is not an amount to add to success.
+success; it is not an amount to add to success. Each installment also exposes `payout_status`, `payout_status_changed_at` and `payout_needs_review`. The payout summary separates historical paid, reversed, current confirmed paid, effective recoverable and outstanding payable.
 
 | Surface | Route | Permission |
 | --- | --- | --- |
