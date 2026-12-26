@@ -194,6 +194,12 @@ type MerchantSettlementInstallment struct {
 	// FinancialSettlementAttemptID is an optional FC attempt id.
 	FinancialSettlementAttemptID *string `db:"financial_settlement_attempt_id" json:"financial_settlement_attempt_id,omitempty"`
 
+	// Allocation and status are separate from the historical dispatch state.
+	FinancialSettlementAllocationID *string         `db:"financial_settlement_allocation_id" json:"financial_settlement_allocation_id,omitempty"`
+	PayoutStatusEvidence            json.RawMessage `db:"payout_status_evidence" json:"payout_status_evidence,omitempty"`
+	PayoutStatusHistory             json.RawMessage `db:"payout_status_history" json:"payout_status_history,omitempty"`
+	PayoutStatusConflict            bool            `db:"payout_status_conflict" json:"payout_status_conflict"`
+
 	// LastErrorCode stores the last non-terminal failure code when applicable.
 	LastErrorCode *string `db:"last_error_code" json:"last_error_code,omitempty"`
 

@@ -187,7 +187,30 @@ func (uc *UseCase) recordSharedAcceptance(ctx context.Context, installment model
 	if !valid {
 		return cerr.ServiceUnavailable(fmt.Errorf("incomplete settlement acceptance"))
 	}
-	return uc.markSent(ctx, installment, accepted.PayoutID, accepted.PayoutAttemptID, result)
+	err := uc.pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
+		return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
+			if _, err := uc.plan.Tx(tx).LockByID(ctx, installment.PlanID); err != nil {
+				return err
+			}
+			now := uc.clock.Now().UTC()
+			_, err := uc.installment.Tx(tx).MarkSent(ctx, repo.MarkMerchantSettlementInstallmentSentParams{
+				ID: installment.ID, ClaimGeneration: installment.ClaimGeneration, ReconcileGeneration: installment.ReconcileAttemptCount,
+				FinancialSettlementAllocationID: &accepted.AllocationID, FinancialSettlementInstructionID: &accepted.PayoutID,
+				FinancialSettlementAttemptID: &accepted.PayoutAttemptID, ReconcileAt: now.Add(uc.settings.ReconcileDelay), UpdatedAt: now,
+			})
+			return err
+		})
+	})
+	if cerr.IsCode(err, cerr.CodeConflict) {
+		// The exact receipt is already journaled. A successor can recover it.
+		result.Unresolved++
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	result.Sent++
+	return nil
 }
 
 // recoverSharedDispatch recovers only the original command for an installment

@@ -7,7 +7,7 @@ const Migration = "000_schema.sql"
 const policyRevisionTrigger = "bump_managed_policy_assignment_revision"
 
 // MigrationSHA256 fingerprints the reviewed baseline schema SQL.
-const MigrationSHA256 = "sha256:7667a36d4242954f4cdbe7ef19dcf277daae51d08c83a3b236c4d16bceba30a9"
+const MigrationSHA256 = "sha256:f5a1c5a02ee68a85c31ee5998647957d133e474a6b31fd03e52b345a3ce94b38"
 
 var managed = []Invariant{
 	{
@@ -166,7 +166,7 @@ var managed = []Invariant{
 		Guidance: "Inspect phase-four financial integrity and restore through a reviewed migration.",
 		Code:     "pkg/core/usecase/merchantsettlementuc", EnabledState: "O",
 		TriggerType: 23, Deferred: false,
-		FunctionSHA256: "36191f6e9dbb912c78101472135c0c1e12c5badfdd0a6f49c6de7ace4ee64e61",
+		FunctionSHA256: "27bdcbdc13477578f9ceea2e58a70b680c051f580431acad83f2b9c21543d4e4",
 	},
 	{
 		Name: "verify_merchant_settlement_initial_totals", Description: "Initial installment amounts and full shares match the settled net.", Owner: "MerchantSettlement",

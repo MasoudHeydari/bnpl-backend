@@ -80,6 +80,9 @@ type Settings struct {
 	// ReconcileDelay is how long a sent installment waits before GetStatus.
 	ReconcileDelay time.Duration
 
+	// SuccessfulPayoutReconcileDelay schedules later reversal checks without a business cutoff.
+	SuccessfulPayoutReconcileDelay time.Duration
+
 	// ClaimOwner identifies this worker process in claim leases.
 	ClaimOwner string
 }
@@ -203,6 +206,13 @@ func New(
 
 	if settings.ReconcileDelay < 0 {
 		return nil, fmt.Errorf("%s: reconcile delay must not be negative", op)
+	}
+
+	if settings.SuccessfulPayoutReconcileDelay == 0 {
+		settings.SuccessfulPayoutReconcileDelay = 24 * time.Hour
+	}
+	if settings.SuccessfulPayoutReconcileDelay < 0 {
+		return nil, fmt.Errorf("%s: successful payout reconcile delay must be positive", op)
 	}
 
 	settings.ClaimOwner = strings.TrimSpace(settings.ClaimOwner)

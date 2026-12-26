@@ -347,6 +347,14 @@ func (w *SettlementLifecycle) requestSettlement(
 	}
 
 	cmd := w.payoutCommand(intent, evidence.Lookup.Result.Position)
+	// The provider routing code is part of the original immutable wire
+	// command. Deployment configuration changes apply only to new requests.
+	if journaled {
+		if evidence.Request.ProviderCode == "" || strings.TrimSpace(evidence.Request.ProviderCode) != evidence.Request.ProviderCode {
+			return zero, cerr.IdempotencyConflict(fmt.Errorf("%s: invalid journaled provider code", op))
+		}
+		cmd.ProviderCode = evidence.Request.ProviderCode
+	}
 	expectedRequest, err := commandreceipt.Fingerprint(cmd)
 	if err != nil {
 		return zero, err

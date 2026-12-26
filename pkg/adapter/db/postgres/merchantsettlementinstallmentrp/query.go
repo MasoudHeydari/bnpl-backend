@@ -45,6 +45,10 @@ const installmentColumns = `
 	idempotency_key,
 	financial_settlement_instruction_id,
 	financial_settlement_attempt_id,
+	financial_settlement_allocation_id,
+	payout_status_evidence,
+	payout_status_history,
+	payout_status_conflict,
 	last_error_code,
 	succeeded_at,
 	metadata,
@@ -466,6 +470,7 @@ SET
 	claim_until = NULL,
 	financial_settlement_instruction_id = COALESCE(si.financial_settlement_instruction_id, $3::text),
 	financial_settlement_attempt_id = COALESCE(si.financial_settlement_attempt_id, $4::text),
+	financial_settlement_allocation_id = COALESCE(si.financial_settlement_allocation_id, $13::text),
 	dispatch_merchant_id = COALESCE(si.dispatch_merchant_id, NULLIF($9::text, '')),
 	dispatch_entitlement_id = COALESCE(si.dispatch_entitlement_id, NULLIF($10::text, '')),
 	next_reconcile_at = CASE
@@ -486,7 +491,8 @@ WHERE si.id = $1
 		))
 	OR (si.status = $2 AND $3::text IS NOT NULL AND $9::text = '' AND $10::text = ''
 		AND (si.financial_settlement_instruction_id IS NULL OR si.financial_settlement_instruction_id = $3::text)
-		AND (si.financial_settlement_attempt_id IS NULL OR si.financial_settlement_attempt_id = $4::text))
+		AND (si.financial_settlement_attempt_id IS NULL OR si.financial_settlement_attempt_id = $4::text)
+		AND (si.financial_settlement_allocation_id IS NULL OR si.financial_settlement_allocation_id = $13::text))
   )
 RETURNING` + installmentColumns
 
@@ -512,6 +518,7 @@ RETURNING` + installmentColumns
 		strings.TrimSpace(params.DispatchEntitlementID),
 		reconcileAt,
 		params.ReconcileGeneration,
+		postgres.Nullable(params.FinancialSettlementAllocationID),
 	)
 	if err != nil {
 		if cerr.IsCode(err, cerr.CodeResourceNotFound) {

@@ -303,7 +303,11 @@ var privileges = []TablePrivilegePolicy{
 			"dispatch_entitlement_id",
 			"dispatch_merchant_id",
 			"failed_at",
+			"financial_settlement_allocation_id",
 			"financial_settlement_attempt_id",
+			"payout_status_evidence",
+			"payout_status_history",
+			"payout_status_conflict",
 			"financial_settlement_instruction_id",
 			"last_error_code",
 			"last_reconciled_at",
@@ -359,9 +363,9 @@ var privileges = []TablePrivilegePolicy{
 }
 
 // PrivilegeMigrationSHA256 fingerprints the reviewed baseline privilege grants.
-const PrivilegeMigrationSHA256 = "sha256:7667a36d4242954f4cdbe7ef19dcf277daae51d08c83a3b236c4d16bceba30a9"
+const PrivilegeMigrationSHA256 = "sha256:f5a1c5a02ee68a85c31ee5998647957d133e474a6b31fd03e52b345a3ce94b38"
 
 const PermissionHistoryMigration = "000_schema.sql"
 
 // PermissionHistoryMigrationSHA256 pins the canonical baseline and grant definitions.
-const PermissionHistoryMigrationSHA256 = "sha256:7667a36d4242954f4cdbe7ef19dcf277daae51d08c83a3b236c4d16bceba30a9"
+const PermissionHistoryMigrationSHA256 = "sha256:f5a1c5a02ee68a85c31ee5998647957d133e474a6b31fd03e52b345a3ce94b38"

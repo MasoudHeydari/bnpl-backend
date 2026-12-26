@@ -205,3 +205,7 @@ func (q txQueryer) UpdateStatus(
 ) (model.MerchantSettlementInstallment, error) {
 	return UpdateStatus(ctx, q.Tx, id, status, updatedAt)
 }
+
+func (q txQueryer) RecordPayoutStatus(ctx context.Context, params repo.RecordMerchantSettlementPayoutStatusParams) (model.MerchantSettlementInstallment, error) {
+	return RecordPayoutStatus(ctx, q.Tx, params)
+}

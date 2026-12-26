@@ -83,9 +83,23 @@ type MarkMerchantSettlementInstallmentSentParams struct {
 	// Financial Core identities of the accepted instruction.
 	FinancialSettlementInstructionID *string
 	FinancialSettlementAttemptID     *string
+	FinancialSettlementAllocationID  *string
 
 	// UpdatedAt is the modification time.
 	UpdatedAt time.Time
+}
+
+// RecordMerchantSettlementPayoutStatusParams appends an exact FC observation
+// to the original accepted payout. Timestamp precision is preserved in JSON.
+type RecordMerchantSettlementPayoutStatusParams struct {
+	ID                  model.MerchantSettlementInstallmentID
+	Entry               json.RawMessage
+	Evidence            json.RawMessage
+	Conflict            bool
+	ScheduleNext        bool
+	NextReconcileAt     *time.Time
+	ReconcileGeneration int
+	UpdatedAt           time.Time
 }
 
 // MarkMerchantSettlementInstallmentSucceededParams records the authoritative
@@ -205,6 +219,10 @@ type MerchantSettlementInstallmentTxQueryer interface {
 		ctx context.Context,
 		params MarkMerchantSettlementInstallmentSentParams,
 	) (model.MerchantSettlementInstallment, error)
+
+	// RecordPayoutStatus retains the original response and optionally advances
+	// the latest authoritative evidence in the same locked transaction.
+	RecordPayoutStatus(context.Context, RecordMerchantSettlementPayoutStatusParams) (model.MerchantSettlementInstallment, error)
 
 	// MarkSucceeded records a validated authoritative success on a sent row.
 	MarkSucceeded(

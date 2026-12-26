@@ -5104,6 +5104,10 @@ CREATE TABLE IF NOT EXISTS merchant_settlement_installments (
     idempotency_key text NOT NULL,
     financial_settlement_instruction_id text NULL,
     financial_settlement_attempt_id text NULL,
+    financial_settlement_allocation_id text NULL,
+    payout_status_evidence jsonb NULL,
+    payout_status_history jsonb NOT NULL DEFAULT '[]'::jsonb,
+    payout_status_conflict boolean NOT NULL DEFAULT false,
     last_error_code text NULL,
     succeeded_at timestamptz NULL,
     metadata jsonb NOT NULL DEFAULT '{}'::jsonb,
@@ -5127,6 +5131,21 @@ CREATE TABLE IF NOT EXISTS merchant_settlement_installments (
         claim_owner IS NULL OR char_length(claim_owner) BETWEEN 1 AND 256
     ),
     CONSTRAINT chk_merchant_settlement_installments_succeeded CHECK (status <> 'succeeded' OR succeeded_at IS NOT NULL),
+    CONSTRAINT chk_merchant_settlement_payout_evidence CHECK (
+        jsonb_typeof(payout_status_history) = 'array'
+        AND (financial_settlement_allocation_id IS NOT NULL OR (payout_status_history = '[]'::jsonb AND payout_status_evidence IS NULL AND NOT payout_status_conflict))
+        AND (financial_settlement_allocation_id IS NULL OR (
+            financial_settlement_instruction_id IS NOT NULL AND financial_settlement_attempt_id IS NOT NULL
+            AND status IN ('sent', 'succeeded', 'failed')
+        ))
+        AND (payout_status_evidence IS NULL OR (
+            financial_settlement_allocation_id IS NOT NULL
+            AND jsonb_typeof(payout_status_evidence) = 'object'
+            AND (payout_status_evidence->>'payout_id') IS NOT DISTINCT FROM financial_settlement_instruction_id
+            AND (payout_status_evidence->>'allocation_id') IS NOT DISTINCT FROM financial_settlement_allocation_id
+            AND coalesce(payout_status_evidence->>'status', '') IN ('requested', 'processing', 'unknown', 'succeeded', 'failed', 'cancelled', 'reversed')
+        ))
+    ),
     CONSTRAINT chk_merchant_settlement_installments_metadata CHECK (jsonb_typeof(metadata) = 'object')
 );
 
@@ -5398,7 +5417,9 @@ BEGIN
             OR NEW.claim_generation <> 0
             OR NEW.failed_commercial_adjustment_id IS NOT NULL
             OR num_nonnulls(NEW.financial_settlement_instruction_id, NEW.financial_settlement_attempt_id,
-                NEW.dispatch_merchant_id, NEW.dispatch_entitlement_id, NEW.succeeded_at, NEW.failed_at) <> 0 THEN
+                NEW.dispatch_merchant_id, NEW.dispatch_entitlement_id, NEW.succeeded_at, NEW.failed_at,
+                NEW.financial_settlement_allocation_id, NEW.payout_status_evidence) <> 0
+            OR NEW.payout_status_history <> '[]'::jsonb OR NEW.payout_status_conflict THEN
             RAISE EXCEPTION '%', 'settlement installments must start as unsent scheduled amounts'
                 USING ERRCODE = '23514', CONSTRAINT = 'guard_merchant_settlement_installment';
         END IF;
@@ -5428,7 +5449,23 @@ BEGIN
         OR (OLD.dispatch_entitlement_id IS NOT NULL AND NEW.dispatch_entitlement_id IS DISTINCT FROM OLD.dispatch_entitlement_id)
         OR (OLD.succeeded_at IS NOT NULL AND NEW.succeeded_at IS DISTINCT FROM OLD.succeeded_at)
         OR (OLD.failed_at IS NOT NULL AND NEW.failed_at IS DISTINCT FROM OLD.failed_at)
-        OR (OLD.status IN ('succeeded', 'failed', 'canceled') AND NEW IS DISTINCT FROM OLD)
+        OR (OLD.financial_settlement_allocation_id IS NOT NULL AND NEW.financial_settlement_allocation_id IS DISTINCT FROM OLD.financial_settlement_allocation_id)
+        OR (OLD.payout_status_conflict AND NOT NEW.payout_status_conflict)
+        OR EXISTS (
+            SELECT 1 FROM jsonb_array_elements(OLD.payout_status_history) WITH ORDINALITY AS prior(entry, entry_no)
+            WHERE prior.entry IS DISTINCT FROM NEW.payout_status_history->(prior.entry_no::integer - 1)
+        )
+        OR jsonb_array_length(NEW.payout_status_history) > jsonb_array_length(OLD.payout_status_history) + 1
+        OR (NEW.payout_status_evidence IS DISTINCT FROM OLD.payout_status_evidence AND (
+            NEW.payout_status_evidence IS NULL OR NEW.financial_settlement_allocation_id IS NULL OR OLD.payout_status_conflict
+            OR jsonb_array_length(NEW.payout_status_history) <> jsonb_array_length(OLD.payout_status_history) + 1
+            OR NEW.payout_status_history->-1 IS DISTINCT FROM jsonb_build_object('disposition', 'advance', 'observation', NEW.payout_status_evidence)
+        ))
+        OR (OLD.status IN ('succeeded', 'failed', 'canceled') AND NEW IS DISTINCT FROM OLD AND (
+            OLD.financial_settlement_allocation_id IS NULL OR OLD.status = 'canceled'
+            OR (to_jsonb(NEW) - '{payout_status_evidence,payout_status_history,payout_status_conflict,last_reconciled_at,next_reconcile_at,reconcile_attempt_count,last_error_code,updated_at}'::text[])
+                IS DISTINCT FROM (to_jsonb(OLD) - '{payout_status_evidence,payout_status_history,payout_status_conflict,last_reconciled_at,next_reconcile_at,reconcile_attempt_count,last_error_code,updated_at}'::text[])
+        ))
         OR (NEW.status = 'claimed' AND (OLD.status <> 'claimed' OR ROW(OLD.claim_owner, OLD.claim_until) IS DISTINCT FROM ROW(NEW.claim_owner, NEW.claim_until))
             AND NEW.claim_generation::numeric <> OLD.claim_generation::numeric + 1)
         OR (NEW.claim_generation <> OLD.claim_generation AND NOT (
@@ -5709,6 +5746,10 @@ CREATE CONSTRAINT TRIGGER verify_contract_insert_merchant_financial_binding
 AFTER INSERT ON contracts
 DEFERRABLE INITIALLY DEFERRED
 FOR EACH ROW EXECUTE FUNCTION bnpl.guard_contract_merchant_financial_binding();
+
+CREATE UNIQUE INDEX IF NOT EXISTS uq_merchant_settlement_allocation_identity
+ON merchant_settlement_installments (financial_settlement_allocation_id)
+WHERE financial_settlement_allocation_id IS NOT NULL;
 
 CREATE UNIQUE INDEX IF NOT EXISTS uq_merchant_settlement_instruction_identity
 ON merchant_settlement_installments (financial_settlement_instruction_id)
@@ -7065,7 +7106,7 @@ GRANT UPDATE (status, recoverable_amount_minor, metadata, updated_at) ON bnpl.me
 GRANT SELECT, INSERT ON bnpl.merchant_settlement_installments TO bnpl;
 
 -- due_at, share_bps, sequence, plan_id, and idempotency_key are immutable.
-GRANT UPDATE (amount_minor, claim_owner, claim_until, claim_generation, dispatch_merchant_id, dispatch_entitlement_id, financial_settlement_attempt_id, financial_settlement_instruction_id, last_error_code, last_reconciled_at, next_reconcile_at, reconcile_attempt_count, failed_at, status, succeeded_at, updated_at) ON bnpl.merchant_settlement_installments TO bnpl;
+GRANT UPDATE (amount_minor, claim_owner, claim_until, claim_generation, dispatch_merchant_id, dispatch_entitlement_id, financial_settlement_allocation_id, financial_settlement_attempt_id, financial_settlement_instruction_id, payout_status_evidence, payout_status_history, payout_status_conflict, last_error_code, last_reconciled_at, next_reconcile_at, reconcile_attempt_count, failed_at, status, succeeded_at, updated_at) ON bnpl.merchant_settlement_installments TO bnpl;
 
 -- Immutable refund input and commercial revision; workers may update lifecycle fields only.
 GRANT SELECT, INSERT ON bnpl.merchant_settlement_refund_inbox, bnpl.merchant_settlement_adjustments TO bnpl;

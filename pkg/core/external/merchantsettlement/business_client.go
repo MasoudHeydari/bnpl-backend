@@ -134,11 +134,11 @@ func (s PayoutStatus) IsValid() bool {
 // FC; such an observation cannot advance local financial truth. AttemptID is
 // optional and may describe a later provider attempt without replacing history.
 type PayoutStatusObservation struct {
-	PayoutID     uuid.UUID
-	AllocationID uuid.UUID
-	AttemptID    *uuid.UUID
-	Status       PayoutStatus
-	ChangedAt    *time.Time
+	PayoutID     uuid.UUID    `json:"payout_id"`
+	AllocationID uuid.UUID    `json:"allocation_id"`
+	AttemptID    *uuid.UUID   `json:"payout_attempt_id,omitempty"`
+	Status       PayoutStatus `json:"status"`
+	ChangedAt    *time.Time   `json:"status_changed_at,omitempty"`
 }
 
 func (o PayoutStatusObservation) IsValid() bool {

@@ -4,6 +4,7 @@ package merchantsettlementuc
 
 import (
 	"context"
+	"encoding/json"
 	"testing"
 	"time"
 
@@ -21,12 +22,22 @@ import (
 
 type observedDispatchPeer struct {
 	pointTestPeer
-	inspect func(extmerchantsettlement.SettlementCommand)
+	inspect     func(extmerchantsettlement.SettlementCommand)
+	observation extmerchantsettlement.PayoutStatusObservation
+	statusReads int
 }
 
 func (p *observedDispatchPeer) RequestSettlement(ctx context.Context, in extmerchantsettlement.SettlementCommand) (extmerchantsettlement.SettlementAcceptance, error) {
 	p.inspect(in)
 	return p.pointTestPeer.RequestSettlement(ctx, in)
+}
+
+func (p *observedDispatchPeer) GetSettlementPayoutStatus(_ context.Context, id uuid.UUID) (extmerchantsettlement.PayoutStatusObservation, error) {
+	p.statusReads++
+	if id != p.observation.PayoutID {
+		return extmerchantsettlement.PayoutStatusObservation{}, extmerchantsettlement.ErrNotSupported
+	}
+	return p.observation, nil
 }
 
 func TestSharedWorkerDispatchUsesActualSchedulePostgreSQL(t *testing.T) {
@@ -106,7 +117,7 @@ func verifySharedWorkerDispatch(t *testing.T, timeout bool) {
 		}))
 		require.Len(t, leased, 1)
 		peer.lookupErr = context.DeadlineExceeded // recovery must never re-resolve the Position
-		worker, err = NewSettlementLifecycle(f.pool, receipts, executions, f.clock, peer, "confirmed-payout-provider")
+		worker, err = NewSettlementLifecycle(f.pool, receipts, executions, f.clock, peer, "new-configured-provider")
 		require.NoError(t, err)
 		require.NoError(t, uc.recoverSharedDispatch(f.ctx, worker, leased[0], &result))
 		expectedCalls = 2
@@ -127,4 +138,47 @@ func verifySharedWorkerDispatch(t *testing.T, timeout bool) {
 	// claim cannot send it again or create another foreign request ID.
 	require.Error(t, uc.dispatchSharedClaim(f.ctx, worker, claimed[0], &result))
 	require.Len(t, peer.requests, expectedCalls)
+	// Exact allocation and payout identities are durably persisted. Polling
+	// the accepted payout cannot send another RequestSettlement.
+	require.NotNil(t, actual.FinancialSettlementAllocationID)
+	acceptance := fakePayoutAcceptance(peer.requests[0].RequestID)
+	require.Equal(t, acceptance.AllocationID, *actual.FinancialSettlementAllocationID)
+	observed := func(state extmerchantsettlement.PayoutStatus, at time.Time) {
+		peer.observation = extmerchantsettlement.PayoutStatusObservation{PayoutID: uuid.MustParse(acceptance.PayoutID), AllocationID: uuid.MustParse(acceptance.AllocationID), Status: state, ChangedAt: &at}
+		if at.After(f.clock.Now()) {
+			f.clock.Set(at)
+		}
+		row := f.installments(t, contract.ID)[0]
+		require.NoError(t, uc.reconcileSharedPayout(f.ctx, worker, row, &result))
+	}
+	start := f.clock.Now()
+	observed(extmerchantsettlement.PayoutProcessing, start)
+	observed(extmerchantsettlement.PayoutUnknown, start.Add(time.Minute))
+	paidAt := start.Add(2*time.Minute + 123*time.Nanosecond)
+	observed(extmerchantsettlement.PayoutSucceeded, paidAt)
+	require.Equal(t, 1, result.Succeeded)
+	paid := f.installments(t, contract.ID)[0]
+	require.Equal(t, model.SucceededMerchantSettlementInstallmentStatus, paid.Status)
+	require.NotNil(t, paid.SucceededAt)
+	require.NotNil(t, paid.NextReconcileAt)
+	require.True(t, paid.NextReconcileAt.After(f.clock.Now().Add(time.Hour)))
+	var actualEvidence extmerchantsettlement.PayoutStatusObservation
+	require.NoError(t, json.Unmarshal(paid.PayoutStatusEvidence, &actualEvidence))
+	require.Equal(t, paidAt, *actualEvidence.ChangedAt, "FC nanosecond precision must survive PostgreSQL")
+	observed(extmerchantsettlement.PayoutSucceeded, paidAt)
+	observed(extmerchantsettlement.PayoutProcessing, start)
+	require.Equal(t, 1, result.Succeeded)
+	reversedAt := paidAt.Add(3 * time.Minute)
+	observed(extmerchantsettlement.PayoutReversed, reversedAt)
+	reversed := f.installments(t, contract.ID)[0]
+	require.Equal(t, paid.SucceededAt, reversed.SucceededAt, "reversal must not erase the historical success")
+	require.Nil(t, reversed.NextReconcileAt)
+	require.NoError(t, json.Unmarshal(reversed.PayoutStatusEvidence, &actualEvidence))
+	require.Equal(t, extmerchantsettlement.PayoutReversed, actualEvidence.Status)
+	require.Equal(t, reversedAt, *actualEvidence.ChangedAt)
+	var history []payoutHistoryEntry
+	require.NoError(t, json.Unmarshal(reversed.PayoutStatusHistory, &history))
+	require.Len(t, history, 6)
+	require.Len(t, peer.requests, expectedCalls)
+	require.Equal(t, 6, peer.statusReads)
 }

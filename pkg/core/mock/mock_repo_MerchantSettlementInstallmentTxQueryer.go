@@ -950,6 +950,72 @@ func (_c *MerchantSettlementInstallmentTxQueryer_MarkSucceeded_Call) RunAndRetur
 	return _c
 }
 
+// RecordPayoutStatus provides a mock function for the type MerchantSettlementInstallmentTxQueryer
+func (_mock *MerchantSettlementInstallmentTxQueryer) RecordPayoutStatus(context1 context.Context, recordMerchantSettlementPayoutStatusParams repo.RecordMerchantSettlementPayoutStatusParams) (model.MerchantSettlementInstallment, error) {
+	ret := _mock.Called(context1, recordMerchantSettlementPayoutStatusParams)
+
+	if len(ret) == 0 {
+		panic("no return value specified for RecordPayoutStatus")
+	}
+
+	var r0 model.MerchantSettlementInstallment
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, repo.RecordMerchantSettlementPayoutStatusParams) (model.MerchantSettlementInstallment, error)); ok {
+		return returnFunc(context1, recordMerchantSettlementPayoutStatusParams)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, repo.RecordMerchantSettlementPayoutStatusParams) model.MerchantSettlementInstallment); ok {
+		r0 = returnFunc(context1, recordMerchantSettlementPayoutStatusParams)
+	} else {
+		r0 = ret.Get(0).(model.MerchantSettlementInstallment)
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, repo.RecordMerchantSettlementPayoutStatusParams) error); ok {
+		r1 = returnFunc(context1, recordMerchantSettlementPayoutStatusParams)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MerchantSettlementInstallmentTxQueryer_RecordPayoutStatus_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'RecordPayoutStatus'
+type MerchantSettlementInstallmentTxQueryer_RecordPayoutStatus_Call struct {
+	*mock.Call
+}
+
+// RecordPayoutStatus is a helper method to define mock.On call
+//   - context1 context.Context
+//   - recordMerchantSettlementPayoutStatusParams repo.RecordMerchantSettlementPayoutStatusParams
+func (_e *MerchantSettlementInstallmentTxQueryer_Expecter) RecordPayoutStatus(context1 any, recordMerchantSettlementPayoutStatusParams any) *MerchantSettlementInstallmentTxQueryer_RecordPayoutStatus_Call {
+	return &MerchantSettlementInstallmentTxQueryer_RecordPayoutStatus_Call{Call: _e.mock.On("RecordPayoutStatus", context1, recordMerchantSettlementPayoutStatusParams)}
+}
+
+func (_c *MerchantSettlementInstallmentTxQueryer_RecordPayoutStatus_Call) Run(run func(context1 context.Context, recordMerchantSettlementPayoutStatusParams repo.RecordMerchantSettlementPayoutStatusParams)) *MerchantSettlementInstallmentTxQueryer_RecordPayoutStatus_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 repo.RecordMerchantSettlementPayoutStatusParams
+		if args[1] != nil {
+			arg1 = args[1].(repo.RecordMerchantSettlementPayoutStatusParams)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *MerchantSettlementInstallmentTxQueryer_RecordPayoutStatus_Call) Return(merchantSettlementInstallment model.MerchantSettlementInstallment, err error) *MerchantSettlementInstallmentTxQueryer_RecordPayoutStatus_Call {
+	_c.Call.Return(merchantSettlementInstallment, err)
+	return _c
+}
+
+func (_c *MerchantSettlementInstallmentTxQueryer_RecordPayoutStatus_Call) RunAndReturn(run func(context1 context.Context, recordMerchantSettlementPayoutStatusParams repo.RecordMerchantSettlementPayoutStatusParams) (model.MerchantSettlementInstallment, error)) *MerchantSettlementInstallmentTxQueryer_RecordPayoutStatus_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // RecordReconciliationMismatch provides a mock function for the type MerchantSettlementInstallmentTxQueryer
 func (_mock *MerchantSettlementInstallmentTxQueryer) RecordReconciliationMismatch(ctx context.Context, id model.MerchantSettlementInstallmentID, attempt int) error {
 	ret := _mock.Called(ctx, id, attempt)
