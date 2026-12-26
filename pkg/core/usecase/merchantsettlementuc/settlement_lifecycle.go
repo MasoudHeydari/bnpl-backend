@@ -370,6 +370,10 @@ func (w *SettlementLifecycle) requestSettlement(
 
 	slotID := uuid.NewSHA1(uuid.NameSpaceOID, []byte("bnpl.merchant-settlement.installment.v1:"+intent.InstallmentID.String()))
 	ownerSlot := positionBindingID(cmd.Position.ID)
+	rejectionID := payoutRejectionID(key.CommandID)
+	if rejectionID == slotID || rejectionID == ownerSlot || rejectionID == key.ReceiptID || rejectionID == key.CommandID {
+		return zero, cerr.InvalidArgument(fmt.Errorf("%s: payout rejection identity is not distinct", op))
+	}
 	if slotID == key.CommandID || slotID == key.ReceiptID || ownerSlot == key.CommandID ||
 		ownerSlot == key.ReceiptID || ownerSlot == slotID {
 		return zero, cerr.InvalidArgument(fmt.Errorf("%s: settlement binding identities must be distinct", op))
@@ -388,7 +392,14 @@ func (w *SettlementLifecycle) requestSettlement(
 			guard: func(ctx context.Context, tx repo.Tx) error {
 				return w.verifyPositionOwnerTx(ctx, tx, ownerSlot, evidence.Activation)
 			},
-			domainGuard: validateDomain,
+			domainGuard:      validateDomain,
+			rejectionGuardID: rejectionID,
+			rejectionGuard: func(ctx context.Context, tx repo.Tx) error {
+				return w.requirePayoutNotRejected(ctx, tx, rejectionID, evidence)
+			},
+			persistFailure: func(ctx context.Context, tx repo.Tx, err error) error {
+				return w.persistPayoutRejection(ctx, tx, rejectionID, evidence, err)
+			},
 		},
 		prerequisites,
 		func(ctx context.Context) (extmerchantsettlement.SettlementAcceptance, error) {
@@ -445,13 +456,15 @@ type settlementPayoutCommandEvidence struct {
 }
 
 type settlementDispatchBinding struct {
-	slotID         uuid.UUID
-	slotOperation  string
-	policy         commandreceipt.ReplayPolicy
-	guardID        uuid.UUID
-	guard          func(context.Context, repo.Tx) error
-	persistFailure func(context.Context, repo.Tx, error) error
-	domainGuard    func(context.Context, repo.Tx) error
+	slotID           uuid.UUID
+	slotOperation    string
+	policy           commandreceipt.ReplayPolicy
+	guardID          uuid.UUID
+	guard            func(context.Context, repo.Tx) error
+	persistFailure   func(context.Context, repo.Tx, error) error
+	domainGuard      func(context.Context, repo.Tx) error
+	rejectionGuardID uuid.UUID
+	rejectionGuard   func(context.Context, repo.Tx) error
 }
 
 func runSettlementCommand[T, I any](
@@ -545,6 +558,11 @@ func runSettlementCommand[T, I any](
 					}})
 				}
 
+				if binding.rejectionGuard != nil {
+					steps = append(steps, receiptStep{id: binding.rejectionGuardID, run: func() error {
+						return binding.rejectionGuard(ctx, tx)
+					}})
+				}
 				sort.Slice(steps, func(i, j int) bool { return bytes.Compare(steps[i].id[:], steps[j].id[:]) < 0 })
 				for _, step := range steps {
 					if err := step.run(); err != nil {

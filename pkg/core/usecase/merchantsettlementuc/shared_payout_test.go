@@ -2,6 +2,7 @@ package merchantsettlementuc
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 
@@ -11,6 +12,7 @@ import (
 	adapterclock "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/clock"
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/commandreceipt"
+	extcheckoutpayment "github.com/parstis/bnpl-backend/pkg/core/external/checkoutpayment"
 	extmerchantsettlement "github.com/parstis/bnpl-backend/pkg/core/external/merchantsettlement"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
@@ -19,13 +21,14 @@ import (
 type partialPayoutPeer struct {
 	pointTestPeer
 	partial extmerchantsettlement.SettlementAcceptance
+	failure error
 	final   extmerchantsettlement.SettlementAcceptance
 }
 
 func (p *partialPayoutPeer) RequestSettlement(_ context.Context, in extmerchantsettlement.SettlementCommand) (extmerchantsettlement.SettlementAcceptance, error) {
 	p.requests = append(p.requests, in)
 	if len(p.requests) == 1 {
-		return p.partial, nil
+		return p.partial, p.failure
 	}
 
 	return p.final, nil
@@ -74,6 +77,27 @@ func verifySharedPayout(
 		)
 		require.NoError(t, err)
 		return worker
+	}
+	// A permanent rejection remains a durable review outcome across workers.
+	for _, failureClass := range []extcheckoutpayment.FailureClass{extcheckoutpayment.FailureClassPermanentFailedPrecondition, extcheckoutpayment.FailureClassPermanentConflict} {
+		intent := mkIntent()
+		peer := &partialPayoutPeer{
+			pointTestPeer: pointTestPeer{lookupResult: extmerchantsettlement.PositionLookupResult{
+				Outcome:  extmerchantsettlement.PositionLookupActive,
+				Position: extmerchantsettlement.SettlementPosition{ID: uuid.New(), Version: 2},
+			}},
+			failure: extcheckoutpayment.NewFailure(failureClass, errors.New("permanent rejection")),
+			final:   fakePayoutAcceptance(intent.Journal.CommandID),
+		}
+		_, err := newWorker(peer).RequestSettlement(ctx, intent)
+		require.Error(t, err)
+		_, err = newWorker(peer).RequestSettlement(ctx, intent)
+		require.Error(t, err)
+		var classified *extcheckoutpayment.ClassifiedFailure
+		require.ErrorAs(t, err, &classified)
+		require.Equal(t, failureClass, classified.Class)
+		require.Len(t, peer.requests, 1, "permanent rejection does not authorize another send")
+		require.Len(t, peer.lookupCalls, 1)
 	}
 	for _, conflict := range []bool{false, true} {
 		intent := mkIntent()
