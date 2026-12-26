@@ -32,6 +32,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy"
 	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/merchantcommission"
 	settlementpolicy "github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/merchantsettlement"
+	"github.com/parstis/bnpl-backend/pkg/core/trace"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/financialcorepaymentresultuc"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/merchantsettlementuc"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/policymanagementuc"
@@ -49,6 +50,32 @@ func TestPostgreSQLPointUpfrontPurchaseUsesSharedPayoutWorker(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, financialcorepaymentresultuc.ProcessResultPaymentApplied, out.Result)
 	fx.requireInitialRaceSuccess(t, purchase, input.EventOccurredAt)
+	requireSharedPointPayout(t, fx, purchase)
+}
+
+func TestPostgreSQLPointNoUpfrontPurchaseUsesSharedPayoutWorker(t *testing.T) {
+	fx := newPointTerminalRecoveryFixtureWithPlan(t, 25, false, true)
+	purchase := fx.seedNewCustomerPurchase(t, "point-shared-no-upfront-payout", false, true)
+	ctx := trace.WithCorrelationID(trace.WithTraceID(fx.f.ctx, "trace-point-no-upfront"), "corr-point-no-upfront")
+	out, err := fx.contractUC.SubmitPointCheckoutConfirmation(ctx, purchase.claim)
+	require.NoError(t, err)
+	require.False(t, out.PaymentRequired)
+	var state string
+	var exposure int64
+	var attempts, scheduled int
+	require.NoError(t, fx.f.runtime.Pool.QueryRow(fx.f.ctx, `SELECT c.status,a.exposure_amount_minor FROM contracts c JOIN credit_accounts a ON a.id=c.credit_account_id WHERE c.id=$1`, purchase.claim.ContractID).Scan(&state, &exposure))
+	require.Equal(t, "active", state)
+	require.Equal(t, int64(5_000_000), exposure)
+	require.NoError(t, fx.f.runtime.Pool.QueryRow(fx.f.ctx, `SELECT count(*) FROM payment_attempts WHERE contract_id=$1`, purchase.claim.ContractID).Scan(&attempts))
+	require.Zero(t, attempts)
+	require.NoError(t, fx.f.runtime.Pool.QueryRow(fx.f.ctx, `SELECT count(*) FROM installments WHERE contract_id=$1 AND status='scheduled'`, purchase.claim.ContractID).Scan(&scheduled))
+	require.Equal(t, 3, scheduled)
+	require.Equal(t, int64(1), fx.entitlement.calls.Load())
+	requireSharedPointPayout(t, fx, purchase)
+}
+
+func requireSharedPointPayout(t *testing.T, fx *pointTerminalRecoveryFixture, purchase pointTerminalPurchase) {
+	t.Helper()
 	var installment model.MerchantSettlementInstallmentID
 	var due time.Time
 	var amount int64
@@ -63,6 +90,11 @@ func TestPostgreSQLPointUpfrontPurchaseUsesSharedPayoutWorker(t *testing.T) {
 	require.NoError(t, err)
 	planner, err := merchantsettlementuc.New(fx.f.runtime, merchantcommissionrp.New(), merchantsettlementplanrp.New(), merchantsettlementinstallmentrp.New(), merchantsettlementadjustmentrp.New(), contractrp.New(), merchantprofilerp.New(), allocations, agreementrp.New(), managed, managed, managed, coremock.NewMerchantSettlementClient(t), coremock.NewMerchantSettlementRecoveryStatusClient(t), clk, lognoop.New(), merchantsettlementuc.Settings{BatchSize: 25, ClaimLease: time.Minute, ClaimOwner: "point-shared-payout"})
 	require.NoError(t, err)
+	// Run an independent worker while the first worker's RPC is in flight.
+	// The second transaction must not claim or dispatch the same tranche.
+	other, err := merchantsettlementuc.New(fx.f.runtime, merchantcommissionrp.New(), merchantsettlementplanrp.New(), merchantsettlementinstallmentrp.New(), merchantsettlementadjustmentrp.New(), contractrp.New(), merchantprofilerp.New(), allocations, agreementrp.New(), managed, managed, managed, coremock.NewMerchantSettlementClient(t), coremock.NewMerchantSettlementRecoveryStatusClient(t), clk, lognoop.New(), merchantsettlementuc.Settings{BatchSize: 25, ClaimLease: time.Minute, ClaimOwner: "point-shared-concurrent", ReconcileDelay: time.Minute})
+	require.NoError(t, err)
+	var lifecycle *merchantsettlementuc.SettlementLifecycle
 	peer := coremock.NewMerchantBusinessSettlementClient(t)
 	position := extmerchantsettlement.SettlementPosition{ID: uuid.New(), Version: 8}
 	peer.EXPECT().LookupSettlementPosition(testifymock.Anything, entitlement).Return(extmerchantsettlement.PositionLookupResult{Outcome: extmerchantsettlement.PositionLookupActive, Position: position}, nil).Once()
@@ -77,11 +109,15 @@ func TestPostgreSQLPointUpfrontPurchaseUsesSharedPayoutWorker(t *testing.T) {
 		var state string
 		require.NoError(t, fx.f.runtime.Pool.QueryRow(fx.f.ctx, "SELECT status FROM merchant_settlement_installments WHERE id=$1", installment).Scan(&state))
 		require.Equal(t, "sent", state)
+		concurrent, err := other.ProcessDue(fx.f.ctx, lifecycle)
+		require.NoError(t, err)
+		require.Zero(t, concurrent.Claimed)
+		require.Zero(t, concurrent.Reconciled)
 		return accepted, nil
 	}).Once()
 	occurred := clk.Now()
 	peer.EXPECT().GetSettlementPayoutStatus(testifymock.Anything, uuid.MustParse(accepted.PayoutID)).Return(extmerchantsettlement.PayoutStatusObservation{PayoutID: uuid.MustParse(accepted.PayoutID), AllocationID: uuid.MustParse(accepted.AllocationID), Status: extmerchantsettlement.PayoutSucceeded, ChangedAt: &occurred}, nil).Once()
-	lifecycle, err := merchantsettlementuc.NewSettlementLifecycle(fx.f.runtime, commandreceiptrp.New(), financialcommandexecutionrp.New(), clk, peer, "fixture-payout-provider")
+	lifecycle, err = merchantsettlementuc.NewSettlementLifecycle(fx.f.runtime, commandreceiptrp.New(), financialcommandexecutionrp.New(), clk, peer, "fixture-payout-provider")
 	require.NoError(t, err)
 	result, err := planner.ProcessDue(fx.f.ctx, lifecycle)
 	require.NoError(t, err)

@@ -237,27 +237,34 @@ func seedPointFinancialCommitmentWithTerms(
 	withTx func(repo.TxHandler) error,
 	accountID uuid.UUID,
 	initialPaymentRequired bool,
+	merchantFunding ...bool,
 ) {
 	t.Helper()
 
 	policyID := "checkout_default"
+	policyVersion := "v1"
 	installmentCount := 2
 	var payableNow int64
 	if initialPaymentRequired {
 		policyID = "checkout_contract_approval"
 		installmentCount = 4
 		payableNow = 1_250_000
+	} else if len(merchantFunding) > 0 && merchantFunding[0] {
+		policyID = "checkout_contract_approval"
+		policyVersion = "v2"
+		installmentCount = 3
 	}
 	const lifetime = 45 * time.Second
 	expiresAt := time.Now().UTC().Add(lifetime)
 	_, err := f.runtime.Pool.Exec(
 		f.ctx,
 		`INSERT INTO decisions(id,type,target_type,target_id,outcome,policy_id,policy_version,jurisdiction,actor_type,expires_at,decided_at)
-		VALUES($1,'contract_approval','checkout_key',$2,'approved',$4,'v1','IR','system',$3,now())`,
+		VALUES($1,'contract_approval','checkout_key',$2,'approved',$4,$5,'IR','system',$3,now())`,
 		claim.DecisionID,
 		claim.Source.SessionID,
 		expiresAt,
 		policyID,
+		policyVersion,
 	)
 	require.NoError(t, err)
 

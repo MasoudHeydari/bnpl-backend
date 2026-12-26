@@ -182,7 +182,7 @@ func newPointTerminalRecoveryFixture(t *testing.T, batchSize int) *pointTerminal
 	return newPointTerminalRecoveryFixtureWithPlan(t, batchSize, false)
 }
 
-func newPointTerminalRecoveryFixtureWithPlan(t *testing.T, batchSize int, upfront bool) *pointTerminalRecoveryFixture {
+func newPointTerminalRecoveryFixtureWithPlan(t *testing.T, batchSize int, upfront bool, merchantFunding ...bool) *pointTerminalRecoveryFixture {
 	t.Helper()
 
 	f := newSecurityFixture(t)
@@ -193,6 +193,8 @@ func newPointTerminalRecoveryFixtureWithPlan(t *testing.T, batchSize int, upfron
 	masterID := insertPointActivationMaster(t, f, owner)
 	if upfront {
 		testPointAnnexIssuanceEvidenceForPlan(t, f, owner, masterID, 4, true)
+	} else if len(merchantFunding) > 0 && merchantFunding[0] {
+		testPointAnnexIssuanceEvidenceForPlan(t, f, owner, masterID, 3, false)
 	} else {
 		testPointAnnexIssuanceEvidence(t, f, owner, masterID)
 	}
@@ -321,7 +323,7 @@ func (fx *pointTerminalRecoveryFixture) seedFailedPurchase(t *testing.T, key str
 	return fx.seedNewCustomerPurchase(t, key, true)
 }
 
-func (fx *pointTerminalRecoveryFixture) seedNewCustomerPurchase(t *testing.T, key string, failed bool) pointTerminalPurchase {
+func (fx *pointTerminalRecoveryFixture) seedNewCustomerPurchase(t *testing.T, key string, failed bool, recognitionOnly ...bool) pointTerminalPurchase {
 	t.Helper()
 
 	customer := model.CustomerID(uuid.New())
@@ -338,11 +340,16 @@ func (fx *pointTerminalRecoveryFixture) seedNewCustomerPurchase(t *testing.T, ke
 	)
 	require.NoError(t, err)
 
-	return fx.seedPurchase(t, key, customer, subject, uuid.Nil, failed)
+	return fx.seedPurchase(t, key, customer, subject, uuid.Nil, failed, recognitionOnly...)
 }
 
-func (fx *pointTerminalRecoveryFixture) seedPurchase(t *testing.T, key string, customer model.CustomerID, subject model.ExternalSubjectID, accountID uuid.UUID, failed bool) pointTerminalPurchase {
+func (fx *pointTerminalRecoveryFixture) seedPurchase(t *testing.T, key string, customer model.CustomerID, subject model.ExternalSubjectID, accountID uuid.UUID, failed bool, recognitionOnly ...bool) pointTerminalPurchase {
 	t.Helper()
+	noUpfront := len(recognitionOnly) > 0 && recognitionOnly[0]
+	if noUpfront {
+		require.False(t, fx.upfront)
+		require.False(t, failed)
+	}
 
 	token, err := model.GenerateCheckoutSessionToken(rand.Reader)
 	require.NoError(t, err)
@@ -387,8 +394,8 @@ func (fx *pointTerminalRecoveryFixture) seedPurchase(t *testing.T, key string, c
 		require.NoError(t, err)
 	}
 
-	seedPointFinancialCommitmentWithTerms(t, fx.f, in, fx.proof, fx.withTx, accountID, fx.upfront)
-	if fx.upfront {
+	seedPointFinancialCommitmentWithTerms(t, fx.f, in, fx.proof, fx.withTx, accountID, fx.upfront, noUpfront)
+	if fx.upfront || noUpfront {
 		_, err := fx.f.runtime.Pool.Exec(fx.f.ctx, `
 			INSERT INTO merchant_commission_quotes (
 				contract_id, merchant_profile_id, purchase_channel, financing_plan_code,
@@ -414,7 +421,10 @@ func (fx *pointTerminalRecoveryFixture) seedPurchase(t *testing.T, key string, c
 	}
 
 	require.NoError(t, fx.withTx(func(ctx context.Context, tx repo.Tx) error {
-		_, claimErr := checkoutsessionrp.New().ClaimPointFinancialConfirmation(ctx, tx, in)
+		claimed, claimErr := checkoutsessionrp.New().ClaimPointFinancialConfirmation(ctx, tx, in)
+		if claimErr == nil && noUpfront {
+			in = claimed
+		}
 		return claimErr
 	}))
 
@@ -425,6 +435,10 @@ func (fx *pointTerminalRecoveryFixture) seedPurchase(t *testing.T, key string, c
 	if fx.upfront {
 		amountMinor = 1_250_000
 		installmentCount = 4
+	} else if noUpfront {
+		amountMinor = 1_666_666
+		installmentCount = 3
+		attemptID = model.PaymentAttemptID{}
 	}
 	require.NoError(t, fx.withTx(func(ctx context.Context, tx repo.Tx) error {
 		_, insertErr := tx.Exec(ctx, `
@@ -432,14 +446,15 @@ func (fx *pointTerminalRecoveryFixture) seedPurchase(t *testing.T, key string, c
 				id, decision_id, contract_id, customer_id, merchant_profile_id, installment_order, currency,
 				principal_amount_minor, total_amount_minor, due_at, status, collections_policy_id,
 				collections_policy_version, collections_default_after_days
-			) SELECT CASE WHEN n=1 THEN $1 ELSE gen_random_uuid() END,decision_id,id,customer_id,merchant_profile_id,n,'IRR',$3,$3,now()+make_interval(days=>30*(n-1)),'offered',
+			) SELECT CASE WHEN n=1 THEN $1 ELSE gen_random_uuid() END,decision_id,id,customer_id,merchant_profile_id,n,'IRR',$3+CASE WHEN $5 AND n=1 THEN 2 ELSE 0 END,$3+CASE WHEN $5 AND n=1 THEN 2 ELSE 0 END,now()+make_interval(days=>30*(n-1)),'offered',
 				'collections_default','v3',90 FROM contracts CROSS JOIN generate_series(1,$4::integer) n WHERE id=$2`,
 			installmentID,
 			in.ContractID,
 			amountMinor,
 			installmentCount,
+			noUpfront,
 		)
-		if insertErr != nil {
+		if insertErr != nil || noUpfront {
 			return insertErr
 		}
 
