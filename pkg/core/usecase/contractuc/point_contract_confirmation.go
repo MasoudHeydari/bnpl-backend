@@ -85,7 +85,8 @@ func (uc *UseCase) SubmitPointCheckoutConfirmation(
 	var prepared CreateContractOutput
 	err := uc.pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
 		return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
-			contract, err := uc.contract.Tx(tx).GetByID(ctx, claim.ContractID)
+			contractsQ := uc.contract.Tx(tx)
+			contract, err := contractsQ.GetByID(ctx, claim.ContractID)
 			if err != nil {
 				return err
 			}
@@ -99,9 +100,8 @@ func (uc *UseCase) SubmitPointCheckoutConfirmation(
 				PaymentRequired: contract.FinancingInitialPayment,
 			}
 			if prepared.PaymentRequired && contract.Status == model.PaymentPendingContractStatus {
-				prepared.PaymentAttempt, err = uc.paymentAttempt.Tx(tx).GetByContractIDAndPurposeWithItems(
-					ctx, contract.ID, model.CheckoutFirstInstallmentFinancialCorePaymentPurpose,
-				)
+				attemptQ := uc.paymentAttempt.Tx(tx)
+				prepared.PaymentAttempt, err = readPointCommandAttempt(ctx, attemptQ, contract.ID, checkoutPaymentIdempotencyKey(contract.ID))
 			}
 
 			return err
@@ -113,6 +113,10 @@ func (uc *UseCase) SubmitPointCheckoutConfirmation(
 
 	if prepared.PaymentRequired && prepared.Contract.Status != model.PaymentPendingContractStatus {
 		return prepared, nil
+	}
+
+	if prepared.PaymentRequired && (prepared.PaymentAttempt.State == model.FailedPaymentAttemptState || prepared.PaymentAttempt.State == model.CanceledPaymentAttemptState) {
+		return CreateContractOutput{}, checkoutPaymentAttemptTerminalStateError(prepared.PaymentAttempt.State)
 	}
 
 	return uc.SubmitPreparedCheckoutFulfillment(ctx, prepared)

@@ -30828,7 +30828,7 @@ const docTemplate = `{
                         "PermissionAuth": []
                     }
                 ],
-                "description": "Requires bnpl:merchant:participations:read:merchant and a verified ALL_OUTLETS workspace. This local view does not confirm external settlement or enable sales.\nOffered agreement metadata also requires bnpl:agreements:read:merchant; unoffered drafts are never returned.",
+                "description": "Requires bnpl:merchant:participations:read:merchant and a verified ALL_OUTLETS workspace. Historical onboarding completion and usable published links are independent of observed current readiness.\nFor the selected active Point this endpoint may refresh commercial/legal evidence and read FC destination readiness. Observations do not authorize a purchase or reserve a destination. Link issuance still requires separate permission.\nOffered agreement metadata also requires bnpl:agreements:read:merchant; unoffered drafts are never returned.",
                 "produces": [
                     "application/json"
                 ],
@@ -33094,7 +33094,7 @@ const docTemplate = `{
                         "PermissionAuth": []
                     }
                 ],
-                "description": "Creates a payment link for either an authorized Outlet, or an exact active Acceptance Point when outlet-free checkout is available.\nMerchant and ownership come from the trusted workspace, not the actor subject or request body. For Point supply point_id and expected_activation_revision and omit external_outlet_id. Point requires ALL_OUTLETS scope. A Point link is preview_only and cannot authorize financial confirmation.\nRequires bnpl:merchantpaymentlinks:manage:merchant. No terminal/API key; public_token is show-once.\nIdempotent per merchant and Idempotency-Key within the replay window; authorization and readiness are rechecked. Outlet rotate/revoke/history routes do not govern Point publication.",
+                "description": "Creates a payment link for either an authorized Outlet, or an exact active Acceptance Point when outlet-free checkout is available.\nMerchant and ownership come from the trusted workspace, not the actor subject or request body. For Point supply point_id and expected_activation_revision and omit external_outlet_id. Point requires ALL_OUTLETS scope. A published Point link is not a preview; financial confirmation separately checks current eligibility and readiness.\nRequires bnpl:merchantpaymentlinks:manage:merchant. No terminal/API key; public_token is show-once.\nIdempotent per merchant and Idempotency-Key within the replay window; authorization and readiness are rechecked. Outlet rotate/revoke/history routes do not govern Point publication.",
                 "consumes": [
                     "application/json"
                 ],
@@ -36431,6 +36431,226 @@ const docTemplate = `{
                 }
             }
         },
+        "/api/v1/payment/links/checkout/sessions/{session_token}/cancel": {
+            "post": {
+                "security": [
+                    {
+                        "PermissionAuth": []
+                    }
+                ],
+                "description": "Same cancellation and financial-safety rules as the original nested route, including after link retirement. A retry of a prior successful cancellation returns the stored terminal status.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Payment Links"
+                ],
+                "summary": "Cancel an existing authenticated Payment Link checkout",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Checkout session public token (cs_...)",
+                        "name": "session_token",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Authenticated Identity Service subject UUID",
+                        "name": "x-auth-subject-id",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Authenticated tenant UUID",
+                        "name": "x-auth-tenant-id",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Authenticated business-context UUID",
+                        "name": "x-auth-context-id",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "example": "bnpl:checkoutsessions:start:self",
+                        "description": "Gateway permissions",
+                        "name": "x-auth-permissions",
+                        "in": "header",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/checkoutsessionrs.CancelSuccessSchema"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Unprocessable Entity",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/payment/links/checkout/sessions/{session_token}/confirm": {
             "post": {
                 "security": [
@@ -36783,7 +37003,7 @@ const docTemplate = `{
         },
         "/api/v1/payment/links/{token}": {
             "get": {
-                "description": "Returns merchant/presence display info for a usable payment link token.\nNo customer credit facts. Point links return preview_only=true; purchases are not yet enabled. Active and retiring-within-grace tokens resolve; revoked/expired return 404.",
+                "description": "Returns merchant/presence display info for a usable payment link token.\nNo customer credit facts. Only published links resolve; preview_only is false. Publication does not guarantee purchase eligibility or financial readiness. Active and retiring-within-grace tokens resolve; revoked/expired return 404.",
                 "produces": [
                     "application/json"
                 ],
@@ -37367,6 +37587,233 @@ const docTemplate = `{
                     },
                     "404": {
                         "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/payment/links/{token}/checkout/sessions/{session_token}/cancel": {
+            "post": {
+                "security": [
+                    {
+                        "PermissionAuth": []
+                    }
+                ],
+                "description": "Idempotently cancel when no financial commitment remains unresolved. A finalized sale or uncertain payment cannot be canceled using this route. A retired or revoked link does not prevent cancellation of its original checkout.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Payment Links"
+                ],
+                "summary": "Cancel an owned Payment Link checkout",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Original public payment-link token",
+                        "name": "token",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Checkout session public token (cs_...)",
+                        "name": "session_token",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Authenticated Identity Service subject UUID",
+                        "name": "x-auth-subject-id",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Authenticated tenant UUID",
+                        "name": "x-auth-tenant-id",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Authenticated business-context UUID",
+                        "name": "x-auth-context-id",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "example": "bnpl:checkoutsessions:start:self",
+                        "description": "Gateway permissions",
+                        "name": "x-auth-permissions",
+                        "in": "header",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/checkoutsessionrs.CancelSuccessSchema"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Unprocessable Entity",
                         "schema": {
                             "$ref": "#/definitions/serdser.ErrorResponse"
                         },
@@ -44385,12 +44832,21 @@ const docTemplate = `{
                         "$ref": "#/definitions/repo.OnboardingWizardEligibility"
                     }
                 },
+                "ever_activated": {
+                    "type": "boolean"
+                },
                 "id": {
                     "type": "string",
                     "format": "uuid"
                 },
                 "lifecycle_revision": {
                     "type": "integer"
+                },
+                "onboarding_complete": {
+                    "type": "boolean"
+                },
+                "payment_links": {
+                    "$ref": "#/definitions/repo.OnboardingWizardPaymentLinks"
                 },
                 "sales_channel_id": {
                     "type": "string"
@@ -44416,10 +44872,25 @@ const docTemplate = `{
                 "operational_ready": {
                     "type": "boolean"
                 },
+                "publication_commercial": {
+                    "type": "string",
+                    "enum": [
+                        "unknown",
+                        "ready",
+                        "blocked"
+                    ]
+                },
+                "settlement_observed_at": {
+                    "type": "string"
+                },
                 "settlement_readiness": {
                     "type": "string",
                     "enum": [
-                        "unknown"
+                        "unknown",
+                        "ready",
+                        "not_configured",
+                        "not_ready",
+                        "destination_changed"
                     ]
                 }
             }
@@ -44478,6 +44949,9 @@ const docTemplate = `{
                     "items": {
                         "type": "string"
                     }
+                },
+                "onboarding_complete": {
+                    "type": "boolean"
                 },
                 "purchase_available": {
                     "type": "boolean"
@@ -44630,7 +45104,7 @@ const docTemplate = `{
                 },
                 "preview_only": {
                     "type": "boolean",
-                    "example": true
+                    "example": false
                 },
                 "public_token": {
                     "type": "string",
@@ -44748,7 +45222,7 @@ const docTemplate = `{
                 },
                 "preview_only": {
                     "type": "boolean",
-                    "example": true
+                    "example": false
                 },
                 "purchase_channel": {
                     "allOf": [
@@ -44868,7 +45342,7 @@ const docTemplate = `{
                 },
                 "preview_only": {
                     "type": "boolean",
-                    "example": true
+                    "example": false
                 },
                 "public_token": {
                     "type": "string",
@@ -46485,16 +46959,16 @@ const docTemplate = `{
         "model.MerchantAcceptancePointStatus": {
             "type": "string",
             "enum": [
-                "pending_readiness",
                 "active",
                 "suspended",
-                "terminated"
+                "terminated",
+                "pending_readiness"
             ],
             "x-enum-varnames": [
-                "PendingReadinessAcceptancePointStatus",
                 "ActiveAcceptancePointStatus",
                 "SuspendedAcceptancePointStatus",
-                "TerminatedAcceptancePointStatus"
+                "TerminatedAcceptancePointStatus",
+                "PendingReadinessAcceptancePointStatus"
             ]
         },
         "model.MerchantCommercialStatus": {
@@ -47033,7 +47507,7 @@ const docTemplate = `{
                 },
                 "preview_only": {
                     "type": "boolean",
-                    "example": true
+                    "example": false
                 },
                 "purchase_channel": {
                     "enum": [
@@ -47081,6 +47555,9 @@ const docTemplate = `{
                     "description": "NewCommitmentAllowed reflects current source-link admission, not an acceptance guarantee.",
                     "type": "boolean"
                 },
+                "next_action": {
+                    "type": "string"
+                },
                 "offer": {
                     "$ref": "#/definitions/checkoutsessionrs.HostedOfferSchema"
                 },
@@ -47096,6 +47573,9 @@ const docTemplate = `{
                 },
                 "requested_amount_minor": {
                     "type": "integer"
+                },
+                "retry_payment_available": {
+                    "type": "boolean"
                 },
                 "selected_credit_kind": {
                     "$ref": "#/definitions/model.CreditKind"
@@ -47135,7 +47615,7 @@ const docTemplate = `{
                 },
                 "preview_only": {
                     "type": "boolean",
-                    "example": true
+                    "example": false
                 },
                 "purchase_channel": {
                     "enum": [
@@ -47612,6 +48092,20 @@ const docTemplate = `{
                 },
                 "status": {
                     "$ref": "#/definitions/model.EligibilityStatus"
+                }
+            }
+        },
+        "repo.OnboardingWizardPaymentLinks": {
+            "type": "object",
+            "properties": {
+                "prepared_count": {
+                    "type": "integer"
+                },
+                "published_count": {
+                    "type": "integer"
+                },
+                "usable_published_count": {
+                    "type": "integer"
                 }
             }
         },

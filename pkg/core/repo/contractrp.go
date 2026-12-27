@@ -235,6 +235,7 @@ type ContractTxQueryer interface {
 	// canceled upfront payment. The predicate is applied before LIMIT.
 	ListConfirmedPointTerminalUpfrontFailureContractIDs(
 		ctx context.Context,
+		now time.Time,
 		limit int,
 	) ([]model.ContractID, error)
 

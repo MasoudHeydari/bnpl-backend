@@ -748,7 +748,7 @@ func verifyConfirmedPointTerminalUpfrontFailureRecovery(
 	contracts := contractrp.New()
 	var listed []model.ContractID
 	require.NoError(t, withTx(func(ctx context.Context, tx repo.Tx) error {
-		ids, err := contracts.Tx(tx).ListConfirmedPointTerminalUpfrontFailureContractIDs(ctx, 25)
+		ids, err := contracts.Tx(tx).ListConfirmedPointTerminalUpfrontFailureContractIDs(ctx, time.Now().UTC(), 25)
 		if err != nil {
 			return err
 		}
@@ -800,7 +800,7 @@ func verifyConfirmedPointTerminalUpfrontFailureRecovery(
 	}))
 
 	require.NoError(t, withTx(func(ctx context.Context, tx repo.Tx) error {
-		ids, err := contracts.Tx(tx).ListConfirmedPointTerminalUpfrontFailureContractIDs(ctx, 25)
+		ids, err := contracts.Tx(tx).ListConfirmedPointTerminalUpfrontFailureContractIDs(ctx, time.Now().UTC(), 25)
 		if err != nil {
 			return err
 		}
@@ -818,7 +818,7 @@ func verifyConfirmedPointTerminalUpfrontFailureRecovery(
 	require.NoError(t, err)
 
 	require.NoError(t, withTx(func(ctx context.Context, tx repo.Tx) error {
-		ids, err := contracts.Tx(tx).ListConfirmedPointTerminalUpfrontFailureContractIDs(ctx, 25)
+		ids, err := contracts.Tx(tx).ListConfirmedPointTerminalUpfrontFailureContractIDs(ctx, time.Now().UTC(), 25)
 		if err != nil {
 			return err
 		}
@@ -836,7 +836,7 @@ func verifyConfirmedPointTerminalUpfrontFailureRecovery(
 		paymentattemptrp.New(),
 		installmentrp.New(),
 		installmentchargerp.New(),
-		adapterclock.NewSystem(time.UTC, time.UTC),
+		adapterclock.NewFixed(time.Now().UTC().Add(24*time.Hour), time.UTC),
 		25,
 	)
 	require.NoError(t, err)
@@ -851,7 +851,7 @@ func verifyConfirmedPointTerminalUpfrontFailureRecovery(
 	require.Equal(t, "expired", status)
 
 	require.NoError(t, withTx(func(ctx context.Context, tx repo.Tx) error {
-		ids, err := contracts.Tx(tx).ListConfirmedPointTerminalUpfrontFailureContractIDs(ctx, 25)
+		ids, err := contracts.Tx(tx).ListConfirmedPointTerminalUpfrontFailureContractIDs(ctx, time.Now().UTC(), 25)
 		if err != nil {
 			return err
 		}

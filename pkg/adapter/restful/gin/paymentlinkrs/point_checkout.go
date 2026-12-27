@@ -34,6 +34,7 @@ type PointBuyerCheckout interface {
 	Get(context.Context, PointBuyerSession) (checkoutsessionuc.GetPaymentLinkSessionOutput, error)
 	Select(context.Context, PointBuyerSession, model.CreditKind, int) (checkoutsessionuc.SelectSelectionOutput, error)
 	Confirm(context.Context, PointBuyerSession, int, uuid.UUID) (checkoutsessionuc.ConfirmOutput, error)
+	Cancel(context.Context, PointBuyerSession) (checkoutsessionuc.CancelOutput, error)
 }
 
 // checkoutCommand derives a stable scoped correlation UUID from the existing

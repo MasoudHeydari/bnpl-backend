@@ -563,7 +563,13 @@ func UpdateStatus[Q postgres.Queryer](
 UPDATE checkout_sessions
 SET status = $2::text,
 	updated_at = $3::timestamptz
-WHERE merchant_acceptance_point_id IS NULL AND id = $1
+WHERE id = $1 AND (merchant_acceptance_point_id IS NULL OR (
+    $2::text IN ('open', 'processing') AND status IN ('open', 'processing') AND EXISTS (
+        SELECT 1 FROM point_checkout_financial_confirmations f JOIN contracts c ON c.id=f.contract_id
+        WHERE f.checkout_session_id=checkout_sessions.id AND f.contract_id=checkout_sessions.contract_id
+          AND c.status='payment_pending'
+    )
+))
 RETURNING` + checkoutSessionColumns
 
 	return postgres.QueryOne[model.CheckoutSession](
@@ -1053,10 +1059,10 @@ func ExpireOpenDue[Q postgres.Queryer](
 	const query = `
 UPDATE checkout_sessions
 SET status = $1, updated_at = $2
-WHERE merchant_acceptance_point_id IS NULL AND id IN (
+WHERE id IN (
 	SELECT id
 	FROM checkout_sessions
-	WHERE merchant_acceptance_point_id IS NULL AND status = $3
+	WHERE status = $3
 	  AND expires_at <= $2
 	  AND contract_id IS NULL
 	ORDER BY expires_at ASC, id ASC
@@ -1377,7 +1383,11 @@ SET status = $2,
 	updated_at = $4,
 	canceled_at = $4,
 	confirmation_attempt_id = NULL
-WHERE merchant_acceptance_point_id IS NULL AND id = $1
+WHERE id = $1 AND (merchant_acceptance_point_id IS NULL OR EXISTS (
+    SELECT 1 FROM point_checkout_financial_confirmations f JOIN contracts c ON c.id=f.contract_id
+    WHERE f.checkout_session_id=checkout_sessions.id AND f.contract_id=checkout_sessions.contract_id
+      AND c.status='canceled'
+))
   AND status IN ($5, $6, $7)
 RETURNING` + checkoutSessionColumns
 

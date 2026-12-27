@@ -1317,8 +1317,8 @@ func (_c *ContractTxQueryer_ListActiveByCustomerID_Call) RunAndReturn(run func(c
 }
 
 // ListConfirmedPointTerminalUpfrontFailureContractIDs provides a mock function for the type ContractTxQueryer
-func (_mock *ContractTxQueryer) ListConfirmedPointTerminalUpfrontFailureContractIDs(ctx context.Context, limit int) ([]model.ContractID, error) {
-	ret := _mock.Called(ctx, limit)
+func (_mock *ContractTxQueryer) ListConfirmedPointTerminalUpfrontFailureContractIDs(ctx context.Context, now time.Time, limit int) ([]model.ContractID, error) {
+	ret := _mock.Called(ctx, now, limit)
 
 	if len(ret) == 0 {
 		panic("no return value specified for ListConfirmedPointTerminalUpfrontFailureContractIDs")
@@ -1326,18 +1326,18 @@ func (_mock *ContractTxQueryer) ListConfirmedPointTerminalUpfrontFailureContract
 
 	var r0 []model.ContractID
 	var r1 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, int) ([]model.ContractID, error)); ok {
-		return returnFunc(ctx, limit)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, time.Time, int) ([]model.ContractID, error)); ok {
+		return returnFunc(ctx, now, limit)
 	}
-	if returnFunc, ok := ret.Get(0).(func(context.Context, int) []model.ContractID); ok {
-		r0 = returnFunc(ctx, limit)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, time.Time, int) []model.ContractID); ok {
+		r0 = returnFunc(ctx, now, limit)
 	} else {
 		if ret.Get(0) != nil {
 			r0 = ret.Get(0).([]model.ContractID)
 		}
 	}
-	if returnFunc, ok := ret.Get(1).(func(context.Context, int) error); ok {
-		r1 = returnFunc(ctx, limit)
+	if returnFunc, ok := ret.Get(1).(func(context.Context, time.Time, int) error); ok {
+		r1 = returnFunc(ctx, now, limit)
 	} else {
 		r1 = ret.Error(1)
 	}
@@ -1351,24 +1351,30 @@ type ContractTxQueryer_ListConfirmedPointTerminalUpfrontFailureContractIDs_Call 
 
 // ListConfirmedPointTerminalUpfrontFailureContractIDs is a helper method to define mock.On call
 //   - ctx context.Context
+//   - now time.Time
 //   - limit int
-func (_e *ContractTxQueryer_Expecter) ListConfirmedPointTerminalUpfrontFailureContractIDs(ctx any, limit any) *ContractTxQueryer_ListConfirmedPointTerminalUpfrontFailureContractIDs_Call {
-	return &ContractTxQueryer_ListConfirmedPointTerminalUpfrontFailureContractIDs_Call{Call: _e.mock.On("ListConfirmedPointTerminalUpfrontFailureContractIDs", ctx, limit)}
+func (_e *ContractTxQueryer_Expecter) ListConfirmedPointTerminalUpfrontFailureContractIDs(ctx any, now any, limit any) *ContractTxQueryer_ListConfirmedPointTerminalUpfrontFailureContractIDs_Call {
+	return &ContractTxQueryer_ListConfirmedPointTerminalUpfrontFailureContractIDs_Call{Call: _e.mock.On("ListConfirmedPointTerminalUpfrontFailureContractIDs", ctx, now, limit)}
 }
 
-func (_c *ContractTxQueryer_ListConfirmedPointTerminalUpfrontFailureContractIDs_Call) Run(run func(ctx context.Context, limit int)) *ContractTxQueryer_ListConfirmedPointTerminalUpfrontFailureContractIDs_Call {
+func (_c *ContractTxQueryer_ListConfirmedPointTerminalUpfrontFailureContractIDs_Call) Run(run func(ctx context.Context, now time.Time, limit int)) *ContractTxQueryer_ListConfirmedPointTerminalUpfrontFailureContractIDs_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
 			arg0 = args[0].(context.Context)
 		}
-		var arg1 int
+		var arg1 time.Time
 		if args[1] != nil {
-			arg1 = args[1].(int)
+			arg1 = args[1].(time.Time)
+		}
+		var arg2 int
+		if args[2] != nil {
+			arg2 = args[2].(int)
 		}
 		run(
 			arg0,
 			arg1,
+			arg2,
 		)
 	})
 	return _c
@@ -1379,7 +1385,7 @@ func (_c *ContractTxQueryer_ListConfirmedPointTerminalUpfrontFailureContractIDs_
 	return _c
 }
 
-func (_c *ContractTxQueryer_ListConfirmedPointTerminalUpfrontFailureContractIDs_Call) RunAndReturn(run func(ctx context.Context, limit int) ([]model.ContractID, error)) *ContractTxQueryer_ListConfirmedPointTerminalUpfrontFailureContractIDs_Call {
+func (_c *ContractTxQueryer_ListConfirmedPointTerminalUpfrontFailureContractIDs_Call) RunAndReturn(run func(ctx context.Context, now time.Time, limit int) ([]model.ContractID, error)) *ContractTxQueryer_ListConfirmedPointTerminalUpfrontFailureContractIDs_Call {
 	_c.Call.Return(run)
 	return _c
 }

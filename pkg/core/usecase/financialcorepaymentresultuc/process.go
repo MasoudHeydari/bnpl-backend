@@ -567,7 +567,7 @@ func (uc *UseCase) finishCheckoutTerminalPaymentResult(
 	// Persist reconciliation and its audit without reclassifying the attempt.
 	// Do not send a payment-application acknowledgement: that contract covers
 	// successful FC payments, not unsuccessful status observations.
-	if pointCheckout && attempt.State == model.SucceededPaymentAttemptState {
+	if pointCheckout && (attempt.State == model.SucceededPaymentAttemptState || attempt.FinancialPaidAt != nil) {
 		reason := model.InvalidPaymentAttemptStatePaymentReconciliationReason
 		if _, err := inboxQ.MarkReconciliationRequired(
 			ctx,
@@ -612,10 +612,8 @@ func (uc *UseCase) finishCheckoutTerminalPaymentResult(
 
 	if input.PaymentStatus == model.FailedFinancialPaymentResultStatus &&
 		attempt.State == model.FailedPaymentAttemptState {
-		// Outlet checkout keeps the payment_pending Contract so a later Confirm
-		// can mint one replacement PaymentAttempt. Point checkout instead
-		// terminates the unsuccessful purchase when Financial Core already
-		// reported a definitive failed outcome.
+		// Reapply only the safe terminal transition. Contradictory paid
+		// evidence is handled above, never as an unsuccessful retry.
 		if err := uc.applyCheckoutTerminalFailure(ctx, tx, contractRow, now); err != nil {
 			return uc.persistPointTerminalFailureConflict(
 				ctx,
@@ -809,8 +807,8 @@ func (uc *UseCase) finishCheckoutTerminalPaymentResult(
 	}
 
 	// Outlet PaymentAttempt FAILED/CANCELED is not CheckoutSession FAILED.
-	// Reopen the handoff so the customer may Confirm again. A confirmed Point
-	// purchase is terminated instead; replay cannot mint another attempt.
+	// Reopen an eligible handoff so the buyer may issue a new Confirm.
+	// The Point terminal handler also enforces exact evidence and deadline.
 	if err := uc.applyCheckoutTerminalFailure(ctx, tx, contractRow, now); err != nil {
 		return uc.persistPointTerminalFailureConflict(
 			ctx,

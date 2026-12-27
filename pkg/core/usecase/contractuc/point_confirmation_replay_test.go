@@ -62,3 +62,42 @@ func TestSubmitPointCheckoutConfirmationDoesNotReopenCanceledContract(t *testing
 	require.Equal(t, CreateContractResultAlreadyExists, out.Result)
 	require.True(t, out.PaymentAttempt.ID.IsZero())
 }
+
+func TestOriginalPointConfirmationCannotReplayReplacementAttempt(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	pool := mock.NewPool(t)
+	conn := mock.NewConn(t)
+	tx := mock.NewTx(t)
+	contracts := mock.NewContract(t)
+	contractQ := mock.NewContractTxQueryer(t)
+	attempts := mock.NewPaymentAttempt(t)
+	attemptQ := mock.NewPaymentAttemptTxQueryer(t)
+	now := claimTime()
+	sessionID := model.CheckoutSessionID{2}
+	claim := model.PointCheckoutFinancialConfirmation{
+		Source:     model.PointCheckoutSource{SessionID: sessionID, CustomerID: model.CustomerID{4}, MerchantProfileID: model.MerchantProfileID{5}},
+		ContractID: model.ContractID{1}, DecisionID: model.DecisionID{3}, ActivationRevision: 1, ClaimedAt: now,
+		Destination: model.SettlementDestinationReference{ID: model.ExternalSettlementDestinationID{6}, Version: 2, ObservedAt: now},
+	}
+	contractRow := model.Contract{
+		ID: claim.ContractID, DecisionID: claim.DecisionID, CustomerID: claim.Source.CustomerID,
+		MerchantProfileID: claim.Source.MerchantProfileID, PointCheckoutSessionID: &sessionID,
+		Status: model.PaymentPendingContractStatus, FinancingInitialPayment: true,
+	}
+	original := model.PaymentAttempt{ID: model.PaymentAttemptID{7}, ContractID: contractRow.ID, InstallmentID: model.InstallmentID{8}, State: model.FailedPaymentAttemptState, FinancialOutcomeResolved: true, Purpose: model.CheckoutFirstInstallmentFinancialCorePaymentPurpose, IdempotencyKey: checkoutPaymentIdempotencyKey(contractRow.ID)}
+	newer := original
+	newer.ID[0]++
+	newer.State = model.CreatedPaymentAttemptState
+	newer.IdempotencyKey += ":00000000-0000-0000-0000-000000000001"
+	pool.EXPECT().Conn(ctx, testifymock.Anything).RunAndReturn(func(ctx context.Context, handler repo.ConnHandler) error { return handler(ctx, conn) }).Once()
+	conn.EXPECT().Tx(ctx, testifymock.Anything).RunAndReturn(func(ctx context.Context, handler repo.TxHandler) error { return handler(ctx, tx) }).Once()
+	contracts.EXPECT().Tx(tx).Return(contractQ).Once()
+	contractQ.EXPECT().GetByID(ctx, claim.ContractID).Return(contractRow, nil).Once()
+	attempts.EXPECT().Tx(tx).Return(attemptQ).Once()
+	attemptQ.EXPECT().GetByContractIDAndPurposeWithItems(ctx, contractRow.ID, original.Purpose).Return(newer, nil).Once()
+	attemptQ.EXPECT().GetByInstallmentIDAndIdempotencyKeyWithItems(ctx, original.InstallmentID, original.IdempotencyKey).Return(original, nil).Once()
+	uc := &UseCase{pool: pool, contract: contracts, paymentAttempt: attempts}
+	_, err := uc.SubmitPointCheckoutConfirmation(ctx, claim)
+	require.Error(t, err, "original terminal command cannot submit a replacement attempt")
+}

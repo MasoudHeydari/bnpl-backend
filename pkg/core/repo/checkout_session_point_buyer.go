@@ -20,12 +20,13 @@ type PublishedPointBuyerSessionQuery struct {
 // PublishedPointBuyerSession exposes the stored inputs for a continuation.
 // Availability is observational only; the transaction must still recheck it.
 type PublishedPointBuyerSession struct {
-	Session            model.CheckoutSession
-	Source             model.PointCheckoutSource
-	ActivationRevision int64
-	PlanKind           model.CreditKind
-	Plan               model.FinancingPlanPresentation
-	SourceUsable       bool
-	FinancialClaim     bool
-	ContractStatus     model.ContractStatus
+	Session               model.CheckoutSession
+	Source                model.PointCheckoutSource
+	ActivationRevision    int64
+	PlanKind              model.CreditKind
+	Plan                  model.FinancingPlanPresentation
+	SourceUsable          bool
+	RetryPaymentAvailable bool
+	FinancialClaim        bool
+	ContractStatus        model.ContractStatus
 }

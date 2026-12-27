@@ -25,6 +25,7 @@ type paymentLinkCheckout interface {
 	GetPaymentLinkSession(context.Context, checkoutsessionuc.GetPaymentLinkSessionInput) (checkoutsessionuc.GetPaymentLinkSessionOutput, error)
 	SelectPaymentLinkSelection(context.Context, checkoutsessionuc.SelectPaymentLinkSelectionInput) (checkoutsessionuc.SelectSelectionOutput, error)
 	ConfirmPaymentLink(context.Context, checkoutsessionuc.ConfirmPaymentLinkInput) (checkoutsessionuc.ConfirmOutput, error)
+	CancelPaymentLinkSession(context.Context, checkoutsessionuc.GetPaymentLinkSessionInput) (checkoutsessionuc.CancelOutput, error)
 }
 
 type resource struct {
@@ -106,9 +107,12 @@ func RegisterCustomer(
 		rs.Confirm,
 	)
 
+	links.POST("/:token/checkout/sessions/:session_token/cancel", requireStart, rs.Cancel)
+
 	// The hosted return URL carries the session token, not the link token.
 	// These routes reuse the same JWT, ownership, and payment_link channel gates.
 	links.GET("/checkout/sessions/:session_token", requireRead, rs.GetContinuation)
 	links.PUT("/checkout/sessions/:session_token/selection", requireStart, rs.SelectContinuation)
 	links.POST("/checkout/sessions/:session_token/confirm", requireStart, rs.ConfirmContinuation)
+	links.POST("/checkout/sessions/:session_token/cancel", requireStart, rs.CancelContinuation)
 }

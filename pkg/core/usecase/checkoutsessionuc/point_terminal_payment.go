@@ -77,23 +77,34 @@ func NewPointTerminalRecoveryUseCase(
 	}, nil
 }
 
-// ApplyPointUpfrontPaymentTerminalFailure terminates a confirmed Point purchase
-// after Financial Core reports a definitive failed or canceled upfront payment
-// without collection. Outlet retryable reopen is not used: a Point confirmation
-// is immutable and a replacement PaymentAttempt is not created. The buyer may
-// start a new Checkout. Timeout, missing receipts, and unknown statuses never
-// reach this path.
-//
-// Lock order follows the payment-result path: customer, contract, installments,
-// then every payment attempt, then the published Point session. Recovery must
-// not invert that order.
+// ApplyPointUpfrontPaymentTerminalFailure reopens the same Point checkout after
+// a definitive, unsuccessful payment. An elapsed effective deadline permits
+// safe termination instead; ambiguous effects are never treated as failure.
+// Lock order: customer, contract, installments, payment attempts, then session.
 func (uc *UseCase) ApplyPointUpfrontPaymentTerminalFailure(
 	ctx context.Context,
 	tx repo.Tx,
 	contractID model.ContractID,
 	now time.Time,
 ) error {
-	const op = "checkoutsessionuc.UseCase.ApplyPointUpfrontPaymentTerminalFailure"
+	return uc.applyPointUpfrontFailure(ctx, tx, contractID, now, nil)
+}
+
+// cancelPointPurchase binds an explicit buyer cancellation to the immutable
+// financial claim, not merely possession of the public token.
+type cancelPointPurchase struct {
+	Subject model.ExternalSubjectID
+	Source  model.PointCheckoutSource
+}
+
+func (uc *UseCase) applyPointUpfrontFailure(
+	ctx context.Context,
+	tx repo.Tx,
+	contractID model.ContractID,
+	now time.Time,
+	cancel *cancelPointPurchase,
+) error {
+	const op = "checkoutsessionuc.UseCase.applyPointUpfrontFailure"
 
 	if contractID.IsZero() {
 		return cerr.InvalidArgument(fmt.Errorf("%s: contract id is required", op))
@@ -139,7 +150,8 @@ func (uc *UseCase) ApplyPointUpfrontPaymentTerminalFailure(
 		return fmt.Errorf("%s: lock payment attempts: %w", op, err)
 	}
 
-	pointQ, ok := uc.checkoutSession.Tx(tx).(repo.CheckoutSessionPointTxQueryer)
+	sessionQ := uc.checkoutSession.Tx(tx)
+	pointQ, ok := sessionQ.(repo.CheckoutSessionPointTxQueryer)
 	if !ok {
 		return cerr.InternalError(fmt.Errorf("%s: point checkout storage is not configured", op))
 	}
@@ -170,6 +182,10 @@ func (uc *UseCase) ApplyPointUpfrontPaymentTerminalFailure(
 		return cerr.Conflict(fmt.Errorf("%s: contract does not match the locked point checkout", op))
 	}
 
+	if cancel != nil && (claim.BuyerSubjectID != cancel.Subject || claim.Source != cancel.Source) {
+		return checkoutSessionNotFoundError(fmt.Errorf("%s: buyer or checkout identity differs", op))
+	}
+
 	if contractRow.Status == model.CanceledContractStatus {
 		return nil
 	}
@@ -186,6 +202,18 @@ func (uc *UseCase) ApplyPointUpfrontPaymentTerminalFailure(
 		return err
 	}
 
+	// Recheck after acquiring the financial and session locks. A definitive
+	// failure does not consume exposure or terminate a still-valid purchase.
+	decisionAt := uc.clock.Now().UTC()
+	if decisionAt.Before(now) {
+		decisionAt = now.UTC()
+	}
+
+	if cancel == nil && contractRow.AllowsCheckoutPaymentInitiationAt(decisionAt) {
+		_, err = sessionQ.UpdateStatus(ctx, locked.Source.SessionID, model.OpenCheckoutSessionStatus, decisionAt)
+		return err
+	}
+
 	if _, err = contractQ.MarkCanceledFromPaymentPending(ctx, contractID, now, now); err != nil {
 		return err
 	}
@@ -199,10 +227,60 @@ func (uc *UseCase) ApplyPointUpfrontPaymentTerminalFailure(
 		return err
 	}
 
-	return nil
+	reason := model.TechnicalFailureCheckoutReason
+	if cancel != nil {
+		reason = model.CustomerCanceledCheckoutReason
+	}
+
+	_, err = sessionQ.MarkCanceledSafely(ctx, locked.Source.SessionID, reason, now)
+	return err
 }
 
-// RecoverConfirmedPointTerminalUpfrontFailures cancels previously persisted
+// CancelPublishedPointCheckoutSession is an authenticated self-service terminal
+// command. It accepts only the exact Point with resolved unsuccessful cash
+// attempts; revocation never excludes a historical buyer from safe termination.
+func (uc *UseCase) CancelPublishedPointCheckoutSession(
+	ctx context.Context,
+	in PublishedPointCheckoutSessionInput,
+) (CancelOutput, error) {
+	const op = "checkoutsessionuc.UseCase.CancelPublishedPointCheckoutSession"
+
+	stored, err := uc.ownedPublishedPointBuyerSession(ctx, in)
+	if err != nil {
+		return CancelOutput{}, err
+	}
+
+	if !stored.FinancialClaim || stored.Session.ContractID == nil {
+		return CancelOutput{}, checkoutSessionNotCancelableError(fmt.Errorf("%s: no confirmed purchase to cancel", op))
+	}
+
+	if stored.Session.Status != model.CanceledCheckoutSessionStatus {
+		err = uc.pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
+			return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
+				return uc.applyPointUpfrontFailure(ctx, tx, *stored.Session.ContractID, uc.clock.Now().UTC(), &cancelPointPurchase{
+					Subject: in.Subject, Source: stored.Source,
+				})
+			})
+		})
+		if err != nil {
+			return CancelOutput{}, err
+		}
+
+		stored, err = uc.ownedPublishedPointBuyerSession(ctx, in)
+		if err != nil {
+			return CancelOutput{}, err
+		}
+	}
+
+	returnURL, err := merchantReturnURL(stored.Session)
+	if err != nil {
+		return CancelOutput{}, err
+	}
+
+	return CancelOutput{Session: stored.Session, ReturnURL: returnURL}, nil
+}
+
+// RecoverConfirmedPointTerminalUpfrontFailures reopens or safely closes previously persisted
 // confirmed Point contracts that already have authoritative unsuccessful
 // upfront-payment evidence. It does not age out unknown financial work.
 func (uc *UseCase) RecoverConfirmedPointTerminalUpfrontFailures(ctx context.Context) (int, error) {
@@ -218,7 +296,7 @@ func (uc *UseCase) RecoverConfirmedPointTerminalUpfrontFailures(ctx context.Cont
 	err := uc.pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
 		return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
 			contractQ := uc.contract.Tx(tx)
-			ids, listErr := contractQ.ListConfirmedPointTerminalUpfrontFailureContractIDs(ctx, limit)
+			ids, listErr := contractQ.ListConfirmedPointTerminalUpfrontFailureContractIDs(ctx, now, limit)
 			if listErr != nil {
 				return listErr
 			}

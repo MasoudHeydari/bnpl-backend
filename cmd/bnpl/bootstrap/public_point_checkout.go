@@ -115,3 +115,7 @@ func (h pointBuyerHTTP) Confirm(
 		PaymentRequired: result.PaymentRequired, PaymentAttempt: result.PaymentAttempt, Payment: result.Payment,
 	}, nil
 }
+
+func (h pointBuyerHTTP) Cancel(ctx context.Context, in paymentlinkrs.PointBuyerSession) (checkoutsessionuc.CancelOutput, error) {
+	return h.app.UseCases.CheckoutSession.CancelPublishedPointCheckoutSession(ctx, pointBuyerSessionInput(in))
+}

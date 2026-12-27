@@ -102,6 +102,7 @@ func TestApplyPointUpfrontPaymentTerminalFailure_CancelsPendingContract(t *testi
 		Return(model.Contract{ID: h.contractID, Status: model.CanceledContractStatus}, nil).Once()
 	h.installTx.EXPECT().ExpireOfferedByContractID(h.ctx, h.contractID, h.now).Return(int64(1), nil).Once()
 	h.chargeTx.EXPECT().CancelOfferedByContractID(h.ctx, h.contractID, h.now).Return(int64(1), nil).Once()
+	h.sessionTx.EXPECT().MarkCanceledSafely(h.ctx, h.sessionID, model.TechnicalFailureCheckoutReason, h.now).Return(model.CheckoutSession{}, nil).Once()
 
 	require.NoError(t, h.uc.ApplyPointUpfrontPaymentTerminalFailure(h.ctx, h.tx, h.contractID, h.now))
 }
@@ -140,6 +141,7 @@ func TestApplyPointUpfrontPaymentTerminalFailure_CancelsCanceledUpfront(t *testi
 		Return(model.Contract{ID: h.contractID, Status: model.CanceledContractStatus}, nil).Once()
 	h.installTx.EXPECT().ExpireOfferedByContractID(h.ctx, h.contractID, h.now).Return(int64(1), nil).Once()
 	h.chargeTx.EXPECT().CancelOfferedByContractID(h.ctx, h.contractID, h.now).Return(int64(1), nil).Once()
+	h.sessionTx.EXPECT().MarkCanceledSafely(h.ctx, h.sessionID, model.TechnicalFailureCheckoutReason, h.now).Return(model.CheckoutSession{}, nil).Once()
 
 	require.NoError(t, h.uc.ApplyPointUpfrontPaymentTerminalFailure(h.ctx, h.tx, h.contractID, h.now))
 }
@@ -290,7 +292,7 @@ func TestRecoverConfirmedPointTerminalUpfrontFailures_CancelsPersistedPendingCon
 		Status: model.PaymentPendingContractStatus,
 	}
 
-	h.contractTx.EXPECT().ListConfirmedPointTerminalUpfrontFailureContractIDs(h.ctx, 25).
+	h.contractTx.EXPECT().ListConfirmedPointTerminalUpfrontFailureContractIDs(h.ctx, h.now, 25).
 		Return([]model.ContractID{h.contractID}, nil).Once()
 
 	h.contractTx.EXPECT().GetByID(h.ctx, h.contractID).Return(pending, nil).Once()
@@ -316,6 +318,7 @@ func TestRecoverConfirmedPointTerminalUpfrontFailures_CancelsPersistedPendingCon
 		Return(model.Contract{ID: h.contractID, Status: model.CanceledContractStatus}, nil).Once()
 	h.installTx.EXPECT().ExpireOfferedByContractID(h.ctx, h.contractID, h.now).Return(int64(1), nil).Once()
 	h.chargeTx.EXPECT().CancelOfferedByContractID(h.ctx, h.contractID, h.now).Return(int64(1), nil).Once()
+	h.sessionTx.EXPECT().MarkCanceledSafely(h.ctx, h.sessionID, model.TechnicalFailureCheckoutReason, h.now).Return(model.CheckoutSession{}, nil).Once()
 
 	recovered, err := h.uc.RecoverConfirmedPointTerminalUpfrontFailures(h.ctx)
 	require.NoError(t, err)
@@ -340,7 +343,7 @@ func TestRecoverConfirmedPointTerminalUpfrontFailures_RotatesConflictingContract
 		Status: model.PaymentPendingContractStatus,
 	}
 
-	h.contractTx.EXPECT().ListConfirmedPointTerminalUpfrontFailureContractIDs(h.ctx, 25).
+	h.contractTx.EXPECT().ListConfirmedPointTerminalUpfrontFailureContractIDs(h.ctx, h.now, 25).
 		Return([]model.ContractID{poisonID, h.contractID}, nil).Once()
 
 	h.contractTx.EXPECT().GetByID(h.ctx, poisonID).Return(poison, nil).Once()
@@ -374,6 +377,7 @@ func TestRecoverConfirmedPointTerminalUpfrontFailures_RotatesConflictingContract
 		Return(model.Contract{ID: h.contractID, Status: model.CanceledContractStatus}, nil).Once()
 	h.installTx.EXPECT().ExpireOfferedByContractID(h.ctx, h.contractID, h.now).Return(int64(1), nil).Once()
 	h.chargeTx.EXPECT().CancelOfferedByContractID(h.ctx, h.contractID, h.now).Return(int64(1), nil).Once()
+	h.sessionTx.EXPECT().MarkCanceledSafely(h.ctx, h.sessionID, model.TechnicalFailureCheckoutReason, h.now).Return(model.CheckoutSession{}, nil).Once()
 
 	recovered, err := h.uc.RecoverConfirmedPointTerminalUpfrontFailures(h.ctx)
 	require.Error(t, err)

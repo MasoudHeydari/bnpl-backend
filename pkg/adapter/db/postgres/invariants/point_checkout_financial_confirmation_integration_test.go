@@ -4,7 +4,7 @@ package invariants
 
 import (
 	"context"
-	"errors"
+	"fmt"
 	"testing"
 	"time"
 
@@ -326,7 +326,8 @@ func seedPointFinancialCommitmentWithTerms(
 			) SELECT $1,a.decision_id,a.checkout_key,a.customer_id,$2,a.merchant_profile_id,a.purchase_channel,
 				a.credit_kind,a.financing_plan_version_id,a.financing_plan_code,a.agreement_id,a.agreement_template_id,a.agreement_template_version,
 				a.currency,a.requested_amount_minor,a.approved_financed_amount_minor,a.installment_count,$5,a.approved_financed_amount_minor,
-				'payment_pending',a.expires_at,$3 FROM checkout_decision_allocations a WHERE a.decision_id = $4`,
+				'payment_pending',a.expires_at,$3 FROM checkout_decision_allocations a WHERE a.decision_id = $4
+            ON CONFLICT DO NOTHING`,
 			claim.ContractID,
 			accountID,
 			claim.Source.SessionID,
@@ -338,7 +339,7 @@ func seedPointFinancialCommitmentWithTerms(
 		}
 
 		if count != 1 {
-			return errors.New("exact checkout fixture contract not inserted")
+			return cerr.Conflict(fmt.Errorf("another checkout occupies the credit account"))
 		}
 
 		return q.AttachPointCheckoutContract(

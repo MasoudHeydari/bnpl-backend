@@ -3736,11 +3736,17 @@ definitions:
         items:
           $ref: '#/definitions/repo.OnboardingWizardEligibility'
         type: array
+      ever_activated:
+        type: boolean
       id:
         format: uuid
         type: string
       lifecycle_revision:
         type: integer
+      onboarding_complete:
+        type: boolean
+      payment_links:
+        $ref: '#/definitions/repo.OnboardingWizardPaymentLinks'
       sales_channel_id:
         type: string
       selected:
@@ -3757,9 +3763,21 @@ definitions:
         type: string
       operational_ready:
         type: boolean
+      publication_commercial:
+        enum:
+        - unknown
+        - ready
+        - blocked
+        type: string
+      settlement_observed_at:
+        type: string
       settlement_readiness:
         enum:
         - unknown
+        - ready
+        - not_configured
+        - not_ready
+        - destination_changed
         type: string
     type: object
   merchantparticipationuc.OnboardingWizardStatus:
@@ -3799,6 +3817,8 @@ definitions:
         items:
           type: string
         type: array
+      onboarding_complete:
+        type: boolean
       purchase_available:
         type: boolean
       readiness:
@@ -3902,7 +3922,7 @@ definitions:
         format: uuid
         type: string
       preview_only:
-        example: true
+        example: false
         type: boolean
       public_token:
         example: mpl_example
@@ -3983,7 +4003,7 @@ definitions:
         format: uuid
         type: string
       preview_only:
-        example: true
+        example: false
         type: boolean
       purchase_channel:
         allOf:
@@ -4065,7 +4085,7 @@ definitions:
         format: uuid
         type: string
       preview_only:
-        example: true
+        example: false
         type: boolean
       public_token:
         example: mpl_example
@@ -5194,16 +5214,16 @@ definitions:
     - IRJurisdiction
   model.MerchantAcceptancePointStatus:
     enum:
-    - pending_readiness
     - active
     - suspended
     - terminated
+    - pending_readiness
     type: string
     x-enum-varnames:
-    - PendingReadinessAcceptancePointStatus
     - ActiveAcceptancePointStatus
     - SuspendedAcceptancePointStatus
     - TerminatedAcceptancePointStatus
+    - PendingReadinessAcceptancePointStatus
   model.MerchantCommercialStatus:
     enum:
     - ""
@@ -5606,7 +5626,7 @@ definitions:
       expires_at:
         type: string
       preview_only:
-        example: true
+        example: false
         type: boolean
       purchase_channel:
         allOf:
@@ -5638,6 +5658,8 @@ definitions:
         description: NewCommitmentAllowed reflects current source-link admission,
           not an acceptance guarantee.
         type: boolean
+      next_action:
+        type: string
       offer:
         $ref: '#/definitions/checkoutsessionrs.HostedOfferSchema'
       purchase_channel:
@@ -5647,6 +5669,8 @@ definitions:
         - payment_link
       requested_amount_minor:
         type: integer
+      retry_payment_available:
+        type: boolean
       selected_credit_kind:
         $ref: '#/definitions/model.CreditKind'
       status:
@@ -5671,7 +5695,7 @@ definitions:
       outlet_display_name:
         type: string
       preview_only:
-        example: true
+        example: false
         type: boolean
       purchase_channel:
         allOf:
@@ -5985,6 +6009,15 @@ definitions:
         type: integer
       status:
         $ref: '#/definitions/model.EligibilityStatus'
+    type: object
+  repo.OnboardingWizardPaymentLinks:
+    properties:
+      prepared_count:
+        type: integer
+      published_count:
+        type: integer
+      usable_published_count:
+        type: integer
     type: object
   repo.OnboardingWizardProfile:
     properties:
@@ -27934,7 +27967,8 @@ paths:
   /api/v1/merchant/onboarding/status:
     get:
       description: |-
-        Requires bnpl:merchant:participations:read:merchant and a verified ALL_OUTLETS workspace. This local view does not confirm external settlement or enable sales.
+        Requires bnpl:merchant:participations:read:merchant and a verified ALL_OUTLETS workspace. Historical onboarding completion and usable published links are independent of observed current readiness.
+        For the selected active Point this endpoint may refresh commercial/legal evidence and read FC destination readiness. Observations do not authorize a purchase or reserve a destination. Link issuance still requires separate permission.
         Offered agreement metadata also requires bnpl:agreements:read:merchant; unoffered drafts are never returned.
       parameters:
       - description: Trusted subject UUID
@@ -29574,7 +29608,7 @@ paths:
       - application/json
       description: |-
         Creates a payment link for either an authorized Outlet, or an exact active Acceptance Point when outlet-free checkout is available.
-        Merchant and ownership come from the trusted workspace, not the actor subject or request body. For Point supply point_id and expected_activation_revision and omit external_outlet_id. Point requires ALL_OUTLETS scope. A Point link is preview_only and cannot authorize financial confirmation.
+        Merchant and ownership come from the trusted workspace, not the actor subject or request body. For Point supply point_id and expected_activation_revision and omit external_outlet_id. Point requires ALL_OUTLETS scope. A published Point link is not a preview; financial confirmation separately checks current eligibility and readiness.
         Requires bnpl:merchantpaymentlinks:manage:merchant. No terminal/API key; public_token is show-once.
         Idempotent per merchant and Idempotency-Key within the replay window; authorization and readiness are rechecked. Outlet rotate/revoke/history routes do not govern Point publication.
       parameters:
@@ -31841,7 +31875,7 @@ paths:
     get:
       description: |-
         Returns merchant/presence display info for a usable payment link token.
-        No customer credit facts. Point links return preview_only=true; purchases are not yet enabled. Active and retiring-within-grace tokens resolve; revoked/expired return 404.
+        No customer credit facts. Only published links resolve; preview_only is false. Publication does not guarantee purchase eligibility or financial readiness. Active and retiring-within-grace tokens resolve; revoked/expired return 404.
       parameters:
       - description: Public payment-link token
         in: path
@@ -32278,6 +32312,166 @@ paths:
       summary: Get payment-link checkout session
       tags:
       - Payment Links
+  /api/v1/payment/links/{token}/checkout/sessions/{session_token}/cancel:
+    post:
+      description: Idempotently cancel when no financial commitment remains unresolved.
+        A finalized sale or uncertain payment cannot be canceled using this route.
+        A retired or revoked link does not prevent cancellation of its original checkout.
+      parameters:
+      - description: Original public payment-link token
+        in: path
+        name: token
+        required: true
+        type: string
+      - description: Checkout session public token (cs_...)
+        in: path
+        name: session_token
+        required: true
+        type: string
+      - description: Authenticated Identity Service subject UUID
+        format: uuid
+        in: header
+        name: x-auth-subject-id
+        required: true
+        type: string
+      - description: Authenticated tenant UUID
+        format: uuid
+        in: header
+        name: x-auth-tenant-id
+        required: true
+        type: string
+      - description: Authenticated business-context UUID
+        format: uuid
+        in: header
+        name: x-auth-context-id
+        required: true
+        type: string
+      - description: Gateway permissions
+        example: bnpl:checkoutsessions:start:self
+        in: header
+        name: x-auth-permissions
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          headers:
+            X-Correlation-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Request-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Trace-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+          schema:
+            $ref: '#/definitions/checkoutsessionrs.CancelSuccessSchema'
+        "400":
+          description: Bad Request
+          headers:
+            X-Correlation-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Request-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Trace-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "401":
+          description: Unauthorized
+          headers:
+            X-Correlation-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Request-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Trace-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "403":
+          description: Forbidden
+          headers:
+            X-Correlation-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Request-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Trace-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "404":
+          description: Not Found
+          headers:
+            X-Correlation-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Request-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Trace-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "409":
+          description: Conflict
+          headers:
+            X-Correlation-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Request-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Trace-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "422":
+          description: Unprocessable Entity
+          headers:
+            X-Correlation-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Request-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Trace-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          headers:
+            X-Correlation-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Request-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Trace-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+      security:
+      - PermissionAuth: []
+      summary: Cancel an owned Payment Link checkout
+      tags:
+      - Payment Links
   /api/v1/payment/links/{token}/checkout/sessions/{session_token}/confirm:
     post:
       consumes:
@@ -32709,6 +32903,161 @@ paths:
       security:
       - PermissionAuth: []
       summary: Read authenticated Payment Link checkout
+      tags:
+      - Payment Links
+  /api/v1/payment/links/checkout/sessions/{session_token}/cancel:
+    post:
+      description: Same cancellation and financial-safety rules as the original nested
+        route, including after link retirement. A retry of a prior successful cancellation
+        returns the stored terminal status.
+      parameters:
+      - description: Checkout session public token (cs_...)
+        in: path
+        name: session_token
+        required: true
+        type: string
+      - description: Authenticated Identity Service subject UUID
+        format: uuid
+        in: header
+        name: x-auth-subject-id
+        required: true
+        type: string
+      - description: Authenticated tenant UUID
+        format: uuid
+        in: header
+        name: x-auth-tenant-id
+        required: true
+        type: string
+      - description: Authenticated business-context UUID
+        format: uuid
+        in: header
+        name: x-auth-context-id
+        required: true
+        type: string
+      - description: Gateway permissions
+        example: bnpl:checkoutsessions:start:self
+        in: header
+        name: x-auth-permissions
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          headers:
+            X-Correlation-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Request-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Trace-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+          schema:
+            $ref: '#/definitions/checkoutsessionrs.CancelSuccessSchema'
+        "400":
+          description: Bad Request
+          headers:
+            X-Correlation-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Request-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Trace-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "401":
+          description: Unauthorized
+          headers:
+            X-Correlation-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Request-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Trace-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "403":
+          description: Forbidden
+          headers:
+            X-Correlation-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Request-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Trace-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "404":
+          description: Not Found
+          headers:
+            X-Correlation-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Request-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Trace-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "409":
+          description: Conflict
+          headers:
+            X-Correlation-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Request-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Trace-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "422":
+          description: Unprocessable Entity
+          headers:
+            X-Correlation-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Request-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Trace-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          headers:
+            X-Correlation-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Request-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Trace-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+      security:
+      - PermissionAuth: []
+      summary: Cancel an existing authenticated Payment Link checkout
       tags:
       - Payment Links
   /api/v1/payment/links/checkout/sessions/{session_token}/confirm:

@@ -202,6 +202,8 @@ func TestMerchantGatewayRoutingAndJWTContract(t *testing.T) {
 		{http.MethodGet, "/api/v1/payment/links/checkout/sessions/fixture", true},
 		{http.MethodPut, "/api/v1/payment/links/checkout/sessions/fixture/selection", true},
 		{http.MethodPost, "/api/v1/payment/links/checkout/sessions/fixture/confirm", true},
+		{http.MethodPost, "/api/v1/payment/links/checkout/sessions/fixture/cancel", true},
+		{http.MethodPost, "/api/v1/payment/links/link/checkout/sessions/fixture/cancel", true},
 		{http.MethodGet, "/api/v1/checkout-sessions/fixture", false},
 		{http.MethodPost, "/api/v1/partner/checkout-sessions", false},
 		{http.MethodGet, "/healthz/live", false},

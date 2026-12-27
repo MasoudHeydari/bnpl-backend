@@ -80,6 +80,7 @@ packages:
       CheckoutSessionTxQueryer:
       CheckoutSessionCreditKindTxQueryer:
       CheckoutSessionPointTxQueryer:
+      PointCheckoutRetryTxQueryer:
       CustomerProfile:
       CustomerProfileConnQueryer:
       CustomerProfileQueryer:

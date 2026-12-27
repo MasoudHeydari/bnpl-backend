@@ -7,20 +7,20 @@ const Migration = "000_schema.sql"
 const policyRevisionTrigger = "bump_managed_policy_assignment_revision"
 
 // MigrationSHA256 fingerprints the reviewed baseline schema SQL.
-const MigrationSHA256 = "sha256:369d9deb6f2671f749126ce794ab2047418da5e7d755e13e1488f54fc9062f07"
+const MigrationSHA256 = "sha256:ccde76908c0cc70e36c55b2ac4962a9b5f597b676dafb1bae3502e675a9e336c"
 
 var managed = []Invariant{
 	{
 		Name: "credit_owner_checkout_claims_immutable", Description: "Claim ownership and release evidence are durable.",
 		Owner: "Checkout", Schema: "bnpl", Table: "credit_owner_checkout_claims", Trigger: "credit_owner_checkout_claims_immutable", Function: "guard_checkout_claim_history", Migration: Migration,
 		Code: "pkg/adapter/db/postgres/checkoutsessionrp", EnabledState: "O", TriggerType: 31, Deferred: false,
-		FunctionSHA256: "4b959448b6165c87b5f02c44045fd34cf1e09f33bba468461fdbd9ebcbf2c317", Guidance: "Restore reviewed financial checkout admission and release enforcement.",
+		FunctionSHA256: "3ab7860818c981c3425f873c9fd9662b9531d7b3be71bc7b8f9a955244112b67", Guidance: "Restore reviewed financial checkout admission and release enforcement.",
 	},
 	{
 		Name: "checkout_sessions_person_claim", Description: "Financial admission is exclusive per Credit Owner.",
 		Owner: "Checkout", Schema: "bnpl", Table: "checkout_sessions", Trigger: "checkout_sessions_person_claim", Function: "maintain_credit_owner_checkout_claim", Migration: Migration,
 		Code: "pkg/adapter/db/postgres/checkoutsessionrp", EnabledState: "O", TriggerType: 21, Deferred: false,
-		FunctionSHA256: "dce2934c5dbaf1a5a8ffe2560ec73797a1f7b8af83d3ad5264b0db0081736287", Guidance: "Restore reviewed financial checkout admission and release enforcement.",
+		FunctionSHA256: "580fea30e6b9dbd9dd3b9f34d124287a9a6a3b91b56cd1b1f40dbab74eefd5a6", Guidance: "Restore reviewed financial checkout admission and release enforcement.",
 	},
 	{
 		Name: "release_checkout_claim_after_activation", Description: "Recognized exposure releases only the matching purchase at commit.",

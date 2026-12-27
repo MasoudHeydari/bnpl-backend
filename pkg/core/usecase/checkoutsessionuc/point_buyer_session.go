@@ -71,7 +71,9 @@ func (uc *UseCase) GetPublishedPointCheckoutSession(
 
 	out := GetPaymentLinkSessionOutput{Session: stored.Session, CreditOptions: []CreditOption{}}
 	sourceOpen := stored.Session.Status == model.OpenCheckoutSessionStatus
-	out.NewCommitmentAllowed = sourceOpen && !stored.FinancialClaim && stored.SourceUsable && sources.RequireNewConfirmation != nil && sources.RequireNewConfirmation() == nil
+	financialConfigured := sources.RequireNewConfirmation != nil && sources.RequireNewConfirmation() == nil
+	out.NewCommitmentAllowed = sourceOpen && !stored.FinancialClaim && stored.SourceUsable && financialConfigured
+	out.RetryPaymentAvailable = stored.RetryPaymentAvailable && stored.SourceUsable && financialConfigured
 	if stored.Session.DecisionID != nil {
 		offer, err := uc.publicPointBuyerOffer(ctx, stored.Session)
 		if err != nil {

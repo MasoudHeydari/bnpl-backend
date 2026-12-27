@@ -124,7 +124,12 @@ func (uc *UseCase) ConfirmPublishedPointCheckout(
 		}
 	}
 
-	fulfilled, err := sources.Contracts.SubmitPointCheckoutConfirmation(ctx, *claim)
+	var fulfilled contractuc.CreateContractOutput
+	if matchesPointConfirmationReplay(*claim, input, progress) {
+		fulfilled, err = sources.Contracts.SubmitPointCheckoutConfirmation(ctx, *claim)
+	} else {
+		fulfilled, err = sources.Contracts.RetryPointCheckoutConfirmation(ctx, sources.Preparation, *claim, input.CommandID, sources.RequireNewConfirmation)
+	}
 	if errors.Is(err, commandreceipt.ErrExecutionInProgress) {
 		return PointConfirmationOutput{}, checkoutConfirmationInProgressError(err)
 	}
@@ -167,7 +172,7 @@ func (uc *UseCase) readPointConfirmation(
 				return err
 			}
 
-			if !matchesPointConfirmationReplay(found, input, progress) {
+			if !matchesPointConfirmationIdentity(found, input, progress) {
 				return cerr.Conflict(fmt.Errorf("point checkout already has a different financial confirmation"))
 			}
 
@@ -185,8 +190,11 @@ func matchesPointConfirmationReplay(
 	input PointConfirmationInput,
 	progress PointCommitmentProgress,
 ) bool {
-	return found.CommandID == input.CommandID &&
-		found.ActivationRevision == input.ActivationRevision &&
+	return found.CommandID == input.CommandID && matchesPointConfirmationIdentity(found, input, progress)
+}
+
+func matchesPointConfirmationIdentity(found model.PointCheckoutFinancialConfirmation, input PointConfirmationInput, progress PointCommitmentProgress) bool {
+	return found.ActivationRevision == input.ActivationRevision &&
 		found.Source == input.Commitment.Checkout &&
 		found.BuyerSubjectID == input.Commitment.Subject &&
 		found.ContractID == progress.ContractID &&

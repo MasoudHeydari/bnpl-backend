@@ -50,6 +50,7 @@ AND NOT EXISTS (
 func ListConfirmedPointTerminalUpfrontFailureContractIDs[Q postgres.Queryer](
 	ctx context.Context,
 	q Q,
+	now time.Time,
 	limit int,
 ) ([]model.ContractID, error) {
 	const op = "contractrp.ListConfirmedPointTerminalUpfrontFailureContractIDs"
@@ -62,10 +63,12 @@ func ListConfirmedPointTerminalUpfrontFailureContractIDs[Q postgres.Queryer](
 SELECT c.id
 FROM contracts c
 WHERE ` + confirmedPointTerminalUpfrontFailurePredicate + `
+AND EXISTS (SELECT 1 FROM checkout_sessions cs WHERE cs.id=c.point_checkout_session_id
+    AND (cs.status='processing' OR (cs.status='open' AND LEAST(c.expires_at, COALESCE(c.financial_payment_expires_at, c.expires_at)) <= $2)))
 ORDER BY c.updated_at ASC, c.id ASC
 LIMIT $1`
 
-	rows, err := q.Query(ctx, query, limit)
+	rows, err := q.Query(ctx, query, limit, now.UTC())
 	if err != nil {
 		return nil, fmt.Errorf("%s: list confirmed point terminal upfront failures: %w", op, postgres.MapError(err))
 	}
@@ -87,9 +90,10 @@ LIMIT $1`
 
 func (q txQueryer) ListConfirmedPointTerminalUpfrontFailureContractIDs(
 	ctx context.Context,
+	now time.Time,
 	limit int,
 ) ([]model.ContractID, error) {
-	return ListConfirmedPointTerminalUpfrontFailureContractIDs(ctx, q.Tx, limit)
+	return ListConfirmedPointTerminalUpfrontFailureContractIDs(ctx, q.Tx, now, limit)
 }
 
 // TouchPaymentPendingUpdatedAt moves a still-pending contract to the back of

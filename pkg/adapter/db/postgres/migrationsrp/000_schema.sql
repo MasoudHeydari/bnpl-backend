@@ -4441,7 +4441,10 @@ BEGIN
                    OR (cs.status = 'open' AND cs.confirmation_attempt_id IS NULL)))
                OR (cs.status IN ('canceled', 'expired') AND c.status IN ('canceled', 'expired')
                    AND c.activated_at IS NULL AND c.financial_merchant_entitlement_id IS NULL
-                   AND c.successful_financial_payment_attempt_id IS NULL
+                   AND c.financial_receivable_id IS NULL AND c.successful_financial_payment_attempt_id IS NULL
+                   AND (c.financial_payment_intent_id IS NULL OR EXISTS (SELECT 1 FROM bnpl.payment_attempts pa
+                       WHERE pa.contract_id=c.id AND pa.financial_payment_intent_id=c.financial_payment_intent_id
+                           AND pa.financial_outcome_resolved AND pa.state IN ('failed','canceled')))
                    AND NOT EXISTS (SELECT 1 FROM bnpl.payment_attempts pa WHERE pa.contract_id=c.id
                        AND (pa.state NOT IN ('failed', 'canceled') OR NOT pa.financial_outcome_resolved
                            OR pa.financial_paid_at IS NOT NULL OR pa.applied_at IS NOT NULL)))
@@ -4476,6 +4479,22 @@ BEGIN
         RAISE EXCEPTION USING ERRCODE = '23514', CONSTRAINT = 'checkout_bound_customer_immutable', MESSAGE = 'Bound checkout customer is immutable';
     END IF;
     IF NEW.customer_id IS NULL THEN
+        RETURN NEW;
+    END IF;
+
+    -- Opening, binding, offer evaluation and ordinary metadata updates never
+    -- touch the claims index. Only actual financial lifecycle changes do.
+    IF NEW.status='open' AND NEW.contract_id IS NULL AND NEW.confirmation_attempt_id IS NULL THEN
+        IF TG_OP='INSERT' THEN
+            RETURN NEW;
+        END IF;
+        IF OLD.status='open' AND OLD.contract_id IS NULL AND OLD.confirmation_attempt_id IS NULL THEN
+            RETURN NEW;
+        END IF;
+    END IF;
+    IF TG_OP='UPDATE' AND OLD.status=NEW.status AND OLD.contract_id IS NOT DISTINCT FROM NEW.contract_id
+       AND OLD.customer_id IS NOT DISTINCT FROM NEW.customer_id
+       AND OLD.confirmation_attempt_id IS NOT DISTINCT FROM NEW.confirmation_attempt_id THEN
         RETURN NEW;
     END IF;
 

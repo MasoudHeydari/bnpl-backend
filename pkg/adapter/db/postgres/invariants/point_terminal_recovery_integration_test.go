@@ -93,7 +93,7 @@ func TestPostgreSQLApplyPointUpfrontPaymentTerminalFailureCancelsPendingContract
 	purchase := fx.seedFailedPurchase(t, "apply-terminal")
 
 	require.NoError(t, fx.withTx(func(ctx context.Context, tx repo.Tx) error {
-		return fx.recovery.ApplyPointUpfrontPaymentTerminalFailure(ctx, tx, purchase.claim.ContractID, time.Now().UTC())
+		return fx.recovery.ApplyPointUpfrontPaymentTerminalFailure(ctx, tx, purchase.claim.ContractID, time.Now().UTC().Add(24*time.Hour))
 	}))
 
 	fx.requireCanceled(t, purchase)
@@ -102,6 +102,7 @@ func TestPostgreSQLApplyPointUpfrontPaymentTerminalFailureCancelsPendingContract
 func TestPostgreSQLRecoverConfirmedPointTerminalUpfrontFailuresCancelsPendingContract(t *testing.T) {
 	fx := newPointTerminalRecoveryFixture(t, 25)
 	purchase := fx.seedFailedPurchase(t, "recover-terminal")
+	fx.useExpiredRecoveryClock(t, 25)
 
 	recovered, err := fx.recovery.RecoverConfirmedPointTerminalUpfrontFailures(fx.f.ctx)
 	require.NoError(t, err)
@@ -116,6 +117,7 @@ func TestPostgreSQLRecoverConfirmedPointTerminalUpfrontFailuresCancelsPendingCon
 func TestPostgreSQLRecoverConfirmedPointTerminalUpfrontFailuresConcurrent(t *testing.T) {
 	fx := newPointTerminalRecoveryFixture(t, 25)
 	purchase := fx.seedFailedPurchase(t, "recover-concurrent")
+	fx.useExpiredRecoveryClock(t, 25)
 
 	var wg sync.WaitGroup
 	errs := make(chan error, 2)
@@ -140,6 +142,7 @@ func TestPostgreSQLRecoverConfirmedPointTerminalUpfrontFailuresDoesNotStarve(t *
 	fx := newPointTerminalRecoveryFixture(t, 1)
 	poison := fx.seedFailedPurchase(t, "recover-poison")
 	eligible := fx.seedFailedPurchase(t, "recover-eligible")
+	fx.useExpiredRecoveryClock(t, 1)
 
 	_, err := fx.f.admin.Exec(fx.f.ctx, `ALTER TABLE bnpl.checkout_sessions DISABLE TRIGGER ALL`)
 	require.NoError(t, err)
@@ -315,6 +318,68 @@ func newPointTerminalRecoveryFixtureWithPlan(t *testing.T, batchSize int, upfron
 		proof:       proof,
 		scope:       scope,
 	}
+}
+
+func (fx *pointTerminalRecoveryFixture) useExpiredRecoveryClock(t *testing.T, batchSize int) {
+	t.Helper()
+
+	var deadline time.Time
+	require.NoError(t, fx.f.runtime.Pool.QueryRow(fx.f.ctx, `SELECT max(expires_at) FROM contracts WHERE point_checkout_session_id IS NOT NULL`).Scan(&deadline))
+	recovery, err := checkoutsessionuc.NewPointTerminalRecoveryUseCase(
+		fx.f.runtime,
+		checkoutsessionrp.New(),
+		customerprofilerp.New(),
+		contractrp.New(),
+		paymentattemptrp.New(),
+		installmentrp.New(),
+		installmentchargerp.New(),
+		adapterclock.NewFixed(deadline.Add(time.Second), time.UTC),
+		batchSize,
+	)
+	require.NoError(t, err)
+	fx.recovery = recovery
+}
+
+func (fx *pointTerminalRecoveryFixture) requireRetryOpen(t *testing.T, purchase pointTerminalPurchase) {
+	t.Helper()
+
+	fx.requirePending(t, purchase)
+	var status string
+	var claims int
+	require.NoError(t, fx.f.runtime.Pool.QueryRow(fx.f.ctx, `SELECT status FROM checkout_sessions WHERE id=$1`, purchase.claim.Source.SessionID).Scan(&status))
+	require.Equal(t, "open", status)
+	require.NoError(t, fx.f.runtime.Pool.QueryRow(fx.f.ctx, `SELECT count(*) FROM credit_owner_checkout_claims WHERE checkout_session_id=$1 AND released_at IS NULL`, purchase.claim.Source.SessionID).Scan(&claims))
+	require.Equal(t, 1, claims)
+}
+
+func (fx *pointTerminalRecoveryFixture) cancelResolvedPointPurchase(t *testing.T, purchase pointTerminalPurchase) {
+	t.Helper()
+
+	var token model.CheckoutSessionToken
+	require.NoError(t, fx.f.runtime.Pool.QueryRow(fx.f.ctx, `SELECT public_token FROM checkout_sessions WHERE id=$1`, purchase.claim.Source.SessionID).Scan(&token))
+	out, err := fx.recovery.CancelPublishedPointCheckoutSession(fx.f.ctx, checkoutsessionuc.PublishedPointCheckoutSessionInput{
+		Token: token, Subject: purchase.claim.BuyerSubjectID,
+	})
+	require.NoError(t, err)
+	require.Equal(t, model.CanceledCheckoutSessionStatus, out.Session.Status)
+	fx.requireCanceled(t, purchase)
+	var claims int
+	require.NoError(t, fx.f.runtime.Pool.QueryRow(fx.f.ctx, `SELECT count(*) FROM credit_owner_checkout_claims WHERE checkout_session_id=$1 AND released_at IS NULL`, purchase.claim.Source.SessionID).Scan(&claims))
+	require.Zero(t, claims)
+}
+
+func TestPostgreSQLPointResolvedFailureReopensAndBuyerMayCancel(t *testing.T) {
+	fx := newPointTerminalRecoveryFixture(t, 25)
+	purchase := fx.seedFailedPurchase(t, "retry-open-cancel")
+	recovered, err := fx.recovery.RecoverConfirmedPointTerminalUpfrontFailures(fx.f.ctx)
+	require.NoError(t, err)
+	require.Equal(t, 1, recovered)
+	fx.requireRetryOpen(t, purchase)
+	recovered, err = fx.recovery.RecoverConfirmedPointTerminalUpfrontFailures(fx.f.ctx)
+	require.NoError(t, err)
+	require.Zero(t, recovered, "an open retry must not be reprocessed before deadline")
+	fx.cancelResolvedPointPurchase(t, purchase)
+	fx.cancelResolvedPointPurchase(t, purchase)
 }
 
 func (fx *pointTerminalRecoveryFixture) seedFailedPurchase(t *testing.T, key string) pointTerminalPurchase {
@@ -691,6 +756,7 @@ func TestPostgreSQLPointLateSuccessAfterCancellationPreservesEvidence(t *testing
 	fx := newPointTerminalRecoveryFixture(t, 25)
 	purchase := fx.seedFailedPurchase(t, "late-success-after-recovery")
 	uc, input := fx.paymentResult(t, purchase, fc.SucceededPaymentStatus)
+	fx.useExpiredRecoveryClock(t, 25)
 	recovered, err := fx.recovery.RecoverConfirmedPointTerminalUpfrontFailures(fx.f.ctx)
 	require.NoError(t, err)
 	require.Equal(t, 1, recovered)
@@ -705,6 +771,7 @@ func TestPostgreSQLPointTerminalRecoveryRacesAuthoritativeSuccess(t *testing.T) 
 	fx := newPointTerminalRecoveryFixture(t, 25)
 	purchase := fx.seedFailedPurchase(t, "success-recovery-race")
 	uc, input := fx.paymentResult(t, purchase, fc.SucceededPaymentStatus)
+	fx.useExpiredRecoveryClock(t, 25)
 	start := make(chan struct{})
 	successResult := make(chan error, 1)
 	recoveryResult := make(chan error, 1)
@@ -748,7 +815,7 @@ func TestPostgreSQLPointDuplicateTerminalEventsAreIdempotent(t *testing.T) {
 	for range 2 {
 		require.NoError(t, <-errs)
 	}
-	fx.requireCanceled(t, purchase)
+	fx.requireRetryOpen(t, purchase)
 	var count int
 	require.NoError(t, fx.f.runtime.Pool.QueryRow(fx.f.ctx, `SELECT count(*) FROM integration_inbox WHERE event_id=$1`, input.EventID).Scan(&count))
 	require.Equal(t, 1, count)
@@ -798,6 +865,7 @@ func TestPostgreSQLPointTerminalConcurrentFailureAndSuccess(t *testing.T) {
 func TestPostgreSQLPointTerminalRecoveryAllowsNextOwnerPurchase(t *testing.T) {
 	fx := newPointTerminalRecoveryFixture(t, 25)
 	first := fx.seedFailedPurchase(t, "previous-purchase")
+	fx.useExpiredRecoveryClock(t, 25)
 	var accountID uuid.UUID
 	var ownerID model.CreditOwnerID
 	require.NoError(t, fx.f.runtime.Pool.QueryRow(fx.f.ctx, "SELECT credit_account_id, credit_owner_id FROM contracts WHERE id=$1", first.claim.ContractID).Scan(&accountID, &ownerID))
@@ -1047,10 +1115,15 @@ func (fx *pointTerminalRecoveryFixture) requireInitialRaceSuccess(t *testing.T, 
 	require.Equal(t, int64(1), fx.entitlement.calls.Load())
 }
 
-func (fx *pointTerminalRecoveryFixture) requireInitialRaceFailure(t *testing.T, purchase pointTerminalPurchase) {
+func (fx *pointTerminalRecoveryFixture) requireInitialRaceFailure(t *testing.T, purchase pointTerminalPurchase, terminated ...bool) {
 	t.Helper()
 
-	fx.requireCanceled(t, purchase)
+	isTerminal := len(terminated) > 0 && terminated[0]
+	if isTerminal {
+		fx.requireCanceled(t, purchase)
+	} else {
+		fx.requireRetryOpen(t, purchase)
+	}
 	var exposure int64
 	var entitlement *uuid.UUID
 	require.NoError(t, fx.f.runtime.Pool.QueryRow(fx.f.ctx, `SELECT a.exposure_amount_minor,c.financial_merchant_entitlement_id FROM contracts c JOIN credit_accounts a ON a.id=c.credit_account_id WHERE c.id=$1`, purchase.claim.ContractID).Scan(&exposure, &entitlement))
@@ -1060,7 +1133,11 @@ func (fx *pointTerminalRecoveryFixture) requireInitialRaceFailure(t *testing.T, 
 	require.NoError(t, fx.f.runtime.Pool.QueryRow(fx.f.ctx, `SELECT count(*) FROM credit_transactions WHERE reference_id=$1`, purchase.claim.ContractID).Scan(&journal))
 	require.Zero(t, journal)
 	require.NoError(t, fx.f.runtime.Pool.QueryRow(fx.f.ctx, `SELECT count(*) FROM installments WHERE contract_id=$1 AND status='expired'`, purchase.claim.ContractID).Scan(&expired))
-	require.Equal(t, 4, expired)
+	if isTerminal {
+		require.Equal(t, 4, expired)
+	} else {
+		require.Zero(t, expired)
+	}
 	require.NoError(t, fx.f.runtime.Pool.QueryRow(fx.f.ctx, `SELECT count(*) FROM payment_attempts WHERE contract_id=$1`, purchase.claim.ContractID).Scan(&attempts))
 	require.Equal(t, 1, attempts)
 	require.Zero(t, fx.entitlement.calls.Load())
@@ -1142,7 +1219,8 @@ func TestPostgreSQLPointInitialPaymentSuccessFailureRace(t *testing.T) {
 				failed.EventID = uuid.NewString()
 				out, err := failure.Process(ctx, failed)
 				require.NoError(t, err)
-				require.Equal(t, financialcorepaymentresultuc.ProcessResultEventAlreadyProcessed, out.Result)
+				require.Equal(t, financialcorepaymentresultuc.ProcessResultReconciliationRequired, out.Result)
+				fx.requireReconciliationInbox(t, failed.EventID)
 				fx.requireInitialRaceFailure(t, purchase)
 			}
 			recovered, err := fx.recovery.RecoverConfirmedPointTerminalUpfrontFailures(ctx)
@@ -1231,6 +1309,7 @@ func TestPostgreSQLPointInitialFailureNextPurchaseAndLateSuccess(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, financialcorepaymentresultuc.ProcessResultFailureRecorded, out.Result)
 	fx.requireInitialRaceFailure(t, first)
+	fx.cancelResolvedPointPurchase(t, first)
 	var accountID uuid.UUID
 	require.NoError(t, fx.f.runtime.Pool.QueryRow(fx.f.ctx, `SELECT credit_account_id FROM contracts WHERE id=$1`, first.claim.ContractID).Scan(&accountID))
 	second := fx.seedPurchase(t, "initial-failure-next-purchase", first.claim.Source.CustomerID, first.claim.BuyerSubjectID, accountID, false)
@@ -1241,7 +1320,7 @@ func TestPostgreSQLPointInitialFailureNextPurchaseAndLateSuccess(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, financialcorepaymentresultuc.ProcessResultReconciliationRequired, out.Result)
 	fx.requireLateSuccessEvidence(t, first, successful.EventID, successful.EventOccurredAt)
-	fx.requireInitialRaceFailure(t, first)
+	fx.requireInitialRaceFailure(t, first, true)
 	fx.requireInitialUpfrontPurchase(t, second)
 }
 

@@ -66,9 +66,11 @@ type getCheckoutSessionResponse struct {
 	Currency             model.Currency                               `json:"currency"`
 	CreditOptions        []checkoutsessionrs.HostedCreditOptionSchema `json:"credit_options"`
 	// NewCommitmentAllowed reflects current source-link admission, not an acceptance guarantee.
-	NewCommitmentAllowed bool                                 `json:"new_commitment_allowed"`
-	Offer                *checkoutsessionrs.HostedOfferSchema `json:"offer,omitempty"`
-	ExpiresAt            time.Time                            `json:"expires_at"`
+	NewCommitmentAllowed  bool                                 `json:"new_commitment_allowed"`
+	RetryPaymentAvailable bool                                 `json:"retry_payment_available"`
+	NextAction            string                               `json:"next_action,omitempty"`
+	Offer                 *checkoutsessionrs.HostedOfferSchema `json:"offer,omitempty"`
+	ExpiresAt             time.Time                            `json:"expires_at"`
 }
 
 type selectSelectionResponse struct {
@@ -207,18 +209,25 @@ func toGetCheckoutSessionResponse(
 		options = append(options, checkoutsessionrs.ProjectPaymentLinkCreditOption(ctx, option))
 	}
 
+	nextAction := ""
+	if output.RetryPaymentAvailable {
+		nextAction = "retry_payment"
+	}
+
 	return getCheckoutSessionResponse{
-		CheckoutSessionToken: output.Session.PublicToken.String(),
-		Status:               output.Session.Status,
-		PurchaseChannel:      output.Session.PurchaseChannel,
-		EvaluationGeneration: output.Session.EvaluationGeneration,
-		SelectedCreditKind:   output.Session.SelectedCreditKind,
-		RequestedAmountMinor: output.Session.RequestedAmountMinor,
-		Currency:             output.Session.Currency,
-		CreditOptions:        options,
-		NewCommitmentAllowed: output.NewCommitmentAllowed,
-		Offer:                projectCheckoutOffer(ctx, output.Offer, output.Session),
-		ExpiresAt:            output.Session.ExpiresAt,
+		RetryPaymentAvailable: output.RetryPaymentAvailable,
+		NextAction:            nextAction,
+		CheckoutSessionToken:  output.Session.PublicToken.String(),
+		Status:                output.Session.Status,
+		PurchaseChannel:       output.Session.PurchaseChannel,
+		EvaluationGeneration:  output.Session.EvaluationGeneration,
+		SelectedCreditKind:    output.Session.SelectedCreditKind,
+		RequestedAmountMinor:  output.Session.RequestedAmountMinor,
+		Currency:              output.Session.Currency,
+		CreditOptions:         options,
+		NewCommitmentAllowed:  output.NewCommitmentAllowed,
+		Offer:                 projectCheckoutOffer(ctx, output.Offer, output.Session),
+		ExpiresAt:             output.Session.ExpiresAt,
 	}
 }
 

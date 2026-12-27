@@ -13,27 +13,29 @@ import (
 
 type publishedPointBuyerSessionRow struct {
 	pointOfferSourceRow
-	Status             model.CheckoutSessionStatus     `db:"status"`
-	CompletedAt        *time.Time                      `db:"completed_at"`
-	CompletionMethod   *model.CheckoutCompletionMethod `db:"completion_method"`
-	Token              model.CheckoutSessionToken      `db:"public_token"`
-	Origin             model.CheckoutSessionOrigin     `db:"origin"`
-	Channel            model.PurchaseChannel           `db:"purchase_channel"`
-	AmountMinor        uint64                          `db:"requested_amount_minor"`
-	Currency           model.Currency                  `db:"currency"`
-	SelectedKind       model.CreditKind                `db:"selected_kind"`
-	ExpiresAt          time.Time                       `db:"expires_at"`
-	DecisionID         *model.DecisionID               `db:"decision_id"`
-	ContractID         *model.ContractID               `db:"contract_id"`
-	ActivationRevision int64                           `db:"activation_revision"`
-	PlanKind           model.CreditKind                `db:"plan_kind"`
-	PlanCode           string                          `db:"plan_code"`
-	PlanVersion        int                             `db:"plan_version"`
-	PlanInstallments   int                             `db:"plan_installments"`
-	PlanInitialPayment bool                            `db:"plan_initial_payment"`
-	SourceUsable       bool                            `db:"source_usable"`
-	FinancialClaim     bool                            `db:"financial_claim"`
-	ContractStatus     model.ContractStatus            `db:"contract_status"`
+	ReturnURL             string                          `db:"return_url"`
+	Status                model.CheckoutSessionStatus     `db:"status"`
+	CompletedAt           *time.Time                      `db:"completed_at"`
+	CompletionMethod      *model.CheckoutCompletionMethod `db:"completion_method"`
+	Token                 model.CheckoutSessionToken      `db:"public_token"`
+	Origin                model.CheckoutSessionOrigin     `db:"origin"`
+	Channel               model.PurchaseChannel           `db:"purchase_channel"`
+	AmountMinor           uint64                          `db:"requested_amount_minor"`
+	Currency              model.Currency                  `db:"currency"`
+	SelectedKind          model.CreditKind                `db:"selected_kind"`
+	ExpiresAt             time.Time                       `db:"expires_at"`
+	DecisionID            *model.DecisionID               `db:"decision_id"`
+	ContractID            *model.ContractID               `db:"contract_id"`
+	ActivationRevision    int64                           `db:"activation_revision"`
+	PlanKind              model.CreditKind                `db:"plan_kind"`
+	PlanCode              string                          `db:"plan_code"`
+	PlanVersion           int                             `db:"plan_version"`
+	PlanInstallments      int                             `db:"plan_installments"`
+	PlanInitialPayment    bool                            `db:"plan_initial_payment"`
+	SourceUsable          bool                            `db:"source_usable"`
+	RetryPaymentAvailable bool                            `db:"retry_payment_available"`
+	FinancialClaim        bool                            `db:"financial_claim"`
+	ContractStatus        model.ContractStatus            `db:"contract_status"`
 }
 
 // ReadPublishedPointBuyerSession authorizes the buyer through the stored
@@ -54,12 +56,22 @@ func (*Repo) ReadPublishedPointBuyerSession(
 SELECT s.id, s.customer_id, s.evaluation_generation, s.merchant_profile_id,
        s.merchant_acceptance_point_id, s.merchant_payment_link_id, s.public_token,
        s.origin, s.purchase_channel, s.requested_amount_minor, s.currency, s.expires_at,
-       s.status, s.completed_at, s.completion_method,
+       s.status, s.completed_at, s.completion_method, s.return_url,
        s.decision_id, s.contract_id, l.point_activation_revision AS activation_revision,
        COALESCE(a.credit_kind, '') AS selected_kind, COALESCE(k.status, '') AS contract_status,
        p.credit_kind AS plan_kind, p.code AS plan_code, v.version AS plan_version,
        v.installment_count AS plan_installments, v.initial_payment_required AS plan_initial_payment,
        f.checkout_session_id IS NOT NULL AS financial_claim,
+       COALESCE(f.checkout_session_id IS NOT NULL AND s.status='open' AND k.status='payment_pending'
+           AND LEAST(k.expires_at, COALESCE(k.financial_payment_expires_at,k.expires_at)) > $5
+           AND k.financial_merchant_entitlement_id IS NULL AND k.financial_receivable_id IS NULL
+           AND k.successful_financial_payment_attempt_id IS NULL
+           AND EXISTS (SELECT 1 FROM payment_attempts pa WHERE pa.contract_id=k.id AND pa.purpose='checkout_first_installment'
+               AND pa.state IN ('failed','canceled') AND pa.financial_outcome_resolved
+               AND pa.financial_paid_at IS NULL AND pa.applied_at IS NULL)
+           AND NOT EXISTS (SELECT 1 FROM payment_attempts pa WHERE pa.contract_id=k.id
+               AND (pa.state NOT IN ('failed','canceled') OR NOT pa.financial_outcome_resolved
+                   OR pa.financial_paid_at IS NOT NULL OR pa.applied_at IS NOT NULL)), false) AS retry_payment_available,
        COALESCE(e.to_status='active' AND e.revision=l.point_activation_revision
            AND m.status IN ('active', 'pending_review') AND m.commercial_status IN ('', 'ACTIVE')
            AND l.valid_from <= $5
@@ -124,7 +136,7 @@ WHERE c.external_subject_id=$1
 			MerchantPaymentLinkID: &row.PaymentLinkVersionID, CustomerID: &row.CustomerID,
 			RequestedAmountMinor: row.AmountMinor, Currency: row.Currency, SelectedCreditKind: row.SelectedKind,
 			ExpiresAt: row.ExpiresAt, DecisionID: row.DecisionID, ContractID: row.ContractID,
-			Status: row.Status, CompletedAt: row.CompletedAt, CompletionMethod: row.CompletionMethod,
+			Status: row.Status, CompletedAt: row.CompletedAt, CompletionMethod: row.CompletionMethod, ReturnURL: row.ReturnURL,
 			EvaluationGeneration: int(row.EvaluationGeneration),
 		},
 		Source: row.asPointCheckoutSource(), ActivationRevision: row.ActivationRevision,
@@ -132,6 +144,6 @@ WHERE c.external_subject_id=$1
 			Code: row.PlanCode, Version: row.PlanVersion, InstallmentCount: row.PlanInstallments,
 			InitialPaymentRequired: row.PlanInitialPayment,
 		},
-		SourceUsable: row.SourceUsable, FinancialClaim: row.FinancialClaim, ContractStatus: row.ContractStatus,
+		SourceUsable: row.SourceUsable, FinancialClaim: row.FinancialClaim, ContractStatus: row.ContractStatus, RetryPaymentAvailable: row.RetryPaymentAvailable,
 	}, nil
 }

@@ -135,6 +135,29 @@ func TestE2E_PaymentLink_RotationHTTPGraceAndExpiry(t *testing.T) {
 	require.Equal(t, h.clock.Now().UTC().Add(30*time.Minute), rotated.Retiring.ValidUntil.UTC())
 	require.False(t, rotated.Replayed)
 
+	// The exact historical link still owns the buyer's checkout; neither a
+	// different buyer nor the replacement link may cancel it. A session-only
+	// cancellation is authenticated and repeatable on the old nested route.
+	customerAuth["Idempotency-Key"] = "rotation-http-cancel-checkout"
+	toCancel := callPaymentLinkAcceptance(t, engine, paymentLinkAcceptanceRequest{
+		method: http.MethodPost, path: "/api/v1/payment/links/" + issued.PublicToken + "/checkout/sessions", auth: customerAuth,
+		status: http.StatusCreated, body: fmt.Sprintf(`{"requested_amount_minor":%d,"currency":"IRR"}`, confirmSagaTestAmountMinor),
+	})
+	callPaymentLinkAcceptance(t, engine, paymentLinkAcceptanceRequest{
+		method: http.MethodPost, path: "/api/v1/payment/links/" + rotated.PublicToken + "/checkout/sessions/" + toCancel.Token + "/cancel", auth: customerAuth,
+		status: http.StatusForbidden,
+	})
+	owned := "/api/v1/payment/links/checkout/sessions/" + toCancel.Token + "/cancel"
+	callPaymentLinkAcceptance(t, engine, paymentLinkAcceptanceRequest{method: http.MethodPost, path: owned, status: http.StatusUnauthorized})
+	otherBuyer := authHeaders(model.SubjectID(uuid.New()), permission.CheckoutSessionsStartSelf.Code)
+	callPaymentLinkAcceptance(t, engine, paymentLinkAcceptanceRequest{method: http.MethodPost, path: owned, auth: otherBuyer, status: http.StatusForbidden})
+	canceled := callPaymentLinkAcceptance(t, engine, paymentLinkAcceptanceRequest{method: http.MethodPost, path: owned, auth: customerAuth, status: http.StatusOK})
+	require.Equal(t, model.CanceledCheckoutSessionStatus, canceled.Status)
+	canceled = callPaymentLinkAcceptance(t, engine, paymentLinkAcceptanceRequest{
+		method: http.MethodPost, path: "/api/v1/payment/links/" + issued.PublicToken + "/checkout/sessions/" + toCancel.Token + "/cancel", auth: customerAuth, status: http.StatusOK,
+	})
+	require.Equal(t, model.CanceledCheckoutSessionStatus, canceled.Status)
+
 	replayed := callMerchantPaymentLinkRotate(t, engine, merchantAuth, issued.LinkID, "rotation-http-grace", `{"grace_period_seconds":1800}`, http.StatusOK)
 	require.True(t, replayed.Replayed)
 	require.Equal(t, rotated.PublicToken, replayed.PublicToken)

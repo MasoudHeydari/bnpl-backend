@@ -367,6 +367,18 @@ func protectedRoutePermissions() []protectedRoutePermission {
 		},
 		{
 			Method:      http.MethodPost,
+			GinPath:     "/api/v1/payment/links/" + uuid.NewString() + "/checkout/sessions/" + uuid.NewString() + "/cancel",
+			SwaggerPath: "/api/v1/payment/links/{token}/checkout/sessions/{session_token}/cancel",
+			Permission:  permission.CheckoutSessionsStartSelf,
+		},
+		{
+			Method:      http.MethodPost,
+			GinPath:     "/api/v1/payment/links/checkout/sessions/" + uuid.NewString() + "/cancel",
+			SwaggerPath: "/api/v1/payment/links/checkout/sessions/{session_token}/cancel",
+			Permission:  permission.CheckoutSessionsStartSelf,
+		},
+		{
+			Method:      http.MethodPost,
 			GinPath:     "/api/v1/admin/policy/merchant-commercial-terms/merchants/" + uuid.NewString() + "/proposals",
 			SwaggerPath: "/api/v1/admin/policy/merchant-commercial-terms/merchants/{merchant_profile_id}/proposals",
 			Permission:  permission.MerchantCommercialTermsProposeAny,
