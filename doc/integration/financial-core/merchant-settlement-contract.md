@@ -49,6 +49,17 @@ implementation's tests.
    unauthorized and unavailable are never treated as absence. An activation
    `FAILED_PRECONDITION` requires an authoritative subsequent lookup of the
    winner; BNPL cannot infer scope from Merchant or acceptance point.
+   A clean activation rejection is durable historical evidence, not the
+   current result of that subsequent read. If the read is temporarily
+   unavailable, its actionable failure is classified independently of the
+   earlier rejection. The precise pre-dispatch Claim is released with durable
+   backoff; the next eligible run looks up the Position again, without spending
+   another activation dispatch token if a rejection is already journaled.
+   ACTIVE with valid ID/version is required for payout; INELIGIBLE or a fresh
+   NO_ACTIVE_POSITION after the rejection retains permanent review. A permanent
+   lookup failure or financial evidence conflict remains a stop. A persistence
+   failure joined to the original activation error is not presumed to be a
+   clean FC rejection; the write budget limits activation, not eligible reads.
 4. The existing due-installment worker takes a short lease and checks the actual
    contract, plan, immutable recognized economics and installment. After FC
    Position resolution, the shared command claim transaction revalidates the
