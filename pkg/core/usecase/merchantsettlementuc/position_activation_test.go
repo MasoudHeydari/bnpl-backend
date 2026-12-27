@@ -11,6 +11,7 @@ import (
 
 	adapterclock "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/clock"
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
+	"github.com/parstis/bnpl-backend/pkg/core/commandreceipt"
 	extcheckoutpayment "github.com/parstis/bnpl-backend/pkg/core/external/checkoutpayment"
 	extmerchantsettlement "github.com/parstis/bnpl-backend/pkg/core/external/merchantsettlement"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
@@ -156,4 +157,32 @@ func verifySharedPositionResolution(
 		require.NoError(t, err)
 		require.Len(t, peer.positionCalls, 2)
 	})
+}
+
+func TestPositionFallbackActionableFailure(t *testing.T) {
+	historical := extcheckoutpayment.NewFailure(extcheckoutpayment.FailureClassPermanentFailedPrecondition, errors.New("original activation rejected"))
+	current := extcheckoutpayment.NewFailure(extcheckoutpayment.FailureClassAmbiguous, context.DeadlineExceeded)
+	err := &positionFallbackLookupError{activation: historical, lookup: current}
+	require.ErrorContains(t, err, "original activation rejected")
+	require.ErrorIs(t, err, current)
+	require.NotErrorIs(t, err, historical)
+	require.ErrorIs(t, err, context.DeadlineExceeded)
+	require.False(t, isActivationPrecondition(err))
+	require.Empty(t, payoutManualReviewReason(err))
+	require.Equal(t, preDispatchRelease{retryReason: "pre_dispatch_retry_ambiguous", countFailure: true}, classifyPreDispatchRelease(t.Context(), err))
+
+	for _, tc := range []struct {
+		name  string
+		err   error
+		allow bool
+	}{
+		{"clean rejection", historical, true},
+		{"recorded rejection", storedActivationRejection("test", extcheckoutpayment.FailureClassPermanentFailedPrecondition), true},
+		{"budget", errors.Join(historical, cerr.ServiceUnavailable(commandreceipt.ErrFinancialDispatchBudgetExhausted)), true},
+		{"evidence conflict", errors.Join(historical, cerr.Conflict(commandreceipt.ErrFinancialEvidenceConflict)), false},
+		{"idempotency conflict", errors.Join(historical, cerr.IdempotencyConflict(nil)), false},
+		{"failed persistence", errors.Join(historical, errors.New("database transaction failed")), false},
+	} {
+		t.Run(tc.name, func(t *testing.T) { require.Equal(t, tc.allow, canLookupAfterActivationRejection(tc.err)) })
+	}
 }
