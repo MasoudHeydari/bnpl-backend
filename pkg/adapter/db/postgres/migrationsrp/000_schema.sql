@@ -4195,7 +4195,10 @@ CREATE TABLE IF NOT EXISTS checkout_sessions (
             confirmation_attempt_id IS NULL
             AND (contract_id IS NULL OR decision_id IS NOT NULL)
             AND (
-                (idempotency_key LIKE 'point-publication-preparation:%' AND status IN ('open', 'processing', 'completed', 'canceled', 'expired'))
+                (
+                    idempotency_key LIKE 'point-publication-preparation:%'
+                    AND status IN ('open', 'processing', 'completed', 'canceled', 'expired')
+                )
                 OR (idempotency_key NOT LIKE 'point-publication-preparation:%' AND status = 'unavailable')
             )
         )
@@ -4408,7 +4411,7 @@ CREATE UNIQUE INDEX uq_checkout_claim_active_session
 ON credit_owner_checkout_claims (checkout_session_id) WHERE released_at IS NULL;
 
 CREATE OR REPLACE FUNCTION bnpl.guard_checkout_claim_history() RETURNS trigger
-LANGUAGE plpgsql SET search_path = pg_catalog, bnpl AS $guard_checkout_claim$
+LANGUAGE plpgsql SET search_path = pg_catalog, bnpl AS $body$
 BEGIN
     IF TG_OP = 'INSERT' THEN
         IF NEW.released_at IS NOT NULL OR NOT EXISTS (
@@ -4462,7 +4465,7 @@ BEGIN
     END IF;
     RETURN NEW;
 END
-$guard_checkout_claim$;
+$body$;
 
 CREATE TRIGGER credit_owner_checkout_claims_immutable
 BEFORE INSERT OR UPDATE OR DELETE ON credit_owner_checkout_claims FOR EACH ROW
@@ -4471,7 +4474,7 @@ EXECUTE FUNCTION bnpl.guard_checkout_claim_history();
 -- The session transition and the person-wide uniqueness check commit together.
 -- Keep the claim during an open linked retry; only the exact Session releases it.
 CREATE OR REPLACE FUNCTION bnpl.maintain_credit_owner_checkout_claim() RETURNS trigger
-LANGUAGE plpgsql SET search_path = pg_catalog, bnpl AS $checkout_claim$
+LANGUAGE plpgsql SET search_path = pg_catalog, bnpl AS $body$
 DECLARE owner_id uuid;
 DECLARE holder_id uuid;
 BEGIN
@@ -4530,7 +4533,7 @@ BEGIN
     END IF;
     RETURN NEW;
 END
-$checkout_claim$;
+$body$;
 
 CREATE TRIGGER checkout_sessions_person_claim
 AFTER INSERT OR UPDATE ON checkout_sessions FOR EACH ROW
@@ -4539,7 +4542,7 @@ EXECUTE FUNCTION bnpl.maintain_credit_owner_checkout_claim();
 -- Activation may precede the hosted status projection. Release at the same
 -- transaction commit, after entitlement and exposure have both been persisted.
 CREATE FUNCTION bnpl.release_checkout_claim_after_activation() RETURNS trigger
-LANGUAGE plpgsql SET search_path = pg_catalog, bnpl AS $release_checkout_claim$
+LANGUAGE plpgsql SET search_path = pg_catalog, bnpl AS $body$
 BEGIN
     IF NEW.status = 'active' AND NEW.financial_merchant_entitlement_id IS NOT NULL
        AND (OLD.status IS DISTINCT FROM NEW.status
@@ -4552,7 +4555,7 @@ BEGIN
     END IF;
     RETURN NEW;
 END
-$release_checkout_claim$;
+$body$;
 
 CREATE CONSTRAINT TRIGGER release_checkout_claim_after_activation
 AFTER UPDATE ON contracts DEFERRABLE INITIALLY DEFERRED
@@ -7861,7 +7864,7 @@ GRANT SELECT, INSERT ON bnpl.credit_owner_checkout_claims TO bnpl;
 GRANT UPDATE (released_at) ON bnpl.credit_owner_checkout_claims TO bnpl;
 
 GRANT EXECUTE ON FUNCTION bnpl.guard_checkout_claim_history(),
-    bnpl.maintain_credit_owner_checkout_claim(), bnpl.release_checkout_claim_after_activation() TO bnpl;
+bnpl.maintain_credit_owner_checkout_claim(), bnpl.release_checkout_claim_after_activation() TO bnpl;
 
 GRANT UPDATE (
     effective_from,

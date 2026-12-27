@@ -41,7 +41,10 @@ func TestRegistryMatchesInitialSchema(t *testing.T) {
 		require.True(t, triggers[v.Trigger])
 	}
 
-	require.Len(t, seen, 58)
+	require.Len(t, seen, 61)
+	require.Contains(t, seen, "credit_owner_checkout_claims_immutable")
+	require.Contains(t, seen, "checkout_sessions_person_claim")
+	require.Contains(t, seen, "release_checkout_claim_after_activation")
 	require.Contains(t, seen, "guard_financial_command_execution")
 	require.Contains(t, seen, "guard_point_checkout_financial_confirmation")
 	require.Contains(t, seen, "guard_merchant_point_eligibility")
