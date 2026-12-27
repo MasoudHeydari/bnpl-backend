@@ -266,12 +266,12 @@ func TestPostgreSQLDispatchRecovery_StatusFindsAcceptedInstructionWithoutExecute
 }
 
 func TestPostgreSQLDispatchRecovery_RecordErrorDoesNotStopIndependentClaims(t *testing.T) {
-	f := newPGSettlementFixture(t, settlementAzarFifth)
+	// Seed the missing external identity before constructing its exact outlet.
+	// Mutating the parent identity afterwards would violate the composite FK.
+	f := newPGSettlementFixtureWithMerchantExternal(t, commissionThreePercent, settlementAzarFifth, uuid.Nil)
 	worker := f.useCase(t, "worker", f.client)
 	invalid := f.contract(t)
 	f.activate(t, worker, invalid)
-	invalidMerchantID := f.merchant
-
 	f.merchant, f.agreementID = uuid.New(), uuid.New()
 	f.exec(
 		t,
@@ -288,10 +288,9 @@ func TestPostgreSQLDispatchRecovery_RecordErrorDoesNotStopIndependentClaims(t *t
 		f.agreementID,
 		string(fixtureSignedTerms(t, f.policies, f.activatedAt)),
 	)
+	f.outlet, f.terminal = f.seedMerchantPOS(t, f.merchant)
 	healthy := f.contract(t)
 	f.activate(t, worker, healthy)
-
-	f.exec(t, "UPDATE merchant_profiles SET external_merchant_id = $1 WHERE id = $2", uuid.Nil, invalidMerchantID)
 	f.clock.Set(f.installments(t, invalid.ID)[0].DueAt.Add(time.Hour))
 
 	result, err := worker.processLegacyFixtureDue(f.ctx)

@@ -68,6 +68,11 @@ func newPGSettlementFixture(t *testing.T, settlementJSON string) *pgSettlementFi
 
 func newPGSettlementFixtureWithPolicies(t *testing.T, commissionJSON string, settlementJSON string) *pgSettlementFixture {
 	t.Helper()
+	return newPGSettlementFixtureWithMerchantExternal(t, commissionJSON, settlementJSON, uuid.New())
+}
+
+func newPGSettlementFixtureWithMerchantExternal(t *testing.T, commissionJSON, settlementJSON string, merchantExternal uuid.UUID) *pgSettlementFixture {
+	t.Helper()
 
 	dsn := os.Getenv("COLLECTIONS_TEST_DATABASE_URL")
 	require.NotEmpty(t, dsn, "dedicated disposable PostgreSQL is required; tests never skip")
@@ -123,7 +128,7 @@ func newPGSettlementFixtureWithPolicies(t *testing.T, commissionJSON string, set
   RETURNING id
 ) INSERT INTO customer_profiles(id,external_subject_id,external_customer_id,credit_owner_id,jurisdiction,status)
 SELECT $1,$2,$3,id,'IR','active' FROM created_credit_owner`, f.customer, uuid.New(), uuid.New())
-	f.exec(t, `INSERT INTO merchant_profiles(id,external_merchant_id,display_name,status,risk_tier,max_tenure_months,jurisdiction) VALUES($1,$2,'settlement-it','active','low',12,'IR')`, f.merchant, uuid.New())
+	f.exec(t, `INSERT INTO merchant_profiles(id,external_merchant_id,display_name,status,risk_tier,max_tenure_months,jurisdiction) VALUES($1,$2,'settlement-it','active','low',12,'IR')`, f.merchant, merchantExternal)
 	f.exec(t, `INSERT INTO merchant_outlets(id, merchant_profile_id, external_merchant_id, external_outlet_id, status, presences, jurisdiction)
 SELECT $1,id, external_merchant_id,$2,'active','["PHYSICAL"]','IR' FROM merchant_profiles WHERE id=$3`, f.outlet, uuid.New(), f.merchant)
 	f.exec(t, `INSERT INTO merchant_terminals(id, merchant_outlet_id, external_merchant_id, terminal_id, channel, status)
@@ -154,6 +159,18 @@ func (f *pgSettlementFixture) exec(t *testing.T, sql string, args ...any) {
 
 	_, err := f.pool.Pool.Exec(f.ctx, sql, args...)
 	require.NoError(t, err)
+}
+
+// seedMerchantPOS creates a selling point owned by the exact fixture merchant.
+func (f *pgSettlementFixture) seedMerchantPOS(t *testing.T, merchant uuid.UUID) (model.MerchantOutletID, model.MerchantTerminalID) {
+	t.Helper()
+	outlet := model.MerchantOutletID(uuid.New())
+	terminal := model.MerchantTerminalID(uuid.New())
+	f.exec(t, `INSERT INTO merchant_outlets(id, merchant_profile_id, external_merchant_id, external_outlet_id, status, presences, jurisdiction)
+SELECT $1,id, external_merchant_id,$2,'active','["PHYSICAL"]','IR' FROM merchant_profiles WHERE id=$3`, outlet, uuid.New(), merchant)
+	f.exec(t, `INSERT INTO merchant_terminals(id, merchant_outlet_id, external_merchant_id, terminal_id, channel, status)
+SELECT $1,id,external_merchant_id,(SELECT COALESCE(MAX(terminal_id),0)+1 FROM merchant_terminals),'pos','active' FROM merchant_outlets WHERE id=$2`, terminal, outlet)
+	return outlet, terminal
 }
 
 // contract inserts one active, Financial Core recognized pay_in_4 contract

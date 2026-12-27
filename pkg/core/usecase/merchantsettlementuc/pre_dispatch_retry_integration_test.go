@@ -66,6 +66,9 @@ func testRetryFairness(t *testing.T, batch, total int, interval time.Duration, m
 	}
 	rows := make([]candidate, 0, total)
 	primaryMerchant, primaryAgreement := f.merchant, f.agreementID
+	primaryOutlet, primaryTerminal := f.outlet, f.terminal
+	var secondaryOutlet model.MerchantOutletID
+	var secondaryTerminal model.MerchantTerminalID
 	secondaryMerchant, secondaryAgreement := uuid.New(), uuid.New()
 	if multipleMerchants {
 		f.exec(t, `INSERT INTO merchant_profiles(id,external_merchant_id,display_name,status,risk_tier,max_tenure_months,jurisdiction) VALUES($1,$2,'settlement-retry-second','active','low',12,'IR')`, secondaryMerchant, uuid.New())
@@ -76,13 +79,16 @@ func testRetryFairness(t *testing.T, batch, total int, interval time.Duration, m
 			secondaryAgreement,
 			string(fixtureSignedTerms(t, f.policies, f.activatedAt)),
 		)
+		secondaryOutlet, secondaryTerminal = f.seedMerchantPOS(t, secondaryMerchant)
 	}
 
 	for i := range total {
 		if multipleMerchants && i%2 == 1 {
 			f.merchant, f.agreementID = secondaryMerchant, secondaryAgreement
+			f.outlet, f.terminal = secondaryOutlet, secondaryTerminal
 		} else {
 			f.merchant, f.agreementID = primaryMerchant, primaryAgreement
+			f.outlet, f.terminal = primaryOutlet, primaryTerminal
 		}
 
 		contract := f.contract(t)
