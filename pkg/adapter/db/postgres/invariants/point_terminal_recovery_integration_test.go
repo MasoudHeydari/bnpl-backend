@@ -99,6 +99,21 @@ func TestPostgreSQLApplyPointUpfrontPaymentTerminalFailureCancelsPendingContract
 	fx.requireCanceled(t, purchase)
 }
 
+func TestPostgreSQLReconciledPointFailureUsesTerminalPolicy(t *testing.T) {
+	fx := newPointTerminalRecoveryFixture(t, 25)
+	purchase := fx.seedFailedPurchase(t, "reconciled-terminal")
+	uc, _ := fx.paymentResult(t, purchase, fc.FailedPaymentStatus)
+
+	require.NoError(t, fx.withTx(func(ctx context.Context, tx repo.Tx) error {
+		if err := uc.LockSettlementAttemptOnTx(ctx, tx, purchase.attemptID); err != nil {
+			return err
+		}
+		return uc.SyncCheckoutAfterRetryablePaymentTerminal(ctx, tx, purchase.claim.ContractID, time.Now().UTC().Add(24*time.Hour))
+	}))
+
+	fx.requireCanceled(t, purchase)
+}
+
 func TestPostgreSQLRecoverConfirmedPointTerminalUpfrontFailuresCancelsPendingContract(t *testing.T) {
 	fx := newPointTerminalRecoveryFixture(t, 25)
 	purchase := fx.seedFailedPurchase(t, "recover-terminal")
