@@ -101,7 +101,15 @@ func (uc *UseCase) RetryPointCheckoutConfirmation(
 				return err
 			}
 
-			if !pointConfirmationMatchesContract(claim, contract) || !contract.FinancingInitialPayment || currentBuyer.CreditOwnerID != contract.CreditOwnerID {
+			if !pointConfirmationMatchesContract(claim, contract) || currentBuyer.CreditOwnerID != contract.CreditOwnerID {
+				return pointCheckoutFinancialAdmissionUnavailable()
+			}
+
+			requiresPayment, err := uc.contractRequiresInitialPaymentInTx(ctx, uc.decision.Tx(tx), contract, tx)
+			if err != nil {
+				return err
+			}
+			if !requiresPayment {
 				return pointCheckoutFinancialAdmissionUnavailable()
 			}
 
@@ -126,7 +134,7 @@ func (uc *UseCase) RetryPointCheckoutConfirmation(
 				return err
 			}
 
-			if err := requirePointRetryableContract(contract, all, uc.clock.Now().UTC()); err != nil {
+			if err := requirePointRetryableContract(contract, requiresPayment, all, uc.clock.Now().UTC()); err != nil {
 				return err
 			}
 
@@ -184,7 +192,7 @@ func (uc *UseCase) RetryPointCheckoutConfirmation(
 			// Check deadline after all potentially blocking locks, and copy the
 			// immutable current attempt snapshot rather than recomputing amounts.
 			now = uc.clock.Now().UTC()
-			if err := requirePointRetryableContract(contract, all, now); err != nil {
+			if err := requirePointRetryableContract(contract, requiresPayment, all, now); err != nil {
 				return err
 			}
 
@@ -238,7 +246,15 @@ func (uc *UseCase) readPointRetryCommand(ctx context.Context, claim model.PointC
 				return err
 			}
 
-			if !pointConfirmationMatchesContract(claim, contract) || !contract.FinancingInitialPayment {
+			if !pointConfirmationMatchesContract(claim, contract) {
+				return pointCheckoutFinancialAdmissionUnavailable()
+			}
+
+			requiresPayment, err := uc.contractRequiresInitialPaymentInTx(ctx, uc.decision.Tx(tx), contract, tx)
+			if err != nil {
+				return err
+			}
+			if !requiresPayment {
 				return pointCheckoutFinancialAdmissionUnavailable()
 			}
 
@@ -256,7 +272,7 @@ func (uc *UseCase) readPointRetryCommand(ctx context.Context, claim model.PointC
 			if cerr.IsCode(err, cerr.CodeResourceNotFound) {
 				// An ambiguous/current active attempt cannot authorize another:
 				// reject before fresh provider reads, then repeat under locks.
-				return requirePointRetryableContract(contract, []model.PaymentAttempt{latest}, uc.clock.Now().UTC())
+				return requirePointRetryableContract(contract, requiresPayment, []model.PaymentAttempt{latest}, uc.clock.Now().UTC())
 			}
 
 			if err != nil {
@@ -287,9 +303,9 @@ func (uc *UseCase) submitPointRetry(ctx context.Context, prepared CreateContract
 	return uc.SubmitPreparedCheckoutFulfillment(ctx, prepared)
 }
 
-func requirePointRetryableContract(contract model.Contract, attempts []model.PaymentAttempt, now time.Time) error {
+func requirePointRetryableContract(contract model.Contract, requiresPayment bool, attempts []model.PaymentAttempt, now time.Time) error {
 	const op = "contractuc.requirePointRetryableContract"
-	if !contract.AllowsCheckoutPaymentInitiationAt(now) || !contract.FinancingInitialPayment ||
+	if !contract.AllowsCheckoutPaymentInitiationAt(now) || !requiresPayment ||
 		contract.FinancialMerchantEntitlementID != nil || strings.TrimSpace(optionalStringValue(contract.FinancialReceivableID)) != "" ||
 		strings.TrimSpace(optionalStringValue(contract.SuccessfulFinancialPaymentAttemptID)) != "" || len(attempts) == 0 {
 		return cerr.Conflict(fmt.Errorf("%s: contract is not eligible for a new payment attempt", op))

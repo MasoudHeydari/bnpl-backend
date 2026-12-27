@@ -95,9 +95,16 @@ func (uc *UseCase) SubmitPointCheckoutConfirmation(
 				return pointCheckoutFinancialAdmissionUnavailable()
 			}
 
+			// Contract.GetByID deliberately omits customer-facing plan
+			// projections. Use the immutable Decision/plan activation mode,
+			// just as SubmitPreparedCheckoutFulfillment does.
+			requiresPayment, err := uc.contractRequiresInitialPaymentInTx(ctx, uc.decision.Tx(tx), contract, tx)
+			if err != nil {
+				return err
+			}
 			prepared = CreateContractOutput{
 				Result: CreateContractResultAlreadyExists, Contract: contract,
-				PaymentRequired: contract.FinancingInitialPayment,
+				PaymentRequired: requiresPayment,
 			}
 			if prepared.PaymentRequired && contract.Status == model.PaymentPendingContractStatus {
 				attemptQ := uc.paymentAttempt.Tx(tx)

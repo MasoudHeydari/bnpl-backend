@@ -63,7 +63,7 @@ func TestPointReplacementRequiresAllAuthoritativeUnsuccessfulAttempts(t *testing
 				tc.edit(&c, &attempts)
 			}
 
-			err := requirePointRetryableContract(c, attempts, now)
+			err := requirePointRetryableContract(c, c.FinancingInitialPayment, attempts, now)
 			if tc.want {
 				require.NoError(t, err)
 			} else {

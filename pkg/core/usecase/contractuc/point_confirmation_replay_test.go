@@ -10,6 +10,7 @@ import (
 
 	"github.com/parstis/bnpl-backend/pkg/core/mock"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
+	checkoutv1 "github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/checkout/v1"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 )
 
@@ -39,7 +40,7 @@ func TestSubmitPointCheckoutConfirmationDoesNotReopenCanceledContract(t *testing
 	canceled := model.Contract{
 		ID: contractID, DecisionID: claim.DecisionID, CustomerID: claim.Source.CustomerID,
 		MerchantProfileID: claim.Source.MerchantProfileID, PointCheckoutSessionID: &sessionID,
-		Status: model.CanceledContractStatus, FinancingInitialPayment: true,
+		Status: model.CanceledContractStatus, FinancingInitialPayment: false,
 	}
 
 	pool.EXPECT().Conn(ctx, testifymock.Anything).RunAndReturn(
@@ -55,7 +56,8 @@ func TestSubmitPointCheckoutConfirmationDoesNotReopenCanceledContract(t *testing
 	contracts.EXPECT().Tx(tx).Return(contractQ).Once()
 	contractQ.EXPECT().GetByID(ctx, contractID).Return(canceled, nil).Once()
 
-	uc := &UseCase{pool: pool, contract: contracts}
+	decisions := expectPointReplayActivationDecision(t, ctx, tx, claim.DecisionID)
+	uc := &UseCase{pool: pool, contract: contracts, decision: decisions, checkoutPolicies: mustTestCheckoutRegistry(t)}
 	out, err := uc.SubmitPointCheckoutConfirmation(ctx, claim)
 	require.NoError(t, err)
 	require.Equal(t, model.CanceledContractStatus, out.Contract.Status)
@@ -83,7 +85,7 @@ func TestOriginalPointConfirmationCannotReplayReplacementAttempt(t *testing.T) {
 	contractRow := model.Contract{
 		ID: claim.ContractID, DecisionID: claim.DecisionID, CustomerID: claim.Source.CustomerID,
 		MerchantProfileID: claim.Source.MerchantProfileID, PointCheckoutSessionID: &sessionID,
-		Status: model.PaymentPendingContractStatus, FinancingInitialPayment: true,
+		Status: model.PaymentPendingContractStatus, FinancingInitialPayment: false,
 	}
 	original := model.PaymentAttempt{ID: model.PaymentAttemptID{7}, ContractID: contractRow.ID, InstallmentID: model.InstallmentID{8}, State: model.FailedPaymentAttemptState, FinancialOutcomeResolved: true, Purpose: model.CheckoutFirstInstallmentFinancialCorePaymentPurpose, IdempotencyKey: checkoutPaymentIdempotencyKey(contractRow.ID)}
 	newer := original
@@ -97,7 +99,18 @@ func TestOriginalPointConfirmationCannotReplayReplacementAttempt(t *testing.T) {
 	attempts.EXPECT().Tx(tx).Return(attemptQ).Once()
 	attemptQ.EXPECT().GetByContractIDAndPurposeWithItems(ctx, contractRow.ID, original.Purpose).Return(newer, nil).Once()
 	attemptQ.EXPECT().GetByInstallmentIDAndIdempotencyKeyWithItems(ctx, original.InstallmentID, original.IdempotencyKey).Return(original, nil).Once()
-	uc := &UseCase{pool: pool, contract: contracts, paymentAttempt: attempts}
+	decisions := expectPointReplayActivationDecision(t, ctx, tx, claim.DecisionID)
+	uc := &UseCase{pool: pool, contract: contracts, paymentAttempt: attempts, decision: decisions, checkoutPolicies: mustTestCheckoutRegistry(t)}
 	_, err := uc.SubmitPointCheckoutConfirmation(ctx, claim)
 	require.Error(t, err, "original terminal command cannot submit a replacement attempt")
+}
+
+func expectPointReplayActivationDecision(t *testing.T, ctx context.Context, tx repo.Tx, id model.DecisionID) *mock.Decision {
+	t.Helper()
+	decisions := mock.NewDecision(t)
+	q := mock.NewDecisionTxQueryer(t)
+	ref := checkoutv1.New().Ref()
+	decisions.EXPECT().Tx(tx).Return(q).Once()
+	q.EXPECT().GetByID(ctx, id).Return(model.Decision{ID: id, PolicyID: ref.ID, PolicyVersion: ref.Version}, nil).Once()
+	return decisions
 }
