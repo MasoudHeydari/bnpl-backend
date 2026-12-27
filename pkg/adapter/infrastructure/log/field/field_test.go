@@ -23,6 +23,17 @@ func TestSanitize_AllowlistedScalars(t *testing.T) {
 	require.True(t, ok)
 	require.Equal(t, field.KeyDurationMS, key)
 	require.Equal(t, int64(1500), value)
+	for _, f := range []log.Field{
+		log.TextAttr(field.KeyClaimGeneration, int64(11)),
+		log.TextAttr(field.KeyNextDispatchAt, "2026-12-27T07:00:00Z"),
+		log.TextAttr(field.KeyFailureClass, "pre_dispatch_retry_transient"),
+	} {
+		key, value, ok := field.Sanitize(f)
+		require.True(t, ok)
+		require.Equal(t, f.Key(), key)
+		require.Equal(t, f.Value(), value)
+	}
+
 }
 
 func TestSanitize_RejectsUnknownKey(t *testing.T) {

@@ -39,6 +39,8 @@ const installmentColumns = `
 	claim_until,
 	claim_generation,
 	claim_origin_status,
+	pre_dispatch_attempt_count,
+	next_dispatch_at,
 	last_reconciled_at,
 	next_reconcile_at,
 	reconcile_attempt_count,
@@ -240,14 +242,15 @@ func ListDue[Q postgres.Queryer](
 	const query = `
 SELECT` + installmentColumns + `
 FROM merchant_settlement_installments AS i
-WHERE i.due_at <= $1
+WHERE GREATEST(i.due_at, i.next_dispatch_at, i.claim_until) <= $1
+  AND i.status IN ('pending', 'adjusted', 'claimed')
+  AND LEFT(COALESCE(i.last_error_code, ''), 14) <> 'manual_review_'
   AND EXISTS (
       SELECT 1 FROM merchant_settlement_plans AS p
       INNER JOIN contracts AS c ON c.id = p.contract_id
       WHERE p.id = i.plan_id
         AND p.status IN ($2, $3)
         AND c.status IN ('active', 'completed', 'defaulted')
-        AND LEFT(COALESCE(i.last_error_code, ''), 14) <> 'manual_review_'
         AND NOT EXISTS (
             SELECT 1 FROM merchant_settlement_refund_inbox AS r
             WHERE r.contract_id = p.contract_id AND r.applied_at IS NULL
@@ -261,7 +264,7 @@ WHERE i.due_at <= $1
 		AND i.claim_until <= $1
 	)
   )
-ORDER BY i.due_at ASC, i.id ASC
+ORDER BY GREATEST(i.due_at, i.next_dispatch_at, i.claim_until) ASC, i.id ASC
 LIMIT $7`
 
 	return postgres.QueryAll[model.MerchantSettlementInstallment](
@@ -355,7 +358,8 @@ WITH picked AS (
 	FROM merchant_settlement_installments AS i
 	INNER JOIN merchant_settlement_plans AS p ON p.id = i.plan_id
 	INNER JOIN contracts AS c ON c.id = p.contract_id
-	WHERE i.due_at <= $1
+	WHERE GREATEST(i.due_at, i.next_dispatch_at, i.claim_until) <= $1
+	  AND i.status IN ('pending', 'adjusted', 'claimed')
 	  AND p.status IN ($2, $3)
 	  AND c.status IN ('active', 'completed', 'defaulted')
 	  AND LEFT(COALESCE(i.last_error_code, ''), 14) <> 'manual_review_'
@@ -372,7 +376,7 @@ WITH picked AS (
 		SELECT 1 FROM merchant_settlement_refund_inbox r
 		WHERE r.contract_id = p.contract_id AND r.applied_at IS NULL
 	  )
-	ORDER BY GREATEST(i.due_at, i.claim_until) ASC, i.id ASC
+	ORDER BY GREATEST(i.due_at, i.next_dispatch_at, i.claim_until) ASC, i.id ASC
 	LIMIT $7
 	FOR UPDATE OF i SKIP LOCKED
 )
@@ -431,13 +435,22 @@ func ReleaseUndispatchedClaim[Q postgres.Queryer](
 		return model.MerchantSettlementInstallment{}, err
 	}
 
+	if (params.RetryAt == nil) != (params.RetryReason == "") ||
+		(params.RetryAt != nil && (!params.RetryAt.After(params.UpdatedAt) || params.RetryAt.After(params.UpdatedAt.Add(time.Hour)) || params.ReviewReason != "")) ||
+		(params.CountFailure && params.RetryAt == nil) {
+		return model.MerchantSettlementInstallment{}, cerr.InvalidArgument(fmt.Errorf("%s: invalid retry schedule", op))
+	}
+
 	const query = `
 UPDATE merchant_settlement_installments AS i
 SET
     status = i.claim_origin_status,
     claim_owner = NULL,
     claim_until = NULL,
-    last_error_code = COALESCE(NULLIF($8::text, ''), i.last_error_code),
+    pre_dispatch_attempt_count = CASE WHEN $11::boolean AND i.pre_dispatch_attempt_count < 9223372036854775807
+        THEN i.pre_dispatch_attempt_count + 1 ELSE i.pre_dispatch_attempt_count END,
+    next_dispatch_at = CASE WHEN $8::text <> '' THEN NULL ELSE COALESCE($9::timestamptz, i.next_dispatch_at) END,
+    last_error_code = COALESCE(NULLIF($8::text, ''), NULLIF($10::text, ''), i.last_error_code),
     updated_at = GREATEST(i.updated_at, $4::timestamptz)
 WHERE i.id = $1
     AND i.status = 'claimed'
@@ -471,6 +484,9 @@ RETURNING` + installmentColumns
 		params.ReceiptID,
 		params.BindingID,
 		params.ReviewReason,
+		params.RetryAt,
+		params.RetryReason,
+		params.CountFailure,
 	)
 	if cerr.IsCode(err, cerr.CodeResourceNotFound) {
 		return model.MerchantSettlementInstallment{}, cerr.Conflict(fmt.Errorf("%s: claim is stale or committed financial evidence exists", op))
@@ -549,11 +565,13 @@ SET
 	status = $2,
 	claim_owner = NULL,
 	claim_until = NULL,
+	next_dispatch_at = NULL,
 	financial_settlement_instruction_id = COALESCE(si.financial_settlement_instruction_id, $3::text),
 	financial_settlement_attempt_id = COALESCE(si.financial_settlement_attempt_id, $4::text),
 	financial_settlement_allocation_id = COALESCE(si.financial_settlement_allocation_id, $13::text),
 	last_error_code = CASE
 		WHEN $13::text IS NOT NULL AND si.last_error_code = 'manual_review_retry_budget_exhausted' THEN NULL
+		WHEN LEFT(COALESCE(si.last_error_code, ''), 19) = 'pre_dispatch_retry_' THEN NULL
 		ELSE si.last_error_code
 	END,
 	dispatch_merchant_id = COALESCE(si.dispatch_merchant_id, NULLIF($9::text, '')),
@@ -760,6 +778,7 @@ SET
 	status = $2,
 	claim_owner = NULL,
 	claim_until = NULL,
+	next_dispatch_at = CASE WHEN $2 = 'canceled' THEN NULL ELSE next_dispatch_at END,
 	updated_at = $3
 WHERE id = $1
   AND status IN ($4, $5)
@@ -878,6 +897,7 @@ SET
 	status = $2,
 	claim_owner = NULL,
 	claim_until = NULL,
+	next_dispatch_at = CASE WHEN $2 = 'canceled' THEN NULL ELSE next_dispatch_at END,
 	updated_at = $3
 WHERE id = $1
   AND status IN ($4, $5)

@@ -175,6 +175,11 @@ type MerchantSettlementInstallment struct {
 	// ClaimOriginStatus is the exact editable lifecycle state before this lease.
 	ClaimOriginStatus *MerchantSettlementInstallmentStatus `db:"claim_origin_status" json:"-"`
 
+	// PreDispatchAttemptCount records transient technical failures before a payout send.
+	// NextDispatchAt controls retry eligibility independently of the commercial due date and lease.
+	PreDispatchAttemptCount int64      `db:"pre_dispatch_attempt_count" json:"-"`
+	NextDispatchAt          *time.Time `db:"next_dispatch_at" json:"-"`
+
 	// LastReconciledAt and NextReconcileAt track technical status polling.
 	LastReconciledAt      *time.Time `db:"last_reconciled_at" json:"-"`
 	NextReconcileAt       *time.Time `db:"next_reconcile_at" json:"-"`

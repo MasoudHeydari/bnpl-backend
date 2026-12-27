@@ -280,7 +280,28 @@ func TestRuntimePhase4FinancialIntegrity(t *testing.T) {
 		`UPDATE merchant_settlement_installments SET status='claimed', claim_owner='fixture', claim_until=now()+interval '1 minute' WHERE id=$1`,
 		installment,
 	)
+	check(
+		"23514",
+		"guard_merchant_settlement_installment",
+		`UPDATE merchant_settlement_installments SET pre_dispatch_attempt_count=1 WHERE id=$1`,
+		installment,
+	)
+	check(
+		"23514",
+		"guard_merchant_settlement_installment",
+		`UPDATE merchant_settlement_installments SET next_dispatch_at=now()+interval '30 seconds' WHERE id=$1`,
+		installment,
+	)
 	mustExec(`UPDATE merchant_settlement_installments SET status='claimed', claim_owner='fixture', claim_until=now()+interval '1 minute', claim_generation=1, updated_at=now() WHERE id=$1`, installment)
+	for _, mutation := range []string{
+		"pre_dispatch_attempt_count=1",
+		"status='pending', claim_owner=NULL, claim_until=NULL, pre_dispatch_attempt_count=1",
+		"status='pending', claim_owner=NULL, claim_until=NULL, pre_dispatch_attempt_count=2, next_dispatch_at=now()+interval '30 seconds'",
+		"status='pending', claim_owner=NULL, claim_until=NULL, pre_dispatch_attempt_count=1, next_dispatch_at=now()+interval '2 hours'",
+	} {
+		check("23514", "guard_merchant_settlement_installment", "UPDATE merchant_settlement_installments SET "+mutation+" WHERE id=$1", installment)
+	}
+
 	mustExec(
 		`UPDATE merchant_settlement_installments
           SET status='sent', claim_owner=NULL, claim_until=NULL, next_reconcile_at=now(),

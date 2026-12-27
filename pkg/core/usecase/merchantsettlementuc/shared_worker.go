@@ -160,11 +160,11 @@ func (uc *UseCase) dispatchSharedClaim(ctx context.Context, w *SettlementLifecyc
 
 		cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 		defer cancel()
-		reason := payoutManualReviewReason(retErr)
-		released, err := uc.releaseOwnedClaimWithReview(cleanupCtx, claimed, reason)
+		policy := classifyPreDispatchRelease(ctx, retErr)
+		released, err := uc.releaseOwnedClaimWithPolicy(cleanupCtx, claimed, policy)
 		if released {
 			result.Released++
-			if reason != "" {
+			if policy.reviewReason != "" {
 				result.ManualReview++
 			}
 		}

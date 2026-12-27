@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
+	"github.com/parstis/bnpl-backend/pkg/core/log"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 )
@@ -83,15 +84,18 @@ func (uc *UseCase) releaseClaim(ctx context.Context, claimed model.MerchantSettl
 // releaseOwnedClaim releases the worker's exact lease, even if it expired
 // while preflight failed. It cannot revoke a successor or a committed dispatch.
 func (uc *UseCase) releaseOwnedClaim(ctx context.Context, claimed model.MerchantSettlementInstallment) (bool, error) {
-	return uc.releaseOwnedClaimWithReview(ctx, claimed, "")
+	return uc.releaseOwnedClaimWithPolicy(ctx, claimed, preDispatchRelease{})
 }
 
-func (uc *UseCase) releaseOwnedClaimWithReview(ctx context.Context, claimed model.MerchantSettlementInstallment, reason string) (bool, error) {
+func (uc *UseCase) releaseOwnedClaimWithPolicy(ctx context.Context, claimed model.MerchantSettlementInstallment, policy preDispatchRelease) (bool, error) {
 	released := false
+	var restored model.MerchantSettlementInstallment
+	var plan model.MerchantSettlementPlan
 	err := uc.pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
 		return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
 			planQ := uc.plan.Tx(tx)
-			_, err := planQ.LockByID(ctx, claimed.PlanID)
+			var err error
+			plan, err = planQ.LockByID(ctx, claimed.PlanID)
 			if err != nil {
 				return err
 			}
@@ -109,13 +113,35 @@ func (uc *UseCase) releaseOwnedClaimWithReview(ctx context.Context, claimed mode
 				return nil
 			}
 
-			_, err = uc.releaseUndispatchedClaimWithReviewTx(ctx, installmentQ, current, reason)
+			restored, err = uc.releaseUndispatchedClaimWithPolicyTx(ctx, installmentQ, current, policy)
 			released = err == nil
 			return err
 		})
 	})
 
-	return released, err
+	if err != nil {
+		return false, err
+	}
+
+	if released && policy.retryReason != "" && restored.NextDispatchAt != nil {
+		fields := []log.Field{
+			log.TextAttr("contract_id", plan.ContractID.String()),
+			log.TextAttr("merchant_profile_id", plan.MerchantProfileID.String()),
+			log.TextAttr("installment_id", restored.ID.String()),
+			log.TextAttr("failure_class", policy.retryReason),
+			log.TextAttr("attempt_count", restored.PreDispatchAttemptCount),
+			log.TextAttr("claim_generation", restored.ClaimGeneration),
+			log.TextAttr("next_dispatch_at", restored.NextDispatchAt.Format(time.RFC3339Nano)),
+		}
+		logger := uc.logger.WithContext(ctx)
+		if policy.countFailure && restored.PreDispatchAttemptCount == 8 {
+			logger.Warn(log.Text("merchant_settlement.pre_dispatch_retry_long_running", "Settlement pre-dispatch retry reached maximum backoff"), fields...)
+		} else {
+			logger.Debug(log.Text("merchant_settlement.pre_dispatch_retry_scheduled", "Settlement pre-dispatch retry scheduled"), fields...)
+		}
+	}
+
+	return released, nil
 }
 
 // releaseUndispatchedClaimTx requires the Plan and Installment row locks.
@@ -127,20 +153,32 @@ func (uc *UseCase) releaseUndispatchedClaimTx(
 	installmentQ repo.MerchantSettlementInstallmentTxQueryer,
 	current model.MerchantSettlementInstallment,
 ) (model.MerchantSettlementInstallment, error) {
-	return uc.releaseUndispatchedClaimWithReviewTx(ctx, installmentQ, current, "")
+	return uc.releaseUndispatchedClaimWithPolicyTx(ctx, installmentQ, current, preDispatchRelease{})
 }
 
-func (uc *UseCase) releaseUndispatchedClaimWithReviewTx(ctx context.Context, installmentQ repo.MerchantSettlementInstallmentTxQueryer, current model.MerchantSettlementInstallment, reason string) (model.MerchantSettlementInstallment, error) {
+func (uc *UseCase) releaseUndispatchedClaimWithPolicyTx(ctx context.Context, installmentQ repo.MerchantSettlementInstallmentTxQueryer, current model.MerchantSettlementInstallment, policy preDispatchRelease) (model.MerchantSettlementInstallment, error) {
 	if current.Status != model.ClaimedMerchantSettlementInstallmentStatus || current.ClaimOwner == nil ||
 		current.ClaimGeneration <= 0 {
 		return model.MerchantSettlementInstallment{}, cerr.Conflict(ErrSettlementInFlight)
+	}
+
+	now := uc.clock.Now().UTC()
+	if current.UpdatedAt.After(now) {
+		now = current.UpdatedAt
+	}
+
+	var retryAt *time.Time
+	if policy.retryReason != "" {
+		attempt := nextPreDispatchAttempt(current.PreDispatchAttemptCount)
+		at := now.Add(preDispatchRetryDelay(current.ID, attempt))
+		retryAt = &at
 	}
 
 	journal := payoutJournalForInstallment(current.ID)
 	return installmentQ.ReleaseUndispatchedClaim(ctx, repo.ReleaseUndispatchedMerchantSettlementClaimParams{
 		ID: current.ID, ClaimOwner: *current.ClaimOwner, ClaimGeneration: current.ClaimGeneration,
 		CommandID: journal.CommandID, ReceiptID: journal.ReceiptID, BindingID: payoutBindingForInstallment(current.ID),
-		UpdatedAt: uc.clock.Now().UTC(), ReviewReason: reason,
+		UpdatedAt: now, ReviewReason: policy.reviewReason, RetryReason: policy.retryReason, RetryAt: retryAt, CountFailure: policy.countFailure,
 	})
 }
 

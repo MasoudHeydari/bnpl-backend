@@ -5653,6 +5653,8 @@ CREATE TABLE IF NOT EXISTS merchant_settlement_installments (
     -- Managed by the lifecycle trigger: exact editable state before the lease.
     claim_origin_status text NULL,
     claim_generation bigint NOT NULL DEFAULT 0 CHECK (claim_generation >= 0),
+    pre_dispatch_attempt_count bigint NOT NULL DEFAULT 0 CHECK (pre_dispatch_attempt_count >= 0),
+    next_dispatch_at timestamptz NULL,
     last_reconciled_at timestamptz NULL,
     next_reconcile_at timestamptz NULL,
     reconcile_attempt_count integer NOT NULL DEFAULT 0 CHECK (reconcile_attempt_count >= 0),
@@ -5690,6 +5692,9 @@ CREATE TABLE IF NOT EXISTS merchant_settlement_installments (
     CONSTRAINT chk_merchant_settlement_installments_claim_owner CHECK (
         claim_owner IS NULL OR char_length(claim_owner) BETWEEN 1 AND 256
     ),
+    CONSTRAINT chk_merchant_settlement_installments_dispatch_retry CHECK (
+        next_dispatch_at IS NULL OR status IN ('pending', 'adjusted', 'claimed')
+    ),
     CONSTRAINT chk_merchant_settlement_installments_succeeded CHECK (status <> 'succeeded' OR succeeded_at IS NOT NULL),
     CONSTRAINT chk_merchant_settlement_payout_evidence CHECK (
         jsonb_typeof(payout_status_history) = 'array'
@@ -5719,9 +5724,10 @@ ON merchant_settlement_installments (plan_id, sequence);
 
 -- Worker scan for claimable rows: unclaimed due rows and expired leases.
 CREATE INDEX IF NOT EXISTS idx_merchant_settlement_installments_due
-ON merchant_settlement_installments (due_at, id)
+ON merchant_settlement_installments ((GREATEST(due_at, next_dispatch_at, claim_until)), id)
 WHERE
-status IN ('pending', 'adjusted');
+    status IN ('pending', 'adjusted', 'claimed')
+    AND LEFT(COALESCE(last_error_code, ''), 14) <> 'manual_review_';
 
 CREATE INDEX IF NOT EXISTS idx_merchant_settlement_installments_claim_expiry
 ON merchant_settlement_installments (claim_until)
@@ -6000,6 +6006,7 @@ BEGIN
         IF NOT (NEW.status = 'pending' OR (NEW.status = 'canceled' AND NEW.amount_minor = 0))
             OR NEW.claim_generation <> 0
             OR NEW.claim_origin_status IS NOT NULL
+            OR NEW.pre_dispatch_attempt_count <> 0 OR NEW.next_dispatch_at IS NOT NULL
             OR NEW.failed_commercial_adjustment_id IS NOT NULL
             OR NEW.reversal_commercial_adjustment_id IS NOT NULL
             OR num_nonnulls(NEW.financial_settlement_instruction_id, NEW.financial_settlement_attempt_id,
@@ -6028,6 +6035,33 @@ BEGIN
                 USING ERRCODE = '23514', CONSTRAINT = 'guard_merchant_settlement_installment';
         END IF;
         NEW.claim_origin_status := NULL;
+    END IF;
+
+    IF (
+        NEW.pre_dispatch_attempt_count IS DISTINCT FROM OLD.pre_dispatch_attempt_count
+        AND NOT (
+            OLD.status = 'claimed' AND NEW.status IN ('pending', 'adjusted')
+            AND NEW.pre_dispatch_attempt_count::numeric = OLD.pre_dispatch_attempt_count::numeric + 1
+            AND NEW.next_dispatch_at IS NOT NULL
+            AND NEW.next_dispatch_at > NEW.updated_at
+            AND NEW.next_dispatch_at <= NEW.updated_at + INTERVAL '1 hour'
+        )
+    ) OR (
+        NEW.next_dispatch_at IS DISTINCT FROM OLD.next_dispatch_at
+        AND NOT (
+            (OLD.status = 'claimed' AND NEW.status IN ('pending', 'adjusted')
+                AND NEW.next_dispatch_at IS NOT NULL
+                AND NEW.next_dispatch_at > NEW.updated_at
+                AND NEW.next_dispatch_at <= NEW.updated_at + INTERVAL '1 hour')
+            OR (NEW.next_dispatch_at IS NULL AND (
+                NEW.status IN ('sent', 'canceled')
+                OR (OLD.status = 'claimed' AND NEW.status IN ('pending', 'adjusted')
+                    AND LEFT(COALESCE(NEW.last_error_code, ''), 14) = 'manual_review_')
+            ))
+        )
+    ) THEN
+        RAISE EXCEPTION '%', 'settlement pre-dispatch retry transition is invalid'
+            USING ERRCODE = '23514', CONSTRAINT = 'guard_merchant_settlement_installment';
     END IF;
 
     IF NEW.failed_commercial_adjustment_id IS DISTINCT FROM OLD.failed_commercial_adjustment_id
@@ -8022,6 +8056,8 @@ GRANT UPDATE (
     payout_status_conflict,
     last_error_code,
     last_reconciled_at,
+    next_dispatch_at,
+    pre_dispatch_attempt_count,
     next_reconcile_at,
     reconcile_attempt_count,
     failed_at,

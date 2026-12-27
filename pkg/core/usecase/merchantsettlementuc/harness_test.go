@@ -696,7 +696,7 @@ func (q installmentQ) ClaimDue(
 			continue
 		}
 
-		if strings.HasPrefix(derefString(row.LastErrorCode), "manual_review_") {
+		if strings.HasPrefix(derefString(row.LastErrorCode), "manual_review_") || row.DueAt.After(params.Now) || (row.NextDispatchAt != nil && row.NextDispatchAt.After(params.Now)) {
 			continue
 		}
 		switch row.Status {
@@ -714,7 +714,24 @@ func (q installmentQ) ClaimDue(
 		}
 	}
 
-	sort.Slice(candidates, func(i, j int) bool { return candidates[i].DueAt.Before(candidates[j].DueAt) })
+	effective := func(row model.MerchantSettlementInstallment) time.Time {
+		at := row.DueAt
+		for _, candidate := range []*time.Time{row.NextDispatchAt, row.ClaimUntil} {
+			if candidate != nil && candidate.After(at) {
+				at = *candidate
+			}
+		}
+
+		return at
+	}
+	sort.Slice(candidates, func(i, j int) bool {
+		a, b := effective(candidates[i]), effective(candidates[j])
+		if a.Equal(b) {
+			return candidates[i].ID.String() < candidates[j].ID.String()
+		}
+
+		return a.Before(b)
+	})
 
 	if len(candidates) > params.Limit {
 		candidates = candidates[:params.Limit]
@@ -761,6 +778,13 @@ func (q installmentQ) ReleaseUndispatchedClaim(
 	row.Status = *row.ClaimOriginStatus
 	if params.ReviewReason != "" {
 		row.LastErrorCode = &params.ReviewReason
+		row.NextDispatchAt = nil
+	} else if params.RetryAt != nil {
+		row.NextDispatchAt = params.RetryAt
+		row.LastErrorCode = &params.RetryReason
+		if params.CountFailure {
+			row.PreDispatchAttemptCount = nextPreDispatchAttempt(row.PreDispatchAttemptCount)
+		}
 	}
 	row.ClaimOriginStatus = nil
 	row.ClaimOwner, row.ClaimUntil = nil, nil
@@ -830,6 +854,10 @@ func (q installmentQ) MarkSent(
 		row.DispatchEntitlementID = &params.DispatchEntitlementID
 		row.NextReconcileAt = &params.ReconcileAt
 		row.Status = model.SentMerchantSettlementInstallmentStatus
+		row.NextDispatchAt = nil
+		if strings.HasPrefix(derefString(row.LastErrorCode), preDispatchRetryPrefix) {
+			row.LastErrorCode = nil
+		}
 		row.ClaimOriginStatus = nil
 		row.ClaimOwner = nil
 		row.ClaimUntil = nil
@@ -968,6 +996,10 @@ func (q installmentQ) mutateUnpaid(
 	}
 
 	mutate(&row)
+	if row.Status == model.CanceledMerchantSettlementInstallmentStatus {
+		row.NextDispatchAt = nil
+	}
+
 	row.UpdatedAt = updatedAt
 	q.s.installments[row.ID] = row
 
@@ -993,6 +1025,10 @@ func (q installmentQ) UpdateStatus(
 	}
 
 	row.Status = status
+	if status == model.CanceledMerchantSettlementInstallmentStatus {
+		row.NextDispatchAt = nil
+	}
+
 	row.ClaimOwner = nil
 	row.ClaimUntil = nil
 	row.UpdatedAt = updatedAt

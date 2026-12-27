@@ -67,7 +67,11 @@ type ReleaseUndispatchedMerchantSettlementClaimParams struct {
 	ReceiptID       uuid.UUID
 	BindingID       uuid.UUID
 	ReviewReason    string
-	UpdatedAt       time.Time
+	// RetryAt defers the exact released, undispatched claim; nil preserves any existing schedule.
+	RetryAt      *time.Time
+	RetryReason  string
+	CountFailure bool
+	UpdatedAt    time.Time
 }
 
 // MerchantSettlementManualReviewAttempts is retained for historical test fixtures.

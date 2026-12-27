@@ -41,6 +41,9 @@ const (
 	KeyProcessedCount     = "processed_count"
 	KeyFailedCount        = "failed_count"
 	KeyAttemptCount       = "attempt_count"
+	KeyClaimGeneration    = "claim_generation"
+	KeyNextDispatchAt     = "next_dispatch_at"
+	KeyFailureClass       = "failure_class"
 	KeyDurationMS         = "duration_ms"
 	KeyOutcome            = "outcome"
 	KeyReasonCode         = "reason_code"
@@ -299,7 +302,7 @@ var allowlist = map[string]struct{}{
 	KeyOTPChallengeID: {}, KeySagaID: {}, KeySagaStep: {},
 	KeyOutboxMessageID: {}, KeyInboxMessageID: {}, KeyEventID: {}, KeyCausationID: {},
 	KeyJobName: {}, KeyBatchSize: {}, KeyProcessedCount: {}, KeyFailedCount: {},
-	KeyAttemptCount: {}, KeyDurationMS: {}, KeyOutcome: {}, KeyReasonCode: {},
+	KeyAttemptCount: {}, KeyClaimGeneration: {}, KeyNextDispatchAt: {}, KeyFailureClass: {}, KeyDurationMS: {}, KeyOutcome: {}, KeyReasonCode: {},
 	KeyErrorCode: {}, KeyStatus: {}, KeyCreditType: {}, KeyAmountMinor: {}, KeyCurrency: {},
 	KeyRecipientPhone: {}, KeyTemplateID: {}, KeyProvider: {}, KeyTopic: {},
 	KeyComponent: {}, KeyTaskName: {}, KeyScheduleID: {}, KeyTaskCount: {},

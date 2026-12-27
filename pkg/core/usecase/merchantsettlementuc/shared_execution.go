@@ -28,8 +28,25 @@ func (uc *UseCase) ProcessDue(ctx context.Context, w *SettlementLifecycle) (Proc
 	}
 	result.Claimed = len(claimed)
 	var batchErr error
-	for _, row := range claimed {
+	for i, row := range claimed {
 		if err := ctx.Err(); err != nil {
+			// Graceful shutdown may leave several unstarted claims in this
+			// batch. Relinquish them under the same CAS, without classifying
+			// shutdown as a failed dependency. A crash or failed cleanup
+			// still converges through ordinary lease expiry.
+			cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+			for _, unused := range claimed[i:] {
+				released, releaseErr := uc.releaseOwnedClaim(cleanupCtx, unused)
+				if released {
+					result.Released++
+				}
+
+				batchErr = errors.Join(batchErr, releaseErr)
+				if cleanupCtx.Err() != nil {
+					break
+				}
+			}
+			cancel()
 			return result, errors.Join(batchErr, err)
 		}
 		if err := uc.dispatchSharedClaim(ctx, w, row, &result); err != nil {

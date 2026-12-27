@@ -222,7 +222,11 @@ func TestSharedWorkerActivationWriteBudgetPostgreSQL(t *testing.T) {
 		require.ErrorIs(t, err, context.DeadlineExceeded)
 		require.Len(t, peer.positionCalls, i)
 		require.Empty(t, peer.requests)
-		f.clock.Set(f.clock.Now().Add(time.Minute))
+		row := f.installments(t, contractID)[0]
+		if i < 8 {
+			require.NotNil(t, row.NextDispatchAt)
+			f.clock.Set(*row.NextDispatchAt)
+		}
 	}
 	row := f.installments(t, contractID)[0]
 	require.Equal(t, model.PendingMerchantSettlementInstallmentStatus, row.Status)
@@ -274,14 +278,16 @@ func TestSharedWorkerTransientPreDispatchDoesNotConsumeBudgetPostgreSQL(t *testi
 		lookupErr: extcheckoutpayment.NewFailure(extcheckoutpayment.FailureClassTransient, nil),
 	}}
 	f, uc, worker, contractID := budgetWorkerFixture(t, peer)
-	for range 10 {
+	for i := 1; i <= 10; i++ {
 		got, err := uc.ProcessDue(f.ctx, worker)
 		require.Error(t, err)
 		require.Zero(t, got.ManualReview)
 		row := f.installments(t, contractID)[0]
-		require.Nil(t, row.LastErrorCode)
+		require.Equal(t, "pre_dispatch_retry_transient", derefString(row.LastErrorCode))
+		require.EqualValues(t, i, row.PreDispatchAttemptCount)
+		require.NotNil(t, row.NextDispatchAt)
 		require.Equal(t, model.PendingMerchantSettlementInstallmentStatus, row.Status)
-		f.clock.Set(f.clock.Now().Add(time.Minute))
+		f.clock.Set(*row.NextDispatchAt)
 	}
 	require.Len(t, peer.lookupCalls, 10)
 	require.Empty(t, peer.positionCalls)
