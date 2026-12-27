@@ -46974,16 +46974,16 @@ const docTemplate = `{
         "model.MerchantAcceptancePointStatus": {
             "type": "string",
             "enum": [
-                "pending_readiness",
                 "active",
                 "suspended",
-                "terminated"
+                "terminated",
+                "pending_readiness"
             ],
             "x-enum-varnames": [
-                "PendingReadinessAcceptancePointStatus",
                 "ActiveAcceptancePointStatus",
                 "SuspendedAcceptancePointStatus",
-                "TerminatedAcceptancePointStatus"
+                "TerminatedAcceptancePointStatus",
+                "PendingReadinessAcceptancePointStatus"
             ]
         },
         "model.MerchantCommercialStatus": {
