@@ -6,13 +6,338 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
-
+	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/pagination"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
+	corepagination "github.com/parstis/bnpl-backend/pkg/core/pagination"
 	"github.com/parstis/bnpl-backend/pkg/core/permission"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/customeraccountuc"
 )
+
+func toListActiveContractsInput(c *gin.Context) (customeraccountuc.ListActiveContractsInput, bool) {
+	const op = "customerrs.toListActiveContractsInput"
+
+	authCtx, ok := permission.FromContext(c.Request.Context())
+	if !ok {
+		serdser.SerErr(c, cerr.Unauthorized(
+			fmt.Errorf("%s: authentication context is missing", op),
+		))
+		return customeraccountuc.ListActiveContractsInput{}, false
+	}
+
+	page, ok := pagination.ParseKeyset(c)
+	if !ok {
+		return customeraccountuc.ListActiveContractsInput{}, false
+	}
+
+	page.Order = corepagination.OrderDesc
+
+	return customeraccountuc.ListActiveContractsInput{
+		ExternalSubjectID: authCtx.SubjectID.AsExternalSubjectID(),
+		Page:              page,
+	}, true
+}
+
+type financingPlanResponse struct {
+	Code                   string `json:"code" example:"pay_in_4_upfront"`
+	InstallmentCount       int    `json:"installment_count" example:"4"`
+	Version                int    `json:"version,omitempty" example:"1"`
+	InitialPaymentRequired *bool  `json:"initial_payment_required,omitempty" example:"true"`
+}
+
+type contractResponse struct {
+	ID                   uuid.UUID               `json:"id" example:"3fa85f64-5717-4562-b3fc-2c963f66afa6" format:"uuid"`
+	MerchantProfileID    model.MerchantProfileID `json:"merchant_profile_id" example:"8e1a2b3c-4d5e-4f6a-8b7c-9d0e1f2a3b4c" format:"uuid"`
+	MerchantOutletID     *model.MerchantOutletID `json:"merchant_outlet_id,omitempty" format:"uuid"`
+	RequestedAmountMinor uint64                  `json:"requested_amount_minor" example:"150000000"`
+	Currency             model.Currency          `json:"currency" example:"IRR"`
+	CreditKind           model.CreditKind        `json:"credit_kind" enums:"pay_in_installments,pay_next_month"`
+	FinancingPlan        *financingPlanResponse  `json:"financing_plan,omitempty"`
+	InstallmentCount     int                     `json:"installment_count" example:"4"`
+	Status               model.ContractStatus    `json:"status" example:"active" enums:"active,canceling"`
+	CreatedAt            time.Time               `json:"created_at" example:"2026-08-09T12:00:00Z"`
+}
+
+func toActiveContractsKeysetPage(output customeraccountuc.ListActiveContractsOutput) corepagination.KeysetPage[contractResponse] {
+	items := make([]contractResponse, 0, len(output.Contracts))
+	for _, item := range output.Contracts {
+		items = append(items, contractResponse{
+			ID:                   item.ID.UUID(),
+			MerchantProfileID:    item.MerchantProfileID,
+			MerchantOutletID:     item.MerchantOutletID,
+			RequestedAmountMinor: item.RequestedAmountMinor,
+			Currency:             item.Currency,
+			CreditKind:           item.CreditKind,
+			FinancingPlan:        financingPlanFromContract(item.FinancingPlan),
+			InstallmentCount:     item.InstallmentCount,
+			Status:               item.Status,
+			CreatedAt:            item.CreatedAt,
+		})
+	}
+
+	return corepagination.KeysetPage[contractResponse]{
+		Data: items,
+		Meta: output.Page,
+	}
+}
+
+func toListPaymentsInput(c *gin.Context) (customeraccountuc.ListPaymentsInput, bool) {
+	const op = "customerrs.toListPaymentsInput"
+
+	authCtx, ok := permission.FromContext(c.Request.Context())
+	if !ok {
+		serdser.SerErr(c, cerr.Unauthorized(
+			fmt.Errorf("%s: authentication context is missing", op),
+		))
+		return customeraccountuc.ListPaymentsInput{}, false
+	}
+
+	page, ok := pagination.ParseKeyset(c)
+	if !ok {
+		return customeraccountuc.ListPaymentsInput{}, false
+	}
+
+	page.Order = corepagination.OrderDesc
+
+	return customeraccountuc.ListPaymentsInput{
+		ExternalSubjectID: authCtx.SubjectID.AsExternalSubjectID(),
+		Page:              page,
+	}, true
+}
+
+type paymentResponse struct {
+	ID            uuid.UUID            `json:"id" example:"3fa85f64-5717-4562-b3fc-2c963f66afa6" format:"uuid"`
+	ContractID    model.ContractID     `json:"contract_id" example:"7c9e6679-7425-40de-944b-e07fc1f90ae7" format:"uuid"`
+	InstallmentID model.InstallmentID  `json:"installment_id" example:"0a1b2c3d-4e5f-6789-abcd-ef0123456789" format:"uuid"`
+	AmountMinor   uint64               `json:"amount_minor" example:"25000000"`
+	Currency      model.Currency       `json:"currency" example:"IRR"`
+	Status        publicPaymentStatus  `json:"status" example:"succeeded" enums:"succeeded,failed,canceled"`
+	Purpose       publicPaymentPurpose `json:"purpose" example:"installment" enums:"first_installment,installment"`
+	CreatedAt     time.Time            `json:"created_at" example:"2026-08-09T12:00:00Z"`
+	CompletedAt   *time.Time           `json:"completed_at,omitempty" example:"2026-08-09T12:05:00Z"`
+}
+
+func toPaymentsKeysetPage(
+	output customeraccountuc.ListPaymentsOutput,
+) (corepagination.KeysetPage[paymentResponse], error) {
+	items := make([]paymentResponse, 0, len(output.Payments))
+	for _, item := range output.Payments {
+		status, err := toPublicStatus(item.Status)
+		if err != nil {
+			return corepagination.KeysetPage[paymentResponse]{}, err
+		}
+
+		purpose, err := toPublicPurpose(item.Purpose)
+		if err != nil {
+			return corepagination.KeysetPage[paymentResponse]{}, err
+		}
+
+		items = append(items, paymentResponse{
+			ID:            item.ID.UUID(),
+			ContractID:    item.ContractID,
+			InstallmentID: item.InstallmentID,
+			AmountMinor:   item.AmountMinor,
+			Currency:      item.Currency,
+			Status:        status,
+			Purpose:       purpose,
+			CreatedAt:     item.CreatedAt,
+			CompletedAt:   item.CompletedAt,
+		})
+	}
+
+	return corepagination.KeysetPage[paymentResponse]{
+		Data: items,
+		Meta: output.Page,
+	}, nil
+}
+
+func toPublicStatus(state model.PaymentAttemptState) (publicPaymentStatus, error) {
+	const op = "customerrs.toPublicStatus"
+
+	switch state {
+	case model.SucceededPaymentAttemptState:
+		return publicStatusSucceeded, nil
+
+	case model.FailedPaymentAttemptState:
+		return publicStatusFailed, nil
+
+	case model.CanceledPaymentAttemptState:
+		return publicStatusCanceled, nil
+
+	default:
+		return "", cerr.InternalError(fmt.Errorf(
+			"%s: unexpected payment attempt state for public history: %s", op, state,
+		))
+	}
+}
+
+func toPublicPurpose(purpose model.FinancialCorePaymentPurpose) (publicPaymentPurpose, error) {
+	const op = "customerrs.toPublicPurpose"
+
+	switch purpose {
+	case model.CheckoutFirstInstallmentFinancialCorePaymentPurpose:
+		return publicPurposeFirstInstallment, nil
+
+	case model.InstallmentRepaymentFinancialCorePaymentPurpose:
+		return publicPurposeInstallment, nil
+
+	default:
+		return "", cerr.InternalError(fmt.Errorf(
+			"%s: unexpected payment attempt purpose for public history: %s", op, purpose,
+		))
+	}
+}
+
+func toListUnpaidInstallmentsInput(c *gin.Context) (customeraccountuc.ListUnpaidInstallmentsInput, bool) {
+	const op = "customerrs.toListUnpaidInstallmentsInput"
+
+	authCtx, ok := permission.FromContext(c.Request.Context())
+	if !ok {
+		serdser.SerErr(c, cerr.Unauthorized(
+			fmt.Errorf("%s: authentication context is missing", op),
+		))
+		return customeraccountuc.ListUnpaidInstallmentsInput{}, false
+	}
+
+	page, ok := pagination.ParseKeysetByDueAt(c)
+	if !ok {
+		return customeraccountuc.ListUnpaidInstallmentsInput{}, false
+	}
+
+	page.Order = corepagination.OrderAsc
+
+	return customeraccountuc.ListUnpaidInstallmentsInput{
+		ExternalSubjectID: authCtx.SubjectID.AsExternalSubjectID(),
+		Page:              page,
+	}, true
+}
+
+type unpaidInstallmentResponse struct {
+	CustomerPayableAmountMinor *uint64 `json:"customer_payable_amount_minor" extensions:"x-nullable"`
+
+	ID                   uuid.UUID               `json:"id" example:"0a1b2c3d-4e5f-6789-abcd-ef0123456789" format:"uuid"`
+	ContractID           model.ContractID        `json:"contract_id" example:"3fa85f64-5717-4562-b3fc-2c963f66afa6" format:"uuid"`
+	MerchantProfileID    model.MerchantProfileID `json:"merchant_profile_id" example:"8e1a2b3c-4d5e-4f6a-8b7c-9d0e1f2a3b4c" format:"uuid"`
+	MerchantOutletID     *model.MerchantOutletID `json:"merchant_outlet_id,omitempty" format:"uuid"`
+	InstallmentOrder     int                     `json:"installment_order" example:"2"`
+	PrincipalAmountMinor uint64                  `json:"principal_amount_minor" example:"25000000"`
+	TotalAmountMinor     uint64                  `json:"total_amount_minor" example:"25000000"`
+	LateFeeAmountMinor   uint64                  `json:"late_fee_amount_minor" example:"0"`
+	Currency             model.Currency          `json:"currency" example:"IRR"`
+	DueAt                time.Time               `json:"due_at" example:"2026-09-09T12:00:00Z"`
+	GracePeriodDays      uint                    `json:"grace_period_days" example:"4"`
+	Status               model.InstallmentStatus `json:"status" example:"due" enums:"scheduled,due,overdue"`
+	PaidAt               *time.Time              `json:"paid_at,omitempty"`
+}
+
+type repaymentDueInstallmentResponse struct {
+	CustomerPayableAmountMinor *uint64 `json:"customer_payable_amount_minor" extensions:"x-nullable"`
+
+	ID                uuid.UUID               `json:"id" format:"uuid"`
+	ContractID        uuid.UUID               `json:"contract_id" format:"uuid"`
+	InstallmentOrder  int                     `json:"installment_order"`
+	TotalAmountMinor  uint64                  `json:"total_amount_minor"`
+	Currency          model.Currency          `json:"currency"`
+	DueAt             time.Time               `json:"due_at"`
+	Status            model.InstallmentStatus `json:"status"`
+	HasPendingPayment bool                    `json:"has_pending_payment"`
+}
+
+type repaymentNextPayableResponse struct {
+	OutstandingAmountMinor uint64                  `json:"outstanding_amount_minor"`
+	PaymentBlockReason     string                  `json:"payment_block_reason,omitempty"`
+	InstallmentID          uuid.UUID               `json:"installment_id" format:"uuid"`
+	ContractID             uuid.UUID               `json:"contract_id" format:"uuid"`
+	InstallmentOrder       int                     `json:"installment_order"`
+	PayableAmountMinor     uint64                  `json:"payable_amount_minor"`
+	Currency               model.Currency          `json:"currency"`
+	DueAt                  time.Time               `json:"due_at"`
+	Status                 model.InstallmentStatus `json:"status"`
+	HasPendingPayment      bool                    `json:"has_pending_payment"`
+	PayableAmountKnown     bool                    `json:"payable_amount_known"`
+}
+
+type repaymentSummaryResponse struct {
+	DueInstallments   []repaymentDueInstallmentResponse `json:"due_installments"`
+	DueCount          int                               `json:"due_count"`
+	UnpaidCount       int                               `json:"unpaid_count"`
+	NextPayable       *repaymentNextPayableResponse     `json:"next_payable"`
+	HasPendingPayment bool                              `json:"has_pending_payment"`
+}
+
+type unpaidInstallmentsListData struct {
+	Installments []unpaidInstallmentResponse `json:"installments"`
+	Repayment    repaymentSummaryResponse    `json:"repayment"`
+}
+
+func toUnpaidInstallmentsListData(
+	output customeraccountuc.ListUnpaidInstallmentsOutput,
+) unpaidInstallmentsListData {
+	items := make([]unpaidInstallmentResponse, 0, len(output.Installments))
+	for _, item := range output.Installments {
+		items = append(items, unpaidInstallmentResponse{
+			CustomerPayableAmountMinor: item.CustomerPayableAmountMinor,
+			ID:                         item.ID.UUID(),
+			ContractID:                 item.ContractID,
+			MerchantProfileID:          item.MerchantProfileID,
+			MerchantOutletID:           item.MerchantOutletID,
+			InstallmentOrder:           item.InstallmentOrder,
+			PrincipalAmountMinor:       item.PrincipalAmountMinor,
+			TotalAmountMinor:           item.TotalAmountMinor,
+			LateFeeAmountMinor:         item.LateFeeAmountMinor,
+			Currency:                   item.Currency,
+			DueAt:                      item.DueAt,
+			GracePeriodDays:            item.GracePeriodDays,
+			Status:                     item.Status,
+			PaidAt:                     item.PaidAt,
+		})
+	}
+
+	dueItems := make([]repaymentDueInstallmentResponse, 0, len(output.Repayment.DueInstallments))
+	for _, item := range output.Repayment.DueInstallments {
+		dueItems = append(dueItems, repaymentDueInstallmentResponse{
+			CustomerPayableAmountMinor: item.CustomerPayableAmountMinor,
+			ID:                         item.ID.UUID(),
+			ContractID:                 item.ContractID.UUID(),
+			InstallmentOrder:           item.InstallmentOrder,
+			TotalAmountMinor:           item.TotalAmountMinor,
+			Currency:                   item.Currency,
+			DueAt:                      item.DueAt.UTC(),
+			Status:                     item.Status,
+			HasPendingPayment:          item.HasPendingPayment,
+		})
+	}
+
+	var nextPayable *repaymentNextPayableResponse
+	if output.Repayment.NextPayable != nil {
+		np := output.Repayment.NextPayable
+		nextPayable = &repaymentNextPayableResponse{
+			InstallmentID:          np.InstallmentID.UUID(),
+			ContractID:             np.ContractID.UUID(),
+			InstallmentOrder:       np.InstallmentOrder,
+			PayableAmountMinor:     np.PayableAmountMinor,
+			Currency:               np.Currency,
+			DueAt:                  np.DueAt.UTC(),
+			Status:                 np.Status,
+			HasPendingPayment:      np.HasPendingPayment,
+			PayableAmountKnown:     np.PayableAmountKnown,
+			OutstandingAmountMinor: np.OutstandingAmountMinor,
+			PaymentBlockReason:     np.PaymentBlockReason,
+		}
+	}
+
+	return unpaidInstallmentsListData{
+		Installments: items,
+		Repayment: repaymentSummaryResponse{
+			DueInstallments:   dueItems,
+			DueCount:          output.Repayment.DueCount,
+			UnpaidCount:       output.Repayment.UnpaidCount,
+			NextPayable:       nextPayable,
+			HasPendingPayment: output.Repayment.HasPendingPayment,
+		},
+	}
+}
 
 func toGetContractInstallmentsInput(c *gin.Context) (customeraccountuc.GetContractInstallmentsInput, bool) {
 	const op = "customerrs.toGetContractInstallmentsInput"

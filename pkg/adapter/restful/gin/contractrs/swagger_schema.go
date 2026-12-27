@@ -1,6 +1,8 @@
 package contractrs
 
-import "github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
+import (
+	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
+)
 
 // CancelRequestSchema is a schema-only contract cancellation request body.
 type CancelRequestSchema cancelRequest

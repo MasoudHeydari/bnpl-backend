@@ -2,7 +2,6 @@ package healthrs
 
 import (
 	"github.com/gin-gonic/gin"
-
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/healthcheckuc"
 )
 

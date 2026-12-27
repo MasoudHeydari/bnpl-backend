@@ -4,23 +4,10 @@ import (
 	"net/http"
 
 	"github.com/gin-gonic/gin"
-
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/customercredituc"
 )
-
-// GetSuccessSchema is a schema-only success envelope for customer credit summary.
-type GetSuccessSchema struct {
-	Data allCreditSummariesResponse      `json:"data"`
-	Meta serdser.SuccessMetaNoPagination `json:"meta"`
-}
-
-// GetSingleSuccessSchema documents the optional legacy credit_kind query.
-type GetSingleSuccessSchema struct {
-	Data creditSummaryResponse           `json:"data"`
-	Meta serdser.SuccessMetaNoPagination `json:"meta"`
-}
 
 // Get handles GET /api/v1/customer-credit.
 //

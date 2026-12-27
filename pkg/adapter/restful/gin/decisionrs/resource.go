@@ -2,7 +2,6 @@ package decisionrs
 
 import (
 	"github.com/gin-gonic/gin"
-
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/decisionuc"
 )
 

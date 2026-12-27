@@ -1,20 +1,10 @@
 package customerrs
 
 import (
-	"fmt"
 	"net/http"
-	"time"
 
 	"github.com/gin-gonic/gin"
-	"github.com/google/uuid"
-
-	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/pagination"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
-	"github.com/parstis/bnpl-backend/pkg/core/cerr"
-	"github.com/parstis/bnpl-backend/pkg/core/model"
-	corepagination "github.com/parstis/bnpl-backend/pkg/core/pagination"
-	"github.com/parstis/bnpl-backend/pkg/core/permission"
-	"github.com/parstis/bnpl-backend/pkg/core/usecase/customeraccountuc"
 )
 
 // publicPaymentStatus is the user-facing finalized payment status.
@@ -108,111 +98,4 @@ func (rs *resource) ListPayments(c *gin.Context) {
 		serdser.SuccessMessageInstallmentPaymentHistoryListed,
 		page,
 	)
-}
-
-func toListPaymentsInput(c *gin.Context) (customeraccountuc.ListPaymentsInput, bool) {
-	const op = "customerrs.toListPaymentsInput"
-
-	authCtx, ok := permission.FromContext(c.Request.Context())
-	if !ok {
-		serdser.SerErr(c, cerr.Unauthorized(
-			fmt.Errorf("%s: authentication context is missing", op),
-		))
-		return customeraccountuc.ListPaymentsInput{}, false
-	}
-
-	page, ok := pagination.ParseKeyset(c)
-	if !ok {
-		return customeraccountuc.ListPaymentsInput{}, false
-	}
-
-	page.Order = corepagination.OrderDesc
-
-	return customeraccountuc.ListPaymentsInput{
-		ExternalSubjectID: authCtx.SubjectID.AsExternalSubjectID(),
-		Page:              page,
-	}, true
-}
-
-type paymentResponse struct {
-	ID            uuid.UUID            `json:"id" example:"3fa85f64-5717-4562-b3fc-2c963f66afa6" format:"uuid"`
-	ContractID    model.ContractID     `json:"contract_id" example:"7c9e6679-7425-40de-944b-e07fc1f90ae7" format:"uuid"`
-	InstallmentID model.InstallmentID  `json:"installment_id" example:"0a1b2c3d-4e5f-6789-abcd-ef0123456789" format:"uuid"`
-	AmountMinor   uint64               `json:"amount_minor" example:"25000000"`
-	Currency      model.Currency       `json:"currency" example:"IRR"`
-	Status        publicPaymentStatus  `json:"status" example:"succeeded" enums:"succeeded,failed,canceled"`
-	Purpose       publicPaymentPurpose `json:"purpose" example:"installment" enums:"first_installment,installment"`
-	CreatedAt     time.Time            `json:"created_at" example:"2026-08-09T12:00:00Z"`
-	CompletedAt   *time.Time           `json:"completed_at,omitempty" example:"2026-08-09T12:05:00Z"`
-}
-
-func toPaymentsKeysetPage(
-	output customeraccountuc.ListPaymentsOutput,
-) (corepagination.KeysetPage[paymentResponse], error) {
-	items := make([]paymentResponse, 0, len(output.Payments))
-	for _, item := range output.Payments {
-		status, err := toPublicStatus(item.Status)
-		if err != nil {
-			return corepagination.KeysetPage[paymentResponse]{}, err
-		}
-
-		purpose, err := toPublicPurpose(item.Purpose)
-		if err != nil {
-			return corepagination.KeysetPage[paymentResponse]{}, err
-		}
-
-		items = append(items, paymentResponse{
-			ID:            item.ID.UUID(),
-			ContractID:    item.ContractID,
-			InstallmentID: item.InstallmentID,
-			AmountMinor:   item.AmountMinor,
-			Currency:      item.Currency,
-			Status:        status,
-			Purpose:       purpose,
-			CreatedAt:     item.CreatedAt,
-			CompletedAt:   item.CompletedAt,
-		})
-	}
-
-	return corepagination.KeysetPage[paymentResponse]{
-		Data: items,
-		Meta: output.Page,
-	}, nil
-}
-
-func toPublicStatus(state model.PaymentAttemptState) (publicPaymentStatus, error) {
-	const op = "customerrs.toPublicStatus"
-
-	switch state {
-	case model.SucceededPaymentAttemptState:
-		return publicStatusSucceeded, nil
-
-	case model.FailedPaymentAttemptState:
-		return publicStatusFailed, nil
-
-	case model.CanceledPaymentAttemptState:
-		return publicStatusCanceled, nil
-
-	default:
-		return "", cerr.InternalError(fmt.Errorf(
-			"%s: unexpected payment attempt state for public history: %s", op, state,
-		))
-	}
-}
-
-func toPublicPurpose(purpose model.FinancialCorePaymentPurpose) (publicPaymentPurpose, error) {
-	const op = "customerrs.toPublicPurpose"
-
-	switch purpose {
-	case model.CheckoutFirstInstallmentFinancialCorePaymentPurpose:
-		return publicPurposeFirstInstallment, nil
-
-	case model.InstallmentRepaymentFinancialCorePaymentPurpose:
-		return publicPurposeInstallment, nil
-
-	default:
-		return "", cerr.InternalError(fmt.Errorf(
-			"%s: unexpected payment attempt purpose for public history: %s", op, purpose,
-		))
-	}
 }

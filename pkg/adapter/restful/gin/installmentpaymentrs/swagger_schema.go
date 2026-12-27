@@ -1,6 +1,8 @@
 package installmentpaymentrs
 
-import "github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
+import (
+	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
+)
 
 // CreatePaymentAttemptRequestSchema is a schema-only payment-attempt request body.
 type CreatePaymentAttemptRequestSchema createPaymentAttemptRequest
