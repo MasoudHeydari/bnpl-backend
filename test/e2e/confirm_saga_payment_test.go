@@ -483,3 +483,111 @@ func assertAcceptablePaymentRetryConfirm(t *testing.T, err error) {
 		t.Fatalf("retry Confirm returned %s (%s): %v", appErr.Code, appErr.MessageKey, err)
 	}
 }
+
+// A result can arrive between committed session creation and the Confirm
+// response. The result consumer must win over the stale request projection.
+func TestE2E_CheckoutReplacementFailureBeforeConfirmResponse(t *testing.T) {
+	resetDatabase(t)
+	external := newExternalCustomer(t)
+	var active atomic.Bool
+	arrived := make(chan model.PaymentAttemptID, 1)
+	release := make(chan struct{})
+	h := newConfirmSagaHarness(t, confirmSagaHarnessOptions{externalCustomerID: external,
+		afterPaymentURL: func(_ context.Context, _ model.ContractID, attempt model.PaymentAttemptID) {
+			if active.Load() {
+				arrived <- attempt
+				<-release
+			}
+		},
+	})
+	seed := seedInitialPaymentCheckout(t, h, external)
+	initial, err := h.CheckoutSession.Confirm(h.ctx, confirmInputForSeed(seed))
+	require.NoError(t, err)
+	contract := h.queryContractBySession(initial.Session)
+	first := h.queryCheckoutPaymentAttempt(contract.ID)
+	h.processPaymentResult(h.buildCheckoutPaymentFailureProcessInput(first, contract, "initial-failed"))
+	input := confirmInputForSeed(seed)
+	input.IdempotencyKey = "explicit-retry-race"
+	input.RetryPaymentToken = first.ID.CheckoutRetryToken().String()
+	active.Store(true)
+	type outcome struct {
+		output checkoutsessionuc.ConfirmOutput
+		err    error
+	}
+	done := make(chan outcome, 1)
+	go func() { out, err := h.CheckoutSession.Confirm(h.ctx, input); done <- outcome{out, err} }()
+	select {
+	case id := <-arrived:
+		attempt := h.queryCheckoutPaymentAttempt(contract.ID)
+		require.Equal(t, id, attempt.ID)
+		current := h.queryContractBySession(h.querySession(seed.Session.ID))
+		h.processPaymentResult(h.buildCheckoutPaymentFailureProcessInput(attempt, current, "replacement-failed-before-response"))
+	case <-time.After(15 * time.Second):
+		close(release)
+		t.Fatal("payment URL barrier was not reached")
+	}
+	close(release)
+	select {
+	case result := <-done:
+		if result.err == nil {
+			require.False(t, result.output.PaymentRequired)
+			require.Empty(t, result.output.Payment.PaymentLink)
+		}
+	case <-time.After(15 * time.Second):
+		t.Fatal("Confirm did not finish")
+	}
+	require.Equal(t, model.OpenCheckoutSessionStatus, h.querySession(seed.Session.ID).Status)
+	require.Equal(t, 2, h.countCheckoutPaymentAttempts(contract.ID))
+	require.Equal(t, model.FailedPaymentAttemptState, h.queryCheckoutPaymentAttempt(contract.ID).State)
+}
+
+func TestE2E_CheckoutInitialFailureBeforeSagaSubmissionAckAllowsExplicitRetry(t *testing.T) {
+	resetDatabase(t)
+	external := newExternalCustomer(t)
+	var active atomic.Bool
+	active.Store(true)
+	arrived := make(chan model.PaymentAttemptID, 1)
+	release := make(chan struct{})
+	h := newConfirmSagaHarness(t, confirmSagaHarnessOptions{externalCustomerID: external,
+		afterPaymentURL: func(_ context.Context, _ model.ContractID, attempt model.PaymentAttemptID) {
+			if active.Load() {
+				arrived <- attempt
+				<-release
+			}
+		},
+	})
+	seed := seedInitialPaymentCheckout(t, h, external)
+	first := confirmInputForSeed(seed)
+	first.IdempotencyKey = "initial-confirm-before-ack"
+	done := make(chan error, 1)
+	go func() { _, err := h.CheckoutSession.Confirm(h.ctx, first); done <- err }()
+	var firstID model.PaymentAttemptID
+	select {
+	case firstID = <-arrived:
+		contract := h.queryContractBySession(h.querySession(seed.Session.ID))
+		attempt := h.queryCheckoutPaymentAttempt(contract.ID)
+		require.Equal(t, firstID, attempt.ID)
+		h.processPaymentResult(h.buildCheckoutPaymentFailureProcessInput(attempt, contract, "initial-failed-before-saga-ack"))
+	case <-time.After(15 * time.Second):
+		close(release)
+		t.Fatal("initial payment URL barrier not reached")
+	}
+	active.Store(false)
+	close(release)
+	select {
+	case <-done:
+	case <-time.After(15 * time.Second):
+		t.Fatal("initial confirm did not return")
+	}
+	require.Equal(t, model.OpenCheckoutSessionStatus, h.querySession(seed.Session.ID).Status)
+	status, err := h.CheckoutSession.GetExternalConfirmationStatus(h.ctx, checkoutsessionuc.GetExternalConfirmationStatusInput{Token: seed.Session.PublicToken})
+	require.NoError(t, err)
+	require.Equal(t, checkoutsessionuc.ConfirmationNextActionRetryPayment, status.NextAction)
+	retry := first
+	retry.IdempotencyKey = "new-explicit-command"
+	retry.RetryPaymentToken = firstID.CheckoutRetryToken().String()
+	out, err := h.CheckoutSession.Confirm(h.ctx, retry)
+	require.NoError(t, err)
+	require.True(t, out.PaymentRequired)
+	require.Equal(t, 2, h.countCheckoutPaymentAttempts(out.Contract.ID))
+}

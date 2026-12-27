@@ -417,21 +417,26 @@ func (uc *UseCase) replaceTerminalCheckoutPaymentAttempt(
 			createdNow = true
 
 			obligationID := strings.TrimSpace(optionalStringValue(current.FinancialCollectionObligationID))
-			if obligationID == "" {
-				replaced = created
-				return nil
+			if obligationID != "" {
+				bound, bindErr := attemptQ.BindCollectionObligationIfAbsent(ctx, created.ID, obligationID, now)
+				if bindErr != nil {
+					return bindErr
+				}
+
+				// Keep the immutable child items when binding the financial obligation.
+				bound.Items = created.Items
+				created = bound
 			}
 
-			bound, bindErr := attemptQ.BindCollectionObligationIfAbsent(ctx, created.ID, obligationID, now)
-			if bindErr != nil {
-				return bindErr
+			// Enter processing atomically with the new admitted attempt, before
+			// FC dispatch. A failure result can then safely reopen this checkout.
+			if session.Status == model.OpenCheckoutSessionStatus {
+				if _, err := sessionQ.UpdateStatus(ctx, session.ID, model.ProcessingCheckoutSessionStatus, now); err != nil {
+					return err
+				}
 			}
 
-			// Binding updates the attempt row, not its immutable child items.
-			// Keep the persisted snapshot that CreateCheckoutWithItems returned.
-			bound.Items = created.Items
-			replaced = bound
-
+			replaced = created
 			return nil
 		})
 	})

@@ -971,6 +971,22 @@ func (h *harness) expectCheckoutPaymentAttemptLoad(paymentRequired bool) {
 	).Return(h.createdContract(true).PaymentAttempt, nil).Once()
 }
 
+// expectSubmittedPaymentProjection models persisted FC metadata after the
+// submission returns; tests still require a usable redirect, not a policy flag.
+func (h *harness) expectSubmittedPaymentProjection(session model.CheckoutSession) {
+	h.t.Helper()
+	created := h.createdContract(true)
+	contract, attempt := created.Contract, created.PaymentAttempt
+	contract.DecisionID = h.decisionID
+	intent, paymentSession, url, expiry := "fc-intent", "fc-session", "https://payment.test/continue", h.now.Add(time.Minute)
+	contract.FinancialPaymentIntentID, contract.FinancialPaymentSessionID, contract.FinancialPaymentLink, contract.FinancialPaymentExpiresAt = &intent, &paymentSession, &url, &expiry
+	attempt.FinancialPaymentIntentID, attempt.FinancialPaymentSessionID, attempt.PaymentURL, attempt.FinancialPaymentExpiresAt = &intent, &paymentSession, &url, &expiry
+	attempt.State = model.SubmittedPaymentAttemptState
+	h.contractTx.EXPECT().LockByID(h.ctx, h.contractID).Return(contract, nil).Once()
+	h.attemptTx.EXPECT().LockAllByContractID(h.ctx, h.contractID).Return([]model.PaymentAttempt{attempt}, nil).Once()
+	h.sessionTx.EXPECT().LockByID(h.ctx, h.sessionID).Return(session, nil).Once()
+}
+
 // expectOTPContinuationDeps expects Saga (optional) → Contract → PaymentAttempt
 // locks used by lockOTPContinuationDepsInTx. Sessions without ConfirmationAttemptID
 // skip the saga lookup. Payment session metadata is left incomplete so Saga

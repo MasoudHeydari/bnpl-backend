@@ -104,6 +104,7 @@ func TestConfirm_MatchingGenerationClaimsSessionAndLinksContract(t *testing.T) {
 					PolicyID: "checkout_contract_approval", PolicyVersion: "v1",
 				}, nil).Once()
 				h.expectCheckoutPaymentAttemptLoad(true)
+				h.expectSubmittedPaymentProjection(processing)
 			}
 
 			output, err := h.uc.Confirm(h.ctx, h.confirmInput(1))
@@ -258,6 +259,7 @@ func TestConfirm_RetryWhileConfirmingWithContractResumesLinkageAndPayment(t *tes
 	h.sessionTx.EXPECT().UpdateStatus(h.ctx, h.sessionID, model.ProcessingCheckoutSessionStatus, h.now).
 		Return(processing, nil).Once()
 
+	h.expectSubmittedPaymentProjection(processing)
 	output, err := h.uc.Confirm(h.ctx, h.confirmInput(1))
 	require.NoError(t, err)
 	require.Equal(t, h.contractID, output.Contract.ID)
@@ -375,6 +377,9 @@ func TestConfirm_RetryAfterProcessingOrFinancialSuccessReplaysExistingContract(t
 			}
 
 			h.expectCheckoutPaymentAttemptLoad(tt.paymentRequired)
+			if tt.paymentRequired {
+				h.expectSubmittedPaymentProjection(existing)
+			}
 
 			output, err := h.uc.Confirm(h.ctx, h.confirmInput(1))
 			require.NoError(t, err)

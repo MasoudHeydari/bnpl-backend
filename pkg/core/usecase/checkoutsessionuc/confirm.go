@@ -995,18 +995,7 @@ func (uc *UseCase) replayConfirm(
 			return ConfirmOutput{}, submitErr
 		}
 
-		awaiting, awaitErr := uc.markOpenCheckoutAwaitingPaymentResult(ctx, session)
-		if awaitErr != nil {
-			return ConfirmOutput{}, awaitErr
-		}
-
-		return ConfirmOutput{
-			Session:         awaiting,
-			Contract:        submitted.Contract,
-			PaymentRequired: submitted.PaymentRequired,
-			PaymentAttempt:  submitted.PaymentAttempt,
-			Payment:         submitted.Payment,
-		}, nil
+		return uc.projectSubmittedCheckout(ctx, session, submitted)
 	}
 
 	// An ACTIVE payment-based contract is never an instruction to issue a
@@ -1378,58 +1367,89 @@ func (uc *UseCase) recordCheckoutPaymentStateConflict(
 	return nil
 }
 
-// markOpenCheckoutAwaitingPaymentResult moves a linked open checkout back to
-// processing after a replacement payment has been submitted. Open cannot stay
-// open while an authoritative result is outstanding: cancel and expiry would
-// otherwise race the payment, and success could not complete the session.
-func (uc *UseCase) markOpenCheckoutAwaitingPaymentResult(
-	ctx context.Context,
-	session model.CheckoutSession,
-) (model.CheckoutSession, error) {
-	const op = "checkoutsessionuc.UseCase.markOpenCheckoutAwaitingPaymentResult"
-
-	if session.Status != model.OpenCheckoutSessionStatus || session.ContractID == nil || session.ContractID.IsZero() {
-		return session, nil
-	}
-
-	var updated model.CheckoutSession
+// projectSubmittedCheckout is a current payment-action snapshot, not an
+// instruction to dispatch. The caller has already submitted the exact command.
+// A concurrent authoritative result wins before the UI receives a redirect.
+// Lock order matches financial result handling: Contract -> Attempts -> Session.
+func (uc *UseCase) projectSubmittedCheckout(ctx context.Context, session model.CheckoutSession, submitted contractuc.CreateContractOutput) (ConfirmOutput, error) {
+	const op = "checkoutsessionuc.UseCase.projectSubmittedCheckout"
+	var output ConfirmOutput
 	err := uc.pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
 		return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
-			sessionQ := uc.checkoutSession.Tx(tx)
-
-			locked, lockErr := sessionQ.LockByID(ctx, session.ID)
-			if lockErr != nil {
-				return lockErr
+			contractQ := uc.contract.Tx(tx)
+			contract, err := contractQ.LockByID(ctx, submitted.Contract.ID)
+			if err != nil {
+				return err
 			}
 
-			if locked.Status != model.OpenCheckoutSessionStatus ||
-				locked.ContractID == nil ||
-				*locked.ContractID != *session.ContractID {
-				updated = locked
+			attemptQ := uc.paymentAttempt.Tx(tx)
+			attempts, err := attemptQ.LockAllByContractID(ctx, contract.ID)
+			if err != nil {
+				return err
+			}
 
+			sessionQ := uc.checkoutSession.Tx(tx)
+			locked, err := sessionQ.LockByID(ctx, session.ID)
+			if err != nil {
+				return err
+			}
+
+			if locked.ContractID == nil || *locked.ContractID != contract.ID {
+				return checkoutSessionNotContinuableError(fmt.Errorf("%s: checkout contract binding changed", op))
+			}
+
+			output = ConfirmOutput{Session: locked, Contract: contract}
+			now := uc.clock.Now().UTC()
+			if !contract.AllowsCheckoutPaymentInitiationAt(now) || locked.Status.IsFinanciallySuccessful() || locked.Status.IsTerminal() {
 				return nil
 			}
 
-			now := uc.clock.Now().UTC()
-			if transitionErr := locked.Status.ValidateTransitionTo(model.ProcessingCheckoutSessionStatus); transitionErr != nil {
-				return cerr.InternalError(fmt.Errorf("%s: %w", op, transitionErr))
+			var exact *model.PaymentAttempt
+			allFailed := len(attempts) > 0
+			for i := range attempts {
+				a := &attempts[i]
+				if a.State == model.SucceededPaymentAttemptState || a.FinancialPaidAt != nil || a.AppliedAt != nil {
+					return nil
+				}
+
+				allFailed = allFailed && resolvedCheckoutPaymentFailure(*a)
+				if a.ID == submitted.PaymentAttempt.ID {
+					exact = a
+				}
 			}
 
-			row, statusErr := sessionQ.UpdateStatus(ctx, locked.ID, model.ProcessingCheckoutSessionStatus, now)
-			if statusErr != nil {
-				return statusErr
+			if allFailed && locked.Status == model.ProcessingCheckoutSessionStatus {
+				row, err := sessionQ.UpdateStatus(ctx, locked.ID, model.OpenCheckoutSessionStatus, now)
+				if err != nil {
+					return err
+				}
+
+				output.Session = row
+				return nil
 			}
 
-			updated = row
+			if exact == nil || exact.State != model.SubmittedPaymentAttemptState || exact.FinancialOutcomeResolved ||
+				!model.CheckoutPaymentSessionUsableAt(contract, *exact, now) ||
+				(locked.Status != model.ProcessingCheckoutSessionStatus && locked.Status != model.OpenCheckoutSessionStatus) {
+				return nil
+			}
 
+			if locked.Status == model.OpenCheckoutSessionStatus {
+				row, err := sessionQ.UpdateStatus(ctx, locked.ID, model.ProcessingCheckoutSessionStatus, now)
+				if err != nil {
+					return err
+				}
+
+				output.Session = row
+			}
+
+			output.PaymentRequired = true
+			output.PaymentAttempt = *exact
+			output.Payment = contractuc.CheckoutPaymentProjection(contract)
 			return nil
 		})
 	})
-	if err != nil {
-		return model.CheckoutSession{}, err
-	}
-
-	return updated, nil
+	return output, err
 }
 
 // externalFulfillmentPausedBySaga reports whether the confirmation Saga has

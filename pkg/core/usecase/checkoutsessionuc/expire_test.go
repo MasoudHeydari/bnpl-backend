@@ -241,6 +241,7 @@ func TestConfirm_ConfirmingSessionPastTTLIsNotExpiredLazily(t *testing.T) {
 	h.sessionTx.EXPECT().UpdateStatus(h.ctx, h.sessionID, model.ProcessingCheckoutSessionStatus, h.now).
 		Return(processing, nil).Once()
 
+	h.expectSubmittedPaymentProjection(processing)
 	output, err := h.uc.Confirm(h.ctx, h.confirmInput(1))
 	require.NoError(t, err)
 	require.Equal(t, model.ProcessingCheckoutSessionStatus, output.Session.Status)

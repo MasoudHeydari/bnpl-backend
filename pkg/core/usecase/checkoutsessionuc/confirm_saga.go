@@ -941,6 +941,29 @@ func (s *confirmPaymentSubmittedStep) ExecuteTx(
 		return saga.StepResult{}, fmt.Errorf("%s: session has no linked contract", op)
 	}
 
+	// A definitive unsuccessful result may arrive after submission but
+	// before this Saga acknowledgement. The consumer has already reopened
+	// the linked session; the original instruction is completed, not in
+	// reconciliation. Read without taking Contract/Attempt locks after the
+	// Session lock; a new buyer retry must itself acquire that Session lock.
+	if session.Status == model.OpenCheckoutSessionStatus {
+		contractQ := s.def.contract.Tx(tx)
+		contract, err := contractQ.GetByID(ctx, *session.ContractID)
+		if err != nil {
+			return saga.StepResult{}, err
+		}
+
+		attemptQ := s.def.paymentAttempt.Tx(tx)
+		attempt, err := attemptQ.GetByContractIDAndPurposeWithItems(ctx, contract.ID, model.CheckoutFirstInstallmentFinancialCorePaymentPurpose)
+		if err != nil {
+			return saga.StepResult{}, err
+		}
+
+		if contract.Status == model.PaymentPendingContractStatus && resolvedCheckoutPaymentFailure(attempt) {
+			return saga.StepResult{Outcome: saga.StepOutcomeCompleted}, nil
+		}
+	}
+
 	if session.Status != model.ProcessingCheckoutSessionStatus &&
 		!session.Status.IsFinanciallySuccessful() {
 		reason := fmt.Sprintf("session %s is %s after payment submit", sessionID, session.Status)

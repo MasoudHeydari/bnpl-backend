@@ -67,6 +67,7 @@ func TestConfirmExternal_FreshOTPOnProcessingRunsConfirmCore(t *testing.T) {
 	h.expectCheckoutPaymentAttemptLoad(true)
 
 	h.expectExternalConfirmPreflight(pending)
+	h.expectSubmittedPaymentProjection(verified)
 	output, err := h.uc.ConfirmExternal(h.ctx, h.confirmExternalInput(testOTPCode, 1))
 	require.NoError(t, err)
 	require.Equal(t, model.ProcessingCheckoutSessionStatus, output.Session.Status)

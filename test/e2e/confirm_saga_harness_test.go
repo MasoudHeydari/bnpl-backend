@@ -153,12 +153,23 @@ type confirmSagaHarness struct {
 	definitions                saga.DefinitionResolver
 }
 
+type paymentURLBarrierObserver struct {
+	contractuc.Observer
+	after func(context.Context, model.ContractID, model.PaymentAttemptID)
+}
+
+func (o paymentURLBarrierObserver) PaymentURLObtained(ctx context.Context, contract model.ContractID, attempt model.PaymentAttemptID) {
+	o.Observer.PaymentURLObtained(ctx, contract, attempt)
+	o.after(ctx, contract, attempt)
+}
+
 type confirmSagaHarnessOptions struct {
 	customerSubjectResolver                  extcustomer.SubjectResolver
 	organizationalCredit                     bool
 	hooks                                    checkoutsessionuc.ConfirmationSagaHooks
 	externalCustomerID                       model.ExternalCustomerID
 	beforeTerminalCheckoutPaymentReplacement func(context.Context) error
+	afterPaymentURL                          func(context.Context, model.ContractID, model.PaymentAttemptID)
 	notificationSubmitter                    extnotification.Submitter
 }
 
@@ -343,8 +354,12 @@ func newConfirmSagaHarness(t *testing.T, opts confirmSagaHarnessOptions) *confir
 	)
 	require.NoError(t, err)
 
-	contractObserver, err := observer.NewContract(infra.Logger)
+	baseContractObserver, err := observer.NewContract(infra.Logger)
 	require.NoError(t, err)
+	var contractObserver contractuc.Observer = baseContractObserver
+	if opts.afterPaymentURL != nil {
+		contractObserver = paymentURLBarrierObserver{Observer: baseContractObserver, after: opts.afterPaymentURL}
+	}
 
 	admission, err := merchantadmission.New(
 		repos.MerchantProfile,
