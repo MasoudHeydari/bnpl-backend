@@ -5,6 +5,7 @@ package e2e_test
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -12,13 +13,18 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/require"
 
+	"github.com/parstis/bnpl-backend/cmd/bnpl/bootstrap"
 	"github.com/parstis/bnpl-backend/pkg/adapter/config"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantonboardingdraftrp"
+	financialcorefake "github.com/parstis/bnpl-backend/pkg/adapter/external/services/financialcore/fake"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/merchantpaymentlinkrs"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/header"
+	"github.com/parstis/bnpl-backend/pkg/core/external/checkoutpayment"
 	extmerchant "github.com/parstis/bnpl-backend/pkg/core/external/merchant"
+	"github.com/parstis/bnpl-backend/pkg/core/messaging"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/permission"
 	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/merchantcommission"
@@ -193,6 +199,10 @@ func TestE2E_PointPaymentLinkManagementHTTP(t *testing.T) {
 }
 
 type publishedPointLinkFixture struct {
+	app           *bootstrap.App
+	db            *pgxpool.Pool
+	fc            *financialcorefake.Client
+	profile       model.MerchantProfileID
 	engine        *gin.Engine
 	client        onboardingHTTP
 	merchant      model.ExternalMerchantID
@@ -230,7 +240,7 @@ func (fx publishedPointLinkFixture) postJSON(
 	return fx.client.post(path, headers, body, status)
 }
 
-func activatePublishedPointLinkFixture(t *testing.T) publishedPointLinkFixture {
+func activatePublishedPointLinkFixture(t *testing.T, planCodes ...string) publishedPointLinkFixture {
 	t.Helper()
 
 	db := newMerchantFreeDevelopmentDatabase(t)
@@ -250,6 +260,8 @@ func activatePublishedPointLinkFixture(t *testing.T) publishedPointLinkFixture {
 		SalesChannelReferenceClient: app.External.MerchantSalesChannels,
 		reference:                   testPointCheckoutChannel(merchant, app.Infrastructure.Clock.Now().UTC()),
 	}
+	fc, ok := app.External.CheckoutPaymentClient.(*financialcorefake.Client)
+	require.True(t, ok)
 	destinationID := model.ExternalSettlementDestinationID(uuid.New())
 	app.External.CheckoutPaymentClient = pointCheckoutFCFixture{
 		Client: app.External.CheckoutPaymentClient,
@@ -381,12 +393,17 @@ func activatePublishedPointLinkFixture(t *testing.T) publishedPointLinkFixture {
 	)
 	require.NoError(t, err)
 
+	planCode := ""
+	if len(planCodes) > 0 {
+		planCode = planCodes[0]
+	}
 	var plan model.FinancingPlanID
 	var planVersion model.FinancingPlanVersionID
 	require.NoError(t, db.QueryRow(ctx, `
 		SELECT p.id, v.id FROM bnpl.financing_plans p JOIN bnpl.financing_plan_versions v
 		  ON v.plan_id=p.id AND v.version=p.current_version
-		WHERE p.status='active' AND v.published_at IS NOT NULL ORDER BY p.code LIMIT 1`,
+		WHERE p.status='active' AND v.published_at IS NOT NULL AND ($1 = '' OR p.code=$1) ORDER BY p.code LIMIT 1`,
+		planCode,
 	).Scan(&plan, &planVersion))
 	grant := localFakeProviderActor(permission.MerchantFinancingEligibilitiesManageAny, permission.MerchantPurchaseChannelEligibilitiesManageAny)
 	client.post("/admin/merchant/onboarding-points/eligibility", onboardingCommand(grant), map[string]any{
@@ -482,6 +499,7 @@ func activatePublishedPointLinkFixture(t *testing.T) publishedPointLinkFixture {
 
 	reader := localFakeProviderActor(permission.MerchantPaymentLinksReadMerchant)
 	return publishedPointLinkFixture{
+		app: app, db: db, fc: fc, profile: profileID,
 		engine:        engine,
 		client:        client,
 		merchant:      merchant,
@@ -526,4 +544,95 @@ func (f pointLinkMerchantReferenceFixture) GetMerchant(
 	}
 
 	return ref, nil
+}
+
+// Exercise the actual authenticated Point route from published link through
+// definitive failure, explicit replacement, authoritative success and sale.
+func TestE2E_PublishedPointCheckoutRetriesAfterDefinitiveFailure(t *testing.T) {
+	fx := activatePublishedPointLinkFixture(t, "pay_in_4_upfront")
+	ctx := fakeProviderCheckoutContext(t)
+	customer := prepareFakeProviderCheckoutCredit(ctx, t, fx.app, fx.db, fx.profile)
+	auth := authHeaders(customer.subjectID, permission.CheckoutSessionsReadSelf.Code, permission.CheckoutSessionsStartSelf.Code)
+	auth[header.IdempotencyKey] = uuid.NewString()
+	base := "/api/v1/payment/links/"
+	created := callPaymentLinkAcceptance(t, fx.engine, paymentLinkAcceptanceRequest{
+		method: http.MethodPost, path: base + fx.publicToken + "/checkout/sessions", auth: auth,
+		status: http.StatusCreated, body: `{"requested_amount_minor":10000000,"currency":"IRR"}`,
+	})
+	require.NotEmpty(t, created.Token)
+	path := base + "checkout/sessions/" + created.Token
+	selected := callPaymentLinkAcceptance(t, fx.engine, paymentLinkAcceptanceRequest{
+		method: http.MethodPut, path: path + "/selection", auth: auth, status: http.StatusOK,
+		body: fmt.Sprintf(`{"credit_kind":"pay_in_installments","expected_evaluation_generation":%d}`, created.EvaluationGeneration),
+	})
+	require.NotNil(t, selected.Offer)
+	require.Equal(t, "approved", string(selected.Offer.Outcome), "%+v", selected.Offer.Reason)
+	firstKey := uuid.NewString()
+	body := fmt.Sprintf(`{"evaluation_generation":%d}`, selected.EvaluationGeneration)
+	auth[header.IdempotencyKey] = firstKey
+	confirmed := callPaymentLinkAcceptance(t, fx.engine, paymentLinkAcceptanceRequest{
+		method: http.MethodPost, path: path + "/confirm", auth: auth, status: http.StatusOK, body: body,
+	})
+	require.True(t, confirmed.PaymentRequired)
+	require.NotEmpty(t, confirmed.RedirectURL)
+
+	var contract model.ContractID
+	var firstAttempt model.PaymentAttemptID
+	var intent string
+	require.NoError(t, fx.db.QueryRow(ctx, `
+SELECT c.id, p.id, p.financial_payment_intent_id
+FROM bnpl.checkout_sessions s JOIN bnpl.contracts c ON c.id=s.contract_id
+JOIN bnpl.payment_attempts p ON p.contract_id=c.id WHERE s.public_token=$1`, created.Token).Scan(&contract, &firstAttempt, &intent))
+	registry, err := fx.app.RegisterConsumers()
+	require.NoError(t, err)
+	topic := fx.app.Config.PaymentResultsTopic()
+	publisher := fakeProviderPaymentPublisher(func(publishCtx context.Context, destination string, msg messaging.Message) error {
+		require.Equal(t, topic, destination)
+		return registry.Handle(publishCtx, msg)
+	})
+	require.NoError(t, fx.fc.SetCheckoutOutcome(intent, checkoutpayment.FailedPaymentStatus))
+	require.NoError(t, fx.fc.PublishPaymentResult(ctx, publisher, topic, intent))
+	get := fx.getJSON(t, path, auth, http.StatusOK)
+	var state struct{ Data map[string]any }
+	require.NoError(t, json.Unmarshal(get.Body.Bytes(), &state))
+	require.Equal(t, "open", state.Data["status"])
+	require.Equal(t, true, state.Data["retry_payment_available"])
+	require.Equal(t, false, state.Data["new_commitment_allowed"])
+
+	auth[header.IdempotencyKey] = uuid.NewString()
+	retried := callPaymentLinkAcceptance(t, fx.engine, paymentLinkAcceptanceRequest{
+		method: http.MethodPost, path: path + "/confirm", auth: auth, status: http.StatusOK, body: body,
+	})
+	require.NotEmpty(t, retried.RedirectURL)
+	replayed := callPaymentLinkAcceptance(t, fx.engine, paymentLinkAcceptanceRequest{
+		method: http.MethodPost, path: path + "/confirm", auth: auth, status: http.StatusOK, body: body,
+	})
+	require.Equal(t, retried.RedirectURL, replayed.RedirectURL)
+	var secondAttempt model.PaymentAttemptID
+	var secondIntent string
+	require.NoError(t, fx.db.QueryRow(ctx, `SELECT id, financial_payment_intent_id FROM bnpl.payment_attempts WHERE contract_id=$1 AND id<>$2`, contract, firstAttempt).Scan(&secondAttempt, &secondIntent))
+	require.NotEqual(t, firstAttempt, secondAttempt)
+	require.NotEqual(t, intent, secondIntent)
+	require.NoError(t, fx.fc.SetCheckoutOutcome(secondIntent, checkoutpayment.SucceededPaymentStatus))
+	require.NoError(t, fx.fc.PublishPaymentResult(ctx, publisher, topic, secondIntent))
+	require.NoError(t, fx.fc.PublishPaymentResult(ctx, publisher, topic, secondIntent))
+
+	var status model.ContractStatus
+	var sessionStatus model.CheckoutSessionStatus
+	var attempts, successful, claims int
+	var exposure int64
+	require.NoError(t, fx.db.QueryRow(ctx, `
+SELECT c.status,s.status,
+(SELECT count(*) FROM bnpl.payment_attempts p WHERE p.contract_id=c.id),
+(SELECT count(*) FROM bnpl.payment_attempts p WHERE p.contract_id=c.id AND p.state='succeeded'),
+(SELECT count(*) FROM bnpl.credit_owner_checkout_claims cc WHERE cc.checkout_session_id=s.id AND cc.released_at IS NULL),
+a.exposure_amount_minor
+FROM bnpl.contracts c JOIN bnpl.checkout_sessions s ON s.contract_id=c.id JOIN bnpl.credit_accounts a ON a.id=c.credit_account_id
+WHERE c.id=$1 AND c.financial_merchant_entitlement_id IS NOT NULL`, contract).Scan(&status, &sessionStatus, &attempts, &successful, &claims, &exposure))
+	require.Equal(t, model.ActiveContractStatus, status)
+	require.Equal(t, model.CompletedCheckoutSessionStatus, sessionStatus)
+	require.Equal(t, 2, attempts)
+	require.Equal(t, 1, successful)
+	require.Zero(t, claims)
+	require.Positive(t, exposure)
 }
