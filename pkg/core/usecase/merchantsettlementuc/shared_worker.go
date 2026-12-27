@@ -132,6 +132,16 @@ func (uc *UseCase) loadSharedClaim(ctx context.Context, tx repo.Tx, claimed mode
 	if !planAllowsPayout(plan.Status) || !contractAllowsPayout(contract.Status) || current.AmountMinor == 0 {
 		return zero, cerr.Conflict(fmt.Errorf("%s: contract or settlement schedule does not allow dispatch", op))
 	}
+
+	completed, err := installmentQ.LockCommercialCompletion(ctx, current.ID)
+	if err != nil {
+		return zero, err
+	}
+
+	if !completed {
+		return zero, cerr.Conflict(fmt.Errorf("%s: commercial checkout completion is not eligible for new dispatch", op))
+	}
+
 	if contract.FinancialMerchantEntitlementID == nil ||
 		contract.FinancialMerchantEntitlementID.IsZero() || contract.MerchantProfileID != plan.MerchantProfileID ||
 		contract.Currency != plan.Currency {
@@ -188,7 +198,7 @@ func (uc *UseCase) dispatchSharedClaim(ctx context.Context, w *SettlementLifecyc
 	if err != nil {
 		return err
 	}
-	accepted, err := w.requestSettlement(ctx, intent, func(ctx context.Context, tx repo.Tx) error {
+	validateNewOperation := func(ctx context.Context, tx repo.Tx) error {
 		current, err := uc.loadSharedClaim(ctx, tx, claimed)
 		if err != nil {
 			return err
@@ -198,8 +208,17 @@ func (uc *UseCase) dispatchSharedClaim(ctx context.Context, w *SettlementLifecyc
 			current.entitlementID != intent.EntitlementID.String() {
 			return cerr.Conflict(fmt.Errorf("settlement economics changed before dispatch"))
 		}
+
+		return nil
+	}
+	accepted, err := w.requestSettlement(ctx, intent, validateNewOperation, func(ctx context.Context, tx repo.Tx) error {
+		if err := validateNewOperation(ctx, tx); err != nil {
+			return err
+		}
+
 		now := uc.clock.Now().UTC()
-		_, err = uc.installment.Tx(tx).MarkSent(ctx, repo.MarkMerchantSettlementInstallmentSentParams{
+		installmentQ := uc.installment.Tx(tx)
+		_, err := installmentQ.MarkSent(ctx, repo.MarkMerchantSettlementInstallmentSentParams{
 			ID: claimed.ID, ClaimOwner: uc.settings.ClaimOwner, ClaimGeneration: claimed.ClaimGeneration,
 			DispatchMerchantID: intent.MerchantID.String(), DispatchEntitlementID: intent.EntitlementID.String(),
 			ReconcileAt: now.Add(max(uc.settings.ReconcileDelay, uc.settings.ClaimLease)), UpdatedAt: now,
@@ -302,7 +321,7 @@ func (uc *UseCase) recoverSharedDispatch(ctx context.Context, w *SettlementLifec
 	if strings.HasPrefix(derefString(target.installment.LastErrorCode), "manual_review_") {
 		return nil // bounded scheduler may inspect local evidence, never resend
 	}
-	accepted, err = w.requestSettlement(ctx, intent, func(ctx context.Context, tx repo.Tx) error {
+	accepted, err = w.requestSettlement(ctx, intent, nil, func(ctx context.Context, tx repo.Tx) error {
 		if _, err := uc.plan.Tx(tx).LockByID(ctx, leased.PlanID); err != nil {
 			return err
 		}

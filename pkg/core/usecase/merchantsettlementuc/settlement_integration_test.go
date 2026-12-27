@@ -4,6 +4,7 @@ package merchantsettlementuc
 
 import (
 	"context"
+	"crypto/rand"
 	"errors"
 	"fmt"
 	"os"
@@ -32,6 +33,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/calendar/jalali"
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	extmerchantsettlement "github.com/parstis/bnpl-backend/pkg/core/external/merchantsettlement"
+	"github.com/parstis/bnpl-backend/pkg/core/merchantpaymentlink"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/policy"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
@@ -51,6 +53,8 @@ type pgSettlementFixture struct {
 	customer    uuid.UUID
 	account     uuid.UUID
 	merchant    uuid.UUID
+	outlet      model.MerchantOutletID
+	terminal    model.MerchantTerminalID
 	agreementID uuid.UUID
 
 	activatedAt time.Time
@@ -94,6 +98,8 @@ func newPGSettlementFixtureWithPolicies(t *testing.T, commissionJSON string, set
 		customer:    uuid.New(),
 		account:     uuid.New(),
 		merchant:    uuid.New(),
+		outlet:      model.MerchantOutletID(uuid.New()),
+		terminal:    model.MerchantTerminalID(uuid.New()),
 		agreementID: uuid.New(),
 		activatedAt: activatedAt,
 	}
@@ -118,6 +124,10 @@ func newPGSettlementFixtureWithPolicies(t *testing.T, commissionJSON string, set
 ) INSERT INTO customer_profiles(id,external_subject_id,external_customer_id,credit_owner_id,jurisdiction,status)
 SELECT $1,$2,$3,id,'IR','active' FROM created_credit_owner`, f.customer, uuid.New(), uuid.New())
 	f.exec(t, `INSERT INTO merchant_profiles(id,external_merchant_id,display_name,status,risk_tier,max_tenure_months,jurisdiction) VALUES($1,$2,'settlement-it','active','low',12,'IR')`, f.merchant, uuid.New())
+	f.exec(t, `INSERT INTO merchant_outlets(id, merchant_profile_id, external_merchant_id, external_outlet_id, status, presences, jurisdiction)
+SELECT $1,id, external_merchant_id,$2,'active','["PHYSICAL"]','IR' FROM merchant_profiles WHERE id=$3`, f.outlet, uuid.New(), f.merchant)
+	f.exec(t, `INSERT INTO merchant_terminals(id, merchant_outlet_id, external_merchant_id, terminal_id, channel, status)
+SELECT $1,id,external_merchant_id,1,'pos','active' FROM merchant_outlets WHERE id=$2`, f.terminal, f.outlet)
 	f.exec(
 		t,
 		agreementfixture.InsertTypedMerchantAgreementSQL,
@@ -156,6 +166,40 @@ func (f *pgSettlementFixture) contract(t *testing.T) model.Contract {
 
 func (f *pgSettlementFixture) contractWithGross(t *testing.T, gross uint64) model.Contract {
 	t.Helper()
+	return f.contractWithCheckoutStatus(t, gross, model.CompletedCheckoutSessionStatus)
+}
+
+func (f *pgSettlementFixture) contractWithCheckoutStatus(t *testing.T, gross uint64, status model.CheckoutSessionStatus) model.Contract {
+	t.Helper()
+	return f.contractWithCheckoutChannel(t, gross, model.POSPurchaseChannel, status)
+}
+
+func (f *pgSettlementFixture) contractWithCheckoutChannel(t *testing.T, gross uint64, channel model.PurchaseChannel, status model.CheckoutSessionStatus) model.Contract {
+	t.Helper()
+	outlet := f.outlet
+	terminal := &f.terminal
+	var link *model.MerchantPaymentLinkID
+	origin, method := "external_partner", "merchant_verified"
+	if channel != model.POSPurchaseChannel {
+		outlet = model.MerchantOutletID(uuid.New())
+		externalOutlet := model.ExternalOutletID(uuid.New())
+		f.exec(t, `INSERT INTO merchant_outlets(id, merchant_profile_id, external_merchant_id, external_outlet_id, status, presences, jurisdiction)
+SELECT $1,id, external_merchant_id,$2,'active','["VIRTUAL"]','IR' FROM merchant_profiles WHERE id=$3`, outlet, externalOutlet, f.merchant)
+		if channel == model.OnlinePurchaseChannel {
+			id := model.MerchantTerminalID(uuid.New())
+			terminal = &id
+			f.exec(t, `INSERT INTO merchant_terminals(id, merchant_outlet_id, external_merchant_id, terminal_id, channel, status)
+SELECT $1,id,external_merchant_id,2,'online','active' FROM merchant_outlets WHERE id=$2`, id, outlet)
+		} else {
+			id := model.MerchantPaymentLinkID(uuid.New())
+			link, terminal = &id, nil
+			origin, method = "internal", "automatic"
+			token, err := merchantpaymentlink.GeneratePublicToken(rand.Reader)
+			require.NoError(t, err)
+			f.exec(t, `INSERT INTO merchant_payment_links(id,merchant_profile_id,merchant_outlet_id,external_merchant_id,external_outlet_id,public_token,root_link_id,version,status,valid_from)
+SELECT $1,merchant_profile_id,id,external_merchant_id,external_outlet_id,$2,$1,1,'active',now() FROM merchant_outlets WHERE id=$3`, id, token, outlet)
+		}
+	}
 
 	contractID, decisionID := uuid.New(), uuid.New()
 	entitlement := model.ExternalMerchantEntitlementID(uuid.NewSHA1(uuid.NameSpaceOID, []byte("bnpl.fixture.entitlement:"+contractID.String())))
@@ -164,15 +208,15 @@ func (f *pgSettlementFixture) contractWithGross(t *testing.T, gross uint64) mode
 	f.exec(
 		t,
 		`INSERT INTO contracts(
-			id,decision_id,checkout_key,customer_id,credit_account_id,merchant_profile_id,
+			id,decision_id,checkout_key,customer_id,credit_account_id,merchant_profile_id,merchant_outlet_id,
 			purchase_channel,credit_kind,financing_plan_version_id,financing_plan_code,
 			agreement_id,agreement_template_id,agreement_template_version,
 			currency,requested_amount_minor,approved_financed_amount_minor,installment_count,
 			payable_now_amount_minor,remaining_principal_amount_minor,status,expires_at,activated_at,
 			financial_merchant_entitlement_id,financial_receivable_id
 		) VALUES(
-			$1,$2,$3,$4,$5,$6,
-			'pos','pay_in_installments','bb33d4a5-4f62-44b5-b206-427bab9fb5b7','pay_in_4_upfront',
+			$1,$2,$3,$4,$5,$6,$12,
+			$13,'pay_in_installments','bb33d4a5-4f62-44b5-b206-427bab9fb5b7','pay_in_4_upfront',
 			$9,$10,$11,
 			'IRR',$7,$7,4,0,$7,'active',now(),$8,NULL,NULL
 		)`,
@@ -187,17 +231,19 @@ func (f *pgSettlementFixture) contractWithGross(t *testing.T, gross uint64) mode
 		f.agreementID,
 		agreementfixture.MerchantCooperationTemplateID,
 		agreementfixture.TemplateVersion,
+		outlet,
+		channel,
 	)
 	f.exec(
 		t,
 		`INSERT INTO checkout_decision_allocations(
-			decision_id,checkout_key,customer_id,merchant_profile_id,purchase_channel,purchase_source_id,
+			decision_id,checkout_key,customer_id,merchant_profile_id,merchant_outlet_id,purchase_channel,purchase_source_id,
 			requested_amount_minor,approved_financed_amount_minor,upfront_amount_minor,available_credit_minor,
 			currency,installment_count,credit_kind,financing_plan_id,financing_plan_version_id,financing_plan_code,
 			initial_payment_required,agreement_id,agreement_template_id,agreement_template_version,
 			business_rule_id,business_rule_version,expires_at
 		) SELECT
-			decision_id,checkout_key,customer_id,merchant_profile_id,'pos',$2,
+			decision_id,checkout_key,customer_id,merchant_profile_id,merchant_outlet_id,purchase_channel,$2,
 			requested_amount_minor,approved_financed_amount_minor,0,requested_amount_minor,
 			'IRR',4,'pay_in_installments','501f9ef2-e133-4a73-aba6-f1fe6d4eb793','bb33d4a5-4f62-44b5-b206-427bab9fb5b7','pay_in_4_upfront',
 			TRUE,agreement_id,agreement_template_id,agreement_template_version,
@@ -207,12 +253,43 @@ func (f *pgSettlementFixture) contractWithGross(t *testing.T, gross uint64) mode
 		uuid.New(),
 	)
 
+	if status != "" {
+		// Use realistic linked POS checkout completion/hold evidence. The
+		// settlement tests are not checkout-origination tests.
+		f.exec(t, `INSERT INTO checkout_sessions(merchant_profile_id,merchant_outlet_id,customer_id,purchase_channel,merchant_terminal_id,
+    merchant_payment_link_id,idempotency_key,merchant_order_id,public_token,origin,return_destination,return_url,requested_amount_minor,currency,status,
+    expires_at,decision_id,contract_id,verification_pending_at,verification_deadline_at,verification_policy_version,
+    completion_method,merchant_verified_at,merchant_verified_terminal_id,cancellation_pending_at,completed_at,created_at,updated_at)
+SELECT merchant_profile_id,merchant_outlet_id,customer_id,purchase_channel,$1,$7,$2,$3,'cs_'||md5(random()::text)||md5(random()::text),
+    $8,'default','https://merchant.example/return',requested_amount_minor,currency,$4,$5::timestamptz+interval '1 day',decision_id,id,
+    CASE WHEN $4 IN ('verify_pending','cancellation_pending') OR ($4='completed' AND $9='merchant_verified') THEN $5::timestamptz END,
+    CASE WHEN $4 IN ('verify_pending','cancellation_pending') OR ($4='completed' AND $9='merchant_verified') THEN $5::timestamptz+interval '30 minutes' END,
+    CASE WHEN $4 IN ('verify_pending','cancellation_pending') OR ($4='completed' AND $9='merchant_verified') THEN 'fixture-policy' END,
+    CASE WHEN $4='completed' THEN $9 END,
+    CASE WHEN $4='completed' AND $9='merchant_verified' THEN $5::timestamptz+interval '1 minute' END,
+    CASE WHEN $4='completed' AND $9='merchant_verified' THEN $1::uuid END,
+    CASE WHEN $4='cancellation_pending' THEN $5::timestamptz+interval '30 minutes' END,
+    CASE WHEN $4='completed' THEN $5::timestamptz+interval '1 minute' END,$5,$5
+FROM contracts WHERE id=$6`,
+			terminal,
+			uuid.NewString(),
+			uuid.NewString(),
+			status,
+			f.activatedAt,
+			contractID,
+			link,
+			origin,
+			method,
+		)
+	}
+
 	activatedAt := f.activatedAt
 
 	return model.Contract{
 		ID:                             model.ContractID(contractID),
 		DecisionID:                     model.DecisionID(decisionID),
 		MerchantProfileID:              model.MerchantProfileID(f.merchant),
+		MerchantOutletID:               &outlet,
 		Currency:                       model.IRRCurrency,
 		RequestedAmountMinor:           gross,
 		Status:                         model.ActiveContractStatus,
@@ -223,7 +300,7 @@ func (f *pgSettlementFixture) contractWithGross(t *testing.T, gross uint64) mode
 		AgreementTemplateVersion:       agreementfixture.TemplateVersion,
 		FinancingPlanCode:              "pay_in_4_upfront",
 		FinancingPlanVersionID:         settlementFixturePlanVersionID,
-		PurchaseChannel:                model.POSPurchaseChannel,
+		PurchaseChannel:                channel,
 	}
 }
 

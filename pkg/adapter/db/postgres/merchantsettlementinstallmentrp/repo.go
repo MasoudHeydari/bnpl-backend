@@ -121,6 +121,10 @@ func (q txQueryer) LockByID(
 	return LockByID(ctx, q.Tx, id)
 }
 
+func (q txQueryer) LockCommercialCompletion(ctx context.Context, id model.MerchantSettlementInstallmentID) (bool, error) {
+	return LockCommercialCompletion(ctx, q.Tx, id)
+}
+
 func (q txQueryer) ClaimDue(
 	ctx context.Context,
 	params repo.ClaimDueMerchantSettlementInstallmentsParams,

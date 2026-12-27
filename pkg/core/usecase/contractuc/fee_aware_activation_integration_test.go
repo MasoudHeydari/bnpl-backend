@@ -220,6 +220,14 @@ func TestPostgreSQLFirstInstallment_NonZeroFeeActivationKeepsFeeOutOfExposureEnt
 	commercial := feeAwareSignedTerms(t, now, settlement)
 	f := newActivationFixtureWithTerms(t, true, &commercial)
 
+	// The settlement section needs genuine commercial checkout completion,
+	// independently of the already-recognized financial activation.
+	outlet := uuid.New()
+	f.exec(t, `INSERT INTO merchant_outlets(id, merchant_profile_id, external_merchant_id, external_outlet_id, status, presences, jurisdiction)
+SELECT $1,p.id,p.external_merchant_id,$2,'active','["PHYSICAL"]','IR' FROM merchant_profiles p JOIN contracts c ON c.merchant_profile_id=p.id WHERE c.id=$3`, outlet, uuid.New(), f.contract)
+	f.exec(t, `UPDATE contracts SET merchant_outlet_id=$2 WHERE id=$1`, f.contract, outlet)
+	f.exec(t, `UPDATE installments SET merchant_outlet_id=$2 WHERE contract_id=$1`, f.contract, outlet)
+
 	// Gross 210 = upfront 10 + financed 200. Installment #1 carries principal
 	// 100, upfront 10, and a non-zero customer fee 20 (total 130), with a 15
 	// discount, so the customer pays 115 now.
@@ -228,7 +236,7 @@ func TestPostgreSQLFirstInstallment_NonZeroFeeActivationKeepsFeeOutOfExposureEnt
 	f.exec(t, `INSERT INTO installments(id,decision_id,contract_id,customer_id,merchant_profile_id,installment_order,currency,principal_amount_minor,total_amount_minor,due_at,grace_period_days,collections_policy_id,collections_policy_version,collections_default_after_days,status) SELECT $2,decision_id,contract_id,customer_id,merchant_profile_id,2,'IRR',100,100,$3,2,'collections_default','v3',90,'offered' FROM installments WHERE id=$1`, f.installment, uuid.New(), now.AddDate(0, 1, 0))
 	f.exec(
 		t,
-		`INSERT INTO checkout_decision_allocations(decision_id,checkout_key,customer_id,merchant_profile_id,purchase_channel,purchase_source_id,requested_amount_minor,approved_financed_amount_minor,upfront_amount_minor,available_credit_minor,currency,installment_count,credit_kind,financing_plan_id,financing_plan_version_id,financing_plan_code,initial_payment_required,agreement_id,agreement_template_id,agreement_template_version,business_rule_id,business_rule_version,expires_at) SELECT decision_id,checkout_key,customer_id,merchant_profile_id,purchase_channel,$2,210,200,10,1000,'IRR',2,'pay_in_installments',$4,financing_plan_version_id,financing_plan_code,TRUE,agreement_id,agreement_template_id,agreement_template_version,'checkout_full_financing_only','v1',$3 FROM contracts WHERE id=$1`,
+		`INSERT INTO checkout_decision_allocations(decision_id,checkout_key,customer_id,merchant_profile_id,merchant_outlet_id,purchase_channel,purchase_source_id,requested_amount_minor,approved_financed_amount_minor,upfront_amount_minor,available_credit_minor,currency,installment_count,credit_kind,financing_plan_id,financing_plan_version_id,financing_plan_code,initial_payment_required,agreement_id,agreement_template_id,agreement_template_version,business_rule_id,business_rule_version,expires_at) SELECT decision_id,checkout_key,customer_id,merchant_profile_id,merchant_outlet_id,purchase_channel,$2,210,200,10,1000,'IRR',2,'pay_in_installments',$4,financing_plan_version_id,financing_plan_code,TRUE,agreement_id,agreement_template_id,agreement_template_version,'checkout_full_financing_only','v1',$3 FROM contracts WHERE id=$1`,
 		f.contract,
 		uuid.New(),
 		now.Add(time.Hour),

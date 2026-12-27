@@ -123,6 +123,13 @@ func verifyCancellationOfCompletedSettlement(
 ) {
 	t.Helper()
 
+	terminal := uuid.New()
+	f.exec(t, `INSERT INTO merchant_terminals(id, merchant_outlet_id, external_merchant_id, terminal_id, channel, status)
+SELECT $1,o.id,o.external_merchant_id,1,'pos','active' FROM merchant_outlets o JOIN contracts c ON c.merchant_outlet_id=o.id WHERE c.id=$2`, terminal, f.contract)
+	f.exec(t, `INSERT INTO checkout_sessions(merchant_profile_id,merchant_outlet_id,customer_id,purchase_channel,merchant_terminal_id,idempotency_key,merchant_order_id,public_token,origin,return_destination,return_url,requested_amount_minor,currency,status,expires_at,decision_id,contract_id,verification_pending_at,verification_deadline_at,verification_policy_version,completion_method,merchant_verified_at,merchant_verified_terminal_id,completed_at)
+SELECT merchant_profile_id,merchant_outlet_id,customer_id,purchase_channel,$1,$2,$3,'cs_'||md5(random()::text)||md5(random()::text),'external_partner','default','https://merchant.example/return',requested_amount_minor,currency,'completed',$4::timestamptz+interval '1 day',decision_id,id,$4,$4::timestamptz+interval '30 minutes','fixture-policy','merchant_verified',$4::timestamptz+interval '1 minute',$1,$4::timestamptz+interval '1 minute'
+FROM contracts WHERE id=$5`, terminal, uuid.NewString(), uuid.NewString(), clk.Now(), f.contract)
+
 	var rowID uuid.UUID
 	var due time.Time
 	require.NoError(t, f.pool.Pool.QueryRow(f.ctx,

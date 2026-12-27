@@ -23,6 +23,29 @@ const (
 	maxClaimOwnerLength          = 256
 )
 
+// commercialCheckoutMatch is the exact durable completion of this contract's
+// own purchase. Keep the identity and completion predicates identical for
+// due selection and first financial dispatch; current source availability and
+// checkout TTL do not invalidate historical completion. Aliases are c and cs.
+const commercialCheckoutMatch = `cs.contract_id = c.id
+  AND cs.decision_id = c.decision_id
+  AND cs.customer_id = c.customer_id
+  AND cs.merchant_profile_id = c.merchant_profile_id
+  AND cs.merchant_outlet_id IS NOT DISTINCT FROM c.merchant_outlet_id
+  AND cs.purchase_channel = c.purchase_channel
+  AND cs.requested_amount_minor = c.requested_amount_minor
+  AND cs.currency = c.currency
+  AND ((c.point_checkout_session_id IS NULL AND cs.merchant_acceptance_point_id IS NULL)
+       OR (c.point_checkout_session_id = cs.id AND cs.merchant_acceptance_point_id IS NOT NULL))
+  AND cs.status = 'completed' AND cs.completed_at IS NOT NULL
+  AND ((c.purchase_channel = 'payment_link' AND cs.completion_method = 'automatic')
+       OR (c.purchase_channel IN ('online', 'pos') AND cs.completion_method = 'merchant_verified'
+           AND cs.merchant_verified_at < cs.verification_deadline_at))`
+
+const hasCommercialCheckout = `EXISTS (
+    SELECT 1 FROM checkout_sessions cs WHERE ` + commercialCheckoutMatch + `
+)`
+
 // ErrInvalidClaimLimit indicates an invalid settlement claim batch size.
 var ErrInvalidClaimLimit = errors.New("invalid merchant settlement claim limit")
 
@@ -251,6 +274,7 @@ WHERE GREATEST(i.due_at, i.next_dispatch_at, i.claim_until) <= $1
       WHERE p.id = i.plan_id
         AND p.status IN ($2, $3)
         AND c.status IN ('active', 'completed', 'defaulted')
+        AND ` + hasCommercialCheckout + `
         AND NOT EXISTS (
             SELECT 1 FROM merchant_settlement_refund_inbox AS r
             WHERE r.contract_id = p.contract_id AND r.applied_at IS NULL
@@ -337,6 +361,32 @@ FOR UPDATE`
 	)
 }
 
+// LockCommercialCompletion requires the exact linked commercially complete
+// checkout in the transaction authorizing a new financial operation. Lock the
+// positive terminal completion row until authorization commits. The caller
+// owns the plan and installment locks, also fencing contract cancellation.
+func LockCommercialCompletion[Q postgres.Queryer](ctx context.Context, q Q, id model.MerchantSettlementInstallmentID) (bool, error) {
+	const query = `SELECT cs.id
+FROM merchant_settlement_installments i
+JOIN merchant_settlement_plans p ON p.id = i.plan_id
+JOIN contracts c ON c.id = p.contract_id
+JOIN checkout_sessions cs ON ` + commercialCheckoutMatch + `
+WHERE i.id = $1 AND c.status IN ('active', 'completed', 'defaulted')
+  AND p.status IN ('pending', 'adjusted')
+  AND NOT EXISTS (SELECT 1 FROM merchant_settlement_refund_inbox r WHERE r.contract_id = p.contract_id AND r.applied_at IS NULL)
+ORDER BY cs.id LIMIT 1 FOR SHARE OF cs`
+	type completionRow struct {
+		ID model.CheckoutSessionID `db:"id"`
+	}
+
+	_, err := postgres.QueryOne[completionRow](ctx, q, "lock commercial checkout completion", query, id)
+	if cerr.IsCode(err, cerr.CodeResourceNotFound) {
+		return false, nil
+	}
+
+	return err == nil, err
+}
+
 // ClaimDue leases due pending/adjusted/expired-claimed installments using
 // FOR UPDATE SKIP LOCKED. This is the ClaimDueForSettlement worker entrypoint.
 func ClaimDue[Q postgres.Queryer](
@@ -362,6 +412,7 @@ WITH picked AS (
 	  AND i.status IN ('pending', 'adjusted', 'claimed')
 	  AND p.status IN ($2, $3)
 	  AND c.status IN ('active', 'completed', 'defaulted')
+	  AND ` + hasCommercialCheckout + `
 	  AND LEFT(COALESCE(i.last_error_code, ''), 14) <> 'manual_review_'
 	  AND (
 		i.status IN ($4, $5)
@@ -587,6 +638,9 @@ WHERE si.id = $1
   AND (
 	(si.status = $6 AND si.claim_owner = $7 AND si.claim_until > $5::timestamptz
 		AND $9::text <> '' AND $10::text <> '' AND $11::timestamptz IS NOT NULL
+		AND EXISTS (SELECT 1 FROM merchant_settlement_plans p JOIN contracts c ON c.id = p.contract_id
+		    WHERE p.id = si.plan_id AND p.status IN ('pending', 'adjusted')
+		      AND c.status IN ('active', 'completed', 'defaulted') AND ` + hasCommercialCheckout + `)
 		AND NOT EXISTS (
 			SELECT 1 FROM merchant_settlement_plans p
 			JOIN merchant_settlement_refund_inbox r ON r.contract_id = p.contract_id

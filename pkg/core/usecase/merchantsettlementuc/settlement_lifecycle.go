@@ -108,13 +108,14 @@ type PositionActivationIntent struct {
 	LookupOutcome extmerchantsettlement.PositionLookupOutcome
 }
 
-// activateNewPosition stores the exact first command before network I/O.
-// Only ResolvePosition is used by production callers; the lower-level method
-// also supports exact recovery of the original journal.
-func (w *SettlementLifecycle) activateNewPosition(
+// authorizePositionActivation binds the exact first command and checks fresh
+// commercial authority before network I/O. Previously authorized journal
+// recovery retains its original identity and is not a new sale.
+func (w *SettlementLifecycle) authorizePositionActivation(
 	ctx context.Context,
 	intent PositionActivationIntent,
 	observation *PositionLookupEvidence,
+	freshGuard func(context.Context, repo.Tx) error,
 ) (extmerchantsettlement.SettlementPosition, error) {
 	const op = "merchantsettlementuc.SettlementLifecycle.ActivateNewPosition"
 
@@ -152,6 +153,10 @@ func (w *SettlementLifecycle) activateNewPosition(
 	}
 
 	if !journaled {
+		if freshGuard == nil {
+			return extmerchantsettlement.SettlementPosition{}, cerr.Conflict(fmt.Errorf("%s: new position requires commercial authorization", op))
+		}
+
 		lookupIntent := PositionLookupIntent{
 			ContractID: intent.ContractID, MerchantID: input.MerchantID, EntitlementID: entitlementID,
 		}
@@ -180,6 +185,14 @@ func (w *SettlementLifecycle) activateNewPosition(
 		return extmerchantsettlement.SettlementPosition{}, cerr.InvalidArgument(fmt.Errorf("%s: rejection identity must be distinct", op))
 	}
 
+	// Exact journal recovery is not a new authorization. Preserve its
+	// existing execution budget and binding even if later commercial state
+	// changes; a first Position write must pass the fresh domain fence.
+	var domainGuard func(context.Context, repo.Tx) error
+	if !journaled {
+		domainGuard = freshGuard
+	}
+
 	return runSettlementCommand(
 		ctx,
 		w,
@@ -189,7 +202,8 @@ func (w *SettlementLifecycle) activateNewPosition(
 		intent,
 		settlementDispatchBinding{
 			slotID: slotID, slotOperation: positionBindingOperation, policy: commandreceipt.ReplayExactIdempotent,
-			guardID: rejectionID,
+			domainGuard: domainGuard,
+			guardID:     rejectionID,
 			guard: func(ctx context.Context, tx repo.Tx) error {
 				if err := w.receipts.Lock(ctx, tx, rejectionID); err != nil {
 					return err
@@ -274,18 +288,12 @@ type SettlementPayoutIntent struct {
 	AmountMinor   int64
 }
 
-// RequestSettlement resolves current FC authority for a new payout. An already
+// requestSettlement resolves current FC authority for a new payout. An already
 // dispatched payout reuses its exact durable input without another lookup.
-func (w *SettlementLifecycle) RequestSettlement(
-	ctx context.Context,
-	intent SettlementPayoutIntent,
-) (extmerchantsettlement.SettlementAcceptance, error) {
-	return w.requestSettlement(ctx, intent, nil)
-}
-
 func (w *SettlementLifecycle) requestSettlement(
 	ctx context.Context,
 	intent SettlementPayoutIntent,
+	authorizePosition func(context.Context, repo.Tx) error,
 	validateDomain func(context.Context, repo.Tx) error,
 ) (extmerchantsettlement.SettlementAcceptance, error) {
 	const op = "merchantsettlementuc.SettlementLifecycle.RequestSettlement"
@@ -316,15 +324,19 @@ func (w *SettlementLifecycle) requestSettlement(
 	}
 
 	if !journaled {
+		if authorizePosition == nil || validateDomain == nil {
+			return zero, cerr.Conflict(fmt.Errorf("%s: new payout requires commercial authorization", op))
+		}
+
 		// Avoid even a Position activation for an invalid sale/destination.
 		err = commandreceipt.RequireFinancialPrerequisites(ctx, w.pool, w.executions, []commandreceipt.ExecutionPrerequisite{saleGuard})
 		if err != nil {
 			return zero, err
 		}
 
-		observed, err := w.ResolvePosition(ctx, PositionLookupIntent{
+		observed, err := w.resolvePosition(ctx, PositionLookupIntent{
 			ContractID: intent.ContractID, MerchantID: intent.MerchantID, EntitlementID: intent.EntitlementID,
-		})
+		}, authorizePosition)
 		if err != nil {
 			return zero, err
 		}

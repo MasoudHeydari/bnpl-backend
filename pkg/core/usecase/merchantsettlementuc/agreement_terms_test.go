@@ -60,6 +60,7 @@ func fixtureSignedTerms(t *testing.T, policies *fakePolicies, at time.Time) json
 	}{
 		{channel: model.POSPurchaseChannel, min: 250, max: 350},
 		{channel: model.OnlinePurchaseChannel, min: 0, max: 0},
+		{channel: model.PaymentLinkPurchaseChannel, min: 0, max: 0},
 	}
 
 	terms := model.MerchantAgreementTerms{

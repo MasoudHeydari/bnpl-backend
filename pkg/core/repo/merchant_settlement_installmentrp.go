@@ -214,10 +214,15 @@ type MerchantSettlementInstallmentTxQueryer interface {
 		id model.MerchantSettlementInstallmentID,
 	) (model.MerchantSettlementInstallment, error)
 
+	// LockCommercialCompletion checks and locks positive, exact checkout
+	// completion for a fresh financial authorization while the caller owns the
+	// plan and installment locks. It is not used by accepted payout recovery.
+	LockCommercialCompletion(ctx context.Context, id model.MerchantSettlementInstallmentID) (bool, error)
+
 	// ClaimDue atomically selects due installments with FOR UPDATE SKIP LOCKED
 	// (pending or adjusted with due_at <= now, or claimed with an expired
-	// lease) of pending or adjusted plans with payout-eligible contracts and no
-	// unapplied refund, marks them claimed for the owner
+	// lease) of pending or adjusted plans with payout-eligible contracts, exact
+	// commercial checkout completion and no unapplied refund, marks them claimed for the owner
 	// until the lease expiry, and returns them. Concurrent workers claim
 	// disjoint rows. Financial Core must be called outside the claiming
 	// transaction.

@@ -681,6 +681,16 @@ func (q installmentQ) Create(
 	return row, nil
 }
 
+// These unit fixtures model already commercially completed sales. The real
+// checkout identity/hold predicate is exercised by disposable PostgreSQL tests.
+func (q installmentQ) LockCommercialCompletion(_ context.Context, id model.MerchantSettlementInstallmentID) (bool, error) {
+	q.s.mu.Lock()
+	defer q.s.mu.Unlock()
+
+	_, found := q.s.installments[id]
+	return found, nil
+}
+
 func (q installmentQ) ClaimDue(
 	_ context.Context,
 	params repo.ClaimDueMerchantSettlementInstallmentsParams,

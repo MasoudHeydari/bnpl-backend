@@ -11,6 +11,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/commandreceipt"
 	extcheckoutpayment "github.com/parstis/bnpl-backend/pkg/core/external/checkoutpayment"
 	extmerchantsettlement "github.com/parstis/bnpl-backend/pkg/core/external/merchantsettlement"
+	"github.com/parstis/bnpl-backend/pkg/core/repo"
 )
 
 // activationIntent derives independent, stable identities from this sale's
@@ -35,13 +36,14 @@ func activationIntent(intent PositionLookupIntent) PositionActivationIntent {
 	}
 }
 
-// ResolvePosition obtains current eligibility from FC. Only a genuine
+// resolvePosition obtains current eligibility from FC. Only a genuine
 // NO_ACTIVE_POSITION permits the explicitly authorized first activation; FC
 // serializes concurrent activations. Returned lookup evidence is independent
 // of the receipt of whichever activation won.
-func (w *SettlementLifecycle) ResolvePosition(
+func (w *SettlementLifecycle) resolvePosition(
 	ctx context.Context,
 	intent PositionLookupIntent,
+	freshGuard func(context.Context, repo.Tx) error,
 ) (PositionLookupEvidence, error) {
 	const op = "merchantsettlementuc.SettlementLifecycle.ResolvePosition"
 
@@ -70,7 +72,7 @@ func (w *SettlementLifecycle) ResolvePosition(
 			}
 
 			if journaled {
-				_, err = w.activateNewPosition(ctx, candidate, nil)
+				_, err = w.authorizePositionActivation(ctx, candidate, nil, freshGuard)
 				if err != nil {
 					return PositionLookupEvidence{}, err
 				}
@@ -85,7 +87,7 @@ func (w *SettlementLifecycle) ResolvePosition(
 	case extmerchantsettlement.PositionLookupNoActive:
 		// The command's lease and journal preserve the original identity even
 		// if the lookup is stale or the activation reply is lost.
-		_, activateErr := w.activateNewPosition(ctx, candidate, &observed)
+		_, activateErr := w.authorizePositionActivation(ctx, candidate, &observed, freshGuard)
 		if activateErr != nil {
 			if !canLookupAfterActivationRejection(activateErr) {
 				return PositionLookupEvidence{}, activateErr
