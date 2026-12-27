@@ -394,17 +394,23 @@ func insertOnlineCheckoutTerminal(
 	t *testing.T,
 	merchant model.ExternalMerchantID,
 	outlet model.MerchantOutletID,
+	terminalCode ...int64,
 ) model.MerchantTerminalID {
 	t.Helper()
 
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 
+	code := int64(100001)
+	if len(terminalCode) > 0 {
+		code = terminalCode[0]
+	}
+
 	var id model.MerchantTerminalID
 	err := testDB.QueryRow(ctx, `
 		INSERT INTO bnpl.merchant_terminals (external_merchant_id, merchant_outlet_id, terminal_id, channel, status)
-		VALUES ($1, $2, 100001, 'online', 'active') RETURNING id
-	`, merchant, outlet).Scan(&id)
+		VALUES ($1, $2, $3, 'online', 'active') RETURNING id
+	`, merchant, outlet, code).Scan(&id)
 	require.NoError(t, err)
 
 	return id
