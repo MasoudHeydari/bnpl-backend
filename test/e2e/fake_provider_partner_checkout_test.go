@@ -12,6 +12,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/checkoutprojection"
+
 	"github.com/gin-gonic/gin"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/require"
@@ -200,8 +202,8 @@ func startFakePartnerCheckout(
 }
 
 type fakePartnerSelection struct {
-	Offer      *checkoutsessionrs.HostedOfferSchema `json:"offer"`
-	Generation int                                  `json:"evaluation_generation"`
+	Offer      *checkoutprojection.HostedOfferSchema `json:"offer"`
+	Generation int                                   `json:"evaluation_generation"`
 }
 
 func selectFakePartnerCredit(

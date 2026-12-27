@@ -3,6 +3,8 @@ package checkoutsessionrs
 import (
 	"net/http"
 
+	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/checkoutprojection"
+
 	"github.com/gin-gonic/gin"
 	"github.com/gin-gonic/gin/binding"
 
@@ -87,7 +89,7 @@ func toSelectSelectionResponse(output checkoutsessionuc.SelectSelectionOutput) s
 	}
 
 	if output.Offer.Outcome != "" {
-		safe := toHostedExternalOfferResponse(output.Offer)
+		safe := checkoutprojection.HostedOffer(output.Offer)
 		resp.Offer = &safe
 	}
 

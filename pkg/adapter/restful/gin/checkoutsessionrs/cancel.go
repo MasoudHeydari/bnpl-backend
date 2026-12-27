@@ -3,6 +3,8 @@ package checkoutsessionrs
 import (
 	"net/http"
 
+	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/checkoutprojection"
+
 	"github.com/gin-gonic/gin"
 
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
@@ -21,7 +23,7 @@ import (
 //	@Param			X-Request-Id		header		string				false	"Optional; reused when present otherwise generated. Always returned."
 //	@Param			X-Correlation-Id	header		string				false	"Optional; reused when present otherwise generated. Always returned."
 //	@Param			checkout_session_id	path		string				true	"Public checkout session token (cs_<64 hex>)"
-//	@Success		200					{object}	CancelSuccessSchema	"Success"
+//	@Success		200					{object}	checkoutprojection.CancelSuccessSchema	"Success"
 //	@Failure		400					{object}	serdser.ErrorResponse
 //	@Failure		401					{object}	serdser.ErrorResponse
 //	@Failure		403					{object}	serdser.ErrorResponse
@@ -89,7 +91,7 @@ func (rs *resource) CancelByMerchant(c *gin.Context) {
 //	@Param			X-Request-Id		header		string				false	"Optional; reused when present otherwise generated. Always returned."
 //	@Param			X-Correlation-Id	header		string				false	"Optional; reused when present otherwise generated. Always returned."
 //	@Param			token				path		string				true	"Public checkout session token (cs_<64 hex>)"
-//	@Success		200					{object}	CancelSuccessSchema	"Success"
+//	@Success		200					{object}	checkoutprojection.CancelSuccessSchema	"Success"
 //	@Failure		400					{object}	serdser.ErrorResponse
 //	@Failure		404					{object}	serdser.ErrorResponse
 //	@Failure		409					{object}	serdser.ErrorResponse
@@ -134,6 +136,6 @@ func serCancel(c *gin.Context, output checkoutsessionuc.CancelOutput) {
 		http.StatusOK,
 		serdser.SuccessCodeCheckoutSessionCanceled,
 		serdser.SuccessMessageCheckoutSessionCanceled,
-		toCancelResponse(output),
+		checkoutprojection.CancelResponse(output),
 	)
 }

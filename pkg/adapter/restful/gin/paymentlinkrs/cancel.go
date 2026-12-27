@@ -6,7 +6,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/checkoutsessionrs"
+	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/checkoutprojection"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
@@ -26,7 +26,7 @@ import (
 //	@Param		x-auth-tenant-id	header	string	true	"Authenticated tenant UUID"	format(uuid)
 //	@Param		x-auth-context-id	header	string	true	"Authenticated business-context UUID"	format(uuid)
 //	@Param		x-auth-permissions	header	string	true	"Gateway permissions"	example(bnpl:checkoutsessions:start:self)
-//	@Success	200	{object}	checkoutsessionrs.CancelSuccessSchema
+//	@Success	200	{object}	checkoutprojection.CancelSuccessSchema
 //	@Failure	400	{object}	serdser.ErrorResponse
 //	@Failure	401	{object}	serdser.ErrorResponse
 //	@Failure	403	{object}	serdser.ErrorResponse
@@ -98,9 +98,7 @@ func (rs *resource) Cancel(c *gin.Context) {
 
 func serCancel(c *gin.Context, out checkoutsessionuc.CancelOutput) {
 	serdser.Ser(c, http.StatusOK, serdser.SuccessCodeCheckoutSessionCanceled, serdser.SuccessMessageCheckoutSessionCanceled,
-		checkoutsessionrs.CancelResponseSchema{
-			CheckoutSessionID: out.Session.PublicToken.String(), Status: out.Session.Status, ReturnURL: out.ReturnURL,
-		})
+		checkoutprojection.CancelResponse(out))
 }
 
 // CancelContinuation cancels an owned checkout without requiring its old link token.
@@ -114,7 +112,7 @@ func serCancel(c *gin.Context, out checkoutsessionuc.CancelOutput) {
 //	@Param		x-auth-tenant-id	header	string	true	"Authenticated tenant UUID"	format(uuid)
 //	@Param		x-auth-context-id	header	string	true	"Authenticated business-context UUID"	format(uuid)
 //	@Param		x-auth-permissions	header	string	true	"Gateway permissions"	example(bnpl:checkoutsessions:start:self)
-//	@Success	200	{object}	checkoutsessionrs.CancelSuccessSchema
+//	@Success	200	{object}	checkoutprojection.CancelSuccessSchema
 //	@Failure	400	{object}	serdser.ErrorResponse
 //	@Failure	401	{object}	serdser.ErrorResponse
 //	@Failure	403	{object}	serdser.ErrorResponse

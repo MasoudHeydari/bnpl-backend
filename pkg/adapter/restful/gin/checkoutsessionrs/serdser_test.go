@@ -6,6 +6,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/checkoutprojection"
+
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 
@@ -17,7 +19,7 @@ import (
 func TestToOfferResponse_DeniedOmitsFinancingFields(t *testing.T) {
 	t.Parallel()
 
-	raw, err := json.Marshal(toOfferResponse(checkoutsessionuc.Offer{
+	raw, err := json.Marshal(checkoutprojection.Offer(checkoutsessionuc.Offer{
 		Outcome:              checkoutsessionuc.DeniedOfferOutcome,
 		AvailableCreditMinor: 250_000,
 	}))
@@ -28,7 +30,7 @@ func TestToOfferResponse_DeniedOmitsFinancingFields(t *testing.T) {
 func TestToOfferResponse_DeniedCapacityShortfallExposesAvailableCredit(t *testing.T) {
 	t.Parallel()
 
-	raw, err := json.Marshal(toOfferResponse(checkoutsessionuc.Offer{
+	raw, err := json.Marshal(checkoutprojection.Offer(checkoutsessionuc.Offer{
 		Outcome:               checkoutsessionuc.DeniedOfferOutcome,
 		AvailableCreditMinor:  75_000,
 		ExposeAvailableCredit: true,
@@ -46,7 +48,7 @@ func TestToOfferResponse_DeniedCapacityShortfallExposesAvailableCredit(t *testin
 func TestToOfferResponse_ApprovedKeepsZeroDownPayment(t *testing.T) {
 	t.Parallel()
 
-	raw, err := json.Marshal(toOfferResponse(checkoutsessionuc.Offer{
+	raw, err := json.Marshal(checkoutprojection.Offer(checkoutsessionuc.Offer{
 		Outcome:              checkoutsessionuc.ApprovedOfferOutcome,
 		RequestedAmountMinor: 1000,
 		Currency:             model.Currency("IRR"),
@@ -261,7 +263,7 @@ func TestFinancingPlanProjectionDoesNotGuessFromCountOrPaymentAction(t *testing.
 	two := model.FinancingPlanPresentation{
 		Code: "second_plan", Version: 4, InstallmentCount: 6,
 	}
-	offer := toOfferResponse(checkoutsessionuc.Offer{
+	offer := checkoutprojection.Offer(checkoutsessionuc.Offer{
 		Outcome: checkoutsessionuc.ApprovedOfferOutcome, FinancingPlan: one,
 	})
 	require.NotNil(t, offer.FinancingPlan)
@@ -270,14 +272,14 @@ func TestFinancingPlanProjectionDoesNotGuessFromCountOrPaymentAction(t *testing.
 	require.True(t, offer.FinancingPlan.InitialPaymentRequired)
 	require.Equal(t, 6, offer.FinancingPlan.InstallmentCount)
 
-	other := toFinancingPlan(two)
+	other := checkoutprojection.FinancingPlan(two)
 	require.NotNil(t, other)
 	require.Equal(t, "second_plan", other.Code)
 	require.Equal(t, 4, other.Version)
 	require.False(t, other.InitialPaymentRequired)
 	require.Equal(t, 6, other.InstallmentCount)
 
-	legacy := toOfferResponse(checkoutsessionuc.Offer{
+	legacy := checkoutprojection.Offer(checkoutsessionuc.Offer{
 		Outcome: checkoutsessionuc.ApprovedOfferOutcome, CreditKind: model.PayNextMonthCreditKind,
 		InstallmentCount: 1,
 	})
@@ -287,7 +289,7 @@ func TestFinancingPlanProjectionDoesNotGuessFromCountOrPaymentAction(t *testing.
 func TestHostedOfferResponse_DoesNotExposePaymentLinkOnlyFields(t *testing.T) {
 	t.Parallel()
 
-	raw, err := json.Marshal(toHostedExternalOfferResponse(checkoutsessionuc.Offer{
+	raw, err := json.Marshal(checkoutprojection.HostedOffer(checkoutsessionuc.Offer{
 		Outcome:                         checkoutsessionuc.ApprovedOfferOutcome,
 		AvailableCreditMinor:            250_000,
 		CustomerFinancingFeeAmountMinor: 15,
@@ -302,7 +304,7 @@ func TestHostedOfferResponse_DoesNotExposePaymentLinkOnlyFields(t *testing.T) {
 	require.NotContains(t, string(raw), "base_fee_amount_minor")
 	require.Contains(t, string(raw), `"total_amount_minor":1015`)
 
-	deny, err := json.Marshal(toHostedExternalOfferResponse(checkoutsessionuc.Offer{
+	deny, err := json.Marshal(checkoutprojection.HostedOffer(checkoutsessionuc.Offer{
 		Outcome: checkoutsessionuc.DeniedOfferOutcome,
 		Reason: &checkoutsessionuc.CreditKindPreviewReason{
 			Code: "CREDIT_NOT_ASSIGNED", MessageKey: "error.credit_not_assigned",

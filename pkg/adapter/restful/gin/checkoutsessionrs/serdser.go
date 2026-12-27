@@ -5,6 +5,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/checkoutprojection"
+
 	"github.com/gin-gonic/gin"
 	"github.com/gin-gonic/gin/binding"
 	"github.com/google/uuid"
@@ -81,12 +83,12 @@ type selectSelectionRequest struct {
 }
 
 type selectSelectionResponse struct {
-	CheckoutSessionID    string                      `json:"checkout_session_id" example:"cs_0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"`
-	Status               model.CheckoutSessionStatus `json:"status" enums:"open,confirming,processing,completed,canceled,expired,unavailable"`
-	SelectedCreditKind   model.CreditKind            `json:"selected_credit_kind" enums:"pay_in_installments,pay_next_month"`
-	EvaluationGeneration int                         `json:"evaluation_generation" example:"1"`
-	ExpiresAt            time.Time                   `json:"expires_at"`
-	Offer                *HostedOfferSchema          `json:"offer,omitempty"`
+	CheckoutSessionID    string                                `json:"checkout_session_id" example:"cs_0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"`
+	Status               model.CheckoutSessionStatus           `json:"status" enums:"open,confirming,processing,completed,canceled,expired,unavailable"`
+	SelectedCreditKind   model.CreditKind                      `json:"selected_credit_kind" enums:"pay_in_installments,pay_next_month"`
+	EvaluationGeneration int                                   `json:"evaluation_generation" example:"1"`
+	ExpiresAt            time.Time                             `json:"expires_at"`
+	Offer                *checkoutprojection.HostedOfferSchema `json:"offer,omitempty"`
 }
 
 // statusResponse is the authoritative merchant inquiry projection.
@@ -103,12 +105,6 @@ type statusResponse struct {
 	CompletedAt            *time.Time                      `json:"completed_at,omitempty"`
 	CompletionMethod       *model.CheckoutCompletionMethod `json:"completion_method,omitempty" enums:"merchant_verified,automatic"`
 	VerifiedAt             *time.Time                      `json:"verified_at,omitempty"`
-}
-
-type cancelResponse struct {
-	CheckoutSessionID string                      `json:"checkout_session_id" example:"cs_0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"`
-	Status            model.CheckoutSessionStatus `json:"status" enums:"canceled"`
-	ReturnURL         string                      `json:"return_url"`
 }
 
 // verifyByMerchantRequest is the partner Verify body.
@@ -144,15 +140,15 @@ type confirmContractResponse struct {
 // customer-action continuation fields. Financial Core / PSP identifiers are
 // never exposed on this public boundary.
 type confirmResponse struct {
-	CheckoutSessionID    uuid.UUID                   `json:"checkout_session_id" format:"uuid"`
-	Status               model.CheckoutSessionStatus `json:"status" enums:"open,confirming,processing,completed,canceled,expired,unavailable"`
-	ReconfirmRequired    bool                        `json:"reconfirm_required" example:"false"`
-	EvaluationGeneration int                         `json:"evaluation_generation" example:"2"`
-	Offer                *OfferSchema                `json:"offer,omitempty"`
-	Contract             *confirmContractResponse    `json:"contract,omitempty"`
-	PaymentRequired      bool                        `json:"payment_required" example:"true"`
-	RedirectURL          string                      `json:"redirect_url,omitempty" example:"https://pay.example/session/abc"`
-	ExpiresAt            string                      `json:"expires_at,omitempty" example:"2026-08-09T12:30:00Z"`
+	CheckoutSessionID    uuid.UUID                       `json:"checkout_session_id" format:"uuid"`
+	Status               model.CheckoutSessionStatus     `json:"status" enums:"open,confirming,processing,completed,canceled,expired,unavailable"`
+	ReconfirmRequired    bool                            `json:"reconfirm_required" example:"false"`
+	EvaluationGeneration int                             `json:"evaluation_generation" example:"2"`
+	Offer                *checkoutprojection.OfferSchema `json:"offer,omitempty"`
+	Contract             *confirmContractResponse        `json:"contract,omitempty"`
+	PaymentRequired      bool                            `json:"payment_required" example:"true"`
+	RedirectURL          string                          `json:"redirect_url,omitempty" example:"https://pay.example/session/abc"`
+	ExpiresAt            string                          `json:"expires_at,omitempty" example:"2026-08-09T12:30:00Z"`
 }
 
 // returnResponse is the customer-facing browser-return projection.
@@ -330,60 +326,6 @@ func toSelectCreditKindResponse(output checkoutsessionuc.SelectCreditKindOutput)
 	return resp
 }
 
-func toOfferResponse(offer checkoutsessionuc.Offer) OfferSchema {
-	// A denied offer normally exposes only the outcome. Capacity shortfalls may
-	// additionally include available_credit_minor so Partner UIs can explain
-	// insufficient credit without leaking policy-denial balances.
-	if offer.Outcome != checkoutsessionuc.ApprovedOfferOutcome {
-		resp := OfferSchema{Outcome: offer.Outcome}
-		if offer.ExposeAvailableCredit {
-			credit := offer.AvailableCreditMinor
-			resp.AvailableCreditMinor = &credit
-		}
-
-		return resp
-	}
-
-	installments := make([]OfferInstallmentSchema, 0, len(offer.Installments))
-	for _, row := range offer.Installments {
-		installments = append(installments, OfferInstallmentSchema{
-			InstallmentOrder: row.InstallmentOrder,
-			DueAt:            row.DueAt,
-			TotalAmountMinor: row.TotalAmountMinor,
-		})
-	}
-
-	resp := OfferSchema{
-		Outcome:                        offer.Outcome,
-		CreditKind:                     offer.CreditKind,
-		AvailableCreditMinor:           &offer.AvailableCreditMinor,
-		RequestedAmountMinor:           &offer.RequestedAmountMinor,
-		ApprovedFinancedAmountMinor:    &offer.ApprovedFinancedAmountMinor,
-		RequiredDownPaymentAmountMinor: &offer.RequiredDownPaymentAmountMinor,
-		Currency:                       offer.Currency,
-		OfferExpiresAt:                 offer.OfferExpiresAt,
-		InstallmentCount:               &offer.InstallmentCount,
-		PayableNowAmountMinor:          &offer.PayableNowAmountMinor,
-		TotalPayableAmountMinor:        &offer.TotalPayableAmountMinor,
-		Installments:                   installments,
-	}
-
-	if plan := toFinancingPlan(offer.FinancingPlan); plan != nil {
-		resp.FinancingPlan = plan
-	}
-
-	if offer.CheckoutAction != nil {
-		action := CheckoutActionSchema{
-			Type:               offer.CheckoutAction.Type,
-			PaymentRequired:    offer.CheckoutAction.PaymentRequired,
-			PaymentAmountMinor: offer.CheckoutAction.PaymentAmountMinor,
-		}
-		resp.CheckoutAction = &action
-	}
-
-	return resp
-}
-
 func toStatusResponse(output checkoutsessionuc.GetPartnerStatusOutput) statusResponse {
 	return statusResponse{
 		CheckoutSessionID:      output.CheckoutSessionToken.String(),
@@ -453,14 +395,6 @@ func toVerifyByMerchantResponse(
 	}
 }
 
-func toCancelResponse(output checkoutsessionuc.CancelOutput) cancelResponse {
-	return cancelResponse{
-		CheckoutSessionID: output.Session.PublicToken.String(),
-		Status:            output.Session.Status,
-		ReturnURL:         output.ReturnURL,
-	}
-}
-
 func toConfirmResponse(output checkoutsessionuc.ConfirmOutput) confirmResponse {
 	response := confirmResponse{
 		CheckoutSessionID:    output.Session.ID.UUID(),
@@ -469,7 +403,7 @@ func toConfirmResponse(output checkoutsessionuc.ConfirmOutput) confirmResponse {
 	}
 
 	if output.ReconfirmRequired {
-		offer := toOfferResponse(output.Offer)
+		offer := checkoutprojection.Offer(output.Offer)
 		response.ReconfirmRequired = true
 		response.Offer = &offer
 
@@ -547,17 +481,4 @@ func destinationNameParam(c *gin.Context) (string, bool) {
 	}
 
 	return name, true
-}
-
-func toFinancingPlan(plan model.FinancingPlanPresentation) *FinancingPlanSchema {
-	if plan.Code == "" || plan.Version < 1 {
-		return nil
-	}
-
-	return &FinancingPlanSchema{
-		Code:                   plan.Code,
-		Version:                plan.Version,
-		InstallmentCount:       plan.InstallmentCount,
-		InitialPaymentRequired: plan.InitialPaymentRequired,
-	}
 }

@@ -1,12 +1,7 @@
 package checkoutsessionrs
 
 import (
-	"time"
-
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
-	"github.com/parstis/bnpl-backend/pkg/core/model"
-	"github.com/parstis/bnpl-backend/pkg/core/usecase/checkoutsessionuc"
-	"github.com/parstis/bnpl-backend/pkg/core/usecase/decisionuc"
 )
 
 // CreatePartnerRequestSchema is a schema-only representation of the external
@@ -36,69 +31,12 @@ type SelectCreditKindSuccessSchema struct {
 	Meta serdser.SuccessMetaNoPagination `json:"meta"`
 }
 
-// CheckoutActionSchema is the swagger-stable checkout action projection.
-type CheckoutActionSchema struct {
-	Type               decisionuc.CheckoutActionType `json:"type" enums:"confirm_and_pay,confirm_purchase"`
-	PaymentRequired    bool                          `json:"payment_required"`
-	PaymentAmountMinor uint64                        `json:"payment_amount_minor"`
-}
-
-// OfferInstallmentSchema is the swagger-stable installment projection.
-type OfferInstallmentSchema struct {
-	InstallmentOrder int       `json:"installment_order"`
-	DueAt            time.Time `json:"due_at"`
-	TotalAmountMinor uint64    `json:"total_amount_minor"`
-	// Only authenticated Payment Link offers include the frozen component split.
-	PrincipalAmountMinor *uint64 `json:"principal_amount_minor,omitempty"`
-	BaseFeeAmountMinor   *uint64 `json:"base_fee_amount_minor,omitempty"`
-}
-
-// FinancingPlanSchema is the public Financing Plan summary on checkout offers.
-type FinancingPlanSchema struct {
-	Code                   string `json:"code" example:"pay_in_4_upfront"`
-	Name                   string `json:"name,omitempty" example:"Pay in 4 (upfront)"`
-	Version                int    `json:"version" example:"1"`
-	InstallmentCount       int    `json:"installment_count" example:"4"`
-	InitialPaymentRequired bool   `json:"initial_payment_required" example:"true"`
-}
-
-// OfferSchema is the swagger-stable financing offer projection.
-//
-// A denied offer normally carries only outcome. When denial is a capacity
-// shortfall (insufficient available credit), available_credit_minor may also be
-// present so Partner on_create SelectCreditKind can explain the refusal.
-type OfferSchema struct {
-	Outcome                        checkoutsessionuc.OfferOutcome `json:"outcome" enums:"approved,denied"`
-	CreditKind                     model.CreditKind               `json:"credit_kind,omitempty" enums:"pay_in_installments,pay_next_month"`
-	FinancingPlan                  *FinancingPlanSchema           `json:"financing_plan,omitempty"`
-	AvailableCreditMinor           *uint64                        `json:"available_credit_minor,omitempty"`
-	RequestedAmountMinor           *uint64                        `json:"requested_amount_minor,omitempty"`
-	ApprovedFinancedAmountMinor    *uint64                        `json:"approved_financed_amount_minor,omitempty"`
-	RequiredDownPaymentAmountMinor *uint64                        `json:"required_down_payment_amount_minor,omitempty"`
-	Currency                       model.Currency                 `json:"currency,omitempty"`
-	OfferExpiresAt                 *time.Time                     `json:"offer_expires_at,omitempty"`
-	InstallmentCount               *int                           `json:"installment_count,omitempty"`
-	PayableNowAmountMinor          *uint64                        `json:"payable_now_amount_minor,omitempty"`
-	TotalPayableAmountMinor        *uint64                        `json:"total_payable_amount_minor,omitempty"`
-	Installments                   []OfferInstallmentSchema       `json:"installments,omitempty"`
-	CheckoutAction                 *CheckoutActionSchema          `json:"checkout_action,omitempty"`
-}
-
 // StatusResponseSchema is a schema-only representation of merchant-safe checkout state.
 type StatusResponseSchema statusResponse
 
 // StatusSuccessSchema is a schema-only success envelope for merchant status polling.
 type StatusSuccessSchema struct {
 	Data StatusResponseSchema            `json:"data"`
-	Meta serdser.SuccessMetaNoPagination `json:"meta"`
-}
-
-// CancelResponseSchema is a schema-only representation of the cancel response data.
-type CancelResponseSchema cancelResponse
-
-// CancelSuccessSchema is a schema-only success envelope for checkout cancellation.
-type CancelSuccessSchema struct {
-	Data CancelResponseSchema            `json:"data"`
 	Meta serdser.SuccessMetaNoPagination `json:"meta"`
 }
 

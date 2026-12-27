@@ -13,6 +13,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/checkoutprojection"
+
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
@@ -20,7 +22,6 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/adapter/config"
 	cachenoop "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/cache/noop"
 	tracenoop "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/trace/noop"
-	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/checkoutsessionrs"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/middleware"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/paymentlinkrs"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/header"
@@ -48,15 +49,15 @@ type paymentLinkAcceptanceRequest struct {
 }
 
 type paymentLinkAcceptanceData struct {
-	Token                string                               `json:"checkout_session_token"`
-	Status               model.CheckoutSessionStatus          `json:"status"`
-	Channel              model.PurchaseChannel                `json:"purchase_channel"`
-	EvaluationGeneration int                                  `json:"evaluation_generation"`
-	ReconfirmRequired    bool                                 `json:"reconfirm_required"`
-	PaymentRequired      bool                                 `json:"payment_required"`
-	RedirectURL          string                               `json:"redirect_url"`
-	RetryPaymentToken    string                               `json:"retry_payment_token"`
-	Offer                *checkoutsessionrs.HostedOfferSchema `json:"offer"`
+	Token                string                                `json:"checkout_session_token"`
+	Status               model.CheckoutSessionStatus           `json:"status"`
+	Channel              model.PurchaseChannel                 `json:"purchase_channel"`
+	EvaluationGeneration int                                   `json:"evaluation_generation"`
+	ReconfirmRequired    bool                                  `json:"reconfirm_required"`
+	PaymentRequired      bool                                  `json:"payment_required"`
+	RedirectURL          string                                `json:"redirect_url"`
+	RetryPaymentToken    string                                `json:"retry_payment_token"`
+	Offer                *checkoutprojection.HostedOfferSchema `json:"offer"`
 }
 
 func callPaymentLinkAcceptance(t *testing.T, engine *gin.Engine, input paymentLinkAcceptanceRequest) paymentLinkAcceptanceData {
