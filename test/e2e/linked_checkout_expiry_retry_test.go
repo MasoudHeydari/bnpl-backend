@@ -14,7 +14,9 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/require"
 
+	tracenoop "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/trace/noop"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/checkoutsessionrs"
+	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/middleware"
 
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/checkoutsessionuc"
@@ -50,6 +52,13 @@ func TestE2E_LinkedCheckoutExpiryRetryAndCancel(t *testing.T) {
 			require.NoError(t, err)
 			require.Equal(t, model.OpenCheckoutSessionStatus, partner.Status)
 			engine := gin.New()
+			engine.Use(middleware.TraceID(tracenoop.New()))
+			engine.Use(func(c *gin.Context) {
+				c.Next()
+				if c.Writer.Status() >= http.StatusInternalServerError {
+					t.Logf("checkout test internal error: %v", c.Errors)
+				}
+			})
 			checkoutsessionrs.RegisterCustomerToken(engine.Group("/api/v1"), h.CheckoutSession, checkoutsessionrs.RegisterOptions{})
 			path := "/api/v1/checkout-sessions/" + otpInput.Token.String()
 			buyer := linkedCheckoutHTTP(t, engine, http.MethodGet, path, "", http.StatusOK)
