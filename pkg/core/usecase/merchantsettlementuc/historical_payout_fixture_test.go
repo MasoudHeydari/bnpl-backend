@@ -397,13 +397,13 @@ func (uc *UseCase) reconcileSent(ctx context.Context, result *ProcessResult) err
 
 		priorMismatch := result.Mismatched
 		priorManualReview := result.ManualReview
-		priorTerminal := result.Failed + result.Succeeded
+		priorTerminal := result.Failed + result.Succeeded + result.Cancelled + result.Reversed
 		applyErr := uc.applyReconciliationStatus(ctx, installment, status, result)
 		if result.Mismatched > priorMismatch && result.ManualReview == priorManualReview {
 			applyErr = errors.Join(applyErr, uc.recordReconciliationMismatch(ctx, installment))
 		}
 
-		if result.Failed+result.Succeeded == priorTerminal {
+		if result.Failed+result.Succeeded+result.Cancelled+result.Reversed == priorTerminal {
 			if result.ManualReview > priorManualReview {
 				result.Unresolved++
 			} else {
@@ -771,7 +771,13 @@ func (uc *UseCase) applyFailed(
 	}
 
 	if applied {
-		result.Failed++
+		// The historical test-only worker has a different FC wire status
+		// spelling; retain the shared ProcessResult outcome semantics.
+		if status.Status == extmerchantsettlement.StatusCanceled {
+			result.recordPayoutOutcome(extmerchantsettlement.PayoutCancelled)
+		} else {
+			result.recordPayoutOutcome(extmerchantsettlement.PayoutFailed)
+		}
 	}
 
 	return nil

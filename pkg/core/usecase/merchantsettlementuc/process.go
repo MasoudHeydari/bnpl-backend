@@ -17,14 +17,18 @@ type ProcessResult struct {
 	Claimed int
 	// Sent is the number of installments Financial Core accepted.
 	Sent int
-	// Succeeded is the number of installments confirmed settled.
-	Succeeded int
-	// Failed is the number of installments Financial Core reported failed.
-	Failed     int
+	// Financial outcome counters count only new authoritative FC payout statuses,
+	// once the corresponding transaction commits. They are mutually exclusive
+	// for a single observation; multiple transitions can occur in a worker run.
 	Requested  int
 	Processing int
 	Unknown    int
+	Succeeded  int
+	Failed     int
+	Cancelled  int
 	Reversed   int
+	// Reconciled counts installments leased for reconciliation, independently
+	// of their financial outcomes or whether a new status was applied.
 	Reconciled int
 	// Released is the number of claims restored to the editable state without dispatch
 	// (blocked contract or plan, or unsupported capability).

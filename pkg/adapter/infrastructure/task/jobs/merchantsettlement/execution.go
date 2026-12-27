@@ -25,21 +25,6 @@ func Execution(
 		// Preserve authoritative refund intake and status lookup, but do not
 		// dispatch new recovery instructions before the Financial Core contract is ready.
 		err = errors.Join(err, uc.ProcessAuthoritativeRefunds(ctx), uc.ReconcileRecoveries(ctx))
-		if err != nil {
-			logger.With(
-				"error",
-				err.Error(),
-				"claimed_count",
-				out.Claimed,
-				"sent_count",
-				out.Sent,
-			).Error(
-				corelog.Msg("merchant settlement execution failed"),
-			)
-
-			return err
-		}
-
 		entry := logger.With(
 			"claimed_count",
 			out.Claimed,
@@ -49,8 +34,18 @@ func Execution(
 			out.Succeeded,
 			"failed_count",
 			out.Failed,
-			"requested_count", out.Requested, "processing_count", out.Processing, "unknown_count", out.Unknown,
-			"reversed_count", out.Reversed, "reconciled_count", out.Reconciled,
+			"requested_count",
+			out.Requested,
+			"processing_count",
+			out.Processing,
+			"unknown_count",
+			out.Unknown,
+			"cancelled_count",
+			out.Cancelled,
+			"reversed_count",
+			out.Reversed,
+			"reconciled_count",
+			out.Reconciled,
 			"released_count",
 			out.Released,
 			"unresolved_count",
@@ -60,6 +55,14 @@ func Execution(
 			"manual_review_count",
 			out.ManualReview,
 		)
+
+		// A partial batch may have committed successful financial outcomes even
+		// when another record or recovery fails. Keep those counters in the log.
+		if err != nil {
+			entry.With("error", err.Error()).Error(corelog.Msg("merchant settlement execution failed"))
+
+			return err
+		}
 
 		if out.NotSupported {
 			entry.Warn(corelog.Msg("merchant settlement not supported by financial core; nothing settled"))

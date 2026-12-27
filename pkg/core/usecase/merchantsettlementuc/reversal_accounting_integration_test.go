@@ -62,7 +62,7 @@ func (r *reversalFixture) send(t *testing.T, i int) {
 	require.Equal(t, 1, result.Sent)
 }
 
-func (r *reversalFixture) observe(t *testing.T, i int, status extmerchantsettlement.PayoutStatus, at time.Time) {
+func (r *reversalFixture) observe(t *testing.T, i int, status extmerchantsettlement.PayoutStatus, at time.Time) ProcessResult {
 	t.Helper()
 	row := r.f.installments(t, r.contract.ID)[i]
 	accepted := acceptanceFromInstallment(row)
@@ -72,6 +72,7 @@ func (r *reversalFixture) observe(t *testing.T, i int, status extmerchantsettlem
 	}
 	var result ProcessResult
 	require.NoError(t, r.uc.reconcileSharedPayout(r.f.ctx, r.worker, row, &result))
+	return result
 }
 
 func TestPostgreSQLSettlement_ReversalBeforeRefundUsesEffectivePaid(t *testing.T) {
@@ -147,9 +148,9 @@ func TestPostgreSQLSettlement_ReversalRefundOrderings(t *testing.T) {
 			}
 
 			reversedAt := r.f.clock.Now().Add(time.Minute)
-			r.observe(t, 0, extmerchantsettlement.PayoutReversed, reversedAt)
-			r.observe(t, 0, extmerchantsettlement.PayoutReversed, reversedAt)
-			r.observe(t, 0, extmerchantsettlement.PayoutSucceeded, reversedAt.Add(-time.Minute))
+			require.Equal(t, ProcessResult{Reversed: 1}, r.observe(t, 0, extmerchantsettlement.PayoutReversed, reversedAt))
+			require.Equal(t, ProcessResult{}, r.observe(t, 0, extmerchantsettlement.PayoutReversed, reversedAt))
+			require.Equal(t, ProcessResult{}, r.observe(t, 0, extmerchantsettlement.PayoutSucceeded, reversedAt.Add(-time.Minute)))
 			if !tc.refundFirst {
 				out := r.refund(t, tc.remaining)
 				require.Zero(t, out.PaidAmountMinor)
@@ -325,7 +326,7 @@ func TestPostgreSQLSettlement_ReversalPreservesAuthorizedRecoveryEvidence(t *tes
 				require.NoError(t, r.uc.ReconcileRecoveries(r.f.ctx))
 				require.EqualValues(t, 20_000_000, recoverySummary(t, r.f, r.f.plan(t, r.contract.ID).ID).SucceededAmountMinor)
 			}
-			r.observe(t, 0, extmerchantsettlement.PayoutReversed, r.f.clock.Now().Add(time.Minute))
+			require.Equal(t, ProcessResult{Reversed: 1}, r.observe(t, 0, extmerchantsettlement.PayoutReversed, r.f.clock.Now().Add(time.Minute)))
 			summary = recoverySummary(t, r.f, r.f.plan(t, r.contract.ID).ID)
 			require.EqualValues(t, 20_000_000, summary.RequestedAmountMinor)
 			require.NotNil(t, summary.Latest.DispatchAuthorizedAt)
@@ -358,10 +359,17 @@ func TestPostgreSQLSettlement_ReversalRefundConcurrentConservesMoney(t *testing.
 	reversed := extmerchantsettlement.PayoutStatusObservation{PayoutID: uuid.MustParse(accepted.PayoutID), AllocationID: uuid.MustParse(accepted.AllocationID), Status: extmerchantsettlement.PayoutReversed, ChangedAt: &at}
 	start := make(chan struct{})
 	done := make(chan error, 2)
+	var reversalResult ProcessResult
 	go func() {
 		<-start
-		var result ProcessResult
-		done <- r.uc.applySharedPayoutObservation(r.f.ctx, r.worker, row, accepted, reversed, &result)
+		done <- r.uc.applySharedPayoutObservation(
+			r.f.ctx,
+			r.worker,
+			row,
+			accepted,
+			reversed,
+			&reversalResult,
+		)
 	}()
 	go func() {
 		<-start
@@ -371,6 +379,7 @@ func TestPostgreSQLSettlement_ReversalRefundConcurrentConservesMoney(t *testing.
 	close(start)
 	require.NoError(t, <-done)
 	require.NoError(t, <-done)
+	require.Equal(t, ProcessResult{Reversed: 1}, reversalResult)
 	r.assertPosition(t, 100_000_000, 0, 100_000_000, 100_000_000, 0, 80_000_000, 0, 0)
 	require.NoError(t, r.uc.ProcessRecoveries(r.f.ctx))
 	require.Empty(t, r.f.client.adjusts)

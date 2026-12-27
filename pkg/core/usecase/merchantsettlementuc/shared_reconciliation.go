@@ -81,7 +81,8 @@ func (uc *UseCase) reconcileSharedPayout(ctx context.Context, w *SettlementLifec
 // unorderable evidence without inventing timestamps or financial finality.
 func (uc *UseCase) applySharedPayoutObservation(ctx context.Context, w *SettlementLifecycle, leased model.MerchantSettlementInstallment, accepted extmerchantsettlement.SettlementAcceptance, observed extmerchantsettlement.PayoutStatusObservation, result *ProcessResult) error {
 	const op = "merchantsettlementuc.UseCase.applySharedPayoutObservation"
-	var appliedStatus extmerchantsettlement.PayoutStatus
+	var confirmedSuccess bool
+	var newOutcome extmerchantsettlement.PayoutStatus
 	var disposition payoutObservationDisposition
 	err := uc.pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
 		return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
@@ -134,6 +135,12 @@ func (uc *UseCase) applySharedPayoutObservation(ctx context.Context, w *Settleme
 			}
 			var evidence json.RawMessage
 			if disposition == payoutObservationAdvance {
+				// A later snapshot of the same status may advance the stored
+				// evidence timestamp, but it does not represent a new outcome.
+				if previous == nil || previous.Status != observed.Status {
+					newOutcome = observed.Status
+				}
+
 				evidence, err = json.Marshal(observed)
 				if err != nil {
 					return err
@@ -149,7 +156,7 @@ func (uc *UseCase) applySharedPayoutObservation(ctx context.Context, w *Settleme
 						if err != nil {
 							return err
 						}
-						appliedStatus = observed.Status
+						confirmedSuccess = true
 					case extmerchantsettlement.PayoutFailed, extmerchantsettlement.PayoutCancelled, extmerchantsettlement.PayoutReversed:
 						current, err = installmentQ.MarkFailed(ctx, repo.MarkMerchantSettlementInstallmentFailedParams{ID: current.ID,
 							ErrorCode: "financial_core_" + string(observed.Status), UpdatedAt: now, FailedAt: *observed.ChangedAt,
@@ -157,7 +164,6 @@ func (uc *UseCase) applySharedPayoutObservation(ctx context.Context, w *Settleme
 						if err != nil {
 							return err
 						}
-						appliedStatus = observed.Status
 					}
 				}
 			}
@@ -233,7 +239,7 @@ func (uc *UseCase) applySharedPayoutObservation(ctx context.Context, w *Settleme
 				}
 			}
 
-			if appliedStatus == extmerchantsettlement.PayoutSucceeded {
+			if confirmedSuccess {
 				if contract.Status == model.CanceledContractStatus || plan.Status == model.CanceledMerchantSettlementPlanStatus {
 					return uc.recordLateSuccessAfterCancel(ctx, tx, planQ, plan, current, now)
 				}
@@ -245,36 +251,22 @@ func (uc *UseCase) applySharedPayoutObservation(ctx context.Context, w *Settleme
 	if err != nil {
 		return err
 	}
-	if disposition == payoutObservationAdvance {
-		switch observed.Status {
-		case extmerchantsettlement.PayoutRequested:
-			result.Requested++
-		case extmerchantsettlement.PayoutProcessing:
-			result.Processing++
-		case extmerchantsettlement.PayoutUnknown:
-			result.Unknown++
-		case extmerchantsettlement.PayoutReversed:
-			result.Reversed++
-		}
-	}
+	// Count the authoritative transition, not the historical local installment
+	// status. In particular, FC cancellation and reversal may leave a locally
+	// failed installment without being a FAILED payout. Publish only after commit.
+	result.recordPayoutOutcome(newOutcome)
+
 	if disposition != payoutObservationDuplicate {
 		uc.logger.WithContext(ctx).Info(log.Text("merchant_settlement.payout.observed", "Financial Core payout observation recorded"),
 			log.TextAttr("installment_id", leased.ID.String()), log.TextAttr("request_id", payoutJournalForInstallment(leased.ID).CommandID.String()),
 			log.TextAttr("allocation_id", accepted.AllocationID), log.TextAttr("payout_id", accepted.PayoutID), log.TextAttr("payout_attempt_id", accepted.PayoutAttemptID),
 			log.TextAttr("financial_status", string(observed.Status)), log.TextAttr("disposition", string(disposition)))
 	}
-	switch appliedStatus {
-	case extmerchantsettlement.PayoutSucceeded:
-		result.Succeeded++
-	case extmerchantsettlement.PayoutFailed, extmerchantsettlement.PayoutCancelled, extmerchantsettlement.PayoutReversed:
-		result.Failed++
-	default:
-		if disposition == payoutObservationConflict {
-			result.Mismatched++
-			result.ManualReview++
-		} else if disposition == payoutObservationUnordered {
-			result.Unresolved++
-		}
+	if disposition == payoutObservationConflict {
+		result.Mismatched++
+		result.ManualReview++
+	} else if disposition == payoutObservationUnordered {
+		result.Unresolved++
 	}
 	return nil
 }
