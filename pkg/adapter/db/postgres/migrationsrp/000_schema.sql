@@ -5726,8 +5726,8 @@ ON merchant_settlement_installments (plan_id, sequence);
 CREATE INDEX IF NOT EXISTS idx_merchant_settlement_installments_due
 ON merchant_settlement_installments ((GREATEST(due_at, next_dispatch_at, claim_until)), id)
 WHERE
-    status IN ('pending', 'adjusted', 'claimed')
-    AND LEFT(COALESCE(last_error_code, ''), 14) <> 'manual_review_';
+status IN ('pending', 'adjusted', 'claimed')
+AND LEFT(COALESCE(last_error_code, ''), 14) <> 'manual_review_';
 
 CREATE INDEX IF NOT EXISTS idx_merchant_settlement_installments_claim_expiry
 ON merchant_settlement_installments (claim_until)
