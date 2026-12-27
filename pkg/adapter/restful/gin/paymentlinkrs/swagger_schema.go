@@ -1,6 +1,8 @@
 package paymentlinkrs
 
-import "github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
+import (
+	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
+)
 
 // ResolvePublicSuccessSchema documents GET /api/v1/payment/links/{token}.
 type ResolvePublicSuccessSchema struct {

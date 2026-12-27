@@ -3,11 +3,8 @@ package checkoutsessionrs
 import (
 	"net/http"
 
-	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/checkoutprojection"
-
 	"github.com/gin-gonic/gin"
 	"github.com/gin-gonic/gin/binding"
-
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/checkoutsessionuc"
 )
@@ -77,21 +74,4 @@ func (rs *resource) SelectSelection(c *gin.Context) {
 		serdser.SuccessMessageCheckoutCreditKindSelected,
 		toSelectSelectionResponse(output),
 	)
-}
-
-func toSelectSelectionResponse(output checkoutsessionuc.SelectSelectionOutput) selectSelectionResponse {
-	resp := selectSelectionResponse{
-		CheckoutSessionID:    output.Session.PublicToken.String(),
-		Status:               output.Session.Status,
-		SelectedCreditKind:   output.Session.SelectedCreditKind,
-		EvaluationGeneration: output.EvaluationGeneration,
-		ExpiresAt:            output.Session.ExpiresAt,
-	}
-
-	if output.Offer.Outcome != "" {
-		safe := checkoutprojection.HostedOffer(output.Offer)
-		resp.Offer = &safe
-	}
-
-	return resp
 }

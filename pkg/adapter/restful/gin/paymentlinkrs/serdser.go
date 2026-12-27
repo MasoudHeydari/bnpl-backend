@@ -3,12 +3,12 @@ package paymentlinkrs
 import (
 	"context"
 	"fmt"
+	"net/http"
 	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/gin-gonic/gin/binding"
-
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/checkoutprojection"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/header"
@@ -18,6 +18,11 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/checkoutsessionuc"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/merchantpaymentlinkuc"
 )
+
+func serCancel(c *gin.Context, out checkoutsessionuc.CancelOutput) {
+	serdser.Ser(c, http.StatusOK, serdser.SuccessCodeCheckoutSessionCanceled, serdser.SuccessMessageCheckoutSessionCanceled,
+		checkoutprojection.CancelResponse(out))
+}
 
 type resolvePublicResponse struct {
 	PreviewOnly         bool                            `json:"preview_only" example:"false"`

@@ -91,42 +91,17 @@ type ReturnDestinationSuccessSchema struct {
 // HostedExternalGetResponseSchema is a schema-only hosted external page projection.
 type HostedExternalGetResponseSchema hostedExternalGetResponse
 
-// HostedExternalGetSuccessSchema is a schema-only success envelope for the hosted external GET.
-type HostedExternalGetSuccessSchema struct {
-	Data HostedExternalGetResponseSchema `json:"data"`
-	Meta serdser.SuccessMetaNoPagination `json:"meta"`
-}
-
 // HostedExternalConfirmRequestSchema is a schema-only hosted external confirm body.
 type HostedExternalConfirmRequestSchema hostedExternalConfirmRequest
 
 // HostedExternalConfirmResponseSchema is a schema-only hosted external confirm response.
 type HostedExternalConfirmResponseSchema hostedExternalConfirmResponse
 
-// HostedExternalConfirmSuccessSchema is a schema-only success envelope for the hosted external confirm.
-type HostedExternalConfirmSuccessSchema struct {
-	Data HostedExternalConfirmResponseSchema `json:"data"`
-	Meta serdser.SuccessMetaNoPagination     `json:"meta"`
-}
-
 // HostedConfirmationStatusResponseSchema is a schema-only hosted confirmation-status projection.
 type HostedConfirmationStatusResponseSchema hostedConfirmationStatusResponse
-
-// HostedConfirmationStatusSuccessSchema is a schema-only success envelope for
-// the hosted confirmation-status poll.
-type HostedConfirmationStatusSuccessSchema struct {
-	Data HostedConfirmationStatusResponseSchema `json:"data"`
-	Meta serdser.SuccessMetaNoPagination        `json:"meta"`
-}
 
 // HostedExternalOTPRequestSchema is a schema-only hosted OTP request body.
 type HostedExternalOTPRequestSchema hostedExternalOTPRequest
 
 // HostedExternalOTPResponseSchema is a schema-only hosted OTP response.
 type HostedExternalOTPResponseSchema hostedExternalOTPResponse
-
-// HostedExternalOTPSuccessSchema is a schema-only success envelope for hosted OTP issuance.
-type HostedExternalOTPSuccessSchema struct {
-	Data HostedExternalOTPResponseSchema `json:"data"`
-	Meta serdser.SuccessMetaNoPagination `json:"meta"`
-}

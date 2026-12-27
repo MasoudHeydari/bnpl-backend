@@ -1,21 +1,15 @@
 package checkoutsessionrs
 
 import (
-	"net/http"
-
 	"github.com/gin-gonic/gin"
-
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/checkoutsessionuc"
 )
 
-// GetPartnerStatus handles GET /api/v1/partner/checkout-sessions/{checkout_session_id}.
+// CancelByMerchant handles POST /api/v1/partner/checkout-sessions/{checkout_session_id}/cancel.
 //
-//	@Summary		Get partner checkout status
-//	@Description	Authoritative BNPL outcome inquiry for a checkout owned by the authenticated merchant.
-//	@Description	Returns checkout_session_id, merchant_order_id, status, amount_minor, currency, verification_deadline_at when verify_pending, and completed_at/completion_method when completed (verified_at only for merchant_verified).
-//	@Description	Read-only: never mutates checkout state, never verifies, and never enqueues lifecycle events. Browser return parameters are never payment confirmation.
-//	@Description	Does not expose customer credit, installment offers, provider selection, or Financial Core payment identifiers.
+//	@Summary		Cancel partner checkout session
+//	@Description	Idempotently cancels an open checkout owned by the merchant. A checkout with submitted or ambiguous payment cannot be canceled until Financial Core resolves it.
 //	@Tags			Checkout Sessions
 //	@Produce		json
 //	@Param			X-Terminal-Id		header		string				true	"Public numeric terminal identifier of the partner"
@@ -24,7 +18,7 @@ import (
 //	@Param			X-Request-Id		header		string				false	"Optional; reused when present otherwise generated. Always returned."
 //	@Param			X-Correlation-Id	header		string				false	"Optional; reused when present otherwise generated. Always returned."
 //	@Param			checkout_session_id	path		string				true	"Public checkout session token (cs_<64 hex>)"
-//	@Success		200					{object}	StatusSuccessSchema	"Success"
+//	@Success		200					{object}	checkoutprojection.CancelSuccessSchema	"Success"
 //	@Failure		400					{object}	serdser.ErrorResponse
 //	@Failure		401					{object}	serdser.ErrorResponse
 //	@Failure		403					{object}	serdser.ErrorResponse
@@ -53,8 +47,8 @@ import (
 //	@Header			500					{string}	X-Request-Id		"Always set: reuse inbound value or generate"
 //	@Header			500					{string}	X-Correlation-Id	"Always set: reuse inbound value or generate"
 //	@Security		TerminalID && TerminalAPIKey
-//	@Router			/api/v1/partner/checkout-sessions/{checkout_session_id} [get]
-func (rs *resource) GetPartnerStatus(c *gin.Context) {
+//	@Router			/api/v1/partner/checkout-sessions/{checkout_session_id}/cancel [post]
+func (rs *resource) CancelByMerchant(c *gin.Context) {
 	token, ok := checkoutSessionTokenParam(c)
 	if !ok {
 		return
@@ -65,9 +59,9 @@ func (rs *resource) GetPartnerStatus(c *gin.Context) {
 		return
 	}
 
-	output, err := rs.checkoutSession.GetPartnerStatus(
+	output, err := rs.checkoutSession.CancelByMerchant(
 		c.Request.Context(),
-		checkoutsessionuc.GetPartnerStatusInput{
+		checkoutsessionuc.CancelByMerchantInput{
 			CheckoutSessionToken: token,
 			ExternalMerchantID:   principal.ExternalMerchantID,
 			MerchantOutletID:     principal.MerchantOutletID,
@@ -78,11 +72,5 @@ func (rs *resource) GetPartnerStatus(c *gin.Context) {
 		return
 	}
 
-	serdser.Ser(
-		c,
-		http.StatusOK,
-		serdser.SuccessCodeCheckoutSessionRetrieved,
-		serdser.SuccessMessageCheckoutSessionRetrieved,
-		toStatusResponse(output),
-	)
+	serCancel(c, output)
 }

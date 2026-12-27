@@ -1,6 +1,8 @@
 package merchantpaymentlinkrs
 
-import "github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
+import (
+	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
+)
 
 // CreateRequestSchema is a schema-only representation of the create body.
 type CreateRequestSchema createRequest

@@ -2,44 +2,12 @@ package checkoutsessionrs
 
 import (
 	"net/http"
-	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/gin-gonic/gin/binding"
-
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
-	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/checkoutsessionuc"
 )
-
-type hostedExternalOTPRequest struct {
-	EvaluationGeneration int `json:"evaluation_generation" binding:"required,min=1" example:"1"`
-}
-
-// hostedExternalOTPResponse is the privacy-safe OTP issuance result.
-type hostedExternalOTPResponse struct {
-	CheckoutSessionID    string                      `json:"checkout_session_id" example:"cs_0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"`
-	Status               model.CheckoutSessionStatus `json:"status" enums:"open,confirming,processing"`
-	EvaluationGeneration int                         `json:"evaluation_generation" example:"1"`
-	OTPSent              bool                        `json:"otp_sent" example:"true"`
-	OTPExpiresAt         *time.Time                  `json:"otp_expires_at,omitempty"`
-	OTPNextIssueAt       *time.Time                  `json:"otp_next_issue_at,omitempty" example:"2026-10-20T12:02:00Z"`
-	OTPAvailability      string                      `json:"otp_availability,omitempty" example:"awaiting_entry" enums:"awaiting_entry,consumed_wait,locked,request_available,issuance_blocked,not_applicable"`
-}
-
-func toHostedExternalOTPResponse(
-	output checkoutsessionuc.RequestExternalOTPOutput,
-) hostedExternalOTPResponse {
-	return hostedExternalOTPResponse{
-		CheckoutSessionID:    output.Token.String(),
-		Status:               output.Status,
-		EvaluationGeneration: output.EvaluationGeneration,
-		OTPSent:              output.OTPSent,
-		OTPExpiresAt:         output.OTPExpiresAt,
-		OTPNextIssueAt:       output.OTPNextIssueAt,
-		OTPAvailability:      output.OTPAvailability,
-	}
-}
 
 // RequestHostedExternalOTP handles POST /api/v1/checkout-sessions/{token}/otp.
 //
