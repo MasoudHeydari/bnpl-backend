@@ -87,14 +87,14 @@ func (w *SettlementLifecycle) ResolvePosition(
 		// if the lookup is stale or the activation reply is lost.
 		_, activateErr := w.activateNewPosition(ctx, candidate, &observed)
 		if activateErr != nil {
-			if !isActivationPrecondition(activateErr) {
+			if !canLookupAfterActivationRejection(activateErr) {
 				return PositionLookupEvidence{}, activateErr
 			}
 			// FAILED_PRECONDITION is generic. Only a fresh eligible read
 			// can establish that a concurrent activation won.
 			latest, err := w.LookupPosition(ctx, intent)
 			if err != nil {
-				return PositionLookupEvidence{}, errors.Join(activateErr, err)
+				return PositionLookupEvidence{}, &positionFallbackLookupError{activation: activateErr, lookup: err}
 			}
 
 			if latest.Result.Outcome != extmerchantsettlement.PositionLookupActive {
@@ -120,4 +120,47 @@ func (w *SettlementLifecycle) ResolvePosition(
 	default:
 		return PositionLookupEvidence{}, cerr.ExternalServiceUnavailable(fmt.Errorf("%s: unsupported lookup outcome", op))
 	}
+}
+
+// positionFallbackLookupError retains the historical rejection for diagnostics
+// while exposing only the current read failure to error classification.
+// The rejected command remains durably journaled; retry cannot authorize
+// another activation, nor spend a financial write token on the lookup.
+type positionFallbackLookupError struct {
+	activation error
+	lookup     error
+}
+
+func (e *positionFallbackLookupError) Error() string {
+	return fmt.Sprintf("position activation rejected: %v; authoritative fallback lookup failed: %v", e.activation, e.lookup)
+}
+
+func (e *positionFallbackLookupError) Unwrap() error {
+	return e.lookup
+}
+
+// canLookupAfterActivationRejection distinguishes a clean FC rejection from
+// a send error joined with a local persistence failure. In particular a
+// financial evidence incident must never be treated as an ordinary race.
+// Exhaustion of the activation's write budget does not prohibit a read.
+func canLookupAfterActivationRejection(err error) bool {
+	if !isActivationPrecondition(err) || errors.Is(err, commandreceipt.ErrFinancialEvidenceConflict) {
+		return false
+	}
+
+	for cause := err; cause != nil; cause = errors.Unwrap(cause) {
+		if joined, ok := cause.(interface{ Unwrap() []error }); ok {
+			for _, child := range joined.Unwrap() {
+				if !canLookupAfterActivationRejection(child) && !errors.Is(child, commandreceipt.ErrFinancialDispatchBudgetExhausted) {
+					return false
+				}
+			}
+		}
+
+		if cerr.IsCode(cause, cerr.CodeIdempotencyConflict) {
+			return false
+		}
+	}
+
+	return true
 }
