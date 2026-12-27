@@ -7,6 +7,7 @@ import (
 	"go/token"
 	"os"
 	"path/filepath"
+	"sort"
 	"strconv"
 	"strings"
 	"testing"
@@ -89,6 +90,12 @@ func checkRESTResource(dir string) ([]restViolation, error) {
 		for _, declaration := range f.Decls {
 			switch d := declaration.(type) {
 			case *ast.FuncDecl:
+				if registrationFile(name) && !strings.HasPrefix(d.Name.Name, "Register") && !strings.HasPrefix(d.Name.Name, "register") && !strings.HasPrefix(d.Name.Name, "New") {
+					add(d, d.Name.Name, "non-wiring function in resource", "move non-registration code to its responsibility file")
+				}
+				if name == "swagger_schema.go" {
+					add(d, d.Name.Name, "function in Swagger schema file", "keep Swagger schema file documentation-only")
+				}
 				if isEndpoint(d, registered) {
 					handlers++
 					if registrationFile(name) {
@@ -104,6 +111,19 @@ func checkRESTResource(dir string) ([]restViolation, error) {
 						if call, ok := n.(*ast.CallExpr); ok && isRegistrationCall(call) && !registrationFile(name) {
 							add(call, d.Name.Name, "route registration outside resource", "move to resource.go or build-specific resource file")
 						}
+
+						if st, ok := n.(*ast.StructType); ok && transportStruct("", st) {
+							add(st, d.Name.Name, "anonymous transport DTO", "define a named DTO in serdser.go")
+						}
+
+						if literal, ok := n.(*ast.CompositeLit); ok {
+							if selector, ok := literal.Type.(*ast.SelectorExpr); ok && selector.Sel.Name == "H" {
+								if alias, ok := selector.X.(*ast.Ident); ok && imports[alias.Name] == "github.com/gin-gonic/gin" {
+									add(literal, d.Name.Name, "anonymous Gin response", "define a named response DTO")
+								}
+							}
+						}
+
 						return true
 					})
 					for _, binding := range directCoreBindings(d, imports) {
@@ -123,6 +143,9 @@ func checkRESTResource(dir string) ([]restViolation, error) {
 					if ok && transportStruct(ts.Name.Name, st) && name != "serdser.go" && name != "swagger_schema.go" {
 						add(ts, ts.Name.Name, "transport DTO outside standard file", "move to serdser.go (Swagger-only schemas to swagger_schema.go)")
 					}
+					if (strings.HasSuffix(ts.Name.Name, "Envelope") || strings.HasSuffix(ts.Name.Name, "SuccessSchema")) && name != "swagger_schema.go" {
+						add(ts, ts.Name.Name, "Swagger envelope outside schema file", "move documentation-only envelope to swagger_schema.go")
+					}
 				}
 			}
 		}
@@ -130,11 +153,13 @@ func checkRESTResource(dir string) ([]restViolation, error) {
 			add(f, f.Name.Name, "multiple endpoint handlers", "put each handler in a separate file")
 		}
 	}
+	sort.Slice(violations, func(i, j int) bool { return violations[i].String() < violations[j].String() })
+
 	return violations, nil
 }
 
 func registrationFile(name string) bool {
-	return name == "resource.go" || strings.HasPrefix(name, "resource_")
+	return name == "resource.go" || name == "resource_development.go" || name == "resource_production.go"
 }
 func expressionName(e ast.Expr) string {
 	switch x := e.(type) {
@@ -147,7 +172,7 @@ func expressionName(e ast.Expr) string {
 }
 func isRegistrationCall(c *ast.CallExpr) bool {
 	s, ok := c.Fun.(*ast.SelectorExpr)
-	if !ok || len(c.Args) < 2 {
+	if !ok || len(c.Args) < 2 || !isGinRouter(s.X) {
 		return false
 	}
 	switch s.Sel.Name {
@@ -156,6 +181,59 @@ func isRegistrationCall(c *ast.CallExpr) bool {
 	}
 	return false
 }
+
+// A registration is a Gin router call, not every unrelated method named GET.
+func isGinRouter(e ast.Expr) bool {
+	switch x := e.(type) {
+	case *ast.Ident:
+		if x.Obj == nil {
+			return false
+		}
+		switch d := x.Obj.Decl.(type) {
+		case *ast.Field:
+			return isRouterType(d.Type)
+		case *ast.ValueSpec:
+			if d.Type != nil && isRouterType(d.Type) {
+				return true
+			}
+			for _, v := range d.Values {
+				if isGinRouter(v) {
+					return true
+				}
+			}
+		case *ast.AssignStmt:
+			for _, v := range d.Rhs {
+				if isGinRouter(v) {
+					return true
+				}
+			}
+		}
+	case *ast.CallExpr:
+		if selector, ok := x.Fun.(*ast.SelectorExpr); ok {
+			if selector.Sel.Name == "Group" {
+				return isGinRouter(selector.X)
+			}
+			if ident, ok := selector.X.(*ast.Ident); ok && ident.Name == "gin" && (selector.Sel.Name == "New" || selector.Sel.Name == "Default") {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func isRouterType(e ast.Expr) bool {
+	if pointer, ok := e.(*ast.StarExpr); ok {
+		e = pointer.X
+	}
+	if selector, ok := e.(*ast.SelectorExpr); ok {
+		switch selector.Sel.Name {
+		case "IRouter", "RouterGroup", "Engine":
+			return true
+		}
+	}
+	return false
+}
+
 func isEndpoint(d *ast.FuncDecl, registered map[string]bool) bool {
 	if d.Doc != nil && strings.Contains(d.Doc.Text(), "@Router") {
 		return true
@@ -213,13 +291,26 @@ func transportMapper(name string) bool {
 	return false
 }
 func directCoreBindings(d *ast.FuncDecl, imports map[string]string) []ast.Node {
-	coreType := func(expr ast.Expr) bool {
+	var coreType func(ast.Expr) bool
+	seen := map[*ast.TypeSpec]bool{}
+	coreType = func(expr ast.Expr) bool {
 		core := false
 		ast.Inspect(expr, func(n ast.Node) bool {
-			if s, ok := n.(*ast.SelectorExpr); ok {
-				if x, ok := s.X.(*ast.Ident); ok {
-					p := imports[x.Name]
-					core = core || strings.Contains(p, "/pkg/core/usecase/") || strings.HasSuffix(p, "/pkg/core/model") || strings.HasSuffix(p, "/pkg/core/repo") || strings.Contains(p, "/gen/proto/")
+			switch x := n.(type) {
+			case *ast.SelectorExpr:
+				if ident, ok := x.X.(*ast.Ident); ok {
+					p := imports[ident.Name]
+					core = core || strings.Contains(p, "/pkg/core/usecase/") || strings.HasSuffix(p, "/pkg/core/model") || strings.HasSuffix(p, "/pkg/core/repo") || strings.Contains(p, "/pkg/core/external/") || strings.Contains(p, "/gen/proto/")
+				}
+			case *ast.Ident:
+				if x.Obj != nil {
+					if spec, ok := x.Obj.Decl.(*ast.TypeSpec); ok && !seen[spec] {
+						seen[spec] = true
+						if _, isStruct := spec.Type.(*ast.StructType); !isStruct {
+							core = core || coreType(spec.Type)
+						}
+						delete(seen, spec)
+					}
 				}
 			}
 			return !core
@@ -240,8 +331,15 @@ func directCoreBindings(d *ast.FuncDecl, imports map[string]string) []ast.Node {
 			return true
 		}
 		switch name {
-		case "Bind", "bind", "bindRuleJSON", "ShouldBind", "ShouldBindJSON", "ShouldBindWith", "BindJSON", "Decode", "Unmarshal":
+		case "Bind", "bind", "bindRuleJSON", "ShouldBind", "ShouldBindJSON", "ShouldBindWith", "BindJSON", "Decode", "Unmarshal", "DecodeStrictJSON":
 			for _, arg := range c.Args {
+				if call, ok := arg.(*ast.CallExpr); ok && expressionName(call.Fun) == "new" && len(call.Args) == 1 {
+					if coreType(call.Args[0]) {
+						bindings = append(bindings, arg)
+					}
+					continue
+				}
+
 				u, ok := arg.(*ast.UnaryExpr)
 				if !ok || u.Op != token.AND {
 					continue
@@ -299,6 +397,12 @@ func TestRESTArchitectureFixtures(t *testing.T) {
 		{"name", map[string]string{"wrong.go": "package samplers\nimport \"github.com/gin-gonic/gin\"\n// @Router /a [post]\nfunc create(c *gin.Context) {}"}, "handler file name"},
 		{"cross-resource", map[string]string{"serdser.go": "package samplers\nimport \"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/checkoutsessionrs\""}, "cross-resource dependency"},
 		{"core-bind", map[string]string{"create.go": "package samplers\nimport \"github.com/parstis/bnpl-backend/pkg/core/usecase/checkoutsessionuc\"\nfunc create(){ var in checkoutsessionuc.ConfirmInput; bind(nil,&in) }"}, "direct binding to Core"},
+		{"unannotated-registered", map[string]string{"resource.go": "package samplers\nimport \"github.com/gin-gonic/gin\"\nfunc Register(r *gin.RouterGroup){ group:=r.Group(\"/x\"); group.POST(\"/a\",create) }\nfunc create(c *gin.Context) {}"}, "handler in resource registration"},
+		{"unrelated-method", map[string]string{"client.go": "package samplers\ntype client struct{}\nfunc (client) GET(a,b string){}\nfunc fetch(c client){c.GET(\"a\",\"b\")}"}, ""},
+		{"swagger-envelope", map[string]string{"serdser.go": "package samplers\ntype itemSuccessSchema struct { Data string }"}, "Swagger envelope outside schema file"},
+		{"core-alias-bind", map[string]string{"create.go": "package samplers\nimport \"github.com/parstis/bnpl-backend/pkg/core/usecase/checkoutsessionuc\"\ntype aliasedInput = checkoutsessionuc.ConfirmInput\nfunc create(){var in aliasedInput;bind(nil,&in)}"}, "direct binding to Core"},
+		{"core-new-bind", map[string]string{"create.go": "package samplers\nimport \"github.com/parstis/bnpl-backend/pkg/core/usecase/checkoutsessionuc\"\nfunc create(){bind(nil,new(checkoutsessionuc.ConfirmInput))}"}, "direct binding to Core"},
+		{"anonymous-gin-response", map[string]string{"create.go": "package samplers\nimport \"github.com/gin-gonic/gin\"\nfunc create(c *gin.Context){c.JSON(200,gin.H{\"ok\":true})}"}, "anonymous Gin response"},
 		{"dev-registration", map[string]string{"create.go": "//go:build development\n\npackage samplers\nimport \"github.com/gin-gonic/gin\"\nfunc register(r *gin.RouterGroup){r.POST(\"/a\",create)}"}, "route registration outside resource"},
 	}
 	for _, tc := range cases {
@@ -326,5 +430,32 @@ func TestRESTArchitectureFixtures(t *testing.T) {
 			}
 			t.Fatalf("missing %q: %v", tc.want, v)
 		})
+	}
+}
+
+// TestRESTResourceArchitecture discovers current and future Resource packages.
+func TestRESTResourceArchitecture(t *testing.T) {
+	entries, err := os.ReadDir(".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := 0
+	for _, entry := range entries {
+		if !entry.IsDir() || !strings.HasSuffix(entry.Name(), "rs") {
+			continue
+		}
+		found++
+		t.Run(entry.Name(), func(t *testing.T) {
+			violations, err := checkRESTResource(entry.Name())
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, v := range violations {
+				t.Error(v.String())
+			}
+		})
+	}
+	if found == 0 {
+		t.Fatal("no REST resources discovered")
 	}
 }
