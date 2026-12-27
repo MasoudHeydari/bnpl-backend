@@ -250,11 +250,12 @@ func activatePublishedPointLinkFixture(t *testing.T) publishedPointLinkFixture {
 		SalesChannelReferenceClient: app.External.MerchantSalesChannels,
 		reference:                   testPointCheckoutChannel(merchant, app.Infrastructure.Clock.Now().UTC()),
 	}
+	destinationID := model.ExternalSettlementDestinationID(uuid.New())
 	app.External.CheckoutPaymentClient = pointCheckoutFCFixture{
 		Client: app.External.CheckoutPaymentClient,
 		read: func(_ context.Context, _ model.ExternalMerchantID) (model.SettlementDestinationReference, error) {
 			return model.SettlementDestinationReference{
-				ID: model.ExternalSettlementDestinationID(uuid.New()), Version: 2,
+				ID: destinationID, Version: 2,
 				ObservedAt: app.Infrastructure.Clock.Now().UTC(),
 			}, nil
 		},

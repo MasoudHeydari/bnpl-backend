@@ -479,3 +479,31 @@ status before taking action. Correlate requests in Explore using structured
 `trace_id`, `request_id` and `correlation_id`; never promote them to index
 or metric labels. Do not add document content, legal identifiers, account
 details, JWTs, link tokens or financial instruction IDs to dashboard labels.
+
+
+### Current Wizard projection (Development only)
+
+`GET /api/v1/merchant/onboarding/status` is restricted to an authenticated
+`ALL_OUTLETS` merchant with the participation-read grant. It returns historical
+activation/publication progress, including `onboarding_complete`, separately
+from each Point's current lifecycle and publication counts. `payment_links`
+counts distinct root IDs: prepared/internal, ever published, and currently
+usable publications. Usability requires the same current active lifecycle
+revision, `valid_from <= now`, and an active version or a retiring version
+strictly before its deadline. A different Point, a different merchant, an
+internal prepared link, or a stale activation revision never contributes to
+that Point's usable count. The grouped aggregates share the existing single
+merchant-scoped MVCC snapshot and expose no public token or FC destination ID.
+
+For the sealed draft's selected active Point, a scoped commercial/legal policy
+observation can refresh the existing monotonic Merchant reference-version
+fence; issuance capability additionally requires the management permission.
+For a currently usable publication, the configured official FC readiness
+reader performs at most one read outside any transaction. Only a valid current
+observation matching the activation's pinned ID/version makes source purchase
+availability ready. Disabled, failed, malformed, stale, or changed destination
+observations never grant authority, nor regress historical onboarding. Link
+issuance is independent of FC availability. This endpoint neither reserves
+credit nor starts a financial command; buyer eligibility and all provider
+admission checks are revalidated at Confirm. The Production route remains
+unregistered.

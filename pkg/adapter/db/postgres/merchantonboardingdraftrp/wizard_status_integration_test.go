@@ -15,6 +15,7 @@ import (
 
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantacceptancepointrp"
+	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantpaymentlinkrp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantprofilerp"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
@@ -53,6 +54,38 @@ func TestWizardSnapshotAsRuntimeRole(t *testing.T) {
 			db := postgres.MustTx(tx)
 			ownPoint := seedWizardPoint(t, ctx, tx, owner, now)
 			foreignPoint := seedWizardPoint(t, ctx, tx, foreign, now)
+			otherPoint := ownPoint
+			otherPoint.ID = model.MerchantAcceptancePointID(uuid.New())
+			otherPoint.SalesChannel.ID = "other-channel"
+			pointsQ := merchantacceptancepointrp.New().Tx(tx)
+			_, err := pointsQ.Insert(ctx, otherPoint)
+			require.NoError(t, err)
+
+			baseLinksQ := merchantpaymentlinkrp.New().Tx(tx)
+			linksQ := baseLinksQ.(repo.MerchantPointPaymentLinkTxQueryer)
+			for _, fixture := range []struct {
+				point model.MerchantAcceptancePoint
+				count int
+			}{
+				{point: ownPoint, count: 1},
+				{point: otherPoint, count: 2},
+				{point: foreignPoint, count: 3},
+			} {
+				scope := model.MerchantPointPaymentLinkScope{
+					MerchantProfileID: fixture.point.MerchantProfileID, ExternalMerchantID: fixture.point.SalesChannel.ExternalMerchantID,
+					AcceptancePointID: fixture.point.ID,
+				}
+				for range fixture.count {
+					_, err := linksQ.CreatePointRoot(
+						ctx,
+						scope,
+						model.MerchantPaymentLinkID(uuid.New()),
+						uuid.NewString(),
+						now,
+					)
+					require.NoError(t, err)
+				}
+			}
 
 			own, err := readWizardSnapshot(ctx, db, owner, now)
 			require.NoError(t, err)
@@ -61,15 +94,29 @@ func TestWizardSnapshotAsRuntimeRole(t *testing.T) {
 			require.EqualValues(t, 2, own.Draft.Revision)
 			require.Equal(t, ownPoint.MerchantProfileID, own.Profile.ID)
 			require.Equal(t, model.PendingReviewMerchantStatus, own.Profile.Status)
-			require.Len(t, own.Points, 1)
-			require.Equal(t, ownPoint.ID, own.Points[0].ID)
-			require.True(t, own.Points[0].Selected)
-			require.Empty(t, own.Points[0].Annexes)
+			require.Len(t, own.Points, 2)
+			for _, point := range own.Points {
+				require.Empty(t, point.Annexes)
+				require.False(t, point.EverActivated)
+				require.Nil(t, point.Destination)
+				require.Zero(t, point.PaymentLinks.PublishedCount)
+				require.Zero(t, point.PaymentLinks.UsablePublishedCount)
+				if point.ID == ownPoint.ID {
+					require.True(t, point.Selected)
+					require.EqualValues(t, 1, point.PaymentLinks.PreparedCount)
+				} else {
+					require.Equal(t, otherPoint.ID, point.ID)
+					require.False(t, point.Selected)
+					require.EqualValues(t, 2, point.PaymentLinks.PreparedCount)
+				}
+			}
 
 			other, err := readWizardSnapshot(ctx, db, foreign, now)
 			require.NoError(t, err)
 			require.Len(t, other.Points, 1)
 			require.Equal(t, foreignPoint.ID, other.Points[0].ID)
+			require.EqualValues(t, 3, other.Points[0].PaymentLinks.PreparedCount)
+			require.Zero(t, other.Points[0].PaymentLinks.PublishedCount)
 			require.NotEqual(t, own.Draft.ID, other.Draft.ID)
 			return rollback
 		})

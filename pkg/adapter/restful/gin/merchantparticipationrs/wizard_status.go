@@ -12,7 +12,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/merchantparticipationuc"
 )
 
-// RegisterOnboardingWizardStatus exposes only the read-only, scoped status in
+// RegisterOnboardingWizardStatus exposes only the scoped status projection in
 // the same build profile as the point-based onboarding commands.
 func RegisterOnboardingWizardStatus(router *gin.RouterGroup, reader *merchantparticipationuc.OnboardingWizardReader) {
 	if !buildprofile.IsDevelopment() || reader == nil {
@@ -42,7 +42,8 @@ type onboardingWizardStatusEnvelope struct {
 // get reports persisted wizard progress without granting authority to sell.
 //
 //	@Summary Get point-based Merchant onboarding status (Development only)
-//	@Description Requires bnpl:merchant:participations:read:merchant and a verified ALL_OUTLETS workspace. This local view does not confirm external settlement or enable sales.
+//	@Description Requires bnpl:merchant:participations:read:merchant and a verified ALL_OUTLETS workspace. Historical onboarding completion and usable published links are independent of observed current readiness.
+//	@Description For the selected active Point this endpoint may refresh commercial/legal evidence and read FC destination readiness. Observations do not authorize a purchase or reserve a destination. Link issuance still requires separate permission.
 //	@Description Offered agreement metadata also requires bnpl:agreements:read:merchant; unoffered drafts are never returned.
 //	@Tags Merchant Onboarding Development
 //	@Produce json

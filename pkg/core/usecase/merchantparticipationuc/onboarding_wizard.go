@@ -2,11 +2,13 @@ package merchantparticipationuc
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/clock"
+	extcheckoutpayment "github.com/parstis/bnpl-backend/pkg/core/external/checkoutpayment"
 	"github.com/parstis/bnpl-backend/pkg/core/merchantadmission"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/permission"
@@ -16,18 +18,30 @@ import (
 // OnboardingWizardReader is the single read model for resumable point-based
 // onboarding. It does not alter the Outlet-based participation status.
 type OnboardingWizardReader struct {
-	pool    repo.Pool
-	clk     clock.Clock
-	read    func(context.Context, repo.Conn, model.ExternalMerchantID, time.Time) (repo.OnboardingWizardSnapshot, error)
-	preview func(context.Context, permission.AuthContext, model.MerchantAcceptancePointID, int64) error
+	pool        repo.Pool
+	clk         clock.Clock
+	read        func(context.Context, repo.Conn, model.ExternalMerchantID, time.Time) (repo.OnboardingWizardSnapshot, error)
+	commercial  func(context.Context, permission.AuthContext, model.MerchantAcceptancePointID, int64) error
+	destination func(context.Context, model.ExternalMerchantID) (model.SettlementDestinationReference, error)
 }
 
-// UsePreviewIssuanceEvaluator binds the same publication policy used by Point
-// Payment Link issuance. A missing evaluator fails closed.
-func (u *OnboardingWizardReader) UsePreviewIssuanceEvaluator(
-	preview func(context.Context, permission.AuthContext, model.MerchantAcceptancePointID, int64) error,
+// UsePublicationEvaluator binds the same commercial policy used by Point
+// Payment Link issuance. This observation does not authorize issuance, which
+// still requires its separate management permission and fresh command checks.
+func (u *OnboardingWizardReader) UsePublicationEvaluator(
+	commercial func(context.Context, permission.AuthContext, model.MerchantAcceptancePointID, int64) error,
 ) {
-	u.preview = preview
+	u.commercial = commercial
+}
+
+// UseSettlementReadinessEvaluator is configured only with the existing shared
+// settlement runtime and official read-only FC destination capability. Missing
+// or unavailable providers never imply that the Point's historical onboarding
+// has been undone.
+func (u *OnboardingWizardReader) UseSettlementReadinessEvaluator(
+	destination func(context.Context, model.ExternalMerchantID) (model.SettlementDestinationReference, error),
+) {
+	u.destination = destination
 }
 
 func NewOnboardingWizardReader(
@@ -45,6 +59,7 @@ func NewOnboardingWizardReader(
 }
 
 type OnboardingWizardStatus struct {
+	OnboardingComplete         bool                          `json:"onboarding_complete"`
 	CurrentStage               string                        `json:"current_stage"`
 	CompletedStages            []string                      `json:"completed_stages"`
 	Draft                      *repo.OnboardingWizardDraft   `json:"draft"`
@@ -75,19 +90,24 @@ type OnboardingWizardDocument struct {
 }
 
 type OnboardingWizardPoint struct {
-	ID                model.MerchantAcceptancePointID     `json:"id" swaggertype:"string" format:"uuid"`
-	Channel           model.ExternalSalesChannelID        `json:"sales_channel_id" swaggertype:"string"`
-	Status            model.MerchantAcceptancePointStatus `json:"status"`
-	LifecycleRevision int64                               `json:"lifecycle_revision"`
-	Selected          bool                                `json:"selected"`
-	Eligibility       []repo.OnboardingWizardEligibility  `json:"eligibility"`
-	Annexes           []OnboardingWizardDocument          `json:"annexes"`
+	ID                 model.MerchantAcceptancePointID     `json:"id" swaggertype:"string" format:"uuid"`
+	Channel            model.ExternalSalesChannelID        `json:"sales_channel_id" swaggertype:"string"`
+	Status             model.MerchantAcceptancePointStatus `json:"status"`
+	LifecycleRevision  int64                               `json:"lifecycle_revision"`
+	Selected           bool                                `json:"selected"`
+	Eligibility        []repo.OnboardingWizardEligibility  `json:"eligibility"`
+	Annexes            []OnboardingWizardDocument          `json:"annexes"`
+	EverActivated      bool                                `json:"ever_activated"`
+	OnboardingComplete bool                                `json:"onboarding_complete"`
+	PaymentLinks       repo.OnboardingWizardPaymentLinks   `json:"payment_links"`
 }
 
 type OnboardingWizardReadiness struct {
-	CommercialTerms     string `json:"commercial_terms" enums:"unconfirmed,snapshot_available"`
-	SettlementReadiness string `json:"settlement_readiness" enums:"unknown"`
-	OperationalReady    bool   `json:"operational_ready"`
+	CommercialTerms       string     `json:"commercial_terms" enums:"unconfirmed,snapshot_available"`
+	PublicationCommercial string     `json:"publication_commercial" enums:"unknown,ready,blocked"`
+	SettlementReadiness   string     `json:"settlement_readiness" enums:"unknown,ready,not_configured,not_ready,destination_changed"`
+	SettlementObservedAt  *time.Time `json:"settlement_observed_at,omitempty"`
+	OperationalReady      bool       `json:"operational_ready"`
 }
 
 // Get reads only the merchant associated with the verified full workspace.
@@ -111,7 +131,13 @@ func (u *OnboardingWizardReader) Get(ctx context.Context, auth permission.AuthCo
 	}
 
 	out := projectOnboardingWizard(facts, at)
-	u.applyPreviewIssuanceCapability(ctx, auth, &out)
+	u.applyPublicationCapability(
+		ctx,
+		auth,
+		owner,
+		facts,
+		&out,
+	)
 	out.AgreementDocumentsAccess = "available"
 	if out.CurrentStage == "point_activation_pending" && !auth.HasAnyPermission(permission.MerchantParticipationsSubmitMerchant) {
 		out.NextActions = []string{}
@@ -142,7 +168,7 @@ func projectOnboardingWizard(facts repo.OnboardingWizardSnapshot, at time.Time) 
 		Blockers:        []StatusBlocker{},
 		NextActions:     []string{},
 		Readiness: OnboardingWizardReadiness{
-			CommercialTerms: "unconfirmed", SettlementReadiness: "unknown",
+			CommercialTerms: "unconfirmed", PublicationCommercial: "unknown", SettlementReadiness: "unknown",
 		},
 	}
 	if facts.Master != nil && facts.Master.Status != model.DraftAgreementStatus && facts.Master.Digest != "" {
@@ -155,8 +181,11 @@ func projectOnboardingWizard(facts repo.OnboardingWizardSnapshot, at time.Time) 
 		point := OnboardingWizardPoint{
 			ID: p.ID, Channel: p.Channel, Status: p.Status, LifecycleRevision: p.LifecycleRevision,
 			Selected: p.Selected, Eligibility: append([]repo.OnboardingWizardEligibility{}, p.Eligibility...),
-			Annexes: []OnboardingWizardDocument{},
+			Annexes:       []OnboardingWizardDocument{},
+			EverActivated: p.EverActivated || p.Status == model.ActiveAcceptancePointStatus,
+			PaymentLinks:  p.PaymentLinks,
 		}
+		point.OnboardingComplete = point.EverActivated && point.PaymentLinks.PublishedCount > 0
 		for _, raw := range p.Annexes {
 			if raw.Status != model.DraftAgreementStatus && raw.Digest != "" {
 				point.Annexes = append(point.Annexes, wizardDocument(raw, at))
@@ -171,6 +200,20 @@ func projectOnboardingWizard(facts repo.OnboardingWizardSnapshot, at time.Time) 
 	}
 
 	deriveWizardStage(&out, selected)
+	if selected >= 0 {
+		point := out.Points[selected]
+		out.OnboardingComplete = point.OnboardingComplete
+		// These append-only facts survive suspension or later legal changes;
+		// current blockers and next actions are still derived independently.
+		if point.EverActivated {
+			out.complete("point_activated")
+		}
+
+		if point.OnboardingComplete {
+			out.complete("payment_link_published")
+		}
+	}
+
 	return out
 }
 
@@ -306,9 +349,17 @@ func deriveWizardStage(out *OnboardingWizardStatus, selected int) {
 	out.complete("annex_effective")
 	if point.Status == model.ActiveAcceptancePointStatus {
 		out.complete("point_activated")
-		out.PurchaseAvailable = false
-		out.NewCommitmentAllowed = false
-		out.stopAt("payment_link_pending", string(merchantadmission.PointReadinessOriginationClosed), "")
+		if point.OnboardingComplete {
+			out.CurrentStage = "onboarding_complete"
+			out.complete("payment_link_published")
+		} else {
+			out.CurrentStage = "payment_link_pending"
+		}
+
+		if point.PaymentLinks.UsablePublishedCount == 0 {
+			out.addBlocker("POINT_PAYMENT_LINK_REQUIRED")
+		}
+
 		return
 	}
 
@@ -333,6 +384,12 @@ func (out *OnboardingWizardStatus) addBlocker(code string) {
 }
 
 func (out *OnboardingWizardStatus) complete(stage string) {
+	for _, completed := range out.CompletedStages {
+		if completed == stage {
+			return
+		}
+	}
+
 	out.CompletedStages = append(out.CompletedStages, stage)
 }
 
@@ -356,43 +413,112 @@ func wizardMerchantFromAuth(
 	return merchant, nil
 }
 
-func (u *OnboardingWizardReader) applyPreviewIssuanceCapability(
+func (u *OnboardingWizardReader) applyPublicationCapability(
 	ctx context.Context,
 	auth permission.AuthContext,
+	owner model.ExternalMerchantID,
+	facts repo.OnboardingWizardSnapshot,
 	out *OnboardingWizardStatus,
 ) {
-	out.CanIssuePaymentLink = false
-	out.CanIssuePreviewPaymentLink = false
-	out.PurchaseAvailable = false
-	out.NewCommitmentAllowed = false
-
-	if out.CurrentStage != "payment_link_pending" {
+	if out.CurrentStage != "payment_link_pending" && out.CurrentStage != "onboarding_complete" {
 		return
 	}
 
-	if u.preview == nil {
-		out.addBlocker("PREVIEW_PAYMENT_LINK_UNAVAILABLE")
-		return
-	}
-
-	var selected *OnboardingWizardPoint
-	for i := range out.Points {
-		if out.Points[i].Selected {
-			selected = &out.Points[i]
+	var selected *repo.OnboardingWizardPoint
+	for i := range facts.Points {
+		if facts.Points[i].Selected {
+			selected = &facts.Points[i]
 			break
 		}
 	}
 
 	if selected == nil || selected.Status != model.ActiveAcceptancePointStatus || selected.LifecycleRevision <= 0 {
-		out.addBlocker("PREVIEW_PAYMENT_LINK_UNAVAILABLE")
 		return
 	}
 
-	if err := u.preview(ctx, auth, selected.ID, selected.LifecycleRevision); err != nil {
-		out.addBlocker("PREVIEW_PAYMENT_LINK_UNAVAILABLE")
+	canManage := auth.HasAnyPermission(permission.MerchantPaymentLinksManageMerchant) && !auth.TenantID.IsZero() && !auth.ContextID.IsZero()
+	usableLink := selected.PaymentLinks.UsablePublishedCount > 0
+	if !canManage && !usableLink {
+		out.addBlocker("PAYMENT_LINK_MANAGE_PERMISSION_REQUIRED")
 		return
 	}
 
-	out.CanIssuePreviewPaymentLink = true
-	out.NextActions = []string{"issue_preview_payment_link"}
+	if u.commercial == nil {
+		out.addBlocker("POINT_PUBLICATION_READINESS_UNCONFIRMED")
+		return
+	}
+
+	if err := u.commercial(ctx, auth, selected.ID, selected.LifecycleRevision); err != nil {
+		if cerr.IsCode(err, cerr.CodeConflict) || cerr.IsCode(err, cerr.CodeForbidden) {
+			out.Readiness.PublicationCommercial = "blocked"
+		}
+
+		out.addBlocker("POINT_PUBLICATION_READINESS_UNCONFIRMED")
+		return
+	}
+
+	out.Readiness.PublicationCommercial = "ready"
+	out.CanIssuePaymentLink = canManage
+	// Internal prepared links are not issued by the public Point link command.
+	// Never expose preview issuance capability as permission to publish.
+	if !usableLink {
+		if canManage {
+			out.NextActions = []string{"issue_payment_link"}
+		}
+
+		return
+	}
+
+	u.observeSettlementReadiness(ctx, owner, selected.Destination, out)
+}
+
+func (u *OnboardingWizardReader) observeSettlementReadiness(
+	ctx context.Context,
+	owner model.ExternalMerchantID,
+	pinned *model.SettlementDestinationReference,
+	out *OnboardingWizardStatus,
+) {
+	if u.destination == nil {
+		out.Readiness.SettlementReadiness = "not_configured"
+		out.addBlocker("POINT_SETTLEMENT_PROVIDER_NOT_CONFIGURED")
+		return
+	}
+
+	if pinned == nil || !pinned.IsValid() {
+		out.addBlocker(string(merchantadmission.PointReadinessSettlementUnknown))
+		return
+	}
+
+	// A single read for the selected, currently published Point, outside every
+	// database transaction. This observation is advisory: checkout confirmation
+	// must still revalidate all commercial and financial evidence.
+	observed, err := u.destination(ctx, owner)
+	if err != nil {
+		if errors.Is(err, extcheckoutpayment.ErrSettlementDestinationNotReady) {
+			out.Readiness.SettlementReadiness = "not_ready"
+			out.addBlocker("POINT_SETTLEMENT_NOT_READY")
+			return
+		}
+
+		out.addBlocker(string(merchantadmission.PointReadinessSettlementUnknown))
+		return
+	}
+
+	if !observed.IsValid() || observed.ObservedAt.After(u.clk.Now().UTC()) || observed.ObservedAt.Before(pinned.ObservedAt) {
+		out.addBlocker(string(merchantadmission.PointReadinessSettlementUnknown))
+		return
+	}
+
+	observedAt := observed.ObservedAt.UTC()
+	out.Readiness.SettlementObservedAt = &observedAt
+	if observed.ID != pinned.ID || observed.Version != pinned.Version {
+		out.Readiness.SettlementReadiness = "destination_changed"
+		out.addBlocker("POINT_SETTLEMENT_DESTINATION_CHANGED")
+		return
+	}
+
+	out.Readiness.SettlementReadiness = "ready"
+	out.Readiness.OperationalReady = true
+	out.PurchaseAvailable = true
+	out.NewCommitmentAllowed = true
 }

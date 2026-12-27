@@ -10,6 +10,7 @@ import (
 
 	adapterclock "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/clock"
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
+	extcheckoutpayment "github.com/parstis/bnpl-backend/pkg/core/external/checkoutpayment"
 	"github.com/parstis/bnpl-backend/pkg/core/mock"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/permission"
@@ -128,7 +129,7 @@ func TestOnboardingWizardProjectsExactCurrentPointAndDocument(t *testing.T) {
 	out = projectOnboardingWizard(facts, now)
 	require.Equal(t, "payment_link_pending", out.CurrentStage)
 	require.Contains(t, out.CompletedStages, "point_activated")
-	require.Contains(t, out.Blockers, StatusBlocker{Code: "POINT_ORIGINATION_NOT_ENABLED"})
+	require.Contains(t, out.Blockers, StatusBlocker{Code: "POINT_PAYMENT_LINK_REQUIRED"})
 	require.Equal(t, model.PendingReviewMerchantStatus, out.Profile.Status)
 	require.False(t, out.CanIssuePaymentLink)
 	require.False(t, out.CanIssuePreviewPaymentLink)
@@ -201,7 +202,7 @@ func TestWizardStatusDoesNotExposeDocumentsWithoutSeparateReadGrant(t *testing.T
 	require.Equal(t, "master_issuance_pending", out.CurrentStage)
 }
 
-func TestOnboardingWizardPreviewCapabilityUsesIssuancePolicy(t *testing.T) {
+func TestOnboardingWizardPublicationCapabilityUsesIssuancePolicy(t *testing.T) {
 	t.Parallel()
 
 	now := time.Unix(1000, 0)
@@ -222,7 +223,8 @@ func TestOnboardingWizardPreviewCapabilityUsesIssuancePolicy(t *testing.T) {
 		Points: []repo.OnboardingWizardPoint{
 			{
 				ID: pointID, Selected: true, Status: model.ActiveAcceptancePointStatus, LifecycleRevision: 4,
-				Eligibility: []repo.OnboardingWizardEligibility{{PlanVersionID: planVersion, Current: true, Status: model.ApprovedEligibilityStatus, Revision: 2}},
+				PaymentLinks: repo.OnboardingWizardPaymentLinks{PreparedCount: 1},
+				Eligibility:  []repo.OnboardingWizardEligibility{{PlanVersionID: planVersion, Current: true, Status: model.ApprovedEligibilityStatus, Revision: 2}},
 				Annexes: []repo.OnboardingWizardDocument{{
 					ID: model.AgreementID{3}, Digest: "annex", Status: model.ActiveAgreementStatus, Acknowledged: true,
 					GoverningSince: &governing, MasterID: &masterID, PlanVersionID: &planVersion, ApprovalRevision: 2,
@@ -246,12 +248,12 @@ func TestOnboardingWizardPreviewCapabilityUsesIssuancePolicy(t *testing.T) {
 			},
 		)
 		require.NoError(t, err)
-		r.UsePreviewIssuanceEvaluator(preview)
+		r.UsePublicationEvaluator(preview)
 		return r
 	}
 
 	auth := permission.AuthContext{
-		SubjectID: model.SubjectID{2}, Permissions: []string{
+		SubjectID: model.SubjectID{2}, TenantID: model.TenantID{3}, ContextID: model.ContextID{4}, Permissions: []string{
 			permission.MerchantParticipationsReadMerchant.Code, permission.AgreementsReadMerchant.Code,
 			permission.MerchantPaymentLinksManageMerchant.Code,
 		},
@@ -268,11 +270,13 @@ func TestOnboardingWizardPreviewCapabilityUsesIssuancePolicy(t *testing.T) {
 	out, err := available.Get(ctx, auth)
 	require.NoError(t, err)
 	require.Equal(t, "payment_link_pending", out.CurrentStage)
-	require.True(t, out.CanIssuePreviewPaymentLink)
-	require.False(t, out.CanIssuePaymentLink)
+	require.False(t, out.OnboardingComplete, "internal preparation is not public publication")
+	require.EqualValues(t, 1, out.Points[0].PaymentLinks.PreparedCount)
+	require.False(t, out.CanIssuePreviewPaymentLink)
+	require.True(t, out.CanIssuePaymentLink, "the issuance evaluator creates a published link, not an internal preview")
 	require.False(t, out.PurchaseAvailable)
 	require.False(t, out.NewCommitmentAllowed)
-	require.Equal(t, []string{"issue_preview_payment_link"}, out.NextActions)
+	require.Equal(t, []string{"issue_payment_link"}, out.NextActions)
 
 	blocked := newReader(func(context.Context, permission.AuthContext, model.MerchantAcceptancePointID, int64) error {
 		return cerr.Conflict(nil)
@@ -280,8 +284,116 @@ func TestOnboardingWizardPreviewCapabilityUsesIssuancePolicy(t *testing.T) {
 	out, err = blocked.Get(ctx, auth)
 	require.NoError(t, err)
 	require.False(t, out.CanIssuePreviewPaymentLink)
-	require.Contains(t, out.Blockers, StatusBlocker{Code: "PREVIEW_PAYMENT_LINK_UNAVAILABLE"})
+	require.Contains(t, out.Blockers, StatusBlocker{Code: "POINT_PUBLICATION_READINESS_UNCONFIRMED"})
 	require.False(t, out.NewCommitmentAllowed)
+
+	pinned := model.SettlementDestinationReference{ID: model.ExternalSettlementDestinationID{1}, Version: 2, ObservedAt: now.Add(-time.Minute)}
+	facts.Points[0].EverActivated = true
+	facts.Points[0].Destination = &pinned
+	facts.Points[0].PaymentLinks = repo.OnboardingWizardPaymentLinks{PreparedCount: 1, PublishedCount: 2, UsablePublishedCount: 1}
+	facts.Points[1].PaymentLinks = repo.OnboardingWizardPaymentLinks{PreparedCount: 3}
+	facts.Points[1].Destination = &model.SettlementDestinationReference{ID: model.ExternalSettlementDestinationID{9}, Version: 9, ObservedAt: now}
+	for _, tc := range []struct {
+		name  string
+		read  func(context.Context, model.ExternalMerchantID) (model.SettlementDestinationReference, error)
+		state string
+		ready bool
+	}{
+		{name: "configured and ready", read: func(_ context.Context, owner model.ExternalMerchantID) (model.SettlementDestinationReference, error) {
+			require.Equal(t, model.ExternalMerchantID{1}, owner)
+			return model.SettlementDestinationReference{ID: pinned.ID, Version: pinned.Version, ObservedAt: now}, nil
+		}, state: "ready", ready: true},
+		{name: "disabled provider", state: "not_configured"},
+		{name: "temporary FC outage", read: func(context.Context, model.ExternalMerchantID) (model.SettlementDestinationReference, error) {
+			return model.SettlementDestinationReference{}, cerr.ServiceUnavailable(nil)
+		}, state: "unknown"},
+		{name: "no verified destination", read: func(context.Context, model.ExternalMerchantID) (model.SettlementDestinationReference, error) {
+			return model.SettlementDestinationReference{}, cerr.Conflict(extcheckoutpayment.ErrSettlementDestinationNotReady)
+		}, state: "not_ready"},
+		{name: "FC RPC conflict is not authoritative not_ready", read: func(context.Context, model.ExternalMerchantID) (model.SettlementDestinationReference, error) {
+			return model.SettlementDestinationReference{}, cerr.Conflict(extcheckoutpayment.NewFailure(extcheckoutpayment.FailureClassPermanentFailedPrecondition, nil))
+		}, state: "unknown"},
+		{name: "changed version", read: func(context.Context, model.ExternalMerchantID) (model.SettlementDestinationReference, error) {
+			return model.SettlementDestinationReference{ID: pinned.ID, Version: 3, ObservedAt: now}, nil
+		}, state: "destination_changed"},
+		{name: "stale observation", read: func(context.Context, model.ExternalMerchantID) (model.SettlementDestinationReference, error) {
+			return model.SettlementDestinationReference{ID: pinned.ID, Version: pinned.Version, ObservedAt: pinned.ObservedAt.Add(-time.Second)}, nil
+		}, state: "unknown"},
+		{name: "future observation", read: func(context.Context, model.ExternalMerchantID) (model.SettlementDestinationReference, error) {
+			return model.SettlementDestinationReference{ID: pinned.ID, Version: pinned.Version, ObservedAt: now.Add(time.Second)}, nil
+		}, state: "unknown"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := newReader(func(_ context.Context, _ permission.AuthContext, id model.MerchantAcceptancePointID, revision int64) error {
+				require.Equal(t, pointID, id)
+				require.EqualValues(t, 4, revision)
+				return nil
+			})
+			r.UseSettlementReadinessEvaluator(tc.read)
+			state, err := r.Get(ctx, auth)
+			require.NoError(t, err)
+			require.True(t, state.OnboardingComplete)
+			require.Equal(t, "onboarding_complete", state.CurrentStage)
+			require.Contains(t, state.CompletedStages, "payment_link_published")
+			require.True(t, state.Points[0].OnboardingComplete)
+			require.False(t, state.Points[1].OnboardingComplete)
+			require.EqualValues(t, 0, state.Points[1].PaymentLinks.UsablePublishedCount)
+			require.True(t, state.CanIssuePaymentLink)
+			require.False(t, state.CanIssuePreviewPaymentLink)
+			require.Equal(t, tc.state, state.Readiness.SettlementReadiness)
+			require.Equal(t, tc.ready, state.Readiness.OperationalReady)
+			require.Equal(t, tc.ready, state.PurchaseAvailable)
+			require.Equal(t, tc.ready, state.NewCommitmentAllowed)
+		})
+	}
+
+	commercialOutage := newReader(func(context.Context, permission.AuthContext, model.MerchantAcceptancePointID, int64) error {
+		return cerr.ExternalServiceUnavailable(nil)
+	})
+	commercialOutage.UseSettlementReadinessEvaluator(func(context.Context, model.ExternalMerchantID) (model.SettlementDestinationReference, error) {
+		t.Fatal("an unconfirmed commercial publication must not query FC")
+		return model.SettlementDestinationReference{}, nil
+	})
+	out, err = commercialOutage.Get(ctx, auth)
+	require.NoError(t, err)
+	require.Equal(t, "onboarding_complete", out.CurrentStage)
+	require.True(t, out.OnboardingComplete)
+	require.Equal(t, "unknown", out.Readiness.PublicationCommercial)
+	require.False(t, out.CanIssuePaymentLink)
+	require.False(t, out.PurchaseAvailable)
+	require.Contains(t, out.CompletedStages, "payment_link_published")
+
+	readOnly := auth
+	readOnly.Permissions = []string{permission.MerchantParticipationsReadMerchant.Code}
+	r := newReader(func(_ context.Context, _ permission.AuthContext, id model.MerchantAcceptancePointID, revision int64) error {
+		require.Equal(t, pointID, id)
+		require.EqualValues(t, 4, revision)
+		return nil
+	})
+	r.UseSettlementReadinessEvaluator(func(context.Context, model.ExternalMerchantID) (model.SettlementDestinationReference, error) {
+		return model.SettlementDestinationReference{ID: pinned.ID, Version: pinned.Version, ObservedAt: now}, nil
+	})
+	out, err = r.Get(ctx, readOnly)
+	require.NoError(t, err)
+	require.True(t, out.PurchaseAvailable, "viewing permission does not change the Point's financial readiness")
+	require.False(t, out.CanIssuePaymentLink)
+	require.Nil(t, out.Master)
+
+	facts.Points[0].PaymentLinks.UsablePublishedCount = 0
+	revoked := newReader(func(context.Context, permission.AuthContext, model.MerchantAcceptancePointID, int64) error {
+		return nil
+	})
+	revoked.UseSettlementReadinessEvaluator(func(context.Context, model.ExternalMerchantID) (model.SettlementDestinationReference, error) {
+		t.Fatal("an absent usable publication must not query FC")
+		return model.SettlementDestinationReference{}, nil
+	})
+	out, err = revoked.Get(ctx, auth)
+	require.NoError(t, err)
+	require.Equal(t, "onboarding_complete", out.CurrentStage)
+	require.True(t, out.OnboardingComplete)
+	require.False(t, out.PurchaseAvailable)
+	require.True(t, out.CanIssuePaymentLink)
+	require.Equal(t, []string{"issue_payment_link"}, out.NextActions)
 
 	facts.Points[0].Status = model.SuspendedAcceptancePointStatus
 	suspended := newReader(func(context.Context, permission.AuthContext, model.MerchantAcceptancePointID, int64) error {
@@ -292,4 +404,7 @@ func TestOnboardingWizardPreviewCapabilityUsesIssuancePolicy(t *testing.T) {
 	require.NoError(t, err)
 	require.False(t, out.CanIssuePreviewPaymentLink)
 	require.False(t, out.NewCommitmentAllowed)
+	require.True(t, out.OnboardingComplete)
+	require.Contains(t, out.CompletedStages, "point_activated")
+	require.Contains(t, out.CompletedStages, "payment_link_published")
 }

@@ -36,6 +36,18 @@ type OnboardingWizardPoint struct {
 	Selected          bool                                `json:"selected"`
 	Eligibility       []OnboardingWizardEligibility       `json:"eligibility"`
 	Annexes           []OnboardingWizardDocument          `json:"annexes"`
+	EverActivated     bool                                `json:"ever_activated"`
+	PaymentLinks      OnboardingWizardPaymentLinks        `json:"payment_links"`
+	// Destination is private evidence for validating the selected Point's current FC observation.
+	Destination *model.SettlementDestinationReference `json:"settlement_destination"`
+}
+
+// OnboardingWizardPaymentLinks counts logical roots, not individual versions.
+// A prepared link has no publication revision and cannot authorize a buyer.
+type OnboardingWizardPaymentLinks struct {
+	PreparedCount        int64 `json:"prepared_count"`
+	PublishedCount       int64 `json:"published_count"`
+	UsablePublishedCount int64 `json:"usable_published_count"`
 }
 
 type OnboardingWizardEligibility struct {

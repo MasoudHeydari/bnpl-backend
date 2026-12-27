@@ -66,7 +66,11 @@ func (a *App) RegisterRoutes(e *gin.Engine) error {
 
 		_ = a.pointPaymentLinkOptions()
 		if a.UseCases.MerchantPaymentLink != nil {
-			wizardStatus.UsePreviewIssuanceEvaluator(a.UseCases.MerchantPaymentLink.EvaluatePointPreviewIssuance)
+			wizardStatus.UsePublicationEvaluator(a.UseCases.MerchantPaymentLink.EvaluatePointPublicationCommercial)
+		}
+
+		if reader, ok := a.External.CheckoutPaymentClient.(pointSettlementReadinessReader); ok && a.requireNewPointConfirmationSettlement() == nil {
+			wizardStatus.UseSettlementReadinessEvaluator(reader.ReadSettlementDestination)
 		}
 	}
 

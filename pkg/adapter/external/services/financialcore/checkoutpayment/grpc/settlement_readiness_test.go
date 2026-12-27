@@ -19,6 +19,7 @@ import (
 	cbnoop "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/circuitbreaker/noop"
 	lognoop "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/log/noop"
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
+	extcheckoutpayment "github.com/parstis/bnpl-backend/pkg/core/external/checkoutpayment"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 )
 
@@ -66,11 +67,14 @@ func TestReadSettlementDestinationWireContract(t *testing.T) {
 		response *payoutdestinationv1.GetMerchantSettlementReadinessResponse
 		problem  error
 		want     cerr.Code
+		notReady bool
 	}{
 		{name: "ready", response: ready},
-		{name: "no verified destination", response: notReady(payoutdestinationv1.GetMerchantSettlementReadinessResponse_NO_VERIFIED_DESTINATION), want: cerr.CodeConflict},
-		{name: "ambiguous destination", response: notReady(payoutdestinationv1.GetMerchantSettlementReadinessResponse_AMBIGUOUS_DESTINATION), want: cerr.CodeConflict},
+		{name: "no verified destination", response: notReady(payoutdestinationv1.GetMerchantSettlementReadinessResponse_NO_VERIFIED_DESTINATION), want: cerr.CodeConflict, notReady: true},
+		{name: "ambiguous destination", response: notReady(payoutdestinationv1.GetMerchantSettlementReadinessResponse_AMBIGUOUS_DESTINATION), want: cerr.CodeConflict, notReady: true},
 		{name: "malformed response", response: &payoutdestinationv1.GetMerchantSettlementReadinessResponse{ObservedAt: observedAt}, want: cerr.CodeExternalServiceUnavailable},
+		{name: "precondition RPC error", problem: status.Error(codes.FailedPrecondition, "not a readiness result"), want: cerr.CodeConflict},
+		{name: "aborted RPC error", problem: status.Error(codes.Aborted, "concurrency"), want: cerr.CodeConflict},
 		{name: "forbidden", problem: status.Error(codes.PermissionDenied, "denied"), want: cerr.CodeForbidden},
 		{name: "unavailable", problem: status.Error(codes.Unavailable, "unavailable"), want: cerr.CodeExternalServiceUnavailable},
 	} {
@@ -101,6 +105,12 @@ func TestReadSettlementDestinationWireContract(t *testing.T) {
 			if tt.want != "" {
 				require.True(t, cerr.IsCode(err, tt.want), "%v", err)
 				require.Empty(t, actual)
+				if tt.notReady {
+					require.ErrorIs(t, err, extcheckoutpayment.ErrSettlementDestinationNotReady)
+				} else {
+					require.NotErrorIs(t, err, extcheckoutpayment.ErrSettlementDestinationNotReady)
+				}
+
 				return
 			}
 

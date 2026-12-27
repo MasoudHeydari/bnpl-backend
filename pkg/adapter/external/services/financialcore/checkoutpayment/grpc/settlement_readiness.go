@@ -6,6 +6,7 @@ import (
 
 	payoutdestinationv1 "github.com/parstis/bnpl-backend/gen/proto/parstis/financial/payoutdestination/v1"
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
+	extcheckoutpayment "github.com/parstis/bnpl-backend/pkg/core/external/checkoutpayment"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 )
 
@@ -55,7 +56,7 @@ func MapSettlementReadinessResponse(response *payoutdestinationv1.GetMerchantSet
 		switch notReady.GetReason() {
 		case payoutdestinationv1.GetMerchantSettlementReadinessResponse_NO_VERIFIED_DESTINATION,
 			payoutdestinationv1.GetMerchantSettlementReadinessResponse_AMBIGUOUS_DESTINATION:
-			return model.SettlementDestinationReference{}, cerr.Conflict(fmt.Errorf("%s: merchant settlement not ready: %s", op, notReady.GetReason()))
+			return model.SettlementDestinationReference{}, cerr.Conflict(fmt.Errorf("%s: %w: %s", op, extcheckoutpayment.ErrSettlementDestinationNotReady, notReady.GetReason()))
 		default:
 			return model.SettlementDestinationReference{}, cerr.ExternalServiceUnavailable(fmt.Errorf("%s: invalid not-ready reason", op))
 		}

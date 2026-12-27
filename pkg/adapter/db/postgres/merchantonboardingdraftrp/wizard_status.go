@@ -96,25 +96,58 @@ selected_master AS (
       ELSE 3
     END, a.created_at DESC, a.id DESC LIMIT 1
 ),
+point_facts AS (
+    SELECT p.*, COALESCE(l.to_status, p.status) AS current_status,
+        COALESCE(l.revision, 0) AS lifecycle_revision,
+        l.activation_evidence->'settlement_destination' AS settlement_destination,
+        EXISTS (
+            SELECT 1 FROM merchant_acceptance_point_lifecycle h
+            WHERE h.acceptance_point_id = p.id AND h.merchant_profile_id = p.merchant_profile_id
+              AND h.to_status = 'active'
+        ) AS ever_activated
+    FROM merchant_acceptance_points p
+    JOIN profile f ON f.id = p.merchant_profile_id AND f.external_merchant_id = p.external_merchant_id
+    LEFT JOIN LATERAL (
+        SELECT to_status, revision, activation_evidence FROM merchant_acceptance_point_lifecycle
+        WHERE acceptance_point_id = p.id AND merchant_profile_id = p.merchant_profile_id
+        ORDER BY revision DESC LIMIT 1
+    ) l ON true
+),
+point_links AS (
+    SELECT p.id AS point_id,
+        count(DISTINCT l.root_link_id) FILTER (WHERE l.point_activation_revision IS NULL) AS prepared_count,
+        count(DISTINCT l.root_link_id) FILTER (WHERE l.point_activation_revision IS NOT NULL) AS published_count,
+        count(DISTINCT l.root_link_id) FILTER (
+            WHERE p.current_status = 'active' AND l.point_activation_revision = p.lifecycle_revision
+              AND l.valid_from <= $2::timestamptz
+              AND (l.status = 'active' OR (l.status = 'retiring' AND l.valid_until > $2::timestamptz))
+        ) AS usable_published_count
+    FROM point_facts p
+    JOIN merchant_payment_links l ON l.external_merchant_id = p.external_merchant_id
+      AND l.merchant_profile_id = p.merchant_profile_id AND l.merchant_acceptance_point_id = p.id
+    GROUP BY p.id
+),
 owned_points AS (
     SELECT p.id, p.merchant_profile_id, jsonb_build_object(
         'id', p.id,
         'sales_channel_id', p.external_sales_channel_id,
-        'status', COALESCE(l.to_status, p.status),
-        'lifecycle_revision', COALESCE(l.revision, 0),
+        'status', p.current_status,
+        'lifecycle_revision', p.lifecycle_revision,
+        'ever_activated', p.ever_activated,
+        'settlement_destination', p.settlement_destination,
+        'payment_links', jsonb_build_object(
+            'prepared_count', COALESCE(links.prepared_count, 0),
+            'published_count', COALESCE(links.published_count, 0),
+            'usable_published_count', COALESCE(links.usable_published_count, 0)
+        ),
         'selected', COALESCE(d.sealed_at IS NOT NULL AND d.selected_channel_id = p.external_sales_channel_id
           AND d.submission_snapshot #>> '{Channel,DestinationRevision}' = p.destination_revision, false),
         'eligibility', COALESCE(g.entries, '[]'::jsonb),
         'annexes', COALESCE(a.entries, '[]'::jsonb)
     ) AS public_fields
-    FROM merchant_acceptance_points p
-    JOIN profile f ON f.id = p.merchant_profile_id AND f.external_merchant_id = p.external_merchant_id
+    FROM point_facts p
     LEFT JOIN draft d ON d.external_merchant_id = p.external_merchant_id
-    LEFT JOIN LATERAL (
-        SELECT to_status, revision FROM merchant_acceptance_point_lifecycle
-        WHERE acceptance_point_id = p.id AND merchant_profile_id = p.merchant_profile_id
-        ORDER BY revision DESC LIMIT 1
-    ) l ON true
+    LEFT JOIN point_links links ON links.point_id = p.id
     LEFT JOIN LATERAL (
         SELECT jsonb_agg(jsonb_build_object(
           'plan_id', latest.financing_plan_id, 'plan_version_id', latest.financing_plan_version_id,
