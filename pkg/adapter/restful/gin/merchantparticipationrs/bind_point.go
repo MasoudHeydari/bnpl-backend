@@ -9,7 +9,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/merchantparticipationuc"
 )
 
-// bind binds one sealed submission to a pending point only.
+// bindPoint binds one sealed submission to a pending point only.
 //
 //	@Summary Bind a pending Merchant acceptance point (Development only)
 //	@Description Requires bnpl:merchant:participations:manage:any. Does not approve terms, activate an agreement or authorize a sale.
@@ -56,7 +56,7 @@ import (
 //	@Header 503 {string} X-Correlation-Id "Returned by the trace middleware"
 //	@Security PermissionAuth
 //	@Router /api/v1/admin/merchant/onboarding-points/bind [post]
-func (rs developmentPointResource) bind(c *gin.Context) {
+func (rs developmentPointResource) bindPoint(c *gin.Context) {
 	command, ok := serdser.RequireCommandID(c)
 	if !ok {
 		return

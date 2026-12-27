@@ -28,7 +28,7 @@ func RegisterDevelopmentMaster(
 
 	router.POST("/admin/agreements/merchant-master/issue", auth.RequireAny(permission.AgreementsManageAny), rs.issueMaster)
 	router.POST("/admin/agreements/merchant-master/:id/activate", auth.RequireAny(permission.AgreementsManageAny), rs.activateMaster)
-	router.GET("/merchant/master-agreements", auth.RequireAny(permission.AgreementsReadMerchant), workspace, allOutlets, rs.list)
+	router.GET("/merchant/master-agreements", auth.RequireAny(permission.AgreementsReadMerchant), workspace, allOutlets, rs.listMasterAgreements)
 	router.POST("/merchant/master-agreements/:id/accept", auth.RequireAny(permission.AgreementsAcceptMerchant), workspace, allOutlets, rs.acceptMaster)
 }
 
@@ -54,7 +54,7 @@ func RegisterDevelopmentPointAnnex(
 	rs := developmentPointAnnexResource{uc: uc, merchant: merchant, sources: sources}
 	auth := middleware.AuthContext()
 	admin := auth.RequireAny(permission.AgreementsManageAny)
-	router.POST("/admin/agreements/point-annexes", admin, rs.reserve)
+	router.POST("/admin/agreements/point-annexes", admin, rs.reservePointAnnex)
 	router.POST("/admin/agreements/point-annexes/:id/issue", admin, rs.issuePointAnnex)
 	router.POST("/admin/agreements/point-annexes/:id/activate", admin, rs.activatePointAnnex)
 	router.POST("/merchant/point-annexes/:id/accept",

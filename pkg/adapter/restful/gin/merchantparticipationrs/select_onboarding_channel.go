@@ -7,10 +7,10 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/merchantparticipationuc"
 )
 
-// seal serves the trusted Development workspace.
+// selectOnboardingChannel serves the trusted Development workspace.
 //
-//	@Summary Seal the exact Merchant draft revision (Development only)
-//	@Description Requires bnpl:merchant:participations:submit:merchant and a verified merchant-wide workspace. Ensures the Merchant has a BNPL profile, creating it as pending_review only if missing. A fresh key for the exact sealed revision can resume profile creation. Does not approve participation or enable sales.
+//	@Summary Select an authoritative sales channel (Development only)
+//	@Description Requires bnpl:merchant:participations:submit:merchant and a verified merchant-wide workspace. Does not approve participation or enable sales.
 //	@Tags Merchant Onboarding Development
 //	@Produce json
 //	@Param x-auth-subject-id header string true "Trusted subject UUID" format(uuid)
@@ -19,7 +19,7 @@ import (
 //	@Param x-auth-permissions header string true "Trusted permissions" example(bnpl:merchant:participations:submit:merchant)
 //	@Param Idempotency-Key header string true "Stable command UUID" format(uuid)
 //	@Accept json
-//	@Param request body onboardingDraftRevision true "Draft intent"
+//	@Param request body onboardingChannelRequest true "Draft intent"
 //	@Success 200 {object} onboardingDraftEnvelope
 //	@Failure 400 {object} serdser.ErrorResponse
 //	@Failure 401 {object} serdser.ErrorResponse
@@ -53,8 +53,8 @@ import (
 //	@Header 503 {string} X-Request-Id "Returned by the trace middleware"
 //	@Header 503 {string} X-Correlation-Id "Returned by the trace middleware"
 //	@Security PermissionAuth
-//	@Router /api/v1/merchant/onboarding-draft/seal [post]
-func (rs developmentOnboardingResource) seal(c *gin.Context) {
+//	@Router /api/v1/merchant/onboarding-draft/channel [put]
+func (rs developmentOnboardingResource) selectOnboardingChannel(c *gin.Context) {
 	auth, ok := authFromContext(c)
 	if !ok {
 		return
@@ -65,13 +65,13 @@ func (rs developmentOnboardingResource) seal(c *gin.Context) {
 		return
 	}
 
-	var input onboardingDraftRevision
+	var input onboardingChannelRequest
 	if !serdser.Bind(c, &input, binding.JSON) {
 		return
 	}
 
-	draft, err := rs.drafts.SealInitial(c.Request.Context(), merchantparticipationuc.SealOnboardingDraft{
-		Auth: auth, CommandID: command, DraftID: input.DraftID, ExpectedRevision: input.ExpectedRevision,
+	draft, err := rs.drafts.SelectChannel(c.Request.Context(), merchantparticipationuc.SelectOnboardingDraftChannel{
+		Auth: auth, CommandID: command, DraftID: input.DraftID, ExpectedRevision: input.ExpectedRevision, ChannelID: input.ChannelID,
 	})
 	sendOnboardingDraft(c, draft, err)
 }

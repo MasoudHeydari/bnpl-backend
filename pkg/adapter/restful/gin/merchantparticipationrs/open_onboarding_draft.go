@@ -2,14 +2,12 @@ package merchantparticipationrs
 
 import (
 	"github.com/gin-gonic/gin"
-	"github.com/gin-gonic/gin/binding"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
-	"github.com/parstis/bnpl-backend/pkg/core/usecase/merchantparticipationuc"
 )
 
-// selectChannel serves the trusted Development workspace.
+// openOnboardingDraft serves the trusted Development workspace.
 //
-//	@Summary Select an authoritative sales channel (Development only)
+//	@Summary Open or resume the private Merchant draft (Development only)
 //	@Description Requires bnpl:merchant:participations:submit:merchant and a verified merchant-wide workspace. Does not approve participation or enable sales.
 //	@Tags Merchant Onboarding Development
 //	@Produce json
@@ -18,16 +16,12 @@ import (
 //	@Param x-auth-context-id header string true "Trusted context UUID" format(uuid)
 //	@Param x-auth-permissions header string true "Trusted permissions" example(bnpl:merchant:participations:submit:merchant)
 //	@Param Idempotency-Key header string true "Stable command UUID" format(uuid)
-//	@Accept json
-//	@Param request body onboardingChannelRequest true "Draft intent"
 //	@Success 200 {object} onboardingDraftEnvelope
 //	@Failure 400 {object} serdser.ErrorResponse
 //	@Failure 401 {object} serdser.ErrorResponse
 //	@Failure 403 {object} serdser.ErrorResponse
-//	@Failure 404 {object} serdser.ErrorResponse
 //	@Failure 409 {object} serdser.ErrorResponse
 //	@Failure 500 {object} serdser.ErrorResponse
-//	@Failure 503 {object} serdser.ErrorResponse
 //	@Header 200 {string} X-Trace-Id "Returned by the trace middleware"
 //	@Header 200 {string} X-Request-Id "Returned by the trace middleware"
 //	@Header 200 {string} X-Correlation-Id "Returned by the trace middleware"
@@ -40,21 +34,15 @@ import (
 //	@Header 403 {string} X-Trace-Id "Returned by the trace middleware"
 //	@Header 403 {string} X-Request-Id "Returned by the trace middleware"
 //	@Header 403 {string} X-Correlation-Id "Returned by the trace middleware"
-//	@Header 404 {string} X-Trace-Id "Returned by the trace middleware"
-//	@Header 404 {string} X-Request-Id "Returned by the trace middleware"
-//	@Header 404 {string} X-Correlation-Id "Returned by the trace middleware"
 //	@Header 409 {string} X-Trace-Id "Returned by the trace middleware"
 //	@Header 409 {string} X-Request-Id "Returned by the trace middleware"
 //	@Header 409 {string} X-Correlation-Id "Returned by the trace middleware"
 //	@Header 500 {string} X-Trace-Id "Returned by the trace middleware"
 //	@Header 500 {string} X-Request-Id "Returned by the trace middleware"
 //	@Header 500 {string} X-Correlation-Id "Returned by the trace middleware"
-//	@Header 503 {string} X-Trace-Id "Returned by the trace middleware"
-//	@Header 503 {string} X-Request-Id "Returned by the trace middleware"
-//	@Header 503 {string} X-Correlation-Id "Returned by the trace middleware"
 //	@Security PermissionAuth
-//	@Router /api/v1/merchant/onboarding-draft/channel [put]
-func (rs developmentOnboardingResource) selectChannel(c *gin.Context) {
+//	@Router /api/v1/merchant/onboarding-draft [post]
+func (rs developmentOnboardingResource) openOnboardingDraft(c *gin.Context) {
 	auth, ok := authFromContext(c)
 	if !ok {
 		return
@@ -65,13 +53,6 @@ func (rs developmentOnboardingResource) selectChannel(c *gin.Context) {
 		return
 	}
 
-	var input onboardingChannelRequest
-	if !serdser.Bind(c, &input, binding.JSON) {
-		return
-	}
-
-	draft, err := rs.drafts.SelectChannel(c.Request.Context(), merchantparticipationuc.SelectOnboardingDraftChannel{
-		Auth: auth, CommandID: command, DraftID: input.DraftID, ExpectedRevision: input.ExpectedRevision, ChannelID: input.ChannelID,
-	})
+	draft, err := rs.drafts.Open(c.Request.Context(), auth, command)
 	sendOnboardingDraft(c, draft, err)
 }

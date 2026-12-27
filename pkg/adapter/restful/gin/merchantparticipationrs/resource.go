@@ -27,10 +27,10 @@ func RegisterDevelopmentOnboarding(router *gin.RouterGroup, drafts *merchantpart
 		auth.RequireMerchantWorkspace(),
 		auth.RequireAllMerchantOutlets(),
 	)
-	group.POST("", rs.open)
-	group.GET("", rs.read)
-	group.PUT("/channel", rs.selectChannel)
-	group.POST("/seal", rs.seal)
+	group.POST("", rs.openOnboardingDraft)
+	group.GET("", rs.getOnboardingDraft)
+	group.PUT("/channel", rs.selectOnboardingChannel)
+	group.POST("/seal", rs.sealOnboardingDraft)
 }
 
 type developmentOnboardingResource struct {
@@ -54,12 +54,12 @@ func RegisterDevelopmentPointBinding(
 
 	rs := developmentPointResource{drafts: drafts, repositories: repositories}
 	router.POST("/admin/merchant/onboarding-points/bind",
-		middleware.AuthContext().RequireAny(permission.MerchantParticipationsManageAny), rs.bind)
+		middleware.AuthContext().RequireAny(permission.MerchantParticipationsManageAny), rs.bindPoint)
 	if repositories.Plans != nil {
 		router.POST("/admin/merchant/onboarding-points/eligibility",
 			middleware.AuthContext().RequireAny(permission.MerchantFinancingEligibilitiesManageAny),
 			middleware.AuthContext().RequireAny(permission.MerchantPurchaseChannelEligibilitiesManageAny),
-			rs.decideEligibility,
+			rs.decidePointEligibility,
 		)
 	}
 }
@@ -86,7 +86,7 @@ func RegisterDevelopmentPointActivation(router *gin.RouterGroup, activate AutoPo
 		auth.RequireAny(permission.MerchantParticipationsSubmitMerchant),
 		auth.RequireMerchantWorkspace(),
 		auth.RequireAllMerchantOutlets(),
-		rs.run,
+		rs.activatePoint,
 	)
 }
 
@@ -145,7 +145,7 @@ func RegisterOnboardingWizardStatus(router *gin.RouterGroup, reader *merchantpar
 		auth.RequireAny(permission.MerchantParticipationsReadMerchant),
 		auth.RequireMerchantWorkspace(),
 		auth.RequireAllMerchantOutlets(),
-		resource.get,
+		resource.getWizardStatus,
 	)
 }
 

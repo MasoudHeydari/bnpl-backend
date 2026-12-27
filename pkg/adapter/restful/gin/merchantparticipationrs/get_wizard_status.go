@@ -1,58 +1,60 @@
 package merchantparticipationrs
 
 import (
+	"net/http"
+
 	"github.com/gin-gonic/gin"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
 )
 
-// open serves the trusted Development workspace.
+// getWizardStatus reports persisted wizard progress without granting authority to sell.
 //
-//	@Summary Open or resume the private Merchant draft (Development only)
-//	@Description Requires bnpl:merchant:participations:submit:merchant and a verified merchant-wide workspace. Does not approve participation or enable sales.
+//	@Summary Get point-based Merchant onboarding status (Development only)
+//	@Description Requires bnpl:merchant:participations:read:merchant and a verified ALL_OUTLETS workspace. Historical onboarding completion and usable published links are independent of observed current readiness.
+//	@Description For the selected active Point this endpoint may refresh commercial/legal evidence and read FC destination readiness. Observations do not authorize a purchase or reserve a destination. Link issuance still requires separate permission.
+//	@Description Offered agreement metadata also requires bnpl:agreements:read:merchant; unoffered drafts are never returned.
 //	@Tags Merchant Onboarding Development
 //	@Produce json
 //	@Param x-auth-subject-id header string true "Trusted subject UUID" format(uuid)
 //	@Param x-auth-tenant-id header string true "Trusted tenant UUID" format(uuid)
 //	@Param x-auth-context-id header string true "Trusted context UUID" format(uuid)
-//	@Param x-auth-permissions header string true "Trusted permissions" example(bnpl:merchant:participations:submit:merchant)
-//	@Param Idempotency-Key header string true "Stable command UUID" format(uuid)
-//	@Success 200 {object} onboardingDraftEnvelope
-//	@Failure 400 {object} serdser.ErrorResponse
+//	@Param x-auth-permissions header string true "Trusted permissions" example(bnpl:merchant:participations:read:merchant)
+//	@Success 200 {object} onboardingWizardStatusEnvelope
 //	@Failure 401 {object} serdser.ErrorResponse
 //	@Failure 403 {object} serdser.ErrorResponse
-//	@Failure 409 {object} serdser.ErrorResponse
 //	@Failure 500 {object} serdser.ErrorResponse
 //	@Header 200 {string} X-Trace-Id "Returned by the trace middleware"
 //	@Header 200 {string} X-Request-Id "Returned by the trace middleware"
 //	@Header 200 {string} X-Correlation-Id "Returned by the trace middleware"
-//	@Header 400 {string} X-Trace-Id "Returned by the trace middleware"
-//	@Header 400 {string} X-Request-Id "Returned by the trace middleware"
-//	@Header 400 {string} X-Correlation-Id "Returned by the trace middleware"
 //	@Header 401 {string} X-Trace-Id "Returned by the trace middleware"
 //	@Header 401 {string} X-Request-Id "Returned by the trace middleware"
 //	@Header 401 {string} X-Correlation-Id "Returned by the trace middleware"
 //	@Header 403 {string} X-Trace-Id "Returned by the trace middleware"
 //	@Header 403 {string} X-Request-Id "Returned by the trace middleware"
 //	@Header 403 {string} X-Correlation-Id "Returned by the trace middleware"
-//	@Header 409 {string} X-Trace-Id "Returned by the trace middleware"
-//	@Header 409 {string} X-Request-Id "Returned by the trace middleware"
-//	@Header 409 {string} X-Correlation-Id "Returned by the trace middleware"
 //	@Header 500 {string} X-Trace-Id "Returned by the trace middleware"
 //	@Header 500 {string} X-Request-Id "Returned by the trace middleware"
 //	@Header 500 {string} X-Correlation-Id "Returned by the trace middleware"
 //	@Security PermissionAuth
-//	@Router /api/v1/merchant/onboarding-draft [post]
-func (rs developmentOnboardingResource) open(c *gin.Context) {
+//	@Router /api/v1/merchant/onboarding/status [get]
+func (rs onboardingWizardStatusResource) getWizardStatus(c *gin.Context) {
 	auth, ok := authFromContext(c)
 	if !ok {
 		return
 	}
 
-	command, ok := serdser.RequireCommandID(c)
-	if !ok {
+	c.Header("Cache-Control", "private, no-store")
+	out, err := rs.reader.Get(c.Request.Context(), auth)
+	if err != nil {
+		serdser.SerErr(c, err)
 		return
 	}
 
-	draft, err := rs.drafts.Open(c.Request.Context(), auth, command)
-	sendOnboardingDraft(c, draft, err)
+	serdser.Ser(
+		c,
+		http.StatusOK,
+		serdser.SuccessCodeMerchantOnboardingStatus,
+		serdser.SuccessMessageMerchantOnboardingStatus,
+		toOnboardingWizardStatusResponse(out),
+	)
 }

@@ -1,4 +1,4 @@
-package agreementrs
+package merchantparticipationrs
 
 import (
 	"net/http"
@@ -7,29 +7,29 @@ import (
 	"github.com/gin-gonic/gin/binding"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
-	"github.com/parstis/bnpl-backend/pkg/core/usecase/agreementuc"
+	"github.com/parstis/bnpl-backend/pkg/core/usecase/merchantparticipationuc"
 )
 
-// Reserve an exact point Annex draft.
+// decidePointEligibility approves or revokes Payment Link eligibility for one exact point and plan version.
 //
-//	@Summary Reserve an exact point Annex draft (Development only)
-//	@Tags Point Annex Development
+//	@Summary Decide point eligibility (Development only)
+//	@Description Requires both financing and purchase channel management permissions. Does not activate the point or authorize a sale.
+//	@Tags Merchant Onboarding Development
 //	@Accept json
 //	@Produce json
 //	@Param Idempotency-Key header string true "Stable command UUID" format(uuid)
-//	@Param x-auth-subject-id header string true "Trusted subject" format(uuid)
-//	@Param x-auth-tenant-id header string true "Trusted tenant" format(uuid)
-//	@Param x-auth-context-id header string true "Trusted context" format(uuid)
-//	@Param x-auth-permissions header string true "Trusted permissions" example(bnpl:agreements:manage:any)
-//	@Param request body reservePointAnnexRequest true "Exact command intent"
-//	@Success 200 {object} pointAnnexDraftEnvelope
+//	@Param request body pointEligibilityRequest true "Exact point and plan version"
+//	@Param x-auth-subject-id header string true "Trusted subject UUID" format(uuid)
+//	@Param x-auth-tenant-id header string true "Trusted tenant UUID" format(uuid)
+//	@Param x-auth-context-id header string true "Trusted context UUID" format(uuid)
+//	@Param x-auth-permissions header string true "Trusted financing and channel management permissions" example(bnpl:merchant:financingeligibilities:manage:any,bnpl:merchant:purchasechanneleligibilities:manage:any)
+//	@Success 200 {object} pointEligibilityEnvelope
 //	@Failure 400 {object} serdser.ErrorResponse
 //	@Failure 401 {object} serdser.ErrorResponse
 //	@Failure 403 {object} serdser.ErrorResponse
 //	@Failure 404 {object} serdser.ErrorResponse
 //	@Failure 409 {object} serdser.ErrorResponse
 //	@Failure 500 {object} serdser.ErrorResponse
-//	@Failure 503 {object} serdser.ErrorResponse
 //	@Header 200 {string} X-Trace-Id "Returned by the trace middleware"
 //	@Header 200 {string} X-Request-Id "Returned by the trace middleware"
 //	@Header 200 {string} X-Correlation-Id "Returned by the trace middleware"
@@ -51,32 +51,42 @@ import (
 //	@Header 500 {string} X-Trace-Id "Returned by the trace middleware"
 //	@Header 500 {string} X-Request-Id "Returned by the trace middleware"
 //	@Header 500 {string} X-Correlation-Id "Returned by the trace middleware"
-//	@Header 503 {string} X-Trace-Id "Returned by the trace middleware"
-//	@Header 503 {string} X-Request-Id "Returned by the trace middleware"
-//	@Header 503 {string} X-Correlation-Id "Returned by the trace middleware"
 //	@Security PermissionAuth
-//	@Router /api/v1/admin/agreements/point-annexes [post]
-func (rs developmentPointAnnexResource) reserve(c *gin.Context) {
+//	@Router /api/v1/admin/merchant/onboarding-points/eligibility [post]
+func (rs developmentPointResource) decidePointEligibility(c *gin.Context) {
 	command, ok := serdser.RequireCommandID(c)
 	if !ok {
 		return
 	}
 
-	var req reservePointAnnexRequest
-	if !serdser.Bind(c, &req, binding.JSON) {
+	var in pointEligibilityRequest
+	if !serdser.Bind(c, &in, binding.JSON) {
 		return
 	}
 
-	out, err := rs.uc.ReservePointAnnexDraft(c.Request.Context(), rs.sources, agreementuc.ReservePointAnnexDraftInput{
-		CommandID: command, TemplateCode: req.TemplateCode, MasterID: req.MasterID, ExpectedApproval: req.ExpectedApproval,
-		Scope: model.PointEligibilityScope{
-			MerchantProfileID: req.MerchantProfileID, AcceptancePointID: req.PointID, PlanID: req.PlanID, PlanVersionID: req.PlanVersionID,
+	decision, err := rs.drafts.DecidePointEligibility(
+		c.Request.Context(),
+		merchantparticipationuc.PointEligibilityRepositories{
+			Profiles: rs.repositories.Profiles, Points: rs.repositories.Points, Plans: rs.repositories.Plans,
 		},
-	})
+		merchantparticipationuc.DecidePointEligibilityInput{
+			CommandID: command, MerchantID: in.MerchantID, PointID: in.PointID,
+			PlanID: in.PlanID, PlanVersionID: in.PlanVersionID, Status: in.Status,
+		},
+	)
 	if err != nil {
 		serdser.SerErr(c, err)
 		return
 	}
 
-	respondWrite(c, http.StatusOK, pointAnnexDraftResponse{ID: out.ID})
+	serdser.Ser(
+		c,
+		http.StatusOK,
+		serdser.SuccessCodeMerchantPointEligibilityDecided,
+		serdser.SuccessMessageMerchantPointEligibilityDecided,
+		pointEligibilityResponse{
+			PointID: decision.Scope.AcceptancePointID, PlanVersionID: decision.Scope.PlanVersionID,
+			Channel: model.PaymentLinkPurchaseChannel, Status: decision.Status, Revision: decision.Revision,
+		},
+	)
 }

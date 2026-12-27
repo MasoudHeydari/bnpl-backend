@@ -11,7 +11,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/merchantparticipationuc"
 )
 
-// run advances an exact Point after existing legal and commercial approvals.
+// activatePoint advances an exact Point after existing legal and commercial approvals.
 //
 //	@Summary Evaluate and activate this Merchant Point (Development only)
 //	@Description Requires bnpl:merchant:participations:submit:merchant and a verified ALL_OUTLETS workspace. This only records the exact Point activation; it never creates a Payment Link or starts a payment.
@@ -38,7 +38,7 @@ import (
 //	@Header 200,400,401,403,404,409,500,503 {string} X-Correlation-Id "Returned by the trace middleware"
 //	@Security PermissionAuth
 //	@Router /api/v1/merchant/onboarding/points/{point_id}/activate [post]
-func (rs pointActivationResource) run(c *gin.Context) {
+func (rs pointActivationResource) activatePoint(c *gin.Context) {
 	auth, ok := authFromContext(c)
 	if !ok {
 		return

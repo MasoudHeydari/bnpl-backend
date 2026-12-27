@@ -5,7 +5,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
 )
 
-// list returns offered V1 Master PDFs in the authenticated Merchant workspace.
+// listMasterAgreements returns offered V1 Master PDFs in the authenticated Merchant workspace.
 //
 //	@Summary		List my issued Master agreements (Development only)
 //	@Description	Requires bnpl:agreements:read:merchant and merchant-wide workspace. Follow document_path to download the exact PDF.
@@ -36,7 +36,7 @@ import (
 //	@Header		500	{string}	X-Correlation-Id	"Returned by the trace middleware"
 //	@Security		PermissionAuth
 //	@Router			/api/v1/merchant/master-agreements [get]
-func (rs developmentMasterResource) list(c *gin.Context) {
+func (rs developmentMasterResource) listMasterAgreements(c *gin.Context) {
 	merchantID, ok := merchantFromContext(c)
 	if !ok {
 		return
