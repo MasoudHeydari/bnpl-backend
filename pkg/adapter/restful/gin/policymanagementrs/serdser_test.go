@@ -1,0 +1,44 @@
+package policymanagementrs
+
+import (
+	"encoding/json"
+	"strings"
+	"testing"
+
+	"github.com/parstis/bnpl-backend/pkg/core/usecase/policymanagementuc"
+	"github.com/stretchr/testify/require"
+)
+
+// comparePolicyInput records the pre-refactor JSON contract as the Core type
+// and verifies the new transport DTO maps to precisely the same value.
+func comparePolicyInput[T any, R any](t *testing.T, mapper func(R) T, samples ...string) {
+	t.Helper()
+	for _, sample := range samples {
+		var before T
+		oldDecoder := json.NewDecoder(strings.NewReader(sample))
+		oldDecoder.DisallowUnknownFields()
+		oldErr := oldDecoder.Decode(&before)
+		var request R
+		newDecoder := json.NewDecoder(strings.NewReader(sample))
+		newDecoder.DisallowUnknownFields()
+		newErr := newDecoder.Decode(&request)
+		require.Equal(t, oldErr == nil, newErr == nil, "sample: %s", sample)
+		if oldErr == nil {
+			require.Equal(t, before, mapper(request), "sample: %s", sample)
+		}
+	}
+}
+func TestPolicyTransportPreservesInputContract(t *testing.T) {
+	common := []string{"{}", "null", "", "{", "{\"unexpected\":true}"}
+	comparePolicyInput(t, toDefinitionInput, append(common, "{\"id\":\"00000000-0000-0000-0000-000000000001\",\"family\":\"checkout\",\"code\":\"abc\",\"name\":\"test\"}", "{\"id\":\"broken\"}")...)
+	comparePolicyInput(t, toVersionInput, append(common, "{\"configuration\":{\"amount\":18446744073709551615},\"conditions\":null,\"expected_revision\":1}", "{\"version\":9223372036854775808}")...)
+	comparePolicyInput(t, toPublishInput, append(common, "{\"expected_revision\":0,\"reason\":\"x\"}")...)
+	comparePolicyInput(t, toAssignmentInput, append(common, "{\"valid_from\":\"2026-01-01T00:00:00Z\",\"valid_until\":null}", "{\"valid_from\":\"invalid\"}")...)
+	comparePolicyInput(t, toExpireInput, append(common, "{\"valid_until\":\"2026-01-01T00:00:00Z\",\"reason\":\"x\"}")...)
+	comparePolicyInput(t, toReorderInput, append(common, "{\"items\":null}", "{\"items\":[]}", "{\"items\":[{\"priority\":2}]}", "{\"items\":[{\"unknown\":1}]}")...)
+	comparePolicyInput(t, toValidateInput, append(common, "{\"configuration\":null,\"conditions\":{}}")...)
+	comparePolicyInput(t, toSimulationInput, append(common, "{\"declaration\":{\"max_amount_minor\":18446744073709551615,\"max_tenure_months\":2,\"currency\":\"IRR\"}}", "{\"declaration\":{\"max_amount_minor\":18446744073709551616}}")...)
+	comparePolicyInput(t, toRuntimeSimulationInput, append(common, "{\"scopes\":null,\"draft\":null}", "{\"scopes\":[],\"draft\":{}}", "{\"scopes\":[{\"Type\":\"global\",\"ID\":\"*\"}],\"draft\":{\"priority\":1,\"configuration\":{}}}", "{\"draft\":{\"unknown\":true}}")...)
+	// Ensure the exact legacy input is the expected mapped type, not a surrogate.
+	var _ policymanagementuc.DefinitionInput = toDefinitionInput(definitionRequest{})
+}

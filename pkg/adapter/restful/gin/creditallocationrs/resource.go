@@ -441,20 +441,19 @@ func (rs *resource) PutEligibility(c *gin.Context) {
 	if !ok {
 		return
 	}
-	var req creditallocationuc.EligibilityInput
+	var req eligibilityRequest
 	if !serdser.Bind(c, &req, binding.JSON) {
 		return
 	}
 
-	out, err := rs.allocation.PutEligibility(c.Request.Context(), commandID, req, a)
+	out, err := rs.allocation.PutEligibility(c.Request.Context(), commandID, toEligibilityInput(req), a)
 	write(c, out, err)
 }
 
 // parseEligibilityJSON accepts exactly one JSON array and limits decoded rows.
 // A malformed body never becomes a partially applied import.
 func parseEligibilityJSON(body io.Reader, maxItems int) ([]creditallocationuc.EligibilityInput, error) {
-	d := json.NewDecoder(body)
-	d.DisallowUnknownFields()
+	d := serdser.NewStrictJSONDecoder(body)
 	token, err := d.Token()
 	if err != nil {
 		return nil, err
@@ -467,11 +466,11 @@ func parseEligibilityJSON(body io.Reader, maxItems int) ([]creditallocationuc.El
 		if len(rows) >= maxItems {
 			return nil, fmt.Errorf("eligibility item limit exceeded")
 		}
-		var row creditallocationuc.EligibilityInput
+		var row eligibilityRequest
 		if err := d.Decode(&row); err != nil {
 			return nil, err
 		}
-		rows = append(rows, row)
+		rows = append(rows, toEligibilityInput(row))
 	}
 	if _, err := d.Token(); err != nil {
 		return nil, err
@@ -514,13 +513,8 @@ func bindRuleJSON(c *gin.Context, req any) bool {
 	if !requireJSON(c) {
 		return false
 	}
-	d := json.NewDecoder(c.Request.Body)
-	d.DisallowUnknownFields()
-	if err := d.Decode(req); err != nil {
-		jsonBodyError(c, err)
-		return false
-	}
-	if err := d.Decode(new(json.RawMessage)); err != io.EOF {
+	trailing, err := serdser.DecodeStrictJSON(c.Request.Body, req)
+	if trailing || err != nil {
 		jsonBodyError(c, err)
 		return false
 	}
@@ -735,11 +729,11 @@ func (rs *resource) PutRule(c *gin.Context) {
 	if !ok {
 		return
 	}
-	var req creditallocationuc.RuleInput
+	var req ruleRequest
 	if !bindRuleJSON(c, &req) {
 		return
 	}
-	out, err := rs.allocation.PutRule(c.Request.Context(), req, a)
+	out, err := rs.allocation.PutRule(c.Request.Context(), toRuleInput(req), a)
 	write(c, out, err)
 }
 
@@ -933,10 +927,10 @@ func (rs *resource) PutDefault(c *gin.Context) {
 	if !ok {
 		return
 	}
-	var req creditallocationuc.DefaultInput
+	var req defaultRequest
 	if !bindRuleJSON(c, &req) {
 		return
 	}
-	out, err := rs.allocation.PutDefault(c.Request.Context(), req, a)
+	out, err := rs.allocation.PutDefault(c.Request.Context(), toDefaultInput(req), a)
 	write(c, out, err)
 }

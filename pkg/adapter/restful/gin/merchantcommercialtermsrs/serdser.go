@@ -1,10 +1,8 @@
 package merchantcommercialtermsrs
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"mime"
 	"net/http"
 
@@ -66,16 +64,8 @@ func (commandJSON) Bind(request *http.Request, input any) error {
 		return fmt.Errorf("%s: application/json is required", op)
 	}
 
-	decoder := json.NewDecoder(request.Body)
-	decoder.DisallowUnknownFields()
-	err = decoder.Decode(input)
-	if err != nil {
-		return malformedCommand(op, err)
-	}
-
-	var trailing json.RawMessage
-	err = decoder.Decode(&trailing)
-	if !errors.Is(err, io.EOF) {
+	trailing, err := serdser.DecodeStrictJSON(request.Body, input)
+	if trailing || err != nil {
 		return malformedCommand(op, err)
 	}
 

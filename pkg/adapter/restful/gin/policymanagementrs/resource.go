@@ -1,9 +1,7 @@
 package policymanagementrs
 
 import (
-	"encoding/json"
 	"fmt"
-	"io"
 	"mime"
 	"net/http"
 	"strconv"
@@ -116,15 +114,14 @@ func bind(c *gin.Context, out any) bool {
 	}
 
 	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 96<<10)
-	dec := json.NewDecoder(c.Request.Body)
-	dec.DisallowUnknownFields()
-	if err = dec.Decode(out); err != nil {
-		invalid(c, err)
+	trailing, err := serdser.DecodeStrictJSON(c.Request.Body, out)
+	if trailing {
+		invalid(c, fmt.Errorf("trailing JSON data"))
 		return false
 	}
 
-	if dec.Decode(new(any)) != io.EOF {
-		invalid(c, fmt.Errorf("trailing JSON data"))
+	if err != nil {
+		invalid(c, err)
 		return false
 	}
 
@@ -294,10 +291,12 @@ func (r *resource) create(c *gin.Context) {
 		return
 	}
 
-	var in policymanagementuc.DefinitionInput
-	if !bind(c, &in) {
+	var req definitionRequest
+	if !bind(c, &req) {
 		return
 	}
+
+	in := toDefinitionInput(req)
 
 	v, e := r.uc.CreatePolicy(c.Request.Context(), in, a)
 	result(c, v, e, true)
@@ -489,10 +488,12 @@ func (r *resource) createVersion(c *gin.Context) {
 		return
 	}
 
-	var in policymanagementuc.VersionInput
-	if !bind(c, &in) {
+	var req versionRequest
+	if !bind(c, &req) {
 		return
 	}
+
+	in := toVersionInput(req)
 
 	v, e := r.uc.CreateVersion(c.Request.Context(), p, in, a)
 	result(c, v, e, true)
@@ -629,10 +630,12 @@ func (r *resource) edit(c *gin.Context) {
 		return
 	}
 
-	var in policymanagementuc.VersionInput
-	if !bind(c, &in) {
+	var req versionRequest
+	if !bind(c, &req) {
 		return
 	}
+
+	in := toVersionInput(req)
 
 	v, e := r.uc.EditDraft(c.Request.Context(), p, i, in, a)
 	result(c, v, e, true)
@@ -705,10 +708,12 @@ func (r *resource) publish(c *gin.Context) {
 		return
 	}
 
-	var in policymanagementuc.PublishInput
-	if !bind(c, &in) {
+	var req publishRequest
+	if !bind(c, &req) {
 		return
 	}
+
+	in := toPublishInput(req)
 
 	v, e := r.uc.Publish(c.Request.Context(), p, i, in, a)
 	result(c, v, e, true)
@@ -828,10 +833,12 @@ func (r *resource) activate(c *gin.Context) {
 		return
 	}
 
-	var in policymanagementuc.AssignmentInput
-	if !bind(c, &in) {
+	var req assignmentRequest
+	if !bind(c, &req) {
 		return
 	}
+
+	in := toAssignmentInput(req)
 
 	v, e := r.uc.Activate(c.Request.Context(), in, a)
 	result(c, v, e, true)
@@ -892,10 +899,12 @@ func (r *resource) reorder(c *gin.Context) {
 		return
 	}
 
-	var in policymanagementuc.ReorderInput
-	if !bind(c, &in) {
+	var req reorderRequest
+	if !bind(c, &req) {
 		return
 	}
+
+	in := toReorderInput(req)
 
 	v, e := r.uc.Reorder(c.Request.Context(), in, a)
 	result(c, v, e, true)
@@ -962,10 +971,12 @@ func (r *resource) expire(c *gin.Context) {
 		return
 	}
 
-	var in policymanagementuc.ExpireInput
-	if !bind(c, &in) {
+	var req expireRequest
+	if !bind(c, &req) {
 		return
 	}
+
+	in := toExpireInput(req)
 
 	v, e := r.uc.Expire(c.Request.Context(), i, in, a)
 	result(c, v, e, true)
@@ -1022,10 +1033,12 @@ func (r *resource) expire(c *gin.Context) {
 // @Header 500 {string} X-Correlation-Id "Always returned"
 // @Router /api/v1/admin/policy/families/{family}/validate [post]
 func (r *resource) validate(c *gin.Context) {
-	var in policymanagementuc.ValidateInput
-	if !bind(c, &in) {
+	var req validateRequest
+	if !bind(c, &req) {
 		return
 	}
+
+	in := toValidateInput(req)
 
 	_, e := r.uc.Validate(c.Param("family"), in.Configuration, in.Conditions)
 	result(c, map[string]bool{"valid": e == nil}, e, false)
@@ -1082,10 +1095,12 @@ func (r *resource) validate(c *gin.Context) {
 // @Header 500 {string} X-Correlation-Id "Always returned"
 // @Router /api/v1/admin/policy/families/{family}/simulate [post]
 func (r *resource) simulate(c *gin.Context) {
-	var in policymanagementuc.SimulationInput
-	if !bind(c, &in) {
+	var req simulationRequest
+	if !bind(c, &req) {
 		return
 	}
+
+	in := toSimulationInput(req)
 
 	v, e := r.uc.Simulate(c.Param("family"), in)
 	result(c, v, e, false)
@@ -1146,10 +1161,12 @@ func (r *resource) simulate(c *gin.Context) {
 // @Header 503 {string} X-Correlation-Id "Always returned"
 // @Router /api/v1/admin/policy/families/{family}/simulate-runtime [post]
 func (r *resource) simulateRuntime(c *gin.Context) {
-	var in policymanagementuc.RuntimeSimulationInput
-	if !bind(c, &in) {
+	var req runtimeSimulationRequest
+	if !bind(c, &req) {
 		return
 	}
+
+	in := toRuntimeSimulationInput(req)
 
 	v, e := r.uc.SimulateRuntime(c.Request.Context(), c.Param("family"), in)
 	result(c, v, e, false)
