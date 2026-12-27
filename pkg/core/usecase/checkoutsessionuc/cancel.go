@@ -96,7 +96,7 @@ func (uc *UseCase) cancelByPublicToken(
 ) (CancelOutput, error) {
 	const op = "checkoutsessionuc.UseCase.cancelByPublicToken"
 
-	var id model.CheckoutSessionID
+	var peeked model.CheckoutSession
 
 	err := uc.pool.Conn(
 		ctx,
@@ -112,7 +112,7 @@ func (uc *UseCase) cancelByPublicToken(
 				return findErr
 			}
 
-			id = found.ID
+			peeked = found
 
 			return nil
 		},
@@ -121,16 +121,16 @@ func (uc *UseCase) cancelByPublicToken(
 		return CancelOutput{}, err
 	}
 
-	if id.IsZero() {
+	if peeked.ID.IsZero() {
 		return CancelOutput{}, fmt.Errorf("%s: resolved checkout session id is zero", op)
 	}
 
-	return uc.cancel(ctx, id, reason, authorize)
+	return uc.cancel(ctx, peeked, reason, authorize)
 }
 
 func (uc *UseCase) cancel(
 	ctx context.Context,
-	id model.CheckoutSessionID,
+	peeked model.CheckoutSession,
 	reason model.CheckoutCancellationReason,
 	authorize sessionAuthorizer,
 ) (CancelOutput, error) {
@@ -149,7 +149,7 @@ func (uc *UseCase) cancel(
 				func(ctx context.Context, tx repo.Tx) error {
 					sessionQ := uc.checkoutSession.Tx(tx)
 
-					locked, lockErr := sessionQ.LockByID(ctx, id)
+					locked, lockErr := uc.lockSafeTerminationSession(ctx, tx, peeked)
 					if lockErr != nil {
 						if cerr.IsCode(lockErr, cerr.CodeResourceNotFound) {
 							return checkoutSessionNotFoundError(lockErr)
@@ -178,7 +178,7 @@ func (uc *UseCase) cancel(
 						if locked.ContractID != nil ||
 							locked.Status == model.ConfirmingCheckoutSessionStatus ||
 							locked.Status == model.ProcessingCheckoutSessionStatus {
-							result, termErr := uc.terminateCheckoutSafelyTx(
+							result, termErr := uc.terminateLockedCheckoutSafelyTx(
 								ctx,
 								tx,
 								TerminateCheckoutSafelyInput{
@@ -186,6 +186,7 @@ func (uc *UseCase) cancel(
 									Reason:         reason,
 									TerminalStatus: model.CanceledCheckoutSessionStatus,
 								},
+								locked,
 								now,
 							)
 							if termErr != nil {

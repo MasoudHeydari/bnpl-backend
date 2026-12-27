@@ -131,6 +131,22 @@ func (uc *UseCase) lockOTPContinuationDepsInTx(
 		return otpContinuationDeps{}, lockErr
 	}
 
+	// OPEN with a linked contract is the retry path, not initial issuance.
+	// A local cancellation or unknown outcome cannot authorize a replacement.
+	if peeked.Status == model.OpenCheckoutSessionStatus && !resolvedCheckoutPaymentFailure(lockedAttempt) {
+		return otpContinuationDeps{}, checkoutOTPIssuanceNotAllowedError(
+			fmt.Errorf("%s: checkout retry requires a resolved terminal payment failure", op),
+		)
+	}
+
+	// Recheck after the attempt lock: a wait may cross the payment deadline.
+	now = uc.clock.Now().UTC()
+	if !contract.AllowsCheckoutPaymentInitiationAt(now) {
+		return otpContinuationDeps{}, checkoutOTPIssuanceNotAllowedError(
+			fmt.Errorf("%s: checkout payment deadline has passed", op),
+		)
+	}
+
 	switch lockedAttempt.State {
 	case model.ReconciliationRequiredPaymentAttemptState,
 		model.ManualReviewRequiredPaymentAttemptState:
@@ -138,9 +154,15 @@ func (uc *UseCase) lockOTPContinuationDepsInTx(
 			fmt.Errorf("%s: payment attempt requires operator attention", op),
 		)
 
-	case model.SucceededPaymentAttemptState:
+	case model.SucceededPaymentAttemptState, model.ExpiredPaymentAttemptState:
 		return otpContinuationDeps{}, checkoutOTPIssuanceNotAllowedError(
 			fmt.Errorf("%s: payment attempt already succeeded", op),
+		)
+	}
+
+	if (lockedAttempt.State == model.FailedPaymentAttemptState || lockedAttempt.State == model.CanceledPaymentAttemptState) && !lockedAttempt.FinancialOutcomeResolved {
+		return otpContinuationDeps{}, checkoutOTPIssuanceNotAllowedError(
+			fmt.Errorf("%s: payment outcome is unresolved", op),
 		)
 	}
 
@@ -280,19 +302,15 @@ func (uc *UseCase) evaluateOTPIssuanceBlockersOutsideTx(
 		return true, nil
 	}
 
-	switch status {
-	case model.OpenCheckoutSessionStatus:
-		if session.ContractID != nil && !session.ContractID.IsZero() {
-			return true, nil
-		}
-
+	switch {
+	case status == model.OpenCheckoutSessionStatus && session.ContractID == nil:
 		if session.CustomerID == nil || session.DecisionID == nil || session.DecisionID.IsZero() {
 			return true, nil
 		}
 
 		return false, nil
 
-	case model.ConfirmingCheckoutSessionStatus, model.ProcessingCheckoutSessionStatus:
+	case allowsExternalConfirmWithOTP(status):
 		if session.ContractID == nil || session.ContractID.IsZero() {
 			return true, nil
 		}
@@ -332,10 +350,14 @@ func (uc *UseCase) evaluateOTPIssuanceBlockersOutsideTx(
 			return true, nil
 		}
 
+		if status == model.OpenCheckoutSessionStatus && !resolvedCheckoutPaymentFailure(*attempt) {
+			return true, nil
+		}
+
 		switch attempt.State {
 		case model.ReconciliationRequiredPaymentAttemptState,
 			model.ManualReviewRequiredPaymentAttemptState,
-			model.SucceededPaymentAttemptState:
+			model.SucceededPaymentAttemptState, model.ExpiredPaymentAttemptState:
 			return true, nil
 		}
 

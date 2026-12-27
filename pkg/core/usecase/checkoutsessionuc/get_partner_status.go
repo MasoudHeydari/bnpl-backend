@@ -13,7 +13,7 @@ import (
 // checkout the calling merchant owns.
 //
 // This is a read-only outcome channel. Browser return parameters are UX only
-// and must never be treated as payment confirmation. Open sessions past
+// and must never be treated as payment confirmation. Unlinked open sessions past
 // expires_at are projected as expired without writing state or enqueueing
 // lifecycle events; durable expiration remains the responsibility of the
 // expiration worker.
@@ -65,11 +65,7 @@ func (uc *UseCase) GetPartnerStatus(
 				)
 			}
 
-			status := found.Status
-			now := uc.clock.Now().UTC()
-			if status == model.OpenCheckoutSessionStatus && found.IsExpiredAt(now) {
-				status = model.ExpiredCheckoutSessionStatus
-			}
+			status := projectedCheckoutStatus(found, uc.clock.Now().UTC())
 
 			output = GetPartnerStatusOutput{
 				CheckoutSessionToken: found.PublicToken,

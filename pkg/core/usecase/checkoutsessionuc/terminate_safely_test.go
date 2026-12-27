@@ -24,6 +24,7 @@ func TestTerminateCheckoutSafely_OpenWithoutContractCancels(t *testing.T) {
 		withStatus(model.CanceledCheckoutSessionStatus),
 	)
 
+	h.sessionTx.EXPECT().GetByID(h.ctx, h.sessionID).Return(open, nil).Once()
 	h.sessionTx.EXPECT().LockByID(h.ctx, h.sessionID).Return(open, nil).Once()
 	h.sessionTx.EXPECT().
 		MarkCanceledSafely(h.ctx, h.sessionID, model.TechnicalFailureCheckoutReason, h.now).
@@ -51,11 +52,12 @@ func TestTerminateCheckoutSafely_SubmittedAttemptBlocks(t *testing.T) {
 		withContract(h.contractID),
 	)
 
+	h.sessionTx.EXPECT().GetByID(h.ctx, h.sessionID).Return(session, nil).Once()
 	h.sessionTx.EXPECT().LockByID(h.ctx, h.sessionID).Return(session, nil).Once()
 	h.contractTx.EXPECT().LockByID(h.ctx, h.contractID).Return(model.Contract{
 		ID:     h.contractID,
 		Status: model.PaymentPendingContractStatus,
-	}, nil).Once()
+	}, nil).Twice()
 
 	attempt := model.PaymentAttempt{
 		ID:    h.attemptID,
@@ -92,6 +94,7 @@ func TestTerminateCheckoutSafely_IdempotentWhenAlreadyCanceled(t *testing.T) {
 	h.expectPool(1, 1)
 
 	canceled := h.session(withStatus(model.CanceledCheckoutSessionStatus))
+	h.sessionTx.EXPECT().GetByID(h.ctx, h.sessionID).Return(canceled, nil).Once()
 	h.sessionTx.EXPECT().LockByID(h.ctx, h.sessionID).Return(canceled, nil).Once()
 
 	out, err := h.uc.TerminateCheckoutSafely(h.ctx, TerminateCheckoutSafelyInput{
@@ -115,12 +118,13 @@ func TestTerminateCheckoutSafely_ConfirmedMerchantEntitlementBlocks(t *testing.T
 	)
 	entitlementID := model.ExternalMerchantEntitlementID(uuid.MustParse("ca8f178f-5ae8-54cb-a1d6-3fbdd50435c1"))
 
+	h.sessionTx.EXPECT().GetByID(h.ctx, h.sessionID).Return(session, nil).Once()
 	h.sessionTx.EXPECT().LockByID(h.ctx, h.sessionID).Return(session, nil).Once()
 	h.contractTx.EXPECT().LockByID(h.ctx, h.contractID).Return(model.Contract{
 		ID:                             h.contractID,
 		Status:                         model.PaymentPendingContractStatus,
 		FinancialMerchantEntitlementID: &entitlementID,
-	}, nil).Once()
+	}, nil).Twice()
 
 	_, err := h.uc.TerminateCheckoutSafely(h.ctx, TerminateCheckoutSafelyInput{
 		SessionID:      h.sessionID,

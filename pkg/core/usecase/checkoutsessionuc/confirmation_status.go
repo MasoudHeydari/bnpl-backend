@@ -134,11 +134,7 @@ func (uc *UseCase) GetExternalConfirmationStatus(
 		return GetExternalConfirmationStatusOutput{}, err
 	}
 
-	status := session.Status
-	if status == model.OpenCheckoutSessionStatus && session.ContractID == nil &&
-		session.IsExpiredAt(now) {
-		status = model.ExpiredCheckoutSessionStatus
-	}
+	status := projectedCheckoutStatus(session, now)
 
 	projection, projectErr := uc.projectConfirmationStatus(ctx, session, status, now)
 	if projectErr != nil {
@@ -311,8 +307,7 @@ func (uc *UseCase) projectOpenConfirmation(
 	}
 
 	if attempt != nil &&
-		(attempt.State == model.FailedPaymentAttemptState ||
-			attempt.State == model.CanceledPaymentAttemptState) &&
+		resolvedCheckoutPaymentFailure(*attempt) &&
 		contract.Status == model.PaymentPendingContractStatus {
 		if !contract.AllowsCheckoutPaymentInitiationAt(now) {
 			// Deadline passed: do not offer retry_payment for an ineligible checkout.
@@ -369,6 +364,10 @@ func (uc *UseCase) projectProcessingConfirmation(
 
 	switch attempt.State {
 	case model.FailedPaymentAttemptState, model.CanceledPaymentAttemptState:
+		if !resolvedCheckoutPaymentFailure(*attempt) {
+			return waitProjection(ConfirmationStatusPaymentProcessing), nil
+		}
+
 		if !contract.AllowsCheckoutPaymentInitiationAt(now) {
 			return waitProjection(ConfirmationStatusPaymentProcessing), nil
 		}

@@ -27,6 +27,9 @@ type TerminateCheckoutSafelyInput struct {
 	// concurrent confirmation or a different binding must not be canceled by
 	// a stale CRS observation. Other safe-termination callers leave it nil.
 	reassignedBinding *model.CheckoutSession
+	// The contract-terminal hook runs under existing Contract/PA locks. It
+	// must not wait on Saga after those locks; the terminal session CAS fences it.
+	contractAlreadyTerminal bool
 }
 
 // TerminateCheckoutSafelyOutput reports the session after a safe termination
@@ -45,9 +48,9 @@ type TerminateCheckoutSafelyOutput struct {
 // unresolved attempt must look up status first and apply an authoritative
 // result before invoking this operation.
 //
-// Concurrency: session → contract → payment attempt → saga lock order. The
-// session CAS clears confirmation_attempt_id so a prior Saga cannot revive
-// processing after commit.
+// Standalone termination locks Saga → Contract → Session before
+// checking the payment attempt under the serialized Contract lock. The terminal session CAS clears the
+// attempt identity so prior Saga work cannot revive processing after commit.
 func (uc *UseCase) TerminateCheckoutSafely(
 	ctx context.Context,
 	input TerminateCheckoutSafelyInput,
@@ -79,8 +82,28 @@ func (uc *UseCase) TerminateCheckoutSafely(
 
 	err := uc.pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
 		return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
+			sessionQ := uc.checkoutSession.Tx(tx)
+			var locked model.CheckoutSession
+			var lockErr error
+			if input.reassignedBinding != nil {
+				// Reassignment can only retire an unlinked, unclaimed session.
+				// The evidence check returns harmlessly if ownership changed.
+				locked, lockErr = sessionQ.LockByID(ctx, input.SessionID)
+			} else {
+				peeked, peekErr := sessionQ.GetByID(ctx, input.SessionID)
+				if peekErr != nil {
+					return peekErr
+				}
+
+				locked, lockErr = uc.lockSafeTerminationSession(ctx, tx, peeked)
+			}
+
+			if lockErr != nil {
+				return lockErr
+			}
+
 			now := uc.clock.Now().UTC()
-			result, termErr := uc.terminateCheckoutSafelyTx(ctx, tx, input, now)
+			result, termErr := uc.terminateLockedCheckoutSafelyTx(ctx, tx, input, locked, now)
 			if termErr != nil {
 				return termErr
 			}
@@ -96,23 +119,67 @@ func (uc *UseCase) TerminateCheckoutSafely(
 	return output, nil
 }
 
-func (uc *UseCase) terminateCheckoutSafelyTx(
+// lockSafeTerminationSession obtains the same predecessor locks as OTP and
+// confirmation. The peek is not evidence; a changed binding is rejected after
+// locking the session, rather than acquiring out-of-order locks.
+func (uc *UseCase) lockSafeTerminationSession(ctx context.Context, tx repo.Tx, peeked model.CheckoutSession) (model.CheckoutSession, error) {
+	const op = "checkoutsessionuc.UseCase.lockSafeTerminationSession"
+	if !peeked.Status.IsTerminal() && peeked.ConfirmationAttemptID != nil {
+		sagaQ := uc.confirmationSagaRepo.Tx(tx)
+		key, err := confirmationSagaBusinessKey(peeked)
+		if err != nil {
+			return model.CheckoutSession{}, err
+		}
+
+		row, err := sagaQ.GetByTypeAndBusinessKey(ctx, checkoutConfirmationSagaType, key)
+		if err != nil && !cerr.IsCode(err, cerr.CodeResourceNotFound) {
+			return model.CheckoutSession{}, err
+		}
+
+		if err == nil {
+			if _, err := sagaQ.LockByID(ctx, row.ID); err != nil {
+				return model.CheckoutSession{}, err
+			}
+		}
+	}
+
+	if !peeked.Status.IsTerminal() && peeked.ContractID != nil {
+		contractQ := uc.contract.Tx(tx)
+		if _, err := contractQ.LockByID(ctx, *peeked.ContractID); err != nil {
+			return model.CheckoutSession{}, err
+		}
+
+		// Contract lock serializes payment attempt creation/result application.
+		// The actual attempt is locked and checked by evaluateSafeTerminationEvidence.
+	}
+
+	sessionQ := uc.checkoutSession.Tx(tx)
+	locked, err := sessionQ.LockByID(ctx, peeked.ID)
+	if err != nil {
+		return model.CheckoutSession{}, err
+	}
+
+	if locked.Status.IsTerminal() {
+		return locked, nil
+	}
+
+	if !sameOptionalContractID(locked.ContractID, peeked.ContractID) || !sameOptionalConfirmationAttemptID(locked.ConfirmationAttemptID, peeked.ConfirmationAttemptID) {
+		return model.CheckoutSession{}, checkoutPaymentInProgressError(fmt.Errorf("%s: checkout ownership changed while locking", op))
+	}
+
+	return locked, nil
+}
+
+func (uc *UseCase) terminateLockedCheckoutSafelyTx(
 	ctx context.Context,
 	tx repo.Tx,
 	input TerminateCheckoutSafelyInput,
+	locked model.CheckoutSession,
 	now time.Time,
 ) (TerminateCheckoutSafelyOutput, error) {
-	const op = "checkoutsessionuc.UseCase.terminateCheckoutSafelyTx"
-
+	const op = "checkoutsessionuc.UseCase.terminateLockedCheckoutSafelyTx"
 	sessionQ := uc.checkoutSession.Tx(tx)
-	locked, err := sessionQ.LockByID(ctx, input.SessionID)
-	if err != nil {
-		if cerr.IsCode(err, cerr.CodeResourceNotFound) {
-			return TerminateCheckoutSafelyOutput{}, checkoutSessionNotFoundError(err)
-		}
-
-		return TerminateCheckoutSafelyOutput{}, err
-	}
+	var err error
 
 	if expected := input.reassignedBinding; expected != nil {
 		if !canRetireReassignedCheckout(*expected) || !canRetireReassignedCheckout(locked) ||
@@ -179,8 +246,10 @@ func (uc *UseCase) terminateCheckoutSafelyTx(
 		}
 	}
 
-	if err := uc.fenceConfirmationSaga(ctx, tx, locked, now); err != nil {
-		return TerminateCheckoutSafelyOutput{}, err
+	if !input.contractAlreadyTerminal {
+		if err := uc.fenceConfirmationSaga(ctx, tx, locked, now); err != nil {
+			return TerminateCheckoutSafelyOutput{}, err
+		}
 	}
 
 	var terminated model.CheckoutSession
@@ -294,7 +363,7 @@ func (uc *UseCase) evaluateSafeTerminationEvidence(
 		}, nil
 	}
 
-	if hasConfirmedFinancialIdentity(contractRow) {
+	if hasRecognizedFinancialIdentity(contractRow) {
 		return safeTerminationEvidence{
 			Safe:        false,
 			BlockReason: "contract carries confirmed Financial Core identity",
@@ -310,6 +379,10 @@ func (uc *UseCase) evaluateSafeTerminationEvidence(
 	if err != nil {
 		if !cerr.IsCode(err, cerr.CodeResourceNotFound) {
 			return safeTerminationEvidence{}, err
+		}
+
+		if hasCheckoutSessionIdentity(contractRow) {
+			return safeTerminationEvidence{BlockReason: "payment intent lacks corresponding attempt evidence"}, nil
 		}
 
 		requiresPayment, modeErr := uc.contractRequiresInitialPaymentInTx(ctx, tx, contractRow)
@@ -338,7 +411,7 @@ func (uc *UseCase) evaluateSafeTerminationEvidence(
 
 	switch attempt.State {
 	case model.FailedPaymentAttemptState, model.CanceledPaymentAttemptState:
-		if !attempt.FinancialOutcomeResolved {
+		if !attempt.FinancialOutcomeResolved || (hasCheckoutSessionIdentity(contractRow) && !matchesTerminalCheckoutIdentity(contractRow, attempt)) {
 			return safeTerminationEvidence{
 				Safe:        false,
 				BlockReason: "payment attempt terminal without resolved financial outcome",
@@ -348,6 +421,10 @@ func (uc *UseCase) evaluateSafeTerminationEvidence(
 		return safeTerminationEvidence{Safe: true}, nil
 
 	case model.CreatedPaymentAttemptState:
+		if hasCheckoutSessionIdentity(contractRow) {
+			return safeTerminationEvidence{BlockReason: "payment intent outcome is unresolved"}, nil
+		}
+
 		// A create reservation (attempt_count > 0) or active lease means the
 		// CreateCheckoutPayment RPC may have been sent. Treat as unknown.
 		if attempt.FinancialSessionCreateAttemptCount > 0 {
@@ -384,7 +461,22 @@ func (uc *UseCase) evaluateSafeTerminationEvidence(
 	}
 }
 
-func hasConfirmedFinancialIdentity(contractRow model.Contract) bool {
+// FC creates an invoice and payment intent before collecting customer funds.
+// They do not prove recognition. They still require the matching authoritative
+// terminal result before local cancellation can be safe.
+func hasCheckoutSessionIdentity(contract model.Contract) bool {
+	return nonemptyStringPtr(contract.FinancialInvoiceID) || nonemptyStringPtr(contract.FinancialPaymentIntentID) || nonemptyStringPtr(contract.FinancialPaymentSessionID)
+}
+
+func matchesTerminalCheckoutIdentity(contract model.Contract, attempt model.PaymentAttempt) bool {
+	if !nonemptyStringPtr(contract.FinancialPaymentIntentID) || !nonemptyStringPtr(attempt.FinancialPaymentIntentID) || *contract.FinancialPaymentIntentID != *attempt.FinancialPaymentIntentID {
+		return false
+	}
+
+	return !nonemptyStringPtr(contract.FinancialPaymentSessionID) || (nonemptyStringPtr(attempt.FinancialPaymentSessionID) && *contract.FinancialPaymentSessionID == *attempt.FinancialPaymentSessionID)
+}
+
+func hasRecognizedFinancialIdentity(contractRow model.Contract) bool {
 	if contractRow.FinancialMerchantEntitlementID != nil &&
 		!contractRow.FinancialMerchantEntitlementID.IsZero() {
 		return true
@@ -392,16 +484,6 @@ func hasConfirmedFinancialIdentity(contractRow model.Contract) bool {
 
 	if contractRow.FinancialReceivableID != nil &&
 		strings.TrimSpace(*contractRow.FinancialReceivableID) != "" {
-		return true
-	}
-
-	if contractRow.FinancialInvoiceID != nil &&
-		strings.TrimSpace(*contractRow.FinancialInvoiceID) != "" {
-		return true
-	}
-
-	if contractRow.FinancialPaymentIntentID != nil &&
-		strings.TrimSpace(*contractRow.FinancialPaymentIntentID) != "" {
 		return true
 	}
 

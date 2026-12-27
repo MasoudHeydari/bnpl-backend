@@ -144,8 +144,8 @@ func (uc *UseCase) verifyExternalOTP(
 						consumeAuthorizer otp.ConsumeAuthorizer
 					)
 
-					switch peeked.Status {
-					case model.OpenCheckoutSessionStatus:
+					switch {
+					case peeked.Status == model.OpenCheckoutSessionStatus && peeked.ContractID == nil:
 						// Lock CS under the peeked open path. A concurrent Confirm
 						// may have already moved the row to confirming/processing
 						// while we waited — then skip Saga→C→PA (we already hold
@@ -177,8 +177,8 @@ func (uc *UseCase) verifyExternalOTP(
 								)
 							}
 
-							if locked.IsExpiredAt(now) {
-								return checkoutSessionExpiredError()
+							if locked.ContractID != nil {
+								return checkoutOTPIssuanceNotAllowedError(fmt.Errorf("%s: checkout linked during initial confirm; retry with continuation locks", op))
 							}
 
 						case model.ConfirmingCheckoutSessionStatus, model.ProcessingCheckoutSessionStatus:
@@ -194,7 +194,7 @@ func (uc *UseCase) verifyExternalOTP(
 							)
 						}
 
-					case model.ConfirmingCheckoutSessionStatus, model.ProcessingCheckoutSessionStatus:
+					case allowsExternalConfirmWithOTP(peeked.Status):
 						// First-confirm races may observe confirming before ContractID
 						// is linked. Only the linked-contract path needs Saga→C→PA
 						// continuation gates; otherwise lock CS and let consume
@@ -202,7 +202,8 @@ func (uc *UseCase) verifyExternalOTP(
 						if peeked.ContractID != nil && !peeked.ContractID.IsZero() {
 							// Assert eligibility under Saga→Contract→PA BEFORE
 							// consume so manual_review cannot burn the OTP.
-							if _, err := uc.lockOTPContinuationDepsInTx(ctx, tx, peeked); err != nil {
+							deps, err := uc.lockOTPContinuationDepsInTx(ctx, tx, peeked)
+							if err != nil {
 								return err
 							}
 
@@ -213,6 +214,10 @@ func (uc *UseCase) verifyExternalOTP(
 
 							if err := assertContinuationSessionMatchesPeeked(locked, peeked, op); err != nil {
 								return err
+							}
+
+							if !deps.contract.AllowsCheckoutPaymentInitiationAt(uc.clock.Now().UTC()) {
+								return checkoutOTPIssuanceNotAllowedError(fmt.Errorf("%s: checkout payment deadline has passed", op))
 							}
 
 							if locked.CustomerID == nil || locked.CustomerID.IsZero() {

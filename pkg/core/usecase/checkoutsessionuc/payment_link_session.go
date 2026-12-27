@@ -25,6 +25,8 @@ type GetPaymentLinkSessionOutput struct {
 	Offer         *Offer
 	// NewCommitmentAllowed is provisional local source availability, not financial approval.
 	NewCommitmentAllowed bool
+	// RetryPaymentAvailable refers only to the same linked contract and a resolved terminal payment.
+	RetryPaymentAvailable bool
 }
 
 // GetPaymentLinkSession returns session state, credit options, and any prepared
@@ -55,8 +57,10 @@ func (uc *UseCase) GetPaymentLinkSession(
 	}
 
 	output := GetPaymentLinkSessionOutput{Session: session}
+	now := uc.clock.Now().UTC()
+	output.Session.Status = projectedCheckoutStatus(session, now)
 
-	if session.Status == model.OpenCheckoutSessionStatus && !session.IsExpiredAt(uc.clock.Now().UTC()) {
+	if output.Session.Status == model.OpenCheckoutSessionStatus && session.ContractID == nil {
 		sourceErr := uc.checkPaymentLinkSnapshot(ctx, session)
 		if sourceErr != nil && !errors.Is(sourceErr, merchantadmission.ErrDenied) {
 			return GetPaymentLinkSessionOutput{}, sourceErr
@@ -68,6 +72,22 @@ func (uc *UseCase) GetPaymentLinkSession(
 			if err != nil {
 				return GetPaymentLinkSessionOutput{}, err
 			}
+		}
+	}
+
+	if output.Session.Status == model.OpenCheckoutSessionStatus && session.ContractID != nil {
+		contract, attempt, paymentRequired, loadErr := uc.loadCheckoutPaymentContext(ctx, session)
+		if loadErr != nil {
+			return GetPaymentLinkSessionOutput{}, loadErr
+		}
+
+		if paymentRequired && attempt != nil && resolvedCheckoutPaymentFailure(*attempt) && contract.AllowsCheckoutPaymentInitiationAt(now) {
+			sourceErr := uc.checkPaymentLinkSnapshot(ctx, session)
+			if sourceErr != nil && !errors.Is(sourceErr, merchantadmission.ErrDenied) {
+				return GetPaymentLinkSessionOutput{}, sourceErr
+			}
+
+			output.RetryPaymentAvailable = sourceErr == nil
 		}
 	}
 

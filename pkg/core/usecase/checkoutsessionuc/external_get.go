@@ -17,7 +17,7 @@ import (
 // It is strictly read-only aside from projecting already-persisted state. It
 // never creates a Decision, binds a customer, increments evaluation_generation,
 // sends OTP, creates a Contract, creates a PaymentAttempt, or calls Financial
-// Core. Open sessions past expires_at are projected as expired without writing.
+// Core. Unlinked open sessions past expires_at are projected as expired without writing.
 func (uc *UseCase) GetExternal(ctx context.Context, input GetExternalInput) (GetExternalOutput, error) {
 	const op = "checkoutsessionuc.UseCase.GetExternal"
 
@@ -61,11 +61,7 @@ func (uc *UseCase) GetExternal(ctx context.Context, input GetExternalInput) (Get
 				return err
 			}
 
-			status := found.Status
-			if status == model.OpenCheckoutSessionStatus && found.ContractID == nil &&
-				found.IsExpiredAt(uc.clock.Now().UTC()) {
-				status = model.ExpiredCheckoutSessionStatus
-			}
+			status := projectedCheckoutStatus(found, uc.clock.Now().UTC())
 
 			session = found
 			output = GetExternalOutput{

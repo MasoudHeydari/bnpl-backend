@@ -14,6 +14,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/mock"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
+	"github.com/parstis/bnpl-backend/test/support/contractfixture"
 )
 
 func TestReplaceTerminalCheckoutPaymentAttempt_RejectsWhenClockAdvancesDuringLockWait(t *testing.T) {
@@ -87,13 +88,14 @@ func TestReplaceTerminalCheckoutPaymentAttempt_RejectsWhenClockAdvancesDuringLoc
 	).Once()
 
 	uc := &UseCase{
-		pool:           pool,
-		contract:       contractRepo,
-		paymentAttempt: paymentAttemptRepo,
-		clock:          clk,
+		pool:                pool,
+		contract:            contractRepo,
+		paymentAttempt:      paymentAttemptRepo,
+		clock:               clk,
+		newCreditUsageGuard: contractfixture.PersonalCreditUsage{},
 	}
 
-	_, err := uc.replaceTerminalCheckoutPaymentAttempt(ctx, contractRow, attempt)
+	_, err := uc.replaceTerminalCheckoutPaymentAttempt(ctx, contractRow, attempt, checkoutRetryAdmission{})
 	require.Error(t, err)
 	require.True(t, cerr.IsCode(err, cerr.CodeConflict))
 	var appErr *cerr.Error

@@ -170,3 +170,16 @@ func TestPointConfirmationReplayDoesNotReplaceTerminalPaymentAttempt(t *testing.
 		})
 	}
 }
+
+func TestEnsureActiveCheckoutPaymentAttempt_UnresolvedTerminalCannotReplace(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 12, 27, 9, 0, 0, 0, time.UTC)
+	clk := adapterclock.NewFixed(now, time.UTC)
+	uc := &UseCase{clock: &clk}
+	for _, state := range []model.PaymentAttemptState{model.FailedPaymentAttemptState, model.CanceledPaymentAttemptState} {
+		_, err := uc.ensureActiveCheckoutPaymentAttempt(t.Context(), model.Contract{Status: model.PaymentPendingContractStatus, ExpiresAt: now.Add(time.Hour)}, model.PaymentAttempt{State: state})
+		var appErr *cerr.Error
+		require.ErrorAs(t, err, &appErr)
+		require.Equal(t, cerr.MessageKey("error.checkout_payment_attempt_terminal_state"), appErr.MessageKey)
+	}
+}
