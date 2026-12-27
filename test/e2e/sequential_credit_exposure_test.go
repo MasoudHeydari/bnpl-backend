@@ -152,3 +152,78 @@ func TestE2E_SequentialMerchantFundingPurchasesPreserveExposure(t *testing.T) {
 		})
 	}
 }
+
+// A replay of A's authoritative successful payment while B owns its claim
+// must not release B's claim or debit the same credit account twice.
+func TestE2E_SequentialUpfrontPurchaseLateSuccessDoesNotReleaseNextClaim(t *testing.T) {
+	resetDatabase(t)
+	external := newExternalCustomer(t)
+	h := newConfirmSagaHarness(t, confirmSagaHarnessOptions{externalCustomerID: external})
+	seed := seedInitialPaymentCheckout(t, h, external)
+	first := confirmInputForSeed(seed)
+	first.IdempotencyKey = "upfront-purchase-A"
+	outA, err := h.CheckoutSession.Confirm(h.ctx, first)
+	require.NoError(t, err)
+	require.True(t, outA.PaymentRequired)
+	contractA := h.queryContractBySession(outA.Session)
+	attemptA := h.queryCheckoutPaymentAttempt(contractA.ID)
+	firstSuccess := h.buildCheckoutPaymentProcessInput(attemptA, contractA, "A-authoritative-success")
+	h.processPaymentResult(firstSuccess)
+	firstSession := h.querySession(seed.Session.ID)
+	require.Equal(t, model.VerifyPendingCheckoutSessionStatus, firstSession.Status)
+	countA, principalA := h.countExposureIncreases(contractA.ID)
+	require.Equal(t, 1, countA)
+	require.Positive(t, principalA)
+	require.Equal(t, principalA, h.creditExposureMinor(seed.CustomerID))
+	require.NotNil(t, firstSession.MerchantTerminalID)
+	createdB, err := h.CheckoutSession.CreatePartner(h.ctx, checkoutsessionuc.CreatePartnerInput{
+		CheckoutSessionRequest: checkoutsessionuc.CheckoutSessionRequest{
+			ExternalMerchantID: seed.ExternalMerchantID, ExternalOutletID: seed.ExternalOutletID, MerchantOrderID: "purchase-B-" + uuid.NewString(),
+			IdempotencyKey: uuid.NewString(), CustomerReference: "credit-owner", ReturnDestination: confirmSagaReturnDest,
+			RequestedAmountMinor: 20_000_000, Currency: model.IRRCurrency,
+		},
+		CustomerPhone: "+989121111111", PurchaseChannel: model.OnlinePurchaseChannel, MerchantTerminalID: *firstSession.MerchantTerminalID,
+	})
+	require.NoError(t, err)
+	selectedB, err := h.CheckoutSession.SelectSelection(h.ctx, checkoutsessionuc.SelectSelectionInput{
+		Token: createdB.Session.PublicToken, CreditKind: model.PayInInstallmentsCreditKind, ExpectedEvaluationGeneration: createdB.Session.EvaluationGeneration,
+	})
+	require.NoError(t, err)
+	require.Equal(t, checkoutsessionuc.ApprovedOfferOutcome, selectedB.Offer.Outcome)
+	outB, err := h.CheckoutSession.Confirm(h.ctx, checkoutsessionuc.ConfirmInput{
+		CheckoutSessionID: selectedB.Session.ID, ExternalCustomerID: external, EvaluationGeneration: selectedB.Session.EvaluationGeneration, IdempotencyKey: "upfront-purchase-B",
+	})
+	require.NoError(t, err)
+	require.True(t, outB.PaymentRequired)
+	contractB := h.queryContractBySession(outB.Session)
+	require.NotEqual(t, contractA.ID, contractB.ID)
+	require.Equal(t, contractA.CreditOwnerID, contractB.CreditOwnerID)
+	assertBClaim := func(expected int) {
+		var actual int
+		require.NoError(t, testDB.QueryRow(h.ctx, `SELECT count(*) FROM bnpl.credit_owner_checkout_claims WHERE checkout_session_id=$1 AND released_at IS NULL`, outB.Session.ID).Scan(&actual))
+		require.Equal(t, expected, actual)
+	}
+	assertBClaim(1)
+	require.Equal(t, principalA, h.creditExposureMinor(seed.CustomerID))
+	// Same authoritative success delivered with a fresh event identifier.
+	h.processPaymentResult(h.buildCheckoutPaymentProcessInput(attemptA, contractA, "A-duplicate-during-B"))
+	assertBClaim(1)
+	require.Equal(t, principalA, h.creditExposureMinor(seed.CustomerID))
+	require.Equal(t, model.ProcessingCheckoutSessionStatus, h.querySession(outB.Session.ID).Status)
+	attemptB := h.queryCheckoutPaymentAttempt(contractB.ID)
+	h.processPaymentResult(h.buildCheckoutPaymentProcessInput(attemptB, contractB, "B-authoritative-success"))
+	countB, principalB := h.countExposureIncreases(contractB.ID)
+	require.Equal(t, 1, countB)
+	require.Positive(t, principalB)
+	require.Equal(t, principalA+principalB, h.creditExposureMinor(seed.CustomerID))
+	assertBClaim(0)
+	h.processPaymentResult(h.buildCheckoutPaymentProcessInput(attemptA, contractA, "A-duplicate-after-B"))
+	assertBClaim(0)
+	require.Equal(t, principalA+principalB, h.creditExposureMinor(seed.CustomerID))
+	countAAfter, principalAAfter := h.countExposureIncreases(contractA.ID)
+	require.Equal(t, countA, countAAfter)
+	require.Equal(t, principalA, principalAAfter)
+	require.Equal(t, model.ActiveContractStatus, h.queryContractBySession(h.querySession(outB.Session.ID)).Status)
+	require.Equal(t, 2, h.fc.committedEntitlementCount())
+	require.Equal(t, 2, h.fc.committedPaymentCount())
+}
