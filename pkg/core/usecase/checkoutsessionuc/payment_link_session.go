@@ -27,6 +27,8 @@ type GetPaymentLinkSessionOutput struct {
 	NewCommitmentAllowed bool
 	// RetryPaymentAvailable refers only to the same linked contract and a resolved terminal payment.
 	RetryPaymentAvailable bool
+	// PaymentActionAttemptID is internal; it fences a Point Confirm response against current state.
+	PaymentActionAttemptID *model.PaymentAttemptID
 }
 
 // GetPaymentLinkSession returns session state, credit options, and any prepared

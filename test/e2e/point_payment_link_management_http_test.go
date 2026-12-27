@@ -635,4 +635,29 @@ WHERE c.id=$1 AND c.financial_merchant_entitlement_id IS NOT NULL`, contract).Sc
 	require.Equal(t, 1, successful)
 	require.Zero(t, claims)
 	require.Positive(t, exposure)
+
+	// Both commands must replay the accomplished purchase, not offer payment again.
+	for _, key := range []string{firstKey, auth[header.IdempotencyKey]} {
+		auth[header.IdempotencyKey] = key
+		replay := callPaymentLinkAcceptance(t, fx.engine, paymentLinkAcceptanceRequest{
+			method: http.MethodPost, path: path + "/confirm", auth: auth, status: http.StatusOK, body: body,
+		})
+		require.Equal(t, model.CompletedCheckoutSessionStatus, replay.Status)
+		require.False(t, replay.PaymentRequired)
+		require.Empty(t, replay.RedirectURL)
+	}
+
+	var replayAttempts, replaySuccessful, replayClaims int
+	var replayExposure int64
+	require.NoError(t, fx.db.QueryRow(ctx, `
+SELECT (SELECT count(*) FROM bnpl.payment_attempts p WHERE p.contract_id=c.id),
+(SELECT count(*) FROM bnpl.payment_attempts p WHERE p.contract_id=c.id AND p.state='succeeded'),
+(SELECT count(*) FROM bnpl.credit_owner_checkout_claims cc WHERE cc.checkout_session_id=s.id AND cc.released_at IS NULL),
+a.exposure_amount_minor
+FROM bnpl.contracts c JOIN bnpl.checkout_sessions s ON s.contract_id=c.id JOIN bnpl.credit_accounts a ON a.id=c.credit_account_id
+WHERE c.id=$1 AND s.public_token=$2`, contract, created.Token).Scan(&replayAttempts, &replaySuccessful, &replayClaims, &replayExposure))
+	require.Equal(t, attempts, replayAttempts)
+	require.Equal(t, successful, replaySuccessful)
+	require.Equal(t, claims, replayClaims)
+	require.Equal(t, exposure, replayExposure)
 }

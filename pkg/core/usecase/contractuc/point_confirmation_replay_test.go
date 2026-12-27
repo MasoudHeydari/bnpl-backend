@@ -63,6 +63,8 @@ func TestSubmitPointCheckoutConfirmationDoesNotReopenCanceledContract(t *testing
 	require.Equal(t, model.CanceledContractStatus, out.Contract.Status)
 	require.Equal(t, CreateContractResultAlreadyExists, out.Result)
 	require.True(t, out.PaymentAttempt.ID.IsZero())
+	require.False(t, out.PaymentRequired, "canceled contract must not request payment")
+	require.Empty(t, out.Payment.PaymentLink)
 }
 
 func TestOriginalPointConfirmationCannotReplayReplacementAttempt(t *testing.T) {

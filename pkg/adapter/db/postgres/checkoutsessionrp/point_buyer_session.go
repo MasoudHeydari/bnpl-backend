@@ -13,29 +13,30 @@ import (
 
 type publishedPointBuyerSessionRow struct {
 	pointOfferSourceRow
-	ReturnURL             string                          `db:"return_url"`
-	Status                model.CheckoutSessionStatus     `db:"status"`
-	CompletedAt           *time.Time                      `db:"completed_at"`
-	CompletionMethod      *model.CheckoutCompletionMethod `db:"completion_method"`
-	Token                 model.CheckoutSessionToken      `db:"public_token"`
-	Origin                model.CheckoutSessionOrigin     `db:"origin"`
-	Channel               model.PurchaseChannel           `db:"purchase_channel"`
-	AmountMinor           uint64                          `db:"requested_amount_minor"`
-	Currency              model.Currency                  `db:"currency"`
-	SelectedKind          model.CreditKind                `db:"selected_kind"`
-	ExpiresAt             time.Time                       `db:"expires_at"`
-	DecisionID            *model.DecisionID               `db:"decision_id"`
-	ContractID            *model.ContractID               `db:"contract_id"`
-	ActivationRevision    int64                           `db:"activation_revision"`
-	PlanKind              model.CreditKind                `db:"plan_kind"`
-	PlanCode              string                          `db:"plan_code"`
-	PlanVersion           int                             `db:"plan_version"`
-	PlanInstallments      int                             `db:"plan_installments"`
-	PlanInitialPayment    bool                            `db:"plan_initial_payment"`
-	SourceUsable          bool                            `db:"source_usable"`
-	RetryPaymentAvailable bool                            `db:"retry_payment_available"`
-	FinancialClaim        bool                            `db:"financial_claim"`
-	ContractStatus        model.ContractStatus            `db:"contract_status"`
+	ReturnURL              string                          `db:"return_url"`
+	Status                 model.CheckoutSessionStatus     `db:"status"`
+	CompletedAt            *time.Time                      `db:"completed_at"`
+	CompletionMethod       *model.CheckoutCompletionMethod `db:"completion_method"`
+	Token                  model.CheckoutSessionToken      `db:"public_token"`
+	Origin                 model.CheckoutSessionOrigin     `db:"origin"`
+	Channel                model.PurchaseChannel           `db:"purchase_channel"`
+	AmountMinor            uint64                          `db:"requested_amount_minor"`
+	Currency               model.Currency                  `db:"currency"`
+	SelectedKind           model.CreditKind                `db:"selected_kind"`
+	ExpiresAt              time.Time                       `db:"expires_at"`
+	DecisionID             *model.DecisionID               `db:"decision_id"`
+	ContractID             *model.ContractID               `db:"contract_id"`
+	ActivationRevision     int64                           `db:"activation_revision"`
+	PlanKind               model.CreditKind                `db:"plan_kind"`
+	PlanCode               string                          `db:"plan_code"`
+	PlanVersion            int                             `db:"plan_version"`
+	PlanInstallments       int                             `db:"plan_installments"`
+	PlanInitialPayment     bool                            `db:"plan_initial_payment"`
+	SourceUsable           bool                            `db:"source_usable"`
+	RetryPaymentAvailable  bool                            `db:"retry_payment_available"`
+	FinancialClaim         bool                            `db:"financial_claim"`
+	ContractStatus         model.ContractStatus            `db:"contract_status"`
+	PaymentActionAttemptID *model.PaymentAttemptID         `db:"payment_action_attempt_id"`
 }
 
 // ReadPublishedPointBuyerSession authorizes the buyer through the stored
@@ -62,6 +63,25 @@ SELECT s.id, s.customer_id, s.evaluation_generation, s.merchant_profile_id,
        p.credit_kind AS plan_kind, p.code AS plan_code, v.version AS plan_version,
        v.installment_count AS plan_installments, v.initial_payment_required AS plan_initial_payment,
        f.checkout_session_id IS NOT NULL AS financial_claim,
+       CASE WHEN f.checkout_session_id IS NOT NULL AND s.status IN ('open','confirming','processing')
+           AND k.status='payment_pending'
+           AND LEAST(k.expires_at, COALESCE(k.financial_payment_expires_at,k.expires_at)) > $5
+           AND k.financial_merchant_entitlement_id IS NULL AND k.financial_receivable_id IS NULL
+           AND k.successful_financial_payment_attempt_id IS NULL
+           AND NOT EXISTS (SELECT 1 FROM payment_attempts paid WHERE paid.contract_id=k.id
+               AND (paid.state='succeeded' OR paid.financial_paid_at IS NOT NULL OR paid.applied_at IS NOT NULL))
+           THEN (SELECT pa.id FROM payment_attempts pa WHERE pa.contract_id=k.id
+               AND pa.purpose='checkout_first_installment' AND pa.state='submitted'
+               AND NOT pa.financial_outcome_resolved
+               AND pa.financial_payment_intent_id=k.financial_payment_intent_id
+               AND pa.financial_payment_session_id=k.financial_payment_session_id
+               AND pa.payment_url=k.financial_payment_link
+               AND pa.financial_payment_expires_at=k.financial_payment_expires_at
+               AND (pa.financial_payment_attempt_id IS NULL OR k.financial_payment_attempt_id IS NULL
+                   OR pa.financial_payment_attempt_id=k.financial_payment_attempt_id)
+               AND btrim(pa.payment_url) <> ''
+               AND btrim(pa.financial_payment_intent_id) <> '' AND btrim(pa.financial_payment_session_id) <> '')
+           END AS payment_action_attempt_id,
        COALESCE(f.checkout_session_id IS NOT NULL AND s.status='open' AND k.status='payment_pending'
            AND LEAST(k.expires_at, COALESCE(k.financial_payment_expires_at,k.expires_at)) > $5
            AND k.financial_merchant_entitlement_id IS NULL AND k.financial_receivable_id IS NULL
@@ -145,5 +165,6 @@ WHERE c.external_subject_id=$1
 			InitialPaymentRequired: row.PlanInitialPayment,
 		},
 		SourceUsable: row.SourceUsable, FinancialClaim: row.FinancialClaim, ContractStatus: row.ContractStatus, RetryPaymentAvailable: row.RetryPaymentAvailable,
+		PaymentActionAttemptID: row.PaymentActionAttemptID,
 	}, nil
 }

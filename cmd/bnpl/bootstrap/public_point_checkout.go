@@ -110,10 +110,18 @@ func (h pointBuyerHTTP) Confirm(
 
 	result := confirmation.Fulfillment
 
-	return checkoutsessionuc.ConfirmOutput{
-		Session: state.Session, Contract: result.Contract,
-		PaymentRequired: result.PaymentRequired, PaymentAttempt: result.PaymentAttempt, Payment: result.Payment,
-	}, nil
+	// The freshly loaded snapshot contains both the session status and the
+	// exact payable attempt. A financial result may have arrived after the
+	// fulfillment returned; never expose a stale or replacement redirect.
+	output := checkoutsessionuc.ConfirmOutput{Session: state.Session, Contract: result.Contract}
+	if result.PaymentRequired && state.PaymentActionAttemptID != nil &&
+		*state.PaymentActionAttemptID == result.PaymentAttempt.ID {
+		output.PaymentRequired = true
+		output.PaymentAttempt = result.PaymentAttempt
+		output.Payment = result.Payment
+	}
+
+	return output, nil
 }
 
 func (h pointBuyerHTTP) Cancel(ctx context.Context, in paymentlinkrs.PointBuyerSession) (checkoutsessionuc.CancelOutput, error) {

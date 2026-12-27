@@ -292,15 +292,43 @@ func pointAttemptOutput(contract model.Contract, attempt model.PaymentAttempt) C
 }
 
 func (uc *UseCase) submitPointRetry(ctx context.Context, prepared CreateContractOutput) (CreateContractOutput, error) {
-	if prepared.Contract.Status != model.PaymentPendingContractStatus {
-		return prepared, nil
+	if prepared.Contract.Status != model.PaymentPendingContractStatus ||
+		prepared.PaymentAttempt.State == model.SucceededPaymentAttemptState ||
+		prepared.PaymentAttempt.FinancialPaidAt != nil || prepared.PaymentAttempt.AppliedAt != nil ||
+		contractHasFinancialRecognition(prepared.Contract) ||
+		strings.TrimSpace(optionalStringValue(prepared.Contract.SuccessfulFinancialPaymentAttemptID)) != "" {
+		return withoutPointPaymentAction(prepared), nil
 	}
 
 	if prepared.PaymentAttempt.State == model.FailedPaymentAttemptState || prepared.PaymentAttempt.State == model.CanceledPaymentAttemptState {
 		return CreateContractOutput{}, checkoutPaymentAttemptTerminalStateError(prepared.PaymentAttempt.State)
 	}
 
-	return uc.SubmitPreparedCheckoutFulfillment(ctx, prepared)
+	if !prepared.Contract.AllowsCheckoutPaymentInitiationAt(uc.clock.Now().UTC()) {
+		return withoutPointPaymentAction(prepared), nil
+	}
+
+	// The preparation flag still represents the frozen activation mode.
+	// Only the returned projection represents the customer's present action.
+	submitted, err := uc.SubmitPreparedCheckoutFulfillment(ctx, prepared)
+	if err != nil {
+		return CreateContractOutput{}, err
+	}
+
+	if submitted.Contract.Status != model.PaymentPendingContractStatus ||
+		submitted.PaymentAttempt.State != model.SubmittedPaymentAttemptState ||
+		submitted.PaymentAttempt.FinancialPaidAt != nil || submitted.PaymentAttempt.AppliedAt != nil ||
+		!model.CheckoutPaymentSessionUsableAt(submitted.Contract, submitted.PaymentAttempt, uc.clock.Now().UTC()) {
+		return withoutPointPaymentAction(submitted), nil
+	}
+
+	return submitted, nil
+}
+
+func withoutPointPaymentAction(prepared CreateContractOutput) CreateContractOutput {
+	prepared.PaymentRequired = false
+	prepared.Payment = CheckoutPaymentOutput{}
+	return prepared
 }
 
 func requirePointRetryableContract(contract model.Contract, requiresPayment bool, attempts []model.PaymentAttempt, now time.Time) error {

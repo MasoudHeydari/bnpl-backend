@@ -69,7 +69,7 @@ func (uc *UseCase) GetPublishedPointCheckoutSession(
 		return GetPaymentLinkSessionOutput{}, fmt.Errorf("%s: %w", op, err)
 	}
 
-	out := GetPaymentLinkSessionOutput{Session: stored.Session, CreditOptions: []CreditOption{}}
+	out := GetPaymentLinkSessionOutput{Session: stored.Session, CreditOptions: []CreditOption{}, PaymentActionAttemptID: stored.PaymentActionAttemptID}
 	sourceOpen := stored.Session.Status == model.OpenCheckoutSessionStatus
 	financialConfigured := sources.RequireNewConfirmation != nil && sources.RequireNewConfirmation() == nil
 	out.NewCommitmentAllowed = sourceOpen && !stored.FinancialClaim && stored.SourceUsable && financialConfigured

@@ -118,12 +118,15 @@ func (uc *UseCase) SubmitPointCheckoutConfirmation(
 		return CreateContractOutput{}, err
 	}
 
-	if prepared.PaymentRequired && prepared.Contract.Status != model.PaymentPendingContractStatus {
-		return prepared, nil
+	if prepared.PaymentRequired {
+		return uc.submitPointRetry(ctx, prepared)
 	}
 
-	if prepared.PaymentRequired && (prepared.PaymentAttempt.State == model.FailedPaymentAttemptState || prepared.PaymentAttempt.State == model.CanceledPaymentAttemptState) {
-		return CreateContractOutput{}, checkoutPaymentAttemptTerminalStateError(prepared.PaymentAttempt.State)
+	// A recognized merchant-funded purchase is historical, not a new
+	// entitlement instruction. Unrecognized funding keeps its recovery path.
+	if prepared.Contract.Status != model.PaymentPendingContractStatus &&
+		(prepared.Contract.Status != model.ActiveContractStatus || contractHasFinancialRecognition(prepared.Contract)) {
+		return prepared, nil
 	}
 
 	return uc.SubmitPreparedCheckoutFulfillment(ctx, prepared)
