@@ -50,21 +50,6 @@ type masterReceiptResponse struct {
 	AcknowledgedAt  time.Time                 `json:"acknowledged_at"`
 }
 
-type masterIssueEnvelope struct {
-	Data masterDocumentResponse          `json:"data"`
-	Meta serdser.SuccessMetaNoPagination `json:"meta"`
-}
-
-type masterListEnvelope struct {
-	Data []masterDocumentResponse        `json:"data"`
-	Meta serdser.SuccessMetaNoPagination `json:"meta"`
-}
-
-type masterReceiptEnvelope struct {
-	Data masterReceiptResponse           `json:"data"`
-	Meta serdser.SuccessMetaNoPagination `json:"meta"`
-}
-
 func masterDocument(a model.Agreement) masterDocumentResponse {
 	return masterDocumentResponse{
 		ID: a.ID, TemplateID: a.TemplateID, TemplateVersion: a.TemplateVersion,
@@ -101,11 +86,6 @@ type reservePointAnnexRequest struct {
 
 type pointAnnexDraftResponse struct {
 	ID model.AgreementID `json:"id" swaggertype:"string" format:"uuid"`
-}
-
-type pointAnnexDraftEnvelope struct {
-	Data pointAnnexDraftResponse         `json:"data"`
-	Meta serdser.SuccessMetaNoPagination `json:"meta"`
 }
 
 // createTemplateRequest is the body of a draft template creation.

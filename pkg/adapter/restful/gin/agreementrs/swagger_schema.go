@@ -64,3 +64,23 @@ type OutputSuccessSchema struct {
 	Data outputResponse                  `json:"data"`
 	Meta serdser.SuccessMetaNoPagination `json:"meta"`
 }
+
+type masterIssueEnvelope struct {
+	Data masterDocumentResponse          `json:"data"`
+	Meta serdser.SuccessMetaNoPagination `json:"meta"`
+}
+
+type masterListEnvelope struct {
+	Data []masterDocumentResponse        `json:"data"`
+	Meta serdser.SuccessMetaNoPagination `json:"meta"`
+}
+
+type masterReceiptEnvelope struct {
+	Data masterReceiptResponse           `json:"data"`
+	Meta serdser.SuccessMetaNoPagination `json:"meta"`
+}
+
+type pointAnnexDraftEnvelope struct {
+	Data pointAnnexDraftResponse         `json:"data"`
+	Meta serdser.SuccessMetaNoPagination `json:"meta"`
+}

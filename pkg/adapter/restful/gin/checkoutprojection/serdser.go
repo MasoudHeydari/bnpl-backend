@@ -4,7 +4,6 @@ import (
 	"context"
 	"time"
 
-	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
 	resti18n "github.com/parstis/bnpl-backend/pkg/adapter/restful/i18n"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/checkoutsessionuc"
@@ -97,12 +96,6 @@ type OfferSchema struct {
 	Installments                   []OfferInstallmentSchema       `json:"installments,omitempty"`
 	CheckoutAction                 *CheckoutActionSchema          `json:"checkout_action,omitempty"`
 } // @name checkoutsessionrs.OfferSchema
-
-// CancelSuccessSchema is a schema-only success envelope for checkout cancellation.
-type CancelSuccessSchema struct {
-	Data CancelResponseSchema            `json:"data"`
-	Meta serdser.SuccessMetaNoPagination `json:"meta"`
-} // @name checkoutsessionrs.CancelSuccessSchema
 
 // CancelResponseSchema is the shared checkout cancellation response.
 type CancelResponseSchema struct {

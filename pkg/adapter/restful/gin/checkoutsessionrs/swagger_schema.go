@@ -105,3 +105,28 @@ type HostedExternalOTPRequestSchema hostedExternalOTPRequest
 
 // HostedExternalOTPResponseSchema is a schema-only hosted OTP response.
 type HostedExternalOTPResponseSchema hostedExternalOTPResponse
+
+// HostedExternalGetSuccessSchema is a schema-only success envelope for the hosted external GET.
+type HostedExternalGetSuccessSchema struct {
+	Data HostedExternalGetResponseSchema `json:"data"`
+	Meta serdser.SuccessMetaNoPagination `json:"meta"`
+}
+
+// HostedExternalConfirmSuccessSchema is a schema-only success envelope for the hosted external confirm.
+type HostedExternalConfirmSuccessSchema struct {
+	Data HostedExternalConfirmResponseSchema `json:"data"`
+	Meta serdser.SuccessMetaNoPagination     `json:"meta"`
+}
+
+// HostedConfirmationStatusSuccessSchema is a schema-only success envelope for
+// the hosted confirmation-status poll.
+type HostedConfirmationStatusSuccessSchema struct {
+	Data HostedConfirmationStatusResponseSchema `json:"data"`
+	Meta serdser.SuccessMetaNoPagination        `json:"meta"`
+}
+
+// HostedExternalOTPSuccessSchema is a schema-only success envelope for hosted OTP issuance.
+type HostedExternalOTPSuccessSchema struct {
+	Data HostedExternalOTPResponseSchema `json:"data"`
+	Meta serdser.SuccessMetaNoPagination `json:"meta"`
+}
