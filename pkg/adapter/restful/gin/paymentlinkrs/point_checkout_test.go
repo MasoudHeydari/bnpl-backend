@@ -22,8 +22,13 @@ import (
 
 type pointHTTPCheckout struct {
 	PointBuyerCheckout
+	create  func(checkoutsessionuc.PointCheckoutFromLinkInput) (checkoutsessionuc.CreateFromPaymentLinkOutput, error)
 	get     func(PointBuyerSession) (checkoutsessionuc.GetPaymentLinkSessionOutput, error)
 	confirm func(PointBuyerSession, int, uuid.UUID) (checkoutsessionuc.ConfirmOutput, error)
+}
+
+func (s pointHTTPCheckout) Create(_ context.Context, in checkoutsessionuc.PointCheckoutFromLinkInput) (checkoutsessionuc.CreateFromPaymentLinkOutput, error) {
+	return s.create(in)
 }
 
 func (s pointHTTPCheckout) Get(_ context.Context, in PointBuyerSession) (checkoutsessionuc.GetPaymentLinkSessionOutput, error) {
@@ -85,6 +90,7 @@ func TestPointResolveResponseOmitsOutlet(t *testing.T) {
 	raw, err := json.Marshal(result)
 	require.NoError(t, err)
 	require.NotContains(t, string(raw), "external_outlet_id")
+	require.Contains(t, string(raw), `"preview_only":false`)
 	result = toResolvePublicResponse(merchantpaymentlinkuc.ResolvePublicOutput{
 		ExternalMerchantID: model.ExternalMerchantID{1}, ExternalOutletID: model.ExternalOutletID{2},
 		PurchaseChannel: model.PaymentLinkPurchaseChannel,
@@ -92,4 +98,60 @@ func TestPointResolveResponseOmitsOutlet(t *testing.T) {
 	raw, err = json.Marshal(result)
 	require.NoError(t, err)
 	require.Contains(t, string(raw), "external_outlet_id")
+}
+
+// Public sessions are created from published links, independent of financial
+// readiness. A shadow preview token never reaches the successful Point create.
+func TestPublishedPointCheckoutCreateHTTPIsNotPreview(t *testing.T) {
+	subject := model.SubjectID{1}
+	const path = "/payment/links/example-token/checkout/sessions"
+	calls := 0
+	rs := resource{
+		paymentLink: missingOutletHTTPLink{},
+		pointCheckout: pointHTTPCheckout{
+			create: func(in checkoutsessionuc.PointCheckoutFromLinkInput) (checkoutsessionuc.CreateFromPaymentLinkOutput, error) {
+				require.Equal(t, subject.AsExternalSubjectID(), in.Subject)
+				require.Equal(t, "example-token", in.LinkToken)
+				require.NotEqual(t, uuid.Nil, in.CommandID)
+				calls++
+				result := checkoutsessionuc.CreateResultCreated
+				if calls > 1 {
+					result = checkoutsessionuc.CreateResultAlreadyExists
+				}
+
+				return checkoutsessionuc.CreateFromPaymentLinkOutput{
+					Result: result,
+					Session: model.CheckoutSession{
+						PublicToken: offerHTTPToken, Status: model.OpenCheckoutSessionStatus,
+						PurchaseChannel: model.PaymentLinkPurchaseChannel,
+					},
+				}, nil
+			},
+		},
+	}
+	engine := gin.New()
+	engine.Use(func(c *gin.Context) {
+		ctx := permission.WithAuthContext(c.Request.Context(), permission.AuthContext{SubjectID: subject})
+		c.Request = c.Request.WithContext(ctx)
+	})
+	engine.POST("/payment/links/:token/checkout/sessions", rs.CreateCheckoutSession)
+	for _, status := range []int{http.StatusCreated, http.StatusOK} {
+		request := httptest.NewRequest(http.MethodPost, path, strings.NewReader(`{"requested_amount_minor":100000,"currency":"IRR"}`))
+		request.Header.Set("Content-Type", "application/json")
+		request.Header.Set("Idempotency-Key", "same-command")
+		rec := httptest.NewRecorder()
+		engine.ServeHTTP(rec, request)
+		require.Equal(t, status, rec.Code, rec.Body.String())
+
+		var response struct{ Data map[string]any }
+		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &response))
+		require.Equal(t, false, response.Data["preview_only"])
+		require.Equal(t, status == http.StatusOK, response.Data["replayed"])
+	}
+}
+
+type missingOutletHTTPLink struct{ paymentLinks }
+
+func (missingOutletHTTPLink) LoadUsableByPublicToken(context.Context, string) (model.MerchantPaymentLink, error) {
+	return model.MerchantPaymentLink{}, cerr.ResourceNotFound(errors.New("outlet link not found"))
 }

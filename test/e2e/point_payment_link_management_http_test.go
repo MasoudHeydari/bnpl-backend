@@ -31,6 +31,13 @@ func TestE2E_PointPaymentLinkManagementHTTP(t *testing.T) {
 	fx := activatePublishedPointLinkFixture(t)
 	manage := fx.manageHeaders
 	read := fx.readHeaders
+	assertPublicPublication := func(token string) {
+		response := fx.getJSON(t, "/api/v1/payment/links/"+token, nil, http.StatusOK)
+		var resolved struct{ Data map[string]any }
+		require.NoError(t, json.Unmarshal(response.Body.Bytes(), &resolved))
+		require.Equal(t, false, resolved.Data["preview_only"])
+		require.NotContains(t, resolved.Data, "external_outlet_id")
+	}
 	selected := onboardingWorkspaceHeaders(fx.manager, fx.merchant, model.MerchantOutletScope{
 		Kind:      model.SelectedMerchantOutlets,
 		OutletIDs: []model.ExternalOutletID{model.ExternalOutletID(uuid.New())},
@@ -43,7 +50,8 @@ func TestE2E_PointPaymentLinkManagementHTTP(t *testing.T) {
 	require.Equal(t, fx.linkID, list.Data[0].LinkID)
 	require.NotNil(t, list.Data[0].PointID)
 	require.Equal(t, fx.point, *list.Data[0].PointID)
-	require.True(t, list.Data[0].PreviewOnly)
+	require.False(t, list.Data[0].PreviewOnly)
+	require.Contains(t, listed.Body.String(), `"preview_only":false`)
 	require.Nil(t, list.Data[0].ExternalOutletID)
 	require.NotContains(t, listed.Body.String(), "public_token")
 
@@ -51,16 +59,15 @@ func TestE2E_PointPaymentLinkManagementHTTP(t *testing.T) {
 	var current merchantpaymentlinkrs.GetSuccessSchema
 	require.NoError(t, json.Unmarshal(got.Body.Bytes(), &current))
 	require.Equal(t, fx.linkID, current.Data.LinkID)
-	require.True(t, current.Data.PreviewOnly)
+	require.False(t, current.Data.PreviewOnly)
+	require.Contains(t, got.Body.String(), `"preview_only":false`)
 	require.Equal(t, fx.revision, current.Data.ActivationRevision)
 	require.NotContains(t, got.Body.String(), "public_token")
 
 	fx.getJSON(t, "/api/v1/merchant/payment/links?point_id="+fx.point.String(), selected, http.StatusForbidden)
 	fx.getJSON(t, "/api/v1/merchant/payment/links/"+fx.linkID.String(), selected, http.StatusForbidden)
 
-	callPaymentLinkAcceptance(t, fx.engine, paymentLinkAcceptanceRequest{
-		method: http.MethodGet, path: "/api/v1/payment/links/" + fx.publicToken, status: http.StatusOK,
-	})
+	assertPublicPublication(fx.publicToken)
 
 	rotateKey := uuid.NewString()
 	rotated := fx.postJSON(
@@ -74,7 +81,8 @@ func TestE2E_PointPaymentLinkManagementHTTP(t *testing.T) {
 	require.NoError(t, json.Unmarshal(rotated.Body.Bytes(), &first))
 	require.NotEmpty(t, first.Data.PublicToken)
 	require.NotEqual(t, fx.publicToken, first.Data.PublicToken)
-	require.True(t, first.Data.PreviewOnly)
+	require.False(t, first.Data.PreviewOnly)
+	require.Contains(t, rotated.Body.String(), `"preview_only":false`)
 	require.NotNil(t, first.Data.PointID)
 	require.Equal(t, fx.point, *first.Data.PointID)
 	require.Equal(t, fx.revision, first.Data.ActivationRevision)
@@ -93,19 +101,21 @@ func TestE2E_PointPaymentLinkManagementHTTP(t *testing.T) {
 	require.NoError(t, json.Unmarshal(replayed.Body.Bytes(), &replay))
 	require.Equal(t, first.Data.PublicToken, replay.Data.PublicToken)
 	require.True(t, replay.Data.Replayed)
+	require.False(t, replay.Data.PreviewOnly)
+	require.Contains(t, replayed.Body.String(), `"preview_only":false`)
 
-	callPaymentLinkAcceptance(t, fx.engine, paymentLinkAcceptanceRequest{
-		method: http.MethodGet, path: "/api/v1/payment/links/" + fx.publicToken, status: http.StatusOK,
-	})
-	callPaymentLinkAcceptance(t, fx.engine, paymentLinkAcceptanceRequest{
-		method: http.MethodGet, path: "/api/v1/payment/links/" + first.Data.PublicToken, status: http.StatusOK,
-	})
+	assertPublicPublication(fx.publicToken)
+	assertPublicPublication(first.Data.PublicToken)
 
 	history := fx.getJSON(t, "/api/v1/merchant/payment/links/"+first.Data.LinkID.String()+"/history", read, http.StatusOK)
 	var versions merchantpaymentlinkrs.HistorySuccessSchema
 	require.NoError(t, json.Unmarshal(history.Body.Bytes(), &versions))
 	require.Len(t, versions.Data, 2)
+	for _, version := range versions.Data {
+		require.False(t, version.PreviewOnly)
+	}
 	require.NotContains(t, history.Body.String(), "public_token")
+	require.Contains(t, history.Body.String(), `"preview_only":false`)
 
 	revoked := fx.postJSON(
 		t,
@@ -147,7 +157,11 @@ func TestE2E_PointPaymentLinkManagementHTTP(t *testing.T) {
 	historyAfter := fx.getJSON(t, "/api/v1/merchant/payment/links/"+fx.linkID.String()+"/history", read, http.StatusOK)
 	require.NoError(t, json.Unmarshal(historyAfter.Body.Bytes(), &versions))
 	require.Len(t, versions.Data, 2)
+	for _, version := range versions.Data {
+		require.False(t, version.PreviewOnly)
+	}
 	require.NotContains(t, historyAfter.Body.String(), "public_token")
+	require.Contains(t, historyAfter.Body.String(), `"preview_only":false`)
 
 	reissued := fx.postJSON(
 		t,
@@ -159,7 +173,8 @@ func TestE2E_PointPaymentLinkManagementHTTP(t *testing.T) {
 	var created merchantpaymentlinkrs.CreateSuccessSchema
 	require.NoError(t, json.Unmarshal(reissued.Body.Bytes(), &created))
 	require.NotEmpty(t, created.Data.PublicToken)
-	require.True(t, created.Data.PreviewOnly)
+	require.False(t, created.Data.PreviewOnly)
+	require.Contains(t, reissued.Body.String(), `"preview_only":false`)
 
 	zero := fx.postJSON(
 		t,
@@ -174,9 +189,7 @@ func TestE2E_PointPaymentLinkManagementHTTP(t *testing.T) {
 	callPaymentLinkAcceptance(t, fx.engine, paymentLinkAcceptanceRequest{
 		method: http.MethodGet, path: "/api/v1/payment/links/" + created.Data.PublicToken, status: http.StatusNotFound,
 	})
-	callPaymentLinkAcceptance(t, fx.engine, paymentLinkAcceptanceRequest{
-		method: http.MethodGet, path: "/api/v1/payment/links/" + immediate.Data.PublicToken, status: http.StatusOK,
-	})
+	assertPublicPublication(immediate.Data.PublicToken)
 }
 
 type publishedPointLinkFixture struct {
@@ -462,7 +475,7 @@ func activatePublishedPointLinkFixture(t *testing.T) publishedPointLinkFixture {
 	var issuedLink merchantpaymentlinkrs.CreateSuccessSchema
 	client.decode(created, &issuedLink)
 	require.NotEmpty(t, issuedLink.Data.PublicToken)
-	require.True(t, issuedLink.Data.PreviewOnly)
+	require.False(t, issuedLink.Data.PreviewOnly)
 	require.NotNil(t, issuedLink.Data.PointID)
 	require.Equal(t, point, *issuedLink.Data.PointID)
 

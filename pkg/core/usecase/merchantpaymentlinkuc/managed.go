@@ -20,7 +20,7 @@ func toManagedLinkView(link model.ManagedMerchantPaymentLink, now time.Time) Lin
 		ValidUntil:         link.ValidUntil,
 		CreatedAt:          link.CreatedAt,
 		UpdatedAt:          link.UpdatedAt,
-		PreviewOnly:        link.IsPublishedPoint(),
+		PreviewOnly:        link.IsPoint() && !link.IsPublishedPoint(),
 	}
 	if link.ExternalOutletID != nil {
 		view.ExternalOutletID = *link.ExternalOutletID

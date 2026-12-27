@@ -14,7 +14,7 @@ import (
 //
 //	@Summary		Resolve public payment link
 //	@Description	Returns merchant/presence display info for a usable payment link token.
-//	@Description	No customer credit facts. Point links return preview_only=true; purchases are not yet enabled. Active and retiring-within-grace tokens resolve; revoked/expired return 404.
+//	@Description	No customer credit facts. Only published links resolve; preview_only is false. Publication does not guarantee purchase eligibility or financial readiness. Active and retiring-within-grace tokens resolve; revoked/expired return 404.
 //	@Tags			Payment Links
 //	@Produce		json
 //	@Param			token				path		string						true	"Public payment-link token"
@@ -137,13 +137,11 @@ func (rs *resource) CreateCheckoutSession(c *gin.Context) {
 
 	link, err := rs.paymentLink.LoadUsableByPublicToken(c.Request.Context(), c.Param("token"))
 	var output checkoutsessionuc.CreateFromPaymentLinkOutput
-	previewOnly := false
 	if err == nil {
 		input.Link = link
 		output, err = rs.checkoutSession.CreateFromPaymentLink(c.Request.Context(), input)
 	} else if rs.pointCheckout != nil && cerr.IsCode(err, cerr.CodeResourceNotFound) {
 		output, err = rs.createPointCheckout(c, input)
-		previewOnly = true
 	}
 
 	if err != nil {
@@ -158,7 +156,6 @@ func (rs *resource) CreateCheckoutSession(c *gin.Context) {
 	}
 
 	response := toCreateCheckoutSessionResponse(output)
-	response.PreviewOnly = previewOnly
 
 	serdser.Ser(
 		c,

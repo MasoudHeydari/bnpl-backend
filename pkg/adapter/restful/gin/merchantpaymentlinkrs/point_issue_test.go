@@ -64,6 +64,7 @@ func TestMerchantPointLinkCreateAndReplay(t *testing.T) {
 		require.Equal(t, "test-point-token", result.Data["public_token"])
 		require.Equal(t, status == http.StatusOK, result.Data["replayed"])
 		require.NotContains(t, result.Data, "external_outlet_id")
+		require.Equal(t, false, result.Data["preview_only"], "published type is independent of financial readiness")
 	}
 
 	require.Equal(t, 2, calls)

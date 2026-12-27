@@ -269,7 +269,7 @@ func (uc *UseCase) rotatePublishedPointLinkTx(
 			LinkID: managed.ID, RootLinkID: managed.RootLinkID, ExternalMerchantID: managed.ExternalMerchantID,
 			Version: managed.Version, Status: managed.Status, PublicToken: token, ValidFrom: managed.ValidFrom,
 			Retiring: retiring, ExpiresAt: delivery.ExpiresAt, Replayed: true,
-			PointID: &pointID, ActivationRevision: revision, PreviewOnly: true,
+			PointID: &pointID, ActivationRevision: revision,
 		}, nil
 
 	case !cerr.IsCode(err, cerr.CodeResourceNotFound):
@@ -365,7 +365,7 @@ func (uc *UseCase) rotatePublishedPointLinkTx(
 		LinkID: created.Link.ID, RootLinkID: created.Link.RootLinkID, ExternalMerchantID: scope.ExternalMerchantID,
 		Version: created.Link.Version, Status: created.Link.Status, PublicToken: token, ValidFrom: created.ValidFrom,
 		Retiring: retiringOut, ExpiresAt: now.Add(uc.cfg.IssuanceDeliveryTTL),
-		PointID: &pointID, ActivationRevision: revision, PreviewOnly: true,
+		PointID: &pointID, ActivationRevision: revision,
 	}, nil
 }
 

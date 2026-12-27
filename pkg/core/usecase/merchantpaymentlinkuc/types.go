@@ -46,10 +46,11 @@ type LinkView struct {
 	ExternalOutletID   model.ExternalOutletID
 	PointID            *model.MerchantAcceptancePointID
 	ActivationRevision int64
-	PreviewOnly        bool
-	PurchaseChannel    model.PurchaseChannel
-	Version            int64
-	Status             model.MerchantPaymentLinkStatus
+	// PreviewOnly identifies internal-only preparation, not purchase readiness.
+	PreviewOnly     bool
+	PurchaseChannel model.PurchaseChannel
+	Version         int64
+	Status          model.MerchantPaymentLinkStatus
 	// LifecycleUsable only describes the version status and deadline, not merchant admission.
 	LifecycleUsable bool
 	ValidFrom       time.Time
@@ -99,14 +100,15 @@ type RotateOutput struct {
 	ExternalMerchantID model.ExternalMerchantID
 	PointID            *model.MerchantAcceptancePointID
 	ActivationRevision int64
-	PreviewOnly        bool
-	Version            int64
-	Status             model.MerchantPaymentLinkStatus
-	PublicToken        string
-	ValidFrom          time.Time
-	Retiring           *RetiringLink
-	ExpiresAt          time.Time
-	Replayed           bool
+	// PreviewOnly identifies internal-only preparation, not purchase readiness.
+	PreviewOnly bool
+	Version     int64
+	Status      model.MerchantPaymentLinkStatus
+	PublicToken string
+	ValidFrom   time.Time
+	Retiring    *RetiringLink
+	ExpiresAt   time.Time
+	Replayed    bool
 }
 
 // RevokeInput identifies a link version (or any version in its root) to revoke.

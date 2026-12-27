@@ -33,7 +33,7 @@ type rotateRequest struct {
 
 type linkResponse struct {
 	LifecycleUsable    bool                             `json:"lifecycle_usable" example:"true"`
-	PreviewOnly        bool                             `json:"preview_only,omitempty" example:"true"`
+	PreviewOnly        bool                             `json:"preview_only" example:"false"`
 	LinkID             model.MerchantPaymentLinkID      `json:"id" example:"7f3d9a10-2b4c-4e5f-9a6b-1c2d3e4f5a6b" format:"uuid"`
 	RootLinkID         model.MerchantPaymentLinkID      `json:"root_link_id" example:"7f3d9a10-2b4c-4e5f-9a6b-1c2d3e4f5a6b" format:"uuid"`
 	ExternalMerchantID model.ExternalMerchantID         `json:"external_merchant_id" example:"8e1a2b3c-4d5e-4f6a-8b7c-9d0e1f2a3b4c" format:"uuid"`
@@ -50,7 +50,7 @@ type linkResponse struct {
 }
 
 type createResponse struct {
-	PreviewOnly        bool                             `json:"preview_only,omitempty" example:"true"`
+	PreviewOnly        bool                             `json:"preview_only" example:"false"`
 	PointID            *model.MerchantAcceptancePointID `json:"point_id,omitempty" swaggertype:"string" format:"uuid"`
 	ActivationRevision int64                            `json:"activation_revision,omitempty" minimum:"1" example:"1"`
 	LinkID             model.MerchantPaymentLinkID      `json:"id" example:"7f3d9a10-2b4c-4e5f-9a6b-1c2d3e4f5a6b" format:"uuid"`
@@ -73,7 +73,7 @@ type retiringLinkResponse struct {
 }
 
 type rotateResponse struct {
-	PreviewOnly        bool                             `json:"preview_only,omitempty" example:"true"`
+	PreviewOnly        bool                             `json:"preview_only" example:"false"`
 	PointID            *model.MerchantAcceptancePointID `json:"point_id,omitempty" swaggertype:"string" format:"uuid"`
 	ActivationRevision int64                            `json:"activation_revision,omitempty" minimum:"1" example:"1"`
 	LinkID             model.MerchantPaymentLinkID      `json:"id" example:"7f3d9a10-2b4c-4e5f-9a6b-1c2d3e4f5a6b" format:"uuid"`

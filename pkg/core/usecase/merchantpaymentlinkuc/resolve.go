@@ -25,6 +25,7 @@ type ResolvePublicInput struct {
 // ResolvePublicOutput is the merchant/outlet display projection for a usable
 // public payment link. It never includes customer credit facts or secrets.
 type ResolvePublicOutput struct {
+	// PreviewOnly describes publication kind, never current purchase availability.
 	PreviewOnly         bool
 	ExternalMerchantID  model.ExternalMerchantID
 	ExternalOutletID    model.ExternalOutletID
@@ -81,7 +82,6 @@ func (uc *UseCase) ResolvePublicIncludingPoint(
 		}
 
 		return ResolvePublicOutput{
-			PreviewOnly:         true,
 			ExternalMerchantID:  point.Publication.Scope.ExternalMerchantID,
 			MerchantDisplayName: point.MerchantDisplayName,
 			PurchaseChannel:     model.PaymentLinkPurchaseChannel,

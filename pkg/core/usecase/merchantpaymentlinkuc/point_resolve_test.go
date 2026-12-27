@@ -53,6 +53,7 @@ func TestPointPublicResolveSharesSingleClientCharge(t *testing.T) {
 		require.NoError(t, err)
 		require.Equal(t, "Example Point Merchant", output.MerchantDisplayName)
 		require.True(t, output.ExternalOutletID.IsZero())
+		require.False(t, output.PreviewOnly, "publication is not a preview even without checking financial readiness")
 	}
 
 	_, err := h.uc.ResolvePublicIncludingPoint(h.ctx, input, read)

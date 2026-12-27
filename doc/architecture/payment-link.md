@@ -1,6 +1,6 @@
 # Payment Link architecture
 
-Payment Link is a reusable BNPL sales channel, not an invoice, payment gateway, store order, or credit product. By creating a link a merchant enables multiple independent authenticated customer purchases for the same Merchant Outlet. Each checkout owns its amount, terms, evaluation generation, and financial commitment. This document describes the current implementation. See [independent review evidence](../delivery/phase-6-independent-review.md) and [Persian](payment-link.fa.md).
+Payment Link is a reusable BNPL sales channel, not an invoice, payment gateway, store order, or credit product. By creating a link a merchant enables multiple independent authenticated customer purchases for the same Merchant Outlet or the exact activated outletless Acceptance Point. Each checkout owns its amount, terms, evaluation generation, and financial commitment. This document describes the current implementation. See [independent review evidence](../delivery/phase-6-independent-review.md) and [Persian](payment-link.fa.md).
 
 ## Locked decisions (Q1–Q4)
 
@@ -28,6 +28,12 @@ reference to its own `merchant_outlet_id`; the database enforces the same
 profile and outlet on every version. Management responses keep the external
 outlet reference. Public resolve returns the outlet display name, not a
 Presence identity, settlement information or internal profile IDs.
+
+## Outletless Point publication is not a preview
+
+An internal prepared Point link has no activation revision and cannot resolve publicly, create a public checkout, or authorize a financial confirmation. An explicitly published Point link instead pins the exact positive activation revision; its merchant management APIs require merchant-wide (`ALL_OUTLETS`) access and do not manufacture an outlet. Publication and rotation use current commercial and legal evidence; they do not depend on a live FC call. Point publication is currently wired only in Development.
+
+Merchant issuance, rotation (including replay), list, get, history, public resolve, and checkout creation present a published link with `preview_only: false`. This describes publication kind, not current ability to purchase. Revocation, expiry, suspension and later activation revisions may make a version unusable, but do not turn it into a preview. Internal prepared links remain excluded from public resolution and merchant management. The read-only `new_commitment_allowed` is a provisional local and configured-capability signal; buyer-specific `purchase_allowed` further reflects the credit evaluation. Neither guarantees authoritative readiness. Before creating a new financial claim, confirmation must recheck the buyer, commercial/channel and legal evidence, exact active revision, offer, credit, and FC destination. A previously authorized claim uses the original pinned evidence for recovery.
 
 ## New commitment versus historical continuation
 

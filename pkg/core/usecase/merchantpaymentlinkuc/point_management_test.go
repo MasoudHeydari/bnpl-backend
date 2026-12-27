@@ -44,19 +44,19 @@ func TestManagedPointLinksListGetAndHistory(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, filtered.Items, 1)
 	require.Equal(t, pointLink.ID, filtered.Items[0].LinkID)
-	require.True(t, filtered.Items[0].PreviewOnly)
+	require.False(t, filtered.Items[0].PreviewOnly)
 	require.Equal(t, revision, filtered.Items[0].ActivationRevision)
 	require.NotNil(t, filtered.Items[0].PointID)
 
 	got, err := h.uc.Get(h.ctx, GetInput{ExternalMerchantID: h.merchantID, OutletScope: allOutlets, LinkID: pointLink.ID})
 	require.NoError(t, err)
-	require.True(t, got.Link.PreviewOnly)
+	require.False(t, got.Link.PreviewOnly)
 	require.Equal(t, pointID, *got.Link.PointID)
 
 	history, err := h.uc.History(h.ctx, HistoryInput{ExternalMerchantID: h.merchantID, OutletScope: allOutlets, LinkID: pointLink.ID})
 	require.NoError(t, err)
 	require.Len(t, history.Items, 1)
-	require.True(t, history.Items[0].PreviewOnly)
+	require.False(t, history.Items[0].PreviewOnly)
 
 	_, err = h.uc.Get(h.ctx, GetInput{
 		ExternalMerchantID: model.ExternalMerchantID(uuid.New()), OutletScope: allOutlets, LinkID: pointLink.ID,
@@ -79,6 +79,7 @@ func TestManagedPointLinksListGetAndHistory(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, model.RevokedMerchantPaymentLinkStatus, history.Items[0].Status)
 	require.False(t, history.Items[0].LifecycleUsable)
+	require.False(t, history.Items[0].PreviewOnly, "revocation does not change publication type")
 }
 
 func TestPublishedPointLinkRevokeIsIdempotentAndBlocksFurtherManagement(t *testing.T) {
