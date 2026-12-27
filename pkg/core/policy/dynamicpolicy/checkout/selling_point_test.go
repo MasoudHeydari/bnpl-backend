@@ -45,6 +45,31 @@ func TestCheckoutPoliciesEvaluateExactAcceptancePoint(t *testing.T) {
 			require.Equal(t, model.ApprovedDecisionOutcome, eligibility.Outcome)
 			require.EqualValues(t, 1000, financing.FinancedAmountMinor)
 
+			// Publication authorizes only this active Point, not the whole
+			// pending-review merchant nor another Point or outlet.
+			published := point
+			published.Status = model.ActiveAcceptancePointStatus
+			published.LifecycleRevision = 2
+			live := input
+			live.MerchantProfile.Status = model.PendingReviewMerchantStatus
+			live.AcceptancePoint = &published
+			live.PublishedPointActivationRevision = 2
+			require.Equal(t, model.ApprovedDecisionOutcome, policy.EvaluateEligibility(live).Outcome)
+			stale := live
+			stale.PublishedPointActivationRevision = 1
+			require.Equal(t, model.DeniedDecisionOutcome, policy.EvaluateEligibility(stale).Outcome)
+			shadow := live
+			shadow.PublishedPointActivationRevision = 0
+			require.Equal(t, model.DeniedDecisionOutcome, policy.EvaluateEligibility(shadow).Outcome)
+			inactive := live
+			inactive.MerchantProfile.Status = model.SuspendedMerchantStatus
+			require.Equal(t, model.DeniedDecisionOutcome, policy.EvaluateEligibility(inactive).Outcome)
+			outletOnly := live
+			outletOnly.AcceptancePoint = nil
+			outletOnly.PublishedPointActivationRevision = 0
+			outletOnly.MerchantOutlet = &model.MerchantOutlet{ExternalMerchantID: merchant.ExternalMerchantID, Status: model.ActiveOutletStatus}
+			require.Equal(t, model.DeniedDecisionOutcome, policy.EvaluateEligibility(outletOnly).Outcome)
+
 			missing := input
 			missing.AcceptancePoint = nil
 			require.Equal(t, []string{model.MerchantOutletRequiredDecisionReason}, policy.EvaluateEligibility(missing).ReasonCodes)

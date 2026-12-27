@@ -21,7 +21,7 @@ func (p policyV2) EvaluateEligibility(input checkout.EligibilityInput) checkout.
 		return denyEligibility(result, model.CustomerProfileNotActiveDecisionReason)
 	}
 
-	if input.MerchantProfile.Status != model.ActiveMerchantStatus {
+	if !input.MerchantProfileAllowsCheckout() {
 		return denyEligibility(result, model.MerchantProfileNotActiveDecisionReason)
 	}
 

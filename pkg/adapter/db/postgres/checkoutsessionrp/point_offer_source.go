@@ -128,9 +128,11 @@ func (q txQueryer) ReadLockedPointCheckoutTerms(
 	ctx context.Context,
 	source model.PointCheckoutSource,
 ) (repo.PointCheckoutTerms, error) {
-	const statement = "SELECT requested_amount_minor, currency, contract_id, public_token, return_url FROM checkout_sessions " +
-		"WHERE id=$1 AND customer_id=$2 AND merchant_profile_id=$3 AND merchant_acceptance_point_id=$4 " +
-		"AND merchant_payment_link_id=$5 AND evaluation_generation=$6 AND expires_at > clock_timestamp()"
+	const statement = `SELECT s.requested_amount_minor, s.currency, s.contract_id, s.public_token, s.return_url,
+        COALESCE(l.point_activation_revision, 0) AS published_activation_revision
+        FROM checkout_sessions s JOIN merchant_payment_links l ON l.id=s.merchant_payment_link_id
+        WHERE s.id=$1 AND s.customer_id=$2 AND s.merchant_profile_id=$3 AND s.merchant_acceptance_point_id=$4
+        AND s.merchant_payment_link_id=$5 AND s.evaluation_generation=$6 AND s.expires_at > clock_timestamp()`
 
 	return postgres.QueryOne[repo.PointCheckoutTerms](
 		ctx,

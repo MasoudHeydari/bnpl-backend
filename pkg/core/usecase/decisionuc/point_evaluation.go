@@ -322,7 +322,8 @@ func (uc *UseCase) assessPointCredit(
 	eligibility, financing := checkout.EvaluateTerms(p, checkout.EligibilityInput{
 		Now: now, RequestedAmountMinor: terms.AmountMinor, Currency: terms.Currency,
 		CustomerProfile: buyer, MerchantProfile: merchant, AcceptancePoint: &point,
-		CreditAccount: credit, HasCreditAccount: hasCredit,
+		PublishedPointActivationRevision: terms.PublishedActivationRevision,
+		CreditAccount:                    credit, HasCreditAccount: hasCredit,
 	})
 
 	return PointEvaluation{Policy: p.Ref(), Plan: freeze, Eligibility: eligibility, Financing: financing}, nil

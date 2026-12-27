@@ -2,6 +2,22 @@ package checkout
 
 import "github.com/parstis/bnpl-backend/pkg/core/model"
 
+// MerchantProfileAllowsCheckout keeps the outlet rule unchanged. A pending
+// merchant profile may sell only through the exact, already activated Point
+// of a published link; point-specific legal/admission checks still apply.
+func (input EligibilityInput) MerchantProfileAllowsCheckout() bool {
+	if input.MerchantProfile.Status == model.ActiveMerchantStatus {
+		return true
+	}
+	point := input.AcceptancePoint
+	return input.MerchantProfile.Status == model.PendingReviewMerchantStatus &&
+		input.MerchantOutlet == nil && point != nil && !point.ID.IsZero() &&
+		point.MerchantProfileID == input.MerchantProfile.ID &&
+		input.PublishedPointActivationRevision > 0 &&
+		point.Status == model.ActiveAcceptancePointStatus &&
+		point.LifecycleRevision == input.PublishedPointActivationRevision
+}
+
 // SellingPointDenialReason validates the exact trusted source without using
 // outlet identity as a proxy for an Acceptance Point. It does not replace
 // admission, current Merchant reference checks or legal evidence.
@@ -19,9 +35,14 @@ func (input EligibilityInput) SellingPointDenialReason() string {
 			return model.MerchantAcceptancePointInvalidDecisionReason
 		}
 
-		// This path evaluates an internal preparation. It does not mark
-		// the point active or give a customer permission to purchase.
-		if point.Status != model.PendingReadinessAcceptancePointStatus {
+		// Internal preparation retains its pending-readiness semantics.
+		// Published purchases require the same active revision fenced by
+		// the trusted repository; never grant authority to a shadow link.
+		if input.PublishedPointActivationRevision > 0 {
+			if point.Status != model.ActiveAcceptancePointStatus || point.LifecycleRevision != input.PublishedPointActivationRevision {
+				return model.MerchantAcceptancePointNotReadyDecisionReason
+			}
+		} else if point.Status != model.PendingReadinessAcceptancePointStatus {
 			return model.MerchantAcceptancePointNotReadyDecisionReason
 		}
 

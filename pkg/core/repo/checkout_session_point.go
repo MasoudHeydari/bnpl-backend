@@ -34,8 +34,7 @@ type CheckoutSessionPointTxQueryer interface {
 }
 
 // PointCheckoutSourceLock is the locked published Point session identity for a
-// contract. Status remains unavailable by schema; buyer-facing status is
-// projected from the contract.
+// contract. Published sessions persist their actual lifecycle state.
 type PointCheckoutSourceLock struct {
 	Source     model.PointCheckoutSource
 	ContractID model.ContractID
@@ -64,11 +63,12 @@ func (l PointCheckoutCommitmentLink) SettlementDestination() model.SettlementDes
 
 // PointCheckoutTerms are immutable inputs read under the existing point checkout fence.
 type PointCheckoutTerms struct {
-	AmountMinor uint64                     `db:"requested_amount_minor"`
-	Currency    model.Currency             `db:"currency"`
-	ContractID  *model.ContractID          `db:"contract_id"`
-	PublicToken model.CheckoutSessionToken `db:"public_token"`
-	ReturnURL   string                     `db:"return_url"`
+	PublishedActivationRevision int64                      `db:"published_activation_revision"`
+	AmountMinor                 uint64                     `db:"requested_amount_minor"`
+	Currency                    model.Currency             `db:"currency"`
+	ContractID                  *model.ContractID          `db:"contract_id"`
+	PublicToken                 model.CheckoutSessionToken `db:"public_token"`
+	ReturnURL                   string                     `db:"return_url"`
 }
 
 // PointCheckoutPreparation holds trusted inputs to an internal, unavailable checkout.
