@@ -2,21 +2,112 @@ package policymanagementrs
 
 import (
 	"encoding/json"
+	"fmt"
+	"mime"
+	"net/http"
+	"strconv"
 	"time"
 
-	"github.com/google/uuid"
+	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/condition"
+	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/merchantprovisioning"
 
+	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
+	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
+	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
+	"github.com/parstis/bnpl-backend/pkg/core/permission"
 	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/policymanagementuc"
 )
+
+func result(c *gin.Context, data any, err error, write bool) {
+	if err != nil {
+		serdser.SerErr(c, err)
+		return
+	}
+
+	if write {
+		serdser.Ser(c, http.StatusOK, serdser.SuccessCodePolicyConfigured, serdser.SuccessMessagePolicyConfigured, data)
+		return
+	}
+
+	serdser.Ser(c, http.StatusOK, serdser.SuccessCodePolicyRetrieved, serdser.SuccessMessagePolicyRetrieved, data)
+}
+
+func actor(c *gin.Context) (uuid.UUID, bool) {
+	a, ok := permission.FromContext(c.Request.Context())
+	if !ok {
+		serdser.SerErr(c, cerr.Unauthorized(fmt.Errorf("missing authentication context")))
+		return uuid.Nil, false
+	}
+
+	id, err := uuid.Parse(a.SubjectID.String())
+	if err != nil || id == uuid.Nil {
+		serdser.SerErr(c, cerr.Unauthorized(fmt.Errorf("invalid actor")))
+		return uuid.Nil, false
+	}
+
+	return id, true
+}
+
+func id(c *gin.Context, key string) (uuid.UUID, bool) {
+	v, err := uuid.Parse(c.Param(key))
+	if err != nil || v == uuid.Nil {
+		invalid(c, fmt.Errorf("invalid %s", key))
+		return uuid.Nil, false
+	}
+
+	return v, true
+}
+
+func page(c *gin.Context) (uuid.UUID, int, bool) {
+	n, err := strconv.Atoi(c.DefaultQuery("limit", "50"))
+	if err != nil || n < 1 || n > 100 {
+		invalid(c, fmt.Errorf("invalid limit"))
+		return uuid.Nil, 0, false
+	}
+
+	var after uuid.UUID
+	if raw := c.Query("after"); raw != "" {
+		after, err = uuid.Parse(raw)
+		if err != nil {
+			invalid(c, fmt.Errorf("invalid after"))
+			return uuid.Nil, 0, false
+		}
+	}
+
+	return after, n, true
+}
+
+func bind(c *gin.Context, out any) bool {
+	media, _, err := mime.ParseMediaType(c.GetHeader("Content-Type"))
+	if err != nil || media != "application/json" {
+		invalid(c, fmt.Errorf("application/json required"))
+		return false
+	}
+
+	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 96<<10)
+	trailing, err := serdser.DecodeStrictJSON(c.Request.Body, out)
+	if trailing {
+		invalid(c, fmt.Errorf("trailing JSON data"))
+		return false
+	}
+
+	if err != nil {
+		invalid(c, err)
+		return false
+	}
+
+	return true
+}
 
 type definitionRequest struct {
 	ID     uuid.UUID `json:"id"`
 	Family string    `json:"family"`
 	Code   string    `json:"code"`
 	Name   string    `json:"name"`
-}
+} // @name policymanagementuc.DefinitionInput
 
 func toDefinitionInput(in definitionRequest) policymanagementuc.DefinitionInput {
 	return policymanagementuc.DefinitionInput{
@@ -34,7 +125,7 @@ type versionRequest struct {
 	Configuration    json.RawMessage `json:"configuration"`
 	Conditions       json.RawMessage `json:"conditions"`
 	ExpectedRevision int             `json:"expected_revision,omitempty"`
-}
+} // @name policymanagementuc.VersionInput
 
 func toVersionInput(in versionRequest) policymanagementuc.VersionInput {
 	return policymanagementuc.VersionInput{
@@ -51,7 +142,7 @@ type publishRequest struct {
 	CommandID        uuid.UUID `json:"command_id,omitempty"`
 	ExpectedRevision int       `json:"expected_revision"`
 	Reason           string    `json:"reason"`
-}
+} // @name policymanagementuc.PublishInput
 
 func toPublishInput(in publishRequest) policymanagementuc.PublishInput {
 	return policymanagementuc.PublishInput{
@@ -70,7 +161,7 @@ type assignmentRequest struct {
 	ValidFrom  time.Time  `json:"valid_from"`
 	ValidUntil *time.Time `json:"valid_until,omitempty"`
 	Reason     string     `json:"reason"`
-}
+} // @name policymanagementuc.AssignmentInput
 
 func toAssignmentInput(in assignmentRequest) policymanagementuc.AssignmentInput {
 	return policymanagementuc.AssignmentInput{
@@ -94,13 +185,13 @@ type reorderRequest struct {
 	SubjectID string               `json:"subject_id,omitempty"`
 	Reason    string               `json:"reason"`
 	Items     []reorderItemRequest `json:"items"`
-}
+} // @name policymanagementuc.ReorderInput
 
 type expireRequest struct {
 	CommandID  uuid.UUID `json:"command_id,omitempty"`
 	ValidUntil time.Time `json:"valid_until"`
 	Reason     string    `json:"reason"`
-}
+} // @name policymanagementuc.ExpireInput
 
 func toExpireInput(in expireRequest) policymanagementuc.ExpireInput {
 	return policymanagementuc.ExpireInput{
@@ -113,7 +204,7 @@ func toExpireInput(in expireRequest) policymanagementuc.ExpireInput {
 type validateRequest struct {
 	Configuration json.RawMessage `json:"configuration"`
 	Conditions    json.RawMessage `json:"conditions"`
-}
+} // @name policymanagementuc.ValidateInput
 
 func toValidateInput(in validateRequest) policymanagementuc.ValidateInput {
 	return policymanagementuc.ValidateInput{
@@ -127,7 +218,7 @@ type simulationRequest struct {
 	Configuration json.RawMessage              `json:"configuration"`
 	Conditions    json.RawMessage              `json:"conditions"`
 	Declaration   simulationDeclarationRequest `json:"declaration"`
-}
+} // @name policymanagementuc.SimulationInput
 
 type runtimeSimulationRequest struct {
 	Facts map[string]json.RawMessage `json:"facts,omitempty" swaggertype:"object"`
@@ -138,13 +229,13 @@ type runtimeSimulationRequest struct {
 	Scopes []runtimeScopeRequest `json:"scopes,omitempty"`
 	// Draft overlays one hypothetical unpublished assignment into Scope/Subject.
 	Draft *runtimeSimulationDraftRequest `json:"draft,omitempty"`
-}
+} // @name policymanagementuc.RuntimeSimulationInput
 
 type reorderItemRequest struct {
 	AssignmentID  uuid.UUID `json:"assignment_id"`
 	ReplacementID uuid.UUID `json:"replacement_id"`
 	Priority      int       `json:"priority"`
-}
+} // @name policymanagementuc.ReorderItem
 
 type simulationDeclarationRequest struct {
 	MaxAmountMinor  uint64         `json:"max_amount_minor"`
@@ -158,9 +249,9 @@ type runtimeSimulationDraftRequest struct {
 	Priority      int             `json:"priority"`
 	Configuration json.RawMessage `json:"configuration" swaggertype:"object"`
 	Conditions    json.RawMessage `json:"conditions" swaggertype:"object"`
-}
+} // @name policymanagementuc.RuntimeSimulationDraft
 
-type runtimeScopeRequest struct{ Type, ID string }
+type runtimeScopeRequest struct{ Type, ID string } // @name dynamicpolicy.Scope
 
 func toReorderInput(in reorderRequest) policymanagementuc.ReorderInput {
 	var items []policymanagementuc.ReorderItem
@@ -172,9 +263,11 @@ func toReorderInput(in reorderRequest) policymanagementuc.ReorderInput {
 	}
 	return policymanagementuc.ReorderInput{CommandID: in.CommandID, Family: in.Family, Scope: in.Scope, SubjectID: in.SubjectID, Reason: in.Reason, Items: items}
 }
+
 func toSimulationInput(in simulationRequest) policymanagementuc.SimulationInput {
 	return policymanagementuc.SimulationInput{Facts: in.Facts, Configuration: in.Configuration, Conditions: in.Conditions, Declaration: policymanagementuc.SimulationDeclaration{MaxAmountMinor: in.Declaration.MaxAmountMinor, MaxTenureMonths: in.Declaration.MaxTenureMonths, Currency: in.Declaration.Currency}}
 }
+
 func toRuntimeSimulationInput(in runtimeSimulationRequest) policymanagementuc.RuntimeSimulationInput {
 	var scopes []dynamicpolicy.Scope
 	if in.Scopes != nil {
@@ -188,4 +281,312 @@ func toRuntimeSimulationInput(in runtimeSimulationRequest) policymanagementuc.Ru
 		draft = &policymanagementuc.RuntimeSimulationDraft{Scope: in.Draft.Scope, SubjectID: in.Draft.SubjectID, Priority: in.Draft.Priority, Configuration: in.Draft.Configuration, Conditions: in.Draft.Conditions}
 	}
 	return policymanagementuc.RuntimeSimulationInput{Facts: in.Facts, EvaluationAt: in.EvaluationAt, Scopes: scopes, Draft: draft}
+}
+
+type managedPolicyResponse struct {
+	ID        uuid.UUID `json:"id"`
+	Family    string    `json:"family"`
+	Code      string    `json:"code"`
+	Name      string    `json:"name"`
+	CreatedBy uuid.UUID `json:"created_by"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
+func toManagedPolicyResponse(in model.ManagedPolicy) managedPolicyResponse {
+	return managedPolicyResponse{
+		ID:        in.ID,
+		Family:    in.Family,
+		Code:      in.Code,
+		Name:      in.Name,
+		CreatedBy: in.CreatedBy,
+		CreatedAt: in.CreatedAt,
+	}
+}
+
+type managedPolicyVersionResponse struct {
+	ID               uuid.UUID       `json:"id"`
+	PolicyID         uuid.UUID       `json:"policy_id"`
+	Version          int             `json:"version"`
+	Revision         int             `json:"revision"`
+	SchemaVersion    int             `json:"schema_version"`
+	EvaluatorVersion string          `json:"evaluator_version"`
+	Configuration    json.RawMessage `json:"configuration"`
+	Conditions       json.RawMessage `json:"conditions"`
+	CreatedBy        uuid.UUID       `json:"created_by"`
+	CreatedAt        time.Time       `json:"created_at"`
+	UpdatedAt        time.Time       `json:"updated_at"`
+	UpdatedBy        uuid.UUID       `json:"updated_by"`
+	PublishedAt      *time.Time      `json:"published_at"`
+	PublishedBy      *uuid.UUID      `json:"published_by"`
+}
+
+func toManagedPolicyVersionResponse(in model.ManagedPolicyVersion) managedPolicyVersionResponse {
+	return managedPolicyVersionResponse{
+		ID:               in.ID,
+		PolicyID:         in.PolicyID,
+		Version:          in.Version,
+		Revision:         in.Revision,
+		SchemaVersion:    in.SchemaVersion,
+		EvaluatorVersion: in.EvaluatorVersion,
+		Configuration:    in.Configuration,
+		Conditions:       in.Conditions,
+		CreatedBy:        in.CreatedBy,
+		CreatedAt:        in.CreatedAt,
+		UpdatedAt:        in.UpdatedAt,
+		UpdatedBy:        in.UpdatedBy,
+		PublishedAt:      in.PublishedAt,
+		PublishedBy:      in.PublishedBy,
+	}
+}
+
+type managedPolicyAssignmentResponse struct {
+	ID            uuid.UUID  `json:"id"`
+	VersionID     uuid.UUID  `json:"version_id"`
+	Family        string     `json:"family"`
+	PolicyID      string     `json:"policy_id"`
+	PolicyVersion string     `json:"policy_version"`
+	Scope         string     `json:"scope"`
+	SubjectID     string     `json:"subject_id"`
+	Priority      int        `json:"priority"`
+	Reason        string     `json:"reason"`
+	ValidFrom     time.Time  `json:"valid_from"`
+	ValidUntil    *time.Time `json:"valid_until"`
+	CreatedBy     string     `json:"created_by"`
+	CreatedAt     time.Time  `json:"created_at"`
+	UpdatedAt     time.Time  `json:"updated_at"`
+}
+
+func toManagedPolicyAssignmentResponse(in model.ManagedPolicyAssignment) managedPolicyAssignmentResponse {
+	return managedPolicyAssignmentResponse{
+		ID:            in.ID,
+		VersionID:     in.VersionID,
+		Family:        in.Family,
+		PolicyID:      in.PolicyID,
+		PolicyVersion: in.PolicyVersion,
+		Scope:         in.Scope,
+		SubjectID:     in.SubjectID,
+		Priority:      in.Priority,
+		Reason:        in.Reason,
+		ValidFrom:     in.ValidFrom,
+		ValidUntil:    in.ValidUntil,
+		CreatedBy:     in.CreatedBy,
+		CreatedAt:     in.CreatedAt,
+		UpdatedAt:     in.UpdatedAt,
+	}
+}
+
+type decisionReasonResponse struct {
+	DecisionID  model.DecisionID `json:"decision_id"`
+	Sequence    int              `json:"sequence_no"`
+	Code        string           `json:"reason_code"`
+	RuleCode    string           `json:"rule_code"`
+	RuleVersion string           `json:"rule_version"`
+	Outcome     string           `json:"evaluation_outcome"`
+	Evidence    json.RawMessage  `json:"evidence"`
+	CreatedAt   time.Time        `json:"created_at"`
+}
+
+func toDecisionReasonResponse(in model.DecisionReason) decisionReasonResponse {
+	return decisionReasonResponse{
+		DecisionID:  in.DecisionID,
+		Sequence:    in.Sequence,
+		Code:        in.Code,
+		RuleCode:    in.RuleCode,
+		RuleVersion: in.RuleVersion,
+		Outcome:     in.Outcome,
+		Evidence:    in.Evidence,
+		CreatedAt:   in.CreatedAt,
+	}
+}
+
+type merchantSelfDeclarationResponse struct {
+	MaxAmountMinor  uint64
+	Currency        model.Currency
+	MaxTenureMonths uint
+}
+
+func toMerchantSelfDeclarationResponse(in model.MerchantSelfDeclaration) merchantSelfDeclarationResponse {
+	return merchantSelfDeclarationResponse{
+		MaxAmountMinor:  in.MaxAmountMinor,
+		Currency:        in.Currency,
+		MaxTenureMonths: in.MaxTenureMonths,
+	}
+}
+
+type familyDescriptionResponse struct {
+	Code             string                    `json:"code"`
+	SchemaVersion    int                       `json:"schema_version"`
+	EvaluatorVersion string                    `json:"evaluator_version"`
+	Schema           json.RawMessage           `json:"schema"`
+	Facts            map[string]condition.Kind `json:"facts"`
+	Scopes           []string                  `json:"scopes"`
+	// Composition is the code-owned selection strategy declared by the family
+	// (first_match, collect_matches or deny_overrides). Admins cannot change it.
+	Composition string `json:"composition"`
+	// ScopePrecedence is the code-owned ranking of scopes from highest to lowest.
+	// Admins manage priority only inside one scope/subject.
+	ScopePrecedence []string `json:"scope_precedence"`
+}
+
+func toFamilyDescriptionResponse(in policymanagementuc.FamilyDescription) familyDescriptionResponse {
+	return familyDescriptionResponse{
+		Code:             in.Code,
+		SchemaVersion:    in.SchemaVersion,
+		EvaluatorVersion: in.EvaluatorVersion,
+		Schema:           in.Schema,
+		Facts:            in.Facts,
+		Scopes:           in.Scopes,
+		Composition:      in.Composition,
+		ScopePrecedence:  in.ScopePrecedence,
+	}
+}
+
+type simulationCandidateResponse struct {
+	Reference string `json:"reference"`
+	Matched   bool   `json:"matched"`
+	Reason    string `json:"reason"`
+}
+
+func toSimulationCandidateResponse(in policymanagementuc.SimulationCandidate) simulationCandidateResponse {
+	return simulationCandidateResponse{
+		Reference: in.Reference,
+		Matched:   in.Matched,
+		Reason:    in.Reason,
+	}
+}
+
+type simulationResultResponse struct {
+	Family         string                             `json:"family"`
+	Configuration  json.RawMessage                    `json:"configuration,omitempty"`
+	Mode           string                             `json:"mode"`
+	Matched        bool                               `json:"matched"`
+	Approved       bool                               `json:"approved"`
+	Issues         []model.MerchantParticipationIssue `json:"issues,omitempty"`
+	Terms          *termsResponse                     `json:"terms,omitempty"`
+	Output         json.RawMessage                    `json:"output,omitempty"`
+	Examined       []simulationCandidateResponse      `json:"examined,omitempty"`
+	SelectedReason string                             `json:"selected_reason,omitempty"`
+}
+
+func toSimulationResultResponse(in policymanagementuc.SimulationResult) simulationResultResponse {
+	return simulationResultResponse{
+		Family:         in.Family,
+		Configuration:  in.Configuration,
+		Mode:           in.Mode,
+		Matched:        in.Matched,
+		Approved:       in.Approved,
+		Issues:         in.Issues,
+		Terms:          serdser.MapOptional(in.Terms, toTermsResponse),
+		Output:         in.Output,
+		Examined:       serdser.MapSlice(in.Examined, toSimulationCandidateResponse),
+		SelectedReason: in.SelectedReason,
+	}
+}
+
+type simulationExaminedResponse struct {
+	AssignmentID     string `json:"assignment_id,omitempty"`
+	PolicyID         string `json:"policy_id,omitempty"`
+	Version          string `json:"version,omitempty"`
+	Scope            string `json:"scope"`
+	SubjectID        string `json:"subject_id"`
+	Priority         int    `json:"priority"`
+	Matched          bool   `json:"matched"`
+	Reason           string `json:"reason"`
+	Status           string `json:"status"`
+	SchemaVersion    int    `json:"schema_version"`
+	EvaluatorVersion string `json:"evaluator_version"`
+	Draft            bool   `json:"draft,omitempty"`
+} // @name policymanagementuc.SimulationExamined
+
+func toSimulationExaminedResponse(in policymanagementuc.SimulationExamined) simulationExaminedResponse {
+	return simulationExaminedResponse{
+		AssignmentID:     in.AssignmentID,
+		PolicyID:         in.PolicyID,
+		Version:          in.Version,
+		Scope:            in.Scope,
+		SubjectID:        in.SubjectID,
+		Priority:         in.Priority,
+		Matched:          in.Matched,
+		Reason:           in.Reason,
+		Status:           in.Status,
+		SchemaVersion:    in.SchemaVersion,
+		EvaluatorVersion: in.EvaluatorVersion,
+		Draft:            in.Draft,
+	}
+}
+
+type simulationOutputResponse struct {
+	AssignmentID string          `json:"assignment_id"`
+	Output       json.RawMessage `json:"output,omitempty" swaggertype:"object"`
+} // @name policymanagementuc.SimulationOutput
+
+func toSimulationOutputResponse(in policymanagementuc.SimulationOutput) simulationOutputResponse {
+	return simulationOutputResponse{
+		AssignmentID: in.AssignmentID,
+		Output:       in.Output,
+	}
+}
+
+type runtimeSimulationResultResponse struct {
+	Family          string                       `json:"family"`
+	Composition     string                       `json:"composition"`
+	ScopePrecedence []string                     `json:"scope_precedence"`
+	Matched         []simulationExaminedResponse `json:"matched,omitempty"`
+	NotMatched      []simulationExaminedResponse `json:"not_matched,omitempty"`
+	Selected        []simulationExaminedResponse `json:"selected,omitempty"`
+	Denied          bool                         `json:"denied"`
+	SelectedReason  string                       `json:"selected_reason,omitempty"`
+	Output          json.RawMessage              `json:"output,omitempty" swaggertype:"object"`
+	Shadowed        []simulationExaminedResponse `json:"shadowed,omitempty"`
+	NotEvaluated    []simulationExaminedResponse `json:"not_evaluated,omitempty"`
+	NotEffective    []simulationExaminedResponse `json:"not_effective,omitempty"`
+	Conflicts       []simulationExaminedResponse `json:"conflicts,omitempty"`
+	Denials         []simulationExaminedResponse `json:"denials,omitempty"`
+	Outputs         []simulationOutputResponse   `json:"outputs,omitempty"`
+} // @name policymanagementuc.RuntimeSimulationResult
+
+func toRuntimeSimulationResultResponse(in policymanagementuc.RuntimeSimulationResult) runtimeSimulationResultResponse {
+	return runtimeSimulationResultResponse{
+		Family:          in.Family,
+		Composition:     in.Composition,
+		ScopePrecedence: in.ScopePrecedence,
+		Matched:         serdser.MapSlice(in.Matched, toSimulationExaminedResponse),
+		NotMatched:      serdser.MapSlice(in.NotMatched, toSimulationExaminedResponse),
+		Selected:        serdser.MapSlice(in.Selected, toSimulationExaminedResponse),
+		Denied:          in.Denied,
+		SelectedReason:  in.SelectedReason,
+		Output:          in.Output,
+		Shadowed:        serdser.MapSlice(in.Shadowed, toSimulationExaminedResponse),
+		NotEvaluated:    serdser.MapSlice(in.NotEvaluated, toSimulationExaminedResponse),
+		NotEffective:    serdser.MapSlice(in.NotEffective, toSimulationExaminedResponse),
+		Conflicts:       serdser.MapSlice(in.Conflicts, toSimulationExaminedResponse),
+		Denials:         serdser.MapSlice(in.Denials, toSimulationExaminedResponse),
+		Outputs:         serdser.MapSlice(in.Outputs, toSimulationOutputResponse),
+	}
+}
+
+type termsResponse struct {
+	Limits           merchantSelfDeclarationResponse
+	FundingModels    []model.FundingModel
+	SettlementModels []model.SettlementModel
+	Currencies       []model.Currency
+	RiskTier         model.RiskTier
+	Jurisdiction     model.Jurisdiction
+	CreditKinds      []model.CreditKind
+}
+
+func toTermsResponse(in merchantprovisioning.Terms) termsResponse {
+	return termsResponse{
+		Limits:           toMerchantSelfDeclarationResponse(in.Limits),
+		FundingModels:    in.FundingModels,
+		SettlementModels: in.SettlementModels,
+		Currencies:       in.Currencies,
+		RiskTier:         in.RiskTier,
+		Jurisdiction:     in.Jurisdiction,
+		CreditKinds:      in.CreditKinds,
+	}
+}
+
+type validationResponse struct {
+	Valid bool `json:"valid"`
 }

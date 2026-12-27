@@ -42,3 +42,26 @@ func TestPolicyTransportPreservesInputContract(t *testing.T) {
 	// Ensure the exact legacy input is the expected mapped type, not a surrogate.
 	var _ policymanagementuc.DefinitionInput = toDefinitionInput(definitionRequest{})
 }
+
+func TestPolicyResponseProjectionPreservesWire(t *testing.T) {
+	var legacy policymanagementuc.RuntimeSimulationResult
+	legacy.Family = "checkout"
+	legacy.Matched = []policymanagementuc.SimulationExamined{}
+	legacy.Selected = []policymanagementuc.SimulationExamined{{Scope: "global", Status: "active", Draft: true}}
+	legacy.Outputs = []policymanagementuc.SimulationOutput{{AssignmentID: "test", Output: json.RawMessage("{\"amount\":18446744073709551615}")}}
+	for _, out := range []policymanagementuc.RuntimeSimulationResult{{}, legacy} {
+		before, err := json.Marshal(out)
+		require.NoError(t, err)
+		after, err := json.Marshal(toRuntimeSimulationResultResponse(out))
+		require.NoError(t, err)
+		require.JSONEq(t, string(before), string(after))
+	}
+	var result policymanagementuc.SimulationResult
+	result.Configuration = json.RawMessage("{\"decimal\":1.25}")
+	result.Examined = []policymanagementuc.SimulationCandidate{{Reference: "p", Matched: true, Reason: "same"}}
+	before, err := json.Marshal(result)
+	require.NoError(t, err)
+	after, err := json.Marshal(toSimulationResultResponse(result))
+	require.NoError(t, err)
+	require.JSONEq(t, string(before), string(after))
+}
