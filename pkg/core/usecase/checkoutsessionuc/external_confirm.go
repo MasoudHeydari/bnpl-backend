@@ -84,6 +84,7 @@ func (uc *UseCase) ConfirmExternal(
 		CheckoutSessionID:    verified.sessionID,
 		ExternalCustomerID:   verified.externalCustomerID,
 		EvaluationGeneration: input.EvaluationGeneration,
+		IdempotencyKey:       input.IdempotencyKey, RetryPaymentToken: input.RetryPaymentToken,
 	})
 }
 

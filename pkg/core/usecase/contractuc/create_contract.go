@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/google/uuid"
+
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	extmerchant "github.com/parstis/bnpl-backend/pkg/core/external/merchant"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
@@ -65,6 +67,18 @@ type CreateContractOutput struct {
 	PaymentAttempt model.PaymentAttempt
 	// Payment is the payment session projection when PaymentRequired is true.
 	Payment CheckoutPaymentOutput
+	// BuyerPaymentCommand is present only for a buyer's explicit linked Confirm, never a Saga recovery.
+	BuyerPaymentCommand CheckoutBuyerPaymentCommand
+}
+
+// CheckoutBuyerPaymentCommand identifies the exact client instruction and
+// the observed terminal predecessor; it is not a Financial Core retry key.
+type CheckoutBuyerPaymentCommand struct {
+	ID                   uuid.UUID
+	Original             bool
+	RetryOfToken         string
+	SessionID            model.CheckoutSessionID
+	EvaluationGeneration int
 }
 
 // CreateContract creates a contract according to the exact checkout policy
@@ -119,6 +133,15 @@ func (uc *UseCase) SubmitPreparedCheckoutFulfillment(ctx context.Context, prepar
 
 	switch mode {
 	case checkout.ActivationAfterInitialPayment:
+		if prepared.BuyerPaymentCommand.ID != uuid.Nil {
+			attempt, err := uc.resolveBuyerCheckoutPaymentCommand(ctx, prepared)
+			if err != nil {
+				return CreateContractOutput{}, err
+			}
+
+			prepared.PaymentAttempt = attempt
+		}
+
 		contract, attempt, payment, err := uc.ensureCheckoutPaymentSession(ctx, prepared.Contract, prepared.PaymentAttempt)
 		if err != nil {
 			return CreateContractOutput{}, err

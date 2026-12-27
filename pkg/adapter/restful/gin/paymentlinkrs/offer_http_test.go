@@ -93,6 +93,9 @@ func callOfferHTTP(t *testing.T, engine *gin.Engine, method, suffix, body string
 
 	req := httptest.NewRequest(method, offerHTTPPath+suffix, strings.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
+	if method == http.MethodPost {
+		req.Header.Set("Idempotency-Key", uuid.NewString())
+	}
 	rec := httptest.NewRecorder()
 	engine.ServeHTTP(rec, req)
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
@@ -317,6 +320,31 @@ func TestPaymentLinkConfirmHTTPRequiresAcceptanceOfUpdatedOffer(t *testing.T) {
 	require.Equal(t, false, accepted["reconfirm_required"])
 	require.Equal(t, "completed", accepted["status"])
 	require.NotContains(t, accepted, "offer")
+}
+
+func TestPaymentLinkConfirmHTTPRequiresIdempotencyAndPassesRetryToken(t *testing.T) {
+	t.Parallel()
+	checkout := new(offerHTTPCheckout)
+	router, _ := offerHTTPRouter(t, checkout)
+	token := uuid.NewString()
+	body := `{"evaluation_generation":4,"retry_payment_token":"` + token + `"}`
+	req := httptest.NewRequest(http.MethodPost, offerHTTPPath+"/confirm", strings.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+	require.Equal(t, http.StatusBadRequest, rec.Code)
+
+	checkout.confirm = func(in checkoutsessionuc.ConfirmPaymentLinkInput) checkoutsessionuc.ConfirmOutput {
+		require.Equal(t, "same-buyer-command", in.IdempotencyKey)
+		require.Equal(t, token, in.RetryPaymentToken)
+		return checkoutsessionuc.ConfirmOutput{Session: model.CheckoutSession{PublicToken: offerHTTPToken, Status: model.ProcessingCheckoutSessionStatus}}
+	}
+	req = httptest.NewRequest(http.MethodPost, offerHTTPPath+"/confirm", strings.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Idempotency-Key", "same-buyer-command")
+	rec = httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 }
 
 func requireType[T any](t *testing.T, value any) T {

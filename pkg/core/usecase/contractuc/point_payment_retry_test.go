@@ -91,6 +91,7 @@ func TestPointRetryCreatesExactSnapshotWithStableCommandKey(t *testing.T) {
 	created := original
 	created.ID = model.PaymentAttemptID{4}
 	created.IdempotencyKey = key
+	created.RetryOfAttemptID = &original.ID
 	created.State = model.CreatedPaymentAttemptState
 	created.FinancialCollectionObligationID = nil
 	bound := created
@@ -114,6 +115,7 @@ func TestPointRetryCreatesExactSnapshotWithStableCommandKey(t *testing.T) {
 		url,
 		url,
 		original.Items,
+		&original.ID,
 		now,
 		now,
 	).Return(created, nil).Once()

@@ -140,6 +140,7 @@ type PaymentAttemptTxQueryer interface {
 		failureReturnURL string,
 		cancelReturnURL string,
 		items []model.PaymentAttemptItem,
+		retryOf *model.PaymentAttemptID,
 		createdAt time.Time,
 		updatedAt time.Time,
 	) (model.PaymentAttempt, error)

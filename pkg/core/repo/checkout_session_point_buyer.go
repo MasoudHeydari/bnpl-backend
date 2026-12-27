@@ -31,4 +31,5 @@ type PublishedPointBuyerSession struct {
 	ContractStatus        model.ContractStatus
 	// PaymentActionAttemptID is the currently payable attempt in the same SQL snapshot as Session.
 	PaymentActionAttemptID *model.PaymentAttemptID
+	RetryPaymentAttemptID  *model.PaymentAttemptID
 }

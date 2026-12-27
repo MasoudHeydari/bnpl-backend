@@ -30,6 +30,7 @@ const paymentAttemptColumns = `
 	channel,
 	idempotency_key,
 	request_fingerprint,
+	retry_of_attempt_id,
 	financial_collection_obligation_id,
 	financial_payment_intent_id,
 	financial_payment_attempt_id,
@@ -77,6 +78,7 @@ const paymentAttemptColumnsP = `
 	p.channel,
 	p.idempotency_key,
 	p.request_fingerprint,
+	p.retry_of_attempt_id,
 	p.financial_collection_obligation_id,
 	p.financial_payment_intent_id,
 	p.financial_payment_attempt_id,
@@ -350,12 +352,15 @@ FROM payment_attempts
 WHERE contract_id = $1
   AND purpose = $2
 ORDER BY
-  CASE WHEN state IN ('created', 'submitted', 'reconciliation_required','manual_review_required') OR (state IN ('failed','canceled','expired') AND NOT financial_outcome_resolved AND NOT (
+  CASE WHEN purpose = 'checkout_first_installment' AND (state='succeeded' OR financial_paid_at IS NOT NULL OR applied_at IS NOT NULL) THEN -1
+  WHEN state IN ('created', 'submitted', 'reconciliation_required','manual_review_required') OR (state IN ('failed','canceled','expired') AND NOT financial_outcome_resolved AND NOT (
       (state = 'canceled' AND purpose = 'installment_repayment' AND failure_code = 'session_creation_retry_exhausted' AND submitted_at IS NULL AND (payment_url IS NULL OR btrim(payment_url) = ''))
       OR (state = 'expired' AND purpose = 'installment_repayment' AND submitted_at IS NULL AND (payment_url IS NULL OR btrim(payment_url) = '') AND (financial_payment_session_id IS NULL OR btrim(financial_payment_session_id) = ''))
     )) THEN 0 ELSE 1 END,
+  CASE WHEN purpose = 'checkout_first_installment' AND EXISTS (SELECT 1 FROM payment_attempts newer WHERE newer.retry_of_attempt_id=payment_attempts.id) THEN 1 ELSE 0 END,
   created_at DESC,
-  updated_at DESC
+  updated_at DESC,
+  id DESC
 LIMIT 1
 `
 
@@ -386,6 +391,7 @@ func CreateCheckout[Q postgres.Queryer](
 	successReturnURL string,
 	failureReturnURL string,
 	cancelReturnURL string,
+	retryOf *model.PaymentAttemptID,
 	createdAt time.Time,
 	updatedAt time.Time,
 ) (model.PaymentAttempt, error) {
@@ -413,10 +419,11 @@ INSERT INTO payment_attempts (
 	channel,
 	idempotency_key,
 	request_fingerprint,
+	retry_of_attempt_id,
 	created_at,
 	updated_at
 )
-VALUES ($1, $2, $3, $4, $5, NULLIF($6, ''), NULLIF($7, ''), $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
+VALUES ($1, $2, $3, $4, $5, NULLIF($6, ''), NULLIF($7, ''), $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)
 RETURNING` + paymentAttemptColumns
 
 	return postgres.QueryOne[model.PaymentAttempt](
@@ -439,6 +446,7 @@ RETURNING` + paymentAttemptColumns
 		channel,
 		idempotencyKey,
 		requestFingerprint,
+		retryOf,
 		createdAt,
 		updatedAt,
 	)

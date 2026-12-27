@@ -54,6 +54,12 @@ func (id *PaymentAttemptID) Scan(src any) error {
 
 func (id PaymentAttemptID) Value() (driver.Value, error) { return uuid.UUID(id).Value() }
 
+// CheckoutRetryToken is an opaque correlation token, not authentication. It
+// lets a buyer target the exact failed attempt without exposing the internal ID.
+func (id PaymentAttemptID) CheckoutRetryToken() uuid.UUID {
+	return uuid.NewSHA1(uuid.NameSpaceOID, []byte("bnpl:checkout-retry-of:"+id.String()))
+}
+
 // PaymentAttemptState identifies the local BNPL repayment orchestration state.
 type PaymentAttemptState string
 
@@ -517,6 +523,9 @@ type PaymentAttempt struct {
 
 	// RequestFingerprint fingerprints the create-payment request for reuse detection.
 	RequestFingerprint string `db:"request_fingerprint" json:"-"`
+
+	// RetryOfAttemptID binds an explicit checkout retry to the failed attempt it replaced.
+	RetryOfAttemptID *PaymentAttemptID `db:"retry_of_attempt_id" json:"-"`
 
 	// FinancialCollectionObligationID is the Financial Core collection obligation prepared before checkout.
 	FinancialCollectionObligationID *string `db:"financial_collection_obligation_id" json:"financial_collection_obligation_id,omitempty"`

@@ -282,7 +282,7 @@ Gateway این هدرها را تأمین می‌کند:
 اگر تأیید مالی قبلاً ثبت شده و Financial Core پیش‌پرداخت را به‌طور قطعی `failed` یا `canceled` بدون وصول اعلام کند:
 
 - در مهلت معتبر قرارداد، Checkout به `open` برمی‌گردد و همان قرارداد `payment_pending` حفظ می‌شود. Claim مالی صاحب اعتبار باقی می‌ماند.
-- اگر `retry_payment_available=true` و `next_action=retry_payment` است، با همان نشست، شناسهٔ نسل پیشنهاد و **کلید Idempotency جدید برای تلاش جدید** Confirm کنید. بازپخش همان کلید، تلاش جدید دیگری نمی‌سازد. URL پرداخت از پاسخ Confirm معتبر می‌آید.
+- اگر `retry_payment_available=true` و `next_action=retry_payment` است، با همان نشست، شناسهٔ نسل پیشنهاد و **کلید Idempotency جدید برای تلاش جدید** و فیلد `retry_payment_token` دریافتی از GET، Confirm کنید. مثال: `{"evaluation_generation":2,"retry_payment_token":"<توکن دریافتی>"}`. بازپخش همان Key، نسل و توکن تلاش جدید دیگری نمی‌سازد؛ تغییر توکن زیر همان Key تعارض است. پس از refresh همان فرمان را نگه دارید. URL فقط وقتی `payment_required=true` است قابل استفاده است.
 - لینک باطل/تعلیق‌شده، مهلت گذشته یا شواهد مالی مبهم اجازهٔ Retry جدید نمی‌دهند؛ بازیابی فرمان قبلی محفوظ است.
 - در صورت صرف‌نظر، `POST /api/v1/payment/links/checkout/sessions/{session_token}/cancel` یا مسیر nested متناظر را با JWT معتبر فراخوانی کنید. Backend مالکیت و همهٔ شواهد مالی را بررسی می‌کند؛ صرف timeout یا انقضای نشست مجوز لغو نیست.
 - وضعیت `canceled` یا `expired` پایان مسیر است؛ `processing` یا ابهام مالی نیازمند بازخوانی/بازیابی همان عملیات است. وضعیت موفق تنها از سرور خوانده شود.

@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import os
 import re
+from uuid import uuid4
 
 from checkout_cli import add_control, add_order, connect, credit_kind, finish, parser, terminal
 from lib.env_config import load_suite_env
@@ -103,7 +104,7 @@ def main(argv: list[str] | None = None) -> None:
                 wrong = str((int(good[0]) + 1) % 10) + good[1:]
                 client.confirm("Send one intentionally wrong OTP for this disposable checkout")
                 call(client, "POST", hosted + "/confirm", {"otp": wrong, "evaluation_generation": generation},
-                     statuses=(400,))
+                     {"Idempotency-Key": str(uuid4())}, statuses=(400,))
                 after = data(client, "GET", hosted + "/confirmation-status")
                 if after.get("status") != "open" or after.get("confirmation_status") != "not_started":
                     raise CheckoutError("wrong OTP did not leave the checkout unconfirmed")

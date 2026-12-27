@@ -115,6 +115,7 @@ func TestPostgreSQLPointRetrySourceFenceAndReplacementIdentity(t *testing.T) {
 			*previous.FailureReturnURL,
 			*previous.CancelReturnURL,
 			previous.Items,
+			&previous.ID,
 			now,
 			now,
 		)

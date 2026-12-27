@@ -53,7 +53,8 @@ type selectSelectionRequest struct {
 }
 
 type confirmRequest struct {
-	EvaluationGeneration int `json:"evaluation_generation" binding:"required,min=1"`
+	EvaluationGeneration int    `json:"evaluation_generation" binding:"required,min=1"`
+	RetryPaymentToken    string `json:"retry_payment_token,omitempty" binding:"omitempty,uuid"`
 }
 
 type getCheckoutSessionResponse struct {
@@ -68,6 +69,7 @@ type getCheckoutSessionResponse struct {
 	// NewCommitmentAllowed reflects current source-link admission, not an acceptance guarantee.
 	NewCommitmentAllowed  bool                                 `json:"new_commitment_allowed"`
 	RetryPaymentAvailable bool                                 `json:"retry_payment_available"`
+	RetryPaymentToken     string                               `json:"retry_payment_token,omitempty"`
 	NextAction            string                               `json:"next_action,omitempty"`
 	Offer                 *checkoutsessionrs.HostedOfferSchema `json:"offer,omitempty"`
 	ExpiresAt             time.Time                            `json:"expires_at"`
@@ -216,6 +218,7 @@ func toGetCheckoutSessionResponse(
 
 	return getCheckoutSessionResponse{
 		RetryPaymentAvailable: output.RetryPaymentAvailable,
+		RetryPaymentToken:     output.RetryPaymentToken,
 		NextAction:            nextAction,
 		CheckoutSessionToken:  output.Session.PublicToken.String(),
 		Status:                output.Session.Status,
@@ -304,7 +307,14 @@ func toConfirmInput(
 		return checkoutsessionuc.ConfirmPaymentLinkInput{}, false
 	}
 
+	key := strings.TrimSpace(c.GetHeader(header.IdempotencyKey))
+	if key == "" || len(key) > 256 {
+		serdser.SerErr(c, cerr.InvalidArgument(fmt.Errorf("%s: a 1 to 256 byte Idempotency-Key is required", op)))
+		return checkoutsessionuc.ConfirmPaymentLinkInput{}, false
+	}
+
 	return checkoutsessionuc.ConfirmPaymentLinkInput{
+		IdempotencyKey: key, RetryPaymentToken: req.RetryPaymentToken,
 		Token:                sessionToken,
 		ExternalCustomerID:   externalCustomerID,
 		PaymentLinkID:        link.ID,

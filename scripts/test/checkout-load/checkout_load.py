@@ -22,6 +22,7 @@ import re
 import sys
 import threading
 from pathlib import Path
+from uuid import uuid4
 
 _SCRIPTS_TEST = Path(__file__).resolve().parents[1]
 if str(_SCRIPTS_TEST) not in sys.path:
@@ -77,6 +78,8 @@ def main(argv: list[str] | None = None) -> int:
         print(cli_style.err(str(err) if isinstance(err, (EnvConfigError, FlowError, TargetError, AuthFixtureError)) else "invalid checkout load settings"), file=sys.stderr)
         return 2
 
+    # One opt-in command per load run, not a financial instruction per worker.
+    confirm_headers = {"Idempotency-Key": str(uuid4())} if confirm else None
     workers = threading.local()
     statuses = tuple(range(200, 300)) + tuple(range(400, 600))
 
@@ -85,7 +88,7 @@ def main(argv: list[str] | None = None) -> int:
             if not hasattr(workers, "session"):
                 workers.session = FlowSession(base, **client_options)
             code, _ = workers.session.request(
-                method, path, body=body, actor=actor, statuses=statuses, sensitive_response=True,
+                method, path, body=body, headers=confirm_headers, actor=actor, statuses=statuses, sensitive_response=True,
             )
         except FlowError:
             return http_load.RequestResult(0, None, "no usable response")

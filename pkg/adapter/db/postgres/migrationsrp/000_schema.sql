@@ -3634,6 +3634,7 @@ CREATE TABLE IF NOT EXISTS payment_attempts (
     idempotency_key text NOT NULL,
     -- Self-describing request fingerprint in algorithm:digest form (for example sha256:<64-hex>).
     request_fingerprint text NOT NULL CHECK (request_fingerprint ~ '^sha256:[0-9a-f]{64}$'),
+    retry_of_attempt_id uuid NULL REFERENCES payment_attempts (id),
     financial_collection_obligation_id text NULL,
     financial_payment_intent_id text NULL,
     financial_payment_attempt_id text NULL,
@@ -3738,7 +3739,11 @@ CREATE TABLE IF NOT EXISTS payment_attempts (
         AND (last_reconciliation_error IS NULL OR char_length(last_reconciliation_error) BETWEEN 1 AND 4096)
     ),
     CONSTRAINT chk_payment_attempts_currency CHECK (currency IN ('IRR', 'EUR', 'USD')),
-    CONSTRAINT uq_payment_attempts_installment_idempotency_key UNIQUE (installment_id, idempotency_key)
+    CONSTRAINT chk_payment_attempts_retry_owner CHECK (
+        retry_of_attempt_id IS NULL OR (retry_of_attempt_id <> id AND purpose = 'checkout_first_installment')
+    ),
+    CONSTRAINT uq_payment_attempts_installment_idempotency_key UNIQUE (installment_id, idempotency_key),
+    CONSTRAINT uq_payment_attempts_retry_of UNIQUE (retry_of_attempt_id)
 );
 
 CREATE UNIQUE INDEX IF NOT EXISTS uq_payment_attempts_financial_payment_intent_id ON payment_attempts (
@@ -7176,6 +7181,7 @@ BEGIN
     IF TG_OP = 'UPDATE' AND (NEW.id,
         NEW.idempotency_key,
         NEW.request_fingerprint,
+        NEW.retry_of_attempt_id,
         NEW.created_at,
         NEW.installment_id,
         NEW.contract_id,
@@ -7185,6 +7191,7 @@ BEGIN
         NEW.snapshot_xid) IS DISTINCT FROM (OLD.id,
     OLD.idempotency_key,
     OLD.request_fingerprint,
+    OLD.retry_of_attempt_id,
     OLD.created_at,
     OLD.installment_id,
     OLD.contract_id,
@@ -7210,6 +7217,9 @@ BEGIN
         WHEN lock_not_available THEN
             RAISE EXCEPTION USING ERRCODE = 'BN003', CONSTRAINT = 'installment_payment_in_progress', MESSAGE = 'Installment financial operation is in progress';
     END;
+    IF TG_OP = 'INSERT' AND NEW.retry_of_attempt_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM bnpl.payment_attempts previous WHERE previous.id = NEW.retry_of_attempt_id AND previous.contract_id = NEW.contract_id AND previous.installment_id = NEW.installment_id AND previous.purpose = NEW.purpose AND previous.state IN ('failed', 'canceled') AND previous.financial_outcome_resolved AND previous.financial_paid_at IS NULL AND previous.applied_at IS NULL) THEN
+        RAISE EXCEPTION USING ERRCODE = 'BN003', CONSTRAINT = 'installment_payment_in_progress', MESSAGE = 'Retry predecessor is not a resolved unsuccessful checkout payment';
+    END IF;
     IF TG_OP = 'UPDATE' AND ((OLD.financial_payment_intent_id IS NOT NULL AND NEW.financial_payment_intent_id IS DISTINCT FROM OLD.financial_payment_intent_id) OR (OLD.financial_collection_obligation_id IS NOT NULL AND NEW.financial_collection_obligation_id IS DISTINCT FROM OLD.financial_collection_obligation_id) OR (OLD.state = 'succeeded' AND (NEW.financial_paid_at,
 NEW.applied_at) IS DISTINCT FROM (OLD.financial_paid_at,
 OLD.applied_at))) THEN

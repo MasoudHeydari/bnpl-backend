@@ -37,6 +37,7 @@ type publishedPointBuyerSessionRow struct {
 	FinancialClaim         bool                            `db:"financial_claim"`
 	ContractStatus         model.ContractStatus            `db:"contract_status"`
 	PaymentActionAttemptID *model.PaymentAttemptID         `db:"payment_action_attempt_id"`
+	RetryPaymentAttemptID  *model.PaymentAttemptID         `db:"retry_payment_attempt_id"`
 }
 
 // ReadPublishedPointBuyerSession authorizes the buyer through the stored
@@ -82,6 +83,8 @@ SELECT s.id, s.customer_id, s.evaluation_generation, s.merchant_profile_id,
                AND btrim(pa.payment_url) <> ''
                AND btrim(pa.financial_payment_intent_id) <> '' AND btrim(pa.financial_payment_session_id) <> '')
            END AS payment_action_attempt_id,
+       (SELECT pa.id FROM payment_attempts pa WHERE pa.contract_id=k.id AND pa.purpose='checkout_first_installment'
+           ORDER BY CASE WHEN EXISTS (SELECT 1 FROM payment_attempts newer WHERE newer.retry_of_attempt_id=pa.id) THEN 1 ELSE 0 END, pa.created_at DESC, pa.updated_at DESC, pa.id DESC LIMIT 1) AS retry_payment_attempt_id,
        COALESCE(f.checkout_session_id IS NOT NULL AND s.status='open' AND k.status='payment_pending'
            AND LEAST(k.expires_at, COALESCE(k.financial_payment_expires_at,k.expires_at)) > $5
            AND k.financial_merchant_entitlement_id IS NULL AND k.financial_receivable_id IS NULL
@@ -165,6 +168,6 @@ WHERE c.external_subject_id=$1
 			InitialPaymentRequired: row.PlanInitialPayment,
 		},
 		SourceUsable: row.SourceUsable, FinancialClaim: row.FinancialClaim, ContractStatus: row.ContractStatus, RetryPaymentAvailable: row.RetryPaymentAvailable,
-		PaymentActionAttemptID: row.PaymentActionAttemptID,
+		PaymentActionAttemptID: row.PaymentActionAttemptID, RetryPaymentAttemptID: row.RetryPaymentAttemptID,
 	}, nil
 }

@@ -18,5 +18,6 @@ func projectedCheckoutStatus(session model.CheckoutSession, now time.Time) model
 // Only a resolved terminal failure permits a new payment attempt; a local
 // cancellation or expiry alone does not establish an authoritative FC outcome.
 func resolvedCheckoutPaymentFailure(attempt model.PaymentAttempt) bool {
-	return attempt.FinancialOutcomeResolved && (attempt.State == model.FailedPaymentAttemptState || attempt.State == model.CanceledPaymentAttemptState)
+	return attempt.FinancialOutcomeResolved && attempt.FinancialPaidAt == nil && attempt.AppliedAt == nil &&
+		(attempt.State == model.FailedPaymentAttemptState || attempt.State == model.CanceledPaymentAttemptState)
 }

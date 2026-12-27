@@ -599,13 +599,17 @@ JOIN bnpl.payment_attempts p ON p.contract_id=c.id WHERE s.public_token=$1`, cre
 	require.Equal(t, true, state.Data["retry_payment_available"])
 	require.Equal(t, false, state.Data["new_commitment_allowed"])
 
+	retryToken, ok := state.Data["retry_payment_token"].(string)
+	require.True(t, ok)
+	require.NotEmpty(t, retryToken)
+	retryBody := fmt.Sprintf(`{"evaluation_generation":%d,"retry_payment_token":%q}`, selected.EvaluationGeneration, retryToken)
 	auth[header.IdempotencyKey] = uuid.NewString()
 	retried := callPaymentLinkAcceptance(t, fx.engine, paymentLinkAcceptanceRequest{
-		method: http.MethodPost, path: path + "/confirm", auth: auth, status: http.StatusOK, body: body,
+		method: http.MethodPost, path: path + "/confirm", auth: auth, status: http.StatusOK, body: retryBody,
 	})
 	require.NotEmpty(t, retried.RedirectURL)
 	replayed := callPaymentLinkAcceptance(t, fx.engine, paymentLinkAcceptanceRequest{
-		method: http.MethodPost, path: path + "/confirm", auth: auth, status: http.StatusOK, body: body,
+		method: http.MethodPost, path: path + "/confirm", auth: auth, status: http.StatusOK, body: retryBody,
 	})
 	require.Equal(t, retried.RedirectURL, replayed.RedirectURL)
 	var secondAttempt model.PaymentAttemptID
@@ -637,10 +641,10 @@ WHERE c.id=$1 AND c.financial_merchant_entitlement_id IS NOT NULL`, contract).Sc
 	require.Positive(t, exposure)
 
 	// Both commands must replay the accomplished purchase, not offer payment again.
-	for _, key := range []string{firstKey, auth[header.IdempotencyKey]} {
-		auth[header.IdempotencyKey] = key
+	for _, command := range []struct{ key, input string }{{firstKey, body}, {auth[header.IdempotencyKey], retryBody}} {
+		auth[header.IdempotencyKey] = command.key
 		replay := callPaymentLinkAcceptance(t, fx.engine, paymentLinkAcceptanceRequest{
-			method: http.MethodPost, path: path + "/confirm", auth: auth, status: http.StatusOK, body: body,
+			method: http.MethodPost, path: path + "/confirm", auth: auth, status: http.StatusOK, body: command.input,
 		})
 		require.Equal(t, model.CompletedCheckoutSessionStatus, replay.Status)
 		require.False(t, replay.PaymentRequired)

@@ -21,9 +21,10 @@ import (
 // PointBuyerSession identifies a checkout using the authenticated subject
 // and opaque public tokens. No local ID or Point revision is trusted here.
 type PointBuyerSession struct {
-	Token     model.CheckoutSessionToken
-	Subject   model.ExternalSubjectID
-	LinkToken string
+	Token             model.CheckoutSessionToken
+	Subject           model.ExternalSubjectID
+	LinkToken         string
+	RetryPaymentToken string
 }
 
 // PointBuyerCheckout connects the same hosted routes to the disjoint set of
@@ -159,6 +160,7 @@ func (rs *resource) tryConfirmPointCheckout(c *gin.Context) bool {
 	}
 
 	command := checkoutCommand("bnpl:point-checkout:confirm:"+input.Token.String(), key)
+	input.RetryPaymentToken = req.RetryPaymentToken
 	output, err := rs.pointCheckout.Confirm(c.Request.Context(), input, req.EvaluationGeneration, command)
 	if err != nil {
 		serdser.SerErr(c, err)

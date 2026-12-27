@@ -123,6 +123,7 @@ func CreateCheckoutWithItems[Q postgres.Queryer](
 	failureReturnURL string,
 	cancelReturnURL string,
 	items []model.PaymentAttemptItem,
+	retryOf *model.PaymentAttemptID,
 	createdAt time.Time,
 	updatedAt time.Time,
 ) (model.PaymentAttempt, error) {
@@ -142,6 +143,7 @@ func CreateCheckoutWithItems[Q postgres.Queryer](
 		successReturnURL,
 		failureReturnURL,
 		cancelReturnURL,
+		retryOf,
 		createdAt,
 		updatedAt,
 	)

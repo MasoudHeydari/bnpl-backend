@@ -217,6 +217,7 @@ func (q txQueryer) CreateCheckoutWithItems(
 	failureReturnURL string,
 	cancelReturnURL string,
 	items []model.PaymentAttemptItem,
+	retryOf *model.PaymentAttemptID,
 	createdAt time.Time,
 	updatedAt time.Time,
 ) (model.PaymentAttempt, error) {
@@ -237,6 +238,7 @@ func (q txQueryer) CreateCheckoutWithItems(
 		failureReturnURL,
 		cancelReturnURL,
 		items,
+		retryOf,
 		createdAt,
 		updatedAt,
 	)

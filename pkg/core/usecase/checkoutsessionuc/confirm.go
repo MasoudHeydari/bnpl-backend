@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/google/uuid"
+
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/event/checkoutlifecycle"
 	extmerchant "github.com/parstis/bnpl-backend/pkg/core/external/merchant"
@@ -155,6 +157,14 @@ func (uc *UseCase) beginConfirm(
 
 					if bindingErr := assertBoundCustomer(locked, profile.ID); bindingErr != nil {
 						return bindingErr
+					}
+
+					if input.RetryPaymentToken != "" && locked.ContractID == nil {
+						return checkoutSessionNotContinuableError(fmt.Errorf("%s: retry requires a linked contract", op))
+					}
+
+					if locked.ContractID != nil && input.IdempotencyKey != "" && locked.EvaluationGeneration != input.EvaluationGeneration {
+						return checkoutOfferReconfirmRequiredError(fmt.Errorf("%s: linked checkout generation does not match command", op))
 					}
 
 					switch locked.Status {
@@ -379,7 +389,7 @@ func (uc *UseCase) claimConfirmingAfterRevalidation(
 		return beginConfirmResult{}, err
 	}
 
-	return uc.claimConfirmingWithSaga(ctx, session, evidence)
+	return uc.claimConfirmingWithSaga(ctx, session, evidence, input.commandIdentity())
 }
 
 // claimConfirmingWithSaga claims open → confirming and creates the confirmation
@@ -388,6 +398,7 @@ func (uc *UseCase) claimConfirmingWithSaga(
 	ctx context.Context,
 	session model.CheckoutSession,
 	evidence extmerchant.AdmissionEvidence,
+	command ...uuid.UUID,
 ) (beginConfirmResult, error) {
 	const op = "checkoutsessionuc.UseCase.claimConfirmingWithSaga"
 
@@ -493,7 +504,7 @@ func (uc *UseCase) claimConfirmingWithSaga(
 				}
 			}
 
-			claimed, startedSagaID, startErr := uc.startConfirmSagaTx(ctx, tx, locked, now)
+			claimed, startedSagaID, startErr := uc.startConfirmSagaTx(ctx, tx, locked, now, command...)
 			if startErr != nil {
 				return startErr
 			}
@@ -942,7 +953,21 @@ func (uc *UseCase) replayConfirm(
 			return ConfirmOutput{}, attemptErr
 		}
 
+		// Paid evidence may precede contract activation and the session transition.
+		// Such a replay is a read, not another customer payment action.
+		if attempt.State == model.SucceededPaymentAttemptState || attempt.FinancialPaidAt != nil || attempt.AppliedAt != nil {
+			return ConfirmOutput{Session: session, Contract: contract, PaymentRequired: false}, nil
+		}
+
 		prepared.PaymentAttempt = attempt
+		commandID := input.commandIdentity()
+		if commandID != uuid.Nil {
+			original := session.ConfirmationAttemptID != nil && session.ConfirmationAttemptID.UUID() == commandID
+			prepared.BuyerPaymentCommand = contractuc.CheckoutBuyerPaymentCommand{
+				ID: commandID, Original: original, RetryOfToken: input.RetryPaymentToken,
+				SessionID: session.ID, EvaluationGeneration: input.EvaluationGeneration,
+			}
+		}
 	}
 
 	// confirming+contract means LinkContract may have committed before status
@@ -978,7 +1003,7 @@ func (uc *UseCase) replayConfirm(
 		return ConfirmOutput{
 			Session:         awaiting,
 			Contract:        submitted.Contract,
-			PaymentRequired: true,
+			PaymentRequired: submitted.PaymentRequired,
 			PaymentAttempt:  submitted.PaymentAttempt,
 			Payment:         submitted.Payment,
 		}, nil

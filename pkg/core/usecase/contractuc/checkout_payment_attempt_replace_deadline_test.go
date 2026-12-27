@@ -95,7 +95,7 @@ func TestReplaceTerminalCheckoutPaymentAttempt_RejectsWhenClockAdvancesDuringLoc
 		newCreditUsageGuard: contractfixture.PersonalCreditUsage{},
 	}
 
-	_, err := uc.replaceTerminalCheckoutPaymentAttempt(ctx, contractRow, attempt, checkoutRetryAdmission{})
+	_, err := uc.replaceTerminalCheckoutPaymentAttempt(ctx, contractRow, attempt, checkoutRetryAdmission{}, CheckoutBuyerPaymentCommand{})
 	require.Error(t, err)
 	require.True(t, cerr.IsCode(err, cerr.CodeConflict))
 	var appErr *cerr.Error

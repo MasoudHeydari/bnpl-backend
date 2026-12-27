@@ -2,7 +2,10 @@ package checkoutsessionuc
 
 import (
 	"math"
+	"strings"
 	"time"
+
+	"github.com/google/uuid"
 
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/otpcode"
@@ -239,6 +242,18 @@ type ConfirmInput struct {
 
 	// EvaluationGeneration is the offer/evaluation version presented to the customer.
 	EvaluationGeneration int
+	// IdempotencyKey identifies the buyer command across transport retries.
+	IdempotencyKey string
+	// RetryPaymentToken identifies the exact terminal attempt observed by the buyer.
+	RetryPaymentToken string
+}
+
+func (i ConfirmInput) commandIdentity() uuid.UUID {
+	if strings.TrimSpace(i.IdempotencyKey) == "" {
+		return uuid.Nil
+	}
+
+	return uuid.NewSHA1(uuid.NameSpaceOID, []byte("bnpl:checkout-confirm:"+i.CheckoutSessionID.String()+":"+i.ExternalCustomerID.String()+":"+i.IdempotencyKey))
 }
 
 // ConfirmOutput returns the linked contract and payment continuation data, or a
@@ -615,6 +630,8 @@ type ConfirmExternalInput struct {
 
 	// EvaluationGeneration is the offer version presented to the customer.
 	EvaluationGeneration int
+	IdempotencyKey       string
+	RetryPaymentToken    string
 }
 
 func (i ConfirmExternalInput) validate() error {

@@ -24,6 +24,7 @@ type PointConfirmationInput struct {
 	Commitment         PointCommitmentInput
 	ActivationRevision int64
 	CommandID          uuid.UUID
+	RetryPaymentToken  string
 }
 
 type PointConfirmationOutput struct {
@@ -63,6 +64,10 @@ func (uc *UseCase) ConfirmPublishedPointCheckout(
 	}
 
 	if claim == nil {
+		if input.RetryPaymentToken != "" {
+			return PointConfirmationOutput{}, cerr.Conflict(fmt.Errorf("%s: retry requires a committed checkout", op))
+		}
+
 		if sources.RequireNewConfirmation == nil {
 			return PointConfirmationOutput{}, pointCheckoutNotReadyError(fmt.Errorf("%s: financial confirmation gate is not configured", op))
 		}
@@ -126,9 +131,13 @@ func (uc *UseCase) ConfirmPublishedPointCheckout(
 
 	var fulfilled contractuc.CreateContractOutput
 	if matchesPointConfirmationReplay(*claim, input, progress) {
+		if input.RetryPaymentToken != "" {
+			return PointConfirmationOutput{}, cerr.Conflict(fmt.Errorf("%s: original confirmation cannot be a retry", op))
+		}
+
 		fulfilled, err = sources.Contracts.SubmitPointCheckoutConfirmation(ctx, *claim)
 	} else {
-		fulfilled, err = sources.Contracts.RetryPointCheckoutConfirmation(ctx, sources.Preparation, *claim, input.CommandID, sources.RequireNewConfirmation)
+		fulfilled, err = sources.Contracts.RetryPointCheckoutConfirmation(ctx, sources.Preparation, *claim, input.CommandID, input.RetryPaymentToken, sources.RequireNewConfirmation)
 	}
 	if errors.Is(err, commandreceipt.ErrExecutionInProgress) {
 		return PointConfirmationOutput{}, checkoutConfirmationInProgressError(err)

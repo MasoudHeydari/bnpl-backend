@@ -55,6 +55,7 @@ type paymentLinkAcceptanceData struct {
 	ReconfirmRequired    bool                                 `json:"reconfirm_required"`
 	PaymentRequired      bool                                 `json:"payment_required"`
 	RedirectURL          string                               `json:"redirect_url"`
+	RetryPaymentToken    string                               `json:"retry_payment_token"`
 	Offer                *checkoutsessionrs.HostedOfferSchema `json:"offer"`
 }
 
@@ -88,9 +89,12 @@ func TestE2E_PaymentLink_AuthenticatedContinuationCompletesAutomatically(t *test
 	t.Run("monthly", func(t *testing.T) {
 		testPaymentLinkContinuation(t, "pay_next_month", checkoutv3.New().Terms(), false)
 	})
+	t.Run("delayed_retry", func(t *testing.T) {
+		testPaymentLinkContinuation(t, initialPaymentPlanCode, checkoutv1.New().Terms(), true, true)
+	})
 }
 
-func testPaymentLinkContinuation(t *testing.T, planCode string, terms checkout.Terms, upfront bool) {
+func testPaymentLinkContinuation(t *testing.T, planCode string, terms checkout.Terms, upfront bool, delayedRetry ...bool) {
 	t.Helper()
 
 	resetDatabase(t)
@@ -268,6 +272,7 @@ func testPaymentLinkContinuation(t *testing.T, planCode string, terms checkout.T
 	require.NotNil(t, selected.Offer)
 	require.Equal(t, checkoutsessionuc.ApprovedOfferOutcome, selected.Offer.Outcome)
 
+	auth[header.IdempotencyKey] = "synthetic-payment-link-confirm-current-offer"
 	confirmed := callPaymentLinkAcceptance(t, engine, paymentLinkAcceptanceRequest{
 		method: http.MethodPost, path: path + "/confirm", auth: auth, status: http.StatusOK,
 		body: fmt.Sprintf(`{"evaluation_generation":%d}`, selected.EvaluationGeneration),
@@ -296,6 +301,46 @@ func testPaymentLinkContinuation(t *testing.T, planCode string, terms checkout.T
 	session := h.querySession(sessionID)
 	contract := h.queryContractBySession(session)
 	require.Equal(t, creditAccount, contract.CreditAccountID)
+	if len(delayedRetry) > 0 && delayedRetry[0] {
+		attemptA := h.queryCheckoutPaymentAttempt(contract.ID)
+		h.processPaymentResult(h.buildCheckoutPaymentFailureProcessInput(attemptA, contract, "delayed-retry-A-failed"))
+		state := callPaymentLinkAcceptance(t, engine, paymentLinkAcceptanceRequest{method: http.MethodGet, path: path, auth: auth, status: http.StatusOK})
+		require.NotEmpty(t, state.RetryPaymentToken)
+		auth[header.IdempotencyKey] = "synthetic-retry-command-R1"
+		body := fmt.Sprintf(`{"evaluation_generation":%d,"retry_payment_token":%q}`, selected.EvaluationGeneration, state.RetryPaymentToken)
+		retry := callPaymentLinkAcceptance(t, engine, paymentLinkAcceptanceRequest{
+			method: http.MethodPost, path: path + "/confirm", auth: auth, status: http.StatusOK, body: body,
+		})
+		require.NotEmpty(t, retry.RedirectURL)
+		attemptB := h.queryCheckoutPaymentAttempt(contract.ID)
+		require.NotEqual(t, attemptA.ID, attemptB.ID)
+		h.processPaymentResult(h.buildCheckoutPaymentFailureProcessInput(attemptB, h.queryContractBySession(h.querySession(sessionID)), "delayed-retry-B-failed"))
+		before := h.fc.totalCallCount()
+		callPaymentLinkAcceptance(t, engine, paymentLinkAcceptanceRequest{
+			method: http.MethodPost, path: path + "/confirm", auth: auth, status: http.StatusConflict, body: body,
+		})
+		require.Equal(t, before, h.fc.totalCallCount())
+		require.Equal(t, 2, h.countCheckoutPaymentAttempts(contract.ID))
+		require.Equal(t, 2, h.fc.committedPaymentCount())
+		require.Zero(t, h.fc.committedEntitlementCount())
+		require.Equal(t, contract.ID, *h.querySession(sessionID).ContractID)
+		require.NotNil(t, attemptB.RetryOfAttemptID)
+		require.Equal(t, attemptA.ID, *attemptB.RetryOfAttemptID)
+		// A different predecessor under the same key is also a conflict.
+		newState := callPaymentLinkAcceptance(t, engine, paymentLinkAcceptanceRequest{method: http.MethodGet, path: path, auth: auth, status: http.StatusOK})
+		require.NotEqual(t, state.RetryPaymentToken, newState.RetryPaymentToken)
+		newBody := fmt.Sprintf(`{"evaluation_generation":%d,"retry_payment_token":%q}`, selected.EvaluationGeneration, newState.RetryPaymentToken)
+		callPaymentLinkAcceptance(t, engine, paymentLinkAcceptanceRequest{method: http.MethodPost, path: path + "/confirm", auth: auth, status: http.StatusConflict, body: newBody})
+		require.Equal(t, before, h.fc.totalCallCount())
+		// A genuinely new command targeting failed B is allowed.
+		auth[header.IdempotencyKey] = "synthetic-retry-command-R2"
+		third := callPaymentLinkAcceptance(t, engine, paymentLinkAcceptanceRequest{method: http.MethodPost, path: path + "/confirm", auth: auth, status: http.StatusOK, body: newBody})
+		require.NotEmpty(t, third.RedirectURL)
+		require.Equal(t, 3, h.countCheckoutPaymentAttempts(contract.ID))
+		require.Equal(t, 3, h.fc.committedPaymentCount())
+		return
+	}
+
 	revoked = true
 	beforeRecovery := subjectLookups
 	if upfront {

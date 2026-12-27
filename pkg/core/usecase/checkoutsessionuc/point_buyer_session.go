@@ -74,6 +74,9 @@ func (uc *UseCase) GetPublishedPointCheckoutSession(
 	financialConfigured := sources.RequireNewConfirmation != nil && sources.RequireNewConfirmation() == nil
 	out.NewCommitmentAllowed = sourceOpen && !stored.FinancialClaim && stored.SourceUsable && financialConfigured
 	out.RetryPaymentAvailable = stored.RetryPaymentAvailable && stored.SourceUsable && financialConfigured
+	if out.RetryPaymentAvailable && stored.RetryPaymentAttemptID != nil {
+		out.RetryPaymentToken = stored.RetryPaymentAttemptID.CheckoutRetryToken().String()
+	}
 	if stored.Session.DecisionID != nil {
 		offer, err := uc.publicPointBuyerOffer(ctx, stored.Session)
 		if err != nil {
@@ -195,6 +198,7 @@ func (uc *UseCase) ConfirmPublishedPointCheckoutSession(
 	kind model.CreditKind,
 	expectedGeneration int,
 	command uuid.UUID,
+	retryPaymentToken string,
 ) (PointConfirmationOutput, error) {
 	const op = "checkoutsessionuc.UseCase.ConfirmPublishedPointCheckoutSession"
 
@@ -220,6 +224,7 @@ func (uc *UseCase) ConfirmPublishedPointCheckoutSession(
 	return uc.ConfirmPublishedPointCheckout(ctx, sources, PointConfirmationInput{
 		Commitment:         PointCommitmentInput{Checkout: stored.Source, Subject: in.Subject, Kind: selected},
 		ActivationRevision: stored.ActivationRevision, CommandID: command,
+		RetryPaymentToken: retryPaymentToken,
 	})
 }
 

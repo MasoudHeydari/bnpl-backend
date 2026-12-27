@@ -295,6 +295,11 @@ func TestE2E_ConfirmSaga_X_StaleFailureAfterSuccessDoesNotRegress(t *testing.T) 
 }
 
 func TestE2E_ConfirmSaga_Y_TerminalFailureConcurrentRetriesAtMostOneReplacementAttempt(t *testing.T) {
+	t.Run("same_command", func(t *testing.T) { testConcurrentCheckoutRetry(t, false) })
+	t.Run("distinct_commands", func(t *testing.T) { testConcurrentCheckoutRetry(t, true) })
+}
+
+func testConcurrentCheckoutRetry(t *testing.T, distinct bool) {
 	resetDatabase(t)
 
 	externalCustomerID := newExternalCustomer(t)
@@ -343,6 +348,12 @@ func TestE2E_ConfirmSaga_Y_TerminalFailureConcurrentRetriesAtMostOneReplacementA
 	require.Equal(t, model.PaymentPendingContractStatus, h.queryContractBySession(reopened).Status)
 
 	confirmIn := confirmInputForSeed(seed)
+	confirmIn.IdempotencyKey = "concurrent-retry-R1"
+	confirmIn.RetryPaymentToken = attemptA.ID.CheckoutRetryToken().String()
+	confirmInB := confirmIn
+	if distinct {
+		confirmInB.IdempotencyKey = "concurrent-retry-R2"
+	}
 	var (
 		wg       sync.WaitGroup
 		errA     error
@@ -357,7 +368,7 @@ func TestE2E_ConfirmSaga_Y_TerminalFailureConcurrentRetriesAtMostOneReplacementA
 	}()
 	go func() {
 		defer wg.Done()
-		confirmB, errB = h.CheckoutSession.Confirm(h.ctx, confirmIn)
+		confirmB, errB = h.CheckoutSession.Confirm(h.ctx, confirmInB)
 	}()
 
 	for i := 0; i < 2; i++ {
@@ -372,8 +383,16 @@ func TestE2E_ConfirmSaga_Y_TerminalFailureConcurrentRetriesAtMostOneReplacementA
 	wg.Wait()
 
 	require.Equal(t, int32(2), replacementArrivals.Load(), "both confirms must overlap at replacement creation")
-	assertAcceptablePaymentRetryConfirm(t, errA)
-	assertAcceptablePaymentRetryConfirm(t, errB)
+	if distinct {
+		for _, err := range []error{errA, errB} {
+			if err != nil {
+				require.True(t, cerr.IsCode(err, cerr.CodeConflict), "%v", err)
+			}
+		}
+	} else {
+		assertAcceptablePaymentRetryConfirm(t, errA)
+		assertAcceptablePaymentRetryConfirm(t, errB)
+	}
 	require.True(
 		t,
 		errA == nil || errB == nil,
@@ -423,6 +442,14 @@ func TestE2E_ConfirmSaga_Y_TerminalFailureConcurrentRetriesAtMostOneReplacementA
 	require.Contains(t, keys, attemptA.IdempotencyKey)
 	require.Contains(t, keys, replacement.IdempotencyKey)
 	require.Equal(t, 2, h.fc.committedPaymentCount())
+
+	// A delayed duplicate observation of failed A must not reopen checkout
+	// while its independently authorized replacement B is processing.
+	late := h.buildCheckoutPaymentFailureProcessInput(attemptA, contractRow, "fc-event-terminal-failure-late-after-B")
+	_, err = h.PaymentResult.Process(h.ctx, late)
+	require.NoError(t, err)
+	require.Equal(t, model.ProcessingCheckoutSessionStatus, h.querySession(seed.Session.ID).Status)
+	require.Equal(t, 2, h.countCheckoutPaymentAttempts(contractRow.ID))
 
 	if errA == nil {
 		require.Equal(t, contractRow.ID, confirmA.Contract.ID)

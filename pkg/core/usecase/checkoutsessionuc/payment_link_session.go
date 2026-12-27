@@ -27,6 +27,7 @@ type GetPaymentLinkSessionOutput struct {
 	NewCommitmentAllowed bool
 	// RetryPaymentAvailable refers only to the same linked contract and a resolved terminal payment.
 	RetryPaymentAvailable bool
+	RetryPaymentToken     string
 	// PaymentActionAttemptID is internal; it fences a Point Confirm response against current state.
 	PaymentActionAttemptID *model.PaymentAttemptID
 }
@@ -90,6 +91,9 @@ func (uc *UseCase) GetPaymentLinkSession(
 			}
 
 			output.RetryPaymentAvailable = sourceErr == nil
+			if output.RetryPaymentAvailable {
+				output.RetryPaymentToken = attempt.ID.CheckoutRetryToken().String()
+			}
 		}
 	}
 
@@ -323,6 +327,8 @@ type ConfirmPaymentLinkInput struct {
 	EvaluationGeneration int
 	TenantID             model.TenantID
 	ContextID            model.ContextID
+	IdempotencyKey       string
+	RetryPaymentToken    string
 }
 
 // ConfirmPaymentLink confirms financing for a payment-link session using the
@@ -360,6 +366,7 @@ func (uc *UseCase) ConfirmPaymentLink(
 		TenantID:             input.TenantID,
 		ContextID:            input.ContextID,
 		EvaluationGeneration: input.EvaluationGeneration,
+		IdempotencyKey:       input.IdempotencyKey, RetryPaymentToken: input.RetryPaymentToken,
 	})
 }
 

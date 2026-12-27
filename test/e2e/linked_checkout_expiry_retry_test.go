@@ -23,7 +23,7 @@ import (
 )
 
 func TestE2E_LinkedCheckoutExpiryRetryAndCancel(t *testing.T) {
-	for _, action := range []string{"retry", "cancel", "credit_reduced", "deadline"} {
+	for _, action := range []string{"retry", "delayed_retry", "cancel", "credit_reduced", "deadline"} {
 		t.Run(action, func(t *testing.T) {
 			resetDatabase(t)
 			t.Setenv("CHECKOUT_SESSION_TTL", "1m")
@@ -34,7 +34,7 @@ func TestE2E_LinkedCheckoutExpiryRetryAndCancel(t *testing.T) {
 			otpInput := checkoutsessionuc.RequestExternalOTPInput{Token: seed.Session.PublicToken, EvaluationGeneration: seed.Session.EvaluationGeneration}
 			firstOTP, err := h.CheckoutSession.RequestExternalOTP(h.ctx, otpInput)
 			require.NoError(t, err)
-			first, err := h.CheckoutSession.ConfirmExternal(h.ctx, checkoutsessionuc.ConfirmExternalInput{Token: otpInput.Token, EvaluationGeneration: otpInput.EvaluationGeneration, OTP: recorder.lastCode(t)})
+			first, err := h.CheckoutSession.ConfirmExternal(h.ctx, checkoutsessionuc.ConfirmExternalInput{Token: otpInput.Token, EvaluationGeneration: otpInput.EvaluationGeneration, OTP: recorder.lastCode(t), IdempotencyKey: "initial-confirm"})
 			require.NoError(t, err)
 			contract := h.queryContractBySession(first.Session)
 			attempt := h.queryCheckoutPaymentAttempt(contract.ID)
@@ -90,7 +90,7 @@ func TestE2E_LinkedCheckoutExpiryRetryAndCancel(t *testing.T) {
 
 			secondOTP := linkedCheckoutHTTP(t, engine, http.MethodPost, path+"/otp", body, http.StatusOK)
 			require.Equal(t, true, secondOTP["otp_sent"])
-			confirmBody := fmt.Sprintf(`{"evaluation_generation":%d,"otp":%q}`, otpInput.EvaluationGeneration, recorder.lastCode(t))
+			confirmBody := fmt.Sprintf(`{"evaluation_generation":%d,"otp":%q,"retry_payment_token":%q}`, otpInput.EvaluationGeneration, recorder.lastCode(t), poll["retry_payment_token"])
 			if action == "credit_reduced" {
 				updateCreditAccountLimit(t, seed.CustomerID, 1)
 				linkedCheckoutHTTP(t, engine, http.MethodPost, path+"/confirm", confirmBody, http.StatusConflict)
@@ -111,6 +111,24 @@ func TestE2E_LinkedCheckoutExpiryRetryAndCancel(t *testing.T) {
 			replacement := h.queryCheckoutPaymentAttempt(updatedContract.ID)
 			require.NotEqual(t, attempt.ID, replacement.ID)
 			require.NotEqual(t, attempt.IdempotencyKey, replacement.IdempotencyKey)
+			if action == "delayed_retry" {
+				h.processPaymentResult(h.buildCheckoutPaymentFailureProcessInput(replacement, updatedContract, "replacement-failed"))
+				calls := h.fc.totalCallCount()
+				// Network replay of the consumed OTP is a refusal, not authorization.
+				linkedCheckoutHTTP(t, engine, http.MethodPost, path+"/confirm", confirmBody, http.StatusConflict)
+				challenge := h.queryOTPChallenge(seed.Session.ID)
+				require.NotNil(t, challenge.NextIssueAt)
+				h.clock.Time = challenge.NextIssueAt.UTC()
+				linkedCheckoutHTTP(t, engine, http.MethodPost, path+"/otp", body, http.StatusOK)
+				// Even a fresh valid OTP cannot convert the earlier retry command into C.
+				staleCommand := fmt.Sprintf(`{"evaluation_generation":%d,"otp":%q,"retry_payment_token":%q}`, otpInput.EvaluationGeneration, recorder.lastCode(t), poll["retry_payment_token"])
+				linkedCheckoutHTTP(t, engine, http.MethodPost, path+"/confirm", staleCommand, http.StatusConflict)
+				require.Equal(t, calls, h.fc.totalCallCount())
+				require.Equal(t, 2, h.countCheckoutPaymentAttempts(contract.ID))
+				require.Equal(t, 2, h.fc.committedPaymentCount())
+				return
+			}
+
 			h.processPaymentResult(h.buildCheckoutPaymentProcessInput(replacement, updatedContract, "retry-payment-succeeded"))
 			completed := h.querySession(seed.Session.ID)
 			require.Equal(t, model.VerifyPendingCheckoutSessionStatus, completed.Status)
@@ -119,10 +137,15 @@ func TestE2E_LinkedCheckoutExpiryRetryAndCancel(t *testing.T) {
 	}
 }
 
-func linkedCheckoutHTTP(t *testing.T, engine *gin.Engine, method, path, body string, want int) map[string]any {
+func linkedCheckoutHTTP(t *testing.T, engine *gin.Engine, method, path, body string, want int, keys ...string) map[string]any {
 	t.Helper()
 	req := httptest.NewRequest(method, path, strings.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
+	if len(keys) > 0 {
+		req.Header.Set("Idempotency-Key", keys[0])
+	} else {
+		req.Header.Set("Idempotency-Key", "linked-expiry-retry-command")
+	}
 	rec := httptest.NewRecorder()
 	engine.ServeHTTP(rec, req)
 	require.Equal(t, want, rec.Code, rec.Body.String())

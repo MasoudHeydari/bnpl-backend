@@ -1251,6 +1251,8 @@ definitions:
       retry_after_seconds:
         example: 3
         type: integer
+      retry_payment_token:
+        type: string
       status:
         example: processing
         type: string
@@ -1301,6 +1303,8 @@ definitions:
         description: OTP is the six-digit code delivered by SMS. Format is enforced
           by the use case.
         example: "123456"
+        type: string
+      retry_payment_token:
         type: string
     required:
     - evaluation_generation
@@ -5214,16 +5218,16 @@ definitions:
     - IRJurisdiction
   model.MerchantAcceptancePointStatus:
     enum:
+    - pending_readiness
     - active
     - suspended
     - terminated
-    - pending_readiness
     type: string
     x-enum-varnames:
+    - PendingReadinessAcceptancePointStatus
     - ActiveAcceptancePointStatus
     - SuspendedAcceptancePointStatus
     - TerminatedAcceptancePointStatus
-    - PendingReadinessAcceptancePointStatus
   model.MerchantCommercialStatus:
     enum:
     - ""
@@ -5582,6 +5586,8 @@ definitions:
       evaluation_generation:
         minimum: 1
         type: integer
+      retry_payment_token:
+        type: string
     required:
     - evaluation_generation
     type: object
@@ -5671,6 +5677,8 @@ definitions:
         type: integer
       retry_payment_available:
         type: boolean
+      retry_payment_token:
+        type: string
       selected_credit_kind:
         $ref: '#/definitions/model.CreditKind'
       status:
@@ -23931,6 +23939,12 @@ paths:
         name: token
         required: true
         type: string
+      - description: Stable buyer command key; reuse after a network error; new retry
+          includes retry_payment_token
+        in: header
+        name: Idempotency-Key
+        required: true
+        type: string
       - description: Offer version and SMS verification code
         in: body
         name: body
@@ -32526,9 +32540,11 @@ paths:
         in: header
         name: X-Correlation-Id
         type: string
-      - description: Required for Point checkout; reuse on retry
+      - description: Stable buyer command key; network replay keeps the same key;
+          new explicit retry uses a new key and retry_payment_token
         in: header
         name: Idempotency-Key
+        required: true
         type: string
       - description: Confirm payload
         in: body
@@ -33079,9 +33095,11 @@ paths:
         required: true
         schema:
           $ref: '#/definitions/paymentlinkrs.confirmRequest'
-      - description: Required for Point checkout; reuse on retry
+      - description: Stable buyer command key; network replay keeps the same key;
+          new explicit retry uses a new key and retry_payment_token
         in: header
         name: Idempotency-Key
+        required: true
         type: string
       - description: Authenticated Identity Service subject UUID
         format: uuid

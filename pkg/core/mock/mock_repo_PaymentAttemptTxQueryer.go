@@ -852,8 +852,8 @@ func (_c *PaymentAttemptTxQueryer_Create_Call) RunAndReturn(run func(ctx context
 }
 
 // CreateCheckoutWithItems provides a mock function for the type PaymentAttemptTxQueryer
-func (_mock *PaymentAttemptTxQueryer) CreateCheckoutWithItems(ctx context.Context, contractID model.ContractID, installmentID model.InstallmentID, amountMinor uint64, currency model.Currency, channel model.PaymentChannel, idempotencyKey string, requestFingerprint string, tenantID string, contextID string, providerCode *string, successReturnURL string, failureReturnURL string, cancelReturnURL string, items []model.PaymentAttemptItem, createdAt time.Time, updatedAt time.Time) (model.PaymentAttempt, error) {
-	ret := _mock.Called(ctx, contractID, installmentID, amountMinor, currency, channel, idempotencyKey, requestFingerprint, tenantID, contextID, providerCode, successReturnURL, failureReturnURL, cancelReturnURL, items, createdAt, updatedAt)
+func (_mock *PaymentAttemptTxQueryer) CreateCheckoutWithItems(ctx context.Context, contractID model.ContractID, installmentID model.InstallmentID, amountMinor uint64, currency model.Currency, channel model.PaymentChannel, idempotencyKey string, requestFingerprint string, tenantID string, contextID string, providerCode *string, successReturnURL string, failureReturnURL string, cancelReturnURL string, items []model.PaymentAttemptItem, retryOf *model.PaymentAttemptID, createdAt time.Time, updatedAt time.Time) (model.PaymentAttempt, error) {
+	ret := _mock.Called(ctx, contractID, installmentID, amountMinor, currency, channel, idempotencyKey, requestFingerprint, tenantID, contextID, providerCode, successReturnURL, failureReturnURL, cancelReturnURL, items, retryOf, createdAt, updatedAt)
 
 	if len(ret) == 0 {
 		panic("no return value specified for CreateCheckoutWithItems")
@@ -861,16 +861,16 @@ func (_mock *PaymentAttemptTxQueryer) CreateCheckoutWithItems(ctx context.Contex
 
 	var r0 model.PaymentAttempt
 	var r1 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, model.ContractID, model.InstallmentID, uint64, model.Currency, model.PaymentChannel, string, string, string, string, *string, string, string, string, []model.PaymentAttemptItem, time.Time, time.Time) (model.PaymentAttempt, error)); ok {
-		return returnFunc(ctx, contractID, installmentID, amountMinor, currency, channel, idempotencyKey, requestFingerprint, tenantID, contextID, providerCode, successReturnURL, failureReturnURL, cancelReturnURL, items, createdAt, updatedAt)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, model.ContractID, model.InstallmentID, uint64, model.Currency, model.PaymentChannel, string, string, string, string, *string, string, string, string, []model.PaymentAttemptItem, *model.PaymentAttemptID, time.Time, time.Time) (model.PaymentAttempt, error)); ok {
+		return returnFunc(ctx, contractID, installmentID, amountMinor, currency, channel, idempotencyKey, requestFingerprint, tenantID, contextID, providerCode, successReturnURL, failureReturnURL, cancelReturnURL, items, retryOf, createdAt, updatedAt)
 	}
-	if returnFunc, ok := ret.Get(0).(func(context.Context, model.ContractID, model.InstallmentID, uint64, model.Currency, model.PaymentChannel, string, string, string, string, *string, string, string, string, []model.PaymentAttemptItem, time.Time, time.Time) model.PaymentAttempt); ok {
-		r0 = returnFunc(ctx, contractID, installmentID, amountMinor, currency, channel, idempotencyKey, requestFingerprint, tenantID, contextID, providerCode, successReturnURL, failureReturnURL, cancelReturnURL, items, createdAt, updatedAt)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, model.ContractID, model.InstallmentID, uint64, model.Currency, model.PaymentChannel, string, string, string, string, *string, string, string, string, []model.PaymentAttemptItem, *model.PaymentAttemptID, time.Time, time.Time) model.PaymentAttempt); ok {
+		r0 = returnFunc(ctx, contractID, installmentID, amountMinor, currency, channel, idempotencyKey, requestFingerprint, tenantID, contextID, providerCode, successReturnURL, failureReturnURL, cancelReturnURL, items, retryOf, createdAt, updatedAt)
 	} else {
 		r0 = ret.Get(0).(model.PaymentAttempt)
 	}
-	if returnFunc, ok := ret.Get(1).(func(context.Context, model.ContractID, model.InstallmentID, uint64, model.Currency, model.PaymentChannel, string, string, string, string, *string, string, string, string, []model.PaymentAttemptItem, time.Time, time.Time) error); ok {
-		r1 = returnFunc(ctx, contractID, installmentID, amountMinor, currency, channel, idempotencyKey, requestFingerprint, tenantID, contextID, providerCode, successReturnURL, failureReturnURL, cancelReturnURL, items, createdAt, updatedAt)
+	if returnFunc, ok := ret.Get(1).(func(context.Context, model.ContractID, model.InstallmentID, uint64, model.Currency, model.PaymentChannel, string, string, string, string, *string, string, string, string, []model.PaymentAttemptItem, *model.PaymentAttemptID, time.Time, time.Time) error); ok {
+		r1 = returnFunc(ctx, contractID, installmentID, amountMinor, currency, channel, idempotencyKey, requestFingerprint, tenantID, contextID, providerCode, successReturnURL, failureReturnURL, cancelReturnURL, items, retryOf, createdAt, updatedAt)
 	} else {
 		r1 = ret.Error(1)
 	}
@@ -898,13 +898,14 @@ type PaymentAttemptTxQueryer_CreateCheckoutWithItems_Call struct {
 //   - failureReturnURL string
 //   - cancelReturnURL string
 //   - items []model.PaymentAttemptItem
+//   - retryOf *model.PaymentAttemptID
 //   - createdAt time.Time
 //   - updatedAt time.Time
-func (_e *PaymentAttemptTxQueryer_Expecter) CreateCheckoutWithItems(ctx any, contractID any, installmentID any, amountMinor any, currency any, channel any, idempotencyKey any, requestFingerprint any, tenantID any, contextID any, providerCode any, successReturnURL any, failureReturnURL any, cancelReturnURL any, items any, createdAt any, updatedAt any) *PaymentAttemptTxQueryer_CreateCheckoutWithItems_Call {
-	return &PaymentAttemptTxQueryer_CreateCheckoutWithItems_Call{Call: _e.mock.On("CreateCheckoutWithItems", ctx, contractID, installmentID, amountMinor, currency, channel, idempotencyKey, requestFingerprint, tenantID, contextID, providerCode, successReturnURL, failureReturnURL, cancelReturnURL, items, createdAt, updatedAt)}
+func (_e *PaymentAttemptTxQueryer_Expecter) CreateCheckoutWithItems(ctx any, contractID any, installmentID any, amountMinor any, currency any, channel any, idempotencyKey any, requestFingerprint any, tenantID any, contextID any, providerCode any, successReturnURL any, failureReturnURL any, cancelReturnURL any, items any, retryOf any, createdAt any, updatedAt any) *PaymentAttemptTxQueryer_CreateCheckoutWithItems_Call {
+	return &PaymentAttemptTxQueryer_CreateCheckoutWithItems_Call{Call: _e.mock.On("CreateCheckoutWithItems", ctx, contractID, installmentID, amountMinor, currency, channel, idempotencyKey, requestFingerprint, tenantID, contextID, providerCode, successReturnURL, failureReturnURL, cancelReturnURL, items, retryOf, createdAt, updatedAt)}
 }
 
-func (_c *PaymentAttemptTxQueryer_CreateCheckoutWithItems_Call) Run(run func(ctx context.Context, contractID model.ContractID, installmentID model.InstallmentID, amountMinor uint64, currency model.Currency, channel model.PaymentChannel, idempotencyKey string, requestFingerprint string, tenantID string, contextID string, providerCode *string, successReturnURL string, failureReturnURL string, cancelReturnURL string, items []model.PaymentAttemptItem, createdAt time.Time, updatedAt time.Time)) *PaymentAttemptTxQueryer_CreateCheckoutWithItems_Call {
+func (_c *PaymentAttemptTxQueryer_CreateCheckoutWithItems_Call) Run(run func(ctx context.Context, contractID model.ContractID, installmentID model.InstallmentID, amountMinor uint64, currency model.Currency, channel model.PaymentChannel, idempotencyKey string, requestFingerprint string, tenantID string, contextID string, providerCode *string, successReturnURL string, failureReturnURL string, cancelReturnURL string, items []model.PaymentAttemptItem, retryOf *model.PaymentAttemptID, createdAt time.Time, updatedAt time.Time)) *PaymentAttemptTxQueryer_CreateCheckoutWithItems_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
@@ -966,13 +967,17 @@ func (_c *PaymentAttemptTxQueryer_CreateCheckoutWithItems_Call) Run(run func(ctx
 		if args[14] != nil {
 			arg14 = args[14].([]model.PaymentAttemptItem)
 		}
-		var arg15 time.Time
+		var arg15 *model.PaymentAttemptID
 		if args[15] != nil {
-			arg15 = args[15].(time.Time)
+			arg15 = args[15].(*model.PaymentAttemptID)
 		}
 		var arg16 time.Time
 		if args[16] != nil {
 			arg16 = args[16].(time.Time)
+		}
+		var arg17 time.Time
+		if args[17] != nil {
+			arg17 = args[17].(time.Time)
 		}
 		run(
 			arg0,
@@ -992,6 +997,7 @@ func (_c *PaymentAttemptTxQueryer_CreateCheckoutWithItems_Call) Run(run func(ctx
 			arg14,
 			arg15,
 			arg16,
+			arg17,
 		)
 	})
 	return _c
@@ -1002,7 +1008,7 @@ func (_c *PaymentAttemptTxQueryer_CreateCheckoutWithItems_Call) Return(paymentAt
 	return _c
 }
 
-func (_c *PaymentAttemptTxQueryer_CreateCheckoutWithItems_Call) RunAndReturn(run func(ctx context.Context, contractID model.ContractID, installmentID model.InstallmentID, amountMinor uint64, currency model.Currency, channel model.PaymentChannel, idempotencyKey string, requestFingerprint string, tenantID string, contextID string, providerCode *string, successReturnURL string, failureReturnURL string, cancelReturnURL string, items []model.PaymentAttemptItem, createdAt time.Time, updatedAt time.Time) (model.PaymentAttempt, error)) *PaymentAttemptTxQueryer_CreateCheckoutWithItems_Call {
+func (_c *PaymentAttemptTxQueryer_CreateCheckoutWithItems_Call) RunAndReturn(run func(ctx context.Context, contractID model.ContractID, installmentID model.InstallmentID, amountMinor uint64, currency model.Currency, channel model.PaymentChannel, idempotencyKey string, requestFingerprint string, tenantID string, contextID string, providerCode *string, successReturnURL string, failureReturnURL string, cancelReturnURL string, items []model.PaymentAttemptItem, retryOf *model.PaymentAttemptID, createdAt time.Time, updatedAt time.Time) (model.PaymentAttempt, error)) *PaymentAttemptTxQueryer_CreateCheckoutWithItems_Call {
 	_c.Call.Return(run)
 	return _c
 }

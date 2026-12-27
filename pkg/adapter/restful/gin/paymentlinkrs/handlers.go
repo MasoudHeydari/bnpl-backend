@@ -316,7 +316,7 @@ func (rs *resource) SelectSelection(c *gin.Context) {
 //	@Param			X-Trace-Id				header		string					false	"Optional; reused when present otherwise generated. Always returned."
 //	@Param			X-Request-Id			header		string					false	"Optional; reused when present otherwise generated. Always returned."
 //	@Param			X-Correlation-Id		header		string					false	"Optional; reused when present otherwise generated. Always returned."
-//	@Param			Idempotency-Key		header	string	false	"Required for Point checkout; reuse on retry"
+//	@Param			Idempotency-Key		header	string	true	"Stable buyer command key; network replay keeps the same key; new explicit retry uses a new key and retry_payment_token"
 //	@Param			body					body		confirmRequest			true	"Confirm payload"
 //	@Success		200						{object}	ConfirmSuccessSchema	"Checkout confirmed"
 //	@Failure		400						{object}	serdser.ErrorResponse

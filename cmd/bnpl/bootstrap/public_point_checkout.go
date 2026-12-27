@@ -88,6 +88,7 @@ func (h pointBuyerHTTP) Confirm(
 		"",
 		generation,
 		command,
+		in.RetryPaymentToken,
 	)
 	if err != nil {
 		return checkoutsessionuc.ConfirmOutput{}, err

@@ -2,6 +2,7 @@ package checkoutsessionrs
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"strings"
 	"time"
@@ -10,7 +11,9 @@ import (
 	"github.com/gin-gonic/gin/binding"
 
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
+	"github.com/parstis/bnpl-backend/pkg/adapter/restful/header"
 	resti18n "github.com/parstis/bnpl-backend/pkg/adapter/restful/i18n"
+	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/checkoutsessionuc"
 )
@@ -92,7 +95,8 @@ type hostedExternalConfirmRequest struct {
 	EvaluationGeneration int `json:"evaluation_generation" binding:"required,min=1" example:"1"`
 
 	// OTP is the six-digit code delivered by SMS. Format is enforced by the use case.
-	OTP string `json:"otp" binding:"required" example:"123456"`
+	OTP               string `json:"otp" binding:"required" example:"123456"`
+	RetryPaymentToken string `json:"retry_payment_token,omitempty" binding:"omitempty,uuid"`
 }
 
 // hostedExternalConfirmResponse mirrors confirmResponse but addresses the
@@ -314,6 +318,7 @@ func (rs *resource) GetHostedExternal(c *gin.Context) {
 //	@Accept			json
 //	@Produce		json
 //	@Param			token	path		string								true	"Public checkout session token (cs_<64 hex>)"
+//	@Param			Idempotency-Key	header	string	true	"Stable buyer command key; reuse after a network error; new retry includes retry_payment_token"
 //	@Param			body	body		HostedExternalConfirmRequestSchema	true	"Offer version and SMS verification code"
 //	@Success		200		{object}	HostedExternalConfirmSuccessSchema	"Success"
 //	@Failure		400		{object}	serdser.ErrorResponse
@@ -355,9 +360,16 @@ func (rs *resource) ConfirmHostedExternal(c *gin.Context) {
 		return
 	}
 
+	key := strings.TrimSpace(c.GetHeader(header.IdempotencyKey))
+	if key == "" || len(key) > 256 {
+		serdser.SerErr(c, cerr.InvalidArgument(fmt.Errorf("checkoutsessionrs.ConfirmHostedExternal: a 1 to 256 byte Idempotency-Key is required")))
+		return
+	}
+
 	output, err := rs.checkoutSession.ConfirmExternal(
 		c.Request.Context(),
 		checkoutsessionuc.ConfirmExternalInput{
+			IdempotencyKey: key, RetryPaymentToken: req.RetryPaymentToken,
 			Token:                token,
 			OTP:                  strings.TrimSpace(req.OTP),
 			EvaluationGeneration: req.EvaluationGeneration,
