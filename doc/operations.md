@@ -123,9 +123,7 @@ this never creates a second credit account or capacity. Login, GET and merchant
 Checkout do **not** enroll accounts. Contracts, installments, repayments,
 default episodes and collection cases remain visible/operable only for the
 account that originated them. Eligibility restrictions apply to the entire
-legal person. Two simultaneous checkouts by enrolled accounts with the same
-national ID are serialized by a persisted person-level checkout claim; the
-second attempt returns **409 CREDIT_PURCHASE_IN_PROGRESS**.
+legal person. Multiple open checkouts and offer evaluations by enrolled accounts of the same legal person are allowed. Financial confirmation admission is serialized by a persisted person-level checkout claim; a second unresolved financial purchase returns **409 CREDIT_PURCHASE_IN_PROGRESS**.
 
 No external Customer Service provider or mobile hash pepper is required for
 the import command itself; both are needed only where already required by
@@ -134,7 +132,7 @@ credit assignment and other production flows.
 ### Investigating long-lived credit-owner checkout claims
 
 A checkout claim blocks **all enrolled CRS accounts sharing one legal person**
-while a credit purchase is still in progress. It is durable across BNPL process
+only while its admitted financial commitment is unresolved (not while evaluating an offer). It is durable across BNPL process
 restarts. An elapsed Session TTL alone never means it is safe to unlock a
 financially unresolved claim.
 

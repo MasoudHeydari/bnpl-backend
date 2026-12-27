@@ -78,6 +78,14 @@ payment_pending → (authoritative FC result) → active
 Browser return and PSP redirects are informational only. Merchant fulfillment
 requires Partner Inquiry `verify_pending` then idempotent `POST .../verify`.
 
+## Shared financial admission and completion (POS, Website, Payment Link)
+
+Opening, binding a customer, obtaining a Decision/Offer and selecting terms do not acquire a financial Checkout Claim or reserve exposure. Financial confirmation admission is serialized in PostgreSQL for the legal Credit Owner (including accounts and credit products), not just Customer or Merchant. A conflict rejects a second purchase before a new contract, attempt or financial write can start. The original, financially admitted checkout owns its durable claim across restart, ambiguous outcome and safe retry. Successful recognition, active contract and persisted credit exposure release only that claim; a prior checkout awaiting merchant verification/cancellation can coexist with a new purchase using remaining credit. Authoritative evidence is never inferred from browser redirects or wall-clock expiry.
+
+Published Point Payment Links persist an actual checkout state and exact Point/link revision, with no synthetic Outlet. Successful automatic completion is written durably with contract activation/recognized entitlement; merchant Sales uses completed checkout evidence and existing access scope. POS/Website require timely `merchant_verified`, while Payment Link uses `automatic`. A missed deadline produces durable `cancellation_pending`: no new Position or payout is authorized; exact previously authorized financial commands remain recoverable. Until the official FC compensation/refund contract is confirmed, retain previous financial evidence and exposure, do not claim refund/cancellation success.
+
+A definitively unsuccessful initial payment can return to `open` with the same contract and decision, until the effective payment deadline. A distinct authorized retry has a new attempt identity and rechecks credit, source, terms and deadline; an exact replay does not create another attempt. Unknown or contradictory results retain the existing command and require reconciliation. A safe owner-authorized cancellation fences the original purchase; never free credit solely on an expired Checkout TTL. Payment Link uses authenticated continuation, POS/Website retain fresh OTP where required.
+
 ## Credit-kind preference vs selection
 
 | Concept | Writer | Effect |

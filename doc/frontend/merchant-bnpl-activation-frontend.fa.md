@@ -9,12 +9,12 @@
 | قابلیت | وضعیت |
 | --- | --- |
 | Wizard وضعیت، Draft، Seal، پذیرش Master/Annex، فعال‌سازی همان Point | پیاده‌سازی‌شده و در Build توسعه در دسترس |
-| صدور لینک Point به‌صورت `preview_only` | فقط پیش‌نمایش توسعه |
+| صدور لینک Point منتشرشده | `preview_only=false`؛ فعلاً در Build توسعه، مشروط به شواهد تجاری و حقوقی |
 | مدیریت لینک Point: فهرست، مشاهده، ابطال، چرخش، تاریخچه | پیاده‌سازی‌شده روی همان APIهای موجود Merchant Payment Link |
-| Resolve لینک منتشرشده، ساخت Checkout، انتخاب طرح و اقساط | پیاده‌سازی‌شده برای پیش‌نمایش غیرمتعهدکننده |
-| تأیید مالی Checkout جدید Point | پیاده‌سازی شده ولی از نظر مالی مسدود است (`new_commitment_allowed=false` و تأیید جدید با `503`) |
-| خرید واقعی، ثبت Entitlement عملیاتی، تسویه و payout | منتظر شفاف‌سازی قرارداد Financial Core؛ عملیاتی اعلام نشود |
-| شکست قطعی پیش‌پرداخت Point پس از تأیید مالی قبلی | چرخهٔ خاتمهٔ خرید ناموفق پیاده‌سازی شده؛ خریدار می‌تواند Checkout جدید شروع کند |
+| Resolve لینک منتشرشده، ساخت Checkout، انتخاب طرح و اقساط | پیاده‌سازی‌شده؛ ساخت/انتخاب پیشنهاد تعهد مالی نیست |
+| تأیید مالی Checkout جدید Point | مشروط به گیت‌های فعلی و FC پیکربندی‌شده؛ نتیجهٔ `new_commitment_allowed` تضمین نهایی نیست |
+| خرید واقعی، ثبت Entitlement عملیاتی، تسویه و payout | مسیر مشترک مالی پیاده‌سازی شده؛ نتیجهٔ محیط واقعی باید جداگانه تست شود، نه بر اساس Fake |
+| شکست قطعی پیش‌پرداخت Point پس از تأیید مالی قبلی | همان Checkout در مهلت معتبر قابل Retry یا لغو امن است؛ خرید دوم تا تعیین تکلیف اصل تعهد مجاز نیست |
 
 ## ترتیب درخواست‌ها
 
@@ -25,7 +25,7 @@
 ۵. پس از هر فرمان یا بعد از خروج و ورود مجدد، وضعیت را دوباره از GET بخوانید. در وضعیت انتظار، فرانت API ادمین را صدا نزند.
 ۶. وقتی Master یا Annex صادر شده و منتظر پذیرش است، سند دقیق را از `GET /api/v1/merchant/agreements/{id}/document` بگیرید. فقط پس از رضایت صریح کاربر، مسیر پذیرش مربوط به همان سند را صدا بزنید.
 ۷. وقتی `next_actions` شامل `activate_point` شد، برای Point منتخب `POST /api/v1/merchant/onboarding/points/{point_id}/activate` را بزنید. Backend بعد از بررسی خودکار شواهد، فقط همان Point را فعال می‌کند. فعال‌شدن یک Point پروفایل Merchant یا Pointهای دیگر را فعال نمی‌کند.
-۸. اگر `can_issue_preview_payment_link=true` و `next_actions` شامل `issue_preview_payment_link` بود، لینک پیش‌نمایش همان Point را صادر کنید. `can_issue_payment_link` جداست و صدور قابل‌خرید را نشان می‌دهد.
+۸. اگر `can_issue_payment_link=true` و `next_actions` شامل `issue_payment_link` بود، لینک منتشرشدهٔ همان Point را صادر کنید. قابلیت صدور با آمادگی مالی لحظه‌ای فرق دارد.
 ۹. پس از صدور، لینک را با همان APIهای مدیریت فهرست/مشاهده/ابطال/چرخش/تاریخچه نگه دارید. توکن خام فقط در پاسخ صدور یا چرخش نمایش داده می‌شود.
 
 ### پیش‌نیازهای Merchant Service و اطلاعات استفاده‌شده
@@ -67,37 +67,42 @@ Gateway این هدرها را تأمین می‌کند:
 - مجوز: `bnpl:merchant:participations:read:merchant`
 - Workspace با دامنهٔ `ALL_OUTLETS`
 - فقط در Build توسعه ثبت می‌شود.
-- چیزی ایجاد نمی‌کند.
-- برای محاسبهٔ `can_issue_preview_payment_link` همان سیاست صدور لینک را ارزیابی می‌کند و ممکن است شواهد کانال، حقوقی و تجاری را تازه کند. این خواندن مجوز خرید نیست.
+- هیچ لینک، Checkout، قرارداد یا تعهد مالی ایجاد نمی‌کند. ارزیابی جاری Point همان بررسی تجاری/حقوقی صدور را به‌کار می‌گیرد و ممکن است مرجع نسخهٔ تأییدشدهٔ Merchant را طبق fence موجود تازه کند.
+- حداکثر برای Point منتخب با لینک منتشرشدهٔ قابل استفاده، وضعیت مقصد تسویه را با RPC خواندنی FC مشاهده می‌کند. این پاسخ نه رزرو مقصد است، نه مجوز نهایی خرید مشتری.
 
 فیلدهای تصمیم فرانت:
 
 | فیلد | معنی |
 | --- | --- |
-| `current_stage` / `completed_stages` | مرحلهٔ جاری و مراحل انجام‌شده |
-| `next_actions` | اقدام بعدی مجاز؛ برای پیش‌نمایش می‌تواند `issue_preview_payment_link` باشد |
-| `blockers` | علت مسدود بودن با کد ماشینی |
-| `can_issue_preview_payment_link` | فقط وقتی صدور لینک پیش‌نمایش همان Point منتخب طبق سیاست صدور مجاز است |
-| `can_issue_payment_link` | فقط وقتی صدور لینک قابل‌خرید مجاز است؛ در وضعیت فعلی Point این مقدار `false` می‌ماند |
-| `purchase_available` | خرید واقعی در این مرحله در دسترس نیست |
-| `new_commitment_allowed` | تعهد مالی جدید مجاز نیست؛ صرف فعال بودن پیش‌نمایش آن را `true` نمی‌کند |
+| `current_stage` / `completed_stages` | گام جاری موردنیاز و مراحل تکمیل‌شده؛ `payment_link_published` مرحلهٔ انتشار تاریخی است |
+| `onboarding_complete` | برای Point منتخب نشر واقعی قبلاً انجام شده؛ با انقضا، ابطال یا قطعی موقت سرویس به عقب برنمی‌گردد |
+| `next_actions` | اقدام بعدی معتبر؛ `issue_payment_link` برای انتشار ابزار جدید با مجوز کافی |
+| `blockers` | موانع موجود با کد ماشینی؛ موانع موقت به‌معنی ابطال مراحل تکمیل‌شده نیستند |
+| `can_issue_preview_payment_link` | `false`؛ فرمان عمومی صدور لینک Point، لینک آزمایشی داخلی ایجاد نمی‌کند |
+| `can_issue_payment_link` | امکان انتشار مجدد برای Point منتخب؛ نیازمند مجوز مدیریت لینک و شواهد تجاری/حقوقی معتبر؛ وابسته به دسترس‌پذیری FC نیست |
+| `acceptance_points[].ever_activated` / `onboarding_complete` | سابقهٔ فعال‌سازی و انتشار همان Point، نه کل پذیرنده |
+| `acceptance_points[].payment_links` | شمار ریشه‌های منطقی `prepared_count`، `published_count` و `usable_published_count` (نسخه‌های Rotate دوباره شمرده نمی‌شوند). لینک آمادهٔ داخلی هیچ‌گاه لینک منتشرشده محسوب نمی‌شود |
+| `readiness.publication_commercial` | `ready`، `blocked` یا `unknown` برای مشاهدهٔ Point منتخب |
+| `readiness.settlement_readiness` | `ready`، `not_ready`، `destination_changed`، `not_configured` یا `unknown`؛ `settlement_observed_at` در صورت دریافت مقصد معتبر (شناسه/نسخه مقصد در پاسخ نمایش داده نمی‌شود) |
+| `purchase_available` / `new_commitment_allowed` / `readiness.operational_ready` | در زمان مشاهده، Point منتخب لینک قابل استفاده، شواهد تجاری/حقوقی جاری و مقصد تسویهٔ دقیق و معتبر دارد. تضمین اعتبار مشتری یا پذیرش Confirm نیست؛ سرور همه گیت‌ها را در مرز مالی دوباره بررسی می‌کند |
 | `agreement_documents_access` | `available` یا `restricted` |
 
-نمونه پس از فعال‌شدن Point وقتی پیش‌نمایش مجاز است:
+نمونه پس از فعال‌شدن Point وقتی انتشار لینک مجاز است اما هنوز لینک منتشرشده ندارد:
 
 ```json
 {
   "current_stage": "payment_link_pending",
-  "can_issue_preview_payment_link": true,
-  "can_issue_payment_link": false,
+  "onboarding_complete": false,
+  "can_issue_preview_payment_link": false,
+  "can_issue_payment_link": true,
   "purchase_available": false,
   "new_commitment_allowed": false,
-  "next_actions": ["issue_preview_payment_link"],
-  "blockers": [{"code": "POINT_ORIGINATION_NOT_ENABLED"}]
+  "next_actions": ["issue_payment_link"],
+  "blockers": [{"code": "POINT_PAYMENT_LINK_REQUIRED"}]
 }
 ```
 
-اگر پیش‌نمایش مجاز نباشد، `can_issue_preview_payment_link=false` است و معمولاً `PREVIEW_PAYMENT_LINK_UNAVAILABLE` در `blockers` دیده می‌شود. فرانت این را از `status=active` استنباط نکند.
+پس از انتشار، اگر Point هنوز فعال است، مرحله `onboarding_complete` است. در صورت ابطال همهٔ لینک‌ها، `usable_published_count=0` و در صورت مجوز انتشار، `issue_payment_link` برای جایگزینی ارائه می‌شود. در اختلال FC، `settlement_readiness=unknown` و امکان خرید جاری `false` است؛ `onboarding_complete` حفظ می‌شود. اگر خواننده مجوز مدیریت لینک ندارد، `can_issue_payment_link=false` است ولی وضعیت و آمادگی خرید لینک منتشرشده را مستقل از این مجوز می‌بیند.
 
 نمونهٔ فیلدهای کلیدی پس از Seal:
 
@@ -120,7 +125,8 @@ Gateway این هدرها را تأمین می‌کند:
 | `master_acceptance` / `annex_acceptance` | دانلود سند، رضایت صریح و ارسال فرمان پذیرش دقیق |
 | `master_activation_pending` / `annex_activation_pending` | انتظار برای فعال‌سازی معتبر |
 | `point_activation_pending` | ارسال `activate_point` فقط وقتی در `next_actions` آمده |
-| `payment_link_pending` | اگر `can_issue_preview_payment_link=true` لینک پیش‌نمایش صادر شود؛ خرید را فعال نشان ندهید |
+| `payment_link_pending` | در صورت `can_issue_payment_link=true` و وجود `issue_payment_link`، لینک Point را منتشر کنید |
+| `onboarding_complete` | تکمیل تاریخی؛ لینک جاری و readiness می‌توانند تغییر کنند، در صورت نیاز لینک جایگزین را با مجوز معتبر منتشر کنید |
 
 ### فرمان‌های Draft و پذیرش سند
 
@@ -157,7 +163,7 @@ Gateway این هدرها را تأمین می‌کند:
 
 این فرمان صدور لینک یا ثبت تعهد نیست. پس از پاسخ، وضعیت Wizard را دوباره بخوانید.
 
-## صدور لینک پیش‌نمایش Point
+## صدور لینک منتشرشده Point
 
 `POST /api/v1/merchant/payment/links`
 
@@ -169,9 +175,9 @@ Gateway این هدرها را تأمین می‌کند:
 {"point_id":"44444444-4444-4444-8444-444444444444","expected_activation_revision":1}
 ```
 
-پاسخ موفق شامل `id`، `root_link_id`، `point_id`، `activation_revision`، `preview_only: true`، `public_token` و `token_replayable_until` است. `external_outlet_id` در پاسخ Point غایب است. توکن را در فهرست یا تاریخچه ذخیره نکنید.
+پاسخ موفق شامل `id`، `root_link_id`، `point_id`، `activation_revision`، `preview_only: false`، `public_token` و `token_replayable_until` است. `external_outlet_id` در پاسخ Point غایب است. توکن را در فهرست یا تاریخچه ذخیره نکنید.
 
-دکمهٔ صدور را فقط وقتی نشان دهید که Wizard مقدار `can_issue_preview_payment_link=true` داده باشد. پس از پاسخ، فهرست لینک‌ها را تازه کنید. این صدور خرید را فعال نمی‌کند.
+دکمهٔ صدور را فقط وقتی نشان دهید که Wizard مقدار `can_issue_payment_link=true` داده باشد. پس از پاسخ، فهرست لینک‌ها و Wizard را تازه کنید. انتشار به‌تنهایی آمادگی مالی یا واجدشرایط بودن مشتری را تضمین نمی‌کند.
 
 ## مدیریت لینک پرداخت
 
@@ -196,7 +202,7 @@ Gateway این هدرها را تأمین می‌کند:
   "external_merchant_id": "8e1a2b3c-4d5e-4f6a-8b7c-9d0e1f2a3b4c",
   "point_id": "44444444-4444-4444-8444-444444444444",
   "activation_revision": 1,
-  "preview_only": true,
+  "preview_only": false,
   "purchase_channel": "payment_link",
   "version": 1,
   "status": "active",
@@ -207,7 +213,7 @@ Gateway این هدرها را تأمین می‌کند:
 }
 ```
 
-اقدام پیشنهادی: برای لینک Point همیشه برچسب پیش‌نمایش نشان دهید. `lifecycle_usable=true` مجوز خرید نیست.
+اقدام پیشنهادی: لینک Point منتشرشده را با وضعیت چرخهٔ واقعی آن نشان دهید. `preview_only=false` نوع انتشار است و `lifecycle_usable=true` مجوز مالی خرید نیست.
 
 ### مشاهده
 
@@ -245,7 +251,7 @@ Gateway این هدرها را تأمین می‌کند:
 
 پاسخ موفق چرخش اول معمولاً `201` است؛ بازپخش همان کلید `200` با `replayed=true`. اگر Point تعلیق شده یا revision فعال عوض شده باشد، چرخش رد می‌شود.
 
-مهلت چرخش همان سیاست مشترک لینک Outlet است. وقتی `grace_period_seconds` مثبت است، توکن قبلی تا پیش از `valid_until` در وضعیت `retiring` می‌ماند و برای Resolve و شروع Checkout پیش‌نمایش قابل استفاده است. در لحظهٔ `valid_until` توکن قبلی دیگر قابل استفاده نیست. `grace_period_seconds: 0` توکن قبلی را بلافاصله از اعتبار خارج می‌کند. ابطال لینک در همین مهلت، توکن قبلی و توکن تازه را هر دو از Resolve عمومی خارج می‌کند. ادامهٔ Checkout از قبل ساخته‌شده با توکن تاریخی نشست انجام می‌شود.
+مهلت چرخش همان سیاست مشترک لینک Outlet است. وقتی `grace_period_seconds` مثبت است، توکن قبلی تا پیش از `valid_until` در وضعیت `retiring` می‌ماند و برای Resolve و شروع Checkout معتبر قابل استفاده است. در لحظهٔ `valid_until` توکن قبلی دیگر قابل استفاده نیست. `grace_period_seconds: 0` توکن قبلی را بلافاصله از اعتبار خارج می‌کند. ابطال لینک در همین مهلت، توکن قبلی و توکن تازه را هر دو از Resolve عمومی خارج می‌کند. ادامهٔ Checkout از قبل ساخته‌شده با توکن تاریخی نشست انجام می‌شود.
 
 ### تاریخچه
 
@@ -253,11 +259,11 @@ Gateway این هدرها را تأمین می‌کند:
 
 نسخه‌ها و وضعیت‌های چرخه را به‌صورت آرایه در `data` برمی‌گرداند. بعد از تعلیق Point هم برای مالک مجاز قابل خواندن است. توکن خام ندارد.
 
-## Checkout پیش‌نمایش خریدار
+## Checkout خریدار با لینک منتشرشده
 
 این مسیرها برای خریدار احرازشده است، نه پنل Merchant.
 
-1. `GET /api/v1/payment/links/{token}` لینک منتشرشده را Resolve می‌کند. پاسخ Point دارای `preview_only: true` است و `external_outlet_id` ندارد. توکن فعال و توکن در مهلت چرخش، تا پیش از `valid_until`، هر دو Resolve می‌شوند.
+1. `GET /api/v1/payment/links/{token}` لینک منتشرشده را Resolve می‌کند. پاسخ Point دارای `preview_only: false` است و `external_outlet_id` ندارد. توکن فعال و توکن در مهلت چرخش، تا پیش از `valid_until`، هر دو Resolve می‌شوند.
 2. `POST /api/v1/payment/links/{token}/checkout/sessions` با مبلغ، ارز و `Idempotency-Key` نشست می‌سازد. ساخت نشست جدید فقط با توکنی انجام می‌شود که در همان لحظه قابل استفاده باشد.
 3. `GET /api/v1/payment/links/{token}/checkout/sessions/{session_token}` وضعیت، گزینه‌های اعتبار و پیشنهاد را می‌خواند.
 4. `PUT /api/v1/payment/links/{token}/checkout/sessions/{session_token}/selection` طرح/نوع اعتبار را انتخاب می‌کند.
@@ -269,22 +275,18 @@ Gateway این هدرها را تأمین می‌کند:
 - `PUT /api/v1/payment/links/checkout/sessions/{session_token}/selection`
 - `POST /api/v1/payment/links/checkout/sessions/{session_token}/confirm`
 
-در پاسخ GET، `new_commitment_allowed` را مبنا بگیرید. برای پیش‌نمایش Point این مقدار `false` است. دکمهٔ تأیید نهایی را فعال نکنید و این وضعیت را پرداخت موفق یا در حال پردازش نشان ندهید. متن مناسب: «خرید هنوز فعال نیست».
+در GET مقدار `new_commitment_allowed` و صلاحیت پیشنهاد خریدار را برای نمایش دکمهٔ تأیید اولیه بخوانید؛ این مقادیر تضمین ثبت تعهد نیستند. تأیید دوباره همهٔ شواهد جاری و مقصد پین‌شده را بررسی می‌کند. اگر provider مشترک مالی پیکربندی نشده باشد، شروع تعهد جدید رد می‌شود. هیچ وضعیت یا نتیجهٔ مالی را از `preview_only` استنباط نکنید. `preview_only=false` صرفاً نوع انتشار است.
 
-تأیید جدید Point، پیش از ایجاد قرارداد و درخواست به Financial Core، با `503` رد می‌شود تا معنای Settlement Position مشخص شود. انتخاب اقساط و مشاهدهٔ پیشنهاد پیش‌نمایش است، نه پذیرش مالی.
-
-## شکست قطعی پیش‌پرداخت و شروع Checkout جدید
+## شکست قطعی پیش‌پرداخت، Retry و لغو امن
 
 اگر تأیید مالی قبلاً ثبت شده و Financial Core پیش‌پرداخت را به‌طور قطعی `failed` یا `canceled` بدون وصول اعلام کند:
 
-- خرید ناموفق خاتمه می‌یابد.
-- وضعیت نمایشی Checkout خریدار `canceled` می‌شود.
-- قرارداد `payment_pending` ناموفق بسته می‌شود تا صاحب اعتبار بتواند خرید دیگری را شروع کند.
-- تأیید قبلی دوباره باز نمی‌شود و PaymentAttempt جایگزین زیر همان تأیید ساخته نمی‌شود.
-- timeout، قطع شبکه، پاسخ نامعلوم یا انقضای Checkout به‌تنهایی خرید را ناموفق قطعی نشان ندهید.
-
-اقدام فرانت: وضعیت را از GET نشست بخوانید. اگر `canceled` بود، خریدار را به شروع Checkout جدید از لینک معتبر هدایت کنید. اگر وضعیت هنوز پردازشی یا نامعلوم است، صبر و بازخوانی وضعیت کافی است؛ خرید را دستی ناموفق نکنید.
+- در مهلت معتبر قرارداد، Checkout به `open` برمی‌گردد و همان قرارداد `payment_pending` حفظ می‌شود. Claim مالی صاحب اعتبار باقی می‌ماند.
+- اگر `retry_payment_available=true` و `next_action=retry_payment` است، با همان نشست، شناسهٔ نسل پیشنهاد و **کلید Idempotency جدید برای تلاش جدید** Confirm کنید. بازپخش همان کلید، تلاش جدید دیگری نمی‌سازد. URL پرداخت از پاسخ Confirm معتبر می‌آید.
+- لینک باطل/تعلیق‌شده، مهلت گذشته یا شواهد مالی مبهم اجازهٔ Retry جدید نمی‌دهند؛ بازیابی فرمان قبلی محفوظ است.
+- در صورت صرف‌نظر، `POST /api/v1/payment/links/checkout/sessions/{session_token}/cancel` یا مسیر nested متناظر را با JWT معتبر فراخوانی کنید. Backend مالکیت و همهٔ شواهد مالی را بررسی می‌کند؛ صرف timeout یا انقضای نشست مجوز لغو نیست.
+- وضعیت `canceled` یا `expired` پایان مسیر است؛ `processing` یا ابهام مالی نیازمند بازخوانی/بازیابی همان عملیات است. وضعیت موفق تنها از سرور خوانده شود.
 
 ## مرز فروش شعبه‌دار
 
-برای پذیرندهٔ دارای شعبه، گردش قبلی Participation و Payment Link مستقل است. مسیر فهرست شعبه‌ها `GET /api/v1/merchant/outlets` و شناسهٔ خارجی `outlet_id` است. در آن گردش `point_id` به جای Outlet استفاده نمی‌شود. Outlet و POS رفتار قبلی خود را حفظ می‌کنند؛ از جمله پس از شکست قابل‌تلاش پیش‌پرداخت، نشست Outlet می‌تواند برای Confirm دوباره باز شود. این مدل برای Point اعمال نمی‌شود.
+برای پذیرندهٔ دارای شعبه، گردش قبلی Participation و Payment Link مستقل است. مسیر فهرست شعبه‌ها `GET /api/v1/merchant/outlets` و شناسهٔ خارجی `outlet_id` است. در آن گردش `point_id` به جای Outlet استفاده نمی‌شود. Outlet، POS و Website نیز از قاعدهٔ مشترک Retry همان Checkout پس از شکست قطعی قابل‌تلاش و حفظ Claim مالی استفاده می‌کنند. OTP در POS و Website در صورت نیاز تازه گرفته می‌شود؛ Payment Link از احراز هویت JWT استفاده می‌کند.

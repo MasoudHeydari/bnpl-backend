@@ -18,7 +18,7 @@ Audit: [`checkout-phase5-audit.fa.md`](checkout-phase5-audit.fa.md).
 | Q3 | احراز هویت مشتری online/POS | **ب** — شماره + OTP؛ Login معمولی فقط برای `payment_link` (فاز ۶) |
 | Q4 | منبع Channel و دامنه POS | **الف** — `channel` روی Terminal؛ POS داخل Checkout Session |
 
-صدور `payment_link` مربوط به **فاز ۶** است و شروع نشده.
+صدور و تکمیل خودکار `payment_link` در فاز ۶ پیاده‌سازی شده است؛ مسیر Point منتشرشده فعلاً Development است.
 
 ## جریان هدف
 
@@ -44,6 +44,14 @@ open → confirming → processing → verify_pending → completed
 دوبارهٔ CreditKind متفاوت افزایش می‌یابد؛ Preference پذیرنده Generation را
 عوض نمی‌کند. فعال‌سازی قرارداد فقط پس از نتیجهٔ معتبر FC.
 
+## چرخه مشترک پذیرش مالی و تکمیل در سه کانال
+
+ایجاد Checkout، اتصال مشتری، Decision، Offer و انتخاب طرح، اعتبار را رزرو یا مصرف نمی‌کنند. Claim انحصاری در مرحلهٔ پذیرش Confirm مالی روی Credit Owner در PostgreSQL گرفته می‌شود؛ تعهد خرید دوم همان شخص (حتی حساب یا محصول اعتباری دیگر) پیش از ایجاد Contract/Attempt/RPC مالی رد می‌شود. Claim در نتیجهٔ نامعلوم، Retry و Restart محفوظ است. با ثبت معتبر تعهد و فعال‌سازی قرارداد و Exposure، فقط Claim همان خرید به‌صورت اتمیک آزاد می‌شود. خرید قبلی در `verify_pending` یا `cancellation_pending` پس از ثبت Exposure مانع خرید جدید با اعتبار باقی‌مانده نیست.
+
+Point منتشرشده بدون Outlet صوری، وضعیت واقعی Checkout و نسخهٔ Point/Link را نگه می‌دارد. تکمیل Payment Link به‌صورت `automatic` و تکمیل POS/Website با `merchant_verified` قبل از Deadline ثبت می‌شود. Merchant Sales فروش تکمیل‌شدهٔ واقعی را با حفظ دامنهٔ مجاز نمایش می‌دهد. مهلت Verify اگر بگذرد، `cancellation_pending` پایدار است؛ Position یا پرداخت تسویهٔ جدید شروع نمی‌شود، ولی بازیابی فرمان مجاز قبلی محفوظ است. تا تأیید قرارداد رسمی جبران/استرداد FC، Exposure و شواهد حفظ و از لغو مالی صوری خودداری می‌شود.
+
+شکست قطعی قابل‌تلاش پیش‌پرداخت تا مهلت معتبر، همان قرارداد و Checkout را `open` می‌کند. Retry معتبر جدید هویت Attempt مستقل دارد و اعتبار، منبع خرید و مهلت را مجدداً بررسی می‌کند. بازپخش همان فرمان، Attempt جدید نمی‌سازد. نتیجهٔ نامعلوم یا متناقض نیازمند بازیابی همان فرمان است. لغو امن با احراز مالکیت و شواهد قطعی انجام می‌شود؛ TTL نشست به‌تنهایی مجوز آزادسازی مالی نیست.
+
 ## Preference در برابر Selection
 
 - `preferred_credit_kind`: فقط پیش‌فرض UI (Partner).
@@ -63,7 +71,7 @@ Policy لیست مرتب کد Plan می‌دهد؛ اولین Plan فعال، م
 - **Frontend Hosted:** GET → `PUT .../selection` → OTP → Confirm.
   `POST .../start` حذف شده است.
 - **FC:** `payment_pending` قبل از Redirect؛ فعال‌سازی فقط با Event معتبر.
-  صدور Payment Link = فاز ۶.
+  Payment Link از مسیر مشترک مالی استفاده می‌کند.
 
 ## منسوخ / حذف‌شده در فاز ۵
 
