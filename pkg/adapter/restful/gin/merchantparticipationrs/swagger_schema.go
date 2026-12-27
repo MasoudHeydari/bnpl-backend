@@ -1,6 +1,14 @@
 package merchantparticipationrs
 
-import "github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
+import (
+	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
+)
+
+// StatusSuccessSchema documents the read-only participation projection envelope.
+type StatusSuccessSchema struct {
+	Data statusOutputResponse            `json:"data"`
+	Meta serdser.SuccessMetaNoPagination `json:"meta"`
+}
 
 // MerchantSuccessSchema documents the merchant request success envelope.
 type MerchantSuccessSchema struct {
@@ -47,5 +55,30 @@ type AdminSubmitSuccessSchema struct {
 // ReviewSuccessSchema documents the review command envelope.
 type ReviewSuccessSchema struct {
 	Data reviewResponse                  `json:"data"`
+	Meta serdser.SuccessMetaNoPagination `json:"meta"`
+}
+
+type onboardingDraftEnvelope struct {
+	Data onboardingDraftResponse         `json:"data"`
+	Meta serdser.SuccessMetaNoPagination `json:"meta"`
+}
+
+type developmentPointEnvelope struct {
+	Data developmentPointResponse        `json:"data"`
+	Meta serdser.SuccessMetaNoPagination `json:"meta"`
+}
+
+type pointEligibilityEnvelope struct {
+	Data pointEligibilityResponse        `json:"data"`
+	Meta serdser.SuccessMetaNoPagination `json:"meta"`
+}
+
+type pointActivationEnvelope struct {
+	Data autoActivatePointOutputResponse `json:"data"`
+	Meta serdser.SuccessMetaNoPagination `json:"meta"`
+}
+
+type onboardingWizardStatusEnvelope struct {
+	Data onboardingWizardStatusResponse  `json:"data"`
 	Meta serdser.SuccessMetaNoPagination `json:"meta"`
 }

@@ -5,63 +5,9 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/gin-gonic/gin/binding"
-
-	"github.com/parstis/bnpl-backend/internal/buildprofile"
-	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/middleware"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
-	"github.com/parstis/bnpl-backend/pkg/core/model"
-	"github.com/parstis/bnpl-backend/pkg/core/permission"
-	"github.com/parstis/bnpl-backend/pkg/core/repo"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/merchantparticipationuc"
 )
-
-// DevelopmentPointRepositories holds the exact persistence dependencies for binding a point.
-type DevelopmentPointRepositories struct {
-	Profiles repo.MerchantProfile
-	Points   repo.MerchantAcceptancePoint
-	Plans    repo.FinancingPlan
-}
-
-// RegisterDevelopmentPointBinding exposes the administrative binding command in Development only.
-func RegisterDevelopmentPointBinding(
-	router *gin.RouterGroup, drafts *merchantparticipationuc.OnboardingDrafts, repositories DevelopmentPointRepositories,
-) {
-	if !buildprofile.IsDevelopment() || drafts == nil || repositories.Profiles == nil || repositories.Points == nil {
-		return
-	}
-
-	rs := developmentPointResource{drafts: drafts, repositories: repositories}
-	router.POST("/admin/merchant/onboarding-points/bind",
-		middleware.AuthContext().RequireAny(permission.MerchantParticipationsManageAny), rs.bind)
-	if repositories.Plans != nil {
-		router.POST("/admin/merchant/onboarding-points/eligibility",
-			middleware.AuthContext().RequireAny(permission.MerchantFinancingEligibilitiesManageAny),
-			middleware.AuthContext().RequireAny(permission.MerchantPurchaseChannelEligibilitiesManageAny),
-			rs.decideEligibility,
-		)
-	}
-}
-
-type developmentPointResource struct {
-	drafts       *merchantparticipationuc.OnboardingDrafts
-	repositories DevelopmentPointRepositories
-}
-
-type bindDevelopmentPointRequest struct {
-	MerchantID    model.ExternalMerchantID        `json:"merchant_id" binding:"required" swaggertype:"string" format:"uuid"`
-	DraftID       model.MerchantOnboardingDraftID `json:"draft_id" binding:"required" swaggertype:"string" format:"uuid"`
-	DraftRevision int64                           `json:"draft_revision" binding:"required,gt=0"`
-}
-
-type developmentPointResponse struct {
-	ID     model.MerchantAcceptancePointID     `json:"id" swaggertype:"string" format:"uuid"`
-	Status model.MerchantAcceptancePointStatus `json:"status" swaggertype:"string"`
-}
-
-type developmentPointEnvelope struct {
-	Data developmentPointResponse        `json:"data"`
-	Meta serdser.SuccessMetaNoPagination `json:"meta"`
-}
 
 // bind binds one sealed submission to a pending point only.
 //

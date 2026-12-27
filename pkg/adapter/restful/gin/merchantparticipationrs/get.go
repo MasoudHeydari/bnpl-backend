@@ -4,40 +4,8 @@ import (
 	"net/http"
 
 	"github.com/gin-gonic/gin"
-
-	"github.com/parstis/bnpl-backend/internal/buildprofile"
-	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/middleware"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
-	"github.com/parstis/bnpl-backend/pkg/core/permission"
-	"github.com/parstis/bnpl-backend/pkg/core/usecase/merchantparticipationuc"
 )
-
-// RegisterOnboardingWizardStatus exposes only the scoped status projection in
-// the same build profile as the point-based onboarding commands.
-func RegisterOnboardingWizardStatus(router *gin.RouterGroup, reader *merchantparticipationuc.OnboardingWizardReader) {
-	if !buildprofile.IsDevelopment() || reader == nil {
-		return
-	}
-
-	auth := middleware.AuthContext()
-	resource := onboardingWizardStatusResource{reader: reader}
-	router.GET(
-		"/merchant/onboarding/status",
-		auth.RequireAny(permission.MerchantParticipationsReadMerchant),
-		auth.RequireMerchantWorkspace(),
-		auth.RequireAllMerchantOutlets(),
-		resource.get,
-	)
-}
-
-type onboardingWizardStatusResource struct {
-	reader *merchantparticipationuc.OnboardingWizardReader
-}
-
-type onboardingWizardStatusEnvelope struct {
-	Data merchantparticipationuc.OnboardingWizardStatus `json:"data"`
-	Meta serdser.SuccessMetaNoPagination                `json:"meta"`
-}
 
 // get reports persisted wizard progress without granting authority to sell.
 //
@@ -87,6 +55,6 @@ func (rs onboardingWizardStatusResource) get(c *gin.Context) {
 		http.StatusOK,
 		serdser.SuccessCodeMerchantOnboardingStatus,
 		serdser.SuccessMessageMerchantOnboardingStatus,
-		out,
+		toOnboardingWizardStatusResponse(out),
 	)
 }

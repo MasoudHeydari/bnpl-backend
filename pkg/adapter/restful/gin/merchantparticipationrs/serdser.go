@@ -7,14 +7,132 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/gin-gonic/gin/binding"
 	"github.com/google/uuid"
-
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/permission"
+	"github.com/parstis/bnpl-backend/pkg/core/repo"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/merchantparticipationuc"
 )
+
+type onboardingDraftRevision struct {
+	DraftID          model.MerchantOnboardingDraftID `json:"draft_id" binding:"required" swaggertype:"string" format:"uuid"`
+	ExpectedRevision int64                           `json:"expected_revision" binding:"required,gt=0"`
+}
+
+type onboardingChannelRequest struct {
+	DraftID          model.MerchantOnboardingDraftID `json:"draft_id" binding:"required" swaggertype:"string" format:"uuid"`
+	ExpectedRevision int64                           `json:"expected_revision" binding:"required,gt=0"`
+	ChannelID        model.ExternalSalesChannelID    `json:"sales_channel_id" binding:"required" swaggertype:"string"`
+}
+
+type onboardingDraftResponse struct {
+	ID        model.MerchantOnboardingDraftID `json:"id" swaggertype:"string" format:"uuid"`
+	Revision  int64                           `json:"revision"`
+	ChannelID model.ExternalSalesChannelID    `json:"sales_channel_id,omitempty" swaggertype:"string"`
+	Sealed    bool                            `json:"sealed"`
+}
+
+func sendOnboardingDraft(c *gin.Context, draft model.MerchantOnboardingDraft, err error) {
+	if err != nil {
+		serdser.SerErr(c, err)
+		return
+	}
+
+	result := onboardingDraftResponse{ID: draft.ID, Revision: draft.Revision, Sealed: draft.SealedAt != nil}
+	if draft.Selection != nil {
+		result.ChannelID = draft.Selection.ID
+	}
+
+	serdser.Ser(c, http.StatusOK, serdser.SuccessCodeMerchantOnboardingDraft, serdser.SuccessMessageMerchantOnboardingDraft, result)
+}
+
+type bindDevelopmentPointRequest struct {
+	MerchantID    model.ExternalMerchantID        `json:"merchant_id" binding:"required" swaggertype:"string" format:"uuid"`
+	DraftID       model.MerchantOnboardingDraftID `json:"draft_id" binding:"required" swaggertype:"string" format:"uuid"`
+	DraftRevision int64                           `json:"draft_revision" binding:"required,gt=0"`
+}
+
+type developmentPointResponse struct {
+	ID     model.MerchantAcceptancePointID     `json:"id" swaggertype:"string" format:"uuid"`
+	Status model.MerchantAcceptancePointStatus `json:"status" swaggertype:"string"`
+}
+
+type pointEligibilityRequest struct {
+	MerchantID    model.ExternalMerchantID        `json:"merchant_id" binding:"required" swaggertype:"string" format:"uuid"`
+	PointID       model.MerchantAcceptancePointID `json:"point_id" binding:"required" swaggertype:"string" format:"uuid"`
+	PlanID        model.FinancingPlanID           `json:"plan_id" binding:"required" swaggertype:"string" format:"uuid"`
+	PlanVersionID model.FinancingPlanVersionID    `json:"plan_version_id" binding:"required" swaggertype:"string" format:"uuid"`
+	Status        model.EligibilityStatus         `json:"status" binding:"required,oneof=approved revoked" enums:"approved,revoked"`
+}
+
+type pointEligibilityResponse struct {
+	PointID       model.MerchantAcceptancePointID `json:"point_id" swaggertype:"string" format:"uuid"`
+	PlanVersionID model.FinancingPlanVersionID    `json:"plan_version_id" swaggertype:"string" format:"uuid"`
+	Channel       model.PurchaseChannel           `json:"channel" enums:"payment_link"`
+	Status        model.EligibilityStatus         `json:"status" enums:"approved,revoked"`
+	Revision      int64                           `json:"revision"`
+}
+
+type participationStatusRequest struct {
+	OutletID    model.ExternalOutletID `json:"outlet_id,omitempty" swaggertype:"string" format:"uuid"`
+	ReasonCodes []string               `json:"reason_codes,omitempty" binding:"max=20"`
+}
+
+type pointActivationRequest struct {
+	ExpectedRevision *int64 `json:"expected_revision" binding:"required,gte=0"`
+}
+
+// reviewInput binds the review body and builds the use-case input.
+func reviewInput(c *gin.Context) (merchantparticipationuc.ReviewInput, bool) {
+	auth, ok := authFromContext(c)
+	if !ok {
+		return merchantparticipationuc.ReviewInput{}, false
+	}
+
+	requestID, ok := requestIDParam(c)
+	if !ok {
+		return merchantparticipationuc.ReviewInput{}, false
+	}
+
+	var req reviewRequest
+	if !serdser.Bind(c, &req, binding.JSON) {
+		return merchantparticipationuc.ReviewInput{}, false
+	}
+
+	return merchantparticipationuc.ReviewInput{
+		Auth:        auth,
+		RequestID:   requestID,
+		CommandID:   req.CommandID,
+		ReasonCodes: req.ReasonCodes,
+		Notes:       req.Notes,
+	}, true
+}
+
+// adminFilterFromQuery reads the optional admin queue filters.
+func adminFilterFromQuery(c *gin.Context) (repo.MerchantParticipationRequestListFilter, bool) {
+	filter := repo.MerchantParticipationRequestListFilter{
+		Status: model.MerchantParticipationRequestStatus(c.Query("status")),
+	}
+
+	raw := c.Query("external_merchant_id")
+	if raw == "" {
+		return filter, true
+	}
+
+	merchantID, err := model.ParseExternalMerchantID(raw)
+	if err != nil || merchantID.IsZero() {
+		serdser.SerErr(c, cerr.InvalidArgument(errInvalid("external_merchant_id")))
+
+		return repo.MerchantParticipationRequestListFilter{}, false
+	}
+
+	filter.ExternalMerchantID = &merchantID
+
+	return filter, true
+}
 
 // submitRequest is the merchant-authenticated submission body. It has no
 // merchant id: the merchant identity comes from the gateway subject.
@@ -331,4 +449,314 @@ func authFromContext(c *gin.Context) (permission.AuthContext, bool) {
 	}
 
 	return auth, true
+}
+
+type statusOutputResponse struct {
+	Participation              participationSummaryResponse `json:"participation"`
+	MerchantProfile            profileSummaryResponse       `json:"merchant_profile"`
+	Agreement                  agreementSummaryResponse     `json:"agreement"`
+	FinancingEligibility       []financingSummaryResponse   `json:"financing_eligibility"`
+	PurchaseChannelEligibility []channelSummaryResponse     `json:"purchase_channel_eligibility"`
+	Readiness                  readinessSummaryResponse     `json:"readiness"`
+	Blockers                   []statusBlockerResponse      `json:"blockers"`
+	NextActions                []string                     `json:"next_actions"`
+} // @name merchantparticipationuc.StatusOutput
+
+func toStatusOutputResponse(in merchantparticipationuc.StatusOutput) statusOutputResponse {
+	return statusOutputResponse{
+		Participation:              toParticipationSummaryResponse(in.Participation),
+		MerchantProfile:            toProfileSummaryResponse(in.MerchantProfile),
+		Agreement:                  toAgreementSummaryResponse(in.Agreement),
+		FinancingEligibility:       serdser.MapSlice(in.FinancingEligibility, toFinancingSummaryResponse),
+		PurchaseChannelEligibility: serdser.MapSlice(in.PurchaseChannelEligibility, toChannelSummaryResponse),
+		Readiness:                  toReadinessSummaryResponse(in.Readiness),
+		Blockers:                   serdser.MapSlice(in.Blockers, toStatusBlockerResponse),
+		NextActions:                in.NextActions,
+	}
+}
+
+type participationSummaryResponse struct {
+	Exists    bool                                     `json:"exists"`
+	RequestID *model.MerchantParticipationRequestID    `json:"request_id,omitempty" format:"uuid" swaggertype:"string"`
+	Status    model.MerchantParticipationRequestStatus `json:"status,omitempty"`
+} // @name merchantparticipationuc.ParticipationSummary
+
+func toParticipationSummaryResponse(in merchantparticipationuc.ParticipationSummary) participationSummaryResponse {
+	return participationSummaryResponse{
+		Exists:    in.Exists,
+		RequestID: in.RequestID,
+		Status:    in.Status,
+	}
+}
+
+type profileSummaryResponse struct {
+	Exists bool                 `json:"exists"`
+	Status model.MerchantStatus `json:"status,omitempty"`
+} // @name merchantparticipationuc.ProfileSummary
+
+func toProfileSummaryResponse(in merchantparticipationuc.ProfileSummary) profileSummaryResponse {
+	return profileSummaryResponse{
+		Exists: in.Exists,
+		Status: in.Status,
+	}
+}
+
+type agreementSummaryResponse struct {
+	Status             model.AgreementStatus `json:"status,omitempty"`
+	Effective          bool                  `json:"effective"`
+	AcceptanceRequired bool                  `json:"acceptance_required"`
+	PendingAgreementID *model.AgreementID    `json:"pending_agreement_id,omitempty" format:"uuid" swaggertype:"string"`
+} // @name merchantparticipationuc.AgreementSummary
+
+func toAgreementSummaryResponse(in merchantparticipationuc.AgreementSummary) agreementSummaryResponse {
+	return agreementSummaryResponse{
+		Status:             in.Status,
+		Effective:          in.Effective,
+		AcceptanceRequired: in.AcceptanceRequired,
+		PendingAgreementID: in.PendingAgreementID,
+	}
+}
+
+type financingSummaryResponse struct {
+	FinancingPlanID        model.FinancingPlanID        `json:"financing_plan_id" format:"uuid" swaggertype:"string"`
+	FinancingPlanVersionID model.FinancingPlanVersionID `json:"financing_plan_version_id" format:"uuid" swaggertype:"string"`
+	Status                 model.EligibilityStatus      `json:"status"`
+	Current                bool                         `json:"current"`
+} // @name merchantparticipationuc.FinancingSummary
+
+func toFinancingSummaryResponse(in merchantparticipationuc.FinancingSummary) financingSummaryResponse {
+	return financingSummaryResponse{
+		FinancingPlanID:        in.FinancingPlanID,
+		FinancingPlanVersionID: in.FinancingPlanVersionID,
+		Status:                 in.Status,
+		Current:                in.Current,
+	}
+}
+
+type channelSummaryResponse struct {
+	Channel model.PurchaseChannel   `json:"channel"`
+	Status  model.EligibilityStatus `json:"status"`
+} // @name merchantparticipationuc.ChannelSummary
+
+func toChannelSummaryResponse(in merchantparticipationuc.ChannelSummary) channelSummaryResponse {
+	return channelSummaryResponse{
+		Channel: in.Channel,
+		Status:  in.Status,
+	}
+}
+
+type readinessSummaryResponse struct {
+	LocalReady            bool   `json:"local_ready"`
+	CommercialTermsReady  bool   `json:"commercial_terms_ready"`
+	HasLocalSellingOutlet bool   `json:"has_local_selling_outlet"`
+	SettlementReadiness   string `json:"settlement_readiness" enums:"unknown"`
+} // @name merchantparticipationuc.ReadinessSummary
+
+func toReadinessSummaryResponse(in merchantparticipationuc.ReadinessSummary) readinessSummaryResponse {
+	return readinessSummaryResponse{
+		LocalReady:            in.LocalReady,
+		CommercialTermsReady:  in.CommercialTermsReady,
+		HasLocalSellingOutlet: in.HasLocalSellingOutlet,
+		SettlementReadiness:   in.SettlementReadiness,
+	}
+}
+
+type statusBlockerResponse struct {
+	Code string `json:"code"`
+} // @name merchantparticipationuc.StatusBlocker
+
+func toStatusBlockerResponse(in merchantparticipationuc.StatusBlocker) statusBlockerResponse {
+	return statusBlockerResponse{
+		Code: in.Code,
+	}
+}
+
+type onboardingWizardStatusResponse struct {
+	OnboardingComplete         bool                              `json:"onboarding_complete"`
+	CurrentStage               string                            `json:"current_stage"`
+	CompletedStages            []string                          `json:"completed_stages"`
+	Draft                      *onboardingWizardDraftResponse    `json:"draft"`
+	Profile                    *onboardingWizardProfileResponse  `json:"merchant_profile"`
+	Master                     *onboardingWizardDocumentResponse `json:"master_agreement"`
+	Points                     []onboardingWizardPointResponse   `json:"acceptance_points"`
+	Readiness                  onboardingWizardReadinessResponse `json:"readiness"`
+	Blockers                   []statusBlockerResponse           `json:"blockers"`
+	NextActions                []string                          `json:"next_actions"`
+	AgreementDocumentsAccess   string                            `json:"agreement_documents_access" enums:"available,restricted"`
+	CanIssuePaymentLink        bool                              `json:"can_issue_payment_link"`
+	CanIssuePreviewPaymentLink bool                              `json:"can_issue_preview_payment_link"`
+	PurchaseAvailable          bool                              `json:"purchase_available"`
+	NewCommitmentAllowed       bool                              `json:"new_commitment_allowed"`
+} // @name merchantparticipationuc.OnboardingWizardStatus
+
+func toOnboardingWizardStatusResponse(in merchantparticipationuc.OnboardingWizardStatus) onboardingWizardStatusResponse {
+	return onboardingWizardStatusResponse{
+		OnboardingComplete:         in.OnboardingComplete,
+		CurrentStage:               in.CurrentStage,
+		CompletedStages:            in.CompletedStages,
+		Draft:                      serdser.MapOptional(in.Draft, toOnboardingWizardDraftResponse),
+		Profile:                    serdser.MapOptional(in.Profile, toOnboardingWizardProfileResponse),
+		Master:                     serdser.MapOptional(in.Master, toOnboardingWizardDocumentResponse),
+		Points:                     serdser.MapSlice(in.Points, toOnboardingWizardPointResponse),
+		Readiness:                  toOnboardingWizardReadinessResponse(in.Readiness),
+		Blockers:                   serdser.MapSlice(in.Blockers, toStatusBlockerResponse),
+		NextActions:                in.NextActions,
+		AgreementDocumentsAccess:   in.AgreementDocumentsAccess,
+		CanIssuePaymentLink:        in.CanIssuePaymentLink,
+		CanIssuePreviewPaymentLink: in.CanIssuePreviewPaymentLink,
+		PurchaseAvailable:          in.PurchaseAvailable,
+		NewCommitmentAllowed:       in.NewCommitmentAllowed,
+	}
+}
+
+type onboardingWizardDocumentResponse struct {
+	ID               model.AgreementID             `json:"id" swaggertype:"string" format:"uuid"`
+	Status           model.AgreementStatus         `json:"status"`
+	TemplateID       model.AgreementTemplateID     `json:"template_id" swaggertype:"string" format:"uuid"`
+	TemplateVersion  int                           `json:"template_version"`
+	Digest           string                        `json:"document_sha256,omitempty"`
+	Acknowledged     bool                          `json:"acknowledged"`
+	Effective        bool                          `json:"effective"`
+	MasterID         *model.AgreementID            `json:"master_id,omitempty" swaggertype:"string" format:"uuid"`
+	PlanVersionID    *model.FinancingPlanVersionID `json:"plan_version_id,omitempty" swaggertype:"string" format:"uuid"`
+	ApprovalRevision int64                         `json:"approval_revision,omitempty"`
+} // @name merchantparticipationuc.OnboardingWizardDocument
+
+func toOnboardingWizardDocumentResponse(in merchantparticipationuc.OnboardingWizardDocument) onboardingWizardDocumentResponse {
+	return onboardingWizardDocumentResponse{
+		ID:               in.ID,
+		Status:           in.Status,
+		TemplateID:       in.TemplateID,
+		TemplateVersion:  in.TemplateVersion,
+		Digest:           in.Digest,
+		Acknowledged:     in.Acknowledged,
+		Effective:        in.Effective,
+		MasterID:         in.MasterID,
+		PlanVersionID:    in.PlanVersionID,
+		ApprovalRevision: in.ApprovalRevision,
+	}
+}
+
+type onboardingWizardPointResponse struct {
+	ID                 model.MerchantAcceptancePointID       `json:"id" swaggertype:"string" format:"uuid"`
+	Channel            model.ExternalSalesChannelID          `json:"sales_channel_id" swaggertype:"string"`
+	Status             model.MerchantAcceptancePointStatus   `json:"status"`
+	LifecycleRevision  int64                                 `json:"lifecycle_revision"`
+	Selected           bool                                  `json:"selected"`
+	Eligibility        []onboardingWizardEligibilityResponse `json:"eligibility"`
+	Annexes            []onboardingWizardDocumentResponse    `json:"annexes"`
+	EverActivated      bool                                  `json:"ever_activated"`
+	OnboardingComplete bool                                  `json:"onboarding_complete"`
+	PaymentLinks       onboardingWizardPaymentLinksResponse  `json:"payment_links"`
+} // @name merchantparticipationuc.OnboardingWizardPoint
+
+func toOnboardingWizardPointResponse(in merchantparticipationuc.OnboardingWizardPoint) onboardingWizardPointResponse {
+	return onboardingWizardPointResponse{
+		ID:                 in.ID,
+		Channel:            in.Channel,
+		Status:             in.Status,
+		LifecycleRevision:  in.LifecycleRevision,
+		Selected:           in.Selected,
+		Eligibility:        serdser.MapSlice(in.Eligibility, toOnboardingWizardEligibilityResponse),
+		Annexes:            serdser.MapSlice(in.Annexes, toOnboardingWizardDocumentResponse),
+		EverActivated:      in.EverActivated,
+		OnboardingComplete: in.OnboardingComplete,
+		PaymentLinks:       toOnboardingWizardPaymentLinksResponse(in.PaymentLinks),
+	}
+}
+
+type onboardingWizardReadinessResponse struct {
+	CommercialTerms       string     `json:"commercial_terms" enums:"unconfirmed,snapshot_available"`
+	PublicationCommercial string     `json:"publication_commercial" enums:"unknown,ready,blocked"`
+	SettlementReadiness   string     `json:"settlement_readiness" enums:"unknown,ready,not_configured,not_ready,destination_changed"`
+	SettlementObservedAt  *time.Time `json:"settlement_observed_at,omitempty"`
+	OperationalReady      bool       `json:"operational_ready"`
+} // @name merchantparticipationuc.OnboardingWizardReadiness
+
+func toOnboardingWizardReadinessResponse(in merchantparticipationuc.OnboardingWizardReadiness) onboardingWizardReadinessResponse {
+	return onboardingWizardReadinessResponse{
+		CommercialTerms:       in.CommercialTerms,
+		PublicationCommercial: in.PublicationCommercial,
+		SettlementReadiness:   in.SettlementReadiness,
+		SettlementObservedAt:  in.SettlementObservedAt,
+		OperationalReady:      in.OperationalReady,
+	}
+}
+
+type autoActivatePointOutputResponse struct {
+	PointID  model.MerchantAcceptancePointID     `json:"point_id"`
+	Status   model.MerchantAcceptancePointStatus `json:"status"`
+	Revision int64                               `json:"revision"`
+} // @name merchantparticipationuc.AutoActivatePointOutput
+
+func toAutoActivatePointOutputResponse(in merchantparticipationuc.AutoActivatePointOutput) autoActivatePointOutputResponse {
+	return autoActivatePointOutputResponse{
+		PointID:  in.PointID,
+		Status:   in.Status,
+		Revision: in.Revision,
+	}
+}
+
+type onboardingWizardDraftResponse struct {
+	ID       model.MerchantOnboardingDraftID `json:"id" swaggertype:"string" format:"uuid"`
+	Revision int64                           `json:"revision"`
+	Channel  model.ExternalSalesChannelID    `json:"sales_channel_id,omitempty" swaggertype:"string"`
+	Sealed   bool                            `json:"sealed"`
+} // @name repo.OnboardingWizardDraft
+
+func toOnboardingWizardDraftResponse(in repo.OnboardingWizardDraft) onboardingWizardDraftResponse {
+	return onboardingWizardDraftResponse{
+		ID:       in.ID,
+		Revision: in.Revision,
+		Channel:  in.Channel,
+		Sealed:   in.Sealed,
+	}
+}
+
+type onboardingWizardProfileResponse struct {
+	ID               model.MerchantProfileID        `json:"id" swaggertype:"string" format:"uuid"`
+	Status           model.MerchantStatus           `json:"status"`
+	CommercialStatus model.MerchantCommercialStatus `json:"commercial_status"`
+} // @name repo.OnboardingWizardProfile
+
+func toOnboardingWizardProfileResponse(in repo.OnboardingWizardProfile) onboardingWizardProfileResponse {
+	return onboardingWizardProfileResponse{
+		ID:               in.ID,
+		Status:           in.Status,
+		CommercialStatus: in.CommercialStatus,
+	}
+}
+
+type onboardingWizardEligibilityResponse struct {
+	PlanID        model.FinancingPlanID        `json:"plan_id" swaggertype:"string" format:"uuid"`
+	PlanVersionID model.FinancingPlanVersionID `json:"plan_version_id" swaggertype:"string" format:"uuid"`
+	PlanCode      string                       `json:"plan_code"`
+	Status        model.EligibilityStatus      `json:"status"`
+	Revision      int64                        `json:"revision"`
+	Current       bool                         `json:"current"`
+} // @name repo.OnboardingWizardEligibility
+
+func toOnboardingWizardEligibilityResponse(in repo.OnboardingWizardEligibility) onboardingWizardEligibilityResponse {
+	return onboardingWizardEligibilityResponse{
+		PlanID:        in.PlanID,
+		PlanVersionID: in.PlanVersionID,
+		PlanCode:      in.PlanCode,
+		Status:        in.Status,
+		Revision:      in.Revision,
+		Current:       in.Current,
+	}
+}
+
+type onboardingWizardPaymentLinksResponse struct {
+	PreparedCount        int64 `json:"prepared_count"`
+	PublishedCount       int64 `json:"published_count"`
+	UsablePublishedCount int64 `json:"usable_published_count"`
+} // @name repo.OnboardingWizardPaymentLinks
+
+func toOnboardingWizardPaymentLinksResponse(in repo.OnboardingWizardPaymentLinks) onboardingWizardPaymentLinksResponse {
+	return onboardingWizardPaymentLinksResponse{
+		PreparedCount:        in.PreparedCount,
+		PublishedCount:       in.PublishedCount,
+		UsablePublishedCount: in.UsablePublishedCount,
+	}
 }

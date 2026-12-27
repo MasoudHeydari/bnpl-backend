@@ -5,32 +5,10 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/gin-gonic/gin/binding"
-
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/merchantparticipationuc"
 )
-
-type pointEligibilityRequest struct {
-	MerchantID    model.ExternalMerchantID        `json:"merchant_id" binding:"required" swaggertype:"string" format:"uuid"`
-	PointID       model.MerchantAcceptancePointID `json:"point_id" binding:"required" swaggertype:"string" format:"uuid"`
-	PlanID        model.FinancingPlanID           `json:"plan_id" binding:"required" swaggertype:"string" format:"uuid"`
-	PlanVersionID model.FinancingPlanVersionID    `json:"plan_version_id" binding:"required" swaggertype:"string" format:"uuid"`
-	Status        model.EligibilityStatus         `json:"status" binding:"required,oneof=approved revoked" enums:"approved,revoked"`
-}
-
-type pointEligibilityResponse struct {
-	PointID       model.MerchantAcceptancePointID `json:"point_id" swaggertype:"string" format:"uuid"`
-	PlanVersionID model.FinancingPlanVersionID    `json:"plan_version_id" swaggertype:"string" format:"uuid"`
-	Channel       model.PurchaseChannel           `json:"channel" enums:"payment_link"`
-	Status        model.EligibilityStatus         `json:"status" enums:"approved,revoked"`
-	Revision      int64                           `json:"revision"`
-}
-
-type pointEligibilityEnvelope struct {
-	Data pointEligibilityResponse        `json:"data"`
-	Meta serdser.SuccessMetaNoPagination `json:"meta"`
-}
 
 // decideEligibility approves or revokes Payment Link eligibility for one exact point and plan version.
 //

@@ -4,16 +4,8 @@ import (
 	"net/http"
 
 	"github.com/gin-gonic/gin"
-
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
-	"github.com/parstis/bnpl-backend/pkg/core/usecase/merchantparticipationuc"
 )
-
-// StatusSuccessSchema documents the read-only participation projection envelope.
-type StatusSuccessSchema struct {
-	Data merchantparticipationuc.StatusOutput `json:"data"`
-	Meta serdser.SuccessMetaNoPagination      `json:"meta"`
-}
 
 // getStatus returns the authenticated workspace's current BNPL participation.
 //
@@ -66,6 +58,6 @@ func (rs *resource) getStatus(c *gin.Context) {
 		http.StatusOK,
 		serdser.SuccessCodeMerchantParticipationRetrieved,
 		serdser.SuccessMessageMerchantParticipationRetrieved,
-		output,
+		toStatusOutputResponse(output),
 	)
 }

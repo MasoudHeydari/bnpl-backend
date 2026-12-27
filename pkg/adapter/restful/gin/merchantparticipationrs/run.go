@@ -1,52 +1,15 @@
 package merchantparticipationrs
 
 import (
-	"context"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
 	"github.com/gin-gonic/gin/binding"
-
-	"github.com/parstis/bnpl-backend/internal/buildprofile"
-	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/middleware"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
-	"github.com/parstis/bnpl-backend/pkg/core/permission"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/merchantparticipationuc"
 )
-
-// AutoPointActivation is the internal, merchant-scoped progression command.
-type AutoPointActivation func(context.Context, merchantparticipationuc.AutoActivatePointInput) (merchantparticipationuc.AutoActivatePointOutput, error)
-
-// RegisterDevelopmentPointActivation exposes automatic point activation only
-// in the same Development profile as the onboarding Wizard.
-func RegisterDevelopmentPointActivation(router *gin.RouterGroup, activate AutoPointActivation) {
-	if !buildprofile.IsDevelopment() || activate == nil {
-		return
-	}
-
-	rs := pointActivationResource{activate: activate}
-	auth := middleware.AuthContext()
-	router.POST(
-		"/merchant/onboarding/points/:point_id/activate",
-		auth.RequireAny(permission.MerchantParticipationsSubmitMerchant),
-		auth.RequireMerchantWorkspace(),
-		auth.RequireAllMerchantOutlets(),
-		rs.run,
-	)
-}
-
-type pointActivationResource struct{ activate AutoPointActivation }
-
-type pointActivationRequest struct {
-	ExpectedRevision *int64 `json:"expected_revision" binding:"required,gte=0"`
-}
-
-type pointActivationEnvelope struct {
-	Data merchantparticipationuc.AutoActivatePointOutput `json:"data"`
-	Meta serdser.SuccessMetaNoPagination                 `json:"meta"`
-}
 
 // run advances an exact Point after existing legal and commercial approvals.
 //
@@ -105,5 +68,5 @@ func (rs pointActivationResource) run(c *gin.Context) {
 		return
 	}
 
-	serdser.Ser(c, http.StatusOK, serdser.SuccessCodeMerchantOnboardingPointActivated, serdser.SuccessMessageMerchantOnboardingPointActivated, out)
+	serdser.Ser(c, http.StatusOK, serdser.SuccessCodeMerchantOnboardingPointActivated, serdser.SuccessMessageMerchantOnboardingPointActivated, toAutoActivatePointOutputResponse(out))
 }
