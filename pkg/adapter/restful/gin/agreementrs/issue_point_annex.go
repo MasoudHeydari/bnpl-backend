@@ -4,31 +4,22 @@ import (
 	"net/http"
 
 	"github.com/gin-gonic/gin"
-	"github.com/gin-gonic/gin/binding"
-	"github.com/google/uuid"
-
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/agreementuc"
 )
 
-type activateMasterRequest struct {
-	ConsentCommandID uuid.UUID `json:"consent_command_id" binding:"required" swaggertype:"string" format:"uuid"`
-}
-
-// activate takes an independent decision on a Master acknowledgement.
+// Issue the PDF for a reserved point Annex.
 //
-//	@Summary Activate an acknowledged Merchant Master (Development only)
-//	@Description Requires bnpl:agreements:manage:any, a verified individual receipt and an independent approver. Does not activate sales or an Annex.
-//	@Tags Merchant Master Development
+//	@Summary Issue the PDF for a reserved point Annex (Development only)
+//	@Tags Point Annex Development
 //	@Accept json
 //	@Produce json
-//	@Param id path string true "Agreement UUID" format(uuid)
 //	@Param Idempotency-Key header string true "Stable command UUID" format(uuid)
-//	@Param request body activateMasterRequest true "Exact consent receipt"
-//	@Param x-auth-subject-id header string true "Trusted subject UUID" format(uuid)
-//	@Param x-auth-tenant-id header string true "Trusted tenant UUID" format(uuid)
-//	@Param x-auth-context-id header string true "Trusted context UUID" format(uuid)
+//	@Param x-auth-subject-id header string true "Trusted subject" format(uuid)
+//	@Param x-auth-tenant-id header string true "Trusted tenant" format(uuid)
+//	@Param x-auth-context-id header string true "Trusted context" format(uuid)
 //	@Param x-auth-permissions header string true "Trusted permissions" example(bnpl:agreements:manage:any)
+//	@Param id path string true "Agreement UUID" format(uuid)
 //	@Success 200 {object} masterIssueEnvelope
 //	@Failure 400 {object} serdser.ErrorResponse
 //	@Failure 401 {object} serdser.ErrorResponse
@@ -62,15 +53,10 @@ type activateMasterRequest struct {
 //	@Header 503 {string} X-Request-Id "Returned by the trace middleware"
 //	@Header 503 {string} X-Correlation-Id "Returned by the trace middleware"
 //	@Security PermissionAuth
-//	@Router /api/v1/admin/agreements/merchant-master/{id}/activate [post]
-func (rs developmentMasterResource) activate(c *gin.Context) {
+//	@Router /api/v1/admin/agreements/point-annexes/{id}/issue [post]
+func (rs developmentPointAnnexResource) issuePointAnnex(c *gin.Context) {
 	id, ok := agreementIDParam(c, "id")
 	if !ok {
-		return
-	}
-
-	var req activateMasterRequest
-	if !serdser.Bind(c, &req, binding.JSON) {
 		return
 	}
 
@@ -79,9 +65,7 @@ func (rs developmentMasterResource) activate(c *gin.Context) {
 		return
 	}
 
-	out, err := rs.uc.ActivateMerchantMaster(c.Request.Context(), agreementuc.ActivateMerchantMasterInput{
-		CommandID: command, AgreementID: id, ConsentCommandID: req.ConsentCommandID,
-	})
+	out, err := rs.uc.IssuePointAnnex(c.Request.Context(), rs.sources, agreementuc.IssuePointAnnexInput{CommandID: command, DraftID: id})
 	if err != nil {
 		serdser.SerErr(c, err)
 		return

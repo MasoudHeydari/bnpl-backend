@@ -10,7 +10,6 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/gin-gonic/gin/binding"
 	"github.com/google/uuid"
-
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
@@ -18,6 +17,96 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/agreementuc"
 )
+
+type issueMasterRequest struct {
+	MerchantID    model.ExternalMerchantID        `json:"merchant_id" binding:"required" swaggertype:"string" format:"uuid"`
+	DraftID       model.MerchantOnboardingDraftID `json:"draft_id" binding:"required" swaggertype:"string" format:"uuid"`
+	DraftRevision int64                           `json:"draft_revision" binding:"required,gt=0"`
+	TemplateCode  string                          `json:"template_code" binding:"required"`
+}
+
+type acceptMasterRequest struct {
+	Accepted        bool                      `json:"accepted"`
+	TemplateID      model.AgreementTemplateID `json:"template_id" binding:"required" swaggertype:"string" format:"uuid"`
+	TemplateVersion int                       `json:"template_version" binding:"required,gt=0"`
+	DocumentSHA256  string                    `json:"document_sha256" binding:"required,len=64,hexadecimal"`
+}
+
+type masterDocumentResponse struct {
+	ID              model.AgreementID         `json:"id" swaggertype:"string" format:"uuid"`
+	TemplateID      model.AgreementTemplateID `json:"template_id" swaggertype:"string" format:"uuid"`
+	TemplateVersion int                       `json:"template_version"`
+	DocumentSHA256  string                    `json:"document_sha256"`
+	Status          model.AgreementStatus     `json:"status" swaggertype:"string"`
+	DocumentPath    string                    `json:"document_path"`
+}
+
+type masterReceiptResponse struct {
+	CommandID       uuid.UUID                 `json:"command_id" swaggertype:"string" format:"uuid"`
+	AgreementID     model.AgreementID         `json:"agreement_id" swaggertype:"string" format:"uuid"`
+	TemplateID      model.AgreementTemplateID `json:"template_id" swaggertype:"string" format:"uuid"`
+	TemplateVersion int                       `json:"template_version"`
+	DocumentSHA256  string                    `json:"document_sha256"`
+	AcknowledgedAt  time.Time                 `json:"acknowledged_at"`
+}
+
+type masterIssueEnvelope struct {
+	Data masterDocumentResponse          `json:"data"`
+	Meta serdser.SuccessMetaNoPagination `json:"meta"`
+}
+
+type masterListEnvelope struct {
+	Data []masterDocumentResponse        `json:"data"`
+	Meta serdser.SuccessMetaNoPagination `json:"meta"`
+}
+
+type masterReceiptEnvelope struct {
+	Data masterReceiptResponse           `json:"data"`
+	Meta serdser.SuccessMetaNoPagination `json:"meta"`
+}
+
+func masterDocument(a model.Agreement) masterDocumentResponse {
+	return masterDocumentResponse{
+		ID: a.ID, TemplateID: a.TemplateID, TemplateVersion: a.TemplateVersion,
+		DocumentSHA256: a.DocumentSHA256, Status: a.Status,
+		DocumentPath: "/api/v1/merchant/agreements/" + a.ID.String() + "/document",
+	}
+}
+
+type activateMasterRequest struct {
+	ConsentCommandID uuid.UUID `json:"consent_command_id" binding:"required" swaggertype:"string" format:"uuid"`
+}
+
+type templatePreviewRequest struct {
+	AgreementType model.AgreementType `json:"agreement_type" binding:"required" swaggertype:"string" enums:"merchant_cooperation,merchant_master,acceptance_point_commercial_annex"`
+	TemplateCode  string              `json:"template_code" binding:"required,max=64"`
+	Version       int                 `json:"version" binding:"required,min=1"`
+	HTMLBody      string              `json:"html_body" binding:"required,max=524288"`
+}
+
+type artifactInspectionResponse struct {
+	Status           string `json:"status"`
+	OlderReservation bool   `json:"older_reservation"`
+}
+
+type reservePointAnnexRequest struct {
+	MerchantProfileID model.MerchantProfileID         `json:"merchant_profile_id" binding:"required" swaggertype:"string" format:"uuid"`
+	PointID           model.MerchantAcceptancePointID `json:"point_id" binding:"required" swaggertype:"string" format:"uuid"`
+	MasterID          model.AgreementID               `json:"master_id" binding:"required" swaggertype:"string" format:"uuid"`
+	PlanID            model.FinancingPlanID           `json:"plan_id" binding:"required" swaggertype:"string" format:"uuid"`
+	PlanVersionID     model.FinancingPlanVersionID    `json:"plan_version_id" binding:"required" swaggertype:"string" format:"uuid"`
+	ExpectedApproval  int64                           `json:"expected_approval_revision" binding:"required,gt=0"`
+	TemplateCode      string                          `json:"template_code" binding:"required"`
+}
+
+type pointAnnexDraftResponse struct {
+	ID model.AgreementID `json:"id" swaggertype:"string" format:"uuid"`
+}
+
+type pointAnnexDraftEnvelope struct {
+	Data pointAnnexDraftResponse         `json:"data"`
+	Meta serdser.SuccessMetaNoPagination `json:"meta"`
+}
 
 // createTemplateRequest is the body of a draft template creation.
 type createTemplateRequest struct {
@@ -630,4 +719,33 @@ func acceptInput(c *gin.Context, agreementID model.AgreementID) (agreementuc.Acc
 		DocumentSHA256:  req.DocumentSHA256,
 		TemplateVersion: req.TemplateVersion,
 	}, true
+}
+
+type submitAuthorityRequest struct {
+	CommandID         uuid.UUID                 `json:"command_id" binding:"required"`
+	Signer            model.SubjectID           `json:"signer_subject_id" swaggertype:"string" format:"uuid"`
+	PartyType         model.AgreementPartyType  `json:"party_type"`
+	PartyID           uuid.UUID                 `json:"party_id" binding:"required" swaggertype:"string" format:"uuid"`
+	Scope             model.SigningScope        `json:"scope"`
+	Title             string                    `json:"title"`
+	ValidFrom         time.Time                 `json:"valid_from"`
+	ValidTo           *time.Time                `json:"valid_to"`
+	EvidenceSource    string                    `json:"evidence_source"`
+	EvidenceReference string                    `json:"evidence_reference"`
+	EvidencePDF       []byte                    `json:"evidence_pdf_base64"`
+	SupersedesID      *model.SigningAuthorityID `json:"supersedes_id" swaggertype:"string" format:"uuid"`
+}
+
+type reviewAuthorityRequest struct {
+	CommandID uuid.UUID `json:"command_id" binding:"required" swaggertype:"string" format:"uuid"`
+}
+
+func authorityIDParam(c *gin.Context) (model.SigningAuthorityID, bool) {
+	id, err := model.ParseSigningAuthorityID(c.Param("authority_id"))
+	if err != nil || id.IsZero() {
+		serdser.SerErr(c, cerr.InvalidArgument(errInvalid("authority_id")))
+		return model.SigningAuthorityID{}, false
+	}
+
+	return id, true
 }
