@@ -1,6 +1,8 @@
 package merchantsettlementrs
 
-import "github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
+import (
+	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
+)
 
 // AdminCommissionSchema is a schema-only admin merchant commission payload.
 type AdminCommissionSchema adminCommissionResponse

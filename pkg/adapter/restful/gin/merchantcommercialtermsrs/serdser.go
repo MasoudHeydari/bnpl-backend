@@ -9,11 +9,38 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/gin-gonic/gin/binding"
 	"github.com/google/uuid"
-
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
+	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
+	"github.com/parstis/bnpl-backend/pkg/core/permission"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/merchantcommercialtermsuc"
 )
+
+func merchantProfileParam(c *gin.Context) (model.MerchantProfileID, bool) {
+	const op = "merchantcommercialtermsrs.merchantProfileParam"
+
+	id, err := model.ParseMerchantProfileID(c.Param("merchant_profile_id"))
+	if err != nil || id.IsZero() {
+		serdser.SerErr(c, cerr.InvalidArgument(fmt.Errorf("%s: valid internal merchant profile id is required", op)))
+
+		return model.MerchantProfileID{}, false
+	}
+
+	return id, true
+}
+
+func trustedAuth(c *gin.Context) (permission.AuthContext, bool) {
+	const op = "merchantcommercialtermsrs.trustedAuth"
+
+	auth, ok := permission.FromContext(c.Request.Context())
+	if !ok || auth.SubjectID.IsZero() || auth.TenantID.IsZero() || auth.ContextID.IsZero() {
+		serdser.SerErr(c, cerr.Unauthorized(fmt.Errorf("%s: trusted authentication context is required", op)))
+
+		return permission.AuthContext{}, false
+	}
+
+	return auth, true
+}
 
 const maxCommandBytes = 16 << 10
 
@@ -38,12 +65,6 @@ type commandResult struct {
 	DecisionID        model.DecisionID        `json:"decision_id" swaggertype:"string" format:"uuid"`
 	Status            string                  `json:"status" enums:"pending,approved,rejected"`
 	Replayed          bool                    `json:"replayed"`
-}
-
-// SuccessSchema documents the proposal and review response envelope.
-type SuccessSchema struct {
-	Data commandResult                   `json:"data"`
-	Meta serdser.SuccessMetaNoPagination `json:"meta"`
 }
 
 func toResponse(result merchantcommercialtermsuc.Output) commandResult {

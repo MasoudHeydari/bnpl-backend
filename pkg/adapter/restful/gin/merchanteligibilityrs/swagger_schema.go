@@ -1,6 +1,8 @@
 package merchanteligibilityrs
 
-import "github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
+import (
+	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
+)
 
 // CatalogSuccessSchema documents the merchant financing catalog envelope.
 type CatalogSuccessSchema struct {
