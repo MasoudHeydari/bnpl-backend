@@ -126,6 +126,65 @@ identity. Structured task counts and receipt-linked logs identify operations,
 without banking data, credentials or complete payloads. Metrics must not use
 contract/payout ID labels.
 
+## Persistent pre-dispatch retry and worker fairness
+
+The installment's commercial `due_at` is immutable. A pre-dispatch dependency
+failure releases the exact owned Claim and persists `pre_dispatch_attempt_count`
+and `next_dispatch_at` in the same fenced UPDATE. The count is saturated at the
+signed 64-bit maximum; no financial journal generation, command ID, receipt,
+position ID, token, or immutable payload is reset. A retryable execution-in-progress
+or classified concurrency outcome may defer the share without incrementing the
+dependency-failure count. A worker canceled locally releases the owned Claim
+without counting a new dependency failure; if the cleanup cannot commit, the
+lease expiry permits recovery.
+
+The nominal upper bounds for attempts 1 through 8+ are 30s, 60s, 120s, 240s,
+480s, 960s, 1920s, and 3600s. Deterministic downward jitter derived from the
+installment UUID and attempt count selects a whole-second delay in the range
+80–100% of the nominal bound. This keeps the maximum delay at one hour,
+including effective jitter at the cap. A scheduled worker, not a per-record
+timer, retries eligible installments; the default worker interval is 10m.
+The persisted timestamp is an earliest eligibility time, not a promise of
+execution at that exact second.
+
+Both claim and due-list selection use
+`GREATEST(due_at, next_dispatch_at, claim_until)` (PostgreSQL ignores NULL
+arguments) and a deterministic ID tie-breaker. A partial effective-eligibility
+index covers auto-claimable pending/adjusted/claimed rows without a manual review
+reason. Contract/plan eligibility, unapplied refunds, lease ownership and
+`FOR UPDATE SKIP LOCKED` remain in force. Even if the worker interval exceeds
+the retry delay, a repeatedly failed row has a fresh effective eligibility
+time and therefore does not permanently displace older healthy due rows.
+This does not promise a bounded wait when incoming eligible work exceeds the
+worker's capacity.
+
+Performance validation uses a disposable PostgreSQL 18.7 dataset with mixed
+eligible, deferred, future, claimed, reviewed, sent, and terminal rows plus
+plan/contract/refund joins. `EXPLAIN (ANALYZE, BUFFERS)` on the actual ClaimDue
+CTE/UPDATE with batch size 100 and rollback verified use of the expression index
+under a prepared generic plan. It replaces the existing due index rather than
+adding another overlapping index. The test is a planner experiment with
+representative row layout, not a production workload or end-to-end latency SLA.
+
+The retry count remains diagnostic history; the pending retry date is cleared
+when payout dispatch is durably authorized, the share is canceled, or it is
+placed in permanent review. An adjustment retains the existing backoff for the
+same share; backoff is not an in-flight financial instruction. Partial/full
+refund and contract cancellation remain governed by their original locks and
+financial evidence, not by the retry date. A permanent failure keeps its review
+reason and excludes the installment from new automatic sends. On database
+failure an uncommitted release or schedule rolls back together and the old lease
+remains recoverable. A new owner/generation cannot be overwritten by an old
+worker, and an already-authorized payout cannot be restored by this mechanism.
+
+The worker logs the committed scheduled retry at DEBUG with contract, merchant
+profile and installment IDs, failure class, attempt count, generation and next
+eligibility timestamp, without exposing tokens or financial payloads. The
+eighth dependency failure emits one WARN when the maximum backoff is reached;
+subsequent retries do not continuously repeat this warning. Sustained transient
+failure remains a retryable operational issue, not an inferred final financial
+failure. The warning threshold is not the independent financial write budget.
+
 ## Automatic write budget and independent reconciliation
 
 Each exact `ActivateNewPosition` and `RequestSettlement` command has a budget
@@ -162,7 +221,8 @@ payout into failure or adds to the write budget.
 
 | Failure/evidence | Automatic retry and reconciliation | Review and financial meaning |
 | --- | --- | --- |
-| Local context cancellation, DB temporary failure before committed dispatch | Release owned claim; retry exact due work later; no write authorization consumed | No remote effect from that uncommitted attempt |
+| Local worker shutdown/cancellation before committed payout dispatch | Release owned claim with bounded cleanup where possible; lease expiry recovers failed cleanup; do not increment dependency-failure count | No new payout authorization; any prior activation write remains governed by its own journal |
+| Dependency timeout, unavailable or temporary DB failure before committed payout dispatch | Atomically restore owned claim and persist retry eligibility/count when the database is writable | No new payout write authorization; an activation already authorized still consumes its own budget |
 | Context cancellation/deadline after durable dispatch; remote Canceled, Unknown, Internal | Exact replay within budget when acceptance missing; known payout uses read-only status | Outcome may already exist; exhausted budget requires review |
 | Unavailable, ResourceExhausted, circuit open/half-open refusal | Backoff and exact replay within budget; read-only queries remain independently scheduled | No authoritative proof of failure; authorization already committed counts conservatively |
 | Aborted / retryable concurrency | Same immutable identity within budget; retry lookup as appropriate | No authoritative payment conclusion |
@@ -182,3 +242,19 @@ evidence. Projection and status application acquire the execution lock before
 domain locks; this closes a race with late contradictory observations.
 No network call occurs inside these transactions. An unsuccessful review
 UPDATE inspects the current row only on the exceptional zero-row path.
+
+## Worker financial outcome counters
+
+`ProcessResult` distinguishes the seven authoritative financial outcomes:
+Requested, Processing, Unknown, Succeeded, Failed, Cancelled, Reversed. A new
+accepted status is counted once, and only after its transaction commits. For
+example, a first FC REVERSED observation and a later SUCCEEDED → REVERSED
+transition each increment only Reversed, while a first CANCELLED increments only
+Cancelled. Duplicate or same-status observations, older or unorderable
+observations, identity mismatch, and conflicting evidence do not increment a new
+financial outcome. Conflict/review and reconciliation counts are independent
+dimensions. Reconciled counts installments leased for reconciliation; Claimed,
+Sent, Released, Unresolved, Mismatched and ManualReview describe worker
+activity, not financial outcome totals. Structured task logs include each
+outcome (including `cancelled_count`) even when another batch record fails.
+The local historical installment status and economic accounting are unchanged.
