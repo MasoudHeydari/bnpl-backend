@@ -20,6 +20,7 @@ import (
 
 	"github.com/parstis/bnpl-backend/pkg/adapter/config"
 	financialcorefake "github.com/parstis/bnpl-backend/pkg/adapter/external/services/financialcore/fake"
+	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/checkoutprojection"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/checkoutsessionrs"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/creditallocationrs"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/header"
@@ -465,7 +466,7 @@ func (m dualCreditHTTP) denied(order string, kind model.CreditKind, amount uint6
 		method: http.MethodPost, path: "/api/v1/partner/checkout-sessions/" + hosted.token + "/cancel",
 		headers: hosted.headers, status: http.StatusOK,
 	})
-	var canceled checkoutsessionrs.CancelSuccessSchema
+	var canceled checkoutprojection.CancelSuccessSchema
 	require.NoError(t, json.Unmarshal(response, &canceled))
 	require.Equal(t, model.CanceledCheckoutSessionStatus, canceled.Data.Status)
 	m.assertActiveClaim(hosted, false)
