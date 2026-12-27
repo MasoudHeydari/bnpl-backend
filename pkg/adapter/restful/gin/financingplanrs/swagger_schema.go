@@ -1,6 +1,8 @@
 package financingplanrs
 
-import "github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
+import (
+	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
+)
 
 // ListSuccessSchema documents the list success envelope.
 type ListSuccessSchema struct {

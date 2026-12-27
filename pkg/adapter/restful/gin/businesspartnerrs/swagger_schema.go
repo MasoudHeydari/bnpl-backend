@@ -1,6 +1,8 @@
 package businesspartnerrs
 
-import "github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
+import (
+	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
+)
 
 // ListSuccessSchema documents the membership list success envelope.
 type ListSuccessSchema struct {
