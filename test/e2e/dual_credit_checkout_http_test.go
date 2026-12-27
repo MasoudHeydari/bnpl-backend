@@ -22,7 +22,6 @@ import (
 	financialcorefake "github.com/parstis/bnpl-backend/pkg/adapter/external/services/financialcore/fake"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/checkoutsessionrs"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/creditallocationrs"
-	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/header"
 	"github.com/parstis/bnpl-backend/pkg/core/calendar/jalali"
 	"github.com/parstis/bnpl-backend/pkg/core/external/checkoutpayment"
@@ -141,20 +140,23 @@ func TestE2E_DualCreditCheckoutForOneNewMerchantThroughHTTP(t *testing.T) {
 	require.Equal(t, afterUpfront, matrix.accounts())
 
 	first := matrix.prepareDeferred("dual-credit-deferred", dualCreditDeferred)
-	// Policy and both accounts are eligible, but the legal person holds one
-	// checkout claim across credit kinds until Merchant Verify makes it terminal.
-	matrix.assertActiveClaim(first.hosted, true)
-	const contender = "second-order-while-deferred-owned"
-	blocked := matrix.createCall(contender, dualCreditPurchaseMinor)
-	confirmations := matrix.concurrent(first.call, blocked, first.call)
-	matrix.assertClaimConflict(confirmations[1], contender)
+	// Offers and OTP do not reserve credit. Concurrent identical confirmation
+	// must not recognize exposure twice; the claim releases on recognition,
+	// not on Merchant Verify.
+	matrix.assertActiveClaim(first.hosted, false)
+	confirmations := matrix.concurrent(first.call, first.call)
 	if confirmations[0].status != http.StatusOK {
-		confirmations[0], confirmations[2] = confirmations[2], confirmations[0]
+		confirmations[0], confirmations[1] = confirmations[1], confirmations[0]
 	}
 
 	require.Equal(t, http.StatusOK, confirmations[0].status, "%s", confirmations[0].body)
-	require.Contains(t, []int{http.StatusOK, http.StatusConflict}, confirmations[2].status, "%s", confirmations[2].body)
-	matrix.assertActiveClaim(first.hosted, true)
+	require.Contains(t, []int{http.StatusOK, http.StatusConflict}, confirmations[1].status, "%s", confirmations[1].body)
+	matrix.assertActiveClaim(first.hosted, false)
+	recognized := matrix.accounts()
+	require.Equal(t, uint64(17_500_000), recognized[dualCreditUpfront.kind].exposure)
+	require.Equal(t, before[dualCreditMonthly.kind], recognized[dualCreditMonthly.kind])
+	// The next offer may be prepared while the first purchase awaits Verify.
+	second := matrix.prepareDeferred("dual-credit-monthly", dualCreditMonthly)
 	deferPayment := matrix.completeDeferred(first, confirmations[0].body)
 	matrix.assertActiveClaim(first.hosted, false)
 	afterDeferred := matrix.accounts()
@@ -163,9 +165,7 @@ func TestE2E_DualCreditCheckoutForOneNewMerchantThroughHTTP(t *testing.T) {
 	require.Equal(t, before[dualCreditMonthly.kind], afterDeferred[dualCreditMonthly.kind])
 	matrix.assertSchedule(deferPayment, dualCreditDeferred, before[dualCreditUpfront.kind].id)
 
-	// The same customer may purchase with the other account after the
-	// first checkout is terminal; neither eligibility nor credit was swapped.
-	second := matrix.prepareDeferred("dual-credit-monthly", dualCreditMonthly)
+	// The other account stays independent of the recognized prior purchase.
 	second.call.status = http.StatusOK
 	monthlyResponse := callDevelopmentControlBusiness(t, business, second.call)
 	monthlyPayment := matrix.completeDeferred(second, monthlyResponse)
@@ -544,7 +544,8 @@ func (m dualCreditHTTP) prepareDeferred(order string, plan dualCreditPlan) dualC
 	require.Len(t, otp.Code, 6)
 	return dualCreditConfirmation{hosted: hosted, call: fakePartnerRequest{
 		method: http.MethodPost, path: hosted.path + "/confirm",
-		body: fmt.Sprintf(`{"evaluation_generation":%d,"otp":%q}`, selected.Generation, otp.Code),
+		headers: map[string]string{"Idempotency-Key": "dual-credit-confirm-" + hosted.token},
+		body:    fmt.Sprintf(`{"evaluation_generation":%d,"otp":%q}`, selected.Generation, otp.Code),
 	}}
 }
 
@@ -608,31 +609,6 @@ func (m dualCreditHTTP) assertActiveClaim(hosted fakePartnerHostedFixture, activ
 	`, hosted.token).Scan(&found)
 	require.NoError(t, err)
 	require.Equal(t, active, found)
-}
-
-func (m dualCreditHTTP) assertClaimConflict(result dualCreditHTTPResult, order string) {
-	t := m.c.t
-	t.Helper()
-
-	require.Equal(t, http.StatusConflict, result.status, "%s", result.body)
-	var conflict serdser.ErrorResponse
-	require.NoError(t, json.Unmarshal(result.body, &conflict))
-	require.NotNil(t, conflict.Details)
-	var codes []string
-	for _, violation := range conflict.Details.Violations {
-		codes = append(codes, violation.Code)
-	}
-
-	require.Contains(t, codes, "CREDIT_PURCHASE_IN_PROGRESS")
-	var claims, contracts int
-	err := m.merchant.db.QueryRow(m.merchant.ctx, `
-		SELECT count(c.id), count(s.contract_id) FROM bnpl.checkout_sessions s
-		LEFT JOIN bnpl.credit_owner_checkout_claims c ON c.checkout_session_id=s.id
-		WHERE s.merchant_profile_id=$1 AND s.merchant_order_id=$2
-	`, m.merchant.onboarded.profile, order).Scan(&claims, &contracts)
-	require.NoError(t, err)
-	require.Zero(t, claims)
-	require.Zero(t, contracts)
 }
 
 func (m dualCreditHTTP) completeDeferred(p dualCreditConfirmation, body []byte) model.ContractID {

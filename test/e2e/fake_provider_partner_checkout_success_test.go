@@ -329,7 +329,8 @@ func confirmFakePartnerHostedOTP(
 	wrong := string(wrongDigit) + code[1:]
 	callFakePartnerCheckout(t, merchant.engine, fakePartnerRequest{
 		method: http.MethodPost, path: hosted.path + "/confirm", status: http.StatusBadRequest,
-		body: fmt.Sprintf(`{"evaluation_generation":%d,"otp":%q}`, generation, wrong),
+		headers: map[string]string{"Idempotency-Key": "wrong-otp-command"},
+		body:    fmt.Sprintf(`{"evaluation_generation":%d,"otp":%q}`, generation, wrong),
 	})
 	var contractCreated bool
 	err := merchant.db.QueryRow(merchant.ctx, `
@@ -340,7 +341,8 @@ func confirmFakePartnerHostedOTP(
 
 	confirmed := callFakePartnerCheckout(t, merchant.engine, fakePartnerRequest{
 		method: http.MethodPost, path: hosted.path + "/confirm", status: http.StatusOK,
-		body: fmt.Sprintf(`{"evaluation_generation":%d,"otp":%q}`, generation, code),
+		headers: map[string]string{"Idempotency-Key": "valid-otp-command"},
+		body:    fmt.Sprintf(`{"evaluation_generation":%d,"otp":%q}`, generation, code),
 	})
 	var confirmation checkoutsessionrs.HostedExternalConfirmSuccessSchema
 	require.NoError(t, json.Unmarshal(confirmed.Body.Bytes(), &confirmation))

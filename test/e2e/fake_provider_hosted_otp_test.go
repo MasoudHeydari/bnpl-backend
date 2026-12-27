@@ -111,7 +111,7 @@ func TestE2E_FakeProviderHostedCheckoutOTP(t *testing.T) {
 	}
 
 	payload.OTP = string(wrongDigit) + code[1:]
-	response = postHostedFakeOTP(t, engine, path+"/confirm", payload)
+	response = postHostedFakeOTP(t, engine, path+"/confirm", payload, "wrong-otp-command")
 	require.Equal(t, http.StatusBadRequest, response.Code)
 	afterWrong := h.queryOTPChallenge(seed.Session.ID)
 	require.Equal(t, 1, afterWrong.AttemptCount)
@@ -120,7 +120,7 @@ func TestE2E_FakeProviderHostedCheckoutOTP(t *testing.T) {
 	require.Zero(t, h.fc.committedPaymentCount())
 
 	payload.OTP = code
-	response = postHostedFakeOTP(t, engine, path+"/confirm", payload)
+	response = postHostedFakeOTP(t, engine, path+"/confirm", payload, "valid-otp-command")
 	require.Equal(t, http.StatusOK, response.Code)
 	consumed := h.queryOTPChallenge(seed.Session.ID)
 	require.NotNil(t, consumed.VerifiedAt)
@@ -129,12 +129,12 @@ func TestE2E_FakeProviderHostedCheckoutOTP(t *testing.T) {
 	require.NotNil(t, row.ContractID)
 	require.Equal(t, 1, h.fc.committedPaymentCount())
 
-	response = postHostedFakeOTP(t, engine, path+"/confirm", payload)
+	response = postHostedFakeOTP(t, engine, path+"/confirm", payload, "valid-otp-command")
 	require.Equal(t, http.StatusConflict, response.Code)
 	require.Equal(t, 1, h.countCheckoutPaymentAttempts(*row.ContractID))
 }
 
-func postHostedFakeOTP(t *testing.T, engine *gin.Engine, path string, input any) *httptest.ResponseRecorder {
+func postHostedFakeOTP(t *testing.T, engine *gin.Engine, path string, input any, keys ...string) *httptest.ResponseRecorder {
 	t.Helper()
 
 	body, err := json.Marshal(input)
@@ -142,6 +142,9 @@ func postHostedFakeOTP(t *testing.T, engine *gin.Engine, path string, input any)
 
 	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, path, bytes.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
+	if len(keys) > 0 {
+		req.Header.Set("Idempotency-Key", keys[0])
+	}
 	response := httptest.NewRecorder()
 	engine.ServeHTTP(response, req)
 
