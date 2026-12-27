@@ -5,6 +5,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/parstis/bnpl-backend/pkg/core/model"
+	"github.com/parstis/bnpl-backend/pkg/core/usecase/creditallocationuc"
+
 	"github.com/stretchr/testify/require"
 )
 
@@ -31,4 +34,21 @@ func TestCreditAllocationTransportPreservesInputContract(t *testing.T) {
 	compareCreditInput(t, toEligibilityInput, append(common, "{\"national_code\":\"0012345678\",\"group_code\":null}", "{\"group_code\":\"\"}")...)
 	compareCreditInput(t, toRuleInput, append(common, "{\"scope\":\"group\",\"group_code\":\"workers\",\"currency\":\"IRR\",\"credit_kind\":\"pay_in_installments\",\"strategy\":\"fixed_limit\",\"fixed_amount_minor\":18446744073709551615}", "{\"fixed_amount_minor\":18446744073709551616}", "{\"eligibility_id\":\"invalid\"}")...)
 	compareCreditInput(t, toDefaultInput, append(common, "{\"enabled\":null}", "{\"enabled\":false}", "{\"enabled\":true,\"currency\":\"IRR\",\"credit_kind\":\"pay_next_month\"}")...)
+}
+
+func TestCreditAllocationResponseProjectionPreservesWire(t *testing.T) {
+	for _, old := range []model.CreditAllocationRule{{}, {FixedAmountMinor: 18446744073709551615, Version: 2, GroupCode: new(string)}} {
+		before, err := json.Marshal(old)
+		require.NoError(t, err)
+		after, err := json.Marshal(toCreditAllocationRuleResponse(old))
+		require.NoError(t, err)
+		require.JSONEq(t, string(before), string(after))
+	}
+	var out creditallocationuc.EligibilityOutput
+	out.Entry.NationalCode = "0012345678"
+	before, err := json.Marshal(out)
+	require.NoError(t, err)
+	after, err := json.Marshal(toEligibilityOutputResponse(out))
+	require.NoError(t, err)
+	require.JSONEq(t, string(before), string(after))
 }
