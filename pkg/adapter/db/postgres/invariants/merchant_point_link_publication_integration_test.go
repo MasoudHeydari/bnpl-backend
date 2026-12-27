@@ -731,7 +731,7 @@ func verifyPublishedPointCheckoutPreparation(
 	var noAttempt bool
 	err = f.runtime.Pool.QueryRow(f.ctx, "SELECT status, confirmation_attempt_id IS NULL FROM checkout_sessions WHERE id=$1", created.SessionID).Scan(&status, &noAttempt)
 	require.NoError(t, err)
-	require.Equal(t, "unavailable", status)
+	require.Equal(t, "open", status)
 	require.True(t, noAttempt, "preparation has no payment authority")
 
 	return input

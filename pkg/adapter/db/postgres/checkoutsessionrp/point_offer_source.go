@@ -32,7 +32,7 @@ SELECT id, customer_id, evaluation_generation, merchant_profile_id, merchant_acc
 FROM checkout_sessions
 WHERE id = $1 AND customer_id = $2 AND evaluation_generation = $3
 	AND merchant_profile_id = $4 AND merchant_acceptance_point_id = $5 AND merchant_payment_link_id = $6
-	AND origin = 'internal' AND purchase_channel = 'payment_link' AND status = 'unavailable'
+	AND origin = 'internal' AND purchase_channel = 'payment_link' AND status IN ('open', 'unavailable')
 FOR UPDATE`
 
 	stored, err := postgres.QueryOne[pointOfferSourceRow](

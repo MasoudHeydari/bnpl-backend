@@ -54,13 +54,14 @@ func TestPointContractHasCollectionOrEntitlement(t *testing.T) {
 	require.True(t, pointContractHasCollectionOrEntitlement(model.Contract{SuccessfulFinancialPaymentAttemptID: &success}))
 }
 
-func TestPublicPointBuyerStatusMapsCanceledContract(t *testing.T) {
+func TestPublicPointBuyerStatusKeepsPersistedTerminalState(t *testing.T) {
 	t.Parallel()
 
 	status := publicPointBuyerStatus(repo.PublishedPointBuyerSession{
+		Session:        model.CheckoutSession{Status: model.CompletedCheckoutSessionStatus},
 		FinancialClaim: true, ContractStatus: model.CanceledContractStatus,
 	}, time.Unix(10, 0).UTC())
-	require.Equal(t, model.CanceledCheckoutSessionStatus, status)
+	require.Equal(t, model.CompletedCheckoutSessionStatus, status)
 }
 
 func TestApplyPointUpfrontPaymentTerminalFailure_CancelsPendingContract(t *testing.T) {

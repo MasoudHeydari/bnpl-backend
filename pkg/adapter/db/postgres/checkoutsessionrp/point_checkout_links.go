@@ -15,13 +15,13 @@ type pointCheckoutLinkRow struct {
 const exactPointSession = `
 WHERE id = $1 AND customer_id = $2 AND merchant_profile_id = $3
 	AND merchant_acceptance_point_id = $4 AND merchant_payment_link_id = $5
-	AND evaluation_generation = $6 AND status = 'unavailable'
+	AND evaluation_generation = $6
 `
 
 func (q txQueryer) AttachPointCheckoutDecision(ctx context.Context, binding model.PointCheckoutDecisionSource) error {
 	const statement = `
 UPDATE checkout_sessions SET decision_id = $7
-` + exactPointSession + `	AND (decision_id IS NULL OR decision_id = $7)
+` + exactPointSession + `	AND status IN ('open', 'unavailable') AND (decision_id IS NULL OR decision_id = $7)
 RETURNING id`
 
 	s := binding.Checkout
@@ -54,7 +54,7 @@ func (q txQueryer) AttachPointCheckoutContract(
 	const statement = `
 UPDATE checkout_sessions SET contract_id = $8, settlement_destination_id = $9,
  settlement_destination_version = $10, settlement_destination_observed_at = $11
-` + exactPointSession + `	AND decision_id = $7 AND contract_id IS NULL
+` + exactPointSession + `	AND status IN ('open', 'unavailable') AND decision_id = $7 AND contract_id IS NULL
 RETURNING id`
 
 	_, err := postgres.QueryOne[pointCheckoutLinkRow](

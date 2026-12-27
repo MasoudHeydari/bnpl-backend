@@ -103,7 +103,7 @@ INSERT INTO checkout_sessions (
 	merchant_profile_id, merchant_acceptance_point_id, merchant_payment_link_id, customer_id, origin,
 	purchase_channel, merchant_order_id, idempotency_key, public_token, return_destination, return_url,
 	requested_amount_minor, currency, status, expires_at, created_at, updated_at
-) VALUES ($1,$2,$3,$4,'internal','payment_link',$5,$5,$6,'payment-link',$7,$8,$9,'unavailable',$10,$11,$11)
+) VALUES ($1,$2,$3,$4,'internal','payment_link',$5,$5,$6,'payment-link',$7,$8,$9,CASE WHEN $12::bigint > 0 THEN 'open' ELSE 'unavailable' END,$10,$11,$11)
 ON CONFLICT (merchant_profile_id, idempotency_key) DO NOTHING
 RETURNING id, customer_id, evaluation_generation, merchant_profile_id, merchant_acceptance_point_id, merchant_payment_link_id`
 
@@ -123,6 +123,7 @@ RETURNING id, customer_id, evaluation_generation, merchant_profile_id, merchant_
 		in.Currency,
 		in.ExpiresAt,
 		in.Now,
+		in.PublishedActivationRevision,
 	)
 	if err != nil {
 		if cerr.IsCode(err, cerr.CodeResourceNotFound) {

@@ -688,6 +688,10 @@ func (uc *UseCase) finalizeMerchantFundingActivation(
 				return err
 			}
 
+			if err = uc.completeRecognizedPointCheckoutTx(ctx, tx, activated, now); err != nil {
+				return err
+			}
+
 			activatedNow = true
 			output = CreateContractOutput{
 				Result:          prepared.Result,

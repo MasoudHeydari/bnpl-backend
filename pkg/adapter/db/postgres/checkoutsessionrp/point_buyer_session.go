@@ -13,24 +13,27 @@ import (
 
 type publishedPointBuyerSessionRow struct {
 	pointOfferSourceRow
-	Token              model.CheckoutSessionToken  `db:"public_token"`
-	Origin             model.CheckoutSessionOrigin `db:"origin"`
-	Channel            model.PurchaseChannel       `db:"purchase_channel"`
-	AmountMinor        uint64                      `db:"requested_amount_minor"`
-	Currency           model.Currency              `db:"currency"`
-	SelectedKind       model.CreditKind            `db:"selected_kind"`
-	ExpiresAt          time.Time                   `db:"expires_at"`
-	DecisionID         *model.DecisionID           `db:"decision_id"`
-	ContractID         *model.ContractID           `db:"contract_id"`
-	ActivationRevision int64                       `db:"activation_revision"`
-	PlanKind           model.CreditKind            `db:"plan_kind"`
-	PlanCode           string                      `db:"plan_code"`
-	PlanVersion        int                         `db:"plan_version"`
-	PlanInstallments   int                         `db:"plan_installments"`
-	PlanInitialPayment bool                        `db:"plan_initial_payment"`
-	SourceUsable       bool                        `db:"source_usable"`
-	FinancialClaim     bool                        `db:"financial_claim"`
-	ContractStatus     model.ContractStatus        `db:"contract_status"`
+	Status             model.CheckoutSessionStatus     `db:"status"`
+	CompletedAt        *time.Time                      `db:"completed_at"`
+	CompletionMethod   *model.CheckoutCompletionMethod `db:"completion_method"`
+	Token              model.CheckoutSessionToken      `db:"public_token"`
+	Origin             model.CheckoutSessionOrigin     `db:"origin"`
+	Channel            model.PurchaseChannel           `db:"purchase_channel"`
+	AmountMinor        uint64                          `db:"requested_amount_minor"`
+	Currency           model.Currency                  `db:"currency"`
+	SelectedKind       model.CreditKind                `db:"selected_kind"`
+	ExpiresAt          time.Time                       `db:"expires_at"`
+	DecisionID         *model.DecisionID               `db:"decision_id"`
+	ContractID         *model.ContractID               `db:"contract_id"`
+	ActivationRevision int64                           `db:"activation_revision"`
+	PlanKind           model.CreditKind                `db:"plan_kind"`
+	PlanCode           string                          `db:"plan_code"`
+	PlanVersion        int                             `db:"plan_version"`
+	PlanInstallments   int                             `db:"plan_installments"`
+	PlanInitialPayment bool                            `db:"plan_initial_payment"`
+	SourceUsable       bool                            `db:"source_usable"`
+	FinancialClaim     bool                            `db:"financial_claim"`
+	ContractStatus     model.ContractStatus            `db:"contract_status"`
 }
 
 // ReadPublishedPointBuyerSession authorizes the buyer through the stored
@@ -51,6 +54,7 @@ func (*Repo) ReadPublishedPointBuyerSession(
 SELECT s.id, s.customer_id, s.evaluation_generation, s.merchant_profile_id,
        s.merchant_acceptance_point_id, s.merchant_payment_link_id, s.public_token,
        s.origin, s.purchase_channel, s.requested_amount_minor, s.currency, s.expires_at,
+       s.status, s.completed_at, s.completion_method,
        s.decision_id, s.contract_id, l.point_activation_revision AS activation_revision,
        COALESCE(a.credit_kind, '') AS selected_kind, COALESCE(k.status, '') AS contract_status,
        p.credit_kind AS plan_kind, p.code AS plan_code, v.version AS plan_version,
@@ -120,6 +124,7 @@ WHERE c.external_subject_id=$1
 			MerchantPaymentLinkID: &row.PaymentLinkVersionID, CustomerID: &row.CustomerID,
 			RequestedAmountMinor: row.AmountMinor, Currency: row.Currency, SelectedCreditKind: row.SelectedKind,
 			ExpiresAt: row.ExpiresAt, DecisionID: row.DecisionID, ContractID: row.ContractID,
+			Status: row.Status, CompletedAt: row.CompletedAt, CompletionMethod: row.CompletionMethod,
 			EvaluationGeneration: int(row.EvaluationGeneration),
 		},
 		Source: row.asPointCheckoutSource(), ActivationRevision: row.ActivationRevision,

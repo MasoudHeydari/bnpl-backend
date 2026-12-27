@@ -96,7 +96,11 @@ func (uc *UseCase) EnsureMerchantEntitlement(
 				activatedAt = *bound.ActivatedAt
 			}
 
-			return uc.merchantSettlement.RecordActivationTx(ctx, tx, recorded.Quote, activatedAt)
+			if bindErr = uc.merchantSettlement.RecordActivationTx(ctx, tx, recorded.Quote, activatedAt); bindErr != nil {
+				return bindErr
+			}
+
+			return uc.completeRecognizedPointCheckoutTx(ctx, tx, bound, now)
 		})
 	})
 }

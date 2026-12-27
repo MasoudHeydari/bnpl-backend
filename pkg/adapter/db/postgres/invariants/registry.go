@@ -7,15 +7,33 @@ const Migration = "000_schema.sql"
 const policyRevisionTrigger = "bump_managed_policy_assignment_revision"
 
 // MigrationSHA256 fingerprints the reviewed baseline schema SQL.
-const MigrationSHA256 = "sha256:1a3bfbe99e0edf95b2dd05a65362a85ab53e5a84e9fec05c210a330aadae8e98"
+const MigrationSHA256 = "sha256:369d9deb6f2671f749126ce794ab2047418da5e7d755e13e1488f54fc9062f07"
 
 var managed = []Invariant{
+	{
+		Name: "credit_owner_checkout_claims_immutable", Description: "Claim ownership and release evidence are durable.",
+		Owner: "Checkout", Schema: "bnpl", Table: "credit_owner_checkout_claims", Trigger: "credit_owner_checkout_claims_immutable", Function: "guard_checkout_claim_history", Migration: Migration,
+		Code: "pkg/adapter/db/postgres/checkoutsessionrp", EnabledState: "O", TriggerType: 31, Deferred: false,
+		FunctionSHA256: "4b959448b6165c87b5f02c44045fd34cf1e09f33bba468461fdbd9ebcbf2c317", Guidance: "Restore reviewed financial checkout admission and release enforcement.",
+	},
+	{
+		Name: "checkout_sessions_person_claim", Description: "Financial admission is exclusive per Credit Owner.",
+		Owner: "Checkout", Schema: "bnpl", Table: "checkout_sessions", Trigger: "checkout_sessions_person_claim", Function: "maintain_credit_owner_checkout_claim", Migration: Migration,
+		Code: "pkg/adapter/db/postgres/checkoutsessionrp", EnabledState: "O", TriggerType: 21, Deferred: false,
+		FunctionSHA256: "dce2934c5dbaf1a5a8ffe2560ec73797a1f7b8af83d3ad5264b0db0081736287", Guidance: "Restore reviewed financial checkout admission and release enforcement.",
+	},
+	{
+		Name: "release_checkout_claim_after_activation", Description: "Recognized exposure releases only the matching purchase at commit.",
+		Owner: "Checkout", Schema: "bnpl", Table: "contracts", Trigger: "release_checkout_claim_after_activation", Function: "release_checkout_claim_after_activation", Migration: Migration,
+		Code: "pkg/adapter/db/postgres/checkoutsessionrp", EnabledState: "O", TriggerType: 17, Deferred: true,
+		FunctionSHA256: "9e1dcf099b84162a2a050841b4977edbb526fd94ebad771e2020df94ed5bf465", Guidance: "Restore reviewed financial checkout admission and release enforcement.",
+	},
 	{
 		Name: "guard_point_checkout_financial_confirmation", Description: "Append-only financial confirmation requires the exact live published commitment.",
 		Owner: "Checkout", Schema: "bnpl", Table: "point_checkout_financial_confirmations",
 		Trigger: "guard_point_checkout_financial_confirmation", Function: "guard_point_checkout_financial_confirmation", Migration: Migration,
 		Code: "pkg/adapter/db/postgres/checkoutsessionrp", EnabledState: "O", TriggerType: 31,
-		FunctionSHA256: "c0430c3934f746f7f3c26b36571609b678b1b3a9d433a1ba872e5ded33125960",
+		FunctionSHA256: "c6addce4fa7e3e2211e9a44a854f8b823b6efd5e5adb353d2eee3e8f5098a1b5",
 		Guidance:       "Restore the reviewed live publication, exact attribution and immutable confirmation guard.",
 	},
 	{

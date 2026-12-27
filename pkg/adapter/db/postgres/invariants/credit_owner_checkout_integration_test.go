@@ -16,8 +16,8 @@ import (
 )
 
 // TestCreditOwnerCheckoutClaimIsExclusive proves that two phone accounts for
-// one national code cannot own concurrent hosted credit checkouts, even if the
-// products are different. The uniqueness guarantee comes from PostgreSQL.
+// one national code may open concurrent checkouts but cannot enter two financial
+// confirmations concurrently, even if the products are different. The uniqueness guarantee comes from PostgreSQL.
 func TestCreditOwnerCheckoutClaimIsExclusive(t *testing.T) {
 	f := newFixture(t, true)
 	ctx := f.ctx
@@ -124,79 +124,49 @@ WHERE checkout_session_id = (SELECT id FROM checkout_sessions WHERE public_token
 	require.NoError(t, err)
 	require.Zero(t, monthlyClaims)
 
-	// The Partner checkout has not selected any product, but one owner
-	// must already hold the exclusive slot after the CRS account is bound.
+	// Opening and binding a second account does not reserve anything.
 	require.NoError(t, newCheckout(f.customer, "a", nil))
+	require.NoError(t, newCheckout(secondCustomerID, "b", nil))
+	var openClaims int
+	err = f.pool.Pool.QueryRow(ctx, `SELECT count(*) FROM credit_owner_checkout_claims
+WHERE credit_owner_id=$1 AND released_at IS NULL`, ownerID).Scan(&openClaims)
+	require.NoError(t, err)
+	require.Zero(t, openClaims)
 
-	// Even the schema owner must not be able to release a live claim by an
-	// UPDATE that bypasses the hosted Checkout state transition.
+	confirm := func(label string) error {
+		_, err := f.pool.Pool.Exec(ctx, `UPDATE checkout_sessions
+SET status='confirming', confirmation_attempt_id=gen_random_uuid() WHERE public_token=$1`,
+			"cs_"+strings.Repeat(label, 64))
+		return err
+	}
+	require.NoError(t, confirm("a"))
 	_, err = f.pool.Pool.Exec(ctx, `UPDATE credit_owner_checkout_claims
-SET released_at = now() WHERE credit_owner_id = $1 AND released_at IS NULL`, ownerID)
+SET released_at=now() WHERE credit_owner_id=$1 AND released_at IS NULL`, ownerID)
 	assertViolation(t, err, "23514")
-
-	// A second unselected Create from another enrolled phone is rejected.
-	err = newCheckout(secondCustomerID, "b", nil)
-	require.Error(t, err)
+	err = confirm("b")
 	var pgError *pgconn.PgError
 	require.ErrorAs(t, err, &pgError)
 	require.Equal(t, "23505", pgError.Code)
 	require.Equal(t, "credit_owner_checkout_in_progress", pgError.ConstraintName)
+	var status string
+	err = f.pool.Pool.QueryRow(ctx, `SELECT status FROM checkout_sessions WHERE public_token=$1`,
+		"cs_"+strings.Repeat("b", 64)).Scan(&status)
+	require.NoError(t, err)
+	require.Equal(t, "open", status)
 
-	// Once the first session reaches a genuine terminal status, the existing
-	// claim is released. A different account may then proceed independently.
-	f.exec(t, `UPDATE checkout_sessions SET status='expired'
+	// Safe pre-contract reopen is not financial ambiguity. It releases only
+	// the exact old claim and can later acquire a new one for that session.
+	f.exec(t, `UPDATE checkout_sessions SET status='open', confirmation_attempt_id=NULL
 WHERE public_token=$1`, "cs_"+strings.Repeat("a", 64))
-
-	var releasedCount int
-	err = f.pool.Pool.QueryRow(ctx, `SELECT count(*) FROM credit_owner_checkout_claims
-WHERE credit_owner_id=$1 AND released_at IS NOT NULL`, ownerID).Scan(&releasedCount)
+	require.NoError(t, confirm("b"))
+	require.ErrorAs(t, confirm("a"), &pgError)
+	f.exec(t, `UPDATE checkout_sessions SET status='expired', confirmation_attempt_id=NULL
+WHERE public_token=$1`, "cs_"+strings.Repeat("b", 64))
+	require.NoError(t, confirm("a"))
+	var historyCount, activeCount int
+	err = f.pool.Pool.QueryRow(ctx, `SELECT count(*), count(*) FILTER (WHERE released_at IS NULL)
+FROM credit_owner_checkout_claims WHERE credit_owner_id=$1`, ownerID).Scan(&historyCount, &activeCount)
 	require.NoError(t, err)
-	require.Equal(t, 1, releasedCount, "terminal claim history must be retained")
-	require.NoError(t, newCheckout(secondCustomerID, "b", nil))
-
-	// Reproduce the actual Partner Create path: INSERT first persists an
-	// unbound checkout, then CRS resolution binds the customer with UPDATE.
-	// NULL selected_credit_kind must not postpone person-wide checkout locking.
-	unboundToken := "cs_" + strings.Repeat("d", 64)
-	f.exec(t, `
-INSERT INTO checkout_sessions (
- public_token,origin,merchant_profile_id,merchant_outlet_id,purchase_channel,
- idempotency_key,merchant_order_id,
- return_destination,return_url,requested_amount_minor,currency,status,expires_at
-) VALUES($1,'external_partner',$2,$3,'online','checkout-d','order-d',
- 'merchant','https://example.test/return',1000000,'IRR','open',now()+interval '30 minutes')`,
-		unboundToken, merchantID, outletID,
-	)
-
-	var beforeBind int
-	err = f.pool.Pool.QueryRow(ctx, `SELECT count(*) FROM credit_owner_checkout_claims
-WHERE checkout_session_id=(SELECT id FROM checkout_sessions WHERE public_token=$1)`,
-		unboundToken,
-	).Scan(&beforeBind)
-	require.NoError(t, err)
-	require.Zero(t, beforeBind, "unknown merchant phone may not claim arbitrary legal-person credit")
-
-	// B already owns the person's checkout slot, even though B has not
-	// selected a credit product. Binding A's unselected session must fail.
-	_, err = f.pool.Pool.Exec(ctx, `UPDATE checkout_sessions SET customer_id=$1 WHERE public_token=$2`,
-		f.customer, unboundToken,
-	)
-	require.ErrorAs(t, err, &pgError)
-	require.Equal(t, "credit_owner_checkout_in_progress", pgError.ConstraintName)
-
-	// The failed bind did not mutate the unbound checkout. After the safe
-	// terminal transition releases B's claim, retrying the bind succeeds.
-	f.exec(t, `UPDATE checkout_sessions SET status='expired' WHERE public_token=$1`,
-		"cs_"+strings.Repeat("b", 64),
-	)
-	f.exec(t, `UPDATE checkout_sessions SET customer_id=$1 WHERE public_token=$2`,
-		f.customer, unboundToken,
-	)
-	var afterBind int
-	err = f.pool.Pool.QueryRow(ctx, `SELECT count(*) FROM credit_owner_checkout_claims
-WHERE checkout_session_id=(SELECT id FROM checkout_sessions WHERE public_token=$1) AND released_at IS NULL`,
-		unboundToken,
-	).Scan(&afterBind)
-	require.NoError(t, err)
-	require.Equal(t, 1, afterBind, "account binding must own the exclusive slot before product selection")
+	require.Equal(t, 3, historyCount)
+	require.Equal(t, 1, activeCount)
 }

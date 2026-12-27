@@ -4187,14 +4187,17 @@ CREATE TABLE IF NOT EXISTS checkout_sessions (
             AND purchase_channel = 'payment_link'
         )
     ),
-    -- Internal point sessions may bind exact decision and contract evidence.
-    -- A public checkout or financial attempt still requires admission.
+    -- Point previews are never public purchases. Published Point checkouts
+    -- persist their real lifecycle; immutable Point confirmation supplies authority.
     CONSTRAINT chk_checkout_sessions_point_no_payment CHECK (
         merchant_acceptance_point_id IS NULL
         OR (
-            status = 'unavailable'
-            AND confirmation_attempt_id IS NULL
+            confirmation_attempt_id IS NULL
             AND (contract_id IS NULL OR decision_id IS NOT NULL)
+            AND (
+                (idempotency_key LIKE 'point-publication-preparation:%' AND status IN ('open', 'processing', 'completed', 'canceled', 'expired'))
+                OR (idempotency_key NOT LIKE 'point-publication-preparation:%' AND status = 'unavailable')
+            )
         )
     ),
     CONSTRAINT chk_checkout_sessions_customer_phone_pair CHECK (
@@ -4384,30 +4387,42 @@ WHERE
 contract_id IS NOT NULL;
 
 -- -----------------------------------------------------------------------------
--- One in-flight checkout per legal person across all accounts / credit kinds.
+-- One unresolved financial checkout per legal person across accounts and kinds.
 -- -----------------------------------------------------------------------------
--- A claim is append-only audit evidence. Releasing a Checkout records when
--- the exclusive lease ended; it never deletes the original owner/Session link.
+-- Opening, evaluating and selecting an offer do not reserve credit. A claim
+-- begins with financial admission; historical claims survive safe termination.
 CREATE TABLE IF NOT EXISTS credit_owner_checkout_claims (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     credit_owner_id uuid NOT NULL REFERENCES credit_owners (id),
-    checkout_session_id uuid NOT NULL UNIQUE REFERENCES checkout_sessions (id),
+    checkout_session_id uuid NOT NULL REFERENCES checkout_sessions (id),
     acquired_at timestamptz NOT NULL DEFAULT now(),
     released_at timestamptz NULL,
     CONSTRAINT chk_checkout_claim_release_chronology CHECK (released_at IS NULL OR released_at >= acquired_at)
 );
 
--- Partial uniqueness preserves historical claims while preventing a second
--- concurrent Checkout from any account of the legal person. Each Session has
--- exactly one claim for its entire lifetime (the table UNIQUE enforces this).
 CREATE UNIQUE INDEX uq_checkout_claim_active_owner
 ON credit_owner_checkout_claims (credit_owner_id) WHERE released_at IS NULL;
 
--- Runtime is permitted to update ONLY released_at. This additional trigger
--- makes an early/manual release impossible even with that SQL permission.
+-- A safely reopened unlinked checkout may acquire a fresh historical claim.
+CREATE UNIQUE INDEX uq_checkout_claim_active_session
+ON credit_owner_checkout_claims (checkout_session_id) WHERE released_at IS NULL;
+
 CREATE OR REPLACE FUNCTION bnpl.guard_checkout_claim_history() RETURNS trigger
-LANGUAGE plpgsql SET search_path = bnpl, pg_temp AS $guard_checkout_claim$
+LANGUAGE plpgsql SET search_path = pg_catalog, bnpl AS $guard_checkout_claim$
 BEGIN
+    IF TG_OP = 'INSERT' THEN
+        IF NEW.released_at IS NOT NULL OR NOT EXISTS (
+            SELECT 1 FROM bnpl.checkout_sessions cs
+            JOIN bnpl.customer_profiles cp ON cp.id = cs.customer_id
+            LEFT JOIN bnpl.contracts c ON c.id = cs.contract_id
+            WHERE cs.id = NEW.checkout_session_id AND cp.credit_owner_id = NEW.credit_owner_id
+              AND (cs.status IN ('confirming', 'processing') OR (cs.status = 'open' AND c.status = 'payment_pending'))
+              AND (c.id IS NULL OR c.status = 'payment_pending')
+        ) THEN
+            RAISE EXCEPTION USING ERRCODE = '23514', CONSTRAINT = 'checkout_claim_requires_admission', MESSAGE = 'Checkout claim requires financial admission for its Credit Owner';
+        END IF;
+        RETURN NEW;
+    END IF;
     IF TG_OP = 'DELETE' THEN
         RAISE EXCEPTION USING ERRCODE = '23514', CONSTRAINT = 'checkout_claim_history_immutable', MESSAGE = 'Checkout claim evidence cannot be deleted';
     END IF;
@@ -4418,25 +4433,42 @@ BEGIN
        OR OLD.released_at IS NOT NULL
        OR NEW.released_at IS NULL
        OR NOT EXISTS (
-           SELECT 1 FROM checkout_sessions cs
-           WHERE cs.id = NEW.checkout_session_id
-             AND cs.status IN ('completed', 'canceled', 'expired', 'unavailable')
+           SELECT 1 FROM bnpl.checkout_sessions cs
+           LEFT JOIN bnpl.contracts c ON c.id = cs.contract_id
+           WHERE cs.id = NEW.checkout_session_id AND (
+               -- A safe unlinked reopen invalidates the old confirmation attempt.
+               (c.id IS NULL AND (cs.status IN ('canceled', 'expired', 'unavailable')
+                   OR (cs.status = 'open' AND cs.confirmation_attempt_id IS NULL)))
+               OR (cs.status IN ('canceled', 'expired') AND c.status IN ('canceled', 'expired')
+                   AND c.activated_at IS NULL AND c.financial_merchant_entitlement_id IS NULL
+                   AND c.successful_financial_payment_attempt_id IS NULL
+                   AND NOT EXISTS (SELECT 1 FROM bnpl.payment_attempts pa WHERE pa.contract_id=c.id
+                       AND (pa.state NOT IN ('failed', 'canceled') OR NOT pa.financial_outcome_resolved
+                           OR pa.financial_paid_at IS NOT NULL OR pa.applied_at IS NOT NULL)))
+               OR (c.status IN ('active', 'defaulted', 'completed', 'canceling')
+                   AND c.credit_owner_id = NEW.credit_owner_id AND c.activated_at IS NOT NULL
+                   AND c.financial_merchant_entitlement_id IS NOT NULL
+                   AND (c.remaining_principal_amount_minor = 0 OR EXISTS (
+                       SELECT 1 FROM bnpl.credit_transactions ct
+                       WHERE ct.credit_account_id=c.credit_account_id AND ct.type='exposure_increased'
+                         AND ct.reason_code='contract_activated' AND ct.reference_type='contract'
+                         AND ct.reference_id=c.id AND ct.amount_minor >= c.remaining_principal_amount_minor)))
+           )
        ) THEN
-        RAISE EXCEPTION USING ERRCODE = '23514', CONSTRAINT = 'checkout_claim_release_before_terminal', MESSAGE = 'Checkout claim can be released only after terminal Session status';
+        RAISE EXCEPTION USING ERRCODE = '23514', CONSTRAINT = 'checkout_claim_release_before_terminal', MESSAGE = 'Checkout claim requires safe termination or committed financial exposure';
     END IF;
     RETURN NEW;
 END
 $guard_checkout_claim$;
 
 CREATE TRIGGER credit_owner_checkout_claims_immutable
-BEFORE UPDATE OR DELETE ON credit_owner_checkout_claims FOR EACH ROW
+BEFORE INSERT OR UPDATE OR DELETE ON credit_owner_checkout_claims FOR EACH ROW
 EXECUTE FUNCTION bnpl.guard_checkout_claim_history();
 
--- Applied in the same INSERT/UPDATE that binds an authenticated CRS account
--- to the Session. All SQL is executed with the normal Runtime privileges;
--- no SECURITY DEFINER bypasses the strict BNPL function-security registry.
+-- The session transition and the person-wide uniqueness check commit together.
+-- Keep the claim during an open linked retry; only the exact Session releases it.
 CREATE OR REPLACE FUNCTION bnpl.maintain_credit_owner_checkout_claim() RETURNS trigger
-LANGUAGE plpgsql SET search_path = bnpl, pg_temp AS $checkout_claim$
+LANGUAGE plpgsql SET search_path = pg_catalog, bnpl AS $checkout_claim$
 DECLARE owner_id uuid;
 DECLARE holder_id uuid;
 BEGIN
@@ -4447,42 +4479,32 @@ BEGIN
         RETURN NEW;
     END IF;
 
-    -- Only a terminal Session may release an active claim. A stale local
-    -- expires_at is insufficient while financial reconciliation is pending.
-    IF NEW.status IN ('completed', 'canceled', 'expired', 'unavailable') THEN
-        UPDATE credit_owner_checkout_claims
+    IF NEW.status IN ('completed', 'verify_pending', 'cancellation_pending') AND NOT EXISTS (
+        SELECT 1 FROM bnpl.contracts c WHERE c.id=NEW.contract_id AND c.financial_merchant_entitlement_id IS NOT NULL
+    ) THEN
+        RETURN NEW;
+    END IF;
+    IF NEW.status IN ('completed', 'canceled', 'expired', 'unavailable', 'verify_pending', 'cancellation_pending')
+       OR (NEW.status = 'open' AND NEW.contract_id IS NULL AND NEW.confirmation_attempt_id IS NULL) THEN
+        UPDATE bnpl.credit_owner_checkout_claims
         SET released_at = greatest(clock_timestamp(), acquired_at)
         WHERE checkout_session_id = NEW.id AND released_at IS NULL;
         RETURN NEW;
     END IF;
 
-    -- Having credit does not yet authorize an unenrolled account to purchase.
-    IF NOT EXISTS (
-        SELECT 1
-          FROM customer_credit_enrollments e
-          JOIN credit_accounts ca ON ca.id = e.credit_account_id
-         WHERE e.customer_id = NEW.customer_id
-           AND e.credit_owner_id = (SELECT credit_owner_id FROM customer_profiles WHERE id = NEW.customer_id)
-           AND ca.scope_generation = (SELECT scope_generation FROM credit_owners WHERE id=ca.credit_owner_id)
-           AND ca.currency = NEW.currency
-           -- An unselected Partner Create must acquire the person-level
-           -- slot as soon as the CRS-resolved customer is bound. Both product
-           -- accounts may qualify; selection later narrows to one kind.
-           AND (NEW.selected_credit_kind IS NULL OR ca.credit_kind = NEW.selected_credit_kind)
-           AND ca.status = 'active'
-           AND ca.effective_from <= statement_timestamp()
-           AND (ca.expires_at IS NULL OR ca.expires_at > statement_timestamp())
-    ) THEN
+    IF (NEW.status NOT IN ('confirming', 'processing') AND NOT (NEW.status = 'open' AND NEW.contract_id IS NOT NULL))
+       OR (NEW.contract_id IS NOT NULL AND NOT EXISTS (
+           SELECT 1 FROM bnpl.contracts c WHERE c.id=NEW.contract_id AND c.status='payment_pending')) THEN
         RETURN NEW;
     END IF;
 
-    SELECT credit_owner_id INTO STRICT owner_id FROM customer_profiles WHERE id = NEW.customer_id;
-    INSERT INTO credit_owner_checkout_claims (credit_owner_id, checkout_session_id, acquired_at)
-    VALUES (owner_id, NEW.id, NEW.created_at)
+    SELECT credit_owner_id INTO STRICT owner_id FROM bnpl.customer_profiles WHERE id = NEW.customer_id;
+    INSERT INTO bnpl.credit_owner_checkout_claims (credit_owner_id, checkout_session_id, acquired_at)
+    VALUES (owner_id, NEW.id, clock_timestamp())
     ON CONFLICT DO NOTHING;
 
     SELECT checkout_session_id INTO holder_id
-    FROM credit_owner_checkout_claims
+    FROM bnpl.credit_owner_checkout_claims
     WHERE credit_owner_id = owner_id AND released_at IS NULL;
     IF holder_id IS DISTINCT FROM NEW.id THEN
         RAISE EXCEPTION USING ERRCODE = '23505', CONSTRAINT = 'credit_owner_checkout_in_progress', MESSAGE = 'A credit purchase is already in progress for this person';
@@ -4494,6 +4516,28 @@ $checkout_claim$;
 CREATE TRIGGER checkout_sessions_person_claim
 AFTER INSERT OR UPDATE ON checkout_sessions FOR EACH ROW
 EXECUTE FUNCTION bnpl.maintain_credit_owner_checkout_claim();
+
+-- Activation may precede the hosted status projection. Release at the same
+-- transaction commit, after entitlement and exposure have both been persisted.
+CREATE FUNCTION bnpl.release_checkout_claim_after_activation() RETURNS trigger
+LANGUAGE plpgsql SET search_path = pg_catalog, bnpl AS $release_checkout_claim$
+BEGIN
+    IF NEW.status = 'active' AND NEW.financial_merchant_entitlement_id IS NOT NULL
+       AND (OLD.status IS DISTINCT FROM NEW.status
+            OR OLD.financial_merchant_entitlement_id IS DISTINCT FROM NEW.financial_merchant_entitlement_id) THEN
+        UPDATE bnpl.credit_owner_checkout_claims coc
+        SET released_at = greatest(clock_timestamp(), coc.acquired_at)
+        FROM bnpl.checkout_sessions cs
+        WHERE cs.contract_id=NEW.id AND coc.checkout_session_id=cs.id
+          AND coc.credit_owner_id=NEW.credit_owner_id AND coc.released_at IS NULL;
+    END IF;
+    RETURN NEW;
+END
+$release_checkout_claim$;
+
+CREATE CONSTRAINT TRIGGER release_checkout_claim_after_activation
+AFTER UPDATE ON contracts DEFERRABLE INITIALLY DEFERRED
+FOR EACH ROW EXECUTE FUNCTION bnpl.release_checkout_claim_after_activation();
 
 -- -----------------------------------------------------------------------------
 -- OTP challenges
@@ -5280,7 +5324,7 @@ BEGIN
             AND s.merchant_profile_id = NEW.merchant_profile_id AND s.merchant_acceptance_point_id = NEW.acceptance_point_id
             AND s.merchant_outlet_id IS NULL AND s.purchase_channel = 'payment_link' AND s.origin = 'internal'
             AND s.idempotency_key ~ '^point-publication-preparation:[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$'
-            AND s.status = 'unavailable' AND s.confirmation_attempt_id IS NULL
+            AND s.status = 'open' AND s.confirmation_attempt_id IS NULL
             AND s.expires_at > NEW.claimed_at
             AND s.decision_id = NEW.decision_id AND s.contract_id = NEW.contract_id
             AND s.settlement_destination_id = NEW.destination_id
@@ -5313,6 +5357,13 @@ BEGIN
             USING ERRCODE = '23514', CONSTRAINT = 'guard_point_checkout_financial_confirmation';
     END IF;
 
+    -- Persist the start of financial processing with the exact immutable claim.
+    UPDATE bnpl.checkout_sessions SET status='processing', updated_at=NEW.claimed_at
+    WHERE id=NEW.checkout_session_id AND contract_id=NEW.contract_id AND status='open';
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'point checkout financial confirmation lost its session'
+            USING ERRCODE = '23514', CONSTRAINT = 'guard_point_checkout_financial_confirmation';
+    END IF;
     RETURN NEW;
 END;
 $body$;
@@ -7789,6 +7840,9 @@ GRANT SELECT, INSERT ON bnpl.credit_owner_checkout_claims TO bnpl;
 
 -- Runtime may release terminal claims, but cannot delete or alter ownership.
 GRANT UPDATE (released_at) ON bnpl.credit_owner_checkout_claims TO bnpl;
+
+GRANT EXECUTE ON FUNCTION bnpl.guard_checkout_claim_history(),
+    bnpl.maintain_credit_owner_checkout_claim(), bnpl.release_checkout_claim_after_activation() TO bnpl;
 
 GRANT UPDATE (
     effective_from,

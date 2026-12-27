@@ -700,7 +700,12 @@ SET status = 'completed',
 	completion_method = 'automatic',
 	completed_at = $2::timestamptz,
 	updated_at = $2::timestamptz
-WHERE merchant_acceptance_point_id IS NULL AND id = $1
+WHERE id = $1
+  AND (merchant_acceptance_point_id IS NULL OR EXISTS (
+      SELECT 1 FROM point_checkout_financial_confirmations f JOIN contracts c ON c.id=f.contract_id
+      WHERE f.checkout_session_id=checkout_sessions.id AND f.contract_id=checkout_sessions.contract_id
+        AND c.status='active' AND c.financial_merchant_entitlement_id IS NOT NULL
+  ))
   AND status IN ('open', 'confirming', 'processing')
   AND purchase_channel = 'payment_link'
 RETURNING` + checkoutSessionColumns

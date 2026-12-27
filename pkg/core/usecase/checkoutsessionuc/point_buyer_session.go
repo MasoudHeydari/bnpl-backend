@@ -71,7 +71,7 @@ func (uc *UseCase) GetPublishedPointCheckoutSession(
 
 	out := GetPaymentLinkSessionOutput{Session: stored.Session, CreditOptions: []CreditOption{}}
 	sourceOpen := stored.Session.Status == model.OpenCheckoutSessionStatus
-	out.NewCommitmentAllowed = sourceOpen && sources.RequireNewConfirmation != nil && sources.RequireNewConfirmation() == nil
+	out.NewCommitmentAllowed = sourceOpen && !stored.FinancialClaim && stored.SourceUsable && sources.RequireNewConfirmation != nil && sources.RequireNewConfirmation() == nil
 	if stored.Session.DecisionID != nil {
 		offer, err := uc.publicPointBuyerOffer(ctx, stored.Session)
 		if err != nil {
@@ -291,32 +291,21 @@ func (uc *UseCase) publicPointBuyerOffer(ctx context.Context, session model.Chec
 }
 
 func publicPointBuyerStatus(row repo.PublishedPointBuyerSession, at time.Time) model.CheckoutSessionStatus {
-	if row.FinancialClaim {
-		switch row.ContractStatus {
-		case model.ActiveContractStatus, model.CompletedContractStatus, model.DefaultedContractStatus:
-			return model.CompletedCheckoutSessionStatus
+	// Financial and terminal states are persisted, never inferred from Contract
+	// status. A temporarily unavailable source must not erase a purchase result.
+	if row.FinancialClaim || row.Session.Status.IsTerminal() {
+		return row.Session.Status
+	}
 
-		case model.CanceledContractStatus:
-			return model.CanceledCheckoutSessionStatus
-
-		case model.ExpiredContractStatus:
+	if row.Session.Status == model.OpenCheckoutSessionStatus && row.Session.ContractID == nil {
+		if row.Session.IsExpiredAt(at) {
 			return model.ExpiredCheckoutSessionStatus
+		}
 
-		case model.CancelingContractStatus:
-			return model.CancellationPendingCheckoutSessionStatus
-
-		default:
-			return model.ProcessingCheckoutSessionStatus
+		if !row.SourceUsable {
+			return model.UnavailableCheckoutSessionStatus
 		}
 	}
 
-	if row.ContractStatus == model.ExpiredContractStatus || row.Session.IsExpiredAt(at) {
-		return model.ExpiredCheckoutSessionStatus
-	}
-
-	if !row.SourceUsable {
-		return model.UnavailableCheckoutSessionStatus
-	}
-
-	return model.OpenCheckoutSessionStatus
+	return row.Session.Status
 }
