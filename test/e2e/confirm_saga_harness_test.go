@@ -164,6 +164,7 @@ func (o paymentURLBarrierObserver) PaymentURLObtained(ctx context.Context, contr
 }
 
 type confirmSagaHarnessOptions struct {
+	pool                                     repo.Pool
 	customerSubjectResolver                  extcustomer.SubjectResolver
 	organizationalCredit                     bool
 	hooks                                    checkoutsessionuc.ConfirmationSagaHooks
@@ -212,7 +213,10 @@ func newConfirmSagaHarness(t *testing.T, opts confirmSagaHarnessOptions) *confir
 		return fixedClock.Now()
 	})
 
-	pool := &postgres.Pool{Pool: testDB}
+	var pool repo.Pool = &postgres.Pool{Pool: testDB}
+	if opts.pool != nil {
+		pool = opts.pool
+	}
 	repos := app.Repos
 
 	checkoutPolicies, err := checkoutcatalog.NewRegistry()
