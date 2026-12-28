@@ -4,7 +4,7 @@
 // 	protoc        v3.21.12
 // source: financial/payoutdestination/v1/merchant_settlement_readiness.proto
 
-package v1
+package payoutdestinationv1
 
 import (
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
@@ -327,7 +327,7 @@ const file_financial_payoutdestination_v1_merchant_settlement_readiness_proto_ra
 	"\x15AMBIGUOUS_DESTINATION\x10\x02B\b\n" +
 	"\x06result2\xe6\x01\n" +
 	"\"MerchantSettlementReadinessService\x12\xbf\x01\n" +
-	"\x1eGetMerchantSettlementReadiness\x12M.parstis.financial.payoutdestination.v1.GetMerchantSettlementReadinessRequest\x1aN.parstis.financial.payoutdestination.v1.GetMerchantSettlementReadinessResponseb\x06proto3"
+	"\x1eGetMerchantSettlementReadiness\x12M.parstis.financial.payoutdestination.v1.GetMerchantSettlementReadinessRequest\x1aN.parstis.financial.payoutdestination.v1.GetMerchantSettlementReadinessResponseB^Z\\github.com/parstis/bnpl-backend/gen/proto/financial/payoutdestination/v1;payoutdestinationv1b\x06proto3"
 
 var (
 	file_financial_payoutdestination_v1_merchant_settlement_readiness_proto_rawDescOnce sync.Once

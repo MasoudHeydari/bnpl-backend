@@ -2,6 +2,7 @@ syntax = "proto3";
 
 package parstis.financial.common.v1;
 
+option go_package = "github.com/parstis/bnpl-backend/gen/proto/financial/common/v1;financialcommonv1";
 
 // Stable public Financial wire primitives only.
 // FinancialScope, operation statuses, request envelopes, and economics stay

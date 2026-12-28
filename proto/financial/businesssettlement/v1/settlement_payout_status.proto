@@ -2,6 +2,7 @@ syntax = "proto3";
 
 package parstis.financial.businesssettlement.v1;
 
+option go_package = "github.com/parstis/bnpl-backend/gen/proto/financial/businesssettlement/v1;businesssettlementv1";
 
 import "google/protobuf/timestamp.proto";
 

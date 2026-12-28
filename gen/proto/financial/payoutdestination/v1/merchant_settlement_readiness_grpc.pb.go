@@ -4,7 +4,7 @@
 // - protoc             v3.21.12
 // source: financial/payoutdestination/v1/merchant_settlement_readiness.proto
 
-package v1
+package payoutdestinationv1
 
 import (
 	context "context"

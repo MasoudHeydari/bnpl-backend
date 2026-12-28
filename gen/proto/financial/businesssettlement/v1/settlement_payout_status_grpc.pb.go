@@ -4,7 +4,7 @@
 // - protoc             v3.21.12
 // source: financial/businesssettlement/v1/settlement_payout_status.proto
 
-package v1
+package businesssettlementv1
 
 import (
 	context "context"

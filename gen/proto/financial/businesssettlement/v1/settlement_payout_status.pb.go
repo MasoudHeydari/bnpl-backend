@@ -4,7 +4,7 @@
 // 	protoc        v3.21.12
 // source: financial/businesssettlement/v1/settlement_payout_status.proto
 
-package v1
+package businesssettlementv1
 
 import (
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
@@ -234,7 +234,7 @@ const file_financial_businesssettlement_v1_settlement_payout_status_proto_rawDes
 	"\"SETTLEMENT_PAYOUT_STATUS_CANCELLED\x10\x06\x12%\n" +
 	"!SETTLEMENT_PAYOUT_STATUS_REVERSED\x10\a2\xd4\x01\n" +
 	"\x1dSettlementPayoutStatusService\x12\xb2\x01\n" +
-	"\x19GetSettlementPayoutStatus\x12I.parstis.financial.businesssettlement.v1.GetSettlementPayoutStatusRequest\x1aJ.parstis.financial.businesssettlement.v1.GetSettlementPayoutStatusResponseb\x06proto3"
+	"\x19GetSettlementPayoutStatus\x12I.parstis.financial.businesssettlement.v1.GetSettlementPayoutStatusRequest\x1aJ.parstis.financial.businesssettlement.v1.GetSettlementPayoutStatusResponseB`Z^github.com/parstis/bnpl-backend/gen/proto/financial/businesssettlement/v1;businesssettlementv1b\x06proto3"
 
 var (
 	file_financial_businesssettlement_v1_settlement_payout_status_proto_rawDescOnce sync.Once

@@ -4,7 +4,7 @@
 // 	protoc        v3.21.12
 // source: financial/businesssettlement/v1/settlement_position_lookup.proto
 
-package v1
+package businesssettlementv1
 
 import (
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
@@ -317,7 +317,7 @@ const file_financial_businesssettlement_v1_settlement_position_lookup_proto_rawD
 	"\x12NO_ACTIVE_POSITION\x10\x01\x12\x1e\n" +
 	"\x1aACTIVE_POSITION_INELIGIBLE\x10\x022\xd3\x01\n" +
 	"\x1fSettlementPositionLookupService\x12\xaf\x01\n" +
-	"\x18LookupSettlementPosition\x12H.parstis.financial.businesssettlement.v1.LookupSettlementPositionRequest\x1aI.parstis.financial.businesssettlement.v1.LookupSettlementPositionResponseb\x06proto3"
+	"\x18LookupSettlementPosition\x12H.parstis.financial.businesssettlement.v1.LookupSettlementPositionRequest\x1aI.parstis.financial.businesssettlement.v1.LookupSettlementPositionResponseB`Z^github.com/parstis/bnpl-backend/gen/proto/financial/businesssettlement/v1;businesssettlementv1b\x06proto3"
 
 var (
 	file_financial_businesssettlement_v1_settlement_position_lookup_proto_rawDescOnce sync.Once

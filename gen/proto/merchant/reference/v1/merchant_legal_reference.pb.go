@@ -463,7 +463,7 @@ const file_merchant_reference_v1_merchant_legal_reference_proto_rawDesc = "" +
 	"%LEGAL_VERIFICATION_STATUS_UNSPECIFIED\x10\x00\x12&\n" +
 	"\"LEGAL_VERIFICATION_STATUS_VERIFIED\x10\x012\xc0\x01\n" +
 	"\x1dMerchantLegalReferenceService\x12\x9e\x01\n" +
-	"\x19GetMerchantLegalReference\x12?.parstis.merchant.reference.v1.GetMerchantLegalReferenceRequest\x1a@.parstis.merchant.reference.v1.GetMerchantLegalReferenceResponseB\x94\x01Z\x91\x01github.com/pinto-team/parstis_super_app/merchant-service/contracts/external/reference/v1/gen/go/parstis/merchant/reference/v1;merchantreferencev1b\x06proto3"
+	"\x19GetMerchantLegalReference\x12?.parstis.merchant.reference.v1.GetMerchantLegalReferenceRequest\x1a@.parstis.merchant.reference.v1.GetMerchantLegalReferenceResponseBUZSgithub.com/parstis/bnpl-backend/gen/proto/merchant/reference/v1;merchantreferencev1b\x06proto3"
 
 var (
 	file_merchant_reference_v1_merchant_legal_reference_proto_rawDescOnce sync.Once

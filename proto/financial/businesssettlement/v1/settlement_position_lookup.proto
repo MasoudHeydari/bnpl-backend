@@ -2,6 +2,7 @@ syntax = "proto3";
 
 package parstis.financial.businesssettlement.v1;
 
+option go_package = "github.com/parstis/bnpl-backend/gen/proto/financial/businesssettlement/v1;businesssettlementv1";
 
 // Read contract only. Never registers, activates or changes a position.
 // A separate mTLS workload capability and entitlement source ownership are required.

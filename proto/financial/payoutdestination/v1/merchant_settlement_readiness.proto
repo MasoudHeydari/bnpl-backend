@@ -2,6 +2,8 @@ syntax = "proto3";
 
 package parstis.financial.payoutdestination.v1;
 
+option go_package = "github.com/parstis/bnpl-backend/gen/proto/financial/payoutdestination/v1;payoutdestinationv1";
+
 import "google/protobuf/timestamp.proto";
 
 // Read-only observation. Does not reserve the destination or authorize a payout.
