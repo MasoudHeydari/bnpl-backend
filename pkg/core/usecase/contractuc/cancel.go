@@ -122,11 +122,12 @@ func (uc *UseCase) Cancel(
 
 					switch contractRow.Status {
 					case model.ActiveContractStatus:
-						// TODO: Cancellation is deferred. Finalize the Financial Core
-						// cancellation and entitlement reversal contracts and review
-						// settlement, commission, refund, recovery, and credit exposure
-						// before enabling it. Never release credit or change obligations
-						// without an authoritative Financial Core result.
+						// TODO(verification-cancellation): New active-contract cancellation
+						// remains disabled. The future timeout orchestration must use a
+						// durable cancellation identity, not impersonate this customer
+						// command. Review settlement, commission, refund, recovery and
+						// exposure before enabling it; never release credit or change
+						// obligations without authoritative Financial Core evidence.
 						if !uc.CancellationSaga.AllowInitiation {
 							return cerr.ServiceUnavailable(nil)
 						}

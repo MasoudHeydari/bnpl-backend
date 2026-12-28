@@ -152,6 +152,8 @@ Manifest بسته `PACKAGING_ONLY_NOT_PUBLISHED` است؛ پاسخ واقعی ه
 
 ## FC-008: Cancellation و Entitlement Reversal
 
+**تصمیم جدید P5-07:** قرارداد آیندهٔ مورد توافق `parstis.financial.financingcancellation.v1.FinancingCancellationService` با `ApplyFinancingCancellation` و `GetFinancingCancellationStatus` است؛ مسئولیت‌ها و معیار پذیرش در [معماری Checkout](../../architecture/checkout-architecture.fa.md#verification-timeout-and-deferred-financial-cancellation) ثبت شده‌اند. وضعیت یکپارچگی اجرایی همچنان معوق است و این ثبت تأیید Wire یا نتیجهٔ مالی واقعی محسوب نمی‌شود.
+
 **فاز:** ۴/۵ · **اولویت:** حیاتی · **وضعیت:** `awaiting_confirmation` · **مانع Production:** برای قطعیت برگشت تعهد و تسویه دیررس بله.
 
 **دامنهٔ کاهش‌یافته: Deferred.** شروع لغو و Entitlement Reversal فعال نیستند. بازگشایی مشروط به قرارداد معتبر، پوشش مالی و بازبینی P4-R04 تا P4-R08 است.

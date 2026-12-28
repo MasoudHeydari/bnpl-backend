@@ -82,7 +82,7 @@ requires Partner Inquiry `verify_pending` then idempotent `POST .../verify`.
 
 Opening, binding a customer, obtaining a Decision/Offer and selecting terms do not acquire a financial Checkout Claim or reserve exposure. Financial confirmation admission is serialized in PostgreSQL for the legal Credit Owner (including accounts and credit products), not just Customer or Merchant. A conflict rejects a second purchase before a new contract, attempt or financial write can start. The original, financially admitted checkout owns its durable claim across restart, ambiguous outcome and safe retry. Successful recognition, active contract and persisted credit exposure release only that claim; a prior checkout awaiting merchant verification/cancellation can coexist with a new purchase using remaining credit. Authoritative evidence is never inferred from browser redirects or wall-clock expiry.
 
-Published Point Payment Links persist an actual checkout state and exact Point/link revision, with no synthetic Outlet. Successful automatic completion is written durably with contract activation/recognized entitlement; merchant Sales uses completed checkout evidence and existing access scope. POS/Website require timely `merchant_verified`, while Payment Link uses `automatic`. A missed deadline produces durable `cancellation_pending`: no new Position or payout is authorized; exact previously authorized financial commands remain recoverable. Until the official FC compensation/refund contract is confirmed, retain previous financial evidence and exposure, do not claim refund/cancellation success.
+Published Point Payment Links persist an actual checkout state and exact Point/link revision, with no synthetic Outlet. Successful automatic completion is written durably with contract activation/recognized entitlement; merchant Sales uses completed checkout evidence and existing access scope. POS/Website require timely `merchant_verified`, while Payment Link uses `automatic`. A missed deadline produces durable `cancellation_pending`: no new Position or payout is authorized; exact previously authorized financial commands remain recoverable. Until the deferred financial cancellation integration establishes authoritative committed effects, retain previous financial evidence and exposure; do not claim refund/cancellation success. See the [verification timeout decision](#verification-timeout-and-deferred-financial-cancellation).
 
 A definitively unsuccessful initial payment can return to `open` with the same contract and decision, until the effective payment deadline. A distinct authorized retry has a new client-generated Idempotency-Key; the backend selects and fences the current definitively failed predecessor; it rechecks credit, source, terms and deadline. The new attempt persists an immutable retry_of_attempt_id; uniqueness ensures only one replacement for each predecessor. A replay resolves the command-bound attempt instead of choosing the latest; recovery never authorizes a new attempt. An unseen key arriving after another replacement has definitively failed can authorize the next replacement, but an overlapping request that previously observed an older predecessor must not retarget. See [Checkout payment retry rules](../ai/checkout-payment-retry.md). The original command is bound to the initial Saga identity. The public payment_required is a current action projection, distinct from frozen activation mode. Unknown or contradictory results retain the existing command and require reconciliation. A safe owner-authorized cancellation fences the original purchase; never free credit solely on an expired Checkout TTL. Payment Link uses authenticated continuation, POS/Website retain fresh OTP where required.
 
@@ -221,9 +221,101 @@ new generation. `payment_required` + `redirect_url` are not proof of payment.
 
 P5-01 is **ACCEPTED_RISK**: after Customer Reference binding, the existing pre-OTP Hosted projection still includes limited balances; the merchant receives the checkout token and can read the same existing surface. Binding is not OTP authorization, and accepted exposure is not permission to add customer data. Payment Link retains authenticated customer login.
 
-P5-07 is **DEFERRED**: financially successful checkouts whose merchant verification expires enter `cancellation_pending` and may stay there until authoritative financial resolution becomes available. This is not success, a completed cancellation, a refund, a credit release, or a basis for verifying late. Phase 4 Cancellation, Refund and new Recovery remain deferred.
+P5-07 is **DEFERRED by the Product Owner**: see the current [verification timeout and deferred financial cancellation](#verification-timeout-and-deferred-financial-cancellation) decision. Phase 4 Cancellation, standalone Refund and new Recovery remain deferred.
 
 Managed Preview, Selection and historical Offer identity are resolved or frozen plan code, version, installment count and initial-payment requirement. The historical contract view references the exact immutable version. Product-specific rejection leaves selection open when no global restriction applies. The Preview is advisory; final commitment and provider authority remain separate gates.
+
+<a id="verification-timeout-and-deferred-financial-cancellation"></a>
+
+## Verification timeout and deferred financial cancellation
+
+**Current owner decision:** the merchant is responsible for submitting Verify on
+time for purchases requiring manual merchant verification (Online/Website and
+POS). Automatic financial cancellation after a missed Verify deadline is
+intentionally deferred; it is not a blocker to continued development of other
+BNPL capabilities. This decision does not waive Verify, establish financial
+success, or certify end-to-end live financial cancellation readiness. Payment
+Links, including Acceptance Point Payment Links, retain their existing automatic
+commercial completion path after authoritative financial success.
+
+### Current behavior and safety boundary
+
+- After durable financial success, the session enters `verify_pending`. The
+  verification policy v1 stores `verification_deadline_at` as verification
+  pending time plus **30 minutes**; Verify is permitted strictly before that
+  stored deadline. Merchant/outlet ownership, order identity, linked active
+  contract and idempotent replay of a previously accepted Verify remain required.
+  A new Verify at or after the deadline is rejected, even before the expiry job
+  runs. Merchant responsibility does not permit BNPL to verify on its behalf.
+- `checkout_verification_expiry` locks due `verify_pending` rows (batch and
+  `FOR UPDATE SKIP LOCKED`), marks them `cancellation_pending` and enqueues
+  `bnpl.checkout.cancellation_pending.v1` in the same local transaction as the
+  transition. It does **not** start `contract_cancellation_request`, call FC,
+  cancel the linked contract, reverse an entitlement, refund money, or release
+  financial exposure. The event is lifecycle evidence, not a financial receipt.
+- `cancellation_pending` is non-fulfillable, not a completed financial
+  cancellation; neither timeout nor an operational action alone can mark it
+  `completed`/`canceled`. The linked contract's valid prior financial evidence
+  and exposure remain until a valid financial resolution. This pending case
+  may persist indefinitely and reduce remaining spendable credit; it requires
+  operational follow-up as an unresolved obligation, not a manual alteration of
+  financial truth. A previously activated purchase does not bar another purchase
+  using genuinely remaining credit under the existing credit-owner rules.
+- Settlement due-selection and the final dispatch authorization require the
+  exact linked `completed` Checkout with positive commercial completion evidence
+  (`merchant_verified` before the deadline for Online/POS, `automatic` for Payment
+  Link). No new Position activation or settlement payout is authorized for an
+  unverified/pending purchase. Recovery of previously authorized operations and
+  application of authoritative historical results remain distinct, preserved
+  paths. See `merchantsettlementinstallmentrp.commercialCheckoutMatch` and
+  `merchantsettlementuc.loadSharedClaim`.
+- The current `contractuc.Cancel` initiation gate remains disabled in runtime
+  composition; existing cancellation replay/recovery and authoritative evidence
+  handling remain intact. The cancellation saga is separate, not wired to the
+  timeout transition. The cancellation integration selected for Noop/real gRPC
+  providers currently returns unsupported rather than declaring success. A
+  customer-owned cancellation command, transport ACK, and elapsed time are not
+  evidence of committed financial compensation.
+
+Implementation sites: [`ExpirePendingMerchantVerifications`](../../pkg/core/usecase/checkoutsessionuc/expire_pending_verifications.go),
+[`VerifyByMerchant`](../../pkg/core/usecase/checkoutsessionuc/verify_by_merchant.go),
+[`checkoutverification/v1`](../../pkg/core/policy/staticpolicy/checkoutverification/v1/policy.go),
+[`Cancel`](../../pkg/core/usecase/contractuc/cancel.go),
+[`cancellation saga`](../../pkg/core/usecase/contractuc/cancellation_saga.go) and
+[`cancellation Noop`](../../pkg/adapter/external/services/financialcore/contractcancellation/noop/client.go).
+Operational tracking: [BNPL-OPS-004](../coordination/bnpl-operations/README.md#bnpl-ops-004).
+
+### Agreed future Financial Core boundary (not implemented)
+
+The Product Owner's coordination with FC records the following future contract:
+package `parstis.financial.financingcancellation.v1`, service
+`FinancingCancellationService`, RPCs `ApplyFinancingCancellation` and
+`GetFinancingCancellationStatus`. This identifies the intended integration;
+there is no new BNPL Proto, client, configured RPC, feature flag or executable
+cancellation flow. Wire details and committed-result semantics must be available
+before implementation. See [FC-008](../coordination/financial-core/README.md#fc-008).
+
+FC owns the complete cancellation of financial effects: reversal of the merchant
+entitlement, correction of receivable, payable and fee, refund of money actually
+collected to the customer's wallet where applicable, durable lookup of the
+operation by stable identity, and an authoritative receipt of committed effects.
+With no upfront payment, no initial cash refund may be invented; with upfront
+payment, the actual collected amount and wallet effect need FC evidence. Any
+other already-collected amounts or existing settlement/recovery effects must be
+covered by the authoritative contract. Wallets, balances and refunds are FC
+responsibilities; BNPL must not implement an independent wallet or money transfer.
+
+Completion of this deferred item requires explicit wire contract and receipt
+validation (including already-sent/paid settlement and recovery effects), stable
+idempotent Apply/Get recovery for timeout/ambiguous results/restart, preservation
+of current financial and commercial fences, and local finalization only after
+verified committed effects. Validate purchases with and without upfront payment,
+late/duplicate/conflicting evidence, cancellation versus payout, and successful
+replay without a second financial effect in isolated tests and subsequently a
+controlled FC integration. Maintain pending and escalate operationally when the
+result is unknown, rejected or incomplete. Do not change the existing state
+machine, credit-release policy or refund contract merely to make timeout appear
+resolved.
 
 ## Durable Point financial command execution
 

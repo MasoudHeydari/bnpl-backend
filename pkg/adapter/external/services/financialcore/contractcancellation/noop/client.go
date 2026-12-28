@@ -18,6 +18,12 @@ func New() *Client {
 }
 
 // RequestCancellation refuses to fabricate Financial Core cancellation success.
+//
+// TODO(verification-cancellation): Integrate the future Financial Core
+// FinancingCancellationService (ApplyFinancingCancellation and
+// GetFinancingCancellationStatus) in a real adapter when its wire contract and
+// committed receipt semantics are available. Keep this placeholder fail-closed;
+// neither transport acknowledgement nor timeout establishes a financial result.
 func (c *Client) RequestCancellation(
 	_ context.Context,
 	_ extcontractcancellation.RequestCancellationInput,
