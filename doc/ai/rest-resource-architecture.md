@@ -84,3 +84,162 @@ architectural refactor does not re-label that message as localized or change
 the wire contract. A separate localization change needs independent behavioral
 review. Other response DTOs explicitly project the existing fields; no new
 identity or internal fields are exposed.
+
+## Mandatory mapper and error boundaries
+
+The following rules apply to every Resource (including Development-only and
+Production-only files), not just the examples listed here. A function's actual
+responsibility and resolved types determine its placement; renaming a mapper
+never makes it compliant.
+
+| Rule | MUST / MUST NOT | Reason and real example | Architecture diagnostic |
+| --- | --- | --- | --- |
+| Endpoint file | MUST have one independently registered HTTP endpoint per snake_case handler-named file. A true alias may share an endpoint; MUST NOT hide multiple independent handlers in a shared helper. | Makes a route's transport flow discoverable. See `merchantpaymentlinkrs/rotate.go`; Point branches belong to their corresponding `paymentlinkrs/confirm.go`, `get_checkout_session.go`, `select_selection.go` and `create_checkout_session.go`. | `multiple endpoint handlers`, `handler file name` |
+| Resource registration | MUST define Resource dependencies, constructors, groups, middleware and route registration in `resource.go` or the explicit build-specific registration file. MUST NOT implement an endpoint there. | Makes route and permission coverage independently reviewable; see `merchantterminalrs/resource.go` and `swaggerrs/resource_production.go`. | `handler in resource registration`, `route registration outside resource`, `non-wiring function in resource` |
+| HTTP request mapping | MUST declare transport DTOs, extract/validate HTTP inputs and map them to UseCase inputs in `serdser.go`. MUST NOT bind Core entities or UseCase inputs directly (even through pointers, aliases or local bind helpers). | Keeps wire validation and identity provenance separate from Core. See `checkoutsessionrs/ConfirmHostedExternal` and its `toConfirmHostedExternalInput`. | `transport DTO outside standard file`, `direct binding to Core`, `inline transport DTO construction`, `inline UseCase input construction` |
+| HTTP response mapping | MUST construct response, nested response, list, pagination, optional and pointer fields in `serdser.go`. MUST NOT construct them inside an endpoint/helper file. Preserve exact JSON omission, nil versus empty slices, amounts, timestamps, UUID and enums. | Prevents accidental changes to public contracts. See `merchantpaymentlinkrs/toRotateResponse`, `agreementrs/toSigningAuthorityResponse`, `repaymentbatchrs/toStatusResponse`, `businesspartnerrs/toObligationPage`. | `inline transport DTO construction`, `transport mapper outside serdser.go` |
+| Mapper purity | MUST NOT invoke repositories, external services or UseCase collaborators from a mapper. A mapper MAY perform pure transport validation and convert named scalars. The Handler MUST retain UseCase orchestration, errors and HTTP status/success code/message selection. | Separates transformations from behavior and dependencies. See `paymentlinkrs/session_lookup.go` for the shared authoritative Outlet/session lookup; its inputs and resulting Core command are mapped in `serdser.go`. | `business dependency call in serdser.go` |
+| Resource errors | MUST define Resource-specific error constructors in `error.go`. MUST preserve error code, message key, internal cause, details and HTTP mapping. Use common `serdser.SerErr`, `SerValidationErr`, and standard `cerr` constructors directly where appropriate; do not wrap them merely for style. | One place to audit nonstandard public errors. See `checkoutsessionrs/error.go`, `paymentlinkrs/error.go`, `merchantpaymentlinkrs/error.go`, `creditallocationrs/error.go`. | `resource error constructor outside error.go` |
+| Documentation schemas | MUST place Swagger-only envelopes and schemas in `swagger_schema.go`; MUST NOT run endpoint or mapping code there. Regenerate via `make swagger`; do not hand-edit generated files. | API definition changes can be reviewed independently of implementation. See `agreementrs/swagger_schema.go`. | `Swagger envelope outside schema file`, `function in Swagger schema file` |
+| Dependency direction | Resource packages MUST NOT import each other or concrete Database/Messaging/external adapters. Use explicitly scoped shared transport projections or Core use cases. Core MUST remain independent of HTTP/Gin. MUST NOT create catch-all utility packages. | Keeps transport independent of infrastructure. See `checkoutprojection`. | `cross-resource dependency`, `infrastructure dependency` |
+| Permission and build boundaries | MUST preserve permission, authentication, ownership, middleware order and build-profile exposure. Development does not justify weakening these guards. | Existing public APIs and production capability builds retain distinct exposure rules. See `cmd/bnpl/bootstrap/permission_contract_test.go`, `route_test.go` and `swagger_coverage_test.go`. | Both build-profile architecture checks and bootstrap permission/Swagger coverage checks |
+| Automation | Architecture checks MUST discover new `*rs` Resource packages without a hardcoded list; MUST detect type-related violations rather than relying on mapper name prefixes; MUST NOT use broad exceptions or skip failures. | Prevents structural regressions as the application grows. See `architecture_test.go` and its typed and fixture helpers. | Deterministic path/line/column, symbol, rule and remedy |
+
+### Correct and incorrect patterns
+
+Do not build the Core input or response directly at the handler call site:
+
+```go
+// Incorrect: binds the business command and constructs the HTTP response here.
+var input checkoutsessionuc.ConfirmExternalInput
+if !serdser.Bind(c, &input, binding.JSON) {
+    return
+}
+output, err := rs.checkoutSession.ConfirmExternal(c.Request.Context(), input)
+if err != nil {
+    serdser.SerErr(c, err)
+    return
+}
+serdser.Ser(c, http.StatusOK, code, message, confirmResponse{PaymentRequired: output.PaymentRequired})
+```
+
+```go
+// Correct: in the endpoint file, retain the transport flow and UseCase call.
+input, ok := toConfirmHostedExternalInput(c)
+if !ok {
+    return
+}
+
+output, err := rs.checkoutSession.ConfirmExternal(c.Request.Context(), input)
+if err != nil {
+    serdser.SerErr(c, err)
+    return
+}
+
+// Status and code/message selection stay here; the DTO mapper belongs in serdser.go.
+serdser.Ser(c, http.StatusOK, code, message, toHostedExternalConfirmResponse(output))
+```
+
+The actual Confirm endpoint also handles reconfirmation; this excerpt is an
+architecture example, not a substitute for its existing behavior. The same
+rule applies to output-only transformation helpers (regardless of name):
+`financingPlanFromContract` lives in `customerrs/serdser.go`, and a nested
+retiring-link projection lives with `merchantpaymentlinkrs/toRotateResponse`.
+
+A Resource-specific public error must be constructed in the Resource's
+`error.go`, not inline in an endpoint or its mapper. For example, the
+authenticated-terminal outlet mismatch mapping calls
+`errAuthenticatedOutletMismatch` instead of constructing a specialized
+`cerr.NewPublic` inline. Preserve ordinary `cerr.InvalidArgument(err)` and
+the existing shared response writers without meaningless wrappers.
+
+### Scope of shared flow helpers
+
+The repository deliberately retains helpers that are genuine shared flows,
+rather than moving orchestration into `serdser.go` or duplicating logic:
+
+- `businesspartnerrs/command.go`: membership operations share the same command
+  shape and response; each endpoint selects the exact UseCase method.
+- `merchantparticipationrs/participation_status.go`: identical participation
+  status mutations differ only in the UseCase operation.
+- `merchanteligibilityrs`: financing and channel decision flows share each
+  respective request mapping across explicit approve/reject/action endpoints.
+- `paymentlinkrs/session_lookup.go` and `point_checkout.go`: common owned
+  Outlet and published Point lookup/classification, not a collection of full
+  endpoint implementations. The Point branch that writes an endpoint-specific
+  response belongs to that endpoint's file.
+- A dependency bundle such as `merchantparticipationuc.PointEligibilityRepositories`
+  is bootstrap-injected Core orchestration wiring, not a user-supplied command.
+  Empty typed return values in failed lookup branches are not input or response
+  projections.
+
+The historical signing authority wire contract exposes a stored legal role
+"title" provided by the operator. That title must remain verbatim (the
+private storage key was already JSON-omitted). It is not application-generated
+localized prose. The explicit DTO and narrowly identified localization rule
+preserve this distinction; byte-for-byte JSON characterization tests compare
+the projected record with the original Core serialization. No new fields are
+introduced by the projection.
+
+### Architecture test implementation and boundaries
+
+`TestRESTResourceArchitecture` first parses all non-generated source files,
+irrespective of active build tags, for placement, registration, import and
+schema rules. It then loads the real Development and Production packages
+in one `go/packages` call per profile, reusing shared type information.
+The checks distinguish named and alias types, pointers, local variables,
+request-origin JSON decoders, actual Gin methods, dedicated error constructors,
+and UseCase input arguments from dependency bundles. Core scalar enum
+validation is not a UseCase collaborator invocation.
+
+`TestRESTArchitectureFixtures` exercises valid Go packages using a small
+in-process typed importer for known Gin/Core/serializer contracts. It tests
+both positive and negative fixtures without network, database or Docker.
+Negative tests assert the specific diagnostic, rather than accepting an
+unrelated syntax/type/import error. The real source test uses actual types,
+not the fixture stubs. Request-origin and one-hop/local helper analysis is
+bounded; this is not a whole-program taint-analysis or a general compiler.
+Additional interprocedural shapes should be covered by named fixtures when
+encountered. Actual middleware chains, authorization policy and HTTP
+serialization still require bootstrap and characterization tests.
+
+The type checks require the project's existing Go module dependencies in the
+local cache (GOPROXY and GOSUMDB are disabled for architecture test loading).
+They perform no live network or database operations.
+
+Run locally:
+
+```bash
+go test -tags='go_json nomsgpack development' ./pkg/adapter/restful/gin \
+  -run '^TestREST(ArchitectureFixtures|ResourceArchitecture)$' -count=1
+go test -tags='go_json nomsgpack production' ./pkg/adapter/restful/gin \
+  -run '^TestREST(ArchitectureFixtures|ResourceArchitecture)$' -count=1
+```
+
+Run affected HTTP/Resource characterizations (e.g. authority, payment-link,
+repayment-batch projection tests) before each logical commit. At the final
+HEAD run the complete verification workflow above.
+
+### Before implementation
+
+- [ ] Read this document and relevant tracked `doc/ai/README.md` rules.
+- [ ] Identify the existing registered endpoint, exact permission/ownership,
+  transport validation, status/error and JSON schemas.
+- [ ] Identify the designated handler, `serdser.go`, `error.go` and
+  `swagger_schema.go`; do not introduce a new compatibility layer or endpoint
+  merely to reorganize code.
+- [ ] Capture baseline routes, middleware and Swagger for structural API work.
+
+### Before commit
+
+- [ ] Verify no direct HTTP binding to Core, inline DTO or UseCase input,
+  misplaced mapper or specialized error constructor.
+- [ ] Verify the mapper has no UseCase/repository/remote collaborator calls.
+- [ ] Verify nil/empty, optional values, numeric precision, UUIDs, timestamps
+  and public error contracts are unchanged.
+- [ ] Verify endpoint registration, middleware, authentication, ownership
+  and permission checks are unchanged under both build profiles.
+- [ ] Run architecture fixtures/checks and relevant isolated characterization
+  tests; regenerate Swagger and compare semantically.
+- [ ] Run `make test-all` once after the complete implementation and the
+  remaining required isolated E2E, Race, builds, vet and graphify checks.
