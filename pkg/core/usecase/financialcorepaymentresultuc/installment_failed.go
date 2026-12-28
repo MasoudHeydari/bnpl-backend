@@ -36,6 +36,29 @@ func (uc *UseCase) applyTerminalInstallmentPaymentResult(
 		)
 	}
 
+	// The authoritative lookup happens before this transaction. Revalidate
+	// the locked attempt before any terminal branch, including local cancel
+	// resolution and duplicate handling: another result may have bound an
+	// intent or session since the initial source lookup.
+	if err := validateResultTargetsAttempt(
+		*attempt,
+		input,
+		model.InstallmentRepaymentFinancialCorePaymentPurpose,
+	); err != nil {
+		return uc.persistUnmatchedTerminalInstallmentResult(
+			ctx,
+			inboxQ,
+			outboxQ,
+			inboxID,
+			input,
+			"payment_reference_mismatch",
+			"terminal financial core payment result does not match local payment attempt references",
+			attempt,
+			now,
+			output,
+		)
+	}
+
 	if input.PaymentStatus == model.CanceledFinancialPaymentResultStatus &&
 		attempt.State == model.CanceledPaymentAttemptState && attempt.FinancialOutcomeResolved {
 		return uc.finishTerminalInbox(
@@ -116,25 +139,6 @@ func (uc *UseCase) applyTerminalInstallmentPaymentResult(
 			input,
 			"invalid_payment_attempt_state",
 			"terminal financial core payment result does not match local payment attempt state",
-			attempt,
-			now,
-			output,
-		)
-	}
-
-	if err := validateResultTargetsAttempt(
-		*attempt,
-		input,
-		model.InstallmentRepaymentFinancialCorePaymentPurpose,
-	); err != nil {
-		return uc.persistUnmatchedTerminalInstallmentResult(
-			ctx,
-			inboxQ,
-			outboxQ,
-			inboxID,
-			input,
-			"payment_reference_mismatch",
-			"terminal financial core payment result does not match local payment attempt references",
 			attempt,
 			now,
 			output,
