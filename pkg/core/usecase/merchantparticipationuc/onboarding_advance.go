@@ -1,0 +1,186 @@
+package merchantparticipationuc
+
+import (
+	"context"
+	"fmt"
+
+	"github.com/google/uuid"
+
+	"github.com/parstis/bnpl-backend/pkg/core/cerr"
+	"github.com/parstis/bnpl-backend/pkg/core/model"
+	"github.com/parstis/bnpl-backend/pkg/core/permission"
+	"github.com/parstis/bnpl-backend/pkg/core/repo"
+	"github.com/parstis/bnpl-backend/pkg/core/usecase/agreementuc"
+)
+
+// OnboardingAdvanceSources invokes the actual application commands. No source
+// can supply a simulated acknowledgment or override a financial prerequisite.
+type OnboardingAdvanceSources struct {
+	EnsureMaster   func(context.Context, agreementuc.EnsureOnboardingMasterInput) (agreementuc.Output, error)
+	ActivateMaster func(context.Context, model.ExternalMerchantID, model.AgreementID) (agreementuc.Output, error)
+	BindPoint      func(context.Context, model.MerchantOnboardingDraftID, int64) (model.MerchantAcceptancePoint, error)
+	EnsureAnnex    func(context.Context, agreementuc.EnsureOnboardingAnnexInput) (agreementuc.Output, error)
+	ActivateAnnex  func(context.Context, model.ExternalMerchantID, model.AgreementID) (agreementuc.Output, error)
+	ActivatePoint  func(context.Context, AutoActivatePointInput) (AutoActivatePointOutput, error)
+}
+
+type OnboardingAdvanceOutput struct {
+	Wizard          OnboardingWizardStatus
+	PerformedStages []string
+	WaitingFor      string
+}
+
+// AdvanceApplication resumes an exact sealed application through supported
+// deterministic stages. Each command owns its durable transaction and receipt;
+// there is no outer transaction around network I/O. Consent, unresolved plan
+// approval and explicit publication remain separate actor-controlled steps.
+func (u *OnboardingWizardReader) AdvanceApplication(ctx context.Context, sources OnboardingAdvanceSources, draftID model.MerchantOnboardingDraftID) (OnboardingAdvanceOutput, error) {
+	const op = "merchantparticipationuc.OnboardingWizardReader.AdvanceApplication"
+	auth, _ := permission.FromContext(ctx)
+	owner, err := wizardMerchantFromAuth(ctx, op, auth, permission.MerchantParticipationsSubmitMerchant)
+	if err != nil {
+		return OnboardingAdvanceOutput{}, err
+	}
+	if auth.TenantID.IsZero() || auth.ContextID.IsZero() || !auth.HasAnyPermission(permission.MerchantParticipationsReadMerchant) {
+		return OnboardingAdvanceOutput{}, cerr.Forbidden(fmt.Errorf("%s: scoped application read and submit permissions required", op))
+	}
+	if draftID.IsZero() {
+		return OnboardingAdvanceOutput{}, cerr.InvalidArgument(model.ErrInvalidOnboardingDraft)
+	}
+	if sources.EnsureMaster == nil || sources.ActivateMaster == nil || sources.BindPoint == nil || sources.EnsureAnnex == nil || sources.ActivateAnnex == nil || sources.ActivatePoint == nil {
+		return OnboardingAdvanceOutput{}, cerr.ServiceUnavailable(fmt.Errorf("%s: required application steps are unavailable", op))
+	}
+	out := OnboardingAdvanceOutput{PerformedStages: []string{}}
+	previous := ""
+	// There are six autonomous stages. One additional iteration reads the
+	// resulting durable state, even if all six could advance without a pause.
+	for range 7 {
+		at := u.clk.Now().UTC()
+		facts, err := u.readApplication(ctx, owner, draftID, at)
+		if err != nil {
+			return out, err
+		}
+		status := projectOnboardingWizard(facts, at)
+		if previous == status.CurrentStage {
+			return out, cerr.Conflict(fmt.Errorf("%s: stage did not advance", op))
+		}
+		wait, err := runOnboardingStage(ctx, sources, owner, auth, status)
+		if err != nil {
+			return out, fmt.Errorf("%s: %s: %w", op, status.CurrentStage, err)
+		}
+		if wait != "" {
+			out.WaitingFor = wait
+			out.Wizard, err = u.Get(ctx, auth, draftID)
+			if err != nil {
+				return out, err
+			}
+			// No arbitrary plan selection when several current grants exist.
+			if wait == "plan_selection" {
+				out.Wizard.addBlocker("POINT_PLAN_SELECTION_REQUIRED")
+			}
+			return out, nil
+		}
+		out.PerformedStages = append(out.PerformedStages, status.CurrentStage)
+		previous = status.CurrentStage
+	}
+	return out, cerr.InternalError(fmt.Errorf("%s: application stage limit exceeded", op))
+}
+
+func runOnboardingStage(ctx context.Context, sources OnboardingAdvanceSources, owner model.ExternalMerchantID, auth permission.AuthContext, status OnboardingWizardStatus) (string, error) {
+	if status.Draft == nil || !status.Draft.Sealed {
+		return "draft_submission", nil
+	}
+	switch status.CurrentStage {
+	case "master_issuance_pending":
+		_, err := sources.EnsureMaster(ctx, agreementuc.EnsureOnboardingMasterInput{MerchantID: owner, DraftID: status.Draft.ID, DraftRevision: status.Draft.Revision})
+		return "", err
+	case "master_activation_pending":
+		if status.Master == nil || !status.Master.Acknowledged {
+			return "master_consent", nil
+		}
+		_, err := sources.ActivateMaster(ctx, owner, status.Master.ID)
+		return "", err
+	case "master_acceptance":
+		return "master_consent", nil
+	case "acceptance_point_pending":
+		_, err := sources.BindPoint(ctx, status.Draft.ID, status.Draft.Revision)
+		return "", err
+	case "eligibility_pending":
+		return "eligibility_approval", nil
+	case "annex_issuance_pending":
+		point, found := selectedOnboardingPoint(status)
+		if !found || status.Master == nil || status.Profile == nil {
+			return "", cerr.Conflict(model.ErrPointTermsNotCovered)
+		}
+		grants := currentOnboardingGrants(point)
+		if len(grants) != 1 {
+			return "plan_selection", nil
+		}
+		grant := grants[0]
+		_, err := sources.EnsureAnnex(ctx, agreementuc.EnsureOnboardingAnnexInput{MerchantID: owner, Scope: model.PointEligibilityScope{MerchantProfileID: status.Profile.ID, AcceptancePointID: point.ID, PlanID: grant.PlanID, PlanVersionID: grant.PlanVersionID}, MasterID: status.Master.ID, ApprovalRevision: grant.Revision})
+		return "", err
+	case "annex_acceptance":
+		return "annex_consent", nil
+	case "annex_activation_pending":
+		point, found := selectedOnboardingPoint(status)
+		if !found || status.Master == nil {
+			return "", cerr.Conflict(model.ErrPointTermsNotCovered)
+		}
+		grantByVersion := map[model.FinancingPlanVersionID]int64{}
+		for _, grant := range currentOnboardingGrants(point) {
+			grantByVersion[grant.PlanVersionID] = grant.Revision
+		}
+		var annexID model.AgreementID
+		for _, annex := range point.Annexes {
+			if annex.MasterID == nil || *annex.MasterID != status.Master.ID || annex.PlanVersionID == nil || annex.ApprovalRevision < 1 || grantByVersion[*annex.PlanVersionID] != annex.ApprovalRevision || !annex.Acknowledged || annex.Effective || annex.Status != model.PendingAcceptanceAgreementStatus {
+				continue
+			}
+			if !annexID.IsZero() {
+				return "plan_selection", nil
+			}
+			annexID = annex.ID
+		}
+		if annexID.IsZero() {
+			return "", cerr.Conflict(model.ErrPointTermsNotCovered)
+		}
+		_, err := sources.ActivateAnnex(ctx, owner, annexID)
+		return "", err
+	case "point_activation_pending":
+		point, found := selectedOnboardingPoint(status)
+		if !found {
+			return "", cerr.Conflict(model.ErrInvalidAcceptancePointTransition)
+		}
+		id := uuid.NewSHA1(point.ID.UUID(), []byte(fmt.Sprintf("bnpl:onboarding:point:activate:v1:%d:%s:%s:%s", point.LifecycleRevision, auth.SubjectID, auth.TenantID, auth.ContextID)))
+		_, err := sources.ActivatePoint(ctx, AutoActivatePointInput{CommandID: id, PointID: point.ID, ExpectedRevision: point.LifecycleRevision, Auth: auth})
+		return "", err
+	case "payment_link_pending":
+		return "payment_link_publication", nil
+	case "onboarding_complete":
+		return "complete", nil
+	default:
+		return "review_required", nil
+	}
+}
+
+func selectedOnboardingPoint(status OnboardingWizardStatus) (OnboardingWizardPoint, bool) {
+	var result OnboardingWizardPoint
+	for _, point := range status.Points {
+		if point.Selected {
+			if !result.ID.IsZero() {
+				return OnboardingWizardPoint{}, false
+			}
+			result = point
+		}
+	}
+	return result, !result.ID.IsZero()
+}
+
+func currentOnboardingGrants(point OnboardingWizardPoint) []repo.OnboardingWizardEligibility {
+	out := []repo.OnboardingWizardEligibility{}
+	for _, grant := range point.Eligibility {
+		if grant.Current && grant.Status == model.ApprovedEligibilityStatus && grant.Revision > 0 {
+			out = append(out, grant)
+		}
+	}
+	return out
+}
