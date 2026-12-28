@@ -98,32 +98,59 @@ func TestE2E_ConfirmSaga_S_LostFCPaymentResponseAfterCommitRecoversOnce(t *testi
 }
 
 func TestE2E_ConfirmSaga_T_ConcurrentConfirmNoDuplicatePaymentSessions(t *testing.T) {
-	resetDatabase(t)
+	for _, tc := range []struct {
+		name, secondKey string
+	}{
+		{name: "same_command", secondKey: "initial-A"},
+		{name: "distinct_commands", secondKey: "initial-B"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			resetDatabase(t)
 
-	externalCustomerID := newExternalCustomer(t)
-	h := newConfirmSagaHarness(t, confirmSagaHarnessOptions{externalCustomerID: externalCustomerID})
-	seed := seedInitialPaymentCheckout(t, h, externalCustomerID)
+			externalCustomerID := newExternalCustomer(t)
+			h := newConfirmSagaHarness(t, confirmSagaHarnessOptions{externalCustomerID: externalCustomerID})
+			seed := seedInitialPaymentCheckout(t, h, externalCustomerID)
+			first := confirmInputForSeed(seed)
+			first.IdempotencyKey = "initial-A"
+			second := first
+			second.IdempotencyKey = tc.secondKey
 
-	var wg sync.WaitGroup
-	wg.Add(2)
-	go func() {
-		defer wg.Done()
-		_, _ = h.CheckoutSession.Confirm(h.ctx, confirmInputForSeed(seed))
-	}()
-	go func() {
-		defer wg.Done()
-		_, _ = h.CheckoutSession.Confirm(h.ctx, confirmInputForSeed(seed))
-	}()
-	wg.Wait()
+			start := make(chan struct{})
+			results := make(chan error, 2)
+			for _, in := range []checkoutsessionuc.ConfirmInput{first, second} {
+				go func() {
+					<-start
+					_, err := h.CheckoutSession.Confirm(h.ctx, in)
+					results <- err
+				}()
+			}
+			close(start)
+			for range 2 {
+				select {
+				case err := <-results:
+					if err != nil {
+						require.True(t, cerr.IsCode(err, cerr.CodeConflict), "%v", err)
+					}
+				case <-time.After(20 * time.Second):
+					t.Fatal("initial concurrent confirmation stalled")
+				}
+			}
 
-	session := h.querySession(seed.Session.ID)
-	if session.ContractID == nil {
-		h.resumeUntilSessionCompleted(seed.Session.ID)
-		session = h.querySession(seed.Session.ID)
+			session := h.querySession(seed.Session.ID)
+			if session.ContractID == nil {
+				h.resumeUntilSessionCompleted(seed.Session.ID)
+				session = h.querySession(seed.Session.ID)
+			}
+
+			require.NotNil(t, session.ContractID)
+			require.NotNil(t, session.ConfirmationAttemptID)
+			require.Equal(t, 1, h.countConfirmationSagasForSession(session.ID))
+			require.Equal(t, 1, h.countContractsForDecision(*session.DecisionID))
+			require.Equal(t, 1, h.countCheckoutPaymentAttempts(*session.ContractID))
+			require.Equal(t, 1, h.fc.committedPaymentCount())
+			require.Zero(t, h.fc.committedEntitlementCount())
+		})
 	}
-
-	require.NotNil(t, session.ContractID)
-	assert.Equal(t, 1, h.fc.committedPaymentCount())
 }
 
 func TestE2E_ConfirmSaga_U_PaymentSuccessActivatesContractAndCompletesCheckout(t *testing.T) {
