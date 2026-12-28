@@ -151,6 +151,57 @@ Regression evidence in `test/e2e/checkout_commit_fault_test.go`:
   the same Saga and key to exactly one Contract, Attempt and FC PaymentSession.
 
 
+## OTP consumption and authoritative payment results
+
+For linked Hosted checkout, an active submitted payment can coexist with a
+fresh OTP. A known command may resume it; an unseen key cannot authorize a
+replacement. An authoritative success committed before OTP authorization must
+block the command without consuming a correct challenge. Pending/unknown
+financial evidence similarly cannot authorize a new payment. A duplicate
+resolved failure is not a new financial result and does not invalidate an
+otherwise eligible replacement. A success after authoritative terminal
+failure is contradictory evidence, not an ordinary retry transition.
+
+The linked OTP transaction takes Saga, Contract, PaymentAttempt,
+CheckoutSession and OTPChallenge locks in that order. Checkout payment result
+processing with Collections coordination takes CustomerProfile, Contract,
+Installments, PaymentAttempt and CheckoutSession. Linked continuation MUST
+NOT acquire CustomerProfile row locks after those application locks. The
+locked session association, immutable profile identity enforced by
+`customer_profiles_identity_immutable`, and existing foreign key allow an
+ordinary profile read under that transaction. Compare both customer IDs with
+CRS preflight; this does not remove identity, phone, generation, eligibility,
+financial or ownership checks. Initial unlinked purchase keeps its existing
+customer lock. Linked `beginConfirm` also reads the immutable profile without
+acquiring the reverse-order lock; it is a replay/continuation, not fresh
+admission. Final financial admission retains its authoritative locks.
+
+OTP consumption and confirmation are separate committed local transactions.
+If the OTP commits and a result wins before confirmation continues, status
+polling is the recovery path; never restore a consumed OTP or initiate an
+additional payment to compensate for a lost response. An eligible later
+attempt requires a fresh OTP and an unseen client key, whereas replay of a
+known key preserves its financial identity. A committed payment cannot be
+replaced merely to recover a response. Wrong codes consume the verification
+attempt budget; a correct code rejected by an already-visible local blocker
+does not. No external financial RPC belongs in the OTP transaction. These
+properties do not imply distributed atomicity between BNPL and FC.
+
+`TestE2E_HostedOTPPaymentResultRace` in
+`test/e2e/otp_payment_result_race_test.go` exercises real PostgreSQL locking,
+actual Hosted HTTP confirmation, Fake FC and production-order Collections
+coordination. Before the fix, deterministic gates reproduced two SQLSTATE
+40P01 deadlocks: around MarkVerified and after the OTP transaction committed.
+The regression covers result-first, OTP-first, simultaneous, unknown command,
+after-commit, duplicate failure and reconciliation cases, with independent
+row-state assertions and bounded barriers rather than sleeps. Website uses the
+normal fixture; POS exercises the same Hosted path with a test-only identical
+SQL/typed scan for GPS lookup because the unrelated original repository scalar
+scan panics before selection. That workaround is not a production GPS fix or
+proof that the complete unmodified POS creation flow passes. Preserve this
+separation when evaluating the scope of the regression.
+
+
 ## Verification
 
 Key implementation: `contractuc/checkout_payment_attempt.go`,
