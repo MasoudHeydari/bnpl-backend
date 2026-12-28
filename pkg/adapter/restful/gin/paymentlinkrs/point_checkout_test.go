@@ -41,7 +41,13 @@ func (s pointHTTPCheckout) Confirm(_ context.Context, in PointBuyerSession, gene
 
 func TestPointConfirmHTTPReusesSameCommandAndDoesNotFallback(t *testing.T) {
 	subject := model.SubjectID{1}
-	session := model.CheckoutSession{PublicToken: offerHTTPToken}
+	session := model.CheckoutSession{ID: model.CheckoutSessionID{2}, PublicToken: offerHTTPToken}
+	attempt := model.PaymentAttemptID{3}
+	observation := &checkoutsessionuc.PointConfirmationObservation{
+		SessionID:        session.ID,
+		FinancialClaim:   true,
+		CurrentAttemptID: &attempt,
+	}
 	var commands []uuid.UUID
 	rs := resource{
 		pointCheckout: pointHTTPCheckout{
@@ -50,11 +56,16 @@ func TestPointConfirmHTTPReusesSameCommandAndDoesNotFallback(t *testing.T) {
 				require.Equal(t, offerHTTPToken, in.Token)
 				require.Equal(t, "", in.LinkToken, "continuation uses the exact owned session")
 
-				return checkoutsessionuc.GetPaymentLinkSessionOutput{Session: session}, nil
+				require.Nil(t, in.ConfirmationObservation, "a public caller cannot supply a predecessor snapshot")
+				return checkoutsessionuc.GetPaymentLinkSessionOutput{
+					Session:                      session,
+					PointConfirmationObservation: observation,
+				}, nil
 			},
 			confirm: func(in PointBuyerSession, generation int, command uuid.UUID) (checkoutsessionuc.ConfirmOutput, error) {
 				require.Equal(t, 1, generation)
 				require.Equal(t, session.PublicToken, in.Token)
+				require.Same(t, observation, in.ConfirmationObservation, "pass the original server observation to the confirmation use case")
 				commands = append(commands, command)
 
 				return checkoutsessionuc.ConfirmOutput{}, cerr.Conflict(errors.New("point cannot start payment"))

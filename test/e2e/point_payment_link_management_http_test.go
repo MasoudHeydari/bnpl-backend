@@ -22,7 +22,10 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantonboardingdraftrp"
 	financialcorefake "github.com/parstis/bnpl-backend/pkg/adapter/external/services/financialcore/fake"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/merchantpaymentlinkrs"
+	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/middleware"
+	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/paymentlinkrs"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/header"
+	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/external/checkoutpayment"
 	extmerchant "github.com/parstis/bnpl-backend/pkg/core/external/merchant"
 	"github.com/parstis/bnpl-backend/pkg/core/messaging"
@@ -32,6 +35,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/merchantsettlement"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/agreementuc"
+	"github.com/parstis/bnpl-backend/pkg/core/usecase/checkoutsessionuc"
 )
 
 func TestE2E_PointPaymentLinkManagementHTTP(t *testing.T) {
@@ -547,6 +551,65 @@ func (f pointLinkMerchantReferenceFixture) GetMerchant(
 	return ref, nil
 }
 
+// delayedPointClassifier uses the real Checkout UseCase and production HTTP
+// resource with a barrier in this test adapter only. It stops after the first
+// real PostgreSQL observation, before the HTTP resource invokes Confirm.
+// A missing predecessor fence would try fresh admission (unconfigured here),
+// producing a service unavailable error instead of the required conflict.
+type delayedPointClassifier struct {
+	paymentlinkrs.PointBuyerCheckout
+	checkout *checkoutsessionuc.UseCase
+	sources  checkoutsessionuc.PointCommitmentSources
+	observed chan *checkoutsessionuc.PointConfirmationObservation
+	release  chan struct{}
+	result   chan error
+}
+
+func (d delayedPointClassifier) Get(
+	ctx context.Context,
+	in paymentlinkrs.PointBuyerSession,
+) (checkoutsessionuc.GetPaymentLinkSessionOutput, error) {
+	out, err := d.checkout.GetPublishedPointCheckoutSession(ctx, d.sources, checkoutsessionuc.PublishedPointCheckoutSessionInput{
+		Token: in.Token, Subject: in.Subject, LinkToken: in.LinkToken,
+	})
+	if err != nil {
+		return out, err
+	}
+
+	select {
+	case d.observed <- out.PointConfirmationObservation:
+	case <-ctx.Done():
+		return checkoutsessionuc.GetPaymentLinkSessionOutput{}, ctx.Err()
+	}
+	select {
+	case <-d.release:
+		return out, nil
+	case <-ctx.Done():
+		return checkoutsessionuc.GetPaymentLinkSessionOutput{}, ctx.Err()
+	}
+}
+
+func (d delayedPointClassifier) Confirm(
+	ctx context.Context,
+	in paymentlinkrs.PointBuyerSession,
+	generation int,
+	command uuid.UUID,
+) (checkoutsessionuc.ConfirmOutput, error) {
+	_, err := d.checkout.ConfirmPublishedPointCheckoutSession(
+		ctx,
+		d.sources,
+		checkoutsessionuc.PublishedPointCheckoutSessionInput{
+			Token: in.Token, Subject: in.Subject, LinkToken: in.LinkToken,
+			ConfirmationObservation: in.ConfirmationObservation,
+		},
+		"",
+		generation,
+		command,
+	)
+	d.result <- err
+	return checkoutsessionuc.ConfirmOutput{}, err
+}
+
 // Exercise the actual authenticated Point route from published link through
 // definitive failure, explicit replacement, authoritative success and sale.
 func TestE2E_PublishedPointCheckoutRetriesAfterDefinitiveFailure(t *testing.T) {
@@ -601,7 +664,53 @@ JOIN bnpl.payment_attempts p ON p.contract_id=c.id WHERE s.public_token=$1`, cre
 	require.Equal(t, false, state.Data["new_commitment_allowed"])
 
 	require.NotContains(t, state.Data, "retry_payment_token")
+	require.NotContains(t, strings.ToLower(get.Body.String()), "pointconfirmationobservation")
+	require.NotContains(t, strings.ToLower(get.Body.String()), "point_confirmation_observation")
+	require.NotContains(t, strings.ToLower(get.Body.String()), "current_attempt_id")
+	require.NotContains(t, strings.ToLower(get.Body.String()), "currentattemptid")
 	retryBody := fmt.Sprintf(`{"evaluation_generation":%d}`, selected.EvaluationGeneration)
+
+	// A third concurrent HTTP request pauses at an even earlier boundary:
+	// the initial Point classification lookup has read failed A, but the
+	// Confirm use case has not yet started its second ownership read.
+	delayed := delayedPointClassifier{
+		checkout: fx.app.UseCases.CheckoutSession,
+		sources:  checkoutsessionuc.PointCommitmentSources{Contracts: fx.app.UseCases.Contract},
+		observed: make(chan *checkoutsessionuc.PointConfirmationObservation, 1),
+		release:  make(chan struct{}),
+		result:   make(chan error, 1),
+	}
+	classifierEngine := gin.New()
+	paymentlinkrs.RegisterCustomer(
+		classifierEngine.Group("/api/v1", middleware.AuthContext().Attach()),
+		fx.app.UseCases.MerchantPaymentLink,
+		fx.app.UseCases.CheckoutSession,
+		paymentlinkrs.RegisterOptions{PointCheckout: delayed},
+	)
+	classifierCtx, cancelClassifier := context.WithCancel(ctx)
+	defer cancelClassifier()
+	classifierRequest := httptest.NewRequestWithContext(classifierCtx, http.MethodPost, path+"/confirm", strings.NewReader(retryBody))
+	classifierRequest.Header.Set("Content-Type", "application/json")
+	for name, value := range auth {
+		classifierRequest.Header.Set(name, value)
+	}
+	classifierRequest.Header.Set(header.IdempotencyKey, uuid.NewString())
+	classifierDone := make(chan *httptest.ResponseRecorder, 1)
+	go func() {
+		rec := httptest.NewRecorder()
+		classifierEngine.ServeHTTP(rec, classifierRequest)
+		classifierDone <- rec
+	}()
+	select {
+	case observed := <-delayed.observed:
+		require.NotNil(t, observed)
+		require.True(t, observed.FinancialClaim)
+		require.NotNil(t, observed.CurrentAttemptID)
+		require.Equal(t, firstAttempt, *observed.CurrentAttemptID)
+	case <-time.After(20 * time.Second):
+		t.Fatal("Point HTTP classification barrier never observed A")
+	}
+
 	// Pause two independent requests after they both selected A internally.
 	barriers := make(chan chan struct{}, 2)
 	fx.app.UseCases.Contract.BeforeTerminalCheckoutPaymentReplacement = func(ctx context.Context) error {
@@ -676,6 +785,29 @@ JOIN bnpl.payment_attempts p ON p.contract_id=c.id WHERE s.public_token=$1`, cre
 		t.Fatal("point retry loser stalled")
 	}
 	fx.app.UseCases.Contract.BeforeTerminalCheckoutPaymentReplacement = nil
+	// Control experiment: omitting the prior observation selects the latest
+	// failed B and reaches the (intentionally unconfigured) admission gate.
+	// Carrying A below must instead conflict before any fresh admission.
+	_, withoutObservation := fx.app.UseCases.CheckoutSession.ConfirmPublishedPointCheckoutSession(
+		ctx,
+		delayed.sources,
+		checkoutsessionuc.PublishedPointCheckoutSessionInput{
+			Token:   model.CheckoutSessionToken(created.Token),
+			Subject: customer.subjectID.AsExternalSubjectID(),
+		},
+		"",
+		selected.EvaluationGeneration,
+		uuid.New(),
+	)
+	require.True(t, cerr.IsCode(withoutObservation, cerr.CodeServiceUnavailable), "%v", withoutObservation)
+	close(delayed.release)
+	select {
+	case response := <-classifierDone:
+		require.Equal(t, http.StatusConflict, response.Code, response.Body.String())
+		require.ErrorContains(t, <-delayed.result, "point checkout retry predecessor differs")
+	case <-time.After(20 * time.Second):
+		t.Fatal("Point classifier retry stalled")
+	}
 	// Known K1 remains bound to B; initial command remains bound to A.
 	for _, key := range []string{firstKey, secondKey} {
 		auth[header.IdempotencyKey] = key

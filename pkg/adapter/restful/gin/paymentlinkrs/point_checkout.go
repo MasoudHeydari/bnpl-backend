@@ -48,5 +48,6 @@ func (rs *resource) findPointSession(
 		return PointBuyerSession{}, checkoutsessionuc.GetPaymentLinkSessionOutput{}, true
 	}
 
+	input.ConfirmationObservation = output.PointConfirmationObservation
 	return input, output, true
 }

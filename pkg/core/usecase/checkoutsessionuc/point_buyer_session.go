@@ -24,6 +24,17 @@ type PublishedPointCheckoutSessionInput struct {
 	Token     model.CheckoutSessionToken
 	Subject   model.ExternalSubjectID
 	LinkToken string
+	// ConfirmationObservation is populated only from the server's earlier
+	// classification read in the same Confirm request.
+	ConfirmationObservation *PointConfirmationObservation
+}
+
+// PointConfirmationObservation is the internal predecessor fence captured by
+// the first published Point read. It must not be serialized into public DTOs.
+type PointConfirmationObservation struct {
+	SessionID        model.CheckoutSessionID
+	FinancialClaim   bool
+	CurrentAttemptID *model.PaymentAttemptID
 }
 
 // CreatePublishedPointCheckoutSession returns the stored token and a truthful
@@ -69,7 +80,16 @@ func (uc *UseCase) GetPublishedPointCheckoutSession(
 		return GetPaymentLinkSessionOutput{}, fmt.Errorf("%s: %w", op, err)
 	}
 
-	out := GetPaymentLinkSessionOutput{Session: stored.Session, CreditOptions: []CreditOption{}, PaymentActionAttemptID: stored.PaymentActionAttemptID}
+	out := GetPaymentLinkSessionOutput{
+		Session:                stored.Session,
+		CreditOptions:          []CreditOption{},
+		PaymentActionAttemptID: stored.PaymentActionAttemptID,
+		PointConfirmationObservation: &PointConfirmationObservation{
+			SessionID:        stored.Session.ID,
+			FinancialClaim:   stored.FinancialClaim,
+			CurrentAttemptID: stored.CurrentPaymentAttemptID,
+		},
+	}
 	sourceOpen := stored.Session.Status == model.OpenCheckoutSessionStatus
 	financialConfigured := sources.RequireNewConfirmation != nil && sources.RequireNewConfirmation() == nil
 	out.NewCommitmentAllowed = sourceOpen && !stored.FinancialClaim && stored.SourceUsable && financialConfigured
@@ -217,11 +237,26 @@ func (uc *UseCase) ConfirmPublishedPointCheckoutSession(
 		return PointConfirmationOutput{}, newCheckoutNotAllowedError(fmt.Errorf("%s: source inactive or expired", op))
 	}
 
-	// The initial public observation may legitimately have no attempt yet.
-	// Keep that fact as a zero-ID fence instead of permitting a later unseen
-	// command to silently target an attempt created while this call waited.
-	expectedPredecessor := stored.CurrentPaymentAttemptID
-	if stored.FinancialClaim && expectedPredecessor == nil {
+	// The HTTP classifier may already have observed predecessor A before this
+	// re-read. Retain that observation; selecting the new current attempt here
+	// would silently retarget an overlapping command when B has since failed.
+	observation := in.ConfirmationObservation
+	if observation == nil {
+		observation = &PointConfirmationObservation{
+			SessionID:        stored.Session.ID,
+			FinancialClaim:   stored.FinancialClaim,
+			CurrentAttemptID: stored.CurrentPaymentAttemptID,
+		}
+	}
+
+	if observation.SessionID != stored.Session.ID {
+		return PointConfirmationOutput{}, cerr.Conflict(fmt.Errorf("%s: confirmation observation belongs to another checkout", op))
+	}
+
+	// An existing claim with no observed attempt uses a zero-ID fence, not
+	// permission to select an attempt that appeared later in this request.
+	expectedPredecessor := observation.CurrentAttemptID
+	if observation.FinancialClaim && expectedPredecessor == nil {
 		expectedPredecessor = new(model.PaymentAttemptID)
 	}
 
@@ -229,7 +264,7 @@ func (uc *UseCase) ConfirmPublishedPointCheckoutSession(
 		Commitment:         PointCommitmentInput{Checkout: stored.Source, Subject: in.Subject, Kind: selected},
 		ActivationRevision: stored.ActivationRevision, CommandID: command,
 		expectedPredecessor: expectedPredecessor,
-		initialOnly:         !stored.FinancialClaim,
+		initialOnly:         !observation.FinancialClaim,
 	})
 }
 

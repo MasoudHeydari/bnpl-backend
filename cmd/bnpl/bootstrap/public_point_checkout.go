@@ -45,6 +45,7 @@ func (h pointBuyerHTTP) readPublication(ctx context.Context, token string) (mode
 func pointBuyerSessionInput(input paymentlinkrs.PointBuyerSession) checkoutsessionuc.PublishedPointCheckoutSessionInput {
 	return checkoutsessionuc.PublishedPointCheckoutSessionInput{
 		Token: input.Token, Subject: input.Subject, LinkToken: input.LinkToken,
+		ConfirmationObservation: input.ConfirmationObservation,
 	}
 }
 

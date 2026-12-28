@@ -29,6 +29,9 @@ type GetPaymentLinkSessionOutput struct {
 	RetryPaymentAvailable bool
 	// PaymentActionAttemptID is internal; it fences a Point Confirm response against current state.
 	PaymentActionAttemptID *model.PaymentAttemptID
+	// PointConfirmationObservation carries the first server observation during
+	// Point confirmation classification. It is not a public DTO field.
+	PointConfirmationObservation *PointConfirmationObservation
 }
 
 // GetPaymentLinkSession returns session state, credit options, and any prepared

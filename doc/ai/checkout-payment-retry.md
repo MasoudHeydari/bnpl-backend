@@ -56,9 +56,11 @@ the purchase OTP. Neither response nor request contains a replacement credential
   budgets. Do not invent a retry count cap for explicit buyer retries.
 - Internal fencing MUST survive removal of public fields: generic retry holds
   the selected attempt locally and rechecks `current.ID` under contract and
-  attempt locks. Point retry captures the current ID in its server read,
-  resolves known commands first, and rechecks the ID after external admission
-  under its transaction locks. OTP continuation carries the attempt observed
+  attempt locks. Point retry captures the current ID in its first server read
+  (including the GET used internally to classify the Point HTTP confirmation),
+  carries that observation through subsequent ownership/offer reads, resolves
+  known commands first, and rechecks the ID after external admission under
+  its transaction locks. OTP continuation carries the attempt observed
   under OTP locks internally. An initial command waiting for an existing Saga
   or claim MUST NOT turn into a replacement without a new admission.
 - New retry admission MUST revalidate contract deadline/state, session,

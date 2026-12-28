@@ -331,6 +331,9 @@ type PointBuyerSession struct {
 	Token     model.CheckoutSessionToken
 	Subject   model.ExternalSubjectID
 	LinkToken string
+	// ConfirmationObservation comes solely from the server's successful Point
+	// classification, never from a bound HTTP request or public projection.
+	ConfirmationObservation *checkoutsessionuc.PointConfirmationObservation
 }
 
 // checkoutCommand derives a stable scoped correlation UUID from the existing
