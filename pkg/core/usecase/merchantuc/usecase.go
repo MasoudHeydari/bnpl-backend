@@ -1,6 +1,8 @@
 package merchantuc
 
 import (
+	"fmt"
+
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 )
 
@@ -25,4 +27,27 @@ func New(
 		outlet:          outlet,
 		contract:        contract,
 	}
+}
+
+// Validate checks required merchant read dependencies during application wiring.
+func (uc *UseCase) Validate() error {
+	const op = "merchantuc.UseCase.Validate"
+
+	if uc == nil || uc.pool == nil {
+		return fmt.Errorf("%s: pool is required", op)
+	}
+
+	if uc.merchantProfile == nil {
+		return fmt.Errorf("%s: merchant profile repository is required", op)
+	}
+
+	if uc.outlet == nil {
+		return fmt.Errorf("%s: merchant outlet repository is required", op)
+	}
+
+	if uc.contract == nil {
+		return fmt.Errorf("%s: contract repository is required", op)
+	}
+
+	return nil
 }

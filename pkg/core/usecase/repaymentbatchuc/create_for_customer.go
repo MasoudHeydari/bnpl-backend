@@ -9,7 +9,6 @@ import (
 
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/collectionpayment"
-	"github.com/parstis/bnpl-backend/pkg/core/identifier"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 )
@@ -42,26 +41,6 @@ type FinancialInstructionsResolver interface {
 	Resolve(ctx context.Context, obligations []Obligation) ([]FinancialInstructions, error)
 }
 
-// WithPlanCreation configures the BNPL-owned source repositories and UUID port.
-// This intentionally does not enable plan creation unless a trusted Financial
-// resolver has also been supplied via WithFinancialInstructionsResolver.
-func (uc *UseCase) WithPlanCreation(
-	installments repo.Installment,
-	contracts repo.Contract,
-	accounts repo.CreditAccount,
-	merchants repo.MerchantProfile,
-	charges repo.InstallmentCharge,
-	generator identifier.Generator,
-) *UseCase {
-	uc.installments = installments
-	uc.contracts = contracts
-	uc.accounts = accounts
-	uc.merchants = merchants
-	uc.charges = charges
-	uc.idGenerator = generator
-	return uc
-}
-
 // WithFinancialInstructionsResolver must be called only with a trusted adapter
 // whose data originates from authorized Financial provisioning. A missing
 // resolver always fails closed and does not reserve customer installments.
@@ -71,10 +50,6 @@ func (uc *UseCase) WithFinancialInstructionsResolver(resolver FinancialInstructi
 }
 
 func (uc *UseCase) newID() (uuid.UUID, error) {
-	if uc.idGenerator == nil {
-		return uuid.Nil, cerr.ServiceUnavailable(fmt.Errorf("repayment ID generator unavailable"))
-	}
-
 	id, err := uuid.Parse(uc.idGenerator.Generate())
 	if err != nil || id == uuid.Nil {
 		return uuid.Nil, cerr.InternalError(fmt.Errorf("repayment ID generator returned invalid UUID"))
@@ -133,10 +108,6 @@ func (uc *UseCase) CreateForCustomer(
 		}
 
 		unique[id] = struct{}{}
-	}
-	if uc.customer == nil || uc.installments == nil || uc.contracts == nil ||
-		uc.accounts == nil || uc.merchants == nil || uc.charges == nil {
-		return repo.RepaymentBatchRow{}, cerr.InternalError(fmt.Errorf("%s: missing BNPL obligation repositories", op))
 	}
 
 	var (

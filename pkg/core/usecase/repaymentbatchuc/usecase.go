@@ -44,44 +44,98 @@ type UseCase struct {
 	applier      PostedApplier
 	clock        clock.Clock
 	// reassessCustomer runs after an authoritative posted settlement commits.
-	// Wired from bootstrap to collectionsuc.AssessCustomer; nil keeps settle
-	// fail-open for unit tests that do not exercise collections recovery.
+	// Wired from bootstrap to collectionsuc.AssessCustomer; errors are returned
+	// for durable retry without undoing an authoritative posting.
 	reassessCustomer func(context.Context, model.CustomerID) error
 }
 
-// New fails fast on incomplete dependencies rather than silently falling
-// back to provider-verified (but unposted) payment state.
+// New requires all local lifecycle, ownership and plan creation dependencies.
+// Resolution of authoritative financial instructions remains a separate,
+// optional capability until the external provisioning contract is available.
 func New(
 	pool repo.Pool,
 	batches repo.RepaymentBatch,
 	financial extcollection.Client,
+	customer repo.CustomerProfile,
+	installments repo.Installment,
+	contracts repo.Contract,
+	accounts repo.CreditAccount,
+	merchants repo.MerchantProfile,
+	charges repo.InstallmentCharge,
+	idGenerator identifier.Generator,
 	applier PostedApplier,
 	clk clock.Clock,
+	reassessCustomer func(context.Context, model.CustomerID) error,
 ) (*UseCase, error) {
 	const op = "repaymentbatchuc.New"
-	if pool == nil || batches == nil || financial == nil || applier == nil || clk == nil {
-		return nil, fmt.Errorf("%s: all dependencies are required", op)
+
+	if pool == nil {
+		return nil, fmt.Errorf("%s: pool is required", op)
 	}
 
-	return &UseCase{pool: pool, batches: batches, financial: financial, applier: applier, clock: clk}, nil
-}
+	if batches == nil {
+		return nil, fmt.Errorf("%s: repayment batch repository is required", op)
+	}
 
-// WithCustomerProfile enables ownership checks on authenticated customer
-// API routes. Do not use SubjectID directly as the BNPL internal customer key.
-func (uc *UseCase) WithCustomerProfile(r repo.CustomerProfile) *UseCase {
-	uc.customer = r
-	return uc
-}
+	if financial == nil {
+		return nil, fmt.Errorf("%s: financial collection payment client is required", op)
+	}
 
-// WithCollectionsCoordination schedules customer collections reassessment after
-// FC-authoritative posting is applied locally. Pending/unknown provider states
-// never call this hook. Failures are returned so durable reconciliation can
-// retry; periodic AssessBatch remains the safety net.
-func (uc *UseCase) WithCollectionsCoordination(
-	reassess func(context.Context, model.CustomerID) error,
-) *UseCase {
-	uc.reassessCustomer = reassess
-	return uc
+	if customer == nil {
+		return nil, fmt.Errorf("%s: customer profile repository is required", op)
+	}
+
+	if installments == nil {
+		return nil, fmt.Errorf("%s: installment repository is required", op)
+	}
+
+	if contracts == nil {
+		return nil, fmt.Errorf("%s: contract repository is required", op)
+	}
+
+	if accounts == nil {
+		return nil, fmt.Errorf("%s: credit account repository is required", op)
+	}
+
+	if merchants == nil {
+		return nil, fmt.Errorf("%s: merchant profile repository is required", op)
+	}
+
+	if charges == nil {
+		return nil, fmt.Errorf("%s: installment charge repository is required", op)
+	}
+
+	if idGenerator == nil {
+		return nil, fmt.Errorf("%s: id generator is required", op)
+	}
+
+	if applier == nil {
+		return nil, fmt.Errorf("%s: posted applier is required", op)
+	}
+
+	if clk == nil {
+		return nil, fmt.Errorf("%s: clock is required", op)
+	}
+
+	if reassessCustomer == nil {
+		return nil, fmt.Errorf("%s: collections reassessment is required", op)
+	}
+
+	return &UseCase{
+		pool:             pool,
+		batches:          batches,
+		financial:        financial,
+		customer:         customer,
+		installments:     installments,
+		contracts:        contracts,
+		accounts:         accounts,
+		merchants:        merchants,
+		charges:          charges,
+		idGenerator:      idGenerator,
+		applier:          applier,
+		clock:            clk,
+		reassessCustomer: reassessCustomer,
+	}, nil
 }
 
 // RequireCustomerBatch resolves the trusted Identity subject to the BNPL
@@ -91,10 +145,6 @@ func (uc *UseCase) RequireCustomerBatch(
 ) (repo.RepaymentBatchRow, error) {
 	if subject.IsZero() || id == uuid.Nil {
 		return repo.RepaymentBatchRow{}, cerr.InvalidArgument(fmt.Errorf("customer and batch ids are required"))
-	}
-
-	if uc.customer == nil {
-		return repo.RepaymentBatchRow{}, cerr.InternalError(fmt.Errorf("repayment customer repository not configured"))
 	}
 
 	var row repo.RepaymentBatchRow
@@ -194,7 +244,7 @@ func (uc *UseCase) applyPostedInTransaction(
 
 	// Collections recovery must run after the monetary TX commits so a failed
 	// reassessment can retry without rolling back FC-authoritative settlement.
-	if uc.reassessCustomer == nil || plan.CustomerID.IsZero() {
+	if plan.CustomerID.IsZero() {
 		return nil
 	}
 

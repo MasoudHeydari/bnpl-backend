@@ -57,6 +57,42 @@ func New(
 ) (*UseCase, error) {
 	const op = "financialcorepaymentreconciliationuc.New"
 
+	if pool == nil {
+		return nil, fmt.Errorf("%s: pool is required", op)
+	}
+
+	if inbox == nil {
+		return nil, fmt.Errorf("%s: inbox repository is required", op)
+	}
+
+	if outbox == nil {
+		return nil, fmt.Errorf("%s: outbox repository is required", op)
+	}
+
+	if paymentAttempt == nil {
+		return nil, fmt.Errorf("%s: payment attempt repository is required", op)
+	}
+
+	if contractRepo == nil {
+		return nil, fmt.Errorf("%s: contract repository is required", op)
+	}
+
+	if installment == nil {
+		return nil, fmt.Errorf("%s: installment repository is required", op)
+	}
+
+	if installmentCharge == nil {
+		return nil, fmt.Errorf("%s: installment charge repository is required", op)
+	}
+
+	if creditAccount == nil {
+		return nil, fmt.Errorf("%s: credit account repository is required", op)
+	}
+
+	if clk == nil {
+		return nil, fmt.Errorf("%s: clock is required", op)
+	}
+
 	if paymentResult == nil {
 		return nil, fmt.Errorf("%s: payment result use case is required", op)
 	}

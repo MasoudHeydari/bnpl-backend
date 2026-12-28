@@ -745,6 +745,9 @@ func (a *App) NewUseCases() (UseCases, error) {
 		_, err := collectionsUseCase.AssessCustomer(ctx, id)
 		return err
 	})
+	if err = financialCorePaymentResultUseCase.ValidateCollectionsCoordination(); err != nil {
+		return UseCases{}, fmt.Errorf("%s: initialize financial core payment collections coordination: %w", op, err)
+	}
 
 	paymentReconciliationObserver, err := observer.NewFinancialCorePaymentReconciliation(a.Infrastructure.Logger)
 	if err != nil {
@@ -860,6 +863,9 @@ func (a *App) NewUseCases() (UseCases, error) {
 		a.Repos.MerchantOutlet,
 		a.Repos.Contract,
 	)
+	if err = merchantUseCase.Validate(); err != nil {
+		return UseCases{}, fmt.Errorf("%s: initialize merchant use case: %w", op, err)
+	}
 
 	merchantTerminalHasher, err := a.Config.NewMerchantTerminalHasher()
 	if err != nil {
@@ -986,23 +992,27 @@ func (a *App) NewUseCases() (UseCases, error) {
 	}
 
 	repaymentBatchUseCase, err := repaymentbatchuc.New(
-		a.Pool, a.Repos.RepaymentBatch, a.External.CollectionPaymentClient,
-		postedApplier, a.Infrastructure.Clock,
+		a.Pool,
+		a.Repos.RepaymentBatch,
+		a.External.CollectionPaymentClient,
+		a.Repos.CustomerProfile,
+		a.Repos.Installment,
+		a.Repos.Contract,
+		a.Repos.CreditAccount,
+		a.Repos.MerchantProfile,
+		a.Repos.InstallmentCharge,
+		a.Infrastructure.DomainUUIDGenerator,
+		postedApplier,
+		a.Infrastructure.Clock,
+		func(ctx context.Context, id model.CustomerID) error {
+			_, err := collectionsUseCase.AssessCustomer(ctx, id)
+			return err
+		},
 	)
 	if err != nil {
 		return UseCases{}, fmt.Errorf("%s: initialize repayment batch use case: %w", op, err)
 	}
 
-	repaymentBatchUseCase.WithCustomerProfile(a.Repos.CustomerProfile)
-	repaymentBatchUseCase.WithPlanCreation(
-		a.Repos.Installment, a.Repos.Contract, a.Repos.CreditAccount,
-		a.Repos.MerchantProfile, a.Repos.InstallmentCharge,
-		a.Infrastructure.DomainUUIDGenerator,
-	)
-	repaymentBatchUseCase.WithCollectionsCoordination(func(ctx context.Context, id model.CustomerID) error {
-		_, err := collectionsUseCase.AssessCustomer(ctx, id)
-		return err
-	})
 	// TODO(FC_REPAYMENT_BATCH): Wire the authoritative Financial Core financial instructions resolver.
 	// FinancialInstructionsResolver remains unset (fail-closed ServiceUnavailable).
 	//
