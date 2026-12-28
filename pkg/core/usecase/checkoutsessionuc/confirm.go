@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/event/checkoutlifecycle"
 	extmerchant "github.com/parstis/bnpl-backend/pkg/core/external/merchant"
@@ -1507,4 +1506,33 @@ func sameDecisionLink(a, b *model.DecisionID) bool {
 	}
 
 	return *a == *b
+}
+
+// ConfirmInput carries an authenticated customer's Confirm & Pay request.
+//
+// Decision and Contract identifiers are never supplied by the client; Confirm
+// reads them from the CheckoutSession. EvaluationGeneration is the offer version
+// the customer actually saw (returned by /start) and must match the session.
+type ConfirmInput struct {
+	// CheckoutSessionID identifies the hosted checkout being confirmed.
+	CheckoutSessionID model.CheckoutSessionID
+
+	// ExternalCustomerID is the authenticated customer identity.
+	ExternalCustomerID model.ExternalCustomerID
+
+	// TenantID optionally identifies the Financial Core tenant when supplied by
+	// a trusted gateway caller. Token-based Confirm leaves both scope fields zero.
+	TenantID model.TenantID
+
+	// ContextID optionally identifies the Financial Core context when supplied
+	// by a trusted gateway caller.
+	ContextID model.ContextID
+
+	// EvaluationGeneration is the offer/evaluation version presented to the customer.
+	EvaluationGeneration int
+	// IdempotencyKey identifies the buyer command across transport retries.
+	IdempotencyKey string
+	// expectedPredecessor fences the attempt observed under OTP continuation locks.
+	expectedPredecessor *model.PaymentAttemptID
+	initialOnly         bool
 }

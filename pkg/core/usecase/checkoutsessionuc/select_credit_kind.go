@@ -2,192 +2,65 @@ package checkoutsessionuc
 
 import (
 	"context"
-	"fmt"
 
-	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
-	"github.com/parstis/bnpl-backend/pkg/core/repo"
 )
 
-// SelectSelectionInput is the hosted customer credit-kind selection that
-// creates the Decision/Offer for the chosen product.
-type SelectSelectionInput struct {
-	// Token is the public checkout session token from the hosted URL.
+// SelectCreditKindInput is the Partner continuation that records an advisory
+// PreferredCreditKind after the merchant-site selection UI. It never selects,
+// evaluates, or prices a credit kind for the customer.
+type SelectCreditKindInput struct {
+	// Token is the public checkout session token returned by CreatePartner.
 	Token model.CheckoutSessionToken
-	// CreditKind is the customer-selected kind.
+	// ExternalMerchantID must match the terminal-authenticated merchant.
+	ExternalMerchantID model.ExternalMerchantID
+	// MerchantOutletID is the authenticated terminal's outlet. Required so a
+	// credential for Outlet A cannot set preference for Outlet B checkouts.
+	MerchantOutletID model.MerchantOutletID
+	// CreditKind is the merchant-communicated preference
+	// (pay_in_installments or pay_next_month).
 	CreditKind model.CreditKind
-	// ExpectedEvaluationGeneration fences concurrent / delayed retries.
-	ExpectedEvaluationGeneration int
 }
 
-// SelectSelectionOutput returns the session after selection and the prepared
-// Offer bound to the resulting evaluation generation.
-type SelectSelectionOutput struct {
-	Session              model.CheckoutSession
-	EvaluationGeneration int
-	Offer                Offer
+// SelectCreditKindOutput returns the session after the preference was stored.
+// Preferrence never creates a Decision or Offer.
+type SelectCreditKindOutput struct {
+	Session model.CheckoutSession
 }
 
-func (i SelectSelectionInput) validate() error {
-	if err := validateCheckoutSessionToken(i.Token); err != nil {
-		return err
-	}
-
-	if !i.CreditKind.IsValid() {
-		return validationError("INVALID", "credit_kind", "error.credit_kind_invalid")
-	}
-
-	if i.ExpectedEvaluationGeneration < 1 {
-		return validationError(
-			"REQUIRED",
-			"expected_evaluation_generation",
-			"error.expected_evaluation_generation_required",
-		)
-	}
-
-	return nil
-}
-
-// SelectSelection records SelectedCreditKind, resolves financing, and creates
-// the Decision/Offer. Same-kind PUT is idempotent. A different kind on an
-// still-editable open session clears Decision linkage and advances
-// evaluation_generation exactly once.
-func (uc *UseCase) SelectSelection(
+// SelectCreditKind stores PreferredCreditKind via SetPreferredCreditKind.
+//
+// The API path remains PUT .../credit-kind for Partner stability. It never
+// bumps evaluation_generation, clears a Decision, or prepares an Offer.
+// After the customer has selected a kind, a later preference PUT is still
+// stored but has no effect on evaluation.
+func (uc *UseCase) SelectCreditKind(
 	ctx context.Context,
-	input SelectSelectionInput,
-) (SelectSelectionOutput, error) {
-	const op = "checkoutsessionuc.UseCase.SelectSelection"
-
+	input SelectCreditKindInput,
+) (SelectCreditKindOutput, error) {
 	if err := input.validate(); err != nil {
-		return SelectSelectionOutput{}, err
+		return SelectCreditKindOutput{}, err
 	}
 
-	session, err := uc.selectCustomerCreditKind(
+	if err := uc.assertPartnerOwnsOpenSession(
 		ctx,
 		input.Token,
+		input.ExternalMerchantID,
+		input.MerchantOutletID,
+	); err != nil {
+		return SelectCreditKindOutput{}, err
+	}
+
+	session, err := uc.setPartnerPreferredCreditKind(
+		ctx,
+		input.Token,
+		input.ExternalMerchantID,
+		input.MerchantOutletID,
 		input.CreditKind,
-		input.ExpectedEvaluationGeneration,
 	)
 	if err != nil {
-		return SelectSelectionOutput{}, err
+		return SelectCreditKindOutput{}, err
 	}
 
-	prepared, offer, prepErr := uc.prepareExternalOffer(ctx, session)
-	if prepErr != nil {
-		return SelectSelectionOutput{}, prepErr
-	}
-
-	if prepared.DecisionID == nil || prepared.DecisionID.IsZero() {
-		if offer.Outcome == DeniedOfferOutcome {
-			return SelectSelectionOutput{
-				Session:              prepared,
-				EvaluationGeneration: prepared.EvaluationGeneration,
-				Offer:                offer,
-			}, nil
-		}
-
-		return SelectSelectionOutput{}, checkoutOfferNotReadyError(
-			fmt.Errorf("%s: selection did not produce a financing decision", op),
-		)
-	}
-
-	if offer.Outcome == ApprovedOfferOutcome {
-		uc.observer.OfferPrepared(ctx, prepared.ID, *prepared.DecisionID)
-	}
-
-	return SelectSelectionOutput{
-		Session:              prepared,
-		EvaluationGeneration: prepared.EvaluationGeneration,
-		Offer:                offer,
-	}, nil
-}
-
-func (uc *UseCase) selectCustomerCreditKind(
-	ctx context.Context,
-	token model.CheckoutSessionToken,
-	kind model.CreditKind,
-	expectedGeneration int,
-) (session model.CheckoutSession, err error) {
-	const op = "checkoutsessionuc.UseCase.selectCustomerCreditKind"
-
-	err = uc.pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
-		return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
-			checkoutSessionQ := uc.checkoutSession.Tx(tx)
-			locked, lockErr := uc.lockExternalSession(ctx, tx, token)
-			if lockErr != nil {
-				return lockErr
-			}
-
-			if locked.Origin != model.ExternalPartnerCheckoutSessionOrigin {
-				return checkoutSessionNotFoundError(fmt.Errorf(
-					"%s: checkout origin is %q", op, locked.Origin,
-				))
-			}
-
-			if locked.Status != model.OpenCheckoutSessionStatus {
-				return checkoutSessionNotContinuableError(fmt.Errorf(
-					"%s: checkout status %q", op, locked.Status,
-				))
-			}
-
-			if locked.ContractID != nil && !locked.ContractID.IsZero() {
-				return checkoutSessionNotContinuableError(fmt.Errorf(
-					"%s: checkout already linked to a contract", op,
-				))
-			}
-
-			if locked.ConfirmationAttemptID != nil && !locked.ConfirmationAttemptID.IsZero() {
-				return checkoutConfirmationInProgressError(fmt.Errorf(
-					"%s: confirmation owns the checkout", op,
-				))
-			}
-
-			now := uc.clock.Now().UTC()
-			if locked.IsExpiredAt(now) {
-				return checkoutSessionExpiredError()
-			}
-
-			if locked.CustomerID == nil || locked.CustomerID.IsZero() {
-				return checkoutCreditPurchaseUnavailableForPhoneError(fmt.Errorf(
-					"%s: customer identity is not resolved", op,
-				))
-			}
-
-			// Same-kind idempotent replay: preserve generation and Decision.
-			if locked.SelectedCreditKind == kind {
-				session = locked
-				return nil
-			}
-
-			if locked.EvaluationGeneration != expectedGeneration {
-				return checkoutCreditKindSelectionStaleError(fmt.Errorf(
-					"%s: expected evaluation generation %d but session is at %d",
-					op,
-					expectedGeneration,
-					locked.EvaluationGeneration,
-				))
-			}
-
-			selected, replaceErr := checkoutSessionQ.ReplaceSelectedCreditKindAndInvalidateEvaluation(
-				ctx,
-				locked.ID,
-				kind,
-				expectedGeneration,
-				locked.DecisionID,
-				now,
-			)
-			if replaceErr != nil {
-				if cerr.IsCode(replaceErr, cerr.CodeConflict) {
-					return checkoutCreditKindSelectionStaleError(replaceErr)
-				}
-
-				return replaceErr
-			}
-
-			session = selected
-			return nil
-		})
-	})
-
-	return session, err
+	return SelectCreditKindOutput{Session: session}, nil
 }

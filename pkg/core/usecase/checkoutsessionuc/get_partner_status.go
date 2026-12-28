@@ -3,6 +3,7 @@ package checkoutsessionuc
 import (
 	"context"
 	"fmt"
+	"time"
 
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
@@ -98,4 +99,51 @@ func (uc *UseCase) GetPartnerStatus(
 	}
 
 	return output, nil
+}
+
+// GetPartnerStatusInput carries a merchant status poll.
+type GetPartnerStatusInput struct {
+	// CheckoutSessionToken is the public token of the checkout being polled.
+	CheckoutSessionToken model.CheckoutSessionToken
+
+	// ExternalMerchantID is the authenticated merchant identity.
+	ExternalMerchantID model.ExternalMerchantID
+
+	// MerchantOutletID is the authenticated terminal's outlet. Required: a
+	// credential for Outlet A must not read Outlet B checkouts.
+	MerchantOutletID model.MerchantOutletID
+}
+
+// GetPartnerStatusOutput is the authoritative merchant inquiry projection.
+//
+// It never includes customer credit, installment offers, provider selection,
+// or Financial Core payment identifiers.
+type GetPartnerStatusOutput struct {
+	// CheckoutSessionToken is the merchant-visible checkout identifier.
+	CheckoutSessionToken model.CheckoutSessionToken
+
+	// MerchantOrderID is the merchant-owned order reference.
+	MerchantOrderID string
+
+	// Status is the effective merchant-facing checkout status. Open sessions
+	// past expires_at are projected as expired without a write.
+	Status model.CheckoutSessionStatus
+
+	// AmountMinor is the checkout requested amount in minor units.
+	AmountMinor uint64
+
+	// Currency is the checkout currency.
+	Currency model.Currency
+
+	// VerificationDeadlineAt is set when Status is verify_pending.
+	VerificationDeadlineAt *time.Time
+
+	// CompletedAt is set when Status is completed.
+	CompletedAt *time.Time
+
+	// CompletionMethod is set when Status is completed.
+	CompletionMethod *model.CheckoutCompletionMethod
+
+	// VerifiedAt is set when completion_method is merchant_verified.
+	VerifiedAt *time.Time
 }

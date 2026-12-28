@@ -192,3 +192,42 @@ func (uc *UseCase) ensureExternalCustomerBoundForPreview(
 
 	return bound, nil
 }
+
+// CreatePartnerInput carries an external merchant hosted-handoff request.
+//
+// It deliberately has no customer field. An external merchant can never name a
+// BNPL customer; Partner Create resolves the Merchant-asserted verified phone
+// through Identity. Hosted OTP happens later and proves possession / authorizes
+// the exact offer generation after customer selection.
+type CreatePartnerInput struct {
+	CheckoutSessionRequest
+
+	// CustomerPhone is the raw merchant-asserted customer phone. Accepted format
+	// is determined by MerchantProfile.Jurisdiction after the merchant profile
+	// is loaded; this field is not yet canonical. It is canonicalized, then
+	// encrypted at rest, and later proven by OTP on the hosted page.
+	CustomerPhone string
+
+	// PurchaseChannel is derived from the authenticated terminal (online|pos).
+	// Never taken from the request body.
+	PurchaseChannel model.PurchaseChannel
+
+	// MerchantTerminalID is the authenticated partner terminal that creates the
+	// session. Required for Partner Create; frozen onto the session.
+	MerchantTerminalID model.MerchantTerminalID
+}
+
+// CreatePartnerOutput returns the merchant-safe hosted handoff.
+//
+// Partner Create never returns Offer economics or customer credit facts.
+// Those belong to the hosted customer boundary after selection.
+type CreatePartnerOutput struct {
+	// Result reports whether the session was created or replayed.
+	Result CreateResult
+
+	// Session is the persisted checkout session.
+	Session model.CheckoutSession
+
+	// CheckoutURL is the hosted BNPL page the merchant redirects the browser to.
+	CheckoutURL string
+}

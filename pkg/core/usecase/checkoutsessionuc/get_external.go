@@ -3,6 +3,7 @@ package checkoutsessionuc
 import (
 	"context"
 	"fmt"
+	"time"
 
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
@@ -145,4 +146,60 @@ func (uc *UseCase) GetExternal(ctx context.Context, input GetExternalInput) (Get
 	output.Offer = &offer
 
 	return output, nil
+}
+
+// GetExternalInput carries the hosted page read of an external checkout.
+type GetExternalInput struct {
+	// Token is the public checkout session token from the hosted URL.
+	Token model.CheckoutSessionToken
+}
+
+// GetExternalOutput is the read-only hosted checkout projection.
+//
+// After phone bind / before OTP it may show limited purchase metadata and
+// credit_options with amounts when the customer is bound. Offer is present only
+// after the customer has selected a credit kind. It never includes the full
+// phone, internal identifiers, customer ids, or customer_reference.
+type GetExternalOutput struct {
+	// Token is the public checkout identifier.
+	Token model.CheckoutSessionToken
+
+	// Status is the effective status. Open sessions past expires_at are
+	// projected as expired without a write.
+	Status model.CheckoutSessionStatus
+
+	// MerchantDisplayName is the merchant's public trade name.
+	MerchantDisplayName string
+
+	// AmountMinor is the requested checkout amount in minor units.
+	AmountMinor uint64
+
+	// Currency is the checkout currency.
+	Currency model.Currency
+
+	// EvaluationGeneration is the offer version Confirm / OTP must echo.
+	EvaluationGeneration int
+
+	// PreferredCreditKind is the advisory merchant preference when set.
+	PreferredCreditKind model.CreditKind
+
+	// DefaultCreditKind is PreferredCreditKind when that option is currently
+	// available; otherwise empty.
+	DefaultCreditKind model.CreditKind
+
+	// SelectedCreditKind is the customer-selected product when set.
+	SelectedCreditKind model.CreditKind
+
+	// CreditOptions lists customer financing choices with amounts when bound.
+	CreditOptions []CreditOption
+
+	// Offer is the persisted financing projection when a Decision is linked
+	// after customer selection. Nil before selection.
+	Offer *Offer
+
+	// Verification describes the phone possession proof step (mask only).
+	Verification ExternalVerification
+
+	// ExpiresAt is when the open handoff stops being usable.
+	ExpiresAt time.Time
 }

@@ -2,7 +2,6 @@ package checkoutsessionuc
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -234,121 +233,6 @@ func (uc *UseCase) applyPointUpfrontFailure(
 
 	_, err = sessionQ.MarkCanceledSafely(ctx, locked.Source.SessionID, reason, now)
 	return err
-}
-
-// CancelPublishedPointCheckoutSession is an authenticated self-service terminal
-// command. It accepts only the exact Point with resolved unsuccessful cash
-// attempts; revocation never excludes a historical buyer from safe termination.
-func (uc *UseCase) CancelPublishedPointCheckoutSession(
-	ctx context.Context,
-	in PublishedPointCheckoutSessionInput,
-) (CancelOutput, error) {
-	const op = "checkoutsessionuc.UseCase.CancelPublishedPointCheckoutSession"
-
-	stored, err := uc.ownedPublishedPointBuyerSession(ctx, in)
-	if err != nil {
-		return CancelOutput{}, err
-	}
-
-	if !stored.FinancialClaim || stored.Session.ContractID == nil {
-		return CancelOutput{}, checkoutSessionNotCancelableError(fmt.Errorf("%s: no confirmed purchase to cancel", op))
-	}
-
-	if stored.Session.Status != model.CanceledCheckoutSessionStatus {
-		err = uc.pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
-			return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
-				return uc.applyPointUpfrontFailure(ctx, tx, *stored.Session.ContractID, uc.clock.Now().UTC(), &cancelPointPurchase{
-					Subject: in.Subject, Source: stored.Source,
-				})
-			})
-		})
-		if err != nil {
-			return CancelOutput{}, err
-		}
-
-		stored, err = uc.ownedPublishedPointBuyerSession(ctx, in)
-		if err != nil {
-			return CancelOutput{}, err
-		}
-	}
-
-	returnURL, err := merchantReturnURL(stored.Session)
-	if err != nil {
-		return CancelOutput{}, err
-	}
-
-	return CancelOutput{Session: stored.Session, ReturnURL: returnURL}, nil
-}
-
-// RecoverConfirmedPointTerminalUpfrontFailures reopens or safely closes previously persisted
-// confirmed Point contracts that already have authoritative unsuccessful
-// upfront-payment evidence. It does not age out unknown financial work.
-func (uc *UseCase) RecoverConfirmedPointTerminalUpfrontFailures(ctx context.Context) (int, error) {
-	const op = "checkoutsessionuc.UseCase.RecoverConfirmedPointTerminalUpfrontFailures"
-
-	now := uc.clock.Now().UTC()
-	limit := uc.expiryBatchSize
-	if limit <= 0 {
-		limit = 100
-	}
-
-	var contractIDs []model.ContractID
-	err := uc.pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
-		return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
-			contractQ := uc.contract.Tx(tx)
-			ids, listErr := contractQ.ListConfirmedPointTerminalUpfrontFailureContractIDs(ctx, now, limit)
-			if listErr != nil {
-				return listErr
-			}
-
-			contractIDs = ids
-			return nil
-		})
-	})
-	if err != nil {
-		return 0, fmt.Errorf("%s: list recoverable contracts: %w", op, err)
-	}
-
-	recovered := 0
-	var batchErr error
-	for _, contractID := range contractIDs {
-		if err := ctx.Err(); err != nil {
-			batchErr = err
-			break
-		}
-
-		recoverErr := uc.pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
-			return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
-				return uc.ApplyPointUpfrontPaymentTerminalFailure(ctx, tx, contractID, now)
-			})
-		})
-		if recoverErr != nil {
-			stale, staleErr := uc.pointTerminalRecoveryBecameStale(ctx, contractID, recoverErr)
-			if staleErr != nil {
-				batchErr = errors.Join(
-					batchErr,
-					fmt.Errorf("%s: recheck contract %s: %w", op, contractID, staleErr),
-					uc.deferPointTerminalRecovery(ctx, contractID, now),
-				)
-				continue
-			}
-
-			if stale {
-				continue
-			}
-
-			batchErr = errors.Join(
-				batchErr,
-				fmt.Errorf("%s: recover contract %s: %w", op, contractID, recoverErr),
-				uc.deferPointTerminalRecovery(ctx, contractID, now),
-			)
-			continue
-		}
-
-		recovered++
-	}
-
-	return recovered, batchErr
 }
 
 func (uc *UseCase) pointTerminalRecoveryBecameStale(

@@ -80,23 +80,6 @@ type RateLimitBudget struct {
 	MaxSends int
 }
 
-// RequestInput requests an OTP for a purpose/subject/context.
-type RequestInput struct {
-	Purpose        model.OTPPurpose
-	SubjectKey     string
-	ContextVersion string
-	Authorizer     IssuanceAuthorizer
-}
-
-// RequestOutput is the privacy-safe OTP issuance result.
-type RequestOutput struct {
-	Challenge      model.OTPChallenge
-	OTPSent        bool
-	OTPExpiresAt   *time.Time
-	OTPNextIssueAt *time.Time
-	Availability   string
-}
-
 // VerifyInput verifies and consumes an OTP for a purpose/subject/context.
 type VerifyInput struct {
 	Purpose        model.OTPPurpose
@@ -115,28 +98,4 @@ type VerifyInput struct {
 // VerifyOutput is the trusted result of a successful OTP consumption.
 type VerifyOutput struct {
 	Challenge model.OTPChallenge
-}
-
-// AvailabilityInput projects privacy-safe OTP countdown / actionability state.
-// Terminal and BusinessBlocked are supplied by the calling application so this
-// package does not re-implement business eligibility.
-//
-// ContextVersion is the caller's current opaque binding (for hosted checkout,
-// the live evaluation generation). A challenge bound to a different version
-// must not project as awaiting_entry.
-type AvailabilityInput struct {
-	Purpose         model.OTPPurpose
-	SubjectKey      string
-	ContextVersion  string
-	Terminal        bool
-	BusinessBlocked bool
-}
-
-// AvailabilityOutput is a read-only OTP availability snapshot.
-type AvailabilityOutput struct {
-	Challenge      model.OTPChallenge
-	Found          bool
-	OTPExpiresAt   *time.Time
-	OTPNextIssueAt *time.Time
-	Availability   string
 }

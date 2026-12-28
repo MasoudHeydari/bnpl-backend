@@ -18,58 +18,6 @@ const checkoutSessionCanceledFailureCode = "checkout_session_canceled_before_pay
 // sessionAuthorizer reports whether the caller may act on a locked session.
 type sessionAuthorizer func(ctx context.Context, tx repo.Tx, session model.CheckoutSession) error
 
-// CancelByMerchant cancels a checkout the merchant owns.
-//
-// Cancellation is idempotent: an already-canceled checkout succeeds and returns
-// the same return URL. The cancellation reason is merchant_canceled for
-// integration events; merchant-facing status stays canceled.
-func (uc *UseCase) CancelByMerchant(
-	ctx context.Context,
-	input CancelByMerchantInput,
-) (CancelOutput, error) {
-	if err := input.CheckoutSessionToken.Validate(); err != nil {
-		return CancelOutput{}, checkoutSessionTokenInvalidError(err)
-	}
-
-	if input.ExternalMerchantID.IsZero() {
-		return CancelOutput{}, merchantIDRequiredError()
-	}
-
-	if input.MerchantOutletID.IsZero() {
-		return CancelOutput{}, outletIDRequiredError()
-	}
-
-	return uc.cancelByPublicToken(
-		ctx,
-		input.CheckoutSessionToken,
-		model.MerchantCanceledCheckoutReason,
-		uc.merchantOutletAuthorizer(input.ExternalMerchantID, input.MerchantOutletID),
-	)
-}
-
-// CancelByToken cancels a checkout abandoned from the hosted page.
-//
-// FIXME(checkout-cancel-attribution): Possession of the public checkout
-// token does not prove the caller is the customer; the merchant also
-// receives this token at Create. Therefore customer_canceled is currently
-// an inferred channel reason, not authenticated actor attribution.
-// Revisit cancellation authorization and audit semantics separately.
-func (uc *UseCase) CancelByToken(
-	ctx context.Context,
-	input CancelByTokenInput,
-) (CancelOutput, error) {
-	if err := input.Token.Validate(); err != nil {
-		return CancelOutput{}, checkoutSessionTokenInvalidError(err)
-	}
-
-	return uc.cancelByPublicToken(
-		ctx,
-		input.Token,
-		model.CustomerCanceledCheckoutReason,
-		uc.publicTokenAuthorizer(),
-	)
-}
-
 func (uc *UseCase) publicTokenAuthorizer() sessionAuthorizer {
 	const op = "checkoutsessionuc.UseCase.publicTokenAuthorizer"
 

@@ -184,3 +184,21 @@ func assertBoundCustomer(session model.CheckoutSession, customerID model.Custome
 
 	return nil
 }
+
+// StartInput carries an authenticated customer's request to evaluate a checkout.
+type StartInput struct {
+	// CheckoutSessionID identifies the hosted checkout being started.
+	CheckoutSessionID model.CheckoutSessionID
+
+	// ExternalCustomerID is the authenticated customer identity.
+	ExternalCustomerID model.ExternalCustomerID
+}
+
+// StartOutput returns the evaluated checkout state and offer.
+type StartOutput struct {
+	// Session is the checkout session after evaluation.
+	Session model.CheckoutSession
+
+	// Offer is the financing projection for the bound customer.
+	Offer Offer
+}

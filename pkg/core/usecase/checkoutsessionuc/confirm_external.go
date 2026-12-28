@@ -6,7 +6,6 @@ import (
 	"strconv"
 
 	"github.com/google/uuid"
-
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
@@ -440,4 +439,17 @@ func (uc *UseCase) consumeOTP(
 	}
 
 	return rejection, nil
+}
+
+// ConfirmExternalInput carries the hosted external Confirm & Pay request.
+type ConfirmExternalInput struct {
+	// Token is the public checkout session token from the hosted URL.
+	Token model.CheckoutSessionToken
+
+	// OTP is the six-digit code the customer received by SMS.
+	OTP string
+
+	// EvaluationGeneration is the offer version presented to the customer.
+	EvaluationGeneration int
+	IdempotencyKey       string
 }

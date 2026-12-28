@@ -64,3 +64,19 @@ func (uc *UseCase) ReturnExternal(
 
 	return ReturnExternalOutput{RedirectURL: destination}, nil
 }
+
+// ReturnExternalInput carries the hosted browser-return navigation request.
+type ReturnExternalInput struct {
+	// Token is the public checkout session token from the hosted URL.
+	Token model.CheckoutSessionToken
+}
+
+// ReturnExternalOutput carries the server-built merchant return URL.
+//
+// RedirectURL is constructed only from the persisted ReturnURL and safe query
+// parameters (public token, optional merchant state). Callers must never treat
+// browser arrival at this URL as payment or fulfillment authority.
+type ReturnExternalOutput struct {
+	// RedirectURL is the absolute merchant return destination.
+	RedirectURL string
+}

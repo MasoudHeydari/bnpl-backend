@@ -143,3 +143,22 @@ func mapReturnURLError(err error) error {
 		return returnURLInvalidError()
 	}
 }
+
+// UpsertReturnDestinationInput registers a browser return destination for the
+// authenticated Partner outlet only.
+type UpsertReturnDestinationInput struct {
+	ExternalMerchantID model.ExternalMerchantID
+	ExternalOutletID   model.ExternalOutletID
+	MerchantOutletID   model.MerchantOutletID
+	DestinationName    string
+	ReturnURL          string
+
+	// Enabled is optional. Nil preserves the stored value on update and defaults
+	// to true on create, so omitting it never silently disables a destination.
+	Enabled *bool
+}
+
+// UpsertReturnDestinationOutput returns the persisted return destination.
+type UpsertReturnDestinationOutput struct {
+	Destination model.MerchantReturnDestination
+}

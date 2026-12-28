@@ -62,3 +62,9 @@ func (uc *UseCase) ExpireDueOpenSessions(ctx context.Context) (ExpireDueOpenSess
 
 	return output, nil
 }
+
+// ExpireDueOpenSessionsOutput reports how many open sessions one expiry sweep closed.
+type ExpireDueOpenSessionsOutput struct {
+	// ExpiredCount is the number of sessions transitioned to expired.
+	ExpiredCount int
+}

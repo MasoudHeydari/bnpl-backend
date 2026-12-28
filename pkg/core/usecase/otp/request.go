@@ -415,3 +415,20 @@ func validateAuthorizedIssuance(auth AuthorizedIssuance, input RequestInput) err
 
 	return nil
 }
+
+// RequestInput requests an OTP for a purpose/subject/context.
+type RequestInput struct {
+	Purpose        model.OTPPurpose
+	SubjectKey     string
+	ContextVersion string
+	Authorizer     IssuanceAuthorizer
+}
+
+// RequestOutput is the privacy-safe OTP issuance result.
+type RequestOutput struct {
+	Challenge      model.OTPChallenge
+	OTPSent        bool
+	OTPExpiresAt   *time.Time
+	OTPNextIssueAt *time.Time
+	Availability   string
+}

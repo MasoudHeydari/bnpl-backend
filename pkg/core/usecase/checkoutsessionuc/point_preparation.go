@@ -6,40 +6,12 @@ import (
 	"math"
 
 	"github.com/google/uuid"
-
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	extcustomer "github.com/parstis/bnpl-backend/pkg/core/external/customer"
 	"github.com/parstis/bnpl-backend/pkg/core/merchantpaymentlink"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 )
-
-// PreparePointCheckout records a verified customer and exact link version
-// from a trusted command. It returns no bearer token and starts no purchase.
-func (uc *UseCase) PreparePointCheckout(
-	ctx context.Context,
-	scope model.MerchantPointPaymentLinkScope,
-	link model.MerchantPaymentLinkID,
-	customer model.CustomerID,
-	command uuid.UUID,
-	amount uint64,
-	currency model.Currency,
-) (model.PointCheckoutSource, error) {
-	const op = "checkoutsessionuc.UseCase.PreparePointCheckout"
-
-	if scope.MerchantProfileID.IsZero() || scope.ExternalMerchantID.IsZero() || scope.AcceptancePointID.IsZero() ||
-		link.IsZero() || customer.IsZero() || command == uuid.Nil || amount == 0 || amount > math.MaxInt64 || !currency.IsValid() {
-		return model.PointCheckoutSource{}, cerr.InvalidArgument(fmt.Errorf("%s: invalid point checkout input", op), nil)
-	}
-
-	result, _, err := uc.preparePointCheckout(
-		ctx,
-		repo.PointCheckoutPreparation{Scope: scope, LinkID: link, CustomerID: customer, CommandID: command, AmountMinor: amount, Currency: currency},
-		nil,
-	)
-
-	return result, err
-}
 
 // PointCheckoutFromLinkInput contains the exact bearer link and a subject
 // established by a trusted authentication layer, not a local customer ID.
@@ -49,45 +21,6 @@ type PointCheckoutFromLinkInput struct {
 	CommandID   uuid.UUID
 	AmountMinor uint64
 	Currency    model.Currency
-}
-
-// PreparePointCheckoutFromLink connects token possession and freshly verified
-// Customer evidence to an outlet-free internal checkout. It issues no
-// checkout token to the caller, exposes no public endpoint and starts no charge.
-func (uc *UseCase) PreparePointCheckoutFromLink(
-	ctx context.Context,
-	input PointCheckoutFromLinkInput,
-) (model.PointCheckoutSource, error) {
-	const op = "checkoutsessionuc.UseCase.PreparePointCheckoutFromLink"
-
-	if err := merchantpaymentlink.ValidatePublicTokenFormat(input.LinkToken); err != nil {
-		return model.PointCheckoutSource{}, cerr.ResourceNotFound(fmt.Errorf("%s: point link not found", op))
-	}
-
-	if input.Subject.IsZero() || input.CommandID == uuid.Nil || input.AmountMinor == 0 ||
-		input.AmountMinor > math.MaxInt64 || !input.Currency.IsValid() {
-		return model.PointCheckoutSource{}, cerr.InvalidArgument(fmt.Errorf("%s: invalid point checkout input", op))
-	}
-
-	result, _, err := uc.preparePointCheckoutWithBuyer(ctx, input.Subject, repo.PointCheckoutPreparation{
-		SourceLinkToken: input.LinkToken, CommandID: input.CommandID, AmountMinor: input.AmountMinor, Currency: input.Currency,
-	})
-
-	return result, err
-}
-
-// PreparePublishedPointCheckoutFromLink verifies a public Point token and
-// buyer, then rechecks the exact published activation under the local write
-// fence. This prepares internal evidence only; it returns no checkout token
-// and never creates a financial obligation or starts a payment.
-func (uc *UseCase) PreparePublishedPointCheckoutFromLink(
-	ctx context.Context,
-	input PointCheckoutFromLinkInput,
-	readPublication func(context.Context, string) (model.PublishedMerchantPointPaymentLink, error),
-) (model.PointCheckoutSource, error) {
-	result, _, err := uc.preparePublishedPointCheckoutFromLink(ctx, input, readPublication)
-
-	return result, err
 }
 
 func (uc *UseCase) preparePublishedPointCheckoutFromLink(
