@@ -89,7 +89,8 @@ func (u *OnboardingDrafts) AutoActivatePoint(
 	var local agreementuc.PointActivationEvidence
 	err = u.pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
 		return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
-			profile, err := sources.Profiles.Tx(tx).LockByMerchantID(ctx, owner)
+			profilesQ := sources.Profiles.Tx(tx)
+			profile, err := profilesQ.LockByMerchantID(ctx, owner)
 			if err != nil {
 				return err
 			}
@@ -160,7 +161,8 @@ func (u *OnboardingDrafts) AutoActivatePoint(
 				return AutoActivatePointOutput{}, cerr.Conflict(err)
 			}
 
-			if err := sources.Points.Tx(tx).RecordTransition(ctx, event); err != nil {
+			pointsQ := sources.Points.Tx(tx)
+			if err := pointsQ.RecordTransition(ctx, event); err != nil {
 				return AutoActivatePointOutput{}, err
 			}
 
@@ -178,7 +180,8 @@ func (u *OnboardingDrafts) lockAutomaticPointEvidence(
 	scope model.MerchantPointPaymentLinkScope,
 	expectedRevision int64,
 ) (agreementuc.PointActivationEvidence, error) {
-	if _, err := sources.Points.Tx(tx).GetByID(ctx, scope.MerchantProfileID, scope.AcceptancePointID); err != nil {
+	pointsQ := sources.Points.Tx(tx)
+	if _, err := pointsQ.GetByID(ctx, scope.MerchantProfileID, scope.AcceptancePointID); err != nil {
 		return agreementuc.PointActivationEvidence{}, err
 	}
 
@@ -195,7 +198,8 @@ func (u *OnboardingDrafts) lockAutomaticPointEvidence(
 		return agreementuc.PointActivationEvidence{}, cerr.Conflict(model.ErrInvalidAcceptancePointTransition)
 	}
 
-	draft, err := u.drafts.Tx(tx).GetByMerchant(ctx, scope.ExternalMerchantID)
+	draftsQ := u.drafts.Tx(tx)
+	draft, err := draftsQ.GetByMerchant(ctx, scope.ExternalMerchantID)
 	if err != nil {
 		return agreementuc.PointActivationEvidence{}, err
 	}

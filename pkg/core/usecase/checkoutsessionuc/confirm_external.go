@@ -384,7 +384,8 @@ func (a *continuationOTPConsumeAuthorizer) AuthorizeConsume(
 	// account here: preserving the canonical Saga/Contract/Attempt lock order
 	// matters more than turning this early rejection into a reservation. The
 	// final financial transaction repeats the same checks with account locks.
-	allocation, err := a.uc.checkoutDecisionAllocation.Tx(tx).GetByDecisionID(ctx, deps.contract.DecisionID)
+	checkoutDecisionAllocationQ := a.uc.checkoutDecisionAllocation.Tx(tx)
+	allocation, err := checkoutDecisionAllocationQ.GetByDecisionID(ctx, deps.contract.DecisionID)
 	if err != nil {
 		return err
 	}

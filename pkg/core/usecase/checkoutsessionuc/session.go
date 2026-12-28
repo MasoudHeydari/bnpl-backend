@@ -223,7 +223,8 @@ func (uc *UseCase) createOrReplaySessionTx(
 	}
 
 	if customerID == nil {
-		if err := partnerAdmission.RequireCurrent(ctx, uc.versions.Tx(tx)); err != nil {
+		versionsQ := uc.versions.Tx(tx)
+		if err := partnerAdmission.RequireCurrent(ctx, versionsQ); err != nil {
 			return model.CheckoutSession{}, "", cerr.ExternalServiceUnavailable(fmt.Errorf("%s: verify merchant admission: %w", op, err))
 		}
 	}

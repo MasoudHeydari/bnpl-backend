@@ -39,7 +39,8 @@ func (uc *UseCase) PreparePointCheckoutForConfirmation(
 		input,
 		activationRevision,
 		func(ctx context.Context, tx repo.Tx, prepared CreateContractOutput) error {
-			pointQ, ok := uc.checkoutSession.Tx(tx).(repo.CheckoutSessionPointTxQueryer)
+			checkoutSessionQ := uc.checkoutSession.Tx(tx)
+			pointQ, ok := checkoutSessionQ.(repo.CheckoutSessionPointTxQueryer)
 			if !ok {
 				return pointCheckoutFinancialAdmissionUnavailable()
 			}

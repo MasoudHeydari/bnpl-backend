@@ -56,7 +56,8 @@ func (uc *UseCase) lockPointLocalEvidence(
 		return PointActivationEvidence{}, cerr.InvalidArgument(fmt.Errorf("%s: exact owner and point are required", op))
 	}
 
-	profile, err := uc.merchantProfiles.Tx(tx).LockByID(ctx, scope.MerchantProfileID)
+	merchantProfilesQ := uc.merchantProfiles.Tx(tx)
+	profile, err := merchantProfilesQ.LockByID(ctx, scope.MerchantProfileID)
 	if err != nil {
 		return PointActivationEvidence{}, fmt.Errorf("%s: lock merchant scope: %w", op, err)
 	}

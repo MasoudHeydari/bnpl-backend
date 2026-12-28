@@ -171,7 +171,8 @@ func (uc *UseCase) activatePointAnnex(
 	}
 
 	now := uc.clock.Now().UTC()
-	decision, err := recordDecision(ctx, uc.decisions.Tx(tx), decisionSpec{
+	decisionsQ := uc.decisions.Tx(tx)
+	decision, err := recordDecision(ctx, decisionsQ, decisionSpec{
 		decisionType: model.EligibilityDecisionType, targetID: annex.ID, outcome: model.ApprovedDecisionOutcome,
 		reasonCodes: []string{model.AgreementActivatedDecisionReason}, actorID: actor.UUID(),
 		prior: annex.LastDecisionID, key: key, fingerprint: fingerprint, now: now,

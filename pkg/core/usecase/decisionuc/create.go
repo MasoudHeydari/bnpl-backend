@@ -279,7 +279,8 @@ func (uc *UseCase) Create(ctx context.Context, input CreateInput) (CreateOutput,
 			return errNewDecisionAdmissionRequired
 		}
 
-		if err := admission.evidence.RequireCurrent(ctx, uc.versions.Tx(tx)); err != nil {
+		versionsQ := uc.versions.Tx(tx)
+		if err := admission.evidence.RequireCurrent(ctx, versionsQ); err != nil {
 			return cerr.ExternalServiceUnavailable(fmt.Errorf("%s: verify merchant admission: %w", op, err))
 		}
 

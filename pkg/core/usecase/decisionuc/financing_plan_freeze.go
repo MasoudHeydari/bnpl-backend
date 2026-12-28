@@ -15,11 +15,15 @@ import (
 // checkoutFinancingPlanDeps binds the transaction-scoped repositories used by
 // ResolveCheckoutFinancingPlan / CurrentCheckoutWithPlan.
 func (uc *UseCase) checkoutFinancingPlanDeps(tx repo.Tx) policymanagementuc.CheckoutFinancingPlanRepos {
+	financingPlanQ := uc.financingPlan.Tx(tx)
+	merchantFinancingEligibilityQ := uc.merchantFinancingEligibility.Tx(tx)
+	merchantPurchaseChannelEligibilityQ := uc.merchantPurchaseChannelEligibility.Tx(tx)
+	agreementQ := uc.agreement.Tx(tx)
 	return policymanagementuc.CheckoutFinancingPlanRepos{
-		Plans:             uc.financingPlan.Tx(tx),
-		MerchantFinancing: uc.merchantFinancingEligibility.Tx(tx),
-		PurchaseChannels:  uc.merchantPurchaseChannelEligibility.Tx(tx),
-		Agreements:        uc.agreement.Tx(tx),
+		Plans:             financingPlanQ,
+		MerchantFinancing: merchantFinancingEligibilityQ,
+		PurchaseChannels:  merchantPurchaseChannelEligibilityQ,
+		Agreements:        agreementQ,
 	}
 }
 

@@ -30,7 +30,8 @@ func (uc *UseCase) SubmitPointCheckoutConfirmation(
 			// Contract.GetByID deliberately omits customer-facing plan
 			// projections. Use the immutable Decision/plan activation mode,
 			// just as SubmitPreparedCheckoutFulfillment does.
-			requiresPayment, err := uc.contractRequiresInitialPaymentInTx(ctx, uc.decision.Tx(tx), contract, tx)
+			decisionQ := uc.decision.Tx(tx)
+			requiresPayment, err := uc.contractRequiresInitialPaymentInTx(ctx, decisionQ, contract, tx)
 			if err != nil {
 				return err
 			}

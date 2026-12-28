@@ -489,7 +489,8 @@ func (uc *UseCase) claimConfirmingWithSaga(
 				return newCheckoutNotAllowedError(fmt.Errorf("%s: admission belongs to another merchant or outlet", op))
 			}
 
-			if err := evidence.RequireCurrent(ctx, uc.versions.Tx(tx)); err != nil {
+			versionsQ := uc.versions.Tx(tx)
+			if err := evidence.RequireCurrent(ctx, versionsQ); err != nil {
 				return cerr.ExternalServiceUnavailable(fmt.Errorf("%s: verify merchant admission: %w", op, err))
 			}
 

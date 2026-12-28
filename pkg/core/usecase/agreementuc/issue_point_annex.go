@@ -125,7 +125,8 @@ func (uc *UseCase) IssuePointAnnex(ctx context.Context, sources PointAnnexDraftS
 				return generationReceipt{}, cerr.Conflict(model.ErrPointTermsNotCovered)
 			}
 
-			issued, err := completePointAnnexIssue(ctx, uc.agreements.Tx(tx), current.draft, document, now)
+			agreementsQ := uc.agreements.Tx(tx)
+			issued, err := completePointAnnexIssue(ctx, agreementsQ, current.draft, document, now)
 			return generationReceipt{Result: issued, StorageKey: issued.Agreement.DocumentStorageKey}, err
 		},
 	)

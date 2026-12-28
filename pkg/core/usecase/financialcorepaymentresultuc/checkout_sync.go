@@ -18,7 +18,8 @@ func (uc *UseCase) SyncCheckoutAfterRetryablePaymentTerminal(
 	contractID model.ContractID,
 	now time.Time,
 ) error {
-	contract, err := uc.contract.Tx(tx).GetByID(ctx, contractID)
+	contractQ := uc.contract.Tx(tx)
+	contract, err := contractQ.GetByID(ctx, contractID)
 	if err != nil {
 		return err
 	}

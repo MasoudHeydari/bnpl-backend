@@ -61,7 +61,8 @@ func (uc *UseCase) ProcessDue(ctx context.Context, w *SettlementLifecycle) (Proc
 	err = uc.pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
 		return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
 			var err error
-			leased, err = uc.installment.Tx(tx).ClaimReconciliation(ctx, uc.clock.Now().UTC(), uc.settings.ReconcileDelay, uc.settings.BatchSize)
+			installmentQ := uc.installment.Tx(tx)
+			leased, err = installmentQ.ClaimReconciliation(ctx, uc.clock.Now().UTC(), uc.settings.ReconcileDelay, uc.settings.BatchSize)
 			return err
 		})
 	})
@@ -124,7 +125,8 @@ func (uc *UseCase) flagPermanentPayoutReview(ctx context.Context, row model.Merc
 	err = uc.pool.Conn(cleanupCtx, func(ctx context.Context, conn repo.Conn) error {
 		return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
 			var recordErr error
-			recorded, recordErr = uc.installment.Tx(tx).RecordManualReview(ctx, row.ID, row.ClaimGeneration, row.ReconcileAttemptCount, reason)
+			installmentQ := uc.installment.Tx(tx)
+			recorded, recordErr = installmentQ.RecordManualReview(ctx, row.ID, row.ClaimGeneration, row.ReconcileAttemptCount, reason)
 			return recordErr
 		})
 	})

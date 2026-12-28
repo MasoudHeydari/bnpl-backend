@@ -114,7 +114,8 @@ func (uc *UseCase) RetryPointCheckoutConfirmation(
 				return pointCheckoutFinancialAdmissionUnavailable()
 			}
 
-			requiresPayment, err := uc.contractRequiresInitialPaymentInTx(ctx, uc.decision.Tx(tx), contract, tx)
+			decisionQ := uc.decision.Tx(tx)
+			requiresPayment, err := uc.contractRequiresInitialPaymentInTx(ctx, decisionQ, contract, tx)
 			if err != nil {
 				return err
 			}
@@ -291,7 +292,8 @@ func (uc *UseCase) readPointRetryCommand(
 				return pointCheckoutFinancialAdmissionUnavailable()
 			}
 
-			requiresPayment, err := uc.contractRequiresInitialPaymentInTx(ctx, uc.decision.Tx(tx), contract, tx)
+			decisionQ := uc.decision.Tx(tx)
+			requiresPayment, err := uc.contractRequiresInitialPaymentInTx(ctx, decisionQ, contract, tx)
 			if err != nil {
 				return err
 			}

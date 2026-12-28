@@ -125,7 +125,8 @@ func (uc *UseCase) loadSharedClaim(ctx context.Context, tx repo.Tx, claimed mode
 	if current.PlanID != plan.ID || !claimedBy(current, claimed, uc.settings.ClaimOwner, uc.clock.Now().UTC()) {
 		return zero, cerr.Conflict(fmt.Errorf("%s: settlement claim is no longer owned", op))
 	}
-	contract, err := uc.contract.Tx(tx).GetByID(ctx, plan.ContractID)
+	contractQ := uc.contract.Tx(tx)
+	contract, err := contractQ.GetByID(ctx, plan.ContractID)
 	if err != nil {
 		return zero, err
 	}
@@ -147,7 +148,8 @@ func (uc *UseCase) loadSharedClaim(ctx context.Context, tx repo.Tx, claimed mode
 		contract.Currency != plan.Currency {
 		return zero, cerr.Conflict(extcheckoutpayment.NewFailure(extcheckoutpayment.FailureClassPermanentFailedPrecondition, fmt.Errorf("%s: contract settlement evidence or scope is incomplete", op)))
 	}
-	merchant, err := uc.merchantProfile.Tx(tx).GetByID(ctx, plan.MerchantProfileID)
+	merchantProfileQ := uc.merchantProfile.Tx(tx)
+	merchant, err := merchantProfileQ.GetByID(ctx, plan.MerchantProfileID)
 	if err != nil {
 		return zero, err
 	}
@@ -255,11 +257,13 @@ func (uc *UseCase) recordSharedAcceptance(ctx context.Context, w *SettlementLife
 			if err := json.Unmarshal(execution.Result, &persisted); err != nil || persisted != accepted {
 				return cerr.IdempotencyConflict(fmt.Errorf("merchantsettlementuc.recordSharedAcceptance: execution differs from accepted payout"))
 			}
-			if _, err := uc.plan.Tx(tx).LockByID(ctx, installment.PlanID); err != nil {
+			planQ := uc.plan.Tx(tx)
+			if _, err := planQ.LockByID(ctx, installment.PlanID); err != nil {
 				return err
 			}
 			now := uc.clock.Now().UTC()
-			_, err = uc.installment.Tx(tx).MarkSent(ctx, repo.MarkMerchantSettlementInstallmentSentParams{
+			installmentQ := uc.installment.Tx(tx)
+			_, err = installmentQ.MarkSent(ctx, repo.MarkMerchantSettlementInstallmentSentParams{
 				ID: installment.ID, ClaimGeneration: installment.ClaimGeneration, ReconcileGeneration: installment.ReconcileAttemptCount,
 				FinancialSettlementAllocationID: &accepted.AllocationID, FinancialSettlementInstructionID: &accepted.PayoutID,
 				FinancialSettlementAttemptID: &accepted.PayoutAttemptID, ReconcileAt: now.Add(uc.settings.ReconcileDelay), UpdatedAt: now,
@@ -287,11 +291,13 @@ func (uc *UseCase) recoverSharedDispatch(ctx context.Context, w *SettlementLifec
 	var target executionTarget
 	err := uc.pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
 		return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
-			plan, err := uc.plan.Tx(tx).LockByID(ctx, leased.PlanID)
+			planQ := uc.plan.Tx(tx)
+			plan, err := planQ.LockByID(ctx, leased.PlanID)
 			if err != nil {
 				return err
 			}
-			current, err := uc.installment.Tx(tx).LockByID(ctx, leased.ID)
+			installmentQ := uc.installment.Tx(tx)
+			current, err := installmentQ.LockByID(ctx, leased.ID)
 			if err != nil {
 				return err
 			}
@@ -322,10 +328,12 @@ func (uc *UseCase) recoverSharedDispatch(ctx context.Context, w *SettlementLifec
 		return nil // bounded scheduler may inspect local evidence, never resend
 	}
 	accepted, err = w.requestSettlement(ctx, intent, nil, func(ctx context.Context, tx repo.Tx) error {
-		if _, err := uc.plan.Tx(tx).LockByID(ctx, leased.PlanID); err != nil {
+		planQ := uc.plan.Tx(tx)
+		if _, err := planQ.LockByID(ctx, leased.PlanID); err != nil {
 			return err
 		}
-		current, err := uc.installment.Tx(tx).LockByID(ctx, leased.ID)
+		installmentQ := uc.installment.Tx(tx)
+		current, err := installmentQ.LockByID(ctx, leased.ID)
 		if err != nil {
 			return err
 		}
