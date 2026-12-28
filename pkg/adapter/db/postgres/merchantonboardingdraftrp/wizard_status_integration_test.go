@@ -38,7 +38,7 @@ func TestWizardSnapshotAsRuntimeRole(t *testing.T) {
 	foreign := model.ExternalMerchantID(uuid.New())
 	now := time.Now().UTC().Truncate(time.Microsecond)
 	err = pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
-		out, err := ReadWizardSnapshot(ctx, conn, owner, now)
+		out, err := ReadWizardSnapshot(ctx, conn, owner, now, model.MerchantOnboardingDraftID{})
 		require.NoError(t, err)
 		require.Nil(t, out.Draft)
 		require.Nil(t, out.Profile)
@@ -87,7 +87,7 @@ func TestWizardSnapshotAsRuntimeRole(t *testing.T) {
 				}
 			}
 
-			own, err := readWizardSnapshot(ctx, db, owner, now)
+			own, err := readWizardSnapshot(ctx, db, owner, now, model.MerchantOnboardingDraftID{})
 			require.NoError(t, err)
 			require.NotNil(t, own.Draft)
 			require.True(t, own.Draft.Sealed)
@@ -111,7 +111,7 @@ func TestWizardSnapshotAsRuntimeRole(t *testing.T) {
 				}
 			}
 
-			other, err := readWizardSnapshot(ctx, db, foreign, now)
+			other, err := readWizardSnapshot(ctx, db, foreign, now, model.MerchantOnboardingDraftID{})
 			require.NoError(t, err)
 			require.Len(t, other.Points, 1)
 			require.Equal(t, foreignPoint.ID, other.Points[0].ID)

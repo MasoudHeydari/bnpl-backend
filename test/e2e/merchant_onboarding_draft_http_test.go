@@ -159,6 +159,42 @@ func TestE2E_DevelopmentMerchantOnboardingDraftUsesMerchantReference(t *testing.
 	require.Equal(t, 2, applications)
 	require.Equal(t, 1, profiles)
 	require.Equal(t, 2, pointCount)
+
+	reader := localFakeProviderActor(permission.MerchantParticipationsReadMerchant)
+	for _, target := range []struct {
+		draftID string
+		pointID model.MerchantAcceptancePointID
+	}{
+		{firstDraftID, firstPointID},
+		{secondDraftID, point.Data.ID},
+	} {
+		path := "/api/v1/merchant/onboarding/status?draft_id=" + target.draftID
+		var wizard struct {
+			Data struct {
+				Draft struct {
+					ID string `json:"id"`
+				} `json:"draft"`
+				Points []struct {
+					ID       model.MerchantAcceptancePointID `json:"id"`
+					Selected bool                            `json:"selected"`
+				} `json:"acceptance_points"`
+			}
+		}
+		client.decode(callFakePartnerCheckout(t, router, fakePartnerRequest{
+			method: http.MethodGet, path: path,
+			headers: onboardingWorkspaceHeaders(reader, social, wide), status: http.StatusOK,
+		}), &wizard)
+		require.Equal(t, target.draftID, wizard.Data.Draft.ID)
+		require.Len(t, wizard.Data.Points, 2)
+		for _, p := range wizard.Data.Points {
+			require.Equal(t, p.ID == target.pointID, p.Selected)
+		}
+
+		callFakePartnerCheckout(t, router, fakePartnerRequest{
+			method: http.MethodGet, path: path,
+			headers: onboardingWorkspaceHeaders(reader, model.ExternalMerchantID(uuid.New()), wide), status: http.StatusNotFound,
+		})
+	}
 }
 
 func verifyDevelopmentPointEligibility(

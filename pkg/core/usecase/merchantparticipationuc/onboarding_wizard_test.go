@@ -28,10 +28,11 @@ func TestOnboardingWizardOnlyReadsTrustedWorkspace(t *testing.T) {
 		}).Once()
 	r, err := NewOnboardingWizardReader(
 		pool, adapterclock.NewFixed(time.Unix(100, 0), time.UTC),
-		func(_ context.Context, q repo.Conn, scoped model.ExternalMerchantID, at time.Time) (repo.OnboardingWizardSnapshot, error) {
+		func(_ context.Context, q repo.Conn, scoped model.ExternalMerchantID, at time.Time, id model.MerchantOnboardingDraftID) (repo.OnboardingWizardSnapshot, error) {
 			require.Same(t, conn, q)
 			require.Equal(t, owner, scoped)
 			require.Equal(t, time.Unix(100, 0).UTC(), at)
+			require.True(t, id.IsZero())
 			return repo.OnboardingWizardSnapshot{}, nil
 		},
 	)
@@ -46,18 +47,18 @@ func TestOnboardingWizardOnlyReadsTrustedWorkspace(t *testing.T) {
 		MerchantID: owner, Scope: model.MerchantOutletScope{Kind: model.SelectedMerchantOutlets},
 	})
 
-	_, err = r.Get(t.Context(), auth)
+	_, err = r.Get(t.Context(), auth, model.MerchantOnboardingDraftID{})
 	require.True(t, cerr.IsCode(err, cerr.CodeForbidden), "%v", err)
-	_, err = r.Get(limited, auth)
+	_, err = r.Get(limited, auth, model.MerchantOnboardingDraftID{})
 	require.True(t, cerr.IsCode(err, cerr.CodeForbidden), "%v", err)
 	withoutGrant := auth
 	withoutGrant.Permissions = nil
-	_, err = r.Get(ctx, withoutGrant)
+	_, err = r.Get(ctx, withoutGrant, model.MerchantOnboardingDraftID{})
 	require.True(t, cerr.IsCode(err, cerr.CodeForbidden), "%v", err)
-	_, err = r.Get(ctx, permission.AuthContext{})
+	_, err = r.Get(ctx, permission.AuthContext{}, model.MerchantOnboardingDraftID{})
 	require.True(t, cerr.IsCode(err, cerr.CodeUnauthorized), "%v", err)
 
-	out, err := r.Get(ctx, auth)
+	out, err := r.Get(ctx, auth, model.MerchantOnboardingDraftID{})
 	require.NoError(t, err)
 	require.Equal(t, "open_draft", out.CurrentStage)
 	require.Equal(t, []string{"open_draft"}, out.NextActions)
@@ -165,7 +166,7 @@ func TestWizardStatusDoesNotExposeDocumentsWithoutSeparateReadGrant(t *testing.T
 	}
 	r, err := NewOnboardingWizardReader(
 		pool, adapterclock.NewFixed(time.Unix(100, 0), time.UTC),
-		func(_ context.Context, _ repo.Conn, _ model.ExternalMerchantID, _ time.Time) (repo.OnboardingWizardSnapshot, error) {
+		func(_ context.Context, _ repo.Conn, _ model.ExternalMerchantID, _ time.Time, _ model.MerchantOnboardingDraftID) (repo.OnboardingWizardSnapshot, error) {
 			return facts, nil
 		},
 	)
@@ -177,7 +178,7 @@ func TestWizardStatusDoesNotExposeDocumentsWithoutSeparateReadGrant(t *testing.T
 		MerchantID: owner, Scope: model.MerchantOutletScope{Kind: model.AllMerchantOutlets},
 	})
 
-	out, err := r.Get(ctx, auth)
+	out, err := r.Get(ctx, auth, model.MerchantOnboardingDraftID{})
 	require.NoError(t, err)
 	require.Equal(t, "master_acceptance", out.CurrentStage)
 	require.Nil(t, out.Master)
@@ -187,7 +188,7 @@ func TestWizardStatusDoesNotExposeDocumentsWithoutSeparateReadGrant(t *testing.T
 	require.Contains(t, out.Blockers, StatusBlocker{Code: "AGREEMENT_READ_PERMISSION_REQUIRED"})
 
 	auth.Permissions = append(auth.Permissions, permission.AgreementsReadMerchant.Code)
-	out, err = r.Get(ctx, auth)
+	out, err = r.Get(ctx, auth, model.MerchantOnboardingDraftID{})
 	require.NoError(t, err)
 	require.NotNil(t, out.Master)
 	require.Equal(t, "available", out.AgreementDocumentsAccess)
@@ -196,7 +197,7 @@ func TestWizardStatusDoesNotExposeDocumentsWithoutSeparateReadGrant(t *testing.T
 	require.Equal(t, []string{"review_master_for_acceptance"}, out.NextActions)
 
 	facts.Master.Status = model.DraftAgreementStatus
-	out, err = r.Get(ctx, auth)
+	out, err = r.Get(ctx, auth, model.MerchantOnboardingDraftID{})
 	require.NoError(t, err)
 	require.Nil(t, out.Master)
 	require.Equal(t, "master_issuance_pending", out.CurrentStage)
@@ -243,7 +244,7 @@ func TestOnboardingWizardPublicationCapabilityUsesIssuancePolicy(t *testing.T) {
 			}).Once()
 		r, err := NewOnboardingWizardReader(
 			pool, adapterclock.NewFixed(now, time.UTC),
-			func(context.Context, repo.Conn, model.ExternalMerchantID, time.Time) (repo.OnboardingWizardSnapshot, error) {
+			func(context.Context, repo.Conn, model.ExternalMerchantID, time.Time, model.MerchantOnboardingDraftID) (repo.OnboardingWizardSnapshot, error) {
 				return facts, nil
 			},
 		)
@@ -267,7 +268,7 @@ func TestOnboardingWizardPublicationCapabilityUsesIssuancePolicy(t *testing.T) {
 		require.EqualValues(t, 4, revision)
 		return nil
 	})
-	out, err := available.Get(ctx, auth)
+	out, err := available.Get(ctx, auth, model.MerchantOnboardingDraftID{})
 	require.NoError(t, err)
 	require.Equal(t, "payment_link_pending", out.CurrentStage)
 	require.False(t, out.OnboardingComplete, "internal preparation is not public publication")
@@ -281,7 +282,7 @@ func TestOnboardingWizardPublicationCapabilityUsesIssuancePolicy(t *testing.T) {
 	blocked := newReader(func(context.Context, permission.AuthContext, model.MerchantAcceptancePointID, int64) error {
 		return cerr.Conflict(nil)
 	})
-	out, err = blocked.Get(ctx, auth)
+	out, err = blocked.Get(ctx, auth, model.MerchantOnboardingDraftID{})
 	require.NoError(t, err)
 	require.False(t, out.CanIssuePreviewPaymentLink)
 	require.Contains(t, out.Blockers, StatusBlocker{Code: "POINT_PUBLICATION_READINESS_UNCONFIRMED"})
@@ -330,7 +331,7 @@ func TestOnboardingWizardPublicationCapabilityUsesIssuancePolicy(t *testing.T) {
 				return nil
 			})
 			r.UseSettlementReadinessEvaluator(tc.read)
-			state, err := r.Get(ctx, auth)
+			state, err := r.Get(ctx, auth, model.MerchantOnboardingDraftID{})
 			require.NoError(t, err)
 			require.True(t, state.OnboardingComplete)
 			require.Equal(t, "onboarding_complete", state.CurrentStage)
@@ -354,7 +355,7 @@ func TestOnboardingWizardPublicationCapabilityUsesIssuancePolicy(t *testing.T) {
 		t.Fatal("an unconfirmed commercial publication must not query FC")
 		return model.SettlementDestinationReference{}, nil
 	})
-	out, err = commercialOutage.Get(ctx, auth)
+	out, err = commercialOutage.Get(ctx, auth, model.MerchantOnboardingDraftID{})
 	require.NoError(t, err)
 	require.Equal(t, "onboarding_complete", out.CurrentStage)
 	require.True(t, out.OnboardingComplete)
@@ -373,7 +374,7 @@ func TestOnboardingWizardPublicationCapabilityUsesIssuancePolicy(t *testing.T) {
 	r.UseSettlementReadinessEvaluator(func(context.Context, model.ExternalMerchantID) (model.SettlementDestinationReference, error) {
 		return model.SettlementDestinationReference{ID: pinned.ID, Version: pinned.Version, ObservedAt: now}, nil
 	})
-	out, err = r.Get(ctx, readOnly)
+	out, err = r.Get(ctx, readOnly, model.MerchantOnboardingDraftID{})
 	require.NoError(t, err)
 	require.True(t, out.PurchaseAvailable, "viewing permission does not change the Point's financial readiness")
 	require.False(t, out.CanIssuePaymentLink)
@@ -387,7 +388,7 @@ func TestOnboardingWizardPublicationCapabilityUsesIssuancePolicy(t *testing.T) {
 		t.Fatal("an absent usable publication must not query FC")
 		return model.SettlementDestinationReference{}, nil
 	})
-	out, err = revoked.Get(ctx, auth)
+	out, err = revoked.Get(ctx, auth, model.MerchantOnboardingDraftID{})
 	require.NoError(t, err)
 	require.Equal(t, "onboarding_complete", out.CurrentStage)
 	require.True(t, out.OnboardingComplete)
@@ -400,11 +401,60 @@ func TestOnboardingWizardPublicationCapabilityUsesIssuancePolicy(t *testing.T) {
 		t.Fatal("suspended points must not evaluate preview issuance")
 		return nil
 	})
-	out, err = suspended.Get(ctx, auth)
+	out, err = suspended.Get(ctx, auth, model.MerchantOnboardingDraftID{})
 	require.NoError(t, err)
 	require.False(t, out.CanIssuePreviewPaymentLink)
 	require.False(t, out.NewCommitmentAllowed)
 	require.True(t, out.OnboardingComplete)
 	require.Contains(t, out.CompletedStages, "point_activated")
 	require.Contains(t, out.CompletedStages, "payment_link_published")
+}
+
+func TestOnboardingWizardExactApplicationAndOperatorRead(t *testing.T) {
+	t.Parallel()
+	pool := mock.NewPool(t)
+	conn := mock.NewConn(t)
+	owner, id := model.ExternalMerchantID{1}, model.MerchantOnboardingDraftID{2}
+	pool.EXPECT().Conn(testifymock.Anything, testifymock.Anything).
+		RunAndReturn(func(ctx context.Context, handler repo.ConnHandler) error {
+			return handler(ctx, conn)
+		}).Times(3)
+	r, err := NewOnboardingWizardReader(
+		pool, adapterclock.NewFixed(time.Unix(100, 0), time.UTC),
+		func(_ context.Context, _ repo.Conn, scoped model.ExternalMerchantID, _ time.Time, requested model.MerchantOnboardingDraftID) (repo.OnboardingWizardSnapshot, error) {
+			require.Equal(t, owner, scoped)
+			if requested != id {
+				return repo.OnboardingWizardSnapshot{}, nil
+			}
+
+			return repo.OnboardingWizardSnapshot{Draft: &repo.OnboardingWizardDraft{ID: id, Channel: "channel", Sealed: true}}, nil
+		},
+	)
+	require.NoError(t, err)
+	auth := permission.AuthContext{
+		SubjectID: model.SubjectID{3}, TenantID: model.TenantID{4}, ContextID: model.ContextID{5},
+		Permissions: []string{permission.MerchantParticipationsReadMerchant.Code},
+	}
+	ctx := permission.WithMerchantWorkspace(t.Context(), permission.MerchantWorkspace{
+		MerchantID: owner, Scope: model.MerchantOutletScope{Kind: model.AllMerchantOutlets},
+	})
+
+	_, err = r.AdminGetApplication(ctx, auth, owner, id)
+	require.True(t, cerr.IsCode(err, cerr.CodeForbidden), "%v", err)
+	_, err = r.Get(ctx, auth, model.MerchantOnboardingDraftID{9})
+	require.True(t, cerr.IsCode(err, cerr.CodeResourceNotFound), "%v", err)
+	merchantStatus, err := r.Get(ctx, auth, id)
+	require.NoError(t, err)
+	require.Equal(t, id, merchantStatus.Draft.ID)
+	require.Equal(t, "profile_pending", merchantStatus.CurrentStage)
+
+	admin := auth
+	admin.Permissions = []string{permission.MerchantParticipationsReadAny.Code}
+	adminStatus, err := r.AdminGetApplication(t.Context(), admin, owner, id)
+	require.NoError(t, err)
+	require.Equal(t, id, adminStatus.Draft.ID)
+	require.Equal(t, merchantStatus.CurrentStage, adminStatus.CurrentStage)
+	require.Equal(t, "restricted", adminStatus.AgreementDocumentsAccess)
+	require.Empty(t, adminStatus.NextActions)
+	require.False(t, adminStatus.NewCommitmentAllowed)
 }

@@ -2,10 +2,6 @@ package merchantparticipationrs
 
 import (
 	"github.com/gin-gonic/gin"
-	"github.com/gin-gonic/gin/binding"
-	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
-	"github.com/parstis/bnpl-backend/pkg/core/cerr"
-	"github.com/parstis/bnpl-backend/pkg/core/model"
 )
 
 // getOnboardingDraft serves the trusted Development workspace.
@@ -51,19 +47,9 @@ func (rs developmentOnboardingResource) getOnboardingDraft(c *gin.Context) {
 		return
 	}
 
-	var query readOnboardingDraftQuery
-	if !serdser.Bind(c, &query, binding.Query) {
+	id, ok := onboardingDraftIDQuery(c)
+	if !ok {
 		return
-	}
-
-	var id model.MerchantOnboardingDraftID
-	if query.DraftID != "" {
-		var err error
-		id, err = model.ParseMerchantOnboardingDraftID(query.DraftID)
-		if err != nil || id.IsZero() {
-			serdser.SerErr(c, cerr.InvalidArgument(model.ErrInvalidOnboardingDraft))
-			return
-		}
 	}
 
 	draft, err := rs.drafts.Read(c.Request.Context(), auth, id)

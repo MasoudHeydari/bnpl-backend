@@ -260,6 +260,11 @@ func TestMerchantOnboardingDraftResumeScopeAndRevision(t *testing.T) {
 			got, err := q.GetSealedByChannel(ctx, owner, want.Submission.Channel.ID, want.Submission.Channel.DestinationRevision)
 			require.NoError(t, err)
 			require.Equal(t, want, got)
+			status, err := merchantonboardingdraftrp.ReadWizardSnapshot(ctx, conn, owner, now, want.ID)
+			require.NoError(t, err)
+			require.NotNil(t, status.Draft)
+			require.Equal(t, want.ID, status.Draft.ID)
+			require.Equal(t, want.Submission.Channel.ID, status.Draft.Channel)
 		}
 
 		_, err := q.GetSealedByChannel(ctx, owner, sealed.Submission.Channel.ID, second.Submission.Channel.DestinationRevision)

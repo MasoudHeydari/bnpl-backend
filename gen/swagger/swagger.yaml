@@ -28027,6 +28027,11 @@ paths:
         name: x-auth-permissions
         required: true
         type: string
+      - description: Read an exact application belonging to the current merchant
+        format: uuid
+        in: query
+        name: draft_id
+        type: string
       produces:
       - application/json
       responses:
@@ -28044,6 +28049,20 @@ paths:
               type: string
           schema:
             $ref: '#/definitions/merchantparticipationrs.onboardingWizardStatusEnvelope'
+        "400":
+          description: Bad Request
+          headers:
+            X-Correlation-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Request-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Trace-Id:
+              description: Returned by the trace middleware
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
         "401":
           description: Unauthorized
           headers:
@@ -28060,6 +28079,20 @@ paths:
             $ref: '#/definitions/serdser.ErrorResponse'
         "403":
           description: Forbidden
+          headers:
+            X-Correlation-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Request-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Trace-Id:
+              description: Returned by the trace middleware
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "404":
+          description: Not Found
           headers:
             X-Correlation-Id:
               description: Returned by the trace middleware

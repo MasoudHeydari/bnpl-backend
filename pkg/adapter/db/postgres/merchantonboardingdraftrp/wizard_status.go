@@ -18,17 +18,31 @@ func ReadWizardSnapshot(
 	conn repo.Conn,
 	owner model.ExternalMerchantID,
 	at time.Time,
+	draftID model.MerchantOnboardingDraftID,
 ) (repo.OnboardingWizardSnapshot, error) {
-	return readWizardSnapshot(ctx, postgres.MustConn(conn), owner, at)
+	return readWizardSnapshot(ctx, postgres.MustConn(conn), owner, at, draftID)
 }
 
-func readWizardSnapshot[Q postgres.Queryer](ctx context.Context, queryer Q, owner model.ExternalMerchantID, at time.Time) (repo.OnboardingWizardSnapshot, error) {
+func readWizardSnapshot[Q postgres.Queryer](ctx context.Context, queryer Q, owner model.ExternalMerchantID, at time.Time, draftID model.MerchantOnboardingDraftID) (repo.OnboardingWizardSnapshot, error) {
 	const op = "merchantonboardingdraftrp.ReadWizardSnapshot"
 	type result struct {
 		Snapshot []byte `db:"snapshot"`
 	}
 
-	row, err := postgres.QueryOne[result](ctx, queryer, op, wizardSnapshotSQL, owner, at)
+	var selected *model.MerchantOnboardingDraftID
+	if !draftID.IsZero() {
+		selected = &draftID
+	}
+
+	row, err := postgres.QueryOne[result](
+		ctx,
+		queryer,
+		op,
+		wizardSnapshotSQL,
+		owner,
+		at,
+		selected,
+	)
 	if err != nil {
 		return repo.OnboardingWizardSnapshot{}, err
 	}
@@ -46,6 +60,7 @@ const wizardSnapshotSQL = `
 WITH owner AS (SELECT $1::uuid AS id),
 draft AS (
     SELECT d.* FROM merchant_onboarding_drafts d JOIN owner o ON o.id = d.external_merchant_id
+    WHERE ($3::uuid IS NULL OR d.id = $3)
     ORDER BY (d.sealed_at IS NULL) DESC, d.updated_at DESC, d.id DESC LIMIT 1
 ),
 profile AS (

@@ -28,6 +28,25 @@ type readOnboardingDraftQuery struct {
 	DraftID string `form:"draft_id"`
 }
 
+func onboardingDraftIDQuery(c *gin.Context) (model.MerchantOnboardingDraftID, bool) {
+	var query readOnboardingDraftQuery
+	if !serdser.Bind(c, &query, binding.Query) {
+		return model.MerchantOnboardingDraftID{}, false
+	}
+
+	if query.DraftID == "" {
+		return model.MerchantOnboardingDraftID{}, true
+	}
+
+	id, err := model.ParseMerchantOnboardingDraftID(query.DraftID)
+	if err != nil || id.IsZero() {
+		serdser.SerErr(c, cerr.InvalidArgument(model.ErrInvalidOnboardingDraft))
+		return model.MerchantOnboardingDraftID{}, false
+	}
+
+	return id, true
+}
+
 type onboardingDraftRevision struct {
 	DraftID          model.MerchantOnboardingDraftID `json:"draft_id" binding:"required" swaggertype:"string" format:"uuid"`
 	ExpectedRevision int64                           `json:"expected_revision" binding:"required,gt=0"`

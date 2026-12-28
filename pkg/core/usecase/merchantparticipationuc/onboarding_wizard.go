@@ -20,7 +20,7 @@ import (
 type OnboardingWizardReader struct {
 	pool        repo.Pool
 	clk         clock.Clock
-	read        func(context.Context, repo.Conn, model.ExternalMerchantID, time.Time) (repo.OnboardingWizardSnapshot, error)
+	read        func(context.Context, repo.Conn, model.ExternalMerchantID, time.Time, model.MerchantOnboardingDraftID) (repo.OnboardingWizardSnapshot, error)
 	commercial  func(context.Context, permission.AuthContext, model.MerchantAcceptancePointID, int64) error
 	destination func(context.Context, model.ExternalMerchantID) (model.SettlementDestinationReference, error)
 }
@@ -47,7 +47,7 @@ func (u *OnboardingWizardReader) UseSettlementReadinessEvaluator(
 func NewOnboardingWizardReader(
 	pool repo.Pool,
 	clk clock.Clock,
-	read func(context.Context, repo.Conn, model.ExternalMerchantID, time.Time) (repo.OnboardingWizardSnapshot, error),
+	read func(context.Context, repo.Conn, model.ExternalMerchantID, time.Time, model.MerchantOnboardingDraftID) (repo.OnboardingWizardSnapshot, error),
 ) (*OnboardingWizardReader, error) {
 	const op = "merchantparticipationuc.NewOnboardingWizardReader"
 
@@ -111,7 +111,7 @@ type OnboardingWizardReadiness struct {
 }
 
 // Get reads only the merchant associated with the verified full workspace.
-func (u *OnboardingWizardReader) Get(ctx context.Context, auth permission.AuthContext) (OnboardingWizardStatus, error) {
+func (u *OnboardingWizardReader) Get(ctx context.Context, auth permission.AuthContext, draftID model.MerchantOnboardingDraftID) (OnboardingWizardStatus, error) {
 	const op = "merchantparticipationuc.OnboardingWizardReader.Get"
 
 	owner, err := wizardMerchantFromAuth(ctx, op, auth, permission.MerchantParticipationsReadMerchant)
@@ -120,14 +120,9 @@ func (u *OnboardingWizardReader) Get(ctx context.Context, auth permission.AuthCo
 	}
 
 	at := u.clk.Now().UTC()
-	var facts repo.OnboardingWizardSnapshot
-	err = u.pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
-		var readErr error
-		facts, readErr = u.read(ctx, conn, owner, at)
-		return readErr
-	})
+	facts, err := u.readApplication(ctx, owner, draftID, at)
 	if err != nil {
-		return OnboardingWizardStatus{}, fmt.Errorf("%s: load wizard status: %w", op, err)
+		return OnboardingWizardStatus{}, err
 	}
 
 	out := projectOnboardingWizard(facts, at)
@@ -158,6 +153,40 @@ func (u *OnboardingWizardReader) Get(ctx context.Context, auth permission.AuthCo
 	}
 
 	return out, nil
+}
+
+// readApplication shares a single scoped local snapshot for customer-facing
+// and operator status. An explicit foreign or nonexistent draft is not found,
+// even if the caller's own Merchant has other applications.
+func (u *OnboardingWizardReader) readApplication(
+	ctx context.Context,
+	owner model.ExternalMerchantID,
+	draftID model.MerchantOnboardingDraftID,
+	at time.Time,
+) (repo.OnboardingWizardSnapshot, error) {
+	const op = "merchantparticipationuc.OnboardingWizardReader.readApplication"
+
+	var facts repo.OnboardingWizardSnapshot
+	err := u.pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
+		var readErr error
+		facts, readErr = u.read(
+			ctx,
+			conn,
+			owner,
+			at,
+			draftID,
+		)
+		return readErr
+	})
+	if err != nil {
+		return repo.OnboardingWizardSnapshot{}, fmt.Errorf("%s: load wizard status: %w", op, err)
+	}
+
+	if !draftID.IsZero() && (facts.Draft == nil || facts.Draft.ID != draftID) {
+		return repo.OnboardingWizardSnapshot{}, cerr.ResourceNotFound(model.ErrInvalidOnboardingDraft)
+	}
+
+	return facts, nil
 }
 
 func projectOnboardingWizard(facts repo.OnboardingWizardSnapshot, at time.Time) OnboardingWizardStatus {
