@@ -94,6 +94,63 @@ the purchase OTP. Neither response nor request contains a replacement credential
    A known command is checked before the stale-predecessor conflict, so
    simultaneous replay of K1 still converges on B.
 
+
+## Transaction failure and recovery
+
+Local rollback and ambiguous commit are different outcomes. A rejected
+transaction MUST NOT leave a partial Attempt, item snapshot, key/lineage,
+Contract change, released Credit Owner Claim or outbox event. The same buyer
+key can be retried after rollback. A committed Attempt whose acknowledgement
+was lost MUST remain addressable by the original key, even across a new
+connection pool or UseCase. Do not select another predecessor or regenerate
+its financial identity, request fingerprint or payload.
+
+FC submission and PostgreSQL commitment are not one distributed transaction.
+When FC commits its PaymentSession but BNPL cannot persist the response, the
+existing durable reservation/lease and recovery rules MUST retry only the same
+FC identity and payload; no new Attempt or financial operation is authorized.
+After a lost acknowledgement of a successful result commit, replay MUST use
+the stored Attempt and Contract payment metadata without another FC Create.
+Distinguish RPC attempts from unique committed FC PaymentSessions; resending
+an identical idempotent RPC is not a second payment. Do not restore or mutate
+previously persisted successful evidence based only on a transport error.
+
+Regression evidence in `test/e2e/checkout_commit_fault_test.go`:
+
+- `TestE2E_CheckoutReplacementTransactionFaults` exercises the real generic
+  Checkout UseCase, actual authenticated Outlet HTTP and published Point HTTP
+  paths, each with a resolved failed predecessor and five separate faults:
+  ordinary pre-COMMIT SQL rejection, deferred-constraint COMMIT rejection,
+  successful Attempt commit with lost acknowledgement, deferred result COMMIT
+  rejection after Fake FC success, and committed result with lost
+  acknowledgement. An isolated PostgreSQL AFTER INSERT trigger rejects the
+  attempt item write; a deferred constraint trigger rejects the real COMMIT.
+  A test-only pgx QueryTracer confirms whether the failed SQL is the item
+  INSERT or COMMIT before adapter error mapping. Independent PostgreSQL
+  connections assert the persisted state. The lost-ack test Pool decorator
+  lets the real transaction commit, independently observes the committed row,
+  and returns a synthetic error to the application; it does not simulate actual
+  lost network packets. No production fault hook is added.
+- Each channel starts with one failed Attempt and ends with six unique Attempt
+  identities and six Fake FC PaymentSessions across the five replacement
+  commands, with seven CreateCheckoutPayment RPCs in total (one identical
+  replay after FC result rollback; the initial link RPC is counted separately
+  from the instrumented replacement calls). Neither local rollback nor the
+  local lost-ack boundary sends a new payment write before commitment. The
+  same command never creates another Attempt on replay. The Contract count,
+  existing Credit Owner Claim ID and exposure stay unchanged, no entitlement
+  is created, and rejected Attempt transactions do not persist new outbox
+  events. Generic recovery uses a fresh physical PostgreSQL pool; the link
+  tests rebuild UseCases and HTTP routing and retain only the original Fake
+  FC provider receipts. These are isolated recovery tests, not a real FC or
+  production-service restart.
+- `TestE2E_InitialCheckoutAttemptPreCommitRollback` uses a transient PostgreSQL
+  SQLSTATE 40001 rejection in the first Attempt item transaction: no Contract
+  or Attempt or FC payment exists afterward, and the original confirmation
+  Saga and Credit Owner Claim survive. A new worker and PostgreSQL pool resume
+  the same Saga and key to exactly one Contract, Attempt and FC PaymentSession.
+
+
 ## Verification
 
 Key implementation: `contractuc/checkout_payment_attempt.go`,
