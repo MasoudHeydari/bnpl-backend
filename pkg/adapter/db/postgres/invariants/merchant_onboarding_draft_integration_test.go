@@ -31,7 +31,7 @@ func TestMerchantOnboardingDraftResumeScopeAndRevision(t *testing.T) {
 	individual, registered := merchant.IndividualMerchantType, merchant.CompletedBaseRegistration
 	reference := &onboardingDraftReference{
 		merchant: merchant.MerchantRef{
-			MerchantID: owner, AggregateVersion: 3, ObservedAt: now, TradeName: "Pending social merchant",
+			MerchantID: owner, CommercialStatus: merchant.OperationalStatusActive, AggregateVersion: 3, ObservedAt: now, TradeName: "Pending social merchant",
 			MerchantType: &individual, BaseRegistration: &registered,
 		},
 		channel: merchant.SalesChannelReference{

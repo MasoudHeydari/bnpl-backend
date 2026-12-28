@@ -30,7 +30,7 @@ func TestBindOnboardingPointRequiresExactSealAndStaysPending(t *testing.T) {
 	individual, registered, outlet := merchant.IndividualMerchantType, merchant.CompletedBaseRegistration, false
 	ref := &onboardingDraftReference{
 		merchant: merchant.MerchantRef{
-			MerchantID: owner, AggregateVersion: 1, ObservedAt: now,
+			MerchantID: owner, CommercialStatus: merchant.OperationalStatusActive, AggregateVersion: 1, ObservedAt: now,
 			MerchantType: &individual, BaseRegistration: &registered, HasPhysicalOutlet: &outlet,
 		},
 		channel: merchant.SalesChannelReference{
