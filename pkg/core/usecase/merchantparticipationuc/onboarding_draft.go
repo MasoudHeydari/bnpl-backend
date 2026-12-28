@@ -361,8 +361,13 @@ func (u *OnboardingDrafts) observeRegistration(ctx context.Context, owner model.
 		return model.InitialMerchantRegistrationFacts{}, "", commercialReferenceError(err)
 	}
 
-	if ref.MerchantID != owner || ref.AggregateVersion <= 0 || ref.ObservedAt.IsZero() || ref.ObservedAt.After(u.clock.Now()) {
+	if ref.MerchantID != owner || ref.AggregateVersion <= 0 || ref.ObservedAt.IsZero() ||
+		ref.ObservedAt.After(u.clock.Now()) || !ref.CommercialStatus.IsValid() {
 		return model.InitialMerchantRegistrationFacts{}, "", commercialReferenceError(fmt.Errorf("%s: invalid registration facts: %w", op, merchant.ErrProtocolFailure))
+	}
+
+	if ref.CommercialStatus != merchant.OperationalStatusActive {
+		return model.InitialMerchantRegistrationFacts{}, "", cerr.Conflict(model.ErrOnboardingRegistrationIneligible)
 	}
 
 	facts := model.InitialMerchantRegistrationFacts{
