@@ -62,10 +62,6 @@ func (rs *resource) Revoke(c *gin.Context) {
 		http.StatusOK,
 		serdser.SuccessCodeMerchantPaymentLinkRevoked,
 		serdser.SuccessMessageMerchantPaymentLinkRevoked,
-		revokeResponse{
-			RootLinkID: output.RootLinkID,
-			RevokedIDs: output.RevokedIDs,
-			RevokedAt:  output.RevokedAt,
-		},
+		toRevokeResponse(output),
 	)
 }

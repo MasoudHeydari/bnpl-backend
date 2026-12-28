@@ -70,11 +70,6 @@ func (rs *resource) Get(c *gin.Context) {
 		http.StatusOK,
 		"REPAYMENT_BATCH_RETRIEVED",
 		serdser.SuccessMessageRepaymentBatchRetrieved,
-		statusResponse{
-			ID:               row.ID,
-			Status:           string(row.Status),
-			TotalAmountMinor: row.TotalAmountMinor,
-			Currency:         string(row.Currency),
-		},
+		toStatusResponse(row),
 	)
 }

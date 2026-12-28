@@ -228,10 +228,6 @@ func toChannelDecisionResponse(output merchanteligibilityuc.DecideChannelOutput)
 	}
 }
 
-func errInvalid(field string) error {
-	return fmt.Errorf("invalid %s", field)
-}
-
 func respondRead(c *gin.Context, data any) {
 	serdser.Ser(
 		c,

@@ -1,12 +1,8 @@
 package agreementrs
 
 import (
-	"fmt"
-	"time"
-
 	"github.com/gin-gonic/gin"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
-	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 )
 
 // inspectArtifact checks the artifact for one existing agreement.
@@ -55,26 +51,16 @@ import (
 //	@Security		PermissionAuth
 //	@Router			/api/v1/admin/agreements/{agreement_id}/artifact-inspection [get]
 func (rs *resource) inspectArtifact(c *gin.Context) {
-	const op = "agreementrs.resource.inspectArtifact"
-	id, ok := agreementIDParam(c, "agreement_id")
+	id, olderThan, ok := artifactInspectionParams(c)
 	if !ok {
 		return
 	}
 
-	var olderThan time.Time
-	if raw, present := c.GetQuery("older_than"); present {
-		var err error
-		olderThan, err = time.Parse(time.RFC3339, raw)
-		if err != nil {
-			serdser.SerErr(c, cerr.InvalidArgument(fmt.Errorf("%s: older_than must be RFC3339", op)))
-			return
-		}
-	}
 	out, err := rs.uc.InspectArtifact(c.Request.Context(), id, olderThan)
 	if err != nil {
 		serdser.SerErr(c, err)
 		return
 	}
 
-	respondRead(c, artifactInspectionResponse{Status: string(out.Status), OlderReservation: out.OlderReservation})
+	respondRead(c, toArtifactInspectionResponse(out))
 }

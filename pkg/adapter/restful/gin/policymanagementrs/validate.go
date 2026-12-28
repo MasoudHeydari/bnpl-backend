@@ -55,13 +55,11 @@ import (
 // @Header 500 {string} X-Correlation-Id "Always returned"
 // @Router /api/v1/admin/policy/families/{family}/validate [post]
 func (r *resource) validate(c *gin.Context) {
-	var req validateRequest
-	if !bind(c, &req) {
+	family, in, ok := parseValidateInput(c)
+	if !ok {
 		return
 	}
 
-	in := toValidateInput(req)
-
-	_, e := r.uc.Validate(c.Param("family"), in.Configuration, in.Conditions)
-	result(c, validationResponse{Valid: e == nil}, e, false)
+	_, e := r.uc.Validate(family, in.Configuration, in.Conditions)
+	result(c, toValidationResponse(e), e, false)
 }

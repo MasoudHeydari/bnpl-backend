@@ -431,3 +431,20 @@ func toGetResponse(output customeraccountuc.GetContractInstallmentsOutput) getRe
 		Installments:           installments,
 	}
 }
+
+func financingPlanFromContract(plan model.FinancingPlanPresentation) *financingPlanResponse {
+	if plan.Code == "" {
+		return nil
+	}
+
+	out := &financingPlanResponse{
+		Code:             plan.Code,
+		InstallmentCount: plan.InstallmentCount,
+		Version:          plan.Version,
+	}
+	if plan.Version > 0 {
+		out.InitialPaymentRequired = &plan.InitialPaymentRequired
+	}
+
+	return out
+}

@@ -4,7 +4,6 @@ import (
 	"net/http"
 
 	"github.com/gin-gonic/gin"
-	"github.com/gin-gonic/gin/binding"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
 )
 
@@ -71,17 +70,12 @@ import (
 //	@Security		PermissionAuth
 //	@Router			/api/v1/admin/agreements/generate [post]
 func (rs *resource) generate(c *gin.Context) {
-	actor, ok := actorFromContext(c)
+	input, ok := toGenerateInput(c)
 	if !ok {
 		return
 	}
 
-	var req generateRequest
-	if !serdser.Bind(c, &req, binding.JSON) {
-		return
-	}
-
-	output, err := rs.uc.GenerateAgreement(c.Request.Context(), req.input(actor))
+	output, err := rs.uc.GenerateAgreement(c.Request.Context(), input)
 	if err != nil {
 		serdser.SerErr(c, err)
 

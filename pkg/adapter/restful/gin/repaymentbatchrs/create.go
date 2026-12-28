@@ -1,16 +1,10 @@
 package repaymentbatchrs
 
 import (
-	"fmt"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
-	"github.com/gin-gonic/gin/binding"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
-	"github.com/parstis/bnpl-backend/pkg/adapter/restful/header"
-	"github.com/parstis/bnpl-backend/pkg/core/cerr"
-	"github.com/parstis/bnpl-backend/pkg/core/model"
-	"github.com/parstis/bnpl-backend/pkg/core/permission"
 )
 
 //	@Summary		Create repayment batch
@@ -65,36 +59,13 @@ import (
 // Create handles POST /api/v1/repayment-batches. A missing FC provisioning
 // integration returns a service-unavailable error and creates no payment.
 func (rs *resource) Create(c *gin.Context) {
-	auth, ok := permission.FromContext(c.Request.Context())
+	subject, ids, key, ok := toCreateParams(c)
 	if !ok {
-		serdser.SerErr(c, cerr.Unauthorized(fmt.Errorf("authenticated customer required")))
 		return
-	}
-
-	key := c.GetHeader(header.IdempotencyKey)
-	if key == "" || len(key) > 256 {
-		serdser.SerValidationErr(c, header.IdempotencyKey, "validation.idempotency_key_header_required")
-		return
-	}
-
-	var req createRequest
-	if !serdser.Bind(c, &req, binding.JSON) {
-		return
-	}
-
-	ids := make([]model.InstallmentID, 0, len(req.InstallmentIDs))
-	for _, raw := range req.InstallmentIDs {
-		id, err := model.ParseInstallmentID(raw)
-		if err != nil || id.IsZero() {
-			serdser.SerValidationErr(c, "installment_ids", "validation.installment_id_invalid")
-			return
-		}
-
-		ids = append(ids, id)
 	}
 
 	row, err := rs.uc.CreateForCustomer(
-		c.Request.Context(), auth.SubjectID.AsExternalSubjectID(), ids, key,
+		c.Request.Context(), subject, ids, key,
 	)
 	if err != nil {
 		serdser.SerErr(c, err)
@@ -106,11 +77,6 @@ func (rs *resource) Create(c *gin.Context) {
 		http.StatusAccepted,
 		"REPAYMENT_BATCH_CREATED",
 		serdser.SuccessMessageRepaymentBatchCreated,
-		statusResponse{
-			ID:               row.ID,
-			Status:           string(row.Status),
-			TotalAmountMinor: row.TotalAmountMinor,
-			Currency:         string(row.Currency),
-		},
+		toStatusResponse(row),
 	)
 }

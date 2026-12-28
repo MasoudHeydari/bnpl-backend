@@ -2,10 +2,7 @@ package agreementrs
 
 import (
 	"github.com/gin-gonic/gin"
-	"github.com/google/uuid"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
-	"github.com/parstis/bnpl-backend/pkg/core/cerr"
-	"github.com/parstis/bnpl-backend/pkg/core/model"
 )
 
 // listSigningAuthorities handles GET /api/v1/admin/signingauthorities.
@@ -49,17 +46,16 @@ import (
 //
 //	@Router /api/v1/admin/signingauthorities [get]
 func (rs *resource) listSigningAuthorities(c *gin.Context) {
-	partyID, err := uuid.Parse(c.Query("party_id"))
-	if err != nil {
-		serdser.SerErr(c, cerr.InvalidArgument(errInvalid("party_id")))
+	partyType, partyID, ok := signingAuthorityHistoryParams(c)
+	if !ok {
 		return
 	}
 
-	out, err := rs.uc.ListSigningAuthorityHistory(c.Request.Context(), model.AgreementPartyType(c.Query("party_type")), partyID)
+	out, err := rs.uc.ListSigningAuthorityHistory(c.Request.Context(), partyType, partyID)
 	if err != nil {
 		serdser.SerErr(c, err)
 		return
 	}
 
-	respondRead(c, out)
+	respondRead(c, toSigningAuthorityResponses(out))
 }

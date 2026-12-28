@@ -4,7 +4,6 @@ import (
 	"net/http"
 
 	"github.com/gin-gonic/gin"
-	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/pagination"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
 )
 
@@ -68,6 +67,6 @@ func (rs *resource) listAdmin(c *gin.Context) {
 		http.StatusOK,
 		serdser.SuccessCodeMerchantParticipationRetrieved,
 		serdser.SuccessMessageMerchantParticipationRetrieved,
-		pagination.NewKeysetPage(toAdminResponses(requests), limit, adminCursor),
+		toAdminPage(requests, limit),
 	)
 }

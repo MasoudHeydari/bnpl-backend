@@ -5,7 +5,6 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
-	"github.com/parstis/bnpl-backend/pkg/core/model"
 )
 
 // List handles GET /api/v1/contracts.
@@ -70,21 +69,4 @@ func (rs *resource) ListActiveContracts(c *gin.Context) {
 		serdser.SuccessMessageActiveContractsListed,
 		toActiveContractsKeysetPage(output),
 	)
-}
-
-func financingPlanFromContract(plan model.FinancingPlanPresentation) *financingPlanResponse {
-	if plan.Code == "" {
-		return nil
-	}
-
-	out := &financingPlanResponse{
-		Code:             plan.Code,
-		InstallmentCount: plan.InstallmentCount,
-		Version:          plan.Version,
-	}
-	if plan.Version > 0 {
-		out.InitialPaymentRequired = &plan.InitialPaymentRequired
-	}
-
-	return out
 }

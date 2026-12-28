@@ -77,7 +77,7 @@ func (rs *resource) AssignInitialLimit(c *gin.Context) {
 		return
 	}
 
-	if c.Query("credit_kind") == "" {
+	if input.CreditKind == "" {
 		output, err := rs.customerCredit.InitiateAll(c.Request.Context(), input)
 		if err != nil {
 			serdser.SerErr(c, err)

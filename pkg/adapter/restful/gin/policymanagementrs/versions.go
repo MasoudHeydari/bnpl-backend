@@ -1,11 +1,7 @@
 package policymanagementrs
 
 import (
-	"fmt"
-	"strconv"
-
 	"github.com/gin-gonic/gin"
-	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
 )
 
 // versions handles GET /api/v1/admin/policies/{policy_id}/versions.
@@ -59,18 +55,11 @@ import (
 // @Header 500 {string} X-Correlation-Id "Always returned"
 // @Router /api/v1/admin/policies/{policy_id}/versions [get]
 func (r *resource) versions(c *gin.Context) {
-	p, ok := id(c, "policy_id")
+	p, a, n, ok := versionListParams(c)
 	if !ok {
 		return
 	}
 
-	a, e := strconv.Atoi(c.DefaultQuery("after", "0"))
-	n, err := strconv.Atoi(c.DefaultQuery("limit", "50"))
-	if e != nil || err != nil || a < 0 || n < 1 || n > 100 {
-		invalid(c, fmt.Errorf("invalid version page"))
-		return
-	}
-
 	v, e2 := r.uc.ListVersions(c.Request.Context(), p, a, n)
-	result(c, serdser.MapSlice(v, toManagedPolicyVersionResponse), e2, false)
+	result(c, toManagedPolicyVersionResponses(v), e2, false)
 }

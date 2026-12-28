@@ -2,7 +2,6 @@ package creditallocationrs
 
 import (
 	"github.com/gin-gonic/gin"
-	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
 )
 
 // ListRules handles GET /api/v1/admin/credits/allocation/rules.
@@ -58,5 +57,5 @@ import (
 //	@Router			/api/v1/admin/credits/allocation/rules [get]
 func (rs *resource) ListRules(c *gin.Context) {
 	out, err := rs.allocation.ListRules(c.Request.Context())
-	read(c, serdser.MapSlice(out, toCreditAllocationRuleResponse), err)
+	read(c, toCreditAllocationRuleResponses(out), err)
 }

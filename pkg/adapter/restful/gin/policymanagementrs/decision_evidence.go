@@ -2,7 +2,6 @@ package policymanagementrs
 
 import (
 	"github.com/gin-gonic/gin"
-	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 )
 
@@ -61,5 +60,5 @@ func (r *resource) decisionEvidence(c *gin.Context) {
 	}
 
 	rows, err := r.uc.DecisionEvidence(c.Request.Context(), model.DecisionID(v))
-	result(c, serdser.MapSlice(rows, toDecisionReasonResponse), err, false)
+	result(c, toDecisionReasonResponses(rows), err, false)
 }

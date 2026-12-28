@@ -52,16 +52,11 @@ func (rs *resource) List(c *gin.Context) {
 		return
 	}
 
-	items := make([]linkResponse, 0, len(output.Items))
-	for _, item := range output.Items {
-		items = append(items, toLinkResponse(item))
-	}
-
 	serdser.Ser(
 		c,
 		http.StatusOK,
 		serdser.SuccessCodeMerchantPaymentLinksListed,
 		serdser.SuccessMessageMerchantPaymentLinksListed,
-		items,
+		toLinkResponses(output.Items),
 	)
 }

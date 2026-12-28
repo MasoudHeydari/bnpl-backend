@@ -65,7 +65,7 @@ func (rs *resource) Get(c *gin.Context) {
 		return
 	}
 
-	if c.Query("credit_kind") == "" {
+	if input.CreditKind == "" {
 		output, err := rs.customerCredit.GetAllSummaries(c.Request.Context(), input)
 		if err != nil {
 			serdser.SerErr(c, err)

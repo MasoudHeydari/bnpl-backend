@@ -66,10 +66,10 @@ func (rs *resource) PutRule(c *gin.Context) {
 	if !ok {
 		return
 	}
-	var req ruleRequest
-	if !bindRuleJSON(c, &req) {
+	input, ok := parseRuleInput(c)
+	if !ok {
 		return
 	}
-	out, err := rs.allocation.PutRule(c.Request.Context(), toRuleInput(req), a)
+	out, err := rs.allocation.PutRule(c.Request.Context(), input, a)
 	write(c, toCreditAllocationRuleResponse(out), err)
 }

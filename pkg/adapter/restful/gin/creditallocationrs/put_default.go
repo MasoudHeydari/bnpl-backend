@@ -66,10 +66,10 @@ func (rs *resource) PutDefault(c *gin.Context) {
 	if !ok {
 		return
 	}
-	var req defaultRequest
-	if !bindRuleJSON(c, &req) {
+	input, ok := parseDefaultInput(c)
+	if !ok {
 		return
 	}
-	out, err := rs.allocation.PutDefault(c.Request.Context(), toDefaultInput(req), a)
+	out, err := rs.allocation.PutDefault(c.Request.Context(), input, a)
 	write(c, toCreditAllocationRuleResponse(out), err)
 }

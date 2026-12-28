@@ -71,12 +71,10 @@ func (r *resource) publish(c *gin.Context) {
 		return
 	}
 
-	var req publishRequest
-	if !bind(c, &req) {
+	in, ok := parsePublishInput(c)
+	if !ok {
 		return
 	}
-
-	in := toPublishInput(req)
 
 	v, e := r.uc.Publish(c.Request.Context(), p, i, in, a)
 	result(c, toManagedPolicyVersionResponse(v), e, true)

@@ -60,5 +60,5 @@ func (rs *resource) getSigningAuthority(c *gin.Context) {
 		return
 	}
 
-	respondRead(c, out)
+	respondRead(c, toSigningAuthorityResponse(out))
 }

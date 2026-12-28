@@ -2,7 +2,6 @@ package creditallocationrs
 
 import (
 	"github.com/gin-gonic/gin"
-	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
 )
 
 // ListGroups handles GET /api/v1/admin/credits/groups.
@@ -58,5 +57,5 @@ import (
 //	@Router			/api/v1/admin/credits/groups [get]
 func (rs *resource) ListGroups(c *gin.Context) {
 	out, err := rs.allocation.ListGroups(c.Request.Context())
-	read(c, serdser.MapSlice(out, toCreditGroupResponse), err)
+	read(c, toCreditGroupResponses(out), err)
 }

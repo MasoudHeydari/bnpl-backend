@@ -443,14 +443,6 @@ func jsonObjectOrEmpty(raw json.RawMessage) json.RawMessage {
 	return raw
 }
 
-func errInvalid(field string) error {
-	return fmt.Errorf("invalid %s", field)
-}
-
-func errAgreementNotFound() error {
-	return cerr.ResourceNotFound(fmt.Errorf("agreement not found"))
-}
-
 func respondRead(c *gin.Context, data any) {
 	serdser.Ser(
 		c,
@@ -991,4 +983,157 @@ func toSubmitSigningAuthorityInput(c *gin.Context) (agreementuc.SubmitAuthorityI
 		Title: body.Title, ValidFrom: body.ValidFrom, ValidTo: body.ValidTo, EvidenceSource: body.EvidenceSource,
 		EvidenceReference: body.EvidenceReference, EvidenceDocument: body.EvidencePDF, SupersedesID: body.SupersedesID,
 	}, true
+}
+
+func toConsentInput(c *gin.Context) (model.ExternalMerchantID, uuid.UUID, model.PointTermsAcknowledgment, bool) {
+	merchantID, ok := merchantFromContext(c)
+	if !ok {
+		return model.ExternalMerchantID{}, uuid.Nil, model.PointTermsAcknowledgment{}, false
+	}
+
+	id, ok := agreementIDParam(c, "id")
+	if !ok {
+		return model.ExternalMerchantID{}, uuid.Nil, model.PointTermsAcknowledgment{}, false
+	}
+
+	var req acceptMasterRequest
+	if !serdser.Bind(c, &req, binding.JSON) {
+		return model.ExternalMerchantID{}, uuid.Nil, model.PointTermsAcknowledgment{}, false
+	}
+
+	command, ok := serdser.RequireCommandID(c)
+	if !ok {
+		return model.ExternalMerchantID{}, uuid.Nil, model.PointTermsAcknowledgment{}, false
+	}
+
+	return merchantID, command, model.PointTermsAcknowledgment{
+		AgreementID: id, Accepted: req.Accepted, TemplateID: req.TemplateID, TemplateVersion: req.TemplateVersion,
+		DocumentSHA256: req.DocumentSHA256,
+	}, true
+}
+
+func toMasterReceiptResponse(r model.MerchantOnboardingConsent) masterReceiptResponse {
+	return masterReceiptResponse{
+		CommandID: r.CommandID, AgreementID: r.Agreement.ID, TemplateID: r.Agreement.TemplateID,
+		TemplateVersion: r.Agreement.TemplateVersion, DocumentSHA256: r.Agreement.DocumentSHA256,
+		AcknowledgedAt: r.AcknowledgedAt,
+	}
+}
+
+func toPointAnnexDraftResponse(out agreementuc.ReservePointAnnexDraftOutput) pointAnnexDraftResponse {
+	return pointAnnexDraftResponse{ID: out.ID}
+}
+
+func toArtifactInspectionResponse(out agreementuc.ArtifactInspection) artifactInspectionResponse {
+	return artifactInspectionResponse{Status: string(out.Status), OlderReservation: out.OlderReservation}
+}
+
+func toMasterDocuments(items []model.Agreement) []masterDocumentResponse {
+	out := make([]masterDocumentResponse, 0, len(items))
+	for _, item := range items {
+		out = append(out, masterDocument(item))
+	}
+	return out
+}
+
+type signingAuthorityResponse struct {
+	ID                model.SigningAuthorityID     `json:"id"`
+	SubjectID         model.SubjectID              `json:"subject_id"`
+	PartyType         model.AgreementPartyType     `json:"party_type"`
+	PartyID           uuid.UUID                    `json:"party_id"`
+	Title             string                       `json:"title" i18n:"verbatim"`
+	AuthorityScope    string                       `json:"authority_scope"`
+	Scope             json.RawMessage              `json:"scope" swaggertype:"object"`
+	EvidenceSHA256    string                       `json:"evidence_sha256,omitempty"`
+	EvidenceSource    string                       `json:"evidence_source,omitempty"`
+	SubmittedBy       *model.SubjectID             `json:"submitted_by,omitempty"`
+	ValidatedBy       *model.SubjectID             `json:"validated_by,omitempty"`
+	ValidatedAt       *time.Time                   `json:"validated_at,omitempty"`
+	SupersedesID      *model.SigningAuthorityID    `json:"supersedes_id,omitempty"`
+	ValidFrom         time.Time                    `json:"valid_from"`
+	ValidTo           *time.Time                   `json:"valid_to,omitempty"`
+	EvidenceReference string                       `json:"evidence_reference"`
+	Status            model.SigningAuthorityStatus `json:"status"`
+	ReviewedBy        *model.SubjectID             `json:"reviewed_by,omitempty"`
+	ReviewedAt        *time.Time                   `json:"reviewed_at,omitempty"`
+	LastDecisionID    *model.DecisionID            `json:"last_decision_id,omitempty"`
+	CreatedAt         time.Time                    `json:"created_at"`
+	UpdatedAt         time.Time                    `json:"updated_at"`
+}
+
+func toSigningAuthorityResponse(out model.SigningAuthority) signingAuthorityResponse {
+	return signingAuthorityResponse{
+		ID:                out.ID,
+		SubjectID:         out.SubjectID,
+		PartyType:         out.PartyType,
+		PartyID:           out.PartyID,
+		Title:             out.Title,
+		AuthorityScope:    out.AuthorityScope,
+		Scope:             out.Scope,
+		EvidenceSHA256:    out.EvidenceSHA256,
+		EvidenceSource:    out.EvidenceSource,
+		SubmittedBy:       out.SubmittedBy,
+		ValidatedBy:       out.ValidatedBy,
+		ValidatedAt:       out.ValidatedAt,
+		SupersedesID:      out.SupersedesID,
+		ValidFrom:         out.ValidFrom,
+		ValidTo:           out.ValidTo,
+		EvidenceReference: out.EvidenceReference,
+		Status:            out.Status,
+		ReviewedBy:        out.ReviewedBy,
+		ReviewedAt:        out.ReviewedAt,
+		LastDecisionID:    out.LastDecisionID,
+		CreatedAt:         out.CreatedAt,
+		UpdatedAt:         out.UpdatedAt,
+	}
+}
+
+func toSigningAuthorityResponses(out []model.SigningAuthority) []signingAuthorityResponse {
+	if out == nil {
+		return nil
+	}
+	return serdser.MapSlice(out, toSigningAuthorityResponse)
+}
+
+func toGenerateInput(c *gin.Context) (agreementuc.GenerateInput, bool) {
+	actor, ok := actorFromContext(c)
+	if !ok {
+		return agreementuc.GenerateInput{}, false
+	}
+
+	var req generateRequest
+	if !serdser.Bind(c, &req, binding.JSON) {
+		return agreementuc.GenerateInput{}, false
+	}
+
+	return req.input(actor), true
+}
+
+func signingAuthorityHistoryParams(c *gin.Context) (model.AgreementPartyType, uuid.UUID, bool) {
+	partyID, err := uuid.Parse(c.Query("party_id"))
+	if err != nil {
+		serdser.SerErr(c, cerr.InvalidArgument(errInvalid("party_id")))
+		return "", uuid.Nil, false
+	}
+
+	return model.AgreementPartyType(c.Query("party_type")), partyID, true
+}
+
+func artifactInspectionParams(c *gin.Context) (model.AgreementID, time.Time, bool) {
+	const op = "agreementrs.resource.inspectArtifact"
+	id, ok := agreementIDParam(c, "agreement_id")
+	if !ok {
+		return model.AgreementID{}, time.Time{}, false
+	}
+
+	var olderThan time.Time
+	if raw, present := c.GetQuery("older_than"); present {
+		var err error
+		olderThan, err = time.Parse(time.RFC3339, raw)
+		if err != nil {
+			serdser.SerErr(c, cerr.InvalidArgument(fmt.Errorf("%s: older_than must be RFC3339", op)))
+			return model.AgreementID{}, time.Time{}, false
+		}
+	}
+	return id, olderThan, true
 }

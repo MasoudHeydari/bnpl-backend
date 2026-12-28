@@ -71,12 +71,10 @@ func (r *resource) edit(c *gin.Context) {
 		return
 	}
 
-	var req versionRequest
-	if !bind(c, &req) {
+	in, ok := parseVersionInput(c)
+	if !ok {
 		return
 	}
-
-	in := toVersionInput(req)
 
 	v, e := r.uc.EditDraft(c.Request.Context(), p, i, in, a)
 	result(c, toManagedPolicyVersionResponse(v), e, true)

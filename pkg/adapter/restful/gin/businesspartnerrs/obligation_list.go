@@ -4,7 +4,6 @@ import (
 	"net/http"
 
 	"github.com/gin-gonic/gin"
-	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/pagination"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/businesspartnerobligationuc"
 )
@@ -27,6 +26,6 @@ func (rs *resource) listObligations(c *gin.Context, access businesspartnerobliga
 		http.StatusOK,
 		serdser.SuccessCodeBusinessPartnerObligationsRetrieved,
 		serdser.SuccessMessageBusinessPartnerObligationsListed,
-		pagination.NewKeysetPage(toObligationResponses(obligations), limit, obligationCursor),
+		toObligationPage(obligations, limit),
 	)
 }

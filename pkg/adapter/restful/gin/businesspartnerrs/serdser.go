@@ -6,6 +6,8 @@ import (
 	"strconv"
 	"time"
 
+	corepagination "github.com/parstis/bnpl-backend/pkg/core/pagination"
+
 	"github.com/gin-gonic/gin"
 	"github.com/gin-gonic/gin/binding"
 	"github.com/google/uuid"
@@ -416,10 +418,6 @@ func toListResponse(memberships []model.BusinessPartnerMembership) listResponse 
 	return listResponse{Memberships: items}
 }
 
-func errInvalid(field string) error {
-	return fmt.Errorf("invalid %s", field)
-}
-
 func respondRead(c *gin.Context, data any) {
 	serdser.Ser(
 		c,
@@ -673,4 +671,8 @@ func toTransferInput(c *gin.Context) (businesspartnermembershipuc.TransferInput,
 		CommandID:             req.CommandID,
 		ActorID:               actor,
 	}, true
+}
+
+func toObligationPage(items []businesspartnerobligationuc.Obligation, limit int) corepagination.KeysetPage[obligationResponse] {
+	return pagination.NewKeysetPage(toObligationResponses(items), limit, obligationCursor)
 }

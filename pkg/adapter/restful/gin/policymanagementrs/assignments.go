@@ -2,7 +2,6 @@ package policymanagementrs
 
 import (
 	"github.com/gin-gonic/gin"
-	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
 )
 
 // assignments handles GET /api/v1/admin/policy/assignments.
@@ -61,5 +60,5 @@ func (r *resource) assignments(c *gin.Context) {
 	}
 
 	v, e := r.uc.ListAssignments(c.Request.Context(), a, n)
-	result(c, serdser.MapSlice(v, toManagedPolicyAssignmentResponse), e, false)
+	result(c, toManagedPolicyAssignmentResponses(v), e, false)
 }

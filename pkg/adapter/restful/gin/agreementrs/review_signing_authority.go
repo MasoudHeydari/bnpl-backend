@@ -78,5 +78,5 @@ func (rs *resource) reviewSigningAuthority(c *gin.Context) {
 		return
 	}
 
-	respondWrite(c, http.StatusOK, out)
+	respondWrite(c, http.StatusOK, toSigningAuthorityResponse(out))
 }

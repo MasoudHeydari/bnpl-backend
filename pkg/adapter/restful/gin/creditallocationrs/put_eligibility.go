@@ -2,7 +2,6 @@ package creditallocationrs
 
 import (
 	"github.com/gin-gonic/gin"
-	"github.com/gin-gonic/gin/binding"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
 )
 
@@ -70,11 +69,11 @@ func (rs *resource) PutEligibility(c *gin.Context) {
 	if !ok {
 		return
 	}
-	var req eligibilityRequest
-	if !serdser.Bind(c, &req, binding.JSON) {
+	input, ok := parseEligibilityInput(c)
+	if !ok {
 		return
 	}
 
-	out, err := rs.allocation.PutEligibility(c.Request.Context(), commandID, toEligibilityInput(req), a)
-	write(c, serdser.MapSlice(out, toCreditEligibilityEntryResponse), err)
+	out, err := rs.allocation.PutEligibility(c.Request.Context(), commandID, input, a)
+	write(c, toCreditEligibilityEntryResponses(out), err)
 }

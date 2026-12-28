@@ -2,8 +2,6 @@ package creditallocationrs
 
 import (
 	"github.com/gin-gonic/gin"
-	"github.com/google/uuid"
-	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
 )
 
 // ListEligibility handles GET /api/v1/admin/credits/eligibility.
@@ -61,23 +59,11 @@ import (
 //
 //	@Router			/api/v1/admin/credits/eligibility [get]
 func (rs *resource) ListEligibility(c *gin.Context) {
-	n, ok := limit(c)
+	group, after, n, ok := eligibilityListParams(c)
 	if !ok {
 		return
 	}
-	var group *string
-	if v := c.Query("group_code"); v != "" {
-		group = &v
-	}
-	var after *uuid.UUID
-	if v := c.Query("after"); v != "" {
-		id, err := uuid.Parse(v)
-		if err != nil {
-			bad(c, "after")
-			return
-		}
-		after = &id
-	}
+
 	out, err := rs.allocation.ListEligibility(c.Request.Context(), group, after, n)
-	read(c, serdser.MapSlice(out, toCreditEligibilityEntryResponse), err)
+	read(c, toCreditEligibilityEntryResponses(out), err)
 }

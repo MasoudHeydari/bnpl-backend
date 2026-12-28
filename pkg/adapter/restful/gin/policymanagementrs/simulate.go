@@ -55,13 +55,11 @@ import (
 // @Header 500 {string} X-Correlation-Id "Always returned"
 // @Router /api/v1/admin/policy/families/{family}/simulate [post]
 func (r *resource) simulate(c *gin.Context) {
-	var req simulationRequest
-	if !bind(c, &req) {
+	family, in, ok := parseSimulationInput(c)
+	if !ok {
 		return
 	}
 
-	in := toSimulationInput(req)
-
-	v, e := r.uc.Simulate(c.Param("family"), in)
+	v, e := r.uc.Simulate(family, in)
 	result(c, toSimulationResultResponse(v), e, false)
 }

@@ -1,11 +1,7 @@
 package creditallocationrs
 
 import (
-	"time"
-
 	"github.com/gin-gonic/gin"
-	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
-	"github.com/parstis/bnpl-backend/pkg/core/model"
 )
 
 // ListRequests handles GET /api/v1/admin/credits/requests.
@@ -63,19 +59,11 @@ import (
 //
 //	@Router			/api/v1/admin/credits/requests [get]
 func (rs *resource) ListRequests(c *gin.Context) {
-	n, ok := limit(c)
+	kind, before, n, ok := pendingRequestListParams(c)
 	if !ok {
 		return
 	}
-	var before time.Time
-	if v := c.Query("before"); v != "" {
-		var err error
-		before, err = time.Parse(time.RFC3339Nano, v)
-		if err != nil {
-			bad(c, "before")
-			return
-		}
-	}
-	out, err := rs.allocation.ListPendingRequests(c.Request.Context(), model.CreditKind(c.Query("credit_kind")), before, n)
-	read(c, serdser.MapSlice(out, toPendingRequestResponse), err)
+
+	out, err := rs.allocation.ListPendingRequests(c.Request.Context(), kind, before, n)
+	read(c, toPendingRequestResponses(out), err)
 }

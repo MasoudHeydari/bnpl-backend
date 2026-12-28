@@ -6,7 +6,6 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
-	"github.com/parstis/bnpl-backend/pkg/adapter/restful/header"
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 )
 
@@ -63,9 +62,8 @@ func (rs *resource) Start(c *gin.Context) {
 		return
 	}
 
-	key := c.GetHeader(header.IdempotencyKey)
-	if key == "" || len(key) > 256 {
-		serdser.SerValidationErr(c, header.IdempotencyKey, "validation.idempotency_key_header_required")
+	key, ok := repaymentKey(c)
+	if !ok {
 		return
 	}
 
@@ -86,10 +84,6 @@ func (rs *resource) Start(c *gin.Context) {
 		http.StatusAccepted,
 		"REPAYMENT_BATCH_STARTED",
 		serdser.SuccessMessageRepaymentBatchStarted,
-		startResponse{
-			ID:          id,
-			Status:      string(result.Status),
-			RedirectURL: result.PaymentLink,
-		},
+		toStartResponse(id, result),
 	)
 }

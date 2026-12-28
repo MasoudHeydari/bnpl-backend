@@ -5,7 +5,6 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
-	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/merchantparticipationuc"
 )
 
@@ -75,9 +74,6 @@ func (rs developmentPointResource) decidePointEligibility(c *gin.Context) {
 		http.StatusOK,
 		serdser.SuccessCodeMerchantPointEligibilityDecided,
 		serdser.SuccessMessageMerchantPointEligibilityDecided,
-		pointEligibilityResponse{
-			PointID: decision.Scope.AcceptancePointID, PlanVersionID: decision.Scope.PlanVersionID,
-			Channel: model.PaymentLinkPurchaseChannel, Status: decision.Status, Revision: decision.Revision,
-		},
+		toPointEligibilityResponse(decision),
 	)
 }

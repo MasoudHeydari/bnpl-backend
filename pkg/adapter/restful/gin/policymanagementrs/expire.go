@@ -65,12 +65,10 @@ func (r *resource) expire(c *gin.Context) {
 		return
 	}
 
-	var req expireRequest
-	if !bind(c, &req) {
+	in, ok := parseExpireInput(c)
+	if !ok {
 		return
 	}
-
-	in := toExpireInput(req)
 
 	v, e := r.uc.Expire(c.Request.Context(), i, in, a)
 	result(c, toManagedPolicyAssignmentResponse(v), e, true)

@@ -59,13 +59,11 @@ import (
 // @Header 503 {string} X-Correlation-Id "Always returned"
 // @Router /api/v1/admin/policy/families/{family}/simulate-runtime [post]
 func (r *resource) simulateRuntime(c *gin.Context) {
-	var req runtimeSimulationRequest
-	if !bind(c, &req) {
+	family, in, ok := parseRuntimeSimulationInput(c)
+	if !ok {
 		return
 	}
 
-	in := toRuntimeSimulationInput(req)
-
-	v, e := r.uc.SimulateRuntime(c.Request.Context(), c.Param("family"), in)
+	v, e := r.uc.SimulateRuntime(c.Request.Context(), family, in)
 	result(c, toRuntimeSimulationResultResponse(v), e, false)
 }

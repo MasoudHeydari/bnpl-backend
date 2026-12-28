@@ -2,7 +2,6 @@ package policymanagementrs
 
 import (
 	"github.com/gin-gonic/gin"
-	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
 )
 
 // reorder handles POST /api/v1/admin/policy/assignments/reorder.
@@ -60,13 +59,11 @@ func (r *resource) reorder(c *gin.Context) {
 		return
 	}
 
-	var req reorderRequest
-	if !bind(c, &req) {
+	in, ok := parseReorderInput(c)
+	if !ok {
 		return
 	}
 
-	in := toReorderInput(req)
-
 	v, e := r.uc.Reorder(c.Request.Context(), in, a)
-	result(c, serdser.MapSlice(v, toManagedPolicyAssignmentResponse), e, true)
+	result(c, toManagedPolicyAssignmentResponses(v), e, true)
 }

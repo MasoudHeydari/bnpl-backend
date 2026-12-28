@@ -1,12 +1,8 @@
 package merchantpaymentlinkrs
 
 import (
-	"fmt"
-
 	"github.com/gin-gonic/gin"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
-	"github.com/parstis/bnpl-backend/pkg/core/cerr"
-	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/merchantpaymentlinkuc"
 )
 
@@ -88,24 +84,14 @@ func (rs *resource) Create(c *gin.Context) {
 		return
 	}
 
-	sendCreatedLink(c, createResponse{
-		LinkID: output.LinkID, RootLinkID: output.RootLinkID,
-		ExternalMerchantID: output.ExternalMerchantID, ExternalOutletID: &output.ExternalOutletID,
-		PurchaseChannel: output.PurchaseChannel, Version: output.Version, Status: output.Status,
-		PublicToken: output.PublicToken, ValidFrom: output.ValidFrom, ExpiresAt: output.ExpiresAt, Replayed: output.Replayed,
-	})
+	sendCreatedLink(c, toCreateResponse(output))
 }
 
 func (rs *resource) createPoint(c *gin.Context, input merchantpaymentlinkuc.IssuePointLinkInput) {
 	const op = "merchantpaymentlinkrs.resource.createPoint"
 
 	if rs.issuePointLink == nil {
-		serdser.SerErr(c, cerr.NewPublic(
-			cerr.CodeServiceUnavailable,
-			"error.point_payment_link_checkout_not_ready",
-			fmt.Errorf("%s: Point payment-link publication is not configured", op),
-			cerr.Details{},
-		))
+		serdser.SerErr(c, errPointPublicationNotConfigured(op))
 		return
 	}
 
@@ -115,13 +101,5 @@ func (rs *resource) createPoint(c *gin.Context, input merchantpaymentlinkuc.Issu
 		return
 	}
 
-	point := output.Publication.Scope.AcceptancePointID
-	link := output.Publication.Link
-	sendCreatedLink(c, createResponse{
-		LinkID: link.ID, RootLinkID: link.RootLinkID,
-		ExternalMerchantID: output.Publication.Scope.ExternalMerchantID, PointID: &point,
-		ActivationRevision: output.Publication.ActivationRevision, PurchaseChannel: model.PaymentLinkPurchaseChannel,
-		Version: link.Version, Status: link.Status, PublicToken: output.PublicToken,
-		ValidFrom: output.Publication.ValidFrom, ExpiresAt: output.TokenReplayableUntil, Replayed: output.Replayed,
-	})
+	sendCreatedLink(c, toPointCreateResponse(output))
 }

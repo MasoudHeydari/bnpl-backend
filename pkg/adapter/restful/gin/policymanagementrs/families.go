@@ -2,7 +2,6 @@ package policymanagementrs
 
 import (
 	"github.com/gin-gonic/gin"
-	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
 )
 
 // families handles GET /api/v1/admin/policy/families.
@@ -53,5 +52,5 @@ import (
 // @Header 500 {string} X-Correlation-Id "Always returned"
 // @Router /api/v1/admin/policy/families [get]
 func (r *resource) families(c *gin.Context) {
-	result(c, serdser.MapSlice(r.uc.Families(), toFamilyDescriptionResponse), nil, false)
+	result(c, toFamilyDescriptionResponses(r.uc.Families()), nil, false)
 }

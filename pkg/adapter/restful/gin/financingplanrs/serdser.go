@@ -138,10 +138,6 @@ func toListResponse(output financingplanuc.ListOutput) listResponse {
 	}
 }
 
-func errInvalid(field string) error {
-	return fmt.Errorf("invalid %s", field)
-}
-
 func respondRead(c *gin.Context, status int, data any) {
 	serdser.Ser(
 		c,

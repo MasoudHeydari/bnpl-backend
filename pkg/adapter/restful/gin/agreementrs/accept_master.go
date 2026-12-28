@@ -4,9 +4,7 @@ import (
 	"net/http"
 
 	"github.com/gin-gonic/gin"
-	"github.com/gin-gonic/gin/binding"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
-	"github.com/parstis/bnpl-backend/pkg/core/model"
 )
 
 // accept records the actor's explicit acknowledgment of the exact document.
@@ -61,38 +59,16 @@ import (
 //	@Security		PermissionAuth
 //	@Router			/api/v1/merchant/master-agreements/{id}/accept [post]
 func (rs developmentMasterResource) acceptMaster(c *gin.Context) {
-	merchantID, ok := merchantFromContext(c)
+	merchantID, command, acknowledgment, ok := toConsentInput(c)
 	if !ok {
 		return
 	}
 
-	id, ok := agreementIDParam(c, "id")
-	if !ok {
-		return
-	}
-
-	var req acceptMasterRequest
-	if !serdser.Bind(c, &req, binding.JSON) {
-		return
-	}
-
-	command, ok := serdser.RequireCommandID(c)
-	if !ok {
-		return
-	}
-
-	r, err := rs.merchant.RecordMerchantMasterConsent(c.Request.Context(), merchantID, command, model.PointTermsAcknowledgment{
-		AgreementID: id, Accepted: req.Accepted, TemplateID: req.TemplateID, TemplateVersion: req.TemplateVersion,
-		DocumentSHA256: req.DocumentSHA256,
-	})
+	r, err := rs.merchant.RecordMerchantMasterConsent(c.Request.Context(), merchantID, command, acknowledgment)
 	if err != nil {
 		serdser.SerErr(c, err)
 		return
 	}
 
-	serdser.Ser(c, http.StatusOK, serdser.SuccessCodeAgreementAccepted, serdser.SuccessMessageAgreementAccepted, masterReceiptResponse{
-		CommandID: r.CommandID, AgreementID: r.Agreement.ID, TemplateID: r.Agreement.TemplateID,
-		TemplateVersion: r.Agreement.TemplateVersion, DocumentSHA256: r.Agreement.DocumentSHA256,
-		AcknowledgedAt: r.AcknowledgedAt,
-	})
+	serdser.Ser(c, http.StatusOK, serdser.SuccessCodeAgreementAccepted, serdser.SuccessMessageAgreementAccepted, toMasterReceiptResponse(r))
 }

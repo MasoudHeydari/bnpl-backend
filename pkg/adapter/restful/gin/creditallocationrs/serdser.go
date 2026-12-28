@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/gin-gonic/gin/binding"
 	"github.com/google/uuid"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
@@ -107,7 +108,7 @@ func parseEligibilityJSON(body io.Reader, maxItems int) ([]creditallocationuc.El
 func requireJSON(c *gin.Context) bool {
 	mediaType, _, err := mime.ParseMediaType(c.GetHeader("Content-Type"))
 	if err != nil || mediaType != "application/json" {
-		serdser.SerErr(c, cerr.NewPublic(cerr.CodeUnsupportedMediaType, cerr.DefaultMessageKey(cerr.CodeUnsupportedMediaType), nil, cerr.Details{}))
+		serdser.SerErr(c, errUnsupportedJSONMedia())
 		return false
 	}
 	return true
@@ -301,4 +302,109 @@ func toPendingRequestResponse(in creditallocationuc.PendingRequest) pendingReque
 		CreditOwnerID: in.CreditOwnerID,
 		CreditKind:    in.CreditKind,
 	}
+}
+
+func parseDefaultInput(c *gin.Context) (creditallocationuc.DefaultInput, bool) {
+	var req defaultRequest
+	if !bindRuleJSON(c, &req) {
+		return creditallocationuc.DefaultInput{}, false
+	}
+	return toDefaultInput(req), true
+}
+
+func parseRuleInput(c *gin.Context) (creditallocationuc.RuleInput, bool) {
+	var req ruleRequest
+	if !bindRuleJSON(c, &req) {
+		return creditallocationuc.RuleInput{}, false
+	}
+	return toRuleInput(req), true
+}
+
+func parseEligibilityInput(c *gin.Context) (creditallocationuc.EligibilityInput, bool) {
+	var req eligibilityRequest
+	if !serdser.Bind(c, &req, binding.JSON) {
+		return creditallocationuc.EligibilityInput{}, false
+	}
+	return toEligibilityInput(req), true
+}
+
+func groupParams(c *gin.Context) (string, string, bool, bool) {
+	var req groupRequest
+	if !serdser.Bind(c, &req, binding.JSON) {
+		return "", "", false, false
+	}
+
+	return c.Param("group_code"), req.Name, *req.Enabled, true
+}
+
+func eligibilityListParams(c *gin.Context) (*string, *uuid.UUID, int, bool) {
+	n, ok := limit(c)
+	if !ok {
+		return nil, nil, 0, false
+	}
+	var group *string
+	if v := c.Query("group_code"); v != "" {
+		group = &v
+	}
+	var after *uuid.UUID
+	if v := c.Query("after"); v != "" {
+		id, err := uuid.Parse(v)
+		if err != nil {
+			bad(c, "after")
+			return nil, nil, 0, false
+		}
+		after = &id
+	}
+	return group, after, n, true
+}
+
+func pendingRequestListParams(c *gin.Context) (model.CreditKind, time.Time, int, bool) {
+	n, ok := limit(c)
+	if !ok {
+		return "", time.Time{}, 0, false
+	}
+	var before time.Time
+	if v := c.Query("before"); v != "" {
+		var err error
+		before, err = time.Parse(time.RFC3339Nano, v)
+		if err != nil {
+			bad(c, "before")
+			return "", time.Time{}, 0, false
+		}
+	}
+	return model.CreditKind(c.Query("credit_kind")), before, n, true
+}
+
+func importEligibilityParams(c *gin.Context, maxBytes int64, maxItems int) ([]creditallocationuc.EligibilityInput, bool) {
+	if !requireJSON(c) {
+		return nil, false
+	}
+	if c.Request.ContentLength > maxBytes {
+		jsonBodyError(c, &http.MaxBytesError{Limit: maxBytes})
+		return nil, false
+	}
+	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, maxBytes)
+	rows, err := parseEligibilityJSON(c.Request.Body, maxItems)
+	if err != nil {
+		jsonBodyError(c, err)
+		return nil, false
+	}
+
+	return rows, true
+}
+
+func toCreditEligibilityEntryResponses(in []model.CreditEligibilityEntry) []creditEligibilityEntryResponse {
+	return serdser.MapSlice(in, toCreditEligibilityEntryResponse)
+}
+
+func toCreditAllocationRuleResponses(in []model.CreditAllocationRule) []creditAllocationRuleResponse {
+	return serdser.MapSlice(in, toCreditAllocationRuleResponse)
+}
+
+func toCreditGroupResponses(in []model.CreditGroup) []creditGroupResponse {
+	return serdser.MapSlice(in, toCreditGroupResponse)
+}
+
+func toPendingRequestResponses(in []creditallocationuc.PendingRequest) []pendingRequestResponse {
+	return serdser.MapSlice(in, toPendingRequestResponse)
 }

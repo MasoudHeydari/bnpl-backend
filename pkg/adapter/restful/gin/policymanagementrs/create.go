@@ -59,12 +59,10 @@ func (r *resource) create(c *gin.Context) {
 		return
 	}
 
-	var req definitionRequest
-	if !bind(c, &req) {
+	in, ok := parseDefinitionInput(c)
+	if !ok {
 		return
 	}
-
-	in := toDefinitionInput(req)
 
 	v, e := r.uc.CreatePolicy(c.Request.Context(), in, a)
 	result(c, toManagedPolicyResponse(v), e, true)

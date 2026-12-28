@@ -75,5 +75,5 @@ func (rs *resource) submitSigningAuthority(c *gin.Context) {
 		return
 	}
 
-	respondWrite(c, http.StatusCreated, out)
+	respondWrite(c, http.StatusCreated, toSigningAuthorityResponse(out))
 }

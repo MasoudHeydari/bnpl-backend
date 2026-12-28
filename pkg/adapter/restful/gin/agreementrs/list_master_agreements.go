@@ -48,10 +48,5 @@ func (rs developmentMasterResource) listMasterAgreements(c *gin.Context) {
 		return
 	}
 
-	out := make([]masterDocumentResponse, 0, len(items))
-	for _, item := range items {
-		out = append(out, masterDocument(item))
-	}
-
-	respondRead(c, out)
+	respondRead(c, toMasterDocuments(items))
 }

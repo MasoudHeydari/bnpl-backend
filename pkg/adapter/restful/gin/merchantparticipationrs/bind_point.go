@@ -68,5 +68,5 @@ func (rs developmentPointResource) bindPoint(c *gin.Context) {
 	}
 
 	serdser.Ser(c, http.StatusOK, serdser.SuccessCodeMerchantOnboardingPointBound, serdser.SuccessMessageMerchantOnboardingPointBound,
-		developmentPointResponse{ID: point.ID, Status: point.Status})
+		toDevelopmentPointResponse(point))
 }

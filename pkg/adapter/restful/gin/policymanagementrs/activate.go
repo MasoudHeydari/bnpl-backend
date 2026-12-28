@@ -59,12 +59,10 @@ func (r *resource) activate(c *gin.Context) {
 		return
 	}
 
-	var req assignmentRequest
-	if !bind(c, &req) {
+	in, ok := parseAssignmentInput(c)
+	if !ok {
 		return
 	}
-
-	in := toAssignmentInput(req)
 
 	v, e := r.uc.Activate(c.Request.Context(), in, a)
 	result(c, toManagedPolicyAssignmentResponse(v), e, true)

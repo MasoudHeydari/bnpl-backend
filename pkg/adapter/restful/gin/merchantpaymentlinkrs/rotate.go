@@ -84,34 +84,11 @@ func (rs *resource) Rotate(c *gin.Context) {
 		status = http.StatusOK
 	}
 
-	var retiring *retiringLinkResponse
-	if output.Retiring != nil {
-		retiring = &retiringLinkResponse{
-			LinkID:     output.Retiring.LinkID,
-			Version:    output.Retiring.Version,
-			ValidUntil: output.Retiring.ValidUntil,
-		}
-	}
-
 	serdser.Ser(
 		c,
 		status,
 		serdser.SuccessCodeMerchantPaymentLinkRotated,
 		serdser.SuccessMessageMerchantPaymentLinkRotated,
-		rotateResponse{
-			PreviewOnly:        output.PreviewOnly,
-			PointID:            output.PointID,
-			ActivationRevision: output.ActivationRevision,
-			LinkID:             output.LinkID,
-			RootLinkID:         output.RootLinkID,
-			ExternalMerchantID: output.ExternalMerchantID,
-			Version:            output.Version,
-			Status:             output.Status,
-			PublicToken:        output.PublicToken,
-			ValidFrom:          output.ValidFrom,
-			Retiring:           retiring,
-			ExpiresAt:          output.ExpiresAt,
-			Replayed:           output.Replayed,
-		},
+		toRotateResponse(output),
 	)
 }

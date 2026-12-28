@@ -69,7 +69,10 @@ func TestRESTResponseLocalizationContract(t *testing.T) {
 				i18nMode := tags.Get("i18n")
 				position := fset.Position(field.Pos())
 
-				if isHumanFacingProseField(jsonName) && i18nMode != "localized" {
+				// An operator-supplied legal role/title is stored evidence, not
+				// application prose. Preserve its exact original language.
+				verbatimTitle := file.Name.Name == "agreementrs" && typeSpec.Name.Name == "signingAuthorityResponse" && jsonName == "title" && i18nMode == "verbatim"
+				if isHumanFacingProseField(jsonName) && i18nMode != "localized" && !verbatimTitle {
 					violations = append(violations,
 						position.String()+": human-facing response field "+jsonName+" must declare i18n:\"localized\"",
 					)

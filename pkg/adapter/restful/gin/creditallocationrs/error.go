@@ -23,3 +23,7 @@ func jsonBodyError(c *gin.Context, err error) {
 	// Do not log decoder errors that could include imported identity data.
 	bad(c, "body")
 }
+
+func errUnsupportedJSONMedia() error {
+	return cerr.NewPublic(cerr.CodeUnsupportedMediaType, cerr.DefaultMessageKey(cerr.CodeUnsupportedMediaType), nil, cerr.Details{})
+}

@@ -2,7 +2,6 @@ package policymanagementrs
 
 import (
 	"github.com/gin-gonic/gin"
-	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
 )
 
 // list handles GET /api/v1/admin/policies.
@@ -61,5 +60,5 @@ func (r *resource) list(c *gin.Context) {
 	}
 
 	v, e := r.uc.ListPolicies(c.Request.Context(), a, n)
-	result(c, serdser.MapSlice(v, toManagedPolicyResponse), e, false)
+	result(c, toManagedPolicyResponses(v), e, false)
 }

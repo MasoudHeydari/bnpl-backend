@@ -2,7 +2,6 @@ package creditallocationrs
 
 import (
 	"github.com/gin-gonic/gin"
-	"github.com/gin-gonic/gin/binding"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
 )
 
@@ -71,17 +70,15 @@ func (rs *resource) PutGroup(c *gin.Context) {
 	if !ok {
 		return
 	}
-	var req groupRequest
-	if !serdser.Bind(c, &req, binding.JSON) {
+	code, name, enabled, ok := groupParams(c)
+	if !ok {
 		return
 	}
 
 	out, err := rs.allocation.PutGroup(
 		c.Request.Context(),
 		commandID,
-		c.Param("group_code"),
-		req.Name,
-		*req.Enabled,
+		code, name, enabled,
 		a,
 	)
 	write(c, toCreditGroupResponse(out), err)

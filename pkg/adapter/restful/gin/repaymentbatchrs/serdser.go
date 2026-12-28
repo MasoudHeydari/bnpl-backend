@@ -4,10 +4,15 @@ import (
 	"fmt"
 
 	"github.com/gin-gonic/gin"
+	"github.com/gin-gonic/gin/binding"
 	"github.com/google/uuid"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
+	"github.com/parstis/bnpl-backend/pkg/adapter/restful/header"
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
+	extcollection "github.com/parstis/bnpl-backend/pkg/core/external/collectionpayment"
+	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/permission"
+	"github.com/parstis/bnpl-backend/pkg/core/repo"
 )
 
 type statusResponse struct {
@@ -44,4 +49,63 @@ func input(c *gin.Context) (uuid.UUID, permission.AuthContext, bool) {
 // economic references using a trusted service, never customer-supplied rules.
 type createRequest struct {
 	InstallmentIDs []string `json:"installment_ids" binding:"required,min=1,max=50"`
+}
+
+func toStatusResponse(row repo.RepaymentBatchRow) statusResponse {
+	return statusResponse{
+		ID:               row.ID,
+		Status:           string(row.Status),
+		TotalAmountMinor: row.TotalAmountMinor,
+		Currency:         string(row.Currency),
+	}
+}
+
+func toStartResponse(id uuid.UUID, result extcollection.Result) startResponse {
+	return startResponse{
+		ID:          id,
+		Status:      string(result.Status),
+		RedirectURL: result.PaymentLink,
+	}
+}
+
+func toCreateParams(c *gin.Context) (model.ExternalSubjectID, []model.InstallmentID, string, bool) {
+	auth, ok := permission.FromContext(c.Request.Context())
+	if !ok {
+		serdser.SerErr(c, cerr.Unauthorized(fmt.Errorf("authenticated customer required")))
+		return model.ExternalSubjectID{}, nil, "", false
+	}
+
+	key := c.GetHeader(header.IdempotencyKey)
+	if key == "" || len(key) > 256 {
+		serdser.SerValidationErr(c, header.IdempotencyKey, "validation.idempotency_key_header_required")
+		return model.ExternalSubjectID{}, nil, "", false
+	}
+
+	var req createRequest
+	if !serdser.Bind(c, &req, binding.JSON) {
+		return model.ExternalSubjectID{}, nil, "", false
+	}
+
+	ids := make([]model.InstallmentID, 0, len(req.InstallmentIDs))
+	for _, raw := range req.InstallmentIDs {
+		id, err := model.ParseInstallmentID(raw)
+		if err != nil || id.IsZero() {
+			serdser.SerValidationErr(c, "installment_ids", "validation.installment_id_invalid")
+			return model.ExternalSubjectID{}, nil, "", false
+		}
+
+		ids = append(ids, id)
+	}
+
+	return auth.SubjectID.AsExternalSubjectID(), ids, key, true
+}
+
+func repaymentKey(c *gin.Context) (string, bool) {
+	key := c.GetHeader(header.IdempotencyKey)
+	if key == "" || len(key) > 256 {
+		serdser.SerValidationErr(c, header.IdempotencyKey, "validation.idempotency_key_header_required")
+		return "", false
+	}
+
+	return key, true
 }

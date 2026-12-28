@@ -33,5 +33,5 @@ func (rs *resource) Live(c *gin.Context) {
 		return
 	}
 
-	c.JSON(http.StatusOK, Response{Status: "UP"})
+	c.JSON(http.StatusOK, upResponse())
 }

@@ -386,3 +386,67 @@ func toRevokeInput(c *gin.Context) (merchantpaymentlinkuc.RevokeInput, bool) {
 		LinkID:             linkID,
 	}, true
 }
+
+func toCreateResponse(output merchantpaymentlinkuc.CreateOutput) createResponse {
+	return createResponse{
+		LinkID: output.LinkID, RootLinkID: output.RootLinkID,
+		ExternalMerchantID: output.ExternalMerchantID, ExternalOutletID: &output.ExternalOutletID,
+		PurchaseChannel: output.PurchaseChannel, Version: output.Version, Status: output.Status,
+		PublicToken: output.PublicToken, ValidFrom: output.ValidFrom, ExpiresAt: output.ExpiresAt, Replayed: output.Replayed,
+	}
+}
+
+func toPointCreateResponse(output merchantpaymentlinkuc.IssuePointLinkOutput) createResponse {
+	point := output.Publication.Scope.AcceptancePointID
+	link := output.Publication.Link
+	return createResponse{
+		LinkID: link.ID, RootLinkID: link.RootLinkID,
+		ExternalMerchantID: output.Publication.Scope.ExternalMerchantID, PointID: &point,
+		ActivationRevision: output.Publication.ActivationRevision, PurchaseChannel: model.PaymentLinkPurchaseChannel,
+		Version: link.Version, Status: link.Status, PublicToken: output.PublicToken,
+		ValidFrom: output.Publication.ValidFrom, ExpiresAt: output.TokenReplayableUntil, Replayed: output.Replayed,
+	}
+}
+
+func toRotateResponse(output merchantpaymentlinkuc.RotateOutput) rotateResponse {
+	var retiring *retiringLinkResponse
+	if output.Retiring != nil {
+		retiring = &retiringLinkResponse{
+			LinkID:     output.Retiring.LinkID,
+			Version:    output.Retiring.Version,
+			ValidUntil: output.Retiring.ValidUntil,
+		}
+	}
+
+	return rotateResponse{
+		PreviewOnly:        output.PreviewOnly,
+		PointID:            output.PointID,
+		ActivationRevision: output.ActivationRevision,
+		LinkID:             output.LinkID,
+		RootLinkID:         output.RootLinkID,
+		ExternalMerchantID: output.ExternalMerchantID,
+		Version:            output.Version,
+		Status:             output.Status,
+		PublicToken:        output.PublicToken,
+		ValidFrom:          output.ValidFrom,
+		Retiring:           retiring,
+		ExpiresAt:          output.ExpiresAt,
+		Replayed:           output.Replayed,
+	}
+}
+
+func toRevokeResponse(output merchantpaymentlinkuc.RevokeOutput) revokeResponse {
+	return revokeResponse{
+		RootLinkID: output.RootLinkID,
+		RevokedIDs: output.RevokedIDs,
+		RevokedAt:  output.RevokedAt,
+	}
+}
+
+func toLinkResponses(views []merchantpaymentlinkuc.LinkView) []linkResponse {
+	items := make([]linkResponse, 0, len(views))
+	for _, item := range views {
+		items = append(items, toLinkResponse(item))
+	}
+	return items
+}

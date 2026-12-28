@@ -6,6 +6,8 @@ import (
 	"net/http"
 	"time"
 
+	corepagination "github.com/parstis/bnpl-backend/pkg/core/pagination"
+
 	"github.com/gin-gonic/gin"
 	"github.com/gin-gonic/gin/binding"
 	"github.com/google/uuid"
@@ -396,10 +398,6 @@ func merchantCursor(item merchantRequestResponse) (string, time.Time) {
 
 func adminCursor(item adminRequestResponse) (string, time.Time) {
 	return item.ID.String(), item.CreatedAt
-}
-
-func errInvalid(field string) error {
-	return fmt.Errorf("invalid %s", field)
 }
 
 func respondSubmit(c *gin.Context, replayed bool, data any) {
@@ -1005,4 +1003,23 @@ func toSubmitInput(c *gin.Context) (merchantparticipationuc.SubmitInput, bool) {
 		IdempotencyKey: req.IdempotencyKey,
 		Payload:        req.payload(),
 	}, true
+}
+
+func toDevelopmentPointResponse(point model.MerchantAcceptancePoint) developmentPointResponse {
+	return developmentPointResponse{ID: point.ID, Status: point.Status}
+}
+
+func toPointEligibilityResponse(decision model.PointEligibilityEvent) pointEligibilityResponse {
+	return pointEligibilityResponse{
+		PointID: decision.Scope.AcceptancePointID, PlanVersionID: decision.Scope.PlanVersionID,
+		Channel: model.PaymentLinkPurchaseChannel, Status: decision.Status, Revision: decision.Revision,
+	}
+}
+
+func toAdminPage(items []model.MerchantParticipationRequest, limit int) corepagination.KeysetPage[adminRequestResponse] {
+	return pagination.NewKeysetPage(toAdminResponses(items), limit, adminCursor)
+}
+
+func toMerchantPage(items []model.MerchantParticipationRequest, limit int) corepagination.KeysetPage[merchantRequestResponse] {
+	return pagination.NewKeysetPage(toMerchantResponses(items), limit, merchantCursor)
 }

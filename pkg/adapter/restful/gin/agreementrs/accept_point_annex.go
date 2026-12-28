@@ -4,9 +4,7 @@ import (
 	"net/http"
 
 	"github.com/gin-gonic/gin"
-	"github.com/gin-gonic/gin/binding"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
-	"github.com/parstis/bnpl-backend/pkg/core/model"
 )
 
 // Acknowledge the exact point Annex.
@@ -57,22 +55,7 @@ import (
 //	@Security PermissionAuth
 //	@Router /api/v1/merchant/point-annexes/{id}/accept [post]
 func (rs developmentPointAnnexResource) acceptPointAnnex(c *gin.Context) {
-	merchantID, ok := merchantFromContext(c)
-	if !ok {
-		return
-	}
-
-	id, ok := agreementIDParam(c, "id")
-	if !ok {
-		return
-	}
-
-	var req acceptMasterRequest
-	if !serdser.Bind(c, &req, binding.JSON) {
-		return
-	}
-
-	command, ok := serdser.RequireCommandID(c)
+	merchantID, command, acknowledgment, ok := toConsentInput(c)
 	if !ok {
 		return
 	}
@@ -82,19 +65,12 @@ func (rs developmentPointAnnexResource) acceptPointAnnex(c *gin.Context) {
 		merchantID,
 		rs.sources.Points,
 		command,
-		model.PointTermsAcknowledgment{
-			AgreementID: id, Accepted: req.Accepted, TemplateID: req.TemplateID, TemplateVersion: req.TemplateVersion,
-			DocumentSHA256: req.DocumentSHA256,
-		},
+		acknowledgment,
 	)
 	if err != nil {
 		serdser.SerErr(c, err)
 		return
 	}
 
-	serdser.Ser(c, http.StatusOK, serdser.SuccessCodeAgreementAccepted, serdser.SuccessMessageAgreementAccepted, masterReceiptResponse{
-		CommandID: r.CommandID, AgreementID: r.Agreement.ID, TemplateID: r.Agreement.TemplateID,
-		TemplateVersion: r.Agreement.TemplateVersion, DocumentSHA256: r.Agreement.DocumentSHA256,
-		AcknowledgedAt: r.AcknowledgedAt,
-	})
+	serdser.Ser(c, http.StatusOK, serdser.SuccessCodeAgreementAccepted, serdser.SuccessMessageAgreementAccepted, toMasterReceiptResponse(r))
 }

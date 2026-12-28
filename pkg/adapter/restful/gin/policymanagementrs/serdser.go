@@ -590,3 +590,140 @@ func toTermsResponse(in merchantprovisioning.Terms) termsResponse {
 type validationResponse struct {
 	Valid bool `json:"valid"`
 }
+
+func parseAssignmentInput(c *gin.Context) (policymanagementuc.AssignmentInput, bool) {
+	var req assignmentRequest
+	if !bind(c, &req) {
+		return policymanagementuc.AssignmentInput{}, false
+	}
+
+	in := toAssignmentInput(req)
+
+	return in, true
+}
+
+func parseDefinitionInput(c *gin.Context) (policymanagementuc.DefinitionInput, bool) {
+	var req definitionRequest
+	if !bind(c, &req) {
+		return policymanagementuc.DefinitionInput{}, false
+	}
+
+	in := toDefinitionInput(req)
+
+	return in, true
+}
+
+func parseVersionInput(c *gin.Context) (policymanagementuc.VersionInput, bool) {
+	var req versionRequest
+	if !bind(c, &req) {
+		return policymanagementuc.VersionInput{}, false
+	}
+
+	in := toVersionInput(req)
+
+	return in, true
+}
+
+func parseExpireInput(c *gin.Context) (policymanagementuc.ExpireInput, bool) {
+	var req expireRequest
+	if !bind(c, &req) {
+		return policymanagementuc.ExpireInput{}, false
+	}
+
+	in := toExpireInput(req)
+
+	return in, true
+}
+
+func parsePublishInput(c *gin.Context) (policymanagementuc.PublishInput, bool) {
+	var req publishRequest
+	if !bind(c, &req) {
+		return policymanagementuc.PublishInput{}, false
+	}
+
+	in := toPublishInput(req)
+
+	return in, true
+}
+
+func parseReorderInput(c *gin.Context) (policymanagementuc.ReorderInput, bool) {
+	var req reorderRequest
+	if !bind(c, &req) {
+		return policymanagementuc.ReorderInput{}, false
+	}
+
+	in := toReorderInput(req)
+
+	return in, true
+}
+
+func parseSimulationInput(c *gin.Context) (string, policymanagementuc.SimulationInput, bool) {
+	var req simulationRequest
+	if !bind(c, &req) {
+		return "", policymanagementuc.SimulationInput{}, false
+	}
+
+	in := toSimulationInput(req)
+
+	return c.Param("family"), in, true
+}
+
+func parseRuntimeSimulationInput(c *gin.Context) (string, policymanagementuc.RuntimeSimulationInput, bool) {
+	var req runtimeSimulationRequest
+	if !bind(c, &req) {
+		return "", policymanagementuc.RuntimeSimulationInput{}, false
+	}
+
+	in := toRuntimeSimulationInput(req)
+
+	return c.Param("family"), in, true
+}
+
+func parseValidateInput(c *gin.Context) (string, policymanagementuc.ValidateInput, bool) {
+	var req validateRequest
+	if !bind(c, &req) {
+		return "", policymanagementuc.ValidateInput{}, false
+	}
+
+	in := toValidateInput(req)
+
+	return c.Param("family"), in, true
+}
+
+func toValidationResponse(err error) validationResponse { return validationResponse{Valid: err == nil} }
+
+func versionListParams(c *gin.Context) (uuid.UUID, int, int, bool) {
+	p, ok := id(c, "policy_id")
+	if !ok {
+		return uuid.Nil, 0, 0, false
+	}
+
+	a, e := strconv.Atoi(c.DefaultQuery("after", "0"))
+	n, err := strconv.Atoi(c.DefaultQuery("limit", "50"))
+	if e != nil || err != nil || a < 0 || n < 1 || n > 100 {
+		invalid(c, fmt.Errorf("invalid version page"))
+		return uuid.Nil, 0, 0, false
+	}
+
+	return p, a, n, true
+}
+
+func toManagedPolicyAssignmentResponses(in []model.ManagedPolicyAssignment) []managedPolicyAssignmentResponse {
+	return serdser.MapSlice(in, toManagedPolicyAssignmentResponse)
+}
+
+func toManagedPolicyVersionResponses(in []model.ManagedPolicyVersion) []managedPolicyVersionResponse {
+	return serdser.MapSlice(in, toManagedPolicyVersionResponse)
+}
+
+func toManagedPolicyResponses(in []model.ManagedPolicy) []managedPolicyResponse {
+	return serdser.MapSlice(in, toManagedPolicyResponse)
+}
+
+func toFamilyDescriptionResponses(in []policymanagementuc.FamilyDescription) []familyDescriptionResponse {
+	return serdser.MapSlice(in, toFamilyDescriptionResponse)
+}
+
+func toDecisionReasonResponses(in []model.DecisionReason) []decisionReasonResponse {
+	return serdser.MapSlice(in, toDecisionReasonResponse)
+}

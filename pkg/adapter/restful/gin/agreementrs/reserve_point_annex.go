@@ -65,5 +65,5 @@ func (rs developmentPointAnnexResource) reservePointAnnex(c *gin.Context) {
 		return
 	}
 
-	respondWrite(c, http.StatusOK, pointAnnexDraftResponse{ID: out.ID})
+	respondWrite(c, http.StatusOK, toPointAnnexDraftResponse(out))
 }

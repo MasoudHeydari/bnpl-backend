@@ -65,12 +65,10 @@ func (r *resource) createVersion(c *gin.Context) {
 		return
 	}
 
-	var req versionRequest
-	if !bind(c, &req) {
+	in, ok := parseVersionInput(c)
+	if !ok {
 		return
 	}
-
-	in := toVersionInput(req)
 
 	v, e := r.uc.CreateVersion(c.Request.Context(), p, in, a)
 	result(c, toManagedPolicyVersionResponse(v), e, true)

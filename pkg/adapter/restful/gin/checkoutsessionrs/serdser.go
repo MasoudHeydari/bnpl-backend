@@ -406,12 +406,7 @@ func toCreatePartnerInput(c *gin.Context) (checkoutsessionuc.CreatePartnerInput,
 	// Terminal credential binds the checkout to one outlet. A body outlet that
 	// disagrees with the principal is rejected — never taken as authority.
 	if req.OutletID != principal.ExternalOutletID {
-		serdser.SerErr(c, cerr.NewPublic(
-			cerr.CodeForbidden,
-			"error.outlet_does_not_match_authenticated_terminal",
-			fmt.Errorf("%s: body outlet_id does not match authenticated outlet", op),
-			cerr.Details{Fields: []string{"outlet_id"}},
-		))
+		serdser.SerErr(c, errAuthenticatedOutletMismatch(op))
 		return checkoutsessionuc.CreatePartnerInput{}, false
 	}
 

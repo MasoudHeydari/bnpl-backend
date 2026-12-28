@@ -1,8 +1,6 @@
 package creditallocationrs
 
 import (
-	"net/http"
-
 	"github.com/gin-gonic/gin"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
 )
@@ -79,20 +77,11 @@ func (rs *resource) ImportEligibility(c *gin.Context) {
 	if !ok {
 		return
 	}
-	if !requireJSON(c) {
-		return
-	}
-	if c.Request.ContentLength > rs.importMaxBodyBytes {
-		jsonBodyError(c, &http.MaxBytesError{Limit: rs.importMaxBodyBytes})
-		return
-	}
-	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, rs.importMaxBodyBytes)
-	rows, err := parseEligibilityJSON(c.Request.Body, rs.importMaxItems)
-	if err != nil {
-		jsonBodyError(c, err)
+	rows, ok := importEligibilityParams(c, rs.importMaxBodyBytes, rs.importMaxItems)
+	if !ok {
 		return
 	}
 
 	out, err := rs.allocation.ImportEligibility(c.Request.Context(), commandID, rows, a)
-	write(c, serdser.MapSlice(out, toCreditEligibilityEntryResponse), err)
+	write(c, toCreditEligibilityEntryResponses(out), err)
 }
