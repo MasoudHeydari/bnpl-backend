@@ -25,19 +25,7 @@ func (uc *UseCase) ListSales(ctx context.Context, input ListSalesInput) (ListSal
 	}
 
 	if input.PurchaseChannel != "" && !input.PurchaseChannel.IsValid() {
-		return ListSalesOutput{}, cerr.NewPublic(
-			cerr.CodeInvalidArgument,
-			"error.purchase_channel_invalid",
-			nil,
-			cerr.Details{
-				Fields: []string{"purchase_channel"},
-				Violations: []cerr.Violation{{
-					Code:       "INVALID",
-					MessageKey: "error.purchase_channel_invalid",
-					Fields:     []string{"purchase_channel"},
-				}},
-			},
-		)
+		return ListSalesOutput{}, purchaseChannelInvalidError()
 	}
 
 	if !input.Mode.IsValid() {

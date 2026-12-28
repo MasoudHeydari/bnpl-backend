@@ -77,7 +77,6 @@ func (uc *UseCase) RecoverByGetPaymentStatus(
 	if paymentIntentID == "" {
 		return RecoverByGetPaymentStatusOutput{}, cerr.Conflict(
 			fmt.Errorf("%s: payment attempt has no financial payment intent id", op),
-			map[string]any{"payment_attempt_id": attempt.ID},
 		)
 	}
 
@@ -122,7 +121,6 @@ func (uc *UseCase) RecoverByGetPaymentStatus(
 	default:
 		return RecoverByGetPaymentStatusOutput{}, cerr.Conflict(
 			fmt.Errorf("%s: unsupported payment purpose %q", op, attempt.Purpose),
-			map[string]any{"payment_attempt_id": attempt.ID},
 		)
 	}
 

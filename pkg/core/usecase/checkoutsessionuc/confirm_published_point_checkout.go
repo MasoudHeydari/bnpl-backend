@@ -224,12 +224,3 @@ func matchesPointConfirmationIdentity(found model.PointCheckoutFinancialConfirma
 		found.Destination.Version == progress.SettlementDestination.Version &&
 		found.Destination.ObservedAt.Equal(progress.SettlementDestination.ObservedAt)
 }
-
-func pointCheckoutNotReadyError(cause error) error {
-	return cerr.NewPublic(
-		cerr.CodeServiceUnavailable,
-		"error.point_payment_link_checkout_not_ready",
-		cause,
-		cerr.Details{},
-	)
-}

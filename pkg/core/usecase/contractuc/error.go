@@ -1111,3 +1111,8 @@ func invalidPaymentLinkCommitment() error {
 
 	return cerr.Conflict(fmt.Errorf("%s: missing or mismatched checkout source: %w", op, merchantadmission.ErrDenied))
 }
+
+// cashAdjustmentRequiredError retains the existing conflict contract for an obligation requiring adjustment.
+func cashAdjustmentRequiredError(cause error) error {
+	return cerr.NewPublic(cerr.CodeConflict, "error.installment_financial_adjustment_required", cause, cerr.Details{})
+}

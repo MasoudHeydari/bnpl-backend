@@ -24,12 +24,7 @@ func (uc *UseCase) PrepareDurably(ctx context.Context, plan collectionpayment.Pl
 
 	if err := extcollection.ValidateFinancialCoreCollectionPayer(plan.Payer); err != nil {
 		if errors.Is(err, extcollection.ErrBusinessPartnerPayerNotSupported) {
-			return extcollection.Result{}, cerr.NewPublic(
-				cerr.CodeInvalidArgument,
-				"error.business_partner_payer_not_supported",
-				err,
-				cerr.Details{Fields: []string{"payer"}},
-			)
+			return extcollection.Result{}, businessPartnerPayerNotSupportedError(err)
 		}
 
 		return extcollection.Result{}, err

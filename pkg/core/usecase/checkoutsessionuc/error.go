@@ -690,3 +690,12 @@ func isCreditPurchaseUnavailableForPhone(err error) bool {
 func invalidStoredPurchaseChannelError(op string) error {
 	return cerr.InternalError(fmt.Errorf("%s: stored checkout purchase channel is invalid", op))
 }
+
+func pointCheckoutNotReadyError(cause error) error {
+	return cerr.NewPublic(
+		cerr.CodeServiceUnavailable,
+		"error.point_payment_link_checkout_not_ready",
+		cause,
+		cerr.Details{},
+	)
+}

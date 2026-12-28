@@ -64,7 +64,6 @@ func (uc *UseCase) resolveAuthoritativeCheckoutResult(
 	if attempt.Purpose != model.CheckoutFirstInstallmentFinancialCorePaymentPurpose {
 		return ProcessInput{}, cerr.Conflict(
 			fmt.Errorf("%s: payment intent is not a checkout-first-installment attempt", op),
-			map[string]any{"payment_intent_id": paymentIntentID},
 		)
 	}
 
@@ -106,7 +105,6 @@ func (uc *UseCase) resolveAuthoritativeCheckoutResult(
 	if strings.TrimSpace(status.PaymentIntentID) != paymentIntentID {
 		return ProcessInput{}, cerr.Conflict(
 			fmt.Errorf("%s: Financial Core returned a different payment intent id", op),
-			map[string]any{"payment_intent_id": paymentIntentID},
 		)
 	}
 

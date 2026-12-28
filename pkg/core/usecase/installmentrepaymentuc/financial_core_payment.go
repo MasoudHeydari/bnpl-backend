@@ -73,7 +73,6 @@ func (uc *UseCase) ensureFinancialCoreInstallmentPayment(
 	if attempt.State != model.CreatedPaymentAttemptState {
 		return model.PaymentAttempt{}, cerr.Conflict(
 			fmt.Errorf("%s: payment attempt state %q cannot create a Financial Core session", op, attempt.State),
-			map[string]any{"payment_attempt_id": attempt.ID, "state": attempt.State},
 		)
 	}
 
@@ -287,7 +286,6 @@ func (uc *UseCase) ensureFinancialCoreInstallmentPayment(
 			if !locked.CanReserveFinancialSessionCreate() {
 				return cerr.Conflict(
 					fmt.Errorf("%s: payment attempt state %q cannot create a Financial Core session", op, locked.State),
-					map[string]any{"payment_attempt_id": locked.ID, "state": locked.State},
 				)
 			}
 

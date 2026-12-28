@@ -107,7 +107,6 @@ func (uc *UseCase) ResolveOperationalReview(
 
 				return cerr.Conflict(
 					fmt.Errorf("%s: payment attempt state %q is not manual_review_required", op, attempt.State),
-					map[string]any{"payment_attempt_id": attempt.ID},
 				)
 			}
 
@@ -148,7 +147,6 @@ func (uc *UseCase) ResolveOperationalReview(
 			if envelope.Resolution != nil {
 				return cerr.IdempotencyConflict(
 					fmt.Errorf("%s: operational review already resolved with a different key", op),
-					map[string]any{"payment_attempt_id": attempt.ID},
 				)
 			}
 
@@ -174,7 +172,6 @@ func (uc *UseCase) ResolveOperationalReview(
 				if intent == "" {
 					return cerr.Conflict(
 						fmt.Errorf("%s: payment status finding requires a stored payment_intent_id", op),
-						map[string]any{"payment_attempt_id": attempt.ID},
 					)
 				}
 
@@ -244,7 +241,6 @@ func (uc *UseCase) ResolveOperationalReview(
 		if errorsIsStillInFlight(recoverErr) {
 			return ResolveOperationalReviewOutput{}, cerr.Conflict(
 				fmt.Errorf("%s: financial core payment is still in flight; cannot resolve as terminal yet", op),
-				map[string]any{"payment_attempt_id": input.PaymentAttemptID},
 			)
 		}
 

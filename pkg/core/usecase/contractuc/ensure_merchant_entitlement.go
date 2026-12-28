@@ -143,7 +143,6 @@ func (uc *UseCase) recordMerchantEntitlement(
 		if !activationWon && !contractStatusAllowed(contractRow.Status, allowedStatuses) {
 			return cerr.Conflict(
 				fmt.Errorf("%s: contract status does not allow merchant entitlement recording", op),
-				map[string]any{"contract_id": contractID, "status": contractRow.Status},
 			)
 		}
 

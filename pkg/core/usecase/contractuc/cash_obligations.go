@@ -3,7 +3,6 @@ package contractuc
 import (
 	"context"
 
-	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 )
@@ -15,7 +14,7 @@ func validateCashObligations(ctx context.Context, q repo.InstallmentChargeTxQuer
 	}
 
 	if err = model.ValidateCashObligations(installments, charges); err != nil {
-		return nil, cerr.NewPublic(cerr.CodeConflict, "error.installment_financial_adjustment_required", err, cerr.Details{})
+		return nil, cashAdjustmentRequiredError(err)
 	}
 	amounts := map[model.InstallmentID]uint64{}
 	byID := map[model.InstallmentID][]model.InstallmentCharge{}

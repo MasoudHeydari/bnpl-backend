@@ -487,7 +487,6 @@ func (uc *UseCase) finalizeMerchantFundingActivation(
 				if !financialRecognitionMatches(contractRow, recorded) {
 					return cerr.Conflict(
 						fmt.Errorf("%s: active contract Financial Core recognition conflicts with synchronous result", op),
-						map[string]any{"contract_id": contractRow.ID},
 					)
 				}
 

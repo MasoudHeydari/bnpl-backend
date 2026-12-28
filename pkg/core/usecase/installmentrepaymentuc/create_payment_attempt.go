@@ -221,7 +221,7 @@ func (uc *UseCase) CreatePaymentAttempt(
 
 					cash := model.ClassifyCustomerCash(installmentRow, charges)
 					if cash.Kind != model.PositiveCashObligation {
-						return cerr.NewPublic(cerr.CodeConflict, "error.installment_financial_adjustment_required", fmt.Errorf("installment %s has %s cash economics", installmentRow.ID, cash.Kind), cerr.Details{})
+						return cashAdjustmentRequiredError(fmt.Errorf("installment %s has %s cash economics", installmentRow.ID, cash.Kind))
 					}
 
 					payableAmount := cash.AmountMinor
