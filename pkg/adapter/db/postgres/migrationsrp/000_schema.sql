@@ -1891,6 +1891,8 @@ CREATE UNIQUE INDEX uq_merchant_onboarding_open_draft ON merchant_onboarding_dra
 WHERE sealed_at IS NULL;
 CREATE INDEX idx_merchant_onboarding_sealed_channel ON merchant_onboarding_drafts (external_merchant_id, selected_channel_id, sealed_at DESC)
 WHERE sealed_at IS NOT NULL;
+CREATE INDEX idx_merchant_onboarding_created ON merchant_onboarding_drafts (created_at DESC, id DESC);
+CREATE INDEX idx_merchant_onboarding_owner_created ON merchant_onboarding_drafts (external_merchant_id, created_at DESC, id DESC);
 
 CREATE OR REPLACE FUNCTION bnpl.guard_merchant_onboarding_draft() RETURNS trigger
 LANGUAGE plpgsql SET search_path = pg_catalog, bnpl AS $body$

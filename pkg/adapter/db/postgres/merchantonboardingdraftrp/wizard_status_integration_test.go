@@ -18,6 +18,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantpaymentlinkrp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantprofilerp"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
+	"github.com/parstis/bnpl-backend/pkg/core/pagination"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 )
 
@@ -118,6 +119,24 @@ func TestWizardSnapshotAsRuntimeRole(t *testing.T) {
 			require.EqualValues(t, 3, other.Points[0].PaymentLinks.PreparedCount)
 			require.Zero(t, other.Points[0].PaymentLinks.PublishedCount)
 			require.NotEqual(t, own.Draft.ID, other.Draft.ID)
+			scoped, err := listWizardCandidates(ctx, db, repo.OnboardingWizardListFilter{MerchantID: &owner}, pagination.KeysetRequest{Limit: 10}, now)
+			require.NoError(t, err)
+			require.Len(t, scoped, 1)
+			require.Equal(t, own.Draft.ID, scoped[0].DraftID)
+			require.Equal(t, own, scoped[0].Snapshot)
+			page, err := listWizardCandidates(ctx, db, repo.OnboardingWizardListFilter{}, pagination.KeysetRequest{Limit: 1}, now)
+			require.NoError(t, err)
+			require.Len(t, page, 2)
+			require.NotEqual(t, page[0].DraftID, page[1].DraftID)
+			next, err := listWizardCandidates(ctx, db, repo.OnboardingWizardListFilter{}, pagination.KeysetRequest{Limit: 1, AfterID: page[0].DraftID.String(), AfterCreatedAt: page[0].CreatedAt.UTC().Format(time.RFC3339Nano)}, now)
+			require.NoError(t, err)
+			require.NotEmpty(t, next)
+			require.Equal(t, page[1].DraftID, next[0].DraftID)
+			unsealed := false
+			empty, err := listWizardCandidates(ctx, db, repo.OnboardingWizardListFilter{MerchantID: &owner, Sealed: &unsealed}, pagination.KeysetRequest{Limit: 10}, now)
+			require.NoError(t, err)
+			require.Empty(t, empty)
+
 			return rollback
 		})
 	})

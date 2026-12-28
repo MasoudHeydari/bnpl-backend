@@ -3,10 +3,12 @@ package merchantparticipationuc
 import (
 	"context"
 	"fmt"
+	"time"
 
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/permission"
+	"github.com/parstis/bnpl-backend/pkg/core/repo"
 )
 
 // AdminGetApplication returns the existing locally durable wizard projection
@@ -39,6 +41,10 @@ func (u *OnboardingWizardReader) AdminGetApplication(
 		return OnboardingWizardStatus{}, err
 	}
 
+	return projectAdminOnboarding(facts, at, auth), nil
+}
+
+func projectAdminOnboarding(facts repo.OnboardingWizardSnapshot, at time.Time, auth permission.AuthContext) OnboardingWizardStatus {
 	out := projectOnboardingWizard(facts, at)
 	out.NextActions = []string{}
 	out.AgreementDocumentsAccess = "available"
@@ -50,5 +56,5 @@ func (u *OnboardingWizardReader) AdminGetApplication(
 		}
 	}
 
-	return out, nil
+	return out
 }

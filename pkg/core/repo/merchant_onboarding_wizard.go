@@ -74,3 +74,17 @@ type OnboardingWizardDocument struct {
 	ValidFrom        *time.Time                    `json:"valid_from"`
 	ValidTo          *time.Time                    `json:"valid_to"`
 }
+
+// OnboardingWizardListCandidate is one exact application and its scoped snapshot.
+type OnboardingWizardListCandidate struct {
+	MerchantID model.ExternalMerchantID
+	DraftID    model.MerchantOnboardingDraftID
+	CreatedAt  time.Time
+	Snapshot   OnboardingWizardSnapshot
+}
+
+// OnboardingWizardListFilter narrows the indexed candidate scan before projection.
+type OnboardingWizardListFilter struct {
+	MerchantID *model.ExternalMerchantID
+	Sealed     *bool
+}

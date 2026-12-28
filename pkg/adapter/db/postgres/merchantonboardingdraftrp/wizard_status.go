@@ -56,11 +56,15 @@ func readWizardSnapshot[Q postgres.Queryer](ctx context.Context, queryer Q, owne
 	return out, nil
 }
 
-const wizardSnapshotSQL = `
-WITH owner AS (SELECT $1::uuid AS id),
+const wizardSnapshotSQL = `WITH input AS (SELECT $1::uuid AS merchant_id, $2::timestamptz AS at, $3::uuid AS draft_id)` + wizardSnapshotCTEs
+
+// The same snapshot projection backs both the exact read and the bounded
+// operator queue. Each queue candidate supplies its own immutable application ID.
+const wizardSnapshotCTEs = `
+, owner AS (SELECT merchant_id AS id FROM input),
 draft AS (
     SELECT d.* FROM merchant_onboarding_drafts d JOIN owner o ON o.id = d.external_merchant_id
-    WHERE ($3::uuid IS NULL OR d.id = $3)
+    WHERE ((SELECT draft_id FROM input) IS NULL OR d.id = (SELECT draft_id FROM input))
     ORDER BY (d.sealed_at IS NULL) DESC, d.updated_at DESC, d.id DESC LIMIT 1
 ),
 profile AS (
@@ -103,19 +107,19 @@ selected_master AS (
       AND (
         (d.sealed_at IS NOT NULL AND a.terms_snapshot->>'onboarding_draft_id' = d.id::text
           AND a.terms_snapshot->>'onboarding_draft_revision' = d.revision::text)
-        OR (a.status = 'active' AND a.governing_since <= $2::timestamptz AND a.superseded_at IS NULL
-          AND (a.valid_from IS NULL OR a.valid_from <= $2::timestamptz)
-          AND (a.valid_to IS NULL OR a.valid_to > $2::timestamptz)
+        OR (a.status = 'active' AND a.governing_since <= (SELECT at FROM input) AND a.superseded_at IS NULL
+          AND (a.valid_from IS NULL OR a.valid_from <= (SELECT at FROM input))
+          AND (a.valid_to IS NULL OR a.valid_to > (SELECT at FROM input))
           AND a.acknowledged AND a.document_sha256 <> '' AND a.document_storage_key <> '')
         OR (a.generation_command_id IS NOT NULL AND a.change_kind = 'initial'
           AND a.status = 'pending_acceptance' AND a.superseded_at IS NULL
-          AND (a.valid_to IS NULL OR a.valid_to > $2::timestamptz)
+          AND (a.valid_to IS NULL OR a.valid_to > (SELECT at FROM input))
           AND a.document_sha256 <> '' AND a.document_storage_key <> '')
       )
     ORDER BY CASE
-      WHEN a.status = 'active' AND a.governing_since <= $2::timestamptz AND a.superseded_at IS NULL
-        AND (a.valid_from IS NULL OR a.valid_from <= $2::timestamptz)
-        AND (a.valid_to IS NULL OR a.valid_to > $2::timestamptz)
+      WHEN a.status = 'active' AND a.governing_since <= (SELECT at FROM input) AND a.superseded_at IS NULL
+        AND (a.valid_from IS NULL OR a.valid_from <= (SELECT at FROM input))
+        AND (a.valid_to IS NULL OR a.valid_to > (SELECT at FROM input))
         AND a.acknowledged AND a.document_sha256 <> '' AND a.document_storage_key <> '' THEN 0
       WHEN a.status = 'pending_acceptance' AND a.document_sha256 <> '' AND a.document_storage_key <> '' THEN 1
       WHEN a.status = 'draft' THEN 2
@@ -145,8 +149,8 @@ point_links AS (
         count(DISTINCT l.root_link_id) FILTER (WHERE l.point_activation_revision IS NOT NULL) AS published_count,
         count(DISTINCT l.root_link_id) FILTER (
             WHERE p.current_status = 'active' AND l.point_activation_revision = p.lifecycle_revision
-              AND l.valid_from <= $2::timestamptz
-              AND (l.status = 'active' OR (l.status = 'retiring' AND l.valid_until > $2::timestamptz))
+              AND l.valid_from <= (SELECT at FROM input)
+              AND (l.status = 'active' OR (l.status = 'retiring' AND l.valid_until > (SELECT at FROM input)))
         ) AS usable_published_count
     FROM point_facts p
     JOIN merchant_payment_links l ON l.external_merchant_id = p.external_merchant_id
