@@ -246,14 +246,34 @@ func checkTypedRESTResource(pkg *packages.Package) []restViolation {
 // to Core are construction.
 // Literal/new initializers already have their own AST diagnostic.
 func constructsDeclaredInput(spec *ast.ValueSpec, owner *ast.FuncDecl, info *types.Info) bool {
-	if len(spec.Values) != 0 {
+	// Explicit literal/new constructions have their own diagnostic.
+	// Other initialized variables are valid holders until fields are mapped.
+	literalOrNew := func(expr ast.Expr) bool {
+		switch rhs := expr.(type) {
+		case *ast.CompositeLit:
+			return true
+		case *ast.UnaryExpr:
+			_, ok := rhs.X.(*ast.CompositeLit)
+			return ok
+		case *ast.CallExpr:
+			if id, ok := rhs.Fun.(*ast.Ident); ok {
+				builtin, ok := info.Uses[id].(*types.Builtin)
+				return ok && builtin.Name() == "new"
+			}
+		}
 		return false
 	}
 	pending := map[types.Object]bool{}
 	declared := map[types.Object]bool{}
-	for _, id := range spec.Names {
+	for i, id := range spec.Names {
 		obj := info.Defs[id]
-		pending[obj], declared[obj] = true, true
+		if len(spec.Values) == len(spec.Names) && literalOrNew(spec.Values[i]) {
+			continue
+		}
+		pending[obj], declared[obj] = len(spec.Values) == 0, true
+	}
+	if len(declared) == 0 {
+		return false
 	}
 	base := func(expr ast.Expr) types.Object {
 		for {
@@ -294,21 +314,8 @@ func constructsDeclaredInput(spec *ast.ValueSpec, owner *ast.FuncDecl, info *typ
 					delete(pending, obj)
 					// Literal/new constructions have their own diagnostic. Do not
 					// report the same explicit construction a second time.
-					if len(x.Rhs) == 1 {
-						switch rhs := x.Rhs[0].(type) {
-						case *ast.CompositeLit:
-							delete(declared, obj)
-						case *ast.UnaryExpr:
-							if _, ok := rhs.X.(*ast.CompositeLit); ok {
-								delete(declared, obj)
-							}
-						case *ast.CallExpr:
-							if id, ok := rhs.Fun.(*ast.Ident); ok {
-								if builtin, ok := info.Uses[id].(*types.Builtin); ok && builtin.Name() == "new" {
-									delete(declared, obj)
-								}
-							}
-						}
+					if len(x.Rhs) == 1 && literalOrNew(x.Rhs[0]) {
+						delete(declared, obj)
 					}
 				} else {
 					found = true

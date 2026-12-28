@@ -275,6 +275,13 @@ func runTypedRESTFixtures(t *testing.T) {
 	files["serdser.go"] = mapper
 	addCase("var holder mutated after mapper", files, "inline UseCase input construction")
 
+	files = coreBind("var in uc.ConfirmInput=completeInput();in.Value=\"changed\";var u uc.UseCase;u.Confirm(in)")
+	files["serdser.go"] = mapper + ";func completeInput()uc.ConfirmInput{in,_:=toInput();return in}"
+	addCase("initialized var holder mutated after mapper", files, "inline UseCase input construction")
+	files = coreBind("var in uc.ConfirmInput=completeInput();var u uc.UseCase;u.Confirm(in)")
+	files["serdser.go"] = mapper + ";func completeInput()uc.ConfirmInput{in,_:=toInput();return in}"
+	addCase("valid initialized var mapper holder", files, "")
+
 	addCase("valid recursive and nested transport containers", map[string]string{"serdser.go": head + fmt.Sprintf("import(g %q;u %q;\"time\";\"encoding/json\")\n", fixtureGin, "github.com/google/uuid") + "type nestedRequest struct{Next *nestedRequest; ID u.UUID;Timestamp time.Time;Raw json.RawMessage};type createRequest struct{Payload map[string][]*nestedRequest};func parse(c *g.Context){var in createRequest;c.ShouldBindJSON(&in)}"}, "")
 	addCase("valid output-only core projection", map[string]string{"serdser.go": head + fmt.Sprintf("import m %q\n", fixtureModel) + "type createResponse struct{Payload m.Contract};func output(v m.Contract)createResponse{return createResponse{v}}"}, "")
 
