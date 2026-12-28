@@ -43,13 +43,31 @@ func trustedAuth(c *gin.Context) (permission.AuthContext, bool) {
 
 const maxCommandBytes = 16 << 10
 
+type commercialTermsRequest struct {
+	FundingModels    []model.FundingModel    `json:"funding_models"`
+	SettlementModels []model.SettlementModel `json:"settlement_models"`
+	Currencies       []model.Currency        `json:"currencies"`
+	RiskTier         model.RiskTier          `json:"risk_tier"`
+	MaxAmountMinor   uint64                  `json:"max_amount_minor"`
+	Currency         model.Currency          `json:"currency"`
+	MaxTenureMonths  uint                    `json:"max_tenure_months"`
+} // @name model.MerchantCommercialTerms
+
+func (r commercialTermsRequest) input() model.MerchantCommercialTerms {
+	return model.MerchantCommercialTerms{
+		FundingModels: r.FundingModels, SettlementModels: r.SettlementModels,
+		Currencies: r.Currencies, RiskTier: r.RiskTier, MaxAmountMinor: r.MaxAmountMinor,
+		Currency: r.Currency, MaxTenureMonths: r.MaxTenureMonths,
+	}
+}
+
 type proposeRequest struct {
-	CommandID              uuid.UUID                      `json:"command_id" binding:"required" swaggertype:"string" format:"uuid"`
-	AgreementID            model.AgreementID              `json:"agreement_id" binding:"required" swaggertype:"string" format:"uuid"`
-	FinancingPlanVersionID model.FinancingPlanVersionID   `json:"financing_plan_version_id" binding:"required" swaggertype:"string" format:"uuid"`
-	Channel                model.PurchaseChannel          `json:"channel" binding:"required" swaggertype:"string" enums:"online,pos,payment_link"`
-	Terms                  *model.MerchantCommercialTerms `json:"terms" binding:"required"`
-	Reason                 string                         `json:"reason" binding:"required,max=512"`
+	CommandID              uuid.UUID                    `json:"command_id" binding:"required" swaggertype:"string" format:"uuid"`
+	AgreementID            model.AgreementID            `json:"agreement_id" binding:"required" swaggertype:"string" format:"uuid"`
+	FinancingPlanVersionID model.FinancingPlanVersionID `json:"financing_plan_version_id" binding:"required" swaggertype:"string" format:"uuid"`
+	Channel                model.PurchaseChannel        `json:"channel" binding:"required" swaggertype:"string" enums:"online,pos,payment_link"`
+	Terms                  *commercialTermsRequest      `json:"terms" binding:"required"`
+	Reason                 string                       `json:"reason" binding:"required,max=512"`
 }
 
 type reviewRequest struct {
@@ -121,7 +139,7 @@ func toProposeInput(c *gin.Context) (merchantcommercialtermsuc.ProposeInput, boo
 		AgreementID:            request.AgreementID,
 		FinancingPlanVersionID: request.FinancingPlanVersionID,
 		Channel:                request.Channel,
-		Terms:                  *request.Terms,
+		Terms:                  request.Terms.input(),
 		Reason:                 request.Reason,
 	}, true
 }

@@ -112,6 +112,20 @@ type activateTemplateRequest struct {
 	Version int `json:"version" binding:"required,min=1" example:"1"`
 }
 
+type merchantTermsRequest struct {
+	PlanIDs          []model.FinancingPlanID `json:"plan_ids"`
+	Channels         []model.PurchaseChannel `json:"purchase_channels"`
+	CommissionMinBPS *model.RateBPS          `json:"commission_min_bps,omitempty"`
+	CommissionMaxBPS *model.RateBPS          `json:"commission_max_bps,omitempty"`
+} // @name agreementuc.MerchantTermsProposal
+
+func (r merchantTermsRequest) input() agreementuc.MerchantTermsProposal {
+	return agreementuc.MerchantTermsProposal{
+		PlanIDs: r.PlanIDs, Channels: r.Channels,
+		CommissionMinBPS: r.CommissionMinBPS, CommissionMaxBPS: r.CommissionMaxBPS,
+	}
+}
+
 // generateRequest is the body of an agreement generation.
 type generateRequest struct {
 	// CommandID makes the generation idempotent.
@@ -135,7 +149,7 @@ type generateRequest struct {
 	BusinessPartnerID *model.BusinessPartnerID `json:"business_partner_id,omitempty" swaggertype:"string" format:"uuid"`
 
 	// MerchantTerms selects plans/channels and optional accepted commission bounds.
-	MerchantTerms agreementuc.MerchantTermsProposal `json:"merchant_terms,omitempty"`
+	MerchantTerms merchantTermsRequest `json:"merchant_terms,omitempty"`
 
 	// GuaranteedLimitMinor is the guarantee ceiling in minor units; positive for guarantee agreements and zero otherwise.
 	GuaranteedLimitMinor uint64 `json:"guaranteed_limit_minor,omitempty" example:"500000000"`
@@ -162,7 +176,7 @@ func (r generateRequest) input(actor model.SubjectID) agreementuc.GenerateInput 
 		PredecessorID:           r.PredecessorID,
 		MerchantProfileID:       r.MerchantProfileID,
 		BusinessPartnerID:       r.BusinessPartnerID,
-		MerchantTerms:           r.MerchantTerms,
+		MerchantTerms:           r.MerchantTerms.input(),
 		GuaranteedLimitMinor:    r.GuaranteedLimitMinor,
 		GuaranteedLimitCurrency: r.GuaranteedLimitCurrency,
 		ValidFrom:               r.ValidFrom,

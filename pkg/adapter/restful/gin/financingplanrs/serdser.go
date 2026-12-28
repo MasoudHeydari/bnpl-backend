@@ -27,6 +27,36 @@ type createPlanRequest struct {
 	CatalogRequestable bool             `json:"catalog_requestable" example:"false"`
 }
 
+type financingScheduleEntryRequest struct {
+	// Sequence is the 1-based installment number.
+	Sequence int `json:"sequence"`
+
+	// DueKind selects the due rule.
+	DueKind model.FinancingDueKind `json:"due_kind"`
+
+	// Months is the month offset; only for MonthsAfterPurchaseFinancingDue.
+	Months int `json:"months,omitempty"`
+} // @name model.FinancingScheduleEntry
+
+type financingScheduleRequest struct {
+	// Installments lists one entry per installment in sequence order.
+	Installments []financingScheduleEntryRequest `json:"installments"`
+} // @name model.FinancingSchedule
+
+func (r *financingScheduleRequest) input() *model.FinancingSchedule {
+	if r == nil {
+		return nil
+	}
+	var entries []model.FinancingScheduleEntry
+	if r.Installments != nil {
+		entries = make([]model.FinancingScheduleEntry, len(r.Installments))
+		for i, entry := range r.Installments {
+			entries[i] = model.FinancingScheduleEntry{Sequence: entry.Sequence, DueKind: entry.DueKind, Months: entry.Months}
+		}
+	}
+	return &model.FinancingSchedule{Installments: entries}
+}
+
 type createVersionRequest struct {
 	// InstallmentCount is the total installment count, including an installment due at purchase.
 	InstallmentCount int `json:"installment_count" binding:"required,min=1,max=12" example:"4"`
@@ -35,7 +65,7 @@ type createVersionRequest struct {
 	InitialPaymentRequired bool `json:"initial_payment_required" example:"true"`
 
 	// Schedule is optional; the canonical monthly schedule is derived when omitted.
-	Schedule *model.FinancingSchedule `json:"schedule,omitempty"`
+	Schedule *financingScheduleRequest `json:"schedule,omitempty"`
 }
 
 type planResponse struct {
@@ -273,7 +303,7 @@ func toCreateVersionInput(c *gin.Context) (financingplanuc.CreateVersionInput, b
 		PlanID:                 planID,
 		InstallmentCount:       req.InstallmentCount,
 		InitialPaymentRequired: req.InitialPaymentRequired,
-		Schedule:               req.Schedule,
+		Schedule:               req.Schedule.input(),
 		Actor:                  actor,
 	}, true
 }
