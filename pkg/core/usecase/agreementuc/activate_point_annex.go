@@ -44,13 +44,13 @@ func (uc *UseCase) ActivatePointAnnex(
 		return Output{}, cerr.Forbidden(fmt.Errorf("%s: scoped agreement management is required", op))
 	}
 
-	return uc.activatePointAnnexWithAuthority(ctx, sources, in, auth, nil)
+	return uc.activatePointAnnexWithAuthority(ctx, sources, in, auth, nil, nil)
 }
 
 // activatePointAnnexWithAuthority uses exactly the same consent, legal and
 // current commercial checks for both independently authorized paths. System
 // activation is only allowed for a reservation created by the onboarding policy.
-func (uc *UseCase) activatePointAnnexWithAuthority(ctx context.Context, sources PointAnnexDraftSources, in ActivatePointAnnexInput, auth permission.AuthContext, scope *model.MerchantProfileID) (Output, error) {
+func (uc *UseCase) activatePointAnnexWithAuthority(ctx context.Context, sources PointAnnexDraftSources, in ActivatePointAnnexInput, auth permission.AuthContext, scope *model.MerchantProfileID, fence repo.OnboardingApplicationFence) (Output, error) {
 	const op = "agreementuc.UseCase.activatePointAnnexWithAuthority"
 	operation := pointAnnexActivationOperation
 	actorType := model.AdminDecisionActorType
@@ -139,6 +139,11 @@ func (uc *UseCase) activatePointAnnexWithAuthority(ctx context.Context, sources 
 				return Output{}, err
 			}
 
+			if fence != nil {
+				if err := fence(ctx, tx); err != nil {
+					return Output{}, err
+				}
+			}
 			annex := current.draft
 			if scope != nil {
 				if err := uc.requireAutomaticAnnexReservation(ctx, tx, annex, *scope); err != nil {

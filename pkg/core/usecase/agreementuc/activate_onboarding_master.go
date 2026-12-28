@@ -21,6 +21,7 @@ func (a *MerchantAccess) ActivateOnboardingMaster(
 	ctx context.Context,
 	merchant model.ExternalMerchantID,
 	agreementID model.AgreementID,
+	fence repo.OnboardingApplicationFence,
 ) (Output, error) {
 	const op = "agreementuc.MerchantAccess.ActivateOnboardingMaster"
 
@@ -97,5 +98,5 @@ func (a *MerchantAccess) ActivateOnboardingMaster(
 	command := uuid.NewSHA1(agreement.ID.UUID(), []byte("bnpl:onboarding:master:activate:v1:"+consent.CommandID.String()))
 	return a.uc.activateMerchantMaster(ctx, ActivateMerchantMasterInput{
 		CommandID: command, AgreementID: agreement.ID, ConsentCommandID: consent.CommandID,
-	}, auth, &profileID, model.SystemDecisionActorType)
+	}, auth, &profileID, model.SystemDecisionActorType, fence)
 }

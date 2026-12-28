@@ -47,7 +47,7 @@ func (uc *UseCase) ActivateMerchantMaster(ctx context.Context, in ActivateMercha
 		return Output{}, cerr.Forbidden(fmt.Errorf("%s: scoped agreement management is required", op))
 	}
 
-	return uc.activateMerchantMaster(ctx, in, auth, nil, model.AdminDecisionActorType)
+	return uc.activateMerchantMaster(ctx, in, auth, nil, model.AdminDecisionActorType, nil)
 }
 
 // activateMerchantMaster shares the exact consent, document, legal evidence,
@@ -59,6 +59,7 @@ func (uc *UseCase) activateMerchantMaster(
 	auth permission.AuthContext,
 	scope *model.MerchantProfileID,
 	actorType model.DecisionActorType,
+	fence repo.OnboardingApplicationFence,
 ) (Output, error) {
 	const op = "agreementuc.UseCase.activateMerchantMaster"
 
@@ -126,6 +127,11 @@ func (uc *UseCase) activateMerchantMaster(
 		func(ctx context.Context, tx repo.Tx) (Output, error) {
 			if err := uc.generationSource.RequireCurrentMerchantIssuance(ctx, tx, *issued.MerchantProfileID, frozen, merchantVersion); err != nil {
 				return Output{}, err
+			}
+			if fence != nil {
+				if err := fence(ctx, tx); err != nil {
+					return Output{}, err
+				}
 			}
 
 			q := uc.agreements.Tx(tx)

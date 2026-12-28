@@ -2,7 +2,9 @@ package merchantparticipationuc
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -22,6 +24,7 @@ type OnboardingAdvanceSources struct {
 	EnsureAnnex    func(context.Context, agreementuc.EnsureOnboardingAnnexInput) (agreementuc.Output, error)
 	ActivateAnnex  func(context.Context, model.ExternalMerchantID, model.AgreementID) (agreementuc.Output, error)
 	ActivatePoint  func(context.Context, AutoActivatePointInput) (AutoActivatePointOutput, error)
+	RecordOutcome  func(context.Context, uuid.UUID, model.MerchantOnboardingDraftID, string, error) error
 }
 
 type OnboardingAdvanceOutput struct {
@@ -47,27 +50,48 @@ func (u *OnboardingWizardReader) AdvanceApplication(ctx context.Context, sources
 	if draftID.IsZero() {
 		return OnboardingAdvanceOutput{}, cerr.InvalidArgument(model.ErrInvalidOnboardingDraft)
 	}
-	if sources.EnsureMaster == nil || sources.ActivateMaster == nil || sources.BindPoint == nil || sources.EnsureAnnex == nil || sources.ActivateAnnex == nil || sources.ActivatePoint == nil {
+	if sources.EnsureMaster == nil || sources.ActivateMaster == nil || sources.BindPoint == nil || sources.EnsureAnnex == nil || sources.ActivateAnnex == nil || sources.ActivatePoint == nil || sources.RecordOutcome == nil {
 		return OnboardingAdvanceOutput{}, cerr.ServiceUnavailable(fmt.Errorf("%s: required application steps are unavailable", op))
 	}
 	out := OnboardingAdvanceOutput{PerformedStages: []string{}}
 	previous := ""
+	attempt := uuid.New()
 	// There are six autonomous stages. One additional iteration reads the
 	// resulting durable state, even if all six could advance without a pause.
-	for range 7 {
+	for range 8 {
 		at := u.clk.Now().UTC()
 		facts, err := u.readApplication(ctx, owner, draftID, at)
 		if err != nil {
 			return out, err
 		}
 		status := projectOnboardingWizard(facts, at)
+		if facts.Review != nil && (facts.Review.Status == model.RetryableOnboardingReviewStatus || facts.Review.Status == model.ApprovedRetryOnboardingReviewStatus) && facts.Review.Stage != status.CurrentStage {
+			if err := sources.RecordOutcome(ctx, attempt, draftID, facts.Review.Stage, nil); err != nil {
+				return out, err
+			}
+			// Re-read the current exception state before issuing any command.
+			continue
+		}
+		if facts.Review != nil && facts.Review.Status.BlocksAdvance() {
+			out.WaitingFor = "review_required"
+			if facts.Review.Status == model.RejectedOnboardingReviewStatus {
+				out.WaitingFor = "rejected"
+			}
+			out.Wizard, err = u.Get(ctx, auth, draftID)
+			return out, err
+		}
+
 		if previous == status.CurrentStage {
 			return out, cerr.Conflict(fmt.Errorf("%s: stage did not advance", op))
 		}
 		wait, err := runOnboardingStage(ctx, sources, owner, auth, status)
 		if err != nil {
-			return out, fmt.Errorf("%s: %s: %w", op, status.CurrentStage, err)
+			auditCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 3*time.Second)
+			auditErr := sources.RecordOutcome(auditCtx, attempt, draftID, status.CurrentStage, err)
+			cancel()
+			return out, fmt.Errorf("%s: %s: %w", op, status.CurrentStage, errors.Join(err, auditErr))
 		}
+
 		if wait != "" {
 			out.WaitingFor = wait
 			out.Wizard, err = u.Get(ctx, auth, draftID)
@@ -79,6 +103,11 @@ func (u *OnboardingWizardReader) AdvanceApplication(ctx context.Context, sources
 				out.Wizard.addBlocker("POINT_PLAN_SELECTION_REQUIRED")
 			}
 			return out, nil
+		}
+		if facts.Review != nil && facts.Review.Stage == status.CurrentStage && (facts.Review.Status == model.RetryableOnboardingReviewStatus || facts.Review.Status == model.ApprovedRetryOnboardingReviewStatus) {
+			if err := sources.RecordOutcome(ctx, attempt, draftID, status.CurrentStage, nil); err != nil {
+				return out, err
+			}
 		}
 		out.PerformedStages = append(out.PerformedStages, status.CurrentStage)
 		previous = status.CurrentStage

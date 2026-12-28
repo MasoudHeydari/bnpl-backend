@@ -719,6 +719,7 @@ var mutableE2ETables = []string{
 	"merchant_financing_eligibilities",
 	"merchant_onboarding_consents",
 	"merchant_onboarding_drafts",
+	"merchant_onboarding_reviews",
 	"merchant_outlets",
 	"merchant_participation_requests",
 	"merchant_payment_link_issuance_deliveries",

@@ -70,6 +70,9 @@ func listWizardCandidates[Q postgres.Queryer](ctx context.Context, q Q, filter r
 		if err := json.Unmarshal(r.Snapshot, &snapshot); err != nil {
 			return nil, fmt.Errorf("%s: decode application snapshot: %w", op, err)
 		}
+		if snapshot.Review != nil {
+			snapshot.Review.OccurredAt = snapshot.Review.OccurredAt.UTC()
+		}
 		out = append(out, repo.OnboardingWizardListCandidate{MerchantID: r.MerchantID, DraftID: r.ID, CreatedAt: r.CreatedAt.UTC(), Snapshot: snapshot})
 	}
 	return out, nil

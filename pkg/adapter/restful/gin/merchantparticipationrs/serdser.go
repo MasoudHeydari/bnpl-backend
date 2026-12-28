@@ -597,7 +597,19 @@ func toStatusBlockerResponse(in merchantparticipationuc.StatusBlocker) statusBlo
 	}
 }
 
+type onboardingReviewSummaryResponse struct {
+	Revision   int64                        `json:"revision"`
+	Stage      string                       `json:"stage"`
+	Status     model.OnboardingReviewStatus `json:"status" enums:"retryable,review_required,retry_approved,rejected,resolved"`
+	ReasonCode string                       `json:"reason_code"`
+} // @name merchantparticipationuc.OnboardingReviewSummary
+
+func toOnboardingReviewSummaryResponse(in merchantparticipationuc.OnboardingReviewSummary) onboardingReviewSummaryResponse {
+	return onboardingReviewSummaryResponse{Revision: in.Revision, Stage: in.Stage, Status: in.Status, ReasonCode: in.ReasonCode}
+}
+
 type onboardingWizardStatusResponse struct {
+	Review                     *onboardingReviewSummaryResponse  `json:"application_review,omitempty"`
 	OnboardingComplete         bool                              `json:"onboarding_complete"`
 	CurrentStage               string                            `json:"current_stage"`
 	CompletedStages            []string                          `json:"completed_stages"`
@@ -617,6 +629,7 @@ type onboardingWizardStatusResponse struct {
 
 func toOnboardingWizardStatusResponse(in merchantparticipationuc.OnboardingWizardStatus) onboardingWizardStatusResponse {
 	return onboardingWizardStatusResponse{
+		Review:                     serdser.MapOptional(in.Review, toOnboardingReviewSummaryResponse),
 		OnboardingComplete:         in.OnboardingComplete,
 		CurrentStage:               in.CurrentStage,
 		CompletedStages:            in.CompletedStages,

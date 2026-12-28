@@ -46,6 +46,7 @@ func (u *OnboardingWizardReader) AdminGetApplication(
 
 func projectAdminOnboarding(facts repo.OnboardingWizardSnapshot, at time.Time, auth permission.AuthContext) OnboardingWizardStatus {
 	out := projectOnboardingWizard(facts, at)
+	out.AdminReview = facts.Review
 	out.NextActions = []string{}
 	out.AgreementDocumentsAccess = "available"
 	if !auth.HasAnyPermission(permission.AgreementsReadAny) {

@@ -62,7 +62,7 @@ func (u *OnboardingWizardReader) AdminListApplications(ctx context.Context, auth
 	case "draft":
 		sealed := false
 		filter.Sealed = &sealed
-	case "submitted", "complete", "blocked":
+	case "submitted", "complete", "blocked", "review_required", "retryable", "rejected", "retry_approved":
 		sealed := true
 		filter.Sealed = &sealed
 	default:
@@ -108,6 +108,12 @@ func (u *OnboardingWizardReader) AdminListApplications(ctx context.Context, auth
 }
 
 func onboardingApplicationStatus(wizard OnboardingWizardStatus) string {
+	if wizard.Review != nil {
+		switch wizard.Review.Status {
+		case model.RequiredOnboardingReviewStatus, model.RetryableOnboardingReviewStatus, model.RejectedOnboardingReviewStatus, model.ApprovedRetryOnboardingReviewStatus:
+			return string(wizard.Review.Status)
+		}
+	}
 	if wizard.Draft != nil && !wizard.Draft.Sealed {
 		return "draft"
 	}

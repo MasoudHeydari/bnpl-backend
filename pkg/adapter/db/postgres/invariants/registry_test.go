@@ -35,13 +35,18 @@ func TestRegistryMatchesInitialSchema(t *testing.T) {
 	for _, v := range Registry() {
 		require.False(t, seen[v.Trigger])
 		seen[v.Trigger] = true
+		if v.Trigger == "guard_merchant_onboarding_review" {
+			require.Equal(t, "merchant_onboarding_reviews", v.Table)
+			require.Equal(t, "bnpl", v.Schema)
+		}
 		require.NotEmpty(t, v.Description)
 		require.NotEmpty(t, v.Guidance)
 		require.Equal(t, bodies[v.Function], v.FunctionSHA256)
 		require.True(t, triggers[v.Trigger])
 	}
 
-	require.Len(t, seen, 61)
+	require.Len(t, seen, 62)
+	require.Contains(t, seen, "guard_merchant_onboarding_review")
 	require.Contains(t, seen, "credit_owner_checkout_claims_immutable")
 	require.Contains(t, seen, "checkout_sessions_person_claim")
 	require.Contains(t, seen, "release_checkout_claim_after_activation")

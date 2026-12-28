@@ -15,7 +15,7 @@ import (
 // ActivateOnboardingAnnex advances an automatically issued Annex only after the
 // exact contracting-party acknowledgment. New purchase and Point activation
 // are separate operations and retain their current legal and commercial gates.
-func (a *MerchantAccess) ActivateOnboardingAnnex(ctx context.Context, sources PointAnnexDraftSources, merchant model.ExternalMerchantID, id model.AgreementID) (Output, error) {
+func (a *MerchantAccess) ActivateOnboardingAnnex(ctx context.Context, sources PointAnnexDraftSources, merchant model.ExternalMerchantID, id model.AgreementID, fence repo.OnboardingApplicationFence) (Output, error) {
 	const op = "agreementuc.MerchantAccess.ActivateOnboardingAnnex"
 	if a.uc.environment != model.DevelopmentRuntimeEnvironment && a.uc.environment != model.TestRuntimeEnvironment {
 		return Output{}, cerr.ResourceNotFound(fmt.Errorf("%s: not enabled", op))
@@ -81,5 +81,5 @@ func (a *MerchantAccess) ActivateOnboardingAnnex(ctx context.Context, sources Po
 		return Output{Agreement: annex, Replayed: true}, nil
 	}
 	commandID := uuid.NewSHA1(id.UUID(), []byte("bnpl:onboarding:annex:activate:v1:"+consent.CommandID.String()))
-	return a.uc.activatePointAnnexWithAuthority(ctx, sources, ActivatePointAnnexInput{CommandID: commandID, AgreementID: id, ConsentCommandID: consent.CommandID}, auth, &profileID)
+	return a.uc.activatePointAnnexWithAuthority(ctx, sources, ActivatePointAnnexInput{CommandID: commandID, AgreementID: id, ConsentCommandID: consent.CommandID}, auth, &profileID, fence)
 }

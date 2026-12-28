@@ -59,21 +59,32 @@ func NewOnboardingWizardReader(
 }
 
 type OnboardingWizardStatus struct {
-	OnboardingComplete         bool                          `json:"onboarding_complete"`
-	CurrentStage               string                        `json:"current_stage"`
-	CompletedStages            []string                      `json:"completed_stages"`
-	Draft                      *repo.OnboardingWizardDraft   `json:"draft"`
-	Profile                    *repo.OnboardingWizardProfile `json:"merchant_profile"`
-	Master                     *OnboardingWizardDocument     `json:"master_agreement"`
-	Points                     []OnboardingWizardPoint       `json:"acceptance_points"`
-	Readiness                  OnboardingWizardReadiness     `json:"readiness"`
-	Blockers                   []StatusBlocker               `json:"blockers"`
-	NextActions                []string                      `json:"next_actions"`
-	AgreementDocumentsAccess   string                        `json:"agreement_documents_access"`
-	CanIssuePaymentLink        bool                          `json:"can_issue_payment_link"`
-	CanIssuePreviewPaymentLink bool                          `json:"can_issue_preview_payment_link"`
-	PurchaseAvailable          bool                          `json:"purchase_available"`
-	NewCommitmentAllowed       bool                          `json:"new_commitment_allowed"`
+	Review                     *OnboardingReviewSummary           `json:"application_review,omitempty"`
+	AdminReview                *model.OnboardingApplicationReview `json:"admin_review,omitempty"`
+	OnboardingComplete         bool                               `json:"onboarding_complete"`
+	CurrentStage               string                             `json:"current_stage"`
+	CompletedStages            []string                           `json:"completed_stages"`
+	Draft                      *repo.OnboardingWizardDraft        `json:"draft"`
+	Profile                    *repo.OnboardingWizardProfile      `json:"merchant_profile"`
+	Master                     *OnboardingWizardDocument          `json:"master_agreement"`
+	Points                     []OnboardingWizardPoint            `json:"acceptance_points"`
+	Readiness                  OnboardingWizardReadiness          `json:"readiness"`
+	Blockers                   []StatusBlocker                    `json:"blockers"`
+	NextActions                []string                           `json:"next_actions"`
+	AgreementDocumentsAccess   string                             `json:"agreement_documents_access"`
+	CanIssuePaymentLink        bool                               `json:"can_issue_payment_link"`
+	CanIssuePreviewPaymentLink bool                               `json:"can_issue_preview_payment_link"`
+	PurchaseAvailable          bool                               `json:"purchase_available"`
+	NewCommitmentAllowed       bool                               `json:"new_commitment_allowed"`
+}
+
+// OnboardingReviewSummary exposes only stage, state and stable reason code
+// to the Merchant. The operator audit is returned only from the admin read.
+type OnboardingReviewSummary struct {
+	Revision   int64                        `json:"revision"`
+	Stage      string                       `json:"stage"`
+	Status     model.OnboardingReviewStatus `json:"status"`
+	ReasonCode string                       `json:"reason_code"`
 }
 
 type OnboardingWizardDocument struct {
@@ -152,6 +163,11 @@ func (u *OnboardingWizardReader) Get(ctx context.Context, auth permission.AuthCo
 		}
 	}
 
+	if out.Review != nil && out.Review.Status.BlocksAdvance() {
+		out.NextActions = []string{}
+		out.CanIssuePaymentLink = false
+		out.CanIssuePreviewPaymentLink = false
+	}
 	return out, nil
 }
 
@@ -243,6 +259,17 @@ func projectOnboardingWizard(facts repo.OnboardingWizardSnapshot, at time.Time) 
 		}
 	}
 
+	if facts.Review != nil {
+		out.Review = &OnboardingReviewSummary{Revision: facts.Review.Revision, Stage: facts.Review.Stage, Status: facts.Review.Status, ReasonCode: facts.Review.ReasonCode}
+		if facts.Review.Status.BlocksAdvance() {
+			if facts.Review.Status == model.RejectedOnboardingReviewStatus {
+				out.addBlocker("ONBOARDING_APPLICATION_REJECTED")
+			} else {
+				out.addBlocker("ONBOARDING_APPLICATION_REVIEW_REQUIRED")
+			}
+			out.NextActions = []string{}
+		}
+	}
 	return out
 }
 

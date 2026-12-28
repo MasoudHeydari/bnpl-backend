@@ -7,7 +7,7 @@ const Migration = "000_schema.sql"
 const policyRevisionTrigger = "bump_managed_policy_assignment_revision"
 
 // MigrationSHA256 fingerprints the reviewed baseline schema SQL.
-const MigrationSHA256 = "sha256:2f7cbbb1cad102ffdd849dbc4a3bc6b883f553c53cca8f459caa52955ea3c116"
+const MigrationSHA256 = "sha256:b29c0aa1d84c9092f7978b71e24ecee28a7bc0c9985cb33e3a44cfa317afdad0"
 
 var managed = []Invariant{
 	{
@@ -332,6 +332,22 @@ var managed = []Invariant{
 		TriggerType:    23,
 		Deferred:       false,
 		FunctionSHA256: "a338fe4c991ea4f7c6cb50b913707921db2900bb5474b85313921ff26fe7c5d0",
+	},
+	{
+		Name:           "merchant_onboarding_review",
+		Description:    "Append-only exception decisions scoped to the exact sealed application.",
+		Owner:          "MerchantParticipation",
+		Schema:         "bnpl",
+		Table:          "merchant_onboarding_reviews",
+		Trigger:        "guard_merchant_onboarding_review",
+		Function:       "guard_merchant_onboarding_review",
+		Migration:      Migration,
+		Guidance:       "Preserve exact application scope, predecessor and review transitions.",
+		Code:           "pkg/core/usecase/merchantparticipationuc",
+		EnabledState:   "O",
+		TriggerType:    7,
+		Deferred:       false,
+		FunctionSHA256: "a00c7c0a595c2e7328deb966d50d0de6ae48e72283398b17e875fde17658df4f",
 	},
 	{
 		Name:           "agreement_handoff_atomic",

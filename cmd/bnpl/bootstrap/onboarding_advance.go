@@ -4,11 +4,14 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/google/uuid"
 	"github.com/parstis/bnpl-backend/internal/buildprofile"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantacceptancepointrp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantonboardingdraftrp"
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
+	"github.com/parstis/bnpl-backend/pkg/core/permission"
+	"github.com/parstis/bnpl-backend/pkg/core/repo"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/agreementuc"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/merchantparticipationuc"
 )
@@ -35,21 +38,48 @@ func (a *App) AdvanceMerchantOnboardingApplication(ctx context.Context, draftID 
 	pointRepo := merchantacceptancepointrp.New()
 	agreements := a.UseCases.MerchantAgreement
 	annex := agreementuc.PointAnnexDraftSources{Points: pointRepo, Plans: a.Repos.FinancingPlan, Policies: a.UseCases.DevelopmentPointAnnexPolicies}
+	workspace, _ := permission.MerchantWorkspaceFromContext(ctx)
+	fence := func(ctx context.Context, tx repo.Tx) error {
+		return drafts.RequireApplicationAdvance(ctx, tx, workspace.MerchantID, draftID)
+	}
+	review := merchantparticipationuc.OnboardingReviewSources{Profiles: a.Repos.MerchantProfile, ReadSnapshot: merchantonboardingdraftrp.ReadWizardSnapshotTx}
 	sources := merchantparticipationuc.OnboardingAdvanceSources{
 		EnsureMaster: func(ctx context.Context, in agreementuc.EnsureOnboardingMasterInput) (agreementuc.Output, error) {
+			in.Fence = fence
 			return agreements.EnsureOnboardingMaster(ctx, merchantonboardingdraftrp.New(), in)
 		},
-		ActivateMaster: agreements.ActivateOnboardingMaster,
+		ActivateMaster: func(ctx context.Context, merchant model.ExternalMerchantID, id model.AgreementID) (agreementuc.Output, error) {
+			return agreements.ActivateOnboardingMaster(ctx, merchant, id, fence)
+		},
 		BindPoint: func(ctx context.Context, id model.MerchantOnboardingDraftID, revision int64) (model.MerchantAcceptancePoint, error) {
-			return drafts.BindOnboardingPoint(ctx, a.Repos.MerchantProfile, pointRepo, a.UseCases.Agreement.RequireGoverningOnboardingMaster, id, revision)
+			return drafts.BindOnboardingPoint(ctx, a.Repos.MerchantProfile, pointRepo, a.UseCases.Agreement.RequireGoverningOnboardingMaster, id, revision, fence)
 		},
 		EnsureAnnex: func(ctx context.Context, in agreementuc.EnsureOnboardingAnnexInput) (agreementuc.Output, error) {
+			in.Fence = fence
 			return agreements.EnsureOnboardingAnnex(ctx, annex, in)
 		},
 		ActivateAnnex: func(ctx context.Context, merchant model.ExternalMerchantID, id model.AgreementID) (agreementuc.Output, error) {
-			return agreements.ActivateOnboardingAnnex(ctx, annex, merchant, id)
+			return agreements.ActivateOnboardingAnnex(ctx, annex, merchant, id, fence)
 		},
-		ActivatePoint: a.AutoActivateMerchantPoint,
+		ActivatePoint: func(ctx context.Context, in merchantparticipationuc.AutoActivatePointInput) (merchantparticipationuc.AutoActivatePointOutput, error) {
+			in.ApplicationFence = fence
+			return a.AutoActivateMerchantPoint(ctx, in)
+		},
+		RecordOutcome: func(ctx context.Context, attempt uuid.UUID, id model.MerchantOnboardingDraftID, stage string, cause error) error {
+			return drafts.RecordAdvanceOutcome(ctx, review, attempt, id, stage, cause)
+		},
 	}
 	return reader.AdvanceApplication(ctx, sources, draftID)
+}
+
+// ReviewMerchantOnboardingApplication handles an actual operator exception
+// decision through the same review store and Merchant fence. It is an internal
+// application entry point; no new HTTP route is registered here.
+func (a *App) ReviewMerchantOnboardingApplication(ctx context.Context, in merchantparticipationuc.ReviewOnboardingApplicationInput) (model.OnboardingApplicationReview, error) {
+	const op = "bootstrap.App.ReviewMerchantOnboardingApplication"
+	drafts := a.UseCases.DevelopmentOnboardingDrafts
+	if !buildprofile.IsDevelopment() || drafts == nil {
+		return model.OnboardingApplicationReview{}, cerr.ResourceNotFound(fmt.Errorf("%s: point onboarding is unavailable", op))
+	}
+	return drafts.ReviewApplication(ctx, merchantparticipationuc.OnboardingReviewSources{Profiles: a.Repos.MerchantProfile, ReadSnapshot: merchantonboardingdraftrp.ReadWizardSnapshotTx}, in)
 }

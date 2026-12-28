@@ -9,10 +9,11 @@ import (
 // OnboardingWizardSnapshot contains only scoped, durable wizard facts. It
 // excludes party, signer, payment, and storage-key information.
 type OnboardingWizardSnapshot struct {
-	Draft   *OnboardingWizardDraft    `json:"draft"`
-	Profile *OnboardingWizardProfile  `json:"profile"`
-	Master  *OnboardingWizardDocument `json:"master"`
-	Points  []OnboardingWizardPoint   `json:"points"`
+	Review  *model.OnboardingApplicationReview `json:"review"`
+	Draft   *OnboardingWizardDraft             `json:"draft"`
+	Profile *OnboardingWizardProfile           `json:"profile"`
+	Master  *OnboardingWizardDocument          `json:"master"`
+	Points  []OnboardingWizardPoint            `json:"points"`
 }
 
 type OnboardingWizardDraft struct {

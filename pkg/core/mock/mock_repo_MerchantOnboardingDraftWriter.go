@@ -40,6 +40,63 @@ func (_m *MerchantOnboardingDraftWriter) EXPECT() *MerchantOnboardingDraftWriter
 	return &MerchantOnboardingDraftWriter_Expecter{mock: &_m.Mock}
 }
 
+// AppendReview provides a mock function for the type MerchantOnboardingDraftWriter
+func (_mock *MerchantOnboardingDraftWriter) AppendReview(ctx context.Context, event model.OnboardingApplicationReview) error {
+	ret := _mock.Called(ctx, event)
+
+	if len(ret) == 0 {
+		panic("no return value specified for AppendReview")
+	}
+
+	var r0 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, model.OnboardingApplicationReview) error); ok {
+		r0 = returnFunc(ctx, event)
+	} else {
+		r0 = ret.Error(0)
+	}
+	return r0
+}
+
+// MerchantOnboardingDraftWriter_AppendReview_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'AppendReview'
+type MerchantOnboardingDraftWriter_AppendReview_Call struct {
+	*mock.Call
+}
+
+// AppendReview is a helper method to define mock.On call
+//   - ctx context.Context
+//   - event model.OnboardingApplicationReview
+func (_e *MerchantOnboardingDraftWriter_Expecter) AppendReview(ctx any, event any) *MerchantOnboardingDraftWriter_AppendReview_Call {
+	return &MerchantOnboardingDraftWriter_AppendReview_Call{Call: _e.mock.On("AppendReview", ctx, event)}
+}
+
+func (_c *MerchantOnboardingDraftWriter_AppendReview_Call) Run(run func(ctx context.Context, event model.OnboardingApplicationReview)) *MerchantOnboardingDraftWriter_AppendReview_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 model.OnboardingApplicationReview
+		if args[1] != nil {
+			arg1 = args[1].(model.OnboardingApplicationReview)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *MerchantOnboardingDraftWriter_AppendReview_Call) Return(err error) *MerchantOnboardingDraftWriter_AppendReview_Call {
+	_c.Call.Return(err)
+	return _c
+}
+
+func (_c *MerchantOnboardingDraftWriter_AppendReview_Call) RunAndReturn(run func(ctx context.Context, event model.OnboardingApplicationReview) error) *MerchantOnboardingDraftWriter_AppendReview_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // GetByID provides a mock function for the type MerchantOnboardingDraftWriter
 func (_mock *MerchantOnboardingDraftWriter) GetByID(ctx context.Context, owner model.ExternalMerchantID, id model.MerchantOnboardingDraftID) (model.MerchantOnboardingDraft, error) {
 	ret := _mock.Called(ctx, owner, id)
@@ -318,6 +375,164 @@ func (_c *MerchantOnboardingDraftWriter_Insert_Call) Return(merchantOnboardingDr
 }
 
 func (_c *MerchantOnboardingDraftWriter_Insert_Call) RunAndReturn(run func(ctx context.Context, draft model.MerchantOnboardingDraft) (model.MerchantOnboardingDraft, error)) *MerchantOnboardingDraftWriter_Insert_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// LatestReview provides a mock function for the type MerchantOnboardingDraftWriter
+func (_mock *MerchantOnboardingDraftWriter) LatestReview(ctx context.Context, owner model.ExternalMerchantID, id model.MerchantOnboardingDraftID) (model.OnboardingApplicationReview, error) {
+	ret := _mock.Called(ctx, owner, id)
+
+	if len(ret) == 0 {
+		panic("no return value specified for LatestReview")
+	}
+
+	var r0 model.OnboardingApplicationReview
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, model.ExternalMerchantID, model.MerchantOnboardingDraftID) (model.OnboardingApplicationReview, error)); ok {
+		return returnFunc(ctx, owner, id)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, model.ExternalMerchantID, model.MerchantOnboardingDraftID) model.OnboardingApplicationReview); ok {
+		r0 = returnFunc(ctx, owner, id)
+	} else {
+		r0 = ret.Get(0).(model.OnboardingApplicationReview)
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, model.ExternalMerchantID, model.MerchantOnboardingDraftID) error); ok {
+		r1 = returnFunc(ctx, owner, id)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MerchantOnboardingDraftWriter_LatestReview_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'LatestReview'
+type MerchantOnboardingDraftWriter_LatestReview_Call struct {
+	*mock.Call
+}
+
+// LatestReview is a helper method to define mock.On call
+//   - ctx context.Context
+//   - owner model.ExternalMerchantID
+//   - id model.MerchantOnboardingDraftID
+func (_e *MerchantOnboardingDraftWriter_Expecter) LatestReview(ctx any, owner any, id any) *MerchantOnboardingDraftWriter_LatestReview_Call {
+	return &MerchantOnboardingDraftWriter_LatestReview_Call{Call: _e.mock.On("LatestReview", ctx, owner, id)}
+}
+
+func (_c *MerchantOnboardingDraftWriter_LatestReview_Call) Run(run func(ctx context.Context, owner model.ExternalMerchantID, id model.MerchantOnboardingDraftID)) *MerchantOnboardingDraftWriter_LatestReview_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 model.ExternalMerchantID
+		if args[1] != nil {
+			arg1 = args[1].(model.ExternalMerchantID)
+		}
+		var arg2 model.MerchantOnboardingDraftID
+		if args[2] != nil {
+			arg2 = args[2].(model.MerchantOnboardingDraftID)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+		)
+	})
+	return _c
+}
+
+func (_c *MerchantOnboardingDraftWriter_LatestReview_Call) Return(onboardingApplicationReview model.OnboardingApplicationReview, err error) *MerchantOnboardingDraftWriter_LatestReview_Call {
+	_c.Call.Return(onboardingApplicationReview, err)
+	return _c
+}
+
+func (_c *MerchantOnboardingDraftWriter_LatestReview_Call) RunAndReturn(run func(ctx context.Context, owner model.ExternalMerchantID, id model.MerchantOnboardingDraftID) (model.OnboardingApplicationReview, error)) *MerchantOnboardingDraftWriter_LatestReview_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// ListReviews provides a mock function for the type MerchantOnboardingDraftWriter
+func (_mock *MerchantOnboardingDraftWriter) ListReviews(ctx context.Context, owner model.ExternalMerchantID, id model.MerchantOnboardingDraftID, beforeRevision int64, limit int) ([]model.OnboardingApplicationReview, error) {
+	ret := _mock.Called(ctx, owner, id, beforeRevision, limit)
+
+	if len(ret) == 0 {
+		panic("no return value specified for ListReviews")
+	}
+
+	var r0 []model.OnboardingApplicationReview
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, model.ExternalMerchantID, model.MerchantOnboardingDraftID, int64, int) ([]model.OnboardingApplicationReview, error)); ok {
+		return returnFunc(ctx, owner, id, beforeRevision, limit)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, model.ExternalMerchantID, model.MerchantOnboardingDraftID, int64, int) []model.OnboardingApplicationReview); ok {
+		r0 = returnFunc(ctx, owner, id, beforeRevision, limit)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).([]model.OnboardingApplicationReview)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, model.ExternalMerchantID, model.MerchantOnboardingDraftID, int64, int) error); ok {
+		r1 = returnFunc(ctx, owner, id, beforeRevision, limit)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MerchantOnboardingDraftWriter_ListReviews_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ListReviews'
+type MerchantOnboardingDraftWriter_ListReviews_Call struct {
+	*mock.Call
+}
+
+// ListReviews is a helper method to define mock.On call
+//   - ctx context.Context
+//   - owner model.ExternalMerchantID
+//   - id model.MerchantOnboardingDraftID
+//   - beforeRevision int64
+//   - limit int
+func (_e *MerchantOnboardingDraftWriter_Expecter) ListReviews(ctx any, owner any, id any, beforeRevision any, limit any) *MerchantOnboardingDraftWriter_ListReviews_Call {
+	return &MerchantOnboardingDraftWriter_ListReviews_Call{Call: _e.mock.On("ListReviews", ctx, owner, id, beforeRevision, limit)}
+}
+
+func (_c *MerchantOnboardingDraftWriter_ListReviews_Call) Run(run func(ctx context.Context, owner model.ExternalMerchantID, id model.MerchantOnboardingDraftID, beforeRevision int64, limit int)) *MerchantOnboardingDraftWriter_ListReviews_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 model.ExternalMerchantID
+		if args[1] != nil {
+			arg1 = args[1].(model.ExternalMerchantID)
+		}
+		var arg2 model.MerchantOnboardingDraftID
+		if args[2] != nil {
+			arg2 = args[2].(model.MerchantOnboardingDraftID)
+		}
+		var arg3 int64
+		if args[3] != nil {
+			arg3 = args[3].(int64)
+		}
+		var arg4 int
+		if args[4] != nil {
+			arg4 = args[4].(int)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+			arg3,
+			arg4,
+		)
+	})
+	return _c
+}
+
+func (_c *MerchantOnboardingDraftWriter_ListReviews_Call) Return(onboardingApplicationReviews []model.OnboardingApplicationReview, err error) *MerchantOnboardingDraftWriter_ListReviews_Call {
+	_c.Call.Return(onboardingApplicationReviews, err)
+	return _c
+}
+
+func (_c *MerchantOnboardingDraftWriter_ListReviews_Call) RunAndReturn(run func(ctx context.Context, owner model.ExternalMerchantID, id model.MerchantOnboardingDraftID, beforeRevision int64, limit int) ([]model.OnboardingApplicationReview, error)) *MerchantOnboardingDraftWriter_ListReviews_Call {
 	_c.Call.Return(run)
 	return _c
 }

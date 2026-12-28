@@ -44,12 +44,12 @@ func (uc *UseCase) IssuePointAnnex(ctx context.Context, sources PointAnnexDraftS
 		return Output{}, cerr.Forbidden(fmt.Errorf("%s: scoped agreement management is required", op))
 	}
 
-	return uc.issuePointAnnex(ctx, sources, in, auth, nil)
+	return uc.issuePointAnnex(ctx, sources, in, auth, nil, nil)
 }
 
 // issuePointAnnex uses the same legal/provider checks for operator and system
 // issuance. The system path requires a scoped, immutable automatic reservation.
-func (uc *UseCase) issuePointAnnex(ctx context.Context, sources PointAnnexDraftSources, in IssuePointAnnexInput, auth permission.AuthContext, scope *model.MerchantProfileID) (Output, error) {
+func (uc *UseCase) issuePointAnnex(ctx context.Context, sources PointAnnexDraftSources, in IssuePointAnnexInput, auth permission.AuthContext, scope *model.MerchantProfileID, fence repo.OnboardingApplicationFence) (Output, error) {
 	const op = "agreementuc.UseCase.issuePointAnnex"
 	operation := pointAnnexIssueOperation
 	if scope != nil {
@@ -141,6 +141,11 @@ func (uc *UseCase) issuePointAnnex(ctx context.Context, sources PointAnnexDraftS
 				}
 			}
 
+			if fence != nil {
+				if err := fence(ctx, tx); err != nil {
+					return generationReceipt{}, err
+				}
+			}
 			digest, err := generationSnapshotDigest(current)
 			if err != nil {
 				return generationReceipt{}, err

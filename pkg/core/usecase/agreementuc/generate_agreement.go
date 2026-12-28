@@ -138,6 +138,10 @@ func (uc *UseCase) generateReservedAgreement(
 		}
 	}
 
+	var fence repo.OnboardingApplicationFence
+	if master != nil {
+		fence = master.fence
+	}
 	return uc.finalizeGeneration(
 		ctx,
 		input.CommandID,
@@ -146,6 +150,7 @@ func (uc *UseCase) generateReservedAgreement(
 		document,
 		frozen,
 		merchantVersion,
+		fence,
 	)
 }
 
@@ -327,6 +332,11 @@ func (uc *UseCase) createGenerationDraft(
 	if err := uc.validateAgreementLineage(ctx, tx, candidate); err != nil {
 		return model.Agreement{}, err
 	}
+	if master != nil && master.fence != nil {
+		if err := master.fence(ctx, tx); err != nil {
+			return model.Agreement{}, err
+		}
+	}
 
 	template, err := q.GetTemplateByCode(ctx, in.TemplateCode)
 	if err != nil {
@@ -406,6 +416,7 @@ func (uc *UseCase) finalizeGeneration(
 	document storedDocument,
 	frozen model.AgreementPartySnapshot,
 	merchantVersion int64,
+	fence repo.OnboardingApplicationFence,
 ) (Output, error) {
 	var out Output
 	err := uc.inTx(ctx, func(ctx context.Context, tx repo.Tx) error {
@@ -429,6 +440,11 @@ func (uc *UseCase) finalizeGeneration(
 			}
 		}
 
+		if fence != nil {
+			if err := fence(ctx, tx); err != nil {
+				return err
+			}
+		}
 		q := uc.agreements.Tx(tx)
 		draft, err := q.LockByID(ctx, reservation.draft.ID)
 		if err != nil {

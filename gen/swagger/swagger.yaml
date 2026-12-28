@@ -3701,6 +3701,24 @@ definitions:
       status:
         $ref: '#/definitions/model.EligibilityStatus'
     type: object
+  merchantparticipationuc.OnboardingReviewSummary:
+    properties:
+      reason_code:
+        type: string
+      revision:
+        type: integer
+      stage:
+        type: string
+      status:
+        allOf:
+        - $ref: '#/definitions/model.OnboardingReviewStatus'
+        enum:
+        - retryable
+        - review_required
+        - retry_approved
+        - rejected
+        - resolved
+    type: object
   merchantparticipationuc.OnboardingWizardDocument:
     properties:
       acknowledged:
@@ -3793,6 +3811,8 @@ definitions:
         - available
         - restricted
         type: string
+      application_review:
+        $ref: '#/definitions/merchantparticipationuc.OnboardingReviewSummary'
       blockers:
         items:
           $ref: '#/definitions/merchantparticipationuc.StatusBlocker'
@@ -5353,6 +5373,20 @@ definitions:
     - ActiveMerchantTerminalStatus
     - SuspendedMerchantTerminalStatus
     - RevokedMerchantTerminalStatus
+  model.OnboardingReviewStatus:
+    enum:
+    - retryable
+    - review_required
+    - retry_approved
+    - rejected
+    - resolved
+    type: string
+    x-enum-varnames:
+    - RetryableOnboardingReviewStatus
+    - RequiredOnboardingReviewStatus
+    - ApprovedRetryOnboardingReviewStatus
+    - RejectedOnboardingReviewStatus
+    - ResolvedOnboardingReviewStatus
   model.OutletPresence:
     enum:
     - PHYSICAL

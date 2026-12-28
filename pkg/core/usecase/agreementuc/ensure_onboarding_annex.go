@@ -23,6 +23,7 @@ type EnsureOnboardingAnnexInput struct {
 	Scope            model.PointEligibilityScope
 	MasterID         model.AgreementID
 	ApprovalRevision int64
+	Fence            repo.OnboardingApplicationFence `json:"-"`
 }
 
 // EnsureOnboardingAnnex resumes or issues a real document without administrator
@@ -68,6 +69,11 @@ func (a *MerchantAccess) EnsureOnboardingAnnex(ctx context.Context, sources Poin
 		}
 		if profile.ID != profileID || profile.ExternalMerchantID != in.MerchantID {
 			return ReservePointAnnexDraftOutput{}, cerr.ResourceNotFound(model.ErrPointTermsNotCovered)
+		}
+		if in.Fence != nil {
+			if err := in.Fence(ctx, tx); err != nil {
+				return ReservePointAnnexDraftOutput{}, err
+			}
 		}
 		if err := a.uc.RequireGoverningOnboardingMaster(ctx, tx, profileID); err != nil {
 			return ReservePointAnnexDraftOutput{}, err
@@ -165,5 +171,5 @@ func (a *MerchantAccess) EnsureOnboardingAnnex(ctx context.Context, sources Poin
 		return Output{Agreement: current, Replayed: true}, nil
 	}
 	issueID := uuid.NewSHA1(current.ID.UUID(), []byte(fmt.Sprintf("bnpl:onboarding:annex:issue:v1:%s:%s:%s", auth.SubjectID, auth.TenantID, auth.ContextID)))
-	return a.uc.issuePointAnnex(ctx, sources, IssuePointAnnexInput{CommandID: issueID, DraftID: current.ID}, auth, &profileID)
+	return a.uc.issuePointAnnex(ctx, sources, IssuePointAnnexInput{CommandID: issueID, DraftID: current.ID}, auth, &profileID, in.Fence)
 }

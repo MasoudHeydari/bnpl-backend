@@ -44870,6 +44870,34 @@ const docTemplate = `{
                 }
             }
         },
+        "merchantparticipationuc.OnboardingReviewSummary": {
+            "type": "object",
+            "properties": {
+                "reason_code": {
+                    "type": "string"
+                },
+                "revision": {
+                    "type": "integer"
+                },
+                "stage": {
+                    "type": "string"
+                },
+                "status": {
+                    "enum": [
+                        "retryable",
+                        "review_required",
+                        "retry_approved",
+                        "rejected",
+                        "resolved"
+                    ],
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/model.OnboardingReviewStatus"
+                        }
+                    ]
+                }
+            }
+        },
         "merchantparticipationuc.OnboardingWizardDocument": {
             "type": "object",
             "properties": {
@@ -45002,6 +45030,9 @@ const docTemplate = `{
                         "available",
                         "restricted"
                     ]
+                },
+                "application_review": {
+                    "$ref": "#/definitions/merchantparticipationuc.OnboardingReviewSummary"
                 },
                 "blockers": {
                     "type": "array",
@@ -47224,6 +47255,23 @@ const docTemplate = `{
                 "ActiveMerchantTerminalStatus",
                 "SuspendedMerchantTerminalStatus",
                 "RevokedMerchantTerminalStatus"
+            ]
+        },
+        "model.OnboardingReviewStatus": {
+            "type": "string",
+            "enum": [
+                "retryable",
+                "review_required",
+                "retry_approved",
+                "rejected",
+                "resolved"
+            ],
+            "x-enum-varnames": [
+                "RetryableOnboardingReviewStatus",
+                "RequiredOnboardingReviewStatus",
+                "ApprovedRetryOnboardingReviewStatus",
+                "RejectedOnboardingReviewStatus",
+                "ResolvedOnboardingReviewStatus"
             ]
         },
         "model.OutletPresence": {

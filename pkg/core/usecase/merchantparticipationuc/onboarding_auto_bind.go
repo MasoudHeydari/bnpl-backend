@@ -22,6 +22,7 @@ func (u *OnboardingDrafts) BindOnboardingPoint(
 	requireMaster func(context.Context, repo.Tx, model.MerchantProfileID) error,
 	draftID model.MerchantOnboardingDraftID,
 	revision int64,
+	fence repo.OnboardingApplicationFence,
 ) (model.MerchantAcceptancePoint, error) {
 	const op = "merchantparticipationuc.OnboardingDrafts.BindOnboardingPoint"
 	auth, _ := permission.FromContext(ctx)
@@ -41,5 +42,5 @@ func (u *OnboardingDrafts) BindOnboardingPoint(
 	commandID := uuid.NewSHA1(draftID.UUID(), []byte(fmt.Sprintf("bnpl:onboarding:bind-point:v1:%d:%s:%s:%s", revision, auth.SubjectID, auth.TenantID, auth.ContextID)))
 	return u.bindSealedPoint(ctx, profiles, points, BindOnboardingPointInput{
 		CommandID: commandID, MerchantID: owner, DraftID: draftID, DraftRevision: revision,
-	}, auth, requireMaster)
+	}, auth, requireMaster, fence)
 }

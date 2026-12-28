@@ -136,6 +136,86 @@ func TestWizardSnapshotAsRuntimeRole(t *testing.T) {
 			empty, err := listWizardCandidates(ctx, db, repo.OnboardingWizardListFilter{MerchantID: &owner, Sealed: &unsealed}, pagination.KeysetRequest{Limit: 10}, now)
 			require.NoError(t, err)
 			require.Empty(t, empty)
+			// Durable exception evidence is owned by the exact application.
+			event := model.OnboardingApplicationReview{DraftID: own.Draft.ID, MerchantID: owner, Revision: 1, Stage: "master_issuance_pending", Status: model.RetryableOnboardingReviewStatus, ReasonCode: "EXTERNAL_SERVICE_UNAVAILABLE", ActorType: model.SystemDecisionActorType, Actor: model.SubjectID(uuid.New()), Tenant: model.TenantID(uuid.New()), Context: model.ContextID(uuid.New()), CommandID: uuid.New(), OccurredAt: now.Add(time.Second)}
+			draftQ := New().Tx(tx)
+			require.NoError(t, draftQ.AppendReview(ctx, event))
+			latest, err := draftQ.LatestReview(ctx, owner, own.Draft.ID)
+			require.NoError(t, err)
+			require.Equal(t, event, latest)
+			reviewed, err := readWizardSnapshot(ctx, db, owner, now.Add(time.Second), own.Draft.ID)
+			require.NoError(t, err)
+			require.Equal(t, &event, reviewed.Review)
+			_, err = draftQ.LatestReview(ctx, foreign, own.Draft.ID)
+			require.Error(t, err)
+			fail := func(stmt func() error) {
+				t.Helper()
+				_, err := db.Exec(ctx, "SAVEPOINT denied_review")
+				require.NoError(t, err)
+				require.Error(t, stmt())
+				_, err = db.Exec(ctx, "ROLLBACK TO SAVEPOINT denied_review")
+				require.NoError(t, err)
+				_, err = db.Exec(ctx, "RELEASE SAVEPOINT denied_review")
+				require.NoError(t, err)
+			}
+			forged := event
+			forged.Revision = 2
+			forged.CommandID = uuid.New()
+			forged.MerchantID = foreign
+			fail(func() error { return draftQ.AppendReview(ctx, forged) })
+			forged = event
+			forged.Revision = 3
+			forged.CommandID = uuid.New()
+			fail(func() error { return draftQ.AppendReview(ctx, forged) })
+			fail(func() error {
+				_, err := db.Exec(ctx, "UPDATE merchant_onboarding_reviews SET reason='rewritten' WHERE draft_id=$1", event.DraftID)
+				return err
+			})
+			approved := event
+			approved.Revision = 2
+			approved.CommandID = uuid.New()
+			approved.Status = model.ApprovedRetryOnboardingReviewStatus
+			approved.ActorType = model.AdminDecisionActorType
+			approved.ReasonCode = "RETRY_APPROVED"
+			approved.Reason = "dependency restored"
+			approved.OccurredAt = event.OccurredAt.Add(time.Second)
+			require.NoError(t, draftQ.AppendReview(ctx, approved))
+			resolved := event
+			resolved.Revision = 3
+			resolved.Status = model.ResolvedOnboardingReviewStatus
+			resolved.CommandID = uuid.New()
+			resolved.ReasonCode = "STAGE_COMPLETED"
+			resolved.OccurredAt = approved.OccurredAt.Add(time.Second)
+			require.NoError(t, draftQ.AppendReview(ctx, resolved))
+			failure := event
+			failure.Revision = 4
+			failure.CommandID = uuid.New()
+			failure.Stage = "eligibility_pending"
+			failure.Status = model.RequiredOnboardingReviewStatus
+			failure.OccurredAt = resolved.OccurredAt.Add(time.Second)
+			require.NoError(t, draftQ.AppendReview(ctx, failure))
+			rejected := approved
+			rejected.Revision = 5
+			rejected.CommandID = uuid.New()
+			rejected.Stage = failure.Stage
+			rejected.Status = model.RejectedOnboardingReviewStatus
+			rejected.ReasonCode = "APPLICATION_REJECTED"
+			rejected.OccurredAt = failure.OccurredAt.Add(time.Second)
+			require.NoError(t, draftQ.AppendReview(ctx, rejected))
+			forged = failure
+			forged.Revision = 6
+			forged.CommandID = uuid.New()
+			forged.OccurredAt = rejected.OccurredAt.Add(time.Second)
+			fail(func() error { return draftQ.AppendReview(ctx, forged) })
+			other, err = readWizardSnapshot(ctx, db, foreign, now, other.Draft.ID)
+			require.NoError(t, err)
+			require.Nil(t, other.Review)
+			history, err := draftQ.ListReviews(ctx, owner, own.Draft.ID, 0, 3)
+			require.NoError(t, err)
+			require.Equal(t, []model.OnboardingApplicationReview{rejected, failure, resolved}, history)
+			history, err = draftQ.ListReviews(ctx, owner, own.Draft.ID, resolved.Revision, 3)
+			require.NoError(t, err)
+			require.Equal(t, []model.OnboardingApplicationReview{approved, event}, history)
 
 			return rollback
 		})

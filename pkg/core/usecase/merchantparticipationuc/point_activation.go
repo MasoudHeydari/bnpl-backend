@@ -25,6 +25,7 @@ type AutoActivatePointInput struct {
 	PointID          model.MerchantAcceptancePointID
 	ExpectedRevision int64
 	Auth             permission.AuthContext
+	ApplicationFence repo.OnboardingApplicationFence
 }
 
 type AutoActivatePointOutput struct {
@@ -98,7 +99,7 @@ func (u *OnboardingDrafts) AutoActivatePoint(
 			scope = model.MerchantPointPaymentLinkScope{
 				MerchantProfileID: profile.ID, ExternalMerchantID: owner, AcceptancePointID: in.PointID,
 			}
-			local, err = u.lockAutomaticPointEvidence(ctx, tx, sources, scope, in.ExpectedRevision)
+			local, err = u.lockAutomaticPointEvidence(ctx, tx, sources, scope, in.ExpectedRevision, in.ApplicationFence == nil)
 			return err
 		})
 	})
@@ -130,11 +131,16 @@ func (u *OnboardingDrafts) AutoActivatePoint(
 		autoActivatePointOperation,
 		intent,
 		func(ctx context.Context, tx repo.Tx) (AutoActivatePointOutput, error) {
-			current, err := u.lockAutomaticPointEvidence(ctx, tx, sources, scope, in.ExpectedRevision)
+			current, err := u.lockAutomaticPointEvidence(ctx, tx, sources, scope, in.ExpectedRevision, in.ApplicationFence == nil)
 			if err != nil {
 				return AutoActivatePointOutput{}, err
 			}
 
+			if in.ApplicationFence != nil {
+				if err := in.ApplicationFence(ctx, tx); err != nil {
+					return AutoActivatePointOutput{}, err
+				}
+			}
 			if current.PlanVersionID != local.PlanVersionID || current.ApprovalRevision != local.ApprovalRevision ||
 				current.CommissionPolicy != local.CommissionPolicy || current.SettlementPolicy != local.SettlementPolicy {
 				return AutoActivatePointOutput{}, cerr.Conflict(fmt.Errorf("%s: approved commercial terms changed", op))
@@ -179,6 +185,7 @@ func (u *OnboardingDrafts) lockAutomaticPointEvidence(
 	sources AutoActivatePointSources,
 	scope model.MerchantPointPaymentLinkScope,
 	expectedRevision int64,
+	checkBoundReview bool,
 ) (agreementuc.PointActivationEvidence, error) {
 	pointsQ := sources.Points.Tx(tx)
 	if _, err := pointsQ.GetByID(ctx, scope.MerchantProfileID, scope.AcceptancePointID); err != nil {
@@ -218,5 +225,17 @@ func (u *OnboardingDrafts) lockAutomaticPointEvidence(
 		return agreementuc.PointActivationEvidence{}, cerr.Conflict(model.ErrOnboardingDraftChanged)
 	}
 
+	// The existing direct Point activation API has no application ID. Use the
+	// exact current sealed channel binding as its review scope. An orchestrated
+	// request supplies its explicit application fence instead.
+	if checkBoundReview {
+		review, err := draftsQ.LatestReview(ctx, scope.ExternalMerchantID, draft.ID)
+		if err != nil && !cerr.IsCode(err, cerr.CodeResourceNotFound) {
+			return agreementuc.PointActivationEvidence{}, err
+		}
+		if err == nil && review.Status.BlocksAdvance() {
+			return agreementuc.PointActivationEvidence{}, cerr.Conflict(model.ErrInvalidOnboardingReview)
+		}
+	}
 	return local, nil
 }

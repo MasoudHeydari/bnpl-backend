@@ -1889,10 +1889,14 @@ CREATE TABLE merchant_onboarding_drafts (
 -- later applications do not replace the authority of earlier points.
 CREATE UNIQUE INDEX uq_merchant_onboarding_open_draft ON merchant_onboarding_drafts (external_merchant_id)
 WHERE sealed_at IS NULL;
-CREATE INDEX idx_merchant_onboarding_sealed_channel ON merchant_onboarding_drafts (external_merchant_id, selected_channel_id, sealed_at DESC)
+CREATE INDEX idx_merchant_onboarding_sealed_channel ON merchant_onboarding_drafts (
+    external_merchant_id, selected_channel_id, sealed_at DESC
+)
 WHERE sealed_at IS NOT NULL;
 CREATE INDEX idx_merchant_onboarding_created ON merchant_onboarding_drafts (created_at DESC, id DESC);
-CREATE INDEX idx_merchant_onboarding_owner_created ON merchant_onboarding_drafts (external_merchant_id, created_at DESC, id DESC);
+CREATE INDEX idx_merchant_onboarding_owner_created ON merchant_onboarding_drafts (
+    external_merchant_id, created_at DESC, id DESC
+);
 
 CREATE OR REPLACE FUNCTION bnpl.guard_merchant_onboarding_draft() RETURNS trigger
 LANGUAGE plpgsql SET search_path = pg_catalog, bnpl AS $body$
@@ -1923,6 +1927,72 @@ END;
 $body$;
 CREATE TRIGGER guard_merchant_onboarding_draft BEFORE INSERT OR UPDATE ON merchant_onboarding_drafts
 FOR EACH ROW EXECUTE FUNCTION bnpl.guard_merchant_onboarding_draft();
+
+-- Immutable exception history is scoped to a sealed application, never the
+-- Merchant-wide Master or another acceptance point. Review approval only
+-- authorizes retrying the usual prerequisite checks.
+ALTER TABLE merchant_onboarding_drafts ADD CONSTRAINT uq_onboarding_draft_owner UNIQUE (id, external_merchant_id);
+CREATE TABLE merchant_onboarding_reviews (
+    draft_id uuid NOT NULL,
+    external_merchant_id uuid NOT NULL,
+    revision bigint NOT NULL CHECK (revision > 0),
+    predecessor_revision bigint GENERATED ALWAYS AS (CASE
+        WHEN revision > 1 THEN revision - 1
+    END) STORED,
+    stage text NOT NULL CHECK (length(stage) BETWEEN 1 AND 100),
+    status text NOT NULL CHECK (status IN ('retryable', 'review_required', 'retry_approved', 'rejected', 'resolved')),
+    reason_code text NOT NULL CHECK (length(reason_code) BETWEEN 1 AND 100),
+    reason text NOT NULL CHECK (length(reason) <= 500),
+    actor_type text NOT NULL CHECK (actor_type IN ('system', 'admin')),
+    actor_subject_id uuid NOT NULL CHECK (actor_subject_id <> '00000000-0000-0000-0000-000000000000'::uuid),
+    actor_tenant_id uuid NOT NULL CHECK (actor_tenant_id <> '00000000-0000-0000-0000-000000000000'::uuid),
+    actor_context_id uuid NOT NULL CHECK (actor_context_id <> '00000000-0000-0000-0000-000000000000'::uuid),
+    command_id uuid NOT NULL UNIQUE CHECK (command_id <> '00000000-0000-0000-0000-000000000000'::uuid),
+    occurred_at timestamptz NOT NULL,
+    PRIMARY KEY (draft_id, revision),
+    UNIQUE (draft_id, external_merchant_id, revision),
+    FOREIGN KEY (draft_id, external_merchant_id) REFERENCES merchant_onboarding_drafts (id, external_merchant_id),
+    FOREIGN KEY (draft_id, external_merchant_id, predecessor_revision)
+    REFERENCES merchant_onboarding_reviews (draft_id, external_merchant_id, revision),
+    CHECK (
+        (actor_type = 'admin' AND status IN ('retry_approved', 'rejected') AND btrim(reason) <> '')
+        OR (actor_type = 'system' AND status IN ('retryable', 'review_required', 'resolved') AND reason = '')
+    )
+);
+
+CREATE OR REPLACE FUNCTION bnpl.guard_merchant_onboarding_review() RETURNS trigger
+LANGUAGE plpgsql SET search_path = pg_catalog, bnpl AS $body$
+DECLARE
+    prior bnpl.merchant_onboarding_reviews%ROWTYPE;
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM bnpl.merchant_onboarding_drafts d
+        WHERE d.id = NEW.draft_id AND d.external_merchant_id = NEW.external_merchant_id
+          AND d.sealed_at IS NOT NULL AND d.sealed_at <= NEW.occurred_at
+    ) THEN
+        RAISE EXCEPTION 'onboarding review requires exact sealed application' USING ERRCODE = '23514';
+    END IF;
+    IF NEW.revision = 1 THEN
+        IF NEW.status NOT IN ('retryable', 'review_required') THEN
+            RAISE EXCEPTION 'onboarding review must start with an exception' USING ERRCODE = '23514';
+        END IF;
+        RETURN NEW;
+    END IF;
+    SELECT * INTO prior FROM bnpl.merchant_onboarding_reviews r
+    WHERE r.draft_id = NEW.draft_id AND r.external_merchant_id = NEW.external_merchant_id
+      AND r.revision = NEW.revision - 1;
+    IF NOT FOUND OR NEW.occurred_at < prior.occurred_at OR NOT (
+        (NEW.status IN ('retryable', 'review_required') AND prior.status IN ('retryable', 'retry_approved', 'resolved'))
+        OR (NEW.status = 'resolved' AND prior.status IN ('retryable', 'retry_approved') AND NEW.stage = prior.stage)
+        OR (NEW.status IN ('retry_approved', 'rejected') AND prior.status IN ('retryable', 'review_required') AND NEW.stage = prior.stage)
+    ) THEN
+        RAISE EXCEPTION 'invalid onboarding review transition' USING ERRCODE = '23514';
+    END IF;
+    RETURN NEW;
+END;
+$body$;
+CREATE TRIGGER guard_merchant_onboarding_review BEFORE INSERT ON merchant_onboarding_reviews
+FOR EACH ROW EXECUTE FUNCTION bnpl.guard_merchant_onboarding_review();
 
 -- Approve ≠ activate credit sales. Activation requires a valid cooperation
 -- agreement, financing/channel eligibility, and local BNPL status gates.
@@ -7820,6 +7890,8 @@ GRANT UPDATE (error_code, error_message, status, updated_at) ON bnpl.policy_assi
 
 GRANT SELECT, INSERT ON bnpl.merchant_participation_requests TO bnpl;
 GRANT SELECT, INSERT ON bnpl.merchant_onboarding_drafts TO bnpl;
+GRANT SELECT, INSERT ON bnpl.merchant_onboarding_reviews TO bnpl;
+GRANT EXECUTE ON FUNCTION bnpl.guard_merchant_onboarding_review() TO bnpl;
 GRANT UPDATE (
     revision, sealed_at, selected_channel_id, selected_channel_observation, submission_snapshot, updated_at, updated_by
 ) ON bnpl.merchant_onboarding_drafts TO bnpl;

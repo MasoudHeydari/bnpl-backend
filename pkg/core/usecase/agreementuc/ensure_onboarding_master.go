@@ -22,6 +22,7 @@ type EnsureOnboardingMasterInput struct {
 	MerchantID    model.ExternalMerchantID
 	DraftID       model.MerchantOnboardingDraftID
 	DraftRevision int64
+	Fence         repo.OnboardingApplicationFence `json:"-"`
 }
 
 type onboardingMasterState struct {
@@ -110,7 +111,7 @@ func (a *MerchantAccess) EnsureOnboardingMaster(
 		AgreementType: model.MerchantMasterAgreementType, MerchantProfileID: &state.profile.ID,
 		RequiredAcceptanceCount: 1, Actor: actor,
 	})
-	return a.uc.generateReservedAgreement(ctx, in, fingerprint, &masterIssuance{input: generation, drafts: drafts})
+	return a.uc.generateReservedAgreement(ctx, in, fingerprint, &masterIssuance{input: generation, drafts: drafts, fence: input.Fence})
 }
 
 func automaticMasterCommandID(profile model.MerchantProfileID) uuid.UUID {

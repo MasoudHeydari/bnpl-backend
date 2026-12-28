@@ -29,6 +29,7 @@ type GenerateMerchantMasterInput struct {
 type masterIssuance struct {
 	input  GenerateMerchantMasterInput
 	drafts repo.MerchantOnboardingDraft
+	fence  repo.OnboardingApplicationFence
 }
 
 // masterIssuanceTerms is provenance for a Merchant-wide legal artifact, not

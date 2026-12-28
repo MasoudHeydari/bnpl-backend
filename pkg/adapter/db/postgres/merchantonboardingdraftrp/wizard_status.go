@@ -23,6 +23,12 @@ func ReadWizardSnapshot(
 	return readWizardSnapshot(ctx, postgres.MustConn(conn), owner, at, draftID)
 }
 
+// ReadWizardSnapshotTx reads the same projection inside the caller's short
+// Merchant-fenced review transaction, without provider I/O.
+func ReadWizardSnapshotTx(ctx context.Context, tx repo.Tx, owner model.ExternalMerchantID, at time.Time, draftID model.MerchantOnboardingDraftID) (repo.OnboardingWizardSnapshot, error) {
+	return readWizardSnapshot(ctx, postgres.MustTx(tx), owner, at, draftID)
+}
+
 func readWizardSnapshot[Q postgres.Queryer](ctx context.Context, queryer Q, owner model.ExternalMerchantID, at time.Time, draftID model.MerchantOnboardingDraftID) (repo.OnboardingWizardSnapshot, error) {
 	const op = "merchantonboardingdraftrp.ReadWizardSnapshot"
 	type result struct {
@@ -53,6 +59,9 @@ func readWizardSnapshot[Q postgres.Queryer](ctx context.Context, queryer Q, owne
 		return repo.OnboardingWizardSnapshot{}, fmt.Errorf("%s: decode status snapshot: %w", op, err)
 	}
 
+	if out.Review != nil {
+		out.Review.OccurredAt = out.Review.OccurredAt.UTC()
+	}
 	return out, nil
 }
 
@@ -201,6 +210,7 @@ owned_points AS (
     ) a ON true
 )
 SELECT jsonb_build_object(
+    'review', (SELECT jsonb_build_object('draft_id', r.draft_id, 'merchant_id', r.external_merchant_id, 'revision', r.revision, 'stage', r.stage, 'status', r.status, 'reason_code', r.reason_code, 'reason', r.reason, 'actor_type', r.actor_type, 'actor_subject_id', r.actor_subject_id, 'actor_tenant_id', r.actor_tenant_id, 'actor_context_id', r.actor_context_id, 'command_id', r.command_id, 'occurred_at', r.occurred_at) FROM merchant_onboarding_reviews r JOIN draft d ON d.id=r.draft_id AND d.external_merchant_id=r.external_merchant_id ORDER BY r.revision DESC LIMIT 1),
     'draft', (SELECT jsonb_build_object('id', id, 'revision', revision, 'sales_channel_id', COALESCE(selected_channel_id, ''),
                     'sealed', sealed_at IS NOT NULL) FROM draft),
     'profile', (SELECT jsonb_build_object('id', id, 'status', status, 'commercial_status', commercial_status) FROM profile),

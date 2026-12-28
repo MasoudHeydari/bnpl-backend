@@ -48,7 +48,7 @@ func (u *OnboardingDrafts) BindSealedPoint(
 		return model.MerchantAcceptancePoint{}, cerr.Forbidden(fmt.Errorf("%s: authorized administrator scope is required", op))
 	}
 
-	return u.bindSealedPoint(ctx, profiles, points, in, auth, nil)
+	return u.bindSealedPoint(ctx, profiles, points, in, auth, nil, nil)
 }
 
 // bindSealedPoint shares the same provider observation, immutable seal, and
@@ -61,6 +61,7 @@ func (u *OnboardingDrafts) bindSealedPoint(
 	in BindOnboardingPointInput,
 	auth permission.AuthContext,
 	requireMaster func(context.Context, repo.Tx, model.MerchantProfileID) error,
+	fence repo.OnboardingApplicationFence,
 ) (model.MerchantAcceptancePoint, error) {
 	const op = "merchantparticipationuc.OnboardingDrafts.bindSealedPoint"
 	operation := bindOnboardingPointOperation
@@ -148,6 +149,11 @@ func (u *OnboardingDrafts) bindSealedPoint(
 				return model.MerchantAcceptancePoint{}, cerr.Conflict(model.ErrOnboardingDraftChanged)
 			}
 
+			if fence != nil {
+				if err := fence(ctx, tx); err != nil {
+					return model.MerchantAcceptancePoint{}, err
+				}
+			}
 			pointsQ := points.Tx(tx)
 			if requireMaster != nil {
 				if err := requireMaster(ctx, tx, profile.ID); err != nil {
