@@ -59,7 +59,12 @@ func (rs *resource) SelectSelection(c *gin.Context) {
 		return
 	}
 
-	input, ok := toSelectSelectionInput(c, rs)
+	link, customer, token, ok := rs.resolveOwnedSessionParams(c, "paymentlinkrs.toSelectSelectionInput")
+	if !ok {
+		return
+	}
+
+	input, ok := toSelectSelectionInput(c, link, customer, token)
 	if !ok {
 		return
 	}
@@ -77,4 +82,33 @@ func (rs *resource) SelectSelection(c *gin.Context) {
 		serdser.SuccessMessagePaymentLinkCheckoutSelectionUpdated,
 		toSelectSelectionResponse(c.Request.Context(), output),
 	)
+}
+
+func (rs *resource) trySelectPointCheckout(c *gin.Context) bool {
+	input, _, handled := rs.findPointSession(c)
+	if !handled || input.Token == "" {
+		return handled
+	}
+
+	req, ok := pointSelectionRequest(c)
+	if !ok {
+		return true
+	}
+
+	output, err := rs.pointCheckout.Select(c.Request.Context(), input, req.CreditKind, req.ExpectedEvaluationGeneration)
+	if err != nil {
+		serdser.SerErr(c, err)
+
+		return true
+	}
+
+	serdser.Ser(
+		c,
+		http.StatusOK,
+		serdser.SuccessCodePaymentLinkCheckoutSelectionUpdated,
+		serdser.SuccessMessagePaymentLinkCheckoutSelectionUpdated,
+		toSelectSelectionResponse(c.Request.Context(), output),
+	)
+
+	return true
 }

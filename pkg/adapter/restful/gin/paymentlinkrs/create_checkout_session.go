@@ -71,7 +71,7 @@ func (rs *resource) CreateCheckoutSession(c *gin.Context) {
 		return
 	}
 
-	link, err := rs.paymentLink.LoadUsableByPublicToken(c.Request.Context(), c.Param("token"))
+	link, err := rs.paymentLink.LoadUsableByPublicToken(c.Request.Context(), publicLinkToken(c))
 	var output checkoutsessionuc.CreateFromPaymentLinkOutput
 	if err == nil {
 		input.Link = link
@@ -100,4 +100,15 @@ func (rs *resource) CreateCheckoutSession(c *gin.Context) {
 		serdser.SuccessMessagePaymentLinkCheckoutSessionCreated,
 		response,
 	)
+}
+
+func (rs *resource) createPointCheckout(
+	c *gin.Context,
+	input checkoutsessionuc.CreateFromPaymentLinkInput,
+) (checkoutsessionuc.CreateFromPaymentLinkOutput, error) {
+	mapped, err := toPointCreateInput(c, input)
+	if err != nil {
+		return checkoutsessionuc.CreateFromPaymentLinkOutput{}, err
+	}
+	return rs.pointCheckout.Create(c.Request.Context(), mapped)
 }

@@ -9,6 +9,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/gin-gonic/gin/binding"
+	"github.com/google/uuid"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/checkoutprojection"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/header"
@@ -98,25 +99,6 @@ type confirmResponse struct {
 	Offer                *checkoutprojection.HostedOfferSchema `json:"offer,omitempty"`
 }
 
-func toResolvePublicInput(
-	c *gin.Context,
-	rs *resource,
-) (merchantpaymentlinkuc.ResolvePublicInput, bool) {
-	token := c.Param("token")
-	if token == "" {
-		serdser.SerValidationErr(c, "token", "validation.payment_link_token_required")
-		return merchantpaymentlinkuc.ResolvePublicInput{}, false
-	}
-
-	clientIP := singleHeaderValue(c, header.InternalPaymentLinkClientIP)
-	proxyProof := singleHeaderValue(c, header.InternalPaymentLinkProxyProof)
-
-	return merchantpaymentlinkuc.ResolvePublicInput{
-		PublicToken:      token,
-		TrustedClientKey: rs.paymentLink.TrustedClientKey(clientIP, proxyProof),
-	}, true
-}
-
 func singleHeaderValue(c *gin.Context, name string) string {
 	values := c.Request.Header.Values(name)
 	if len(values) != 1 {
@@ -187,24 +169,6 @@ func toCreateCheckoutSessionResponse(
 	}
 }
 
-func toGetCheckoutSessionInput(
-	c *gin.Context,
-	rs *resource,
-) (checkoutsessionuc.GetPaymentLinkSessionInput, bool) {
-	const op = "paymentlinkrs.toGetCheckoutSessionInput"
-
-	link, externalCustomerID, sessionToken, ok := resolveOwnedSessionParams(c, rs, op)
-	if !ok {
-		return checkoutsessionuc.GetPaymentLinkSessionInput{}, false
-	}
-
-	return checkoutsessionuc.GetPaymentLinkSessionInput{
-		Token:              sessionToken,
-		ExternalCustomerID: externalCustomerID,
-		PaymentLinkID:      link.ID,
-	}, true
-}
-
 func toGetCheckoutSessionResponse(
 	ctx context.Context,
 	output checkoutsessionuc.GetPaymentLinkSessionOutput,
@@ -248,31 +212,6 @@ func projectCheckoutOffer(
 	return checkoutprojection.ProjectPaymentLinkOffer(ctx, *offer, session)
 }
 
-func toSelectSelectionInput(
-	c *gin.Context,
-	rs *resource,
-) (checkoutsessionuc.SelectPaymentLinkSelectionInput, bool) {
-	const op = "paymentlinkrs.toSelectSelectionInput"
-
-	link, externalCustomerID, sessionToken, ok := resolveOwnedSessionParams(c, rs, op)
-	if !ok {
-		return checkoutsessionuc.SelectPaymentLinkSelectionInput{}, false
-	}
-
-	var req selectSelectionRequest
-	if !serdser.Bind(c, &req, binding.JSON) {
-		return checkoutsessionuc.SelectPaymentLinkSelectionInput{}, false
-	}
-
-	return checkoutsessionuc.SelectPaymentLinkSelectionInput{
-		Token:                        sessionToken,
-		ExternalCustomerID:           externalCustomerID,
-		PaymentLinkID:                link.ID,
-		CreditKind:                   req.CreditKind,
-		ExpectedEvaluationGeneration: req.ExpectedEvaluationGeneration,
-	}, true
-}
-
 func toSelectSelectionResponse(
 	ctx context.Context,
 	output checkoutsessionuc.SelectSelectionOutput,
@@ -285,45 +224,6 @@ func toSelectSelectionResponse(
 		Offer:                checkoutprojection.ProjectPaymentLinkOffer(ctx, output.Offer, output.Session),
 		ExpiresAt:            output.Session.ExpiresAt,
 	}
-}
-
-func toConfirmInput(
-	c *gin.Context,
-	rs *resource,
-) (checkoutsessionuc.ConfirmPaymentLinkInput, bool) {
-	const op = "paymentlinkrs.toConfirmInput"
-
-	authCtx, ok := permission.FromContext(c.Request.Context())
-	if !ok {
-		serdser.SerErr(c, cerr.Unauthorized(fmt.Errorf("%s: authentication context is missing", op)))
-		return checkoutsessionuc.ConfirmPaymentLinkInput{}, false
-	}
-
-	link, externalCustomerID, sessionToken, ok := resolveOwnedSessionParams(c, rs, op)
-	if !ok {
-		return checkoutsessionuc.ConfirmPaymentLinkInput{}, false
-	}
-
-	var req confirmRequest
-	if !serdser.Bind(c, &req, binding.JSON) {
-		return checkoutsessionuc.ConfirmPaymentLinkInput{}, false
-	}
-
-	key, valid := header.CheckoutIdempotencyKey(c.Request.Header)
-	if !valid {
-		serdser.SerErr(c, cerr.InvalidArgument(fmt.Errorf("%s: a 1 to 256 byte Idempotency-Key is required", op)))
-		return checkoutsessionuc.ConfirmPaymentLinkInput{}, false
-	}
-
-	return checkoutsessionuc.ConfirmPaymentLinkInput{
-		IdempotencyKey:       key,
-		Token:                sessionToken,
-		ExternalCustomerID:   externalCustomerID,
-		PaymentLinkID:        link.ID,
-		EvaluationGeneration: req.EvaluationGeneration,
-		TenantID:             authCtx.TenantID,
-		ContextID:            authCtx.ContextID,
-	}, true
 }
 
 func toConfirmResponse(ctx context.Context, output checkoutsessionuc.ConfirmOutput) confirmResponse {
@@ -349,48 +249,139 @@ func toConfirmResponse(ctx context.Context, output checkoutsessionuc.ConfirmOutp
 	return resp
 }
 
-func resolveOwnedSessionParams(
-	c *gin.Context,
-	rs *resource,
-	op string,
-) (model.MerchantPaymentLink, model.ExternalCustomerID, model.CheckoutSessionToken, bool) {
-	authCtx, ok := permission.FromContext(c.Request.Context())
+func resolvePublicParams(c *gin.Context) (token, clientIP, proxyProof string, ok bool) {
+	token = c.Param("token")
+	if token == "" {
+		serdser.SerValidationErr(c, "token", "validation.payment_link_token_required")
+		return "", "", "", false
+	}
+	return token, singleHeaderValue(c, header.InternalPaymentLinkClientIP), singleHeaderValue(c, header.InternalPaymentLinkProxyProof), true
+}
+
+func toResolvePublicInput(token, trustedClientKey string) merchantpaymentlinkuc.ResolvePublicInput {
+	return merchantpaymentlinkuc.ResolvePublicInput{PublicToken: token, TrustedClientKey: trustedClientKey}
+}
+
+func checkoutAuth(c *gin.Context, op string) (permission.AuthContext, bool) {
+	auth, ok := permission.FromContext(c.Request.Context())
 	if !ok {
 		serdser.SerErr(c, cerr.Unauthorized(fmt.Errorf("%s: authentication context is missing", op)))
-		return model.MerchantPaymentLink{}, model.ExternalCustomerID{}, "", false
 	}
+	return auth, ok
+}
 
-	var link model.MerchantPaymentLink
+func publicLinkToken(c *gin.Context) string { return c.Param("token") }
 
-	if token := c.Param("token"); token != "" {
-		var err error
-
-		link, err = rs.paymentLink.LoadHistoricalByPublicToken(c.Request.Context(), token)
-		if err != nil {
-			serdser.SerErr(c, err)
-			return model.MerchantPaymentLink{}, model.ExternalCustomerID{}, "", false
-		}
-	}
-
-	sessionToken, err := model.ParseCheckoutSessionToken(c.Param("session_token"))
+func ownedSessionToken(c *gin.Context) (model.CheckoutSessionToken, bool) {
+	token, err := model.ParseCheckoutSessionToken(c.Param("session_token"))
 	if err != nil {
-		serdser.SerErr(c, cerr.NewPublic(
-			cerr.CodeInvalidArgument,
-			"error.checkout_session_id_invalid",
-			err,
-			cerr.Details{Fields: []string{"session_token"}},
-		))
-		return model.MerchantPaymentLink{}, model.ExternalCustomerID{}, "", false
+		serdser.SerErr(c, errInvalidSessionToken(err))
+		return "", false
+	}
+	return token, true
+}
+
+func toGetCheckoutSessionInput(link model.MerchantPaymentLink, externalCustomerID model.ExternalCustomerID, sessionToken model.CheckoutSessionToken) checkoutsessionuc.GetPaymentLinkSessionInput {
+	return checkoutsessionuc.GetPaymentLinkSessionInput{
+		Token: sessionToken, ExternalCustomerID: externalCustomerID, PaymentLinkID: link.ID,
+	}
+}
+
+func toSelectSelectionInput(c *gin.Context, link model.MerchantPaymentLink, externalCustomerID model.ExternalCustomerID, sessionToken model.CheckoutSessionToken) (checkoutsessionuc.SelectPaymentLinkSelectionInput, bool) {
+	var req selectSelectionRequest
+	if !serdser.Bind(c, &req, binding.JSON) {
+		return checkoutsessionuc.SelectPaymentLinkSelectionInput{}, false
 	}
 
-	externalCustomerID, err := rs.checkoutSession.ExternalCustomerIDForSubject(
-		c.Request.Context(),
-		authCtx.SubjectID.AsExternalSubjectID(),
-	)
-	if err != nil {
-		serdser.SerErr(c, err)
-		return model.MerchantPaymentLink{}, model.ExternalCustomerID{}, "", false
+	return checkoutsessionuc.SelectPaymentLinkSelectionInput{
+		Token:                        sessionToken,
+		ExternalCustomerID:           externalCustomerID,
+		PaymentLinkID:                link.ID,
+		CreditKind:                   req.CreditKind,
+		ExpectedEvaluationGeneration: req.ExpectedEvaluationGeneration,
+	}, true
+}
+
+func toConfirmInput(c *gin.Context, authCtx permission.AuthContext, link model.MerchantPaymentLink, externalCustomerID model.ExternalCustomerID, sessionToken model.CheckoutSessionToken) (checkoutsessionuc.ConfirmPaymentLinkInput, bool) {
+	var req confirmRequest
+	if !serdser.Bind(c, &req, binding.JSON) {
+		return checkoutsessionuc.ConfirmPaymentLinkInput{}, false
 	}
 
-	return link, externalCustomerID, sessionToken, true
+	key, valid := header.CheckoutIdempotencyKey(c.Request.Header)
+	if !valid {
+		serdser.SerErr(c, cerr.InvalidArgument(fmt.Errorf("%s: a 1 to 256 byte Idempotency-Key is required", "paymentlinkrs.toConfirmInput")))
+		return checkoutsessionuc.ConfirmPaymentLinkInput{}, false
+	}
+
+	return checkoutsessionuc.ConfirmPaymentLinkInput{
+		IdempotencyKey:       key,
+		Token:                sessionToken,
+		ExternalCustomerID:   externalCustomerID,
+		PaymentLinkID:        link.ID,
+		EvaluationGeneration: req.EvaluationGeneration,
+		TenantID:             authCtx.TenantID,
+		ContextID:            authCtx.ContextID,
+	}, true
+}
+
+// PointBuyerSession identifies a checkout using the authenticated subject
+// and opaque public tokens. No local ID or Point revision is trusted here.
+type PointBuyerSession struct {
+	Token     model.CheckoutSessionToken
+	Subject   model.ExternalSubjectID
+	LinkToken string
+}
+
+// checkoutCommand derives a stable scoped correlation UUID from the existing
+// opaque 1–256 byte idempotency key. It is not a token or credential.
+func checkoutCommand(namespace, key string) uuid.UUID {
+	return uuid.NewSHA1(uuid.NameSpaceOID, []byte(namespace+"\x00"+key))
+}
+
+func toPointCreateInput(c *gin.Context, input checkoutsessionuc.CreateFromPaymentLinkInput) (checkoutsessionuc.PointCheckoutFromLinkInput, error) {
+	const op = "paymentlinkrs.resource.createPointCheckout"
+	if len(input.IdempotencyKey) > 256 {
+		return checkoutsessionuc.PointCheckoutFromLinkInput{}, cerr.InvalidArgument(fmt.Errorf("%s: idempotency key exceeds 256 bytes", op))
+	}
+
+	return checkoutsessionuc.PointCheckoutFromLinkInput{
+		LinkToken: c.Param("token"), Subject: input.ExternalSubjectID,
+		CommandID:   checkoutCommand("bnpl:point-checkout:create:"+input.ExternalSubjectID.String(), input.IdempotencyKey),
+		AmountMinor: input.RequestedAmountMinor, Currency: input.Currency,
+	}, nil
+}
+
+func toPointBuyerSession(c *gin.Context, op string) (PointBuyerSession, bool) {
+	auth, ok := checkoutAuth(c, op)
+	if !ok {
+		return PointBuyerSession{}, false
+	}
+	return PointBuyerSession{
+		Token:     model.CheckoutSessionToken(c.Param("session_token")),
+		Subject:   auth.SubjectID.AsExternalSubjectID(),
+		LinkToken: publicLinkToken(c),
+	}, true
+}
+
+func pointSelectionRequest(c *gin.Context) (selectSelectionRequest, bool) {
+	var req selectSelectionRequest
+	if !serdser.Bind(c, &req, binding.JSON) {
+		return selectSelectionRequest{}, false
+	}
+	return req, true
+}
+
+func pointConfirmRequest(c *gin.Context, input PointBuyerSession) (int, uuid.UUID, bool) {
+	const op = "paymentlinkrs.resource.tryConfirmPointCheckout"
+	var req confirmRequest
+	if !serdser.Bind(c, &req, binding.JSON) {
+		return 0, uuid.Nil, false
+	}
+	key, valid := header.CheckoutIdempotencyKey(c.Request.Header)
+	if !valid {
+		serdser.SerErr(c, cerr.InvalidArgument(fmt.Errorf("%s: a 1 to 256 byte Idempotency-Key is required", op)))
+		return 0, uuid.Nil, false
+	}
+	return req.EvaluationGeneration, checkoutCommand("bnpl:point-checkout:confirm:"+input.Token.String(), key), true
 }

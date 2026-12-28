@@ -49,11 +49,12 @@ func (rs *resource) GetCheckoutSession(c *gin.Context) {
 		return
 	}
 
-	input, ok := toGetCheckoutSessionInput(c, rs)
+	link, customer, token, ok := rs.resolveOwnedSessionParams(c, "paymentlinkrs.toGetCheckoutSessionInput")
 	if !ok {
 		return
 	}
 
+	input := toGetCheckoutSessionInput(link, customer, token)
 	output, err := rs.checkoutSession.GetPaymentLinkSession(c.Request.Context(), input)
 	if err != nil {
 		serdser.SerErr(c, err)
@@ -67,4 +68,19 @@ func (rs *resource) GetCheckoutSession(c *gin.Context) {
 		serdser.SuccessMessagePaymentLinkCheckoutSessionRetrieved,
 		toGetCheckoutSessionResponse(c.Request.Context(), output),
 	)
+}
+
+func (rs *resource) tryGetPointCheckout(c *gin.Context) bool {
+	in, output, handled := rs.findPointSession(c)
+	if handled && in.Token != "" {
+		serdser.Ser(
+			c,
+			http.StatusOK,
+			serdser.SuccessCodePaymentLinkCheckoutSessionRetrieved,
+			serdser.SuccessMessagePaymentLinkCheckoutSessionRetrieved,
+			toGetCheckoutSessionResponse(c.Request.Context(), output),
+		)
+	}
+
+	return handled
 }

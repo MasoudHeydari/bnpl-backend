@@ -60,7 +60,17 @@ func (rs *resource) Confirm(c *gin.Context) {
 		return
 	}
 
-	input, ok := toConfirmInput(c, rs)
+	auth, ok := checkoutAuth(c, "paymentlinkrs.toConfirmInput")
+	if !ok {
+		return
+	}
+
+	link, customer, token, ok := rs.resolveOwnedSessionParams(c, "paymentlinkrs.toConfirmInput")
+	if !ok {
+		return
+	}
+
+	input, ok := toConfirmInput(c, auth, link, customer, token)
 	if !ok {
 		return
 	}
@@ -78,4 +88,33 @@ func (rs *resource) Confirm(c *gin.Context) {
 		serdser.SuccessMessagePaymentLinkCheckoutConfirmed,
 		toConfirmResponse(c.Request.Context(), output),
 	)
+}
+
+func (rs *resource) tryConfirmPointCheckout(c *gin.Context) bool {
+	input, _, handled := rs.findPointSession(c)
+	if !handled || input.Token == "" {
+		return handled
+	}
+
+	generation, command, ok := pointConfirmRequest(c, input)
+	if !ok {
+		return true
+	}
+
+	output, err := rs.pointCheckout.Confirm(c.Request.Context(), input, generation, command)
+	if err != nil {
+		serdser.SerErr(c, err)
+
+		return true
+	}
+
+	serdser.Ser(
+		c,
+		http.StatusOK,
+		serdser.SuccessCodePaymentLinkCheckoutConfirmed,
+		serdser.SuccessMessagePaymentLinkCheckoutConfirmed,
+		toConfirmResponse(c.Request.Context(), output),
+	)
+
+	return true
 }

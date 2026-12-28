@@ -45,11 +45,12 @@ import (
 //	@Header			503					{string}	X-Correlation-Id	"Always set: reuse inbound value or generate"
 //	@Router			/api/v1/payment/links/{token} [get]
 func (rs *resource) ResolvePublic(c *gin.Context) {
-	input, ok := toResolvePublicInput(c, rs)
+	token, clientIP, proxyProof, ok := resolvePublicParams(c)
 	if !ok {
 		return
 	}
 
+	input := toResolvePublicInput(token, rs.paymentLink.TrustedClientKey(clientIP, proxyProof))
 	resolve := rs.resolvePointAware
 	if resolve == nil {
 		resolve = rs.paymentLink.ResolvePublic

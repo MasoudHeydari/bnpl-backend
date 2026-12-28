@@ -1,13 +1,9 @@
 package paymentlinkrs
 
 import (
-	"fmt"
-
 	"github.com/gin-gonic/gin"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
-	"github.com/parstis/bnpl-backend/pkg/core/model"
-	"github.com/parstis/bnpl-backend/pkg/core/permission"
 )
 
 // Cancel cancels the exact authenticated Payment Link checkout version.
@@ -58,18 +54,15 @@ import (
 //	@Router		/api/v1/payment/links/{token}/checkout/sessions/{session_token}/cancel [post]
 func (rs *resource) Cancel(c *gin.Context) {
 	const op = "paymentlinkrs.resource.Cancel"
-	auth, ok := permission.FromContext(c.Request.Context())
+	pointInput, ok := toPointBuyerSession(c, op)
 	if !ok {
-		serdser.SerErr(c, cerr.Unauthorized(fmt.Errorf("%s: authentication context is missing", op)))
 		return
 	}
 
 	// Do not call Get/prepare before cancellation: availability, offer projection
 	// or an external credit check may fail after the original commitment.
 	if rs.pointCheckout != nil {
-		output, err := rs.pointCheckout.Cancel(c.Request.Context(), PointBuyerSession{
-			Token: model.CheckoutSessionToken(c.Param("session_token")), Subject: auth.SubjectID.AsExternalSubjectID(), LinkToken: c.Param("token"),
-		})
+		output, err := rs.pointCheckout.Cancel(c.Request.Context(), pointInput)
 		if err == nil {
 			serCancel(c, output)
 			return
@@ -80,10 +73,11 @@ func (rs *resource) Cancel(c *gin.Context) {
 		}
 	}
 
-	input, ok := toGetCheckoutSessionInput(c, rs)
+	link, customer, token, ok := rs.resolveOwnedSessionParams(c, "paymentlinkrs.toGetCheckoutSessionInput")
 	if !ok {
 		return
 	}
+	input := toGetCheckoutSessionInput(link, customer, token)
 	output, err := rs.checkoutSession.CancelPaymentLinkSession(c.Request.Context(), input)
 	if err != nil {
 		serdser.SerErr(c, err)
