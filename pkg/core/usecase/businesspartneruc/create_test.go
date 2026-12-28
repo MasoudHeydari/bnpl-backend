@@ -14,7 +14,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/external/identityorg"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
-	"github.com/parstis/bnpl-backend/pkg/core/usecase/businesspartneruc/guaranteefixture"
+	"github.com/parstis/bnpl-backend/test/support/guaranteefixture"
 )
 
 var _ GuaranteeValidator = guaranteefixture.AlwaysValidGuarantee{}
