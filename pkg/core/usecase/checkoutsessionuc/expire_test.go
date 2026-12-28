@@ -229,7 +229,7 @@ func TestConfirm_ConfirmingSessionPastTTLIsNotExpiredLazily(t *testing.T) {
 	prepared.Contract.DecisionID = h.decisionID
 
 	h.sessionTx.EXPECT().LockByID(h.ctx, h.sessionID).Return(confirming, nil).Once()
-	h.expectCustomerLock()
+	h.expectCustomerIdentityRead()
 
 	h.contractCQ.EXPECT().GetByID(h.ctx, h.contractID).Return(prepared.Contract, nil).Once()
 	h.decisionCQ.EXPECT().GetByID(h.ctx, h.decisionID).Return(model.Decision{

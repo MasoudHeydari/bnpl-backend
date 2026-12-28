@@ -150,6 +150,16 @@ func seedInitialPaymentCheckout(
 	externalCustomerID model.ExternalCustomerID,
 ) confirmSagaSeed {
 	t.Helper()
+	return seedInitialPaymentCheckoutForChannel(t, h, externalCustomerID, model.OnlinePurchaseChannel)
+}
+
+func seedInitialPaymentCheckoutForChannel(
+	t *testing.T,
+	h *confirmSagaHarness,
+	externalCustomerID model.ExternalCustomerID,
+	channel model.PurchaseChannel,
+) confirmSagaSeed {
+	t.Helper()
 
 	customerID := insertCustomerProfile(t, externalCustomerID, model.ActiveCustomerStatus)
 	// A v1 first installment is payable at checkout, but full financing
@@ -158,14 +168,20 @@ func seedInitialPaymentCheckout(
 
 	merchantID := model.ExternalMerchantID(uuid.New())
 	outletID := model.ExternalOutletID(uuid.New())
+	presences := `["VIRTUAL"]`
+	if channel == model.POSPurchaseChannel {
+		presences = `["PHYSICAL"]`
+	}
+
 	merchantProfileID, outletProfileID := insertMerchantOutletStack(
 		t,
 		merchantID,
 		outletID,
 		confirmSagaReturnDest,
+		presences,
 	)
 
-	h.clock.Time = seedCheckoutMerchantTerms(t, h.ctx, merchantProfileID, initialPaymentPlanCode)
+	h.clock.Time = seedCheckoutMerchantTermsForChannel(t, h.ctx, merchantProfileID, initialPaymentPlanCode, channel)
 	policyID := seedManagedCheckoutPolicy(
 		t,
 		h,
@@ -173,6 +189,20 @@ func seedInitialPaymentCheckout(
 		initialPaymentPlanCode,
 		checkoutv1.New().Terms(),
 	)
+
+	var terminalID model.MerchantTerminalID
+	err := testDB.QueryRow(h.ctx, `
+INSERT INTO bnpl.merchant_terminals (external_merchant_id, merchant_outlet_id, terminal_id, channel, status)
+VALUES ($1, $2, 100001, $3, 'active') RETURNING id
+`, merchantID, outletProfileID, channel).Scan(&terminalID)
+	require.NoError(t, err)
+	if channel == model.POSPurchaseChannel {
+		_, err := testDB.Exec(h.ctx, `
+INSERT INTO bnpl.merchant_pos_terminals (merchant_outlet_id, external_pos_gps_id)
+VALUES ($1, $2)
+`, outletProfileID, uuid.New())
+		require.NoError(t, err)
+	}
 
 	out, err := h.CheckoutSession.CreatePartner(h.ctx, checkoutsessionuc.CreatePartnerInput{
 		CheckoutSessionRequest: checkoutsessionuc.CheckoutSessionRequest{
@@ -187,8 +217,8 @@ func seedInitialPaymentCheckout(
 			Currency:             model.IRRCurrency,
 		},
 		CustomerPhone:      "+989121111111",
-		PurchaseChannel:    model.OnlinePurchaseChannel,
-		MerchantTerminalID: insertOnlineCheckoutTerminal(t, merchantID, outletProfileID),
+		PurchaseChannel:    channel,
+		MerchantTerminalID: terminalID,
 	})
 	require.NoError(t, err)
 	require.Nil(t, out.Session.DecisionID, "merchant Create only binds the customer")
@@ -351,6 +381,7 @@ func insertMerchantOutletStack(
 	merchantID model.ExternalMerchantID,
 	outletID model.ExternalOutletID,
 	returnDestination string,
+	outletPresences ...string,
 ) (model.MerchantProfileID, model.MerchantOutletID) {
 	t.Helper()
 
@@ -369,15 +400,20 @@ func insertMerchantOutletStack(
 	`, merchantID).Scan(&merchantProfileIDStr))
 	merchantProfileID := model.MerchantProfileID(uuid.MustParse(merchantProfileIDStr))
 
+	presences := `["VIRTUAL"]`
+	if len(outletPresences) > 0 {
+		presences = outletPresences[0]
+	}
+
 	var outletProfileIDStr string
 	require.NoError(t, testDB.QueryRow(ctx, `
 		INSERT INTO bnpl.merchant_outlets (
 			merchant_profile_id, external_merchant_id, external_outlet_id, status, presences,
 			jurisdiction
 		) VALUES (
-			$1, $2, $3, 'active', '["VIRTUAL"]', 'IR'
+			$1, $2, $3, 'active', $4::jsonb, 'IR'
 		) RETURNING id
-	`, merchantProfileID, merchantID, outletID).Scan(&outletProfileIDStr))
+	`, merchantProfileID, merchantID, outletID, presences).Scan(&outletProfileIDStr))
 	outletProfileID := model.MerchantOutletID(uuid.MustParse(outletProfileIDStr))
 
 	_, err := testDB.Exec(ctx, `

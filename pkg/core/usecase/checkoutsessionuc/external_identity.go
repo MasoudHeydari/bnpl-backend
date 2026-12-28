@@ -99,8 +99,8 @@ func (uc *UseCase) revalidateBoundExternalMobileOwnership(
 	}, nil
 }
 
-// assertLockedBindingMatchesOwnership compares identifiers under a held
-// transaction lock to a CRS preflight taken outside the transaction.
+// assertLockedBindingMatchesOwnership compares the locked CheckoutSession's
+// customer binding and immutable profile identity to the outside-Tx CRS preflight.
 func assertLockedBindingMatchesOwnership(
 	op string,
 	lockedCustomerID model.CustomerID,

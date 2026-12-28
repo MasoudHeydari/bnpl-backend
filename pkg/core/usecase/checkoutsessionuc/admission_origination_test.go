@@ -131,7 +131,7 @@ func TestConfirm_ReplayOfLinkedContractDoesNotConsultMerchantReference(t *testin
 	prepared.Contract.DecisionID = h.decisionID
 
 	h.sessionTx.EXPECT().LockByID(h.ctx, h.sessionID).Return(existing, nil).Once()
-	h.expectCustomerLock()
+	h.expectCustomerIdentityRead()
 	h.contractCQ.EXPECT().GetByID(h.ctx, h.contractID).Return(prepared.Contract, nil).Once()
 	h.expectCheckoutPaymentAttemptLoad(false)
 

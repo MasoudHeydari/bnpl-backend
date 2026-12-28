@@ -165,6 +165,7 @@ func (o paymentURLBarrierObserver) PaymentURLObtained(ctx context.Context, contr
 
 type confirmSagaHarnessOptions struct {
 	pool                                     repo.Pool
+	checkoutMerchantOutlet                   repo.MerchantOutlet
 	customerSubjectResolver                  extcustomer.SubjectResolver
 	organizationalCredit                     bool
 	hooks                                    checkoutsessionuc.ConfirmationSagaHooks
@@ -496,11 +497,16 @@ func newConfirmSagaHarness(t *testing.T, opts confirmSagaHarnessOptions) *confir
 	checkoutSessionObserver, err := observer.NewCheckoutSession(infra.Logger)
 	require.NoError(t, err)
 
+	checkoutMerchantOutlet := repos.MerchantOutlet
+	if opts.checkoutMerchantOutlet != nil {
+		checkoutMerchantOutlet = opts.checkoutMerchantOutlet
+	}
+
 	checkoutUC, err := cfg.NewCheckoutSessionUseCase(
 		pool,
 		repos.CheckoutSession,
 		repos.MerchantProfile,
-		repos.MerchantOutlet,
+		checkoutMerchantOutlet,
 		repos.CustomerProfile,
 		repos.CreditAccount,
 		repos.Contract,

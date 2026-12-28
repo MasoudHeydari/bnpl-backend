@@ -876,6 +876,14 @@ func (h *harness) expectCustomerLock() {
 		Return(h.customerProfile(), nil).Once()
 }
 
+// expectCustomerIdentityRead exercises linked replay without taking a
+// customer lock after the session lock (the identity is immutable).
+func (h *harness) expectCustomerIdentityRead() {
+	h.customerTx.EXPECT().
+		GetByExternalCustomerID(h.ctx, h.profileID).
+		Return(h.customerProfile(), nil).Once()
+}
+
 // expectLifecycleEvent expects exactly one merchant lifecycle outbox row of
 // eventType for session.
 func (h *harness) expectLifecycleEvent(session model.CheckoutSession, eventType string) {

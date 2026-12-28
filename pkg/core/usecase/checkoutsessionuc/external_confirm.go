@@ -281,7 +281,17 @@ func (uc *UseCase) verifyExternalOTP(
 					// A rejected code must commit its attempt counter. Do not
 					// treat the semantic rejection as a transaction error.
 					if rejection == nil {
-						profile, err := customerProfileQ.LockByID(ctx, *locked.CustomerID)
+						var profile model.CustomerProfile
+						if locked.ContractID != nil {
+							// The linked CheckoutSession is locked and its customer FK
+							// references immutable identity (customer_profiles_identity_immutable).
+							// Do not lock CustomerProfile after Contract/Attempt/Session:
+							// PaymentResult locks CustomerProfile first for Collections.
+							profile, err = customerProfileQ.GetByExternalCustomerID(ctx, expected.ExternalCustomerID)
+						} else {
+							profile, err = customerProfileQ.LockByID(ctx, *locked.CustomerID)
+						}
+
 						if err != nil {
 							return err
 						}

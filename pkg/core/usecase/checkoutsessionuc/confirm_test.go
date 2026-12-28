@@ -246,7 +246,7 @@ func TestConfirm_RetryWhileConfirmingWithContractResumesLinkageAndPayment(t *tes
 
 	// Begin: already confirming with a linked contract, so no MarkConfirming.
 	h.sessionTx.EXPECT().LockByID(h.ctx, h.sessionID).Return(confirming, nil).Once()
-	h.expectCustomerLock()
+	h.expectCustomerIdentityRead()
 
 	h.contractCQ.EXPECT().GetByID(h.ctx, h.contractID).Return(prepared.Contract, nil).Once()
 	h.decisionCQ.EXPECT().GetByID(h.ctx, h.decisionID).Return(model.Decision{
@@ -367,7 +367,7 @@ func TestConfirm_RetryAfterProcessingOrFinancialSuccessReplaysExistingContract(t
 			prepared.Contract.DecisionID = h.decisionID
 
 			h.sessionTx.EXPECT().LockByID(h.ctx, h.sessionID).Return(existing, nil).Once()
-			h.expectCustomerLock()
+			h.expectCustomerIdentityRead()
 
 			h.contractCQ.EXPECT().GetByID(h.ctx, h.contractID).Return(prepared.Contract, nil).Once()
 			if tt.policyVersion != "" {
@@ -406,7 +406,7 @@ func TestConfirm_RetryByAnotherCustomerIsRejected(t *testing.T) {
 	)
 
 	h.sessionTx.EXPECT().LockByID(h.ctx, h.sessionID).Return(existing, nil).Once()
-	h.expectCustomerLock()
+	h.expectCustomerIdentityRead()
 
 	_, err := h.uc.Confirm(h.ctx, h.confirmInput(1))
 	requireCerr(
@@ -488,7 +488,7 @@ func TestConfirm_ReplayNormalActiveDoesNotSubmitDirectEntitlement(t *testing.T) 
 	contract := h.createdContract(false).Contract
 	contract.DecisionID = h.decisionID
 	h.sessionTx.EXPECT().LockByID(h.ctx, h.sessionID).Return(processing, nil).Once()
-	h.expectCustomerLock()
+	h.expectCustomerIdentityRead()
 	h.contractCQ.EXPECT().GetByID(h.ctx, h.contractID).Return(contract, nil).Once()
 	h.decisionCQ.EXPECT().GetByID(h.ctx, h.decisionID).Return(model.Decision{
 		PolicyID: "checkout_contract_approval", PolicyVersion: "v1",

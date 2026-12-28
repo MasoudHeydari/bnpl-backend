@@ -56,10 +56,10 @@ func TestConfirmExternal_FreshOTPOnProcessingRunsConfirmCore(t *testing.T) {
 	h.expectOTPContinuationDeps(pending)
 	h.sessionTx.EXPECT().LockByPublicToken(h.ctx, h.publicToken).Return(pending, nil).Once()
 	h.expectOTPContinuationDeps(pending)
-	h.customerTx.EXPECT().LockByID(h.ctx, h.customerID).Return(h.customerProfile(), nil).Once()
+	h.customerTx.EXPECT().GetByExternalCustomerID(h.ctx, h.profileID).Return(h.customerProfile(), nil).Once()
 
 	h.sessionTx.EXPECT().LockByID(h.ctx, h.sessionID).Return(verified, nil).Once()
-	h.expectCustomerLock()
+	h.expectCustomerIdentityRead()
 	h.contractCQ.EXPECT().GetByID(h.ctx, h.contractID).Return(prepared.Contract, nil).Once()
 	h.decisionCQ.EXPECT().GetByID(h.ctx, h.decisionID).Return(model.Decision{
 		PolicyID: "checkout_contract_approval", PolicyVersion: "v1",

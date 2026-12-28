@@ -150,7 +150,20 @@ func (uc *UseCase) beginConfirm(
 						return nil
 					}
 
-					profile, profileErr := customerProfileQ.LockByExternalCustomerID(ctx, input.ExternalCustomerID)
+					var (
+						profile    model.CustomerProfile
+						profileErr error
+					)
+					if locked.ContractID != nil {
+						// Linked replay only checks the immutable customer identity;
+						// it does not admit a fresh purchase here. The session lock
+						// protects the association. PaymentResult takes CustomerProfile
+						// before CheckoutSession for Collections coordination.
+						profile, profileErr = customerProfileQ.GetByExternalCustomerID(ctx, input.ExternalCustomerID)
+					} else {
+						profile, profileErr = customerProfileQ.LockByExternalCustomerID(ctx, input.ExternalCustomerID)
+					}
+
 					if profileErr != nil {
 						return profileErr
 					}
