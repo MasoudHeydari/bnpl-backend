@@ -171,3 +171,9 @@ func (uc *UseCase) catalogLocalReady(ctx context.Context, tx repo.Tx, profile mo
 
 	return false, nil
 }
+
+// ListCatalogInput lists the financing catalog for the authenticated merchant.
+type ListCatalogInput struct {
+	// Auth is the trusted gateway authentication context of the merchant.
+	Auth permission.AuthContext
+}

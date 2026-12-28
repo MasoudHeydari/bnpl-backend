@@ -4,8 +4,6 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/google/uuid"
-
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/clock"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
@@ -83,28 +81,6 @@ func New(
 		decisions: decisions, evidence: evidence, receipts: receipts, plans: plans, financing: financing,
 		versions: versions, policies: policies, clock: clk,
 	}, nil
-}
-
-// ProposeInput supplies the explicit profile terms for one signed plan and channel.
-type ProposeInput struct {
-	Auth                   permission.AuthContext
-	CommandID              uuid.UUID
-	MerchantProfileID      model.MerchantProfileID
-	AgreementID            model.AgreementID
-	FinancingPlanVersionID model.FinancingPlanVersionID
-	Channel                model.PurchaseChannel
-	Terms                  model.MerchantCommercialTerms
-	Reason                 string
-}
-
-// ReviewInput identifies an immutable proposal, never a new set of profile terms.
-type ReviewInput struct {
-	Auth              permission.AuthContext
-	CommandID         uuid.UUID
-	MerchantProfileID model.MerchantProfileID
-	ProposalID        model.DecisionID
-	Approve           bool
-	Reason            string
 }
 
 // Output is the immutable outcome of a proposal or review command.

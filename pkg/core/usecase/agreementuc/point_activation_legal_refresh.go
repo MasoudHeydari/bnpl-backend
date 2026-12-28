@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
@@ -46,38 +45,6 @@ type pointActivationLegalFence struct {
 	pointStatus   model.MerchantAcceptancePointStatus
 	planVersion   model.FinancingPlanVersionID
 	approval      int64
-}
-
-// RefreshPointActivationLegal reloads exact issued documents in one read-only
-// snapshot, releases the database connection, then uses the existing legal
-// provider to verify their common frozen party. It does not expose personal
-// data, persist a consent, or replace a missing legal reference.
-func (uc *UseCase) RefreshPointActivationLegal(
-	ctx context.Context,
-	scope model.MerchantPointPaymentLinkScope,
-	evidence PointActivationEvidence,
-) (PointActivationLegalObservation, error) {
-	return uc.refreshPointLegal(ctx, scope, evidence, model.PendingReadinessAcceptancePointStatus)
-}
-
-// RefreshActivePointLegal revalidates the frozen contracting party for a
-// live publication or first financial confirmation, never an activation request.
-func (uc *UseCase) RefreshActivePointLegal(
-	ctx context.Context,
-	scope model.MerchantPointPaymentLinkScope,
-	evidence PointLinkPublicationEvidence,
-) (PointActivationLegalObservation, error) {
-	proof, err := uc.refreshPointLegal(ctx, scope, evidence.Local, model.ActiveAcceptancePointStatus)
-	if err != nil {
-		return PointActivationLegalObservation{}, err
-	}
-
-	if evidence.Activation.MerchantReferenceVersion <= 0 ||
-		proof.MerchantVersion() < evidence.Activation.MerchantReferenceVersion {
-		return PointActivationLegalObservation{}, cerr.Conflict(ErrPointCheckoutLegalEvidenceRequired)
-	}
-
-	return proof, nil
 }
 
 func (uc *UseCase) refreshPointLegal(

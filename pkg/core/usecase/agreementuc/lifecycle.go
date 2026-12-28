@@ -6,7 +6,6 @@ import (
 	"slices"
 
 	"github.com/google/uuid"
-
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/commandreceipt"
 	"github.com/parstis/bnpl-backend/pkg/core/external/merchant"
@@ -43,51 +42,6 @@ type lifecycleTransition struct {
 	// requireWindowEnded demands that the validity window has ended.
 	requireWindowEnded bool
 	requireAcceptance  bool
-}
-
-// Expire ends an active or suspended agreement whose validity window has
-// ended. It fails with a conflict while the window is still open.
-func (uc *UseCase) Expire(ctx context.Context, input LifecycleInput) (Output, error) {
-	return uc.applyLifecycle(ctx, input, lifecycleTransition{
-		op:     "agreementuc.UseCase.Expire",
-		action: "expire",
-		from: []model.AgreementStatus{
-			model.ActiveAgreementStatus,
-			model.SuspendedAgreementStatus,
-		},
-		to:                 model.ExpiredAgreementStatus,
-		reasonCode:         model.AgreementExpiredDecisionReason,
-		requireWindowEnded: true,
-	})
-}
-
-// Terminate ends a draft, pending, active, or suspended agreement. Termination
-// is final; the stored document and acceptances stay readable.
-func (uc *UseCase) Terminate(ctx context.Context, input LifecycleInput) (Output, error) {
-	return uc.applyLifecycle(ctx, input, lifecycleTransition{
-		op:     "agreementuc.UseCase.Terminate",
-		action: "terminate",
-		from: []model.AgreementStatus{
-			model.DraftAgreementStatus,
-			model.PendingAcceptanceAgreementStatus,
-			model.ActiveAgreementStatus,
-			model.SuspendedAgreementStatus,
-		},
-		to:         model.TerminatedAgreementStatus,
-		reasonCode: model.AgreementTerminatedDecisionReason,
-	})
-}
-
-// Activate cuts over to an already accepted agreement once its window opens.
-func (uc *UseCase) Activate(ctx context.Context, input LifecycleInput) (Output, error) {
-	return uc.applyLifecycle(ctx, input, lifecycleTransition{
-		op:                "agreementuc.UseCase.Activate",
-		action:            "activate",
-		from:              []model.AgreementStatus{model.PendingAcceptanceAgreementStatus},
-		to:                model.ActiveAgreementStatus,
-		reasonCode:        model.AgreementActivatedDecisionReason,
-		requireAcceptance: true,
-	})
 }
 
 // applyLifecycle applies a Decision-backed status change idempotently.

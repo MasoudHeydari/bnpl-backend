@@ -5,42 +5,19 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
-	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"sort"
-	"strings"
 	"time"
 
-	"github.com/google/uuid"
-
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
-	"github.com/parstis/bnpl-backend/pkg/core/commandreceipt"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
-	"github.com/parstis/bnpl-backend/pkg/core/objectstorage"
 	"github.com/parstis/bnpl-backend/pkg/core/permission"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 )
 
 // MaxSigningAuthorityEvidenceBytes limits one private supporting PDF.
 const MaxSigningAuthorityEvidenceBytes = 5 << 20
-
-// SubmitAuthorityInput identifies a proposed immutable signing grant and its evidence.
-type SubmitAuthorityInput struct {
-	CommandID         uuid.UUID
-	Signer            model.SubjectID
-	PartyType         model.AgreementPartyType
-	PartyID           uuid.UUID
-	Title             string
-	Scope             model.SigningScope
-	ValidFrom         time.Time
-	ValidTo           *time.Time
-	EvidenceSource    string
-	EvidenceReference string
-	EvidenceDocument  []byte
-	SupersedesID      *model.SigningAuthorityID
-}
 
 type authorityAdminIdentity struct {
 	Subject model.SubjectID
@@ -61,143 +38,6 @@ func authorityAdmin(ctx context.Context, perms ...permission.Permission) (author
 	return authorityAdminIdentity{auth.SubjectID, auth.TenantID, auth.ContextID}, nil
 }
 
-// SubmitSigningAuthority freezes a complete version in pending review. Storage
-// remains private. Uploads use content addressing so retries never overwrite evidence.
-func (uc *UseCase) SubmitSigningAuthority(ctx context.Context, in SubmitAuthorityInput) (model.SigningAuthority, error) {
-	const op = "agreementuc.UseCase.SubmitSigningAuthority"
-
-	actor, err := authorityAdmin(ctx, permission.SigningAuthoritiesManageAny)
-	if err != nil {
-		return model.SigningAuthority{}, err
-	}
-
-	if in.CommandID == uuid.Nil || in.Signer.IsZero() || in.PartyID == uuid.Nil {
-		return model.SigningAuthority{}, cerr.InvalidArgument(fmt.Errorf("command, signer and party are required"))
-	}
-
-	if err := in.Scope.Validate(in.PartyType); err != nil {
-		return model.SigningAuthority{}, cerr.InvalidArgument(err)
-	}
-
-	in.EvidenceReference = strings.TrimSpace(in.EvidenceReference)
-	in.EvidenceSource = strings.TrimSpace(in.EvidenceSource)
-	if in.EvidenceReference == "" || len(in.EvidenceSource) == 0 || len(in.EvidenceSource) > 128 ||
-		len(in.EvidenceDocument) > MaxSigningAuthorityEvidenceBytes ||
-		!bytes.HasPrefix(in.EvidenceDocument, []byte("%PDF-")) {
-		return model.SigningAuthority{}, cerr.InvalidArgument(fmt.Errorf("source, reference and bounded PDF evidence are required"))
-	}
-
-	raw, err := json.Marshal(in.Scope)
-	if err != nil {
-		return model.SigningAuthority{}, err
-	}
-
-	// Use only server-derived digest for storage and command identity.
-	sum := sha256.Sum256(in.EvidenceDocument)
-	digest := hex.EncodeToString(sum[:])
-	key := model.SigningAuthorityEvidenceKey(digest)
-	document := in.EvidenceDocument
-	in.EvidenceDocument = nil
-	draft := model.SigningAuthority{
-		SubjectID:          in.Signer,
-		PartyType:          in.PartyType,
-		PartyID:            in.PartyID,
-		Title:              in.Title,
-		Scope:              raw,
-		ValidFrom:          in.ValidFrom,
-		ValidTo:            in.ValidTo,
-		EvidenceReference:  in.EvidenceReference,
-		EvidenceSource:     in.EvidenceSource,
-		EvidenceSHA256:     digest,
-		EvidenceStorageKey: key,
-		SubmittedBy:        &actor.Subject,
-		SupersedesID:       in.SupersedesID,
-		Status:             model.PendingReviewSigningAuthorityStatus,
-	}
-	if err := draft.Validate(); err != nil {
-		return model.SigningAuthority{}, cerr.InvalidArgument(err)
-	}
-
-	intent := struct {
-		Actor  authorityAdminIdentity
-		Input  SubmitAuthorityInput
-		SHA256 string
-	}{actor, in, digest}
-	const operation = "signing_authority.submit.v1"
-	if prior, found, err := commandreceipt.Read[model.SigningAuthority](
-		ctx,
-		uc.pool,
-		uc.commandReceipts,
-		in.CommandID,
-		operation,
-		intent,
-	); err != nil || found {
-		return prior, err
-	}
-
-	if _, err := uc.store.PutIfAbsent(
-		ctx,
-		key,
-		bytes.NewReader(document),
-		int64(len(document)),
-		objectstorage.PutOptions{
-			ContentType: pdfContentType, Metadata: map[string]string{"sha256": digest},
-		},
-	); err != nil && !errors.Is(err, objectstorage.ErrExists) {
-		return model.SigningAuthority{}, cerr.ServiceUnavailable(fmt.Errorf("%s: store supporting document: %w", op, err))
-	}
-
-	if _, err := uc.readAuthorityEvidence(ctx, draft); err != nil {
-		return model.SigningAuthority{}, err
-	}
-
-	out, _, err := commandreceipt.RunInPool(
-		ctx,
-		uc.pool,
-		uc.commandReceipts,
-		in.CommandID,
-		operation,
-		intent,
-		func(ctx context.Context, tx repo.Tx) (model.SigningAuthority, error) {
-			q := uc.signingAuthorities.Tx(tx)
-			if in.SupersedesID != nil {
-				previous, err := q.LockByID(ctx, *in.SupersedesID)
-				if err != nil {
-					return model.SigningAuthority{}, err
-				}
-
-				if previous.SubjectID != in.Signer || !previous.CoversParty(in.PartyType, in.PartyID) ||
-					previous.Status == model.PendingReviewSigningAuthorityStatus {
-					return model.SigningAuthority{}, cerr.Conflict(fmt.Errorf("predecessor authority is not eligible for replacement"))
-				}
-			}
-
-			now := uc.clock.Now().UTC()
-			if in.ValidTo != nil && !now.Before(*in.ValidTo) {
-				return model.SigningAuthority{}, cerr.Conflict(fmt.Errorf("authority has already expired"))
-			}
-
-			return q.Create(ctx, repo.CreateSigningAuthorityParams{
-				SubjectID:          in.Signer,
-				PartyType:          in.PartyType,
-				PartyID:            in.PartyID,
-				Title:              in.Title,
-				Scope:              raw,
-				EvidenceReference:  in.EvidenceReference,
-				EvidenceStorageKey: key,
-				EvidenceSHA256:     digest,
-				EvidenceSource:     in.EvidenceSource,
-				SubmittedBy:        &actor.Subject,
-				SupersedesID:       in.SupersedesID,
-				ValidFrom:          in.ValidFrom,
-				ValidTo:            in.ValidTo,
-				CreatedAt:          now,
-			})
-		},
-	)
-	return out, err
-}
-
 // SigningAuthorityAction names an administrative lifecycle command.
 type SigningAuthorityAction string
 
@@ -209,73 +49,6 @@ const (
 	RevokeSigningAuthority   SigningAuthorityAction = "revoke"
 	ExpireSigningAuthority   SigningAuthorityAction = "expire"
 )
-
-// ReviewAuthorityInput identifies the exact version and intended review action.
-type ReviewAuthorityInput struct {
-	CommandID   uuid.UUID
-	AuthorityID model.SigningAuthorityID
-	Action      SigningAuthorityAction
-}
-
-// ReviewSigningAuthority records a validated review action exactly once.
-func (uc *UseCase) ReviewSigningAuthority(ctx context.Context, in ReviewAuthorityInput) (model.SigningAuthority, error) {
-	actor, err := authorityAdmin(ctx, permission.SigningAuthoritiesReviewAny)
-	if err != nil {
-		return model.SigningAuthority{}, err
-	}
-
-	if in.CommandID == uuid.Nil || in.AuthorityID.IsZero() || !in.Action.valid() {
-		return model.SigningAuthority{}, cerr.InvalidArgument(fmt.Errorf("command, authority and supported action are required"))
-	}
-
-	intent := struct {
-		Actor authorityAdminIdentity
-		Input ReviewAuthorityInput
-	}{actor, in}
-	const operation = "signing_authority.review.v1"
-	if prior, found, err := commandreceipt.Read[model.SigningAuthority](
-		ctx,
-		uc.pool,
-		uc.commandReceipts,
-		in.CommandID,
-		operation,
-		intent,
-	); err != nil || found {
-		return prior, err
-	}
-
-	// Object storage access is outside the mutation transaction. The exact
-	// immutable version is reloaded and checked after acquiring its row lock.
-	authority, err := uc.getSigningAuthority(ctx, in.AuthorityID)
-	if err != nil {
-		return model.SigningAuthority{}, err
-	}
-
-	if in.Action == ValidateSigningAuthority || in.Action == ApproveSigningAuthority {
-		if _, err := uc.readAuthorityEvidence(ctx, authority); err != nil {
-			return model.SigningAuthority{}, err
-		}
-	}
-
-	out, _, err := commandreceipt.RunInPool(
-		ctx,
-		uc.pool,
-		uc.commandReceipts,
-		in.CommandID,
-		operation,
-		intent,
-		func(ctx context.Context, tx repo.Tx) (model.SigningAuthority, error) {
-			return uc.reviewAuthorityLocked(
-				ctx,
-				tx,
-				actor.Subject,
-				authority,
-				in.Action,
-			)
-		},
-	)
-	return out, err
-}
 
 func (a SigningAuthorityAction) valid() bool {
 	switch a {
@@ -498,15 +271,6 @@ func (uc *UseCase) recordAuthorityReview(
 	})
 }
 
-// GetSigningAuthority returns one version to an authorized platform reader.
-func (uc *UseCase) GetSigningAuthority(ctx context.Context, id model.SigningAuthorityID) (model.SigningAuthority, error) {
-	if _, err := authorityAdmin(ctx, permission.SigningAuthoritiesReadAny); err != nil {
-		return model.SigningAuthority{}, err
-	}
-
-	return uc.getSigningAuthority(ctx, id)
-}
-
 func (uc *UseCase) getSigningAuthority(ctx context.Context, id model.SigningAuthorityID) (out model.SigningAuthority, err error) {
 	if id.IsZero() {
 		return out, cerr.InvalidArgument(fmt.Errorf("authority id is required"))
@@ -519,40 +283,6 @@ func (uc *UseCase) getSigningAuthority(ctx context.Context, id model.SigningAuth
 		return err
 	})
 	return out, err
-}
-
-// ListSigningAuthorityHistory returns current and historical records for an exact party.
-func (uc *UseCase) ListSigningAuthorityHistory(ctx context.Context, party model.AgreementPartyType, id uuid.UUID) (items []model.SigningAuthority, err error) {
-	if _, err := authorityAdmin(ctx, permission.SigningAuthoritiesReadAny); err != nil {
-		return nil, err
-	}
-
-	if !party.IsValid() || id == uuid.Nil {
-		return nil, cerr.InvalidArgument(fmt.Errorf("valid authority party is required"))
-	}
-
-	err = uc.pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
-		var err error
-		signingAuthoritiesQ3 := uc.signingAuthorities.Conn(conn)
-		items, err = signingAuthoritiesQ3.ListByParty(ctx, party, id, "")
-		return err
-	})
-	if items == nil && err == nil {
-		items = []model.SigningAuthority{}
-	}
-
-	return items, err
-}
-
-// GetSigningAuthorityDocument reads a private, hash-verified supporting document.
-func (uc *UseCase) GetSigningAuthorityDocument(ctx context.Context, id model.SigningAuthorityID) ([]byte, string, error) {
-	a, err := uc.GetSigningAuthority(ctx, id)
-	if err != nil {
-		return nil, "", err
-	}
-
-	content, err := uc.readAuthorityEvidence(ctx, a)
-	return content, a.EvidenceSHA256, err
 }
 
 func (uc *UseCase) readAuthorityEvidence(ctx context.Context, a model.SigningAuthority) ([]byte, error) {

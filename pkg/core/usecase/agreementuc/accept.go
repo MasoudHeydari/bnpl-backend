@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/commandreceipt"
 	"github.com/parstis/bnpl-backend/pkg/core/external/merchant"
@@ -42,14 +41,6 @@ type AcceptInput struct {
 
 	partyType model.AgreementPartyType
 	partyID   uuid.UUID
-}
-
-// AcceptForPartner accepts the exact agreement for a partner. The path's
-// requested partner is not a trusted identity; local legal authority binds
-// a new signature, and an existing receipt binds only that prior signer.
-func (uc *UseCase) AcceptForPartner(ctx context.Context, partner model.BusinessPartnerID, in AcceptInput) (Output, error) {
-	in.partyType, in.partyID = model.BusinessPartnerAgreementPartyType, partner.UUID()
-	return uc.Accept(ctx, in)
 }
 
 type acceptIntent struct {

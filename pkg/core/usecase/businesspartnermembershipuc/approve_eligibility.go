@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/google/uuid"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 )
@@ -50,4 +51,19 @@ func (uc *UseCase) ApproveEligibility(ctx context.Context, input ApproveEligibil
 			return receiptResult{Result: Output{Decision: &decision}}, nil
 		},
 	)
+}
+
+// ApproveEligibilityInput records eligibility approval for a credit owner.
+type ApproveEligibilityInput struct {
+	// BusinessPartnerID is the sponsoring business partner.
+	BusinessPartnerID model.BusinessPartnerID
+
+	// CreditOwnerID is the legal person receiving eligibility.
+	CreditOwnerID model.CreditOwnerID
+
+	// CommandID makes the command idempotent.
+	CommandID uuid.UUID
+
+	// ActorID is the authenticated admin that issued the command.
+	ActorID uuid.UUID
 }

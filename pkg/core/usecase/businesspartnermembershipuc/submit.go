@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/google/uuid"
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
@@ -87,41 +88,17 @@ func (uc *UseCase) Submit(ctx context.Context, input SubmitInput) (Output, error
 	)
 }
 
-// List returns the memberships of a business partner. An empty result is a
-// successful empty state.
-func (uc *UseCase) List(ctx context.Context, input ListInput) ([]model.BusinessPartnerMembership, error) {
-	const op = "businesspartnermembershipuc.UseCase.List"
+// SubmitInput requests a pending membership for a credit owner.
+type SubmitInput struct {
+	// BusinessPartnerID is the sponsoring business partner.
+	BusinessPartnerID model.BusinessPartnerID
 
-	if input.BusinessPartnerID.IsZero() {
-		return nil, cerr.InvalidArgument(fmt.Errorf("%s: business partner id is required", op))
-	}
+	// CreditOwnerID is the legal person joining the partner.
+	CreditOwnerID model.CreditOwnerID
 
-	limit := input.Limit
-	if limit == 0 {
-		limit = DefaultListLimit
-	}
-
-	var memberships []model.BusinessPartnerMembership
-
-	err := uc.pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
-		partnerQ := uc.partners.Conn(conn)
-		membershipQ := uc.memberships.Conn(conn)
-
-		_, err := partnerQ.GetByID(ctx, input.BusinessPartnerID)
-		if err != nil {
-			return fmt.Errorf("%s: load business partner: %w", op, err)
-		}
-
-		memberships, err = membershipQ.ListByPartner(ctx, input.BusinessPartnerID, limit)
-		if err != nil {
-			return fmt.Errorf("%s: list memberships: %w", op, err)
-		}
-
-		return nil
-	})
-	if err != nil {
-		return nil, err
-	}
-
-	return memberships, nil
+	// EligibilityDecisionID is an approved eligibility Decision targeting the
+	// credit owner. A membership may only be submitted after approval.
+	EligibilityDecisionID model.DecisionID
+	CommandID             uuid.UUID
+	ActorID               uuid.UUID
 }
