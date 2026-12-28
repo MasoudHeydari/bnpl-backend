@@ -107,6 +107,10 @@ selected_master AS (
           AND (a.valid_from IS NULL OR a.valid_from <= $2::timestamptz)
           AND (a.valid_to IS NULL OR a.valid_to > $2::timestamptz)
           AND a.acknowledged AND a.document_sha256 <> '' AND a.document_storage_key <> '')
+        OR (a.generation_command_id IS NOT NULL AND a.change_kind = 'initial'
+          AND a.status = 'pending_acceptance' AND a.superseded_at IS NULL
+          AND (a.valid_to IS NULL OR a.valid_to > $2::timestamptz)
+          AND a.document_sha256 <> '' AND a.document_storage_key <> '')
       )
     ORDER BY CASE
       WHEN a.status = 'active' AND a.governing_since <= $2::timestamptz AND a.superseded_at IS NULL

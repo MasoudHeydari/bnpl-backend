@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/agreementrp"
+	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantonboardingdraftrp"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 	"github.com/parstis/bnpl-backend/test/support/merchanttermsfixture"
@@ -119,6 +120,16 @@ func TestMerchantMasterIssuanceOnlyForExactSealedDraft(t *testing.T) {
 	_, err = create(duplicate)
 	requireConstraint(t, err, "23505", "uq_agreements_master_onboarding_revision")
 
+	// Independent point applications must share one unresolved Merchant-wide
+	// initial Master, not reserve a second document while the first is pending.
+	secondDraft := insertMasterIssuanceDraft(t, f, owner, true)
+	secondCommand := uuid.New()
+	second := params
+	second.GenerationCommandID = &secondCommand
+	second.TermsSnapshot = masterIssuanceTerms(t, secondDraft, 2)
+	_, err = create(second)
+	requireConstraint(t, err, "23505", "uq_agreements_open_initial_merchant_master")
+
 	_, err = f.runtime.Pool.Exec(f.ctx, "UPDATE agreements SET terms_snapshot = '{}' WHERE id = $1", master.ID)
 	requireConstraint(t, err, "23514", "")
 	require.ErrorContains(t, err, "issued agreement legal material is immutable")
@@ -169,6 +180,28 @@ func TestMerchantMasterIssuanceOnlyForExactSealedDraft(t *testing.T) {
 	require.Equal(t, model.PendingAcceptanceAgreementStatus, issued.Status)
 	require.Nil(t, issued.GoverningSince)
 	require.Nil(t, issued.LastDecisionID)
+
+	// Another application can discover this same offered Master, even though
+	// its immutable issuance provenance names the first draft.
+	err = f.runtime.Conn(f.ctx, func(ctx context.Context, conn repo.Conn) error {
+		for _, application := range []model.MerchantOnboardingDraftID{draftID, secondDraft} {
+			status, err := merchantonboardingdraftrp.ReadWizardSnapshot(
+				ctx,
+				conn,
+				owner.ExternalMerchantID,
+				time.Now().UTC(),
+				application,
+			)
+			require.NoError(t, err)
+			require.NotNil(t, status.Master)
+			require.Equal(t, issued.ID, status.Master.ID)
+			require.Equal(t, model.PendingAcceptanceAgreementStatus, status.Master.Status)
+			require.False(t, status.Master.Acknowledged)
+		}
+
+		return nil
+	})
+	require.NoError(t, err)
 
 	_, err = f.runtime.Pool.Exec(f.ctx, "UPDATE agreements SET document_sha256 = repeat('b',64) WHERE id = $1", master.ID)
 	requireConstraint(t, err, "23514", "")

@@ -2493,6 +2493,12 @@ CREATE UNIQUE INDEX uq_agreements_master_onboarding_revision
 ON agreements ((terms_snapshot ->> 'onboarding_draft_id'), (terms_snapshot ->> 'onboarding_draft_revision'))
 WHERE agreement_type = 'merchant_master' AND generation_command_id IS NOT NULL;
 
+-- Several point applications may share this Merchant-wide agreement. Keep at
+-- most one unresolved initial Master, regardless of which sealed draft began it.
+CREATE UNIQUE INDEX uq_agreements_open_initial_merchant_master ON agreements (merchant_profile_id)
+WHERE agreement_type = 'merchant_master' AND generation_command_id IS NOT NULL
+AND change_kind = 'initial' AND status IN ('draft', 'pending_acceptance');
+
 CREATE INDEX idx_agreements_merchant ON agreements (merchant_profile_id) WHERE merchant_profile_id IS NOT NULL;
 
 CREATE INDEX idx_agreements_business_partner ON agreements (business_partner_id) WHERE business_partner_id IS NOT NULL;
