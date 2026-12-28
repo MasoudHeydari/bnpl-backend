@@ -6,6 +6,7 @@ import (
 	"go/types"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 
 	"golang.org/x/tools/go/packages"
@@ -20,18 +21,15 @@ func checkTypedRESTResource(pkg *packages.Package) []restViolation {
 	typeDefs := map[types.Object]*ast.TypeSpec{}
 	functions := map[types.Object]*ast.FuncDecl{}
 	for _, file := range pkg.Syntax {
-		for _, declaration := range file.Decls {
-			switch d := declaration.(type) {
-			case *ast.GenDecl:
-				for _, spec := range d.Specs {
-					if ts, ok := spec.(*ast.TypeSpec); ok {
-						typeDefs[info.Defs[ts.Name]] = ts
-					}
-				}
+		ast.Inspect(file, func(node ast.Node) bool {
+			switch d := node.(type) {
+			case *ast.TypeSpec:
+				typeDefs[info.Defs[d.Name]] = d
 			case *ast.FuncDecl:
 				functions[info.Defs[d.Name]] = d
 			}
-		}
+			return true
+		})
 	}
 
 	commandTypes := map[*types.Named]bool{}
@@ -91,39 +89,38 @@ func checkTypedRESTResource(pkg *packages.Package) []restViolation {
 		return false
 	}
 
-	var bindingCore func(types.Type, map[types.Type]bool) bool
-	bindingCore = func(t types.Type, seen map[types.Type]bool) bool {
+	var bindingCore func(types.Type, bindingMode, map[types.Type]bool) bool
+	bindingCore = func(t types.Type, mode bindingMode, seen map[types.Type]bool) bool {
 		if t == nil || seen[t] {
 			return false
 		}
 		seen[t] = true
 		switch v := types.Unalias(t).(type) {
 		case *types.Pointer:
-			return bindingCore(v.Elem(), seen)
+			return bindingCore(v.Elem(), mode, seen)
 		case *types.Slice:
-			return bindingCore(v.Elem(), seen)
+			return bindingCore(v.Elem(), mode, seen)
 		case *types.Array:
-			return bindingCore(v.Elem(), seen)
+			return bindingCore(v.Elem(), mode, seen)
+		case *types.Map:
+			return bindingCore(v.Key(), mode, seen) || bindingCore(v.Elem(), mode, seen)
 		case *types.Named:
-			if _, ok := v.Underlying().(*types.Struct); !ok {
-				return false
-			}
-			if v.Obj().Pkg() != nil && coreTypePath(v.Obj().Pkg().Path()) {
-				return true
+			if _, ok := v.Underlying().(*types.Struct); ok && v.Obj().Pkg() != nil && coreTypePath(v.Obj().Pkg().Path()) {
+				return !scalarModelCodec(v, mode)
 			}
 			// A local defined type (not merely an alias) whose RHS names a Core
 			// entity still binds that entity's representation.
 			if spec := typeDefs[v.Obj()]; spec != nil {
-				if _, ok := spec.Type.(*ast.StructType); !ok && bindingCore(info.TypeOf(spec.Type), seen) {
+				if _, ok := spec.Type.(*ast.StructType); !ok && bindingCore(info.TypeOf(spec.Type), mode, seen) {
 					return true
 				}
 			}
-			return bindingCore(v.Underlying(), seen)
+			return bindingCore(v.Underlying(), mode, seen)
 		case *types.Struct:
 			for i := 0; i < v.NumFields(); i++ {
-				// Embedded records project all their fields into the HTTP shape. Named
-				// scalar fields and explicit, separately shaped transport fields are fine.
-				if v.Field(i).Embedded() && bindingCore(v.Field(i).Type(), seen) {
+				// Only bindable fields are traversed. A field ignored by JSON
+				// is not necessarily ignored by query/form/URI/header binding.
+				if bindableField(v.Field(i), v.Tag(i), mode) && bindingCore(v.Field(i).Type(), mode, seen) {
 					return true
 				}
 			}
@@ -173,8 +170,8 @@ func checkTypedRESTResource(pkg *packages.Package) []restViolation {
 				}
 			}
 			for _, target := range typedBindingTargets(d, info, functions) {
-				if bindingCore(info.TypeOf(target), map[types.Type]bool{}) {
-					add(target, "direct binding to Core", "bind a separate transport DTO and map explicitly")
+				if bindingCore(info.TypeOf(target.expr), target.mode, map[types.Type]bool{}) {
+					add(target.expr, "direct binding to Core", "bind a separate transport DTO and map explicitly")
 				}
 			}
 			ast.Inspect(d.Body, func(node ast.Node) bool {
@@ -190,8 +187,14 @@ func checkTypedRESTResource(pkg *packages.Package) []restViolation {
 						add(x, "inline UseCase input construction", "map the input in serdser.go")
 					}
 				case *ast.ValueSpec:
-					if name != "serdser.go" && x.Type != nil && dto(info.TypeOf(x.Type)) {
+					if name == "serdser.go" || x.Type == nil {
+						break
+					}
+					typ := info.TypeOf(x.Type)
+					if dto(typ) {
 						add(x, "inline transport DTO construction", "declare and bind transport data in serdser.go")
+					} else if isInput(typ) && constructsDeclaredInput(x, d, info) {
+						add(x, "inline UseCase input construction", "map the input in serdser.go")
 					}
 				case *ast.CallExpr:
 					if name != "serdser.go" {
@@ -235,6 +238,156 @@ func checkTypedRESTResource(pkg *packages.Package) []restViolation {
 		}
 	}
 	return violations
+}
+
+// A variable that receives a complete mapper result is not construction.
+// Track explicit zero declarations until a complete value is assigned;
+// field writes (including after a mapper) and passing an uninitialized value
+// to Core are construction.
+// Literal/new initializers already have their own AST diagnostic.
+func constructsDeclaredInput(spec *ast.ValueSpec, owner *ast.FuncDecl, info *types.Info) bool {
+	if len(spec.Values) != 0 {
+		return false
+	}
+	pending := map[types.Object]bool{}
+	declared := map[types.Object]bool{}
+	for _, id := range spec.Names {
+		obj := info.Defs[id]
+		pending[obj], declared[obj] = true, true
+	}
+	base := func(expr ast.Expr) types.Object {
+		for {
+			switch x := expr.(type) {
+			case *ast.Ident:
+				return info.Uses[x]
+			case *ast.SelectorExpr:
+				expr = x.X
+			case *ast.StarExpr:
+				expr = x.X
+			case *ast.IndexExpr:
+				expr = x.X
+			case *ast.UnaryExpr:
+				expr = x.X
+			case *ast.ParenExpr:
+				expr = x.X
+			default:
+				return nil
+			}
+		}
+	}
+	found := false
+	ast.Inspect(owner.Body, func(node ast.Node) bool {
+		if node == nil || found {
+			return false
+		}
+		if node.Pos() <= spec.End() {
+			return true
+		}
+		switch x := node.(type) {
+		case *ast.AssignStmt:
+			for _, lhs := range x.Lhs {
+				obj := base(lhs)
+				if !declared[obj] {
+					continue
+				}
+				if _, whole := lhs.(*ast.Ident); whole {
+					delete(pending, obj)
+					// Literal/new constructions have their own diagnostic. Do not
+					// report the same explicit construction a second time.
+					if len(x.Rhs) == 1 {
+						switch rhs := x.Rhs[0].(type) {
+						case *ast.CompositeLit:
+							delete(declared, obj)
+						case *ast.UnaryExpr:
+							if _, ok := rhs.X.(*ast.CompositeLit); ok {
+								delete(declared, obj)
+							}
+						case *ast.CallExpr:
+							if id, ok := rhs.Fun.(*ast.Ident); ok {
+								if builtin, ok := info.Uses[id].(*types.Builtin); ok && builtin.Name() == "new" {
+									delete(declared, obj)
+								}
+							}
+						}
+					}
+				} else {
+					found = true
+				}
+			}
+		case *ast.IncDecStmt:
+			found = declared[base(x.X)]
+		case *ast.CallExpr:
+			fn := calledFunc(x, info)
+			if fn != nil && fn.Pkg() != nil && strings.Contains(fn.Pkg().Path(), "/pkg/core/usecase/") {
+				for _, arg := range x.Args {
+					if pending[base(arg)] {
+						found = true
+					}
+				}
+			}
+		}
+		return !found
+	})
+	return found
+}
+
+type bindingMode string
+
+const (
+	bindingUnknown bindingMode = ""
+	bindingJSON    bindingMode = "json"
+	bindingForm    bindingMode = "form"
+	bindingHeader  bindingMode = "header"
+	bindingURI     bindingMode = "uri"
+)
+
+func bindableField(field *types.Var, tag string, mode bindingMode) bool {
+	// JSON can promote fields from an unexported embedded struct. Ordinary
+	// unexported fields cannot be written by JSON or Gin's field mapper.
+	if !field.Exported() && !field.Embedded() {
+		return false
+	}
+	if mode == bindingUnknown {
+		return true
+	}
+	value := reflect.StructTag(tag).Get(string(mode))
+	if mode == bindingJSON {
+		return value != "-"
+	}
+	return strings.SplitN(value, ",", 2)[0] != "-"
+}
+
+// Model types with no exported record fields and a scalar text decoder can
+// preserve their own codec. An entity's custom JSON decoder alone does not
+// make its business record a transport DTO; other Core packages are not exempt.
+func scalarModelCodec(n *types.Named, mode bindingMode) bool {
+	if !strings.HasSuffix(n.Obj().Pkg().Path(), "/pkg/core/model") {
+		return false
+	}
+	// SigningScope is a versioned legal value object, not a persisted entity.
+	// Its existing strict JSON contract rejects duplicate/unknown fields and
+	// nonobjects; allowing only that codec preserves the HTTP contract.
+	if n.Obj().Name() == "SigningScope" && mode == bindingJSON {
+		return hasDecoder(n, "UnmarshalJSON")
+	}
+
+	st := n.Underlying().(*types.Struct)
+	for i := 0; i < st.NumFields(); i++ {
+		if st.Field(i).Exported() || st.Field(i).Embedded() {
+			return false
+		}
+	}
+	return hasDecoder(n, "UnmarshalText")
+}
+
+func hasDecoder(n *types.Named, method string) bool {
+	m, _, _ := types.LookupFieldOrMethod(types.NewPointer(n), true, n.Obj().Pkg(), method)
+	fn, ok := m.(*types.Func)
+	if !ok {
+		return false
+	}
+	sig, ok := fn.Type().(*types.Signature)
+	return ok && sig.Params().Len() == 1 && types.Identical(sig.Params().At(0).Type(), types.NewSlice(types.Typ[types.Byte])) && sig.Results().Len() == 1 && types.Identical(sig.Results().At(0).Type(), types.Universe.Lookup("error").Type())
 }
 
 func transportTag(tag string) bool {
@@ -374,57 +527,75 @@ func requestDerived(expr ast.Expr, owner *ast.FuncDecl, info *types.Info) bool {
 
 // Request binding is determined by the resolved call's declaring package and
 // receiver, not by a coincidental method name or an import alias.
-func typedBindingTargets(d *ast.FuncDecl, info *types.Info, functions map[types.Object]*ast.FuncDecl) []ast.Expr {
-	var targets []ast.Expr
-	var targetIndex func(*ast.CallExpr, *ast.FuncDecl, map[*types.Func]bool) int
-	targetIndex = func(call *ast.CallExpr, owner *ast.FuncDecl, traversed map[*types.Func]bool) int {
+type bindingTarget struct {
+	expr ast.Expr
+	mode bindingMode
+}
+
+func typedBindingTargets(d *ast.FuncDecl, info *types.Info, functions map[types.Object]*ast.FuncDecl) []bindingTarget {
+	var targets []bindingTarget
+	var targetIndex func(*ast.CallExpr, *ast.FuncDecl, map[*types.Func]bool) (int, bindingMode)
+	targetIndex = func(call *ast.CallExpr, owner *ast.FuncDecl, traversed map[*types.Func]bool) (int, bindingMode) {
 		fn := calledFunc(call, info)
 		if fn == nil || fn.Pkg() == nil {
-			return -1
+			return -1, bindingUnknown
 		}
 		name, path := fn.Name(), fn.Pkg().Path()
 		if receiverIs(fn, "github.com/gin-gonic/gin", "Context") {
 			switch name {
-			case "Bind", "BindJSON", "BindQuery", "BindUri", "BindHeader", "ShouldBind", "ShouldBindJSON", "ShouldBindQuery", "ShouldBindUri", "ShouldBindHeader", "ShouldBindWith", "ShouldBindBodyWith", "MustBindWith":
-				return 0
+			case "BindJSON", "ShouldBindJSON":
+				return 0, bindingJSON
+			case "BindQuery", "ShouldBindQuery":
+				return 0, bindingForm
+			case "BindUri", "ShouldBindUri":
+				return 0, bindingURI
+			case "BindHeader", "ShouldBindHeader":
+				return 0, bindingHeader
+			case "Bind", "ShouldBind":
+				return 0, bindingUnknown
+			case "ShouldBindWith", "ShouldBindBodyWith", "MustBindWith":
+				return 0, explicitBinderMode(call, 1, info)
 			}
 		}
 		if strings.HasSuffix(path, "/pkg/adapter/restful/gin/serdser") {
 			switch name {
-			case "Bind", "DecodeStrictJSON":
-				return 1
+			case "Bind":
+				return 1, explicitBinderMode(call, 2, info)
+			case "DecodeStrictJSON":
+				return 1, bindingJSON
 			}
 		}
 		// Existing-domain evidence decoding is not HTTP request binding. Decode/
 		// Unmarshal are checked only from a request-context function or local input
 		// helper. This is intentionally bounded, not whole-program taint analysis.
 		if path == "encoding/json" && name == "Unmarshal" && len(call.Args) > 0 && requestDerived(call.Args[0], owner, info) {
-			return 1
+			return 1, bindingJSON
 		}
 		if receiverIs(fn, "encoding/json", "Decoder") && name == "Decode" {
 			if selector, ok := call.Fun.(*ast.SelectorExpr); ok && requestDerived(selector.X, owner, info) {
-				return 0
+				return 0, bindingJSON
 			}
 		}
 
 		helper := functions[fn]
 		if helper == nil || helper.Body == nil || traversed[fn] {
-			return -1
+			return -1, bindingUnknown
 		}
 		traversed[fn] = true
 		defer delete(traversed, fn)
 		typedFn, _ := fn.Type().(*types.Signature)
 		if typedFn == nil {
-			return -1
+			return -1, bindingUnknown
 		}
 		// Inspect one helper chain for a forwarded parameter; does not execute it.
 		result := -1
+		mode := bindingUnknown
 		ast.Inspect(helper.Body, func(n ast.Node) bool {
 			inner, ok := n.(*ast.CallExpr)
 			if !ok || result >= 0 {
 				return result < 0
 			}
-			i := targetIndex(inner, helper, traversed)
+			i, innerMode := targetIndex(inner, helper, traversed)
 			if i < 0 || i >= len(inner.Args) {
 				return true
 			}
@@ -436,25 +607,53 @@ func typedBindingTargets(d *ast.FuncDecl, info *types.Info, functions map[types.
 			for j := 0; j < typedFn.Params().Len(); j++ {
 				if obj == typedFn.Params().At(j) {
 					result = j
+					mode = innerMode
 					break
 				}
 			}
 			return result < 0
 		})
-		return result
+		return result, mode
 	}
 	ast.Inspect(d.Body, func(n ast.Node) bool {
 		call, ok := n.(*ast.CallExpr)
 		if !ok {
 			return true
 		}
-		i := targetIndex(call, d, map[*types.Func]bool{})
+		i, mode := targetIndex(call, d, map[*types.Func]bool{})
 		if i >= 0 && i < len(call.Args) {
-			targets = append(targets, call.Args[i])
+			targets = append(targets, bindingTarget{call.Args[i], mode})
 		}
 		return true
 	})
 	return targets
+}
+
+// Known Gin binding selectors resolve to the declaring package, not their text.
+func explicitBinderMode(call *ast.CallExpr, index int, info *types.Info) bindingMode {
+	if index >= len(call.Args) {
+		return bindingUnknown
+	}
+	sel, ok := call.Args[index].(*ast.SelectorExpr)
+	if !ok {
+		return bindingUnknown
+	}
+	obj := info.Uses[sel.Sel]
+	if obj == nil || obj.Pkg() == nil || obj.Pkg().Path() != "github.com/gin-gonic/gin/binding" {
+		return bindingUnknown
+	}
+	switch obj.Name() {
+	case "JSON":
+		return bindingJSON
+	case "Query", "Form", "FormPost", "FormMultipart":
+		return bindingForm
+	case "Header":
+		return bindingHeader
+	case "Uri":
+		return bindingURI
+	default:
+		return bindingUnknown
+	}
 }
 
 func architectureEnv() []string {

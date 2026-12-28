@@ -57,8 +57,19 @@ func (*UseCase) Seal(SealDraft) ConfirmOutput { return ConfirmOutput{} }
 		{fixtureModel, `package model
 type ContractID string
 type Contract struct { ID ContractID }
+type Status string
+type ScalarValue struct { value string }
+func (*ScalarValue) UnmarshalText([]byte) error {return nil}
+type SigningScope struct { Version int; MinimumSigners int }
+func (*SigningScope) UnmarshalJSON([]byte) error {return nil}
+type EntityWithCodec struct { ID ContractID }
+func (*EntityWithCodec) UnmarshalJSON([]byte) error {return nil}
 `},
 		{"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/otherrs", "package otherrs"},
+		{"github.com/parstis/bnpl-backend/pkg/core/repo", "package repo; type Command struct{ID string}"},
+		{"github.com/parstis/bnpl-backend/pkg/core/external/fictional", "package fictional; type Command struct{ID string}"},
+		{"github.com/parstis/bnpl-backend/gen/proto/fictional", "package fictional; type Command struct{ID string}"},
+		{"github.com/google/uuid", "package uuid; type UUID [16]byte"},
 		{fixtureCerr, `package cerr
 type Details struct{}
 func NewPublic(string,string,error,Details) error { return nil }
@@ -176,6 +187,97 @@ func runTypedRESTFixtures(t *testing.T) {
 		{"valid named scalar DTO", map[string]string{"serdser.go": head + fmt.Sprintf("import (g %q;m %q)\n", fixtureGin, fixtureModel) + "type createRequest struct{ID m.ContractID};func parse(c *g.Context){var req createRequest;c.ShouldBindJSON(&req)}"}, ""},
 		{"valid resource error", map[string]string{"error.go": head + fmt.Sprintf("import e %q\n", fixtureCerr) + "func errBad()error{return e.NewPublic(\"bad\",\"message\",nil,e.Details{})}"}, ""},
 	}
+	for _, tc := range []struct{ name, stmt string }{
+		{"explicit var input", "var in uc.ConfirmInput;in.Value=\"x\";var u uc.UseCase;u.Confirm(in)"},
+		{"explicit initializer input", "var in uc.ConfirmInput=uc.ConfirmInput{};var u uc.UseCase;u.Confirm(in)"},
+		{"pointer var input", "var in *uc.ConfirmInput;in.Value=\"x\";var u uc.UseCase;u.Confirm(*in)"},
+		{"local alias var input", "type localInput=uc.ConfirmInput;var in localInput;var u uc.UseCase;u.Confirm(in)"},
+		{"multiple var input", "var first,second uc.ConfirmInput;var u uc.UseCase;u.Confirm(first);u.Confirm(second)"},
+		{"grouped var input", "var (in uc.ConfirmInput);var u uc.UseCase;u.Confirm(in)"},
+		{"signature var input", "var in uc.SealDraft;var u uc.UseCase;u.Seal(in)"},
+	} {
+		cases = append(cases, struct {
+			name  string
+			files map[string]string
+			rule  string
+		}{tc.name, coreBind(tc.stmt), "inline UseCase input construction"})
+	}
+	for _, tc := range []struct{ name, field string }{
+		{"nested named", "Payload uc.ConfirmInput"},
+		{"nested pointer", "Payload *uc.ConfirmInput"},
+		{"nested slice", "Items []uc.ConfirmInput"},
+		{"nested slice pointer", "Items []*uc.ConfirmInput"},
+		{"nested array", "Items [2]uc.ConfirmInput"},
+		{"nested map", "Items map[string]uc.ConfirmInput"},
+		{"nested map pointer", "Items map[string]*uc.ConfirmInput"},
+		{"nested anonymous", "Payload struct{ Value uc.ConfirmInput }"},
+		{"nested multilevel", "Payload map[string][]*[2]struct{ Value uc.ConfirmInput }"},
+		{"nested generic", "Payload wrapper[uc.ConfirmInput]"},
+		{"nested alias", "Payload localAlias"},
+		{"nested defined", "Payload localDefined"},
+		{"nested recursive with core", "Next *createRequest; Payload uc.ConfirmInput"},
+	} {
+		files := map[string]string{"serdser.go": head + imports + "type wrapper[T any] struct{Value T};type localAlias=uc.ConfirmInput;type localDefined uc.ConfirmInput;type createRequest struct{" + tc.field + "};func parse(c *g.Context){var in createRequest;c.ShouldBindJSON(&in)}"}
+		cases = append(cases, struct {
+			name  string
+			files map[string]string
+			rule  string
+		}{tc.name, files, "direct binding to Core"})
+	}
+
+	addCase := func(name string, files map[string]string, rule string) {
+		cases = append(cases, struct {
+			name  string
+			files map[string]string
+			rule  string
+		}{name, files, rule})
+	}
+	mapper := head + fmt.Sprintf("import uc %q\n", fixtureCore) + "func toInput()(uc.ConfirmInput,bool){var in uc.ConfirmInput;in.Value=\"x\";return in,true}"
+	addCase("valid var in mapper", map[string]string{"serdser.go": mapper}, "")
+	for _, tc := range []struct{ name, body string }{
+		{"valid inferred mapper holder", "in,ok:=toInput();if !ok{return};var u uc.UseCase;u.Confirm(in)"},
+		{"valid declared mapper holder", "var in uc.ConfirmInput;var ok bool;in,ok=toInput();if !ok{return};var u uc.UseCase;u.Confirm(in)"},
+		{"valid output var", "var out uc.ConfirmOutput;_ = out"},
+		{"valid unrelated temp", "var in uc.ConfirmInput;_ = in"},
+	} {
+		files := coreBind(tc.body)
+		files["serdser.go"] = mapper
+		addCase(tc.name, files, "")
+	}
+	for _, tc := range []struct{ name, pkg, field string }{
+		{"named core entity", fixtureModel, "m.Contract"},
+		{"repo DTO", "github.com/parstis/bnpl-backend/pkg/core/repo", "m.Command"},
+		{"external DTO", "github.com/parstis/bnpl-backend/pkg/core/external/fictional", "m.Command"},
+		{"generated proto", "github.com/parstis/bnpl-backend/gen/proto/fictional", "m.Command"},
+		{"entity custom JSON codec", fixtureModel, "m.EntityWithCodec"},
+	} {
+		addCase(tc.name, map[string]string{"serdser.go": head + fmt.Sprintf("import (g %q;m %q)\n", fixtureGin, tc.pkg) + "type createRequest struct{Payload *" + tc.field + "};func parse(c *g.Context){var in createRequest;c.ShouldBindJSON(&in)}"}, "direct binding to Core")
+	}
+	for _, tc := range []struct{ name, fields, binder, rule string }{
+		{"JSON ignored core", "Payload m.Contract `json:\"-\"`", "ShouldBindJSON", ""},
+		{"JSON ignored but query binds", "Payload m.Contract `json:\"-\" form:\"payload\"`", "ShouldBindQuery", "direct binding to Core"},
+		{"form ignored core", "Payload m.Contract `form:\"-\"`", "ShouldBindQuery", ""},
+		{"header ignored core", "Payload m.Contract `header:\"-\"`", "ShouldBindHeader", ""},
+		{"URI ignored core", "Payload m.Contract `uri:\"-\"`", "ShouldBindUri", ""},
+		{"unknown binder ignores no global fields", "Payload m.Contract `json:\"-\"`", "ShouldBind", "direct binding to Core"},
+		{"unexported core field", "hidden m.Contract", "ShouldBindJSON", ""},
+		{"valid scalar codec", "Payload m.ScalarValue", "ShouldBindJSON", ""},
+		{"valid signing scope JSON codec", "Payload m.SigningScope", "ShouldBindJSON", ""},
+		{"signing scope query", "Payload m.SigningScope", "ShouldBindQuery", "direct binding to Core"},
+		{"signing scope header", "Payload m.SigningScope", "ShouldBindHeader", "direct binding to Core"},
+		{"signing scope URI", "Payload m.SigningScope", "ShouldBindUri", "direct binding to Core"},
+		{"valid enum", "Payload m.Status", "ShouldBindJSON", ""},
+	} {
+		addCase(tc.name, map[string]string{"serdser.go": head + fmt.Sprintf("import (g %q;m %q)\n", fixtureGin, fixtureModel) + "type createRequest struct{" + tc.fields + "};func parse(c *g.Context){var in createRequest;c." + tc.binder + "(&in)}"}, tc.rule)
+	}
+	addCase("local defined Core record", map[string]string{"serdser.go": head + imports + "func parse(c *g.Context){type localDefined uc.ConfirmInput; type inner struct{Data localDefined};var in inner;c.ShouldBindJSON(&in)}"}, "direct binding to Core")
+	files := coreBind("var in uc.ConfirmInput;in,_=toInput();in.Value=\"changed\";var u uc.UseCase;u.Confirm(in)")
+	files["serdser.go"] = mapper
+	addCase("var holder mutated after mapper", files, "inline UseCase input construction")
+
+	addCase("valid recursive and nested transport containers", map[string]string{"serdser.go": head + fmt.Sprintf("import(g %q;u %q;\"time\";\"encoding/json\")\n", fixtureGin, "github.com/google/uuid") + "type nestedRequest struct{Next *nestedRequest; ID u.UUID;Timestamp time.Time;Raw json.RawMessage};type createRequest struct{Payload map[string][]*nestedRequest};func parse(c *g.Context){var in createRequest;c.ShouldBindJSON(&in)}"}, "")
+	addCase("valid output-only core projection", map[string]string{"serdser.go": head + fmt.Sprintf("import m %q\n", fixtureModel) + "type createResponse struct{Payload m.Contract};func output(v m.Contract)createResponse{return createResponse{v}}"}, "")
+
 	for _, method := range []string{"Bind", "BindJSON", "BindQuery", "BindUri", "BindHeader", "ShouldBind", "ShouldBindQuery", "ShouldBindUri", "ShouldBindHeader", "ShouldBindWith", "ShouldBindBodyWith", "MustBindWith"} {
 		cases = append(cases, struct {
 			name  string
@@ -195,12 +297,18 @@ func runTypedRESTFixtures(t *testing.T) {
 				}
 				return
 			}
+			matches := 0
 			for _, v := range violations {
 				if v.rule == tc.rule {
-					return
+					matches++
 				}
 			}
-			t.Fatalf("missing %s: %v", tc.rule, violations)
+			if matches == 0 {
+				t.Fatalf("missing %s: %v", tc.rule, violations)
+			}
+			if tc.rule == "inline UseCase input construction" && matches != 1 {
+				t.Fatalf("duplicate %s diagnostics: %v", tc.rule, violations)
+			}
 		})
 	}
 }
