@@ -801,13 +801,14 @@ INSERT INTO payment_attempts(
 	)
 	require.NoError(t, err)
 
+	recoverer := newStubPaymentStatusRecoverer()
 	reconUC, err := paymentattemptreconciliationuc.New(
 		f.pool,
 		paymentattemptrp.New(),
 		contractrp.New(),
 		outboxrp.New(),
 		uuidgen.New(),
-		newStubPaymentStatusRecoverer(),
+		recoverer,
 		"bnpl.audit.events.v1",
 		10,
 		time.Minute,
@@ -827,6 +828,7 @@ INSERT INTO payment_attempts(
 	wg.Wait()
 	require.NoError(t, <-errs)
 	require.NoError(t, <-errs)
+	require.Empty(t, recoverer.calls, "exhausted unsubmitted attempts must not invoke payment status recovery")
 
 	require.Equal(t, 1, f.scalar(t, `
 SELECT count(*) FROM payment_attempts
@@ -1123,16 +1125,11 @@ INSERT INTO payment_attempts(
 	require.NoError(t, err)
 	require.NoError(t, reconUC.ProcessDue(f.ctx))
 
-	found := false
-	for _, call := range recoverer.calls {
-		if call.PaymentAttemptID == model.PaymentAttemptID(attemptID) {
-			// Seeded reconciliation_attempt_count=1 → next recovery generation is 2.
-			require.Equal(t, 2, call.Generation)
-			found = true
-			break
-		}
-	}
-	require.True(t, found, "expected GetPaymentStatus recovery for the submitted timeout attempt")
+	require.Len(t, recoverer.calls, 1, "the submitted timeout must invoke recovery exactly once")
+	call := recoverer.calls[0]
+	require.Equal(t, model.PaymentAttemptID(attemptID), call.PaymentAttemptID)
+	// Seeded reconciliation_attempt_count=1 → next recovery generation is 2.
+	require.Equal(t, 2, call.Generation)
 	require.Zero(t, f.scalar(t, `
 SELECT count(*) FROM integration_outbox
 WHERE destination='bnpl.installment_payment_reconciliation_requests'

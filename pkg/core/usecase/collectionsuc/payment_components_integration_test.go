@@ -43,6 +43,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/paymentattemptrp"
 	lognoop "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/log/noop"
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
+	"github.com/parstis/bnpl-backend/pkg/core/mock"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 	"github.com/parstis/bnpl-backend/pkg/core/trace"
@@ -88,6 +89,7 @@ func TestPostgreSQLRepayment_RejectsSecondPaymentAfterPaid(t *testing.T) {
 	require.NoError(t, f.pool.Pool.QueryRow(f.ctx, `SELECT contract_id FROM installments WHERE id=$1`, installment).Scan(&contract))
 	f.pinMerchantRecognition(t, contract, "12f08852-12b0-58d8-ac98-cc4de3678ac8")
 	require.NoError(t, f.pool.Pool.QueryRow(f.ctx, `SELECT external_subject_id FROM customer_profiles WHERE id=$1`, customer).Scan(&externalSubjectID))
+	client := mock.NewCheckoutPaymentClient(t) // A paid installment must not reach FC.
 	uc, e := installmentrepaymentuc.New(
 		f.pool,
 		customerprofilerp.New(),
@@ -99,7 +101,7 @@ func TestPostgreSQLRepayment_RejectsSecondPaymentAfterPaid(t *testing.T) {
 		outboxrp.New(),
 		businesspartnerobligationrp.New(),
 		paymentattemptpayerrp.New(),
-		aggregateCheckoutClient{t: t, now: f.now},
+		client,
 		f.clk,
 		lognoop.New(),
 		"bnpl.audit.events.v1",
@@ -112,6 +114,11 @@ func TestPostgreSQLRepayment_RejectsSecondPaymentAfterPaid(t *testing.T) {
 	ctx := trace.WithTraceID(trace.WithCorrelationID(f.ctx, uuid.NewString()), uuid.NewString())
 	_, e = uc.CreatePaymentAttempt(ctx, input)
 	require.Error(t, e)
+	var appErr *cerr.Error
+	require.ErrorAs(t, e, &appErr)
+	require.True(t, cerr.IsCode(e, cerr.CodeConflict))
+	require.Equal(t, cerr.MessageKey("error.installment_status_does_not_allow_payment"), appErr.MessageKey)
+	require.Empty(t, client.Calls, "a paid installment must not invoke the FC client")
 	require.Equal(t, 1, f.scalar(t, `SELECT count(*) FROM payment_attempts WHERE installment_id=$1`, installment))
 }
 

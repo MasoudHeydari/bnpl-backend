@@ -42,6 +42,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/require"
 
@@ -807,6 +808,11 @@ func TestPostgreSQLCollections_AdditionalChargesRejectedDuringPayment(t *testing
 	result, input := f.settlement(t, customer, installment, f.now.Add(-time.Minute), 100)
 	_, e := f.pool.Pool.Exec(f.ctx, `INSERT INTO installment_charges(installment_id,charge_type,charge_status,amount_minor,currency,payer_type,recipient_type,policy_id,policy_version,assessed_at,metadata) VALUES($1,'late_fee','applied',20,'IRR','customer','platform','test','v1',$2,'{}')`, installment, f.now)
 	require.Error(t, e)
+	var pgErr *pgconn.PgError
+	require.ErrorAs(t, e, &pgErr)
+	require.Equal(t, "BN003", pgErr.Code)
+	require.Equal(t, "installment_payment_in_progress", pgErr.ConstraintName)
+	require.Zero(t, f.scalar(t, `SELECT count(*) FROM installment_charges WHERE installment_id=$1 AND charge_type='late_fee'`, installment))
 	got, e := result.Process(f.ctx, input)
 	require.NoError(t, e)
 	require.Equal(t, financialcorepaymentresultuc.ProcessResultPaymentApplied, got.Result)
@@ -956,13 +962,14 @@ VALUES ($1, 'principal', $2, 100, 'debit')
 	require.NoError(t, execErr)
 	require.NoError(t, tx.Commit(f.ctx))
 
+	recoverer := newStubPaymentStatusRecoverer()
 	reconUC, err := paymentattemptreconciliationuc.New(
 		f.pool,
 		paymentattemptrp.New(),
 		contractrp.New(),
 		outboxrp.New(),
 		uuidgen.New(),
-		newStubPaymentStatusRecoverer(),
+		recoverer,
 		"bnpl.audit.events.v1",
 		10,
 		time.Minute,
@@ -974,6 +981,7 @@ VALUES ($1, 'principal', $2, 100, 'debit')
 	)
 	require.NoError(t, err)
 	require.NoError(t, reconUC.ProcessDue(f.ctx))
+	require.Empty(t, recoverer.calls, "stale created attempts must not invoke payment status recovery")
 
 	require.Equal(t, 1, f.scalar(t, `
 SELECT count(*) FROM payment_attempts
