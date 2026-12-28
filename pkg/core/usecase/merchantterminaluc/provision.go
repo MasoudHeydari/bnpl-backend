@@ -453,3 +453,47 @@ func (uc *UseCase) createTerminal(
 		Replayed:           false,
 	}, nil
 }
+
+// ProvisionInput identifies the outlet to provision a terminal for.
+type ProvisionInput struct {
+	// ExternalMerchantID is the merchant that owns the outlet.
+	ExternalMerchantID model.ExternalMerchantID
+
+	// ExternalOutletID is the outlet that will own the terminal.
+	ExternalOutletID model.ExternalOutletID
+
+	// Channel is the trusted sales channel this terminal will mint for Partner
+	// Create (online or pos only; payment_link is never a terminal channel).
+	Channel model.PurchaseChannel
+
+	// IdempotencyKey makes retries return the same terminal and API key.
+	IdempotencyKey string
+}
+
+// ProvisionOutput carries the new terminal and its plaintext API key.
+type ProvisionOutput struct {
+	// ExternalMerchantID is the owning merchant.
+	ExternalMerchantID model.ExternalMerchantID
+
+	// TerminalID is the public terminal identifier.
+	TerminalID model.TerminalID
+
+	// CredentialID identifies the issued credential.
+	CredentialID model.MerchantTerminalCredentialID
+
+	// CredentialVersion is the version of the issued credential.
+	CredentialVersion int64
+
+	// APIKey is the plaintext API key, shown once at issuance (and idempotent
+	// replay inside the delivery TTL). Callers must store it; Get never returns it.
+	APIKey string
+
+	// CreatedAt is when the terminal's first credential was created.
+	CreatedAt time.Time
+
+	// ExpiresAt is when the key can no longer be replayed to an idempotent retry.
+	ExpiresAt time.Time
+
+	// Replayed reports that the key came from an earlier identical request.
+	Replayed bool
+}

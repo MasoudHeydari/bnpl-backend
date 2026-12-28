@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 )
 
@@ -62,4 +63,16 @@ func (uc *UseCase) List(ctx context.Context, input ListInput) (ListOutput, error
 	}
 
 	return output, nil
+}
+
+// ListInput identifies the merchant whose current links should be listed.
+type ListInput struct {
+	ExternalMerchantID model.ExternalMerchantID
+	OutletScope        model.MerchantOutletScope
+	PointID            *model.MerchantAcceptancePointID
+}
+
+// ListOutput is the merchant-facing current link collection.
+type ListOutput struct {
+	Items []LinkView
 }

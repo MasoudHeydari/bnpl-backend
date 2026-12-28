@@ -8,7 +8,6 @@ import (
 	"strings"
 
 	"github.com/google/uuid"
-
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/commandreceipt"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
@@ -25,22 +24,6 @@ type ActivationInput struct {
 	// supplied otherwise it must belong to the approved outlet selection.
 	OutletID    model.ExternalOutletID
 	ReasonCodes []string
-}
-
-// Activate enables the BNPL participation gate alone. It never grants any
-// financing product, channel, funding model or merchant-declared terms.
-func (uc *UseCase) Activate(ctx context.Context, input ActivationInput) (ReviewOutput, error) {
-	return uc.changeParticipationStatus(ctx, input, model.ActiveMerchantStatus)
-}
-
-// Suspend disables new participation, without altering existing obligations,
-// accepted agreements, or eligibility history.
-func (uc *UseCase) Suspend(ctx context.Context, input ActivationInput) (ReviewOutput, error) {
-	if !input.OutletID.IsZero() {
-		return ReviewOutput{}, cerr.InvalidArgument(fmt.Errorf("suspension does not accept an outlet"))
-	}
-
-	return uc.changeParticipationStatus(ctx, input, model.SuspendedMerchantStatus)
 }
 
 func (uc *UseCase) changeParticipationStatus(ctx context.Context, input ActivationInput, next model.MerchantStatus) (ReviewOutput, error) {

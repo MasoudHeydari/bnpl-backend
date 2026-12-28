@@ -3,6 +3,7 @@ package merchantpaymentlinkuc
 import (
 	"context"
 	"fmt"
+	"time"
 
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
@@ -130,4 +131,18 @@ func (uc *UseCase) Revoke(ctx context.Context, input RevokeInput) (RevokeOutput,
 	}
 
 	return output, nil
+}
+
+// RevokeInput identifies a link version (or any version in its root) to revoke.
+type RevokeInput struct {
+	ExternalMerchantID model.ExternalMerchantID
+	OutletScope        model.MerchantOutletScope
+	LinkID             model.MerchantPaymentLinkID
+}
+
+// RevokeOutput reports the revoked active/retiring versions of the root.
+type RevokeOutput struct {
+	RootLinkID model.MerchantPaymentLinkID
+	RevokedIDs []model.MerchantPaymentLinkID
+	RevokedAt  time.Time
 }

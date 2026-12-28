@@ -8,7 +8,6 @@ import (
 	"unicode/utf8"
 
 	"github.com/google/uuid"
-
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/commandreceipt"
 	"github.com/parstis/bnpl-backend/pkg/core/event/merchantparticipation"
@@ -51,40 +50,6 @@ func (uc *UseCase) Submit(ctx context.Context, input SubmitInput) (SubmitOutput,
 		tenant:         input.Auth.TenantID,
 		contextID:      input.Auth.ContextID,
 		actorKind:      model.MerchantParticipationActorMerchant,
-		commandID:      input.CommandID,
-		idempotencyKey: input.IdempotencyKey,
-		payload:        input.Payload,
-	})
-}
-
-// AdminProxySubmit records a participation request submitted by an
-// administrator on behalf of a merchant.
-//
-// It is a separate flow from Submit: the request records actor_kind=admin and
-// the real admin subject as submitter, and the target merchant is the explicit
-// input rather than the admin's own subject.
-func (uc *UseCase) AdminProxySubmit(ctx context.Context, input AdminProxySubmitInput) (SubmitOutput, error) {
-	const op = "merchantparticipationuc.UseCase.AdminProxySubmit"
-
-	adminID, err := reviewerFromAuth(op, input.Auth)
-	if err != nil {
-		return SubmitOutput{}, err
-	}
-
-	if !input.Auth.HasAnyPermission(permission.MerchantParticipationsSubmitAny) {
-		return SubmitOutput{}, cerr.Forbidden(fmt.Errorf("%s: administrator proxy permission is required", op))
-	}
-
-	if input.ExternalMerchantID.IsZero() {
-		return SubmitOutput{}, cerr.InvalidArgument(fmt.Errorf("%s: external merchant id is required", op))
-	}
-
-	return uc.submit(ctx, submission{
-		merchantID:     input.ExternalMerchantID,
-		submittedBy:    adminID,
-		tenant:         input.Auth.TenantID,
-		contextID:      input.Auth.ContextID,
-		actorKind:      model.MerchantParticipationActorAdmin,
 		commandID:      input.CommandID,
 		idempotencyKey: input.IdempotencyKey,
 		payload:        input.Payload,
@@ -233,4 +198,24 @@ func (uc *UseCase) submit(ctx context.Context, cmd submission) (SubmitOutput, er
 	)
 	output.Replayed = replayed
 	return output, err
+}
+
+// SubmitInput is a merchant-authenticated participation submission.
+//
+// The merchant identity is derived from Auth (ExternalMerchantID from the
+// gateway subject). There is intentionally no merchant id field: a merchant id
+// supplied in a request body must never be trusted.
+type SubmitInput struct {
+	// Auth is the trusted gateway authentication context of the merchant.
+	Auth permission.AuthContext
+
+	// CommandID makes the submission idempotent.
+	CommandID uuid.UUID
+
+	// IdempotencyKey is an optional caller-supplied key. Empty derives the key
+	// from CommandID.
+	IdempotencyKey string
+
+	// Payload is the requested commercial scope.
+	Payload model.MerchantParticipationRequestPayload
 }

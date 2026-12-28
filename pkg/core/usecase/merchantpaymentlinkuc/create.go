@@ -348,3 +348,26 @@ func (uc *UseCase) replayCreate(
 		Replayed:        true,
 	}, nil
 }
+
+// CreateInput describes creation of a new logical payment link (version 1).
+type CreateInput struct {
+	ExternalMerchantID model.ExternalMerchantID
+	OutletScope        model.MerchantOutletScope
+	ExternalOutletID   model.ExternalOutletID
+	IdempotencyKey     string
+}
+
+// CreateOutput carries the new link and its show-once public token.
+type CreateOutput struct {
+	LinkID             model.MerchantPaymentLinkID
+	RootLinkID         model.MerchantPaymentLinkID
+	ExternalMerchantID model.ExternalMerchantID
+	ExternalOutletID   model.ExternalOutletID
+	PurchaseChannel    model.PurchaseChannel
+	Version            int64
+	Status             model.MerchantPaymentLinkStatus
+	PublicToken        string
+	ValidFrom          time.Time
+	ExpiresAt          time.Time
+	Replayed           bool
+}

@@ -7,6 +7,7 @@ import (
 
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
+	"github.com/parstis/bnpl-backend/pkg/core/permission"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 )
 
@@ -362,4 +363,32 @@ func (uc *UseCase) rotateVersions(
 		ExpiresAt:          now.Add(uc.cfg.IssuanceDeliveryTTL),
 		Replayed:           false,
 	}, nil
+}
+
+// RotateInput describes rotation of the active version of a logical link.
+type RotateInput struct {
+	Auth               permission.AuthContext
+	ExternalMerchantID model.ExternalMerchantID
+	OutletScope        model.MerchantOutletScope
+	LinkID             model.MerchantPaymentLinkID
+	GracePeriod        *time.Duration
+	IdempotencyKey     string
+}
+
+// RotateOutput carries the new version and its show-once public token.
+type RotateOutput struct {
+	LinkID             model.MerchantPaymentLinkID
+	RootLinkID         model.MerchantPaymentLinkID
+	ExternalMerchantID model.ExternalMerchantID
+	PointID            *model.MerchantAcceptancePointID
+	ActivationRevision int64
+	// PreviewOnly identifies internal-only preparation, not purchase readiness.
+	PreviewOnly bool
+	Version     int64
+	Status      model.MerchantPaymentLinkStatus
+	PublicToken string
+	ValidFrom   time.Time
+	Retiring    *RetiringLink
+	ExpiresAt   time.Time
+	Replayed    bool
 }

@@ -115,3 +115,21 @@ func (uc *UseCase) Get(ctx context.Context, input GetInput) (GetOutput, error) {
 
 	return output, nil
 }
+
+// GetInput identifies the outlet whose terminal should be loaded.
+type GetInput struct {
+	// ExternalMerchantID is the merchant taken from the gateway auth subject.
+	ExternalMerchantID model.ExternalMerchantID
+
+	// ExternalOutletID is the outlet that owns the terminal.
+	ExternalOutletID model.ExternalOutletID
+}
+
+// GetOutput is the merchant-facing terminal collection for the panel GET.
+//
+// Merchants currently own at most one terminal, so Items is either empty or a
+// single entry. A missing terminal is an empty list, not an error.
+type GetOutput struct {
+	// Items is the merchant's terminals (zero or one today). Never nil after Get.
+	Items []GetTerminal
+}

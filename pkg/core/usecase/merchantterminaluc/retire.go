@@ -3,6 +3,7 @@ package merchantterminaluc
 import (
 	"context"
 	"fmt"
+	"time"
 
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
@@ -129,4 +130,28 @@ func retireOutput(credential model.MerchantTerminalCredential) RetireOutput {
 	}
 
 	return output
+}
+
+// RetireInput identifies a retiring credential to retire immediately.
+type RetireInput struct {
+	// ExternalMerchantID is the merchant taken from the gateway auth subject.
+	ExternalMerchantID model.ExternalMerchantID
+
+	// ExternalOutletID is the outlet that owns the terminal.
+	ExternalOutletID model.ExternalOutletID
+
+	// CredentialID is the credential to retire.
+	CredentialID model.MerchantTerminalCredentialID
+}
+
+// RetireOutput reports the retired credential.
+type RetireOutput struct {
+	// CredentialID identifies the retired credential.
+	CredentialID model.MerchantTerminalCredentialID
+
+	// Version is the retired credential version.
+	Version int64
+
+	// RetiredAt is when the credential was retired.
+	RetiredAt time.Time
 }

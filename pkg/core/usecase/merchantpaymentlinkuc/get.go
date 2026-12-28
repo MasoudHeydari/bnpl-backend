@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 )
 
@@ -47,4 +48,16 @@ func (uc *UseCase) Get(ctx context.Context, input GetInput) (GetOutput, error) {
 	}
 
 	return output, nil
+}
+
+// GetInput identifies a payment link version (or any version in the root chain).
+type GetInput struct {
+	ExternalMerchantID model.ExternalMerchantID
+	OutletScope        model.MerchantOutletScope
+	LinkID             model.MerchantPaymentLinkID
+}
+
+// GetOutput returns one payment link version.
+type GetOutput struct {
+	Link LinkView
 }

@@ -107,3 +107,13 @@ func (uc *UseCase) expireDuePublishedPointLinks(
 
 	return expired, nil
 }
+
+// ExpireDueInput bounds a background expiry sweep.
+type ExpireDueInput struct {
+	Limit int
+}
+
+// ExpireDueOutput reports how many retiring links were expired.
+type ExpireDueOutput struct {
+	ExpiredCount int
+}

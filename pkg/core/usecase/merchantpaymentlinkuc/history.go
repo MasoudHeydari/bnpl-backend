@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 )
 
@@ -67,4 +68,16 @@ func (uc *UseCase) History(ctx context.Context, input HistoryInput) (HistoryOutp
 	}
 
 	return output, nil
+}
+
+// HistoryInput identifies a logical link whose versions should be listed.
+type HistoryInput struct {
+	ExternalMerchantID model.ExternalMerchantID
+	OutletScope        model.MerchantOutletScope
+	LinkID             model.MerchantPaymentLinkID
+}
+
+// HistoryOutput lists all versions of a logical link, newest first.
+type HistoryOutput struct {
+	Items []LinkView
 }
