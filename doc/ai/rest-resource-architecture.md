@@ -243,3 +243,85 @@ HEAD run the complete verification workflow above.
   tests; regenerate Swagger and compare semantically.
 - [ ] Run `make test-all` once after the complete implementation and the
   remaining required isolated E2E, Race, builds, vet and graphify checks.
+
+## Typed request construction and nested binding
+
+`TestRESTArchitectureFixtures` (typed subtests) reproduces these rules on valid,
+independently type-checked Go fixtures. `TestRESTResourceArchitecture` applies
+both rules to all discovered Resource packages under Development and Production,
+using shared `go/types` information for each profile.
+
+**UseCase Input construction:** composite literals, `new`, and explicit `var`
+construction/field mapping belong in `serdser.go`, even when the input type is
+an alias or its name does not end in `Input` (the resolved UseCase signature
+identifies data arguments). A handler may hold a complete mapper result, with
+inferred or explicit variable type, but must not construct/map its fields.
+A zero-valued declared input passed to Core is construction. A variable that
+is only a temporary or a UseCase output, scalar, or dependency/wiring bundle
+is not an input construction. Diagnostics: `inline UseCase input construction`.
+
+```go
+// Incorrect in create.go:
+var input agreementuc.CreateTemplateInput
+input.Name = req.Name
+// ... pass input to the UseCase
+
+// Correct in create.go:
+input, ok := toCreateTemplateInput(c)
+if !ok {
+    return
+}
+// serdser.go owns construction, validation and explicit mapping.
+```
+
+**Nested HTTP binding:** request binding must not populate a Core entity,
+UseCase input, repository/external DTO or generated Proto, either directly or
+through any reachable bindable named/embedded field, pointer, slice, array,
+map or nested struct. Independent transport records are allowed. The analyzer
+tracks resolved types (including aliases, defined types and instantiations),
+visits each type once per bind target and handles recursive DTOs without
+re-entering cycles. This is a bounded typed check, not whole-program taint
+analysis. Diagnostic: `direct binding to Core`.
+
+```go
+// Incorrect: JSON/query/header input reaches an internal record.
+type createRequest struct {
+    Payload *agreementuc.MerchantTermsProposal `json:"payload"`
+}
+
+// Correct: declare an independent DTO and explicitly map it in serdser.go.
+type merchantTermsRequest struct {
+    PlanIDs []model.FinancingPlanID `json:"plan_ids"`
+    Channels []model.PurchaseChannel `json:"purchase_channels"`
+    CommissionMinBPS *model.RateBPS `json:"commission_min_bps,omitempty"`
+    CommissionMaxBPS *model.RateBPS `json:"commission_max_bps,omitempty"`
+}
+type createRequest struct {
+    Payload *merchantTermsRequest `json:"payload"`
+}
+```
+
+The check is binding-specific: ordinary unexported fields cannot be populated;
+embedded fields can promote visible fields. `json:"-"` excludes only JSON,
+`form:"-"` only query/form, `header:"-"` only header, and `uri:"-"` only URI.
+An unspecified/dynamic binding mode is conservatively checked; a JSON-only
+ignore never authorizes other modes. Output-only DTOs and schema-only types are
+not binding targets. Scalar named types, enum, UUID, `time.Time`,
+`json.RawMessage` and opaque model scalar structs with no exported record fields
+and a correctly typed text decoder preserve their existing representation.
+A custom JSON decoder alone does **not** make an entity safe to bind.
+
+The specific `model.SigningScope` legal value object is accepted only for its
+existing JSON decoder (`UnmarshalJSON([]byte) error`): it is deliberately not a
+persisted entity, and its codec rejects nonobjects, duplicate and unsupported
+scope keys. Do not copy or relax that existing legal contract merely to replace
+a type name. Other bind modes (query/header/URI) are not exempt. Fixtures check
+that a different model entity with custom JSON decoder is still rejected;
+`TestSigningScopeRequestPreservesStrictCodec` verifies the actual production
+codec through Gin. `TestMerchantTermsRequestPreservesBindingContract`,
+`TestFinancingScheduleRequestPreservesBindingContract`, and
+`TestCommercialTermsRequestPreservesStrictBindingContract` compare old and new
+nested request binding and explicit projection, including null/empty values,
+invalid fields, exact integer precision and strict JSON where previously used.
+Public Swagger names remain unchanged; use `make swagger` to verify its
+tracked files have zero diff.
