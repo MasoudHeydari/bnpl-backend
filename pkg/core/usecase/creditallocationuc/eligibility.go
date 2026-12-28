@@ -21,12 +21,6 @@ type EligibilityInput struct {
 	GroupCode    *string `json:"group_code"`
 }
 
-// EligibilityOutput is an administrative view, of the entry and its current membership.
-type EligibilityOutput struct {
-	Entry      model.CreditEligibilityEntry `json:"entry"`
-	Membership *model.CreditGroupMembership `json:"membership"`
-}
-
 // RegisterEligibilityInTx registers an identity by national code and optionally
 // changes the one effective membership. The importer calls this operation
 // under the exclusive configuration lock.
@@ -74,31 +68,6 @@ func RegisterEligibilityInTx(ctx context.Context, q repo.CreditAllocationTxQuery
 
 func sameGroup(a, b *string) bool {
 	return (a == nil && b == nil) || (a != nil && b != nil && *a == *b)
-}
-
-// ImportEligibility is an atomic, bounded administrative import. Validation
-// and all identity conflicts are checked before the transaction commits.
-// JSON decoding belongs to the transport adapter; the core accepts typed rows.
-func (uc *UseCase) ImportEligibility(ctx context.Context, commandID uuid.UUID, rows []EligibilityInput, actor string) ([]model.CreditEligibilityEntry, error) {
-	return uc.importEligibility(
-		ctx,
-		commandID,
-		"credit.eligibility.import",
-		rows,
-		actor,
-	)
-}
-
-// PutEligibility registers a person or changes/removes their group. It has a
-// separate operation identity from a one-row batch import.
-func (uc *UseCase) PutEligibility(ctx context.Context, commandID uuid.UUID, row EligibilityInput, actor string) ([]model.CreditEligibilityEntry, error) {
-	return uc.importEligibility(
-		ctx,
-		commandID,
-		"credit.eligibility.put",
-		[]EligibilityInput{row},
-		actor,
-	)
 }
 
 func (uc *UseCase) importEligibility(
@@ -162,40 +131,6 @@ func (uc *UseCase) importEligibility(
 	)
 }
 
-func (uc *UseCase) GetEligibility(ctx context.Context, id uuid.UUID) (EligibilityOutput, error) {
-	var out EligibilityOutput
-	err := uc.tx(ctx, false, func(ctx context.Context, _ repo.Tx, q repo.CreditAllocationTxQueryer) error {
-		var err error
-		out.Entry, err = q.GetEligibility(ctx, id)
-		if err != nil {
-			return err
-		}
-		membership, err := q.GetMembership(ctx, id)
-		if err == nil {
-			out.Membership = &membership
-		} else if !cerr.IsCode(err, cerr.CodeResourceNotFound) {
-			return err
-		}
-		return nil
-	})
-	return out, err
-}
-
-func (uc *UseCase) ListEligibility(ctx context.Context, group *string, after *uuid.UUID, limit int) ([]model.CreditEligibilityEntry, error) {
-	if limit < 1 || limit > 500 {
-		return nil, invalidInput("limit")
-	}
-	if group != nil && !groupCodePattern.MatchString(*group) {
-		return nil, invalidInput("group_code")
-	}
-	var out []model.CreditEligibilityEntry
-	err := uc.tx(ctx, false, func(ctx context.Context, _ repo.Tx, q repo.CreditAllocationTxQueryer) error {
-		var err error
-		out, err = q.ListEligibility(ctx, group, after, limit)
-		return err
-	})
-	return out, err
-}
 func prevalidateImportBatch(rows []EligibilityInput, importMaxItems int) error {
 	if len(rows) == 0 || len(rows) > importMaxItems {
 		return invalidInput("rows")

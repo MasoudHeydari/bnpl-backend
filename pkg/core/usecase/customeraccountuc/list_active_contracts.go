@@ -117,3 +117,23 @@ func contractFinancingPlan(contract model.Contract) model.FinancingPlanPresentat
 		InitialPaymentRequired: contract.FinancingInitialPayment,
 	}
 }
+
+// ListActiveContractsInput identifies the authenticated external customer and keyset page.
+//
+// ExternalSubjectID is the Identity Service subject ID (x-auth-subject-id /
+// customer_profiles.external_subject_id), not customer_profiles.id and not
+// ExternalCustomerID.
+type ListActiveContractsInput struct {
+	// ExternalSubjectID is the Identity Service subject mapped to customer_profiles.external_subject_id.
+	ExternalSubjectID model.ExternalSubjectID
+	// Page carries pagination request or response metadata.
+	Page pagination.KeysetRequest
+}
+
+// ListActiveContractsOutput carries the current contract page and keyset pagination metadata.
+type ListActiveContractsOutput struct {
+	// Contracts lists the matching contracts.
+	Contracts []ActiveContract
+	// Page carries pagination request or response metadata.
+	Page pagination.KeysetMeta
+}

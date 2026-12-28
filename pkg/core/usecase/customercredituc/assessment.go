@@ -6,19 +6,6 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 )
 
-// InitialLimitAssessmentInput carries customer profile context for initial limit assessment.
-type InitialLimitAssessmentInput struct {
-	// CustomerID is the internal customer_profiles.id primary key.
-	CustomerID model.CustomerID
-	// ExternalCustomerID is the Identity Service subject mapped to customer_profiles.external_customer_id.
-	ExternalCustomerID model.ExternalCustomerID
-	// Jurisdiction is the operating jurisdiction.
-	Jurisdiction model.Jurisdiction
-
-	// RequestedAt is when the assessment was requested.
-	RequestedAt time.Time
-}
-
 // InitialLimitAssessmentResult carries assessed initial limit decision material.
 type InitialLimitAssessmentResult struct {
 	// Outcome is the assessed decision outcome.

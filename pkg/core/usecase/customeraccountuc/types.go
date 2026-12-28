@@ -4,20 +4,7 @@ import (
 	"time"
 
 	"github.com/parstis/bnpl-backend/pkg/core/model"
-	"github.com/parstis/bnpl-backend/pkg/core/pagination"
 )
-
-// ListActiveContractsInput identifies the authenticated external customer and keyset page.
-//
-// ExternalSubjectID is the Identity Service subject ID (x-auth-subject-id /
-// customer_profiles.external_subject_id), not customer_profiles.id and not
-// ExternalCustomerID.
-type ListActiveContractsInput struct {
-	// ExternalSubjectID is the Identity Service subject mapped to customer_profiles.external_subject_id.
-	ExternalSubjectID model.ExternalSubjectID
-	// Page carries pagination request or response metadata.
-	Page pagination.KeysetRequest
-}
 
 // ActiveContract is an API-facing current purchased-order summary (active or canceling).
 type ActiveContract struct {
@@ -42,26 +29,6 @@ type ActiveContract struct {
 	Status model.ContractStatus
 	// CreatedAt is when the record was created.
 	CreatedAt time.Time
-}
-
-// ListActiveContractsOutput carries the current contract page and keyset pagination metadata.
-type ListActiveContractsOutput struct {
-	// Contracts lists the matching contracts.
-	Contracts []ActiveContract
-	// Page carries pagination request or response metadata.
-	Page pagination.KeysetMeta
-}
-
-// GetContractInstallmentsInput identifies the authenticated external customer and target contract.
-//
-// ExternalSubjectID is the Identity Service subject ID (x-auth-subject-id /
-// customer_profiles.external_subject_id), not customer_profiles.id and not
-// ExternalCustomerID.
-type GetContractInstallmentsInput struct {
-	// ExternalSubjectID is the Identity Service subject mapped to customer_profiles.external_subject_id.
-	ExternalSubjectID model.ExternalSubjectID
-	// ContractID identifies the contract.
-	ContractID model.ContractID
 }
 
 // InstallmentView is the API-facing installment schedule row.
@@ -97,43 +64,6 @@ type NextPayableInstallmentView struct {
 	DueAt time.Time
 	// Status is the current lifecycle status.
 	Status model.InstallmentStatus
-}
-
-// GetContractInstallmentsOutput carries the contract order summary and installment schedule.
-type GetContractInstallmentsOutput struct {
-	// ContractID identifies the contract.
-	ContractID model.ContractID
-	// RequestedAmountMinor is the requested amount in minor currency units.
-	RequestedAmountMinor uint64
-	// Currency is the ISO currency for monetary amounts.
-	Currency model.Currency
-	// CreditKind identifies the independent credit account that financed the contract.
-	CreditKind model.CreditKind
-	// FinancingPlan is the immutable plan sold on this contract.
-	FinancingPlan model.FinancingPlanPresentation
-
-	// InstallmentCount is the number of installments in the schedule.
-	InstallmentCount int
-	// Status is the current lifecycle status.
-	Status model.ContractStatus
-	// CreatedAt is when the record was created.
-	CreatedAt time.Time
-	// NextPayable describes the next payable installment when one exists.
-	NextPayable *NextPayableInstallmentView
-	// Installments lists the installment views or records.
-	Installments []InstallmentView
-}
-
-// ListUnpaidInstallmentsInput identifies the authenticated external customer and keyset page.
-//
-// ExternalSubjectID is the Identity Service subject ID (x-auth-subject-id /
-// customer_profiles.external_subject_id), not customer_profiles.id and not
-// ExternalCustomerID.
-type ListUnpaidInstallmentsInput struct {
-	// ExternalSubjectID is the Identity Service subject mapped to customer_profiles.external_subject_id.
-	ExternalSubjectID model.ExternalSubjectID
-	// Page carries pagination request or response metadata.
-	Page pagination.KeysetRequest
 }
 
 // UnpaidInstallment is an API-facing unpaid installment summary.
@@ -231,29 +161,6 @@ type RepaymentSummary struct {
 	HasPendingPayment bool
 }
 
-// ListUnpaidInstallmentsOutput carries the unpaid installment page, customer-wide
-// repayment summary, and keyset pagination metadata.
-type ListUnpaidInstallmentsOutput struct {
-	// Installments lists the installment views or records for the current page.
-	Installments []UnpaidInstallment
-	// Repayment is the customer-wide repayment position (not page-scoped).
-	Repayment RepaymentSummary
-	// Page carries pagination request or response metadata.
-	Page pagination.KeysetMeta
-}
-
-// ListPaymentsInput identifies the authenticated external customer and keyset page.
-//
-// ExternalSubjectID is the Identity Service subject ID (x-auth-subject-id /
-// customer_profiles.external_subject_id), not customer_profiles.id and not
-// ExternalCustomerID.
-type ListPaymentsInput struct {
-	// ExternalSubjectID is the Identity Service subject mapped to customer_profiles.external_subject_id.
-	ExternalSubjectID model.ExternalSubjectID
-	// Page carries pagination request or response metadata.
-	Page pagination.KeysetRequest
-}
-
 // Payment is an API-facing finalized installment payment attempt summary.
 type Payment struct {
 	// ID uniquely identifies the record.
@@ -274,12 +181,4 @@ type Payment struct {
 	CreatedAt time.Time
 	// CompletedAt is when the payment attempt completed, if finalized.
 	CompletedAt *time.Time
-}
-
-// ListPaymentsOutput carries the payment page and keyset pagination metadata.
-type ListPaymentsOutput struct {
-	// Payments lists the payment records.
-	Payments []Payment
-	// Page carries pagination request or response metadata.
-	Page pagination.KeysetMeta
 }

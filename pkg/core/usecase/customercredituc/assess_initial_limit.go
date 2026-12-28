@@ -2,6 +2,7 @@ package customercredituc
 
 import (
 	"context"
+	"time"
 
 	"github.com/parstis/bnpl-backend/pkg/core/external/creditassessment"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
@@ -75,4 +76,17 @@ func (uc *UseCase) assessInitialLimitWithPolicy(
 		PolicyVersion: selected.Ref().Version,
 		ReasonCodes:   []string{terms.ApprovalReasonCode},
 	}, nil
+}
+
+// InitialLimitAssessmentInput carries customer profile context for initial limit assessment.
+type InitialLimitAssessmentInput struct {
+	// CustomerID is the internal customer_profiles.id primary key.
+	CustomerID model.CustomerID
+	// ExternalCustomerID is the Identity Service subject mapped to customer_profiles.external_customer_id.
+	ExternalCustomerID model.ExternalCustomerID
+	// Jurisdiction is the operating jurisdiction.
+	Jurisdiction model.Jurisdiction
+
+	// RequestedAt is when the assessment was requested.
+	RequestedAt time.Time
 }

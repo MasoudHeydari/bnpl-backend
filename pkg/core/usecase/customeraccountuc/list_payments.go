@@ -157,3 +157,23 @@ func completedAt(row model.PaymentAttempt) *time.Time {
 		return nil
 	}
 }
+
+// ListPaymentsInput identifies the authenticated external customer and keyset page.
+//
+// ExternalSubjectID is the Identity Service subject ID (x-auth-subject-id /
+// customer_profiles.external_subject_id), not customer_profiles.id and not
+// ExternalCustomerID.
+type ListPaymentsInput struct {
+	// ExternalSubjectID is the Identity Service subject mapped to customer_profiles.external_subject_id.
+	ExternalSubjectID model.ExternalSubjectID
+	// Page carries pagination request or response metadata.
+	Page pagination.KeysetRequest
+}
+
+// ListPaymentsOutput carries the payment page and keyset pagination metadata.
+type ListPaymentsOutput struct {
+	// Payments lists the payment records.
+	Payments []Payment
+	// Page carries pagination request or response metadata.
+	Page pagination.KeysetMeta
+}

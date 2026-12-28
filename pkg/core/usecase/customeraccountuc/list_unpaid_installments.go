@@ -357,7 +357,7 @@ func toUnpaidInstallment(
 		ID:                         row.ID,
 		ContractID:                 *row.ContractID,
 		MerchantProfileID:          row.MerchantProfileID,
-		MerchantOutletID:    row.MerchantOutletID,
+		MerchantOutletID:           row.MerchantOutletID,
 		InstallmentOrder:           row.InstallmentOrder,
 		PrincipalAmountMinor:       row.PrincipalAmountMinor,
 		TotalAmountMinor:           row.TotalAmountMinor,
@@ -376,4 +376,27 @@ func customerPayableView(i model.Installment, charges []model.InstallmentCharge)
 		return nil
 	}
 	return &assessment.AmountMinor
+}
+
+// ListUnpaidInstallmentsInput identifies the authenticated external customer and keyset page.
+//
+// ExternalSubjectID is the Identity Service subject ID (x-auth-subject-id /
+// customer_profiles.external_subject_id), not customer_profiles.id and not
+// ExternalCustomerID.
+type ListUnpaidInstallmentsInput struct {
+	// ExternalSubjectID is the Identity Service subject mapped to customer_profiles.external_subject_id.
+	ExternalSubjectID model.ExternalSubjectID
+	// Page carries pagination request or response metadata.
+	Page pagination.KeysetRequest
+}
+
+// ListUnpaidInstallmentsOutput carries the unpaid installment page, customer-wide
+// repayment summary, and keyset pagination metadata.
+type ListUnpaidInstallmentsOutput struct {
+	// Installments lists the installment views or records for the current page.
+	Installments []UnpaidInstallment
+	// Repayment is the customer-wide repayment position (not page-scoped).
+	Repayment RepaymentSummary
+	// Page carries pagination request or response metadata.
+	Page pagination.KeysetMeta
 }
