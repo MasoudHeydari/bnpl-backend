@@ -51,6 +51,9 @@ VALUES ($1, $2, $3, $4)`,
 	add(physical, first, true, now)
 	add(physical, model.ExternalPosGpsID(uuid.New()), true, now.Add(time.Second))
 	add(physical, model.ExternalPosGpsID(uuid.New()), false, now.Add(-time.Second))
+	single := makeOutlet(`["PHYSICAL"]`)
+	singleID := model.ExternalPosGpsID(uuid.New())
+	add(single, singleID, true, now)
 	disabled := makeOutlet(`["PHYSICAL"]`)
 	add(disabled, model.ExternalPosGpsID(uuid.New()), false, now)
 	empty := makeOutlet(`["PHYSICAL"]`)
@@ -63,6 +66,7 @@ VALUES ($1, $2, $3, $4)`,
 		want   model.ExternalPosGpsID
 	}{
 		{"enabled_deterministic_order", physical, first},
+		{"one_enabled_terminal", single, singleID},
 		{"disabled", disabled, model.ExternalPosGpsID{}},
 		{"no_terminal", empty, model.ExternalPosGpsID{}},
 		{"non_physical", virtual, model.ExternalPosGpsID{}},
@@ -87,4 +91,17 @@ VALUES ($1, $2, $3, $4)`,
 			require.Equal(t, tc.want, actual)
 		})
 	}
+
+	t.Run("transaction_queryer", func(t *testing.T) {
+		err := pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
+			return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
+				outletQ := outlets.Tx(tx)
+				actual, err := outletQ.GetEnabledPosGpsIDByOutletID(ctx, physical)
+				require.NoError(t, err)
+				require.Equal(t, first, actual)
+				return nil
+			})
+		})
+		require.NoError(t, err)
+	})
 }
