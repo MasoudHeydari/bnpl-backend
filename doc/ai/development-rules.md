@@ -143,6 +143,34 @@ contracts; an engineering guideline is not permission to change product behavior
 
 ## Tests, verification and change workflow
 
+### Test integrity and production fidelity
+
+- Prove each behavioral defect with a failing regression on the unchanged
+  implementation before fixing it. Record the baseline, failure and actual
+  repaired result; a green count is not evidence that the defective path ran.
+- Never repair production behavior inside a test-only repository, adapter,
+  use case, fake, fixture, seed, decorator or copied SQL. Do not mask failures
+  with weakened assertions, swallowed errors/panics, skips or artificial
+  final state. In integration and end-to-end tests, execute the actual
+  production components whose behavior the test claims to verify.
+- Unit tests may isolate collaborators outside the unit under test. Integration
+  and end-to-end tests may simulate external services, inject named faults,
+  control clocks, observe calls or coordinate scheduling through bounded
+  barriers. These substitutions must not implement, bypass or alter the
+  internal logic being verified. Identify which real entry points and
+  components were exercised and which dependencies were simulated.
+- Check durable effects, authorization, error semantics and call counts as
+  applicable. Seed legitimate preconditions, not the outcome that the test
+  claims to prove. A deliberately tested panic must fail the assertion if
+  unexpected; a recovery wrapper must not turn it into a passing path.
+- If a separate production defect blocks a test, demonstrate and report it.
+  Correct it at its actual source if within approved scope, then rerun the
+  original test. Otherwise report that test as blocked and continue independent
+  work; do not make a misleading passing substitute.
+- Report actual failures, skips, unavailable scenarios and limitations.
+  Distinguish isolated consumer behavior from external provider conformance.
+
+
 - Follow existing package tests; put manual Python/smoke flows under
   `scripts/test/<flow-name>/` (reuse `scripts/test/lib`, use a thin runner
   resolving repo root and document its invocation). Integration PostgreSQL
