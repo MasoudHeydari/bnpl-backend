@@ -9,12 +9,12 @@ import (
 
 // RuleInput describes desired configuration, not a direct account mutation.
 type RuleInput struct {
-	Scope            model.CreditAllocationScope    `json:"scope" binding:"required" enums:"group,individual"`
+	Scope            model.CreditAllocationScope    `json:"scope"`
 	GroupCode        *string                        `json:"group_code"`
 	EligibilityID    *uuid.UUID                     `json:"eligibility_id"`
-	CreditKind       model.CreditKind               `json:"credit_kind" binding:"required" enums:"pay_in_installments,pay_next_month"`
-	Currency         model.Currency                 `json:"currency" binding:"required" enums:"IRR"`
-	Strategy         model.CreditAllocationStrategy `json:"strategy" binding:"required" enums:"disabled,fixed_limit,deny,inherit"`
+	CreditKind       model.CreditKind               `json:"credit_kind"`
+	Currency         model.Currency                 `json:"currency"`
+	Strategy         model.CreditAllocationStrategy `json:"strategy"`
 	FixedAmountMinor uint64                         `json:"fixed_amount_minor"`
 }
 

@@ -2,9 +2,12 @@ package creditallocationrs
 
 import (
 	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 
+	"github.com/gin-gonic/gin"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/creditallocationuc"
 
@@ -51,4 +54,35 @@ func TestCreditAllocationResponseProjectionPreservesWire(t *testing.T) {
 	after, err := json.Marshal(toEligibilityOutputResponse(out))
 	require.NoError(t, err)
 	require.JSONEq(t, string(before), string(after))
+}
+
+// The strict HTTP decoder does not enforce Gin binding tags; required domain
+// fields are validated by the UseCase. Preserve false vs missing pointer and
+// strict media type, unknown-field and trailing-body rejection at this edge.
+func TestCreditAllocationStrictRuleBindingContract(t *testing.T) {
+	for _, tc := range []struct {
+		name, contentType, body, golden string
+		status                          int
+	}{
+		{"disabled", "application/json", `{"credit_kind":"pay_next_month","currency":"IRR","enabled":false}`, `{"credit_kind":"pay_next_month","currency":"IRR","enabled":false}`, http.StatusOK},
+		{"missing_enabled", "application/json", `{"credit_kind":"pay_in_installments","currency":"IRR"}`, `{"credit_kind":"pay_in_installments","currency":"IRR","enabled":null}`, http.StatusOK},
+		{"unknown_field", "application/json", `{"enabled":true,"amount_minor":1}`, "", http.StatusBadRequest},
+		{"trailing_object", "application/json", `{"enabled":true} {}`, "", http.StatusBadRequest},
+		{"unsupported_media", "text/plain", `{"enabled":true}`, "", http.StatusUnsupportedMediaType},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			recorder := httptest.NewRecorder()
+			c, _ := gin.CreateTestContext(recorder)
+			c.Request = httptest.NewRequest(http.MethodPut, "/credit-allocation/default", strings.NewReader(tc.body))
+			c.Request.Header.Set("Content-Type", tc.contentType)
+			input, ok := parseDefaultInput(c)
+			require.Equal(t, tc.status == http.StatusOK, ok)
+			require.Equal(t, tc.status, recorder.Code)
+			if ok {
+				encoded, err := json.Marshal(input)
+				require.NoError(t, err)
+				require.Equal(t, tc.golden, string(encoded))
+			}
+		})
+	}
 }

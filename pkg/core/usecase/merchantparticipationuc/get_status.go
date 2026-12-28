@@ -36,7 +36,7 @@ type StatusOutput struct {
 // ParticipationSummary describes the relevant application without review or actor evidence.
 type ParticipationSummary struct {
 	Exists    bool                                     `json:"exists"`
-	RequestID *model.MerchantParticipationRequestID    `json:"request_id,omitempty" format:"uuid" swaggertype:"string"`
+	RequestID *model.MerchantParticipationRequestID    `json:"request_id,omitempty"`
 	Status    model.MerchantParticipationRequestStatus `json:"status,omitempty"`
 }
 
@@ -51,13 +51,13 @@ type AgreementSummary struct {
 	Status             model.AgreementStatus `json:"status,omitempty"`
 	Effective          bool                  `json:"effective"`
 	AcceptanceRequired bool                  `json:"acceptance_required"`
-	PendingAgreementID *model.AgreementID    `json:"pending_agreement_id,omitempty" format:"uuid" swaggertype:"string"`
+	PendingAgreementID *model.AgreementID    `json:"pending_agreement_id,omitempty"`
 }
 
 // FinancingSummary reports persisted exact-version eligibility separately from plan readiness.
 type FinancingSummary struct {
-	FinancingPlanID        model.FinancingPlanID        `json:"financing_plan_id" format:"uuid" swaggertype:"string"`
-	FinancingPlanVersionID model.FinancingPlanVersionID `json:"financing_plan_version_id" format:"uuid" swaggertype:"string"`
+	FinancingPlanID        model.FinancingPlanID        `json:"financing_plan_id"`
+	FinancingPlanVersionID model.FinancingPlanVersionID `json:"financing_plan_version_id"`
 	Status                 model.EligibilityStatus      `json:"status"`
 	Current                bool                         `json:"current"`
 }
@@ -73,7 +73,7 @@ type ReadinessSummary struct {
 	LocalReady            bool   `json:"local_ready"`
 	CommercialTermsReady  bool   `json:"commercial_terms_ready"`
 	HasLocalSellingOutlet bool   `json:"has_local_selling_outlet"`
-	SettlementReadiness   string `json:"settlement_readiness" enums:"unknown"`
+	SettlementReadiness   string `json:"settlement_readiness"`
 }
 
 // StatusBlocker is a stable machine code. Client localization is keyed by code.

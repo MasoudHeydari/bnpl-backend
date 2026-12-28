@@ -69,7 +69,7 @@ type OnboardingWizardStatus struct {
 	Readiness                  OnboardingWizardReadiness     `json:"readiness"`
 	Blockers                   []StatusBlocker               `json:"blockers"`
 	NextActions                []string                      `json:"next_actions"`
-	AgreementDocumentsAccess   string                        `json:"agreement_documents_access" enums:"available,restricted"`
+	AgreementDocumentsAccess   string                        `json:"agreement_documents_access"`
 	CanIssuePaymentLink        bool                          `json:"can_issue_payment_link"`
 	CanIssuePreviewPaymentLink bool                          `json:"can_issue_preview_payment_link"`
 	PurchaseAvailable          bool                          `json:"purchase_available"`
@@ -77,21 +77,21 @@ type OnboardingWizardStatus struct {
 }
 
 type OnboardingWizardDocument struct {
-	ID               model.AgreementID             `json:"id" swaggertype:"string" format:"uuid"`
+	ID               model.AgreementID             `json:"id"`
 	Status           model.AgreementStatus         `json:"status"`
-	TemplateID       model.AgreementTemplateID     `json:"template_id" swaggertype:"string" format:"uuid"`
+	TemplateID       model.AgreementTemplateID     `json:"template_id"`
 	TemplateVersion  int                           `json:"template_version"`
 	Digest           string                        `json:"document_sha256,omitempty"`
 	Acknowledged     bool                          `json:"acknowledged"`
 	Effective        bool                          `json:"effective"`
-	MasterID         *model.AgreementID            `json:"master_id,omitempty" swaggertype:"string" format:"uuid"`
-	PlanVersionID    *model.FinancingPlanVersionID `json:"plan_version_id,omitempty" swaggertype:"string" format:"uuid"`
+	MasterID         *model.AgreementID            `json:"master_id,omitempty"`
+	PlanVersionID    *model.FinancingPlanVersionID `json:"plan_version_id,omitempty"`
 	ApprovalRevision int64                         `json:"approval_revision,omitempty"`
 }
 
 type OnboardingWizardPoint struct {
-	ID                 model.MerchantAcceptancePointID     `json:"id" swaggertype:"string" format:"uuid"`
-	Channel            model.ExternalSalesChannelID        `json:"sales_channel_id" swaggertype:"string"`
+	ID                 model.MerchantAcceptancePointID     `json:"id"`
+	Channel            model.ExternalSalesChannelID        `json:"sales_channel_id"`
 	Status             model.MerchantAcceptancePointStatus `json:"status"`
 	LifecycleRevision  int64                               `json:"lifecycle_revision"`
 	Selected           bool                                `json:"selected"`
@@ -103,9 +103,9 @@ type OnboardingWizardPoint struct {
 }
 
 type OnboardingWizardReadiness struct {
-	CommercialTerms       string     `json:"commercial_terms" enums:"unconfirmed,snapshot_available"`
-	PublicationCommercial string     `json:"publication_commercial" enums:"unknown,ready,blocked"`
-	SettlementReadiness   string     `json:"settlement_readiness" enums:"unknown,ready,not_configured,not_ready,destination_changed"`
+	CommercialTerms       string     `json:"commercial_terms"`
+	PublicationCommercial string     `json:"publication_commercial"`
+	SettlementReadiness   string     `json:"settlement_readiness"`
 	SettlementObservedAt  *time.Time `json:"settlement_observed_at,omitempty"`
 	OperationalReady      bool       `json:"operational_ready"`
 }

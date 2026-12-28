@@ -65,3 +65,29 @@ func TestPolicyResponseProjectionPreservesWire(t *testing.T) {
 	require.NoError(t, err)
 	require.JSONEq(t, string(before), string(after))
 }
+
+// Assert bytes, not JSONEq's floating-point number comparison: large IRR
+// amounts and RawMessage nested values must retain their exact digits.
+func TestRuntimeSimulationTransportPreservesRawBytes(t *testing.T) {
+	const body = `{"facts":{"amount":18446744073709551615},"draft":{"scope":"global","subject_id":"*","priority":1,"configuration":{"amount":18446744073709551615},"conditions":null}}`
+	var old policymanagementuc.RuntimeSimulationInput
+	var dto runtimeSimulationRequest
+	require.NoError(t, json.Unmarshal([]byte(body), &old))
+	require.NoError(t, json.Unmarshal([]byte(body), &dto))
+	before, err := json.Marshal(old)
+	require.NoError(t, err)
+	after, err := json.Marshal(toRuntimeSimulationInput(dto))
+	require.NoError(t, err)
+	require.Equal(t, before, after)
+	require.Equal(t, "18446744073709551615", string(old.Facts["amount"]))
+	require.Equal(t, `{"amount":18446744073709551615}`, string(old.Draft.Configuration))
+	require.Equal(t, "null", string(old.Draft.Conditions))
+	const raw = `{"amount":18446744073709551615,"decimal":1.25}`
+	result := policymanagementuc.RuntimeSimulationResult{Output: json.RawMessage(raw), Outputs: []policymanagementuc.SimulationOutput{{AssignmentID: "candidate", Output: json.RawMessage(raw)}}}
+	before, err = json.Marshal(result)
+	require.NoError(t, err)
+	after, err = json.Marshal(toRuntimeSimulationResultResponse(result))
+	require.NoError(t, err)
+	require.Equal(t, before, after)
+	require.Contains(t, string(after), raw)
+}

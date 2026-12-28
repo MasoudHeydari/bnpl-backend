@@ -9,9 +9,9 @@ import (
 // DefaultInput switches the public risk assessment path on or off. It has no
 // amount field: the future risk algorithm owns the approved amount.
 type DefaultInput struct {
-	CreditKind model.CreditKind `json:"credit_kind" binding:"required" enums:"pay_in_installments,pay_next_month"`
-	Currency   model.Currency   `json:"currency" binding:"required" enums:"IRR"`
-	Enabled    *bool            `json:"enabled" binding:"required"`
+	CreditKind model.CreditKind `json:"credit_kind"`
+	Currency   model.Currency   `json:"currency"`
+	Enabled    *bool            `json:"enabled"`
 }
 
 func (uc *UseCase) PutDefault(ctx context.Context, input DefaultInput, actor string) (model.CreditAllocationRule, error) {

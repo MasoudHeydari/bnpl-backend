@@ -22,7 +22,7 @@ import (
 // Decisions, Assignments, Contracts, Payments, or Financial Core state, and it
 // never mutates the Runtime cache.
 type RuntimeSimulationInput struct {
-	Facts map[string]json.RawMessage `json:"facts,omitempty" swaggertype:"object"`
+	Facts map[string]json.RawMessage `json:"facts,omitempty"`
 	// EvaluationAt selects which assignment intervals are effective. Zero uses
 	// the injected clock.
 	EvaluationAt time.Time `json:"evaluation_at,omitempty"`
@@ -38,8 +38,8 @@ type RuntimeSimulationDraft struct {
 	Scope         string          `json:"scope"`
 	SubjectID     string          `json:"subject_id"`
 	Priority      int             `json:"priority"`
-	Configuration json.RawMessage `json:"configuration" swaggertype:"object"`
-	Conditions    json.RawMessage `json:"conditions" swaggertype:"object"`
+	Configuration json.RawMessage `json:"configuration"`
+	Conditions    json.RawMessage `json:"conditions"`
 }
 
 // RuntimeSimulationResult reports selection against live assignments (+ draft).
@@ -52,7 +52,7 @@ type RuntimeSimulationResult struct {
 	Selected        []SimulationExamined `json:"selected,omitempty"`
 	Denied          bool                 `json:"denied"`
 	SelectedReason  string               `json:"selected_reason,omitempty"`
-	Output          json.RawMessage      `json:"output,omitempty" swaggertype:"object"`
+	Output          json.RawMessage      `json:"output,omitempty"`
 	Shadowed        []SimulationExamined `json:"shadowed,omitempty"`
 	NotEvaluated    []SimulationExamined `json:"not_evaluated,omitempty"`
 	NotEffective    []SimulationExamined `json:"not_effective,omitempty"`
@@ -64,7 +64,7 @@ type RuntimeSimulationResult struct {
 // SimulationOutput associates a versioned evaluator result with its candidate.
 type SimulationOutput struct {
 	AssignmentID string          `json:"assignment_id"`
-	Output       json.RawMessage `json:"output,omitempty" swaggertype:"object"`
+	Output       json.RawMessage `json:"output,omitempty"`
 }
 
 // SimulationExamined describes one candidate considered during simulation.
