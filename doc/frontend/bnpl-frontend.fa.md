@@ -459,7 +459,7 @@ Idempotency-Key: 550e8400-e29b-41d4-a716-446655440000
 - `status=confirming/processing`: Pending.
 - Timeout Confirm: `confirmation-status` را Poll کنید؛ اگر همان فرمان دوباره ارسال شد، **همان Key و همان نسل** را نگه دارید. OTP مصرف‌شده دوباره مجوز پرداخت نمی‌دهد؛ در صورت نیاز OTP تازه با همان Key فرمان قبلی دریافت کنید.
 - `payment_required` فقط نیاز فعلی به پرداخت است، نه نوع اولیهٔ طرح. پس از پرداخت/تکمیل/لغو یا در حالت تطبیق مبهم، URL قدیمی را استفاده نکنید.
-- فقط زمانی که `next_action=retry_payment` و `retry_payment_token` از GET معتبر دریافت شده، با تصمیم صریح کاربر Key تازه بسازید. مثال: `Idempotency-Key: 550e8400-e29b-41d4-a716-446655440001` و بدنهٔ `{"evaluation_generation":1,"otp":"654321","retry_payment_token":"<توکن دریافتی>"}`. Key، نسل و توکن را برای Replay شبکه‌ای یا refresh حفظ کنید. تغییر توکن زیر همان Key تعارض است. درخواست اولیهٔ Confirm، حتی اگر تلاشش شکست بخورد، Retry تلقی نمی‌شود.
+- فقط زمانی که `next_action=retry_payment` از GET معتبر دریافت شده، با تصمیم صریح کاربر Key تازه بسازید. مثال: `Idempotency-Key: 550e8400-e29b-41d4-a716-446655440001` و بدنهٔ `{"evaluation_generation":1,"otp":"654321"}`. Key و نسل را برای Replay شبکه‌ای یا refresh حفظ کنید. Backend تلاش قبلی را انتخاب و کنترل می‌کند. پس از مصرف OTP و پاسخ گم‌شده از confirmation-status برای بازیابی وضعیت استفاده کنید؛ OTP مصرف‌شده را برای عملیات تازه به کار نبرید. درخواست اولیهٔ Confirm، حتی اگر تلاشش شکست بخورد، Retry تلقی نمی‌شود.
 
 ### مرحلهٔ پنجم: Recovery با Confirmation Status
 
@@ -486,7 +486,7 @@ Idempotency-Key: 550e8400-e29b-41d4-a716-446655440000
 | ایجاد | `POST /api/v1/payment/links/{token}/checkout/sessions` | پس از ورود، مبلغ `requested_amount_minor` و `currency` را با `Idempotency-Key` بفرستید. توکن Session در مسیر صفحهٔ میزبانی‌شده قابل بازیابی باشد. JWT به claim موبایل نیاز ندارد. |
 | خواندن و ادامه | `GET /api/v1/payment/links/checkout/sessions/{session_token}` | مالک واردشده وضعیت، گزینه‌ها، نسل ارزیابی و Offer موجود را می‌خواند. |
 | انتخاب | `PUT /api/v1/payment/links/checkout/sessions/{session_token}/selection` | `credit_kind` و `expected_evaluation_generation`؛ Offer را از سرور نمایش دهید. |
-| تأیید | `POST /api/v1/payment/links/checkout/sessions/{session_token}/confirm` | `Idempotency-Key` اجباری و `evaluation_generation` پذیرفته‌شده؛ برای Retry صریح فقط پس از `retry_payment_available=true`، کلید تازه و `retry_payment_token` دریافتی را بفرستید. بدون OTP خرید و بدون ترمینال. |
+| تأیید | `POST /api/v1/payment/links/checkout/sessions/{session_token}/confirm` | `Idempotency-Key` اجباری و `evaluation_generation` پذیرفته‌شده؛ برای Retry صریح فقط پس از `retry_payment_available=true`، کلید تازه تولیدشده توسط Client را بفرستید. بدون OTP خرید و بدون ترمینال. |
 
 یک لینک قابل‌استفادهٔ مجدد چند خرید مستقل می‌پذیرد. هر کلید در دامنهٔ مشتری و ریشهٔ لینک برای یک خرید است؛ در retry همان کلید و همان درخواست را بفرستید. پس از rotate خرید قبلی را با لینک تازه تکرار یا منتقل نکنید. خرید مستقل به کلید تازه نیاز دارد.
 
