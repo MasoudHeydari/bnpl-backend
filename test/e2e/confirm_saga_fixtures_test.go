@@ -273,6 +273,11 @@ func seedManagedCheckoutPolicy(
 	})
 	require.NoError(t, err)
 
+	if h.realPolicyApp != nil {
+		assignment := publishGuardPolicy(t, h.realPolicyApp, configuredcheckout.FamilyCode, "merchant_profile", merchant.String(), string(raw))
+		return assignment.PolicyID
+	}
+
 	policyID := uuid.NewString()
 	require.NoError(t, h.managedStore.Add(managedpolicyfixture.Candidate{
 		Family:        configuredcheckout.FamilyCode,

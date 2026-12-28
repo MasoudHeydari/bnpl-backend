@@ -33,6 +33,8 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/merchantadmission"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	checkoutcatalog "github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/checkout/catalog"
+	collectionsv3 "github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/collections/v3"
+	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/customerfinancingfee"
 	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/merchantcommission"
 	settlementpolicy "github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/merchantsettlement"
 	"github.com/parstis/bnpl-backend/pkg/core/purchasegate"
@@ -41,6 +43,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/trace"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/agreementuc"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/checkoutsessionuc"
+	"github.com/parstis/bnpl-backend/pkg/core/usecase/collectionsuc"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/contractuc"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/decisionuc"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/financialcorepaymentresultuc"
@@ -143,7 +146,9 @@ type confirmSagaHarness struct {
 	fingerprintHasher      fingerprint.Hasher
 	repos                  bootstrap.Repos
 	managedStore           *managedpolicyfixture.Store
+	realPolicyApp          *bootstrap.App
 	organizationalCapacity *agreementuc.OwnerCapacityChecker
+	collections            *collectionsuc.UseCase
 
 	CheckoutSession            *checkoutsessionuc.UseCase
 	OTP                        *otpusecase.UseCase
@@ -169,6 +174,7 @@ type confirmSagaHarnessOptions struct {
 	checkoutClock                            func(coreclock.Clock) coreclock.Clock
 	customerSubjectResolver                  extcustomer.SubjectResolver
 	organizationalCredit                     bool
+	realCreditGuards                         bool
 	hooks                                    checkoutsessionuc.ConfirmationSagaHooks
 	externalCustomerID                       model.ExternalCustomerID
 	beforeTerminalCheckoutPaymentReplacement func(context.Context) error
@@ -262,8 +268,28 @@ func newConfirmSagaHarness(t *testing.T, opts confirmSagaHarnessOptions) *confir
 	policyRegistry, err := managedpolicyfixture.Registry()
 	require.NoError(t, err)
 
+	var runtimeStore repo.ManagedPolicy = managedStore
+	var realPolicyApp *bootstrap.App
+	if opts.realCreditGuards {
+		// S5-03 uses the same durable policy repository as Bootstrap. The
+		// policy management clock remains wall time so cleanup expires the
+		// actual fixture interval even when the checkout clock simulates debt.
+		management, managementErr := policymanagementuc.New(pool, repos.ManagedPolicy, repos.Decision, infra.Clock, policyRegistry)
+		require.NoError(t, managementErr)
+		app.Infrastructure = infra
+		app.UseCases.PolicyManagement = management
+		realPolicyApp = app
+		runtimeStore = repos.ManagedPolicy
+		rawCollections, marshalErr := json.Marshal(collectionsv3.New(fixedClock.BusinessLocation()).Configuration())
+		require.NoError(t, marshalErr)
+		publishGuardPolicy(t, app, collectionsv3.FamilyCode, "global", "*", string(rawCollections))
+		publishGuardPolicy(t, app, customerfinancingfee.FamilyCode, "global", "*", `{"first_installment_rate_bps":0,"subsequent_installment_rate_bps":0,"currency":"IRR"}`)
+		publishGuardPolicy(t, app, merchantcommission.FamilyCode, "global", "*", `{"default_rate_bps":200,"channel_rates":{},"currency":"IRR"}`)
+		publishGuardPolicy(t, app, settlementpolicy.FamilyCode, "global", "*", `{"installments":[{"month_offset":1,"day_of_month":10,"share_bps":10000}],"business_day_adjustment":"none"}`)
+	}
+
 	managedRuntime, err := policymanagementuc.NewRuntime(
-		managedStore,
+		runtimeStore,
 		policyRegistry,
 		fixedClock,
 		repos.CheckoutDecisionAllocation,
@@ -275,8 +301,9 @@ func newConfirmSagaHarness(t *testing.T, opts confirmSagaHarnessOptions) *confir
 	var contractGuard contractuc.NewCreditUsageGuard = contractfixture.PersonalCreditUsage{}
 	var scopeGate purchasegate.Decider = purchasegate.AllowAll{}
 	var organizationalCapacity *agreementuc.OwnerCapacityChecker
-	if opts.organizationalCredit {
-		gate, guard, capacity := newOrganizationalCheckoutGuards(
+	var collectionsUC *collectionsuc.UseCase
+	if opts.organizationalCredit || opts.realCreditGuards {
+		gate, guard, capacity, realCollections := newOrganizationalCheckoutGuards(
 			t,
 			cfg,
 			pool,
@@ -286,6 +313,7 @@ func newConfirmSagaHarness(t *testing.T, opts confirmSagaHarnessOptions) *confir
 			managedRuntime,
 		)
 		decisionGuard, contractGuard, scopeGate, organizationalCapacity = guard, guard, gate, capacity
+		collectionsUC = realCollections
 	}
 
 	decisionUC, err := cfg.NewDecisionUseCase(
@@ -564,6 +592,13 @@ func newConfirmSagaHarness(t *testing.T, opts confirmSagaHarnessOptions) *confir
 	)
 	require.NoError(t, err)
 
+	if opts.realCreditGuards {
+		paymentResultUC.WithCollectionsCoordination(repos.CustomerProfile, func(ctx context.Context, id model.CustomerID) error {
+			_, err := collectionsUC.AssessCustomer(ctx, id)
+			return err
+		})
+	}
+
 	ctx := trace.WithTraceID(context.Background(), uuid.NewString())
 	ctx = trace.WithCorrelationID(ctx, uuid.NewString())
 
@@ -580,7 +615,9 @@ func newConfirmSagaHarness(t *testing.T, opts confirmSagaHarnessOptions) *confir
 		fingerprintHasher:          infra.FingerprintHasher,
 		repos:                      repos,
 		organizationalCapacity:     organizationalCapacity,
+		collections:                collectionsUC,
 		managedStore:               managedStore,
+		realPolicyApp:              realPolicyApp,
 		CheckoutSession:            checkoutUC,
 		OTP:                        otpUC,
 		PaymentResult:              paymentResultUC,

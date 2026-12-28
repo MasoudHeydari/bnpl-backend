@@ -413,7 +413,7 @@ func newOrganizationalCheckoutGuards(
 	infra bootstrap.Infrastructure,
 	clk *adapterclock.Fixed,
 	runtime *policymanagementuc.Runtime,
-) (*purchasegate.Gate, *purchasegate.Guard, *agreementuc.OwnerCapacityChecker) {
+) (*purchasegate.Gate, *purchasegate.Guard, *agreementuc.OwnerCapacityChecker, *collectionsuc.UseCase) {
 	t.Helper()
 
 	validator, err := agreementuc.NewGuaranteeValidator(pool, repos.Agreement, repos.GuaranteeCreditAccount, clk)
@@ -452,5 +452,5 @@ func newOrganizationalCheckoutGuards(
 	guard, err := purchasegate.NewGuard(gate, collectionsUC, repos.CreditOwner, repos.CustomerProfile, capacity)
 	require.NoError(t, err)
 
-	return gate, guard, capacity
+	return gate, guard, capacity, collectionsUC
 }
