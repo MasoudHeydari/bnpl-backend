@@ -208,3 +208,36 @@ func (uc *UseCase) loadSales(
 
 	return sales, nil
 }
+
+// ListSalesInput identifies the authenticated external merchant and pagination mode.
+//
+// ExternalMerchantID is the Merchant Workspace identity (merchant_profiles.external_merchant_id), not merchant_profiles.id.
+//
+// Exactly one of Keyset or Offset is consumed according to Mode.
+type ListSalesInput struct {
+	// ExternalMerchantID is the resolved Merchant identity mapped to merchant_profiles.external_merchant_id.
+	ExternalMerchantID model.ExternalMerchantID
+	// OutletScope is the resolved authorization scope for the query.
+	OutletScope model.MerchantOutletScope
+	// PurchaseChannel optionally filters sales to one trusted channel
+	// (for example payment_link). Empty means all channels.
+	PurchaseChannel model.PurchaseChannel
+	// Mode selects the pagination mode.
+	Mode PaginationMode
+	// Keyset carries keyset pagination parameters or results.
+	Keyset pagination.KeysetRequest
+	// Offset carries offset pagination parameters or results.
+	Offset pagination.OffsetRequest
+}
+
+// ListSalesOutput carries the sales page and pagination metadata for the selected mode.
+//
+// Keyset is set when Mode is keyset. Page is set when Mode is page.
+type ListSalesOutput struct {
+	// Sales lists the sale records.
+	Sales []Sale
+	// Keyset carries keyset pagination parameters or results.
+	Keyset *pagination.KeysetMeta
+	// Page carries pagination request or response metadata.
+	Page *pagination.PageMeta
+}

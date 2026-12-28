@@ -1,0 +1,114 @@
+package repaymentbatchuc
+
+import (
+	"context"
+	"fmt"
+
+	"github.com/google/uuid"
+	"github.com/parstis/bnpl-backend/pkg/core/cerr"
+	extcollection "github.com/parstis/bnpl-backend/pkg/core/external/collectionpayment"
+	"github.com/parstis/bnpl-backend/pkg/core/model"
+)
+
+// Reconcile recovers from a lost Prepare/Start response and applies only FC's
+// posted result. It does not trust a browser callback or provider success.
+func (uc *UseCase) Reconcile(ctx context.Context, id uuid.UUID) (extcollection.Result, error) {
+	row, err := uc.load(ctx, id)
+	if err != nil {
+		return extcollection.Result{}, err
+	}
+
+	if row.Status.IsTerminal() {
+		return extcollection.Result{}, nil
+	}
+
+	plan, err := planFromRow(row)
+	if err != nil {
+		return extcollection.Result{}, err
+	}
+
+	var result extcollection.Result
+	if row.FinancialCollectionPaymentID != nil && *row.FinancialCollectionPaymentID != "" {
+		result, err = uc.financial.GetByID(ctx, *row.FinancialCollectionPaymentID)
+	} else {
+		result, err = uc.financial.GetBySource(ctx, row.ID)
+		if cerr.IsCode(err, cerr.CodeResourceNotFound) {
+			// Crash-safe recovery when BNPL committed its immutable snapshot
+			// before it could send Prepare. FC source lookup proved there is
+			// no accepted snapshot; replay the EXACT same source and key,
+			// never a new batch or a different payment.
+			result, err = uc.financial.Prepare(ctx, plan, row.IdempotencyKey)
+		}
+	}
+
+	if err != nil {
+		uc.scheduleReconciliation(ctx, row, row.FinancialCollectionPaymentID, row.SnapshotRevision, nil)
+		return extcollection.Result{}, err
+	}
+
+	if result.SourceID != row.ID || result.CollectionPaymentID == "" {
+		return extcollection.Result{}, fmt.Errorf("FC collection identity mismatch")
+	}
+
+	if row.FinancialCollectionPaymentID != nil && *row.FinancialCollectionPaymentID != result.CollectionPaymentID {
+		return extcollection.Result{}, fmt.Errorf("FC collection ID changed")
+	}
+
+	if result.Status == extcollection.Prepared && row.StartIdempotencyKey == nil {
+		// The initial response may have been lost before the error handler
+		// scheduled reconciliation. No customer Start intent exists; bind
+		// FC's accepted identity and let the user proceed without recharging.
+		err = uc.persistTransition(ctx, row, model.PreparedRepaymentBatchStatus,
+			&result.CollectionPaymentID, result.SnapshotRevision, nil, nil)
+		return result, err
+	}
+
+	if result.IsAuthoritativelySettled() {
+		if err := extcollection.VerifyPostedAllocations(plan, result); err != nil {
+			uc.scheduleReconciliation(ctx, row, &result.CollectionPaymentID, result.SnapshotRevision, nil)
+			return extcollection.Result{}, fmt.Errorf("FC posting mismatch: %w", err)
+		}
+
+		err = uc.applyPostedInTransaction(ctx, row, plan, result)
+		return result, err
+	}
+
+	if result.Status == extcollection.Failed || result.Status == extcollection.Expired {
+		// Only a conclusive provider non-payment AND FC NOT_POSTED releases
+		// claims. Expiry with an unknown provider attempt is not final.
+		// A processor timeout must never authorize recharging this customer.
+		if result.PostingOutcome != extcollection.NotPosted ||
+			(result.ProviderOutcome != extcollection.ProviderFailed &&
+				result.ProviderOutcome != extcollection.ProviderNotStarted) {
+			uc.scheduleReconciliation(ctx, row, &result.CollectionPaymentID, result.SnapshotRevision, nil)
+			return extcollection.Result{}, fmt.Errorf("FC terminal payment is not conclusively unposted")
+		}
+		next := model.FailedRepaymentBatchStatus
+		if result.Status == extcollection.Expired {
+			next = model.ExpiredRepaymentBatchStatus
+		}
+
+		err = uc.finishTerminal(ctx, row, next, result)
+		return result, err
+	}
+
+	// FC bank reversal is a separate authoritative reversal workflow, not
+	// another successful payment and not an instruction to erase the first
+	// posting. Retain claims for manual investigation until reversal handling
+	// can atomically correct the BNPL-side credit projection.
+	if result.Status == extcollection.BankReversed ||
+		result.ProviderOutcome == extcollection.ProviderReversed {
+		next := model.ManualReviewRepaymentBatchStatus
+		return result, uc.persistTransition(ctx, row, next,
+			&result.CollectionPaymentID, result.SnapshotRevision, nil, nil)
+	}
+
+	next := model.ReconcilingRepaymentBatchStatus
+	if result.Status == extcollection.AccountingPending {
+		next = model.AccountingPendingRepaymentBatchStatus
+	}
+
+	poll := uc.now().Add(defaultReconciliationInterval)
+	err = uc.persistTransition(ctx, row, next, &result.CollectionPaymentID, result.SnapshotRevision, &poll, nil)
+	return result, err
+}
