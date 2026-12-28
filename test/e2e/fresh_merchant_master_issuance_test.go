@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantonboardingdraftrp"
+	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/permission"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/agreementuc"
@@ -119,4 +120,34 @@ func TestE2E_FreshMerchantMasterIssuanceUsesSealedApplication(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, 1, agreements)
 	require.Zero(t, consents+points+links+outlets)
+
+	// Issuance is not acceptance. Automatic activation must stop until the
+	// real contracting party acknowledges the exact offered document via HTTP.
+	_, err = app.UseCases.MerchantAgreement.ActivateOnboardingMaster(merchantCtx, merchant, issued.Agreement.ID)
+	require.True(t, cerr.IsCode(err, cerr.CodeConflict), "%v", err)
+	reference, err := app.External.MerchantReferenceClient.GetMerchant(t.Context(), merchant)
+	require.NoError(t, err)
+	signer := localFakeProviderActor(permission.AgreementsAcceptMerchant)
+	signer.SubjectID = model.SubjectID(reference.ContractingSubjectID.UUID())
+	acceptPath := "/merchant/master-agreements/" + issued.Agreement.ID.String() + "/accept"
+	ack := map[string]any{
+		"accepted": true, "template_id": issued.Agreement.TemplateID,
+		"template_version": issued.Agreement.TemplateVersion, "document_sha256": issued.Agreement.DocumentSHA256,
+	}
+	client.post(acceptPath, withNewCommand(onboardingWorkspaceHeaders(signer, merchant, scope)), ack, http.StatusOK)
+	activated, err := app.UseCases.MerchantAgreement.ActivateOnboardingMaster(merchantCtx, merchant, issued.Agreement.ID)
+	require.NoError(t, err)
+	require.Equal(t, model.ActiveAgreementStatus, activated.Agreement.Status)
+	require.NotNil(t, activated.Agreement.GoverningSince)
+	require.NotNil(t, activated.Decision)
+	require.Equal(t, model.SystemDecisionActorType, activated.Decision.ActorType)
+	require.NotNil(t, activated.Decision.ActorID)
+	require.Equal(t, applicant.SubjectID.UUID(), *activated.Decision.ActorID)
+	resumed, err := app.UseCases.MerchantAgreement.ActivateOnboardingMaster(merchantCtx, merchant, issued.Agreement.ID)
+	require.NoError(t, err)
+	require.True(t, resumed.Replayed)
+	require.Equal(t, activated.Agreement.ID, resumed.Agreement.ID)
+	err = db.QueryRow(t.Context(), `SELECT count(*) FROM bnpl.merchant_onboarding_consents WHERE agreement_id=$1`, issued.Agreement.ID).Scan(&consents)
+	require.NoError(t, err)
+	require.Equal(t, 1, consents)
 }

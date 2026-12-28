@@ -112,13 +112,15 @@ type decisionSpec struct {
 	outcome      model.DecisionOutcome
 	reasonCodes  []string
 	actorID      uuid.UUID
+	actorType    model.DecisionActorType
 	prior        *model.DecisionID
 	key          string
 	fingerprint  string
 	now          time.Time
 }
 
-// recordDecision persists an immutable admin Decision about an agreement.
+// recordDecision persists an immutable agreement decision. Existing operator
+// callers default to admin; automated calls identify system policy explicitly.
 func recordDecision(
 	ctx context.Context,
 	decisionQ repo.DecisionTxQueryer,
@@ -128,6 +130,15 @@ func recordDecision(
 
 	if spec.actorID == uuid.Nil {
 		return model.Decision{}, cerr.InvalidArgument(fmt.Errorf("%s: actor id is required", op))
+	}
+
+	actorType := spec.actorType
+	if actorType == "" {
+		actorType = model.AdminDecisionActorType
+	}
+
+	if !actorType.IsValid() {
+		return model.Decision{}, cerr.InvalidArgument(fmt.Errorf("%s: invalid decision actor type", op))
 	}
 
 	actorID := spec.actorID
@@ -142,7 +153,7 @@ func recordDecision(
 		decisionPolicyID,
 		decisionPolicyVersion,
 		model.IRJurisdiction,
-		model.AdminDecisionActorType,
+		actorType,
 		&actorID,
 		spec.prior,
 		nil,

@@ -2917,7 +2917,34 @@ BEGIN
                   AND c.document_sha256 = NEW.document_sha256 AND c.acknowledged_at <= NEW.updated_at
                   AND c.actor_subject_id::text = NEW.party_snapshot #>> '{counterparty,merchant_legal,subject_id}'
                   AND d.target_type = 'agreement' AND d.target_id = NEW.id AND d.type = 'eligibility'
-                  AND d.outcome = 'approved' AND d.actor_type = 'admin' AND d.actor_id <> c.actor_subject_id
+                  AND d.outcome = 'approved'
+                  AND (
+                    (d.actor_type = 'admin' AND d.actor_id <> c.actor_subject_id)
+                    OR (
+                        NEW.agreement_type = 'merchant_master' AND NEW.generation_command_id IS NOT NULL
+                        AND d.actor_type = 'system' AND d.actor_id IS NOT NULL
+                        AND d.policy_id = 'agreement' AND d.policy_version = 'v1'
+                        AND EXISTS (
+                            SELECT 1 FROM bnpl.admin_command_receipts ar
+                            WHERE ar.command_id = d.id
+                              AND ar.operation = 'agreement.merchant_master.auto_policy_authorization.v1'
+                              AND ar.result ->> 'agreement_id' = NEW.id::text
+                              AND ar.result ->> 'merchant_profile_id' = NEW.merchant_profile_id::text
+                              AND ar.result ->> 'decision_id' = d.id::text
+                              AND ar.result ->> 'consent_command_id' = c.command_id::text
+                              AND ar.result ->> 'generation_command_id' = NEW.generation_command_id::text
+                              AND ar.result ->> 'template_id' = NEW.template_id::text
+                              AND ar.result ->> 'template_version' = NEW.template_version::text
+                              AND ar.result ->> 'document_sha256' = NEW.document_sha256
+                              AND ar.result ->> 'actor_subject_id' = d.actor_id::text
+                              AND ar.result ->> 'merchant_version' ~ '^[1-9][0-9]*$'
+                              AND COALESCE(ar.result ->> 'tenant_id', '') <> ''
+                              AND COALESCE(ar.result ->> 'context_id', '') <> ''
+                              AND d.idempotency_key = 'agreement:agreement.merchant_master.auto_activate.v1:'
+                                || NEW.id::text || ':' || (ar.result ->> 'activation_command_id')
+                        )
+                    )
+                  )
                   AND d.decided_at = NEW.updated_at AND 'AGREEMENT_ACTIVATED' = ANY(d.reason_codes)
             ) THEN
                 RAISE EXCEPTION 'V1 activation requires verified consent and an independent decision' USING ERRCODE = '23514';

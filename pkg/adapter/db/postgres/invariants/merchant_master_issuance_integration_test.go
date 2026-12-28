@@ -249,6 +249,57 @@ func TestMerchantMasterIssuanceOnlyForExactSealedDraft(t *testing.T) {
 
 	_, err = f.runtime.Pool.Exec(f.ctx, "UPDATE agreements SET status = 'active' WHERE id = $1", master.ID)
 	requireConstraint(t, err, "23514", "")
+
+	// A generic system decision, even one targeting the right agreement and
+	// carrying the legal reason, is not independent automatic authorization.
+	systemDecision := model.DecisionID(uuid.New())
+	automaticCommand := uuid.New()
+	now := time.Now().UTC().Truncate(time.Microsecond)
+	decisionKey := "agreement:agreement.merchant_master.auto_activate.v1:" + issued.ID.String() + ":" + automaticCommand.String()
+	_, err = f.runtime.Pool.Exec(
+		f.ctx,
+		`INSERT INTO decisions (id,type,target_type,target_id,outcome,reason_codes,policy_id,policy_version,jurisdiction,
+		 actor_type,actor_id,decided_at,idempotency_key,idempotency_fingerprint)
+		 VALUES ($1,'eligibility','agreement',$2,'approved',ARRAY['AGREEMENT_ACTIVATED'],'agreement','v1','IR',
+		 'system',$3,$4,$5,'sha256:'||repeat('a',64))`,
+		systemDecision,
+		issued.ID,
+		contractingSubject,
+		now,
+		decisionKey,
+	)
+	require.NoError(t, err)
+	activateSystem := func() error {
+		return f.runtime.Conn(f.ctx, func(ctx context.Context, conn repo.Conn) error {
+			return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
+				agreementsQ := agreementrp.New().Tx(tx)
+				_, err := agreementsQ.UpdateStatus(ctx, issued.ID, model.ActiveAgreementStatus, &systemDecision, now)
+				return err
+			})
+		})
+	}
+	requireConstraint(t, activateSystem(), "23514", "")
+
+	var actualConsent uuid.UUID
+	err = f.runtime.Pool.QueryRow(f.ctx, `SELECT command_id FROM merchant_onboarding_consents WHERE agreement_id=$1`, issued.ID).Scan(&actualConsent)
+	require.NoError(t, err)
+	// A forged authorization for a different digest cannot satisfy the guard.
+	badAuthorization, err := json.Marshal(map[string]any{
+		"agreement_id": issued.ID, "merchant_profile_id": owner.ID, "decision_id": systemDecision,
+		"consent_command_id": actualConsent, "activation_command_id": automaticCommand, "generation_command_id": command,
+		"template_id": templateID, "template_version": 1, "document_sha256": strings.Repeat("b", 64),
+		"actor_subject_id": contractingSubject, "tenant_id": uuid.New(), "context_id": uuid.New(), "merchant_version": 1,
+	})
+	require.NoError(t, err)
+	_, err = f.runtime.Pool.Exec(
+		f.ctx,
+		`INSERT INTO admin_command_receipts (command_id,operation,fingerprint,result)
+		 VALUES ($1,'agreement.merchant_master.auto_policy_authorization.v1',repeat('a',64),$2)`,
+		systemDecision,
+		badAuthorization,
+	)
+	require.NoError(t, err)
+	requireConstraint(t, activateSystem(), "23514", "")
 	testPointAnnexIssuanceEvidence(t, f, owner, master.ID)
 }
 

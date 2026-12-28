@@ -15,7 +15,10 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 )
 
-const masterActivationOperation = "agreement.merchant_master.activate.v1"
+const (
+	masterActivationOperation          = "agreement.merchant_master.activate.v1"
+	masterAutomaticActivationOperation = "agreement.merchant_master.auto_activate.v1"
+)
 
 // ActivateMerchantMasterInput binds an independent admin decision to the
 // exact receipt of the verified individual contracting party.
@@ -44,6 +47,28 @@ func (uc *UseCase) ActivateMerchantMaster(ctx context.Context, in ActivateMercha
 		return Output{}, cerr.Forbidden(fmt.Errorf("%s: scoped agreement management is required", op))
 	}
 
+	return uc.activateMerchantMaster(ctx, in, auth, nil, model.AdminDecisionActorType)
+}
+
+// activateMerchantMaster shares the exact consent, document, legal evidence,
+// party lock, and audit write between the operator and automated policy paths.
+// A system decision is not a human approval and cannot be supplied by HTTP.
+func (uc *UseCase) activateMerchantMaster(
+	ctx context.Context,
+	in ActivateMerchantMasterInput,
+	auth permission.AuthContext,
+	scope *model.MerchantProfileID,
+	actorType model.DecisionActorType,
+) (Output, error) {
+	const op = "agreementuc.UseCase.activateMerchantMaster"
+
+	operation := masterActivationOperation
+	if actorType == model.SystemDecisionActorType && scope != nil && !scope.IsZero() {
+		operation = masterAutomaticActivationOperation
+	} else if actorType != model.AdminDecisionActorType || scope != nil {
+		return Output{}, cerr.InternalError(fmt.Errorf("%s: invalid activation authority", op))
+	}
+
 	if in.CommandID == uuid.Nil || in.AgreementID.IsZero() || in.ConsentCommandID == uuid.Nil ||
 		in.CommandID == in.ConsentCommandID {
 		return Output{}, cerr.InvalidArgument(fmt.Errorf("%s: distinct command and consent receipt IDs are required", op))
@@ -55,7 +80,7 @@ func (uc *UseCase) ActivateMerchantMaster(ctx context.Context, in ActivateMercha
 		Tenant  model.TenantID
 		Context model.ContextID
 	}{in, auth.SubjectID, auth.TenantID, auth.ContextID}
-	out, found, err := commandreceipt.Read[Output](ctx, uc.pool, uc.commandReceipts, in.CommandID, masterActivationOperation, intent)
+	out, found, err := commandreceipt.Read[Output](ctx, uc.pool, uc.commandReceipts, in.CommandID, operation, intent)
 	if err != nil || found {
 		out.Replayed = found
 		return out, err
@@ -73,7 +98,9 @@ func (uc *UseCase) ActivateMerchantMaster(ctx context.Context, in ActivateMercha
 	}
 
 	if issued.AgreementType != model.MerchantMasterAgreementType || issued.MerchantProfileID == nil ||
-		!merchantPointConsentScope(issued, *issued.MerchantProfileID) {
+		!merchantPointConsentScope(issued, *issued.MerchantProfileID) ||
+		(scope != nil && (*issued.MerchantProfileID != *scope || issued.GenerationCommandID == nil ||
+			*issued.GenerationCommandID != automaticMasterCommandID(*scope))) {
 		return Output{}, cerr.ResourceNotFound(model.ErrPointTermsConsentRequired)
 	}
 
@@ -95,7 +122,7 @@ func (uc *UseCase) ActivateMerchantMaster(ctx context.Context, in ActivateMercha
 	}
 
 	out, replay, err := commandreceipt.RunInPool(
-		ctx, uc.pool, uc.commandReceipts, in.CommandID, masterActivationOperation, intent,
+		ctx, uc.pool, uc.commandReceipts, in.CommandID, operation, intent,
 		func(ctx context.Context, tx repo.Tx) (Output, error) {
 			if err := uc.generationSource.RequireCurrentMerchantIssuance(ctx, tx, *issued.MerchantProfileID, frozen, merchantVersion); err != nil {
 				return Output{}, err
@@ -117,12 +144,12 @@ func (uc *UseCase) ActivateMerchantMaster(ctx context.Context, in ActivateMercha
 			}
 
 			now := uc.clock.Now().UTC()
-			if err := validateMasterActivationReceipt(master, issued, saved, auth.SubjectID, now); err != nil {
+			if err := validateMasterActivationReceipt(master, issued, saved, auth.SubjectID, actorType, now); err != nil {
 				return Output{}, err
 			}
 
 			key, fingerprint, err := uc.identity(command{
-				action: masterActivationOperation, targetID: master.ID.UUID(), commandID: in.CommandID,
+				action: operation, targetID: master.ID.UUID(), commandID: in.CommandID,
 				parts: []string{auth.SubjectID.String(), in.ConsentCommandID.String()},
 			})
 			if err != nil {
@@ -132,11 +159,26 @@ func (uc *UseCase) ActivateMerchantMaster(ctx context.Context, in ActivateMercha
 			decisions := uc.decisions.Tx(tx)
 			decision, err := recordDecision(ctx, decisions, decisionSpec{
 				decisionType: model.EligibilityDecisionType, targetID: master.ID, outcome: model.ApprovedDecisionOutcome,
-				reasonCodes: []string{model.AgreementActivatedDecisionReason}, actorID: auth.SubjectID.UUID(),
+				reasonCodes: []string{model.AgreementActivatedDecisionReason}, actorID: auth.SubjectID.UUID(), actorType: actorType,
 				prior: master.LastDecisionID, key: key, fingerprint: fingerprint, now: now,
 			})
 			if err != nil {
 				return Output{}, err
+			}
+
+			if actorType == model.SystemDecisionActorType {
+				err = uc.saveAutomaticMasterAuthorization(
+					ctx,
+					tx,
+					master,
+					in,
+					decision,
+					auth,
+					merchantVersion,
+				)
+				if err != nil {
+					return Output{}, err
+				}
 			}
 
 			activated, err := uc.activateAcceptedAgreement(ctx, tx, master, decision.ID, now)
@@ -152,7 +194,12 @@ func (uc *UseCase) ActivateMerchantMaster(ctx context.Context, in ActivateMercha
 }
 
 func validateMasterActivationReceipt(
-	master model.Agreement, issued model.Agreement, saved repo.CommandReceipt, approver model.SubjectID, at time.Time,
+	master model.Agreement,
+	issued model.Agreement,
+	saved repo.CommandReceipt,
+	approver model.SubjectID,
+	actorType model.DecisionActorType,
+	at time.Time,
 ) error {
 	var consent model.MerchantMasterConsent
 	if saved.Operation != masterConsentOperation || json.Unmarshal(saved.Result, &consent) != nil ||
@@ -169,8 +216,14 @@ func validateMasterActivationReceipt(
 		return cerr.Conflict(model.ErrPointTermsConsentRequired)
 	}
 
-	if consent.Actor == approver {
+	if actorType == model.AdminDecisionActorType && consent.Actor == approver {
 		return cerr.Forbidden(fmt.Errorf("the contracting party cannot approve their own acknowledgment"))
+	}
+
+	// Automated policy decisions have a separately recorded system actor
+	// type. The initiator is audit metadata, never a human approver.
+	if !actorType.IsValid() {
+		return cerr.InternalError(model.ErrPointTermsConsentRequired)
 	}
 
 	_, err := master.PreparePointTermsConsent(model.PointTermsAcknowledgment{
