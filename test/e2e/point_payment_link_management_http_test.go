@@ -213,6 +213,7 @@ type publishedPointLinkFixture struct {
 	merchant      model.ExternalMerchantID
 	point         model.MerchantAcceptancePointID
 	linkID        model.MerchantPaymentLinkID
+	annexID       model.AgreementID
 	publicToken   string
 	revision      int64
 	manager       permission.AuthContext
@@ -510,6 +511,7 @@ func activatePublishedPointLinkFixture(t *testing.T, planCodes ...string) publis
 		merchant:      merchant,
 		point:         point,
 		linkID:        issuedLink.Data.LinkID,
+		annexID:       annex.Data.ID,
 		publicToken:   issuedLink.Data.PublicToken,
 		revision:      activated.Data.Revision,
 		manager:       manager,
@@ -613,6 +615,11 @@ func (d delayedPointClassifier) Confirm(
 // Exercise the actual authenticated Point route from published link through
 // definitive failure, explicit replacement, authoritative success and sale.
 func TestE2E_PublishedPointCheckoutRetriesAfterDefinitiveFailure(t *testing.T) {
+	t.Run("unchanged_agreement", func(t *testing.T) { testPublishedPointCheckoutRetry(t, false) })
+	t.Run("terminated_annex", func(t *testing.T) { testPublishedPointCheckoutRetry(t, true) })
+}
+
+func testPublishedPointCheckoutRetry(t *testing.T, terminateAnnex bool) {
 	fx := activatePublishedPointLinkFixture(t, "pay_in_4_upfront")
 	ctx := fakeProviderCheckoutContext(t)
 	customer := prepareFakeProviderCheckoutCredit(ctx, t, fx.app, fx.db, fx.profile)
@@ -669,6 +676,42 @@ JOIN bnpl.payment_attempts p ON p.contract_id=c.id WHERE s.public_token=$1`, cre
 	require.NotContains(t, strings.ToLower(get.Body.String()), "current_attempt_id")
 	require.NotContains(t, strings.ToLower(get.Body.String()), "currentattemptid")
 	retryBody := fmt.Sprintf(`{"evaluation_generation":%d}`, selected.EvaluationGeneration)
+	if terminateAnnex {
+		// Apply the ordinary governed lifecycle action; consent receipts stay
+		// immutable but no new financial attempt may rely on the ended Annex.
+		admin := localFakeProviderActor(permission.AgreementsManageAny)
+		fx.client.post(
+			"/admin/agreements/"+fx.annexID.String()+"/terminate",
+			onboardingCommand(admin),
+			map[string]any{"command_id": uuid.NewString()},
+			http.StatusOK,
+		)
+		var status model.AgreementStatus
+		require.NoError(t, fx.db.QueryRow(ctx, `SELECT status FROM bnpl.agreements WHERE id=$1`, fx.annexID).Scan(&status))
+		require.Equal(t, model.TerminatedAgreementStatus, status)
+		auth[header.IdempotencyKey] = uuid.NewString()
+		callPaymentLinkAcceptance(t, fx.engine, paymentLinkAcceptanceRequest{
+			method: http.MethodPost, path: path + "/confirm", auth: auth, status: http.StatusConflict, body: retryBody,
+		})
+		var attempts, successes, claims int
+		var entitlementExists bool
+		var exposure int64
+		require.NoError(t, fx.db.QueryRow(ctx, `
+SELECT (SELECT count(*) FROM bnpl.payment_attempts WHERE contract_id=c.id),
+       (SELECT count(*) FROM bnpl.payment_attempts WHERE contract_id=c.id AND state='succeeded'),
+       (SELECT count(*) FROM bnpl.credit_owner_checkout_claims WHERE checkout_session_id=s.id AND released_at IS NULL),
+       c.financial_merchant_entitlement_id IS NOT NULL,a.exposure_amount_minor
+FROM bnpl.contracts c JOIN bnpl.checkout_sessions s ON s.contract_id=c.id
+JOIN bnpl.credit_accounts a ON a.id=c.credit_account_id WHERE c.id=$1`, contract).Scan(
+			&attempts, &successes, &claims, &entitlementExists, &exposure,
+		))
+		require.Equal(t, 1, attempts)
+		require.Zero(t, successes)
+		require.Equal(t, 1, claims)
+		require.False(t, entitlementExists)
+		require.Zero(t, exposure)
+		return
+	}
 
 	// A third concurrent HTTP request pauses at an even earlier boundary:
 	// the initial Point classification lookup has read failed A, but the

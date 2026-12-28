@@ -24,7 +24,7 @@ import (
 )
 
 func TestE2E_LinkedCheckoutExpiryRetryAndCancel(t *testing.T) {
-	for _, action := range []string{"retry", "delayed_retry", "provider_canceled", "cancel", "credit_reduced", "deadline"} {
+	for _, action := range []string{"retry", "delayed_retry", "provider_canceled", "cancel", "credit_reduced", "credit_revoked", "deadline"} {
 		t.Run(action, func(t *testing.T) {
 			resetDatabase(t)
 			t.Setenv("CHECKOUT_SESSION_TTL", "1m")
@@ -110,11 +110,28 @@ func TestE2E_LinkedCheckoutExpiryRetryAndCancel(t *testing.T) {
 			// A malformed HTTP command header cannot consume a valid OTP.
 			linkedCheckoutHTTP(t, engine, http.MethodPost, path+"/confirm", confirmBody, http.StatusBadRequest, "")
 			require.Nil(t, h.queryOTPChallenge(seed.Session.ID).VerifiedAt)
-			if action == "credit_reduced" {
-				updateCreditAccountLimit(t, seed.CustomerID, 1)
+			if action == "credit_reduced" || action == "credit_revoked" {
+				exposure := h.creditExposureMinor(seed.CustomerID)
+				if action == "credit_reduced" {
+					updateCreditAccountLimit(t, seed.CustomerID, 1)
+				} else {
+					// Change the exact account referenced by this contract, only
+					// in the disposable test database, after OTP issuance.
+					tag, err := testDB.Exec(h.ctx, `
+						UPDATE bnpl.credit_accounts
+						SET status='revoked', revoked_at=$2, updated_at=$2, version=version+1
+						WHERE id=$1
+					`, contract.CreditAccountID, h.clock.Time)
+					require.NoError(t, err)
+					require.EqualValues(t, 1, tag.RowsAffected())
+				}
+
 				linkedCheckoutHTTP(t, engine, http.MethodPost, path+"/confirm", confirmBody, http.StatusConflict)
 				require.Equal(t, 1, h.countCheckoutPaymentAttempts(contract.ID))
+				require.Equal(t, 1, h.fc.committedPaymentCount())
 				require.Equal(t, beforeCalls, h.fc.totalCallCount())
+				require.Equal(t, exposure, h.creditExposureMinor(seed.CustomerID))
+				require.Equal(t, contract.ID, *h.querySession(seed.Session.ID).ContractID)
 				return
 			}
 

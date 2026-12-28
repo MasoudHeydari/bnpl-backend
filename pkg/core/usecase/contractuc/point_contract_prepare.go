@@ -154,7 +154,9 @@ func (uc *UseCase) refreshFirstPointConfirmationLegal(
 		return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
 			var lockErr error
 			local, lockErr = sources.Agreements.LockPointLinkPublicationEvidence(ctx, tx, sources.Annex, scope, sources.ReadActivation)
-			return lockErr
+			// Classify a business rejection inside the transaction, before the
+			// connection adapter maps unknown errors to INTERNAL_ERROR.
+			return pointLegalAdmissionError(lockErr)
 		})
 	})
 	if err != nil {

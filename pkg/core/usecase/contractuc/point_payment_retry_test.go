@@ -1,6 +1,7 @@
 package contractuc
 
 import (
+	"fmt"
 	"testing"
 	"time"
 
@@ -10,6 +11,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/mock"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
+	"github.com/parstis/bnpl-backend/pkg/core/usecase/agreementuc"
 )
 
 func TestPointReplacementRequiresAllAuthoritativeUnsuccessfulAttempts(t *testing.T) {
@@ -27,6 +29,10 @@ func TestPointReplacementRequiresAllAuthoritativeUnsuccessfulAttempts(t *testing
 		{name: "definitive failed", want: true},
 		{name: "multiple failed and canceled", want: true, edit: func(_ *model.Contract, a *[]model.PaymentAttempt) { *a = append(*a, canceled) }},
 		{name: "unknown", edit: func(_ *model.Contract, a *[]model.PaymentAttempt) { (*a)[0].FinancialOutcomeResolved = false }},
+		{name: "unresolved cancellation", edit: func(_ *model.Contract, a *[]model.PaymentAttempt) {
+			(*a)[0] = canceled
+			(*a)[0].FinancialOutcomeResolved = false
+		}},
 		{name: "created", edit: func(_ *model.Contract, a *[]model.PaymentAttempt) { (*a)[0].State = model.CreatedPaymentAttemptState }},
 		{name: "submitted", edit: func(_ *model.Contract, a *[]model.PaymentAttempt) { (*a)[0].State = model.SubmittedPaymentAttemptState }},
 		{name: "reconciliation required", edit: func(_ *model.Contract, a *[]model.PaymentAttempt) {
@@ -45,6 +51,9 @@ func TestPointReplacementRequiresAllAuthoritativeUnsuccessfulAttempts(t *testing
 		{name: "empty", edit: func(_ *model.Contract, a *[]model.PaymentAttempt) { *a = nil }},
 		{name: "no upfront", edit: func(c *model.Contract, _ *[]model.PaymentAttempt) { c.FinancingInitialPayment = false }},
 		{name: "closed contract", edit: func(c *model.Contract, _ *[]model.PaymentAttempt) { c.Status = model.CanceledContractStatus }},
+		{name: "active contract", edit: func(c *model.Contract, _ *[]model.PaymentAttempt) { c.Status = model.ActiveContractStatus }},
+		{name: "completed contract", edit: func(c *model.Contract, _ *[]model.PaymentAttempt) { c.Status = model.CompletedContractStatus }},
+		{name: "expired contract", edit: func(c *model.Contract, _ *[]model.PaymentAttempt) { c.Status = model.ExpiredContractStatus }},
 		{name: "contract deadline", edit: func(c *model.Contract, _ *[]model.PaymentAttempt) { c.ExpiresAt = now }},
 		{name: "FC effective deadline", edit: func(c *model.Contract, _ *[]model.PaymentAttempt) { c.FinancialPaymentExpiresAt = &now }},
 		{name: "entitlement exists", edit: func(c *model.Contract, _ *[]model.PaymentAttempt) {
@@ -70,6 +79,23 @@ func TestPointReplacementRequiresAllAuthoritativeUnsuccessfulAttempts(t *testing
 				require.True(t, cerr.IsCode(err, cerr.CodeConflict), "%v", err)
 			}
 		})
+	}
+}
+
+func TestPointRetryLegalAdmissionReturnsConflict(t *testing.T) {
+	t.Parallel()
+	for _, cause := range []error{model.ErrPointTermsNotCovered, agreementuc.ErrPointCheckoutLegalEvidenceRequired} {
+		err := pointLegalAdmissionError(fmt.Errorf("legal check: %w", cause))
+		require.True(t, cerr.IsCode(err, cerr.CodeConflict))
+		require.ErrorIs(t, err, cause)
+	}
+	for _, existing := range []error{
+		cerr.Conflict(model.ErrPointTermsNotCovered),
+		cerr.ServiceUnavailable(model.ErrPointTermsNotCovered),
+		cerr.ServiceUnavailable(fmt.Errorf("provider temporarily unavailable")),
+		fmt.Errorf("unexpected persistence error"),
+	} {
+		require.Same(t, existing, pointLegalAdmissionError(existing))
 	}
 }
 

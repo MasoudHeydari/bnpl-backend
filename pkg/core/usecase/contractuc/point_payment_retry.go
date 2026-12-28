@@ -2,6 +2,7 @@ package contractuc
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -12,6 +13,7 @@ import (
 	extcustomer "github.com/parstis/bnpl-backend/pkg/core/external/customer"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
+	"github.com/parstis/bnpl-backend/pkg/core/usecase/agreementuc"
 )
 
 // RetryPointCheckoutConfirmation authorizes one new attempt for an explicit
@@ -69,7 +71,7 @@ func (uc *UseCase) RetryPointCheckoutConfirmation(
 	scope := model.MerchantPointPaymentLinkScope{MerchantProfileID: claim.Source.MerchantProfileID, ExternalMerchantID: channel.ExternalMerchantID, AcceptancePointID: claim.Source.AcceptancePointID}
 	legal, err := uc.refreshFirstPointConfirmationLegal(ctx, sources.Review, scope, claim.ActivationRevision)
 	if err != nil {
-		return CreateContractOutput{}, err
+		return CreateContractOutput{}, pointLegalAdmissionError(err)
 	}
 
 	observed, err := sources.ReadSettlementDestination(ctx, channel.ExternalMerchantID)
@@ -161,7 +163,7 @@ func (uc *UseCase) RetryPointCheckoutConfirmation(
 
 			active, err := sources.Review.Agreements.LockPointLinkPublicationEvidence(ctx, tx, sources.Review.Annex, scope, sources.Review.ReadActivation)
 			if err != nil {
-				return err
+				return pointLegalAdmissionError(err)
 			}
 
 			if active.Local.Point.LifecycleRevision != claim.ActivationRevision || active.Local.Point.ValidateCurrentSalesChannel(channel) != nil || active.Activation.SettlementDestination.ID != observed.ID || active.Activation.SettlementDestination.Version != observed.Version {
@@ -169,7 +171,7 @@ func (uc *UseCase) RetryPointCheckoutConfirmation(
 			}
 
 			if err := sources.Review.Agreements.RequireCurrentActivePointLegal(ctx, tx, scope, active, legal); err != nil {
-				return err
+				return pointLegalAdmissionError(err)
 			}
 
 			now := uc.clock.Now().UTC()
@@ -239,6 +241,22 @@ func (uc *UseCase) RetryPointCheckoutConfirmation(
 	}
 
 	return uc.submitPointRetry(ctx, prepared)
+}
+
+// A known, changed governing agreement is an admission conflict, not a
+// provider or infrastructure fault. Leave typed errors and all other failures
+// untouched (including transient provider failures).
+func pointLegalAdmissionError(err error) error {
+	var typed *cerr.Error
+	if errors.As(err, &typed) {
+		return err
+	}
+
+	if errors.Is(err, model.ErrPointTermsNotCovered) || errors.Is(err, agreementuc.ErrPointCheckoutLegalEvidenceRequired) {
+		return cerr.Conflict(err)
+	}
+
+	return err
 }
 
 func readPointCommandAttempt(ctx context.Context, q repo.PaymentAttemptTxQueryer, contract model.ContractID, key string) (model.PaymentAttempt, error) {
