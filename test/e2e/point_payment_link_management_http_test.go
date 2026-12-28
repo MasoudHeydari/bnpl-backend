@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -599,27 +600,108 @@ JOIN bnpl.payment_attempts p ON p.contract_id=c.id WHERE s.public_token=$1`, cre
 	require.Equal(t, true, state.Data["retry_payment_available"])
 	require.Equal(t, false, state.Data["new_commitment_allowed"])
 
-	retryToken, ok := state.Data["retry_payment_token"].(string)
-	require.True(t, ok)
-	require.NotEmpty(t, retryToken)
-	retryBody := fmt.Sprintf(`{"evaluation_generation":%d,"retry_payment_token":%q}`, selected.EvaluationGeneration, retryToken)
-	auth[header.IdempotencyKey] = uuid.NewString()
-	retried := callPaymentLinkAcceptance(t, fx.engine, paymentLinkAcceptanceRequest{
-		method: http.MethodPost, path: path + "/confirm", auth: auth, status: http.StatusOK, body: retryBody,
-	})
-	require.NotEmpty(t, retried.RedirectURL)
+	require.NotContains(t, state.Data, "retry_payment_token")
+	retryBody := fmt.Sprintf(`{"evaluation_generation":%d}`, selected.EvaluationGeneration)
+	// Pause two independent requests after they both selected A internally.
+	barriers := make(chan chan struct{}, 2)
+	fx.app.UseCases.Contract.BeforeTerminalCheckoutPaymentReplacement = func(ctx context.Context) error {
+		release := make(chan struct{})
+		select {
+		case barriers <- release:
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+		select {
+		case <-release:
+			return nil
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
+	startConfirm := func(key string) <-chan *httptest.ResponseRecorder {
+		req := httptest.NewRequest(http.MethodPost, path+"/confirm", strings.NewReader(retryBody))
+		req.Header.Set("Content-Type", "application/json")
+		for name, value := range auth {
+			req.Header.Set(name, value)
+		}
+		req.Header.Set(header.IdempotencyKey, key)
+		done := make(chan *httptest.ResponseRecorder, 1)
+		go func() { rec := httptest.NewRecorder(); fx.engine.ServeHTTP(rec, req); done <- rec }()
+		return done
+	}
+	waitBarrier := func() chan struct{} {
+		select {
+		case release := <-barriers:
+			return release
+		case <-time.After(20 * time.Second):
+			t.Fatal("point retry barrier not reached")
+			return nil
+		}
+	}
+	secondKey := uuid.NewString()
+	winner := startConfirm(secondKey)
+	releaseWinner := waitBarrier()
+	loser := startConfirm(uuid.NewString())
+	releaseLoser := waitBarrier()
+	close(releaseWinner)
+	var response *httptest.ResponseRecorder
+	select {
+	case response = <-winner:
+	case <-time.After(20 * time.Second):
+		t.Fatal("point retry winner stalled")
+	}
+	require.Equal(t, http.StatusOK, response.Code, response.Body.String())
+	var retried struct {
+		Data paymentLinkAcceptanceData `json:"data"`
+	}
+	require.NoError(t, json.Unmarshal(response.Body.Bytes(), &retried))
+	require.NotEmpty(t, retried.Data.RedirectURL)
+	auth[header.IdempotencyKey] = secondKey
 	replayed := callPaymentLinkAcceptance(t, fx.engine, paymentLinkAcceptanceRequest{
 		method: http.MethodPost, path: path + "/confirm", auth: auth, status: http.StatusOK, body: retryBody,
 	})
-	require.Equal(t, retried.RedirectURL, replayed.RedirectURL)
+	require.Equal(t, retried.Data.RedirectURL, replayed.RedirectURL)
 	var secondAttempt model.PaymentAttemptID
 	var secondIntent string
 	require.NoError(t, fx.db.QueryRow(ctx, `SELECT id, financial_payment_intent_id FROM bnpl.payment_attempts WHERE contract_id=$1 AND id<>$2`, contract, firstAttempt).Scan(&secondAttempt, &secondIntent))
 	require.NotEqual(t, firstAttempt, secondAttempt)
 	require.NotEqual(t, intent, secondIntent)
-	require.NoError(t, fx.fc.SetCheckoutOutcome(secondIntent, checkoutpayment.SucceededPaymentStatus))
+	require.NoError(t, fx.fc.SetCheckoutOutcome(secondIntent, checkoutpayment.FailedPaymentStatus))
 	require.NoError(t, fx.fc.PublishPaymentResult(ctx, publisher, topic, secondIntent))
-	require.NoError(t, fx.fc.PublishPaymentResult(ctx, publisher, topic, secondIntent))
+	close(releaseLoser)
+	select {
+	case response := <-loser:
+		require.Equal(t, http.StatusConflict, response.Code, response.Body.String())
+	case <-time.After(20 * time.Second):
+		t.Fatal("point retry loser stalled")
+	}
+	fx.app.UseCases.Contract.BeforeTerminalCheckoutPaymentReplacement = nil
+	// Known K1 remains bound to B; initial command remains bound to A.
+	for _, key := range []string{firstKey, secondKey} {
+		auth[header.IdempotencyKey] = key
+		callPaymentLinkAcceptance(t, fx.engine, paymentLinkAcceptanceRequest{
+			method: http.MethodPost, path: path + "/confirm", auth: auth, status: http.StatusConflict, body: retryBody,
+		})
+	}
+	var countAfterReplay int
+	require.NoError(t, fx.db.QueryRow(ctx, "SELECT count(*) FROM bnpl.payment_attempts WHERE contract_id=$1", contract).Scan(&countAfterReplay))
+	require.Equal(t, 2, countAfterReplay)
+
+	// A never-before-seen client command may now target definitively failed B.
+	thirdKey := uuid.NewString()
+	auth[header.IdempotencyKey] = thirdKey
+	third := callPaymentLinkAcceptance(t, fx.engine, paymentLinkAcceptanceRequest{
+		method: http.MethodPost, path: path + "/confirm", auth: auth, status: http.StatusOK, body: retryBody,
+	})
+	require.NotEmpty(t, third.RedirectURL)
+	var thirdAttempt model.PaymentAttemptID
+	var thirdIntent string
+	require.NoError(t, fx.db.QueryRow(ctx, "SELECT id, financial_payment_intent_id FROM bnpl.payment_attempts WHERE contract_id=$1 AND retry_of_attempt_id=$2", contract, secondAttempt).Scan(&thirdAttempt, &thirdIntent))
+	require.NotEqual(t, secondAttempt, thirdAttempt)
+	require.NotEqual(t, secondIntent, thirdIntent)
+	require.NoError(t, fx.fc.SetCheckoutOutcome(thirdIntent, checkoutpayment.SucceededPaymentStatus))
+	require.NoError(t, fx.fc.PublishPaymentResult(ctx, publisher, topic, thirdIntent))
+	require.NoError(t, fx.fc.PublishPaymentResult(ctx, publisher, topic, thirdIntent))
 
 	var status model.ContractStatus
 	var sessionStatus model.CheckoutSessionStatus
@@ -635,13 +717,13 @@ FROM bnpl.contracts c JOIN bnpl.checkout_sessions s ON s.contract_id=c.id JOIN b
 WHERE c.id=$1 AND c.financial_merchant_entitlement_id IS NOT NULL`, contract).Scan(&status, &sessionStatus, &attempts, &successful, &claims, &exposure))
 	require.Equal(t, model.ActiveContractStatus, status)
 	require.Equal(t, model.CompletedCheckoutSessionStatus, sessionStatus)
-	require.Equal(t, 2, attempts)
+	require.Equal(t, 3, attempts)
 	require.Equal(t, 1, successful)
 	require.Zero(t, claims)
 	require.Positive(t, exposure)
 
-	// Both commands must replay the accomplished purchase, not offer payment again.
-	for _, command := range []struct{ key, input string }{{firstKey, body}, {auth[header.IdempotencyKey], retryBody}} {
+	// All commands must replay the accomplished purchase, not offer payment again.
+	for _, command := range []struct{ key, input string }{{firstKey, body}, {secondKey, retryBody}, {thirdKey, retryBody}} {
 		auth[header.IdempotencyKey] = command.key
 		replay := callPaymentLinkAcceptance(t, fx.engine, paymentLinkAcceptanceRequest{
 			method: http.MethodPost, path: path + "/confirm", auth: auth, status: http.StatusOK, body: command.input,

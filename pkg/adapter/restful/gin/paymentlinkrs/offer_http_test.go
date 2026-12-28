@@ -322,29 +322,50 @@ func TestPaymentLinkConfirmHTTPRequiresAcceptanceOfUpdatedOffer(t *testing.T) {
 	require.NotContains(t, accepted, "offer")
 }
 
-func TestPaymentLinkConfirmHTTPRequiresIdempotencyAndPassesRetryToken(t *testing.T) {
+func TestPaymentLinkConfirmHTTPRequiresAndPassesIdempotencyKey(t *testing.T) {
 	t.Parallel()
 	checkout := new(offerHTTPCheckout)
 	router, _ := offerHTTPRouter(t, checkout)
-	token := uuid.NewString()
-	body := `{"evaluation_generation":4,"retry_payment_token":"` + token + `"}`
-	req := httptest.NewRequest(http.MethodPost, offerHTTPPath+"/confirm", strings.NewReader(body))
-	req.Header.Set("Content-Type", "application/json")
-	rec := httptest.NewRecorder()
-	router.ServeHTTP(rec, req)
-	require.Equal(t, http.StatusBadRequest, rec.Code)
-
+	body := `{"evaluation_generation":4}`
+	calls := 0
 	checkout.confirm = func(in checkoutsessionuc.ConfirmPaymentLinkInput) checkoutsessionuc.ConfirmOutput {
+		calls++
 		require.Equal(t, "same-buyer-command", in.IdempotencyKey)
-		require.Equal(t, token, in.RetryPaymentToken)
 		return checkoutsessionuc.ConfirmOutput{Session: model.CheckoutSession{PublicToken: offerHTTPToken, Status: model.ProcessingCheckoutSessionStatus}}
 	}
-	req = httptest.NewRequest(http.MethodPost, offerHTTPPath+"/confirm", strings.NewReader(body))
+
+	for _, tc := range []struct {
+		name, path, body string
+		values           []string
+	}{
+		{name: "missing", body: body},
+		{name: "empty", body: body, values: []string{"  "}},
+		{name: "too long", body: body, values: []string{strings.Repeat("x", 257)}},
+		{name: "duplicate", body: body, values: []string{"same", "same"}},
+		{name: "ambiguous", body: body, values: []string{"one,two"}},
+		{name: "query not header", path: "?Idempotency-Key=body-key", body: body},
+		{name: "body not header", body: `{"evaluation_generation":4,"idempotency_key":"body-key"}`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodPost, offerHTTPPath+"/confirm"+tc.path, strings.NewReader(tc.body))
+			req.Header.Set("Content-Type", "application/json")
+			for _, value := range tc.values {
+				req.Header.Add("Idempotency-Key", value)
+			}
+			rec := httptest.NewRecorder()
+			router.ServeHTTP(rec, req)
+			require.Equal(t, http.StatusBadRequest, rec.Code, rec.Body.String())
+			require.Zero(t, calls)
+		})
+	}
+
+	req := httptest.NewRequest(http.MethodPost, offerHTTPPath+"/confirm", strings.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Idempotency-Key", "same-buyer-command")
-	rec = httptest.NewRecorder()
+	req.Header.Set("Idempotency-Key", " same-buyer-command ")
+	rec := httptest.NewRecorder()
 	router.ServeHTTP(rec, req)
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	require.Equal(t, 1, calls)
 }
 
 func requireType[T any](t *testing.T, value any) T {

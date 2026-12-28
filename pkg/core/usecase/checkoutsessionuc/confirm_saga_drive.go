@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/google/uuid"
+
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
@@ -198,6 +200,12 @@ func (uc *UseCase) projectConfirmAfterSaga(
 		return ConfirmOutput{}, checkoutConfirmationInProgressError(
 			fmt.Errorf("%s: confirmation has not linked a contract yet", op),
 		)
+	}
+
+	// A request that entered the initial Saga path may replay that Saga,
+	// but must not silently become a fresh retry of its eventual failed attempt.
+	if id := input.commandIdentity(); id != uuid.Nil && (session.ConfirmationAttemptID == nil || session.ConfirmationAttemptID.UUID() != id) {
+		return ConfirmOutput{}, checkoutConfirmationInProgressError(fmt.Errorf("%s: confirmation belongs to another buyer command", op))
 	}
 
 	return uc.replayConfirm(ctx, session, input)

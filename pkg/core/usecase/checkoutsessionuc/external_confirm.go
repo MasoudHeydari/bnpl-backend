@@ -5,8 +5,12 @@ import (
 	"fmt"
 	"strconv"
 
+	"github.com/google/uuid"
+
+	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
+	"github.com/parstis/bnpl-backend/pkg/core/usecase/contractuc"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/otp"
 )
 
@@ -14,8 +18,9 @@ import (
 // Financial Core scope is resolved later at payment submission — never from
 // browser JWT headers or fabricated checkout snapshots.
 type verifiedExternalCheckout struct {
-	sessionID          model.CheckoutSessionID
-	externalCustomerID model.ExternalCustomerID
+	sessionID           model.CheckoutSessionID
+	externalCustomerID  model.ExternalCustomerID
+	expectedPredecessor *model.PaymentAttemptID
 }
 
 // ConfirmExternal verifies a still-unused one-time code for the exact offer
@@ -84,7 +89,9 @@ func (uc *UseCase) ConfirmExternal(
 		CheckoutSessionID:    verified.sessionID,
 		ExternalCustomerID:   verified.externalCustomerID,
 		EvaluationGeneration: input.EvaluationGeneration,
-		IdempotencyKey:       input.IdempotencyKey, RetryPaymentToken: input.RetryPaymentToken,
+		IdempotencyKey:       input.IdempotencyKey,
+		expectedPredecessor:  verified.expectedPredecessor,
+		initialOnly:          verified.expectedPredecessor == nil,
 	})
 }
 
@@ -141,8 +148,9 @@ func (uc *UseCase) verifyExternalOTP(
 					}
 
 					var (
-						locked            model.CheckoutSession
-						consumeAuthorizer otp.ConsumeAuthorizer
+						locked              model.CheckoutSession
+						consumeAuthorizer   otp.ConsumeAuthorizer
+						expectedPredecessor *model.PaymentAttemptID
 					)
 
 					switch {
@@ -169,17 +177,10 @@ func (uc *UseCase) verifyExternalOTP(
 								return nil
 							}
 
-							// Confirm open-path gates: customer binding and lifetime.
-							// Financing decision readiness is enforced by Confirm
-							// core after a successful consume.
-							if locked.CustomerID == nil || locked.CustomerID.IsZero() {
-								return checkoutOfferNotReadyError(
-									fmt.Errorf("%s: checkout was not started", op),
-								)
-							}
-
-							if locked.ContractID != nil {
-								return checkoutOTPIssuanceNotAllowedError(fmt.Errorf("%s: checkout linked during initial confirm; retry with continuation locks", op))
+							// A stale/cleared offer cannot authorize Confirm. Reject
+							// before verifying or consuming the one-time challenge.
+							if err := uc.assertInitialOTPIssuanceEligible(locked, now, op); err != nil {
+								return err
 							}
 
 						case model.ConfirmingCheckoutSessionStatus, model.ProcessingCheckoutSessionStatus:
@@ -227,9 +228,12 @@ func (uc *UseCase) verifyExternalOTP(
 								)
 							}
 
+							expectedPredecessor = &deps.attempt.ID
+
 							consumeAuthorizer = &continuationOTPConsumeAuthorizer{
 								uc:      uc,
 								session: locked,
+								command: ConfirmInput{CheckoutSessionID: locked.ID, ExternalCustomerID: expected.ExternalCustomerID, IdempotencyKey: input.IdempotencyKey}.commandIdentity(),
 							}
 						} else {
 							locked, err = uc.lockExternalSession(ctx, tx, input.Token)
@@ -294,8 +298,9 @@ func (uc *UseCase) verifyExternalOTP(
 						}
 
 						verified = verifiedExternalCheckout{
-							sessionID:          locked.ID,
-							externalCustomerID: profile.ExternalCustomerID,
+							sessionID:           locked.ID,
+							externalCustomerID:  profile.ExternalCustomerID,
+							expectedPredecessor: expectedPredecessor,
 						}
 					}
 
@@ -326,17 +331,47 @@ func (uc *UseCase) verifyExternalOTP(
 type continuationOTPConsumeAuthorizer struct {
 	uc      *UseCase
 	session model.CheckoutSession
+	command uuid.UUID
 }
 
 func (a *continuationOTPConsumeAuthorizer) AuthorizeConsume(
 	ctx context.Context,
 	tx repo.Tx,
 ) error {
+	const op = "checkoutsessionuc.continuationOTPConsumeAuthorizer.AuthorizeConsume"
+
 	// Re-run the same Saga → Contract → PA lock+validate path. Locks are already
 	// held by verifyExternalOTP in canonical order; LockByID waits are no-ops.
-	_, err := a.uc.lockOTPContinuationDepsInTx(ctx, tx, a.session)
+	deps, err := a.uc.lockOTPContinuationDepsInTx(ctx, tx, a.session)
+	if err != nil || a.command == uuid.Nil {
+		return err
+	}
 
-	return err
+	attemptQ := a.uc.paymentAttempt.Tx(tx)
+	original := a.session.ConfirmationAttemptID != nil && a.session.ConfirmationAttemptID.UUID() == a.command
+	known, err := contractuc.ReadCheckoutBuyerPaymentCommand(
+		ctx,
+		attemptQ,
+		deps.attempt,
+		contractuc.CheckoutBuyerPaymentCommand{ID: a.command, Original: original},
+	)
+	if err == nil {
+		if known.State == model.FailedPaymentAttemptState || known.State == model.CanceledPaymentAttemptState {
+			return checkoutOTPIssuanceNotAllowedError(fmt.Errorf("%s: command already failed; use a new command", op))
+		}
+
+		return nil
+	}
+
+	if !cerr.IsCode(err, cerr.CodeResourceNotFound) {
+		return err
+	}
+
+	if original || !resolvedCheckoutPaymentFailure(deps.attempt) {
+		return checkoutOTPIssuanceNotAllowedError(fmt.Errorf("%s: command cannot initiate a replacement", op))
+	}
+
+	return nil
 }
 
 // consumeOTP verifies the presented code via the generic OTP use case under

@@ -85,7 +85,6 @@ type GetExternalConfirmationStatusOutput struct {
 	ConfirmationStatus string
 	NextAction         string
 	RetryAfterSeconds  *int
-	RetryPaymentToken  string
 	OTPNextIssueAt     *time.Time
 	OTPAvailability    string
 }
@@ -172,7 +171,6 @@ func (uc *UseCase) GetExternalConfirmationStatus(
 		ConfirmationStatus: projection.confirmationStatus,
 		NextAction:         projection.nextAction,
 		RetryAfterSeconds:  projection.retryAfterSeconds,
-		RetryPaymentToken:  projection.retryPaymentToken,
 		OTPNextIssueAt:     otpOut.OTPNextIssueAt,
 		OTPAvailability:    otpOut.Availability,
 	}
@@ -184,7 +182,6 @@ type confirmationStatusProjection struct {
 	confirmationStatus string
 	nextAction         string
 	retryAfterSeconds  *int
-	retryPaymentToken  string
 }
 
 func (uc *UseCase) projectConfirmationStatus(
@@ -320,7 +317,6 @@ func (uc *UseCase) projectOpenConfirmation(
 		return confirmationStatusProjection{
 			confirmationStatus: ConfirmationStatusRetryAvailable,
 			nextAction:         ConfirmationNextActionRetryPayment,
-			retryPaymentToken:  attempt.ID.CheckoutRetryToken().String(),
 		}, nil
 	}
 
@@ -379,7 +375,6 @@ func (uc *UseCase) projectProcessingConfirmation(
 		return confirmationStatusProjection{
 			confirmationStatus: ConfirmationStatusRetryAvailable,
 			nextAction:         ConfirmationNextActionRetryPayment,
-			retryPaymentToken:  attempt.ID.CheckoutRetryToken().String(),
 		}, nil
 
 	case model.ReconciliationRequiredPaymentAttemptState,

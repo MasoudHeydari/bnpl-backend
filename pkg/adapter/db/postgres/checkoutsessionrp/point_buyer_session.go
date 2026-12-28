@@ -13,31 +13,31 @@ import (
 
 type publishedPointBuyerSessionRow struct {
 	pointOfferSourceRow
-	ReturnURL              string                          `db:"return_url"`
-	Status                 model.CheckoutSessionStatus     `db:"status"`
-	CompletedAt            *time.Time                      `db:"completed_at"`
-	CompletionMethod       *model.CheckoutCompletionMethod `db:"completion_method"`
-	Token                  model.CheckoutSessionToken      `db:"public_token"`
-	Origin                 model.CheckoutSessionOrigin     `db:"origin"`
-	Channel                model.PurchaseChannel           `db:"purchase_channel"`
-	AmountMinor            uint64                          `db:"requested_amount_minor"`
-	Currency               model.Currency                  `db:"currency"`
-	SelectedKind           model.CreditKind                `db:"selected_kind"`
-	ExpiresAt              time.Time                       `db:"expires_at"`
-	DecisionID             *model.DecisionID               `db:"decision_id"`
-	ContractID             *model.ContractID               `db:"contract_id"`
-	ActivationRevision     int64                           `db:"activation_revision"`
-	PlanKind               model.CreditKind                `db:"plan_kind"`
-	PlanCode               string                          `db:"plan_code"`
-	PlanVersion            int                             `db:"plan_version"`
-	PlanInstallments       int                             `db:"plan_installments"`
-	PlanInitialPayment     bool                            `db:"plan_initial_payment"`
-	SourceUsable           bool                            `db:"source_usable"`
-	RetryPaymentAvailable  bool                            `db:"retry_payment_available"`
-	FinancialClaim         bool                            `db:"financial_claim"`
-	ContractStatus         model.ContractStatus            `db:"contract_status"`
-	PaymentActionAttemptID *model.PaymentAttemptID         `db:"payment_action_attempt_id"`
-	RetryPaymentAttemptID  *model.PaymentAttemptID         `db:"retry_payment_attempt_id"`
+	ReturnURL               string                          `db:"return_url"`
+	Status                  model.CheckoutSessionStatus     `db:"status"`
+	CompletedAt             *time.Time                      `db:"completed_at"`
+	CompletionMethod        *model.CheckoutCompletionMethod `db:"completion_method"`
+	Token                   model.CheckoutSessionToken      `db:"public_token"`
+	Origin                  model.CheckoutSessionOrigin     `db:"origin"`
+	Channel                 model.PurchaseChannel           `db:"purchase_channel"`
+	AmountMinor             uint64                          `db:"requested_amount_minor"`
+	Currency                model.Currency                  `db:"currency"`
+	SelectedKind            model.CreditKind                `db:"selected_kind"`
+	ExpiresAt               time.Time                       `db:"expires_at"`
+	DecisionID              *model.DecisionID               `db:"decision_id"`
+	ContractID              *model.ContractID               `db:"contract_id"`
+	ActivationRevision      int64                           `db:"activation_revision"`
+	PlanKind                model.CreditKind                `db:"plan_kind"`
+	PlanCode                string                          `db:"plan_code"`
+	PlanVersion             int                             `db:"plan_version"`
+	PlanInstallments        int                             `db:"plan_installments"`
+	PlanInitialPayment      bool                            `db:"plan_initial_payment"`
+	SourceUsable            bool                            `db:"source_usable"`
+	RetryPaymentAvailable   bool                            `db:"retry_payment_available"`
+	FinancialClaim          bool                            `db:"financial_claim"`
+	ContractStatus          model.ContractStatus            `db:"contract_status"`
+	PaymentActionAttemptID  *model.PaymentAttemptID         `db:"payment_action_attempt_id"`
+	CurrentPaymentAttemptID *model.PaymentAttemptID         `db:"current_payment_attempt_id"`
 }
 
 // ReadPublishedPointBuyerSession authorizes the buyer through the stored
@@ -84,7 +84,7 @@ SELECT s.id, s.customer_id, s.evaluation_generation, s.merchant_profile_id,
                AND btrim(pa.financial_payment_intent_id) <> '' AND btrim(pa.financial_payment_session_id) <> '')
            END AS payment_action_attempt_id,
        (SELECT pa.id FROM payment_attempts pa WHERE pa.contract_id=k.id AND pa.purpose='checkout_first_installment'
-           ORDER BY CASE WHEN EXISTS (SELECT 1 FROM payment_attempts newer WHERE newer.retry_of_attempt_id=pa.id) THEN 1 ELSE 0 END, pa.created_at DESC, pa.updated_at DESC, pa.id DESC LIMIT 1) AS retry_payment_attempt_id,
+           ORDER BY CASE WHEN EXISTS (SELECT 1 FROM payment_attempts newer WHERE newer.retry_of_attempt_id=pa.id) THEN 1 ELSE 0 END, pa.created_at DESC, pa.updated_at DESC, pa.id DESC LIMIT 1) AS current_payment_attempt_id,
        COALESCE(f.checkout_session_id IS NOT NULL AND s.status='open' AND k.status='payment_pending'
            AND LEAST(k.expires_at, COALESCE(k.financial_payment_expires_at,k.expires_at)) > $5
            AND k.financial_merchant_entitlement_id IS NULL AND k.financial_receivable_id IS NULL
@@ -168,6 +168,6 @@ WHERE c.external_subject_id=$1
 			InitialPaymentRequired: row.PlanInitialPayment,
 		},
 		SourceUsable: row.SourceUsable, FinancialClaim: row.FinancialClaim, ContractStatus: row.ContractStatus, RetryPaymentAvailable: row.RetryPaymentAvailable,
-		PaymentActionAttemptID: row.PaymentActionAttemptID, RetryPaymentAttemptID: row.RetryPaymentAttemptID,
+		PaymentActionAttemptID: row.PaymentActionAttemptID, CurrentPaymentAttemptID: row.CurrentPaymentAttemptID,
 	}, nil
 }

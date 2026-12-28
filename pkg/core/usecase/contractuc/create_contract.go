@@ -76,7 +76,7 @@ type CreateContractOutput struct {
 type CheckoutBuyerPaymentCommand struct {
 	ID                   uuid.UUID
 	Original             bool
-	RetryOfToken         string
+	ExpectedPredecessor  *model.PaymentAttemptID
 	SessionID            model.CheckoutSessionID
 	EvaluationGeneration int
 }

@@ -5,6 +5,7 @@ package e2e_test
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -349,7 +350,6 @@ func testConcurrentCheckoutRetry(t *testing.T, distinct bool) {
 
 	confirmIn := confirmInputForSeed(seed)
 	confirmIn.IdempotencyKey = "concurrent-retry-R1"
-	confirmIn.RetryPaymentToken = attemptA.ID.CheckoutRetryToken().String()
 	confirmInB := confirmIn
 	if distinct {
 		confirmInB.IdempotencyKey = "concurrent-retry-R2"
@@ -462,6 +462,138 @@ func testConcurrentCheckoutRetry(t *testing.T, distinct bool) {
 	}
 }
 
+// Two commands observe failed A. Even if B fails before the held command
+// resumes, it must not be silently retargeted to C.
+func TestE2E_CheckoutOverlappingRetryCannotSwitchPredecessor(t *testing.T) {
+	resetDatabase(t)
+	external := newExternalCustomer(t)
+	arrived := make(chan struct{}, 2)
+	release := make(chan struct{}, 2)
+	h := newConfirmSagaHarness(t, confirmSagaHarnessOptions{externalCustomerID: external,
+		beforeTerminalCheckoutPaymentReplacement: func(context.Context) error {
+			arrived <- struct{}{}
+			<-release
+			return nil
+		},
+	})
+	seed := seedInitialPaymentCheckout(t, h, external)
+	input := confirmInputForSeed(seed)
+	input.IdempotencyKey = "first-purchase"
+	initial, err := h.CheckoutSession.Confirm(h.ctx, input)
+	require.NoError(t, err)
+	contract := h.queryContractBySession(initial.Session)
+	a := h.queryCheckoutPaymentAttempt(contract.ID)
+	h.processPaymentResult(h.buildCheckoutPaymentFailureProcessInput(a, contract, "overlap-A-failed"))
+
+	done := make(chan error, 2)
+	input.IdempotencyKey = "retry-A1"
+	for i := 0; i < 2; i++ {
+		in := input
+		if i == 1 {
+			in.IdempotencyKey = "retry-A2"
+		}
+		go func() { _, err := h.CheckoutSession.Confirm(h.ctx, in); done <- err }()
+	}
+	defer close(release)
+	for i := 0; i < 2; i++ {
+		select {
+		case <-arrived:
+		case <-time.After(20 * time.Second):
+			t.Fatal("both confirms must observe failed A before replacement")
+		}
+	}
+
+	release <- struct{}{}
+	select {
+	case err := <-done:
+		require.NoError(t, err)
+	case <-time.After(20 * time.Second):
+		t.Fatal("winning retry did not return")
+	}
+	b := h.queryCheckoutPaymentAttempt(contract.ID)
+	require.NotEqual(t, a.ID, b.ID)
+	require.Equal(t, a.ID, *b.RetryOfAttemptID)
+	h.processPaymentResult(h.buildCheckoutPaymentFailureProcessInput(b, h.queryContractBySession(h.querySession(seed.Session.ID)), "overlap-B-failed"))
+	calls := h.fc.totalCallCount()
+	release <- struct{}{}
+	select {
+	case err := <-done:
+		require.True(t, cerr.IsCode(err, cerr.CodeConflict), "%v", err)
+	case <-time.After(20 * time.Second):
+		t.Fatal("losing retry did not return")
+	}
+	require.Equal(t, 2, h.countCheckoutPaymentAttempts(contract.ID))
+	require.Equal(t, 2, h.fc.committedPaymentCount())
+	require.Equal(t, calls, h.fc.totalCallCount())
+	require.Equal(t, 1, h.countContractsForDecision(*initial.Session.DecisionID))
+	require.Equal(t, model.OpenCheckoutSessionStatus, h.querySession(seed.Session.ID).Status)
+}
+
+func TestE2E_CheckoutClientKeyRetryBurstAndLongLineage(t *testing.T) {
+	resetDatabase(t)
+	external := newExternalCustomer(t)
+	h := newConfirmSagaHarness(t, confirmSagaHarnessOptions{externalCustomerID: external})
+	seed := seedInitialPaymentCheckout(t, h, external)
+	input := confirmInputForSeed(seed)
+	input.IdempotencyKey = "burst-initial"
+	initial, err := h.CheckoutSession.Confirm(h.ctx, input)
+	require.NoError(t, err)
+	contract := h.queryContractBySession(initial.Session)
+	first := h.queryCheckoutPaymentAttempt(contract.ID)
+	h.processPaymentResult(h.buildCheckoutPaymentFailureProcessInput(first, contract, "burst-first-failure"))
+	exposure := h.creditExposureMinor(seed.CustomerID)
+	const size = 100
+	start := make(chan struct{})
+	done := make(chan error, size)
+	for i := 0; i < size; i++ {
+		in := input
+		in.IdempotencyKey = fmt.Sprintf("burst-%d", i)
+		go func() {
+			<-start
+			_, err := h.CheckoutSession.Confirm(h.ctx, in)
+			done <- err
+		}()
+	}
+	close(start)
+	successes := 0
+	for i := 0; i < size; i++ {
+		select {
+		case err := <-done:
+			if err == nil {
+				successes++
+			} else {
+				require.True(t, cerr.IsCode(err, cerr.CodeConflict), "%v", err)
+			}
+		case <-time.After(60 * time.Second):
+			t.Fatal("retry burst stalled")
+		}
+	}
+	require.Equal(t, 1, successes)
+	require.Equal(t, 2, h.countCheckoutPaymentAttempts(contract.ID))
+	require.Equal(t, 2, h.fc.committedPaymentCount())
+	last := h.queryCheckoutPaymentAttempt(contract.ID)
+	require.Equal(t, model.SubmittedPaymentAttemptState, last.State)
+	require.Equal(t, first.ID, *last.RetryOfAttemptID)
+	for i := 0; i < size; i++ {
+		currentContract := h.queryContractBySession(h.querySession(seed.Session.ID))
+		h.processPaymentResult(h.buildCheckoutPaymentFailureProcessInput(last, currentContract, fmt.Sprintf("lineage-failure-%d", i)))
+		input.IdempotencyKey = fmt.Sprintf("lineage-retry-%d", i)
+		_, err := h.CheckoutSession.Confirm(h.ctx, input)
+		require.NoError(t, err, "retry %d", i)
+		next := h.queryCheckoutPaymentAttempt(contract.ID)
+		require.NotEqual(t, last.ID, next.ID)
+		require.Equal(t, last.ID, *next.RetryOfAttemptID)
+		require.Equal(t, last.AmountMinor, next.AmountMinor)
+		require.Equal(t, last.Currency, next.Currency)
+		last = next
+	}
+	require.Equal(t, size+2, h.countCheckoutPaymentAttempts(contract.ID))
+	require.Equal(t, size+2, h.fc.committedPaymentCount())
+	require.Equal(t, 1, h.countContractsForDecision(*initial.Session.DecisionID))
+	require.Zero(t, h.fc.committedEntitlementCount())
+	require.Equal(t, exposure, h.creditExposureMinor(seed.CustomerID))
+}
+
 func assertAcceptablePaymentRetryConfirm(t *testing.T, err error) {
 	t.Helper()
 
@@ -508,7 +640,6 @@ func TestE2E_CheckoutReplacementFailureBeforeConfirmResponse(t *testing.T) {
 	h.processPaymentResult(h.buildCheckoutPaymentFailureProcessInput(first, contract, "initial-failed"))
 	input := confirmInputForSeed(seed)
 	input.IdempotencyKey = "explicit-retry-race"
-	input.RetryPaymentToken = first.ID.CheckoutRetryToken().String()
 	active.Store(true)
 	type outcome struct {
 		output checkoutsessionuc.ConfirmOutput
@@ -585,7 +716,6 @@ func TestE2E_CheckoutInitialFailureBeforeSagaSubmissionAckAllowsExplicitRetry(t 
 	require.Equal(t, checkoutsessionuc.ConfirmationNextActionRetryPayment, status.NextAction)
 	retry := first
 	retry.IdempotencyKey = "new-explicit-command"
-	retry.RetryPaymentToken = firstID.CheckoutRetryToken().String()
 	out, err := h.CheckoutSession.Confirm(h.ctx, retry)
 	require.NoError(t, err)
 	require.True(t, out.PaymentRequired)

@@ -13,7 +13,7 @@ import (
 //	@Produce		json
 //	@Param		session_token	path	string		true	"Checkout session public token (cs_...)"
 //	@Param		body		body	confirmRequest	true	"Current offer generation"
-//	@Param		Idempotency-Key	header	string	true	"Stable buyer command key; network replay keeps the same key; new explicit retry uses a new key and retry_payment_token"
+//	@Param		Idempotency-Key	header	string	true	"Stable buyer command key; network replay keeps the same key; new explicit retry uses a new key"
 //	@Param		x-auth-subject-id	header	string	true	"Authenticated Identity Service subject UUID"	format(uuid)
 //	@Param		x-auth-tenant-id	header	string	true	"Authenticated tenant UUID"	format(uuid)
 //	@Param		x-auth-context-id	header	string	true	"Authenticated business-context UUID"	format(uuid)

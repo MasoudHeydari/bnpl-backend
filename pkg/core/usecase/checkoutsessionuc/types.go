@@ -244,8 +244,9 @@ type ConfirmInput struct {
 	EvaluationGeneration int
 	// IdempotencyKey identifies the buyer command across transport retries.
 	IdempotencyKey string
-	// RetryPaymentToken identifies the exact terminal attempt observed by the buyer.
-	RetryPaymentToken string
+	// expectedPredecessor fences the attempt observed under OTP continuation locks.
+	expectedPredecessor *model.PaymentAttemptID
+	initialOnly         bool
 }
 
 func (i ConfirmInput) commandIdentity() uuid.UUID {
@@ -631,7 +632,6 @@ type ConfirmExternalInput struct {
 	// EvaluationGeneration is the offer version presented to the customer.
 	EvaluationGeneration int
 	IdempotencyKey       string
-	RetryPaymentToken    string
 }
 
 func (i ConfirmExternalInput) validate() error {

@@ -54,12 +54,6 @@ func (id *PaymentAttemptID) Scan(src any) error {
 
 func (id PaymentAttemptID) Value() (driver.Value, error) { return uuid.UUID(id).Value() }
 
-// CheckoutRetryToken is an opaque correlation token, not authentication. It
-// lets a buyer target the exact failed attempt without exposing the internal ID.
-func (id PaymentAttemptID) CheckoutRetryToken() uuid.UUID {
-	return uuid.NewSHA1(uuid.NameSpaceOID, []byte("bnpl:checkout-retry-of:"+id.String()))
-}
-
 // PaymentAttemptState identifies the local BNPL repayment orchestration state.
 type PaymentAttemptState string
 

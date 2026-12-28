@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"net/http"
-	"strings"
 
 	"github.com/gin-gonic/gin"
 	"github.com/gin-gonic/gin/binding"
@@ -20,10 +19,9 @@ import (
 // PointBuyerSession identifies a checkout using the authenticated subject
 // and opaque public tokens. No local ID or Point revision is trusted here.
 type PointBuyerSession struct {
-	Token             model.CheckoutSessionToken
-	Subject           model.ExternalSubjectID
-	LinkToken         string
-	RetryPaymentToken string
+	Token     model.CheckoutSessionToken
+	Subject   model.ExternalSubjectID
+	LinkToken string
 }
 
 // PointBuyerCheckout connects the same hosted routes to the disjoint set of
@@ -151,15 +149,14 @@ func (rs *resource) tryConfirmPointCheckout(c *gin.Context) bool {
 		return true
 	}
 
-	key := strings.TrimSpace(c.GetHeader(header.IdempotencyKey))
-	if key == "" || len(key) > 256 {
+	key, valid := header.CheckoutIdempotencyKey(c.Request.Header)
+	if !valid {
 		serdser.SerErr(c, cerr.InvalidArgument(fmt.Errorf("%s: a 1 to 256 byte Idempotency-Key is required", op)))
 
 		return true
 	}
 
 	command := checkoutCommand("bnpl:point-checkout:confirm:"+input.Token.String(), key)
-	input.RetryPaymentToken = req.RetryPaymentToken
 	output, err := rs.pointCheckout.Confirm(c.Request.Context(), input, req.EvaluationGeneration, command)
 	if err != nil {
 		serdser.SerErr(c, err)

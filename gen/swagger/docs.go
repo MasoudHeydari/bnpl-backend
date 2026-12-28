@@ -25167,7 +25167,7 @@ const docTemplate = `{
                     },
                     {
                         "type": "string",
-                        "description": "Stable buyer command key; reuse after a network error; new retry includes retry_payment_token",
+                        "description": "Stable buyer command key; reuse after a network error; new explicit retry uses a new key",
                         "name": "Idempotency-Key",
                         "in": "header",
                         "required": true
@@ -36695,7 +36695,7 @@ const docTemplate = `{
                     },
                     {
                         "type": "string",
-                        "description": "Stable buyer command key; network replay keeps the same key; new explicit retry uses a new key and retry_payment_token",
+                        "description": "Stable buyer command key; network replay keeps the same key; new explicit retry uses a new key",
                         "name": "Idempotency-Key",
                         "in": "header",
                         "required": true
@@ -37948,7 +37948,7 @@ const docTemplate = `{
                     },
                     {
                         "type": "string",
-                        "description": "Stable buyer command key; network replay keeps the same key; new explicit retry uses a new key and retry_payment_token",
+                        "description": "Stable buyer command key; network replay keeps the same key; new explicit retry uses a new key",
                         "name": "Idempotency-Key",
                         "in": "header",
                         "required": true
@@ -41179,8 +41179,8 @@ const docTemplate = `{
                     "type": "integer",
                     "example": 3
                 },
-                "retry_payment_token": {
-                    "type": "string"
+                "retry_payment_available": {
+                    "type": "boolean"
                 },
                 "status": {
                     "type": "string",
@@ -41258,9 +41258,6 @@ const docTemplate = `{
                     "description": "OTP is the six-digit code delivered by SMS. Format is enforced by the use case.",
                     "type": "string",
                     "example": "123456"
-                },
-                "retry_payment_token": {
-                    "type": "string"
                 }
             }
         },
@@ -46974,16 +46971,16 @@ const docTemplate = `{
         "model.MerchantAcceptancePointStatus": {
             "type": "string",
             "enum": [
+                "pending_readiness",
                 "active",
                 "suspended",
-                "terminated",
-                "pending_readiness"
+                "terminated"
             ],
             "x-enum-varnames": [
+                "PendingReadinessAcceptancePointStatus",
                 "ActiveAcceptancePointStatus",
                 "SuspendedAcceptancePointStatus",
-                "TerminatedAcceptancePointStatus",
-                "PendingReadinessAcceptancePointStatus"
+                "TerminatedAcceptancePointStatus"
             ]
         },
         "model.MerchantCommercialStatus": {
@@ -47457,9 +47454,6 @@ const docTemplate = `{
                 "evaluation_generation": {
                     "type": "integer",
                     "minimum": 1
-                },
-                "retry_payment_token": {
-                    "type": "string"
                 }
             }
         },
@@ -47594,9 +47588,6 @@ const docTemplate = `{
                 },
                 "retry_payment_available": {
                     "type": "boolean"
-                },
-                "retry_payment_token": {
-                    "type": "string"
                 },
                 "selected_credit_kind": {
                     "$ref": "#/definitions/model.CreditKind"

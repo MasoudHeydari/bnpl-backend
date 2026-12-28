@@ -21,10 +21,11 @@ type pointConfirmationReader interface {
 // PointConfirmationInput is internal wiring data derived from the exact
 // published link and authenticated buyer, not a public request DTO.
 type PointConfirmationInput struct {
-	Commitment         PointCommitmentInput
-	ActivationRevision int64
-	CommandID          uuid.UUID
-	RetryPaymentToken  string
+	Commitment          PointCommitmentInput
+	ActivationRevision  int64
+	CommandID           uuid.UUID
+	expectedPredecessor *model.PaymentAttemptID
+	initialOnly         bool
 }
 
 type PointConfirmationOutput struct {
@@ -63,11 +64,11 @@ func (uc *UseCase) ConfirmPublishedPointCheckout(
 		return PointConfirmationOutput{Outcome: progress.Outcome}, nil
 	}
 
-	if claim == nil {
-		if input.RetryPaymentToken != "" {
-			return PointConfirmationOutput{}, cerr.Conflict(fmt.Errorf("%s: retry requires a committed checkout", op))
-		}
+	if claim != nil && input.initialOnly && claim.CommandID != input.CommandID {
+		return PointConfirmationOutput{}, cerr.Conflict(fmt.Errorf("%s: initial confirmation has a different command", op))
+	}
 
+	if claim == nil {
 		if sources.RequireNewConfirmation == nil {
 			return PointConfirmationOutput{}, pointCheckoutNotReadyError(fmt.Errorf("%s: financial confirmation gate is not configured", op))
 		}
@@ -127,17 +128,26 @@ func (uc *UseCase) ConfirmPublishedPointCheckout(
 
 			return PointConfirmationOutput{}, cerr.InternalError(fmt.Errorf("%s: confirmation was not persisted", op))
 		}
+
+		// A request that began before the financial claim existed cannot
+		// silently become a replacement of another initial command.
+		if claim.CommandID != input.CommandID {
+			return PointConfirmationOutput{}, cerr.Conflict(fmt.Errorf("%s: initial confirmation has a different command", op))
+		}
 	}
 
 	var fulfilled contractuc.CreateContractOutput
 	if matchesPointConfirmationReplay(*claim, input, progress) {
-		if input.RetryPaymentToken != "" {
-			return PointConfirmationOutput{}, cerr.Conflict(fmt.Errorf("%s: original confirmation cannot be a retry", op))
-		}
-
 		fulfilled, err = sources.Contracts.SubmitPointCheckoutConfirmation(ctx, *claim)
 	} else {
-		fulfilled, err = sources.Contracts.RetryPointCheckoutConfirmation(ctx, sources.Preparation, *claim, input.CommandID, input.RetryPaymentToken, sources.RequireNewConfirmation)
+		fulfilled, err = sources.Contracts.RetryPointCheckoutConfirmation(
+			ctx,
+			sources.Preparation,
+			*claim,
+			input.CommandID,
+			input.expectedPredecessor,
+			sources.RequireNewConfirmation,
+		)
 	}
 	if errors.Is(err, commandreceipt.ErrExecutionInProgress) {
 		return PointConfirmationOutput{}, checkoutConfirmationInProgressError(err)

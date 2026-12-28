@@ -175,9 +175,8 @@ func checkoutAttemptReturnURL(
 }
 
 // ensureActiveCheckoutPaymentAttempt returns the current non-terminal checkout
-// attempt. A failed or canceled attempt is replaced by exactly one new attempt
-// with a new Financial Core idempotency identity. Concurrent callers converge
-// on that row through the installment lock and the single-active-attempt index.
+// attempt. Replay and recovery never replace a failed attempt: a separate
+// admitted buyer command must establish a new durable financial identity.
 func (uc *UseCase) ensureActiveCheckoutPaymentAttempt(
 	ctx context.Context,
 	contractRow model.Contract,
@@ -227,10 +226,6 @@ func (uc *UseCase) resolveBuyerCheckoutPaymentCommand(ctx context.Context, prepa
 
 	key := checkoutPaymentIdempotencyKey(contract.ID, command.ID)
 	if command.Original {
-		if command.RetryOfToken != "" {
-			return model.PaymentAttempt{}, cerr.Conflict(fmt.Errorf("%s: original confirmation cannot be a retry", op))
-		}
-
 		key = checkoutPaymentIdempotencyKey(contract.ID)
 	}
 
@@ -244,8 +239,8 @@ func (uc *UseCase) resolveBuyerCheckoutPaymentCommand(ctx context.Context, prepa
 		})
 	})
 	if err == nil {
-		if !buyerRetryMatches(known, command) {
-			return model.PaymentAttempt{}, cerr.Conflict(fmt.Errorf("%s: command predecessor differs", op))
+		if !buyerCommandKindMatches(known, command.Original) {
+			return model.PaymentAttempt{}, cerr.Conflict(fmt.Errorf("%s: command kind differs", op))
 		}
 
 		return known, nil
@@ -255,7 +250,7 @@ func (uc *UseCase) resolveBuyerCheckoutPaymentCommand(ctx context.Context, prepa
 		return model.PaymentAttempt{}, err
 	}
 
-	if command.Original || command.RetryOfToken == "" || command.RetryOfToken != latest.ID.CheckoutRetryToken().String() ||
+	if command.Original || (command.ExpectedPredecessor != nil && *command.ExpectedPredecessor != latest.ID) ||
 		!latest.FinancialOutcomeResolved || (latest.State != model.FailedPaymentAttemptState && latest.State != model.CanceledPaymentAttemptState) ||
 		latest.FinancialPaidAt != nil || latest.AppliedAt != nil {
 		return model.PaymentAttempt{}, cerr.Conflict(fmt.Errorf("%s: explicit retry of the current resolved failed payment is required", op))
@@ -275,12 +270,33 @@ func (uc *UseCase) resolveBuyerCheckoutPaymentCommand(ctx context.Context, prepa
 	return uc.replaceTerminalCheckoutPaymentAttempt(ctx, contract, latest, admission, command)
 }
 
-func buyerRetryMatches(attempt model.PaymentAttempt, command CheckoutBuyerPaymentCommand) bool {
+// ReadCheckoutBuyerPaymentCommand resolves a buyer command against the
+// existing installment, without selecting or authorizing its replacement.
+// The caller owns the contract/attempt locks.
+func ReadCheckoutBuyerPaymentCommand(
+	ctx context.Context,
+	q repo.PaymentAttemptTxQueryer,
+	current model.PaymentAttempt,
+	command CheckoutBuyerPaymentCommand,
+) (model.PaymentAttempt, error) {
+	key := checkoutPaymentIdempotencyKey(current.ContractID, command.ID)
 	if command.Original {
-		return command.RetryOfToken == "" && attempt.RetryOfAttemptID == nil
+		key = checkoutPaymentIdempotencyKey(current.ContractID)
 	}
 
-	return attempt.RetryOfAttemptID != nil && command.RetryOfToken == attempt.RetryOfAttemptID.CheckoutRetryToken().String()
+	if current.IdempotencyKey == key {
+		return current, nil
+	}
+
+	return q.GetByInstallmentIDAndIdempotencyKeyWithItems(ctx, current.InstallmentID, key)
+}
+
+func buyerCommandKindMatches(attempt model.PaymentAttempt, original bool) bool {
+	if original {
+		return attempt.RetryOfAttemptID == nil
+	}
+
+	return attempt.RetryOfAttemptID != nil
 }
 
 func (uc *UseCase) replaceTerminalCheckoutPaymentAttempt(
@@ -336,8 +352,8 @@ func (uc *UseCase) replaceTerminalCheckoutPaymentAttempt(
 			key := checkoutPaymentIdempotencyKey(contractRow.ID, command.ID)
 			known, knownErr := readPointCommandAttempt(ctx, attemptQ, lockedContract.ID, key)
 			if knownErr == nil {
-				if !buyerRetryMatches(known, command) {
-					return cerr.Conflict(fmt.Errorf("%s: command predecessor differs", op))
+				if !buyerCommandKindMatches(known, command.Original) {
+					return cerr.Conflict(fmt.Errorf("%s: command kind differs", op))
 				}
 
 				replaced = known
@@ -362,8 +378,7 @@ func (uc *UseCase) replaceTerminalCheckoutPaymentAttempt(
 				return currentErr
 			}
 
-			if lockedContract.PointCheckoutSessionID != nil || current.ID != attempt.ID || command.ID == uuid.Nil ||
-				command.RetryOfToken != current.ID.CheckoutRetryToken().String() {
+			if lockedContract.PointCheckoutSessionID != nil || current.ID != attempt.ID || command.ID == uuid.Nil {
 				return cerr.Conflict(fmt.Errorf("%s: retry no longer targets the current failed attempt", op))
 			}
 

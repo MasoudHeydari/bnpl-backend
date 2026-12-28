@@ -49,15 +49,15 @@ type paymentLinkAcceptanceRequest struct {
 }
 
 type paymentLinkAcceptanceData struct {
-	Token                string                                `json:"checkout_session_token"`
-	Status               model.CheckoutSessionStatus           `json:"status"`
-	Channel              model.PurchaseChannel                 `json:"purchase_channel"`
-	EvaluationGeneration int                                   `json:"evaluation_generation"`
-	ReconfirmRequired    bool                                  `json:"reconfirm_required"`
-	PaymentRequired      bool                                  `json:"payment_required"`
-	RedirectURL          string                                `json:"redirect_url"`
-	RetryPaymentToken    string                                `json:"retry_payment_token"`
-	Offer                *checkoutprojection.HostedOfferSchema `json:"offer"`
+	Token                 string                                `json:"checkout_session_token"`
+	Status                model.CheckoutSessionStatus           `json:"status"`
+	Channel               model.PurchaseChannel                 `json:"purchase_channel"`
+	EvaluationGeneration  int                                   `json:"evaluation_generation"`
+	ReconfirmRequired     bool                                  `json:"reconfirm_required"`
+	PaymentRequired       bool                                  `json:"payment_required"`
+	RedirectURL           string                                `json:"redirect_url"`
+	RetryPaymentAvailable bool                                  `json:"retry_payment_available"`
+	Offer                 *checkoutprojection.HostedOfferSchema `json:"offer"`
 }
 
 func callPaymentLinkAcceptance(t *testing.T, engine *gin.Engine, input paymentLinkAcceptanceRequest) paymentLinkAcceptanceData {
@@ -306,9 +306,9 @@ func testPaymentLinkContinuation(t *testing.T, planCode string, terms checkout.T
 		attemptA := h.queryCheckoutPaymentAttempt(contract.ID)
 		h.processPaymentResult(h.buildCheckoutPaymentFailureProcessInput(attemptA, contract, "delayed-retry-A-failed"))
 		state := callPaymentLinkAcceptance(t, engine, paymentLinkAcceptanceRequest{method: http.MethodGet, path: path, auth: auth, status: http.StatusOK})
-		require.NotEmpty(t, state.RetryPaymentToken)
+		require.True(t, state.RetryPaymentAvailable)
 		auth[header.IdempotencyKey] = "synthetic-retry-command-R1"
-		body := fmt.Sprintf(`{"evaluation_generation":%d,"retry_payment_token":%q}`, selected.EvaluationGeneration, state.RetryPaymentToken)
+		body := fmt.Sprintf(`{"evaluation_generation":%d}`, selected.EvaluationGeneration)
 		retry := callPaymentLinkAcceptance(t, engine, paymentLinkAcceptanceRequest{
 			method: http.MethodPost, path: path + "/confirm", auth: auth, status: http.StatusOK, body: body,
 		})
@@ -327,13 +327,13 @@ func testPaymentLinkContinuation(t *testing.T, planCode string, terms checkout.T
 		require.Equal(t, contract.ID, *h.querySession(sessionID).ContractID)
 		require.NotNil(t, attemptB.RetryOfAttemptID)
 		require.Equal(t, attemptA.ID, *attemptB.RetryOfAttemptID)
-		// A different predecessor under the same key is also a conflict.
+		// Replaying the same command after its successor fails remains a conflict.
 		newState := callPaymentLinkAcceptance(t, engine, paymentLinkAcceptanceRequest{method: http.MethodGet, path: path, auth: auth, status: http.StatusOK})
-		require.NotEqual(t, state.RetryPaymentToken, newState.RetryPaymentToken)
-		newBody := fmt.Sprintf(`{"evaluation_generation":%d,"retry_payment_token":%q}`, selected.EvaluationGeneration, newState.RetryPaymentToken)
+		require.True(t, newState.RetryPaymentAvailable)
+		newBody := body
 		callPaymentLinkAcceptance(t, engine, paymentLinkAcceptanceRequest{method: http.MethodPost, path: path + "/confirm", auth: auth, status: http.StatusConflict, body: newBody})
 		require.Equal(t, before, h.fc.totalCallCount())
-		// A genuinely new command targeting failed B is allowed.
+		// A never-before-seen command arriving after B failed is allowed.
 		auth[header.IdempotencyKey] = "synthetic-retry-command-R2"
 		third := callPaymentLinkAcceptance(t, engine, paymentLinkAcceptanceRequest{method: http.MethodPost, path: path + "/confirm", auth: auth, status: http.StatusOK, body: newBody})
 		require.NotEmpty(t, third.RedirectURL)

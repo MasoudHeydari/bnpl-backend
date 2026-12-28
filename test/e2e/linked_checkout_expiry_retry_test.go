@@ -90,7 +90,10 @@ func TestE2E_LinkedCheckoutExpiryRetryAndCancel(t *testing.T) {
 
 			secondOTP := linkedCheckoutHTTP(t, engine, http.MethodPost, path+"/otp", body, http.StatusOK)
 			require.Equal(t, true, secondOTP["otp_sent"])
-			confirmBody := fmt.Sprintf(`{"evaluation_generation":%d,"otp":%q,"retry_payment_token":%q}`, otpInput.EvaluationGeneration, recorder.lastCode(t), poll["retry_payment_token"])
+			confirmBody := fmt.Sprintf(`{"evaluation_generation":%d,"otp":%q}`, otpInput.EvaluationGeneration, recorder.lastCode(t))
+			// A malformed HTTP command header cannot consume a valid OTP.
+			linkedCheckoutHTTP(t, engine, http.MethodPost, path+"/confirm", confirmBody, http.StatusBadRequest, "")
+			require.Nil(t, h.queryOTPChallenge(seed.Session.ID).VerifiedAt)
 			if action == "credit_reduced" {
 				updateCreditAccountLimit(t, seed.CustomerID, 1)
 				linkedCheckoutHTTP(t, engine, http.MethodPost, path+"/confirm", confirmBody, http.StatusConflict)
@@ -121,11 +124,19 @@ func TestE2E_LinkedCheckoutExpiryRetryAndCancel(t *testing.T) {
 				h.clock.Time = challenge.NextIssueAt.UTC()
 				linkedCheckoutHTTP(t, engine, http.MethodPost, path+"/otp", body, http.StatusOK)
 				// Even a fresh valid OTP cannot convert the earlier retry command into C.
-				staleCommand := fmt.Sprintf(`{"evaluation_generation":%d,"otp":%q,"retry_payment_token":%q}`, otpInput.EvaluationGeneration, recorder.lastCode(t), poll["retry_payment_token"])
+				staleCommand := fmt.Sprintf(`{"evaluation_generation":%d,"otp":%q}`, otpInput.EvaluationGeneration, recorder.lastCode(t))
 				linkedCheckoutHTTP(t, engine, http.MethodPost, path+"/confirm", staleCommand, http.StatusConflict)
 				require.Equal(t, calls, h.fc.totalCallCount())
 				require.Equal(t, 2, h.countCheckoutPaymentAttempts(contract.ID))
 				require.Equal(t, 2, h.fc.committedPaymentCount())
+				// Rejecting a known terminal command must not burn the fresh OTP.
+				require.Nil(t, h.queryOTPChallenge(seed.Session.ID).VerifiedAt)
+				third := linkedCheckoutHTTP(t, engine, http.MethodPost, path+"/confirm", staleCommand, http.StatusOK, "new-retry-after-B")
+				require.NotEmpty(t, third["redirect_url"])
+				require.Equal(t, 3, h.countCheckoutPaymentAttempts(contract.ID))
+				require.Equal(t, 3, h.fc.committedPaymentCount())
+				thirdAttempt := h.queryCheckoutPaymentAttempt(contract.ID)
+				require.Equal(t, replacement.ID, *thirdAttempt.RetryOfAttemptID)
 				return
 			}
 

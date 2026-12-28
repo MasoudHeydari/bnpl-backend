@@ -75,14 +75,12 @@ def issue_otp(client: Any, path: str, generation: int) -> None:
 
 def confirm(client: Any, path: str, generation: int, *, otp: str | None = None,
             headers: dict[str, str] | None = None, actor: str | None = None,
-            command_key: str | None = None, retry_payment_token: str | None = None) -> dict[str, Any]:
+            command_key: str | None = None) -> dict[str, Any]:
     body: dict[str, Any] = {"evaluation_generation": generation}
     if otp is not None:
         if not re.fullmatch(r"[0-9]{6}", otp):
             raise CheckoutError("OTP must contain six digits")
         body["otp"] = otp
-    if retry_payment_token is not None:
-        body["retry_payment_token"] = str(UUID(retry_payment_token))
     command_headers = dict(headers or {})
     command_headers["Idempotency-Key"] = command_key or command_headers.get("Idempotency-Key") or str(uuid4())
     return data(client, "POST", path + "/confirm", body, command_headers, actor=actor)

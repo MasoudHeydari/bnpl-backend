@@ -1251,8 +1251,8 @@ definitions:
       retry_after_seconds:
         example: 3
         type: integer
-      retry_payment_token:
-        type: string
+      retry_payment_available:
+        type: boolean
       status:
         example: processing
         type: string
@@ -1303,8 +1303,6 @@ definitions:
         description: OTP is the six-digit code delivered by SMS. Format is enforced
           by the use case.
         example: "123456"
-        type: string
-      retry_payment_token:
         type: string
     required:
     - evaluation_generation
@@ -5218,16 +5216,16 @@ definitions:
     - IRJurisdiction
   model.MerchantAcceptancePointStatus:
     enum:
+    - pending_readiness
     - active
     - suspended
     - terminated
-    - pending_readiness
     type: string
     x-enum-varnames:
+    - PendingReadinessAcceptancePointStatus
     - ActiveAcceptancePointStatus
     - SuspendedAcceptancePointStatus
     - TerminatedAcceptancePointStatus
-    - PendingReadinessAcceptancePointStatus
   model.MerchantCommercialStatus:
     enum:
     - ""
@@ -5586,8 +5584,6 @@ definitions:
       evaluation_generation:
         minimum: 1
         type: integer
-      retry_payment_token:
-        type: string
     required:
     - evaluation_generation
     type: object
@@ -5677,8 +5673,6 @@ definitions:
         type: integer
       retry_payment_available:
         type: boolean
-      retry_payment_token:
-        type: string
       selected_credit_kind:
         $ref: '#/definitions/model.CreditKind'
       status:
@@ -23939,8 +23933,8 @@ paths:
         name: token
         required: true
         type: string
-      - description: Stable buyer command key; reuse after a network error; new retry
-          includes retry_payment_token
+      - description: Stable buyer command key; reuse after a network error; new explicit
+          retry uses a new key
         in: header
         name: Idempotency-Key
         required: true
@@ -32541,7 +32535,7 @@ paths:
         name: X-Correlation-Id
         type: string
       - description: Stable buyer command key; network replay keeps the same key;
-          new explicit retry uses a new key and retry_payment_token
+          new explicit retry uses a new key
         in: header
         name: Idempotency-Key
         required: true
@@ -33096,7 +33090,7 @@ paths:
         schema:
           $ref: '#/definitions/paymentlinkrs.confirmRequest'
       - description: Stable buyer command key; network replay keeps the same key;
-          new explicit retry uses a new key and retry_payment_token
+          new explicit retry uses a new key
         in: header
         name: Idempotency-Key
         required: true

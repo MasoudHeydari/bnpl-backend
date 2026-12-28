@@ -21,7 +21,7 @@ import (
 //	@Accept			json
 //	@Produce		json
 //	@Param			token	path		string								true	"Public checkout session token (cs_<64 hex>)"
-//	@Param			Idempotency-Key	header	string	true	"Stable buyer command key; reuse after a network error; new retry includes retry_payment_token"
+//	@Param			Idempotency-Key	header	string	true	"Stable buyer command key; reuse after a network error; new explicit retry uses a new key"
 //	@Param			body	body		HostedExternalConfirmRequestSchema	true	"Offer version and SMS verification code"
 //	@Success		200		{object}	HostedExternalConfirmSuccessSchema	"Success"
 //	@Failure		400		{object}	serdser.ErrorResponse
@@ -63,8 +63,8 @@ func (rs *resource) ConfirmHostedExternal(c *gin.Context) {
 		return
 	}
 
-	key := strings.TrimSpace(c.GetHeader(header.IdempotencyKey))
-	if key == "" || len(key) > 256 {
+	key, valid := header.CheckoutIdempotencyKey(c.Request.Header)
+	if !valid {
 		serdser.SerErr(c, cerr.InvalidArgument(fmt.Errorf("checkoutsessionrs.ConfirmHostedExternal: a 1 to 256 byte Idempotency-Key is required")))
 		return
 	}
@@ -72,7 +72,7 @@ func (rs *resource) ConfirmHostedExternal(c *gin.Context) {
 	output, err := rs.checkoutSession.ConfirmExternal(
 		c.Request.Context(),
 		checkoutsessionuc.ConfirmExternalInput{
-			IdempotencyKey: key, RetryPaymentToken: req.RetryPaymentToken,
+			IdempotencyKey:       key,
 			Token:                token,
 			OTP:                  strings.TrimSpace(req.OTP),
 			EvaluationGeneration: req.EvaluationGeneration,

@@ -420,25 +420,17 @@ func TestConfirmExternal_CRSMobileReassignedBeforeConsume(t *testing.T) {
 	require.Nil(t, row.VerifiedAt, "CRS mismatch must not consume the challenge")
 }
 
-func TestConfirmExternal_ValidOTPMarksVerifiedAndRunsConfirmCore(t *testing.T) {
+func TestConfirmExternal_MissingDecisionRejectsBeforeOTPConsumption(t *testing.T) {
 	t.Parallel()
 
 	h := newHarness(t)
-	// verify OTP, then the Confirm claim transaction.
-	h.expectPool(0, 2)
+	h.expectPool(0, 1)
 
 	pending := h.session(withoutDecision())
 	h.seedOTPChallenge(pending, testOTPCode)
-	verified := h.session(withoutDecision())
 
 	h.sessionTx.EXPECT().GetByPublicToken(h.ctx, h.publicToken).Return(pending, nil).Once()
 	h.sessionTx.EXPECT().LockByPublicToken(h.ctx, h.publicToken).Return(pending, nil).Once()
-	h.customerTx.EXPECT().LockByID(h.ctx, h.customerID).Return(h.customerProfile(), nil).Once()
-
-	// Confirm core stops at the missing Decision, after locking the customer the
-	// OTP step resolved (profile id from the session binding, not the request).
-	h.sessionTx.EXPECT().LockByID(h.ctx, h.sessionID).Return(verified, nil).Once()
-	h.expectCustomerLock()
 
 	h.expectExternalConfirmPreflight(pending)
 	_, err := h.uc.ConfirmExternal(h.ctx, h.confirmExternalInput(testOTPCode, 1))

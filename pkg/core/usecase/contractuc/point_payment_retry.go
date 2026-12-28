@@ -22,7 +22,7 @@ func (uc *UseCase) RetryPointCheckoutConfirmation(
 	sources PointContractPreparationSources,
 	claim model.PointCheckoutFinancialConfirmation,
 	command uuid.UUID,
-	retryOfToken string,
+	expectedPredecessor *model.PaymentAttemptID,
 	requireNew func() error,
 ) (CreateContractOutput, error) {
 	const op = "contractuc.UseCase.RetryPointCheckoutConfirmation"
@@ -31,13 +31,19 @@ func (uc *UseCase) RetryPointCheckoutConfirmation(
 	}
 
 	key := checkoutPaymentIdempotencyKey(claim.ContractID, command)
-	prepared, found, err := uc.readPointRetryCommand(ctx, claim, key, retryOfToken)
+	prepared, predecessor, found, err := uc.readPointRetryCommand(ctx, claim, key, expectedPredecessor)
 	if err != nil {
 		return CreateContractOutput{}, err
 	}
 
 	if found {
 		return uc.submitPointRetry(ctx, prepared)
+	}
+
+	if uc.BeforeTerminalCheckoutPaymentReplacement != nil {
+		if err := uc.BeforeTerminalCheckoutPaymentReplacement(ctx); err != nil {
+			return CreateContractOutput{}, err
+		}
 	}
 
 	if requireNew == nil || sources.Review.Agreements == nil || sources.Review.Annex.Points == nil ||
@@ -127,8 +133,8 @@ func (uc *UseCase) RetryPointCheckoutConfirmation(
 
 			existing, err := readPointCommandAttempt(ctx, attemptQ, contract.ID, key)
 			if err == nil {
-				if !buyerRetryMatches(existing, CheckoutBuyerPaymentCommand{RetryOfToken: retryOfToken}) {
-					return cerr.Conflict(fmt.Errorf("%s: command predecessor differs", op))
+				if !buyerCommandKindMatches(existing, false) {
+					return cerr.Conflict(fmt.Errorf("%s: command kind differs", op))
 				}
 
 				prepared = pointAttemptOutput(contract, existing)
@@ -206,7 +212,7 @@ func (uc *UseCase) RetryPointCheckoutConfirmation(
 				return err
 			}
 
-			if retryOfToken != latest.ID.CheckoutRetryToken().String() {
+			if predecessor != latest.ID {
 				return cerr.Conflict(fmt.Errorf("%s: retry no longer targets the current failed attempt", op))
 			}
 
@@ -244,9 +250,17 @@ func readPointCommandAttempt(ctx context.Context, q repo.PaymentAttemptTxQueryer
 	return q.GetByInstallmentIDAndIdempotencyKeyWithItems(ctx, latest.InstallmentID, key)
 }
 
-func (uc *UseCase) readPointRetryCommand(ctx context.Context, claim model.PointCheckoutFinancialConfirmation, key string, retryOfToken string) (CreateContractOutput, bool, error) {
+func (uc *UseCase) readPointRetryCommand(
+	ctx context.Context,
+	claim model.PointCheckoutFinancialConfirmation,
+	key string,
+	expectedPredecessor *model.PaymentAttemptID,
+) (CreateContractOutput, model.PaymentAttemptID, bool, error) {
+	const op = "contractuc.UseCase.readPointRetryCommand"
+
 	var prepared CreateContractOutput
 	var found bool
+	var predecessor model.PaymentAttemptID
 	err := uc.pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
 		return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
 			contractQ := uc.contract.Tx(tx)
@@ -279,9 +293,11 @@ func (uc *UseCase) readPointRetryCommand(ctx context.Context, claim model.PointC
 			}
 
 			if cerr.IsCode(err, cerr.CodeResourceNotFound) {
-				if retryOfToken != latest.ID.CheckoutRetryToken().String() {
-					return cerr.Conflict(fmt.Errorf("point checkout retry predecessor differs"))
+				if expectedPredecessor != nil && *expectedPredecessor != latest.ID {
+					return cerr.Conflict(fmt.Errorf("%s: point checkout retry predecessor differs", op))
 				}
+
+				predecessor = latest.ID
 
 				// An ambiguous/current active attempt cannot authorize another:
 				// reject before fresh provider reads, then repeat under locks.
@@ -292,8 +308,8 @@ func (uc *UseCase) readPointRetryCommand(ctx context.Context, claim model.PointC
 				return err
 			}
 
-			if !buyerRetryMatches(attempt, CheckoutBuyerPaymentCommand{RetryOfToken: retryOfToken}) {
-				return cerr.Conflict(fmt.Errorf("point checkout retry command predecessor differs"))
+			if !buyerCommandKindMatches(attempt, false) {
+				return cerr.Conflict(fmt.Errorf("%s: point checkout retry command kind differs", op))
 			}
 
 			prepared = pointAttemptOutput(contract, attempt)
@@ -301,7 +317,7 @@ func (uc *UseCase) readPointRetryCommand(ctx context.Context, claim model.PointC
 			return nil
 		})
 	})
-	return prepared, found, err
+	return prepared, predecessor, found, err
 }
 
 func pointAttemptOutput(contract model.Contract, attempt model.PaymentAttempt) CreateContractOutput {

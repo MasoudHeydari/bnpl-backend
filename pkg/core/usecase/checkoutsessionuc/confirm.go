@@ -159,10 +159,6 @@ func (uc *UseCase) beginConfirm(
 						return bindingErr
 					}
 
-					if input.RetryPaymentToken != "" && locked.ContractID == nil {
-						return checkoutSessionNotContinuableError(fmt.Errorf("%s: retry requires a linked contract", op))
-					}
-
 					if locked.ContractID != nil && input.IdempotencyKey != "" && locked.EvaluationGeneration != input.EvaluationGeneration {
 						return checkoutOfferReconfirmRequiredError(fmt.Errorf("%s: linked checkout generation does not match command", op))
 					}
@@ -963,8 +959,12 @@ func (uc *UseCase) replayConfirm(
 		commandID := input.commandIdentity()
 		if commandID != uuid.Nil {
 			original := session.ConfirmationAttemptID != nil && session.ConfirmationAttemptID.UUID() == commandID
+			if input.initialOnly && !original {
+				return ConfirmOutput{}, checkoutConfirmationInProgressError(fmt.Errorf("%s: initial confirmation belongs to another buyer command", op))
+			}
+
 			prepared.BuyerPaymentCommand = contractuc.CheckoutBuyerPaymentCommand{
-				ID: commandID, Original: original, RetryOfToken: input.RetryPaymentToken,
+				ID: commandID, Original: original, ExpectedPredecessor: input.expectedPredecessor,
 				SessionID: session.ID, EvaluationGeneration: input.EvaluationGeneration,
 			}
 		}
