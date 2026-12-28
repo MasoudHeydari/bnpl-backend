@@ -25,13 +25,14 @@ their owning domain or coordination document, never independently in
 
 1. Read this index, [development rules](development-rules.md), and the applicable
    tracked architecture/ADRs and domain references below.
-2. Read [REST resource architecture](rest-resource-architecture.md) for HTTP
+2. Read [UseCase development rules](usecase-development-rules.md) for Core structure, DI, queryer binding, error placement and architecture checks.
+3. Read [REST resource architecture](rest-resource-architecture.md) for HTTP
    changes: handler/DTO/error placement, dependency boundaries, strict binding and
    enforcement tests.
-3. Read repository `AGENTS.md` and applicable `.cursor/rules/` if available;
+4. Read repository `AGENTS.md` and applicable `.cursor/rules/` if available;
    local editor instructions may be ignored by Git. Durable technical
    conventions must remain accessible in tracked documentation.
-4. Use Graphify and inspect existing implementation, relevant tests and
+5. Use Graphify and inspect existing implementation, relevant tests and
    exact contracts before choosing a change. Follow the established project
    and user scope, verification, generation and Git workflow.
 

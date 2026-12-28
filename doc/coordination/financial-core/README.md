@@ -136,7 +136,7 @@ Manifest بسته `PACKAGING_ONLY_NOT_PUBLISHED` است؛ پاسخ واقعی ه
 ```
 
 - **تکرار و خطا:** یک Refund در هر بار ارسال با payload و ترتیب ثابت؛ تغییر همان ID هشداری قابل بررسی. شکاف ترتیب و هم‌زمانی با in-flight payout باید deferred/reconciliation باشد و رویداد گم نشود. تأیید HTTP یا پیام Merchant جای گواه FC را نمی‌گیرد.
-- **رفتار و پذیرش:** بدون منبع مورد توافق مسیر ورودی Production فعال نشود. پرداخت خرید، Refund و Recovery با بازگشت نامرتب، تکرار پس از restart، فروشنده/ارز اشتباه، چند Refund تجمعی و Settlement هم‌زمان در محیط مشترک آزمایش شود. تخصیص Refund مشتری بین principal و fee نیازمند تصمیم جداگانه است. مرجع [Integration checklist](../../integration/external-services-checklist.md) و [کاربرد BNPL](../../../pkg/core/usecase/merchantsettlementuc/refund.go).
+- **رفتار و پذیرش:** بدون منبع مورد توافق مسیر ورودی Production فعال نشود. پرداخت خرید، Refund و Recovery با بازگشت نامرتب، تکرار پس از restart، فروشنده/ارز اشتباه، چند Refund تجمعی و Settlement هم‌زمان در محیط مشترک آزمایش شود. تخصیص Refund مشتری بین principal و fee نیازمند تصمیم جداگانه است. مرجع [Integration checklist](../../integration/external-services-checklist.md) و [کاربرد BNPL](../../../pkg/core/usecase/merchantsettlementuc/adjust_for_refund.go).
 
 <a id="fc-007"></a>
 

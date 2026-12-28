@@ -544,10 +544,10 @@ window.location.assign(checkout_url); // returned by BNPL; do not reconstruct
 | Terminal lifecycle | `merchantterminalrs/resource.go`؛ `merchantterminaluc/provision.go` |
 | Create، Schema و Offer | `checkoutsessionrs/create_partner.go`؛ `checkoutsessionrs/serdser.go`؛ `checkoutsessionrs/swagger_schema.go`؛ `checkoutsessionuc/create_partner.go`؛ `checkoutsessionuc/session.go` |
 | Mode و Customer Resolution | `model/merchant_outlet.go`؛ `checkoutsessionuc/external_prepare.go` |
-| Hosted GET/START/OTP/Confirm/Status/Return | `checkoutsessionrs/hosted_external.go`؛ `checkoutsessionrs/request_otp.go`؛ `checkoutsessionrs/confirmation_status.go`؛ `checkoutsessionuc/external_start.go`؛ `checkoutsessionuc/external_otp_request.go` |
+| Hosted GET/START/OTP/Confirm/Status/Return | `checkoutsessionrs/hosted_external.go`؛ `checkoutsessionrs/request_otp.go`؛ `checkoutsessionrs/confirmation_status.go`؛ `checkoutsessionuc/external_start.go`؛ `checkoutsessionuc/request_external_otp.go` |
 | Inquiry/Cancel | `checkoutsessionuc/get_partner_status.go`؛ `checkoutsessionrs/cancel.go` |
 | Merchant Verify | `checkoutsessionrs/verify_by_merchant.go`؛ `checkoutsessionuc/verify_by_merchant.go`؛ `policy/checkoutverification/v1` |
-| Job انقضای Verify | `task/jobs/checkoutsession/verification_expiry.go`؛ `checkoutsessionuc/expire_pending_verifications.go` |
+| Job انقضای Verify | `task/jobs/checkoutsession/verification_expiry.go`؛ `checkoutsessionuc/expire_pending_merchant_verifications.go` |
 | پاسخ‌های استاندارد | `pkg/adapter/restful/gin/serdser/success_response.go`؛ `error_response.go` |
 
 مسیرهای بالا زیر `pkg/core/` یا `pkg/adapter/` مطابق نام پکیج قرار می‌گیرند. هنگام تغییر قرارداد، نخست DTO/Route/Use Case را بررسی و سپس **همین یک سند** را به‌روزرسانی کنید؛ مستند جداگانه برای Internal/External Partner ایجاد نکنید.

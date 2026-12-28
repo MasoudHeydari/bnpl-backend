@@ -141,7 +141,7 @@ BNPL نیست. این تصمیم نه الزام Verify را برمی‌دارد
   فعلاً لغو را unsupported برمی‌گرداند و موفقیت ادعا نمی‌کند. فرمان لغو مشتری،
   ACK انتقال یا Timeout هیچ‌کدام دلیل انجام جبران مالی نیستند.
 
-نقاط پیاده‌سازی: [`ExpirePendingMerchantVerifications`](../../pkg/core/usecase/checkoutsessionuc/expire_pending_verifications.go)،
+نقاط پیاده‌سازی: [`ExpirePendingMerchantVerifications`](../../pkg/core/usecase/checkoutsessionuc/expire_pending_merchant_verifications.go)،
 [`VerifyByMerchant`](../../pkg/core/usecase/checkoutsessionuc/verify_by_merchant.go)،
 [`checkoutverification/v1`](../../pkg/core/policy/staticpolicy/checkoutverification/v1/policy.go)،
 [`Cancel`](../../pkg/core/usecase/contractuc/cancel.go)،
@@ -443,8 +443,8 @@ SQLSTATE 40P01 حوالی MarkVerified و پس از Commit تراکنش OTP با
 ### مرجع پیاده‌سازی و آزمون
 
 مسیرهای اصلی: `contractuc/checkout_payment_attempt.go`،
-`contractuc/point_payment_retry.go`، `checkoutsessionuc/external_confirm.go`،
-`checkoutsessionuc/confirm.go`، `checkoutsessionuc/point_confirmation.go`،
+`contractuc/retry_point_checkout_confirmation.go`، `checkoutsessionuc/confirm_external.go`،
+`checkoutsessionuc/confirm.go`، `checkoutsessionuc/confirm_published_point_checkout.go`،
 و `checkoutsessionrp/point_buyer_session.go`. قیود و Triggerهای موجود
 `000_schema.sql` حفظ می‌شوند. فقط PostgreSQL ایزوله و Fake FC برای تست،
 نه دیتابیس کاری یا عملیات مالی واقعی. قواعد فنی قابل استفادهٔ عمومی در

@@ -41,7 +41,7 @@ part of this cleanup.
 `FinancialInstructionsResolver` unset. The current FC entitlement reference
 alone does not establish funding shares, financial relationship, recognition
 reference or distribution-rule reference/version for CollectionPayment.
-`pkg/core/usecase/repaymentbatchuc/create.go` fails with `ServiceUnavailable`
+`pkg/core/usecase/repaymentbatchuc/create_for_customer.go` fails with `ServiceUnavailable`
 for a valid new batch before reserving installments or preparing a payment.
 Existing exact batch replay is evaluated before that guard.
 

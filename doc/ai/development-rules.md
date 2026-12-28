@@ -7,6 +7,8 @@ contracts; an engineering guideline is not permission to change product behavior
 
 ## Code layout, responsibility and dependency direction
 
+For concrete Core UseCase layout, operation and error placement, DI and automated checks, see [UseCase development rules](usecase-development-rules.md).
+
 - Apply the accepted [layered architecture](../adr/0001-layered-architecture.md)
   and [repository-port pattern](../adr/0002-repository-ports.md). Domain/model,
   errors, policies and use cases live in Core. Infrastructure, database, HTTP,

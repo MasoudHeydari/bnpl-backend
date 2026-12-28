@@ -586,7 +586,7 @@ Backend code reference map:
 | Hosted GET/START/OTP/CONFIRM | `checkoutsessionrs/hosted_external.go`; `checkoutsessionrs/request_otp.go`; `checkoutsessionuc/external_start.go` |
 | Inquiry / cancellation | `checkoutsessionuc/get_partner_status.go`; `checkoutsessionrs/cancel.go` |
 | Merchant Verify | `checkoutsessionrs/verify_by_merchant.go`; `checkoutsessionuc/verify_by_merchant.go`; `policy/checkoutverification/v1` |
-| Verification expiry job | `task/jobs/checkoutsession/verification_expiry.go`; `checkoutsessionuc/expire_pending_verifications.go` |
+| Verification expiry job | `task/jobs/checkoutsession/verification_expiry.go`; `checkoutsessionuc/expire_pending_merchant_verifications.go` |
 | Error / success envelope | `pkg/adapter/restful/gin/serdser/error_response.go`; `success_response.go` |
 
 Most paths shown without the root directory begin under `pkg/core/` or `pkg/adapter/` according to their package name.

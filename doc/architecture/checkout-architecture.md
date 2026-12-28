@@ -287,7 +287,7 @@ commercial completion path after authoritative financial success.
   customer-owned cancellation command, transport ACK, and elapsed time are not
   evidence of committed financial compensation.
 
-Implementation sites: [`ExpirePendingMerchantVerifications`](../../pkg/core/usecase/checkoutsessionuc/expire_pending_verifications.go),
+Implementation sites: [`ExpirePendingMerchantVerifications`](../../pkg/core/usecase/checkoutsessionuc/expire_pending_merchant_verifications.go),
 [`VerifyByMerchant`](../../pkg/core/usecase/checkoutsessionuc/verify_by_merchant.go),
 [`checkoutverification/v1`](../../pkg/core/policy/staticpolicy/checkoutverification/v1/policy.go),
 [`Cancel`](../../pkg/core/usecase/contractuc/cancel.go),
@@ -655,8 +655,8 @@ separation when evaluating the scope of the regression.
 ### Verification
 
 Key implementation: `contractuc/checkout_payment_attempt.go`,
-`contractuc/point_payment_retry.go`, `checkoutsessionuc/external_confirm.go`,
-`checkoutsessionuc/confirm.go`, `checkoutsessionuc/point_confirmation.go`,
+`contractuc/retry_point_checkout_confirmation.go`, `checkoutsessionuc/confirm_external.go`,
+`checkoutsessionuc/confirm.go`, `checkoutsessionuc/confirm_published_point_checkout.go`,
 and `checkoutsessionrp/point_buyer_session.go`. Preserve the existing
 PostgreSQL constraints and triggers in `000_schema.sql`. Test with isolated
 PostgreSQL and Fake FC, never a working database or live financial operation.
