@@ -13,7 +13,7 @@ The locally provided FC packages are the source of truth: the settlement
 readiness and business-settlement contracts from FC `4d7696e64`, the entitlement
 response containing `recognized_at`, and Position Lookup/Payout Status reads
 from `fcc7cdc83`. See the exact tracked `.proto` files under
-[`proto/parstis/financial`](../../../proto/parstis/financial) and
+[`proto/financial`](../../../proto/financial) and
 [`proto/financial/merchantentitlement/v1`](../../../proto/financial/merchantentitlement/v1).
 They compile into generated clients. Importing the packages does not prove that
 a listener registers those methods, a workload has permission, or a provider

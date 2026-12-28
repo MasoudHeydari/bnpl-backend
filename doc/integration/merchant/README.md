@@ -13,7 +13,7 @@ and [Merchant coordination items](../../coordination/merchant/README.md).
 The [historical v1 design package](contract/README.fa.md) is not an active
 onboarding specification. For commercial and legal references use the
 [official v1 package](official-reference-v1/README.fa.md) in
-`proto/parstis/merchant/reference/v1/`. The superseded BNPL-authored Reference
+`proto/merchant/reference/v1/`. The superseded BNPL-authored Reference
 and earlier Presence proposals are not runtime contracts. Existing Workspace
 contracts remain separate.
 

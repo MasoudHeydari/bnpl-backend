@@ -2,7 +2,7 @@
 // versions:
 // 	protoc-gen-go v1.36.11
 // 	protoc        v3.21.12
-// source: parstis/merchant/reference/v1/merchant_legal_reference.proto
+// source: merchant/reference/v1/merchant_legal_reference.proto
 
 package merchantreferencev1
 
@@ -53,11 +53,11 @@ func (x LegalVerificationStatus) String() string {
 }
 
 func (LegalVerificationStatus) Descriptor() protoreflect.EnumDescriptor {
-	return file_parstis_merchant_reference_v1_merchant_legal_reference_proto_enumTypes[0].Descriptor()
+	return file_merchant_reference_v1_merchant_legal_reference_proto_enumTypes[0].Descriptor()
 }
 
 func (LegalVerificationStatus) Type() protoreflect.EnumType {
-	return &file_parstis_merchant_reference_v1_merchant_legal_reference_proto_enumTypes[0]
+	return &file_merchant_reference_v1_merchant_legal_reference_proto_enumTypes[0]
 }
 
 func (x LegalVerificationStatus) Number() protoreflect.EnumNumber {
@@ -66,7 +66,7 @@ func (x LegalVerificationStatus) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use LegalVerificationStatus.Descriptor instead.
 func (LegalVerificationStatus) EnumDescriptor() ([]byte, []int) {
-	return file_parstis_merchant_reference_v1_merchant_legal_reference_proto_rawDescGZIP(), []int{0}
+	return file_merchant_reference_v1_merchant_legal_reference_proto_rawDescGZIP(), []int{0}
 }
 
 type GetMerchantLegalReferenceRequest struct {
@@ -80,7 +80,7 @@ type GetMerchantLegalReferenceRequest struct {
 
 func (x *GetMerchantLegalReferenceRequest) Reset() {
 	*x = GetMerchantLegalReferenceRequest{}
-	mi := &file_parstis_merchant_reference_v1_merchant_legal_reference_proto_msgTypes[0]
+	mi := &file_merchant_reference_v1_merchant_legal_reference_proto_msgTypes[0]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -92,7 +92,7 @@ func (x *GetMerchantLegalReferenceRequest) String() string {
 func (*GetMerchantLegalReferenceRequest) ProtoMessage() {}
 
 func (x *GetMerchantLegalReferenceRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_parstis_merchant_reference_v1_merchant_legal_reference_proto_msgTypes[0]
+	mi := &file_merchant_reference_v1_merchant_legal_reference_proto_msgTypes[0]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -105,7 +105,7 @@ func (x *GetMerchantLegalReferenceRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetMerchantLegalReferenceRequest.ProtoReflect.Descriptor instead.
 func (*GetMerchantLegalReferenceRequest) Descriptor() ([]byte, []int) {
-	return file_parstis_merchant_reference_v1_merchant_legal_reference_proto_rawDescGZIP(), []int{0}
+	return file_merchant_reference_v1_merchant_legal_reference_proto_rawDescGZIP(), []int{0}
 }
 
 func (x *GetMerchantLegalReferenceRequest) GetMerchantId() string {
@@ -153,7 +153,7 @@ type GetMerchantLegalReferenceResponse struct {
 
 func (x *GetMerchantLegalReferenceResponse) Reset() {
 	*x = GetMerchantLegalReferenceResponse{}
-	mi := &file_parstis_merchant_reference_v1_merchant_legal_reference_proto_msgTypes[1]
+	mi := &file_merchant_reference_v1_merchant_legal_reference_proto_msgTypes[1]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -165,7 +165,7 @@ func (x *GetMerchantLegalReferenceResponse) String() string {
 func (*GetMerchantLegalReferenceResponse) ProtoMessage() {}
 
 func (x *GetMerchantLegalReferenceResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_parstis_merchant_reference_v1_merchant_legal_reference_proto_msgTypes[1]
+	mi := &file_merchant_reference_v1_merchant_legal_reference_proto_msgTypes[1]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -178,7 +178,7 @@ func (x *GetMerchantLegalReferenceResponse) ProtoReflect() protoreflect.Message 
 
 // Deprecated: Use GetMerchantLegalReferenceResponse.ProtoReflect.Descriptor instead.
 func (*GetMerchantLegalReferenceResponse) Descriptor() ([]byte, []int) {
-	return file_parstis_merchant_reference_v1_merchant_legal_reference_proto_rawDescGZIP(), []int{1}
+	return file_merchant_reference_v1_merchant_legal_reference_proto_rawDescGZIP(), []int{1}
 }
 
 func (x *GetMerchantLegalReferenceResponse) GetMerchantId() string {
@@ -306,7 +306,7 @@ type IndividualLegalParty struct {
 
 func (x *IndividualLegalParty) Reset() {
 	*x = IndividualLegalParty{}
-	mi := &file_parstis_merchant_reference_v1_merchant_legal_reference_proto_msgTypes[2]
+	mi := &file_merchant_reference_v1_merchant_legal_reference_proto_msgTypes[2]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -318,7 +318,7 @@ func (x *IndividualLegalParty) String() string {
 func (*IndividualLegalParty) ProtoMessage() {}
 
 func (x *IndividualLegalParty) ProtoReflect() protoreflect.Message {
-	mi := &file_parstis_merchant_reference_v1_merchant_legal_reference_proto_msgTypes[2]
+	mi := &file_merchant_reference_v1_merchant_legal_reference_proto_msgTypes[2]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -331,7 +331,7 @@ func (x *IndividualLegalParty) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use IndividualLegalParty.ProtoReflect.Descriptor instead.
 func (*IndividualLegalParty) Descriptor() ([]byte, []int) {
-	return file_parstis_merchant_reference_v1_merchant_legal_reference_proto_rawDescGZIP(), []int{2}
+	return file_merchant_reference_v1_merchant_legal_reference_proto_rawDescGZIP(), []int{2}
 }
 
 func (x *IndividualLegalParty) GetLegalGivenName() string {
@@ -368,7 +368,7 @@ type CompanyLegalParty struct {
 
 func (x *CompanyLegalParty) Reset() {
 	*x = CompanyLegalParty{}
-	mi := &file_parstis_merchant_reference_v1_merchant_legal_reference_proto_msgTypes[3]
+	mi := &file_merchant_reference_v1_merchant_legal_reference_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -380,7 +380,7 @@ func (x *CompanyLegalParty) String() string {
 func (*CompanyLegalParty) ProtoMessage() {}
 
 func (x *CompanyLegalParty) ProtoReflect() protoreflect.Message {
-	mi := &file_parstis_merchant_reference_v1_merchant_legal_reference_proto_msgTypes[3]
+	mi := &file_merchant_reference_v1_merchant_legal_reference_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -393,7 +393,7 @@ func (x *CompanyLegalParty) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CompanyLegalParty.ProtoReflect.Descriptor instead.
 func (*CompanyLegalParty) Descriptor() ([]byte, []int) {
-	return file_parstis_merchant_reference_v1_merchant_legal_reference_proto_rawDescGZIP(), []int{3}
+	return file_merchant_reference_v1_merchant_legal_reference_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *CompanyLegalParty) GetRegisteredLegalName() string {
@@ -417,11 +417,11 @@ func (x *CompanyLegalParty) GetCompanyRegistrationNumber() string {
 	return ""
 }
 
-var File_parstis_merchant_reference_v1_merchant_legal_reference_proto protoreflect.FileDescriptor
+var File_merchant_reference_v1_merchant_legal_reference_proto protoreflect.FileDescriptor
 
-const file_parstis_merchant_reference_v1_merchant_legal_reference_proto_rawDesc = "" +
+const file_merchant_reference_v1_merchant_legal_reference_proto_rawDesc = "" +
 	"\n" +
-	"<parstis/merchant/reference/v1/merchant_legal_reference.proto\x12\x1dparstis.merchant.reference.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\x8a\x01\n" +
+	"4merchant/reference/v1/merchant_legal_reference.proto\x12\x1dparstis.merchant.reference.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\x8a\x01\n" +
 	" GetMerchantLegalReferenceRequest\x12\x1f\n" +
 	"\vmerchant_id\x18\x01 \x01(\tR\n" +
 	"merchantId\x12E\n" +
@@ -467,20 +467,20 @@ const file_parstis_merchant_reference_v1_merchant_legal_reference_proto_rawDesc 
 	"*ir.parstis.merchant.contracts.reference.v1B\x1bMerchantLegalReferenceProtoP\x01Z\x91\x01github.com/pinto-team/parstis_super_app/merchant-service/contracts/external/reference/v1/gen/go/parstis/merchant/reference/v1;merchantreferencev1b\x06proto3"
 
 var (
-	file_parstis_merchant_reference_v1_merchant_legal_reference_proto_rawDescOnce sync.Once
-	file_parstis_merchant_reference_v1_merchant_legal_reference_proto_rawDescData []byte
+	file_merchant_reference_v1_merchant_legal_reference_proto_rawDescOnce sync.Once
+	file_merchant_reference_v1_merchant_legal_reference_proto_rawDescData []byte
 )
 
-func file_parstis_merchant_reference_v1_merchant_legal_reference_proto_rawDescGZIP() []byte {
-	file_parstis_merchant_reference_v1_merchant_legal_reference_proto_rawDescOnce.Do(func() {
-		file_parstis_merchant_reference_v1_merchant_legal_reference_proto_rawDescData = protoimpl.X.CompressGZIP(unsafe.Slice(unsafe.StringData(file_parstis_merchant_reference_v1_merchant_legal_reference_proto_rawDesc), len(file_parstis_merchant_reference_v1_merchant_legal_reference_proto_rawDesc)))
+func file_merchant_reference_v1_merchant_legal_reference_proto_rawDescGZIP() []byte {
+	file_merchant_reference_v1_merchant_legal_reference_proto_rawDescOnce.Do(func() {
+		file_merchant_reference_v1_merchant_legal_reference_proto_rawDescData = protoimpl.X.CompressGZIP(unsafe.Slice(unsafe.StringData(file_merchant_reference_v1_merchant_legal_reference_proto_rawDesc), len(file_merchant_reference_v1_merchant_legal_reference_proto_rawDesc)))
 	})
-	return file_parstis_merchant_reference_v1_merchant_legal_reference_proto_rawDescData
+	return file_merchant_reference_v1_merchant_legal_reference_proto_rawDescData
 }
 
-var file_parstis_merchant_reference_v1_merchant_legal_reference_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_parstis_merchant_reference_v1_merchant_legal_reference_proto_msgTypes = make([]protoimpl.MessageInfo, 4)
-var file_parstis_merchant_reference_v1_merchant_legal_reference_proto_goTypes = []any{
+var file_merchant_reference_v1_merchant_legal_reference_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
+var file_merchant_reference_v1_merchant_legal_reference_proto_msgTypes = make([]protoimpl.MessageInfo, 4)
+var file_merchant_reference_v1_merchant_legal_reference_proto_goTypes = []any{
 	(LegalVerificationStatus)(0),              // 0: parstis.merchant.reference.v1.LegalVerificationStatus
 	(*GetMerchantLegalReferenceRequest)(nil),  // 1: parstis.merchant.reference.v1.GetMerchantLegalReferenceRequest
 	(*GetMerchantLegalReferenceResponse)(nil), // 2: parstis.merchant.reference.v1.GetMerchantLegalReferenceResponse
@@ -488,7 +488,7 @@ var file_parstis_merchant_reference_v1_merchant_legal_reference_proto_goTypes = 
 	(*CompanyLegalParty)(nil),                 // 4: parstis.merchant.reference.v1.CompanyLegalParty
 	(*timestamppb.Timestamp)(nil),             // 5: google.protobuf.Timestamp
 }
-var file_parstis_merchant_reference_v1_merchant_legal_reference_proto_depIdxs = []int32{
+var file_merchant_reference_v1_merchant_legal_reference_proto_depIdxs = []int32{
 	0, // 0: parstis.merchant.reference.v1.GetMerchantLegalReferenceResponse.verification_status:type_name -> parstis.merchant.reference.v1.LegalVerificationStatus
 	5, // 1: parstis.merchant.reference.v1.GetMerchantLegalReferenceResponse.verified_at:type_name -> google.protobuf.Timestamp
 	5, // 2: parstis.merchant.reference.v1.GetMerchantLegalReferenceResponse.observed_at:type_name -> google.protobuf.Timestamp
@@ -504,32 +504,32 @@ var file_parstis_merchant_reference_v1_merchant_legal_reference_proto_depIdxs = 
 	0, // [0:6] is the sub-list for field type_name
 }
 
-func init() { file_parstis_merchant_reference_v1_merchant_legal_reference_proto_init() }
-func file_parstis_merchant_reference_v1_merchant_legal_reference_proto_init() {
-	if File_parstis_merchant_reference_v1_merchant_legal_reference_proto != nil {
+func init() { file_merchant_reference_v1_merchant_legal_reference_proto_init() }
+func file_merchant_reference_v1_merchant_legal_reference_proto_init() {
+	if File_merchant_reference_v1_merchant_legal_reference_proto != nil {
 		return
 	}
-	file_parstis_merchant_reference_v1_merchant_legal_reference_proto_msgTypes[1].OneofWrappers = []any{
+	file_merchant_reference_v1_merchant_legal_reference_proto_msgTypes[1].OneofWrappers = []any{
 		(*GetMerchantLegalReferenceResponse_Individual)(nil),
 		(*GetMerchantLegalReferenceResponse_Company)(nil),
 	}
-	file_parstis_merchant_reference_v1_merchant_legal_reference_proto_msgTypes[3].OneofWrappers = []any{}
+	file_merchant_reference_v1_merchant_legal_reference_proto_msgTypes[3].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
-			RawDescriptor: unsafe.Slice(unsafe.StringData(file_parstis_merchant_reference_v1_merchant_legal_reference_proto_rawDesc), len(file_parstis_merchant_reference_v1_merchant_legal_reference_proto_rawDesc)),
+			RawDescriptor: unsafe.Slice(unsafe.StringData(file_merchant_reference_v1_merchant_legal_reference_proto_rawDesc), len(file_merchant_reference_v1_merchant_legal_reference_proto_rawDesc)),
 			NumEnums:      1,
 			NumMessages:   4,
 			NumExtensions: 0,
 			NumServices:   1,
 		},
-		GoTypes:           file_parstis_merchant_reference_v1_merchant_legal_reference_proto_goTypes,
-		DependencyIndexes: file_parstis_merchant_reference_v1_merchant_legal_reference_proto_depIdxs,
-		EnumInfos:         file_parstis_merchant_reference_v1_merchant_legal_reference_proto_enumTypes,
-		MessageInfos:      file_parstis_merchant_reference_v1_merchant_legal_reference_proto_msgTypes,
+		GoTypes:           file_merchant_reference_v1_merchant_legal_reference_proto_goTypes,
+		DependencyIndexes: file_merchant_reference_v1_merchant_legal_reference_proto_depIdxs,
+		EnumInfos:         file_merchant_reference_v1_merchant_legal_reference_proto_enumTypes,
+		MessageInfos:      file_merchant_reference_v1_merchant_legal_reference_proto_msgTypes,
 	}.Build()
-	File_parstis_merchant_reference_v1_merchant_legal_reference_proto = out.File
-	file_parstis_merchant_reference_v1_merchant_legal_reference_proto_goTypes = nil
-	file_parstis_merchant_reference_v1_merchant_legal_reference_proto_depIdxs = nil
+	File_merchant_reference_v1_merchant_legal_reference_proto = out.File
+	file_merchant_reference_v1_merchant_legal_reference_proto_goTypes = nil
+	file_merchant_reference_v1_merchant_legal_reference_proto_depIdxs = nil
 }

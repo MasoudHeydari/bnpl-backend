@@ -41,7 +41,7 @@ A new local point is pending readiness, even when Merchant reports ACTIVE.
 
 ## Contracts that are not established
 
-- The vendored `proto/parstis/merchant/reference/v1` now defines
+- The vendored `proto/merchant/reference/v1` now defines
   `GetSalesChannel` and `ListSalesChannels`. The BNPL adapter checks the
   scoped Merchant and channel, exact destination identity, and source
   observation. The definition and fake responses do not establish rollout

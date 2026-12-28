@@ -8,13 +8,13 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
+	businesssettlementv1 "github.com/parstis/bnpl-backend/gen/proto/financial/businesssettlement/v1"
 	obligationv1 "github.com/parstis/bnpl-backend/gen/proto/financial/collectionobligation/v1"
 	collectionv1 "github.com/parstis/bnpl-backend/gen/proto/financial/collectionpayment/v1"
 	entitlementv1 "github.com/parstis/bnpl-backend/gen/proto/financial/merchantentitlement/v1"
 	settlementv1 "github.com/parstis/bnpl-backend/gen/proto/financial/merchantsettlement/v1"
 	paymentv1 "github.com/parstis/bnpl-backend/gen/proto/financial/payment/v1"
-	businesssettlementv1 "github.com/parstis/bnpl-backend/gen/proto/parstis/financial/businesssettlement/v1"
-	payoutdestinationv1 "github.com/parstis/bnpl-backend/gen/proto/parstis/financial/payoutdestination/v1"
+	payoutdestinationv1 "github.com/parstis/bnpl-backend/gen/proto/financial/payoutdestination/v1"
 	"github.com/parstis/bnpl-backend/pkg/adapter/external/services/fakereply"
 )
 
@@ -42,10 +42,10 @@ func Load(path string) (*fakereply.Conn, error) {
 
 	return fakereply.LoadWithSimulation(path, outcomes,
 		paymentv1.File_financial_payment_v1_checkout_payment_proto.Services().ByName("CheckoutPaymentService"),
-		payoutdestinationv1.File_parstis_financial_payoutdestination_v1_merchant_settlement_readiness_proto.Services().ByName("MerchantSettlementReadinessService"),
-		businesssettlementv1.File_parstis_financial_businesssettlement_v1_business_settlement_proto.Services().ByName("BusinessSettlementService"),
-		businesssettlementv1.File_parstis_financial_businesssettlement_v1_settlement_position_lookup_proto.Services().ByName("SettlementPositionLookupService"),
-		businesssettlementv1.File_parstis_financial_businesssettlement_v1_settlement_payout_status_proto.Services().ByName("SettlementPayoutStatusService"),
+		payoutdestinationv1.File_financial_payoutdestination_v1_merchant_settlement_readiness_proto.Services().ByName("MerchantSettlementReadinessService"),
+		businesssettlementv1.File_financial_businesssettlement_v1_business_settlement_proto.Services().ByName("BusinessSettlementService"),
+		businesssettlementv1.File_financial_businesssettlement_v1_settlement_position_lookup_proto.Services().ByName("SettlementPositionLookupService"),
+		businesssettlementv1.File_financial_businesssettlement_v1_settlement_payout_status_proto.Services().ByName("SettlementPayoutStatusService"),
 		obligationv1.File_financial_collectionobligation_v1_collection_obligation_proto.Services().ByName("CollectionObligationService"),
 		entitlementv1.File_financial_merchantentitlement_v1_merchant_entitlement_proto.Services().ByName("MerchantEntitlementService"),
 		collectionv1.File_financial_collectionpayment_v1_collection_payment_proto.Services().ByName("CollectionPaymentService"),

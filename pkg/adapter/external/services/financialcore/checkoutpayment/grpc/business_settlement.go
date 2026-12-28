@@ -7,8 +7,8 @@ import (
 
 	"github.com/google/uuid"
 
-	businesssettlementv1 "github.com/parstis/bnpl-backend/gen/proto/parstis/financial/businesssettlement/v1"
-	financialcommonv1 "github.com/parstis/bnpl-backend/gen/proto/parstis/financial/common/v1"
+	businesssettlementv1 "github.com/parstis/bnpl-backend/gen/proto/financial/businesssettlement/v1"
+	financialcommonv1 "github.com/parstis/bnpl-backend/gen/proto/financial/common/v1"
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	extcheckoutpayment "github.com/parstis/bnpl-backend/pkg/core/external/checkoutpayment"
 	extmerchantsettlement "github.com/parstis/bnpl-backend/pkg/core/external/merchantsettlement"

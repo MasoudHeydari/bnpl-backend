@@ -2,7 +2,7 @@
 // versions:
 // 	protoc-gen-go v1.36.11
 // 	protoc        v3.21.12
-// source: parstis/financial/businesssettlement/v1/settlement_position_lookup.proto
+// source: financial/businesssettlement/v1/settlement_position_lookup.proto
 
 package v1
 
@@ -56,11 +56,11 @@ func (x SettlementPositionUnavailable_Reason) String() string {
 }
 
 func (SettlementPositionUnavailable_Reason) Descriptor() protoreflect.EnumDescriptor {
-	return file_parstis_financial_businesssettlement_v1_settlement_position_lookup_proto_enumTypes[0].Descriptor()
+	return file_financial_businesssettlement_v1_settlement_position_lookup_proto_enumTypes[0].Descriptor()
 }
 
 func (SettlementPositionUnavailable_Reason) Type() protoreflect.EnumType {
-	return &file_parstis_financial_businesssettlement_v1_settlement_position_lookup_proto_enumTypes[0]
+	return &file_financial_businesssettlement_v1_settlement_position_lookup_proto_enumTypes[0]
 }
 
 func (x SettlementPositionUnavailable_Reason) Number() protoreflect.EnumNumber {
@@ -69,7 +69,7 @@ func (x SettlementPositionUnavailable_Reason) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use SettlementPositionUnavailable_Reason.Descriptor instead.
 func (SettlementPositionUnavailable_Reason) EnumDescriptor() ([]byte, []int) {
-	return file_parstis_financial_businesssettlement_v1_settlement_position_lookup_proto_rawDescGZIP(), []int{3, 0}
+	return file_financial_businesssettlement_v1_settlement_position_lookup_proto_rawDescGZIP(), []int{3, 0}
 }
 
 type LookupSettlementPositionRequest struct {
@@ -82,7 +82,7 @@ type LookupSettlementPositionRequest struct {
 
 func (x *LookupSettlementPositionRequest) Reset() {
 	*x = LookupSettlementPositionRequest{}
-	mi := &file_parstis_financial_businesssettlement_v1_settlement_position_lookup_proto_msgTypes[0]
+	mi := &file_financial_businesssettlement_v1_settlement_position_lookup_proto_msgTypes[0]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -94,7 +94,7 @@ func (x *LookupSettlementPositionRequest) String() string {
 func (*LookupSettlementPositionRequest) ProtoMessage() {}
 
 func (x *LookupSettlementPositionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_parstis_financial_businesssettlement_v1_settlement_position_lookup_proto_msgTypes[0]
+	mi := &file_financial_businesssettlement_v1_settlement_position_lookup_proto_msgTypes[0]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -107,7 +107,7 @@ func (x *LookupSettlementPositionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LookupSettlementPositionRequest.ProtoReflect.Descriptor instead.
 func (*LookupSettlementPositionRequest) Descriptor() ([]byte, []int) {
-	return file_parstis_financial_businesssettlement_v1_settlement_position_lookup_proto_rawDescGZIP(), []int{0}
+	return file_financial_businesssettlement_v1_settlement_position_lookup_proto_rawDescGZIP(), []int{0}
 }
 
 func (x *LookupSettlementPositionRequest) GetMerchantEntitlementId() string {
@@ -130,7 +130,7 @@ type LookupSettlementPositionResponse struct {
 
 func (x *LookupSettlementPositionResponse) Reset() {
 	*x = LookupSettlementPositionResponse{}
-	mi := &file_parstis_financial_businesssettlement_v1_settlement_position_lookup_proto_msgTypes[1]
+	mi := &file_financial_businesssettlement_v1_settlement_position_lookup_proto_msgTypes[1]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -142,7 +142,7 @@ func (x *LookupSettlementPositionResponse) String() string {
 func (*LookupSettlementPositionResponse) ProtoMessage() {}
 
 func (x *LookupSettlementPositionResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_parstis_financial_businesssettlement_v1_settlement_position_lookup_proto_msgTypes[1]
+	mi := &file_financial_businesssettlement_v1_settlement_position_lookup_proto_msgTypes[1]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -155,7 +155,7 @@ func (x *LookupSettlementPositionResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LookupSettlementPositionResponse.ProtoReflect.Descriptor instead.
 func (*LookupSettlementPositionResponse) Descriptor() ([]byte, []int) {
-	return file_parstis_financial_businesssettlement_v1_settlement_position_lookup_proto_rawDescGZIP(), []int{1}
+	return file_financial_businesssettlement_v1_settlement_position_lookup_proto_rawDescGZIP(), []int{1}
 }
 
 func (x *LookupSettlementPositionResponse) GetOutcome() isLookupSettlementPositionResponse_Outcome {
@@ -209,7 +209,7 @@ type ActiveSettlementPosition struct {
 
 func (x *ActiveSettlementPosition) Reset() {
 	*x = ActiveSettlementPosition{}
-	mi := &file_parstis_financial_businesssettlement_v1_settlement_position_lookup_proto_msgTypes[2]
+	mi := &file_financial_businesssettlement_v1_settlement_position_lookup_proto_msgTypes[2]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -221,7 +221,7 @@ func (x *ActiveSettlementPosition) String() string {
 func (*ActiveSettlementPosition) ProtoMessage() {}
 
 func (x *ActiveSettlementPosition) ProtoReflect() protoreflect.Message {
-	mi := &file_parstis_financial_businesssettlement_v1_settlement_position_lookup_proto_msgTypes[2]
+	mi := &file_financial_businesssettlement_v1_settlement_position_lookup_proto_msgTypes[2]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -234,7 +234,7 @@ func (x *ActiveSettlementPosition) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ActiveSettlementPosition.ProtoReflect.Descriptor instead.
 func (*ActiveSettlementPosition) Descriptor() ([]byte, []int) {
-	return file_parstis_financial_businesssettlement_v1_settlement_position_lookup_proto_rawDescGZIP(), []int{2}
+	return file_financial_businesssettlement_v1_settlement_position_lookup_proto_rawDescGZIP(), []int{2}
 }
 
 func (x *ActiveSettlementPosition) GetPositionId() string {
@@ -260,7 +260,7 @@ type SettlementPositionUnavailable struct {
 
 func (x *SettlementPositionUnavailable) Reset() {
 	*x = SettlementPositionUnavailable{}
-	mi := &file_parstis_financial_businesssettlement_v1_settlement_position_lookup_proto_msgTypes[3]
+	mi := &file_financial_businesssettlement_v1_settlement_position_lookup_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -272,7 +272,7 @@ func (x *SettlementPositionUnavailable) String() string {
 func (*SettlementPositionUnavailable) ProtoMessage() {}
 
 func (x *SettlementPositionUnavailable) ProtoReflect() protoreflect.Message {
-	mi := &file_parstis_financial_businesssettlement_v1_settlement_position_lookup_proto_msgTypes[3]
+	mi := &file_financial_businesssettlement_v1_settlement_position_lookup_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -285,7 +285,7 @@ func (x *SettlementPositionUnavailable) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SettlementPositionUnavailable.ProtoReflect.Descriptor instead.
 func (*SettlementPositionUnavailable) Descriptor() ([]byte, []int) {
-	return file_parstis_financial_businesssettlement_v1_settlement_position_lookup_proto_rawDescGZIP(), []int{3}
+	return file_financial_businesssettlement_v1_settlement_position_lookup_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *SettlementPositionUnavailable) GetReason() SettlementPositionUnavailable_Reason {
@@ -295,11 +295,11 @@ func (x *SettlementPositionUnavailable) GetReason() SettlementPositionUnavailabl
 	return SettlementPositionUnavailable_REASON_UNSPECIFIED
 }
 
-var File_parstis_financial_businesssettlement_v1_settlement_position_lookup_proto protoreflect.FileDescriptor
+var File_financial_businesssettlement_v1_settlement_position_lookup_proto protoreflect.FileDescriptor
 
-const file_parstis_financial_businesssettlement_v1_settlement_position_lookup_proto_rawDesc = "" +
+const file_financial_businesssettlement_v1_settlement_position_lookup_proto_rawDesc = "" +
 	"\n" +
-	"Hparstis/financial/businesssettlement/v1/settlement_position_lookup.proto\x12'parstis.financial.businesssettlement.v1\"Y\n" +
+	"@financial/businesssettlement/v1/settlement_position_lookup.proto\x12'parstis.financial.businesssettlement.v1\"Y\n" +
 	"\x1fLookupSettlementPositionRequest\x126\n" +
 	"\x17merchant_entitlement_id\x18\x01 \x01(\tR\x15merchantEntitlementId\"\xf7\x01\n" +
 	" LookupSettlementPositionResponse\x12[\n" +
@@ -321,27 +321,27 @@ const file_parstis_financial_businesssettlement_v1_settlement_position_lookup_pr
 	"4ir.parstis.financial.contracts.businesssettlement.v1B\x1dSettlementPositionLookupProtoP\x01b\x06proto3"
 
 var (
-	file_parstis_financial_businesssettlement_v1_settlement_position_lookup_proto_rawDescOnce sync.Once
-	file_parstis_financial_businesssettlement_v1_settlement_position_lookup_proto_rawDescData []byte
+	file_financial_businesssettlement_v1_settlement_position_lookup_proto_rawDescOnce sync.Once
+	file_financial_businesssettlement_v1_settlement_position_lookup_proto_rawDescData []byte
 )
 
-func file_parstis_financial_businesssettlement_v1_settlement_position_lookup_proto_rawDescGZIP() []byte {
-	file_parstis_financial_businesssettlement_v1_settlement_position_lookup_proto_rawDescOnce.Do(func() {
-		file_parstis_financial_businesssettlement_v1_settlement_position_lookup_proto_rawDescData = protoimpl.X.CompressGZIP(unsafe.Slice(unsafe.StringData(file_parstis_financial_businesssettlement_v1_settlement_position_lookup_proto_rawDesc), len(file_parstis_financial_businesssettlement_v1_settlement_position_lookup_proto_rawDesc)))
+func file_financial_businesssettlement_v1_settlement_position_lookup_proto_rawDescGZIP() []byte {
+	file_financial_businesssettlement_v1_settlement_position_lookup_proto_rawDescOnce.Do(func() {
+		file_financial_businesssettlement_v1_settlement_position_lookup_proto_rawDescData = protoimpl.X.CompressGZIP(unsafe.Slice(unsafe.StringData(file_financial_businesssettlement_v1_settlement_position_lookup_proto_rawDesc), len(file_financial_businesssettlement_v1_settlement_position_lookup_proto_rawDesc)))
 	})
-	return file_parstis_financial_businesssettlement_v1_settlement_position_lookup_proto_rawDescData
+	return file_financial_businesssettlement_v1_settlement_position_lookup_proto_rawDescData
 }
 
-var file_parstis_financial_businesssettlement_v1_settlement_position_lookup_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_parstis_financial_businesssettlement_v1_settlement_position_lookup_proto_msgTypes = make([]protoimpl.MessageInfo, 4)
-var file_parstis_financial_businesssettlement_v1_settlement_position_lookup_proto_goTypes = []any{
+var file_financial_businesssettlement_v1_settlement_position_lookup_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
+var file_financial_businesssettlement_v1_settlement_position_lookup_proto_msgTypes = make([]protoimpl.MessageInfo, 4)
+var file_financial_businesssettlement_v1_settlement_position_lookup_proto_goTypes = []any{
 	(SettlementPositionUnavailable_Reason)(0), // 0: parstis.financial.businesssettlement.v1.SettlementPositionUnavailable.Reason
 	(*LookupSettlementPositionRequest)(nil),   // 1: parstis.financial.businesssettlement.v1.LookupSettlementPositionRequest
 	(*LookupSettlementPositionResponse)(nil),  // 2: parstis.financial.businesssettlement.v1.LookupSettlementPositionResponse
 	(*ActiveSettlementPosition)(nil),          // 3: parstis.financial.businesssettlement.v1.ActiveSettlementPosition
 	(*SettlementPositionUnavailable)(nil),     // 4: parstis.financial.businesssettlement.v1.SettlementPositionUnavailable
 }
-var file_parstis_financial_businesssettlement_v1_settlement_position_lookup_proto_depIdxs = []int32{
+var file_financial_businesssettlement_v1_settlement_position_lookup_proto_depIdxs = []int32{
 	3, // 0: parstis.financial.businesssettlement.v1.LookupSettlementPositionResponse.active:type_name -> parstis.financial.businesssettlement.v1.ActiveSettlementPosition
 	4, // 1: parstis.financial.businesssettlement.v1.LookupSettlementPositionResponse.not_eligible:type_name -> parstis.financial.businesssettlement.v1.SettlementPositionUnavailable
 	0, // 2: parstis.financial.businesssettlement.v1.SettlementPositionUnavailable.reason:type_name -> parstis.financial.businesssettlement.v1.SettlementPositionUnavailable.Reason
@@ -354,12 +354,12 @@ var file_parstis_financial_businesssettlement_v1_settlement_position_lookup_prot
 	0, // [0:3] is the sub-list for field type_name
 }
 
-func init() { file_parstis_financial_businesssettlement_v1_settlement_position_lookup_proto_init() }
-func file_parstis_financial_businesssettlement_v1_settlement_position_lookup_proto_init() {
-	if File_parstis_financial_businesssettlement_v1_settlement_position_lookup_proto != nil {
+func init() { file_financial_businesssettlement_v1_settlement_position_lookup_proto_init() }
+func file_financial_businesssettlement_v1_settlement_position_lookup_proto_init() {
+	if File_financial_businesssettlement_v1_settlement_position_lookup_proto != nil {
 		return
 	}
-	file_parstis_financial_businesssettlement_v1_settlement_position_lookup_proto_msgTypes[1].OneofWrappers = []any{
+	file_financial_businesssettlement_v1_settlement_position_lookup_proto_msgTypes[1].OneofWrappers = []any{
 		(*LookupSettlementPositionResponse_Active)(nil),
 		(*LookupSettlementPositionResponse_NotEligible)(nil),
 	}
@@ -367,18 +367,18 @@ func file_parstis_financial_businesssettlement_v1_settlement_position_lookup_pro
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
-			RawDescriptor: unsafe.Slice(unsafe.StringData(file_parstis_financial_businesssettlement_v1_settlement_position_lookup_proto_rawDesc), len(file_parstis_financial_businesssettlement_v1_settlement_position_lookup_proto_rawDesc)),
+			RawDescriptor: unsafe.Slice(unsafe.StringData(file_financial_businesssettlement_v1_settlement_position_lookup_proto_rawDesc), len(file_financial_businesssettlement_v1_settlement_position_lookup_proto_rawDesc)),
 			NumEnums:      1,
 			NumMessages:   4,
 			NumExtensions: 0,
 			NumServices:   1,
 		},
-		GoTypes:           file_parstis_financial_businesssettlement_v1_settlement_position_lookup_proto_goTypes,
-		DependencyIndexes: file_parstis_financial_businesssettlement_v1_settlement_position_lookup_proto_depIdxs,
-		EnumInfos:         file_parstis_financial_businesssettlement_v1_settlement_position_lookup_proto_enumTypes,
-		MessageInfos:      file_parstis_financial_businesssettlement_v1_settlement_position_lookup_proto_msgTypes,
+		GoTypes:           file_financial_businesssettlement_v1_settlement_position_lookup_proto_goTypes,
+		DependencyIndexes: file_financial_businesssettlement_v1_settlement_position_lookup_proto_depIdxs,
+		EnumInfos:         file_financial_businesssettlement_v1_settlement_position_lookup_proto_enumTypes,
+		MessageInfos:      file_financial_businesssettlement_v1_settlement_position_lookup_proto_msgTypes,
 	}.Build()
-	File_parstis_financial_businesssettlement_v1_settlement_position_lookup_proto = out.File
-	file_parstis_financial_businesssettlement_v1_settlement_position_lookup_proto_goTypes = nil
-	file_parstis_financial_businesssettlement_v1_settlement_position_lookup_proto_depIdxs = nil
+	File_financial_businesssettlement_v1_settlement_position_lookup_proto = out.File
+	file_financial_businesssettlement_v1_settlement_position_lookup_proto_goTypes = nil
+	file_financial_businesssettlement_v1_settlement_position_lookup_proto_depIdxs = nil
 }

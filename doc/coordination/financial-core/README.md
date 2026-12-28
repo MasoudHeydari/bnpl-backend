@@ -8,7 +8,7 @@ Financial Core تنها مرجع اجرای پرداخت، انتقال و اص�
 
 ## آمادگی مقصد تسویه و چرخه مشترک همه کانال‌ها
 
-[قرارداد رسمی آمادگی مقصد](../../../proto/parstis/financial/payoutdestination/v1/merchant_settlement_readiness.proto)
+[قرارداد رسمی آمادگی مقصد](../../../proto/financial/payoutdestination/v1/merchant_settlement_readiness.proto)
 از نسخهٔ FC `4d7696e649557d44a4d5566f6680a3682a3ce83e` وارد شده است.
 آداپتر خواندنی از همان اتصال FC و شناسهٔ همبستگی استفاده می‌کند.
 `NOT_READY` یک نتیجهٔ تجاری است، نه قطعی ارتباط. مشاهدهٔ مقصد به معنی

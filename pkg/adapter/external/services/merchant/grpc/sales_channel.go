@@ -11,7 +11,7 @@ import (
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
-	pb "github.com/parstis/bnpl-backend/gen/proto/parstis/merchant/reference/v1"
+	pb "github.com/parstis/bnpl-backend/gen/proto/merchant/reference/v1"
 	"github.com/parstis/bnpl-backend/pkg/core/external/merchant"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 )

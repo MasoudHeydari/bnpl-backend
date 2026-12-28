@@ -3,7 +3,7 @@ package parstis.financial.businesssettlement.v1;
 option java_multiple_files = true;
 option java_package = "ir.parstis.financial.contracts.businesssettlement.v1";
 option java_outer_classname = "BusinessSettlementProto";
-import "parstis/financial/common/v1/common.proto";
+import "financial/common/v1/common.proto";
 
 // Authenticated service ingress. No customer bearer, scope, wallet, bank details or provider-send grant.
 // Existing approval replay and first-command acceptance are separate RPCs; neither can unrestrict a position.

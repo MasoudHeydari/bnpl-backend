@@ -13,7 +13,7 @@ import (
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
-	ref "github.com/parstis/bnpl-backend/gen/proto/parstis/merchant/reference/v1"
+	ref "github.com/parstis/bnpl-backend/gen/proto/merchant/reference/v1"
 	merchantgrpc "github.com/parstis/bnpl-backend/pkg/adapter/external/services/merchant/grpc"
 	breakernoop "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/circuitbreaker/noop"
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"

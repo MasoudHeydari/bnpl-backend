@@ -2,7 +2,7 @@
 // versions:
 // 	protoc-gen-go v1.36.11
 // 	protoc        v3.21.12
-// source: parstis/merchant/reference/v1/merchant_reference.proto
+// source: merchant/reference/v1/merchant_reference.proto
 
 package merchantreferencev1
 
@@ -61,11 +61,11 @@ func (x MerchantOperationalStatus) String() string {
 }
 
 func (MerchantOperationalStatus) Descriptor() protoreflect.EnumDescriptor {
-	return file_parstis_merchant_reference_v1_merchant_reference_proto_enumTypes[0].Descriptor()
+	return file_merchant_reference_v1_merchant_reference_proto_enumTypes[0].Descriptor()
 }
 
 func (MerchantOperationalStatus) Type() protoreflect.EnumType {
-	return &file_parstis_merchant_reference_v1_merchant_reference_proto_enumTypes[0]
+	return &file_merchant_reference_v1_merchant_reference_proto_enumTypes[0]
 }
 
 func (x MerchantOperationalStatus) Number() protoreflect.EnumNumber {
@@ -74,7 +74,7 @@ func (x MerchantOperationalStatus) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use MerchantOperationalStatus.Descriptor instead.
 func (MerchantOperationalStatus) EnumDescriptor() ([]byte, []int) {
-	return file_parstis_merchant_reference_v1_merchant_reference_proto_rawDescGZIP(), []int{0}
+	return file_merchant_reference_v1_merchant_reference_proto_rawDescGZIP(), []int{0}
 }
 
 type OutletOperationalStatus int32
@@ -116,11 +116,11 @@ func (x OutletOperationalStatus) String() string {
 }
 
 func (OutletOperationalStatus) Descriptor() protoreflect.EnumDescriptor {
-	return file_parstis_merchant_reference_v1_merchant_reference_proto_enumTypes[1].Descriptor()
+	return file_merchant_reference_v1_merchant_reference_proto_enumTypes[1].Descriptor()
 }
 
 func (OutletOperationalStatus) Type() protoreflect.EnumType {
-	return &file_parstis_merchant_reference_v1_merchant_reference_proto_enumTypes[1]
+	return &file_merchant_reference_v1_merchant_reference_proto_enumTypes[1]
 }
 
 func (x OutletOperationalStatus) Number() protoreflect.EnumNumber {
@@ -129,7 +129,7 @@ func (x OutletOperationalStatus) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use OutletOperationalStatus.Descriptor instead.
 func (OutletOperationalStatus) EnumDescriptor() ([]byte, []int) {
-	return file_parstis_merchant_reference_v1_merchant_reference_proto_rawDescGZIP(), []int{1}
+	return file_merchant_reference_v1_merchant_reference_proto_rawDescGZIP(), []int{1}
 }
 
 type OutletPresence int32
@@ -165,11 +165,11 @@ func (x OutletPresence) String() string {
 }
 
 func (OutletPresence) Descriptor() protoreflect.EnumDescriptor {
-	return file_parstis_merchant_reference_v1_merchant_reference_proto_enumTypes[2].Descriptor()
+	return file_merchant_reference_v1_merchant_reference_proto_enumTypes[2].Descriptor()
 }
 
 func (OutletPresence) Type() protoreflect.EnumType {
-	return &file_parstis_merchant_reference_v1_merchant_reference_proto_enumTypes[2]
+	return &file_merchant_reference_v1_merchant_reference_proto_enumTypes[2]
 }
 
 func (x OutletPresence) Number() protoreflect.EnumNumber {
@@ -178,7 +178,7 @@ func (x OutletPresence) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use OutletPresence.Descriptor instead.
 func (OutletPresence) EnumDescriptor() ([]byte, []int) {
-	return file_parstis_merchant_reference_v1_merchant_reference_proto_rawDescGZIP(), []int{2}
+	return file_merchant_reference_v1_merchant_reference_proto_rawDescGZIP(), []int{2}
 }
 
 type VirtualPresenceAttestation int32
@@ -217,11 +217,11 @@ func (x VirtualPresenceAttestation) String() string {
 }
 
 func (VirtualPresenceAttestation) Descriptor() protoreflect.EnumDescriptor {
-	return file_parstis_merchant_reference_v1_merchant_reference_proto_enumTypes[3].Descriptor()
+	return file_merchant_reference_v1_merchant_reference_proto_enumTypes[3].Descriptor()
 }
 
 func (VirtualPresenceAttestation) Type() protoreflect.EnumType {
-	return &file_parstis_merchant_reference_v1_merchant_reference_proto_enumTypes[3]
+	return &file_merchant_reference_v1_merchant_reference_proto_enumTypes[3]
 }
 
 func (x VirtualPresenceAttestation) Number() protoreflect.EnumNumber {
@@ -230,7 +230,7 @@ func (x VirtualPresenceAttestation) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use VirtualPresenceAttestation.Descriptor instead.
 func (VirtualPresenceAttestation) EnumDescriptor() ([]byte, []int) {
-	return file_parstis_merchant_reference_v1_merchant_reference_proto_rawDescGZIP(), []int{3}
+	return file_merchant_reference_v1_merchant_reference_proto_rawDescGZIP(), []int{3}
 }
 
 // Merchant-owned reference facts. This contract does not represent BNPL eligibility.
@@ -267,11 +267,11 @@ func (x MerchantType) String() string {
 }
 
 func (MerchantType) Descriptor() protoreflect.EnumDescriptor {
-	return file_parstis_merchant_reference_v1_merchant_reference_proto_enumTypes[4].Descriptor()
+	return file_merchant_reference_v1_merchant_reference_proto_enumTypes[4].Descriptor()
 }
 
 func (MerchantType) Type() protoreflect.EnumType {
-	return &file_parstis_merchant_reference_v1_merchant_reference_proto_enumTypes[4]
+	return &file_merchant_reference_v1_merchant_reference_proto_enumTypes[4]
 }
 
 func (x MerchantType) Number() protoreflect.EnumNumber {
@@ -280,7 +280,7 @@ func (x MerchantType) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use MerchantType.Descriptor instead.
 func (MerchantType) EnumDescriptor() ([]byte, []int) {
-	return file_parstis_merchant_reference_v1_merchant_reference_proto_rawDescGZIP(), []int{4}
+	return file_merchant_reference_v1_merchant_reference_proto_rawDescGZIP(), []int{4}
 }
 
 type BaseRegistrationStatus int32
@@ -316,11 +316,11 @@ func (x BaseRegistrationStatus) String() string {
 }
 
 func (BaseRegistrationStatus) Descriptor() protoreflect.EnumDescriptor {
-	return file_parstis_merchant_reference_v1_merchant_reference_proto_enumTypes[5].Descriptor()
+	return file_merchant_reference_v1_merchant_reference_proto_enumTypes[5].Descriptor()
 }
 
 func (BaseRegistrationStatus) Type() protoreflect.EnumType {
-	return &file_parstis_merchant_reference_v1_merchant_reference_proto_enumTypes[5]
+	return &file_merchant_reference_v1_merchant_reference_proto_enumTypes[5]
 }
 
 func (x BaseRegistrationStatus) Number() protoreflect.EnumNumber {
@@ -329,7 +329,7 @@ func (x BaseRegistrationStatus) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use BaseRegistrationStatus.Descriptor instead.
 func (BaseRegistrationStatus) EnumDescriptor() ([]byte, []int) {
-	return file_parstis_merchant_reference_v1_merchant_reference_proto_rawDescGZIP(), []int{5}
+	return file_merchant_reference_v1_merchant_reference_proto_rawDescGZIP(), []int{5}
 }
 
 type SalesChannelType int32
@@ -365,11 +365,11 @@ func (x SalesChannelType) String() string {
 }
 
 func (SalesChannelType) Descriptor() protoreflect.EnumDescriptor {
-	return file_parstis_merchant_reference_v1_merchant_reference_proto_enumTypes[6].Descriptor()
+	return file_merchant_reference_v1_merchant_reference_proto_enumTypes[6].Descriptor()
 }
 
 func (SalesChannelType) Type() protoreflect.EnumType {
-	return &file_parstis_merchant_reference_v1_merchant_reference_proto_enumTypes[6]
+	return &file_merchant_reference_v1_merchant_reference_proto_enumTypes[6]
 }
 
 func (x SalesChannelType) Number() protoreflect.EnumNumber {
@@ -378,7 +378,7 @@ func (x SalesChannelType) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use SalesChannelType.Descriptor instead.
 func (SalesChannelType) EnumDescriptor() ([]byte, []int) {
-	return file_parstis_merchant_reference_v1_merchant_reference_proto_rawDescGZIP(), []int{6}
+	return file_merchant_reference_v1_merchant_reference_proto_rawDescGZIP(), []int{6}
 }
 
 type SalesChannelStatus int32
@@ -417,11 +417,11 @@ func (x SalesChannelStatus) String() string {
 }
 
 func (SalesChannelStatus) Descriptor() protoreflect.EnumDescriptor {
-	return file_parstis_merchant_reference_v1_merchant_reference_proto_enumTypes[7].Descriptor()
+	return file_merchant_reference_v1_merchant_reference_proto_enumTypes[7].Descriptor()
 }
 
 func (SalesChannelStatus) Type() protoreflect.EnumType {
-	return &file_parstis_merchant_reference_v1_merchant_reference_proto_enumTypes[7]
+	return &file_merchant_reference_v1_merchant_reference_proto_enumTypes[7]
 }
 
 func (x SalesChannelStatus) Number() protoreflect.EnumNumber {
@@ -430,7 +430,7 @@ func (x SalesChannelStatus) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use SalesChannelStatus.Descriptor instead.
 func (SalesChannelStatus) EnumDescriptor() ([]byte, []int) {
-	return file_parstis_merchant_reference_v1_merchant_reference_proto_rawDescGZIP(), []int{7}
+	return file_merchant_reference_v1_merchant_reference_proto_rawDescGZIP(), []int{7}
 }
 
 type GetMerchantRequest struct {
@@ -442,7 +442,7 @@ type GetMerchantRequest struct {
 
 func (x *GetMerchantRequest) Reset() {
 	*x = GetMerchantRequest{}
-	mi := &file_parstis_merchant_reference_v1_merchant_reference_proto_msgTypes[0]
+	mi := &file_merchant_reference_v1_merchant_reference_proto_msgTypes[0]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -454,7 +454,7 @@ func (x *GetMerchantRequest) String() string {
 func (*GetMerchantRequest) ProtoMessage() {}
 
 func (x *GetMerchantRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_parstis_merchant_reference_v1_merchant_reference_proto_msgTypes[0]
+	mi := &file_merchant_reference_v1_merchant_reference_proto_msgTypes[0]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -467,7 +467,7 @@ func (x *GetMerchantRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetMerchantRequest.ProtoReflect.Descriptor instead.
 func (*GetMerchantRequest) Descriptor() ([]byte, []int) {
-	return file_parstis_merchant_reference_v1_merchant_reference_proto_rawDescGZIP(), []int{0}
+	return file_merchant_reference_v1_merchant_reference_proto_rawDescGZIP(), []int{0}
 }
 
 func (x *GetMerchantRequest) GetMerchantId() string {
@@ -488,7 +488,7 @@ type GetMerchantResponse struct {
 
 func (x *GetMerchantResponse) Reset() {
 	*x = GetMerchantResponse{}
-	mi := &file_parstis_merchant_reference_v1_merchant_reference_proto_msgTypes[1]
+	mi := &file_merchant_reference_v1_merchant_reference_proto_msgTypes[1]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -500,7 +500,7 @@ func (x *GetMerchantResponse) String() string {
 func (*GetMerchantResponse) ProtoMessage() {}
 
 func (x *GetMerchantResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_parstis_merchant_reference_v1_merchant_reference_proto_msgTypes[1]
+	mi := &file_merchant_reference_v1_merchant_reference_proto_msgTypes[1]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -513,7 +513,7 @@ func (x *GetMerchantResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetMerchantResponse.ProtoReflect.Descriptor instead.
 func (*GetMerchantResponse) Descriptor() ([]byte, []int) {
-	return file_parstis_merchant_reference_v1_merchant_reference_proto_rawDescGZIP(), []int{1}
+	return file_merchant_reference_v1_merchant_reference_proto_rawDescGZIP(), []int{1}
 }
 
 func (x *GetMerchantResponse) GetMerchant() *MerchantReference {
@@ -552,7 +552,7 @@ type MerchantReference struct {
 
 func (x *MerchantReference) Reset() {
 	*x = MerchantReference{}
-	mi := &file_parstis_merchant_reference_v1_merchant_reference_proto_msgTypes[2]
+	mi := &file_merchant_reference_v1_merchant_reference_proto_msgTypes[2]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -564,7 +564,7 @@ func (x *MerchantReference) String() string {
 func (*MerchantReference) ProtoMessage() {}
 
 func (x *MerchantReference) ProtoReflect() protoreflect.Message {
-	mi := &file_parstis_merchant_reference_v1_merchant_reference_proto_msgTypes[2]
+	mi := &file_merchant_reference_v1_merchant_reference_proto_msgTypes[2]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -577,7 +577,7 @@ func (x *MerchantReference) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MerchantReference.ProtoReflect.Descriptor instead.
 func (*MerchantReference) Descriptor() ([]byte, []int) {
-	return file_parstis_merchant_reference_v1_merchant_reference_proto_rawDescGZIP(), []int{2}
+	return file_merchant_reference_v1_merchant_reference_proto_rawDescGZIP(), []int{2}
 }
 
 func (x *MerchantReference) GetMerchantId() string {
@@ -646,7 +646,7 @@ type GetOutletRequest struct {
 
 func (x *GetOutletRequest) Reset() {
 	*x = GetOutletRequest{}
-	mi := &file_parstis_merchant_reference_v1_merchant_reference_proto_msgTypes[3]
+	mi := &file_merchant_reference_v1_merchant_reference_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -658,7 +658,7 @@ func (x *GetOutletRequest) String() string {
 func (*GetOutletRequest) ProtoMessage() {}
 
 func (x *GetOutletRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_parstis_merchant_reference_v1_merchant_reference_proto_msgTypes[3]
+	mi := &file_merchant_reference_v1_merchant_reference_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -671,7 +671,7 @@ func (x *GetOutletRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetOutletRequest.ProtoReflect.Descriptor instead.
 func (*GetOutletRequest) Descriptor() ([]byte, []int) {
-	return file_parstis_merchant_reference_v1_merchant_reference_proto_rawDescGZIP(), []int{3}
+	return file_merchant_reference_v1_merchant_reference_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *GetOutletRequest) GetMerchantId() string {
@@ -698,7 +698,7 @@ type GetOutletResponse struct {
 
 func (x *GetOutletResponse) Reset() {
 	*x = GetOutletResponse{}
-	mi := &file_parstis_merchant_reference_v1_merchant_reference_proto_msgTypes[4]
+	mi := &file_merchant_reference_v1_merchant_reference_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -710,7 +710,7 @@ func (x *GetOutletResponse) String() string {
 func (*GetOutletResponse) ProtoMessage() {}
 
 func (x *GetOutletResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_parstis_merchant_reference_v1_merchant_reference_proto_msgTypes[4]
+	mi := &file_merchant_reference_v1_merchant_reference_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -723,7 +723,7 @@ func (x *GetOutletResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetOutletResponse.ProtoReflect.Descriptor instead.
 func (*GetOutletResponse) Descriptor() ([]byte, []int) {
-	return file_parstis_merchant_reference_v1_merchant_reference_proto_rawDescGZIP(), []int{4}
+	return file_merchant_reference_v1_merchant_reference_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *GetOutletResponse) GetOutlet() *OutletReference {
@@ -753,7 +753,7 @@ type ListOutletsRequest struct {
 
 func (x *ListOutletsRequest) Reset() {
 	*x = ListOutletsRequest{}
-	mi := &file_parstis_merchant_reference_v1_merchant_reference_proto_msgTypes[5]
+	mi := &file_merchant_reference_v1_merchant_reference_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -765,7 +765,7 @@ func (x *ListOutletsRequest) String() string {
 func (*ListOutletsRequest) ProtoMessage() {}
 
 func (x *ListOutletsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_parstis_merchant_reference_v1_merchant_reference_proto_msgTypes[5]
+	mi := &file_merchant_reference_v1_merchant_reference_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -778,7 +778,7 @@ func (x *ListOutletsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListOutletsRequest.ProtoReflect.Descriptor instead.
 func (*ListOutletsRequest) Descriptor() ([]byte, []int) {
-	return file_parstis_merchant_reference_v1_merchant_reference_proto_rawDescGZIP(), []int{5}
+	return file_merchant_reference_v1_merchant_reference_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *ListOutletsRequest) GetMerchantId() string {
@@ -814,7 +814,7 @@ type ListOutletsResponse struct {
 
 func (x *ListOutletsResponse) Reset() {
 	*x = ListOutletsResponse{}
-	mi := &file_parstis_merchant_reference_v1_merchant_reference_proto_msgTypes[6]
+	mi := &file_merchant_reference_v1_merchant_reference_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -826,7 +826,7 @@ func (x *ListOutletsResponse) String() string {
 func (*ListOutletsResponse) ProtoMessage() {}
 
 func (x *ListOutletsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_parstis_merchant_reference_v1_merchant_reference_proto_msgTypes[6]
+	mi := &file_merchant_reference_v1_merchant_reference_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -839,7 +839,7 @@ func (x *ListOutletsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListOutletsResponse.ProtoReflect.Descriptor instead.
 func (*ListOutletsResponse) Descriptor() ([]byte, []int) {
-	return file_parstis_merchant_reference_v1_merchant_reference_proto_rawDescGZIP(), []int{6}
+	return file_merchant_reference_v1_merchant_reference_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *ListOutletsResponse) GetOutlets() []*OutletReference {
@@ -885,7 +885,7 @@ type OutletReference struct {
 
 func (x *OutletReference) Reset() {
 	*x = OutletReference{}
-	mi := &file_parstis_merchant_reference_v1_merchant_reference_proto_msgTypes[7]
+	mi := &file_merchant_reference_v1_merchant_reference_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -897,7 +897,7 @@ func (x *OutletReference) String() string {
 func (*OutletReference) ProtoMessage() {}
 
 func (x *OutletReference) ProtoReflect() protoreflect.Message {
-	mi := &file_parstis_merchant_reference_v1_merchant_reference_proto_msgTypes[7]
+	mi := &file_merchant_reference_v1_merchant_reference_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -910,7 +910,7 @@ func (x *OutletReference) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OutletReference.ProtoReflect.Descriptor instead.
 func (*OutletReference) Descriptor() ([]byte, []int) {
-	return file_parstis_merchant_reference_v1_merchant_reference_proto_rawDescGZIP(), []int{7}
+	return file_merchant_reference_v1_merchant_reference_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *OutletReference) GetOutletId() string {
@@ -979,7 +979,7 @@ type GetSalesChannelRequest struct {
 
 func (x *GetSalesChannelRequest) Reset() {
 	*x = GetSalesChannelRequest{}
-	mi := &file_parstis_merchant_reference_v1_merchant_reference_proto_msgTypes[8]
+	mi := &file_merchant_reference_v1_merchant_reference_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -991,7 +991,7 @@ func (x *GetSalesChannelRequest) String() string {
 func (*GetSalesChannelRequest) ProtoMessage() {}
 
 func (x *GetSalesChannelRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_parstis_merchant_reference_v1_merchant_reference_proto_msgTypes[8]
+	mi := &file_merchant_reference_v1_merchant_reference_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1004,7 +1004,7 @@ func (x *GetSalesChannelRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetSalesChannelRequest.ProtoReflect.Descriptor instead.
 func (*GetSalesChannelRequest) Descriptor() ([]byte, []int) {
-	return file_parstis_merchant_reference_v1_merchant_reference_proto_rawDescGZIP(), []int{8}
+	return file_merchant_reference_v1_merchant_reference_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *GetSalesChannelRequest) GetMerchantId() string {
@@ -1031,7 +1031,7 @@ type GetSalesChannelResponse struct {
 
 func (x *GetSalesChannelResponse) Reset() {
 	*x = GetSalesChannelResponse{}
-	mi := &file_parstis_merchant_reference_v1_merchant_reference_proto_msgTypes[9]
+	mi := &file_merchant_reference_v1_merchant_reference_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1043,7 +1043,7 @@ func (x *GetSalesChannelResponse) String() string {
 func (*GetSalesChannelResponse) ProtoMessage() {}
 
 func (x *GetSalesChannelResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_parstis_merchant_reference_v1_merchant_reference_proto_msgTypes[9]
+	mi := &file_merchant_reference_v1_merchant_reference_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1056,7 +1056,7 @@ func (x *GetSalesChannelResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetSalesChannelResponse.ProtoReflect.Descriptor instead.
 func (*GetSalesChannelResponse) Descriptor() ([]byte, []int) {
-	return file_parstis_merchant_reference_v1_merchant_reference_proto_rawDescGZIP(), []int{9}
+	return file_merchant_reference_v1_merchant_reference_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *GetSalesChannelResponse) GetSalesChannel() *SalesChannelReference {
@@ -1086,7 +1086,7 @@ type ListSalesChannelsRequest struct {
 
 func (x *ListSalesChannelsRequest) Reset() {
 	*x = ListSalesChannelsRequest{}
-	mi := &file_parstis_merchant_reference_v1_merchant_reference_proto_msgTypes[10]
+	mi := &file_merchant_reference_v1_merchant_reference_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1098,7 +1098,7 @@ func (x *ListSalesChannelsRequest) String() string {
 func (*ListSalesChannelsRequest) ProtoMessage() {}
 
 func (x *ListSalesChannelsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_parstis_merchant_reference_v1_merchant_reference_proto_msgTypes[10]
+	mi := &file_merchant_reference_v1_merchant_reference_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1111,7 +1111,7 @@ func (x *ListSalesChannelsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListSalesChannelsRequest.ProtoReflect.Descriptor instead.
 func (*ListSalesChannelsRequest) Descriptor() ([]byte, []int) {
-	return file_parstis_merchant_reference_v1_merchant_reference_proto_rawDescGZIP(), []int{10}
+	return file_merchant_reference_v1_merchant_reference_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *ListSalesChannelsRequest) GetMerchantId() string {
@@ -1146,7 +1146,7 @@ type ListSalesChannelsResponse struct {
 
 func (x *ListSalesChannelsResponse) Reset() {
 	*x = ListSalesChannelsResponse{}
-	mi := &file_parstis_merchant_reference_v1_merchant_reference_proto_msgTypes[11]
+	mi := &file_merchant_reference_v1_merchant_reference_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1158,7 +1158,7 @@ func (x *ListSalesChannelsResponse) String() string {
 func (*ListSalesChannelsResponse) ProtoMessage() {}
 
 func (x *ListSalesChannelsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_parstis_merchant_reference_v1_merchant_reference_proto_msgTypes[11]
+	mi := &file_merchant_reference_v1_merchant_reference_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1171,7 +1171,7 @@ func (x *ListSalesChannelsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListSalesChannelsResponse.ProtoReflect.Descriptor instead.
 func (*ListSalesChannelsResponse) Descriptor() ([]byte, []int) {
-	return file_parstis_merchant_reference_v1_merchant_reference_proto_rawDescGZIP(), []int{11}
+	return file_merchant_reference_v1_merchant_reference_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *ListSalesChannelsResponse) GetSalesChannels() []*SalesChannelReference {
@@ -1219,7 +1219,7 @@ type SalesChannelReference struct {
 
 func (x *SalesChannelReference) Reset() {
 	*x = SalesChannelReference{}
-	mi := &file_parstis_merchant_reference_v1_merchant_reference_proto_msgTypes[12]
+	mi := &file_merchant_reference_v1_merchant_reference_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1231,7 +1231,7 @@ func (x *SalesChannelReference) String() string {
 func (*SalesChannelReference) ProtoMessage() {}
 
 func (x *SalesChannelReference) ProtoReflect() protoreflect.Message {
-	mi := &file_parstis_merchant_reference_v1_merchant_reference_proto_msgTypes[12]
+	mi := &file_merchant_reference_v1_merchant_reference_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1244,7 +1244,7 @@ func (x *SalesChannelReference) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SalesChannelReference.ProtoReflect.Descriptor instead.
 func (*SalesChannelReference) Descriptor() ([]byte, []int) {
-	return file_parstis_merchant_reference_v1_merchant_reference_proto_rawDescGZIP(), []int{12}
+	return file_merchant_reference_v1_merchant_reference_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *SalesChannelReference) GetSalesChannelId() string {
@@ -1339,7 +1339,7 @@ type WebsiteSalesChannel struct {
 
 func (x *WebsiteSalesChannel) Reset() {
 	*x = WebsiteSalesChannel{}
-	mi := &file_parstis_merchant_reference_v1_merchant_reference_proto_msgTypes[13]
+	mi := &file_merchant_reference_v1_merchant_reference_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1351,7 +1351,7 @@ func (x *WebsiteSalesChannel) String() string {
 func (*WebsiteSalesChannel) ProtoMessage() {}
 
 func (x *WebsiteSalesChannel) ProtoReflect() protoreflect.Message {
-	mi := &file_parstis_merchant_reference_v1_merchant_reference_proto_msgTypes[13]
+	mi := &file_merchant_reference_v1_merchant_reference_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1364,7 +1364,7 @@ func (x *WebsiteSalesChannel) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WebsiteSalesChannel.ProtoReflect.Descriptor instead.
 func (*WebsiteSalesChannel) Descriptor() ([]byte, []int) {
-	return file_parstis_merchant_reference_v1_merchant_reference_proto_rawDescGZIP(), []int{13}
+	return file_merchant_reference_v1_merchant_reference_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *WebsiteSalesChannel) GetPublicUrl() string {
@@ -1385,7 +1385,7 @@ type SocialAccountSalesChannel struct {
 
 func (x *SocialAccountSalesChannel) Reset() {
 	*x = SocialAccountSalesChannel{}
-	mi := &file_parstis_merchant_reference_v1_merchant_reference_proto_msgTypes[14]
+	mi := &file_merchant_reference_v1_merchant_reference_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1397,7 +1397,7 @@ func (x *SocialAccountSalesChannel) String() string {
 func (*SocialAccountSalesChannel) ProtoMessage() {}
 
 func (x *SocialAccountSalesChannel) ProtoReflect() protoreflect.Message {
-	mi := &file_parstis_merchant_reference_v1_merchant_reference_proto_msgTypes[14]
+	mi := &file_merchant_reference_v1_merchant_reference_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1410,7 +1410,7 @@ func (x *SocialAccountSalesChannel) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SocialAccountSalesChannel.ProtoReflect.Descriptor instead.
 func (*SocialAccountSalesChannel) Descriptor() ([]byte, []int) {
-	return file_parstis_merchant_reference_v1_merchant_reference_proto_rawDescGZIP(), []int{14}
+	return file_merchant_reference_v1_merchant_reference_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *SocialAccountSalesChannel) GetPlatformCode() string {
@@ -1427,11 +1427,11 @@ func (x *SocialAccountSalesChannel) GetAccountHandle() string {
 	return ""
 }
 
-var File_parstis_merchant_reference_v1_merchant_reference_proto protoreflect.FileDescriptor
+var File_merchant_reference_v1_merchant_reference_proto protoreflect.FileDescriptor
 
-const file_parstis_merchant_reference_v1_merchant_reference_proto_rawDesc = "" +
+const file_merchant_reference_v1_merchant_reference_proto_rawDesc = "" +
 	"\n" +
-	"6parstis/merchant/reference/v1/merchant_reference.proto\x12\x1dparstis.merchant.reference.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"5\n" +
+	".merchant/reference/v1/merchant_reference.proto\x12\x1dparstis.merchant.reference.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"5\n" +
 	"\x12GetMerchantRequest\x12\x1f\n" +
 	"\vmerchant_id\x18\x01 \x01(\tR\n" +
 	"merchantId\"\xa0\x01\n" +
@@ -1567,20 +1567,20 @@ const file_parstis_merchant_reference_v1_merchant_reference_proto_rawDesc = "" +
 	"*ir.parstis.merchant.contracts.reference.v1B\x16MerchantReferenceProtoP\x01Z\x91\x01github.com/pinto-team/parstis_super_app/merchant-service/contracts/external/reference/v1/gen/go/parstis/merchant/reference/v1;merchantreferencev1b\x06proto3"
 
 var (
-	file_parstis_merchant_reference_v1_merchant_reference_proto_rawDescOnce sync.Once
-	file_parstis_merchant_reference_v1_merchant_reference_proto_rawDescData []byte
+	file_merchant_reference_v1_merchant_reference_proto_rawDescOnce sync.Once
+	file_merchant_reference_v1_merchant_reference_proto_rawDescData []byte
 )
 
-func file_parstis_merchant_reference_v1_merchant_reference_proto_rawDescGZIP() []byte {
-	file_parstis_merchant_reference_v1_merchant_reference_proto_rawDescOnce.Do(func() {
-		file_parstis_merchant_reference_v1_merchant_reference_proto_rawDescData = protoimpl.X.CompressGZIP(unsafe.Slice(unsafe.StringData(file_parstis_merchant_reference_v1_merchant_reference_proto_rawDesc), len(file_parstis_merchant_reference_v1_merchant_reference_proto_rawDesc)))
+func file_merchant_reference_v1_merchant_reference_proto_rawDescGZIP() []byte {
+	file_merchant_reference_v1_merchant_reference_proto_rawDescOnce.Do(func() {
+		file_merchant_reference_v1_merchant_reference_proto_rawDescData = protoimpl.X.CompressGZIP(unsafe.Slice(unsafe.StringData(file_merchant_reference_v1_merchant_reference_proto_rawDesc), len(file_merchant_reference_v1_merchant_reference_proto_rawDesc)))
 	})
-	return file_parstis_merchant_reference_v1_merchant_reference_proto_rawDescData
+	return file_merchant_reference_v1_merchant_reference_proto_rawDescData
 }
 
-var file_parstis_merchant_reference_v1_merchant_reference_proto_enumTypes = make([]protoimpl.EnumInfo, 8)
-var file_parstis_merchant_reference_v1_merchant_reference_proto_msgTypes = make([]protoimpl.MessageInfo, 15)
-var file_parstis_merchant_reference_v1_merchant_reference_proto_goTypes = []any{
+var file_merchant_reference_v1_merchant_reference_proto_enumTypes = make([]protoimpl.EnumInfo, 8)
+var file_merchant_reference_v1_merchant_reference_proto_msgTypes = make([]protoimpl.MessageInfo, 15)
+var file_merchant_reference_v1_merchant_reference_proto_goTypes = []any{
 	(MerchantOperationalStatus)(0),    // 0: parstis.merchant.reference.v1.MerchantOperationalStatus
 	(OutletOperationalStatus)(0),      // 1: parstis.merchant.reference.v1.OutletOperationalStatus
 	(OutletPresence)(0),               // 2: parstis.merchant.reference.v1.OutletPresence
@@ -1606,7 +1606,7 @@ var file_parstis_merchant_reference_v1_merchant_reference_proto_goTypes = []any{
 	(*SocialAccountSalesChannel)(nil), // 22: parstis.merchant.reference.v1.SocialAccountSalesChannel
 	(*timestamppb.Timestamp)(nil),     // 23: google.protobuf.Timestamp
 }
-var file_parstis_merchant_reference_v1_merchant_reference_proto_depIdxs = []int32{
+var file_merchant_reference_v1_merchant_reference_proto_depIdxs = []int32{
 	10, // 0: parstis.merchant.reference.v1.GetMerchantResponse.merchant:type_name -> parstis.merchant.reference.v1.MerchantReference
 	23, // 1: parstis.merchant.reference.v1.GetMerchantResponse.observed_at:type_name -> google.protobuf.Timestamp
 	0,  // 2: parstis.merchant.reference.v1.MerchantReference.operational_status:type_name -> parstis.merchant.reference.v1.MerchantOperationalStatus
@@ -1644,14 +1644,14 @@ var file_parstis_merchant_reference_v1_merchant_reference_proto_depIdxs = []int3
 	0,  // [0:20] is the sub-list for field type_name
 }
 
-func init() { file_parstis_merchant_reference_v1_merchant_reference_proto_init() }
-func file_parstis_merchant_reference_v1_merchant_reference_proto_init() {
-	if File_parstis_merchant_reference_v1_merchant_reference_proto != nil {
+func init() { file_merchant_reference_v1_merchant_reference_proto_init() }
+func file_merchant_reference_v1_merchant_reference_proto_init() {
+	if File_merchant_reference_v1_merchant_reference_proto != nil {
 		return
 	}
-	file_parstis_merchant_reference_v1_merchant_reference_proto_msgTypes[2].OneofWrappers = []any{}
-	file_parstis_merchant_reference_v1_merchant_reference_proto_msgTypes[7].OneofWrappers = []any{}
-	file_parstis_merchant_reference_v1_merchant_reference_proto_msgTypes[12].OneofWrappers = []any{
+	file_merchant_reference_v1_merchant_reference_proto_msgTypes[2].OneofWrappers = []any{}
+	file_merchant_reference_v1_merchant_reference_proto_msgTypes[7].OneofWrappers = []any{}
+	file_merchant_reference_v1_merchant_reference_proto_msgTypes[12].OneofWrappers = []any{
 		(*SalesChannelReference_Website)(nil),
 		(*SalesChannelReference_SocialAccount)(nil),
 	}
@@ -1659,18 +1659,18 @@ func file_parstis_merchant_reference_v1_merchant_reference_proto_init() {
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
-			RawDescriptor: unsafe.Slice(unsafe.StringData(file_parstis_merchant_reference_v1_merchant_reference_proto_rawDesc), len(file_parstis_merchant_reference_v1_merchant_reference_proto_rawDesc)),
+			RawDescriptor: unsafe.Slice(unsafe.StringData(file_merchant_reference_v1_merchant_reference_proto_rawDesc), len(file_merchant_reference_v1_merchant_reference_proto_rawDesc)),
 			NumEnums:      8,
 			NumMessages:   15,
 			NumExtensions: 0,
 			NumServices:   1,
 		},
-		GoTypes:           file_parstis_merchant_reference_v1_merchant_reference_proto_goTypes,
-		DependencyIndexes: file_parstis_merchant_reference_v1_merchant_reference_proto_depIdxs,
-		EnumInfos:         file_parstis_merchant_reference_v1_merchant_reference_proto_enumTypes,
-		MessageInfos:      file_parstis_merchant_reference_v1_merchant_reference_proto_msgTypes,
+		GoTypes:           file_merchant_reference_v1_merchant_reference_proto_goTypes,
+		DependencyIndexes: file_merchant_reference_v1_merchant_reference_proto_depIdxs,
+		EnumInfos:         file_merchant_reference_v1_merchant_reference_proto_enumTypes,
+		MessageInfos:      file_merchant_reference_v1_merchant_reference_proto_msgTypes,
 	}.Build()
-	File_parstis_merchant_reference_v1_merchant_reference_proto = out.File
-	file_parstis_merchant_reference_v1_merchant_reference_proto_goTypes = nil
-	file_parstis_merchant_reference_v1_merchant_reference_proto_depIdxs = nil
+	File_merchant_reference_v1_merchant_reference_proto = out.File
+	file_merchant_reference_v1_merchant_reference_proto_goTypes = nil
+	file_merchant_reference_v1_merchant_reference_proto_depIdxs = nil
 }

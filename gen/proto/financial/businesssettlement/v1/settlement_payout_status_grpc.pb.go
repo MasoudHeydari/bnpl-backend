@@ -2,7 +2,7 @@
 // versions:
 // - protoc-gen-go-grpc v1.6.2
 // - protoc             v3.21.12
-// source: parstis/financial/businesssettlement/v1/settlement_payout_status.proto
+// source: financial/businesssettlement/v1/settlement_payout_status.proto
 
 package v1
 
@@ -124,5 +124,5 @@ var SettlementPayoutStatusService_ServiceDesc = grpc.ServiceDesc{
 		},
 	},
 	Streams:  []grpc.StreamDesc{},
-	Metadata: "parstis/financial/businesssettlement/v1/settlement_payout_status.proto",
+	Metadata: "financial/businesssettlement/v1/settlement_payout_status.proto",
 }

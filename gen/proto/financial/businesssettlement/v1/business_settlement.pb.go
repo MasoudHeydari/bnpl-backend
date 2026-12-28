@@ -2,12 +2,12 @@
 // versions:
 // 	protoc-gen-go v1.36.11
 // 	protoc        v3.21.12
-// source: parstis/financial/businesssettlement/v1/business_settlement.proto
+// source: financial/businesssettlement/v1/business_settlement.proto
 
 package v1
 
 import (
-	v1 "github.com/parstis/bnpl-backend/gen/proto/parstis/financial/common/v1"
+	v1 "github.com/parstis/bnpl-backend/gen/proto/financial/common/v1"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	reflect "reflect"
@@ -37,7 +37,7 @@ type RequestApprovedSettlementRequest struct {
 
 func (x *RequestApprovedSettlementRequest) Reset() {
 	*x = RequestApprovedSettlementRequest{}
-	mi := &file_parstis_financial_businesssettlement_v1_business_settlement_proto_msgTypes[0]
+	mi := &file_financial_businesssettlement_v1_business_settlement_proto_msgTypes[0]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -49,7 +49,7 @@ func (x *RequestApprovedSettlementRequest) String() string {
 func (*RequestApprovedSettlementRequest) ProtoMessage() {}
 
 func (x *RequestApprovedSettlementRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_parstis_financial_businesssettlement_v1_business_settlement_proto_msgTypes[0]
+	mi := &file_financial_businesssettlement_v1_business_settlement_proto_msgTypes[0]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -62,7 +62,7 @@ func (x *RequestApprovedSettlementRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RequestApprovedSettlementRequest.ProtoReflect.Descriptor instead.
 func (*RequestApprovedSettlementRequest) Descriptor() ([]byte, []int) {
-	return file_parstis_financial_businesssettlement_v1_business_settlement_proto_rawDescGZIP(), []int{0}
+	return file_financial_businesssettlement_v1_business_settlement_proto_rawDescGZIP(), []int{0}
 }
 
 func (x *RequestApprovedSettlementRequest) GetMerchantEntitlementId() string {
@@ -119,7 +119,7 @@ type RequestApprovedSettlementResponse struct {
 
 func (x *RequestApprovedSettlementResponse) Reset() {
 	*x = RequestApprovedSettlementResponse{}
-	mi := &file_parstis_financial_businesssettlement_v1_business_settlement_proto_msgTypes[1]
+	mi := &file_financial_businesssettlement_v1_business_settlement_proto_msgTypes[1]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -131,7 +131,7 @@ func (x *RequestApprovedSettlementResponse) String() string {
 func (*RequestApprovedSettlementResponse) ProtoMessage() {}
 
 func (x *RequestApprovedSettlementResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_parstis_financial_businesssettlement_v1_business_settlement_proto_msgTypes[1]
+	mi := &file_financial_businesssettlement_v1_business_settlement_proto_msgTypes[1]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -144,7 +144,7 @@ func (x *RequestApprovedSettlementResponse) ProtoReflect() protoreflect.Message 
 
 // Deprecated: Use RequestApprovedSettlementResponse.ProtoReflect.Descriptor instead.
 func (*RequestApprovedSettlementResponse) Descriptor() ([]byte, []int) {
-	return file_parstis_financial_businesssettlement_v1_business_settlement_proto_rawDescGZIP(), []int{1}
+	return file_financial_businesssettlement_v1_business_settlement_proto_rawDescGZIP(), []int{1}
 }
 
 func (x *RequestApprovedSettlementResponse) GetAllocationId() string {
@@ -191,7 +191,7 @@ type RequestSettlementRequest struct {
 
 func (x *RequestSettlementRequest) Reset() {
 	*x = RequestSettlementRequest{}
-	mi := &file_parstis_financial_businesssettlement_v1_business_settlement_proto_msgTypes[2]
+	mi := &file_financial_businesssettlement_v1_business_settlement_proto_msgTypes[2]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -203,7 +203,7 @@ func (x *RequestSettlementRequest) String() string {
 func (*RequestSettlementRequest) ProtoMessage() {}
 
 func (x *RequestSettlementRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_parstis_financial_businesssettlement_v1_business_settlement_proto_msgTypes[2]
+	mi := &file_financial_businesssettlement_v1_business_settlement_proto_msgTypes[2]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -216,7 +216,7 @@ func (x *RequestSettlementRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RequestSettlementRequest.ProtoReflect.Descriptor instead.
 func (*RequestSettlementRequest) Descriptor() ([]byte, []int) {
-	return file_parstis_financial_businesssettlement_v1_business_settlement_proto_rawDescGZIP(), []int{2}
+	return file_financial_businesssettlement_v1_business_settlement_proto_rawDescGZIP(), []int{2}
 }
 
 func (x *RequestSettlementRequest) GetRequestId() string {
@@ -323,7 +323,7 @@ type ActivateNewPositionRequest struct {
 
 func (x *ActivateNewPositionRequest) Reset() {
 	*x = ActivateNewPositionRequest{}
-	mi := &file_parstis_financial_businesssettlement_v1_business_settlement_proto_msgTypes[3]
+	mi := &file_financial_businesssettlement_v1_business_settlement_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -335,7 +335,7 @@ func (x *ActivateNewPositionRequest) String() string {
 func (*ActivateNewPositionRequest) ProtoMessage() {}
 
 func (x *ActivateNewPositionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_parstis_financial_businesssettlement_v1_business_settlement_proto_msgTypes[3]
+	mi := &file_financial_businesssettlement_v1_business_settlement_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -348,7 +348,7 @@ func (x *ActivateNewPositionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ActivateNewPositionRequest.ProtoReflect.Descriptor instead.
 func (*ActivateNewPositionRequest) Descriptor() ([]byte, []int) {
-	return file_parstis_financial_businesssettlement_v1_business_settlement_proto_rawDescGZIP(), []int{3}
+	return file_financial_businesssettlement_v1_business_settlement_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *ActivateNewPositionRequest) GetRequestId() string {
@@ -398,7 +398,7 @@ type ActivateNewPositionResponse struct {
 
 func (x *ActivateNewPositionResponse) Reset() {
 	*x = ActivateNewPositionResponse{}
-	mi := &file_parstis_financial_businesssettlement_v1_business_settlement_proto_msgTypes[4]
+	mi := &file_financial_businesssettlement_v1_business_settlement_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -410,7 +410,7 @@ func (x *ActivateNewPositionResponse) String() string {
 func (*ActivateNewPositionResponse) ProtoMessage() {}
 
 func (x *ActivateNewPositionResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_parstis_financial_businesssettlement_v1_business_settlement_proto_msgTypes[4]
+	mi := &file_financial_businesssettlement_v1_business_settlement_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -423,7 +423,7 @@ func (x *ActivateNewPositionResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ActivateNewPositionResponse.ProtoReflect.Descriptor instead.
 func (*ActivateNewPositionResponse) Descriptor() ([]byte, []int) {
-	return file_parstis_financial_businesssettlement_v1_business_settlement_proto_rawDescGZIP(), []int{4}
+	return file_financial_businesssettlement_v1_business_settlement_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *ActivateNewPositionResponse) GetRequestId() string {
@@ -447,11 +447,11 @@ func (x *ActivateNewPositionResponse) GetAcceptedPositionVersion() int64 {
 	return 0
 }
 
-var File_parstis_financial_businesssettlement_v1_business_settlement_proto protoreflect.FileDescriptor
+var File_financial_businesssettlement_v1_business_settlement_proto protoreflect.FileDescriptor
 
-const file_parstis_financial_businesssettlement_v1_business_settlement_proto_rawDesc = "" +
+const file_financial_businesssettlement_v1_business_settlement_proto_rawDesc = "" +
 	"\n" +
-	"Aparstis/financial/businesssettlement/v1/business_settlement.proto\x12'parstis.financial.businesssettlement.v1\x1a(parstis/financial/common/v1/common.proto\"\xac\x02\n" +
+	"9financial/businesssettlement/v1/business_settlement.proto\x12'parstis.financial.businesssettlement.v1\x1a financial/common/v1/common.proto\"\xac\x02\n" +
 	" RequestApprovedSettlementRequest\x126\n" +
 	"\x17merchant_entitlement_id\x18\x01 \x01(\tR\x15merchantEntitlementId\x12\x1f\n" +
 	"\vmerchant_id\x18\x02 \x01(\tR\n" +
@@ -506,19 +506,19 @@ const file_parstis_financial_businesssettlement_v1_business_settlement_proto_raw
 	"4ir.parstis.financial.contracts.businesssettlement.v1B\x17BusinessSettlementProtoP\x01b\x06proto3"
 
 var (
-	file_parstis_financial_businesssettlement_v1_business_settlement_proto_rawDescOnce sync.Once
-	file_parstis_financial_businesssettlement_v1_business_settlement_proto_rawDescData []byte
+	file_financial_businesssettlement_v1_business_settlement_proto_rawDescOnce sync.Once
+	file_financial_businesssettlement_v1_business_settlement_proto_rawDescData []byte
 )
 
-func file_parstis_financial_businesssettlement_v1_business_settlement_proto_rawDescGZIP() []byte {
-	file_parstis_financial_businesssettlement_v1_business_settlement_proto_rawDescOnce.Do(func() {
-		file_parstis_financial_businesssettlement_v1_business_settlement_proto_rawDescData = protoimpl.X.CompressGZIP(unsafe.Slice(unsafe.StringData(file_parstis_financial_businesssettlement_v1_business_settlement_proto_rawDesc), len(file_parstis_financial_businesssettlement_v1_business_settlement_proto_rawDesc)))
+func file_financial_businesssettlement_v1_business_settlement_proto_rawDescGZIP() []byte {
+	file_financial_businesssettlement_v1_business_settlement_proto_rawDescOnce.Do(func() {
+		file_financial_businesssettlement_v1_business_settlement_proto_rawDescData = protoimpl.X.CompressGZIP(unsafe.Slice(unsafe.StringData(file_financial_businesssettlement_v1_business_settlement_proto_rawDesc), len(file_financial_businesssettlement_v1_business_settlement_proto_rawDesc)))
 	})
-	return file_parstis_financial_businesssettlement_v1_business_settlement_proto_rawDescData
+	return file_financial_businesssettlement_v1_business_settlement_proto_rawDescData
 }
 
-var file_parstis_financial_businesssettlement_v1_business_settlement_proto_msgTypes = make([]protoimpl.MessageInfo, 5)
-var file_parstis_financial_businesssettlement_v1_business_settlement_proto_goTypes = []any{
+var file_financial_businesssettlement_v1_business_settlement_proto_msgTypes = make([]protoimpl.MessageInfo, 5)
+var file_financial_businesssettlement_v1_business_settlement_proto_goTypes = []any{
 	(*RequestApprovedSettlementRequest)(nil),  // 0: parstis.financial.businesssettlement.v1.RequestApprovedSettlementRequest
 	(*RequestApprovedSettlementResponse)(nil), // 1: parstis.financial.businesssettlement.v1.RequestApprovedSettlementResponse
 	(*RequestSettlementRequest)(nil),          // 2: parstis.financial.businesssettlement.v1.RequestSettlementRequest
@@ -526,7 +526,7 @@ var file_parstis_financial_businesssettlement_v1_business_settlement_proto_goTyp
 	(*ActivateNewPositionResponse)(nil),       // 4: parstis.financial.businesssettlement.v1.ActivateNewPositionResponse
 	(*v1.Money)(nil),                          // 5: parstis.financial.common.v1.Money
 }
-var file_parstis_financial_businesssettlement_v1_business_settlement_proto_depIdxs = []int32{
+var file_financial_businesssettlement_v1_business_settlement_proto_depIdxs = []int32{
 	5, // 0: parstis.financial.businesssettlement.v1.RequestApprovedSettlementRequest.amount:type_name -> parstis.financial.common.v1.Money
 	5, // 1: parstis.financial.businesssettlement.v1.RequestSettlementRequest.amount:type_name -> parstis.financial.common.v1.Money
 	3, // 2: parstis.financial.businesssettlement.v1.BusinessSettlementService.ActivateNewPosition:input_type -> parstis.financial.businesssettlement.v1.ActivateNewPositionRequest
@@ -542,26 +542,26 @@ var file_parstis_financial_businesssettlement_v1_business_settlement_proto_depId
 	0, // [0:2] is the sub-list for field type_name
 }
 
-func init() { file_parstis_financial_businesssettlement_v1_business_settlement_proto_init() }
-func file_parstis_financial_businesssettlement_v1_business_settlement_proto_init() {
-	if File_parstis_financial_businesssettlement_v1_business_settlement_proto != nil {
+func init() { file_financial_businesssettlement_v1_business_settlement_proto_init() }
+func file_financial_businesssettlement_v1_business_settlement_proto_init() {
+	if File_financial_businesssettlement_v1_business_settlement_proto != nil {
 		return
 	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
-			RawDescriptor: unsafe.Slice(unsafe.StringData(file_parstis_financial_businesssettlement_v1_business_settlement_proto_rawDesc), len(file_parstis_financial_businesssettlement_v1_business_settlement_proto_rawDesc)),
+			RawDescriptor: unsafe.Slice(unsafe.StringData(file_financial_businesssettlement_v1_business_settlement_proto_rawDesc), len(file_financial_businesssettlement_v1_business_settlement_proto_rawDesc)),
 			NumEnums:      0,
 			NumMessages:   5,
 			NumExtensions: 0,
 			NumServices:   1,
 		},
-		GoTypes:           file_parstis_financial_businesssettlement_v1_business_settlement_proto_goTypes,
-		DependencyIndexes: file_parstis_financial_businesssettlement_v1_business_settlement_proto_depIdxs,
-		MessageInfos:      file_parstis_financial_businesssettlement_v1_business_settlement_proto_msgTypes,
+		GoTypes:           file_financial_businesssettlement_v1_business_settlement_proto_goTypes,
+		DependencyIndexes: file_financial_businesssettlement_v1_business_settlement_proto_depIdxs,
+		MessageInfos:      file_financial_businesssettlement_v1_business_settlement_proto_msgTypes,
 	}.Build()
-	File_parstis_financial_businesssettlement_v1_business_settlement_proto = out.File
-	file_parstis_financial_businesssettlement_v1_business_settlement_proto_goTypes = nil
-	file_parstis_financial_businesssettlement_v1_business_settlement_proto_depIdxs = nil
+	File_financial_businesssettlement_v1_business_settlement_proto = out.File
+	file_financial_businesssettlement_v1_business_settlement_proto_goTypes = nil
+	file_financial_businesssettlement_v1_business_settlement_proto_depIdxs = nil
 }

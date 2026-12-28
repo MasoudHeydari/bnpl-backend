@@ -8,8 +8,8 @@ import (
 
 	"github.com/google/uuid"
 
-	businesssettlementv1 "github.com/parstis/bnpl-backend/gen/proto/parstis/financial/businesssettlement/v1"
-	financialcommonv1 "github.com/parstis/bnpl-backend/gen/proto/parstis/financial/common/v1"
+	businesssettlementv1 "github.com/parstis/bnpl-backend/gen/proto/financial/businesssettlement/v1"
+	financialcommonv1 "github.com/parstis/bnpl-backend/gen/proto/financial/common/v1"
 	checkoutgrpc "github.com/parstis/bnpl-backend/pkg/adapter/external/services/financialcore/checkoutpayment/grpc"
 	"github.com/parstis/bnpl-backend/pkg/adapter/external/services/financialcore/fakerules"
 	lognoop "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/log/noop"

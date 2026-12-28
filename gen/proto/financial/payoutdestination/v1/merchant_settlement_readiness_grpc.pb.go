@@ -2,7 +2,7 @@
 // versions:
 // - protoc-gen-go-grpc v1.6.2
 // - protoc             v3.21.12
-// source: parstis/financial/payoutdestination/v1/merchant_settlement_readiness.proto
+// source: financial/payoutdestination/v1/merchant_settlement_readiness.proto
 
 package v1
 
@@ -122,5 +122,5 @@ var MerchantSettlementReadinessService_ServiceDesc = grpc.ServiceDesc{
 		},
 	},
 	Streams:  []grpc.StreamDesc{},
-	Metadata: "parstis/financial/payoutdestination/v1/merchant_settlement_readiness.proto",
+	Metadata: "financial/payoutdestination/v1/merchant_settlement_readiness.proto",
 }

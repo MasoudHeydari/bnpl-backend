@@ -2,7 +2,7 @@
 // versions:
 // - protoc-gen-go-grpc v1.6.2
 // - protoc             v3.21.12
-// source: parstis/merchant/reference/v1/merchant_reference.proto
+// source: merchant/reference/v1/merchant_reference.proto
 
 package merchantreferencev1
 
@@ -280,5 +280,5 @@ var MerchantReferenceService_ServiceDesc = grpc.ServiceDesc{
 		},
 	},
 	Streams:  []grpc.StreamDesc{},
-	Metadata: "parstis/merchant/reference/v1/merchant_reference.proto",
+	Metadata: "merchant/reference/v1/merchant_reference.proto",
 }

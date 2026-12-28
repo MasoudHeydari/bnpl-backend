@@ -2,7 +2,7 @@
 // versions:
 // - protoc-gen-go-grpc v1.6.2
 // - protoc             v3.21.12
-// source: parstis/financial/businesssettlement/v1/business_settlement.proto
+// source: financial/businesssettlement/v1/business_settlement.proto
 
 package v1
 
@@ -204,5 +204,5 @@ var BusinessSettlementService_ServiceDesc = grpc.ServiceDesc{
 		},
 	},
 	Streams:  []grpc.StreamDesc{},
-	Metadata: "parstis/financial/businesssettlement/v1/business_settlement.proto",
+	Metadata: "financial/businesssettlement/v1/business_settlement.proto",
 }

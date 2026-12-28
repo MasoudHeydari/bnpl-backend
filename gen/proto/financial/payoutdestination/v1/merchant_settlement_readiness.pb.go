@@ -2,7 +2,7 @@
 // versions:
 // 	protoc-gen-go v1.36.11
 // 	protoc        v3.21.12
-// source: parstis/financial/payoutdestination/v1/merchant_settlement_readiness.proto
+// source: financial/payoutdestination/v1/merchant_settlement_readiness.proto
 
 package v1
 
@@ -55,11 +55,11 @@ func (x GetMerchantSettlementReadinessResponse_Reason) String() string {
 }
 
 func (GetMerchantSettlementReadinessResponse_Reason) Descriptor() protoreflect.EnumDescriptor {
-	return file_parstis_financial_payoutdestination_v1_merchant_settlement_readiness_proto_enumTypes[0].Descriptor()
+	return file_financial_payoutdestination_v1_merchant_settlement_readiness_proto_enumTypes[0].Descriptor()
 }
 
 func (GetMerchantSettlementReadinessResponse_Reason) Type() protoreflect.EnumType {
-	return &file_parstis_financial_payoutdestination_v1_merchant_settlement_readiness_proto_enumTypes[0]
+	return &file_financial_payoutdestination_v1_merchant_settlement_readiness_proto_enumTypes[0]
 }
 
 func (x GetMerchantSettlementReadinessResponse_Reason) Number() protoreflect.EnumNumber {
@@ -68,7 +68,7 @@ func (x GetMerchantSettlementReadinessResponse_Reason) Number() protoreflect.Enu
 
 // Deprecated: Use GetMerchantSettlementReadinessResponse_Reason.Descriptor instead.
 func (GetMerchantSettlementReadinessResponse_Reason) EnumDescriptor() ([]byte, []int) {
-	return file_parstis_financial_payoutdestination_v1_merchant_settlement_readiness_proto_rawDescGZIP(), []int{1, 0}
+	return file_financial_payoutdestination_v1_merchant_settlement_readiness_proto_rawDescGZIP(), []int{1, 0}
 }
 
 type GetMerchantSettlementReadinessRequest struct {
@@ -80,7 +80,7 @@ type GetMerchantSettlementReadinessRequest struct {
 
 func (x *GetMerchantSettlementReadinessRequest) Reset() {
 	*x = GetMerchantSettlementReadinessRequest{}
-	mi := &file_parstis_financial_payoutdestination_v1_merchant_settlement_readiness_proto_msgTypes[0]
+	mi := &file_financial_payoutdestination_v1_merchant_settlement_readiness_proto_msgTypes[0]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -92,7 +92,7 @@ func (x *GetMerchantSettlementReadinessRequest) String() string {
 func (*GetMerchantSettlementReadinessRequest) ProtoMessage() {}
 
 func (x *GetMerchantSettlementReadinessRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_parstis_financial_payoutdestination_v1_merchant_settlement_readiness_proto_msgTypes[0]
+	mi := &file_financial_payoutdestination_v1_merchant_settlement_readiness_proto_msgTypes[0]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -105,7 +105,7 @@ func (x *GetMerchantSettlementReadinessRequest) ProtoReflect() protoreflect.Mess
 
 // Deprecated: Use GetMerchantSettlementReadinessRequest.ProtoReflect.Descriptor instead.
 func (*GetMerchantSettlementReadinessRequest) Descriptor() ([]byte, []int) {
-	return file_parstis_financial_payoutdestination_v1_merchant_settlement_readiness_proto_rawDescGZIP(), []int{0}
+	return file_financial_payoutdestination_v1_merchant_settlement_readiness_proto_rawDescGZIP(), []int{0}
 }
 
 func (x *GetMerchantSettlementReadinessRequest) GetMerchantId() string {
@@ -129,7 +129,7 @@ type GetMerchantSettlementReadinessResponse struct {
 
 func (x *GetMerchantSettlementReadinessResponse) Reset() {
 	*x = GetMerchantSettlementReadinessResponse{}
-	mi := &file_parstis_financial_payoutdestination_v1_merchant_settlement_readiness_proto_msgTypes[1]
+	mi := &file_financial_payoutdestination_v1_merchant_settlement_readiness_proto_msgTypes[1]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -141,7 +141,7 @@ func (x *GetMerchantSettlementReadinessResponse) String() string {
 func (*GetMerchantSettlementReadinessResponse) ProtoMessage() {}
 
 func (x *GetMerchantSettlementReadinessResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_parstis_financial_payoutdestination_v1_merchant_settlement_readiness_proto_msgTypes[1]
+	mi := &file_financial_payoutdestination_v1_merchant_settlement_readiness_proto_msgTypes[1]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -154,7 +154,7 @@ func (x *GetMerchantSettlementReadinessResponse) ProtoReflect() protoreflect.Mes
 
 // Deprecated: Use GetMerchantSettlementReadinessResponse.ProtoReflect.Descriptor instead.
 func (*GetMerchantSettlementReadinessResponse) Descriptor() ([]byte, []int) {
-	return file_parstis_financial_payoutdestination_v1_merchant_settlement_readiness_proto_rawDescGZIP(), []int{1}
+	return file_financial_payoutdestination_v1_merchant_settlement_readiness_proto_rawDescGZIP(), []int{1}
 }
 
 func (x *GetMerchantSettlementReadinessResponse) GetResult() isGetMerchantSettlementReadinessResponse_Result {
@@ -217,7 +217,7 @@ type GetMerchantSettlementReadinessResponse_Ready struct {
 
 func (x *GetMerchantSettlementReadinessResponse_Ready) Reset() {
 	*x = GetMerchantSettlementReadinessResponse_Ready{}
-	mi := &file_parstis_financial_payoutdestination_v1_merchant_settlement_readiness_proto_msgTypes[2]
+	mi := &file_financial_payoutdestination_v1_merchant_settlement_readiness_proto_msgTypes[2]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -229,7 +229,7 @@ func (x *GetMerchantSettlementReadinessResponse_Ready) String() string {
 func (*GetMerchantSettlementReadinessResponse_Ready) ProtoMessage() {}
 
 func (x *GetMerchantSettlementReadinessResponse_Ready) ProtoReflect() protoreflect.Message {
-	mi := &file_parstis_financial_payoutdestination_v1_merchant_settlement_readiness_proto_msgTypes[2]
+	mi := &file_financial_payoutdestination_v1_merchant_settlement_readiness_proto_msgTypes[2]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -242,7 +242,7 @@ func (x *GetMerchantSettlementReadinessResponse_Ready) ProtoReflect() protorefle
 
 // Deprecated: Use GetMerchantSettlementReadinessResponse_Ready.ProtoReflect.Descriptor instead.
 func (*GetMerchantSettlementReadinessResponse_Ready) Descriptor() ([]byte, []int) {
-	return file_parstis_financial_payoutdestination_v1_merchant_settlement_readiness_proto_rawDescGZIP(), []int{1, 0}
+	return file_financial_payoutdestination_v1_merchant_settlement_readiness_proto_rawDescGZIP(), []int{1, 0}
 }
 
 func (x *GetMerchantSettlementReadinessResponse_Ready) GetDestinationId() string {
@@ -268,7 +268,7 @@ type GetMerchantSettlementReadinessResponse_NotReady struct {
 
 func (x *GetMerchantSettlementReadinessResponse_NotReady) Reset() {
 	*x = GetMerchantSettlementReadinessResponse_NotReady{}
-	mi := &file_parstis_financial_payoutdestination_v1_merchant_settlement_readiness_proto_msgTypes[3]
+	mi := &file_financial_payoutdestination_v1_merchant_settlement_readiness_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -280,7 +280,7 @@ func (x *GetMerchantSettlementReadinessResponse_NotReady) String() string {
 func (*GetMerchantSettlementReadinessResponse_NotReady) ProtoMessage() {}
 
 func (x *GetMerchantSettlementReadinessResponse_NotReady) ProtoReflect() protoreflect.Message {
-	mi := &file_parstis_financial_payoutdestination_v1_merchant_settlement_readiness_proto_msgTypes[3]
+	mi := &file_financial_payoutdestination_v1_merchant_settlement_readiness_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -293,7 +293,7 @@ func (x *GetMerchantSettlementReadinessResponse_NotReady) ProtoReflect() protore
 
 // Deprecated: Use GetMerchantSettlementReadinessResponse_NotReady.ProtoReflect.Descriptor instead.
 func (*GetMerchantSettlementReadinessResponse_NotReady) Descriptor() ([]byte, []int) {
-	return file_parstis_financial_payoutdestination_v1_merchant_settlement_readiness_proto_rawDescGZIP(), []int{1, 1}
+	return file_financial_payoutdestination_v1_merchant_settlement_readiness_proto_rawDescGZIP(), []int{1, 1}
 }
 
 func (x *GetMerchantSettlementReadinessResponse_NotReady) GetReason() GetMerchantSettlementReadinessResponse_Reason {
@@ -303,11 +303,11 @@ func (x *GetMerchantSettlementReadinessResponse_NotReady) GetReason() GetMerchan
 	return GetMerchantSettlementReadinessResponse_REASON_UNSPECIFIED
 }
 
-var File_parstis_financial_payoutdestination_v1_merchant_settlement_readiness_proto protoreflect.FileDescriptor
+var File_financial_payoutdestination_v1_merchant_settlement_readiness_proto protoreflect.FileDescriptor
 
-const file_parstis_financial_payoutdestination_v1_merchant_settlement_readiness_proto_rawDesc = "" +
+const file_financial_payoutdestination_v1_merchant_settlement_readiness_proto_rawDesc = "" +
 	"\n" +
-	"Jparstis/financial/payoutdestination/v1/merchant_settlement_readiness.proto\x12&parstis.financial.payoutdestination.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"H\n" +
+	"Bfinancial/payoutdestination/v1/merchant_settlement_readiness.proto\x12&parstis.financial.payoutdestination.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"H\n" +
 	"%GetMerchantSettlementReadinessRequest\x12\x1f\n" +
 	"\vmerchant_id\x18\x01 \x01(\tR\n" +
 	"merchantId\"\x8b\x05\n" +
@@ -331,20 +331,20 @@ const file_parstis_financial_payoutdestination_v1_merchant_settlement_readiness_
 	"3ir.parstis.financial.contracts.payoutdestination.v1P\x01b\x06proto3"
 
 var (
-	file_parstis_financial_payoutdestination_v1_merchant_settlement_readiness_proto_rawDescOnce sync.Once
-	file_parstis_financial_payoutdestination_v1_merchant_settlement_readiness_proto_rawDescData []byte
+	file_financial_payoutdestination_v1_merchant_settlement_readiness_proto_rawDescOnce sync.Once
+	file_financial_payoutdestination_v1_merchant_settlement_readiness_proto_rawDescData []byte
 )
 
-func file_parstis_financial_payoutdestination_v1_merchant_settlement_readiness_proto_rawDescGZIP() []byte {
-	file_parstis_financial_payoutdestination_v1_merchant_settlement_readiness_proto_rawDescOnce.Do(func() {
-		file_parstis_financial_payoutdestination_v1_merchant_settlement_readiness_proto_rawDescData = protoimpl.X.CompressGZIP(unsafe.Slice(unsafe.StringData(file_parstis_financial_payoutdestination_v1_merchant_settlement_readiness_proto_rawDesc), len(file_parstis_financial_payoutdestination_v1_merchant_settlement_readiness_proto_rawDesc)))
+func file_financial_payoutdestination_v1_merchant_settlement_readiness_proto_rawDescGZIP() []byte {
+	file_financial_payoutdestination_v1_merchant_settlement_readiness_proto_rawDescOnce.Do(func() {
+		file_financial_payoutdestination_v1_merchant_settlement_readiness_proto_rawDescData = protoimpl.X.CompressGZIP(unsafe.Slice(unsafe.StringData(file_financial_payoutdestination_v1_merchant_settlement_readiness_proto_rawDesc), len(file_financial_payoutdestination_v1_merchant_settlement_readiness_proto_rawDesc)))
 	})
-	return file_parstis_financial_payoutdestination_v1_merchant_settlement_readiness_proto_rawDescData
+	return file_financial_payoutdestination_v1_merchant_settlement_readiness_proto_rawDescData
 }
 
-var file_parstis_financial_payoutdestination_v1_merchant_settlement_readiness_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_parstis_financial_payoutdestination_v1_merchant_settlement_readiness_proto_msgTypes = make([]protoimpl.MessageInfo, 4)
-var file_parstis_financial_payoutdestination_v1_merchant_settlement_readiness_proto_goTypes = []any{
+var file_financial_payoutdestination_v1_merchant_settlement_readiness_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
+var file_financial_payoutdestination_v1_merchant_settlement_readiness_proto_msgTypes = make([]protoimpl.MessageInfo, 4)
+var file_financial_payoutdestination_v1_merchant_settlement_readiness_proto_goTypes = []any{
 	(GetMerchantSettlementReadinessResponse_Reason)(0),      // 0: parstis.financial.payoutdestination.v1.GetMerchantSettlementReadinessResponse.Reason
 	(*GetMerchantSettlementReadinessRequest)(nil),           // 1: parstis.financial.payoutdestination.v1.GetMerchantSettlementReadinessRequest
 	(*GetMerchantSettlementReadinessResponse)(nil),          // 2: parstis.financial.payoutdestination.v1.GetMerchantSettlementReadinessResponse
@@ -352,7 +352,7 @@ var file_parstis_financial_payoutdestination_v1_merchant_settlement_readiness_pr
 	(*GetMerchantSettlementReadinessResponse_NotReady)(nil), // 4: parstis.financial.payoutdestination.v1.GetMerchantSettlementReadinessResponse.NotReady
 	(*timestamppb.Timestamp)(nil),                           // 5: google.protobuf.Timestamp
 }
-var file_parstis_financial_payoutdestination_v1_merchant_settlement_readiness_proto_depIdxs = []int32{
+var file_financial_payoutdestination_v1_merchant_settlement_readiness_proto_depIdxs = []int32{
 	3, // 0: parstis.financial.payoutdestination.v1.GetMerchantSettlementReadinessResponse.ready:type_name -> parstis.financial.payoutdestination.v1.GetMerchantSettlementReadinessResponse.Ready
 	4, // 1: parstis.financial.payoutdestination.v1.GetMerchantSettlementReadinessResponse.not_ready:type_name -> parstis.financial.payoutdestination.v1.GetMerchantSettlementReadinessResponse.NotReady
 	5, // 2: parstis.financial.payoutdestination.v1.GetMerchantSettlementReadinessResponse.observed_at:type_name -> google.protobuf.Timestamp
@@ -366,12 +366,12 @@ var file_parstis_financial_payoutdestination_v1_merchant_settlement_readiness_pr
 	0, // [0:4] is the sub-list for field type_name
 }
 
-func init() { file_parstis_financial_payoutdestination_v1_merchant_settlement_readiness_proto_init() }
-func file_parstis_financial_payoutdestination_v1_merchant_settlement_readiness_proto_init() {
-	if File_parstis_financial_payoutdestination_v1_merchant_settlement_readiness_proto != nil {
+func init() { file_financial_payoutdestination_v1_merchant_settlement_readiness_proto_init() }
+func file_financial_payoutdestination_v1_merchant_settlement_readiness_proto_init() {
+	if File_financial_payoutdestination_v1_merchant_settlement_readiness_proto != nil {
 		return
 	}
-	file_parstis_financial_payoutdestination_v1_merchant_settlement_readiness_proto_msgTypes[1].OneofWrappers = []any{
+	file_financial_payoutdestination_v1_merchant_settlement_readiness_proto_msgTypes[1].OneofWrappers = []any{
 		(*GetMerchantSettlementReadinessResponse_Ready_)(nil),
 		(*GetMerchantSettlementReadinessResponse_NotReady_)(nil),
 	}
@@ -379,18 +379,18 @@ func file_parstis_financial_payoutdestination_v1_merchant_settlement_readiness_p
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
-			RawDescriptor: unsafe.Slice(unsafe.StringData(file_parstis_financial_payoutdestination_v1_merchant_settlement_readiness_proto_rawDesc), len(file_parstis_financial_payoutdestination_v1_merchant_settlement_readiness_proto_rawDesc)),
+			RawDescriptor: unsafe.Slice(unsafe.StringData(file_financial_payoutdestination_v1_merchant_settlement_readiness_proto_rawDesc), len(file_financial_payoutdestination_v1_merchant_settlement_readiness_proto_rawDesc)),
 			NumEnums:      1,
 			NumMessages:   4,
 			NumExtensions: 0,
 			NumServices:   1,
 		},
-		GoTypes:           file_parstis_financial_payoutdestination_v1_merchant_settlement_readiness_proto_goTypes,
-		DependencyIndexes: file_parstis_financial_payoutdestination_v1_merchant_settlement_readiness_proto_depIdxs,
-		EnumInfos:         file_parstis_financial_payoutdestination_v1_merchant_settlement_readiness_proto_enumTypes,
-		MessageInfos:      file_parstis_financial_payoutdestination_v1_merchant_settlement_readiness_proto_msgTypes,
+		GoTypes:           file_financial_payoutdestination_v1_merchant_settlement_readiness_proto_goTypes,
+		DependencyIndexes: file_financial_payoutdestination_v1_merchant_settlement_readiness_proto_depIdxs,
+		EnumInfos:         file_financial_payoutdestination_v1_merchant_settlement_readiness_proto_enumTypes,
+		MessageInfos:      file_financial_payoutdestination_v1_merchant_settlement_readiness_proto_msgTypes,
 	}.Build()
-	File_parstis_financial_payoutdestination_v1_merchant_settlement_readiness_proto = out.File
-	file_parstis_financial_payoutdestination_v1_merchant_settlement_readiness_proto_goTypes = nil
-	file_parstis_financial_payoutdestination_v1_merchant_settlement_readiness_proto_depIdxs = nil
+	File_financial_payoutdestination_v1_merchant_settlement_readiness_proto = out.File
+	file_financial_payoutdestination_v1_merchant_settlement_readiness_proto_goTypes = nil
+	file_financial_payoutdestination_v1_merchant_settlement_readiness_proto_depIdxs = nil
 }

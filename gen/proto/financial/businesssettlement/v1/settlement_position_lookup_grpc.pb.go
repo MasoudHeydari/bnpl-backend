@@ -2,7 +2,7 @@
 // versions:
 // - protoc-gen-go-grpc v1.6.2
 // - protoc             v3.21.12
-// source: parstis/financial/businesssettlement/v1/settlement_position_lookup.proto
+// source: financial/businesssettlement/v1/settlement_position_lookup.proto
 
 package v1
 
@@ -124,5 +124,5 @@ var SettlementPositionLookupService_ServiceDesc = grpc.ServiceDesc{
 		},
 	},
 	Streams:  []grpc.StreamDesc{},
-	Metadata: "parstis/financial/businesssettlement/v1/settlement_position_lookup.proto",
+	Metadata: "financial/businesssettlement/v1/settlement_position_lookup.proto",
 }

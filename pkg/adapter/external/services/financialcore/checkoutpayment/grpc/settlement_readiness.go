@@ -4,7 +4,7 @@ import (
 	"context"
 	"fmt"
 
-	payoutdestinationv1 "github.com/parstis/bnpl-backend/gen/proto/parstis/financial/payoutdestination/v1"
+	payoutdestinationv1 "github.com/parstis/bnpl-backend/gen/proto/financial/payoutdestination/v1"
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	extcheckoutpayment "github.com/parstis/bnpl-backend/pkg/core/external/checkoutpayment"
 	"github.com/parstis/bnpl-backend/pkg/core/model"

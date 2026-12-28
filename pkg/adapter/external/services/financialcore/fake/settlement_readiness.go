@@ -6,7 +6,7 @@ import (
 	"context"
 	"fmt"
 
-	payoutdestinationv1 "github.com/parstis/bnpl-backend/gen/proto/parstis/financial/payoutdestination/v1"
+	payoutdestinationv1 "github.com/parstis/bnpl-backend/gen/proto/financial/payoutdestination/v1"
 	checkoutgrpc "github.com/parstis/bnpl-backend/pkg/adapter/external/services/financialcore/checkoutpayment/grpc"
 	lognoop "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/log/noop"
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
