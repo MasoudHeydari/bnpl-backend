@@ -295,6 +295,8 @@ tasks. See [operations](doc/operations.md).
 | Document | Contents |
 | --- | --- |
 | [doc/architecture.md](doc/architecture.md) | Layers, infrastructure, flows, gaps |
+| [doc/ai/](doc/ai/README.md) | Tracked software development rules and domain documentation ownership index |
+| [doc/local-development/](doc/local-development/) | Workstation tooling and troubleshooting |
 | [doc/api.md](doc/api.md) | HTTP server, health probes, trace headers |
 | [doc/database.md](doc/database.md) | Bootstrap, migrations, outbox |
 | [doc/configuration.md](doc/configuration.md) | YAML, env vars, providers |

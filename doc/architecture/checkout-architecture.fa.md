@@ -245,9 +245,7 @@ Payable و Fee، بازگرداندن مبلغ واقعاً وصول‌شده ب
   در ۱۰۰۰ مشاهده، کنترل containment قبلی ۲۳۶٫۷۱۹ ms طول می‌کشید.
   این اندازه‌گیری مصنوعی فقط زمان سرور و بدون هزینه شبکه، Go و commit است.
   هیچ جدول یا رفت‌وبرگشت SQL جدید در Application یا پاک‌سازی History اضافه نشده.
-- شکست قطعی پیش‌پرداخت Point، تنها در نبود شواهد وصول یا Entitlement،
-  قرارداد قبلی را خاتمه می‌دهد. خریدار می‌تواند Checkout جدیدی آغاز کند؛
-  تأیید و تلاش پرداخت قبلی قابل استفاده مجدد نیستند. نتیجهٔ نامعلوم
+- در بازبینی تاریخی یک خرید Point پس از شکست قطعی پیش‌پرداخت و نبود شواهد وصول یا Entitlement فوراً لغو می‌شد. در پیاده‌سازی بعدی Retry (کامیت `fb235373`)، تا زمانی که شروع پرداخت در مهلت مؤثر مجاز است، همان Checkout دوباره `open` می‌شود؛ بعد از آن مهلت یا در لغو صریح مجاز، تنها خرید بدون شاهد مالی به‌صورت اتمیک خاتمه می‌یابد. Retry مجاز کلید تازه و Predecessor شکست‌خورده دارد و Replay تلاش موجود را برای فرمان جدید استفاده نمی‌کند. مرجع اجرایی [point_terminal_payment.go](../../pkg/core/usecase/checkoutsessionuc/point_terminal_payment.go)، تابع `applyPointUpfrontFailure` است. [قرارداد فعلی Retry](#checkout-payment-retry) را ببینید. نتیجهٔ نامعلوم
   معلق می‌ماند. موفقیت معتبر دیرهنگام برای تلاش خاتمه‌یافته ثبت و وارد
   Reconciliation می‌شود، نه اینکه نادیده گرفته شود یا خریدی تازه بسازد.
   شکست معتبر پس از موفقیت ثبت‌شده، یا موفقیت دیگری با زمان وصول معتبر
@@ -255,8 +253,197 @@ Payable و Fee، بازگرداندن مبلغ واقعاً وصول‌شده ب
   قبلی بازنویسی یا Reverse نمی‌شوند. مشاهده ناموفق، تأیید کاربرد پرداخت
   موفق به FC نمی‌فرستد. Recovery از نبود یا انقضای Lease شکست مالی استنتاج
   نمی‌کند و موفقیت تکراری حین اجرای Entitlement ارسال دوم ایجاد نمی‌کند.
-- این تغییرات مسیر مستقل تأیید مالی Point یا ارسال خودکار تسویه را فعال نمی‌کنند.
+- این تغییراتِ بازبینی تاریخی به‌خودی‌خود مسیر مستقل تأیید مالی Point یا ارسال خودکار تسویه را فعال نمی‌کردند؛ این جمله گزارش وضعیت فعلی قابلیت نیست. برای آن به بخش‌های فعلی پذیرش، تکمیل و تسویه رجوع کنید.
 
-### هویت فرمان Confirm و Retry
+<a id="checkout-payment-retry"></a>
 
-کلید `Idempotency-Key` به‌ازای هر اقدام صریح خریدار ثابت است. Retry فقط با Key تازه پس از شکست قطعی مجاز است. Backend تلاش قبلی را انتخاب می‌کند و آن را در برابر تغییر هم‌زمان قفل و اعتبارسنجی می‌کند. فرمان دیده‌نشده بعد از شکست قطعی تلاش جدید می‌تواند جانشین دیگری ایجاد کند، اما درخواست هم‌پوشان که تلاش قبلی را مشاهده کرده حق تغییر هدف ندارد. در PostgreSQL `retry_of_attempt_id` تغییرناپذیر و یکتاست؛ Replay همان Key حتی پس از شکست تلاش جایگزین تلاش دیگری ایجاد نمی‌کند. OTP صرفاً احراز اختیار است؛ نتیجهٔ مبهم نیاز به بازیابی همان عملیات دارد.
+## قرارداد Retry پرداخت Checkout
+
+این قرارداد برای POS، Website، Hosted Checkout، Outlet Payment Link، Point
+Payment Link و ادامهٔ خرید با احراز هویت مشترک است. Endpoint عمومی Confirm
+برای اولین پرداخت و همهٔ Retryهای صریح خریدار همان Endpoint قبلی است.
+انتخاب هویت مالی و تلاش قبلی متعلق به Backend است. پرداخت اولیهٔ قطعاً ناموفق
+تا مهلت مؤثر پرداخت می‌تواند با همان Contract و Decision به `open` برگردد؛
+بعد از لغو امن و مجاز، خرید دیگری با رعایت پذیرش عادی ممکن است.
+
+### ورودی عمومی و احراز اختیار
+
+- فرانت برای نخستین Confirm و هر تلاش صریح تازهٔ خریدار یک `Idempotency-Key`
+  مستقل می‌سازد. طول Key پس از Trim از ۱ تا ۲۵۶ بایت است؛ هدر غایب، خالی،
+  تکراری یا مبهمِ دارای جداکنندهٔ کاما رد می‌شود. از Backend نباید Key،
+  Token یا نسخهٔ عمومی مخصوص Retry صادر شود؛ `retry_payment_token` حذف شده
+  و ارسال `PaymentAttemptID` داخلی به عهدهٔ فرانت نیست.
+- برای بازپخش ناشی از شبکه همان Key و همان Payload بیزینسی ارسال می‌شود.
+  OTP شاهد موقت احراز اختیار است، نه هویت مالی. تمام کنترل‌های OTP، هویت،
+  Permission، مالکیت و Generation پابرجا هستند؛ فقط کانال‌های OTPدار همان
+  کد موجود را می‌فرستند. Payment Link احراز هویت‌شده با همان Key و
+  Generation و بدون OTP خرید عمل می‌کند.
+- GET/status می‌تواند `retry_payment_available` یا `next_action=retry_payment`
+  را گزارش دهد؛ این مشاهده تضمین پذیرش نیست و Backend خرید را مجدداً
+  اعتبارسنجی می‌کند. پس از گم‌شدن پاسخ یا مصرف OTP از Status/Polling موجود
+  استفاده شود. OTP مصرف‌شده مجوز اقدام عمومی تازه نیست. نتیجهٔ نامعلوم
+  نیازمند Recovery و Reconciliation است، نه Key جدید. `payment_required`
+  نمایش اقدام فعلی است و از حالت Activation تثبیت‌شده جدا است.
+
+```http
+POST /api/v1/checkout-sessions/{token}/confirm
+Idempotency-Key: 550e8400-e29b-41d4-a716-446655440001
+Content-Type: application/json
+
+{"evaluation_generation":1,"otp":"123456"}
+```
+
+### هویت فرمان، predecessor و هم‌زمانی
+
+- فرمان شناخته‌شده با `checkoutPaymentIdempotencyKey` و شاخص یکتای مربوط
+  به Installment به همان PaymentAttempt پایدار اولیه برمی‌گردد؛ شکست
+  آن مجوز انتخاب آخرین رکورد نیست. Confirm اولیه به Saga/Point Claim
+  اولیهٔ خود وابسته است و Replacement نیست. فرمان دیده‌نشده فقط می‌تواند
+  تلاش قطعاً شکست‌خوردهٔ واجد شرایطِ فعلی را هدف بگیرد. Attempt جدید با
+  `retry_of_attempt_id` تغییرناپذیر ایجاد می‌شود؛ قرارداد/Exposure دیگری
+  ایجاد نمی‌شود.
+- حداکثر یک Attempt اولیهٔ فعال یا حل‌نشده، یک Replacement به‌ازای هر
+  Predecessor و یک تلاش موفق به‌ازای هر Installment مجاز است. بعد از موفقیت،
+  شاهد پرداخت/اعمال، نتیجه نامعلوم، شکست/لغو حل‌نشده، Reconciliation یا
+  Manual Review تلاش جدید مجاز نیست. شکست/لغو قبلی باید قطعی باشد.
+- Snapshot و Key مالی و Receipt فرمان برای Recovery زیرساختی ثابت می‌مانند.
+  Retry صریح خریدار با Retry زیرساختی فرق دارد؛ نباید بودجهٔ Retry زیرساخت
+  را صفر کند. سقف شمارشی فرضی برای Retry صریح خریدار اضافه نشود.
+- Fencing داخلی بدون فیلد عمومی حفظ می‌شود: Retry عمومی Attempt مشاهده‌شده
+  را نگه می‌دارد و زیر قفل Contract/Attempt، `current.ID` را دوباره بررسی
+  می‌کند. Point در نخستین خواندن Backend (از جمله GET داخلی طبقه‌بندی
+  Confirm HTTP) شناسهٔ Attempt را ثبت می‌کند و آن را در خواندن‌های مالکیت
+  و Offer حمل می‌کند؛ اول فرمان شناخته‌شده را حل کرده و پس از پذیرش بیرونی
+  زیر قفل تراکنش شناسه را مقایسه می‌کند. OTP continuation شناسهٔ مشاهده‌شده
+  زیر قفل OTP را داخلی حمل می‌کند. Confirm اولیه که منتظر Saga/Claim است
+  بدون پذیرش تازه به Replacement تبدیل نمی‌شود.
+- Retry تازه باید مهلت و وضعیت Contract، Session، Customer/Credit Owner،
+  اعتبار/ضمانت، Merchant/Source، توافق حقوقی جاری و شواهد Point، کانال و
+  تسویهٔ مربوط را بازبینی کند. مبلغ، ارز، اقساط، مقصد پین‌شده و Policy
+  تغییر نمی‌کنند. ترتیب Lock و مرز تراکنش حفظ می‌شود و فراخوانی خارجی در
+  تراکنش نیست. اگر وضعیت محلی قابل مشاهدهٔ اعتبار (از جمله حساب لغوشده،
+  منقضی یا اعتبار ناکافی) فرمان جدید را رد کند، OTP درست نباید مصرف شود.
+  پس از بررسی کد و طبقه‌بندی فرمان شناخته‌شده، حساب و Allocation تثبیت‌شده
+  بدون Lock ردیف تازه در تراکنش OTP خوانده می‌شوند؛ تراکنش مالی بعدی
+  مجدداً کنترل مقتدرانه زیر Lock را انجام می‌دهد و تغییر بعد از مصرف OTP
+  نیز در آن مرز رد می‌شود.
+- خرید بدون پیش‌پرداخت نباید Attempt اولیهٔ مصنوعی یا Entitlement تکراری
+  بسازد. با وجود فرض بیزینسی مالک که FC پس از شکست/لغو قطعی موفقیت مالی
+  اعلام نمی‌کند، شواهد دیررس/متناقض و Reconciliation تدافعی حفظ می‌شوند.
+  Fake FC اثبات این فرض برای سرویس واقعی نیست.
+
+#### سه سناریوی متمایز K1/K2
+
+1. بعد از شکست A، کلید K1 برای B ثبت شد. بازپخش K1 بعد از شکست B فقط به B
+   برمی‌گردد و حتی با OTP تازه C نمی‌سازد.
+2. K2 دیده‌نشده برای اولین بار بعد از شکست قطعی B وارد شد؛ اگر تمام شرایط
+   پذیرش فعلی برقرار باشند می‌تواند C با Predecessor ثبت‌شدهٔ B بسازد.
+   فرانت نیازی به ارائهٔ شناسهٔ B ندارد.
+3. K1 و K2 هم‌پوشان هر دو A شکست‌خورده را می‌بینند. K1 تلاش B را Commit
+   می‌کند. حتی اگر B پیش از ادامهٔ K2 شکست بخورد، K2 حق تغییر هدف به C
+   ندارد. فرمان شناخته‌شده قبل از تعارض Predecessor بررسی می‌شود و Replay
+   هم‌زمان K1 همچنان به B می‌رسد.
+
+### شکست تراکنش و بازیابی
+
+Rollback قطعی محلی با Commit نامعین متفاوت است. تراکنش ردشده نباید Attempt،
+Snapshot آیتم، Key/Lineage، تغییر Contract، Claim آزادشده یا Outbox ناقص
+باقی بگذارد. همان Key بعد از Rollback قابل تکرار است. Attempt که Commit
+شده ولی ACK آن گم شده با همان Key، حتی از Pool یا UseCase تازه، قابل بازیابی
+می‌ماند؛ Predecessor، هویت مالی، Fingerprint یا Payload جدید ساخته نمی‌شود.
+
+ارسال FC و Commit PostgreSQL یک تراکنش توزیع‌شده نیستند. اگر FC یک
+PaymentSession بسازد ولی BNPL نتواند پاسخ را ثبت کند، Reservation/Lease و
+Recovery موجود فقط همان هویت و Payload را می‌فرستند؛ Attempt/اثر مالی جدید
+مجاز نیست. پس از گم‌شدن ACK ثبت موفق نتیجه، Replay از Attempt و Metadata
+پرداخت Contract ثبت‌شده استفاده می‌کند و Create دیگری به FC نمی‌فرستد.
+تعداد RPC با تعداد PaymentSessionهای یکتای ثبت‌شده فرق دارد؛ ارسال دوبارهٔ
+RPC همسان و Idempotent پرداخت دوم نیست. خطای انتقال شاهد تغییر/Restore
+موفقیت ثبت‌شده نیست.
+
+#### شواهد آزمون تراکنش
+
+- `TestE2E_CheckoutReplacementTransactionFaults` در
+  [checkout_commit_fault_test.go](../../test/e2e/checkout_commit_fault_test.go)
+  سه مسیر UseCase عمومی، HTTP احراز هویت‌شدهٔ Outlet و HTTP Point منتشرشده
+  را با Predecessor شکست‌خورده آزمایش می‌کند: رد SQL پیش از COMMIT، رد
+  COMMIT با Constraint معوق، Commit Attempt با ACK گم‌شده، رد Commit نتیجه
+  پس از موفقیت Fake FC، و Commit نتیجه با ACK گم‌شده. Trigger ایزولهٔ
+  PostgreSQL روی INSERT آیتم شکست ایجاد می‌کند؛ Constraint Trigger معوق
+  COMMIT واقعی را رد می‌کند. QueryTracer آزمایشی pgx قبل از تبدیل خطای
+  Adapter تفاوت INSERT و COMMIT را نشان می‌دهد. Connection مستقل وضعیت
+  پایدار را Assert می‌کند. Pool decorator آزمایشی اجازهٔ Commit واقعی و
+  مشاهدهٔ مستقل آن را می‌دهد، سپس خطای مصنوعی تحویل Application می‌دهد؛
+  قطع واقعی شبکه شبیه‌سازی نشده و Hook تولیدی اضافه نشده است.
+- هر کانال با یک Attempt ناموفق شروع و پس از پنج فرمان Replacement به
+  شش Attempt و شش PaymentSession یکتای Fake FC می‌رسد. مجموع
+  CreateCheckoutPayment RPCها هفت است، شامل یک Replay همسان بعد از
+  Rollback نتیجهٔ FC؛ RPC اولیهٔ لینک جداگانه شمرده می‌شود. Rollback
+  محلی یا مرز Lost-ACK محلی پیش از Commit پرداخت تازه نمی‌فرستند. Replay
+  همان فرمان Attempt دیگری ایجاد نمی‌کند. تعداد Contract، Claim موجود
+  و Exposure ثابت‌اند؛ Entitlement جدید ساخته نمی‌شود و تراکنش ردشده Outbox
+  تازه ثبت نمی‌کند. بازیابی عمومی با Pool فیزیکی تازه PostgreSQL و آزمون
+  لینک با UseCase و HTTP routing دوباره ساخته‌شده و فقط Receiptهای Fake FC
+  قبلی انجام می‌شود؛ نه FC واقعی یا Restart سرویس تولیدی.
+- `TestE2E_InitialCheckoutAttemptPreCommitRollback` با خطای موقت SQLSTATE
+  40001 در نخستین INSERT آیتم Attempt ثابت می‌کند که Contract، Attempt
+  و پرداخت FC بعد از شکست وجود ندارند، ولی Saga و Claim اصلی باقی می‌مانند.
+  Worker و Pool تازه همان Saga و Key را به دقیقاً یک Contract، Attempt
+  و PaymentSession FC بازیابی می‌کنند.
+
+### رقابت مصرف OTP و نتیجهٔ معتبر پرداخت
+
+در Hosted Checkout لینک‌شده پرداخت Submit‌شدهٔ فعال می‌تواند همراه OTP
+تازه باشد؛ فرمان شناخته‌شده همان پرداخت را بازیابی می‌کند ولی فرمان جدید
+Replacement مجاز نمی‌کند. موفقیت قطعی ثبت‌شده قبل از Authorization مصرف
+OTP باید فرمان را بدون مصرف Challenge صحیح رد کند. شاهد مالی Unknown یا
+Pending نیز پرداخت تازه را مجاز نمی‌کند. شکست قطعی تکراری نتیجهٔ مالی
+جدیدی نیست و Retry واجد شرایط را رد نمی‌کند؛ موفقیت بعد از شکست قطعی
+شاهد متناقض است، نه انتقال عادی Retry.
+
+تراکنش OTP لینک‌شده به ترتیب Saga، Contract، PaymentAttempt، CheckoutSession
+و OTPChallenge را Lock می‌کند. پردازش نتیجه با Collections coordination
+ترتیب CustomerProfile، Contract، Installments، PaymentAttempt و
+CheckoutSession دارد. ادامهٔ لینک‌شده نباید بعد از Lockهای Application
+روی CustomerProfile قفل ردیف بگیرد. Association قفل‌شدهٔ Session، هویت
+تغییرناپذیر Profile با `customer_profiles_identity_immutable` و FK موجود
+خواندن عادی Profile را در همان تراکنش ممکن می‌کنند. هر دو شناسهٔ Customer
+با CRS preflight مقایسه می‌شوند و هیچ کنترل هویت، Phone، Generation،
+Eligibility، مالی یا مالکیت حذف نمی‌شود. خرید اولیهٔ بدون Link قفل
+Customer قبلی را حفظ می‌کند. `beginConfirm` لینک‌شده نیز Profile ثابت
+را بدون قفل معکوس می‌خواند؛ ادامه/Replay است، نه پذیرش تازه. پذیرش مالی
+نهایی Lockهای مقتدرانهٔ خود را حفظ می‌کند.
+
+مصرف OTP و Confirm دو تراکنش محلی مجزا هستند. اگر OTP Commit شود و نتیجه
+پیش از ادامهٔ Confirm برسد، مسیر بازیابی Status Polling است؛ Restore کد
+مصرف‌شده یا پرداخت اضافی برای جبران Lost Response مجاز نیست. تلاش تازهٔ
+واجد شرایط OTP تازه و Key دیده‌نشده دارد، ولی Replay Key شناخته‌شده همان
+هویت مالی را حفظ می‌کند. پرداخت ثبت‌شده صرفاً برای بازیابی پاسخ جایگزین
+نمی‌شود. کد نادرست بودجهٔ تلاش احراز را مصرف می‌کند؛ کد درست که به علت
+مانع محلی مشهود رد شود آن را مصرف نمی‌کند. RPC مالی خارجی در تراکنش OTP
+انجام نمی‌شود. این رفتار به معنی Atomicity توزیع‌شده بین BNPL و FC نیست.
+
+`TestE2E_HostedOTPPaymentResultRace` در
+[otp_payment_result_race_test.go](../../test/e2e/otp_payment_result_race_test.go)
+قفل PostgreSQL واقعی، HTTP Hosted، Fake FC و ترتیب تولیدی Collections
+coordination را آزمایش می‌کند. قبل از اصلاح، Gate قطعی دو Deadlock با
+SQLSTATE 40P01 حوالی MarkVerified و پس از Commit تراکنش OTP بازتولید کرد.
+نتیجه‌اول، OTP‌اول، شروع هم‌زمان، فرمان Unknown، After-Commit، شکست
+تکراری و Reconciliation با Assert مستقل ردیف و Barrier محدود (نه Sleep)
+پوشش داده شدند. Website از Fixture عادی و POS از مسیر Hosted مشترک با
+اسکن آزمایشی SQL/Typed برابر برای GPS استفاده کرد؛ اسکن Scalar قبلی Repo
+پیش از Selection Panic می‌دهد. این Workaround اصلاح GPS تولیدی یا اثبات
+عبور کل Create POS بدون تغییر نیست.
+
+### مرجع پیاده‌سازی و آزمون
+
+مسیرهای اصلی: `contractuc/checkout_payment_attempt.go`،
+`contractuc/point_payment_retry.go`، `checkoutsessionuc/external_confirm.go`،
+`checkoutsessionuc/confirm.go`، `checkoutsessionuc/point_confirmation.go`،
+و `checkoutsessionrp/point_buyer_session.go`. قیود و Triggerهای موجود
+`000_schema.sql` حفظ می‌شوند. فقط PostgreSQL ایزوله و Fake FC برای تست،
+نه دیتابیس کاری یا عملیات مالی واقعی. قواعد فنی قابل استفادهٔ عمومی در
+[راهنمای توسعه](../ai/development-rules.md) و
+[معماری REST](../ai/rest-resource-architecture.md) هستند؛
+[نسخهٔ انگلیسی](checkout-architecture.md#checkout-payment-retry) مرجع
+متناظر همین قرارداد است.
