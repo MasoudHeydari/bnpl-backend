@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
@@ -78,4 +79,8 @@ func (uc *UseCase) Resolve(ctx context.Context, code string) (ResolveOutput, err
 		DestinationURL: link.DestinationURL,
 		ShortLink:      link,
 	}, nil
+}
+
+func (uc *UseCase) observeResolveLatency(ctx context.Context, started time.Time) {
+	uc.businessMetrics.ShortLinkResolveLatency(ctx, uc.clock.Now().UTC().Sub(started))
 }

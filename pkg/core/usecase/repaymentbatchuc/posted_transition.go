@@ -1,0 +1,89 @@
+package repaymentbatchuc
+
+import (
+	"context"
+	"fmt"
+
+	"github.com/parstis/bnpl-backend/pkg/core/cerr"
+	"github.com/parstis/bnpl-backend/pkg/core/collectionpayment"
+	extcollection "github.com/parstis/bnpl-backend/pkg/core/external/collectionpayment"
+	"github.com/parstis/bnpl-backend/pkg/core/model"
+	"github.com/parstis/bnpl-backend/pkg/core/repo"
+)
+
+func (uc *UseCase) applyPostedInTransaction(
+	ctx context.Context, row repo.RepaymentBatchRow, plan collectionpayment.Plan, result extcollection.Result,
+) error {
+	const op = "repaymentbatchuc.UseCase.applyPostedInTransaction"
+
+	err := uc.pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
+		return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
+			q := uc.batches.Tx(tx)
+			current, err := q.GetByID(ctx, row.ID)
+			if err != nil {
+				return err
+			}
+
+			if current.Status == model.PostedRepaymentBatchStatus {
+				return nil
+			}
+
+			if current.Status.IsTerminal() {
+				return cerr.Conflict(fmt.Errorf("batch already terminal"))
+			}
+
+			// Persist local success and all installment/exposure effects inside
+			// one transaction. Any application error rolls back the state too.
+			_, err = q.Advance(ctx, current.ID, current.Version, model.PostedRepaymentBatchStatus,
+				&result.CollectionPaymentID, result.SnapshotRevision, nil, nil, uc.now())
+			if err != nil {
+				return err
+			}
+
+			if err := uc.applier.ApplyPosted(ctx, tx, plan, result); err != nil {
+				return err
+			}
+
+			return q.ReleaseClaims(ctx, current.ID, uc.now())
+		})
+	})
+	if err != nil {
+		return err
+	}
+
+	// Collections recovery must run after the monetary TX commits so a failed
+	// reassessment can retry without rolling back FC-authoritative settlement.
+	if plan.CustomerID.IsZero() {
+		return nil
+	}
+
+	if reassessErr := uc.reassessCustomer(ctx, plan.CustomerID); reassessErr != nil {
+		return fmt.Errorf("%s: reassess collections after posted settlement: %w", op, reassessErr)
+	}
+
+	return nil
+}
+
+func (uc *UseCase) finishTerminal(ctx context.Context, row repo.RepaymentBatchRow,
+	next model.RepaymentBatchStatus, result extcollection.Result) error {
+	return uc.pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
+		return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
+			q := uc.batches.Tx(tx)
+			current, err := q.GetByID(ctx, row.ID)
+			if err != nil {
+				return err
+			}
+
+			if current.Status.IsTerminal() {
+				return nil
+			}
+
+			if _, err := q.Advance(ctx, current.ID, current.Version, next, &result.CollectionPaymentID,
+				result.SnapshotRevision, nil, nil, uc.now()); err != nil {
+				return err
+			}
+
+			return q.ReleaseClaims(ctx, current.ID, uc.now())
+		})
+	})
+}

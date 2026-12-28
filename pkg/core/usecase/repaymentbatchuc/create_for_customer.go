@@ -41,14 +41,6 @@ type FinancialInstructionsResolver interface {
 	Resolve(ctx context.Context, obligations []Obligation) ([]FinancialInstructions, error)
 }
 
-// WithFinancialInstructionsResolver must be called only with a trusted adapter
-// whose data originates from authorized Financial provisioning. A missing
-// resolver always fails closed and does not reserve customer installments.
-func (uc *UseCase) WithFinancialInstructionsResolver(resolver FinancialInstructionsResolver) *UseCase {
-	uc.instructions = resolver
-	return uc
-}
-
 func (uc *UseCase) newID() (uuid.UUID, error) {
 	id, err := uuid.Parse(uc.idGenerator.Generate())
 	if err != nil || id == uuid.Nil {

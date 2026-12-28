@@ -1,19 +1,11 @@
 package shortlinkuc
 
 import (
-	"context"
-	"crypto/rand"
 	"fmt"
-	"math/big"
-	"strings"
-	"time"
 
-	"github.com/google/uuid"
-	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/clock"
 	"github.com/parstis/bnpl-backend/pkg/core/identifier"
 	"github.com/parstis/bnpl-backend/pkg/core/metrics"
-	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/policy/staticpolicy/shortlinkdestination"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 )
@@ -86,102 +78,4 @@ func New(
 		businessMetrics:   businessMetrics,
 		codeLength:        defaultCodeLength,
 	}, nil
-}
-
-// CreateOnTx stores a new short link inside an existing transaction so callers
-// (for example repayment reminder dispatch) can compose Short Link, Reminder,
-// and Outbox writes atomically.
-func (uc *UseCase) CreateOnTx(
-	ctx context.Context,
-	tx repo.Tx,
-	input CreateInput,
-) (CreateOutput, error) {
-	const op = "shortlinkuc.UseCase.CreateOnTx"
-
-	if tx == nil {
-		return CreateOutput{}, fmt.Errorf("%s: tx is required", op)
-	}
-
-	destination := strings.TrimSpace(input.DestinationURL)
-	if err := uc.destinationPolicy.ValidateDestination(destination); err != nil {
-		return CreateOutput{}, cerr.InvalidArgument(fmt.Errorf("%s: %w", op, err))
-	}
-
-	now := uc.clock.Now().UTC()
-	if input.ExpiresAt != nil && !input.ExpiresAt.After(now) {
-		return CreateOutput{}, cerr.InvalidArgument(
-			fmt.Errorf("%s: expires_at must be in the future", op),
-		)
-	}
-
-	shortLinkQ := uc.shortLink.Tx(tx)
-
-	for attempt := 0; attempt < maxCodeCreateRetries; attempt++ {
-		code, genErr := generateCode(uc.codeLength)
-		if genErr != nil {
-			return CreateOutput{}, fmt.Errorf("%s: generate code: %w", op, genErr)
-		}
-
-		id, idErr := parseShortLinkID(uc.idGenerator.Generate())
-		if idErr != nil {
-			return CreateOutput{}, fmt.Errorf("%s: parse short link id: %w", op, idErr)
-		}
-
-		row, createErr := shortLinkQ.Create(
-			ctx,
-			id,
-			code,
-			destination,
-			input.ExpiresAt,
-			now,
-			now,
-		)
-		if createErr != nil {
-			if cerr.IsCode(createErr, cerr.CodeConflict) {
-				uc.businessMetrics.ShortLinkCodeCollision(ctx)
-				continue
-			}
-
-			return CreateOutput{}, createErr
-		}
-
-		return CreateOutput{ShortLink: row}, nil
-	}
-
-	return CreateOutput{}, fmt.Errorf("%s: exhausted short link code retries", op)
-}
-
-func (uc *UseCase) observeResolveLatency(ctx context.Context, started time.Time) {
-	uc.businessMetrics.ShortLinkResolveLatency(ctx, uc.clock.Now().UTC().Sub(started))
-}
-
-func parseShortLinkID(raw string) (model.ShortLinkID, error) {
-	id, err := uuid.Parse(raw)
-	if err != nil {
-		return model.ShortLinkID{}, err
-	}
-
-	return model.ShortLinkID(id), nil
-}
-
-func generateCode(length int) (string, error) {
-	const op = "shortlinkuc.generateCode"
-
-	if length <= 0 {
-		return "", fmt.Errorf("%s: length must be positive", op)
-	}
-
-	alphabetSize := big.NewInt(int64(len(codeAlphabet)))
-	buf := make([]byte, length)
-
-	for i := 0; i < length; i++ {
-		n, err := rand.Int(rand.Reader, alphabetSize)
-		if err != nil {
-			return "", fmt.Errorf("%s: read random: %w", op, err)
-		}
-
-		buf[i] = codeAlphabet[n.Int64()]
-	}
-
-	return string(buf), nil
 }

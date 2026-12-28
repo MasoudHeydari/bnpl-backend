@@ -3,10 +3,12 @@ package repaymentreminderuc
 import (
 	"context"
 	"fmt"
+	"sort"
 	"strings"
 	"time"
 
 	"github.com/parstis/bnpl-backend/pkg/core/model"
+	reminderv1 "github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/repaymentreminder/v1"
 	"github.com/parstis/bnpl-backend/pkg/core/policy/staticpolicy/shortlinkdestination"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 )
@@ -162,4 +164,82 @@ func (uc *UseCase) Dispatch(ctx context.Context) (DispatchOutput, error) {
 	uc.businessMetrics.RepaymentReminderJobDuration(ctx, uc.clock.Now().UTC().Sub(started))
 
 	return output, nil
+}
+
+type customerCandidateGroup struct {
+	ExternalCustomerID model.ExternalCustomerID
+	Candidates         []repo.ReminderCandidate
+}
+
+func groupCandidatesByCustomer(
+	candidates []repo.ReminderCandidate,
+) map[model.CustomerID]customerCandidateGroup {
+	grouped := make(map[model.CustomerID]customerCandidateGroup, len(candidates))
+	for _, candidate := range candidates {
+		customerID := candidate.Installment.CustomerID
+		group := grouped[customerID]
+		group.ExternalCustomerID = candidate.ExternalCustomerID
+		group.Candidates = append(group.Candidates, candidate)
+		grouped[customerID] = group
+	}
+
+	return grouped
+}
+
+func sortCustomerIDs(ids []model.CustomerID) {
+	sort.Slice(ids, func(i, j int) bool {
+		return ids[i].String() < ids[j].String()
+	})
+}
+
+func (uc *UseCase) dispatchCustomer(
+	ctx context.Context,
+	nowLocal time.Time,
+	businessDate time.Time,
+	customerID model.CustomerID,
+	group customerCandidateGroup,
+) (createdCount int, skippedCount int, err error) {
+	const op = "repaymentreminderuc.UseCase.dispatchCustomer"
+
+	decisions, loadErr := uc.loadEligibleNotifications(
+		ctx,
+		nowLocal,
+		businessDate,
+		customerID,
+		group.Candidates,
+	)
+	if loadErr != nil {
+		return 0, 0, loadErr
+	}
+
+	if len(decisions) == 0 {
+		return 0, 1, nil
+	}
+
+	for _, decision := range decisions {
+		created, persistErr := uc.persistNotification(ctx, customerID, group.ExternalCustomerID, decision)
+		if persistErr != nil {
+			// A failure on one notification must not permanently drop later
+			// independently eligible events in the same customer pass.
+			return createdCount, skippedCount, fmt.Errorf(
+				"%s: persist %s for installment %s: %w",
+				op,
+				decision.ReminderType,
+				decision.InstallmentID,
+				persistErr,
+			)
+		}
+
+		if created {
+			createdCount++
+			uc.businessMetrics.ShortLinkCreated(ctx, "generated")
+			uc.businessMetrics.RepaymentReminderCreated(ctx, string(decision.ReminderType))
+			continue
+		}
+
+		skippedCount++
+		uc.businessMetrics.RepaymentReminderSkipped(ctx, string(reminderv1.SuppressAlreadySent))
+	}
+
+	return createdCount, skippedCount, nil
 }
