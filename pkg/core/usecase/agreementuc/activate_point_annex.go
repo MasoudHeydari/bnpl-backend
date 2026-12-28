@@ -14,7 +14,10 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 )
 
-const pointAnnexActivationOperation = "agreement.point_annex.activate.v1"
+const (
+	pointAnnexActivationOperation          = "agreement.point_annex.activate.v1"
+	automaticPointAnnexActivationOperation = "agreement.point_annex.auto_activate.v1"
+)
 
 type ActivatePointAnnexInput struct {
 	CommandID        uuid.UUID
@@ -41,6 +44,24 @@ func (uc *UseCase) ActivatePointAnnex(
 		return Output{}, cerr.Forbidden(fmt.Errorf("%s: scoped agreement management is required", op))
 	}
 
+	return uc.activatePointAnnexWithAuthority(ctx, sources, in, auth, nil)
+}
+
+// activatePointAnnexWithAuthority uses exactly the same consent, legal and
+// current commercial checks for both independently authorized paths. System
+// activation is only allowed for a reservation created by the onboarding policy.
+func (uc *UseCase) activatePointAnnexWithAuthority(ctx context.Context, sources PointAnnexDraftSources, in ActivatePointAnnexInput, auth permission.AuthContext, scope *model.MerchantProfileID) (Output, error) {
+	const op = "agreementuc.UseCase.activatePointAnnexWithAuthority"
+	operation := pointAnnexActivationOperation
+	actorType := model.AdminDecisionActorType
+	if scope != nil {
+		if scope.IsZero() {
+			return Output{}, cerr.InvalidArgument(model.ErrPointTermsNotCovered)
+		}
+		operation = automaticPointAnnexActivationOperation
+		actorType = model.SystemDecisionActorType
+	}
+
 	if in.CommandID == uuid.Nil || in.AgreementID.IsZero() || in.ConsentCommandID == uuid.Nil || in.CommandID == in.ConsentCommandID {
 		return Output{}, cerr.InvalidArgument(fmt.Errorf("%s: exact agreement and distinct command and consent IDs required", op))
 	}
@@ -55,7 +76,7 @@ func (uc *UseCase) ActivatePointAnnex(
 		Tenant  model.TenantID
 		Context model.ContextID
 	}{in, auth.SubjectID, auth.TenantID, auth.ContextID}
-	out, found, err := commandreceipt.Read[Output](ctx, uc.pool, uc.commandReceipts, in.CommandID, pointAnnexActivationOperation, intent)
+	out, found, err := commandreceipt.Read[Output](ctx, uc.pool, uc.commandReceipts, in.CommandID, operation, intent)
 	if err != nil || found {
 		out.Replayed = found
 		return out, err
@@ -72,7 +93,7 @@ func (uc *UseCase) ActivatePointAnnex(
 		return Output{}, err
 	}
 
-	if !pointAnnexWithStatus(issued, model.PendingAcceptanceAgreementStatus) {
+	if !pointAnnexWithStatus(issued, model.PendingAcceptanceAgreementStatus) || (scope != nil && *issued.MerchantProfileID != *scope) {
 		return Output{}, cerr.Conflict(model.ErrPointTermsConsentRequired)
 	}
 
@@ -98,7 +119,7 @@ func (uc *UseCase) ActivatePointAnnex(
 		uc.pool,
 		uc.commandReceipts,
 		in.CommandID,
-		pointAnnexActivationOperation,
+		operation,
 		intent,
 		func(ctx context.Context, tx repo.Tx) (Output, error) {
 			if err := uc.generationSource.RequireCurrentMerchantIssuance(
@@ -119,6 +140,14 @@ func (uc *UseCase) ActivatePointAnnex(
 			}
 
 			annex := current.draft
+			if scope != nil {
+				if err := uc.requireAutomaticAnnexReservation(ctx, tx, annex, *scope); err != nil {
+					return Output{}, err
+				}
+				if err := uc.RequireGoverningOnboardingMaster(ctx, tx, *scope); err != nil {
+					return Output{}, err
+				}
+			}
 			receipt, err := uc.commandReceipts.Get(ctx, tx, in.ConsentCommandID)
 			if cerr.IsCode(err, cerr.CodeResourceNotFound) {
 				return Output{}, cerr.Conflict(model.ErrPointTermsConsentRequired)
@@ -140,7 +169,7 @@ func (uc *UseCase) ActivatePointAnnex(
 				return Output{}, cerr.Conflict(model.ErrPointTermsConsentRequired)
 			}
 
-			if consent.Actor == auth.SubjectID {
+			if actorType == model.AdminDecisionActorType && consent.Actor == auth.SubjectID {
 				return Output{}, cerr.Forbidden(fmt.Errorf("%s: the contracting party cannot approve their own consent", op))
 			}
 
@@ -152,19 +181,19 @@ func (uc *UseCase) ActivatePointAnnex(
 				return Output{}, pointConsentError(err)
 			}
 
-			return uc.activatePointAnnex(ctx, tx, annex, in, auth.SubjectID)
+			return uc.recordPointAnnexActivation(ctx, tx, annex, in, auth, operation, actorType, merchantVersion)
 		},
 	)
 	out.Replayed = replayed
 	return out, err
 }
 
-func (uc *UseCase) activatePointAnnex(
-	ctx context.Context, tx repo.Tx, annex model.Agreement, in ActivatePointAnnexInput, actor model.SubjectID,
+func (uc *UseCase) recordPointAnnexActivation(
+	ctx context.Context, tx repo.Tx, annex model.Agreement, in ActivatePointAnnexInput, auth permission.AuthContext, operation string, actorType model.DecisionActorType, merchantVersion int64,
 ) (Output, error) {
 	key, fingerprint, err := uc.identity(command{
-		action: pointAnnexActivationOperation, targetID: annex.ID.UUID(), commandID: in.CommandID,
-		parts: []string{actor.String(), in.ConsentCommandID.String()},
+		action: operation, targetID: annex.ID.UUID(), commandID: in.CommandID,
+		parts: []string{auth.SubjectID.String(), in.ConsentCommandID.String()},
 	})
 	if err != nil {
 		return Output{}, err
@@ -174,11 +203,17 @@ func (uc *UseCase) activatePointAnnex(
 	decisionsQ := uc.decisions.Tx(tx)
 	decision, err := recordDecision(ctx, decisionsQ, decisionSpec{
 		decisionType: model.EligibilityDecisionType, targetID: annex.ID, outcome: model.ApprovedDecisionOutcome,
-		reasonCodes: []string{model.AgreementActivatedDecisionReason}, actorID: actor.UUID(),
+		reasonCodes: []string{model.AgreementActivatedDecisionReason}, actorID: auth.SubjectID.UUID(), actorType: actorType,
 		prior: annex.LastDecisionID, key: key, fingerprint: fingerprint, now: now,
 	})
 	if err != nil {
 		return Output{}, err
+	}
+
+	if actorType == model.SystemDecisionActorType {
+		if err := uc.saveAutomaticAnnexAuthorization(ctx, tx, annex, in, decision, auth, merchantVersion); err != nil {
+			return Output{}, err
+		}
 	}
 
 	activated, err := uc.activateAcceptedAgreement(ctx, tx, annex, decision.ID, now)

@@ -8,8 +8,10 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
+	"github.com/google/uuid"
 	"net/http"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 
@@ -235,4 +237,56 @@ func TestE2E_FreshMerchantMasterIssuanceUsesSealedApplication(t *testing.T) {
 	require.Equal(t, 2, agreements)
 	require.Equal(t, 1, consents)
 	require.Zero(t, links)
+	var firstTerms, secondTerms model.MerchantAgreementTerms
+	require.NoError(t, json.Unmarshal(firstAnnex.Agreement.TermsSnapshot, &firstTerms))
+	require.NoError(t, json.Unmarshal(secondAnnex.Agreement.TermsSnapshot, &secondTerms))
+	require.Equal(t, model.RateBPS(123), firstTerms.Rows[0].CommissionAtIssueBPS)
+	require.Equal(t, model.RateBPS(143), secondTerms.Rows[0].CommissionAtIssueBPS)
+	_, err = app.UseCases.MerchantAgreement.ActivateOnboardingAnnex(merchantCtx, sources, merchant, firstAnnex.Agreement.ID)
+	require.True(t, cerr.IsCode(err, cerr.CodeConflict), "%v", err)
+	firstAnnexAck := map[string]any{"accepted": true, "template_id": firstAnnex.Agreement.TemplateID, "template_version": firstAnnex.Agreement.TemplateVersion, "document_sha256": firstAnnex.Agreement.DocumentSHA256}
+	client.post("/merchant/point-annexes/"+firstAnnex.Agreement.ID.String()+"/accept", withNewCommand(onboardingWorkspaceHeaders(signer, merchant, scope)), firstAnnexAck, http.StatusOK)
+	// Negative database invariant checks. Neither SQL operation may succeed;
+	// each test transaction rolls back. Actual activation still uses the real
+	// Application command below, never an update constructed by the test.
+	for _, wrongProof := range []bool{false, true} {
+		tx, err := db.Begin(t.Context())
+		require.NoError(t, err)
+		func() {
+			defer func() { _ = tx.Rollback(t.Context()) }()
+			now := time.Now().UTC().Truncate(time.Microsecond)
+			decisionID, activationID := uuid.New(), uuid.New()
+			key := "agreement:agreement.point_annex.auto_activate.v1:" + firstAnnex.Agreement.ID.String() + ":" + activationID.String()
+			_, err := tx.Exec(t.Context(), `INSERT INTO bnpl.decisions(id,type,target_type,target_id,outcome,reason_codes,policy_id,policy_version,jurisdiction,actor_type,actor_id,decided_at,idempotency_key,idempotency_fingerprint) VALUES ($1,'eligibility','agreement',$2,'approved',ARRAY['AGREEMENT_ACTIVATED'],'agreement','v1','IR','system',$3,$4,$5,'sha256:'||repeat('a',64))`, decisionID, firstAnnex.Agreement.ID, applicant.SubjectID, now, key)
+			require.NoError(t, err)
+			if wrongProof {
+				var reservationID, consentID uuid.UUID
+				var evidence []byte
+				err = tx.QueryRow(t.Context(), `SELECT command_id,result FROM bnpl.admin_command_receipts WHERE operation='agreement.point_annex.auto_reservation_evidence.v1' AND result->>'agreement_id'=$1`, firstAnnex.Agreement.ID.String()).Scan(&reservationID, &evidence)
+				require.NoError(t, err)
+				err = tx.QueryRow(t.Context(), `SELECT command_id FROM bnpl.merchant_onboarding_consents WHERE agreement_id=$1`, firstAnnex.Agreement.ID).Scan(&consentID)
+				require.NoError(t, err)
+				payload, err := json.Marshal(map[string]any{"reservation": json.RawMessage(evidence), "reservation_receipt_id": reservationID, "decision_id": decisionID, "consent_command_id": consentID, "activation_command_id": activationID, "document_sha256": secondAnnex.Agreement.DocumentSHA256, "actor_subject_id": applicant.SubjectID, "tenant_id": applicant.TenantID, "context_id": applicant.ContextID, "merchant_version": 1})
+				require.NoError(t, err)
+				_, err = tx.Exec(t.Context(), `INSERT INTO bnpl.admin_command_receipts(command_id,operation,fingerprint,result) VALUES($1,'agreement.point_annex.auto_policy_authorization.v1',repeat('a',64),$2)`, decisionID, payload)
+				require.NoError(t, err)
+			}
+			_, err = tx.Exec(t.Context(), `UPDATE bnpl.agreements SET status='active',governing_since=$2,updated_at=$2,last_decision_id=$3 WHERE id=$1`, firstAnnex.Agreement.ID, now, decisionID)
+			require.ErrorContains(t, err, "V1 activation requires verified consent and an independent decision")
+		}()
+	}
+	firstActive, err := app.UseCases.MerchantAgreement.ActivateOnboardingAnnex(merchantCtx, sources, merchant, firstAnnex.Agreement.ID)
+	require.NoError(t, err)
+	require.Equal(t, model.ActiveAgreementStatus, firstActive.Agreement.Status)
+	require.NotNil(t, firstActive.Decision)
+	require.Equal(t, model.SystemDecisionActorType, firstActive.Decision.ActorType)
+	require.Equal(t, applicant.SubjectID.UUID(), *firstActive.Decision.ActorID)
+	var sibling model.AgreementStatus
+	err = db.QueryRow(t.Context(), `SELECT status FROM bnpl.agreements WHERE id=$1`, secondAnnex.Agreement.ID).Scan(&sibling)
+	require.NoError(t, err)
+	require.Equal(t, model.PendingAcceptanceAgreementStatus, sibling)
+	repeated, err := app.UseCases.MerchantAgreement.ActivateOnboardingAnnex(merchantCtx, sources, merchant, firstAnnex.Agreement.ID)
+	require.NoError(t, err)
+	require.True(t, repeated.Replayed)
+	require.Equal(t, firstActive.Agreement.ID, repeated.Agreement.ID)
 }

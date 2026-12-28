@@ -2946,6 +2946,43 @@ BEGIN
                                 || NEW.id::text || ':' || (ar.result ->> 'activation_command_id')
                         )
                     )
+                    OR (
+                        NEW.agreement_type = 'acceptance_point_commercial_annex'
+                        AND d.actor_type = 'system' AND d.actor_id IS NOT NULL
+                        AND d.policy_id = 'agreement' AND d.policy_version = 'v1'
+                        AND EXISTS (
+                            SELECT 1 FROM bnpl.admin_command_receipts ar
+                            JOIN bnpl.admin_command_receipts r
+                              ON r.command_id = CASE
+                                WHEN ar.result ->> 'reservation_receipt_id' ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+                                THEN (ar.result ->> 'reservation_receipt_id')::uuid
+                                ELSE NULL
+                              END
+                             AND r.operation = 'agreement.point_annex.auto_reservation_evidence.v1'
+                             AND r.result = ar.result -> 'reservation'
+                            WHERE ar.command_id = d.id
+                              AND ar.operation = 'agreement.point_annex.auto_policy_authorization.v1'
+                              AND r.result ->> 'agreement_id' = NEW.id::text
+                              AND r.result #>> '{scope,MerchantProfileID}' = NEW.merchant_profile_id::text
+                              AND r.result #>> '{scope,AcceptancePointID}' = NEW.acceptance_point_id::text
+                              AND r.result #>> '{scope,PlanID}' = NEW.terms_snapshot #>> '{merchant_terms,0,plan_id}'
+                              AND r.result #>> '{scope,PlanVersionID}' = NEW.terms_snapshot #>> '{merchant_terms,0,plan_version_id}'
+                              AND r.result ->> 'approval_revision' = NEW.terms_snapshot ->> 'point_approval_revision'
+                              AND r.result ->> 'master_id' = NEW.master_agreement_id::text
+                              AND r.result ->> 'template_id' = NEW.template_id::text
+                              AND r.result ->> 'template_version' = NEW.template_version::text
+                              AND r.result ->> 'creator' = NEW.created_by::text
+                              AND ar.result ->> 'decision_id' = d.id::text
+                              AND ar.result ->> 'consent_command_id' = c.command_id::text
+                              AND ar.result ->> 'document_sha256' = NEW.document_sha256
+                              AND ar.result ->> 'actor_subject_id' = d.actor_id::text
+                              AND ar.result ->> 'merchant_version' ~ '^[1-9][0-9]*$'
+                              AND COALESCE(ar.result ->> 'tenant_id', '') <> ''
+                              AND COALESCE(ar.result ->> 'context_id', '') <> ''
+                              AND d.idempotency_key = 'agreement:agreement.point_annex.auto_activate.v1:'
+                                || NEW.id::text || ':' || (ar.result ->> 'activation_command_id')
+                        )
+                    )
                   )
                   AND d.decided_at = NEW.updated_at AND 'AGREEMENT_ACTIVATED' = ANY(d.reason_codes)
             ) THEN
