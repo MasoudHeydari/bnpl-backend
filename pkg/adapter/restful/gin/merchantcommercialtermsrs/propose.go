@@ -5,7 +5,6 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
-	"github.com/parstis/bnpl-backend/pkg/core/usecase/merchantcommercialtermsuc"
 )
 
 // propose records a pending commercial terms command.
@@ -67,31 +66,12 @@ import (
 //	@Header			500	{string}	X-Correlation-Id	"Always returned"
 //	@Router			/api/v1/admin/policy/merchant-commercial-terms/merchants/{merchant_profile_id}/proposals [post]
 func (rs *resource) propose(c *gin.Context) {
-	auth, ok := trustedAuth(c)
+	input, ok := toProposeInput(c)
 	if !ok {
 		return
 	}
 
-	id, ok := merchantProfileParam(c)
-	if !ok {
-		return
-	}
-
-	var request proposeRequest
-	if !bind(c, &request) {
-		return
-	}
-
-	result, err := rs.uc.Propose(c.Request.Context(), merchantcommercialtermsuc.ProposeInput{
-		Auth:                   auth,
-		CommandID:              request.CommandID,
-		MerchantProfileID:      id,
-		AgreementID:            request.AgreementID,
-		FinancingPlanVersionID: request.FinancingPlanVersionID,
-		Channel:                request.Channel,
-		Terms:                  *request.Terms,
-		Reason:                 request.Reason,
-	})
+	result, err := rs.uc.Propose(c.Request.Context(), input)
 	if err != nil {
 		serdser.SerErr(c, err)
 		return

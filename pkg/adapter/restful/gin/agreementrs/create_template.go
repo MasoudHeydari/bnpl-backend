@@ -4,10 +4,7 @@ import (
 	"net/http"
 
 	"github.com/gin-gonic/gin"
-	"github.com/gin-gonic/gin/binding"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
-	"github.com/parstis/bnpl-backend/pkg/core/permission"
-	"github.com/parstis/bnpl-backend/pkg/core/usecase/agreementuc"
 )
 
 // createTemplate handles POST /api/v1/admin/agreementtemplates.
@@ -59,31 +56,12 @@ import (
 //	@Security		PermissionAuth
 //	@Router			/api/v1/admin/agreementtemplates [post]
 func (rs *resource) createTemplate(c *gin.Context) {
-	actor, ok := actorFromContext(c)
+	input, ok := toCreateTemplateInput(c)
 	if !ok {
 		return
 	}
 
-	var req createTemplateRequest
-	if !serdser.Bind(c, &req, binding.JSON) {
-		return
-	}
-
-	commandID, ok := serdser.RequireCommandID(c)
-	if !ok {
-		return
-	}
-
-	auth, _ := permission.FromContext(c.Request.Context())
-
-	template, err := rs.uc.CreateTemplate(c.Request.Context(), agreementuc.CreateTemplateInput{
-		CommandID:     commandID,
-		Scope:         auth,
-		Code:          req.Code,
-		AgreementType: req.AgreementType,
-		Name:          req.Name,
-		Actor:         actor,
-	})
+	template, err := rs.uc.CreateTemplate(c.Request.Context(), input)
 	if err != nil {
 		serdser.SerErr(c, err)
 

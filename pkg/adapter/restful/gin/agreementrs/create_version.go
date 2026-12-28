@@ -4,10 +4,7 @@ import (
 	"net/http"
 
 	"github.com/gin-gonic/gin"
-	"github.com/gin-gonic/gin/binding"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
-	"github.com/parstis/bnpl-backend/pkg/core/permission"
-	"github.com/parstis/bnpl-backend/pkg/core/usecase/agreementuc"
 )
 
 // createVersion handles POST /api/v1/admin/agreementtemplates/{template_id}/versions.
@@ -63,35 +60,12 @@ import (
 //	@Security		PermissionAuth
 //	@Router			/api/v1/admin/agreementtemplates/{template_id}/versions [post]
 func (rs *resource) createVersion(c *gin.Context) {
-	templateID, ok := templateIDParam(c)
+	input, ok := toCreateVersionInput(c)
 	if !ok {
 		return
 	}
 
-	actor, ok := actorFromContext(c)
-	if !ok {
-		return
-	}
-
-	var req createVersionRequest
-	if !serdser.Bind(c, &req, binding.JSON) {
-		return
-	}
-
-	commandID, ok := serdser.RequireCommandID(c)
-	if !ok {
-		return
-	}
-
-	auth, _ := permission.FromContext(c.Request.Context())
-
-	version, err := rs.uc.CreateVersion(c.Request.Context(), agreementuc.CreateVersionInput{
-		CommandID:  commandID,
-		Scope:      auth,
-		TemplateID: templateID,
-		HTMLBody:   req.HTMLBody,
-		Actor:      actor,
-	})
+	version, err := rs.uc.CreateVersion(c.Request.Context(), input)
 	if err != nil {
 		serdser.SerErr(c, err)
 

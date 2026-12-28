@@ -9,6 +9,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/gin-gonic/gin/binding"
 	"github.com/google/uuid"
+	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/pagination"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
@@ -759,4 +760,249 @@ func toOnboardingWizardPaymentLinksResponse(in repo.OnboardingWizardPaymentLinks
 		PublishedCount:       in.PublishedCount,
 		UsablePublishedCount: in.UsablePublishedCount,
 	}
+}
+
+func toActivatePointInput(c *gin.Context) (merchantparticipationuc.AutoActivatePointInput, bool) {
+	auth, ok := authFromContext(c)
+	if !ok {
+		return merchantparticipationuc.AutoActivatePointInput{}, false
+	}
+
+	point, err := model.ParseMerchantAcceptancePointID(c.Param("point_id"))
+	if err != nil {
+		serdser.SerErr(c, cerr.InvalidArgument(err))
+		return merchantparticipationuc.AutoActivatePointInput{}, false
+	}
+
+	var req pointActivationRequest
+	if !serdser.Bind(c, &req, binding.JSON) {
+		return merchantparticipationuc.AutoActivatePointInput{}, false
+	}
+
+	command, ok := serdser.RequireCommandID(c)
+	if !ok {
+		return merchantparticipationuc.AutoActivatePointInput{}, false
+	}
+
+	return merchantparticipationuc.AutoActivatePointInput{
+		CommandID: command, PointID: point, ExpectedRevision: *req.ExpectedRevision, Auth: auth,
+	}, true
+}
+
+func toAdminSubmitInput(c *gin.Context) (merchantparticipationuc.AdminProxySubmitInput, bool) {
+	auth, ok := authFromContext(c)
+	if !ok {
+		return merchantparticipationuc.AdminProxySubmitInput{}, false
+	}
+
+	var req adminSubmitRequest
+	if !serdser.Bind(c, &req, binding.JSON) {
+		return merchantparticipationuc.AdminProxySubmitInput{}, false
+	}
+
+	return merchantparticipationuc.AdminProxySubmitInput{
+		Auth:               auth,
+		ExternalMerchantID: req.ExternalMerchantID,
+		CommandID:          req.CommandID,
+		IdempotencyKey:     req.IdempotencyKey,
+		Payload:            req.payload(),
+	}, true
+}
+
+func toBindPointInput(c *gin.Context) (merchantparticipationuc.BindOnboardingPointInput, bool) {
+	command, ok := serdser.RequireCommandID(c)
+	if !ok {
+		return merchantparticipationuc.BindOnboardingPointInput{}, false
+	}
+
+	var input bindDevelopmentPointRequest
+	if !serdser.Bind(c, &input, binding.JSON) {
+		return merchantparticipationuc.BindOnboardingPointInput{}, false
+	}
+
+	return merchantparticipationuc.BindOnboardingPointInput{
+		CommandID: command, MerchantID: input.MerchantID, DraftID: input.DraftID, DraftRevision: input.DraftRevision,
+	}, true
+}
+
+func toDecidePointEligibilityInput(c *gin.Context) (merchantparticipationuc.DecidePointEligibilityInput, bool) {
+	command, ok := serdser.RequireCommandID(c)
+	if !ok {
+		return merchantparticipationuc.DecidePointEligibilityInput{}, false
+	}
+
+	var in pointEligibilityRequest
+	if !serdser.Bind(c, &in, binding.JSON) {
+		return merchantparticipationuc.DecidePointEligibilityInput{}, false
+	}
+
+	return merchantparticipationuc.DecidePointEligibilityInput{
+		CommandID: command, MerchantID: in.MerchantID, PointID: in.PointID,
+		PlanID: in.PlanID, PlanVersionID: in.PlanVersionID, Status: in.Status,
+	}, true
+}
+
+func toGetMineInput(c *gin.Context) (merchantparticipationuc.GetInput, bool) {
+	auth, ok := authFromContext(c)
+	if !ok {
+		return merchantparticipationuc.GetInput{}, false
+	}
+
+	requestID, ok := requestIDParam(c)
+	if !ok {
+		return merchantparticipationuc.GetInput{}, false
+	}
+
+	return merchantparticipationuc.GetInput{
+		Auth:      auth,
+		RequestID: requestID,
+	}, true
+}
+
+func toListAdminInput(c *gin.Context) (merchantparticipationuc.AdminListInput, int, bool) {
+	filter, ok := adminFilterFromQuery(c)
+	if !ok {
+		return merchantparticipationuc.AdminListInput{}, 0, false
+	}
+
+	page, ok := pagination.ParseKeyset(c)
+	if !ok {
+		return merchantparticipationuc.AdminListInput{}, 0, false
+	}
+
+	fetch, limit := pagination.KeysetWindow(page)
+
+	return merchantparticipationuc.AdminListInput{
+		Filter: filter,
+		Page:   fetch,
+	}, limit, true
+}
+
+func toListMineInput(c *gin.Context) (merchantparticipationuc.ListMineInput, int, bool) {
+	auth, ok := authFromContext(c)
+	if !ok {
+		return merchantparticipationuc.ListMineInput{}, 0, false
+	}
+
+	page, ok := pagination.ParseKeyset(c)
+	if !ok {
+		return merchantparticipationuc.ListMineInput{}, 0, false
+	}
+
+	fetch, limit := pagination.KeysetWindow(page)
+
+	return merchantparticipationuc.ListMineInput{
+		Auth: auth,
+		Page: fetch,
+	}, limit, true
+}
+
+func toParticipationStatusInput(c *gin.Context) (merchantparticipationuc.ActivationInput, bool) {
+	auth, ok := authFromContext(c)
+	if !ok {
+		return merchantparticipationuc.ActivationInput{}, false
+	}
+
+	id, ok := requestIDParam(c)
+	if !ok {
+		return merchantparticipationuc.ActivationInput{}, false
+	}
+
+	command, ok := serdser.RequireCommandID(c)
+	if !ok {
+		return merchantparticipationuc.ActivationInput{}, false
+	}
+
+	var req participationStatusRequest
+	if !serdser.Bind(c, &req, binding.JSON) {
+		return merchantparticipationuc.ActivationInput{}, false
+	}
+
+	return merchantparticipationuc.ActivationInput{
+		Auth: auth, CommandID: command, RequestID: id, OutletID: req.OutletID, ReasonCodes: req.ReasonCodes,
+	}, true
+}
+
+func toSealOnboardingDraftInput(c *gin.Context) (merchantparticipationuc.SealOnboardingDraft, bool) {
+	auth, ok := authFromContext(c)
+	if !ok {
+		return merchantparticipationuc.SealOnboardingDraft{}, false
+	}
+
+	command, ok := serdser.RequireCommandID(c)
+	if !ok {
+		return merchantparticipationuc.SealOnboardingDraft{}, false
+	}
+
+	var input onboardingDraftRevision
+	if !serdser.Bind(c, &input, binding.JSON) {
+		return merchantparticipationuc.SealOnboardingDraft{}, false
+	}
+
+	return merchantparticipationuc.SealOnboardingDraft{
+		Auth: auth, CommandID: command, DraftID: input.DraftID, ExpectedRevision: input.ExpectedRevision,
+	}, true
+}
+
+func toSelectOnboardingChannelInput(c *gin.Context) (merchantparticipationuc.SelectOnboardingDraftChannel, bool) {
+	auth, ok := authFromContext(c)
+	if !ok {
+		return merchantparticipationuc.SelectOnboardingDraftChannel{}, false
+	}
+
+	command, ok := serdser.RequireCommandID(c)
+	if !ok {
+		return merchantparticipationuc.SelectOnboardingDraftChannel{}, false
+	}
+
+	var input onboardingChannelRequest
+	if !serdser.Bind(c, &input, binding.JSON) {
+		return merchantparticipationuc.SelectOnboardingDraftChannel{}, false
+	}
+
+	return merchantparticipationuc.SelectOnboardingDraftChannel{
+		Auth: auth, CommandID: command, DraftID: input.DraftID, ExpectedRevision: input.ExpectedRevision, ChannelID: input.ChannelID,
+	}, true
+}
+
+func toStartReviewInput(c *gin.Context) (merchantparticipationuc.StartReviewInput, bool) {
+	auth, ok := authFromContext(c)
+	if !ok {
+		return merchantparticipationuc.StartReviewInput{}, false
+	}
+
+	requestID, ok := requestIDParam(c)
+	if !ok {
+		return merchantparticipationuc.StartReviewInput{}, false
+	}
+
+	commandID, ok := serdser.RequireCommandID(c)
+	if !ok {
+		return merchantparticipationuc.StartReviewInput{}, false
+	}
+
+	return merchantparticipationuc.StartReviewInput{
+		CommandID: commandID,
+		Auth:      auth,
+		RequestID: requestID,
+	}, true
+}
+
+func toSubmitInput(c *gin.Context) (merchantparticipationuc.SubmitInput, bool) {
+	auth, ok := authFromContext(c)
+	if !ok {
+		return merchantparticipationuc.SubmitInput{}, false
+	}
+
+	var req submitRequest
+	if !serdser.Bind(c, &req, binding.JSON) {
+		return merchantparticipationuc.SubmitInput{}, false
+	}
+
+	return merchantparticipationuc.SubmitInput{
+		Auth:           auth,
+		CommandID:      req.CommandID,
+		IdempotencyKey: req.IdempotencyKey,
+		Payload:        req.payload(),
+	}, true
 }

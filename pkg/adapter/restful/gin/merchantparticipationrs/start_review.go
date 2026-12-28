@@ -3,7 +3,6 @@ package merchantparticipationrs
 import (
 	"github.com/gin-gonic/gin"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
-	"github.com/parstis/bnpl-backend/pkg/core/usecase/merchantparticipationuc"
 )
 
 // startReview handles POST /api/v1/admin/merchant/participations/{id}/review.
@@ -53,26 +52,12 @@ import (
 //	@Security		PermissionAuth
 //	@Router			/api/v1/admin/merchant/participations/{id}/review [post]
 func (rs *resource) startReview(c *gin.Context) {
-	auth, ok := authFromContext(c)
+	input, ok := toStartReviewInput(c)
 	if !ok {
 		return
 	}
 
-	requestID, ok := requestIDParam(c)
-	if !ok {
-		return
-	}
-
-	commandID, ok := serdser.RequireCommandID(c)
-	if !ok {
-		return
-	}
-
-	output, err := rs.uc.StartReview(c.Request.Context(), merchantparticipationuc.StartReviewInput{
-		CommandID: commandID,
-		Auth:      auth,
-		RequestID: requestID,
-	})
+	output, err := rs.uc.StartReview(c.Request.Context(), input)
 	if err != nil {
 		serdser.SerErr(c, err)
 

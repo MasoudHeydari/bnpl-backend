@@ -5,8 +5,6 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
-	"github.com/parstis/bnpl-backend/pkg/core/permission"
-	"github.com/parstis/bnpl-backend/pkg/core/usecase/agreementuc"
 )
 
 // publishVersion handles POST /api/v1/admin/agreementtemplates/{template_id}/versions/{version}/publish.
@@ -58,35 +56,12 @@ import (
 //	@Security		PermissionAuth
 //	@Router			/api/v1/admin/agreementtemplates/{template_id}/versions/{version}/publish [post]
 func (rs *resource) publishVersion(c *gin.Context) {
-	templateID, ok := templateIDParam(c)
+	input, ok := toPublishVersionInput(c)
 	if !ok {
 		return
 	}
 
-	version, ok := versionParam(c)
-	if !ok {
-		return
-	}
-
-	actor, ok := actorFromContext(c)
-	if !ok {
-		return
-	}
-
-	commandID, ok := serdser.RequireCommandID(c)
-	if !ok {
-		return
-	}
-
-	auth, _ := permission.FromContext(c.Request.Context())
-
-	published, err := rs.uc.PublishVersion(c.Request.Context(), agreementuc.PublishVersionInput{
-		CommandID:  commandID,
-		Scope:      auth,
-		TemplateID: templateID,
-		Version:    version,
-		Actor:      actor,
-	})
+	published, err := rs.uc.PublishVersion(c.Request.Context(), input)
 	if err != nil {
 		serdser.SerErr(c, err)
 

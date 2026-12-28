@@ -2,9 +2,7 @@ package merchanteligibilityrs
 
 import (
 	"github.com/gin-gonic/gin"
-	"github.com/gin-gonic/gin/binding"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
-	"github.com/parstis/bnpl-backend/pkg/core/usecase/merchanteligibilityuc"
 )
 
 // requestFinancing handles POST /api/v1/merchant/financingeligibilities.
@@ -62,22 +60,12 @@ import (
 //	@Security		PermissionAuth
 //	@Router			/api/v1/merchant/financingeligibilities [post]
 func (rs *resource) requestFinancing(c *gin.Context) {
-	auth, ok := authFromContext(c)
+	input, ok := toRequestFinancingInput(c)
 	if !ok {
 		return
 	}
 
-	var req requestFinancingRequest
-	if !serdser.Bind(c, &req, binding.JSON) {
-		return
-	}
-
-	output, err := rs.uc.RequestFinancing(c.Request.Context(), merchanteligibilityuc.RequestFinancingInput{
-		Auth:      auth,
-		PlanCode:  req.PlanCode,
-		VersionID: req.VersionID,
-		CommandID: req.CommandID,
-	})
+	output, err := rs.uc.RequestFinancing(c.Request.Context(), input)
 	if err != nil {
 		serdser.SerErr(c, err)
 

@@ -1,16 +1,10 @@
 package checkoutsessionrs
 
 import (
-	"fmt"
 	"net/http"
-	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/gin-gonic/gin/binding"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
-	"github.com/parstis/bnpl-backend/pkg/adapter/restful/header"
-	"github.com/parstis/bnpl-backend/pkg/core/cerr"
-	"github.com/parstis/bnpl-backend/pkg/core/usecase/checkoutsessionuc"
 )
 
 // ConfirmHostedExternal handles POST /api/v1/checkout-sessions/{token}/confirm.
@@ -53,30 +47,14 @@ import (
 //	@Header			500		{string}	X-Correlation-Id	"Always set: reuse inbound value or generate"
 //	@Router			/api/v1/checkout-sessions/{token}/confirm [post]
 func (rs *resource) ConfirmHostedExternal(c *gin.Context) {
-	token, ok := checkoutTokenParam(c)
+	input, ok := toConfirmHostedExternalInput(c)
 	if !ok {
-		return
-	}
-
-	var req hostedExternalConfirmRequest
-	if !serdser.Bind(c, &req, binding.JSON) {
-		return
-	}
-
-	key, valid := header.CheckoutIdempotencyKey(c.Request.Header)
-	if !valid {
-		serdser.SerErr(c, cerr.InvalidArgument(fmt.Errorf("checkoutsessionrs.ConfirmHostedExternal: a 1 to 256 byte Idempotency-Key is required")))
 		return
 	}
 
 	output, err := rs.checkoutSession.ConfirmExternal(
 		c.Request.Context(),
-		checkoutsessionuc.ConfirmExternalInput{
-			IdempotencyKey:       key,
-			Token:                token,
-			OTP:                  strings.TrimSpace(req.OTP),
-			EvaluationGeneration: req.EvaluationGeneration,
-		},
+		input,
 	)
 	if err != nil {
 		serdser.SerErr(c, err)

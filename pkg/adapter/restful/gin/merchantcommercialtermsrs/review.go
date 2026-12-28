@@ -1,14 +1,10 @@
 package merchantcommercialtermsrs
 
 import (
-	"fmt"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
-	"github.com/parstis/bnpl-backend/pkg/core/cerr"
-	"github.com/parstis/bnpl-backend/pkg/core/model"
-	"github.com/parstis/bnpl-backend/pkg/core/usecase/merchantcommercialtermsuc"
 )
 
 // review records an independent approval or rejection.
@@ -67,37 +63,12 @@ import (
 //	@Header			500	{string}	X-Correlation-Id	"Always returned"
 //	@Router			/api/v1/admin/policy/merchant-commercial-terms/merchants/{merchant_profile_id}/proposals/{proposal_id}/review [post]
 func (rs *resource) review(c *gin.Context) {
-	const op = "merchantcommercialtermsrs.resource.review"
-
-	auth, ok := trustedAuth(c)
+	input, ok := toReviewInput(c)
 	if !ok {
 		return
 	}
 
-	id, ok := merchantProfileParam(c)
-	if !ok {
-		return
-	}
-
-	proposalID, err := model.ParseDecisionID(c.Param("proposal_id"))
-	if err != nil || proposalID.IsZero() {
-		serdser.SerErr(c, cerr.InvalidArgument(fmt.Errorf("%s: valid internal proposal id is required", op)))
-		return
-	}
-
-	var request reviewRequest
-	if !bind(c, &request) {
-		return
-	}
-
-	result, err := rs.uc.Review(c.Request.Context(), merchantcommercialtermsuc.ReviewInput{
-		Auth:              auth,
-		CommandID:         request.CommandID,
-		MerchantProfileID: id,
-		ProposalID:        proposalID,
-		Approve:           *request.Approve,
-		Reason:            request.Reason,
-	})
+	result, err := rs.uc.Review(c.Request.Context(), input)
 	if err != nil {
 		serdser.SerErr(c, err)
 		return

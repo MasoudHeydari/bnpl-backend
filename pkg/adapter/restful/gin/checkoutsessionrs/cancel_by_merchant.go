@@ -3,7 +3,6 @@ package checkoutsessionrs
 import (
 	"github.com/gin-gonic/gin"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
-	"github.com/parstis/bnpl-backend/pkg/core/usecase/checkoutsessionuc"
 )
 
 // CancelByMerchant handles POST /api/v1/partner/checkout-sessions/{checkout_session_id}/cancel.
@@ -49,23 +48,14 @@ import (
 //	@Security		TerminalID && TerminalAPIKey
 //	@Router			/api/v1/partner/checkout-sessions/{checkout_session_id}/cancel [post]
 func (rs *resource) CancelByMerchant(c *gin.Context) {
-	token, ok := checkoutSessionTokenParam(c)
-	if !ok {
-		return
-	}
-
-	principal, ok := authenticatedPartnerPrincipal(c)
+	input, ok := toCancelByMerchantInput(c)
 	if !ok {
 		return
 	}
 
 	output, err := rs.checkoutSession.CancelByMerchant(
 		c.Request.Context(),
-		checkoutsessionuc.CancelByMerchantInput{
-			CheckoutSessionToken: token,
-			ExternalMerchantID:   principal.ExternalMerchantID,
-			MerchantOutletID:     principal.MerchantOutletID,
-		},
+		input,
 	)
 	if err != nil {
 		serdser.SerErr(c, err)

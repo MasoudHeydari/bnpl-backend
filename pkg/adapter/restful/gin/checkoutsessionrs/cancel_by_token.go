@@ -3,7 +3,6 @@ package checkoutsessionrs
 import (
 	"github.com/gin-gonic/gin"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
-	"github.com/parstis/bnpl-backend/pkg/core/usecase/checkoutsessionuc"
 )
 
 // CancelByToken handles POST /api/v1/checkout-sessions/{token}/cancel.
@@ -39,14 +38,14 @@ import (
 //	@Header			500					{string}	X-Correlation-Id	"Always set: reuse inbound value or generate"
 //	@Router			/api/v1/checkout-sessions/{token}/cancel [post]
 func (rs *resource) CancelByToken(c *gin.Context) {
-	token, ok := checkoutTokenParam(c)
+	input, ok := toCancelByTokenInput(c)
 	if !ok {
 		return
 	}
 
 	output, err := rs.checkoutSession.CancelByToken(
 		c.Request.Context(),
-		checkoutsessionuc.CancelByTokenInput{Token: token},
+		input,
 	)
 	if err != nil {
 		serdser.SerErr(c, err)

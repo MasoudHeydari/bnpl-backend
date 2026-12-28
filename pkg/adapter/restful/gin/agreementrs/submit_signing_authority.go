@@ -4,9 +4,7 @@ import (
 	"net/http"
 
 	"github.com/gin-gonic/gin"
-	"github.com/gin-gonic/gin/binding"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
-	"github.com/parstis/bnpl-backend/pkg/core/usecase/agreementuc"
 )
 
 // submitSigningAuthority handles POST /api/v1/admin/signingauthorities.
@@ -66,18 +64,12 @@ import (
 //
 //	@Router /api/v1/admin/signingauthorities [post]
 func (rs *resource) submitSigningAuthority(c *gin.Context) {
-	const maxJSON = (agreementuc.MaxSigningAuthorityEvidenceBytes+2)/3*4 + 128<<10
-	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, maxJSON)
-	var body submitAuthorityRequest
-	if !serdser.Bind(c, &body, binding.JSON) {
+	input, ok := toSubmitSigningAuthorityInput(c)
+	if !ok {
 		return
 	}
 
-	out, err := rs.uc.SubmitSigningAuthority(c.Request.Context(), agreementuc.SubmitAuthorityInput{
-		CommandID: body.CommandID, Signer: body.Signer, PartyType: body.PartyType, PartyID: body.PartyID, Scope: body.Scope,
-		Title: body.Title, ValidFrom: body.ValidFrom, ValidTo: body.ValidTo, EvidenceSource: body.EvidenceSource,
-		EvidenceReference: body.EvidenceReference, EvidenceDocument: body.EvidencePDF, SupersedesID: body.SupersedesID,
-	})
+	out, err := rs.uc.SubmitSigningAuthority(c.Request.Context(), input)
 	if err != nil {
 		serdser.SerErr(c, err)
 		return

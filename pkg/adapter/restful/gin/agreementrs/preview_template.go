@@ -1,14 +1,10 @@
 package agreementrs
 
 import (
-	"fmt"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
-	"github.com/gin-gonic/gin/binding"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
-	"github.com/parstis/bnpl-backend/pkg/core/cerr"
-	"github.com/parstis/bnpl-backend/pkg/core/usecase/agreementuc"
 )
 
 // previewTemplate renders proposed HTML with server-generated sample data.
@@ -53,19 +49,12 @@ import (
 //	@Security		PermissionAuth
 //	@Router			/api/v1/admin/agreementtemplates/preview [post]
 func (rs *resource) previewTemplate(c *gin.Context) {
-	const op = "agreementrs.resource.previewTemplate"
-	var in templatePreviewRequest
-	// Bound the incoming JSON before binding, including whitespace and escaped
-	// data. The use case still bounds the decoded template and rendered HTML.
-	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 4<<20)
-	if err := c.ShouldBindWith(&in, binding.JSON); err != nil {
-		serdser.SerErr(c, cerr.InvalidArgument(fmt.Errorf("%s: invalid template preview input", op)))
+	input, ok := toPreviewTemplateInput(c)
+	if !ok {
 		return
 	}
 
-	content, err := rs.uc.PreviewTemplate(c.Request.Context(), agreementuc.TemplatePreviewInput{
-		Type: in.AgreementType, TemplateCode: in.TemplateCode, Version: in.Version, HTMLBody: in.HTMLBody,
-	})
+	content, err := rs.uc.PreviewTemplate(c.Request.Context(), input)
 	if err != nil {
 		serdser.SerErr(c, err)
 		return

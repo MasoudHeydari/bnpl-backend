@@ -3,7 +3,6 @@ package merchanteligibilityrs
 import (
 	"github.com/gin-gonic/gin"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
-	"github.com/parstis/bnpl-backend/pkg/core/usecase/merchanteligibilityuc"
 )
 
 // listChannels handles GET /api/v1/merchant/purchasechanneleligibilities.
@@ -39,12 +38,12 @@ import (
 //	@Security		PermissionAuth
 //	@Router			/api/v1/merchant/purchasechanneleligibilities [get]
 func (rs *resource) listChannels(c *gin.Context) {
-	auth, ok := authFromContext(c)
+	input, ok := toListChannelsInput(c)
 	if !ok {
 		return
 	}
 
-	entries, err := rs.uc.ListChannelCatalog(c.Request.Context(), merchanteligibilityuc.ListChannelsInput{Auth: auth})
+	entries, err := rs.uc.ListChannelCatalog(c.Request.Context(), input)
 	if err != nil {
 		serdser.SerErr(c, err)
 

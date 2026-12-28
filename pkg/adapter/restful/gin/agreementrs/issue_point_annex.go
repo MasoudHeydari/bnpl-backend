@@ -5,7 +5,6 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
-	"github.com/parstis/bnpl-backend/pkg/core/usecase/agreementuc"
 )
 
 // Issue the PDF for a reserved point Annex.
@@ -55,17 +54,12 @@ import (
 //	@Security PermissionAuth
 //	@Router /api/v1/admin/agreements/point-annexes/{id}/issue [post]
 func (rs developmentPointAnnexResource) issuePointAnnex(c *gin.Context) {
-	id, ok := agreementIDParam(c, "id")
+	input, ok := toIssuePointAnnexInput(c)
 	if !ok {
 		return
 	}
 
-	command, ok := serdser.RequireCommandID(c)
-	if !ok {
-		return
-	}
-
-	out, err := rs.uc.IssuePointAnnex(c.Request.Context(), rs.sources, agreementuc.IssuePointAnnexInput{CommandID: command, DraftID: id})
+	out, err := rs.uc.IssuePointAnnex(c.Request.Context(), rs.sources, input)
 	if err != nil {
 		serdser.SerErr(c, err)
 		return

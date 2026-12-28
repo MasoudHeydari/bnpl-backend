@@ -1,15 +1,10 @@
 package merchantpaymentlinkrs
 
 import (
-	"fmt"
 	"net/http"
-	"strings"
 
 	"github.com/gin-gonic/gin"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
-	"github.com/parstis/bnpl-backend/pkg/core/cerr"
-	"github.com/parstis/bnpl-backend/pkg/core/model"
-	"github.com/parstis/bnpl-backend/pkg/core/usecase/merchantpaymentlinkuc"
 )
 
 // List handles GET /api/v1/merchant/payment/links.
@@ -45,27 +40,12 @@ import (
 //	@Security		PermissionAuth
 //	@Router			/api/v1/merchant/payment/links [get]
 func (rs *resource) List(c *gin.Context) {
-	workspace, ok := authenticatedWorkspace(c)
+	input, ok := toListInput(c)
 	if !ok {
 		return
 	}
 
-	var pointID *model.MerchantAcceptancePointID
-	if raw := strings.TrimSpace(c.Query("point_id")); raw != "" {
-		parsed, parseErr := model.ParseMerchantAcceptancePointID(raw)
-		if parseErr != nil {
-			serdser.SerErr(c, cerr.InvalidArgument(fmt.Errorf("invalid point_id: %w", parseErr)))
-			return
-		}
-
-		pointID = &parsed
-	}
-
-	output, err := rs.paymentLink.List(c.Request.Context(), merchantpaymentlinkuc.ListInput{
-		ExternalMerchantID: workspace.MerchantID,
-		OutletScope:        workspace.Scope,
-		PointID:            pointID,
-	})
+	output, err := rs.paymentLink.List(c.Request.Context(), input)
 	if err != nil {
 		serdser.SerErr(c, err)
 

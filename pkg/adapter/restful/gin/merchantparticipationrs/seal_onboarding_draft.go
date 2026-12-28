@@ -2,9 +2,6 @@ package merchantparticipationrs
 
 import (
 	"github.com/gin-gonic/gin"
-	"github.com/gin-gonic/gin/binding"
-	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
-	"github.com/parstis/bnpl-backend/pkg/core/usecase/merchantparticipationuc"
 )
 
 // sealOnboardingDraft serves the trusted Development workspace.
@@ -55,23 +52,11 @@ import (
 //	@Security PermissionAuth
 //	@Router /api/v1/merchant/onboarding-draft/seal [post]
 func (rs developmentOnboardingResource) sealOnboardingDraft(c *gin.Context) {
-	auth, ok := authFromContext(c)
+	input, ok := toSealOnboardingDraftInput(c)
 	if !ok {
 		return
 	}
 
-	command, ok := serdser.RequireCommandID(c)
-	if !ok {
-		return
-	}
-
-	var input onboardingDraftRevision
-	if !serdser.Bind(c, &input, binding.JSON) {
-		return
-	}
-
-	draft, err := rs.drafts.SealInitial(c.Request.Context(), merchantparticipationuc.SealOnboardingDraft{
-		Auth: auth, CommandID: command, DraftID: input.DraftID, ExpectedRevision: input.ExpectedRevision,
-	})
+	draft, err := rs.drafts.SealInitial(c.Request.Context(), input)
 	sendOnboardingDraft(c, draft, err)
 }

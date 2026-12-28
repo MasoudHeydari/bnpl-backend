@@ -2,13 +2,9 @@ package financingplanrs
 
 import (
 	"net/http"
-	"strconv"
 
 	"github.com/gin-gonic/gin"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
-	"github.com/parstis/bnpl-backend/pkg/core/cerr"
-	"github.com/parstis/bnpl-backend/pkg/core/model"
-	"github.com/parstis/bnpl-backend/pkg/core/usecase/financingplanuc"
 )
 
 // list handles GET /api/v1/admin/financing/plans.
@@ -64,25 +60,12 @@ import (
 //	@Security		PermissionAuth
 //	@Router			/api/v1/admin/financing/plans [get]
 func (rs *resource) list(c *gin.Context) {
-	limit := 0
-
-	if raw := c.Query("limit"); raw != "" {
-		parsed, err := strconv.Atoi(raw)
-		if err != nil {
-			serdser.SerErr(c, cerr.InvalidArgument(errInvalid("limit")))
-
-			return
-		}
-
-		limit = parsed
+	input, ok := toListInput(c)
+	if !ok {
+		return
 	}
 
-	output, err := rs.uc.List(c.Request.Context(), financingplanuc.ListInput{
-		Status:     model.FinancingPlanStatus(c.Query("status")),
-		CreditKind: model.CreditKind(c.Query("credit_kind")),
-		AfterCode:  c.Query("after"),
-		Limit:      limit,
-	})
+	output, err := rs.uc.List(c.Request.Context(), input)
 	if err != nil {
 		serdser.SerErr(c, err)
 

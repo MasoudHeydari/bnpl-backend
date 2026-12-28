@@ -10,29 +10,12 @@ import (
 )
 
 func (rs *resource) listObligations(c *gin.Context, access businesspartnerobligationuc.Access) {
-	partnerID, ok := partnerIDParam(c)
+	input, limit, ok := toListObligationsInput(c, access)
 	if !ok {
 		return
 	}
 
-	actor, ok := subjectFromContext(c)
-	if !ok {
-		return
-	}
-
-	page, ok := pagination.ParseKeyset(c)
-	if !ok {
-		return
-	}
-
-	fetch, limit := pagination.KeysetWindow(page)
-
-	obligations, err := rs.obligationUC.List(c.Request.Context(), businesspartnerobligationuc.ListInput{
-		BusinessPartnerID: partnerID,
-		Access:            access,
-		ActorSubjectID:    actor,
-		Page:              fetch,
-	})
+	obligations, err := rs.obligationUC.List(c.Request.Context(), input)
 	if err != nil {
 		serdser.SerErr(c, err)
 

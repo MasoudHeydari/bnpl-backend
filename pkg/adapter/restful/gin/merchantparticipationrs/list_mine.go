@@ -6,7 +6,6 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/pagination"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
-	"github.com/parstis/bnpl-backend/pkg/core/usecase/merchantparticipationuc"
 )
 
 // listMine handles GET /api/v1/merchant/participations.
@@ -50,22 +49,12 @@ import (
 //	@Security		PermissionAuth
 //	@Router			/api/v1/merchant/participations [get]
 func (rs *resource) listMine(c *gin.Context) {
-	auth, ok := authFromContext(c)
+	input, limit, ok := toListMineInput(c)
 	if !ok {
 		return
 	}
 
-	page, ok := pagination.ParseKeyset(c)
-	if !ok {
-		return
-	}
-
-	fetch, limit := pagination.KeysetWindow(page)
-
-	requests, err := rs.uc.ListMine(c.Request.Context(), merchantparticipationuc.ListMineInput{
-		Auth: auth,
-		Page: fetch,
-	})
+	requests, err := rs.uc.ListMine(c.Request.Context(), input)
 	if err != nil {
 		serdser.SerErr(c, err)
 

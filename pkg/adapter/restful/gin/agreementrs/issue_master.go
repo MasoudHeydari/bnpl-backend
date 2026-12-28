@@ -4,9 +4,7 @@ import (
 	"net/http"
 
 	"github.com/gin-gonic/gin"
-	"github.com/gin-gonic/gin/binding"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
-	"github.com/parstis/bnpl-backend/pkg/core/usecase/agreementuc"
 )
 
 // issue issues an immutable Master PDF from an exact sealed draft.
@@ -64,20 +62,12 @@ import (
 //	@Security		PermissionAuth
 //	@Router			/api/v1/admin/agreements/merchant-master/issue [post]
 func (rs developmentMasterResource) issueMaster(c *gin.Context) {
-	var req issueMasterRequest
-	if !serdser.Bind(c, &req, binding.JSON) {
-		return
-	}
-
-	command, ok := serdser.RequireCommandID(c)
+	input, ok := toIssueMasterInput(c)
 	if !ok {
 		return
 	}
 
-	out, err := rs.uc.GenerateMerchantMaster(c.Request.Context(), rs.drafts, agreementuc.GenerateMerchantMasterInput{
-		CommandID: command, MerchantID: req.MerchantID, DraftID: req.DraftID,
-		DraftRevision: req.DraftRevision, TemplateCode: req.TemplateCode,
-	})
+	out, err := rs.uc.GenerateMerchantMaster(c.Request.Context(), rs.drafts, input)
 	if err != nil {
 		serdser.SerErr(c, err)
 		return

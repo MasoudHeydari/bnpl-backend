@@ -4,9 +4,7 @@ import (
 	"net/http"
 
 	"github.com/gin-gonic/gin"
-	"github.com/gin-gonic/gin/binding"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
-	"github.com/parstis/bnpl-backend/pkg/core/usecase/agreementuc"
 )
 
 // activate takes an independent decision on a Master acknowledgement.
@@ -58,24 +56,12 @@ import (
 //	@Security PermissionAuth
 //	@Router /api/v1/admin/agreements/merchant-master/{id}/activate [post]
 func (rs developmentMasterResource) activateMaster(c *gin.Context) {
-	id, ok := agreementIDParam(c, "id")
+	input, ok := toActivateMasterInput(c)
 	if !ok {
 		return
 	}
 
-	var req activateMasterRequest
-	if !serdser.Bind(c, &req, binding.JSON) {
-		return
-	}
-
-	command, ok := serdser.RequireCommandID(c)
-	if !ok {
-		return
-	}
-
-	out, err := rs.uc.ActivateMerchantMaster(c.Request.Context(), agreementuc.ActivateMerchantMasterInput{
-		CommandID: command, AgreementID: id, ConsentCommandID: req.ConsentCommandID,
-	})
+	out, err := rs.uc.ActivateMerchantMaster(c.Request.Context(), input)
 	if err != nil {
 		serdser.SerErr(c, err)
 		return

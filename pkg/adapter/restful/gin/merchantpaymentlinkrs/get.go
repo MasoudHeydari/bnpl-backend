@@ -5,7 +5,6 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
-	"github.com/parstis/bnpl-backend/pkg/core/usecase/merchantpaymentlinkuc"
 )
 
 // Get handles GET /api/v1/merchant/payment/links/{id}.
@@ -46,21 +45,12 @@ import (
 //	@Security		PermissionAuth
 //	@Router			/api/v1/merchant/payment/links/{id} [get]
 func (rs *resource) Get(c *gin.Context) {
-	workspace, ok := authenticatedWorkspace(c)
+	input, ok := toGetInput(c)
 	if !ok {
 		return
 	}
 
-	linkID, ok := pathLinkID(c)
-	if !ok {
-		return
-	}
-
-	output, err := rs.paymentLink.Get(c.Request.Context(), merchantpaymentlinkuc.GetInput{
-		ExternalMerchantID: workspace.MerchantID,
-		OutletScope:        workspace.Scope,
-		LinkID:             linkID,
-	})
+	output, err := rs.paymentLink.Get(c.Request.Context(), input)
 	if err != nil {
 		serdser.SerErr(c, err)
 

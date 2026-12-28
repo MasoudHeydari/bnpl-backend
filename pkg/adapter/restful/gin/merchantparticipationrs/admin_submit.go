@@ -2,9 +2,7 @@ package merchantparticipationrs
 
 import (
 	"github.com/gin-gonic/gin"
-	"github.com/gin-gonic/gin/binding"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
-	"github.com/parstis/bnpl-backend/pkg/core/usecase/merchantparticipationuc"
 )
 
 // adminSubmit handles POST /api/v1/admin/merchant/participations.
@@ -63,23 +61,12 @@ import (
 //	@Security		PermissionAuth
 //	@Router			/api/v1/admin/merchant/participations [post]
 func (rs *resource) adminSubmit(c *gin.Context) {
-	auth, ok := authFromContext(c)
+	input, ok := toAdminSubmitInput(c)
 	if !ok {
 		return
 	}
 
-	var req adminSubmitRequest
-	if !serdser.Bind(c, &req, binding.JSON) {
-		return
-	}
-
-	output, err := rs.uc.AdminProxySubmit(c.Request.Context(), merchantparticipationuc.AdminProxySubmitInput{
-		Auth:               auth,
-		ExternalMerchantID: req.ExternalMerchantID,
-		CommandID:          req.CommandID,
-		IdempotencyKey:     req.IdempotencyKey,
-		Payload:            req.payload(),
-	})
+	output, err := rs.uc.AdminProxySubmit(c.Request.Context(), input)
 	if err != nil {
 		serdser.SerErr(c, err)
 

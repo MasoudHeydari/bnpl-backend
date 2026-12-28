@@ -729,3 +729,266 @@ func authorityIDParam(c *gin.Context) (model.SigningAuthorityID, bool) {
 
 	return id, true
 }
+
+func toActivateMasterInput(c *gin.Context) (agreementuc.ActivateMerchantMasterInput, bool) {
+	id, ok := agreementIDParam(c, "id")
+	if !ok {
+		return agreementuc.ActivateMerchantMasterInput{}, false
+	}
+
+	var req activateMasterRequest
+	if !serdser.Bind(c, &req, binding.JSON) {
+		return agreementuc.ActivateMerchantMasterInput{}, false
+	}
+
+	command, ok := serdser.RequireCommandID(c)
+	if !ok {
+		return agreementuc.ActivateMerchantMasterInput{}, false
+	}
+
+	return agreementuc.ActivateMerchantMasterInput{
+		CommandID: command, AgreementID: id, ConsentCommandID: req.ConsentCommandID,
+	}, true
+}
+
+func toActivatePointAnnexInput(c *gin.Context) (agreementuc.ActivatePointAnnexInput, bool) {
+	id, ok := agreementIDParam(c, "id")
+	if !ok {
+		return agreementuc.ActivatePointAnnexInput{}, false
+	}
+
+	var req activateMasterRequest
+	if !serdser.Bind(c, &req, binding.JSON) {
+		return agreementuc.ActivatePointAnnexInput{}, false
+	}
+
+	command, ok := serdser.RequireCommandID(c)
+	if !ok {
+		return agreementuc.ActivatePointAnnexInput{}, false
+	}
+
+	return agreementuc.ActivatePointAnnexInput{
+		CommandID: command, AgreementID: id, ConsentCommandID: req.ConsentCommandID,
+	}, true
+}
+
+func toActivateTemplateInput(c *gin.Context) (agreementuc.ActivateTemplateInput, bool) {
+	templateID, ok := templateIDParam(c)
+	if !ok {
+		return agreementuc.ActivateTemplateInput{}, false
+	}
+
+	actor, ok := actorFromContext(c)
+	if !ok {
+		return agreementuc.ActivateTemplateInput{}, false
+	}
+
+	var req activateTemplateRequest
+	if !serdser.Bind(c, &req, binding.JSON) {
+		return agreementuc.ActivateTemplateInput{}, false
+	}
+
+	commandID, ok := serdser.RequireCommandID(c)
+	if !ok {
+		return agreementuc.ActivateTemplateInput{}, false
+	}
+
+	auth, _ := permission.FromContext(c.Request.Context())
+
+	return agreementuc.ActivateTemplateInput{
+		CommandID:  commandID,
+		Scope:      auth,
+		Actor:      actor,
+		TemplateID: templateID,
+		Version:    req.Version,
+	}, true
+}
+
+func toCreateTemplateInput(c *gin.Context) (agreementuc.CreateTemplateInput, bool) {
+	actor, ok := actorFromContext(c)
+	if !ok {
+		return agreementuc.CreateTemplateInput{}, false
+	}
+
+	var req createTemplateRequest
+	if !serdser.Bind(c, &req, binding.JSON) {
+		return agreementuc.CreateTemplateInput{}, false
+	}
+
+	commandID, ok := serdser.RequireCommandID(c)
+	if !ok {
+		return agreementuc.CreateTemplateInput{}, false
+	}
+
+	auth, _ := permission.FromContext(c.Request.Context())
+
+	return agreementuc.CreateTemplateInput{
+		CommandID:     commandID,
+		Scope:         auth,
+		Code:          req.Code,
+		AgreementType: req.AgreementType,
+		Name:          req.Name,
+		Actor:         actor,
+	}, true
+}
+
+func toCreateVersionInput(c *gin.Context) (agreementuc.CreateVersionInput, bool) {
+	templateID, ok := templateIDParam(c)
+	if !ok {
+		return agreementuc.CreateVersionInput{}, false
+	}
+
+	actor, ok := actorFromContext(c)
+	if !ok {
+		return agreementuc.CreateVersionInput{}, false
+	}
+
+	var req createVersionRequest
+	if !serdser.Bind(c, &req, binding.JSON) {
+		return agreementuc.CreateVersionInput{}, false
+	}
+
+	commandID, ok := serdser.RequireCommandID(c)
+	if !ok {
+		return agreementuc.CreateVersionInput{}, false
+	}
+
+	auth, _ := permission.FromContext(c.Request.Context())
+
+	return agreementuc.CreateVersionInput{
+		CommandID:  commandID,
+		Scope:      auth,
+		TemplateID: templateID,
+		HTMLBody:   req.HTMLBody,
+		Actor:      actor,
+	}, true
+}
+
+func toIssueMasterInput(c *gin.Context) (agreementuc.GenerateMerchantMasterInput, bool) {
+	var req issueMasterRequest
+	if !serdser.Bind(c, &req, binding.JSON) {
+		return agreementuc.GenerateMerchantMasterInput{}, false
+	}
+
+	command, ok := serdser.RequireCommandID(c)
+	if !ok {
+		return agreementuc.GenerateMerchantMasterInput{}, false
+	}
+
+	return agreementuc.GenerateMerchantMasterInput{
+		CommandID: command, MerchantID: req.MerchantID, DraftID: req.DraftID,
+		DraftRevision: req.DraftRevision, TemplateCode: req.TemplateCode,
+	}, true
+}
+
+func toIssuePointAnnexInput(c *gin.Context) (agreementuc.IssuePointAnnexInput, bool) {
+	id, ok := agreementIDParam(c, "id")
+	if !ok {
+		return agreementuc.IssuePointAnnexInput{}, false
+	}
+
+	command, ok := serdser.RequireCommandID(c)
+	if !ok {
+		return agreementuc.IssuePointAnnexInput{}, false
+	}
+
+	return agreementuc.IssuePointAnnexInput{CommandID: command, DraftID: id}, true
+}
+
+func toPreviewTemplateInput(c *gin.Context) (agreementuc.TemplatePreviewInput, bool) {
+	const op = "agreementrs.resource.previewTemplate"
+	var in templatePreviewRequest
+	// Bound the incoming JSON before binding, including whitespace and escaped
+	// data. The use case still bounds the decoded template and rendered HTML.
+	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 4<<20)
+	if err := c.ShouldBindWith(&in, binding.JSON); err != nil {
+		serdser.SerErr(c, cerr.InvalidArgument(fmt.Errorf("%s: invalid template preview input", op)))
+		return agreementuc.TemplatePreviewInput{}, false
+	}
+
+	return agreementuc.TemplatePreviewInput{
+		Type: in.AgreementType, TemplateCode: in.TemplateCode, Version: in.Version, HTMLBody: in.HTMLBody,
+	}, true
+}
+
+func toPublishVersionInput(c *gin.Context) (agreementuc.PublishVersionInput, bool) {
+	templateID, ok := templateIDParam(c)
+	if !ok {
+		return agreementuc.PublishVersionInput{}, false
+	}
+
+	version, ok := versionParam(c)
+	if !ok {
+		return agreementuc.PublishVersionInput{}, false
+	}
+
+	actor, ok := actorFromContext(c)
+	if !ok {
+		return agreementuc.PublishVersionInput{}, false
+	}
+
+	commandID, ok := serdser.RequireCommandID(c)
+	if !ok {
+		return agreementuc.PublishVersionInput{}, false
+	}
+
+	auth, _ := permission.FromContext(c.Request.Context())
+
+	return agreementuc.PublishVersionInput{
+		CommandID:  commandID,
+		Scope:      auth,
+		TemplateID: templateID,
+		Version:    version,
+		Actor:      actor,
+	}, true
+}
+
+func toReservePointAnnexInput(c *gin.Context) (agreementuc.ReservePointAnnexDraftInput, bool) {
+	command, ok := serdser.RequireCommandID(c)
+	if !ok {
+		return agreementuc.ReservePointAnnexDraftInput{}, false
+	}
+
+	var req reservePointAnnexRequest
+	if !serdser.Bind(c, &req, binding.JSON) {
+		return agreementuc.ReservePointAnnexDraftInput{}, false
+	}
+
+	return agreementuc.ReservePointAnnexDraftInput{
+		CommandID: command, TemplateCode: req.TemplateCode, MasterID: req.MasterID, ExpectedApproval: req.ExpectedApproval,
+		Scope: model.PointEligibilityScope{
+			MerchantProfileID: req.MerchantProfileID, AcceptancePointID: req.PointID, PlanID: req.PlanID, PlanVersionID: req.PlanVersionID,
+		},
+	}, true
+}
+
+func toReviewSigningAuthorityInput(c *gin.Context) (agreementuc.ReviewAuthorityInput, bool) {
+	id, ok := authorityIDParam(c)
+	if !ok {
+		return agreementuc.ReviewAuthorityInput{}, false
+	}
+
+	var body reviewAuthorityRequest
+	if !serdser.Bind(c, &body, binding.JSON) {
+		return agreementuc.ReviewAuthorityInput{}, false
+	}
+
+	return agreementuc.ReviewAuthorityInput{
+		AuthorityID: id, CommandID: body.CommandID, Action: agreementuc.SigningAuthorityAction(c.Param("action")),
+	}, true
+}
+
+func toSubmitSigningAuthorityInput(c *gin.Context) (agreementuc.SubmitAuthorityInput, bool) {
+	const maxJSON = (agreementuc.MaxSigningAuthorityEvidenceBytes+2)/3*4 + 128<<10
+	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, maxJSON)
+	var body submitAuthorityRequest
+	if !serdser.Bind(c, &body, binding.JSON) {
+		return agreementuc.SubmitAuthorityInput{}, false
+	}
+
+	return agreementuc.SubmitAuthorityInput{
+		CommandID: body.CommandID, Signer: body.Signer, PartyType: body.PartyType, PartyID: body.PartyID, Scope: body.Scope,
+		Title: body.Title, ValidFrom: body.ValidFrom, ValidTo: body.ValidTo, EvidenceSource: body.EvidenceSource,
+		EvidenceReference: body.EvidenceReference, EvidenceDocument: body.EvidencePDF, SupersedesID: body.SupersedesID,
+	}, true
+}

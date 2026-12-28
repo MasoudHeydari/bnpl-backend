@@ -5,7 +5,6 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
-	"github.com/parstis/bnpl-backend/pkg/core/usecase/financingplanuc"
 )
 
 // retire handles POST /api/v1/admin/financing/plans/{plan_id}/retire.
@@ -59,22 +58,12 @@ import (
 //	@Param			Idempotency-Key	header	string	true	"Canonical nonzero command UUID; reuse on retries"	format(uuid)
 //	@Router			/api/v1/admin/financing/plans/{plan_id}/retire [post]
 func (rs *resource) retire(c *gin.Context) {
-	commandID, ok := serdser.RequireCommandID(c)
+	input, ok := toRetireInput(c)
 	if !ok {
 		return
 	}
 
-	actor, ok := actorFromContext(c)
-	if !ok {
-		return
-	}
-
-	planID, ok := planIDParam(c)
-	if !ok {
-		return
-	}
-
-	plan, err := rs.uc.RetirePlan(c.Request.Context(), financingplanuc.RetirePlanInput{CommandID: commandID, Actor: actor, PlanID: planID})
+	plan, err := rs.uc.RetirePlan(c.Request.Context(), input)
 	if err != nil {
 		serdser.SerErr(c, err)
 

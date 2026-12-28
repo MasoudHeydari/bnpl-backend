@@ -4,9 +4,7 @@ import (
 	"net/http"
 
 	"github.com/gin-gonic/gin"
-	"github.com/gin-gonic/gin/binding"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
-	"github.com/parstis/bnpl-backend/pkg/core/usecase/checkoutsessionuc"
 )
 
 // RequestHostedExternalOTP handles POST /api/v1/checkout-sessions/{token}/otp.
@@ -40,22 +38,14 @@ import (
 //	@Header			500		{string}	X-Correlation-Id	"Always set: reuse inbound value or generate"
 //	@Router			/api/v1/checkout-sessions/{token}/otp [post]
 func (rs *resource) RequestHostedExternalOTP(c *gin.Context) {
-	token, ok := checkoutTokenParam(c)
+	input, ok := toRequestHostedExternalOTPInput(c)
 	if !ok {
-		return
-	}
-
-	var req hostedExternalOTPRequest
-	if !serdser.Bind(c, &req, binding.JSON) {
 		return
 	}
 
 	output, err := rs.checkoutSession.RequestExternalOTP(
 		c.Request.Context(),
-		checkoutsessionuc.RequestExternalOTPInput{
-			Token:                token,
-			EvaluationGeneration: req.EvaluationGeneration,
-		},
+		input,
 	)
 	if err != nil {
 		serdser.SerErr(c, err)

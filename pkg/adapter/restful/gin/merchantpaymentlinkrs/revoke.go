@@ -5,7 +5,6 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
-	"github.com/parstis/bnpl-backend/pkg/core/usecase/merchantpaymentlinkuc"
 )
 
 // Revoke handles POST /api/v1/merchant/payment/links/{id}/revoke.
@@ -46,21 +45,12 @@ import (
 //	@Security		PermissionAuth
 //	@Router			/api/v1/merchant/payment/links/{id}/revoke [post]
 func (rs *resource) Revoke(c *gin.Context) {
-	workspace, ok := authenticatedWorkspace(c)
+	input, ok := toRevokeInput(c)
 	if !ok {
 		return
 	}
 
-	linkID, ok := pathLinkID(c)
-	if !ok {
-		return
-	}
-
-	output, err := rs.paymentLink.Revoke(c.Request.Context(), merchantpaymentlinkuc.RevokeInput{
-		ExternalMerchantID: workspace.MerchantID,
-		OutletScope:        workspace.Scope,
-		LinkID:             linkID,
-	})
+	output, err := rs.paymentLink.Revoke(c.Request.Context(), input)
 	if err != nil {
 		serdser.SerErr(c, err)
 

@@ -4,9 +4,7 @@ import (
 	"net/http"
 
 	"github.com/gin-gonic/gin"
-	"github.com/gin-gonic/gin/binding"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
-	"github.com/parstis/bnpl-backend/pkg/core/usecase/agreementuc"
 )
 
 // reviewSigningAuthority handles POST /api/v1/admin/signingauthorities/{authority_id}/{action}.
@@ -69,19 +67,12 @@ import (
 //
 //	@Router /api/v1/admin/signingauthorities/{authority_id}/{action} [post]
 func (rs *resource) reviewSigningAuthority(c *gin.Context) {
-	id, ok := authorityIDParam(c)
+	input, ok := toReviewSigningAuthorityInput(c)
 	if !ok {
 		return
 	}
 
-	var body reviewAuthorityRequest
-	if !serdser.Bind(c, &body, binding.JSON) {
-		return
-	}
-
-	out, err := rs.uc.ReviewSigningAuthority(c.Request.Context(), agreementuc.ReviewAuthorityInput{
-		AuthorityID: id, CommandID: body.CommandID, Action: agreementuc.SigningAuthorityAction(c.Param("action")),
-	})
+	out, err := rs.uc.ReviewSigningAuthority(c.Request.Context(), input)
 	if err != nil {
 		serdser.SerErr(c, err)
 		return

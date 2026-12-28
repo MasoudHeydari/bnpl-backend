@@ -5,7 +5,6 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
-	"github.com/parstis/bnpl-backend/pkg/core/usecase/merchantpaymentlinkuc"
 )
 
 // History handles GET /api/v1/merchant/payment/links/{id}/history.
@@ -46,21 +45,12 @@ import (
 //	@Security		PermissionAuth
 //	@Router			/api/v1/merchant/payment/links/{id}/history [get]
 func (rs *resource) History(c *gin.Context) {
-	workspace, ok := authenticatedWorkspace(c)
+	input, ok := toHistoryInput(c)
 	if !ok {
 		return
 	}
 
-	linkID, ok := pathLinkID(c)
-	if !ok {
-		return
-	}
-
-	output, err := rs.paymentLink.History(c.Request.Context(), merchantpaymentlinkuc.HistoryInput{
-		ExternalMerchantID: workspace.MerchantID,
-		OutletScope:        workspace.Scope,
-		LinkID:             linkID,
-	})
+	output, err := rs.paymentLink.History(c.Request.Context(), input)
 	if err != nil {
 		serdser.SerErr(c, err)
 

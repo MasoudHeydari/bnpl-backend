@@ -2,9 +2,7 @@ package businesspartnerrs
 
 import (
 	"github.com/gin-gonic/gin"
-	"github.com/gin-gonic/gin/binding"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
-	"github.com/parstis/bnpl-backend/pkg/core/usecase/businesspartnermembershipuc"
 )
 
 // submit handles POST /api/v1/admin/business/partners/{id}/memberships.
@@ -58,28 +56,12 @@ import (
 //	@Security		PermissionAuth
 //	@Router			/api/v1/admin/business/partners/{id}/memberships [post]
 func (rs *resource) submit(c *gin.Context) {
-	partnerID, ok := partnerIDParam(c)
+	input, ok := toSubmitInput(c)
 	if !ok {
 		return
 	}
 
-	actor, ok := actorFromContext(c)
-	if !ok {
-		return
-	}
-
-	var req submitMembershipRequest
-	if !serdser.Bind(c, &req, binding.JSON) {
-		return
-	}
-
-	output, err := rs.membershipUC.Submit(c.Request.Context(), businesspartnermembershipuc.SubmitInput{
-		BusinessPartnerID:     partnerID,
-		CreditOwnerID:         req.CreditOwnerID,
-		EligibilityDecisionID: req.EligibilityDecisionID,
-		CommandID:             req.CommandID,
-		ActorID:               actor,
-	})
+	output, err := rs.membershipUC.Submit(c.Request.Context(), input)
 	if err != nil {
 		serdser.SerErr(c, err)
 

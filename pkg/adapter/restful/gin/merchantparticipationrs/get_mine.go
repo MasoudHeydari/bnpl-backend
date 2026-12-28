@@ -5,7 +5,6 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
-	"github.com/parstis/bnpl-backend/pkg/core/usecase/merchantparticipationuc"
 )
 
 // getMine handles GET /api/v1/merchant/participations/{id}.
@@ -50,20 +49,12 @@ import (
 //	@Security		PermissionAuth
 //	@Router			/api/v1/merchant/participations/{id} [get]
 func (rs *resource) getMine(c *gin.Context) {
-	auth, ok := authFromContext(c)
+	input, ok := toGetMineInput(c)
 	if !ok {
 		return
 	}
 
-	requestID, ok := requestIDParam(c)
-	if !ok {
-		return
-	}
-
-	request, err := rs.uc.GetMine(c.Request.Context(), merchantparticipationuc.GetInput{
-		Auth:      auth,
-		RequestID: requestID,
-	})
+	request, err := rs.uc.GetMine(c.Request.Context(), input)
 	if err != nil {
 		serdser.SerErr(c, err)
 

@@ -5,7 +5,6 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
-	"github.com/parstis/bnpl-backend/pkg/core/usecase/checkoutsessionuc"
 )
 
 // GetPartnerStatus handles GET /api/v1/partner/checkout-sessions/{checkout_session_id}.
@@ -54,23 +53,14 @@ import (
 //	@Security		TerminalID && TerminalAPIKey
 //	@Router			/api/v1/partner/checkout-sessions/{checkout_session_id} [get]
 func (rs *resource) GetPartnerStatus(c *gin.Context) {
-	token, ok := checkoutSessionTokenParam(c)
-	if !ok {
-		return
-	}
-
-	principal, ok := authenticatedPartnerPrincipal(c)
+	input, ok := toGetPartnerStatusInput(c)
 	if !ok {
 		return
 	}
 
 	output, err := rs.checkoutSession.GetPartnerStatus(
 		c.Request.Context(),
-		checkoutsessionuc.GetPartnerStatusInput{
-			CheckoutSessionToken: token,
-			ExternalMerchantID:   principal.ExternalMerchantID,
-			MerchantOutletID:     principal.MerchantOutletID,
-		},
+		input,
 	)
 	if err != nil {
 		serdser.SerErr(c, err)

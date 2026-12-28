@@ -11,6 +11,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/checkoutprojection"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
+	"github.com/parstis/bnpl-backend/pkg/adapter/restful/header"
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/merchantterminal"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
@@ -682,4 +683,160 @@ func destinationNameParam(c *gin.Context) (string, bool) {
 	}
 
 	return name, true
+}
+
+func toCancelByMerchantInput(c *gin.Context) (checkoutsessionuc.CancelByMerchantInput, bool) {
+	token, ok := checkoutSessionTokenParam(c)
+	if !ok {
+		return checkoutsessionuc.CancelByMerchantInput{}, false
+	}
+
+	principal, ok := authenticatedPartnerPrincipal(c)
+	if !ok {
+		return checkoutsessionuc.CancelByMerchantInput{}, false
+	}
+
+	return checkoutsessionuc.CancelByMerchantInput{
+		CheckoutSessionToken: token,
+		ExternalMerchantID:   principal.ExternalMerchantID,
+		MerchantOutletID:     principal.MerchantOutletID,
+	}, true
+}
+
+func toCancelByTokenInput(c *gin.Context) (checkoutsessionuc.CancelByTokenInput, bool) {
+	token, ok := checkoutTokenParam(c)
+	if !ok {
+		return checkoutsessionuc.CancelByTokenInput{}, false
+	}
+
+	return checkoutsessionuc.CancelByTokenInput{Token: token}, true
+}
+
+func toConfirmHostedExternalInput(c *gin.Context) (checkoutsessionuc.ConfirmExternalInput, bool) {
+	token, ok := checkoutTokenParam(c)
+	if !ok {
+		return checkoutsessionuc.ConfirmExternalInput{}, false
+	}
+
+	var req hostedExternalConfirmRequest
+	if !serdser.Bind(c, &req, binding.JSON) {
+		return checkoutsessionuc.ConfirmExternalInput{}, false
+	}
+
+	key, valid := header.CheckoutIdempotencyKey(c.Request.Header)
+	if !valid {
+		serdser.SerErr(c, cerr.InvalidArgument(fmt.Errorf("checkoutsessionrs.ConfirmHostedExternal: a 1 to 256 byte Idempotency-Key is required")))
+		return checkoutsessionuc.ConfirmExternalInput{}, false
+	}
+
+	return checkoutsessionuc.ConfirmExternalInput{
+		IdempotencyKey:       key,
+		Token:                token,
+		OTP:                  strings.TrimSpace(req.OTP),
+		EvaluationGeneration: req.EvaluationGeneration,
+	}, true
+}
+
+func toGetHostedConfirmationStatusInput(c *gin.Context) (checkoutsessionuc.GetExternalConfirmationStatusInput, bool) {
+	token, ok := checkoutTokenParam(c)
+	if !ok {
+		return checkoutsessionuc.GetExternalConfirmationStatusInput{}, false
+	}
+
+	return checkoutsessionuc.GetExternalConfirmationStatusInput{Token: token}, true
+}
+
+func toGetHostedExternalInput(c *gin.Context) (checkoutsessionuc.GetExternalInput, bool) {
+	token, ok := checkoutTokenParam(c)
+	if !ok {
+		return checkoutsessionuc.GetExternalInput{}, false
+	}
+
+	return checkoutsessionuc.GetExternalInput{Token: token}, true
+}
+
+func toGetPartnerStatusInput(c *gin.Context) (checkoutsessionuc.GetPartnerStatusInput, bool) {
+	token, ok := checkoutSessionTokenParam(c)
+	if !ok {
+		return checkoutsessionuc.GetPartnerStatusInput{}, false
+	}
+
+	principal, ok := authenticatedPartnerPrincipal(c)
+	if !ok {
+		return checkoutsessionuc.GetPartnerStatusInput{}, false
+	}
+
+	return checkoutsessionuc.GetPartnerStatusInput{
+		CheckoutSessionToken: token,
+		ExternalMerchantID:   principal.ExternalMerchantID,
+		MerchantOutletID:     principal.MerchantOutletID,
+	}, true
+}
+
+func toRequestHostedExternalOTPInput(c *gin.Context) (checkoutsessionuc.RequestExternalOTPInput, bool) {
+	token, ok := checkoutTokenParam(c)
+	if !ok {
+		return checkoutsessionuc.RequestExternalOTPInput{}, false
+	}
+
+	var req hostedExternalOTPRequest
+	if !serdser.Bind(c, &req, binding.JSON) {
+		return checkoutsessionuc.RequestExternalOTPInput{}, false
+	}
+
+	return checkoutsessionuc.RequestExternalOTPInput{
+		Token:                token,
+		EvaluationGeneration: req.EvaluationGeneration,
+	}, true
+}
+
+func toReturnHostedExternalInput(c *gin.Context) (checkoutsessionuc.ReturnExternalInput, bool) {
+	token, ok := checkoutTokenParam(c)
+	if !ok {
+		return checkoutsessionuc.ReturnExternalInput{}, false
+	}
+
+	return checkoutsessionuc.ReturnExternalInput{Token: token}, true
+}
+
+func toSelectCreditKindInput(c *gin.Context) (checkoutsessionuc.SelectCreditKindInput, bool) {
+	token, ok := checkoutSessionTokenParam(c)
+	if !ok {
+		return checkoutsessionuc.SelectCreditKindInput{}, false
+	}
+
+	principal, ok := authenticatedPartnerPrincipal(c)
+	if !ok {
+		return checkoutsessionuc.SelectCreditKindInput{}, false
+	}
+
+	var req selectCreditKindRequest
+	if !serdser.Bind(c, &req, binding.JSON) {
+		return checkoutsessionuc.SelectCreditKindInput{}, false
+	}
+
+	return checkoutsessionuc.SelectCreditKindInput{
+		Token:              token,
+		ExternalMerchantID: principal.ExternalMerchantID,
+		MerchantOutletID:   principal.MerchantOutletID,
+		CreditKind:         req.CreditKind,
+	}, true
+}
+
+func toSelectSelectionInput(c *gin.Context) (checkoutsessionuc.SelectSelectionInput, bool) {
+	token, ok := checkoutTokenParam(c)
+	if !ok {
+		return checkoutsessionuc.SelectSelectionInput{}, false
+	}
+
+	var req selectSelectionRequest
+	if !serdser.Bind(c, &req, binding.JSON) {
+		return checkoutsessionuc.SelectSelectionInput{}, false
+	}
+
+	return checkoutsessionuc.SelectSelectionInput{
+		Token:                        token,
+		CreditKind:                   req.CreditKind,
+		ExpectedEvaluationGeneration: req.ExpectedEvaluationGeneration,
+	}, true
 }

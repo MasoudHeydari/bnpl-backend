@@ -2,9 +2,11 @@ package financingplanrs
 
 import (
 	"fmt"
+	"strconv"
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/gin-gonic/gin/binding"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
@@ -191,4 +193,161 @@ func actorFromContext(c *gin.Context) (model.SubjectID, bool) {
 	}
 
 	return auth.SubjectID, true
+}
+
+func toActivateInput(c *gin.Context) (financingplanuc.ActivatePlanInput, bool) {
+	commandID, ok := serdser.RequireCommandID(c)
+	if !ok {
+		return financingplanuc.ActivatePlanInput{}, false
+	}
+
+	actor, ok := actorFromContext(c)
+	if !ok {
+		return financingplanuc.ActivatePlanInput{}, false
+	}
+
+	planID, ok := planIDParam(c)
+	if !ok {
+		return financingplanuc.ActivatePlanInput{}, false
+	}
+
+	versionID, ok := versionIDParam(c)
+	if !ok {
+		return financingplanuc.ActivatePlanInput{}, false
+	}
+
+	return financingplanuc.ActivatePlanInput{
+		CommandID: commandID,
+		PlanID:    planID,
+		VersionID: versionID,
+		Actor:     actor,
+	}, true
+}
+
+func toCreateInput(c *gin.Context) (financingplanuc.CreatePlanInput, bool) {
+	commandID, ok := serdser.RequireCommandID(c)
+	if !ok {
+		return financingplanuc.CreatePlanInput{}, false
+	}
+
+	actor, ok := actorFromContext(c)
+	if !ok {
+		return financingplanuc.CreatePlanInput{}, false
+	}
+
+	var req createPlanRequest
+	if !serdser.Bind(c, &req, binding.JSON) {
+		return financingplanuc.CreatePlanInput{}, false
+	}
+
+	visible := req.CatalogVisible == nil || *req.CatalogVisible
+	return financingplanuc.CreatePlanInput{
+		CommandID:  commandID,
+		Code:       req.Code,
+		Name:       req.Name,
+		CreditKind: req.CreditKind,
+		Actor:      actor,
+		Catalog:    model.FinancingPlanCatalogRule{Visible: visible, Requestable: req.CatalogRequestable},
+	}, true
+}
+
+func toCreateVersionInput(c *gin.Context) (financingplanuc.CreateVersionInput, bool) {
+	commandID, ok := serdser.RequireCommandID(c)
+	if !ok {
+		return financingplanuc.CreateVersionInput{}, false
+	}
+
+	planID, ok := planIDParam(c)
+	if !ok {
+		return financingplanuc.CreateVersionInput{}, false
+	}
+
+	actor, ok := actorFromContext(c)
+	if !ok {
+		return financingplanuc.CreateVersionInput{}, false
+	}
+
+	var req createVersionRequest
+	if !serdser.Bind(c, &req, binding.JSON) {
+		return financingplanuc.CreateVersionInput{}, false
+	}
+
+	return financingplanuc.CreateVersionInput{
+		CommandID:              commandID,
+		PlanID:                 planID,
+		InstallmentCount:       req.InstallmentCount,
+		InitialPaymentRequired: req.InitialPaymentRequired,
+		Schedule:               req.Schedule,
+		Actor:                  actor,
+	}, true
+}
+
+func toListInput(c *gin.Context) (financingplanuc.ListInput, bool) {
+	limit := 0
+
+	if raw := c.Query("limit"); raw != "" {
+		parsed, err := strconv.Atoi(raw)
+		if err != nil {
+			serdser.SerErr(c, cerr.InvalidArgument(errInvalid("limit")))
+
+			return financingplanuc.ListInput{}, false
+		}
+
+		limit = parsed
+	}
+
+	return financingplanuc.ListInput{
+		Status:     model.FinancingPlanStatus(c.Query("status")),
+		CreditKind: model.CreditKind(c.Query("credit_kind")),
+		AfterCode:  c.Query("after"),
+		Limit:      limit,
+	}, true
+}
+
+func toPublishInput(c *gin.Context) (financingplanuc.PublishVersionInput, bool) {
+	commandID, ok := serdser.RequireCommandID(c)
+	if !ok {
+		return financingplanuc.PublishVersionInput{}, false
+	}
+
+	planID, ok := planIDParam(c)
+	if !ok {
+		return financingplanuc.PublishVersionInput{}, false
+	}
+
+	versionID, ok := versionIDParam(c)
+	if !ok {
+		return financingplanuc.PublishVersionInput{}, false
+	}
+
+	actor, ok := actorFromContext(c)
+	if !ok {
+		return financingplanuc.PublishVersionInput{}, false
+	}
+
+	return financingplanuc.PublishVersionInput{
+		CommandID: commandID,
+		PlanID:    planID,
+		VersionID: versionID,
+		Actor:     actor,
+	}, true
+}
+
+func toRetireInput(c *gin.Context) (financingplanuc.RetirePlanInput, bool) {
+	commandID, ok := serdser.RequireCommandID(c)
+	if !ok {
+		return financingplanuc.RetirePlanInput{}, false
+	}
+
+	actor, ok := actorFromContext(c)
+	if !ok {
+		return financingplanuc.RetirePlanInput{}, false
+	}
+
+	planID, ok := planIDParam(c)
+	if !ok {
+		return financingplanuc.RetirePlanInput{}, false
+	}
+
+	return financingplanuc.RetirePlanInput{CommandID: commandID, Actor: actor, PlanID: planID}, true
 }

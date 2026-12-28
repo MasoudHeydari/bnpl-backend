@@ -2,9 +2,6 @@ package merchantparticipationrs
 
 import (
 	"github.com/gin-gonic/gin"
-	"github.com/gin-gonic/gin/binding"
-	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
-	"github.com/parstis/bnpl-backend/pkg/core/usecase/merchantparticipationuc"
 )
 
 // selectOnboardingChannel serves the trusted Development workspace.
@@ -55,23 +52,11 @@ import (
 //	@Security PermissionAuth
 //	@Router /api/v1/merchant/onboarding-draft/channel [put]
 func (rs developmentOnboardingResource) selectOnboardingChannel(c *gin.Context) {
-	auth, ok := authFromContext(c)
+	input, ok := toSelectOnboardingChannelInput(c)
 	if !ok {
 		return
 	}
 
-	command, ok := serdser.RequireCommandID(c)
-	if !ok {
-		return
-	}
-
-	var input onboardingChannelRequest
-	if !serdser.Bind(c, &input, binding.JSON) {
-		return
-	}
-
-	draft, err := rs.drafts.SelectChannel(c.Request.Context(), merchantparticipationuc.SelectOnboardingDraftChannel{
-		Auth: auth, CommandID: command, DraftID: input.DraftID, ExpectedRevision: input.ExpectedRevision, ChannelID: input.ChannelID,
-	})
+	draft, err := rs.drafts.SelectChannel(c.Request.Context(), input)
 	sendOnboardingDraft(c, draft, err)
 }

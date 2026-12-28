@@ -109,3 +109,65 @@ func bind(c *gin.Context, input any) bool {
 
 	return serdser.Bind(c, input, commandJSON{})
 }
+
+func toProposeInput(c *gin.Context) (merchantcommercialtermsuc.ProposeInput, bool) {
+	auth, ok := trustedAuth(c)
+	if !ok {
+		return merchantcommercialtermsuc.ProposeInput{}, false
+	}
+
+	id, ok := merchantProfileParam(c)
+	if !ok {
+		return merchantcommercialtermsuc.ProposeInput{}, false
+	}
+
+	var request proposeRequest
+	if !bind(c, &request) {
+		return merchantcommercialtermsuc.ProposeInput{}, false
+	}
+
+	return merchantcommercialtermsuc.ProposeInput{
+		Auth:                   auth,
+		CommandID:              request.CommandID,
+		MerchantProfileID:      id,
+		AgreementID:            request.AgreementID,
+		FinancingPlanVersionID: request.FinancingPlanVersionID,
+		Channel:                request.Channel,
+		Terms:                  *request.Terms,
+		Reason:                 request.Reason,
+	}, true
+}
+
+func toReviewInput(c *gin.Context) (merchantcommercialtermsuc.ReviewInput, bool) {
+	const op = "merchantcommercialtermsrs.resource.review"
+
+	auth, ok := trustedAuth(c)
+	if !ok {
+		return merchantcommercialtermsuc.ReviewInput{}, false
+	}
+
+	id, ok := merchantProfileParam(c)
+	if !ok {
+		return merchantcommercialtermsuc.ReviewInput{}, false
+	}
+
+	proposalID, err := model.ParseDecisionID(c.Param("proposal_id"))
+	if err != nil || proposalID.IsZero() {
+		serdser.SerErr(c, cerr.InvalidArgument(fmt.Errorf("%s: valid internal proposal id is required", op)))
+		return merchantcommercialtermsuc.ReviewInput{}, false
+	}
+
+	var request reviewRequest
+	if !bind(c, &request) {
+		return merchantcommercialtermsuc.ReviewInput{}, false
+	}
+
+	return merchantcommercialtermsuc.ReviewInput{
+		Auth:              auth,
+		CommandID:         request.CommandID,
+		MerchantProfileID: id,
+		ProposalID:        proposalID,
+		Approve:           *request.Approve,
+		Reason:            request.Reason,
+	}, true
+}

@@ -2,9 +2,7 @@ package businesspartnerrs
 
 import (
 	"github.com/gin-gonic/gin"
-	"github.com/gin-gonic/gin/binding"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
-	"github.com/parstis/bnpl-backend/pkg/core/usecase/businesspartnermembershipuc"
 )
 
 // cancelTermination handles POST /api/v1/admin/business/partners/{id}/memberships/{membership_id}/cancel-termination.
@@ -59,32 +57,12 @@ import (
 //	@Security		PermissionAuth
 //	@Router			/api/v1/admin/business/partners/{id}/memberships/{membership_id}/cancel-termination [post]
 func (rs *resource) cancelTermination(c *gin.Context) {
-	partnerID, ok := partnerIDParam(c)
+	input, ok := toCancelTerminationInput(c)
 	if !ok {
 		return
 	}
 
-	membershipID, ok := membershipIDParam(c)
-	if !ok {
-		return
-	}
-
-	actor, ok := actorFromContext(c)
-	if !ok {
-		return
-	}
-
-	var req commandRequest
-	if !serdser.Bind(c, &req, binding.JSON) {
-		return
-	}
-
-	output, err := rs.membershipUC.CancelTermination(c.Request.Context(), businesspartnermembershipuc.MembershipInput{
-		BusinessPartnerID: partnerID,
-		MembershipID:      membershipID,
-		CommandID:         req.CommandID,
-		ActorID:           actor,
-	})
+	output, err := rs.membershipUC.CancelTermination(c.Request.Context(), input)
 	if err != nil {
 		serdser.SerErr(c, err)
 

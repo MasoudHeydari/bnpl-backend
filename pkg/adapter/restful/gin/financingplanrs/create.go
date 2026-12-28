@@ -4,10 +4,7 @@ import (
 	"net/http"
 
 	"github.com/gin-gonic/gin"
-	"github.com/gin-gonic/gin/binding"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
-	"github.com/parstis/bnpl-backend/pkg/core/model"
-	"github.com/parstis/bnpl-backend/pkg/core/usecase/financingplanuc"
 )
 
 // create handles POST /api/v1/admin/financing/plans.
@@ -62,30 +59,12 @@ import (
 //	@Param			Idempotency-Key	header	string	true	"Canonical nonzero command UUID; reuse on retries"	format(uuid)
 //	@Router			/api/v1/admin/financing/plans [post]
 func (rs *resource) create(c *gin.Context) {
-	commandID, ok := serdser.RequireCommandID(c)
+	input, ok := toCreateInput(c)
 	if !ok {
 		return
 	}
 
-	actor, ok := actorFromContext(c)
-	if !ok {
-		return
-	}
-
-	var req createPlanRequest
-	if !serdser.Bind(c, &req, binding.JSON) {
-		return
-	}
-
-	visible := req.CatalogVisible == nil || *req.CatalogVisible
-	plan, err := rs.uc.CreatePlan(c.Request.Context(), financingplanuc.CreatePlanInput{
-		CommandID:  commandID,
-		Code:       req.Code,
-		Name:       req.Name,
-		CreditKind: req.CreditKind,
-		Actor:      actor,
-		Catalog:    model.FinancingPlanCatalogRule{Visible: visible, Requestable: req.CatalogRequestable},
-	})
+	plan, err := rs.uc.CreatePlan(c.Request.Context(), input)
 	if err != nil {
 		serdser.SerErr(c, err)
 

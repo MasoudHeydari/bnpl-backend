@@ -9,6 +9,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/gin-gonic/gin/binding"
 	"github.com/google/uuid"
+	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/pagination"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/header"
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
@@ -486,4 +487,190 @@ func limitQuery(c *gin.Context) (uint, bool) {
 	}
 
 	return uint(parsed), true
+}
+
+func toApproveEligibilityInput(c *gin.Context) (businesspartnermembershipuc.ApproveEligibilityInput, bool) {
+	partnerID, ok := partnerIDParam(c)
+	if !ok {
+		return businesspartnermembershipuc.ApproveEligibilityInput{}, false
+	}
+
+	actor, ok := actorFromContext(c)
+	if !ok {
+		return businesspartnermembershipuc.ApproveEligibilityInput{}, false
+	}
+
+	var req approveEligibilityRequest
+	if !serdser.Bind(c, &req, binding.JSON) {
+		return businesspartnermembershipuc.ApproveEligibilityInput{}, false
+	}
+
+	return businesspartnermembershipuc.ApproveEligibilityInput{
+		BusinessPartnerID: partnerID,
+		CreditOwnerID:     req.CreditOwnerID,
+		CommandID:         req.CommandID,
+		ActorID:           actor,
+	}, true
+}
+
+func toCancelTerminationInput(c *gin.Context) (businesspartnermembershipuc.MembershipInput, bool) {
+	partnerID, ok := partnerIDParam(c)
+	if !ok {
+		return businesspartnermembershipuc.MembershipInput{}, false
+	}
+
+	membershipID, ok := membershipIDParam(c)
+	if !ok {
+		return businesspartnermembershipuc.MembershipInput{}, false
+	}
+
+	actor, ok := actorFromContext(c)
+	if !ok {
+		return businesspartnermembershipuc.MembershipInput{}, false
+	}
+
+	var req commandRequest
+	if !serdser.Bind(c, &req, binding.JSON) {
+		return businesspartnermembershipuc.MembershipInput{}, false
+	}
+
+	return businesspartnermembershipuc.MembershipInput{
+		BusinessPartnerID: partnerID,
+		MembershipID:      membershipID,
+		CommandID:         req.CommandID,
+		ActorID:           actor,
+	}, true
+}
+
+func toCommandInput(c *gin.Context) (businesspartnermembershipuc.MembershipInput, bool) {
+	partnerID, ok := partnerIDParam(c)
+	if !ok {
+		return businesspartnermembershipuc.MembershipInput{}, false
+	}
+
+	membershipID, ok := membershipIDParam(c)
+	if !ok {
+		return businesspartnermembershipuc.MembershipInput{}, false
+	}
+
+	actor, ok := actorFromContext(c)
+	if !ok {
+		return businesspartnermembershipuc.MembershipInput{}, false
+	}
+
+	var req commandRequest
+	if !serdser.Bind(c, &req, binding.JSON) {
+		return businesspartnermembershipuc.MembershipInput{}, false
+	}
+
+	return businesspartnermembershipuc.MembershipInput{
+		BusinessPartnerID: partnerID,
+		MembershipID:      membershipID,
+		CommandID:         req.CommandID,
+		ActorID:           actor,
+	}, true
+}
+
+func toCreatePartnerInput(c *gin.Context) (businesspartneruc.CreateInput, bool) {
+	var req createPartnerRequest
+	if !serdser.Bind(c, &req, binding.JSON) {
+		return businesspartneruc.CreateInput{}, false
+	}
+
+	return businesspartneruc.CreateInput{
+		ExternalOrganizationID: req.ExternalOrganizationID,
+	}, true
+}
+
+func toListInput(c *gin.Context) (businesspartnermembershipuc.ListInput, bool) {
+	partnerID, ok := partnerIDParam(c)
+	if !ok {
+		return businesspartnermembershipuc.ListInput{}, false
+	}
+
+	limit, ok := limitQuery(c)
+	if !ok {
+		return businesspartnermembershipuc.ListInput{}, false
+	}
+
+	return businesspartnermembershipuc.ListInput{
+		BusinessPartnerID: partnerID,
+		Limit:             limit,
+	}, true
+}
+
+func toListObligationsInput(c *gin.Context, access businesspartnerobligationuc.Access) (businesspartnerobligationuc.ListInput, int, bool) {
+	partnerID, ok := partnerIDParam(c)
+	if !ok {
+		return businesspartnerobligationuc.ListInput{}, 0, false
+	}
+
+	actor, ok := subjectFromContext(c)
+	if !ok {
+		return businesspartnerobligationuc.ListInput{}, 0, false
+	}
+
+	page, ok := pagination.ParseKeyset(c)
+	if !ok {
+		return businesspartnerobligationuc.ListInput{}, 0, false
+	}
+
+	fetch, limit := pagination.KeysetWindow(page)
+
+	return businesspartnerobligationuc.ListInput{
+		BusinessPartnerID: partnerID,
+		Access:            access,
+		ActorSubjectID:    actor,
+		Page:              fetch,
+	}, limit, true
+}
+
+func toSubmitInput(c *gin.Context) (businesspartnermembershipuc.SubmitInput, bool) {
+	partnerID, ok := partnerIDParam(c)
+	if !ok {
+		return businesspartnermembershipuc.SubmitInput{}, false
+	}
+
+	actor, ok := actorFromContext(c)
+	if !ok {
+		return businesspartnermembershipuc.SubmitInput{}, false
+	}
+
+	var req submitMembershipRequest
+	if !serdser.Bind(c, &req, binding.JSON) {
+		return businesspartnermembershipuc.SubmitInput{}, false
+	}
+
+	return businesspartnermembershipuc.SubmitInput{
+		BusinessPartnerID:     partnerID,
+		CreditOwnerID:         req.CreditOwnerID,
+		EligibilityDecisionID: req.EligibilityDecisionID,
+		CommandID:             req.CommandID,
+		ActorID:               actor,
+	}, true
+}
+
+func toTransferInput(c *gin.Context) (businesspartnermembershipuc.TransferInput, bool) {
+	partnerID, ok := partnerIDParam(c)
+	if !ok {
+		return businesspartnermembershipuc.TransferInput{}, false
+	}
+
+	actor, ok := actorFromContext(c)
+	if !ok {
+		return businesspartnermembershipuc.TransferInput{}, false
+	}
+
+	var req transferRequest
+	if !serdser.Bind(c, &req, binding.JSON) {
+		return businesspartnermembershipuc.TransferInput{}, false
+	}
+
+	return businesspartnermembershipuc.TransferInput{
+		BusinessPartnerID:     partnerID,
+		CreditOwnerID:         req.CreditOwnerID,
+		EligibilityDecisionID: req.EligibilityDecisionID,
+		CommandID:             req.CommandID,
+		ActorID:               actor,
+	}, true
 }

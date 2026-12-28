@@ -4,9 +4,7 @@ import (
 	"net/http"
 
 	"github.com/gin-gonic/gin"
-	"github.com/gin-gonic/gin/binding"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
-	"github.com/parstis/bnpl-backend/pkg/core/usecase/merchantparticipationuc"
 )
 
 // bindPoint binds one sealed submission to a pending point only.
@@ -57,20 +55,13 @@ import (
 //	@Security PermissionAuth
 //	@Router /api/v1/admin/merchant/onboarding-points/bind [post]
 func (rs developmentPointResource) bindPoint(c *gin.Context) {
-	command, ok := serdser.RequireCommandID(c)
+	input, ok := toBindPointInput(c)
 	if !ok {
 		return
 	}
 
-	var input bindDevelopmentPointRequest
-	if !serdser.Bind(c, &input, binding.JSON) {
-		return
-	}
-
 	point, err := rs.drafts.BindSealedPoint(c.Request.Context(), rs.repositories.Profiles, rs.repositories.Points,
-		merchantparticipationuc.BindOnboardingPointInput{
-			CommandID: command, MerchantID: input.MerchantID, DraftID: input.DraftID, DraftRevision: input.DraftRevision,
-		})
+		input)
 	if err != nil {
 		serdser.SerErr(c, err)
 		return

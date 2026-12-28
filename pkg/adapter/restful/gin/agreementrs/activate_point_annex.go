@@ -4,9 +4,7 @@ import (
 	"net/http"
 
 	"github.com/gin-gonic/gin"
-	"github.com/gin-gonic/gin/binding"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
-	"github.com/parstis/bnpl-backend/pkg/core/usecase/agreementuc"
 )
 
 // Independently activate a point Annex.
@@ -57,24 +55,12 @@ import (
 //	@Security PermissionAuth
 //	@Router /api/v1/admin/agreements/point-annexes/{id}/activate [post]
 func (rs developmentPointAnnexResource) activatePointAnnex(c *gin.Context) {
-	id, ok := agreementIDParam(c, "id")
+	input, ok := toActivatePointAnnexInput(c)
 	if !ok {
 		return
 	}
 
-	var req activateMasterRequest
-	if !serdser.Bind(c, &req, binding.JSON) {
-		return
-	}
-
-	command, ok := serdser.RequireCommandID(c)
-	if !ok {
-		return
-	}
-
-	out, err := rs.uc.ActivatePointAnnex(c.Request.Context(), rs.sources, agreementuc.ActivatePointAnnexInput{
-		CommandID: command, AgreementID: id, ConsentCommandID: req.ConsentCommandID,
-	})
+	out, err := rs.uc.ActivatePointAnnex(c.Request.Context(), rs.sources, input)
 	if err != nil {
 		serdser.SerErr(c, err)
 		return

@@ -4,9 +4,7 @@ import (
 	"net/http"
 
 	"github.com/gin-gonic/gin"
-	"github.com/gin-gonic/gin/binding"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
-	"github.com/parstis/bnpl-backend/pkg/core/usecase/checkoutsessionuc"
 )
 
 // SelectSelection handles PUT /api/v1/checkout-sessions/{token}/selection.
@@ -44,23 +42,14 @@ import (
 //	@Header			500		{string}	X-Correlation-Id	"Always set: reuse inbound value or generate"
 //	@Router			/api/v1/checkout-sessions/{token}/selection [put]
 func (rs *resource) SelectSelection(c *gin.Context) {
-	token, ok := checkoutTokenParam(c)
+	input, ok := toSelectSelectionInput(c)
 	if !ok {
-		return
-	}
-
-	var req selectSelectionRequest
-	if !serdser.Bind(c, &req, binding.JSON) {
 		return
 	}
 
 	output, err := rs.checkoutSession.SelectSelection(
 		c.Request.Context(),
-		checkoutsessionuc.SelectSelectionInput{
-			Token:                        token,
-			CreditKind:                   req.CreditKind,
-			ExpectedEvaluationGeneration: req.ExpectedEvaluationGeneration,
-		},
+		input,
 	)
 	if err != nil {
 		serdser.SerErr(c, err)

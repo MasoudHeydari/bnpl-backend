@@ -4,11 +4,7 @@ import (
 	"net/http"
 
 	"github.com/gin-gonic/gin"
-	"github.com/gin-gonic/gin/binding"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
-	"github.com/parstis/bnpl-backend/pkg/core/cerr"
-	"github.com/parstis/bnpl-backend/pkg/core/model"
-	"github.com/parstis/bnpl-backend/pkg/core/usecase/merchantparticipationuc"
 )
 
 // activatePoint advances an exact Point after existing legal and commercial approvals.
@@ -39,30 +35,12 @@ import (
 //	@Security PermissionAuth
 //	@Router /api/v1/merchant/onboarding/points/{point_id}/activate [post]
 func (rs pointActivationResource) activatePoint(c *gin.Context) {
-	auth, ok := authFromContext(c)
+	input, ok := toActivatePointInput(c)
 	if !ok {
 		return
 	}
 
-	point, err := model.ParseMerchantAcceptancePointID(c.Param("point_id"))
-	if err != nil {
-		serdser.SerErr(c, cerr.InvalidArgument(err))
-		return
-	}
-
-	var req pointActivationRequest
-	if !serdser.Bind(c, &req, binding.JSON) {
-		return
-	}
-
-	command, ok := serdser.RequireCommandID(c)
-	if !ok {
-		return
-	}
-
-	out, err := rs.activate(c.Request.Context(), merchantparticipationuc.AutoActivatePointInput{
-		CommandID: command, PointID: point, ExpectedRevision: *req.ExpectedRevision, Auth: auth,
-	})
+	out, err := rs.activate(c.Request.Context(), input)
 	if err != nil {
 		serdser.SerErr(c, err)
 		return

@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/gin-gonic/gin/binding"
 	"github.com/google/uuid"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
@@ -311,4 +312,127 @@ func authFromContext(c *gin.Context) (permission.AuthContext, bool) {
 	}
 
 	return auth, true
+}
+
+func toDecideFinancingInput(c *gin.Context, action merchanteligibilityuc.Action) (merchanteligibilityuc.DecideFinancingInput, bool) {
+	auth, ok := authFromContext(c)
+	if !ok {
+		return merchanteligibilityuc.DecideFinancingInput{}, false
+	}
+
+	profileID, ok := merchantProfileIDParam(c)
+	if !ok {
+		return merchanteligibilityuc.DecideFinancingInput{}, false
+	}
+
+	planID, ok := planIDParam(c)
+	if !ok {
+		return merchanteligibilityuc.DecideFinancingInput{}, false
+	}
+
+	var req decideFinancingRequest
+	if !serdser.Bind(c, &req, binding.JSON) {
+		return merchanteligibilityuc.DecideFinancingInput{}, false
+	}
+
+	return merchanteligibilityuc.DecideFinancingInput{
+		Auth:              auth,
+		MerchantProfileID: profileID,
+		FinancingPlanID:   planID,
+		VersionID:         req.VersionID,
+		Action:            action,
+		CommandID:         req.CommandID,
+		ReasonCodes:       req.ReasonCodes,
+	}, true
+}
+
+func toDecideChannelInput(c *gin.Context, action merchanteligibilityuc.Action) (merchanteligibilityuc.DecideChannelInput, bool) {
+	auth, ok := authFromContext(c)
+	if !ok {
+		return merchanteligibilityuc.DecideChannelInput{}, false
+	}
+
+	profileID, ok := merchantProfileIDParam(c)
+	if !ok {
+		return merchanteligibilityuc.DecideChannelInput{}, false
+	}
+
+	channel, ok := channelParam(c)
+	if !ok {
+		return merchanteligibilityuc.DecideChannelInput{}, false
+	}
+
+	var req decideRequest
+	if !serdser.Bind(c, &req, binding.JSON) {
+		return merchanteligibilityuc.DecideChannelInput{}, false
+	}
+
+	return merchanteligibilityuc.DecideChannelInput{
+		Auth:              auth,
+		MerchantProfileID: profileID,
+		Channel:           channel,
+		Action:            action,
+		CommandID:         req.CommandID,
+		ReasonCodes:       req.ReasonCodes,
+	}, true
+}
+
+func toListCatalogInput(c *gin.Context) (merchanteligibilityuc.ListCatalogInput, bool) {
+	auth, ok := authFromContext(c)
+	if !ok {
+		return merchanteligibilityuc.ListCatalogInput{}, false
+	}
+
+	return merchanteligibilityuc.ListCatalogInput{Auth: auth}, true
+}
+
+func toListChannelsInput(c *gin.Context) (merchanteligibilityuc.ListChannelsInput, bool) {
+	auth, ok := authFromContext(c)
+	if !ok {
+		return merchanteligibilityuc.ListChannelsInput{}, false
+	}
+
+	return merchanteligibilityuc.ListChannelsInput{Auth: auth}, true
+}
+
+func toRequestChannelInput(c *gin.Context) (merchanteligibilityuc.RequestChannelInput, bool) {
+	auth, ok := authFromContext(c)
+	if !ok {
+		return merchanteligibilityuc.RequestChannelInput{}, false
+	}
+
+	var req requestChannelRequest
+	if !serdser.Bind(c, &req, binding.JSON) {
+		return merchanteligibilityuc.RequestChannelInput{}, false
+	}
+
+	commandID, ok := serdser.RequireCommandID(c)
+	if !ok {
+		return merchanteligibilityuc.RequestChannelInput{}, false
+	}
+
+	return merchanteligibilityuc.RequestChannelInput{
+		Auth:      auth,
+		Channel:   req.Channel,
+		CommandID: commandID,
+	}, true
+}
+
+func toRequestFinancingInput(c *gin.Context) (merchanteligibilityuc.RequestFinancingInput, bool) {
+	auth, ok := authFromContext(c)
+	if !ok {
+		return merchanteligibilityuc.RequestFinancingInput{}, false
+	}
+
+	var req requestFinancingRequest
+	if !serdser.Bind(c, &req, binding.JSON) {
+		return merchanteligibilityuc.RequestFinancingInput{}, false
+	}
+
+	return merchanteligibilityuc.RequestFinancingInput{
+		Auth:      auth,
+		PlanCode:  req.PlanCode,
+		VersionID: req.VersionID,
+		CommandID: req.CommandID,
+	}, true
 }

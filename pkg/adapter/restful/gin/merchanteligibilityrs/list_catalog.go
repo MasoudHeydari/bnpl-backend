@@ -3,7 +3,6 @@ package merchanteligibilityrs
 import (
 	"github.com/gin-gonic/gin"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
-	"github.com/parstis/bnpl-backend/pkg/core/usecase/merchanteligibilityuc"
 )
 
 // listCatalog handles GET /api/v1/merchant/financingeligibilities.
@@ -41,12 +40,12 @@ import (
 //	@Security		PermissionAuth
 //	@Router			/api/v1/merchant/financingeligibilities [get]
 func (rs *resource) listCatalog(c *gin.Context) {
-	auth, ok := authFromContext(c)
+	input, ok := toListCatalogInput(c)
 	if !ok {
 		return
 	}
 
-	entries, err := rs.uc.ListCatalog(c.Request.Context(), merchanteligibilityuc.ListCatalogInput{Auth: auth})
+	entries, err := rs.uc.ListCatalog(c.Request.Context(), input)
 	if err != nil {
 		serdser.SerErr(c, err)
 

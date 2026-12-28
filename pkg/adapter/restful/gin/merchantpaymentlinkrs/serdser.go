@@ -308,3 +308,81 @@ func toRotateInput(c *gin.Context) (merchantpaymentlinkuc.RotateInput, bool) {
 		IdempotencyKey:     key,
 	}, true
 }
+
+func toGetInput(c *gin.Context) (merchantpaymentlinkuc.GetInput, bool) {
+	workspace, ok := authenticatedWorkspace(c)
+	if !ok {
+		return merchantpaymentlinkuc.GetInput{}, false
+	}
+
+	linkID, ok := pathLinkID(c)
+	if !ok {
+		return merchantpaymentlinkuc.GetInput{}, false
+	}
+
+	return merchantpaymentlinkuc.GetInput{
+		ExternalMerchantID: workspace.MerchantID,
+		OutletScope:        workspace.Scope,
+		LinkID:             linkID,
+	}, true
+}
+
+func toHistoryInput(c *gin.Context) (merchantpaymentlinkuc.HistoryInput, bool) {
+	workspace, ok := authenticatedWorkspace(c)
+	if !ok {
+		return merchantpaymentlinkuc.HistoryInput{}, false
+	}
+
+	linkID, ok := pathLinkID(c)
+	if !ok {
+		return merchantpaymentlinkuc.HistoryInput{}, false
+	}
+
+	return merchantpaymentlinkuc.HistoryInput{
+		ExternalMerchantID: workspace.MerchantID,
+		OutletScope:        workspace.Scope,
+		LinkID:             linkID,
+	}, true
+}
+
+func toListInput(c *gin.Context) (merchantpaymentlinkuc.ListInput, bool) {
+	workspace, ok := authenticatedWorkspace(c)
+	if !ok {
+		return merchantpaymentlinkuc.ListInput{}, false
+	}
+
+	var pointID *model.MerchantAcceptancePointID
+	if raw := strings.TrimSpace(c.Query("point_id")); raw != "" {
+		parsed, parseErr := model.ParseMerchantAcceptancePointID(raw)
+		if parseErr != nil {
+			serdser.SerErr(c, cerr.InvalidArgument(fmt.Errorf("invalid point_id: %w", parseErr)))
+			return merchantpaymentlinkuc.ListInput{}, false
+		}
+
+		pointID = &parsed
+	}
+
+	return merchantpaymentlinkuc.ListInput{
+		ExternalMerchantID: workspace.MerchantID,
+		OutletScope:        workspace.Scope,
+		PointID:            pointID,
+	}, true
+}
+
+func toRevokeInput(c *gin.Context) (merchantpaymentlinkuc.RevokeInput, bool) {
+	workspace, ok := authenticatedWorkspace(c)
+	if !ok {
+		return merchantpaymentlinkuc.RevokeInput{}, false
+	}
+
+	linkID, ok := pathLinkID(c)
+	if !ok {
+		return merchantpaymentlinkuc.RevokeInput{}, false
+	}
+
+	return merchantpaymentlinkuc.RevokeInput{
+		ExternalMerchantID: workspace.MerchantID,
+		OutletScope:        workspace.Scope,
+		LinkID:             linkID,
+	}, true
+}

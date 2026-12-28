@@ -4,10 +4,7 @@ import (
 	"net/http"
 
 	"github.com/gin-gonic/gin"
-	"github.com/gin-gonic/gin/binding"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
-	"github.com/parstis/bnpl-backend/pkg/core/permission"
-	"github.com/parstis/bnpl-backend/pkg/core/usecase/agreementuc"
 )
 
 // activateTemplate handles POST /api/v1/admin/agreementtemplates/{template_id}/activate.
@@ -64,35 +61,12 @@ import (
 //	@Security		PermissionAuth
 //	@Router			/api/v1/admin/agreementtemplates/{template_id}/activate [post]
 func (rs *resource) activateTemplate(c *gin.Context) {
-	templateID, ok := templateIDParam(c)
+	input, ok := toActivateTemplateInput(c)
 	if !ok {
 		return
 	}
 
-	actor, ok := actorFromContext(c)
-	if !ok {
-		return
-	}
-
-	var req activateTemplateRequest
-	if !serdser.Bind(c, &req, binding.JSON) {
-		return
-	}
-
-	commandID, ok := serdser.RequireCommandID(c)
-	if !ok {
-		return
-	}
-
-	auth, _ := permission.FromContext(c.Request.Context())
-
-	template, err := rs.uc.ActivateTemplate(c.Request.Context(), agreementuc.ActivateTemplateInput{
-		CommandID:  commandID,
-		Scope:      auth,
-		Actor:      actor,
-		TemplateID: templateID,
-		Version:    req.Version,
-	})
+	template, err := rs.uc.ActivateTemplate(c.Request.Context(), input)
 	if err != nil {
 		serdser.SerErr(c, err)
 

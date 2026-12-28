@@ -4,7 +4,6 @@ import (
 	"net/http"
 
 	"github.com/gin-gonic/gin"
-	"github.com/gin-gonic/gin/binding"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/merchantparticipationuc"
@@ -54,13 +53,8 @@ import (
 //	@Security PermissionAuth
 //	@Router /api/v1/admin/merchant/onboarding-points/eligibility [post]
 func (rs developmentPointResource) decidePointEligibility(c *gin.Context) {
-	command, ok := serdser.RequireCommandID(c)
+	input, ok := toDecidePointEligibilityInput(c)
 	if !ok {
-		return
-	}
-
-	var in pointEligibilityRequest
-	if !serdser.Bind(c, &in, binding.JSON) {
 		return
 	}
 
@@ -69,10 +63,7 @@ func (rs developmentPointResource) decidePointEligibility(c *gin.Context) {
 		merchantparticipationuc.PointEligibilityRepositories{
 			Profiles: rs.repositories.Profiles, Points: rs.repositories.Points, Plans: rs.repositories.Plans,
 		},
-		merchantparticipationuc.DecidePointEligibilityInput{
-			CommandID: command, MerchantID: in.MerchantID, PointID: in.PointID,
-			PlanID: in.PlanID, PlanVersionID: in.PlanVersionID, Status: in.Status,
-		},
+		input,
 	)
 	if err != nil {
 		serdser.SerErr(c, err)

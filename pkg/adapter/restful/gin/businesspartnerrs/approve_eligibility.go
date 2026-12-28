@@ -2,9 +2,7 @@ package businesspartnerrs
 
 import (
 	"github.com/gin-gonic/gin"
-	"github.com/gin-gonic/gin/binding"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
-	"github.com/parstis/bnpl-backend/pkg/core/usecase/businesspartnermembershipuc"
 )
 
 // approveEligibility handles POST /api/v1/admin/business/partners/{id}/memberships/eligibility.
@@ -58,27 +56,12 @@ import (
 //	@Security		PermissionAuth
 //	@Router			/api/v1/admin/business/partners/{id}/memberships/eligibility [post]
 func (rs *resource) approveEligibility(c *gin.Context) {
-	partnerID, ok := partnerIDParam(c)
+	input, ok := toApproveEligibilityInput(c)
 	if !ok {
 		return
 	}
 
-	actor, ok := actorFromContext(c)
-	if !ok {
-		return
-	}
-
-	var req approveEligibilityRequest
-	if !serdser.Bind(c, &req, binding.JSON) {
-		return
-	}
-
-	output, err := rs.membershipUC.ApproveEligibility(c.Request.Context(), businesspartnermembershipuc.ApproveEligibilityInput{
-		BusinessPartnerID: partnerID,
-		CreditOwnerID:     req.CreditOwnerID,
-		CommandID:         req.CommandID,
-		ActorID:           actor,
-	})
+	output, err := rs.membershipUC.ApproveEligibility(c.Request.Context(), input)
 	if err != nil {
 		serdser.SerErr(c, err)
 

@@ -4,9 +4,7 @@ import (
 	"net/http"
 
 	"github.com/gin-gonic/gin"
-	"github.com/gin-gonic/gin/binding"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
-	"github.com/parstis/bnpl-backend/pkg/core/usecase/checkoutsessionuc"
 )
 
 // SelectCreditKind handles PUT /api/v1/partner/checkout-sessions/{checkout_session_id}/credit-kind.
@@ -54,29 +52,14 @@ import (
 //	@Security		TerminalID && TerminalAPIKey
 //	@Router			/api/v1/partner/checkout-sessions/{checkout_session_id}/credit-kind [put]
 func (rs *resource) SelectCreditKind(c *gin.Context) {
-	token, ok := checkoutSessionTokenParam(c)
+	input, ok := toSelectCreditKindInput(c)
 	if !ok {
-		return
-	}
-
-	principal, ok := authenticatedPartnerPrincipal(c)
-	if !ok {
-		return
-	}
-
-	var req selectCreditKindRequest
-	if !serdser.Bind(c, &req, binding.JSON) {
 		return
 	}
 
 	output, err := rs.checkoutSession.SelectCreditKind(
 		c.Request.Context(),
-		checkoutsessionuc.SelectCreditKindInput{
-			Token:              token,
-			ExternalMerchantID: principal.ExternalMerchantID,
-			MerchantOutletID:   principal.MerchantOutletID,
-			CreditKind:         req.CreditKind,
-		},
+		input,
 	)
 	if err != nil {
 		serdser.SerErr(c, err)

@@ -3,7 +3,6 @@ package businesspartnerrs
 import (
 	"github.com/gin-gonic/gin"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
-	"github.com/parstis/bnpl-backend/pkg/core/usecase/businesspartnermembershipuc"
 )
 
 // list handles GET /api/v1/admin/business/partners/{id}/memberships.
@@ -48,20 +47,12 @@ import (
 //	@Security		PermissionAuth
 //	@Router			/api/v1/admin/business/partners/{id}/memberships [get]
 func (rs *resource) list(c *gin.Context) {
-	partnerID, ok := partnerIDParam(c)
+	input, ok := toListInput(c)
 	if !ok {
 		return
 	}
 
-	limit, ok := limitQuery(c)
-	if !ok {
-		return
-	}
-
-	memberships, err := rs.membershipUC.List(c.Request.Context(), businesspartnermembershipuc.ListInput{
-		BusinessPartnerID: partnerID,
-		Limit:             limit,
-	})
+	memberships, err := rs.membershipUC.List(c.Request.Context(), input)
 	if err != nil {
 		serdser.SerErr(c, err)
 

@@ -4,10 +4,7 @@ import (
 	"net/http"
 
 	"github.com/gin-gonic/gin"
-	"github.com/gin-gonic/gin/binding"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
-	"github.com/parstis/bnpl-backend/pkg/core/model"
-	"github.com/parstis/bnpl-backend/pkg/core/usecase/agreementuc"
 )
 
 // Reserve an exact point Annex draft.
@@ -57,22 +54,12 @@ import (
 //	@Security PermissionAuth
 //	@Router /api/v1/admin/agreements/point-annexes [post]
 func (rs developmentPointAnnexResource) reservePointAnnex(c *gin.Context) {
-	command, ok := serdser.RequireCommandID(c)
+	input, ok := toReservePointAnnexInput(c)
 	if !ok {
 		return
 	}
 
-	var req reservePointAnnexRequest
-	if !serdser.Bind(c, &req, binding.JSON) {
-		return
-	}
-
-	out, err := rs.uc.ReservePointAnnexDraft(c.Request.Context(), rs.sources, agreementuc.ReservePointAnnexDraftInput{
-		CommandID: command, TemplateCode: req.TemplateCode, MasterID: req.MasterID, ExpectedApproval: req.ExpectedApproval,
-		Scope: model.PointEligibilityScope{
-			MerchantProfileID: req.MerchantProfileID, AcceptancePointID: req.PointID, PlanID: req.PlanID, PlanVersionID: req.PlanVersionID,
-		},
-	})
+	out, err := rs.uc.ReservePointAnnexDraft(c.Request.Context(), rs.sources, input)
 	if err != nil {
 		serdser.SerErr(c, err)
 		return

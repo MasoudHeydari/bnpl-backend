@@ -4,9 +4,7 @@ import (
 	"net/http"
 
 	"github.com/gin-gonic/gin"
-	"github.com/gin-gonic/gin/binding"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
-	"github.com/parstis/bnpl-backend/pkg/core/usecase/financingplanuc"
 )
 
 // createVersion handles POST /api/v1/admin/financing/plans/{plan_id}/versions.
@@ -62,34 +60,12 @@ import (
 //	@Param			Idempotency-Key	header	string	true	"Canonical nonzero command UUID; reuse on retries"	format(uuid)
 //	@Router			/api/v1/admin/financing/plans/{plan_id}/versions [post]
 func (rs *resource) createVersion(c *gin.Context) {
-	commandID, ok := serdser.RequireCommandID(c)
+	input, ok := toCreateVersionInput(c)
 	if !ok {
 		return
 	}
 
-	planID, ok := planIDParam(c)
-	if !ok {
-		return
-	}
-
-	actor, ok := actorFromContext(c)
-	if !ok {
-		return
-	}
-
-	var req createVersionRequest
-	if !serdser.Bind(c, &req, binding.JSON) {
-		return
-	}
-
-	version, err := rs.uc.CreateVersion(c.Request.Context(), financingplanuc.CreateVersionInput{
-		CommandID:              commandID,
-		PlanID:                 planID,
-		InstallmentCount:       req.InstallmentCount,
-		InitialPaymentRequired: req.InitialPaymentRequired,
-		Schedule:               req.Schedule,
-		Actor:                  actor,
-	})
+	version, err := rs.uc.CreateVersion(c.Request.Context(), input)
 	if err != nil {
 		serdser.SerErr(c, err)
 

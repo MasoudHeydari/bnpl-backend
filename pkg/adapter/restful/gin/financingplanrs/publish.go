@@ -5,7 +5,6 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
-	"github.com/parstis/bnpl-backend/pkg/core/usecase/financingplanuc"
 )
 
 // publish handles POST /api/v1/admin/financing/plans/{plan_id}/versions/{version_id}/publish.
@@ -60,32 +59,12 @@ import (
 //	@Param			Idempotency-Key	header	string	true	"Canonical nonzero command UUID; reuse on retries"	format(uuid)
 //	@Router			/api/v1/admin/financing/plans/{plan_id}/versions/{version_id}/publish [post]
 func (rs *resource) publish(c *gin.Context) {
-	commandID, ok := serdser.RequireCommandID(c)
+	input, ok := toPublishInput(c)
 	if !ok {
 		return
 	}
 
-	planID, ok := planIDParam(c)
-	if !ok {
-		return
-	}
-
-	versionID, ok := versionIDParam(c)
-	if !ok {
-		return
-	}
-
-	actor, ok := actorFromContext(c)
-	if !ok {
-		return
-	}
-
-	version, err := rs.uc.PublishVersion(c.Request.Context(), financingplanuc.PublishVersionInput{
-		CommandID: commandID,
-		PlanID:    planID,
-		VersionID: versionID,
-		Actor:     actor,
-	})
+	version, err := rs.uc.PublishVersion(c.Request.Context(), input)
 	if err != nil {
 		serdser.SerErr(c, err)
 

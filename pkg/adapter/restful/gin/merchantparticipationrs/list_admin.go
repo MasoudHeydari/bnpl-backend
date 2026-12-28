@@ -6,7 +6,6 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/pagination"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
-	"github.com/parstis/bnpl-backend/pkg/core/usecase/merchantparticipationuc"
 )
 
 // listAdmin handles GET /api/v1/admin/merchant/participations.
@@ -52,22 +51,12 @@ import (
 //	@Security		PermissionAuth
 //	@Router			/api/v1/admin/merchant/participations [get]
 func (rs *resource) listAdmin(c *gin.Context) {
-	filter, ok := adminFilterFromQuery(c)
+	input, limit, ok := toListAdminInput(c)
 	if !ok {
 		return
 	}
 
-	page, ok := pagination.ParseKeyset(c)
-	if !ok {
-		return
-	}
-
-	fetch, limit := pagination.KeysetWindow(page)
-
-	requests, err := rs.uc.AdminList(c.Request.Context(), merchantparticipationuc.AdminListInput{
-		Filter: filter,
-		Page:   fetch,
-	})
+	requests, err := rs.uc.AdminList(c.Request.Context(), input)
 	if err != nil {
 		serdser.SerErr(c, err)
 

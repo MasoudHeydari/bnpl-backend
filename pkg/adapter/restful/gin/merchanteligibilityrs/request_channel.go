@@ -2,9 +2,7 @@ package merchanteligibilityrs
 
 import (
 	"github.com/gin-gonic/gin"
-	"github.com/gin-gonic/gin/binding"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
-	"github.com/parstis/bnpl-backend/pkg/core/usecase/merchanteligibilityuc"
 )
 
 // requestChannel handles POST /api/v1/merchant/purchasechanneleligibilities.
@@ -63,26 +61,12 @@ import (
 //	@Security		PermissionAuth
 //	@Router			/api/v1/merchant/purchasechanneleligibilities [post]
 func (rs *resource) requestChannel(c *gin.Context) {
-	auth, ok := authFromContext(c)
+	input, ok := toRequestChannelInput(c)
 	if !ok {
 		return
 	}
 
-	var req requestChannelRequest
-	if !serdser.Bind(c, &req, binding.JSON) {
-		return
-	}
-
-	commandID, ok := serdser.RequireCommandID(c)
-	if !ok {
-		return
-	}
-
-	output, err := rs.uc.RequestChannel(c.Request.Context(), merchanteligibilityuc.RequestChannelInput{
-		Auth:      auth,
-		Channel:   req.Channel,
-		CommandID: commandID,
-	})
+	output, err := rs.uc.RequestChannel(c.Request.Context(), input)
 	if err != nil {
 		serdser.SerErr(c, err)
 

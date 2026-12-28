@@ -5,7 +5,6 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
-	"github.com/parstis/bnpl-backend/pkg/core/usecase/checkoutsessionuc"
 )
 
 // ReturnHostedExternal handles GET /api/v1/checkout-sessions/{token}/return.
@@ -33,14 +32,14 @@ import (
 //	@Header			500		{string}	X-Correlation-Id	"Always set: reuse inbound value or generate"
 //	@Router			/api/v1/checkout-sessions/{token}/return [get]
 func (rs *resource) ReturnHostedExternal(c *gin.Context) {
-	token, ok := checkoutTokenParam(c)
+	input, ok := toReturnHostedExternalInput(c)
 	if !ok {
 		return
 	}
 
 	output, err := rs.checkoutSession.ReturnExternal(
 		c.Request.Context(),
-		checkoutsessionuc.ReturnExternalInput{Token: token},
+		input,
 	)
 	if err != nil {
 		serdser.SerErr(c, err)
