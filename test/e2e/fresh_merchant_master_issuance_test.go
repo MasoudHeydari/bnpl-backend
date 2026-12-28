@@ -1,0 +1,122 @@
+//go:build development && e2e
+
+package e2e_test
+
+import (
+	"bytes"
+	"crypto/sha256"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"testing"
+
+	"github.com/stretchr/testify/require"
+
+	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantonboardingdraftrp"
+	"github.com/parstis/bnpl-backend/pkg/core/model"
+	"github.com/parstis/bnpl-backend/pkg/core/permission"
+	"github.com/parstis/bnpl-backend/pkg/core/usecase/agreementuc"
+)
+
+// This focused stage test uses real onboarding HTTP and actual Gotenberg.
+// EnsureOnboardingMaster is the internal progression step until the unified
+// application advance transport is wired. It is not a full purchase E2E.
+func TestE2E_FreshMerchantMasterIssuanceUsesSealedApplication(t *testing.T) {
+	db := newMerchantFreeDevelopmentDatabase(t)
+	base := fakeProviderCheckoutContext(t)
+	app := newFakeProviderApp(t, true)
+	router := newFakeProviderEngine(t, app)
+	client := onboardingHTTP{t: t, router: router}
+	merchant, err := model.ParseExternalMerchantID("8ae8a0b4-377f-4731-9c25-a44a3afaf201")
+	require.NoError(t, err)
+	scope := model.MerchantOutletScope{Kind: model.AllMerchantOutlets}
+	applicant := localFakeProviderActor(permission.MerchantParticipationsSubmitMerchant, permission.AgreementsReadMerchant)
+	merchantCtx := permission.WithMerchantWorkspace(permission.WithAuthContext(base, applicant), permission.MerchantWorkspace{
+		MerchantID: merchant, Scope: scope,
+	})
+	headers := onboardingWorkspaceHeaders(applicant, merchant, scope)
+
+	// Platform template governance is independent of onboarding a merchant.
+	admin := localFakeProviderActor(permission.AgreementsManageAny)
+	var template struct {
+		Data struct {
+			ID model.AgreementTemplateID `json:"id"`
+		}
+	}
+	client.decode(client.post("/admin/agreementtemplates", onboardingCommand(admin), map[string]any{
+		"code": "fresh_merchant_master", "agreement_type": "merchant_master", "name": "Fresh merchant Master",
+	}, http.StatusCreated), &template)
+	path := "/admin/agreementtemplates/" + template.Data.ID.String()
+	var version struct {
+		Data struct {
+			Version int `json:"version"`
+		}
+	}
+	client.decode(client.post(path+"/versions", onboardingCommand(admin), map[string]any{
+		"html_body": "<html lang=\"fa\" dir=\"rtl\"><body><h1>قرارداد اصلی پذیرنده</h1><p>{{.Party.name}}</p></body></html>",
+	}, http.StatusCreated), &version)
+	client.post(fmt.Sprintf("%s/versions/%d/publish", path, version.Data.Version), onboardingCommand(admin), nil, http.StatusOK)
+	client.post(path+"/activate", onboardingCommand(admin), map[string]any{"version": version.Data.Version}, http.StatusOK)
+
+	openAndSeal := func(channel string, startNew bool) agreementuc.EnsureOnboardingMasterInput {
+		t.Helper()
+		var draft struct {
+			Data struct {
+				ID       model.MerchantOnboardingDraftID `json:"id"`
+				Revision int64                           `json:"revision"`
+				Sealed   bool                            `json:"sealed"`
+			}
+		}
+		const draftPath = "/merchant/onboarding-draft"
+		openPath := draftPath
+		if startNew {
+			openPath += "?start_new=true"
+		}
+
+		client.decode(client.post(openPath, withNewCommand(headers), nil, http.StatusOK), &draft)
+		require.False(t, draft.Data.Sealed)
+		selection, err := json.Marshal(map[string]any{
+			"draft_id": draft.Data.ID, "expected_revision": draft.Data.Revision, "sales_channel_id": channel,
+		})
+		require.NoError(t, err)
+		client.decode(callFakePartnerCheckout(t, router, fakePartnerRequest{
+			method: http.MethodPut, path: "/api/v1" + draftPath + "/channel", headers: withNewCommand(headers), body: string(selection), status: http.StatusOK,
+		}), &draft)
+		client.decode(client.post(draftPath+"/seal", withNewCommand(headers), map[string]any{
+			"draft_id": draft.Data.ID, "expected_revision": draft.Data.Revision,
+		}, http.StatusOK), &draft)
+		require.True(t, draft.Data.Sealed)
+		return agreementuc.EnsureOnboardingMasterInput{MerchantID: merchant, DraftID: draft.Data.ID, DraftRevision: draft.Data.Revision}
+	}
+
+	first := openAndSeal("synthetic-social-channel", false)
+	drafts := merchantonboardingdraftrp.New()
+	issued, err := app.UseCases.MerchantAgreement.EnsureOnboardingMaster(merchantCtx, drafts, first)
+	require.NoError(t, err)
+	require.Equal(t, model.PendingAcceptanceAgreementStatus, issued.Agreement.Status)
+	require.Equal(t, applicant.SubjectID, issued.Agreement.CreatedBy)
+	require.Nil(t, issued.Agreement.GoverningSince)
+	require.Nil(t, issued.Decision)
+
+	second := openAndSeal("synthetic-website-channel-active", true)
+	reused, err := app.UseCases.MerchantAgreement.EnsureOnboardingMaster(merchantCtx, drafts, second)
+	require.NoError(t, err)
+	require.True(t, reused.Replayed)
+	require.Equal(t, issued.Agreement.ID, reused.Agreement.ID)
+	pdf := callFakePartnerCheckout(t, router, fakePartnerRequest{
+		method: http.MethodGet, path: "/api/v1/merchant/agreements/" + issued.Agreement.ID.String() + "/document",
+		headers: headers, status: http.StatusOK,
+	})
+	require.True(t, bytes.HasPrefix(pdf.Body.Bytes(), []byte("%PDF-")))
+	require.Equal(t, issued.Agreement.DocumentSHA256, fmt.Sprintf("%x", sha256.Sum256(pdf.Body.Bytes())))
+	var agreements, consents, points, links, outlets int
+	err = db.QueryRow(t.Context(), `SELECT
+		(SELECT count(*) FROM bnpl.agreements WHERE agreement_type='merchant_master'),
+		(SELECT count(*) FROM bnpl.merchant_onboarding_consents),
+		(SELECT count(*) FROM bnpl.merchant_acceptance_points),
+		(SELECT count(*) FROM bnpl.merchant_payment_links),
+		(SELECT count(*) FROM bnpl.merchant_outlets)`).Scan(&agreements, &consents, &points, &links, &outlets)
+	require.NoError(t, err)
+	require.Equal(t, 1, agreements)
+	require.Zero(t, consents+points+links+outlets)
+}

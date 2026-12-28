@@ -29,7 +29,9 @@ func (r masterFixtureProfileReader) GetByMerchantID(ctx context.Context, id mode
 		return model.MerchantProfile{}, notFound()
 	}
 
-	return r.GetByID(ctx, model.MerchantProfileID{1})
+	profile, err := r.GetByID(ctx, model.MerchantProfileID{1})
+	profile.Status = model.PendingReviewMerchantStatus
+	return profile, err
 }
 
 type masterFixtureSource struct {
