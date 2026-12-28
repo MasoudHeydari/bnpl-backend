@@ -16,7 +16,10 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 )
 
-const pointAnnexIssueOperation = "agreement.point_annex.issue.v1"
+const (
+	pointAnnexIssueOperation          = "agreement.point_annex.issue.v1"
+	automaticPointAnnexIssueOperation = "agreement.point_annex.auto_issue.v1"
+)
 
 type IssuePointAnnexInput struct {
 	CommandID uuid.UUID
@@ -41,6 +44,18 @@ func (uc *UseCase) IssuePointAnnex(ctx context.Context, sources PointAnnexDraftS
 		return Output{}, cerr.Forbidden(fmt.Errorf("%s: scoped agreement management is required", op))
 	}
 
+	return uc.issuePointAnnex(ctx, sources, in, auth, nil)
+}
+
+// issuePointAnnex uses the same legal/provider checks for operator and system
+// issuance. The system path requires a scoped, immutable automatic reservation.
+func (uc *UseCase) issuePointAnnex(ctx context.Context, sources PointAnnexDraftSources, in IssuePointAnnexInput, auth permission.AuthContext, scope *model.MerchantProfileID) (Output, error) {
+	const op = "agreementuc.UseCase.issuePointAnnex"
+	operation := pointAnnexIssueOperation
+	if scope != nil {
+		operation = automaticPointAnnexIssueOperation
+	}
+
 	if in.CommandID == uuid.Nil || in.DraftID.IsZero() {
 		return Output{}, cerr.InvalidArgument(fmt.Errorf("%s: command and exact draft required", op))
 	}
@@ -55,7 +70,7 @@ func (uc *UseCase) IssuePointAnnex(ctx context.Context, sources PointAnnexDraftS
 		Tenant  model.TenantID
 		Context model.ContextID
 	}{in, auth.SubjectID, auth.TenantID, auth.ContextID}
-	receipt, found, err := commandreceipt.Read[generationReceipt](ctx, uc.pool, uc.commandReceipts, in.CommandID, pointAnnexIssueOperation, intent)
+	receipt, found, err := commandreceipt.Read[generationReceipt](ctx, uc.pool, uc.commandReceipts, in.CommandID, operation, intent)
 	if err != nil || found {
 		receipt.Result.Replayed = found
 		receipt.Result.Agreement.DocumentStorageKey = receipt.StorageKey
@@ -66,7 +81,13 @@ func (uc *UseCase) IssuePointAnnex(ctx context.Context, sources PointAnnexDraftS
 	err = uc.inTx(ctx, func(ctx context.Context, tx repo.Tx) error {
 		var snapshotErr error
 		reservation, snapshotErr = uc.lockPointAnnexIssuance(ctx, tx, sources, in.DraftID)
-		return snapshotErr
+		if snapshotErr != nil {
+			return snapshotErr
+		}
+		if scope != nil {
+			return uc.requireAutomaticAnnexReservation(ctx, tx, reservation.draft, *scope)
+		}
+		return nil
 	})
 	if err != nil {
 		return Output{}, err
@@ -100,7 +121,7 @@ func (uc *UseCase) IssuePointAnnex(ctx context.Context, sources PointAnnexDraftS
 		uc.pool,
 		uc.commandReceipts,
 		in.CommandID,
-		pointAnnexIssueOperation,
+		operation,
 		intent,
 		func(ctx context.Context, tx repo.Tx) (generationReceipt, error) {
 			if err := uc.generationSource.RequireCurrentMerchantIssuance(
@@ -112,6 +133,12 @@ func (uc *UseCase) IssuePointAnnex(ctx context.Context, sources PointAnnexDraftS
 			current, err := uc.lockPointAnnexIssuance(ctx, tx, sources, in.DraftID)
 			if err != nil {
 				return generationReceipt{}, err
+			}
+
+			if scope != nil {
+				if err := uc.requireAutomaticAnnexReservation(ctx, tx, current.draft, *scope); err != nil {
+					return generationReceipt{}, err
+				}
 			}
 
 			digest, err := generationSnapshotDigest(current)

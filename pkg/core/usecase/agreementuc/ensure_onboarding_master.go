@@ -72,7 +72,7 @@ func (a *MerchantAccess) EnsureOnboardingMaster(
 	}
 	if state.current != nil {
 		if state.current.Status != model.DraftAgreementStatus {
-			err = a.verifyReusableMaster(ctx, *state.current)
+			err = a.verifyReusableOnboardingAgreement(ctx, *state.current)
 			if err != nil {
 				return Output{}, err
 			}
@@ -245,8 +245,8 @@ func selectOnboardingMaster(agreements []model.Agreement, profile model.Merchant
 	return nil, nil
 }
 
-func (a *MerchantAccess) verifyReusableMaster(ctx context.Context, agreement model.Agreement) error {
-	const op = "agreementuc.MerchantAccess.verifyReusableMaster"
+func (a *MerchantAccess) verifyReusableOnboardingAgreement(ctx context.Context, agreement model.Agreement) error {
+	const op = "agreementuc.MerchantAccess.verifyReusableOnboardingAgreement"
 
 	if agreement.MerchantProfileID == nil || agreement.DocumentStorageKey == "" || agreement.DocumentSHA256 == "" ||
 		(agreement.ValidTo != nil && !a.uc.clock.Now().UTC().Before(*agreement.ValidTo)) {
@@ -263,7 +263,7 @@ func (a *MerchantAccess) verifyReusableMaster(ctx context.Context, agreement mod
 	}
 
 	_, err := a.uc.generationSource.RevalidateMerchantLegalEvidence(ctx, GenerateInput{
-		AgreementType: model.MerchantMasterAgreementType, MerchantProfileID: agreement.MerchantProfileID,
+		AgreementType: agreement.AgreementType, MerchantProfileID: agreement.MerchantProfileID,
 	}, party)
 	return err
 }

@@ -87,7 +87,7 @@ func (a *MerchantAccess) ActivateOnboardingMaster(
 	}
 
 	if agreement.IsEffectiveAt(a.uc.clock.Now().UTC()) && agreement.GoverningSince != nil {
-		if err := a.verifyReusableMaster(ctx, agreement); err != nil {
+		if err := a.verifyReusableOnboardingAgreement(ctx, agreement); err != nil {
 			return Output{}, err
 		}
 

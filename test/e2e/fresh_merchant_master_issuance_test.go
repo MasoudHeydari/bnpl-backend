@@ -18,6 +18,8 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/permission"
+	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/merchantcommission"
+	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/merchantsettlement"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/agreementuc"
 )
 
@@ -178,4 +180,59 @@ func TestE2E_FreshMerchantMasterIssuanceUsesSealedApplication(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, 2, points)
 	require.Zero(t, links+outlets)
+
+	// Stage test: use the existing explicit operator approval and platform
+	// policy governance while automatic eligibility authority is unresolved.
+	// Annex issuance itself uses the actual merchant-scoped progression step.
+	var plan model.FinancingPlanID
+	var planVersion model.FinancingPlanVersionID
+	err = db.QueryRow(t.Context(), `SELECT p.id,v.id FROM bnpl.financing_plans p JOIN bnpl.financing_plan_versions v ON v.plan_id=p.id AND v.version=p.current_version WHERE p.status='active' AND v.published_at IS NOT NULL ORDER BY p.code LIMIT 1`).Scan(&plan, &planVersion)
+	require.NoError(t, err)
+	var annexTemplate struct {
+		Data struct {
+			ID model.AgreementTemplateID `json:"id"`
+		}
+	}
+	client.decode(client.post("/admin/agreementtemplates", onboardingCommand(admin), map[string]any{"code": "fresh_merchant_annex", "agreement_type": "acceptance_point_commercial_annex", "name": "Fresh point Annex"}, http.StatusCreated), &annexTemplate)
+	annexPath := "/admin/agreementtemplates/" + annexTemplate.Data.ID.String()
+	client.decode(client.post(annexPath+"/versions", onboardingCommand(admin), map[string]any{"html_body": "<html lang=\"fa\" dir=\"rtl\"><body><h1>پیوست تجاری نقطه پذیرش</h1><p>{{.Party.name}}</p></body></html>"}, http.StatusCreated), &version)
+	client.post(fmt.Sprintf("%s/versions/%d/publish", annexPath, version.Data.Version), onboardingCommand(admin), nil, http.StatusOK)
+	client.post(annexPath+"/activate", onboardingCommand(admin), map[string]any{"version": version.Data.Version}, http.StatusOK)
+	sources := agreementuc.PointAnnexDraftSources{Points: merchantacceptancepointrp.New(), Plans: app.Repos.FinancingPlan, Policies: app.UseCases.DevelopmentPointAnnexPolicies}
+	annexInput := func(point model.MerchantAcceptancePoint) agreementuc.EnsureOnboardingAnnexInput {
+		return agreementuc.EnsureOnboardingAnnexInput{MerchantID: merchant, Scope: model.PointEligibilityScope{MerchantProfileID: point.MerchantProfileID, AcceptancePointID: point.ID, PlanID: plan, PlanVersionID: planVersion}, MasterID: activated.Agreement.ID, ApprovalRevision: 1}
+	}
+	_, err = app.UseCases.MerchantAgreement.EnsureOnboardingAnnex(merchantCtx, sources, annexInput(firstPoint))
+	require.True(t, cerr.IsCode(err, cerr.CodeConflict), "%v", err)
+	grant := localFakeProviderActor(permission.MerchantFinancingEligibilitiesManageAny, permission.MerchantPurchaseChannelEligibilitiesManageAny)
+	for i, point := range []model.MerchantAcceptancePoint{firstPoint, secondPoint} {
+		client.post("/admin/merchant/onboarding-points/eligibility", onboardingCommand(grant), map[string]any{"merchant_id": merchant, "point_id": point.ID, "plan_id": plan, "plan_version_id": planVersion, "status": "approved"}, http.StatusOK)
+		seedAnnexPointPolicy(t, base, app, point.ID, merchantcommission.FamilyCode, fmt.Sprintf(`{"default_rate_bps":%d,"channel_rates":{},"currency":"IRR"}`, 123+i*20))
+		seedAnnexPointPolicy(t, base, app, point.ID, merchantsettlement.FamilyCode, `{"installments":[{"month_offset":1,"day_of_month":5,"share_bps":10000}],"business_day_adjustment":"none"}`)
+	}
+	firstAnnex, err := app.UseCases.MerchantAgreement.EnsureOnboardingAnnex(merchantCtx, sources, annexInput(firstPoint))
+	require.NoError(t, err)
+	require.Equal(t, model.PendingAcceptanceAgreementStatus, firstAnnex.Agreement.Status)
+	require.Equal(t, &firstPoint.ID, firstAnnex.Agreement.AcceptancePointID)
+	require.Nil(t, firstAnnex.Decision)
+	otherReplay, err := app.UseCases.MerchantAgreement.EnsureOnboardingAnnex(anotherContext, sources, annexInput(firstPoint))
+	require.NoError(t, err)
+	require.Equal(t, firstAnnex.Agreement.ID, otherReplay.Agreement.ID)
+	secondAnnex, err := app.UseCases.MerchantAgreement.EnsureOnboardingAnnex(merchantCtx, sources, annexInput(secondPoint))
+	require.NoError(t, err)
+	require.Equal(t, model.PendingAcceptanceAgreementStatus, secondAnnex.Agreement.Status)
+	require.NotEqual(t, firstAnnex.Agreement.ID, secondAnnex.Agreement.ID)
+	require.Equal(t, &secondPoint.ID, secondAnnex.Agreement.AcceptancePointID)
+	require.Equal(t, &activated.Agreement.ID, firstAnnex.Agreement.MasterAgreementID)
+	require.Equal(t, &activated.Agreement.ID, secondAnnex.Agreement.MasterAgreementID)
+	for _, annex := range []model.Agreement{firstAnnex.Agreement, secondAnnex.Agreement} {
+		pdf := callFakePartnerCheckout(t, router, fakePartnerRequest{method: http.MethodGet, path: "/api/v1/merchant/agreements/" + annex.ID.String() + "/document", headers: headers, status: http.StatusOK})
+		require.True(t, bytes.HasPrefix(pdf.Body.Bytes(), []byte("%PDF-")))
+		require.Equal(t, annex.DocumentSHA256, fmt.Sprintf("%x", sha256.Sum256(pdf.Body.Bytes())))
+	}
+	err = db.QueryRow(t.Context(), `SELECT (SELECT count(*) FROM bnpl.agreements WHERE agreement_type='acceptance_point_commercial_annex'),(SELECT count(*) FROM bnpl.merchant_onboarding_consents),(SELECT count(*) FROM bnpl.merchant_payment_links)`).Scan(&agreements, &consents, &links)
+	require.NoError(t, err)
+	require.Equal(t, 2, agreements)
+	require.Equal(t, 1, consents)
+	require.Zero(t, links)
 }
