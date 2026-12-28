@@ -170,13 +170,22 @@ ORDER BY t.created_at ASC, t.external_pos_gps_id ASC
 LIMIT 1
 `
 
-	return postgres.QueryOne[model.ExternalPosGpsID](
+	type row struct {
+		ID model.ExternalPosGpsID `db:"external_pos_gps_id"`
+	}
+
+	mapped, err := postgres.QueryOne[row](
 		ctx,
 		q,
 		"get enabled pos gps id by outlet id",
 		query,
 		outletID,
 	)
+	if err != nil {
+		return model.ExternalPosGpsID{}, err
+	}
+
+	return mapped.ID, nil
 }
 
 // ListByMerchantID returns all outlets configured for a merchant.

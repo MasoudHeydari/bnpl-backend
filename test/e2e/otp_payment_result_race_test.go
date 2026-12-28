@@ -14,7 +14,6 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres"
-	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantoutletrp"
 	tracenoop "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/trace/noop"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/checkoutsessionrs"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/middleware"
@@ -144,41 +143,6 @@ func lockOTPResultChallenge(t *testing.T, session model.CheckoutSessionID) otpRe
 	return otpResultSQLGate{waiterPID: func() int32 { return waitOTPResultBlockedBackend(t, pid, nil) }, release: release}
 }
 
-// POS fixture isolation: the production GPS scalar lookup currently panics in
-// RowToStructByName (GetEnabledPosGpsIDByOutletID, unrelated to OTP). This
-// test-only decorator executes its exact SQL against the real enabled physical
-// outlet mapping with the correct result shape. All other methods delegate to
-// the existing repository. The test does not claim that adapter defect is fixed.
-type otpResultPOSOutletRepo struct{ repo.MerchantOutlet }
-
-type otpResultPOSOutletQueryer struct {
-	repo.MerchantOutletConnQueryer
-	conn *postgres.Conn
-}
-
-func (r otpResultPOSOutletRepo) Conn(c repo.Conn) repo.MerchantOutletConnQueryer {
-	return otpResultPOSOutletQueryer{MerchantOutletConnQueryer: r.MerchantOutlet.Conn(c), conn: postgres.MustConn(c)}
-}
-
-func (q otpResultPOSOutletQueryer) GetEnabledPosGpsIDByOutletID(ctx context.Context, outletID model.MerchantOutletID) (model.ExternalPosGpsID, error) {
-	type row struct {
-		ID model.ExternalPosGpsID `db:"external_pos_gps_id"`
-	}
-
-	const query = `
-SELECT t.external_pos_gps_id
-FROM merchant_pos_terminals t
-JOIN merchant_outlets o ON o.id = t.merchant_outlet_id
-WHERE t.merchant_outlet_id = $1
-  AND t.enabled = true
-  AND o.presences @> '["PHYSICAL"]'::jsonb
-ORDER BY t.created_at ASC, t.external_pos_gps_id ASC
-LIMIT 1
-`
-	mapped, err := postgres.QueryOne[row](ctx, q.conn, "get enabled pos gps id by outlet id", query, outletID)
-	return mapped.ID, err
-}
-
 type otpResultActorKey struct{}
 
 // For the gap after successful OTP COMMIT, this narrow test-only pool pauses
@@ -230,7 +194,6 @@ func TestE2E_HostedOTPPaymentResultRace(t *testing.T) {
 			opts := confirmSagaHarnessOptions{externalCustomerID: external, notificationSubmitter: recorder, pool: pool}
 			if scenario == "result_first" || scenario == "otp_first_unseen" || scenario == "recovery" {
 				channel = model.POSPurchaseChannel
-				opts.checkoutMerchantOutlet = otpResultPOSOutletRepo{MerchantOutlet: merchantoutletrp.New()}
 			}
 
 			h := newConfirmSagaHarness(t, opts)
