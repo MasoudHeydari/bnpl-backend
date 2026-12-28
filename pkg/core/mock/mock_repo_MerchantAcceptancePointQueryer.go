@@ -7,6 +7,7 @@ package mock
 import (
 	"context"
 
+	"github.com/google/uuid"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	mock "github.com/stretchr/testify/mock"
 )
@@ -172,6 +173,86 @@ func (_c *MerchantAcceptancePointQueryer_LatestEligibility_Call) Return(pointEli
 }
 
 func (_c *MerchantAcceptancePointQueryer_LatestEligibility_Call) RunAndReturn(run func(ctx context.Context, scope model.PointEligibilityScope) (model.PointEligibilityEvent, error)) *MerchantAcceptancePointQueryer_LatestEligibility_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// LifecycleCommand provides a mock function for the type MerchantAcceptancePointQueryer
+func (_mock *MerchantAcceptancePointQueryer) LifecycleCommand(ctx context.Context, profileID model.MerchantProfileID, pointID model.MerchantAcceptancePointID, revision int64) (uuid.UUID, error) {
+	ret := _mock.Called(ctx, profileID, pointID, revision)
+
+	if len(ret) == 0 {
+		panic("no return value specified for LifecycleCommand")
+	}
+
+	var r0 uuid.UUID
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, model.MerchantProfileID, model.MerchantAcceptancePointID, int64) (uuid.UUID, error)); ok {
+		return returnFunc(ctx, profileID, pointID, revision)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, model.MerchantProfileID, model.MerchantAcceptancePointID, int64) uuid.UUID); ok {
+		r0 = returnFunc(ctx, profileID, pointID, revision)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(uuid.UUID)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, model.MerchantProfileID, model.MerchantAcceptancePointID, int64) error); ok {
+		r1 = returnFunc(ctx, profileID, pointID, revision)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MerchantAcceptancePointQueryer_LifecycleCommand_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'LifecycleCommand'
+type MerchantAcceptancePointQueryer_LifecycleCommand_Call struct {
+	*mock.Call
+}
+
+// LifecycleCommand is a helper method to define mock.On call
+//   - ctx context.Context
+//   - profileID model.MerchantProfileID
+//   - pointID model.MerchantAcceptancePointID
+//   - revision int64
+func (_e *MerchantAcceptancePointQueryer_Expecter) LifecycleCommand(ctx any, profileID any, pointID any, revision any) *MerchantAcceptancePointQueryer_LifecycleCommand_Call {
+	return &MerchantAcceptancePointQueryer_LifecycleCommand_Call{Call: _e.mock.On("LifecycleCommand", ctx, profileID, pointID, revision)}
+}
+
+func (_c *MerchantAcceptancePointQueryer_LifecycleCommand_Call) Run(run func(ctx context.Context, profileID model.MerchantProfileID, pointID model.MerchantAcceptancePointID, revision int64)) *MerchantAcceptancePointQueryer_LifecycleCommand_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 model.MerchantProfileID
+		if args[1] != nil {
+			arg1 = args[1].(model.MerchantProfileID)
+		}
+		var arg2 model.MerchantAcceptancePointID
+		if args[2] != nil {
+			arg2 = args[2].(model.MerchantAcceptancePointID)
+		}
+		var arg3 int64
+		if args[3] != nil {
+			arg3 = args[3].(int64)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+			arg3,
+		)
+	})
+	return _c
+}
+
+func (_c *MerchantAcceptancePointQueryer_LifecycleCommand_Call) Return(uUID uuid.UUID, err error) *MerchantAcceptancePointQueryer_LifecycleCommand_Call {
+	_c.Call.Return(uUID, err)
+	return _c
+}
+
+func (_c *MerchantAcceptancePointQueryer_LifecycleCommand_Call) RunAndReturn(run func(ctx context.Context, profileID model.MerchantProfileID, pointID model.MerchantAcceptancePointID, revision int64) (uuid.UUID, error)) *MerchantAcceptancePointQueryer_LifecycleCommand_Call {
 	_c.Call.Return(run)
 	return _c
 }

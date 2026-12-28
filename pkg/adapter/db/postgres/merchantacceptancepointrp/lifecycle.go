@@ -5,11 +5,42 @@ import (
 	"encoding/json"
 	"fmt"
 
+	"github.com/google/uuid"
+
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantprofilerp"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 )
+
+func (q queryer[Q]) LifecycleCommand(
+	ctx context.Context,
+	profileID model.MerchantProfileID,
+	pointID model.MerchantAcceptancePointID,
+	revision int64,
+) (uuid.UUID, error) {
+	const op = "merchantacceptancepointrp.LifecycleCommand"
+	const query = `SELECT command_id FROM merchant_acceptance_point_lifecycle
+		WHERE merchant_profile_id=$1 AND acceptance_point_id=$2 AND revision=$3`
+	type result struct {
+		CommandID uuid.UUID `db:"command_id"`
+	}
+
+	row, err := postgres.QueryOne[result](
+		ctx,
+		q.db,
+		op,
+		query,
+		profileID,
+		pointID,
+		revision,
+	)
+	if err != nil {
+		return uuid.Nil, err
+	}
+
+	return row.CommandID, nil
+}
 
 func (q txQueryer) RecordTransition(ctx context.Context, event model.MerchantAcceptancePointTransition) error {
 	const op = "merchantacceptancepointrp.RecordTransition"

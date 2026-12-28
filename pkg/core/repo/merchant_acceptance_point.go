@@ -3,6 +3,8 @@ package repo
 import (
 	"context"
 
+	"github.com/google/uuid"
+
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 )
 
@@ -20,6 +22,8 @@ type MerchantAcceptancePointQueryer interface {
 		pointID model.MerchantAcceptancePointID,
 	) (model.MerchantAcceptancePoint, error)
 	LatestEligibility(ctx context.Context, scope model.PointEligibilityScope) (model.PointEligibilityEvent, error)
+	// LifecycleCommand returns the immutable command for the exact point revision.
+	LifecycleCommand(ctx context.Context, profileID model.MerchantProfileID, pointID model.MerchantAcceptancePointID, revision int64) (uuid.UUID, error)
 }
 
 // MerchantAcceptancePointTxQueryer adds durable initial binding to reads.
