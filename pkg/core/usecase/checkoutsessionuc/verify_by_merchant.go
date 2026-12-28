@@ -59,7 +59,6 @@ func (uc *UseCase) VerifyByMerchant(
 		return VerifyByMerchantOutput{}, cerr.InvalidArgument(fmt.Errorf("%s: outlet id is required", op))
 	}
 
-	now := uc.clock.Now().UTC()
 	var output VerifyByMerchantOutput
 
 	err := uc.pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
@@ -96,7 +95,7 @@ func (uc *UseCase) VerifyByMerchant(
 			}
 
 			if session.IsMerchantVerified() {
-				verifiedAt := now
+				verifiedAt := uc.clock.Now().UTC()
 				if session.MerchantVerifiedAt != nil {
 					verifiedAt = session.MerchantVerifiedAt.UTC()
 				} else if session.CompletedAt != nil {
@@ -140,6 +139,8 @@ func (uc *UseCase) VerifyByMerchant(
 				return cerr.InternalError(fmt.Errorf("%s: verification deadline is missing", op))
 			}
 
+			// Eligibility is decided under the session lock, not at request arrival.
+			now := uc.clock.Now().UTC()
 			policy := checkoutverificationv1.New()
 			if !policy.AllowsVerifyAt(now, *session.VerificationDeadlineAt) {
 				return checkoutVerificationDeadlinePassedError(

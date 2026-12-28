@@ -249,8 +249,14 @@ commercial completion path after authoritative financial success.
   pending time plus **30 minutes**; Verify is permitted strictly before that
   stored deadline. Merchant/outlet ownership, order identity, linked active
   contract and idempotent replay of a previously accepted Verify remain required.
-  A new Verify at or after the deadline is rejected, even before the expiry job
-  runs. Merchant responsibility does not permit BNPL to verify on its behalf.
+  A new Verify samples the injected business clock after acquiring the session
+  row lock and checking the linked active contract, immediately before the
+  policy decision and completion write. The same instant is used for the
+  strict SQL deadline predicate, receipt and outbox. Arrival before the deadline
+  does not authorize an operation that acquires its lock or connection too
+  late. A new Verify at or after the deadline is rejected, even before the
+  expiry job runs; a valid successful replay retains its original receipt and
+  timestamp. Merchant responsibility does not permit BNPL to verify on its behalf.
 - `checkout_verification_expiry` locks due `verify_pending` rows (batch and
   `FOR UPDATE SKIP LOCKED`), marks them `cancellation_pending` and enqueues
   `bnpl.checkout.cancellation_pending.v1` in the same local transaction as the

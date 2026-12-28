@@ -212,3 +212,30 @@ func TestVerifyByMerchant_RejectsProcessing(t *testing.T) {
 	})
 	requireCerr(t, err, cerr.CodeConflict, "error.checkout_verification_conflict")
 }
+
+func TestVerifyByMerchant_RejectsInactiveContract(t *testing.T) {
+	t.Parallel()
+
+	h := newHarness(t)
+	pending := h.verifyPendingSession(withContract(h.contractID))
+	h.expectPool(1, 1)
+	h.sessionTx.EXPECT().LockByPublicToken(h.ctx, h.publicToken).Return(pending, nil).Once()
+	h.merchantTx.EXPECT().GetByID(h.ctx, h.merchantPID).Return(model.MerchantProfile{
+		ID:                 h.merchantPID,
+		ExternalMerchantID: h.merchantID,
+		Status:             model.ActiveMerchantStatus,
+	}, nil).Once()
+	h.contractTx.EXPECT().GetByID(h.ctx, h.contractID).Return(model.Contract{
+		ID:     h.contractID,
+		Status: model.PaymentPendingContractStatus,
+	}, nil).Once()
+
+	_, err := h.uc.VerifyByMerchant(h.ctx, VerifyByMerchantInput{
+		CheckoutSessionToken: h.publicToken,
+		ExternalMerchantID:   h.merchantID,
+		MerchantOutletID:     h.branchID,
+		MerchantOrderID:      pending.MerchantOrderID,
+		TerminalID:           model.MerchantTerminalID(uuid.New()),
+	})
+	requireCerr(t, err, cerr.CodeConflict, "error.checkout_verification_conflict")
+}

@@ -24,6 +24,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/log/observer"
 	metricsnoop "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/metrics/noop"
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
+	coreclock "github.com/parstis/bnpl-backend/pkg/core/clock"
 	extcustomer "github.com/parstis/bnpl-backend/pkg/core/external/customer"
 	extmerchant "github.com/parstis/bnpl-backend/pkg/core/external/merchant"
 	extnotification "github.com/parstis/bnpl-backend/pkg/core/external/notification"
@@ -165,7 +166,7 @@ func (o paymentURLBarrierObserver) PaymentURLObtained(ctx context.Context, contr
 
 type confirmSagaHarnessOptions struct {
 	pool                                     repo.Pool
-	checkoutMerchantOutlet                   repo.MerchantOutlet
+	checkoutClock                            func(coreclock.Clock) coreclock.Clock
 	customerSubjectResolver                  extcustomer.SubjectResolver
 	organizationalCredit                     bool
 	hooks                                    checkoutsessionuc.ConfirmationSagaHooks
@@ -497,16 +498,16 @@ func newConfirmSagaHarness(t *testing.T, opts confirmSagaHarnessOptions) *confir
 	checkoutSessionObserver, err := observer.NewCheckoutSession(infra.Logger)
 	require.NoError(t, err)
 
-	checkoutMerchantOutlet := repos.MerchantOutlet
-	if opts.checkoutMerchantOutlet != nil {
-		checkoutMerchantOutlet = opts.checkoutMerchantOutlet
+	var checkoutClock coreclock.Clock = fixedClock
+	if opts.checkoutClock != nil {
+		checkoutClock = opts.checkoutClock(fixedClock)
 	}
 
 	checkoutUC, err := cfg.NewCheckoutSessionUseCase(
 		pool,
 		repos.CheckoutSession,
 		repos.MerchantProfile,
-		checkoutMerchantOutlet,
+		repos.MerchantOutlet,
 		repos.CustomerProfile,
 		repos.CreditAccount,
 		repos.Contract,
@@ -522,7 +523,7 @@ func newConfirmSagaHarness(t *testing.T, opts confirmSagaHarnessOptions) *confir
 		repos.Outbox,
 		infra.IdentifierGenerator,
 		customerPhoneBox,
-		fixedClock,
+		checkoutClock,
 		customerResolver,
 		customerSubjectResolver,
 		jurisdictions,
