@@ -218,8 +218,7 @@ const file_financial_common_v1_common_proto_rawDesc = "" +
 	"\vfailure_url\x18\x02 \x01(\tR\n" +
 	"failureUrl\x12\x1d\n" +
 	"\n" +
-	"cancel_url\x18\x03 \x01(\tR\tcancelUrlBB\n" +
-	"(ir.parstis.financial.contracts.common.v1B\x14FinancialCommonProtoP\x01b\x06proto3"
+	"cancel_url\x18\x03 \x01(\tR\tcancelUrlb\x06proto3"
 
 var (
 	file_financial_common_v1_common_proto_rawDescOnce sync.Once

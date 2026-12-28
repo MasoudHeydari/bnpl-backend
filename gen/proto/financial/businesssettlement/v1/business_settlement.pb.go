@@ -502,8 +502,7 @@ const file_financial_businesssettlement_v1_business_settlement_proto_rawDesc = "
 	"\x19BusinessSettlementService\x12\xa0\x01\n" +
 	"\x13ActivateNewPosition\x12C.parstis.financial.businesssettlement.v1.ActivateNewPositionRequest\x1aD.parstis.financial.businesssettlement.v1.ActivateNewPositionResponse\x12\xa2\x01\n" +
 	"\x11RequestSettlement\x12A.parstis.financial.businesssettlement.v1.RequestSettlementRequest\x1aJ.parstis.financial.businesssettlement.v1.RequestApprovedSettlementResponse\x12\xb2\x01\n" +
-	"\x19RequestApprovedSettlement\x12I.parstis.financial.businesssettlement.v1.RequestApprovedSettlementRequest\x1aJ.parstis.financial.businesssettlement.v1.RequestApprovedSettlementResponseBQ\n" +
-	"4ir.parstis.financial.contracts.businesssettlement.v1B\x17BusinessSettlementProtoP\x01b\x06proto3"
+	"\x19RequestApprovedSettlement\x12I.parstis.financial.businesssettlement.v1.RequestApprovedSettlementRequest\x1aJ.parstis.financial.businesssettlement.v1.RequestApprovedSettlementResponseb\x06proto3"
 
 var (
 	file_financial_businesssettlement_v1_business_settlement_proto_rawDescOnce sync.Once

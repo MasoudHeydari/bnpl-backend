@@ -1563,8 +1563,7 @@ const file_merchant_reference_v1_merchant_reference_proto_rawDesc = "" +
 	"\tGetOutlet\x12/.parstis.merchant.reference.v1.GetOutletRequest\x1a0.parstis.merchant.reference.v1.GetOutletResponse\x12t\n" +
 	"\vListOutlets\x121.parstis.merchant.reference.v1.ListOutletsRequest\x1a2.parstis.merchant.reference.v1.ListOutletsResponse\x12\x80\x01\n" +
 	"\x0fGetSalesChannel\x125.parstis.merchant.reference.v1.GetSalesChannelRequest\x1a6.parstis.merchant.reference.v1.GetSalesChannelResponse\x12\x86\x01\n" +
-	"\x11ListSalesChannels\x127.parstis.merchant.reference.v1.ListSalesChannelsRequest\x1a8.parstis.merchant.reference.v1.ListSalesChannelsResponseB\xda\x01\n" +
-	"*ir.parstis.merchant.contracts.reference.v1B\x16MerchantReferenceProtoP\x01Z\x91\x01github.com/pinto-team/parstis_super_app/merchant-service/contracts/external/reference/v1/gen/go/parstis/merchant/reference/v1;merchantreferencev1b\x06proto3"
+	"\x11ListSalesChannels\x127.parstis.merchant.reference.v1.ListSalesChannelsRequest\x1a8.parstis.merchant.reference.v1.ListSalesChannelsResponseB\x94\x01Z\x91\x01github.com/pinto-team/parstis_super_app/merchant-service/contracts/external/reference/v1/gen/go/parstis/merchant/reference/v1;merchantreferencev1b\x06proto3"
 
 var (
 	file_merchant_reference_v1_merchant_reference_proto_rawDescOnce sync.Once

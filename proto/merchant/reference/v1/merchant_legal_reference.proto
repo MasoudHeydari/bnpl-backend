@@ -4,9 +4,6 @@ package parstis.merchant.reference.v1;
 
 import "google/protobuf/timestamp.proto";
 
-option java_multiple_files = true;
-option java_package = "ir.parstis.merchant.contracts.reference.v1";
-option java_outer_classname = "MerchantLegalReferenceProto";
 option go_package = "github.com/pinto-team/parstis_super_app/merchant-service/contracts/external/reference/v1/gen/go/parstis/merchant/reference/v1;merchantreferencev1";
 
 // Private restricted read for preparing a BNPL contract. An independent grant

@@ -327,8 +327,7 @@ const file_financial_payoutdestination_v1_merchant_settlement_readiness_proto_ra
 	"\x15AMBIGUOUS_DESTINATION\x10\x02B\b\n" +
 	"\x06result2\xe6\x01\n" +
 	"\"MerchantSettlementReadinessService\x12\xbf\x01\n" +
-	"\x1eGetMerchantSettlementReadiness\x12M.parstis.financial.payoutdestination.v1.GetMerchantSettlementReadinessRequest\x1aN.parstis.financial.payoutdestination.v1.GetMerchantSettlementReadinessResponseB7\n" +
-	"3ir.parstis.financial.contracts.payoutdestination.v1P\x01b\x06proto3"
+	"\x1eGetMerchantSettlementReadiness\x12M.parstis.financial.payoutdestination.v1.GetMerchantSettlementReadinessRequest\x1aN.parstis.financial.payoutdestination.v1.GetMerchantSettlementReadinessResponseb\x06proto3"
 
 var (
 	file_financial_payoutdestination_v1_merchant_settlement_readiness_proto_rawDescOnce sync.Once

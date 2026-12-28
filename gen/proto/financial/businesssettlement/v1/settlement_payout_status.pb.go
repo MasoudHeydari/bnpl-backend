@@ -234,8 +234,7 @@ const file_financial_businesssettlement_v1_settlement_payout_status_proto_rawDes
 	"\"SETTLEMENT_PAYOUT_STATUS_CANCELLED\x10\x06\x12%\n" +
 	"!SETTLEMENT_PAYOUT_STATUS_REVERSED\x10\a2\xd4\x01\n" +
 	"\x1dSettlementPayoutStatusService\x12\xb2\x01\n" +
-	"\x19GetSettlementPayoutStatus\x12I.parstis.financial.businesssettlement.v1.GetSettlementPayoutStatusRequest\x1aJ.parstis.financial.businesssettlement.v1.GetSettlementPayoutStatusResponseBU\n" +
-	"4ir.parstis.financial.contracts.businesssettlement.v1B\x1bSettlementPayoutStatusProtoP\x01b\x06proto3"
+	"\x19GetSettlementPayoutStatus\x12I.parstis.financial.businesssettlement.v1.GetSettlementPayoutStatusRequest\x1aJ.parstis.financial.businesssettlement.v1.GetSettlementPayoutStatusResponseb\x06proto3"
 
 var (
 	file_financial_businesssettlement_v1_settlement_payout_status_proto_rawDescOnce sync.Once

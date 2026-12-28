@@ -22,7 +22,7 @@ ENTRYPOINT ?= deploy/bnpl/entrypoint.sh
 PROTO_DIR := proto
 PROTO_GEN_DIR := gen/proto
 PROTO_FILES := $(shell find $(PROTO_DIR) -name '*.proto')
-# Preserve provider-owned options; remap paths identically for both Go plugins.
+# Preserve provider-owned go_package options; remap paths identically for both Go plugins.
 MERCHANT_REFERENCE_PROTO := merchant/reference/v1
 MERCHANT_REFERENCE_GO := github.com/parstis/bnpl-backend/gen/proto/$(MERCHANT_REFERENCE_PROTO)
 MERCHANT_REFERENCE_GO_MAPS := $(foreach f,merchant_reference merchant_legal_reference,M$(MERCHANT_REFERENCE_PROTO)/$(f).proto=$(MERCHANT_REFERENCE_GO))

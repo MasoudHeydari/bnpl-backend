@@ -1,8 +1,5 @@
 syntax = "proto3";
 package parstis.financial.businesssettlement.v1;
-option java_multiple_files = true;
-option java_package = "ir.parstis.financial.contracts.businesssettlement.v1";
-option java_outer_classname = "BusinessSettlementProto";
 import "financial/common/v1/common.proto";
 
 // Authenticated service ingress. No customer bearer, scope, wallet, bank details or provider-send grant.

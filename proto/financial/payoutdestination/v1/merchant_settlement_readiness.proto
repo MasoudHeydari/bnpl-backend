@@ -2,8 +2,6 @@ syntax = "proto3";
 
 package parstis.financial.payoutdestination.v1;
 
-option java_multiple_files = true;
-option java_package = "ir.parstis.financial.contracts.payoutdestination.v1";
 import "google/protobuf/timestamp.proto";
 
 // Read-only observation. Does not reserve the destination or authorize a payout.
