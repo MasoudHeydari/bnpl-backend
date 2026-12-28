@@ -68,7 +68,13 @@ the purchase OTP. Neither response nor request contains a replacement credential
   current legal agreement and applicable Point/channel/settlement evidence.
   It MUST NOT change amount, currency, installments, frozen destination or
   policy. Preserve the existing lock order and transaction boundaries. No
-  external calls inside database transactions.
+  external calls inside database transactions. A correct OTP for an unseen
+  replacement MUST NOT be consumed if the already-visible local credit state
+  fails admission (including revoked/expired account or insufficient credit).
+  Read the current account and frozen allocation without new row locks in the
+  OTP transaction, after code verification and known-command classification.
+  The later financial transaction MUST repeat the authoritative locked check;
+  a state change after OTP consumption is still rejected at that boundary.
 - Merchant funding without upfront payment MUST NOT fabricate an initial
   PaymentAttempt or duplicate entitlement. Preserve late or contradictory FC
   evidence and defensive reconciliation even though the business assumption

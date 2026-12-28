@@ -49,6 +49,25 @@ func lockCheckoutCreditAccount(
 // validateFinalCheckoutCredit rechecks the frozen rule against the current
 // selected account inside the first-Contract transaction, after the account
 // lock. It does not change the principal that activation will consume.
+// ValidateCheckoutReplacementCredit checks the current credit snapshot for an
+// unseen replacement command. A caller may use an ordinary transactional read
+// to reject before consuming OTP, but financial admission must re-read under
+// the existing owner/account locks before authorizing a replacement attempt.
+func ValidateCheckoutReplacementCredit(
+	ctx context.Context,
+	q repo.CreditAccountProductQueryer,
+	allocation model.CheckoutDecisionAllocation,
+	account model.CreditAccount,
+	contract model.Contract,
+	now time.Time,
+) error {
+	if account.CreditOwnerID != contract.CreditOwnerID || account.Currency != contract.Currency || account.CreditKind != contract.CreditKind {
+		return creditAccountNotUsableForContractError()
+	}
+
+	return validateFinalCheckoutCredit(ctx, q, allocation, account, contract.CreditKind, now)
+}
+
 func validateFinalCheckoutCredit(
 	ctx context.Context,
 	q repo.CreditAccountProductQueryer,

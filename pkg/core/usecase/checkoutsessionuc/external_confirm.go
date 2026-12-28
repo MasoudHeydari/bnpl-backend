@@ -371,7 +371,22 @@ func (a *continuationOTPConsumeAuthorizer) AuthorizeConsume(
 		return checkoutOTPIssuanceNotAllowedError(fmt.Errorf("%s: command cannot initiate a replacement", op))
 	}
 
-	return nil
+	// Only unseen replacements need fresh credit admission. Do not lock the
+	// account here: preserving the canonical Saga/Contract/Attempt lock order
+	// matters more than turning this early rejection into a reservation. The
+	// final financial transaction repeats the same checks with account locks.
+	allocation, err := a.uc.checkoutDecisionAllocation.Tx(tx).GetByDecisionID(ctx, deps.contract.DecisionID)
+	if err != nil {
+		return err
+	}
+
+	creditQ := a.uc.creditAccount.Tx(tx)
+	account, err := creditQ.GetByID(ctx, deps.contract.CreditAccountID)
+	if err != nil {
+		return err
+	}
+
+	return contractuc.ValidateCheckoutReplacementCredit(ctx, creditQ, allocation, account, deps.contract, a.uc.clock.Now().UTC())
 }
 
 // consumeOTP verifies the presented code via the generic OTP use case under

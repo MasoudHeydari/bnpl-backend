@@ -111,6 +111,7 @@ func TestE2E_LinkedCheckoutExpiryRetryAndCancel(t *testing.T) {
 			linkedCheckoutHTTP(t, engine, http.MethodPost, path+"/confirm", confirmBody, http.StatusBadRequest, "")
 			require.Nil(t, h.queryOTPChallenge(seed.Session.ID).VerifiedAt)
 			if action == "credit_reduced" || action == "credit_revoked" {
+				challengeBefore := h.queryOTPChallenge(seed.Session.ID)
 				exposure := h.creditExposureMinor(seed.CustomerID)
 				if action == "credit_reduced" {
 					updateCreditAccountLimit(t, seed.CustomerID, 1)
@@ -127,6 +128,12 @@ func TestE2E_LinkedCheckoutExpiryRetryAndCancel(t *testing.T) {
 				}
 
 				linkedCheckoutHTTP(t, engine, http.MethodPost, path+"/confirm", confirmBody, http.StatusConflict)
+				// The correct code was presented, but this already-visible local
+				// credit blocker must not consume it or burn a wrong-code attempt.
+				challengeAfter := h.queryOTPChallenge(seed.Session.ID)
+				require.Nil(t, challengeAfter.VerifiedAt)
+				require.Equal(t, challengeBefore.AttemptCount, challengeAfter.AttemptCount)
+				require.Equal(t, challengeBefore.IssueID, challengeAfter.IssueID)
 				require.Equal(t, 1, h.countCheckoutPaymentAttempts(contract.ID))
 				require.Equal(t, 1, h.fc.committedPaymentCount())
 				require.Equal(t, beforeCalls, h.fc.totalCallCount())

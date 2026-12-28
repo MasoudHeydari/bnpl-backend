@@ -116,9 +116,5 @@ func (uc *UseCase) validateCheckoutRetryAdmission(ctx context.Context, tx repo.T
 		return err
 	}
 
-	if account.CreditOwnerID != contract.CreditOwnerID || account.Currency != contract.Currency || account.CreditKind != contract.CreditKind {
-		return creditAccountNotUsableForContractError()
-	}
-
-	return validateFinalCheckoutCredit(ctx, creditQ, allocation, account, contract.CreditKind, uc.clock.Now().UTC())
+	return ValidateCheckoutReplacementCredit(ctx, creditQ, allocation, account, contract, uc.clock.Now().UTC())
 }
