@@ -193,6 +193,19 @@ services:
                   account_handle: test-shop
               observed_at: '2026-01-01T10:00:00Z'
           - match:
+              merchant_id: 8ae8a0b4-377f-4731-9c25-a44a3afaf201
+              sales_channel_id: synthetic-website-channel-active
+            response:
+              sales_channel:
+                merchant_id: 8ae8a0b4-377f-4731-9c25-a44a3afaf201
+                sales_channel_id: synthetic-website-channel-active
+                type: SALES_CHANNEL_TYPE_WEBSITE
+                status: SALES_CHANNEL_STATUS_ACTIVE
+                channel_version: 1
+                website:
+                  public_url: https://second-shop.example.test
+              observed_at: '2026-01-01T10:00:00Z'
+          - match:
               merchant_id: 11111111-1111-4111-8111-111111111111
               sales_channel_id: synthetic-annex-channel
             response:

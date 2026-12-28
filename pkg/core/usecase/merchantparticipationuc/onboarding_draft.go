@@ -56,8 +56,9 @@ func NewOnboardingDrafts(
 }
 
 // Open creates or resumes private progress. The original command replays its
-// outcome; a fresh command can read the latest saved progress.
-func (u *OnboardingDrafts) Open(ctx context.Context, auth permission.AuthContext, commandID uuid.UUID) (model.MerchantOnboardingDraft, error) {
+// outcome; a fresh command resumes the latest saved progress unless the caller
+// explicitly requests a new application after a seal.
+func (u *OnboardingDrafts) Open(ctx context.Context, auth permission.AuthContext, commandID uuid.UUID, startNew bool) (model.MerchantOnboardingDraft, error) {
 	const op = "merchantparticipationuc.OnboardingDrafts.Open"
 
 	owner, err := merchantFromAuth(ctx, op, auth, permission.MerchantParticipationsSubmitMerchant)
@@ -66,7 +67,7 @@ func (u *OnboardingDrafts) Open(ctx context.Context, auth permission.AuthContext
 	}
 
 	intent := onboardingDraftIntent{
-		Merchant: owner, Subject: auth.SubjectID, Tenant: auth.TenantID, Context: auth.ContextID,
+		Merchant: owner, Subject: auth.SubjectID, Tenant: auth.TenantID, Context: auth.ContextID, StartNew: startNew,
 	}
 	draft, _, err := commandreceipt.RunInPool(
 		ctx,
@@ -78,8 +79,12 @@ func (u *OnboardingDrafts) Open(ctx context.Context, auth permission.AuthContext
 		func(ctx context.Context, tx repo.Tx) (model.MerchantOnboardingDraft, error) {
 			draftsQ := u.drafts.Tx(tx)
 			current, err := draftsQ.GetByMerchant(ctx, owner)
-			if err == nil || !cerr.IsCode(err, cerr.CodeResourceNotFound) {
-				return current, err
+			if err != nil && !cerr.IsCode(err, cerr.CodeResourceNotFound) {
+				return model.MerchantOnboardingDraft{}, err
+			}
+
+			if err == nil && (!startNew || current.SealedAt == nil) {
+				return current, nil
 			}
 
 			candidate, err := model.NewMerchantOnboardingDraft(model.MerchantOnboardingDraftID(uuid.New()), owner, auth.SubjectID, u.clock.Now())
@@ -89,7 +94,7 @@ func (u *OnboardingDrafts) Open(ctx context.Context, auth permission.AuthContext
 
 			current, err = draftsQ.Insert(ctx, candidate)
 			if cerr.IsCode(err, cerr.CodeResourceNotFound) {
-				// A concurrent open won the unique Merchant slot.
+				// A concurrent open won the editable Merchant slot.
 				return draftsQ.GetByMerchant(ctx, owner)
 			}
 
@@ -100,7 +105,7 @@ func (u *OnboardingDrafts) Open(ctx context.Context, auth permission.AuthContext
 }
 
 // Read returns only the draft owned by the caller's verified Merchant workspace.
-func (u *OnboardingDrafts) Read(ctx context.Context, auth permission.AuthContext) (draft model.MerchantOnboardingDraft, err error) {
+func (u *OnboardingDrafts) Read(ctx context.Context, auth permission.AuthContext, id model.MerchantOnboardingDraftID) (draft model.MerchantOnboardingDraft, err error) {
 	const op = "merchantparticipationuc.OnboardingDrafts.Read"
 
 	owner, err := merchantFromAuth(ctx, op, auth, permission.MerchantParticipationsSubmitMerchant)
@@ -110,7 +115,12 @@ func (u *OnboardingDrafts) Read(ctx context.Context, auth permission.AuthContext
 
 	err = u.pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
 		draftsQ := u.drafts.Conn(conn)
-		draft, err = draftsQ.GetByMerchant(ctx, owner)
+		if id.IsZero() {
+			draft, err = draftsQ.GetByMerchant(ctx, owner)
+		} else {
+			draft, err = draftsQ.GetByID(ctx, owner, id)
+		}
+
 		return err
 	})
 	return draft, err
@@ -134,6 +144,7 @@ type onboardingDraftIntent struct {
 	Draft    model.MerchantOnboardingDraftID
 	Revision int64
 	Channel  model.ExternalSalesChannelID
+	StartNew bool
 }
 
 // SelectChannel records the observed channel in a draft without creating an
@@ -222,7 +233,7 @@ func (u *OnboardingDrafts) SealInitial(ctx context.Context, in SealOnboardingDra
 		return prior, err
 	}
 
-	prefetched, err := u.Read(ctx, in.Auth)
+	prefetched, err := u.Read(ctx, in.Auth, in.DraftID)
 	if err != nil {
 		return model.MerchantOnboardingDraft{}, err
 	}
@@ -267,7 +278,7 @@ func (u *OnboardingDrafts) SealInitial(ctx context.Context, in SealOnboardingDra
 		intent,
 		func(ctx context.Context, tx repo.Tx) (model.MerchantOnboardingDraft, error) {
 			draftsQ := u.drafts.Tx(tx)
-			current, err := draftsQ.GetByMerchant(ctx, owner)
+			current, err := draftsQ.GetByID(ctx, owner, in.DraftID)
 			if err != nil {
 				return model.MerchantOnboardingDraft{}, err
 			}
@@ -286,7 +297,7 @@ func (u *OnboardingDrafts) SealInitial(ctx context.Context, in SealOnboardingDra
 				current, err = draftsQ.Seal(ctx, snapshot, in.Auth.SubjectID, now)
 				if cerr.IsCode(err, cerr.CodeConflict) {
 					// The draft may have been sealed by a concurrent command.
-					current, err = draftsQ.GetByMerchant(ctx, owner)
+					current, err = draftsQ.GetByID(ctx, owner, in.DraftID)
 				}
 
 				if err != nil {
@@ -315,7 +326,7 @@ func (u *OnboardingDrafts) SealInitial(ctx context.Context, in SealOnboardingDra
 func (u *OnboardingDrafts) requireUnsealedRevision(
 	ctx context.Context, auth permission.AuthContext, id model.MerchantOnboardingDraftID, revision int64,
 ) (model.MerchantOnboardingDraft, error) {
-	draft, err := u.Read(ctx, auth)
+	draft, err := u.Read(ctx, auth, id)
 	if err != nil {
 		return model.MerchantOnboardingDraft{}, err
 	}

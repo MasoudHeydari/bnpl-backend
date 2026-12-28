@@ -1847,7 +1847,7 @@ FOR EACH ROW EXECUTE FUNCTION bnpl.guard_merchant_commercial_terms();
 -- scoped to the Merchant even before the first local MerchantProfile exists.
 CREATE TABLE merchant_onboarding_drafts (
     id uuid PRIMARY KEY CHECK (id <> '00000000-0000-0000-0000-000000000000'::uuid),
-    external_merchant_id uuid NOT NULL UNIQUE CHECK (
+    external_merchant_id uuid NOT NULL CHECK (
         external_merchant_id <> '00000000-0000-0000-0000-000000000000'::uuid
     ),
     revision bigint NOT NULL DEFAULT 1 CHECK (revision > 0),
@@ -1884,6 +1884,13 @@ CREATE TABLE merchant_onboarding_drafts (
         )
     )
 );
+
+-- A sealed application remains immutable. Only the editable slot is unique;
+-- later applications do not replace the authority of earlier points.
+CREATE UNIQUE INDEX uq_merchant_onboarding_open_draft ON merchant_onboarding_drafts (external_merchant_id)
+WHERE sealed_at IS NULL;
+CREATE INDEX idx_merchant_onboarding_sealed_channel ON merchant_onboarding_drafts (external_merchant_id, selected_channel_id, sealed_at DESC)
+WHERE sealed_at IS NOT NULL;
 
 CREATE OR REPLACE FUNCTION bnpl.guard_merchant_onboarding_draft() RETURNS trigger
 LANGUAGE plpgsql SET search_path = pg_catalog, bnpl AS $body$

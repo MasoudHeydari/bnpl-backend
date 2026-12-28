@@ -92,7 +92,7 @@ func masterGenerationFixture(t *testing.T) (*harness, context.Context, *mock.Mer
 func TestGenerateMerchantMasterIssuesExactPDFAndReplaysWithoutConsent(t *testing.T) {
 	h, ctx, drafts, draftQ, input, draft := masterGenerationFixture(t)
 	drafts.EXPECT().Tx(fakeTx{}).Return(draftQ).Once()
-	draftQ.EXPECT().GetByMerchant(ctx, input.MerchantID).Return(draft, nil).Once()
+	draftQ.EXPECT().GetByID(ctx, input.MerchantID, input.DraftID).Return(draft, nil).Once()
 
 	out, err := h.uc.GenerateMerchantMaster(ctx, drafts, input)
 	require.NoError(t, err)
@@ -126,7 +126,7 @@ func TestGenerateMerchantMasterStopsForUnsealedDraftAndChangedLegalEvidence(t *t
 		h, ctx, drafts, draftQ, input, draft := masterGenerationFixture(t)
 		draft.SealedAt = nil
 		drafts.EXPECT().Tx(fakeTx{}).Return(draftQ).Once()
-		draftQ.EXPECT().GetByMerchant(ctx, input.MerchantID).Return(draft, nil).Once()
+		draftQ.EXPECT().GetByID(ctx, input.MerchantID, input.DraftID).Return(draft, nil).Once()
 
 		_, err := h.uc.GenerateMerchantMaster(ctx, drafts, input)
 		requireCode(t, err, cerr.CodeConflict)
@@ -138,7 +138,7 @@ func TestGenerateMerchantMasterStopsForUnsealedDraftAndChangedLegalEvidence(t *t
 		h, ctx, drafts, draftQ, input, draft := masterGenerationFixture(t)
 		h.uc.generationSource = &masterFixtureSource{failRevalidation: 2}
 		drafts.EXPECT().Tx(fakeTx{}).Return(draftQ).Once()
-		draftQ.EXPECT().GetByMerchant(ctx, input.MerchantID).Return(draft, nil).Once()
+		draftQ.EXPECT().GetByID(ctx, input.MerchantID, input.DraftID).Return(draft, nil).Once()
 
 		_, err := h.uc.GenerateMerchantMaster(ctx, drafts, input)
 		requireCode(t, err, cerr.CodeConflict)

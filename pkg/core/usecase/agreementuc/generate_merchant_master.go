@@ -112,7 +112,7 @@ func (m masterIssuance) snapshotJSON(
 	const op = "agreementuc.masterIssuance.snapshotJSON"
 
 	draftsQ := m.drafts.Tx(tx)
-	draft, err := draftsQ.GetByMerchant(ctx, m.input.MerchantID)
+	draft, err := draftsQ.GetByID(ctx, m.input.MerchantID, m.input.DraftID)
 	if err != nil {
 		return nil, nil, fmt.Errorf("%s: load sealed source: %w", op, err)
 	}

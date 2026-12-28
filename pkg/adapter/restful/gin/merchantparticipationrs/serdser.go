@@ -20,6 +20,14 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/merchantparticipationuc"
 )
 
+type openOnboardingDraftQuery struct {
+	StartNew bool `form:"start_new"`
+}
+
+type readOnboardingDraftQuery struct {
+	DraftID string `form:"draft_id"`
+}
+
 type onboardingDraftRevision struct {
 	DraftID          model.MerchantOnboardingDraftID `json:"draft_id" binding:"required" swaggertype:"string" format:"uuid"`
 	ExpectedRevision int64                           `json:"expected_revision" binding:"required,gt=0"`

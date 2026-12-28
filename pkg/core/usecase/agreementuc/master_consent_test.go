@@ -18,7 +18,7 @@ import (
 func TestMasterConsentRejectsBothActorsAfterContractingPartyChange(t *testing.T) {
 	h, issuerCtx, drafts, draftQ, issueInput, sealed := masterGenerationFixture(t)
 	drafts.EXPECT().Tx(fakeTx{}).Return(draftQ).Once()
-	draftQ.EXPECT().GetByMerchant(issuerCtx, issueInput.MerchantID).Return(sealed, nil).Once()
+	draftQ.EXPECT().GetByID(issuerCtx, issueInput.MerchantID, issueInput.DraftID).Return(sealed, nil).Once()
 	issued, err := h.uc.GenerateMerchantMaster(issuerCtx, drafts, issueInput)
 	require.NoError(t, err)
 

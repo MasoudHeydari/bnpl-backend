@@ -2,6 +2,7 @@ package merchantparticipationrs
 
 import (
 	"github.com/gin-gonic/gin"
+	"github.com/gin-gonic/gin/binding"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
 )
 
@@ -16,6 +17,7 @@ import (
 //	@Param x-auth-context-id header string true "Trusted context UUID" format(uuid)
 //	@Param x-auth-permissions header string true "Trusted permissions" example(bnpl:merchant:participations:submit:merchant)
 //	@Param Idempotency-Key header string true "Stable command UUID" format(uuid)
+//	@Param start_new query boolean false "Open a new application after a sealed draft; resume any editable draft"
 //	@Success 200 {object} onboardingDraftEnvelope
 //	@Failure 400 {object} serdser.ErrorResponse
 //	@Failure 401 {object} serdser.ErrorResponse
@@ -53,6 +55,11 @@ func (rs developmentOnboardingResource) openOnboardingDraft(c *gin.Context) {
 		return
 	}
 
-	draft, err := rs.drafts.Open(c.Request.Context(), auth, command)
+	var query openOnboardingDraftQuery
+	if !serdser.Bind(c, &query, binding.Query) {
+		return
+	}
+
+	draft, err := rs.drafts.Open(c.Request.Context(), auth, command, query.StartNew)
 	sendOnboardingDraft(c, draft, err)
 }

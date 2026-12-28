@@ -199,7 +199,12 @@ func (u *OnboardingDrafts) lockAutomaticPointEvidence(
 	}
 
 	draftsQ := u.drafts.Tx(tx)
-	draft, err := draftsQ.GetByMerchant(ctx, scope.ExternalMerchantID)
+	draft, err := draftsQ.GetSealedByChannel(
+		ctx,
+		scope.ExternalMerchantID,
+		local.Point.SalesChannel.ID,
+		local.Point.SalesChannel.DestinationRevision,
+	)
 	if err != nil {
 		return agreementuc.PointActivationEvidence{}, err
 	}

@@ -29836,6 +29836,13 @@ const docTemplate = `{
                         "name": "x-auth-permissions",
                         "in": "header",
                         "required": true
+                    },
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Resume an exact application belonging to the current merchant",
+                        "name": "draft_id",
+                        "in": "query"
                     }
                 ],
                 "responses": {
@@ -29843,6 +29850,26 @@ const docTemplate = `{
                         "description": "OK",
                         "schema": {
                             "$ref": "#/definitions/merchantparticipationrs.onboardingDraftEnvelope"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Returned by the trace middleware"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Returned by the trace middleware"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Returned by the trace middleware"
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
                         },
                         "headers": {
                             "X-Correlation-Id": {
@@ -29995,6 +30022,12 @@ const docTemplate = `{
                         "name": "Idempotency-Key",
                         "in": "header",
                         "required": true
+                    },
+                    {
+                        "type": "boolean",
+                        "description": "Open a new application after a sealed draft; resume any editable draft",
+                        "name": "start_new",
+                        "in": "query"
                     }
                 ],
                 "responses": {
@@ -46971,16 +47004,16 @@ const docTemplate = `{
         "model.MerchantAcceptancePointStatus": {
             "type": "string",
             "enum": [
-                "pending_readiness",
                 "active",
                 "suspended",
-                "terminated"
+                "terminated",
+                "pending_readiness"
             ],
             "x-enum-varnames": [
-                "PendingReadinessAcceptancePointStatus",
                 "ActiveAcceptancePointStatus",
                 "SuspendedAcceptancePointStatus",
-                "TerminatedAcceptancePointStatus"
+                "TerminatedAcceptancePointStatus",
+                "PendingReadinessAcceptancePointStatus"
             ]
         },
         "model.MerchantCommercialStatus": {

@@ -13,9 +13,12 @@ type MerchantOnboardingDraft interface {
 	Tx(Tx) MerchantOnboardingDraftWriter
 }
 
-// MerchantOnboardingDraftReader reads only by authorized Merchant.
+// MerchantOnboardingDraftReader reads only by authorized Merchant. Current progress
+// prefers the editable draft; commands and point admission use exact scoped evidence.
 type MerchantOnboardingDraftReader interface {
 	GetByMerchant(ctx context.Context, owner model.ExternalMerchantID) (model.MerchantOnboardingDraft, error)
+	GetByID(ctx context.Context, owner model.ExternalMerchantID, id model.MerchantOnboardingDraftID) (model.MerchantOnboardingDraft, error)
+	GetSealedByChannel(ctx context.Context, owner model.ExternalMerchantID, channel model.ExternalSalesChannelID, destinationRevision string) (model.MerchantOnboardingDraft, error)
 }
 
 // MerchantOnboardingDraftSelection is an internal command, not a transport DTO.

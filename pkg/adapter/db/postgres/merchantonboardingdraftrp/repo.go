@@ -80,7 +80,8 @@ func (r draftRow) draft() (model.MerchantOnboardingDraft, error) {
 }
 
 func (q reader[Q]) GetByMerchant(ctx context.Context, owner model.ExternalMerchantID) (model.MerchantOnboardingDraft, error) {
-	const query = `SELECT ` + columns + ` FROM merchant_onboarding_drafts WHERE external_merchant_id=$1`
+	const query = `SELECT ` + columns + ` FROM merchant_onboarding_drafts WHERE external_merchant_id=$1
+		ORDER BY (sealed_at IS NULL) DESC, updated_at DESC, id DESC LIMIT 1`
 	r, err := postgres.QueryOne[draftRow](
 		ctx,
 		q.db,
@@ -95,9 +96,56 @@ func (q reader[Q]) GetByMerchant(ctx context.Context, owner model.ExternalMercha
 	return r.draft()
 }
 
+func (q reader[Q]) GetByID(ctx context.Context, owner model.ExternalMerchantID, id model.MerchantOnboardingDraftID) (model.MerchantOnboardingDraft, error) {
+	const op = "merchantonboardingdraftrp.GetByID"
+	const query = `SELECT ` + columns + ` FROM merchant_onboarding_drafts WHERE external_merchant_id=$1 AND id=$2`
+
+	r, err := postgres.QueryOne[draftRow](
+		ctx,
+		q.db,
+		op,
+		query,
+		owner,
+		id,
+	)
+	if err != nil {
+		return model.MerchantOnboardingDraft{}, err
+	}
+
+	return r.draft()
+}
+
+func (q reader[Q]) GetSealedByChannel(
+	ctx context.Context,
+	owner model.ExternalMerchantID,
+	channel model.ExternalSalesChannelID,
+	destinationRevision string,
+) (model.MerchantOnboardingDraft, error) {
+	const op = "merchantonboardingdraftrp.GetSealedByChannel"
+	const query = `SELECT ` + columns + ` FROM merchant_onboarding_drafts
+		WHERE external_merchant_id=$1 AND selected_channel_id=$2 AND sealed_at IS NOT NULL
+		AND submission_snapshot #>> '{Channel,DestinationRevision}' = $3
+		ORDER BY sealed_at DESC, id DESC LIMIT 1`
+
+	r, err := postgres.QueryOne[draftRow](
+		ctx,
+		q.db,
+		op,
+		query,
+		owner,
+		channel,
+		destinationRevision,
+	)
+	if err != nil {
+		return model.MerchantOnboardingDraft{}, err
+	}
+
+	return r.draft()
+}
+
 func (q writer) Insert(ctx context.Context, draft model.MerchantOnboardingDraft) (model.MerchantOnboardingDraft, error) {
 	const query = `INSERT INTO merchant_onboarding_drafts (id, external_merchant_id, updated_by, created_at, updated_at)
-		VALUES ($1,$2,$3,$4,$4) ON CONFLICT (external_merchant_id) DO NOTHING RETURNING ` + columns
+		VALUES ($1,$2,$3,$4,$4) ON CONFLICT (external_merchant_id) WHERE sealed_at IS NULL DO NOTHING RETURNING ` + columns
 	if draft.Revision != 1 || draft.Selection != nil {
 		return model.MerchantOnboardingDraft{}, model.ErrInvalidOnboardingDraft
 	}

@@ -55,7 +55,7 @@ func TestBindOnboardingPointRequiresExactSealAndStaysPending(t *testing.T) {
 	ctx := permission.WithMerchantWorkspace(f.ctx, permission.MerchantWorkspace{
 		MerchantID: owner, Scope: model.MerchantOutletScope{Kind: model.AllMerchantOutlets},
 	})
-	draft, err := uc.Open(ctx, actor, uuid.New())
+	draft, err := uc.Open(ctx, actor, uuid.New(), false)
 	require.NoError(t, err)
 	selected, err := uc.SelectChannel(ctx, merchantparticipationuc.SelectOnboardingDraftChannel{
 		Auth: actor, CommandID: uuid.New(), DraftID: draft.ID, ExpectedRevision: draft.Revision, ChannelID: ref.channel.ID,

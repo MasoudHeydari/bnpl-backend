@@ -46,6 +46,7 @@ const wizardSnapshotSQL = `
 WITH owner AS (SELECT $1::uuid AS id),
 draft AS (
     SELECT d.* FROM merchant_onboarding_drafts d JOIN owner o ON o.id = d.external_merchant_id
+    ORDER BY (d.sealed_at IS NULL) DESC, d.updated_at DESC, d.id DESC LIMIT 1
 ),
 profile AS (
     SELECT p.id, p.status, p.commercial_status, p.external_merchant_id
@@ -82,10 +83,16 @@ documents AS (
     FROM owned_documents a
 ),
 selected_master AS (
-    SELECT a.public_fields FROM documents a JOIN draft d
-      ON d.sealed_at IS NOT NULL AND a.terms_snapshot->>'onboarding_draft_id' = d.id::text
-      AND a.terms_snapshot->>'onboarding_draft_revision' = d.revision::text
+    SELECT a.public_fields FROM documents a LEFT JOIN draft d ON true
     WHERE a.agreement_type = 'merchant_master'
+      AND (
+        (d.sealed_at IS NOT NULL AND a.terms_snapshot->>'onboarding_draft_id' = d.id::text
+          AND a.terms_snapshot->>'onboarding_draft_revision' = d.revision::text)
+        OR (a.status = 'active' AND a.governing_since <= $2::timestamptz AND a.superseded_at IS NULL
+          AND (a.valid_from IS NULL OR a.valid_from <= $2::timestamptz)
+          AND (a.valid_to IS NULL OR a.valid_to > $2::timestamptz)
+          AND a.acknowledged AND a.document_sha256 <> '' AND a.document_storage_key <> '')
+      )
     ORDER BY CASE
       WHEN a.status = 'active' AND a.governing_since <= $2::timestamptz AND a.superseded_at IS NULL
         AND (a.valid_from IS NULL OR a.valid_from <= $2::timestamptz)

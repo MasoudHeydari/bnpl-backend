@@ -113,6 +113,52 @@ func TestE2E_DevelopmentMerchantOnboardingDraftUsesMerchantReference(t *testing.
 	require.NoError(t, err)
 	require.Zero(t, outlets, "the social-only merchant never requires a fake outlet")
 	require.Zero(t, agreements, "sealing is not issuance or acceptance")
+
+	// A second application starts only on explicit intent and cannot replace
+	// or mutate the first application's sealed channel or point.
+	firstDraftID, firstPointID := draft.Data.ID, point.Data.ID
+	client.decode(client.post(path+"?start_new=true", withNewCommand(headers), nil, http.StatusOK), &draft)
+	require.NotEqual(t, firstDraftID, draft.Data.ID)
+	require.False(t, draft.Data.Sealed)
+	secondDraftID := draft.Data.ID
+	secondSelection, err := json.Marshal(map[string]any{
+		"draft_id": secondDraftID, "expected_revision": draft.Data.Revision, "sales_channel_id": "synthetic-website-channel-active",
+	})
+	require.NoError(t, err)
+	client.decode(callFakePartnerCheckout(t, router, fakePartnerRequest{
+		method: http.MethodPut, path: "/api/v1" + path + "/channel",
+		headers: withNewCommand(headers), body: string(secondSelection), status: http.StatusOK,
+	}), &draft)
+	client.decode(client.post(path+"/seal", withNewCommand(headers), map[string]any{
+		"draft_id": secondDraftID, "expected_revision": draft.Data.Revision,
+	}, http.StatusOK), &draft)
+	require.True(t, draft.Data.Sealed)
+	client.decode(client.post(bindPath, onboardingCommand(admin), map[string]any{
+		"merchant_id": social, "draft_id": draft.Data.ID, "draft_revision": draft.Data.Revision,
+	}, http.StatusOK), &point)
+	require.NotEqual(t, firstPointID, point.Data.ID)
+	require.Equal(t, model.PendingReadinessAcceptancePointStatus, point.Data.Status)
+
+	client.decode(callFakePartnerCheckout(t, router, fakePartnerRequest{
+		method: http.MethodGet, path: "/api/v1" + path + "?draft_id=" + firstDraftID,
+		headers: headers, status: http.StatusOK,
+	}), &draft)
+	require.Equal(t, firstDraftID, draft.Data.ID)
+	require.Equal(t, "synthetic-social-channel", draft.Data.ChannelID)
+	require.True(t, draft.Data.Sealed)
+	callFakePartnerCheckout(t, router, fakePartnerRequest{
+		method: http.MethodGet, path: "/api/v1" + path + "?draft_id=" + firstDraftID,
+		headers: other, status: http.StatusNotFound,
+	})
+	var applications, profiles, pointCount int
+	err = db.QueryRow(t.Context(), `SELECT
+		(SELECT count(*) FROM bnpl.merchant_onboarding_drafts WHERE external_merchant_id=$1 AND sealed_at IS NOT NULL),
+		(SELECT count(*) FROM bnpl.merchant_profiles WHERE external_merchant_id=$1),
+		(SELECT count(*) FROM bnpl.merchant_acceptance_points WHERE external_merchant_id=$1)`, social).Scan(&applications, &profiles, &pointCount)
+	require.NoError(t, err)
+	require.Equal(t, 2, applications)
+	require.Equal(t, 1, profiles)
+	require.Equal(t, 2, pointCount)
 }
 
 func verifyDevelopmentPointEligibility(

@@ -127,13 +127,14 @@ func TestObservePointLinkPublicationCannotReplaceDestination(t *testing.T) {
 		SettlementDestination: destination,
 	}
 	individual, registered := merchant.IndividualMerchantType, merchant.CompletedBaseRegistration
+	hasPhysicalOutlet, merchantVersion := false, int64(4)
 	read := func() (PointActivationObservation, error) {
 		return ObservePointLinkPublication(t.Context(), scope, point, activation,
 			func(_ context.Context, owner model.ExternalMerchantID) (merchant.MerchantRef, error) {
 				return merchant.MerchantRef{
 					MerchantID: owner, ContractingSubjectID: model.ExternalSubjectID{5},
-					CommercialStatus: merchant.OperationalStatusActive, AggregateVersion: 4, ObservedAt: now,
-					MerchantType: &individual, BaseRegistration: &registered,
+					CommercialStatus: merchant.OperationalStatusActive, AggregateVersion: merchantVersion, ObservedAt: now,
+					MerchantType: &individual, BaseRegistration: &registered, HasPhysicalOutlet: &hasPhysicalOutlet,
 				}, nil
 			},
 			func(_ context.Context, _ model.ExternalMerchantID, _ model.ExternalSalesChannelID) (model.SalesChannelSnapshot, error) {
@@ -149,6 +150,15 @@ func TestObservePointLinkPublicationCannotReplaceDestination(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, out.ValidatePublicationFor(scope, point, activation, now))
 	require.Error(t, out.ValidateFor(scope, point, now), "a publication proof cannot be used to activate a point")
+
+	// Opening a physical outlet advances the Merchant reference, but does not
+	// invalidate an already active online point with unchanged legal ownership,
+	// channel destination and settlement destination.
+	hasPhysicalOutlet = true
+	merchantVersion++
+	out, err = read()
+	require.NoError(t, err)
+	require.NoError(t, out.ValidatePublicationFor(scope, point, activation, now))
 
 	destination.Version++
 	out, err = read()

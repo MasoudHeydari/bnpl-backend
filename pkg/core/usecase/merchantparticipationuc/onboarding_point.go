@@ -69,7 +69,7 @@ func (u *OnboardingDrafts) BindSealedPoint(
 	var seal model.MerchantOnboardingSubmissionSnapshot
 	err = u.pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
 		q := u.drafts.Conn(conn)
-		draft, err := q.GetByMerchant(ctx, in.MerchantID)
+		draft, err := q.GetByID(ctx, in.MerchantID, in.DraftID)
 		if err != nil {
 			return err
 		}
@@ -111,7 +111,7 @@ func (u *OnboardingDrafts) BindSealedPoint(
 			}
 
 			draftsQ := u.drafts.Tx(tx)
-			draft, err := draftsQ.GetByMerchant(ctx, in.MerchantID)
+			draft, err := draftsQ.GetByID(ctx, in.MerchantID, in.DraftID)
 			if err != nil {
 				return model.MerchantAcceptancePoint{}, err
 			}

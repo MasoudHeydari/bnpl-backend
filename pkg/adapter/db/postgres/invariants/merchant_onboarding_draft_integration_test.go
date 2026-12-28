@@ -19,6 +19,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/external/merchant"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/permission"
+	"github.com/parstis/bnpl-backend/pkg/core/repo"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/merchantparticipationuc"
 )
 
@@ -60,23 +61,23 @@ func TestMerchantOnboardingDraftResumeScopeAndRevision(t *testing.T) {
 	other := permission.WithMerchantWorkspace(f.ctx, permission.MerchantWorkspace{MerchantID: another, Scope: all})
 
 	openCommand := uuid.New()
-	draft, err := uc.Open(ctx, auth, openCommand)
+	draft, err := uc.Open(ctx, auth, openCommand, false)
 	require.NoError(t, err)
 	require.Equal(t, owner, draft.ExternalMerchant)
 	require.Equal(t, int64(1), draft.Revision)
 	require.Nil(t, draft.Selection)
 
-	resumed, err := uc.Open(ctx, auth, uuid.New())
+	resumed, err := uc.Open(ctx, auth, uuid.New(), false)
 	require.NoError(t, err)
 	require.Equal(t, draft.ID, resumed.ID)
 
-	_, err = uc.Open(other, auth, openCommand)
+	_, err = uc.Open(other, auth, openCommand, false)
 	require.True(t, cerr.IsCode(err, cerr.CodeIdempotencyConflict), "%v", err)
 
-	_, err = uc.Read(other, auth)
+	_, err = uc.Read(other, auth, model.MerchantOnboardingDraftID{})
 	require.True(t, cerr.IsCode(err, cerr.CodeResourceNotFound), "%v", err)
 
-	_, err = uc.Read(f.ctx, auth)
+	_, err = uc.Read(f.ctx, auth, model.MerchantOnboardingDraftID{})
 	require.True(t, cerr.IsCode(err, cerr.CodeForbidden), "%v", err)
 
 	choose := merchantparticipationuc.SelectOnboardingDraftChannel{
@@ -115,7 +116,7 @@ func TestMerchantOnboardingDraftResumeScopeAndRevision(t *testing.T) {
 	require.True(t, cerr.IsCode(err, cerr.CodeExternalServiceUnavailable), "%v", err)
 	reference.channel.MerchantID = owner
 
-	persisted, err := uc.Read(ctx, auth)
+	persisted, err := uc.Read(ctx, auth, model.MerchantOnboardingDraftID{})
 	require.NoError(t, err)
 	require.Equal(t, selected, persisted)
 
@@ -194,6 +195,81 @@ func TestMerchantOnboardingDraftResumeScopeAndRevision(t *testing.T) {
 
 	_, err = f.runtime.Pool.Exec(f.ctx, "UPDATE merchant_onboarding_drafts SET revision=revision+1 WHERE id=$1", draft.ID)
 	requireConstraint(t, err, "23514", "")
+
+	// Refreshing ordinary progress after sealing cannot unexpectedly allocate a
+	// new application. Explicit new intent opens the next editable slot.
+	latest, err := uc.Open(ctx, auth, uuid.New(), false)
+	require.NoError(t, err)
+	require.Equal(t, sealed.ID, latest.ID)
+	created := make(chan model.MerchantOnboardingDraft, 8)
+	var opens errgroup.Group
+	for range cap(created) {
+		opens.Go(func() error {
+			next, err := uc.Open(ctx, auth, uuid.New(), true)
+			if err != nil {
+				return err
+			}
+
+			created <- next
+			return nil
+		})
+	}
+
+	require.NoError(t, opens.Wait())
+	close(created)
+	next := <-created
+	require.NotEqual(t, sealed.ID, next.ID)
+	require.Nil(t, next.SealedAt)
+	for candidate := range created {
+		require.Equal(t, next.ID, candidate.ID)
+	}
+
+	// Old evidence is still addressable and replay uses its exact ID even
+	// after another application opens. Other merchants cannot address it.
+	old, err := uc.Read(ctx, auth, sealed.ID)
+	require.NoError(t, err)
+	require.Equal(t, sealed, old)
+	_, err = uc.Read(other, auth, sealed.ID)
+	require.True(t, cerr.IsCode(err, cerr.CodeResourceNotFound), "%v", err)
+	oldReplay := seal
+	oldReplay.CommandID = uuid.New()
+	old, err = uc.SealInitial(ctx, oldReplay)
+	require.NoError(t, err)
+	require.Equal(t, sealed, old)
+
+	reference.failure = nil
+	reference.channel.ID = "second-social"
+	reference.channel.Social.AccountHandle = "second-account"
+	second, err := uc.SelectChannel(ctx, merchantparticipationuc.SelectOnboardingDraftChannel{
+		Auth: auth, CommandID: uuid.New(), DraftID: next.ID, ExpectedRevision: next.Revision, ChannelID: reference.channel.ID,
+	})
+	require.NoError(t, err)
+	second, err = uc.SealInitial(ctx, merchantparticipationuc.SealOnboardingDraft{
+		Auth: auth, CommandID: uuid.New(), DraftID: second.ID, ExpectedRevision: second.Revision,
+	})
+	require.NoError(t, err)
+	require.Equal(t, model.ExternalSalesChannelID("second-social"), second.Submission.Channel.ID)
+	require.NotEqual(t, sealed.Submission.Channel.DestinationRevision, second.Submission.Channel.DestinationRevision)
+	var applications int
+	err = f.runtime.Pool.QueryRow(f.ctx, `SELECT count(*) FROM merchant_onboarding_drafts WHERE external_merchant_id=$1 AND sealed_at IS NOT NULL`, owner).Scan(&applications)
+	require.NoError(t, err)
+	require.Equal(t, 2, applications)
+	err = f.runtime.Conn(f.ctx, func(ctx context.Context, conn repo.Conn) error {
+		q := merchantonboardingdraftrp.New().Conn(conn)
+		for _, want := range []model.MerchantOnboardingDraft{sealed, second} {
+			got, err := q.GetSealedByChannel(ctx, owner, want.Submission.Channel.ID, want.Submission.Channel.DestinationRevision)
+			require.NoError(t, err)
+			require.Equal(t, want, got)
+		}
+
+		_, err := q.GetSealedByChannel(ctx, owner, sealed.Submission.Channel.ID, second.Submission.Channel.DestinationRevision)
+		require.True(t, cerr.IsCode(err, cerr.CodeResourceNotFound), "%v", err)
+		return nil
+	})
+	require.NoError(t, err)
+	err = f.runtime.Pool.QueryRow(f.ctx, `SELECT count(*) FROM merchant_profiles WHERE external_merchant_id=$1`, owner).Scan(&profiles)
+	require.NoError(t, err)
+	require.Equal(t, 1, profiles)
 }
 
 type onboardingDraftReference struct {

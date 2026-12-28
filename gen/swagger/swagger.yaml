@@ -5216,16 +5216,16 @@ definitions:
     - IRJurisdiction
   model.MerchantAcceptancePointStatus:
     enum:
-    - pending_readiness
     - active
     - suspended
     - terminated
+    - pending_readiness
     type: string
     x-enum-varnames:
-    - PendingReadinessAcceptancePointStatus
     - ActiveAcceptancePointStatus
     - SuspendedAcceptancePointStatus
     - TerminatedAcceptancePointStatus
+    - PendingReadinessAcceptancePointStatus
   model.MerchantCommercialStatus:
     enum:
     - ""
@@ -27270,6 +27270,11 @@ paths:
         name: x-auth-permissions
         required: true
         type: string
+      - description: Resume an exact application belonging to the current merchant
+        format: uuid
+        in: query
+        name: draft_id
+        type: string
       produces:
       - application/json
       responses:
@@ -27287,6 +27292,20 @@ paths:
               type: string
           schema:
             $ref: '#/definitions/merchantparticipationrs.onboardingDraftEnvelope'
+        "400":
+          description: Bad Request
+          headers:
+            X-Correlation-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Request-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Trace-Id:
+              description: Returned by the trace middleware
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
         "401":
           description: Unauthorized
           headers:
@@ -27382,6 +27401,11 @@ paths:
         name: Idempotency-Key
         required: true
         type: string
+      - description: Open a new application after a sealed draft; resume any editable
+          draft
+        in: query
+        name: start_new
+        type: boolean
       produces:
       - application/json
       responses:
