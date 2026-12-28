@@ -12,18 +12,6 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 )
 
-// ProcessRecoveries dispatches or reconciles durable recovery commands. Each
-// command keeps its idempotency key across ambiguous results and lease expiry.
-func (uc *UseCase) ProcessRecoveries(ctx context.Context) error {
-	return uc.processRecoveries(ctx, false)
-}
-
-// ReconcileRecoveries observes previously claimed recovery operations without
-// dispatching new financial recovery instructions.
-func (uc *UseCase) ReconcileRecoveries(ctx context.Context) error {
-	return uc.processRecoveries(ctx, true)
-}
-
 func (uc *UseCase) processRecoveries(ctx context.Context, observeOnly bool) error {
 	const op = "merchantsettlementuc.UseCase.processRecoveries"
 	var work []model.MerchantSettlementAdjustment
