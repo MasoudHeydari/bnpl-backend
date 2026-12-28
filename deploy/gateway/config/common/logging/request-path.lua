@@ -15,7 +15,8 @@ local function set_safe_access_log_path(request_handle, headers)
   end
 
   local label = nil
-  if host == "s.dev.dlend.ir" then
+  if host == "dev.dlend.ir" or host == "s.dev.dlend.ir"
+      or access_log_has_prefix(path, "/s") then
     label = "/[REDACTED]"
   elseif access_log_has_prefix(path, "/oidc")
       or access_log_has_prefix(path, "/merchants/onboarding")

@@ -34,20 +34,37 @@ static_resources:
                 route_config:
                   name: platform_gateway_routes
                   virtual_hosts:
-                    - # BNPL short links are publicly accessible only on their own host.
-                      # Needs DNS + TLS SAN including s.dev.dlend.ir.
-                      # Match authority with and without explicit :443.
+                    - # BNPL repayment SMS redirects use the configured public site host
+                      # (SHORT_LINK_PUBLIC_HOST=dev.dlend.ir); the API host is api.dev.dlend.ir.
+                      # Its site edge forwards only /s/<code> to the gateway. Keep the legacy host
+                      # reserved here so obsolete requests cannot fall through to platform APIs.
                       name: bnpl_short_links
-                      # SHORT_LINK_PUBLIC_HOST — TLS SAN must include s.dev.dlend.ir
                       domains:
+                        - "dev.dlend.ir"
+                        - "dev.dlend.ir:443"
                         - "s.dev.dlend.ir"
                         - "s.dev.dlend.ir:443"
                       routes:
-                        # Restrict public redirects to a single path segment (opaque code).
-                        # Do not expose /api/v1 or operational paths on this virtual host.
-                        - match:
+                        # The obsolete subdomain is not an alias for the configured backend host.
+                        # Keep it fail-closed; the current site and Local overlay use /s/<code>.
+                        - name: legacy_short_link_host_denied
+                          match:
+                            prefix: "/"
+                            headers:
+                              - name: ":authority"
+                                string_match:
+                                  safe_regex:
+                                    regex: "^s[.]dev[.]dlend[.]ir(:443)?$"
+                          direct_response:
+                            status: 404
+                            body:
+                              inline_string: ""
+                        # Preserve :authority and exact /s path for BNPL's own host/code validation.
+                        # No API routes, private endpoints, legacy root codes or multi-segment paths.
+                        - name: bnpl_short_link_resolve
+                          match:
                             safe_regex:
-                              regex: "^/[A-Za-z0-9_-]+$"
+                              regex: "^/s/[A-Za-z0-9_-]+$"
                             headers:
                               - name: ":method"
                                 string_match:
@@ -431,6 +448,365 @@ static_resources:
                         - match:
                             safe_regex:
                               regex: "^/api/v1/admin/business/partners/[^/]+/agreements(/.*)?$"
+                          route:
+                            cluster: "bnpl_backend"
+                            timeout: 30s
+                        # Documented administrative and business-partner operations registered
+                        # with exact per-endpoint BNPL permission middleware. All retain the
+                        # existing /api/ Identity JWT requirement; no write has a retry policy.
+                        # OPTIONS shares the exact registered path for the existing CORS filter.
+                        # Point binding and eligibility are Development-only (the production BNPL
+                        # build doesn't register them). Both gateway manifests target Development.
+                        - match:
+                            path: "/api/v1/admin/business/partners"
+                            headers:
+                              - name: ":method"
+                                string_match:
+                                  safe_regex:
+                                    regex: "^(POST|OPTIONS)$"
+                          route:
+                            cluster: "bnpl_backend"
+                            timeout: 30s
+                        - match:
+                            safe_regex:
+                              regex: "^/api/v1/admin/business/partners/[^/]+$"
+                            headers:
+                              - name: ":method"
+                                string_match:
+                                  safe_regex:
+                                    regex: "^(GET|OPTIONS)$"
+                          route:
+                            cluster: "bnpl_backend"
+                            timeout: 30s
+                        - match:
+                            safe_regex:
+                              regex: "^/api/v1/admin/business/partners/[^/]+/memberships$"
+                            headers:
+                              - name: ":method"
+                                string_match:
+                                  safe_regex:
+                                    regex: "^(GET|POST|OPTIONS)$"
+                          route:
+                            cluster: "bnpl_backend"
+                            timeout: 30s
+                        - match:
+                            safe_regex:
+                              regex: "^/api/v1/admin/business/partners/[^/]+/memberships/eligibility$"
+                            headers:
+                              - name: ":method"
+                                string_match:
+                                  safe_regex:
+                                    regex: "^(POST|OPTIONS)$"
+                          route:
+                            cluster: "bnpl_backend"
+                            timeout: 30s
+                        - match:
+                            safe_regex:
+                              regex: "^/api/v1/admin/business/partners/[^/]+/memberships/transfer-to-organizational$"
+                            headers:
+                              - name: ":method"
+                                string_match:
+                                  safe_regex:
+                                    regex: "^(POST|OPTIONS)$"
+                          route:
+                            cluster: "bnpl_backend"
+                            timeout: 30s
+                        - match:
+                            safe_regex:
+                              regex: "^/api/v1/admin/business/partners/[^/]+/memberships/[^/]+/activate$"
+                            headers:
+                              - name: ":method"
+                                string_match:
+                                  safe_regex:
+                                    regex: "^(POST|OPTIONS)$"
+                          route:
+                            cluster: "bnpl_backend"
+                            timeout: 30s
+                        - match:
+                            safe_regex:
+                              regex: "^/api/v1/admin/business/partners/[^/]+/memberships/[^/]+/cancel-termination$"
+                            headers:
+                              - name: ":method"
+                                string_match:
+                                  safe_regex:
+                                    regex: "^(POST|OPTIONS)$"
+                          route:
+                            cluster: "bnpl_backend"
+                            timeout: 30s
+                        - match:
+                            safe_regex:
+                              regex: "^/api/v1/admin/business/partners/[^/]+/memberships/[^/]+/reactivate$"
+                            headers:
+                              - name: ":method"
+                                string_match:
+                                  safe_regex:
+                                    regex: "^(POST|OPTIONS)$"
+                          route:
+                            cluster: "bnpl_backend"
+                            timeout: 30s
+                        - match:
+                            safe_regex:
+                              regex: "^/api/v1/admin/business/partners/[^/]+/memberships/[^/]+/request-termination$"
+                            headers:
+                              - name: ":method"
+                                string_match:
+                                  safe_regex:
+                                    regex: "^(POST|OPTIONS)$"
+                          route:
+                            cluster: "bnpl_backend"
+                            timeout: 30s
+                        - match:
+                            safe_regex:
+                              regex: "^/api/v1/admin/business/partners/[^/]+/memberships/[^/]+/suspend$"
+                            headers:
+                              - name: ":method"
+                                string_match:
+                                  safe_regex:
+                                    regex: "^(POST|OPTIONS)$"
+                          route:
+                            cluster: "bnpl_backend"
+                            timeout: 30s
+                        - match:
+                            safe_regex:
+                              regex: "^/api/v1/admin/business/partners/[^/]+/memberships/[^/]+/terminate$"
+                            headers:
+                              - name: ":method"
+                                string_match:
+                                  safe_regex:
+                                    regex: "^(POST|OPTIONS)$"
+                          route:
+                            cluster: "bnpl_backend"
+                            timeout: 30s
+                        - match:
+                            safe_regex:
+                              regex: "^/api/v1/admin/business/partners/[^/]+/obligations$"
+                            headers:
+                              - name: ":method"
+                                string_match:
+                                  safe_regex:
+                                    regex: "^(GET|OPTIONS)$"
+                          route:
+                            cluster: "bnpl_backend"
+                            timeout: 30s
+                        - match:
+                            safe_regex:
+                              regex: "^/api/v1/admin/contracts/[^/]+/merchant-commission$"
+                            headers:
+                              - name: ":method"
+                                string_match:
+                                  safe_regex:
+                                    regex: "^(GET|OPTIONS)$"
+                          route:
+                            cluster: "bnpl_backend"
+                            timeout: 30s
+                        - match:
+                            safe_regex:
+                              regex: "^/api/v1/admin/contracts/[^/]+/merchant-settlement-plan$"
+                            headers:
+                              - name: ":method"
+                                string_match:
+                                  safe_regex:
+                                    regex: "^(GET|OPTIONS)$"
+                          route:
+                            cluster: "bnpl_backend"
+                            timeout: 30s
+                        - match:
+                            path: "/api/v1/admin/credits/allocation/defaults"
+                            headers:
+                              - name: ":method"
+                                string_match:
+                                  safe_regex:
+                                    regex: "^(GET|PUT|OPTIONS)$"
+                          route:
+                            cluster: "bnpl_backend"
+                            timeout: 30s
+                        - match:
+                            path: "/api/v1/admin/credits/allocation/rules"
+                            headers:
+                              - name: ":method"
+                                string_match:
+                                  safe_regex:
+                                    regex: "^(GET|PUT|OPTIONS)$"
+                          route:
+                            cluster: "bnpl_backend"
+                            timeout: 30s
+                        - match:
+                            path: "/api/v1/admin/credits/eligibility"
+                            headers:
+                              - name: ":method"
+                                string_match:
+                                  safe_regex:
+                                    regex: "^(GET|PUT|OPTIONS)$"
+                          route:
+                            cluster: "bnpl_backend"
+                            timeout: 30s
+                        - match:
+                            path: "/api/v1/admin/credits/eligibility/import"
+                            headers:
+                              - name: ":method"
+                                string_match:
+                                  safe_regex:
+                                    regex: "^(POST|OPTIONS)$"
+                          route:
+                            cluster: "bnpl_backend"
+                            timeout: 30s
+                        - match:
+                            safe_regex:
+                              regex: "^/api/v1/admin/credits/eligibility/[^/]+$"
+                            headers:
+                              - name: ":method"
+                                string_match:
+                                  safe_regex:
+                                    regex: "^(GET|OPTIONS)$"
+                          route:
+                            cluster: "bnpl_backend"
+                            timeout: 30s
+                        - match:
+                            path: "/api/v1/admin/credits/groups"
+                            headers:
+                              - name: ":method"
+                                string_match:
+                                  safe_regex:
+                                    regex: "^(GET|OPTIONS)$"
+                          route:
+                            cluster: "bnpl_backend"
+                            timeout: 30s
+                        - match:
+                            safe_regex:
+                              regex: "^/api/v1/admin/credits/groups/[^/]+$"
+                            headers:
+                              - name: ":method"
+                                string_match:
+                                  safe_regex:
+                                    regex: "^(PUT|OPTIONS)$"
+                          route:
+                            cluster: "bnpl_backend"
+                            timeout: 30s
+                        - match:
+                            path: "/api/v1/admin/credits/requests"
+                            headers:
+                              - name: ":method"
+                                string_match:
+                                  safe_regex:
+                                    regex: "^(GET|OPTIONS)$"
+                          route:
+                            cluster: "bnpl_backend"
+                            timeout: 30s
+                        - match:
+                            path: "/api/v1/admin/financing/plans"
+                            headers:
+                              - name: ":method"
+                                string_match:
+                                  safe_regex:
+                                    regex: "^(GET|POST|OPTIONS)$"
+                          route:
+                            cluster: "bnpl_backend"
+                            timeout: 30s
+                        - match:
+                            safe_regex:
+                              regex: "^/api/v1/admin/financing/plans/[^/]+$"
+                            headers:
+                              - name: ":method"
+                                string_match:
+                                  safe_regex:
+                                    regex: "^(GET|OPTIONS)$"
+                          route:
+                            cluster: "bnpl_backend"
+                            timeout: 30s
+                        - match:
+                            safe_regex:
+                              regex: "^/api/v1/admin/financing/plans/[^/]+/retire$"
+                            headers:
+                              - name: ":method"
+                                string_match:
+                                  safe_regex:
+                                    regex: "^(POST|OPTIONS)$"
+                          route:
+                            cluster: "bnpl_backend"
+                            timeout: 30s
+                        - match:
+                            safe_regex:
+                              regex: "^/api/v1/admin/financing/plans/[^/]+/versions$"
+                            headers:
+                              - name: ":method"
+                                string_match:
+                                  safe_regex:
+                                    regex: "^(POST|OPTIONS)$"
+                          route:
+                            cluster: "bnpl_backend"
+                            timeout: 30s
+                        - match:
+                            safe_regex:
+                              regex: "^/api/v1/admin/financing/plans/[^/]+/versions/[^/]+$"
+                            headers:
+                              - name: ":method"
+                                string_match:
+                                  safe_regex:
+                                    regex: "^(GET|OPTIONS)$"
+                          route:
+                            cluster: "bnpl_backend"
+                            timeout: 30s
+                        - match:
+                            safe_regex:
+                              regex: "^/api/v1/admin/financing/plans/[^/]+/versions/[^/]+/activate$"
+                            headers:
+                              - name: ":method"
+                                string_match:
+                                  safe_regex:
+                                    regex: "^(POST|OPTIONS)$"
+                          route:
+                            cluster: "bnpl_backend"
+                            timeout: 30s
+                        - match:
+                            safe_regex:
+                              regex: "^/api/v1/admin/financing/plans/[^/]+/versions/[^/]+/publish$"
+                            headers:
+                              - name: ":method"
+                                string_match:
+                                  safe_regex:
+                                    regex: "^(POST|OPTIONS)$"
+                          route:
+                            cluster: "bnpl_backend"
+                            timeout: 30s
+                        - match:
+                            path: "/api/v1/admin/merchant/onboarding-points/bind"
+                            headers:
+                              - name: ":method"
+                                string_match:
+                                  safe_regex:
+                                    regex: "^(POST|OPTIONS)$"
+                          route:
+                            cluster: "bnpl_backend"
+                            timeout: 30s
+                        - match:
+                            path: "/api/v1/admin/merchant/onboarding-points/eligibility"
+                            headers:
+                              - name: ":method"
+                                string_match:
+                                  safe_regex:
+                                    regex: "^(POST|OPTIONS)$"
+                          route:
+                            cluster: "bnpl_backend"
+                            timeout: 30s
+                        - match:
+                            safe_regex:
+                              regex: "^/api/v1/business/partners/[^/]+/contracts/[^/]+/installments/[^/]+/pay$"
+                            headers:
+                              - name: ":method"
+                                string_match:
+                                  safe_regex:
+                                    regex: "^(POST|OPTIONS)$"
+                          route:
+                            cluster: "bnpl_backend"
+                            timeout: 30s
+                        - match:
+                            safe_regex:
+                              regex: "^/api/v1/business/partners/[^/]+/obligations$"
+                            headers:
+                              - name: ":method"
+                                string_match:
+                                  safe_regex:
+                                    regex: "^(GET|OPTIONS)$"
                           route:
                             cluster: "bnpl_backend"
                             timeout: 30s
@@ -1756,10 +2132,10 @@ static_resources:
                             path: /healthz/ready
                           requires:
                             allow_missing_or_failed: {}
-                        # Public short-link codes on s.dev.dlend.ir (VH bnpl_short_links).
+                        # Public /s/<code> GET on the configured short-link host (VH bnpl_short_links).
                         - match:
                             safe_regex:
-                              regex: "^/[A-Za-z0-9_-]+$"
+                              regex: "^/s/[A-Za-z0-9_-]+$"
                             headers:
                               - name: :method
                                 string_match:
@@ -2414,7 +2790,8 @@ static_resources:
                             end
 
                             local label = nil
-                            if host == "s.dev.dlend.ir" then
+                            if host == "dev.dlend.ir" or host == "s.dev.dlend.ir"
+                                or access_log_has_prefix(path, "/s") then
                               label = "/[REDACTED]"
                             elseif access_log_has_prefix(path, "/oidc")
                                 or access_log_has_prefix(path, "/merchants/onboarding")

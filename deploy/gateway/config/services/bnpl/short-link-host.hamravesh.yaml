@@ -1,8 +1,10 @@
-# BNPL short links are publicly accessible only on their own host.
-# Needs DNS + TLS SAN including s.dev.dlend.ir.
-# Match authority with and without explicit :443.
+# BNPL repayment SMS redirects use the configured public site host
+# (SHORT_LINK_PUBLIC_HOST=dev.dlend.ir); the API host is api.dev.dlend.ir.
+# Its site edge forwards only /s/<code> to the gateway. Keep the legacy host
+# reserved here so obsolete requests cannot fall through to platform APIs.
 name: bnpl_short_links
-# SHORT_LINK_PUBLIC_HOST — TLS SAN must include s.dev.dlend.ir
 domains:
+  - "dev.dlend.ir"
+  - "dev.dlend.ir:443"
   - "s.dev.dlend.ir"
   - "s.dev.dlend.ir:443"

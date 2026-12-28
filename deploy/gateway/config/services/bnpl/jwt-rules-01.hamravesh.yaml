@@ -1,7 +1,7 @@
-# Public short-link codes on s.dev.dlend.ir (VH bnpl_short_links).
+# Public /s/<code> GET on the configured short-link host (VH bnpl_short_links).
 - match:
     safe_regex:
-      regex: "^/[A-Za-z0-9_-]+$"
+      regex: "^/s/[A-Za-z0-9_-]+$"
     headers:
       - name: :method
         string_match:

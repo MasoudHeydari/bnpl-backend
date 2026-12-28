@@ -15,6 +15,35 @@ Use block style for nonempty YAML mappings in source fragments. The renderer als
 
 To change a route or JWT rule, edit its owner's fragment and keep specific matches, public exceptions and denials before applicable broad matches. If it must be noncontiguous, add another ordered fragment. Change upstream addresses only in the owning cluster fragment. Access logging lives in `config/common/logging/`: JSON fields in `access-log.yaml`, and path and response metadata in the Lua fragments alongside it. The shared public listener emits one detailed JSON record even when sanitized path metadata is unavailable (the path is then null). Never put deployment credentials into source files.
 
+## BNPL API route coverage
+
+The shared BNPL route manifest forwards every documented BNPL operation on the
+platform API host with its original method and application path. The renderer
+regression reads `gen/swagger/swagger.json` and checks ordered route and JWT
+matching for both environments; Swagger UI uses `/bnpl/swagger/*` →
+`/swagger/*`. Explicit protected administrative and business routes are not a
+blanket `/api/v1/admin` or `/api/v1/business` catch-all. The existing JWT filter
+and BNPL's own per-endpoint permission checks both remain required. OPTIONS
+preflight uses the existing CORS policy; mutations are not retried by Envoy.
+The two Point onboarding admin operations (`bind`, `eligibility`) are Dev-only
+BNPL registrations; both gateway profiles here are development environments.
+Do not use these manifests as a production publication inventory.
+
+Repayment short links use `GET /s/<CODE>` on the configured short-link host:
+`dpay.ir:8443` locally and `dev.dlend.ir` on Hamravesh Dev (optional `:443`).
+The application requires the same authority and path. The old root-level
+`/<CODE>` and hosted `s.dev.dlend.ir` alias no longer represent the BNPL
+short-link contract; they return no upstream match (the old hosted authority
+is explicitly denied rather than falling through to platform APIs). The
+short-link virtual host exposes no other BNPL API and the platform API host
+does not forward short links. Only the site edge's `/s/*` forwarding should
+reach this hosted virtual host; other frontend paths stay with the frontend.
+
+The synthetic gateway regression runs actual Envoy for both profiles using
+loopback stubs and fixture JWT keys, verifying protected representative routes,
+CORS, preserved paths, forwarded trusted identity, and public short-link
+host/path restrictions. No external service or financial operation is involved.
+
 ## Commands
 
 | Command | Effect |

@@ -336,6 +336,66 @@ def check_application_history(port, upstream, expected_proof):
     assert not upstream.requests
 
 
+def check_bnpl_route_coverage(port, upstream, jwt, env):
+    api_host = "api.bnpl.test" if env == "local" else "api.dev.dlend.ir"
+    short_host = "dpay.ir:8443" if env == "local" else "dev.dlend.ir"
+    origin = "https://frontend.bnpl.test:5173" if env == "local" else "https://dlend.ir"
+
+    def send(method, path, host=api_host, headers=None):
+        conn = http.client.HTTPConnection("127.0.0.1", port, timeout=2)
+        try:
+            h = {"Host": host, **(headers or {})}
+            conn.request(method, path, "{}" if method == "POST" else None, h)
+            response = conn.getresponse()
+            response.read()
+            return response.status, response.getheader("Access-Control-Allow-Origin")
+        finally:
+            conn.close()
+
+    # The fixture records forwarding, not application authorization. A
+    # synthetic JWT must reach BNPL; only BNPL evaluates endpoint permissions.
+    for method, path in (
+        ("POST", "/api/v1/admin/business/partners/id/memberships/id/request-termination"),
+        ("GET", "/api/v1/admin/credits/allocation/defaults"),
+        ("POST", "/api/v1/admin/financing/plans/id/versions/id/publish"),
+        ("GET", "/api/v1/admin/contracts/id/merchant-settlement-plan"),
+        ("POST", "/api/v1/admin/merchant/onboarding-points/bind"),
+        ("GET", "/api/v1/business/partners/id/obligations"),
+    ):
+        assert send(method, path)[0] == 401, path
+        assert send(method, path, headers={"Authorization": "Bearer invalid.jwt.signature"})[0] == 401, path
+        assert not upstream.requests, path
+        assert send("OPTIONS", path, headers={
+            "Origin": origin, "Access-Control-Request-Method": method,
+            "Access-Control-Request-Headers": "authorization,content-type",
+        }) == (200, origin), path
+        assert not upstream.requests, path
+        assert send(method, path, headers={"Authorization": "Bearer " + jwt})[0] == (204 if method == "POST" else 404), path
+        observed_path, headers, _ = upstream.requests.pop()
+        assert observed_path == path, path
+        assert headers.get("X-Auth-Subject-Id") == SUBJECT, path
+        assert headers.get("X-Auth-Permissions") == PERMISSION, path
+        assert not upstream.requests, path
+
+    assert send("GET", "/s/opaque_A-1", short_host)[0] == 404
+    observed_path, headers, _ = upstream.requests.pop()
+    assert observed_path == "/s/opaque_A-1"
+    assert headers.get("Host") == short_host
+    for method, path, host in (
+        ("GET", "/s/opaque_A-1", api_host),
+        ("GET", "/opaque_A-1", short_host),
+        ("GET", "/s/opaque_A-1/extra", short_host),
+        ("POST", "/s/opaque_A-1", short_host),
+        ("GET", "/api/v1/admin/credits/allocation/defaults", short_host),
+        ("POST", "/api/v1/admin/business/partners/id/memberships/id/unknown", api_host),
+    ):
+        send(method, path, host, {"Authorization": "Bearer " + jwt})
+        assert not upstream.requests, (method, path, host)
+    if env == "hamravesh":
+        assert send("GET", "/s/opaque_A-1", "s.dev.dlend.ir")[0] == 404
+        assert not upstream.requests
+
+
 def smoke(source, keyset, jwt, directory, upstream):
     with socket.socket() as reserve:
         reserve.bind(("127.0.0.1", 0))
@@ -385,7 +445,8 @@ def smoke(source, keyset, jwt, directory, upstream):
             assert "x-auth-mobile-number" not in headers
             assert "authorization" not in headers
             assert headers.get("idempotency-key") == "synthetic-smoke"
-        print(f"PASS {source.relative_to(GATEWAY)}: JWT without mobile forwarded; spoofed headers stripped; no/invalid JWT denied; Merchant registration, history and postal suggestion routing, CORS, cookies and trusted upstream headers verified")
+        check_bnpl_route_coverage(port, upstream, jwt, env)
+        print(f"PASS {source.relative_to(GATEWAY)}: BNPL route coverage fixture; JWT without mobile forwarded; spoofed headers stripped; no/invalid JWT denied; Merchant registration, history and postal suggestion routing, CORS, cookies and trusted upstream headers verified")
     finally:
         subprocess.run(["docker", "rm", "-f", name], check=False,
                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=30)
