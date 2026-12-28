@@ -80,3 +80,55 @@ checkpoint, generated PDF, or HTTP 2xx authorizes real sales or settlement.
 
 See the [manual-flow index](../README.md) and each subflow README for
 permissions, individual routes, direct execution, and recovery procedures.
+
+
+## Outletless Acceptance Point checks
+
+The existing `run_merchant_onboarding_flow.sh` continues to exercise the legacy
+outlet-backed flow. `run_point_onboarding_flow.sh` exercises the **current**
+merchant-facing Point endpoints using the same suite `.env`, actor scopes and
+idempotency protections. It never requires an external Outlet ID or constructs
+financial terms. Use an isolated local test database and an authorized synthetic
+Merchant. For each distinct mutation retain the same state file or its original
+`--replay-key` UUID for an exact retry; `new` deliberately starts a new editable
+application, whereas `open` resumes the current one.
+
+```bash
+# The actor/header setup is documented in .env.example beside these scripts.
+P=scripts/test/merchant-onboarding/run_point_onboarding_flow.sh
+S=scripts/test/.local/point-onboarding-state.json
+$P open --state-file "$S" --confirm-write
+$P select --draft-id "$DRAFT_ID" --revision 1 --channel-id "$SALES_CHANNEL_ID" \
+  --state-file "$S" --confirm-write
+$P seal --draft-id "$DRAFT_ID" --revision "$DRAFT_REVISION" --state-file "$S" --confirm-write
+$P status --draft-id "$DRAFT_ID" --state-file "$S"
+$P document --agreement-id "$AGREEMENT_ID" --output scripts/test/.local/point-agreement.pdf
+```
+
+Read the draft ID, revision, current stage, and exact offered document metadata
+from the API response. Download and actually review the PDF before accepting;
+the CLI compares the PDF bytes to the supplied exact document SHA-256, then
+requires the regular explicit write confirmation and appropriate merchant actor.
+It does not fabricate consent.
+
+```bash
+$P accept-master --agreement-id "$AGREEMENT_ID" --template-id "$TEMPLATE_ID" \
+  --template-version "$TEMPLATE_VERSION" --document-sha256 "$PDF_SHA256" \
+  --reviewed-pdf scripts/test/.local/point-agreement.pdf --state-file "$S" --confirm-write
+# Use accept-annex for a separately reviewed Annex, with its own exact PDF/metadata.
+$P activate-point --point-id "$POINT_ID" --revision "$POINT_REVISION" \
+  --state-file "$S" --confirm-write
+$P publish --point-id "$POINT_ID" --revision "$ACTIVATION_REVISION" \
+  --state-file "$S" --token-output scripts/test/.local/point-link-token.txt --confirm-write
+```
+
+The first activation revision is 1; the initial pending lifecycle revision is
+0. Obtain both from the actual wizard, not guessed constants. Publication is an
+explicit operation, and its token is not emitted to shared state or printed by
+this CLI. Supply a new private `--token-output` file only if you need the token.
+The orchestration/exception commands are currently internal application commands;
+this script does not call an unregistered route or silently execute admin review,
+eligibility approval, or an acceptance on behalf of the signer. Stop at any
+unresolved step shown by `status`; the first-purchase validation is separate.
+
+Offline verification: `python3 -B -m unittest discover -s scripts/test/merchant-onboarding -p 'test_point_onboarding_flow.py'`.
