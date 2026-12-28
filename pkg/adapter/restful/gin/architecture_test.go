@@ -126,12 +126,6 @@ func checkRESTResource(dir string) ([]restViolation, error) {
 
 						return true
 					})
-					for _, binding := range directCoreBindings(d, imports) {
-						add(binding, d.Name.Name, "direct binding to Core", "define transport DTO and map explicitly")
-					}
-				}
-				if transportMapper(d.Name.Name) && name != "serdser.go" {
-					add(d, d.Name.Name, "transport mapper outside serdser.go", "move mapper to serdser.go")
 				}
 			case *ast.GenDecl:
 				for _, spec := range d.Specs {
@@ -282,108 +276,6 @@ func transportStruct(name string, st *ast.StructType) bool {
 	}
 	return false
 }
-func transportMapper(name string) bool {
-	for _, prefix := range []string{"to", "project", "Project"} {
-		if strings.HasPrefix(name, prefix) && len(name) > len(prefix) && unicode.IsUpper(rune(name[len(prefix)])) {
-			return true
-		}
-	}
-	return false
-}
-func directCoreBindings(d *ast.FuncDecl, imports map[string]string) []ast.Node {
-	var coreType func(ast.Expr) bool
-	seen := map[*ast.TypeSpec]bool{}
-	coreType = func(expr ast.Expr) bool {
-		core := false
-		ast.Inspect(expr, func(n ast.Node) bool {
-			switch x := n.(type) {
-			case *ast.SelectorExpr:
-				if ident, ok := x.X.(*ast.Ident); ok {
-					p := imports[ident.Name]
-					core = core || strings.Contains(p, "/pkg/core/usecase/") || strings.HasSuffix(p, "/pkg/core/model") || strings.HasSuffix(p, "/pkg/core/repo") || strings.Contains(p, "/pkg/core/external/") || strings.Contains(p, "/gen/proto/")
-				}
-			case *ast.Ident:
-				if x.Obj != nil {
-					if spec, ok := x.Obj.Decl.(*ast.TypeSpec); ok && !seen[spec] {
-						seen[spec] = true
-						if _, isStruct := spec.Type.(*ast.StructType); !isStruct {
-							core = core || coreType(spec.Type)
-						}
-						delete(seen, spec)
-					}
-				}
-			}
-			return !core
-		})
-		return core
-	}
-	var bindings []ast.Node
-	ast.Inspect(d.Body, func(n ast.Node) bool {
-		c, ok := n.(*ast.CallExpr)
-		if !ok {
-			return true
-		}
-		name := expressionName(c.Fun)
-		// JSON projection of existing domain evidence is not request binding.
-		// Direct Unmarshal is considered input when the function receives a
-		// Gin context or request; streaming Decode and bind helpers are checked.
-		if name == "Unmarshal" && !acceptsHTTPRequest(d) {
-			return true
-		}
-		switch name {
-		case "Bind", "bind", "bindRuleJSON", "ShouldBind", "ShouldBindJSON", "ShouldBindWith", "BindJSON", "Decode", "Unmarshal", "DecodeStrictJSON":
-			for _, arg := range c.Args {
-				if call, ok := arg.(*ast.CallExpr); ok && expressionName(call.Fun) == "new" && len(call.Args) == 1 {
-					if coreType(call.Args[0]) {
-						bindings = append(bindings, arg)
-					}
-					continue
-				}
-
-				u, ok := arg.(*ast.UnaryExpr)
-				if !ok || u.Op != token.AND {
-					continue
-				}
-				switch x := u.X.(type) {
-				case *ast.Ident:
-					if x.Obj == nil {
-						continue
-					}
-					switch decl := x.Obj.Decl.(type) {
-					case *ast.ValueSpec:
-						if decl.Type != nil && coreType(decl.Type) {
-							bindings = append(bindings, arg)
-						}
-					case *ast.AssignStmt:
-						for _, rhs := range decl.Rhs {
-							if literal, ok := rhs.(*ast.CompositeLit); ok && coreType(literal.Type) {
-								bindings = append(bindings, arg)
-							}
-						}
-					}
-				case *ast.CompositeLit:
-					if coreType(x.Type) {
-						bindings = append(bindings, arg)
-					}
-				}
-			}
-		}
-		return true
-	})
-	return bindings
-}
-
-func acceptsHTTPRequest(d *ast.FuncDecl) bool {
-	for _, field := range d.Type.Params.List {
-		if pointer, ok := field.Type.(*ast.StarExpr); ok {
-			if selector, ok := pointer.X.(*ast.SelectorExpr); ok && (selector.Sel.Name == "Context" || selector.Sel.Name == "Request") {
-				return true
-			}
-		}
-	}
-	return false
-}
-
 func TestRESTArchitectureFixtures(t *testing.T) {
 	cases := []struct {
 		name  string
@@ -396,12 +288,9 @@ func TestRESTArchitectureFixtures(t *testing.T) {
 		{"resource", map[string]string{"resource.go": "package samplers\nimport \"github.com/gin-gonic/gin\"\n// @Router /a [post]\nfunc create(c *gin.Context) {}"}, "handler in resource registration"},
 		{"name", map[string]string{"wrong.go": "package samplers\nimport \"github.com/gin-gonic/gin\"\n// @Router /a [post]\nfunc create(c *gin.Context) {}"}, "handler file name"},
 		{"cross-resource", map[string]string{"serdser.go": "package samplers\nimport \"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/checkoutsessionrs\""}, "cross-resource dependency"},
-		{"core-bind", map[string]string{"create.go": "package samplers\nimport \"github.com/parstis/bnpl-backend/pkg/core/usecase/checkoutsessionuc\"\nfunc create(){ var in checkoutsessionuc.ConfirmInput; bind(nil,&in) }"}, "direct binding to Core"},
 		{"unannotated-registered", map[string]string{"resource.go": "package samplers\nimport \"github.com/gin-gonic/gin\"\nfunc Register(r *gin.RouterGroup){ group:=r.Group(\"/x\"); group.POST(\"/a\",create) }\nfunc create(c *gin.Context) {}"}, "handler in resource registration"},
 		{"unrelated-method", map[string]string{"client.go": "package samplers\ntype client struct{}\nfunc (client) GET(a,b string){}\nfunc fetch(c client){c.GET(\"a\",\"b\")}"}, ""},
 		{"swagger-envelope", map[string]string{"serdser.go": "package samplers\ntype itemSuccessSchema struct { Data string }"}, "Swagger envelope outside schema file"},
-		{"core-alias-bind", map[string]string{"create.go": "package samplers\nimport \"github.com/parstis/bnpl-backend/pkg/core/usecase/checkoutsessionuc\"\ntype aliasedInput = checkoutsessionuc.ConfirmInput\nfunc create(){var in aliasedInput;bind(nil,&in)}"}, "direct binding to Core"},
-		{"core-new-bind", map[string]string{"create.go": "package samplers\nimport \"github.com/parstis/bnpl-backend/pkg/core/usecase/checkoutsessionuc\"\nfunc create(){bind(nil,new(checkoutsessionuc.ConfirmInput))}"}, "direct binding to Core"},
 		{"anonymous-gin-response", map[string]string{"create.go": "package samplers\nimport \"github.com/gin-gonic/gin\"\nfunc create(c *gin.Context){c.JSON(200,gin.H{\"ok\":true})}"}, "anonymous Gin response"},
 		{"dev-registration", map[string]string{"create.go": "//go:build development\n\npackage samplers\nimport \"github.com/gin-gonic/gin\"\nfunc register(r *gin.RouterGroup){r.POST(\"/a\",create)}"}, "route registration outside resource"},
 	}
@@ -431,6 +320,7 @@ func TestRESTArchitectureFixtures(t *testing.T) {
 			t.Fatalf("missing %q: %v", tc.want, v)
 		})
 	}
+	t.Run("typed", runTypedRESTFixtures)
 }
 
 // TestRESTResourceArchitecture discovers current and future Resource packages.
@@ -455,6 +345,27 @@ func TestRESTResourceArchitecture(t *testing.T) {
 			}
 		})
 	}
+	// Inspect each actual build profile with shared type information; the
+	// source scan above also covers excluded source and new files immediately.
+	for _, profile := range []string{"development", "production"} {
+		t.Run(profile+"_types", func(t *testing.T) {
+			packages, err := loadTypedRESTProfile(profile)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var violations []restViolation
+			for _, pkg := range packages {
+				if strings.HasSuffix(pkg.Name, "rs") {
+					violations = append(violations, checkTypedRESTResource(pkg)...)
+				}
+			}
+			sort.Slice(violations, func(i, j int) bool { return violations[i].String() < violations[j].String() })
+			for _, v := range violations {
+				t.Error(v.String())
+			}
+		})
+	}
+
 	if found == 0 {
 		t.Fatal("no REST resources discovered")
 	}

@@ -1,0 +1,31 @@
+package repaymentbatchrs
+
+import (
+	"encoding/json"
+	"math"
+	"testing"
+
+	"github.com/google/uuid"
+	extcollection "github.com/parstis/bnpl-backend/pkg/core/external/collectionpayment"
+	"github.com/parstis/bnpl-backend/pkg/core/model"
+	"github.com/parstis/bnpl-backend/pkg/core/repo"
+	"github.com/stretchr/testify/require"
+)
+
+func TestBatchProjectionPreservesWireContract(t *testing.T) {
+	row := repo.RepaymentBatchRow{ID: uuid.New(), Status: model.RepaymentBatchStatus("processing"), TotalAmountMinor: math.MaxUint64, Currency: model.Currency("IRR")}
+	want, err := json.Marshal(statusResponse{ID: row.ID, Status: string(row.Status), TotalAmountMinor: row.TotalAmountMinor, Currency: string(row.Currency)})
+	require.NoError(t, err)
+	actual, err := json.Marshal(toStatusResponse(row))
+	require.NoError(t, err)
+	require.Equal(t, string(want), string(actual))
+	require.Contains(t, string(actual), "18446744073709551615")
+	for _, link := range []string{"", "https://example.test/opaque"} {
+		result := extcollection.Result{PaymentLink: link}
+		want, err := json.Marshal(startResponse{ID: row.ID, Status: string(result.Status), RedirectURL: link})
+		require.NoError(t, err)
+		actual, err := json.Marshal(toStartResponse(row.ID, result))
+		require.NoError(t, err)
+		require.Equal(t, string(want), string(actual))
+	}
+}
