@@ -18,12 +18,13 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/checkoutsessionrs"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/middleware"
 
+	extcheckoutpayment "github.com/parstis/bnpl-backend/pkg/core/external/checkoutpayment"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/checkoutsessionuc"
 )
 
 func TestE2E_LinkedCheckoutExpiryRetryAndCancel(t *testing.T) {
-	for _, action := range []string{"retry", "delayed_retry", "cancel", "credit_reduced", "deadline"} {
+	for _, action := range []string{"retry", "delayed_retry", "provider_canceled", "cancel", "credit_reduced", "deadline"} {
 		t.Run(action, func(t *testing.T) {
 			resetDatabase(t)
 			t.Setenv("CHECKOUT_SESSION_TTL", "1m")
@@ -38,9 +39,24 @@ func TestE2E_LinkedCheckoutExpiryRetryAndCancel(t *testing.T) {
 			require.NoError(t, err)
 			contract := h.queryContractBySession(first.Session)
 			attempt := h.queryCheckoutPaymentAttempt(contract.ID)
-			h.processPaymentResult(h.buildCheckoutPaymentFailureProcessInput(attempt, contract, "terminal-"+action))
+			terminalInput := h.buildCheckoutPaymentFailureProcessInput(attempt, contract, "terminal-"+action)
+			expectedState := model.FailedPaymentAttemptState
+			if action == "provider_canceled" {
+				// This is an authoritative canceled payment, not a local
+				// checkout cancellation. Override only the isolated Fake FC.
+				h.fc.mu.Lock()
+				h.fc.authoritativeStatus[*attempt.FinancialPaymentIntentID] = paymentAuthoritativeStatus{
+					status: extcheckoutpayment.CanceledPaymentStatus,
+				}
+				h.fc.mu.Unlock()
+				terminalInput.PaymentStatus = model.CanceledFinancialPaymentResultStatus
+				terminalInput.FailureCode = nil
+				expectedState = model.CanceledPaymentAttemptState
+			}
+
+			h.processPaymentResult(terminalInput)
 			terminal := h.queryCheckoutPaymentAttempt(contract.ID)
-			require.Equal(t, model.FailedPaymentAttemptState, terminal.State)
+			require.Equal(t, expectedState, terminal.State)
 			require.True(t, terminal.FinancialOutcomeResolved)
 			h.clock.Time = seed.Session.ExpiresAt.Add(time.Second)
 			if firstOTP.OTPNextIssueAt.After(h.clock.Time) {
@@ -114,6 +130,8 @@ func TestE2E_LinkedCheckoutExpiryRetryAndCancel(t *testing.T) {
 			replacement := h.queryCheckoutPaymentAttempt(updatedContract.ID)
 			require.NotEqual(t, attempt.ID, replacement.ID)
 			require.NotEqual(t, attempt.IdempotencyKey, replacement.IdempotencyKey)
+			require.NotNil(t, replacement.RetryOfAttemptID)
+			require.Equal(t, attempt.ID, *replacement.RetryOfAttemptID)
 			if action == "delayed_retry" {
 				h.processPaymentResult(h.buildCheckoutPaymentFailureProcessInput(replacement, updatedContract, "replacement-failed"))
 				calls := h.fc.totalCallCount()
@@ -146,6 +164,61 @@ func TestE2E_LinkedCheckoutExpiryRetryAndCancel(t *testing.T) {
 			require.Equal(t, model.ActiveContractStatus, h.queryContractBySession(completed).Status)
 		})
 	}
+}
+
+// A fresh OTP is not itself a new financial authorization while a submitted
+// attempt is still active. The valid challenge remains usable for a replay of
+// the known command, with the original financial identity.
+func TestE2E_HostedActivePaymentRejectsNewKeyWithoutConsumingOTP(t *testing.T) {
+	resetDatabase(t)
+	external := newExternalCustomer(t)
+	recorder := &recordingNotificationSubmitter{}
+	h := newConfirmSagaHarness(t, confirmSagaHarnessOptions{
+		externalCustomerID: external, notificationSubmitter: recorder,
+	})
+	seed := seedInitialPaymentCheckout(t, h, external)
+	otpInput := checkoutsessionuc.RequestExternalOTPInput{
+		Token: seed.Session.PublicToken, EvaluationGeneration: seed.Session.EvaluationGeneration,
+	}
+	firstOTP, err := h.CheckoutSession.RequestExternalOTP(h.ctx, otpInput)
+	require.NoError(t, err)
+
+	engine := gin.New()
+	engine.Use(middleware.TraceID(tracenoop.New()))
+	checkoutsessionrs.RegisterCustomerToken(engine.Group("/api/v1"), h.CheckoutSession, checkoutsessionrs.RegisterOptions{})
+	path := "/api/v1/checkout-sessions/" + otpInput.Token.String()
+	initialBody := fmt.Sprintf(`{"evaluation_generation":%d,"otp":%q}`, otpInput.EvaluationGeneration, recorder.lastCode(t))
+	const firstKey = "hosted-active-payment"
+	first := linkedCheckoutHTTP(t, engine, http.MethodPost, path+"/confirm", initialBody, http.StatusOK, firstKey)
+	require.NotEmpty(t, first["redirect_url"])
+	linked := h.querySession(seed.Session.ID)
+	contract := h.queryContractBySession(linked)
+	attempt := h.queryCheckoutPaymentAttempt(contract.ID)
+	require.Equal(t, model.SubmittedPaymentAttemptState, attempt.State)
+
+	h.clock.Time = firstOTP.OTPNextIssueAt.UTC()
+	otpBody := fmt.Sprintf(`{"evaluation_generation":%d}`, otpInput.EvaluationGeneration)
+	linkedCheckoutHTTP(t, engine, http.MethodPost, path+"/otp", otpBody, http.StatusOK)
+	challenge := fmt.Sprintf(`{"evaluation_generation":%d,"otp":%q}`, otpInput.EvaluationGeneration, recorder.lastCode(t))
+	calls := h.fc.totalCallCount()
+	exposure := h.creditExposureMinor(seed.CustomerID)
+
+	linkedCheckoutHTTP(t, engine, http.MethodPost, path+"/confirm", challenge, http.StatusConflict, "never-seen-active-key")
+	require.Nil(t, h.queryOTPChallenge(seed.Session.ID).VerifiedAt)
+	require.Equal(t, calls, h.fc.totalCallCount())
+	require.Equal(t, 1, h.countCheckoutPaymentAttempts(contract.ID))
+	require.Equal(t, 1, h.fc.committedPaymentCount())
+	require.Equal(t, exposure, h.creditExposureMinor(seed.CustomerID))
+
+	replay := linkedCheckoutHTTP(t, engine, http.MethodPost, path+"/confirm", challenge, http.StatusOK, firstKey)
+	require.Equal(t, first["redirect_url"], replay["redirect_url"])
+	require.NotNil(t, h.queryOTPChallenge(seed.Session.ID).VerifiedAt)
+	require.Equal(t, attempt.ID, h.queryCheckoutPaymentAttempt(contract.ID).ID)
+	require.Equal(t, 1, h.countCheckoutPaymentAttempts(contract.ID))
+	require.Equal(t, 1, h.fc.committedPaymentCount())
+	require.Equal(t, 1, h.countContractsForDecision(*linked.DecisionID))
+	require.Equal(t, exposure, h.creditExposureMinor(seed.CustomerID))
+	require.Zero(t, h.fc.committedEntitlementCount())
 }
 
 func linkedCheckoutHTTP(t *testing.T, engine *gin.Engine, method, path, body string, want int, keys ...string) map[string]any {
