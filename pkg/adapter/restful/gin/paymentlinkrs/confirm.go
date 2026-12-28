@@ -70,7 +70,13 @@ func (rs *resource) Confirm(c *gin.Context) {
 		return
 	}
 
-	input, ok := toConfirmInput(c, auth, link, customer, token)
+	input, ok := toConfirmInput(
+		c,
+		auth,
+		link,
+		customer,
+		token,
+	)
 	if !ok {
 		return
 	}

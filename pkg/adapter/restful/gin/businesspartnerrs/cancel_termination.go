@@ -57,7 +57,7 @@ import (
 //	@Security		PermissionAuth
 //	@Router			/api/v1/admin/business/partners/{id}/memberships/{membership_id}/cancel-termination [post]
 func (rs *resource) cancelTermination(c *gin.Context) {
-	input, ok := toCancelTerminationInput(c)
+	input, ok := toCommandInput(c)
 	if !ok {
 		return
 	}

@@ -302,7 +302,15 @@ func toSelectSelectionInput(c *gin.Context, link model.MerchantPaymentLink, exte
 	}, true
 }
 
-func toConfirmInput(c *gin.Context, authCtx permission.AuthContext, link model.MerchantPaymentLink, externalCustomerID model.ExternalCustomerID, sessionToken model.CheckoutSessionToken) (checkoutsessionuc.ConfirmPaymentLinkInput, bool) {
+func toConfirmInput(
+	c *gin.Context,
+	authCtx permission.AuthContext,
+	link model.MerchantPaymentLink,
+	externalCustomerID model.ExternalCustomerID,
+	sessionToken model.CheckoutSessionToken,
+) (checkoutsessionuc.ConfirmPaymentLinkInput, bool) {
+	const op = "paymentlinkrs.toConfirmInput"
+
 	var req confirmRequest
 	if !serdser.Bind(c, &req, binding.JSON) {
 		return checkoutsessionuc.ConfirmPaymentLinkInput{}, false
@@ -310,7 +318,7 @@ func toConfirmInput(c *gin.Context, authCtx permission.AuthContext, link model.M
 
 	key, valid := header.CheckoutIdempotencyKey(c.Request.Header)
 	if !valid {
-		serdser.SerErr(c, cerr.InvalidArgument(fmt.Errorf("%s: a 1 to 256 byte Idempotency-Key is required", "paymentlinkrs.toConfirmInput")))
+		serdser.SerErr(c, cerr.InvalidArgument(fmt.Errorf("%s: a 1 to 256 byte Idempotency-Key is required", op)))
 		return checkoutsessionuc.ConfirmPaymentLinkInput{}, false
 	}
 

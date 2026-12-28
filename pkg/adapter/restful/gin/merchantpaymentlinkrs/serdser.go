@@ -3,7 +3,6 @@ package merchantpaymentlinkrs
 import (
 	"fmt"
 	"math"
-	"net/http"
 	"strings"
 	"time"
 
@@ -16,22 +15,6 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/permission"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/merchantpaymentlinkuc"
 )
-
-func sendCreatedLink(c *gin.Context, response createResponse) {
-	c.Header("Cache-Control", cacheControlNoStore)
-	status := http.StatusCreated
-	if response.Replayed {
-		status = http.StatusOK
-	}
-
-	serdser.Ser(
-		c,
-		status,
-		serdser.SuccessCodeMerchantPaymentLinkCreated,
-		serdser.SuccessMessageMerchantPaymentLinkCreated,
-		response,
-	)
-}
 
 const cacheControlNoStore = "no-store"
 

@@ -75,9 +75,8 @@ func toCreateParams(c *gin.Context) (model.ExternalSubjectID, []model.Installmen
 		return model.ExternalSubjectID{}, nil, "", false
 	}
 
-	key := c.GetHeader(header.IdempotencyKey)
-	if key == "" || len(key) > 256 {
-		serdser.SerValidationErr(c, header.IdempotencyKey, "validation.idempotency_key_header_required")
+	key, ok := repaymentKey(c)
+	if !ok {
 		return model.ExternalSubjectID{}, nil, "", false
 	}
 

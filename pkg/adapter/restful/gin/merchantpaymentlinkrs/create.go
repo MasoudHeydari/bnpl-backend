@@ -4,6 +4,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/merchantpaymentlinkuc"
+	"net/http"
 )
 
 // Create handles POST /api/v1/merchant/payment/links.
@@ -102,4 +103,20 @@ func (rs *resource) createPoint(c *gin.Context, input merchantpaymentlinkuc.Issu
 	}
 
 	sendCreatedLink(c, toPointCreateResponse(output))
+}
+
+func sendCreatedLink(c *gin.Context, response createResponse) {
+	c.Header("Cache-Control", cacheControlNoStore)
+	status := http.StatusCreated
+	if response.Replayed {
+		status = http.StatusOK
+	}
+
+	serdser.Ser(
+		c,
+		status,
+		serdser.SuccessCodeMerchantPaymentLinkCreated,
+		serdser.SuccessMessageMerchantPaymentLinkCreated,
+		response,
+	)
 }

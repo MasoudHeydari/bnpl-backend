@@ -511,35 +511,6 @@ func toApproveEligibilityInput(c *gin.Context) (businesspartnermembershipuc.Appr
 	}, true
 }
 
-func toCancelTerminationInput(c *gin.Context) (businesspartnermembershipuc.MembershipInput, bool) {
-	partnerID, ok := partnerIDParam(c)
-	if !ok {
-		return businesspartnermembershipuc.MembershipInput{}, false
-	}
-
-	membershipID, ok := membershipIDParam(c)
-	if !ok {
-		return businesspartnermembershipuc.MembershipInput{}, false
-	}
-
-	actor, ok := actorFromContext(c)
-	if !ok {
-		return businesspartnermembershipuc.MembershipInput{}, false
-	}
-
-	var req commandRequest
-	if !serdser.Bind(c, &req, binding.JSON) {
-		return businesspartnermembershipuc.MembershipInput{}, false
-	}
-
-	return businesspartnermembershipuc.MembershipInput{
-		BusinessPartnerID: partnerID,
-		MembershipID:      membershipID,
-		CommandID:         req.CommandID,
-		ActorID:           actor,
-	}, true
-}
-
 func toCommandInput(c *gin.Context) (businesspartnermembershipuc.MembershipInput, bool) {
 	partnerID, ok := partnerIDParam(c)
 	if !ok {
