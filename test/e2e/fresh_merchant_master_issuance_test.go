@@ -4,6 +4,7 @@ package e2e_test
 
 import (
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
@@ -12,6 +13,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantacceptancepointrp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantonboardingdraftrp"
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
@@ -123,6 +125,13 @@ func TestE2E_FreshMerchantMasterIssuanceUsesSealedApplication(t *testing.T) {
 
 	// Issuance is not acceptance. Automatic activation must stop until the
 	// real contracting party acknowledges the exact offered document via HTTP.
+	bind := func(ctx context.Context, draft agreementuc.EnsureOnboardingMasterInput) (model.MerchantAcceptancePoint, error) {
+		return app.UseCases.DevelopmentOnboardingDrafts.BindOnboardingPoint(ctx,
+			app.Repos.MerchantProfile, merchantacceptancepointrp.New(), app.UseCases.Agreement.RequireGoverningOnboardingMaster,
+			draft.DraftID, draft.DraftRevision)
+	}
+	_, err = bind(merchantCtx, first)
+	require.True(t, cerr.IsCode(err, cerr.CodeConflict), "%v", err)
 	_, err = app.UseCases.MerchantAgreement.ActivateOnboardingMaster(merchantCtx, merchant, issued.Agreement.ID)
 	require.True(t, cerr.IsCode(err, cerr.CodeConflict), "%v", err)
 	reference, err := app.External.MerchantReferenceClient.GetMerchant(t.Context(), merchant)
@@ -150,4 +159,23 @@ func TestE2E_FreshMerchantMasterIssuanceUsesSealedApplication(t *testing.T) {
 	err = db.QueryRow(t.Context(), `SELECT count(*) FROM bnpl.merchant_onboarding_consents WHERE agreement_id=$1`, issued.Agreement.ID).Scan(&consents)
 	require.NoError(t, err)
 	require.Equal(t, 1, consents)
+	firstPoint, err := bind(merchantCtx, first)
+	require.NoError(t, err)
+	require.Equal(t, model.PendingReadinessAcceptancePointStatus, firstPoint.Status)
+	replayPoint, err := bind(merchantCtx, first)
+	require.NoError(t, err)
+	require.Equal(t, firstPoint.ID, replayPoint.ID)
+	anotherApplicant := localFakeProviderActor(permission.MerchantParticipationsSubmitMerchant)
+	anotherContext := permission.WithMerchantWorkspace(permission.WithAuthContext(base, anotherApplicant), permission.MerchantWorkspace{MerchantID: merchant, Scope: scope})
+	existingPoint, err := bind(anotherContext, first)
+	require.NoError(t, err)
+	require.Equal(t, firstPoint.ID, existingPoint.ID)
+	secondPoint, err := bind(merchantCtx, second)
+	require.NoError(t, err)
+	require.Equal(t, model.PendingReadinessAcceptancePointStatus, secondPoint.Status)
+	require.NotEqual(t, firstPoint.ID, secondPoint.ID)
+	err = db.QueryRow(t.Context(), `SELECT (SELECT count(*) FROM bnpl.merchant_acceptance_points), (SELECT count(*) FROM bnpl.merchant_payment_links), (SELECT count(*) FROM bnpl.merchant_outlets)`).Scan(&points, &links, &outlets)
+	require.NoError(t, err)
+	require.Equal(t, 2, points)
+	require.Zero(t, links+outlets)
 }

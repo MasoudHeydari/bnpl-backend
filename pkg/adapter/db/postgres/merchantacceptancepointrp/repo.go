@@ -70,23 +70,28 @@ func (q queryer[Q]) GetByID(
 	pointID model.MerchantAcceptancePointID,
 ) (model.MerchantAcceptancePoint, error) {
 	const op = "merchantacceptancepointrp.GetByID"
-	const query = `SELECT ` + pointColumns + `,
+	const query = pointSelect + ` WHERE p.merchant_profile_id = $1 AND p.id = $2`
+
+	row, err := postgres.QueryOne[pointRow](ctx, q.db, op, query, profileID, pointID)
+	if err != nil {
+		return model.MerchantAcceptancePoint{}, err
+	}
+
+	return row.model(), nil
+}
+
+const pointSelect = `SELECT ` + pointColumns + `,
 		COALESCE(last_event.to_status, p.status) AS status, COALESCE(last_event.revision, 0) AS lifecycle_revision
 		FROM merchant_acceptance_points p
 		LEFT JOIN LATERAL (
 			SELECT e.to_status, e.revision FROM merchant_acceptance_point_lifecycle e
 			WHERE e.acceptance_point_id = p.id ORDER BY e.revision DESC LIMIT 1
-		) last_event ON true
-		WHERE p.merchant_profile_id = $1 AND p.id = $2`
+		) last_event ON true`
 
-	row, err := postgres.QueryOne[pointRow](
-		ctx,
-		q.db,
-		op,
-		query,
-		profileID,
-		pointID,
-	)
+func (q txQueryer) GetByChannel(ctx context.Context, profileID model.MerchantProfileID, channel model.ExternalSalesChannelID, destinationRevision string) (model.MerchantAcceptancePoint, error) {
+	const op = "merchantacceptancepointrp.GetByChannel"
+	const query = pointSelect + ` WHERE p.merchant_profile_id=$1 AND p.external_sales_channel_id=$2 AND p.destination_revision=$3`
+	row, err := postgres.QueryOne[pointRow](ctx, q.db, op, query, profileID, channel, destinationRevision)
 	if err != nil {
 		return model.MerchantAcceptancePoint{}, err
 	}

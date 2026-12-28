@@ -13,7 +13,10 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 )
 
-const bindOnboardingPointOperation = "merchant.onboarding.bind_point.v1"
+const (
+	bindOnboardingPointOperation          = "merchant.onboarding.bind_point.v1"
+	automaticBindOnboardingPointOperation = "merchant.onboarding.auto_bind_point.v1"
+)
 
 // BindOnboardingPointInput identifies a sealed draft and its owner. The
 // selected channel and destination come only from Merchant and the stored seal.
@@ -45,6 +48,26 @@ func (u *OnboardingDrafts) BindSealedPoint(
 		return model.MerchantAcceptancePoint{}, cerr.Forbidden(fmt.Errorf("%s: authorized administrator scope is required", op))
 	}
 
+	return u.bindSealedPoint(ctx, profiles, points, in, auth, nil)
+}
+
+// bindSealedPoint shares the same provider observation, immutable seal, and
+// Merchant fence. An automatic binding additionally requires governing Master
+// evidence inside that fence and may reuse an existing exact binding.
+func (u *OnboardingDrafts) bindSealedPoint(
+	ctx context.Context,
+	profiles repo.MerchantProfile,
+	points repo.MerchantAcceptancePoint,
+	in BindOnboardingPointInput,
+	auth permission.AuthContext,
+	requireMaster func(context.Context, repo.Tx, model.MerchantProfileID) error,
+) (model.MerchantAcceptancePoint, error) {
+	const op = "merchantparticipationuc.OnboardingDrafts.bindSealedPoint"
+	operation := bindOnboardingPointOperation
+	if requireMaster != nil {
+		operation = automaticBindOnboardingPointOperation
+	}
+
 	if in.CommandID == uuid.Nil || in.MerchantID.IsZero() || in.DraftID.IsZero() || in.DraftRevision < 1 {
 		return model.MerchantAcceptancePoint{}, cerr.InvalidArgument(model.ErrInvalidOnboardingDraft)
 	}
@@ -60,7 +83,7 @@ func (u *OnboardingDrafts) BindSealedPoint(
 		Context model.ContextID
 	}{in, auth.SubjectID, auth.TenantID, auth.ContextID}
 	prior, found, err := commandreceipt.Read[model.MerchantAcceptancePoint](
-		ctx, u.pool, u.receipts, in.CommandID, bindOnboardingPointOperation, intent,
+		ctx, u.pool, u.receipts, in.CommandID, operation, intent,
 	)
 	if err != nil || found {
 		return prior, err
@@ -96,7 +119,7 @@ func (u *OnboardingDrafts) BindSealedPoint(
 		u.pool,
 		u.receipts,
 		in.CommandID,
-		bindOnboardingPointOperation,
+		operation,
 		intent,
 		func(ctx context.Context, tx repo.Tx) (model.MerchantAcceptancePoint, error) {
 			profilesQ := profiles.Tx(tx)
@@ -125,12 +148,28 @@ func (u *OnboardingDrafts) BindSealedPoint(
 				return model.MerchantAcceptancePoint{}, cerr.Conflict(model.ErrOnboardingDraftChanged)
 			}
 
+			pointsQ := points.Tx(tx)
+			if requireMaster != nil {
+				if err := requireMaster(ctx, tx, profile.ID); err != nil {
+					return model.MerchantAcceptancePoint{}, err
+				}
+				existing, err := pointsQ.GetByChannel(ctx, profile.ID, channel.ID, channel.DestinationRevision)
+				if err == nil {
+					if err := existing.ValidateCurrentSalesChannel(channel); err != nil {
+						return model.MerchantAcceptancePoint{}, cerr.Conflict(err)
+					}
+					return existing, nil
+				}
+				if !cerr.IsCode(err, cerr.CodeResourceNotFound) {
+					return model.MerchantAcceptancePoint{}, err
+				}
+			}
+
 			candidate, err := model.NewMerchantAcceptancePoint(model.MerchantAcceptancePointID(uuid.New()), profile, channel.ID, channel)
 			if err != nil {
 				return model.MerchantAcceptancePoint{}, cerr.Conflict(err)
 			}
 
-			pointsQ := points.Tx(tx)
 			return pointsQ.Insert(ctx, candidate)
 		},
 	)

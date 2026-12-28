@@ -39,6 +39,84 @@ func (_m *MerchantAcceptancePointTxQueryer) EXPECT() *MerchantAcceptancePointTxQ
 	return &MerchantAcceptancePointTxQueryer_Expecter{mock: &_m.Mock}
 }
 
+// GetByChannel provides a mock function for the type MerchantAcceptancePointTxQueryer
+func (_mock *MerchantAcceptancePointTxQueryer) GetByChannel(ctx context.Context, profileID model.MerchantProfileID, channel model.ExternalSalesChannelID, destinationRevision string) (model.MerchantAcceptancePoint, error) {
+	ret := _mock.Called(ctx, profileID, channel, destinationRevision)
+
+	if len(ret) == 0 {
+		panic("no return value specified for GetByChannel")
+	}
+
+	var r0 model.MerchantAcceptancePoint
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, model.MerchantProfileID, model.ExternalSalesChannelID, string) (model.MerchantAcceptancePoint, error)); ok {
+		return returnFunc(ctx, profileID, channel, destinationRevision)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, model.MerchantProfileID, model.ExternalSalesChannelID, string) model.MerchantAcceptancePoint); ok {
+		r0 = returnFunc(ctx, profileID, channel, destinationRevision)
+	} else {
+		r0 = ret.Get(0).(model.MerchantAcceptancePoint)
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, model.MerchantProfileID, model.ExternalSalesChannelID, string) error); ok {
+		r1 = returnFunc(ctx, profileID, channel, destinationRevision)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MerchantAcceptancePointTxQueryer_GetByChannel_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'GetByChannel'
+type MerchantAcceptancePointTxQueryer_GetByChannel_Call struct {
+	*mock.Call
+}
+
+// GetByChannel is a helper method to define mock.On call
+//   - ctx context.Context
+//   - profileID model.MerchantProfileID
+//   - channel model.ExternalSalesChannelID
+//   - destinationRevision string
+func (_e *MerchantAcceptancePointTxQueryer_Expecter) GetByChannel(ctx any, profileID any, channel any, destinationRevision any) *MerchantAcceptancePointTxQueryer_GetByChannel_Call {
+	return &MerchantAcceptancePointTxQueryer_GetByChannel_Call{Call: _e.mock.On("GetByChannel", ctx, profileID, channel, destinationRevision)}
+}
+
+func (_c *MerchantAcceptancePointTxQueryer_GetByChannel_Call) Run(run func(ctx context.Context, profileID model.MerchantProfileID, channel model.ExternalSalesChannelID, destinationRevision string)) *MerchantAcceptancePointTxQueryer_GetByChannel_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 model.MerchantProfileID
+		if args[1] != nil {
+			arg1 = args[1].(model.MerchantProfileID)
+		}
+		var arg2 model.ExternalSalesChannelID
+		if args[2] != nil {
+			arg2 = args[2].(model.ExternalSalesChannelID)
+		}
+		var arg3 string
+		if args[3] != nil {
+			arg3 = args[3].(string)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+			arg3,
+		)
+	})
+	return _c
+}
+
+func (_c *MerchantAcceptancePointTxQueryer_GetByChannel_Call) Return(merchantAcceptancePoint model.MerchantAcceptancePoint, err error) *MerchantAcceptancePointTxQueryer_GetByChannel_Call {
+	_c.Call.Return(merchantAcceptancePoint, err)
+	return _c
+}
+
+func (_c *MerchantAcceptancePointTxQueryer_GetByChannel_Call) RunAndReturn(run func(ctx context.Context, profileID model.MerchantProfileID, channel model.ExternalSalesChannelID, destinationRevision string) (model.MerchantAcceptancePoint, error)) *MerchantAcceptancePointTxQueryer_GetByChannel_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // GetByID provides a mock function for the type MerchantAcceptancePointTxQueryer
 func (_mock *MerchantAcceptancePointTxQueryer) GetByID(ctx context.Context, profileID model.MerchantProfileID, pointID model.MerchantAcceptancePointID) (model.MerchantAcceptancePoint, error) {
 	ret := _mock.Called(ctx, profileID, pointID)

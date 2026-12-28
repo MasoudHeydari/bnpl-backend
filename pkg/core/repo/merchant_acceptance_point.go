@@ -29,6 +29,7 @@ type MerchantAcceptancePointQueryer interface {
 // MerchantAcceptancePointTxQueryer adds durable initial binding to reads.
 type MerchantAcceptancePointTxQueryer interface {
 	MerchantAcceptancePointQueryer
+	GetByChannel(ctx context.Context, profileID model.MerchantProfileID, channel model.ExternalSalesChannelID, destinationRevision string) (model.MerchantAcceptancePoint, error)
 	Insert(ctx context.Context, point model.MerchantAcceptancePoint) (model.MerchantAcceptancePoint, error)
 	RecordTransition(ctx context.Context, event model.MerchantAcceptancePointTransition) error
 	RecordEligibility(ctx context.Context, event model.PointEligibilityEvent) error
