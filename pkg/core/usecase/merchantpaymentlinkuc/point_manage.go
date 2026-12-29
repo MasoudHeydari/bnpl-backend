@@ -15,7 +15,7 @@ import (
 
 // UsePointIssuanceSources binds the same publication policy used by IssuePointLink
 // so published Point rotation revalidates commercial, legal, channel and revision
-// evidence. Production composition leaves this unset and Point rotation fails closed.
+// evidence. Both build profiles use the same sources; missing sources fail closed.
 func (uc *UseCase) UsePointIssuanceSources(sources PointLinkIssuanceSources) {
 	uc.pointIssuance = sources
 }
