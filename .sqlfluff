@@ -2,6 +2,8 @@
 dialect = postgres
 templater = raw
 large_file_skip_byte_limit = 0
+# The single reviewed PostgreSQL baseline exceeds the default 100k parse nodes.
+max_parse_nodes = 200000
 max_line_length = 120
 rules = layout,capitalisation.keywords
 # Keep LT05 enabled: wrap long constraints, column lists and expressions.

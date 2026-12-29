@@ -158,7 +158,7 @@ func (u *OnboardingDrafts) selectPointPlans(ctx context.Context, tx repo.Tx, sou
 	}
 
 	view, found := selectedOnboardingPoint(projectOnboardingWizard(facts, u.clock.Now().UTC()))
-	if !found || view.Status != model.PendingReadinessAcceptancePointStatus {
+	if !found || (view.Status != model.PendingReadinessAcceptancePointStatus && view.Status != model.ActiveAcceptancePointStatus) {
 		return result, cerr.Conflict(model.ErrInvalidAcceptancePointTransition)
 	}
 
@@ -168,7 +168,7 @@ func (u *OnboardingDrafts) selectPointPlans(ctx context.Context, tx repo.Tx, sou
 		return result, err
 	}
 
-	if point.Status != model.PendingReadinessAcceptancePointStatus || point.MerchantProfileID != profile.ID || point.SalesChannel.ValidateBinding(owner, facts.Draft.Channel) != nil {
+	if (point.Status != model.PendingReadinessAcceptancePointStatus && point.Status != model.ActiveAcceptancePointStatus) || point.MerchantProfileID != profile.ID || point.SalesChannel.ValidateBinding(owner, facts.Draft.Channel) != nil {
 		return result, cerr.Conflict(model.ErrPointTermsNotCovered)
 	}
 
@@ -191,6 +191,13 @@ func (u *OnboardingDrafts) selectPointPlans(ctx context.Context, tx repo.Tx, sou
 	byGrant := make(map[model.FinancingPlanVersionID]repo.OnboardingWizardEligibility, len(grants))
 	for _, grant := range grants {
 		byGrant[grant.PlanVersionID] = grant
+	}
+
+	// An active Point has an independent persistent link. Explicit selection
+	// adds plans; it does not withdraw or supersede another accepted plan.
+	activeAddition := point.Status == model.ActiveAcceptancePointStatus
+	if activeAddition && len(versions) == 0 {
+		return result, nil
 	}
 
 	// Automatic progress retains an existing exact current selection. Historical
@@ -217,7 +224,7 @@ func (u *OnboardingDrafts) selectPointPlans(ctx context.Context, tx repo.Tx, sou
 	// selection. The same profile lock fences consent, administrator decisions
 	// and activation; signed or administrator-owned grants are not silently revoked.
 	for _, grant := range grants {
-		if slices.Contains(versions, grant.PlanVersionID) {
+		if activeAddition || slices.Contains(versions, grant.PlanVersionID) {
 			continue
 		}
 

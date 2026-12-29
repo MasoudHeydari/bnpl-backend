@@ -14,7 +14,7 @@ import (
 )
 
 func TestLockPointActivationEvidenceDoesNotRequireCheckout(t *testing.T) {
-	for _, name := range []string{"exact evidence", "wrong merchant", "revoked grant", "missing consent", "current link evidence", "tighter current purchase limit", "changed activation policy"} {
+	for _, name := range []string{"exact evidence", "wrong merchant", "revoked grant", "missing consent", "current link evidence", "tighter current purchase limit", "historical activation policy", "newly accepted plan"} {
 		t.Run(name, func(t *testing.T) {
 			h, legal := pointCheckoutLegalFixture(t)
 			ctx := t.Context()
@@ -97,7 +97,7 @@ func TestLockPointActivationEvidenceDoesNotRequireCheckout(t *testing.T) {
 					Status: model.ActiveSalesChannel, ReferenceVersion: "1", DestinationRevision: "test-revision", ObservedAt: h.now,
 				},
 			}
-			linkCase := name == "current link evidence" || name == "changed activation policy" || name == "tighter current purchase limit"
+			linkCase := name == "current link evidence" || name == "historical activation policy" || name == "tighter current purchase limit" || name == "newly accepted plan"
 			if linkCase {
 				point.Status = model.ActiveAcceptancePointStatus
 				point.LifecycleRevision = 1
@@ -113,6 +113,9 @@ func TestLockPointActivationEvidenceDoesNotRequireCheckout(t *testing.T) {
 			}
 
 			pointQ.EXPECT().LatestEligibility(ctx, eligibility).Return(approval, nil).Once()
+			if linkCase {
+				pointQ.EXPECT().PlanControl(ctx, profileID, pointID, planID).Return(model.PointPlanControlState{}, nil).Once()
+			}
 			if name == "revoked grant" {
 				out, err := h.uc.LockPointActivationEvidence(ctx, tx, sources, scope, selection)
 				require.ErrorIs(t, err, model.ErrPointTermsNotCovered)
@@ -149,8 +152,12 @@ func TestLockPointActivationEvidenceDoesNotRequireCheckout(t *testing.T) {
 					AcceptedPurchaseLimits: acceptedLimits, CurrentPurchaseLimits: acceptedLimits,
 					CommissionPolicy: policies.terms.CommissionPolicy, SettlementPolicy: policies.terms.SettlementPolicy,
 				}}
-				if name == "changed activation policy" {
+				if name == "historical activation policy" {
 					activation.Plans[0].SettlementPolicy.Version = "stale"
+				}
+				if name == "newly accepted plan" {
+					activation.Plans[0].PlanID = model.FinancingPlanID{99}
+					activation.Plans[0].PlanVersionID = model.FinancingPlanVersionID{99}
 				}
 
 				out, err := h.uc.LockPointLinkPublicationEvidence(ctx, tx, sources, scope,
@@ -161,11 +168,6 @@ func TestLockPointActivationEvidenceDoesNotRequireCheckout(t *testing.T) {
 					},
 					selection,
 				)
-				if name == "changed activation policy" {
-					require.True(t, cerr.IsCode(err, cerr.CodeConflict), "%v", err)
-					require.Empty(t, out)
-					return
-				}
 
 				require.NoError(t, err)
 				require.Equal(t, point.LifecycleRevision, out.Local.Point.LifecycleRevision)

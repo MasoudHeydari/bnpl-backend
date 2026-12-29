@@ -31,9 +31,6 @@ type EnsureOnboardingAnnexInput struct {
 // templates, and the original commercial source is validated again at issuance.
 func (a *MerchantAccess) EnsureOnboardingAnnex(ctx context.Context, sources PointAnnexDraftSources, in EnsureOnboardingAnnexInput) (Output, error) {
 	const op = "agreementuc.MerchantAccess.EnsureOnboardingAnnex"
-	if a.uc.environment != model.DevelopmentRuntimeEnvironment && a.uc.environment != model.TestRuntimeEnvironment {
-		return Output{}, cerr.ResourceNotFound(fmt.Errorf("%s: not enabled", op))
-	}
 	if err := authorizeMerchantWorkspace(ctx, in.MerchantID, permission.MerchantParticipationsSubmitMerchant); err != nil {
 		return Output{}, err
 	}
@@ -91,6 +88,7 @@ func (a *MerchantAccess) EnsureOnboardingAnnex(ctx context.Context, sources Poin
 			return ReservePointAnnexDraftOutput{}, err
 		}
 		var existing *model.Agreement
+		var predecessorID *model.AgreementID
 		for _, agreement := range agreements {
 			if agreement.AcceptancePointID == nil || *agreement.AcceptancePointID != in.Scope.AcceptancePointID || agreement.SupersededAt != nil {
 				continue
@@ -102,8 +100,23 @@ func (a *MerchantAccess) EnsureOnboardingAnnex(ctx context.Context, sources Poin
 			if err == nil && evidence.Scope.PlanID != in.Scope.PlanID {
 				continue
 			}
-			if err != nil || evidence.Scope != in.Scope || evidence.MasterID != in.MasterID || evidence.ApprovalRevision != in.ApprovalRevision || existing != nil {
+			if err != nil || evidence.MasterID != in.MasterID {
 				return ReservePointAnnexDraftOutput{}, cerr.Conflict(fmt.Errorf("%s: existing Annex requires explicit legal review", op))
+			}
+			if agreement.GoverningSince != nil {
+				if predecessorID != nil {
+					return ReservePointAnnexDraftOutput{}, cerr.Conflict(model.ErrPointTermsNotCovered)
+				}
+				id := agreement.ID
+				predecessorID = &id
+			}
+			if evidence.Scope != in.Scope || evidence.ApprovalRevision != in.ApprovalRevision {
+				// Superseded eligibility cannot authorize new consent. Keep the
+				// old document and use its governing head as the replacement lineage.
+				continue
+			}
+			if existing != nil {
+				return ReservePointAnnexDraftOutput{}, cerr.Conflict(model.ErrPointTermsNotCovered)
 			}
 			value := agreement
 			existing = &value
@@ -123,7 +136,7 @@ func (a *MerchantAccess) EnsureOnboardingAnnex(ctx context.Context, sources Poin
 		if len(templates) != 1 || templates[0].CurrentVersion < 1 || strings.TrimSpace(templates[0].Code) == "" {
 			return ReservePointAnnexDraftOutput{}, cerr.Conflict(fmt.Errorf("%s: exactly one active Annex template is required", op))
 		}
-		draft, err := a.uc.reservePointAnnexDraft(ctx, tx, sources, ReservePointAnnexDraftInput{CommandID: commandID, Scope: in.Scope, MasterID: in.MasterID, ExpectedApproval: in.ApprovalRevision, TemplateCode: templates[0].Code}, auth.SubjectID)
+		draft, err := a.uc.reservePointAnnexDraft(ctx, tx, sources, ReservePointAnnexDraftInput{CommandID: commandID, Scope: in.Scope, MasterID: in.MasterID, ExpectedApproval: in.ApprovalRevision, TemplateCode: templates[0].Code, PredecessorID: predecessorID}, auth.SubjectID)
 		if err != nil {
 			return ReservePointAnnexDraftOutput{}, err
 		}

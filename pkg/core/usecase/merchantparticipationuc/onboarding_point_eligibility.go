@@ -133,7 +133,7 @@ func validatePointEligibilityTransition(
 	}
 
 	if previous.Status == model.ApprovedEligibilityStatus ||
-		point.Status != model.PendingReadinessAcceptancePointStatus ||
+		(point.Status != model.PendingReadinessAcceptancePointStatus && point.Status != model.ActiveAcceptancePointStatus) ||
 		!profile.Status.IsValid() || profile.Status.IsTerminal() ||
 		profile.Status == model.SuspendedMerchantStatus || profile.Status == model.DeactivatedMerchantStatus {
 		return cerr.Conflict(fmt.Errorf("%s: point is not open for a new approval", op))

@@ -157,7 +157,7 @@ func (a Agreement) FreezePointAnnexTerms(
 
 	if a.Status != DraftAgreementStatus || a.DocumentStorageKey != "" || a.DocumentSHA256 != "" ||
 		a.GoverningSince != nil || a.SupersededAt != nil || !check.hasExactPointTerms() ||
-		check.Point.Status != PendingReadinessAcceptancePointStatus ||
+		(check.Point.Status != PendingReadinessAcceptancePointStatus && check.Point.Status != ActiveAcceptancePointStatus) ||
 		plan.ID != check.Plan.PlanID || plan.CurrentVersion != check.Plan.Version ||
 		plan.Status != ActiveFinancingPlanStatus {
 		return MerchantAgreementTerms{}, ErrPointTermsNotCovered

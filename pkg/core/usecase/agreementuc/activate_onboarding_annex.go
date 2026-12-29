@@ -17,9 +17,6 @@ import (
 // are separate operations and retain their current legal and commercial gates.
 func (a *MerchantAccess) ActivateOnboardingAnnex(ctx context.Context, sources PointAnnexDraftSources, merchant model.ExternalMerchantID, id model.AgreementID, fence repo.OnboardingApplicationFence) (Output, error) {
 	const op = "agreementuc.MerchantAccess.ActivateOnboardingAnnex"
-	if a.uc.environment != model.DevelopmentRuntimeEnvironment && a.uc.environment != model.TestRuntimeEnvironment {
-		return Output{}, cerr.ResourceNotFound(fmt.Errorf("%s: not enabled", op))
-	}
 	if err := authorizeMerchantWorkspace(ctx, merchant, permission.MerchantParticipationsSubmitMerchant); err != nil {
 		return Output{}, err
 	}

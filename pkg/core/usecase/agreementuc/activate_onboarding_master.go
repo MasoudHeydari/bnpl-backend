@@ -25,10 +25,6 @@ func (a *MerchantAccess) ActivateOnboardingMaster(
 ) (Output, error) {
 	const op = "agreementuc.MerchantAccess.ActivateOnboardingMaster"
 
-	if a.uc.environment != model.DevelopmentRuntimeEnvironment && a.uc.environment != model.TestRuntimeEnvironment {
-		return Output{}, cerr.ResourceNotFound(fmt.Errorf("%s: not enabled", op))
-	}
-
 	if err := authorizeMerchantWorkspace(ctx, merchant, permission.MerchantParticipationsSubmitMerchant); err != nil {
 		return Output{}, err
 	}

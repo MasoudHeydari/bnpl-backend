@@ -1714,8 +1714,8 @@ BEGIN
                 p.status)
             FROM merchant_acceptance_points p
             WHERE p.id = NEW.acceptance_point_id AND p.merchant_profile_id = NEW.merchant_profile_id
-        ) IS DISTINCT FROM 'pending_readiness' THEN
-            RAISE EXCEPTION 'point eligibility requires a pending point of the same merchant'
+        ) IN ('pending_readiness', 'active') IS NOT TRUE THEN
+            RAISE EXCEPTION 'point eligibility requires a pending or active point of the same merchant'
                 USING ERRCODE = '23514', CONSTRAINT = 'point_eligibility_pending_owner';
         END IF;
     END IF;
@@ -2836,6 +2836,53 @@ $body$;
 CREATE TRIGGER guard_merchant_onboarding_consent BEFORE INSERT ON merchant_onboarding_consents
 FOR EACH ROW EXECUTE FUNCTION bnpl.guard_merchant_onboarding_consent();
 
+-- The current point security activation and each separately signed Annex are
+-- independent authorities. New plan consent does not rewrite the point event.
+CREATE OR REPLACE FUNCTION bnpl.point_live_plan_evidence(point_id uuid, security_revision bigint, at_time timestamptz)
+RETURNS TABLE(plan_id uuid, plan_version_id uuid, annex_id uuid, annex_consent_command_id uuid, master_consent_command_id uuid, approval_revision bigint)
+LANGUAGE sql STABLE SET search_path = pg_catalog, bnpl AS $body$
+    WITH latest AS (
+        SELECT e.* FROM bnpl.merchant_acceptance_point_lifecycle e
+        WHERE e.acceptance_point_id = point_id ORDER BY e.revision DESC LIMIT 1
+    )
+    SELECT fp.id, fv.id, annex.id, ac.command_id, mc.command_id, approval.revision
+    FROM latest active
+    JOIN bnpl.merchant_acceptance_points point ON point.id=active.acceptance_point_id AND point.merchant_profile_id=active.merchant_profile_id
+    JOIN bnpl.merchant_profiles profile ON profile.id=point.merchant_profile_id
+    JOIN bnpl.agreements master ON master.id::text=active.activation_evidence #>> '{master,ID}'
+        AND master.merchant_profile_id=profile.id AND master.agreement_type='merchant_master'
+        AND master.status='active' AND master.superseded_at IS NULL AND master.governing_since <= at_time
+        AND (master.valid_from IS NULL OR master.valid_from <= at_time) AND (master.valid_to IS NULL OR master.valid_to > at_time)
+    JOIN bnpl.merchant_onboarding_consents mc ON mc.agreement_id=master.id AND mc.merchant_profile_id=profile.id
+        AND mc.command_id::text=active.activation_evidence->>'master_consent_command_id'
+        AND mc.document_sha256=master.document_sha256 AND mc.template_id=master.template_id AND mc.template_version=master.template_version
+        AND mc.document_sha256=active.activation_evidence #>> '{master,DocumentSHA256}'
+        AND mc.template_id::text=active.activation_evidence #>> '{master,TemplateID}'
+        AND mc.template_version::text=active.activation_evidence #>> '{master,TemplateVersion}'
+        AND mc.acknowledged_at <= at_time
+    JOIN bnpl.agreements annex ON annex.acceptance_point_id=point.id AND annex.merchant_profile_id=profile.id
+        AND annex.agreement_type='acceptance_point_commercial_annex' AND annex.master_agreement_id=master.id
+        AND annex.party_snapshot=master.party_snapshot AND annex.status='active' AND annex.superseded_at IS NULL AND annex.governing_since <= at_time
+        AND (annex.valid_from IS NULL OR annex.valid_from <= at_time) AND (annex.valid_to IS NULL OR annex.valid_to > at_time)
+    JOIN bnpl.merchant_onboarding_consents ac ON ac.agreement_id=annex.id AND ac.merchant_profile_id=profile.id
+        AND ac.actor_subject_id=mc.actor_subject_id AND ac.document_sha256=annex.document_sha256
+        AND ac.template_id=annex.template_id AND ac.template_version=annex.template_version AND ac.acknowledged_at <= at_time
+    JOIN bnpl.financing_plans fp ON fp.id::text=annex.terms_snapshot #>> '{merchant_terms,0,plan_id}' AND fp.status='active'
+    JOIN bnpl.financing_plan_versions fv ON fv.plan_id=fp.id AND fv.version=fp.current_version
+        AND fv.id::text=annex.terms_snapshot #>> '{merchant_terms,0,plan_version_id}' AND fv.published_at <= at_time
+    JOIN LATERAL (
+        SELECT h.revision,h.status FROM bnpl.merchant_point_eligibility_history h
+        WHERE h.acceptance_point_id=point.id AND h.merchant_profile_id=profile.id AND h.financing_plan_id=fp.id
+            AND h.financing_plan_version_id=fv.id AND h.channel='payment_link'
+        ORDER BY h.revision DESC LIMIT 1
+    ) approval ON approval.status='approved' AND approval.revision::text=annex.terms_snapshot->>'point_approval_revision'
+    WHERE active.to_status='active' AND active.revision=security_revision AND active.occurred_at <= at_time
+      AND profile.status IN ('active','pending_review') AND profile.commercial_status IN ('','ACTIVE')
+      AND point.sales_channel_status='active' AND annex.terms_snapshot #>> '{merchant_terms,0,purchase_channel}'='payment_link'
+      AND NOT bnpl.point_plan_blocked(point.id,fp.id);
+$body$;
+
+
 -- A new local activation is tied to exact, currently effective consent and
 -- independently approved point terms. The external observations are evidence,
 -- not administrative approval and not a reservation at Financial Core.
@@ -3131,7 +3178,7 @@ BEGIN
                     WHERE x.acceptance_point_id = p.id ORDER BY x.revision DESC LIMIT 1
                 ) e ON true
                 WHERE p.id = NEW.acceptance_point_id AND p.merchant_profile_id = NEW.merchant_profile_id
-           ) IS DISTINCT FROM 'pending_readiness'
+           ) IN ('pending_readiness', 'active') IS NOT TRUE
            OR NOT EXISTS (
                 SELECT 1 FROM bnpl.financing_plans p
                 JOIN bnpl.financing_plan_versions v ON v.plan_id = p.id AND v.version = p.current_version
@@ -5348,10 +5395,8 @@ BEGIN
                     AND point.external_merchant_id = NEW.external_merchant_id
                     AND NEW.valid_from >= latest.occurred_at
                     AND EXISTS (
-                        SELECT 1 FROM jsonb_array_elements(latest.activation_evidence->'plans') plan
-                        WHERE plan->>'plan_id' = NEW.point_plan_id::text
-                          AND plan->>'plan_version_id' = NEW.point_plan_version_id::text
-                          AND NOT bnpl.point_plan_blocked(point.id, NEW.point_plan_id)
+                        SELECT 1 FROM bnpl.point_live_plan_evidence(point.id, NEW.point_activation_revision, NEW.valid_from) plan
+                        WHERE plan.plan_id = NEW.point_plan_id AND plan.plan_version_id = NEW.point_plan_version_id
                     )
             ) THEN
                 RAISE EXCEPTION 'point payment link requires the current active revision'
@@ -5716,10 +5761,10 @@ BEGIN
             AND source.financing_plan_version_id = l.point_plan_version_id
             AND NOT bnpl.point_plan_blocked(l.merchant_acceptance_point_id, l.point_plan_id)
             AND EXISTS (
-                SELECT 1 FROM jsonb_array_elements(latest.activation_evidence->'plans') plan
-                WHERE plan->>'plan_id' = l.point_plan_id::text
-                  AND plan->>'plan_version_id' = l.point_plan_version_id::text
-                  AND plan->>'annex_consent_command_id' = source.annex_consent_command_id::text
+                SELECT 1 FROM bnpl.point_live_plan_evidence(l.merchant_acceptance_point_id, NEW.activation_revision, NEW.claimed_at) plan
+                WHERE plan.plan_id = l.point_plan_id AND plan.plan_version_id = l.point_plan_version_id
+                  AND plan.annex_consent_command_id = source.annex_consent_command_id
+                  AND plan.master_consent_command_id = source.master_consent_command_id
             )
             AND source.master_consent_command_id::text = latest.activation_evidence->>'master_consent_command_id'
             AND NEW.destination_id::text = latest.activation_evidence #>> '{settlement_destination,ID}'
@@ -8211,6 +8256,7 @@ GRANT SELECT, INSERT ON bnpl.merchant_acceptance_points, bnpl.merchant_acceptanc
 GRANT SELECT, INSERT ON bnpl.merchant_point_eligibility_history TO bnpl;
 GRANT SELECT, INSERT ON bnpl.merchant_point_plan_controls TO bnpl;
 GRANT EXECUTE ON FUNCTION bnpl.guard_merchant_point_plan_control(), bnpl.point_plan_blocked(uuid, uuid) TO bnpl;
+GRANT EXECUTE ON FUNCTION bnpl.point_live_plan_evidence(uuid, bigint, timestamptz) TO bnpl;
 GRANT EXECUTE ON FUNCTION bnpl.guard_merchant_point_eligibility(),
 bnpl.guard_merchant_acceptance_point_lifecycle() TO bnpl;
 

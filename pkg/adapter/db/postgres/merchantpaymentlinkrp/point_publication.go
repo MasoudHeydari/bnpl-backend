@@ -199,36 +199,8 @@ WHERE l.merchant_profile_id = $1 AND l.external_merchant_id = $2
 }
 
 const usablePointPublication = `l.point_activation_revision IS NOT NULL AND EXISTS (
-	SELECT 1
-	FROM (
-		SELECT e.revision, e.to_status, e.activation_evidence
-		FROM merchant_acceptance_point_lifecycle e
-		WHERE e.acceptance_point_id = l.merchant_acceptance_point_id AND e.merchant_profile_id = l.merchant_profile_id
-		ORDER BY e.revision DESC LIMIT 1
-	) latest
-	CROSS JOIN LATERAL jsonb_array_elements(latest.activation_evidence->'plans') AS proof
-	JOIN financing_plan_versions v ON v.id=l.point_plan_version_id AND v.plan_id=l.point_plan_id
-	JOIN financing_plans fp ON fp.id=v.plan_id AND fp.status='active' AND fp.current_version=v.version
-	JOIN agreements annex ON annex.id::text=proof #>> '{annex,ID}'
-		AND annex.acceptance_point_id=l.merchant_acceptance_point_id AND annex.merchant_profile_id=l.merchant_profile_id
-		AND annex.status='active' AND annex.superseded_at IS NULL
-		AND annex.governing_since <= observed.at AND (annex.valid_from IS NULL OR annex.valid_from <= observed.at)
-		AND (annex.valid_to IS NULL OR annex.valid_to > observed.at)
-	JOIN agreements master ON master.id=annex.master_agreement_id AND master.merchant_profile_id=l.merchant_profile_id
-		AND master.id::text = latest.activation_evidence #>> '{master,ID}'
-		AND master.status='active' AND master.superseded_at IS NULL
-		AND master.governing_since <= observed.at AND (master.valid_from IS NULL OR master.valid_from <= observed.at)
-		AND (master.valid_to IS NULL OR master.valid_to > observed.at)
-	JOIN LATERAL (
-		SELECT h.revision,h.status FROM merchant_point_eligibility_history h
-		WHERE h.acceptance_point_id=l.merchant_acceptance_point_id AND h.merchant_profile_id=l.merchant_profile_id
-		  AND h.financing_plan_id=fp.id AND h.financing_plan_version_id=v.id AND h.channel='payment_link'
-		ORDER BY h.revision DESC LIMIT 1
-	) current_grant ON current_grant.status='approved' AND current_grant.revision::text=proof->>'approval_revision'
-	WHERE latest.to_status = 'active' AND latest.revision = l.point_activation_revision
-	  AND proof->>'plan_id'=l.point_plan_id::text AND proof->>'plan_version_id'=l.point_plan_version_id::text
-	  AND NOT bnpl.point_plan_blocked(l.merchant_acceptance_point_id, l.point_plan_id)
-	  AND v.published_at <= observed.at
+	SELECT 1 FROM bnpl.point_live_plan_evidence(l.merchant_acceptance_point_id, l.point_activation_revision, observed.at) plan
+	WHERE plan.plan_id=l.point_plan_id AND plan.plan_version_id=l.point_plan_version_id
 )`
 
 func getPublishedPointLinkByToken[Q postgres.Queryer](

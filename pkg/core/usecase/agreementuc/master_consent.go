@@ -49,10 +49,6 @@ func (a *MerchantAccess) RecordPointAnnexConsent(
 	ack model.PointTermsAcknowledgment,
 ) (model.MerchantOnboardingConsent, error) {
 	const op = "agreementuc.MerchantAccess.RecordPointAnnexConsent"
-	if a.uc.environment != model.DevelopmentRuntimeEnvironment && a.uc.environment != model.TestRuntimeEnvironment {
-		return model.MerchantOnboardingConsent{}, cerr.ResourceNotFound(fmt.Errorf("%s: not enabled", op))
-	}
-
 	if points == nil {
 		return model.MerchantOnboardingConsent{}, cerr.InternalError(fmt.Errorf("%s: point repository required", op))
 	}

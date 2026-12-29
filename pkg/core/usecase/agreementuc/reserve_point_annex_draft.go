@@ -61,10 +61,6 @@ func (uc *UseCase) ReservePointAnnexDraft(
 ) (ReservePointAnnexDraftOutput, error) {
 	const op = "agreementuc.UseCase.ReservePointAnnexDraft"
 
-	if uc.environment != model.DevelopmentRuntimeEnvironment && uc.environment != model.TestRuntimeEnvironment {
-		return ReservePointAnnexDraftOutput{}, cerr.ResourceNotFound(fmt.Errorf("%s: not enabled", op))
-	}
-
 	auth, ok := permission.FromContext(ctx)
 	if !ok || auth.SubjectID.IsZero() {
 		return ReservePointAnnexDraftOutput{}, cerr.Unauthorized(fmt.Errorf("%s: administrator identity required", op))

@@ -166,6 +166,17 @@ func (uc *UseCase) lockPointCommercialInputs(
 		return pointCommercialInputs{}, model.ErrPointTermsNotCovered
 	}
 
+	if point.Status == model.ActiveAcceptancePointStatus {
+		control, err := pointQ.PlanControl(ctx, profileID, pointID, row.PlanID)
+		if err != nil {
+			return pointCommercialInputs{}, err
+		}
+
+		if control.Blocked() {
+			return pointCommercialInputs{}, cerr.Conflict(model.ErrPointTermsNotCovered)
+		}
+	}
+
 	planQ := sources.Plans.Tx(tx)
 	plan, err := planQ.LockByID(ctx, row.PlanID)
 	if err != nil {

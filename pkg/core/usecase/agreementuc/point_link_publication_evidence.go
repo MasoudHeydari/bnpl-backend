@@ -43,11 +43,6 @@ func (uc *UseCase) LockPointLinkPublicationEvidence(
 		return PointLinkPublicationEvidence{}, cerr.Conflict(fmt.Errorf("%s: exact publication plan is required", op))
 	}
 
-	proof, ok := activation.ExactPlan(selection)
-	if !ok {
-		return PointLinkPublicationEvidence{}, cerr.Conflict(fmt.Errorf("%s: selected plan is absent from the activation bundle", op))
-	}
-
 	local, err := uc.lockPointLocalEvidence(
 		ctx,
 		tx,
@@ -61,14 +56,9 @@ func (uc *UseCase) LockPointLinkPublicationEvidence(
 	}
 
 	if local.Point.LifecycleRevision <= 0 || !activation.SettlementDestination.IsValid() ||
-		activation.Master != local.Master || proof.Annex != local.Annex ||
-		activation.MasterConsentCommandID != local.Legal.MasterConsentCommandID ||
-		proof.AnnexConsentCommandID != local.Legal.AnnexConsentCommandID ||
-		proof.PlanVersionID != local.PlanVersionID || proof.ApprovalRevision != local.ApprovalRevision ||
-		proof.AcceptedPurchaseLimits != local.AcceptedPurchaseLimits ||
-		proof.CommissionPolicy != local.CommissionPolicy || proof.SettlementPolicy != local.SettlementPolicy ||
+		activation.Master != local.Master || activation.MasterConsentCommandID != local.Legal.MasterConsentCommandID ||
 		local.Point.ValidateCurrentSalesChannel(activation.Channel) != nil {
-		return PointLinkPublicationEvidence{}, cerr.Conflict(fmt.Errorf("%s: active point approval no longer matches current facts", op))
+		return PointLinkPublicationEvidence{}, cerr.Conflict(fmt.Errorf("%s: active Point security evidence no longer matches current facts", op))
 	}
 
 	return PointLinkPublicationEvidence{Local: local, Activation: activation}, nil

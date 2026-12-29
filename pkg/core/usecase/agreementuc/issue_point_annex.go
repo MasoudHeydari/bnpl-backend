@@ -31,10 +31,6 @@ type IssuePointAnnexInput struct {
 func (uc *UseCase) IssuePointAnnex(ctx context.Context, sources PointAnnexDraftSources, in IssuePointAnnexInput) (Output, error) {
 	const op = "agreementuc.UseCase.IssuePointAnnex"
 
-	if uc.environment != model.DevelopmentRuntimeEnvironment && uc.environment != model.TestRuntimeEnvironment {
-		return Output{}, cerr.ResourceNotFound(fmt.Errorf("%s: not enabled", op))
-	}
-
 	auth, ok := permission.FromContext(ctx)
 	if !ok || auth.SubjectID.IsZero() {
 		return Output{}, cerr.Unauthorized(fmt.Errorf("%s: administrator identity required", op))

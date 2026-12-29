@@ -114,6 +114,11 @@ func TestPointCommercialTermsAreExactAndBounded(t *testing.T) {
 		_, err = draft.RequirePointCommercialTerms(input)
 		require.ErrorIs(t, err, ErrPointTermsNotCovered)
 
+		input.Point.Status = ActiveAcceptancePointStatus
+		activeDraft, err := draft.FreezePointAnnexTerms(input, currentPlan)
+		require.NoError(t, err)
+		require.Equal(t, input.Plan.ID, activeDraft.Rows[0].PlanVersionID)
+
 		input.Point.Status = SuspendedAcceptancePointStatus
 		_, err = draft.FreezePointAnnexTerms(input, currentPlan)
 		require.ErrorIs(t, err, ErrPointTermsNotCovered)

@@ -203,6 +203,60 @@ func TestPointActivationPersistsExactApprovedEvidence(t *testing.T) {
 	require.Equal(t, model.PendingReviewMerchantStatus, freshProfile.Status)
 	require.Empty(t, freshProfile.Currencies)
 
+	// A grant and separately accepted Annex added after activation must not
+	// rewrite the original Point evidence or require a new security revision.
+	liveCount := func() int {
+		var count int
+		require.NoError(t, f.runtime.Pool.QueryRow(f.ctx,
+			"SELECT count(*) FROM bnpl.point_live_plan_evidence($1,$2,now())", pointID, active.LifecycleRevision).Scan(&count))
+		return count
+	}
+	require.Equal(t, 1, liveCount())
+	require.NoError(t, addGrant(3, "approved"))
+	require.Equal(t, 1, liveCount(), "unsigned additional plan is not live")
+	var nextAnnex model.AgreementID
+	err = f.runtime.Pool.QueryRow(f.ctx, `
+		INSERT INTO agreements (agreement_type,template_id,template_version,party_type,merchant_profile_id,
+		  acceptance_point_id,master_agreement_id,status,party_snapshot,terms_snapshot,created_by)
+		SELECT agreement_type,template_id,template_version,party_type,merchant_profile_id,
+		  acceptance_point_id,master_agreement_id,'draft',party_snapshot,
+		  jsonb_set(jsonb_set(jsonb_set(terms_snapshot,'{merchant_terms,0,plan_id}',to_jsonb($2::uuid)),
+		    '{merchant_terms,0,plan_version_id}',to_jsonb($3::uuid)), '{point_approval_revision}','3'::jsonb),gen_random_uuid()
+		FROM agreements WHERE id=$1 RETURNING id`, annex.ID, additionalPlan, additionalVersion).Scan(&nextAnnex)
+	require.NoError(t, err)
+	_, err = f.runtime.Pool.Exec(f.ctx, `
+		UPDATE agreements SET status='pending_acceptance', updated_at=now(),
+		  document_storage_key='agreements/'||id||'/issued.pdf',document_sha256=repeat('b',64)
+		WHERE id=$1`, nextAnnex)
+	require.NoError(t, err)
+	require.Equal(t, 1, liveCount(), "issuance alone is not consent")
+	_, err = f.runtime.Pool.Exec(f.ctx, `
+		INSERT INTO merchant_onboarding_consents(command_id,agreement_id,merchant_profile_id,template_id,
+		  template_version,document_sha256,actor_subject_id,actor_tenant_id,actor_context_id,acknowledged_at)
+		SELECT gen_random_uuid(),id,merchant_profile_id,template_id,template_version,document_sha256,
+		  $2,gen_random_uuid(),gen_random_uuid(),now() FROM agreements WHERE id=$1`, nextAnnex, signer)
+	require.NoError(t, err)
+	require.Equal(t, 1, liveCount(), "consent alone is not activation")
+	_, err = f.runtime.Pool.Exec(f.ctx, `
+		WITH d AS (
+		  INSERT INTO decisions(type,target_type,target_id,outcome,reason_codes,policy_id,policy_version,
+		    jurisdiction,actor_type,actor_id,decided_at)
+		  VALUES ('eligibility','agreement',$1,'approved',ARRAY['AGREEMENT_ACTIVATED'],'agreement','v1',
+		    'IR','admin',gen_random_uuid(),now()) RETURNING id,decided_at
+		)
+		UPDATE agreements SET status='active',last_decision_id=d.id,governing_since=d.decided_at,updated_at=d.decided_at
+		FROM d WHERE agreements.id=$1`, nextAnnex)
+	require.NoError(t, err)
+	require.Equal(t, 2, liveCount())
+	err = withTx(func(ctx context.Context, tx repo.Tx) error {
+		current, err := store.ReadCurrentActivation(ctx, tx, scope)
+		if err == nil {
+			require.Equal(t, persisted, current, "new plan cannot rewrite immutable Point activation")
+		}
+		return err
+	})
+	require.NoError(t, err)
+
 	var baseStatus model.MerchantAcceptancePointStatus
 	err = f.runtime.Pool.QueryRow(f.ctx, "SELECT status FROM merchant_acceptance_points WHERE id = $1", pointID).Scan(&baseStatus)
 	require.NoError(t, err)
@@ -236,6 +290,7 @@ func TestPointActivationPersistsExactApprovedEvidence(t *testing.T) {
 		return err
 	})
 	require.True(t, cerr.IsCode(err, cerr.CodeResourceNotFound), "%v", err)
+	require.Zero(t, liveCount(), "security suspension invalidates every live plan")
 
 	var preserved int
 	err = f.runtime.Pool.QueryRow(f.ctx, `
