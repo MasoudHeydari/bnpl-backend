@@ -31,4 +31,6 @@ func Register(router *gin.RouterGroup, uc *repaymentbatchuc.UseCase, opts Regist
 	router.POST("/repayment-batches", auth.RequireAny(permission.PaymentsStartSelf), rs.Create)
 	router.GET("/repayment-batches/:id", auth.RequireAny(permission.PaymentsReadSelf), rs.Get)
 	router.POST("/repayment-batches/:id/start", auth.RequireAny(permission.PaymentsStartSelf), rs.Start)
+	router.POST("/repayment-batches/:id/retry", auth.RequireAny(permission.PaymentsStartSelf), rs.Retry)
+	router.POST("/repayment-batches/:id/release", auth.RequireAny(permission.PaymentsStartSelf), rs.Release)
 }

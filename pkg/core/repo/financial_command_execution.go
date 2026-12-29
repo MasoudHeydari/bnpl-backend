@@ -57,6 +57,9 @@ type FinancialCommandExecutions interface {
 	// commands or committed receipts that still need local handle attachment.
 	// Claim/RunExclusive owns the actual dispatch lease.
 	ListRecoverableCheckoutSepExecutions(context.Context, Tx, time.Time, int, int) ([]FinancialCommandExecution, error)
+	// ListCollectionSepExecutions reads the exact command history for one batch.
+	ListCollectionSepExecutions(context.Context, Tx, uuid.UUID) ([]FinancialCommandExecution, error)
+	ListRecoverableCollectionSepExecutions(context.Context, Tx, time.Time, int, int) ([]FinancialCommandExecution, error)
 	Claim(context.Context, Tx, uuid.UUID, uuid.UUID, time.Time, time.Duration) (FinancialCommandExecution, bool, error)
 	MarkDispatching(context.Context, Tx, uuid.UUID, int64, uuid.UUID, time.Time) error
 	// ReconcileAuthoritativeResult validates the dispatched identity and records

@@ -20,7 +20,7 @@ import (
 func batchConstructorDependencies(t *testing.T) UseCase {
 	t.Helper()
 	d := UseCase{
-		pool: mock.NewPool(t), batches: mock.NewRepaymentBatch(t), financial: mock.NewCollectionPaymentClient(t),
+		pool: mock.NewPool(t), batches: mock.NewRepaymentBatch(t), financial: mock.NewCollectionPaymentClient(t), executions: mock.NewFinancialCommandExecutions(t),
 		customer: mock.NewCustomerProfile(t), installments: mock.NewInstallment(t), contracts: mock.NewContract(t),
 		accounts: mock.NewCreditAccount(t), merchants: mock.NewMerchantProfile(t), charges: mock.NewInstallmentCharge(t),
 		idGenerator: mock.NewIdentifierGenerator(t), clock: mock.NewClock(t),
@@ -51,6 +51,7 @@ func constructBatch(d UseCase) (*UseCase, error) {
 		d.pool,
 		d.batches,
 		d.financial,
+		d.executions,
 		d.customer,
 		d.installments,
 		d.contracts,
@@ -72,6 +73,7 @@ func TestNewRequiresAllLocalBatchDependencies(t *testing.T) {
 		{"pool", func(u *UseCase) { u.pool = nil }},
 		{"repayment batch repository", func(u *UseCase) { u.batches = nil }},
 		{"financial collection payment client", func(u *UseCase) { u.financial = nil }},
+		{"financial command executions", func(u *UseCase) { u.executions = nil }},
 		{"customer profile repository", func(u *UseCase) { u.customer = nil }},
 		{"installment repository", func(u *UseCase) { u.installments = nil }},
 		{"contract repository", func(u *UseCase) { u.contracts = nil }},

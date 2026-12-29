@@ -16,26 +16,31 @@ import (
 
 func collectionSepRetryFixture() (CollectionSepRetryIntent, repo.RepaymentBatchRow, extcollection.Result, extcollection.SepRetryAdmission) {
 	id, previousIntent, previousAttempt := uuid.NewString(), uuid.NewString(), uuid.NewString()
+	fingerprint := strings.Repeat("b", 64)
 	row := repo.RepaymentBatchRow{
 		ID: uuid.New(), CustomerID: model.CustomerID(uuid.New()), ExternalCustomerID: model.ExternalCustomerID(uuid.New()),
-		FinancialCollectionPaymentID: &id, SnapshotRevision: 1, TotalAmountMinor: 10000, Currency: model.IRRCurrency,
+		FinancialCollectionPaymentID: &id, SnapshotFingerprint: &fingerprint, SnapshotRevision: 1, TotalAmountMinor: 10000, Currency: model.IRRCurrency,
 		Status: model.ReconcilingRepaymentBatchStatus,
 	}
 	observed := extcollection.Result{
 		SourceID: row.ID, CollectionPaymentID: id, SnapshotRevision: 1, AggregateRevision: 42,
 		PaymentIntentID: previousIntent, PaymentAttemptID: previousAttempt, ProviderOutcome: extcollection.ProviderUnknown,
 	}
+	selection := CollectionSepRetrySelectionID(row.ID, previousAttempt)
 	intent := CollectionSepRetryIntent{
+		BuyerSubjectID: model.ExternalSubjectID(uuid.New()), ClientKey: "explicit-command", SelectionID: selection,
+		DisclosureText: CheckoutSepRetryDisclosure(model.SepRetryUnresolvedAfterWindow), SnapshotFingerprint: fingerprint,
 		BatchID: row.ID, CustomerID: row.CustomerID, ExternalCustomerID: row.ExternalCustomerID,
 		CollectionPaymentID: id, SnapshotRevision: row.SnapshotRevision,
 		PreviousPaymentIntentID: previousIntent, PreviousPaymentAttemptID: previousAttempt,
 		AmountMinor: row.TotalAmountMinor, Currency: row.Currency,
 		Consent: model.SepRetryConsent{
-			OperationID: CollectionSepRetryAdmissionCommandID(row.ID, previousAttempt),
+			OperationID: CollectionSepRetryAdmissionCommandID(selection, "explicit-command"),
 			Mode:        model.SepRetryUnresolvedAfterWindow, DisclosureVersion: "sep-unknown-after-window-v1",
-			EvidenceSHA256: strings.Repeat("a", 64), Confirmed: true,
+			Confirmed: true,
 		},
 	}
+	intent.Consent.EvidenceSHA256, _ = Fingerprint(intent)
 	admission := extcollection.SepRetryAdmission{
 		SepRetryAdmission: model.SepRetryAdmission{
 			ID: uuid.NewString(), PreviousPaymentAttemptID: previousAttempt, AcceptedAt: time.Now().UTC(),

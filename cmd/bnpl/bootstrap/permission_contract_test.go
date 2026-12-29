@@ -124,6 +124,18 @@ func protectedRoutePermissions() []protectedRoutePermission {
 			Permission:  permission.PaymentsStartSelf,
 		},
 		{
+			Method:      http.MethodPost,
+			GinPath:     "/api/v1/repayment-batches/" + uuid.NewString() + "/retry",
+			SwaggerPath: "/api/v1/repayment-batches/{id}/retry",
+			Permission:  permission.PaymentsStartSelf,
+		},
+		{
+			Method:      http.MethodPost,
+			GinPath:     "/api/v1/repayment-batches/" + uuid.NewString() + "/release",
+			SwaggerPath: "/api/v1/repayment-batches/{id}/release",
+			Permission:  permission.PaymentsStartSelf,
+		},
+		{
 			Method:      http.MethodGet,
 			GinPath:     "/api/v1/payments",
 			SwaggerPath: "/api/v1/payments",

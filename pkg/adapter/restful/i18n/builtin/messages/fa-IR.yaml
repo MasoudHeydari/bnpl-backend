@@ -383,6 +383,8 @@ error.installment_financial_component_immutable: "اجزای مالی نهایی
 error.installment_financial_adjustment_required: "این قسط پیش از پرداخت به تطبیق مالی نیاز دارد."
 success.repayment_batch_retrieved: "اطلاعات پرداخت گروهی دریافت شد."
 success.repayment_batch_started: "فرآیند پرداخت گروهی آغاز شد."
+success.repayment_batch_retry_requested: "درخواست تلاش مجدد پرداخت ثبت شد."
+success.repayment_batch_released: "رزرو پرداخت آزاد شد."
 validation.repayment_batch_id_invalid: "شناسه پرداخت گروهی نامعتبر است."
 success.repayment_batch_created: "درخواست پرداخت گروهی برای آماده‌سازی ثبت شد."
 

@@ -253,7 +253,7 @@ Idempotency-Key: <stable-unique-key-for-this-start>
 
 `202` with `{ "id", "status", "redirect_url"? }`. Navigate to `redirect_url` when present; `status` in the start response uses the Financial Core collection vocabulary, not the BNPL status enum.
 
-Poll `GET /api/v1/repayment-batches/{id}` for the durable BNPL status: `created`, `prepared`, `starting`, `requires_action`, `reconciling`, `accounting_pending`, `posted`, `failed`, `expired`, `manual_review`. Only `posted` means settled — `202`, a redirect, or the provider's “succeeded” are not settlement.
+Poll `GET /api/v1/repayment-batches/{id}` for the durable BNPL status: `created`, `prepared`, `starting`, `requires_action`, `reconciling`, `accounting_pending`, `posted`, `failed`, `expired`, `released`, `manual_review`. Only `posted` means settled — `202`, a redirect, or the provider's “succeeded” are not settlement.
 
 Two practical points:
 
@@ -351,3 +351,10 @@ Also required from deployment/ops:
 - [ ] The payment path is chosen per UX (single-pay or batch) and not mixed for the same installment.
 - [ ] If batches are used, every overdue installment is included and the batch is polled until `posted`.
 - [ ] A return page exists at the configured URL and re-reads state without trusting query parameters.
+
+
+### Collection SEP retry and unstarted snapshot release
+
+The authenticated batch GET may additionally return `redirect_url` for an authorized current customer action and `sep_retry: {selection_id, disclosures:[{mode,disclosure_version,disclosure}]}`. The opaque BNPL selection and versioned disclosure are not an eligibility guarantee; display the selected warning, require explicit customer confirmation, and submit `POST /api/v1/repayment-batches/{id}/retry` with a stable `Idempotency-Key` and body `{"selection_id":"<uuid>","mode":"never_dispatched","disclosure_version":"sep-never-dispatched-v1","customer_confirmed_retry":true}`. The alternative is `unresolved_after_window` with `sep-unknown-after-window-v1`. Do not automatically retry after a time window, change the request/key on unknown results, or interpret `202` or an accepted replacement as accounting. Poll the durable batch; only `posted` confirms local settlement. No FC attempt/intent identifiers are sent to the browser.
+
+`POST /api/v1/repayment-batches/{id}/release` is idempotent by accepted snapshot identity; it returns `200` only after a matching FC release receipt. It is not cancellation of a started payment. After `released`, a fresh root may be prepared for the same unpaid installment IDs. The accepted snapshot and economic item sources remain immutable.

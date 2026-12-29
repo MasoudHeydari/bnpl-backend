@@ -71,7 +71,9 @@ Entry: `cmd/bnpl/command/root.go` → `bootstrap.Boot`.
 | `/api/v1/contracts/:contract_id/installments/:installment_id/pay` | `POST` | `installmentrepaymentuc.CreatePaymentAttempt` | Creates a payment attempt for the next payable scheduled installment; requires `Idempotency-Key` |
 | `/api/v1/repayment-batches` | `POST` | `repaymentbatchuc.CreateForCustomer` | Creates a batch for one or more eligible installments; requires `Idempotency-Key` and authoritative FC provisioning (currently unavailable for new batches) |
 | `/api/v1/repayment-batches/:id/start` | `POST` | `repaymentbatchuc.StartForCustomer` | Starts a previously prepared customer batch; requires `Idempotency-Key` |
-| `/api/v1/repayment-batches/:id` | `GET` | `repaymentbatchuc.RequireCustomerBatch` | Reads the authenticated customer's durable batch state |
+| `/api/v1/repayment-batches/:id` | `GET` | `repaymentbatchuc.GetForCustomer` | Reads the authenticated customer's durable batch state and optional current FC action/disclosures |
+| `/api/v1/repayment-batches/:id/retry` | `POST` | `repaymentbatchuc.RetryForCustomer` | Explicit versioned customer consent, stable Idempotency-Key, FC admission and exact replacement |
+| `/api/v1/repayment-batches/:id/release` | `POST` | `repaymentbatchuc.ReleaseForCustomer` | Retires an unstarted snapshot only on matching FC release receipt |
 
 Health routes are registered only when `usecases.health.enabled` is true (`HEALTH_ENABLED`).
 

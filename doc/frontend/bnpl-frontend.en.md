@@ -158,6 +158,8 @@ Every route below uses the gateway identity context and the listed backend permi
 | `POST` | `/api/v1/repayment-batches` | `bnpl:payments:start:self` | `202` |
 | `POST` | `/api/v1/repayment-batches/{id}/start` | `bnpl:payments:start:self` | `202` |
 | `GET` | `/api/v1/repayment-batches/{id}` | `bnpl:payments:read:self` | `200` |
+| `POST` | `/api/v1/repayment-batches/{id}/retry` | `bnpl:payments:start:self` | `202` |
+| `POST` | `/api/v1/repayment-batches/{id}/release` | `bnpl:payments:start:self` | `200` |
 | `GET` | `/api/v1/payments` | `bnpl:payments:read:self` | `200` |
 
 No customer ID or tenant ID is accepted from the browser for these operations. The authenticated subject is resolved by the backend. Showing or hiding UI buttons based on client permissions is UX only; the API enforces access.
@@ -445,7 +447,7 @@ Idempotency-Key: repay-batch-2026-11-20-1-start
 
 Empty body. Success **`202`** with `{ "id", "status", "redirect_url?" }`. Navigate if `redirect_url` is present. Provider code and return URLs are **server-configured**, never taken from the browser.
 
-**Wire mismatch to respect:** Create/Get `status` uses **BNPL** batch vocabulary (`created`, `prepared`, `starting`, `requires_action`, `reconciling`, `accounting_pending`, `posted`, `failed`, `expired`, `manual_review`). Start `status` echoes the **Financial Core collection** vocabulary (for example `requires_customer_action`, `succeeded`, `failed`, `expired`) — do not assume the same enum as Create/Get.
+**Wire mismatch to respect:** Create/Get `status` uses **BNPL** batch vocabulary (`created`, `prepared`, `starting`, `requires_action`, `reconciling`, `accounting_pending`, `posted`, `failed`, `expired`, `released`, `manual_review`). Start `status` echoes the **Financial Core collection** vocabulary (for example `requires_customer_action`, `succeeded`, `failed`, `expired`) — do not assume the same enum as Create/Get.
 
 #### Get / poll
 
@@ -813,3 +815,6 @@ Send `POST /api/v1/merchant/payment/links` with `Idempotency-Key` and the
 selected `external_outlet_id`. Use the Merchant Service outlet reference,
 not an internal BNPL UUID. Do not send a Presence ID or choose a link
 presence type. The selected Workspace and outlet scope govern authorization.
+
+
+For explicit collection SEP retry, immutable disclosure consent, and unstarted release see [Repayment flow](repayment-short-link-redirect.en.md#collection-sep-retry-and-unstarted-snapshot-release).

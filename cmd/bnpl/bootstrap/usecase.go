@@ -994,6 +994,7 @@ func (a *App) NewUseCases() (UseCases, error) {
 		a.Pool,
 		a.Repos.RepaymentBatch,
 		a.External.CollectionPaymentClient,
+		financialcommandexecutionrp.New(),
 		a.Repos.CustomerProfile,
 		a.Repos.Installment,
 		a.Repos.Contract,

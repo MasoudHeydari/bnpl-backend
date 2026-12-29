@@ -92,9 +92,16 @@ type Result struct {
 // IsAuthoritativelySettled requires both successful collection and completed
 // accounting. Provider success or a browser redirect alone never suffices.
 func (r Result) IsAuthoritativelySettled() bool {
-	return r.Status == Succeeded && r.ProviderOutcome == ProviderSucceeded &&
-		r.PostingOutcome == Posted &&
-		r.CollectionPaymentID != "" && r.PostedAt != nil && !r.PostedAt.IsZero()
+	if r.Status != Succeeded || r.PostingOutcome != Posted ||
+		r.CollectionPaymentID == "" || r.PostedAt == nil || r.PostedAt.IsZero() {
+		return false
+	}
+	if r.ReceiptFirstAccounting != nil {
+		// The primary receipt applies to the historical technical handles,
+		// which need not be the replacement selected for customer action.
+		return r.ReceiptFirstAccounting.Validate() == nil
+	}
+	return r.SepRetryLineage == nil && r.ProviderOutcome == ProviderSucceeded
 }
 
 // ReturnURLs are pre-registered caller destinations, not arbitrary URLs

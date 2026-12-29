@@ -1082,6 +1082,27 @@ definitions:
     - credit_owner_id
     - eligibility_decision_id
     type: object
+  checkoutprojection.SepRetryRequest:
+    properties:
+      confirmed:
+        type: boolean
+      disclosure_version:
+        type: string
+      mode:
+        allOf:
+        - $ref: '#/definitions/model.SepRetryMode'
+        enum:
+        - never_dispatched
+        - unresolved_after_window
+      previous_attempt_id:
+        format: uuid
+        type: string
+    required:
+    - confirmed
+    - disclosure_version
+    - mode
+    - previous_attempt_id
+    type: object
   checkoutsessionrs.CancelResponseSchema:
     properties:
       checkout_session_id:
@@ -1320,6 +1341,8 @@ definitions:
           by the use case.
         example: "123456"
         type: string
+      sep_retry:
+        $ref: '#/definitions/checkoutprojection.SepRetryRequest'
     required:
     - evaluation_generation
     - otp
@@ -1437,6 +1460,8 @@ definitions:
         example: 1
         minimum: 1
         type: integer
+      sep_retry:
+        $ref: '#/definitions/checkoutprojection.SepRetryRequest'
     required:
     - evaluation_generation
     type: object
@@ -5699,16 +5724,16 @@ definitions:
     - IRJurisdiction
   model.MerchantAcceptancePointStatus:
     enum:
+    - pending_readiness
     - active
     - suspended
     - terminated
-    - pending_readiness
     type: string
     x-enum-varnames:
+    - PendingReadinessAcceptancePointStatus
     - ActiveAcceptancePointStatus
     - SuspendedAcceptancePointStatus
     - TerminatedAcceptancePointStatus
-    - PendingReadinessAcceptancePointStatus
   model.MerchantCommercialStatus:
     enum:
     - ""
@@ -5938,6 +5963,14 @@ definitions:
     - LowRiskTier
     - MediumRiskTier
     - HighRiskTier
+  model.SepRetryMode:
+    enum:
+    - never_dispatched
+    - unresolved_after_window
+    type: string
+    x-enum-varnames:
+    - SepRetryNeverDispatched
+    - SepRetryUnresolvedAfterWindow
   model.SettlementModel:
     enum:
     - direct
@@ -6091,6 +6124,8 @@ definitions:
       evaluation_generation:
         minimum: 1
         type: integer
+      sep_retry:
+        $ref: '#/definitions/checkoutprojection.SepRetryRequest'
     required:
     - evaluation_generation
     type: object
@@ -6522,6 +6557,10 @@ definitions:
         type: string
       id:
         type: string
+      redirect_url:
+        type: string
+      sep_retry:
+        $ref: '#/definitions/repaymentbatchrs.sepRetrySelectionResponse'
       status:
         type: string
       total_amount_minor:
@@ -6545,6 +6584,22 @@ definitions:
     required:
     - installment_ids
     type: object
+  repaymentbatchrs.RetryBatchRequestSchema:
+    properties:
+      customer_confirmed_retry:
+        type: boolean
+      disclosure_version:
+        type: string
+      mode:
+        $ref: '#/definitions/model.SepRetryMode'
+      selection_id:
+        type: string
+    required:
+    - customer_confirmed_retry
+    - disclosure_version
+    - mode
+    - selection_id
+    type: object
   repaymentbatchrs.StartBatchSchema:
     properties:
       id:
@@ -6560,6 +6615,24 @@ definitions:
         $ref: '#/definitions/repaymentbatchrs.StartBatchSchema'
       meta:
         $ref: '#/definitions/serdser.SuccessMeta'
+    type: object
+  repaymentbatchrs.sepDisclosureResponse:
+    properties:
+      disclosure:
+        type: string
+      disclosure_version:
+        type: string
+      mode:
+        $ref: '#/definitions/model.SepRetryMode'
+    type: object
+  repaymentbatchrs.sepRetrySelectionResponse:
+    properties:
+      disclosures:
+        items:
+          $ref: '#/definitions/repaymentbatchrs.sepDisclosureResponse'
+        type: array
+      selection_id:
+        type: string
     type: object
   repo.OnboardingWizardDraft:
     properties:
@@ -36303,6 +36376,327 @@ paths:
       security:
       - PermissionAuth: []
       summary: Get repayment batch
+      tags:
+      - Payments
+  /api/v1/repayment-batches/{id}/release:
+    post:
+      consumes:
+      - application/json
+      description: Retires a never-bound accepted snapshot only after an authoritative
+        FC release receipt.
+      parameters:
+      - description: Stable Identity subject id
+        format: uuid
+        in: header
+        name: x-auth-subject-id
+        required: true
+        type: string
+      - description: Authenticated tenant
+        format: uuid
+        in: header
+        name: x-auth-tenant-id
+        required: true
+        type: string
+      - description: Authenticated context
+        format: uuid
+        in: header
+        name: x-auth-context-id
+        required: true
+        type: string
+      - description: Gateway permissions
+        example: bnpl:payments:start:self
+        in: header
+        name: x-auth-permissions
+        required: true
+        type: string
+      - description: Trace ID
+        in: header
+        name: X-Trace-Id
+        type: string
+      - description: Request ID
+        in: header
+        name: X-Request-Id
+        type: string
+      - description: Correlation ID
+        in: header
+        name: X-Correlation-Id
+        type: string
+      - description: Repayment batch UUID
+        format: uuid
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          headers:
+            X-Correlation-Id:
+              description: Always set
+              type: string
+            X-Request-Id:
+              description: Always set
+              type: string
+            X-Trace-Id:
+              description: Always set
+              type: string
+          schema:
+            $ref: '#/definitions/repaymentbatchrs.BatchSuccessSchema'
+        "400":
+          description: Bad Request
+          headers:
+            X-Correlation-Id:
+              description: Always set
+              type: string
+            X-Request-Id:
+              description: Always set
+              type: string
+            X-Trace-Id:
+              description: Always set
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "401":
+          description: Unauthorized
+          headers:
+            X-Correlation-Id:
+              description: Always set
+              type: string
+            X-Request-Id:
+              description: Always set
+              type: string
+            X-Trace-Id:
+              description: Always set
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "403":
+          description: Forbidden
+          headers:
+            X-Correlation-Id:
+              description: Always set
+              type: string
+            X-Request-Id:
+              description: Always set
+              type: string
+            X-Trace-Id:
+              description: Always set
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "404":
+          description: Not Found
+          headers:
+            X-Correlation-Id:
+              description: Always set
+              type: string
+            X-Request-Id:
+              description: Always set
+              type: string
+            X-Trace-Id:
+              description: Always set
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "409":
+          description: Conflict
+          headers:
+            X-Correlation-Id:
+              description: Always set
+              type: string
+            X-Request-Id:
+              description: Always set
+              type: string
+            X-Trace-Id:
+              description: Always set
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          headers:
+            X-Correlation-Id:
+              description: Always set
+              type: string
+            X-Request-Id:
+              description: Always set
+              type: string
+            X-Trace-Id:
+              description: Always set
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+      security:
+      - PermissionAuth: []
+      summary: Release unstarted repayment batch
+      tags:
+      - Payments
+  /api/v1/repayment-batches/{id}/retry:
+    post:
+      consumes:
+      - application/json
+      description: Explicit versioned customer disclosure and FC-owned admission for
+        one accepted collection snapshot.
+      parameters:
+      - description: Stable Identity subject id
+        format: uuid
+        in: header
+        name: x-auth-subject-id
+        required: true
+        type: string
+      - description: Authenticated tenant
+        format: uuid
+        in: header
+        name: x-auth-tenant-id
+        required: true
+        type: string
+      - description: Authenticated context
+        format: uuid
+        in: header
+        name: x-auth-context-id
+        required: true
+        type: string
+      - description: Gateway permissions
+        example: bnpl:payments:start:self
+        in: header
+        name: x-auth-permissions
+        required: true
+        type: string
+      - description: Trace ID
+        in: header
+        name: X-Trace-Id
+        type: string
+      - description: Request ID
+        in: header
+        name: X-Request-Id
+        type: string
+      - description: Correlation ID
+        in: header
+        name: X-Correlation-Id
+        type: string
+      - description: Repayment batch UUID
+        format: uuid
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Idempotency token
+        in: header
+        name: Idempotency-Key
+        required: true
+        type: string
+      - description: Customer SEP retry consent
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/repaymentbatchrs.RetryBatchRequestSchema'
+      produces:
+      - application/json
+      responses:
+        "202":
+          description: Accepted
+          headers:
+            X-Correlation-Id:
+              description: Always set
+              type: string
+            X-Request-Id:
+              description: Always set
+              type: string
+            X-Trace-Id:
+              description: Always set
+              type: string
+          schema:
+            $ref: '#/definitions/repaymentbatchrs.StartBatchSuccessSchema'
+        "400":
+          description: Bad Request
+          headers:
+            X-Correlation-Id:
+              description: Always set
+              type: string
+            X-Request-Id:
+              description: Always set
+              type: string
+            X-Trace-Id:
+              description: Always set
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "401":
+          description: Unauthorized
+          headers:
+            X-Correlation-Id:
+              description: Always set
+              type: string
+            X-Request-Id:
+              description: Always set
+              type: string
+            X-Trace-Id:
+              description: Always set
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "403":
+          description: Forbidden
+          headers:
+            X-Correlation-Id:
+              description: Always set
+              type: string
+            X-Request-Id:
+              description: Always set
+              type: string
+            X-Trace-Id:
+              description: Always set
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "404":
+          description: Not Found
+          headers:
+            X-Correlation-Id:
+              description: Always set
+              type: string
+            X-Request-Id:
+              description: Always set
+              type: string
+            X-Trace-Id:
+              description: Always set
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "409":
+          description: Conflict
+          headers:
+            X-Correlation-Id:
+              description: Always set
+              type: string
+            X-Request-Id:
+              description: Always set
+              type: string
+            X-Trace-Id:
+              description: Always set
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          headers:
+            X-Correlation-Id:
+              description: Always set
+              type: string
+            X-Request-Id:
+              description: Always set
+              type: string
+            X-Trace-Id:
+              description: Always set
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+      security:
+      - PermissionAuth: []
+      summary: Retry SEP collection
       tags:
       - Payments
   /api/v1/repayment-batches/{id}/start:

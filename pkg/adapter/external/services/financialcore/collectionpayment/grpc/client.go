@@ -500,7 +500,7 @@ func (c *Client) Prepare(ctx context.Context, plan collectionpayment.Plan, key s
 	defer cancel()
 	s, err := c.api.PrepareCollectionPayment(ctx, req)
 	if err != nil {
-		return external.Result{}, fmt.Errorf("prepare FC collection: %w", err)
+		return external.Result{}, MapCollectionCommandError(c.logger, "collectionpayment/grpc.Prepare", err)
 	}
 
 	r := resultFromSnapshot(s)
@@ -533,7 +533,7 @@ func (c *Client) Start(ctx context.Context, id, key, provider string, urls exter
 	defer cancel()
 	res, err := c.api.StartCollectionPayment(ctx, req)
 	if err != nil {
-		return external.Result{}, fmt.Errorf("start FC collection: %w", err)
+		return external.Result{}, MapCollectionCommandError(c.logger, "collectionpayment/grpc.Start", err)
 	}
 
 	r, err := parseResult(res)
@@ -558,7 +558,7 @@ func (c *Client) GetByID(ctx context.Context, id string) (external.Result, error
 	defer cancel()
 	res, err := c.api.GetCollectionPayment(ctx, GetByIDRequest(id))
 	if err != nil {
-		return external.Result{}, fmt.Errorf("get FC collection by ID: %w", err)
+		return external.Result{}, MapCollectionCommandError(c.logger, "collectionpayment/grpc.GetByID", err)
 	}
 
 	r, err := parseResult(res)
@@ -588,7 +588,7 @@ func (c *Client) GetBySource(ctx context.Context, id uuid.UUID) (external.Result
 			return external.Result{}, cerr.ResourceNotFound(fmt.Errorf("FC collection source is not found: %w", err))
 		}
 
-		return external.Result{}, fmt.Errorf("get FC collection by source: %w", err)
+		return external.Result{}, MapCollectionCommandError(c.logger, "collectionpayment/grpc.GetBySource", err)
 	}
 
 	r, err := parseResult(res)

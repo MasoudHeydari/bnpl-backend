@@ -30,6 +30,7 @@ type UseCase struct {
 	pool         repo.Pool
 	batches      repo.RepaymentBatch
 	financial    extcollection.Client
+	executions   repo.FinancialCommandExecutions
 	customer     repo.CustomerProfile
 	installments repo.Installment
 	contracts    repo.Contract
@@ -53,6 +54,7 @@ func New(
 	pool repo.Pool,
 	batches repo.RepaymentBatch,
 	financial extcollection.Client,
+	executions repo.FinancialCommandExecutions,
 	customer repo.CustomerProfile,
 	installments repo.Installment,
 	contracts repo.Contract,
@@ -76,6 +78,10 @@ func New(
 
 	if financial == nil {
 		return nil, fmt.Errorf("%s: financial collection payment client is required", op)
+	}
+
+	if executions == nil {
+		return nil, fmt.Errorf("%s: financial command executions are required", op)
 	}
 
 	if customer == nil {
@@ -122,6 +128,7 @@ func New(
 		pool:             pool,
 		batches:          batches,
 		financial:        financial,
+		executions:       executions,
 		customer:         customer,
 		installments:     installments,
 		contracts:        contracts,

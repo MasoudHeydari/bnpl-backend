@@ -56,7 +56,15 @@ func (uc *UseCase) PrepareDurably(ctx context.Context, plan collectionpayment.Pl
 			q := uc.batches.Tx(tx)
 			existing, getErr := q.GetByCustomerAndIdempotencyKey(ctx, plan.CustomerID, key)
 			if getErr == nil {
-				if existing.ID != plan.ID || !bytes.Equal(existing.Snapshot, payload) {
+				prior, decodeErr := planFromRow(existing)
+				if decodeErr != nil {
+					return decodeErr
+				}
+				canonical, encodeErr := json.Marshal(prior)
+				if encodeErr != nil {
+					return encodeErr
+				}
+				if existing.ID != plan.ID || !bytes.Equal(canonical, payload) {
 					return cerr.Conflict(fmt.Errorf("repayment idempotency key reused with different snapshot"))
 				}
 

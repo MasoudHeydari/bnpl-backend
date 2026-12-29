@@ -7,6 +7,8 @@ import (
 // Schema-only wrappers for the generated Swagger API contract.
 type CreateBatchRequestSchema createRequest
 
+type RetryBatchRequestSchema retryRequest
+
 type BatchStatusSchema statusResponse
 
 type StartBatchSchema startResponse

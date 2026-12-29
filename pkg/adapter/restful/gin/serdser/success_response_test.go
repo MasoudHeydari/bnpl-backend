@@ -49,6 +49,8 @@ func TestSuccessMessageKeys_AreLocalizedInEnglishAndPersian(t *testing.T) {
 		SuccessMessageUnpaidInstallmentsListed,
 		SuccessMessageRepaymentBatchRetrieved,
 		SuccessMessageRepaymentBatchStarted,
+		SuccessMessageRepaymentBatchRetryRequested,
+		SuccessMessageRepaymentBatchReleased,
 		SuccessMessageRepaymentBatchCreated,
 		SuccessMessageBusinessPartnerObligationsListed,
 	}

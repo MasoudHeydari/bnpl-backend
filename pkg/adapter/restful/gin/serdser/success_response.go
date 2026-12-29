@@ -359,7 +359,9 @@ var (
 	// SuccessMessageRepaymentBatchRetrieved reports a successful repayment-batch status lookup.
 	SuccessMessageRepaymentBatchRetrieved = SuccessMessageKey{value: "success.repayment_batch_retrieved"}
 	// SuccessMessageRepaymentBatchStarted reports a repayment payment session was started.
-	SuccessMessageRepaymentBatchStarted = SuccessMessageKey{value: "success.repayment_batch_started"}
+	SuccessMessageRepaymentBatchStarted        = SuccessMessageKey{value: "success.repayment_batch_started"}
+	SuccessMessageRepaymentBatchRetryRequested = SuccessMessageKey{value: "success.repayment_batch_retry_requested"}
+	SuccessMessageRepaymentBatchReleased       = SuccessMessageKey{value: "success.repayment_batch_released"}
 	// SuccessMessageRepaymentBatchCreated reports a repayment batch was accepted for preparation.
 	SuccessMessageRepaymentBatchCreated = SuccessMessageKey{value: "success.repayment_batch_created"}
 )

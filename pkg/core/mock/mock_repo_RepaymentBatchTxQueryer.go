@@ -631,6 +631,72 @@ func (_c *RepaymentBatchTxQueryer_ListReconciliationDue_Call) RunAndReturn(run f
 	return _c
 }
 
+// LockByID provides a mock function for the type RepaymentBatchTxQueryer
+func (_mock *RepaymentBatchTxQueryer) LockByID(ctx context.Context, id uuid.UUID) (repo.RepaymentBatchRow, error) {
+	ret := _mock.Called(ctx, id)
+
+	if len(ret) == 0 {
+		panic("no return value specified for LockByID")
+	}
+
+	var r0 repo.RepaymentBatchRow
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, uuid.UUID) (repo.RepaymentBatchRow, error)); ok {
+		return returnFunc(ctx, id)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, uuid.UUID) repo.RepaymentBatchRow); ok {
+		r0 = returnFunc(ctx, id)
+	} else {
+		r0 = ret.Get(0).(repo.RepaymentBatchRow)
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, uuid.UUID) error); ok {
+		r1 = returnFunc(ctx, id)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// RepaymentBatchTxQueryer_LockByID_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'LockByID'
+type RepaymentBatchTxQueryer_LockByID_Call struct {
+	*mock.Call
+}
+
+// LockByID is a helper method to define mock.On call
+//   - ctx context.Context
+//   - id uuid.UUID
+func (_e *RepaymentBatchTxQueryer_Expecter) LockByID(ctx any, id any) *RepaymentBatchTxQueryer_LockByID_Call {
+	return &RepaymentBatchTxQueryer_LockByID_Call{Call: _e.mock.On("LockByID", ctx, id)}
+}
+
+func (_c *RepaymentBatchTxQueryer_LockByID_Call) Run(run func(ctx context.Context, id uuid.UUID)) *RepaymentBatchTxQueryer_LockByID_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 uuid.UUID
+		if args[1] != nil {
+			arg1 = args[1].(uuid.UUID)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *RepaymentBatchTxQueryer_LockByID_Call) Return(repaymentBatchRow repo.RepaymentBatchRow, err error) *RepaymentBatchTxQueryer_LockByID_Call {
+	_c.Call.Return(repaymentBatchRow, err)
+	return _c
+}
+
+func (_c *RepaymentBatchTxQueryer_LockByID_Call) RunAndReturn(run func(ctx context.Context, id uuid.UUID) (repo.RepaymentBatchRow, error)) *RepaymentBatchTxQueryer_LockByID_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // RecordRelease provides a mock function for the type RepaymentBatchTxQueryer
 func (_mock *RepaymentBatchTxQueryer) RecordRelease(ctx context.Context, id uuid.UUID, expectedVersion int64, financialID string, revision int64, releasedAt time.Time, at time.Time) (repo.RepaymentBatchRow, error) {
 	ret := _mock.Called(ctx, id, expectedVersion, financialID, revision, releasedAt, at)
@@ -728,16 +794,16 @@ func (_c *RepaymentBatchTxQueryer_RecordRelease_Call) RunAndReturn(run func(ctx 
 }
 
 // RecordSettlement provides a mock function for the type RepaymentBatchTxQueryer
-func (_mock *RepaymentBatchTxQueryer) RecordSettlement(ctx context.Context, settlementID uuid.UUID, batchID uuid.UUID, financialCollectionPaymentID string, snapshotRevision int64, currency model.Currency, totalAmountMinor uint64, postedAt time.Time, createdAt time.Time, allocations []repo.RepaymentBatchSettlementAllocation) error {
-	ret := _mock.Called(ctx, settlementID, batchID, financialCollectionPaymentID, snapshotRevision, currency, totalAmountMinor, postedAt, createdAt, allocations)
+func (_mock *RepaymentBatchTxQueryer) RecordSettlement(ctx context.Context, settlementID uuid.UUID, batchID uuid.UUID, financialCollectionPaymentID string, snapshotRevision int64, currency model.Currency, totalAmountMinor uint64, postedAt time.Time, createdAt time.Time, evidence repo.RepaymentBatchSettlementEvidence, allocations []repo.RepaymentBatchSettlementAllocation) error {
+	ret := _mock.Called(ctx, settlementID, batchID, financialCollectionPaymentID, snapshotRevision, currency, totalAmountMinor, postedAt, createdAt, evidence, allocations)
 
 	if len(ret) == 0 {
 		panic("no return value specified for RecordSettlement")
 	}
 
 	var r0 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, uuid.UUID, uuid.UUID, string, int64, model.Currency, uint64, time.Time, time.Time, []repo.RepaymentBatchSettlementAllocation) error); ok {
-		r0 = returnFunc(ctx, settlementID, batchID, financialCollectionPaymentID, snapshotRevision, currency, totalAmountMinor, postedAt, createdAt, allocations)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, uuid.UUID, uuid.UUID, string, int64, model.Currency, uint64, time.Time, time.Time, repo.RepaymentBatchSettlementEvidence, []repo.RepaymentBatchSettlementAllocation) error); ok {
+		r0 = returnFunc(ctx, settlementID, batchID, financialCollectionPaymentID, snapshotRevision, currency, totalAmountMinor, postedAt, createdAt, evidence, allocations)
 	} else {
 		r0 = ret.Error(0)
 	}
@@ -759,12 +825,13 @@ type RepaymentBatchTxQueryer_RecordSettlement_Call struct {
 //   - totalAmountMinor uint64
 //   - postedAt time.Time
 //   - createdAt time.Time
+//   - evidence repo.RepaymentBatchSettlementEvidence
 //   - allocations []repo.RepaymentBatchSettlementAllocation
-func (_e *RepaymentBatchTxQueryer_Expecter) RecordSettlement(ctx any, settlementID any, batchID any, financialCollectionPaymentID any, snapshotRevision any, currency any, totalAmountMinor any, postedAt any, createdAt any, allocations any) *RepaymentBatchTxQueryer_RecordSettlement_Call {
-	return &RepaymentBatchTxQueryer_RecordSettlement_Call{Call: _e.mock.On("RecordSettlement", ctx, settlementID, batchID, financialCollectionPaymentID, snapshotRevision, currency, totalAmountMinor, postedAt, createdAt, allocations)}
+func (_e *RepaymentBatchTxQueryer_Expecter) RecordSettlement(ctx any, settlementID any, batchID any, financialCollectionPaymentID any, snapshotRevision any, currency any, totalAmountMinor any, postedAt any, createdAt any, evidence any, allocations any) *RepaymentBatchTxQueryer_RecordSettlement_Call {
+	return &RepaymentBatchTxQueryer_RecordSettlement_Call{Call: _e.mock.On("RecordSettlement", ctx, settlementID, batchID, financialCollectionPaymentID, snapshotRevision, currency, totalAmountMinor, postedAt, createdAt, evidence, allocations)}
 }
 
-func (_c *RepaymentBatchTxQueryer_RecordSettlement_Call) Run(run func(ctx context.Context, settlementID uuid.UUID, batchID uuid.UUID, financialCollectionPaymentID string, snapshotRevision int64, currency model.Currency, totalAmountMinor uint64, postedAt time.Time, createdAt time.Time, allocations []repo.RepaymentBatchSettlementAllocation)) *RepaymentBatchTxQueryer_RecordSettlement_Call {
+func (_c *RepaymentBatchTxQueryer_RecordSettlement_Call) Run(run func(ctx context.Context, settlementID uuid.UUID, batchID uuid.UUID, financialCollectionPaymentID string, snapshotRevision int64, currency model.Currency, totalAmountMinor uint64, postedAt time.Time, createdAt time.Time, evidence repo.RepaymentBatchSettlementEvidence, allocations []repo.RepaymentBatchSettlementAllocation)) *RepaymentBatchTxQueryer_RecordSettlement_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
@@ -802,9 +869,13 @@ func (_c *RepaymentBatchTxQueryer_RecordSettlement_Call) Run(run func(ctx contex
 		if args[8] != nil {
 			arg8 = args[8].(time.Time)
 		}
-		var arg9 []repo.RepaymentBatchSettlementAllocation
+		var arg9 repo.RepaymentBatchSettlementEvidence
 		if args[9] != nil {
-			arg9 = args[9].([]repo.RepaymentBatchSettlementAllocation)
+			arg9 = args[9].(repo.RepaymentBatchSettlementEvidence)
+		}
+		var arg10 []repo.RepaymentBatchSettlementAllocation
+		if args[10] != nil {
+			arg10 = args[10].([]repo.RepaymentBatchSettlementAllocation)
 		}
 		run(
 			arg0,
@@ -817,6 +888,7 @@ func (_c *RepaymentBatchTxQueryer_RecordSettlement_Call) Run(run func(ctx contex
 			arg7,
 			arg8,
 			arg9,
+			arg10,
 		)
 	})
 	return _c
@@ -827,7 +899,7 @@ func (_c *RepaymentBatchTxQueryer_RecordSettlement_Call) Return(err error) *Repa
 	return _c
 }
 
-func (_c *RepaymentBatchTxQueryer_RecordSettlement_Call) RunAndReturn(run func(ctx context.Context, settlementID uuid.UUID, batchID uuid.UUID, financialCollectionPaymentID string, snapshotRevision int64, currency model.Currency, totalAmountMinor uint64, postedAt time.Time, createdAt time.Time, allocations []repo.RepaymentBatchSettlementAllocation) error) *RepaymentBatchTxQueryer_RecordSettlement_Call {
+func (_c *RepaymentBatchTxQueryer_RecordSettlement_Call) RunAndReturn(run func(ctx context.Context, settlementID uuid.UUID, batchID uuid.UUID, financialCollectionPaymentID string, snapshotRevision int64, currency model.Currency, totalAmountMinor uint64, postedAt time.Time, createdAt time.Time, evidence repo.RepaymentBatchSettlementEvidence, allocations []repo.RepaymentBatchSettlementAllocation) error) *RepaymentBatchTxQueryer_RecordSettlement_Call {
 	_c.Call.Return(run)
 	return _c
 }

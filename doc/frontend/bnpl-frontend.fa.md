@@ -147,6 +147,8 @@ Accept-Language: fa-IR
 | `POST` | `/api/v1/repayment-batches` | `bnpl:payments:start:self` | `202` |
 | `POST` | `/api/v1/repayment-batches/{id}/start` | `bnpl:payments:start:self` | `202` |
 | `GET` | `/api/v1/repayment-batches/{id}` | `bnpl:payments:read:self` | `200` |
+| `POST` | `/api/v1/repayment-batches/{id}/retry` | `bnpl:payments:start:self` | `202` |
+| `POST` | `/api/v1/repayment-batches/{id}/release` | `bnpl:payments:start:self` | `200` |
 | `GET` | `/api/v1/payments` | `bnpl:payments:read:self` | `200` |
 
 ## ۵. اعتبار مشتری و شروع استفاده
@@ -280,7 +282,7 @@ online هر دو از **Partner Checkout Session** + **Hosted Checkout** است�
 
 `POST /api/v1/repayment-batches/{id}/start` — `Idempotency-Key` اجباری، **`202`** با `{id,status,redirect_url?}`. provider/return URL فقط سمت سرور است. **توجه:** `status` در Start واژگان **FC collection** است (مثلاً `requires_customer_action`، `succeeded`)، نه لزوماً همان enum BNPL در Create/Get.
 
-`GET /api/v1/repayment-batches/{id}` — وضعیت durable با واژگان **BNPL**: `created`, `prepared`, `starting`, `requires_action`, `reconciling`, `accounting_pending`, `posted`, `failed`, `expired`, `manual_review`. تکمیل UX فقط وقتی Get برابر **`posted`** است (یا وضعیت اقساط authoritative را دوباره بخوانید). `202`/redirect/`requires_action`/FC `succeeded` به‌تنهایی تسویه قطعی نیست.
+`GET /api/v1/repayment-batches/{id}` — وضعیت durable با واژگان **BNPL**: `created`, `prepared`, `starting`, `requires_action`, `reconciling`, `accounting_pending`, `posted`, `failed`, `expired`, `released`, `manual_review`. تکمیل UX فقط وقتی Get برابر **`posted`** است (یا وضعیت اقساط authoritative را دوباره بخوانید). `202`/redirect/`requires_action`/FC `succeeded` به‌تنهایی تسویه قطعی نیست.
 
 ### لغو Contract
 
@@ -566,3 +568,6 @@ Idempotency-Key: 550e8400-e29b-41d4-a716-446655440000
 `external_outlet_id` شعبهٔ انتخابی را بفرستید. این شناسه متعلق به
 Merchant Service است. شناسه یا نوع مستقل Presence از کاربر نخواهید.
 دسترسی پذیرنده و شعبه از Workspace معتبر تعیین می‌شود.
+
+
+برای جریان رضایت صریح SEP و آزادسازی Snapshot شروع‌نشده، [راهنمای بازپرداخت](repayment-short-link-redirect.fa.md) را ببینید.

@@ -36,6 +36,11 @@ type fixture struct {
 
 func newFixture(t *testing.T, install bool) *fixture {
 	t.Helper()
+	return newFixtureWithInstallmentShape(t, install, 2, 2, 100, model.PayInInstallmentsCreditKind)
+}
+
+func newFixtureWithInstallmentShape(t *testing.T, install bool, count, order, total int, kind model.CreditKind) *fixture {
+	t.Helper()
 	dsn := os.Getenv("COLLECTIONS_TEST_DATABASE_URL")
 	require.NotEmpty(t, dsn, "dedicated disposable PostgreSQL is required; tests never skip")
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
@@ -85,9 +90,13 @@ SELECT $1,$2,$3,id,'IR','active' FROM created_credit_owner`, f.customer, uuid.Ne
 	f.exec(t, `INSERT INTO merchant_profiles(id,external_merchant_id,display_name,status,risk_tier,max_tenure_months,jurisdiction) VALUES($1,$2,'test','active','low',12,'IR')`, merchant, uuid.New())
 	f.exec(t, agreementfixture.InsertMerchantAgreementSQL, merchant, f.agreementID)
 	f.exec(t, `INSERT INTO decisions(id,type,target_type,target_id,outcome,reason_codes,policy_id,policy_version,jurisdiction,actor_type,decided_at,idempotency_key,idempotency_fingerprint) VALUES($1,'restriction','customer_profile',$2,'restricted',ARRAY['COLLECTIONS_GRACE_PERIOD_EXCEEDED'],'collections_default','v2','IR','system',now(),$3,$4)`, decision, f.customer, uuid.NewString(), "sha256:"+strings.Repeat("0", 64))
-	f.exec(t, `INSERT INTO credit_accounts(id,customer_id,currency,status,effective_from) VALUES($1,$2,'IRR','active',now())`, account, f.customer)
-	f.exec(t, `INSERT INTO contracts(id,decision_id,checkout_key,customer_id,credit_account_id,merchant_profile_id,purchase_channel,credit_kind,financing_plan_version_id,financing_plan_code,agreement_id,agreement_template_id,agreement_template_version,currency,requested_amount_minor,approved_financed_amount_minor,installment_count,payable_now_amount_minor,remaining_principal_amount_minor,status,expires_at,activated_at) VALUES($1,$2,$3,$4,$5,$6,'online','pay_in_installments','07cbd6bd-3c49-4b1f-bb3e-d421860e900e','pay_in_3',$7,'a1111111-1111-4111-8111-111111111101',1,'IRR',100,100,2,0,100,'active',now(),now())`, f.contract, decision, uuid.NewString(), f.customer, account, merchant, f.agreementID)
-	f.exec(t, `INSERT INTO installments(id,decision_id,contract_id,customer_id,merchant_profile_id,installment_order,currency,principal_amount_minor,total_amount_minor,due_at,grace_period_days,collections_policy_id,collections_policy_version,collections_default_after_days,status) VALUES($1,$2,$3,$4,$5,2,'IRR',100,100,now(),2,'collections_default','v3',90,'scheduled')`, f.installment, decision, f.contract, f.customer, merchant)
+	planID, planCode := financingplanfixture.PayIn3VersionID, "pay_in_3"
+	if kind == model.PayNextMonthCreditKind {
+		planID, planCode = financingplanfixture.PayNextMonthVersionID, "pay_next_month"
+	}
+	f.exec(t, `INSERT INTO credit_accounts(id,customer_id,currency,status,effective_from,credit_kind) VALUES($1,$2,'IRR','active',now(),$3)`, account, f.customer, kind)
+	f.exec(t, `INSERT INTO contracts(id,decision_id,checkout_key,customer_id,credit_account_id,merchant_profile_id,purchase_channel,credit_kind,financing_plan_version_id,financing_plan_code,agreement_id,agreement_template_id,agreement_template_version,currency,requested_amount_minor,approved_financed_amount_minor,installment_count,payable_now_amount_minor,remaining_principal_amount_minor,status,expires_at,activated_at) VALUES($1,$2,$3,$4,$5,$6,'online',$10,$11,$12,$7,'a1111111-1111-4111-8111-111111111101',1,'IRR',$9,$9,$8,0,$9,'active',now(),now())`, f.contract, decision, uuid.NewString(), f.customer, account, merchant, f.agreementID, count, total, kind, planID, planCode)
+	f.exec(t, `INSERT INTO installments(id,decision_id,contract_id,customer_id,merchant_profile_id,installment_order,currency,principal_amount_minor,total_amount_minor,due_at,grace_period_days,collections_policy_id,collections_policy_version,collections_default_after_days,status) VALUES($1,$2,$3,$4,$5,$6,'IRR',100,100,now(),2,'collections_default','v3',90,'scheduled')`, f.installment, decision, f.contract, f.customer, merchant, order)
 	return f
 }
 func (f *fixture) exec(t *testing.T, sql string, args ...any) {

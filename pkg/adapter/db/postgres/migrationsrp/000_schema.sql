@@ -860,6 +860,14 @@ CREATE INDEX IF NOT EXISTS idx_financial_command_checkout_sep_recovery
 ON financial_command_executions (updated_at, command_id)
 WHERE operation IN ('checkout.sep_retry.admit', 'checkout.sep_retry.replace') AND conflict_evidence IS NULL;
 
+CREATE INDEX IF NOT EXISTS idx_financial_command_collection_sep_batch
+ON financial_command_executions ((immutable_input ->> 'BatchID'), created_at)
+WHERE operation IN ('collection.sep_retry.admit', 'collection.sep_retry.replace');
+
+CREATE INDEX IF NOT EXISTS idx_financial_command_collection_sep_recovery
+ON financial_command_executions (updated_at, command_id)
+WHERE operation IN ('collection.sep_retry.admit', 'collection.sep_retry.replace') AND conflict_evidence IS NULL;
+
 CREATE OR REPLACE FUNCTION bnpl.guard_financial_command_execution() RETURNS trigger
 LANGUAGE plpgsql
 SET search_path = pg_catalog, bnpl
@@ -6065,7 +6073,11 @@ CREATE TABLE IF NOT EXISTS repayment_batch_settlements (
     currency text NOT NULL,
     total_amount_minor bigint NOT NULL,
     posted_at timestamptz NOT NULL,
+    primary_receipt_id text NULL,
+    posting_evidence jsonb NOT NULL,
     created_at timestamptz NOT NULL,
+    CONSTRAINT uq_repayment_batch_settlements_receipt UNIQUE (primary_receipt_id),
+    CONSTRAINT chk_repayment_batch_settlements_evidence CHECK (jsonb_typeof(posting_evidence) = 'object'),
     CONSTRAINT uq_repayment_batch_settlements_batch UNIQUE (batch_id),
     CONSTRAINT uq_repayment_batch_settlements_fc_id UNIQUE (financial_collection_payment_id),
     CONSTRAINT chk_repayment_batch_settlements_revision CHECK (snapshot_revision > 0),

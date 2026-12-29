@@ -33,6 +33,11 @@ func GetByID[Q postgres.Queryer](ctx context.Context, q Q, id uuid.UUID) (repo.R
 
 // GetByCustomerAndIdempotencyKey supports safe replay without generating a
 // second payment collection for the same logical customer request.
+func LockByID[Q postgres.Queryer](ctx context.Context, q Q, id uuid.UUID) (repo.RepaymentBatchRow, error) {
+	const query = `SELECT` + columns + ` FROM repayment_batches WHERE id=$1 FOR UPDATE`
+	return postgres.QueryOne[repo.RepaymentBatchRow](ctx, q, "lock repayment batch", query, id)
+}
+
 func GetByCustomerAndIdempotencyKey[Q postgres.Queryer](
 	ctx context.Context, q Q, customerID model.CustomerID, key string,
 ) (repo.RepaymentBatchRow, error) {
@@ -328,22 +333,31 @@ func RecordSettlement[Q postgres.Queryer](
 	totalAmountMinor uint64,
 	postedAt time.Time,
 	createdAt time.Time,
+	evidence repo.RepaymentBatchSettlementEvidence,
 	allocations []SettlementAllocation,
 ) error {
 	const op = "repaymentbatchrp.RecordSettlement"
 	if settlementID == uuid.Nil || batchID == uuid.Nil ||
 		strings.TrimSpace(financialCollectionPaymentID) == "" ||
 		snapshotRevision < 1 || !currency.IsValid() || totalAmountMinor == 0 ||
-		postedAt.IsZero() || createdAt.IsZero() || len(allocations) == 0 {
+		postedAt.IsZero() || createdAt.IsZero() || len(allocations) == 0 || !json.Valid(evidence.Payload) {
 		return cerr.InvalidArgument(fmt.Errorf("%s: incomplete settlement evidence", op))
 	}
 
-	_, err := postgres.QueryOne[struct {
-		ID uuid.UUID `db:"id"`
+	// Exact replays are harmless, but a changed receipt or posting proof is
+	// never silently accepted as the previously applied financial evidence.
+	existing, err := postgres.QueryOne[struct {
+		Matches bool `db:"matches"`
 	}](ctx, q, "load existing batch settlement",
-		`SELECT id FROM repayment_batch_settlements WHERE batch_id=$1`, batchID)
+		`SELECT financial_collection_payment_id=$2 AND snapshot_revision=$3 AND currency=$4
+		    AND total_amount_minor=$5 AND posted_at=$6 AND primary_receipt_id IS NOT DISTINCT FROM $7::text
+		    AND posting_evidence=$8::jsonb AS matches
+		 FROM repayment_batch_settlements WHERE batch_id=$1`, batchID, financialCollectionPaymentID,
+		snapshotRevision, currency, totalAmountMinor, postedAt.UTC(), evidence.ReceiptID, string(evidence.Payload))
 	if err == nil {
-		// Settlement already recorded for this batch; replay is a no-op.
+		if !existing.Matches {
+			return cerr.Conflict(fmt.Errorf("%s: authoritative settlement evidence changed", op))
+		}
 		return nil
 	}
 
@@ -354,12 +368,12 @@ func RecordSettlement[Q postgres.Queryer](
 	const insertSettlement = `
 INSERT INTO repayment_batch_settlements(
 	id, batch_id, financial_collection_payment_id, snapshot_revision,
-	currency, total_amount_minor, posted_at, created_at
-) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`
+	currency, total_amount_minor, posted_at, created_at, primary_receipt_id, posting_evidence
+) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::jsonb)`
 	if _, err := q.Exec(
 		ctx, insertSettlement,
 		settlementID, batchID, financialCollectionPaymentID, snapshotRevision,
-		currency, totalAmountMinor, postedAt.UTC(), createdAt.UTC(),
+		currency, totalAmountMinor, postedAt.UTC(), createdAt.UTC(), evidence.ReceiptID, string(evidence.Payload),
 	); err != nil {
 		return fmt.Errorf("%s: insert settlement: %w", op, postgres.MapError(err))
 	}

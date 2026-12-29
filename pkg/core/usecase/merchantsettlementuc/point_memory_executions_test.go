@@ -262,3 +262,11 @@ func cloneExecution(row repo.FinancialCommandExecution) repo.FinancialCommandExe
 
 	return out
 }
+
+func (m *MemoryExecutions) ListCollectionSepExecutions(context.Context, repo.Tx, uuid.UUID) ([]repo.FinancialCommandExecution, error) {
+	return nil, nil
+}
+
+func (m *MemoryExecutions) ListRecoverableCollectionSepExecutions(context.Context, repo.Tx, time.Time, int, int) ([]repo.FinancialCommandExecution, error) {
+	return nil, nil
+}

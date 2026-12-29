@@ -42,6 +42,9 @@ func (q connQueryer) ListReconciliationDue(ctx context.Context, now time.Time, l
 func (q txQueryer) GetByID(ctx context.Context, id uuid.UUID) (repo.RepaymentBatchRow, error) {
 	return GetByID(ctx, q.Tx, id)
 }
+func (q txQueryer) LockByID(ctx context.Context, id uuid.UUID) (repo.RepaymentBatchRow, error) {
+	return LockByID(ctx, q.Tx, id)
+}
 func (q txQueryer) GetByCustomerAndIdempotencyKey(ctx context.Context, id model.CustomerID, key string) (repo.RepaymentBatchRow, error) {
 	return GetByCustomerAndIdempotencyKey(ctx, q.Tx, id, key)
 }
@@ -73,6 +76,7 @@ func (q txQueryer) RecordSettlement(
 	totalAmountMinor uint64,
 	postedAt time.Time,
 	createdAt time.Time,
+	evidence repo.RepaymentBatchSettlementEvidence,
 	allocations []repo.RepaymentBatchSettlementAllocation,
 ) error {
 	wire := make([]SettlementAllocation, 0, len(allocations))
@@ -97,6 +101,7 @@ func (q txQueryer) RecordSettlement(
 		totalAmountMinor,
 		postedAt,
 		createdAt,
+		evidence,
 		wire,
 	)
 }

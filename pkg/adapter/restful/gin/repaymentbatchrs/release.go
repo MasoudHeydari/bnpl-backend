@@ -1,0 +1,65 @@
+package repaymentbatchrs
+
+import (
+	"net/http"
+
+	"github.com/gin-gonic/gin"
+	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
+)
+
+// @Summary		Release unstarted repayment batch
+// @Description	Retires a never-bound accepted snapshot only after an authoritative FC release receipt.
+// @Tags			Payments
+// @Accept			json
+// @Produce		json
+// @Param			x-auth-subject-id	header		string	true	"Stable Identity subject id"	Format(uuid)
+// @Param			x-auth-tenant-id	header		string	true	"Authenticated tenant"			Format(uuid)
+// @Param			x-auth-context-id	header		string	true	"Authenticated context"			Format(uuid)
+// @Param			x-auth-permissions	header		string	true	"Gateway permissions"			example(bnpl:payments:start:self)
+// @Param			X-Trace-Id			header		string	false	"Trace ID"
+// @Param			X-Request-Id		header		string	false	"Request ID"
+// @Param			X-Correlation-Id	header		string	false	"Correlation ID"
+// @Param			id					path		string	true	"Repayment batch UUID"	Format(uuid)
+// @Success		200					{object}	BatchSuccessSchema
+// @Failure		400					{object}	serdser.ErrorResponse
+// @Failure		401					{object}	serdser.ErrorResponse
+// @Failure		403					{object}	serdser.ErrorResponse
+// @Failure		404					{object}	serdser.ErrorResponse
+// @Failure		409					{object}	serdser.ErrorResponse
+// @Failure		500					{object}	serdser.ErrorResponse
+// @Header			200					{string}	X-Trace-Id			"Always set"
+// @Header			200					{string}	X-Request-Id		"Always set"
+// @Header			200					{string}	X-Correlation-Id	"Always set"
+// @Header			400					{string}	X-Trace-Id			"Always set"
+// @Header			400					{string}	X-Request-Id		"Always set"
+// @Header			400					{string}	X-Correlation-Id	"Always set"
+// @Header			401					{string}	X-Trace-Id			"Always set"
+// @Header			401					{string}	X-Request-Id		"Always set"
+// @Header			401					{string}	X-Correlation-Id	"Always set"
+// @Header			403					{string}	X-Trace-Id			"Always set"
+// @Header			403					{string}	X-Request-Id		"Always set"
+// @Header			403					{string}	X-Correlation-Id	"Always set"
+// @Header			404					{string}	X-Trace-Id			"Always set"
+// @Header			404					{string}	X-Request-Id		"Always set"
+// @Header			404					{string}	X-Correlation-Id	"Always set"
+// @Header			409					{string}	X-Trace-Id			"Always set"
+// @Header			409					{string}	X-Request-Id		"Always set"
+// @Header			409					{string}	X-Correlation-Id	"Always set"
+// @Header			500					{string}	X-Trace-Id			"Always set"
+// @Header			500					{string}	X-Request-Id		"Always set"
+// @Header			500					{string}	X-Correlation-Id	"Always set"
+// @Security		PermissionAuth
+// @Router			/api/v1/repayment-batches/{id}/release [post]
+func (rs *resource) Release(c *gin.Context) {
+	id, auth, ok := input(c)
+	if !ok {
+		return
+	}
+	row, err := rs.uc.ReleaseForCustomer(c.Request.Context(), auth.SubjectID.AsExternalSubjectID(), id)
+	if err != nil {
+		serdser.SerErr(c, err)
+		return
+	}
+	serdser.Ser(c, http.StatusOK, "REPAYMENT_BATCH_RELEASED",
+		serdser.SuccessMessageRepaymentBatchReleased, toStatusResponse(row))
+}

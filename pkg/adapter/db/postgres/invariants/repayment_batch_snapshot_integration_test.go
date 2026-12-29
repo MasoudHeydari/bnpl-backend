@@ -101,3 +101,71 @@ FROM repayment_batches WHERE id=$1`, batchID).Scan(&storedRevision, &storedFinan
 	require.Equal(t, "first", storedStartKey)
 	require.Equal(t, "original", storedFingerprint)
 }
+
+func TestRepaymentBatchReleaseAndReceiptEvidence(t *testing.T) {
+	f := newFixture(t, true)
+	batches := repaymentbatchrp.New()
+	now := time.Now().UTC().Truncate(time.Microsecond)
+	createBound := func(key string) (uuid.UUID, repo.RepaymentBatchRow) {
+		t.Helper()
+		id := uuid.New()
+		f.exec(t, `INSERT INTO repayment_batches (
+			id, customer_id, external_customer_id, idempotency_key, snapshot, currency, total_amount_minor, status, created_at, updated_at
+		) SELECT $1, id, external_customer_id, $2, '{}'::jsonb, 'IRR', 100, 'created', now(), now()
+		FROM customer_profiles WHERE id=$3`, id, key, f.customer)
+		var row repo.RepaymentBatchRow
+		require.NoError(t, f.pool.Conn(f.ctx, func(ctx context.Context, conn repo.Conn) error {
+			return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
+				var err error
+				row, err = batches.Tx(tx).BindAcceptance(ctx, id, 1, uuid.NewString(), 1, strings.Repeat("c", 64), now, now.Add(10*time.Minute), now)
+				return err
+			})
+		}))
+		return id, row
+	}
+	id, row := createBound("release")
+	f.exec(t, "INSERT INTO repayment_batch_installment_claims(installment_id,batch_id,created_at) VALUES($1,$2,$3)", f.installment, id, now)
+	release := func(financialID string, revision int64) error {
+		return f.pool.Conn(f.ctx, func(ctx context.Context, conn repo.Conn) error {
+			return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
+				q := batches.Tx(tx)
+				if _, err := q.RecordRelease(ctx, id, row.Version, financialID, revision, now, now); err != nil {
+					return err
+				}
+				return q.ReleaseClaims(ctx, id, now)
+			})
+		})
+	}
+	require.Error(t, release(uuid.NewString(), 1))
+	require.Error(t, release(*row.FinancialCollectionPaymentID, 2))
+	var claims int
+	require.NoError(t, f.pool.Pool.QueryRow(f.ctx, "SELECT count(*) FROM repayment_batch_installment_claims WHERE batch_id=$1 AND released_at IS NULL", id).Scan(&claims))
+	require.Equal(t, 1, claims)
+	require.NoError(t, release(*row.FinancialCollectionPaymentID, 1))
+	require.NoError(t, f.pool.Pool.QueryRow(f.ctx, "SELECT count(*) FROM repayment_batch_installment_claims WHERE batch_id=$1 AND released_at IS NULL", id).Scan(&claims))
+	require.Zero(t, claims)
+	_, err := f.pool.Pool.Exec(f.ctx, "UPDATE repayment_batches SET released_at=released_at+interval '1 second' WHERE id=$1", id)
+	assertViolation(t, err, "BN004")
+
+	id, row = createBound("settlement")
+	receipt := uuid.NewString()
+	evidence := repo.RepaymentBatchSettlementEvidence{ReceiptID: &receipt, Payload: []byte(`{"posted_allocations":[{"allocation_id":"original"}]}`)}
+	persist := func(e repo.RepaymentBatchSettlementEvidence) error {
+		return f.pool.Conn(f.ctx, func(ctx context.Context, conn repo.Conn) error {
+			return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
+				return batches.Tx(tx).RecordSettlement(ctx, uuid.New(), id, *row.FinancialCollectionPaymentID, 1,
+					model.IRRCurrency, 100, now, now, e, []repo.RepaymentBatchSettlementAllocation{
+						{ID: uuid.New(), InstallmentID: model.InstallmentID(f.installment), AmountMinor: 100, Currency: model.IRRCurrency, PostingReference: "original"},
+					})
+			})
+		})
+	}
+	require.NoError(t, persist(evidence))
+	require.NoError(t, persist(evidence))
+	changed := evidence
+	changed.Payload = []byte(`{"posted_allocations":[{"allocation_id":"different"}]}`)
+	require.Error(t, persist(changed))
+	var storedReceipt string
+	require.NoError(t, f.pool.Pool.QueryRow(f.ctx, "SELECT primary_receipt_id FROM repayment_batch_settlements WHERE batch_id=$1", id).Scan(&storedReceipt))
+	require.Equal(t, receipt, storedReceipt)
+}

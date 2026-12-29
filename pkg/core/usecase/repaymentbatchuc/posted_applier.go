@@ -142,11 +142,10 @@ func (a *DefaultPostedApplier) ApplyPosted(
 			return err
 		}
 
-		// Idempotent replay: an already-paid installment from a prior successful
-		// application of this same FC posting must not fail the whole batch.
+		// A committed replay is handled at the batch transaction boundary.
+		// Already-paid debt here means a different local operation won.
 		if inst.Status == model.PaidInstallmentStatus {
-			lockedInstallments[id] = inst
-			continue
+			return cerr.Conflict(fmt.Errorf("%s: installment already settled by another operation", op))
 		}
 
 		if !inst.Status.IsActive() || inst.CustomerID != plan.CustomerID ||
@@ -245,11 +244,10 @@ func (a *DefaultPostedApplier) ApplyPosted(
 		}
 
 		payableByInstallment[item.InstallmentID] = snapshotted
+		sort.Strings(postingRefs)
 		postingReference := strings.Join(postingRefs, "|")
 		if postingReference == "" {
-			// Deterministic fallback still binds evidence to this FC payment and
-			// installment so uniqueness and audit remain enforceable.
-			postingReference = fmt.Sprintf("%s:%s", result.CollectionPaymentID, item.InstallmentID.String())
+			return cerr.Conflict(fmt.Errorf("%s: missing FC posting reference", op))
 		}
 
 		allocID, idErr := uuid.Parse(a.ids.Generate())
@@ -267,6 +265,10 @@ func (a *DefaultPostedApplier) ApplyPosted(
 	}
 
 	if len(allocations) > 0 {
+		evidence, err := collectionSettlementEvidence(result)
+		if err != nil {
+			return err
+		}
 		settlementID, idErr := uuid.Parse(a.ids.Generate())
 		if idErr != nil {
 			return cerr.InternalError(fmt.Errorf("%s: generate settlement id: %w", op, idErr))
@@ -282,6 +284,7 @@ func (a *DefaultPostedApplier) ApplyPosted(
 			plan.TotalMinor,
 			*result.PostedAt,
 			now,
+			evidence,
 			allocations,
 		); err != nil {
 			return err

@@ -52,14 +52,15 @@ import (
 //	@Router			/api/v1/repayment-batches/{id} [get]
 //
 // Get reports BNPL's durable local status without exposing FC internal IDs.
-// A background reconciliation task independently refreshes this projection.
+// Optional current action and versioned retry disclosure are read from FC.
+// A background reconciliation task independently refreshes durable accounting.
 func (rs *resource) Get(c *gin.Context) {
 	id, auth, ok := input(c)
 	if !ok {
 		return
 	}
 
-	row, err := rs.uc.RequireCustomerBatch(c.Request.Context(), auth.SubjectID.AsExternalSubjectID(), id)
+	view, err := rs.uc.GetForCustomer(c.Request.Context(), auth.SubjectID.AsExternalSubjectID(), id)
 	if err != nil {
 		serdser.SerErr(c, err)
 		return
@@ -70,6 +71,6 @@ func (rs *resource) Get(c *gin.Context) {
 		http.StatusOK,
 		"REPAYMENT_BATCH_RETRIEVED",
 		serdser.SuccessMessageRepaymentBatchRetrieved,
-		toStatusResponse(row),
+		toCustomerPaymentResponse(view),
 	)
 }

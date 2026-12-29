@@ -15,17 +15,32 @@ import (
 // CollectionSepRetryAdmissionOperation journals a grant against one immutable
 // collection snapshot and predecessor; it is not a provider Start receipt.
 const CollectionSepRetryAdmissionOperation = "collection.sep_retry.admit"
+const CollectionSepRetryReplacementOperation = "collection.sep_retry.replace"
 
-// CollectionSepRetryAdmissionCommandID derives one stable operation for the
-// exact local collection root and FC predecessor attempt.
-func CollectionSepRetryAdmissionCommandID(batchID uuid.UUID, previousAttemptID string) uuid.UUID {
+// CollectionSepRetrySelectionID is a BNPL-owned opaque selector, not a Financial handle.
+func CollectionSepRetrySelectionID(batchID uuid.UUID, previousAttemptID string) uuid.UUID {
 	return uuid.NewSHA1(uuid.NameSpaceOID, []byte("bnpl.collection.sep-retry.admit.v1:"+batchID.String()+":"+previousAttemptID))
+}
+
+// CollectionSepRetryAdmissionCommandID binds a fresh explicit buyer command
+// to the immutable predecessor selection.
+func CollectionSepRetryAdmissionCommandID(selectionID uuid.UUID, key string) uuid.UUID {
+	return uuid.NewSHA1(uuid.NameSpaceOID, []byte("bnpl.collection.sep-retry.command.v1:"+selectionID.String()+":"+key))
+}
+
+func CollectionSepRetryReplacementCommandID(admissionID string) uuid.UUID {
+	return uuid.NewSHA1(uuid.NameSpaceOID, []byte("bnpl.collection.sep-retry.replace.v1:"+admissionID))
 }
 
 // CollectionSepRetryIntent binds the original accepted batch to its current
 // FC technical predecessor and explicit customer consent.
 type CollectionSepRetryIntent struct {
 	BatchID                  uuid.UUID
+	BuyerSubjectID           model.ExternalSubjectID
+	ClientKey                string
+	SelectionID              uuid.UUID
+	DisclosureText           string
+	SnapshotFingerprint      string
 	CustomerID               model.CustomerID
 	ExternalCustomerID       model.ExternalCustomerID
 	CollectionPaymentID      string
@@ -56,10 +71,20 @@ func (i CollectionSepRetryIntent) ValidatePredecessor(row repo.RepaymentBatchRow
 		i.PreviousPaymentIntentID == "" || i.PreviousPaymentIntentID != observed.PaymentIntentID ||
 		i.PreviousPaymentAttemptID == "" || i.PreviousPaymentAttemptID != observed.PaymentAttemptID ||
 		i.AmountMinor == 0 || i.AmountMinor != row.TotalAmountMinor || !i.Currency.IsValid() || i.Currency != row.Currency ||
-		i.Consent.OperationID != CollectionSepRetryAdmissionCommandID(i.BatchID, i.PreviousPaymentAttemptID) {
+		i.SelectionID != CollectionSepRetrySelectionID(i.BatchID, i.PreviousPaymentAttemptID) ||
+		i.Consent.OperationID != CollectionSepRetryAdmissionCommandID(i.SelectionID, i.ClientKey) ||
+		i.BuyerSubjectID.IsZero() || i.ClientKey == "" || len(i.ClientKey) > 256 ||
+		i.DisclosureText != CheckoutSepRetryDisclosure(i.Consent.Mode) ||
+		row.SnapshotFingerprint == nil || *row.SnapshotFingerprint != i.SnapshotFingerprint {
 		return cerr.IdempotencyConflict(fmt.Errorf("%s: retry command does not match the accepted collection predecessor", op))
 	}
 
+	proof := i.Consent.EvidenceSHA256
+	i.Consent.EvidenceSHA256 = ""
+	expected, err := Fingerprint(i)
+	if err != nil || expected != proof {
+		return cerr.Conflict(fmt.Errorf("%s: explicit buyer consent evidence changed", op))
+	}
 	return nil
 }
 
@@ -68,7 +93,7 @@ func (i CollectionSepRetryIntent) ValidatePredecessor(row repo.RepaymentBatchRow
 // replacement still requires the external FC consumption fence.
 func CollectionSepRetryPrerequisite(intent CollectionSepRetryIntent, admissionID string) ExecutionPrerequisite {
 	return ExecutionPrerequisite{
-		CommandID: CollectionSepRetryAdmissionCommandID(intent.BatchID, intent.PreviousPaymentAttemptID),
+		CommandID: intent.Consent.OperationID,
 		Operation: CollectionSepRetryAdmissionOperation,
 		Validate: func(row repo.FinancialCommandExecution) error {
 			const op = "commandreceipt.CollectionSepRetryPrerequisite"

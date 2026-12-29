@@ -637,3 +637,11 @@ func TestEntitlementRecognitionConflictingNanosecondsAreNotCollapsed(t *testing.
 	_, err = uc.recordMerchantEntitlementWithFinancialCore(t.Context(), contractRow, input)
 	require.ErrorIs(t, err, commandreceipt.ErrFinancialEvidenceConflict)
 }
+
+func (m *entitlementExecStore) ListCollectionSepExecutions(context.Context, repo.Tx, uuid.UUID) ([]repo.FinancialCommandExecution, error) {
+	return nil, nil
+}
+
+func (m *entitlementExecStore) ListRecoverableCollectionSepExecutions(context.Context, repo.Tx, time.Time, int, int) ([]repo.FinancialCommandExecution, error) {
+	return nil, nil
+}

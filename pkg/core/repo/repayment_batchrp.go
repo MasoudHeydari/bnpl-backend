@@ -47,6 +47,7 @@ type RepaymentBatchQueryer interface {
 // Financial collection identity.
 type RepaymentBatchTxQueryer interface {
 	RepaymentBatchQueryer
+	LockByID(ctx context.Context, id uuid.UUID) (RepaymentBatchRow, error)
 	Create(ctx context.Context, row RepaymentBatchRow, installmentIDs []model.InstallmentID) (RepaymentBatchRow, error)
 	Advance(
 		ctx context.Context, id uuid.UUID, expectedVersion int64, status model.RepaymentBatchStatus,
@@ -71,8 +72,16 @@ type RepaymentBatchTxQueryer interface {
 		totalAmountMinor uint64,
 		postedAt time.Time,
 		createdAt time.Time,
+		evidence RepaymentBatchSettlementEvidence,
 		allocations []RepaymentBatchSettlementAllocation,
 	) error
+}
+
+// RepaymentBatchSettlementEvidence retains the actual FC receipt and allocation
+// identity. The selected technical attempt is independent of the applied one.
+type RepaymentBatchSettlementEvidence struct {
+	ReceiptID *string
+	Payload   []byte
 }
 
 // RepaymentBatchSettlementAllocation is one installment extinguished by an

@@ -28,7 +28,7 @@ func (uc *UseCase) ReconcileDue(ctx context.Context, limit int) error {
 		return err
 	}
 
-	var failures error
+	failures := uc.recoverCollectionSepCommands(ctx, limit)
 	for _, row := range due {
 		if _, err := uc.Reconcile(ctx, row.ID); err != nil {
 			failures = errors.Join(failures, fmt.Errorf("reconcile batch %s: %w", row.ID, err))
