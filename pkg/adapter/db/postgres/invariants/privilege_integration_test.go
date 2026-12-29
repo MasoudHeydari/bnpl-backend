@@ -168,6 +168,8 @@ ORDER BY attnum`, obj)
 		{"delegation", "GRANT SELECT ON bnpl.decisions TO bnpl WITH GRANT OPTION"},
 		{"future default", "ALTER DEFAULT PRIVILEGES FOR ROLE bnpl_owner IN SCHEMA bnpl GRANT INSERT ON TABLES TO PUBLIC"},
 		{"function overload", "CREATE FUNCTION bnpl.guard_payment_items(integer) RETURNS integer LANGUAGE SQL AS 'SELECT $1'; GRANT EXECUTE ON FUNCTION bnpl.guard_payment_items(integer) TO PUBLIC"},
+		{"read function grant removed", "REVOKE EXECUTE ON FUNCTION bnpl.point_plan_blocked(uuid, uuid) FROM bnpl"},
+		{"read function definition drift", "ALTER FUNCTION bnpl.point_plan_blocked(uuid, uuid) VOLATILE"},
 		{"inherited path", "CREATE ROLE bnpl_security_donor NOLOGIN; GRANT DELETE ON bnpl.decisions TO bnpl_security_donor; GRANT bnpl_security_donor TO bnpl"},
 
 		{"truncate public", "GRANT TRUNCATE ON bnpl.contracts TO PUBLIC"},
@@ -189,8 +191,19 @@ ORDER BY attnum`, obj)
 			// ACL changes must be committed to be visible from the normal connection;
 			// restore explicitly after the assertion using a known inverse.
 			require.NoError(t, tx.Commit(f.ctx))
-			require.Error(t, VerifyRuntime(f.ctx, f.runtime))
+			verifyErr := VerifyRuntime(f.ctx, f.runtime)
+			require.Error(t, verifyErr)
+			if tc.name == "read function grant removed" {
+				require.ErrorContains(t, verifyErr, "function execute drift bnpl.point_plan_blocked")
+			}
+			if tc.name == "read function definition drift" {
+				require.ErrorContains(t, verifyErr, "read-only function definition drift bnpl.point_plan_blocked")
+			}
 			switch tc.name {
+			case "read function grant removed":
+				_, e = f.admin.Exec(f.ctx, "GRANT EXECUTE ON FUNCTION bnpl.point_plan_blocked(uuid, uuid) TO bnpl")
+			case "read function definition drift":
+				_, e = f.admin.Exec(f.ctx, "ALTER FUNCTION bnpl.point_plan_blocked(uuid, uuid) STABLE")
 			case "missing column":
 				_, e = f.admin.Exec(f.ctx, "GRANT UPDATE(exposure_amount_minor) ON bnpl.credit_accounts TO bnpl")
 

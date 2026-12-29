@@ -195,20 +195,35 @@ func VerifyPrivileges(ctx context.Context, p repo.Pool) error {
 				failures = append(failures, fmt.Errorf("registered table bnpl.%s missing", name))
 			}
 
-			// Managed invoker trigger functions are the only callable functions
-			// in the schema. The restricted owner-bound trigger runs through the
-			// installed trigger only and grants no execute privilege.
+			// Managed invoker trigger functions and the exact reviewed
+			// read-only SQL projections are the only callable functions.
+			// No read function may be elevated, changed or overloaded silently.
 			type function struct {
-				Name       string `db:"name"`
-				Allowed    bool   `db:"allowed"`
-				NArgs      int    `db:"nargs"`
-				ReturnType string `db:"return_type"`
+				Name            string `db:"name"`
+				Allowed         bool   `db:"allowed"`
+				NArgs           int    `db:"nargs"`
+				ReturnType      string `db:"return_type"`
+				Arguments       string `db:"arguments"`
+				ReturnsSet      bool   `db:"returns_set"`
+				Language        string `db:"language"`
+				Volatility      string `db:"volatility"`
+				SecurityDefiner bool   `db:"security_definer"`
+				Config          string `db:"config"`
+				Body            string `db:"body"`
 			}
-			functions, e := postgres.QueryAll[function](ctx, q, "verify function execute privileges", `SELECT p.proname AS name,p.pronargs AS nargs,p.prorettype::regtype::text AS return_type,has_function_privilege($1,p.oid,'EXECUTE') AS allowed FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='bnpl'`, string(repo.NormalRole))
+			functions, e := postgres.QueryAll[function](ctx, q, "verify function execute privileges", `SELECT p.proname AS name,p.pronargs AS nargs,p.prorettype::regtype::text AS return_type,
+                oidvectortypes(p.proargtypes) AS arguments,p.proretset AS returns_set,l.lanname AS language,p.provolatile::text AS volatility,p.prosecdef AS security_definer,
+                COALESCE(array_to_string(p.proconfig,';'),'') AS config,p.prosrc AS body,
+                has_function_privilege($1,p.oid,'EXECUTE') AS allowed
+                FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace JOIN pg_language l ON l.oid=p.prolang WHERE n.nspname='bnpl'`, string(repo.NormalRole))
 			if e != nil {
 				return e
 			}
 
+			readFunctions := make(map[string]RuntimeReadFunction)
+			for _, v := range RuntimeReadFunctions() {
+				readFunctions[v.Name+"("+v.Arguments+")"] = v
+			}
 			for _, f := range functions {
 				want := false
 				for _, v := range Registry() {
@@ -216,10 +231,23 @@ func VerifyPrivileges(ctx context.Context, p repo.Pool) error {
 						want = true
 					}
 				}
-
-				if f.Allowed != want {
-					failures = append(failures, fmt.Errorf("function execute drift bnpl.%s", f.Name))
+				signature := f.Name + "(" + f.Arguments + ")"
+				if v, ok := readFunctions[signature]; ok {
+					want = true
+					delete(readFunctions, signature)
+					digest := sha256.Sum256([]byte(f.Body))
+					if f.ReturnType != v.ReturnType || f.ReturnsSet != v.ReturnsSet || f.Language != "sql" ||
+						f.Volatility != "s" || f.SecurityDefiner || f.Config != "search_path=pg_catalog, bnpl" ||
+						hex.EncodeToString(digest[:]) != v.BodySHA256 {
+						failures = append(failures, fmt.Errorf("read-only function definition drift bnpl.%s", signature))
+					}
 				}
+				if f.Allowed != want {
+					failures = append(failures, fmt.Errorf("function execute drift bnpl.%s", signature))
+				}
+			}
+			for signature := range readFunctions {
+				failures = append(failures, fmt.Errorf("registered read-only function bnpl.%s missing", signature))
 			}
 
 			// Initial-schema privileges are checked against actual PostgreSQL

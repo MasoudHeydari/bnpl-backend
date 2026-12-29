@@ -63,3 +63,21 @@ func TestRegistryMatchesInitialSchema(t *testing.T) {
 	copy[0].Name = "corrupted"
 	require.NotEqual(t, "corrupted", Registry()[0].Name)
 }
+
+func TestRuntimeReadFunctionRegistryMatchesSchema(t *testing.T) {
+	sql, err := os.ReadFile("../migrationsrp/" + Migration)
+	require.NoError(t, err)
+	entries := RuntimeReadFunctions()
+	require.Len(t, entries, 2)
+	allowed := map[string]string{"point_plan_blocked": "uuid, uuid", "point_live_plan_evidence": "uuid, bigint, timestamp with time zone"}
+	for _, entry := range entries {
+		require.Equal(t, allowed[entry.Name], entry.Arguments)
+		delete(allowed, entry.Name)
+		pattern := `(?is)CREATE OR REPLACE FUNCTION bnpl\.` + regexp.QuoteMeta(entry.Name) + `\b.*?LANGUAGE\s+sql\s+STABLE\s+SET\s+search_path\s*=\s*pg_catalog,\s*bnpl\s+AS\s+\$body\$(.*?)\$body\$;`
+		match := regexp.MustCompile(pattern).FindStringSubmatch(string(sql))
+		require.Len(t, match, 2)
+		sum := sha256.Sum256([]byte(match[1]))
+		require.Equal(t, entry.BodySHA256, hex.EncodeToString(sum[:]))
+	}
+	require.Empty(t, allowed)
+}

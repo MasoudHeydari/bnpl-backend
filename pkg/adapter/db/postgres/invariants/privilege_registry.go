@@ -378,3 +378,21 @@ const PermissionHistoryMigration = "000_schema.sql"
 
 // PermissionHistoryMigrationSHA256 pins the canonical baseline and grant definitions.
 const PermissionHistoryMigrationSHA256 = "sha256:59b382a8159defe064b610a6456cdc333e7d220b60c67f18652caeb000e592a2"
+
+// RuntimeReadFunction identifies a reviewed, unprivileged SQL projection
+// whose execution is required by the Runtime query path. All other non-trigger
+// functions remain denied. Body and exact signature are drift checked.
+type RuntimeReadFunction struct {
+	Name       string
+	Arguments  string
+	ReturnType string
+	ReturnsSet bool
+	BodySHA256 string
+}
+
+func RuntimeReadFunctions() []RuntimeReadFunction {
+	return []RuntimeReadFunction{
+		{Name: "point_plan_blocked", Arguments: "uuid, uuid", ReturnType: "boolean", ReturnsSet: false, BodySHA256: "235d9839634e16b3e4802e871201f955d8e23a42f98a26312d429f369fec5196"},
+		{Name: "point_live_plan_evidence", Arguments: "uuid, bigint, timestamp with time zone", ReturnType: "record", ReturnsSet: true, BodySHA256: "6cc4d087d918ccd163ecd5cb8a7ae7c428e10adc8f976e0fd92a69370b3dd4ac"},
+	}
+}
