@@ -49,6 +49,32 @@ func (a *MerchantAccess) lockOnboardingAnnexGeneration(ctx context.Context, tx r
 	if err != nil {
 		return out, err
 	}
+	return a.onboardingAnnexGenerationForLockedPoint(
+		ctx,
+		tx,
+		sources,
+		in,
+		profileID,
+		point,
+		master,
+	)
+}
+
+// onboardingAnnexGenerationForLockedPoint reuses only the already fenced
+// merchant, governing Master and Point. Every plan still reads its own
+// governing Annex, approval, exact version and current governed terms.
+func (a *MerchantAccess) onboardingAnnexGenerationForLockedPoint(
+	ctx context.Context,
+	tx repo.Tx,
+	sources PointAnnexDraftSources,
+	in EnsureOnboardingAnnexInput,
+	profileID model.MerchantProfileID,
+	point model.MerchantAcceptancePoint,
+	master model.Agreement,
+) (onboardingAnnexGeneration, error) {
+	var out onboardingAnnexGeneration
+	q := a.uc.agreements.Tx(tx)
+	pointQ := sources.Points.Tx(tx)
 	draft := model.Agreement{
 		AgreementType: model.AcceptancePointCommercialAnnexAgreementType, PartyType: model.MerchantAgreementPartyType,
 		MerchantProfileID: &profileID, AcceptancePointID: &point.ID, MasterAgreementID: &master.ID,

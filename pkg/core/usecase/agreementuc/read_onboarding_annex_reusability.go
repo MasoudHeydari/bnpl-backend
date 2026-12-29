@@ -66,13 +66,67 @@ func (a *MerchantAccess) ReadOnboardingAnnexReusability(ctx context.Context, sou
 		if err != nil {
 			return err
 		}
+		// A Wizard read has no mutation fence callback. Its common Merchant,
+		// Master and Point remain locked for this transaction, while plan-specific
+		// policy and times are still evaluated independently. An arbitrary
+		// caller-supplied fence retains the existing full per-plan path.
+		shared := true
+		for _, in := range inputs {
+			if in.Fence != nil {
+				shared = false
+				break
+			}
+		}
+		var master model.Agreement
+		if shared && len(usable) > 0 {
+			if err := a.uc.RequireGoverningOnboardingMaster(ctx, tx, profile.ID); err != nil {
+				return err
+			}
+			master, err = q.FindGoverningHead(ctx, model.Agreement{AgreementType: model.MerchantMasterAgreementType, MerchantProfileID: &profile.ID})
+			if err != nil {
+				return err
+			}
+		}
+
+		// Parse each historical Annex evidence once. Matching still uses the exact
+		// merchant/Point/plan/revision/Master scope, never merely plan identity.
+		byVersion := make(map[model.FinancingPlanVersionID][]model.Agreement)
+		for _, agreement := range all {
+			if agreement.AcceptancePointID == nil || *agreement.AcceptancePointID != point.ID || agreement.SupersededAt != nil {
+				continue
+			}
+			evidence, err := annexReservationEvidence(agreement)
+			if err != nil {
+				continue
+			}
+			byVersion[evidence.Scope.PlanVersionID] = append(byVersion[evidence.Scope.PlanVersionID], agreement)
+		}
+
 		for _, in := range inputs {
 			selection := model.PointActivationPlanSelection{PlanID: in.Scope.PlanID, PlanVersionID: in.Scope.PlanVersionID}
 			if !slices.Contains(usable, selection) {
 				available[in.Scope.PlanVersionID] = false
 				continue
 			}
-			generation, err := a.lockOnboardingAnnexGeneration(ctx, tx, sources, in, profile.ID)
+			var generation onboardingAnnexGeneration
+			var err error
+			if shared {
+				if master.ID != in.MasterID || !master.IsEffectiveAt(a.uc.clock.Now().UTC()) {
+					return cerr.Conflict(model.ErrPointTermsNotCovered)
+				}
+
+				generation, err = a.onboardingAnnexGenerationForLockedPoint(
+					ctx,
+					tx,
+					sources,
+					in,
+					profile.ID,
+					point,
+					master,
+				)
+			} else {
+				generation, err = a.lockOnboardingAnnexGeneration(ctx, tx, sources, in, profile.ID)
+			}
 			if errors.Is(err, dynamicpolicy.ErrNotConfigured) {
 				available[in.Scope.PlanVersionID] = false
 				continue
@@ -81,10 +135,7 @@ func (a *MerchantAccess) ReadOnboardingAnnexReusability(ctx context.Context, sou
 				return err
 			}
 			available[in.Scope.PlanVersionID] = true
-			for _, agreement := range all {
-				if agreement.AcceptancePointID == nil || *agreement.AcceptancePointID != in.Scope.AcceptancePointID || agreement.SupersededAt != nil {
-					continue
-				}
+			for _, agreement := range byVersion[in.Scope.PlanVersionID] {
 				evidence, err := annexReservationEvidence(agreement)
 				if err != nil || evidence.Scope != in.Scope || evidence.MasterID != in.MasterID || evidence.ApprovalRevision != in.ApprovalRevision {
 					continue
