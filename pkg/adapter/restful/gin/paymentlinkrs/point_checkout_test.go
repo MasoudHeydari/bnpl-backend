@@ -219,3 +219,17 @@ func TestPointSelectionRequiresExactPlanVersion(t *testing.T) {
 	}
 	require.Equal(t, 1, calls)
 }
+
+func TestPointReceiptPreservesCustomerDescriptionVerbatim(t *testing.T) {
+	// Even text that looks like a system localization key is buyer data.
+	for _, description := range []string{"سفارش آزمایشی", "validation.contract_id_invalid"} {
+		receipt := toPointPurchaseReceipt(&model.PointPurchaseReceipt{Description: description})
+		raw, err := json.Marshal(receipt)
+		require.NoError(t, err)
+		var projection struct {
+			Description string `json:"description"`
+		}
+		require.NoError(t, json.Unmarshal(raw, &projection))
+		require.Equal(t, description, projection.Description)
+	}
+}

@@ -265,7 +265,7 @@ type pointSaleResponse struct {
 	PlanCode               *string                          `json:"plan_code"`
 	CreditKind             *model.CreditKind                `json:"credit_kind"`
 	MerchantDisplayName    *string                          `json:"merchant_display_name"`
-	Description            *string                          `json:"description,omitempty"`
+	Description            *string                          `json:"description,omitempty" i18n:"verbatim"`
 	UpfrontReceivedMinor   *uint64                          `json:"upfront_received_minor"`
 	FinancedAmountMinor    *uint64                          `json:"financed_amount_minor"`
 	SettlementPayableMinor *uint64                          `json:"settlement_payable_minor"`

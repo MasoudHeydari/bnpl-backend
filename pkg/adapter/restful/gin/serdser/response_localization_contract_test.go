@@ -72,7 +72,14 @@ func TestRESTResponseLocalizationContract(t *testing.T) {
 				// An operator-supplied legal role/title is stored evidence, not
 				// application prose. Preserve its exact original language.
 				verbatimTitle := file.Name.Name == "agreementrs" && typeSpec.Name.Name == "signingAuthorityResponse" && jsonName == "title" && i18nMode == "verbatim"
-				if isHumanFacingProseField(jsonName) && i18nMode != "localized" && !verbatimTitle {
+				// Purchase descriptions are customer-supplied receipt evidence,
+				// deliberately carried unchanged through the named DTOs.
+				// Do not permit a general verbatim exception for system prose.
+				pointPurchaseDescription := jsonName == "description" && i18nMode == "verbatim" &&
+					((file.Name.Name == "paymentlinkrs" && (typeSpec.Name.Name == "createCheckoutSessionResponse" ||
+						typeSpec.Name.Name == "getCheckoutSessionResponse" || typeSpec.Name.Name == "pointPurchaseReceiptResponse")) ||
+						(file.Name.Name == "merchantrs" && typeSpec.Name.Name == "pointSaleResponse"))
+				if isHumanFacingProseField(jsonName) && i18nMode != "localized" && !verbatimTitle && !pointPurchaseDescription {
 					violations = append(violations,
 						position.String()+": human-facing response field "+jsonName+" must declare i18n:\"localized\"",
 					)

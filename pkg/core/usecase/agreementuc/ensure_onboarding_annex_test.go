@@ -56,7 +56,7 @@ func TestOnboardingAnnexReusabilityFencesChangedFinancialTerms(t *testing.T) {
 			current := agreement
 			tc.change(&generation, &current)
 			require.Equal(t, tc.want, reusableOnboardingAnnex(current, generation, h.now))
-			require.Equal(t, raw, current.TermsSnapshot, "historical accepted terms remain unchanged")
+			require.Equal(t, raw, []byte(current.TermsSnapshot), "historical accepted terms remain unchanged")
 		})
 	}
 }

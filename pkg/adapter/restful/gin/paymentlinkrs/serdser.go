@@ -43,7 +43,7 @@ type createCheckoutSessionRequest struct {
 }
 
 type createCheckoutSessionResponse struct {
-	Description          string                      `json:"description,omitempty"`
+	Description          string                      `json:"description,omitempty" i18n:"verbatim"`
 	PreviewOnly          bool                        `json:"preview_only" example:"false"`
 	CheckoutSessionToken string                      `json:"checkout_session_token"`
 	Status               model.CheckoutSessionStatus `json:"status"`
@@ -84,7 +84,7 @@ type pointPurchaseReceiptResponse struct {
 	CompletedAt          time.Time                   `json:"completed_at"`
 	PurchaseStatus       model.CheckoutSessionStatus `json:"purchase_status"`
 	ContractStatus       model.ContractStatus        `json:"contract_status"`
-	Description          string                      `json:"description,omitempty"`
+	Description          string                      `json:"description,omitempty" i18n:"verbatim"`
 }
 
 func toPointPurchaseReceipt(receipt *model.PointPurchaseReceipt) *pointPurchaseReceiptResponse {
@@ -99,7 +99,7 @@ type getCheckoutSessionResponse struct {
 	Receipt               *pointPurchaseReceiptResponse                 `json:"receipt,omitempty"`
 	SelectedPlanID        *model.FinancingPlanID                        `json:"selected_plan_id,omitempty" swaggertype:"string" format:"uuid"`
 	SelectedPlanVersionID *model.FinancingPlanVersionID                 `json:"selected_plan_version_id,omitempty" swaggertype:"string" format:"uuid"`
-	Description           string                                        `json:"description,omitempty"`
+	Description           string                                        `json:"description,omitempty" i18n:"verbatim"`
 	CheckoutSessionToken  string                                        `json:"checkout_session_token"`
 	Status                model.CheckoutSessionStatus                   `json:"status"`
 	PurchaseChannel       model.PurchaseChannel                         `json:"purchase_channel" enums:"payment_link"`
