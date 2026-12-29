@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 	mock "github.com/stretchr/testify/mock"
 )
@@ -204,6 +205,80 @@ func (_c *FinancialCommandExecutions_Ensure_Call) Return(financialCommandExecuti
 }
 
 func (_c *FinancialCommandExecutions_Ensure_Call) RunAndReturn(run func(context1 context.Context, tx repo.Tx, financialCommandExecution repo.FinancialCommandExecution) (repo.FinancialCommandExecution, error)) *FinancialCommandExecutions_Ensure_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// ListCheckoutSepAdmissionExecutions provides a mock function for the type FinancialCommandExecutions
+func (_mock *FinancialCommandExecutions) ListCheckoutSepAdmissionExecutions(context1 context.Context, tx repo.Tx, paymentAttemptID model.PaymentAttemptID) ([]repo.FinancialCommandExecution, error) {
+	ret := _mock.Called(context1, tx, paymentAttemptID)
+
+	if len(ret) == 0 {
+		panic("no return value specified for ListCheckoutSepAdmissionExecutions")
+	}
+
+	var r0 []repo.FinancialCommandExecution
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, repo.Tx, model.PaymentAttemptID) ([]repo.FinancialCommandExecution, error)); ok {
+		return returnFunc(context1, tx, paymentAttemptID)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, repo.Tx, model.PaymentAttemptID) []repo.FinancialCommandExecution); ok {
+		r0 = returnFunc(context1, tx, paymentAttemptID)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).([]repo.FinancialCommandExecution)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, repo.Tx, model.PaymentAttemptID) error); ok {
+		r1 = returnFunc(context1, tx, paymentAttemptID)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// FinancialCommandExecutions_ListCheckoutSepAdmissionExecutions_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ListCheckoutSepAdmissionExecutions'
+type FinancialCommandExecutions_ListCheckoutSepAdmissionExecutions_Call struct {
+	*mock.Call
+}
+
+// ListCheckoutSepAdmissionExecutions is a helper method to define mock.On call
+//   - context1 context.Context
+//   - tx repo.Tx
+//   - paymentAttemptID model.PaymentAttemptID
+func (_e *FinancialCommandExecutions_Expecter) ListCheckoutSepAdmissionExecutions(context1 any, tx any, paymentAttemptID any) *FinancialCommandExecutions_ListCheckoutSepAdmissionExecutions_Call {
+	return &FinancialCommandExecutions_ListCheckoutSepAdmissionExecutions_Call{Call: _e.mock.On("ListCheckoutSepAdmissionExecutions", context1, tx, paymentAttemptID)}
+}
+
+func (_c *FinancialCommandExecutions_ListCheckoutSepAdmissionExecutions_Call) Run(run func(context1 context.Context, tx repo.Tx, paymentAttemptID model.PaymentAttemptID)) *FinancialCommandExecutions_ListCheckoutSepAdmissionExecutions_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 repo.Tx
+		if args[1] != nil {
+			arg1 = args[1].(repo.Tx)
+		}
+		var arg2 model.PaymentAttemptID
+		if args[2] != nil {
+			arg2 = args[2].(model.PaymentAttemptID)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+		)
+	})
+	return _c
+}
+
+func (_c *FinancialCommandExecutions_ListCheckoutSepAdmissionExecutions_Call) Return(financialCommandExecutions []repo.FinancialCommandExecution, err error) *FinancialCommandExecutions_ListCheckoutSepAdmissionExecutions_Call {
+	_c.Call.Return(financialCommandExecutions, err)
+	return _c
+}
+
+func (_c *FinancialCommandExecutions_ListCheckoutSepAdmissionExecutions_Call) RunAndReturn(run func(context1 context.Context, tx repo.Tx, paymentAttemptID model.PaymentAttemptID) ([]repo.FinancialCommandExecution, error)) *FinancialCommandExecutions_ListCheckoutSepAdmissionExecutions_Call {
 	_c.Call.Return(run)
 	return _c
 }

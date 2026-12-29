@@ -78,7 +78,7 @@ func BuildCheckoutSepRetryIntent(
 		PreviousIntentID:       *attempt.FinancialPaymentIntentID, PreviousAttemptID: *attempt.FinancialPaymentAttemptID,
 		AmountMinor: attempt.AmountMinor, Currency: attempt.Currency,
 		Consent: model.SepRetryConsent{
-			OperationID: CheckoutSepRetryAdmissionCommandID(attempt.ID), Mode: selection.Mode,
+			OperationID: CheckoutSepRetryAdmissionCommandID(attempt.ID, clientCommandID), Mode: selection.Mode,
 			DisclosureVersion: selection.DisclosureVersion, Confirmed: selection.Confirmed,
 		},
 	}

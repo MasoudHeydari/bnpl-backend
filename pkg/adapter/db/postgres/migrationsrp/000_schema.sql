@@ -852,6 +852,10 @@ CREATE INDEX IF NOT EXISTS idx_financial_command_executions_lease
 ON financial_command_executions (lease_until, command_id)
 WHERE lease_until IS NOT NULL;
 
+CREATE INDEX IF NOT EXISTS idx_financial_command_checkout_sep_predecessor
+ON financial_command_executions ((immutable_input ->> 'PredecessorID'))
+WHERE operation = 'checkout.sep_retry.admit';
+
 CREATE OR REPLACE FUNCTION bnpl.guard_financial_command_execution() RETURNS trigger
 LANGUAGE plpgsql
 SET search_path = pg_catalog, bnpl

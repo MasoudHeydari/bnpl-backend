@@ -15,10 +15,11 @@ import (
 // replacement or an accounting receipt.
 const CheckoutSepRetryAdmissionOperation = "checkout.sep_retry.admit"
 
-// CheckoutSepRetryAdmissionCommandID is stable for the exact local predecessor.
-// A second browser request cannot mint another operation for that predecessor.
-func CheckoutSepRetryAdmissionCommandID(predecessor model.PaymentAttemptID) uuid.UUID {
-	return uuid.NewSHA1(uuid.NameSpaceOID, []byte("bnpl.checkout.sep-retry.admit.v1:"+predecessor.String()))
+// CheckoutSepRetryAdmissionCommandID is stable for the exact predecessor and
+// affirmative buyer command. The locked journal fence prohibits a competing
+// operation unless all previous dispatches were explicitly refused by FC.
+func CheckoutSepRetryAdmissionCommandID(predecessor model.PaymentAttemptID, buyerCommandID uuid.UUID) uuid.UUID {
+	return uuid.NewSHA1(uuid.NameSpaceOID, []byte("bnpl.checkout.sep-retry.admit.v1:"+predecessor.String()+":"+buyerCommandID.String()))
 }
 
 // CheckoutSepRetryIntent records the stable economic source, authenticated
@@ -62,7 +63,7 @@ func (i CheckoutSepRetryIntent) ValidatePredecessor(customerID model.CustomerID,
 		!matchesNonemptyReference(attempt.FinancialCollectionObligationID, i.CollectionObligationID) ||
 		!matchesNonemptyReference(attempt.FinancialPaymentIntentID, i.PreviousIntentID) ||
 		!matchesNonemptyReference(attempt.FinancialPaymentAttemptID, i.PreviousAttemptID) ||
-		i.Consent.OperationID != CheckoutSepRetryAdmissionCommandID(i.PredecessorID) {
+		i.ClientCommandID == uuid.Nil || i.Consent.OperationID != CheckoutSepRetryAdmissionCommandID(i.PredecessorID, i.ClientCommandID) {
 		return cerr.IdempotencyConflict(fmt.Errorf("%s: retry command does not match the checkout predecessor", op))
 	}
 
@@ -79,7 +80,7 @@ func matchesNonemptyReference(reference *string, expected string) bool {
 // the replacement still requires FC's own positive-receipt fence.
 func CheckoutSepRetryPrerequisite(intent CheckoutSepRetryIntent, admissionID string) ExecutionPrerequisite {
 	return ExecutionPrerequisite{
-		CommandID: CheckoutSepRetryAdmissionCommandID(intent.PredecessorID),
+		CommandID: CheckoutSepRetryAdmissionCommandID(intent.PredecessorID, intent.ClientCommandID),
 		Operation: CheckoutSepRetryAdmissionOperation,
 		Validate: func(row repo.FinancialCommandExecution) error {
 			const op = "commandreceipt.CheckoutSepRetryPrerequisite"

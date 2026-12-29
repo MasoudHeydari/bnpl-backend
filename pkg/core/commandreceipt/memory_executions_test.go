@@ -10,6 +10,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
+	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 )
 
@@ -53,6 +54,25 @@ func (m *MemoryExecutions) Lock(_ context.Context, _ repo.Tx, id uuid.UUID) (rep
 	}
 
 	return cloneExecution(stored), nil
+}
+
+func (m *MemoryExecutions) ListCheckoutSepAdmissionExecutions(_ context.Context, _ repo.Tx, predecessor model.PaymentAttemptID) ([]repo.FinancialCommandExecution, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var rows []repo.FinancialCommandExecution
+	for _, row := range m.rows {
+		if row.Operation != CheckoutSepRetryAdmissionOperation {
+			continue
+		}
+		var intent CheckoutSepRetryIntent
+		if err := json.Unmarshal(row.ImmutableInput, &intent); err != nil {
+			return nil, err
+		}
+		if intent.PredecessorID == predecessor {
+			rows = append(rows, cloneExecution(row))
+		}
+	}
+	return rows, nil
 }
 
 func (m *MemoryExecutions) Claim(

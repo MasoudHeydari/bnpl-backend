@@ -42,9 +42,11 @@ VALUES($1,'principal',$2,100,'debit')`, attemptID, f.installment)
 	require.NoError(t, err)
 	require.NoError(t, tx.Commit(f.ctx))
 
-	operationID := commandreceipt.CheckoutSepRetryAdmissionCommandID(attemptID)
+	buyerCommandID := uuid.New()
+	operationID := commandreceipt.CheckoutSepRetryAdmissionCommandID(attemptID, buyerCommandID)
 	command := commandreceipt.CheckoutSepRetryIntent{
-		CustomerID: model.CustomerID(f.customer), ContractID: model.ContractID(f.contract),
+		ClientCommandID: buyerCommandID,
+		CustomerID:      model.CustomerID(f.customer), ContractID: model.ContractID(f.contract),
 		InstallmentID: model.InstallmentID(f.installment), PredecessorID: attemptID,
 		CollectionObligationID: obligation, PreviousIntentID: intentID, PreviousAttemptID: providerAttempt,
 		AmountMinor: 100, Currency: model.IRRCurrency,

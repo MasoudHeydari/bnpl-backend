@@ -3,6 +3,7 @@ package contractuc
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -123,16 +124,27 @@ func requireCheckoutSepNoPositiveOrOtherAction(state checkoutSepRetryContext) er
 	return nil
 }
 
-func (uc *UseCase) checkoutSepDispatchWasAuthorized(ctx context.Context, tx repo.Tx, commandID uuid.UUID) (bool, error) {
-	row, err := uc.financialExecutions.Lock(ctx, tx, commandID)
+// checkoutSepAdmissionFence runs with the predecessor locked. A competing
+// command can proceed only after all prior dispatches were explicitly refused;
+// an ambiguous or successful operation retains exclusive admission authority.
+func (uc *UseCase) checkoutSepAdmissionFence(ctx context.Context, tx repo.Tx, intent commandreceipt.CheckoutSepRetryIntent) error {
+	rows, err := uc.financialExecutions.ListCheckoutSepAdmissionExecutions(ctx, tx, intent.PredecessorID)
 	if err != nil {
-		return false, err
+		return err
 	}
-
-	// Claim increments the generation in the same transaction as
-	// MarkDispatching. Generation > 1 recovers a previously authorized
-	// exact command, not a new admission based on changed policy or time.
-	return row.Generation > 1, nil
+	for _, row := range rows {
+		if row.CommandID == intent.Consent.OperationID {
+			continue
+		}
+		allowed, err := commandreceipt.CheckoutSepAdmissionAllowsAnotherExplicitCommand(row)
+		if err != nil {
+			return err
+		}
+		if !allowed {
+			return cerr.Conflict(fmt.Errorf("checkout predecessor already owns another admission operation"))
+		}
+	}
+	return nil
 }
 
 func (uc *UseCase) admitCheckoutSepRetry(
@@ -146,7 +158,7 @@ func (uc *UseCase) admitCheckoutSepRetry(
 		return model.SepRetryAdmission{}, cerr.ServiceUnavailable(fmt.Errorf("%s: buyer financial admission is required", op))
 	}
 
-	commandID := commandreceipt.CheckoutSepRetryAdmissionCommandID(intent.PredecessorID)
+	commandID := intent.Consent.OperationID
 	request := extcheckoutpayment.AdmitSepRetryInput{
 		SourceType: financialSourceType, SourceID: intent.ContractID.String(), SourceVersion: financialSourceVersion(),
 		PreviousPaymentIntentID: intent.PreviousIntentID, PreviousPaymentAttemptID: intent.PreviousAttemptID,
@@ -156,14 +168,24 @@ func (uc *UseCase) admitCheckoutSepRetry(
 		return model.SepRetryAdmission{}, cerr.InvalidArgument(err)
 	}
 
-	return commandreceipt.RunExclusive(ctx, uc.pool, uc.financialExecutions, commandreceipt.ExecutionRequest{
+	var generation int64
+	var sendErr error
+	receipt, err := commandreceipt.RunExclusiveWithEvidence(ctx, uc.pool, uc.financialExecutions, commandreceipt.ExecutionRequest{
 		CommandID: commandID, Operation: commandreceipt.CheckoutSepRetryAdmissionOperation,
 		Intent: intent, Policy: commandreceipt.ReplayExactIdempotent, Clock: uc.clock,
 		Lease: 2 * time.Minute, MaxDispatches: model.MaxFinancialSessionCreateAttempts,
 		BindDispatch: func(ctx context.Context, tx repo.Tx) error {
-			recovery, err := uc.checkoutSepDispatchWasAuthorized(ctx, tx, commandID)
+			row, err := uc.financialExecutions.Lock(ctx, tx, commandID)
 			if err != nil {
 				return err
+			}
+			generation = row.Generation
+			recovery, refused, mayEvaluate, err := commandreceipt.CheckoutSepPriorDispatch(row)
+			if err != nil {
+				return err
+			}
+			if refused && !mayEvaluate {
+				return cerr.Conflict(fmt.Errorf("%s: prior FC refusal requires review", op))
 			}
 
 			if !recovery {
@@ -187,6 +209,10 @@ func (uc *UseCase) admitCheckoutSepRetry(
 				return nil
 			}
 
+			if err := uc.checkoutSepAdmissionFence(ctx, tx, intent); err != nil {
+				return err
+			}
+
 			if err := requireNewCheckoutSepAuthority(state, uc.clock.Now().UTC()); err != nil {
 				return err
 			}
@@ -200,6 +226,7 @@ func (uc *UseCase) admitCheckoutSepRetry(
 	}, func(ctx context.Context) (model.SepRetryAdmission, error) {
 		receipt, err := uc.checkoutPaymentClient.AdmitSepRetry(ctx, request)
 		if err != nil {
+			sendErr = err
 			return model.SepRetryAdmission{}, err
 		}
 
@@ -208,7 +235,18 @@ func (uc *UseCase) admitCheckoutSepRetry(
 		}
 
 		return receipt, nil
+	}, func(model.SepRetryAdmission) map[string]any {
+		return commandreceipt.CheckoutSepRejectionEvidence(generation, sendErr)
 	})
+	return receipt, checkoutSepDependencyError(err)
+}
+
+func checkoutSepDependencyError(err error) error {
+	var failure *extcheckoutpayment.ClassifiedFailure
+	if errors.As(err, &failure) && failure != nil && failure.Class.AllowsAutomaticRetry() {
+		return financialCoreCheckoutPaymentUnavailableError(err)
+	}
+	return err
 }
 
 // executeCheckoutSepRetry uses two independent exact financial commands. The
@@ -303,15 +341,25 @@ func (uc *UseCase) submitCheckoutSepReplacement(
 	}
 
 	var created bool
-	result, err := commandreceipt.RunExclusive(ctx, uc.pool, uc.financialExecutions, commandreceipt.ExecutionRequest{
+	var generation int64
+	var sendErr error
+	result, err := commandreceipt.RunExclusiveWithEvidence(ctx, uc.pool, uc.financialExecutions, commandreceipt.ExecutionRequest{
 		CommandID: commandID, Operation: checkoutSepReplacementOperation, Intent: replacement,
 		Policy: commandreceipt.ReplayExactIdempotent, Clock: uc.clock, Lease: 2 * time.Minute,
 		MaxDispatches: model.MaxFinancialSessionCreateAttempts,
 		Prerequisites: []commandreceipt.ExecutionPrerequisite{commandreceipt.CheckoutSepRetryPrerequisite(intent, admission.ID)},
 		BindDispatch: func(ctx context.Context, tx repo.Tx) error {
-			recovery, err := uc.checkoutSepDispatchWasAuthorized(ctx, tx, commandID)
+			row, err := uc.financialExecutions.Lock(ctx, tx, commandID)
 			if err != nil {
 				return err
+			}
+			generation = row.Generation
+			recovery, refused, _, err := commandreceipt.CheckoutSepPriorDispatch(row)
+			if err != nil {
+				return err
+			}
+			if refused {
+				return cerr.Conflict(fmt.Errorf("%s: FC refused consumption; retain reconciliation", op))
 			}
 
 			if !recovery {
@@ -380,6 +428,7 @@ func (uc *UseCase) submitCheckoutSepReplacement(
 	}, func(ctx context.Context) (extcheckoutpayment.CreateCheckoutPaymentResult, error) {
 		response, err := uc.checkoutPaymentClient.CreateSepReplacementCheckout(ctx, request)
 		if err != nil {
+			sendErr = err
 			return extcheckoutpayment.CreateCheckoutPaymentResult{}, err
 		}
 
@@ -391,9 +440,11 @@ func (uc *UseCase) submitCheckoutSepReplacement(
 		}
 
 		return response, nil
+	}, func(extcheckoutpayment.CreateCheckoutPaymentResult) map[string]any {
+		return commandreceipt.CheckoutSepRejectionEvidence(generation, sendErr)
 	})
 	if err != nil {
-		return CreateContractOutput{}, err
+		return CreateContractOutput{}, checkoutSepDependencyError(err)
 	}
 
 	var contract model.Contract

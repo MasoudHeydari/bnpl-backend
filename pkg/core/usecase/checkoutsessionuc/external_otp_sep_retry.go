@@ -67,7 +67,8 @@ func checkOTPSepRetryInstruction(ctx context.Context, q repo.PaymentAttemptTxQue
 		return err
 	}
 
-	if current.ID == sep.Selection.PreviousAttemptID && model.CheckoutSEPPredecessorHasUnresolvedEvidence(current) {
+	if current.ID == sep.Selection.PreviousAttemptID && model.CheckoutSEPPredecessorHasUnresolvedEvidence(current) &&
+		(current.ClosedBySepAdmissionCommandID == nil || *current.ClosedBySepAdmissionCommandID == commandreceipt.CheckoutSepRetryAdmissionCommandID(current.ID, sep.CommandID)) {
 		return nil
 	}
 

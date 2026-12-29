@@ -23,12 +23,14 @@ func checkoutSepRetryFixture() (CheckoutSepRetryIntent, model.PaymentAttempt, mo
 		FinancialCollectionObligationID: &obligation, FinancialPaymentIntentID: &intentID, FinancialPaymentAttemptID: &attemptID,
 		State: model.ReconciliationRequiredPaymentAttemptState,
 	}
+	buyerCommandID := uuid.New()
 	intent := CheckoutSepRetryIntent{
-		CustomerID: customer, ContractID: attempt.ContractID, InstallmentID: attempt.InstallmentID,
+		ClientCommandID: buyerCommandID,
+		CustomerID:      customer, ContractID: attempt.ContractID, InstallmentID: attempt.InstallmentID,
 		PredecessorID: attempt.ID, CollectionObligationID: obligation, PreviousIntentID: intentID, PreviousAttemptID: attemptID,
 		AmountMinor: attempt.AmountMinor, Currency: attempt.Currency,
 		Consent: model.SepRetryConsent{
-			OperationID: CheckoutSepRetryAdmissionCommandID(attempt.ID),
+			OperationID: CheckoutSepRetryAdmissionCommandID(attempt.ID, buyerCommandID),
 			Mode:        model.SepRetryUnresolvedAfterWindow, DisclosureVersion: "sep-unknown-after-window-v1",
 			EvidenceSHA256: strings.Repeat("a", 64), Confirmed: true,
 		},

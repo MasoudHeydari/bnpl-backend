@@ -77,6 +77,25 @@ func (s *entitlementExecStore) Lock(_ context.Context, _ repo.Tx, id uuid.UUID) 
 	return stored, nil
 }
 
+func (s *entitlementExecStore) ListCheckoutSepAdmissionExecutions(_ context.Context, _ repo.Tx, predecessor model.PaymentAttemptID) ([]repo.FinancialCommandExecution, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var rows []repo.FinancialCommandExecution
+	for _, row := range s.rows {
+		if row.Operation != commandreceipt.CheckoutSepRetryAdmissionOperation {
+			continue
+		}
+		var intent commandreceipt.CheckoutSepRetryIntent
+		if err := json.Unmarshal(row.ImmutableInput, &intent); err != nil {
+			return nil, err
+		}
+		if intent.PredecessorID == predecessor {
+			rows = append(rows, row)
+		}
+	}
+	return rows, nil
+}
+
 func (s *entitlementExecStore) Claim(
 	_ context.Context,
 	_ repo.Tx,

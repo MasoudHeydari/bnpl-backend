@@ -34,7 +34,7 @@ func TestCheckoutSepConsentBindsAuthenticatedCommandAndDisclosure(t *testing.T) 
 	require.Equal(t, intent, repeated)
 	otherCommand, err := BuildCheckoutSepRetryIntent(buyer, buyer.ExternalSubjectID, predecessor, uuid.New(), selection)
 	require.NoError(t, err)
-	require.Equal(t, intent.Consent.OperationID, otherCommand.Consent.OperationID)
+	require.NotEqual(t, intent.Consent.OperationID, otherCommand.Consent.OperationID)
 	require.NotEqual(t, intent.Consent.EvidenceSHA256, otherCommand.Consent.EvidenceSHA256)
 
 	// A client cannot select another customer's attempt or forge the digest

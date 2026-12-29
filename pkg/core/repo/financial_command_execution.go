@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/parstis/bnpl-backend/pkg/core/model"
 )
 
 // FinancialCommandExecution is the durable exclusive-execution record for one
@@ -48,6 +49,10 @@ const (
 type FinancialCommandExecutions interface {
 	Ensure(context.Context, Tx, FinancialCommandExecution) (FinancialCommandExecution, error)
 	Lock(context.Context, Tx, uuid.UUID) (FinancialCommandExecution, error)
+	// ListCheckoutSepAdmissionExecutions reads the immutable admission
+	// history under a caller-owned checkout predecessor fence. It does not
+	// lock journal rows in the opposite order from RunExclusive.
+	ListCheckoutSepAdmissionExecutions(context.Context, Tx, model.PaymentAttemptID) ([]FinancialCommandExecution, error)
 	Claim(context.Context, Tx, uuid.UUID, uuid.UUID, time.Time, time.Duration) (FinancialCommandExecution, bool, error)
 	MarkDispatching(context.Context, Tx, uuid.UUID, int64, uuid.UUID, time.Time) error
 	// ReconcileAuthoritativeResult validates the dispatched identity and records

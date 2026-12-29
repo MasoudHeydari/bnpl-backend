@@ -26,13 +26,15 @@ func TestCheckoutSepRetryDurableAdmissionPostgreSQL(t *testing.T) {
 	store := financialcommandexecutionrp.New()
 	now := time.Now().UTC()
 	predecessor := model.PaymentAttemptID(uuid.New())
+	buyerCommandID := uuid.New()
 	intent := commandreceipt.CheckoutSepRetryIntent{
-		CustomerID: model.CustomerID(uuid.New()), ContractID: model.ContractID(uuid.New()),
+		ClientCommandID: buyerCommandID,
+		CustomerID:      model.CustomerID(uuid.New()), ContractID: model.ContractID(uuid.New()),
 		InstallmentID: model.InstallmentID(uuid.New()), PredecessorID: predecessor,
 		CollectionObligationID: uuid.NewString(), PreviousIntentID: uuid.NewString(), PreviousAttemptID: uuid.NewString(),
 		AmountMinor: 10000, Currency: model.IRRCurrency,
 		Consent: model.SepRetryConsent{
-			OperationID: commandreceipt.CheckoutSepRetryAdmissionCommandID(predecessor),
+			OperationID: commandreceipt.CheckoutSepRetryAdmissionCommandID(predecessor, buyerCommandID),
 			Mode:        model.SepRetryNeverDispatched, DisclosureVersion: "sep-never-dispatched-v1",
 			EvidenceSHA256: strings.Repeat("a", 64), Confirmed: true,
 		},

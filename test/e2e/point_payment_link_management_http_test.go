@@ -21,6 +21,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/adapter/config"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantonboardingdraftrp"
 	financialcorefake "github.com/parstis/bnpl-backend/pkg/adapter/external/services/financialcore/fake"
+	adapterclock "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/clock"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/merchantpaymentlinkrs"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/middleware"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/paymentlinkrs"
@@ -266,6 +267,11 @@ func activatePublishedPointLinkFixtureWithValidity(t *testing.T, validity time.D
 
 func activatePublishedPointLinkFixtureConfigured(t *testing.T, validity time.Duration, option func(*config.Config), planCodes ...string) publishedPointLinkFixture {
 	t.Helper()
+	return activatePublishedPointLinkFixtureWithClock(t, validity, nil, option, planCodes...)
+}
+
+func activatePublishedPointLinkFixtureWithClock(t *testing.T, validity time.Duration, clk *adapterclock.Fixed, option func(*config.Config), planCodes ...string) publishedPointLinkFixture {
+	t.Helper()
 	db := newMerchantFreeDevelopmentDatabase(t)
 	base := fakeProviderCheckoutContext(t)
 	app := newFakeProviderApp(t, true, func(cfg *config.Config) {
@@ -274,6 +280,9 @@ func activatePublishedPointLinkFixtureConfigured(t *testing.T, validity time.Dur
 			option(cfg)
 		}
 	})
+	if clk != nil {
+		useFakeProviderTestClock(t, app, clk)
+	}
 	if validity > 0 {
 		app.Repos.Agreement = expiringAnnexFixtureRepository{Agreement: app.Repos.Agreement, validity: validity}
 		var err error
