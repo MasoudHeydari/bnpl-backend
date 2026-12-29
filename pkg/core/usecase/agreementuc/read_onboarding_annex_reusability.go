@@ -53,7 +53,25 @@ func (a *MerchantAccess) ReadOnboardingAnnexReusability(ctx context.Context, sou
 		if err != nil {
 			return err
 		}
+		pointQ := sources.Points.Tx(tx)
+		point, err := pointQ.GetByID(ctx, profile.ID, first.Scope.AcceptancePointID)
+		if err != nil {
+			return err
+		}
+		selected := make([]model.PointActivationPlanSelection, 0, len(inputs))
 		for _, in := range inputs {
+			selected = append(selected, model.PointActivationPlanSelection{PlanID: in.Scope.PlanID, PlanVersionID: in.Scope.PlanVersionID})
+		}
+		usable, err := FilterPointActivationPlans(ctx, tx, sources, point, selected)
+		if err != nil {
+			return err
+		}
+		for _, in := range inputs {
+			selection := model.PointActivationPlanSelection{PlanID: in.Scope.PlanID, PlanVersionID: in.Scope.PlanVersionID}
+			if !slices.Contains(usable, selection) {
+				available[in.Scope.PlanVersionID] = false
+				continue
+			}
 			generation, err := a.lockOnboardingAnnexGeneration(ctx, tx, sources, in, profile.ID)
 			if errors.Is(err, dynamicpolicy.ErrNotConfigured) {
 				available[in.Scope.PlanVersionID] = false

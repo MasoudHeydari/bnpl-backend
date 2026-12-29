@@ -52,7 +52,12 @@ func (a *App) AutoActivateMerchantPoint(
 					}
 				}
 
-				return result, nil
+				pointQ := points.Tx(tx)
+				bound, err := pointQ.GetByID(ctx, scope.MerchantProfileID, scope.AcceptancePointID)
+				if err != nil {
+					return nil, err
+				}
+				return agreementuc.FilterPointActivationPlans(ctx, tx, annex, bound, result)
 			}
 
 			return nil, cerr.Conflict(model.ErrOnboardingDraftChanged)

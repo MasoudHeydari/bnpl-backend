@@ -2913,27 +2913,7 @@ BEGIN
         RAISE EXCEPTION 'point activation requires independent unique plan proofs'
             USING ERRCODE = '23514', CONSTRAINT = 'guard_merchant_acceptance_point_lifecycle';
     END IF;
-    IF EXISTS (
-        SELECT 1
-        FROM bnpl.financing_plans plan
-        JOIN bnpl.financing_plan_versions version ON version.plan_id = plan.id AND version.version = plan.current_version
-        JOIN LATERAL (
-            SELECT h.status
-            FROM bnpl.merchant_point_eligibility_history h
-            WHERE h.acceptance_point_id = NEW.acceptance_point_id
-              AND h.merchant_profile_id = NEW.merchant_profile_id
-              AND h.financing_plan_version_id = version.id AND h.channel = 'payment_link'
-            ORDER BY h.revision DESC LIMIT 1
-        ) approval ON true
-        WHERE plan.status = 'active' AND version.published_at IS NOT NULL AND approval.status = 'approved'
-          AND NOT EXISTS (
-              SELECT 1 FROM jsonb_array_elements(NEW.activation_evidence->'plans') item
-              WHERE item->>'plan_id' = plan.id::text AND item->>'plan_version_id' = version.id::text
-          )
-    ) THEN
-        RAISE EXCEPTION 'point activation requires every current approved plan'
-            USING ERRCODE = '23514', CONSTRAINT = 'guard_merchant_acceptance_point_lifecycle';
-    END IF;
+    -- An independent sibling approval is not authority to sell until its own Annex is effective.
     FOR plan_proof IN SELECT value FROM jsonb_array_elements(NEW.activation_evidence->'plans') LOOP
         proof := NEW.activation_evidence || jsonb_build_object(
             'annex', plan_proof->'annex',

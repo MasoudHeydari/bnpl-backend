@@ -7,7 +7,7 @@ const Migration = "000_schema.sql"
 const policyRevisionTrigger = "bump_managed_policy_assignment_revision"
 
 // MigrationSHA256 fingerprints the reviewed baseline schema SQL.
-const MigrationSHA256 = "sha256:3786f733caf0b74f6944aaea3ba328565b858f3e5a3333920a7259c931ca7ae1"
+const MigrationSHA256 = "sha256:b4e2f93440d797accfeb6c1589b74ad002f5f38bfe5a4d3fed5d61b38c44345a"
 
 var managed = []Invariant{
 	{
@@ -49,7 +49,7 @@ var managed = []Invariant{
 		Owner: "MerchantParticipation", Schema: "bnpl", Table: "merchant_acceptance_point_lifecycle",
 		Trigger: "guard_merchant_acceptance_point_lifecycle", Function: "guard_merchant_acceptance_point_lifecycle", Migration: Migration,
 		Code: "pkg/adapter/db/postgres/merchantacceptancepointrp", EnabledState: "O", TriggerType: 31,
-		FunctionSHA256: "fbb839fed13fad4a50f67d7a648c0f6e745a5d515b95b868d892ff5912dc3381",
+		FunctionSHA256: "09200be6ab919aa8b082be762192494f37fd995ca87fdeb21b5b4b1bd8ccfd22",
 		Guidance:       "Restore the reviewed acceptance point activation and append-only lifecycle guard.",
 	},
 	{

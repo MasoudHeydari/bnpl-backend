@@ -195,6 +195,7 @@ func (u *OnboardingDrafts) selectPointPlans(ctx context.Context, tx repo.Tx, sou
 
 	// An active Point has an independent persistent link. Explicit selection
 	// adds plans; it does not withdraw or supersede another accepted plan.
+	explicitSelection := len(versions) != 0
 	activeAddition := point.Status == model.ActiveAcceptancePointStatus
 	if activeAddition && len(versions) == 0 {
 		return result, nil
@@ -205,7 +206,9 @@ func (u *OnboardingDrafts) selectPointPlans(ctx context.Context, tx repo.Tx, sou
 	if len(versions) == 0 {
 		if len(grants) > 0 {
 			for _, grant := range grants {
-				versions = append(versions, grant.PlanVersionID)
+				if _, available := byVersion[grant.PlanVersionID]; available {
+					versions = append(versions, grant.PlanVersionID)
+				}
 			}
 		} else if len(result.Available) == 1 {
 			versions = []model.FinancingPlanVersionID{result.Available[0].PlanVersionID}
@@ -224,7 +227,7 @@ func (u *OnboardingDrafts) selectPointPlans(ctx context.Context, tx repo.Tx, sou
 	// selection. The same profile lock fences consent, administrator decisions
 	// and activation; signed or administrator-owned grants are not silently revoked.
 	for _, grant := range grants {
-		if activeAddition || slices.Contains(versions, grant.PlanVersionID) {
+		if !explicitSelection || activeAddition || slices.Contains(versions, grant.PlanVersionID) {
 			continue
 		}
 

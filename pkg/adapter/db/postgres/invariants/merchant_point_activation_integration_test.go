@@ -160,10 +160,8 @@ func TestPointActivationPersistsExactApprovedEvidence(t *testing.T) {
 		return err
 	}
 	require.NoError(t, addGrant(1, "approved"))
-	requireConstraint(t, activate(expected), "23514", "guard_merchant_acceptance_point_lifecycle")
+	require.NoError(t, activate(expected), "a separately approved but unsigned sibling cannot invalidate a complete plan")
 	require.NoError(t, addGrant(2, "revoked"))
-
-	require.NoError(t, activate(expected), "runtime must append the first active event with exact real fixture rows")
 
 	var (
 		persisted    model.PointActivationEvidence
