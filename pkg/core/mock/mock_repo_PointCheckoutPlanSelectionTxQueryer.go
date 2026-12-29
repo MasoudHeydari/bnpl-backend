@@ -39,8 +39,8 @@ func (_m *PointCheckoutPlanSelectionTxQueryer) EXPECT() *PointCheckoutPlanSelect
 }
 
 // SupersedePointCheckoutSelection provides a mock function for the type PointCheckoutPlanSelectionTxQueryer
-func (_mock *PointCheckoutPlanSelectionTxQueryer) SupersedePointCheckoutSelection(context1 context.Context, pointCheckoutSource model.PointCheckoutSource, financingPlanVersionID model.FinancingPlanVersionID) (model.PointCheckoutSource, error) {
-	ret := _mock.Called(context1, pointCheckoutSource, financingPlanVersionID)
+func (_mock *PointCheckoutPlanSelectionTxQueryer) SupersedePointCheckoutSelection(context1 context.Context, pointCheckoutSource model.PointCheckoutSource) (model.PointCheckoutSource, error) {
+	ret := _mock.Called(context1, pointCheckoutSource)
 
 	if len(ret) == 0 {
 		panic("no return value specified for SupersedePointCheckoutSelection")
@@ -48,16 +48,16 @@ func (_mock *PointCheckoutPlanSelectionTxQueryer) SupersedePointCheckoutSelectio
 
 	var r0 model.PointCheckoutSource
 	var r1 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, model.PointCheckoutSource, model.FinancingPlanVersionID) (model.PointCheckoutSource, error)); ok {
-		return returnFunc(context1, pointCheckoutSource, financingPlanVersionID)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, model.PointCheckoutSource) (model.PointCheckoutSource, error)); ok {
+		return returnFunc(context1, pointCheckoutSource)
 	}
-	if returnFunc, ok := ret.Get(0).(func(context.Context, model.PointCheckoutSource, model.FinancingPlanVersionID) model.PointCheckoutSource); ok {
-		r0 = returnFunc(context1, pointCheckoutSource, financingPlanVersionID)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, model.PointCheckoutSource) model.PointCheckoutSource); ok {
+		r0 = returnFunc(context1, pointCheckoutSource)
 	} else {
 		r0 = ret.Get(0).(model.PointCheckoutSource)
 	}
-	if returnFunc, ok := ret.Get(1).(func(context.Context, model.PointCheckoutSource, model.FinancingPlanVersionID) error); ok {
-		r1 = returnFunc(context1, pointCheckoutSource, financingPlanVersionID)
+	if returnFunc, ok := ret.Get(1).(func(context.Context, model.PointCheckoutSource) error); ok {
+		r1 = returnFunc(context1, pointCheckoutSource)
 	} else {
 		r1 = ret.Error(1)
 	}
@@ -72,12 +72,11 @@ type PointCheckoutPlanSelectionTxQueryer_SupersedePointCheckoutSelection_Call st
 // SupersedePointCheckoutSelection is a helper method to define mock.On call
 //   - context1 context.Context
 //   - pointCheckoutSource model.PointCheckoutSource
-//   - financingPlanVersionID model.FinancingPlanVersionID
-func (_e *PointCheckoutPlanSelectionTxQueryer_Expecter) SupersedePointCheckoutSelection(context1 any, pointCheckoutSource any, financingPlanVersionID any) *PointCheckoutPlanSelectionTxQueryer_SupersedePointCheckoutSelection_Call {
-	return &PointCheckoutPlanSelectionTxQueryer_SupersedePointCheckoutSelection_Call{Call: _e.mock.On("SupersedePointCheckoutSelection", context1, pointCheckoutSource, financingPlanVersionID)}
+func (_e *PointCheckoutPlanSelectionTxQueryer_Expecter) SupersedePointCheckoutSelection(context1 any, pointCheckoutSource any) *PointCheckoutPlanSelectionTxQueryer_SupersedePointCheckoutSelection_Call {
+	return &PointCheckoutPlanSelectionTxQueryer_SupersedePointCheckoutSelection_Call{Call: _e.mock.On("SupersedePointCheckoutSelection", context1, pointCheckoutSource)}
 }
 
-func (_c *PointCheckoutPlanSelectionTxQueryer_SupersedePointCheckoutSelection_Call) Run(run func(context1 context.Context, pointCheckoutSource model.PointCheckoutSource, financingPlanVersionID model.FinancingPlanVersionID)) *PointCheckoutPlanSelectionTxQueryer_SupersedePointCheckoutSelection_Call {
+func (_c *PointCheckoutPlanSelectionTxQueryer_SupersedePointCheckoutSelection_Call) Run(run func(context1 context.Context, pointCheckoutSource model.PointCheckoutSource)) *PointCheckoutPlanSelectionTxQueryer_SupersedePointCheckoutSelection_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
@@ -87,14 +86,9 @@ func (_c *PointCheckoutPlanSelectionTxQueryer_SupersedePointCheckoutSelection_Ca
 		if args[1] != nil {
 			arg1 = args[1].(model.PointCheckoutSource)
 		}
-		var arg2 model.FinancingPlanVersionID
-		if args[2] != nil {
-			arg2 = args[2].(model.FinancingPlanVersionID)
-		}
 		run(
 			arg0,
 			arg1,
-			arg2,
 		)
 	})
 	return _c
@@ -105,7 +99,7 @@ func (_c *PointCheckoutPlanSelectionTxQueryer_SupersedePointCheckoutSelection_Ca
 	return _c
 }
 
-func (_c *PointCheckoutPlanSelectionTxQueryer_SupersedePointCheckoutSelection_Call) RunAndReturn(run func(context1 context.Context, pointCheckoutSource model.PointCheckoutSource, financingPlanVersionID model.FinancingPlanVersionID) (model.PointCheckoutSource, error)) *PointCheckoutPlanSelectionTxQueryer_SupersedePointCheckoutSelection_Call {
+func (_c *PointCheckoutPlanSelectionTxQueryer_SupersedePointCheckoutSelection_Call) RunAndReturn(run func(context1 context.Context, pointCheckoutSource model.PointCheckoutSource) (model.PointCheckoutSource, error)) *PointCheckoutPlanSelectionTxQueryer_SupersedePointCheckoutSelection_Call {
 	_c.Call.Return(run)
 	return _c
 }

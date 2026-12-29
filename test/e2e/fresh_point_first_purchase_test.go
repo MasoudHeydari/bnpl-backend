@@ -13,6 +13,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
@@ -271,7 +272,175 @@ func TestE2E_FreshPointFirstPurchaseWithMultiplePlans(t *testing.T) {
 
 	// Governed buyer credit, not SQL-preactivated capacity; explicit checkout
 	// policy names both same-kind products; one shared link offers both.
-	customer := prepareFakeProviderCheckoutCreditWithPolicy(ctx, t, app, db, profile, false)
+	var denied, deniedSelection paymentLinkAcceptanceData
+	var deniedAuth map[string]string
+	var deniedDecision model.DecisionID
+	customer := prepareFakeProviderCheckoutBuyer(
+		ctx,
+		t,
+		app,
+		db,
+		profile,
+		false,
+		true,
+		"8b000001-0000-4000-8000-000000000001",
+		"8a000001-0000-4000-8000-000000000001",
+		"1000000014",
+		func(buyer fakeProviderCheckoutCustomer) {
+			deniedAuth = withNewCommand(authHeaders(buyer.subjectID, permission.CheckoutSessionsReadSelf.Code, permission.CheckoutSessionsStartSelf.Code))
+			denied = callPaymentLinkAcceptance(t, router, paymentLinkAcceptanceRequest{
+				method: http.MethodPost, path: "/api/v1/payment/links/" + link.Data.PublicToken + "/checkout/sessions", auth: deniedAuth,
+				status: http.StatusCreated, body: `{"requested_amount_minor":10000000,"currency":"IRR"}`,
+			})
+			deniedSelection = callPaymentLinkAcceptance(t, router, paymentLinkAcceptanceRequest{
+				method: http.MethodPut, path: "/api/v1/payment/links/checkout/sessions/" + denied.Token + "/selection", auth: deniedAuth,
+				status: http.StatusOK, body: fmt.Sprintf(`{"plan_version_id":%q,"expected_evaluation_generation":%d}`, primary.PlanVersionID.String(), denied.EvaluationGeneration),
+			})
+			require.NotNil(t, deniedSelection.Offer)
+			require.Equal(t, "denied", string(deniedSelection.Offer.Outcome))
+			require.NoError(t, db.QueryRow(ctx, `SELECT decision_id FROM bnpl.checkout_sessions WHERE public_token=$1`, denied.Token).Scan(&deniedDecision))
+		},
+	)
+	t.Run("reselect_after_credit_allocation", func(t *testing.T) {
+		// The governed initial allocation above changed the actual buyer's credit.
+		// GET is a read, and reselecting the same version with the newly observed
+		// generation must evaluate the present state rather than replay the denial.
+		deniedPath := "/api/v1/payment/links/checkout/sessions/" + denied.Token
+		available := callPaymentLinkAcceptance(t, router, paymentLinkAcceptanceRequest{method: http.MethodGet, path: deniedPath, auth: deniedAuth, status: http.StatusOK})
+		require.NotNil(t, available.Offer)
+		require.Equal(t, "denied", string(available.Offer.Outcome))
+		var availablePlanFound bool
+		for _, option := range available.CreditOptions {
+			if option.PlanVersionID != nil && *option.PlanVersionID == primary.PlanVersionID {
+				availablePlanFound = true
+				require.True(t, option.PurchaseAllowed)
+			}
+		}
+		require.True(t, availablePlanFound)
+		replayedDenial := callPaymentLinkAcceptance(t, router, paymentLinkAcceptanceRequest{
+			method: http.MethodPut, path: deniedPath + "/selection", auth: deniedAuth, status: http.StatusOK,
+			body: fmt.Sprintf(`{"plan_version_id":%q,"expected_evaluation_generation":%d}`, primary.PlanVersionID.String(), denied.EvaluationGeneration),
+		})
+		require.Equal(t, deniedSelection.EvaluationGeneration, replayedDenial.EvaluationGeneration)
+		require.Equal(t, "denied", string(replayedDenial.Offer.Outcome))
+		reselected := callPaymentLinkAcceptance(t, router, paymentLinkAcceptanceRequest{
+			method: http.MethodPut, path: deniedPath + "/selection", auth: deniedAuth, status: http.StatusOK,
+			body: fmt.Sprintf(`{"plan_version_id":%q,"expected_evaluation_generation":%d}`, primary.PlanVersionID.String(), available.EvaluationGeneration),
+		})
+		require.NotNil(t, reselected.Offer)
+		require.Equal(t, "approved", string(reselected.Offer.Outcome), "explicit current-generation selection must not replay the denied decision")
+		require.Equal(t, deniedSelection.EvaluationGeneration+1, reselected.EvaluationGeneration)
+		var newDecision model.DecisionID
+		var hasFinancialEffects bool
+		require.NoError(t, db.QueryRow(ctx, `SELECT decision_id, contract_id IS NOT NULL OR EXISTS(SELECT 1 FROM bnpl.point_checkout_financial_confirmations f WHERE f.checkout_session_id=s.id) FROM bnpl.checkout_sessions s WHERE public_token=$1`, denied.Token).Scan(&newDecision, &hasFinancialEffects))
+		require.NotEqual(t, deniedDecision, newDecision)
+		require.False(t, hasFinancialEffects)
+		var historicalOutcome model.DecisionOutcome
+		require.NoError(t, db.QueryRow(ctx, `SELECT outcome FROM bnpl.decisions WHERE id=$1`, deniedDecision).Scan(&historicalOutcome))
+		require.Equal(t, model.DeniedDecisionOutcome, historicalOutcome)
+		newReplay := callPaymentLinkAcceptance(t, router, paymentLinkAcceptanceRequest{
+			method: http.MethodPut, path: deniedPath + "/selection", auth: deniedAuth, status: http.StatusOK,
+			body: fmt.Sprintf(`{"plan_version_id":%q,"expected_evaluation_generation":%d}`, primary.PlanVersionID.String(), available.EvaluationGeneration),
+		})
+		require.Equal(t, reselected.EvaluationGeneration, newReplay.EvaluationGeneration)
+		var replayDecision model.DecisionID
+		require.NoError(t, db.QueryRow(ctx, `SELECT decision_id FROM bnpl.checkout_sessions WHERE public_token=$1`, denied.Token).Scan(&replayDecision))
+		require.Equal(t, newDecision, replayDecision)
+		callPaymentLinkAcceptance(t, router, paymentLinkAcceptanceRequest{
+			method: http.MethodPut, path: deniedPath + "/selection", auth: deniedAuth, status: http.StatusConflict,
+			body: fmt.Sprintf(`{"plan_version_id":%q,"expected_evaluation_generation":%d}`, primary.PlanVersionID.String(), denied.EvaluationGeneration),
+		})
+
+	})
+
+	t.Run("reselect_after_offer_expiry", func(t *testing.T) {
+		// A valid two-second Decision TTL is shorter than the session lifetime.
+		// Wait for the actual persisted offer deadline, not a database state edit.
+		shortPolicy := strings.Replace(strings.Replace(fakeProviderCheckoutPolicyJSON, `["pay_in_4_upfront"]`, `["pay_in_4_upfront","fresh_purchase_alternate"]`, 1), `"decision_ttl_seconds":1800`, `"decision_ttl_seconds":2`, 1)
+		shortAssignment := seedAnnexPolicyWithCondition(t, ctx, app, "global", "*", configuredcheckout.FamilyCode, shortPolicy, nil, 100)
+		expiredAuth := withNewCommand(deniedAuth)
+		expiring := callPaymentLinkAcceptance(t, router, paymentLinkAcceptanceRequest{
+			method: http.MethodPost, path: "/api/v1/payment/links/" + link.Data.PublicToken + "/checkout/sessions", auth: expiredAuth,
+			status: http.StatusCreated, body: `{"requested_amount_minor":10000000,"currency":"IRR"}`,
+		})
+		expiredPath := "/api/v1/payment/links/checkout/sessions/" + expiring.Token
+		shortOffer := callPaymentLinkAcceptance(t, router, paymentLinkAcceptanceRequest{
+			method: http.MethodPut, path: expiredPath + "/selection", auth: expiredAuth, status: http.StatusOK,
+			body: fmt.Sprintf(`{"plan_version_id":%q,"expected_evaluation_generation":%d}`, primary.PlanVersionID.String(), expiring.EvaluationGeneration),
+		})
+		require.NotNil(t, shortOffer.Offer)
+		require.Equal(t, "approved", string(shortOffer.Offer.Outcome))
+		require.NotNil(t, shortOffer.Offer.OfferExpiresAt)
+		var expiredDecision model.DecisionID
+		require.NoError(t, db.QueryRow(ctx, `SELECT decision_id FROM bnpl.checkout_sessions WHERE public_token=$1`, expiring.Token).Scan(&expiredDecision))
+		require.Eventually(t, func() bool { return !app.Infrastructure.Clock.Now().UTC().Before(*shortOffer.Offer.OfferExpiresAt) }, 5*time.Second, 50*time.Millisecond)
+		expiredRead := callPaymentLinkAcceptance(t, router, paymentLinkAcceptanceRequest{method: http.MethodGet, path: expiredPath, auth: expiredAuth, status: http.StatusOK})
+		require.Equal(t, model.OpenCheckoutSessionStatus, expiredRead.Status)
+		require.False(t, expiredRead.NewCommitmentAllowed)
+		require.Equal(t, shortOffer.Offer.OfferExpiresAt, expiredRead.Offer.OfferExpiresAt)
+		_, err := app.UseCases.PolicyManagement.Expire(
+			ctx,
+			shortAssignment.ID,
+			policymanagementuc.ExpireInput{CommandID: uuid.New(), ValidUntil: app.Infrastructure.Clock.Now().UTC(), Reason: "Restore ordinary decision TTL in isolated E2E"},
+			uuid.New(),
+		)
+		require.NoError(t, err)
+		renewed := callPaymentLinkAcceptance(t, router, paymentLinkAcceptanceRequest{
+			method: http.MethodPut, path: expiredPath + "/selection", auth: expiredAuth, status: http.StatusOK,
+			body: fmt.Sprintf(`{"plan_version_id":%q,"expected_evaluation_generation":%d}`, primary.PlanVersionID.String(), expiredRead.EvaluationGeneration),
+		})
+		require.NotNil(t, renewed.Offer)
+		require.Equal(t, "approved", string(renewed.Offer.Outcome))
+		require.Equal(t, shortOffer.EvaluationGeneration+1, renewed.EvaluationGeneration)
+		require.NotNil(t, renewed.Offer.OfferExpiresAt)
+		require.True(t, renewed.Offer.OfferExpiresAt.After(*shortOffer.Offer.OfferExpiresAt))
+		var renewedDecision model.DecisionID
+		require.NoError(t, db.QueryRow(ctx, `SELECT decision_id FROM bnpl.checkout_sessions WHERE public_token=$1`, expiring.Token).Scan(&renewedDecision))
+		require.NotEqual(t, expiredDecision, renewedDecision)
+		var oldExpiry time.Time
+		require.NoError(t, db.QueryRow(ctx, `SELECT expires_at FROM bnpl.decisions WHERE id=$1`, expiredDecision).Scan(&oldExpiry))
+		require.True(t, oldExpiry.Equal(*shortOffer.Offer.OfferExpiresAt))
+		t.Run("concurrent_same_plan_reevaluation", func(t *testing.T) {
+			start := make(chan struct{})
+			var workers sync.WaitGroup
+			results := make([]*httptest.ResponseRecorder, 2)
+			body := fmt.Sprintf(`{"plan_version_id":%q,"expected_evaluation_generation":%d}`, primary.PlanVersionID.String(), renewed.EvaluationGeneration)
+			for i := range results {
+				workers.Go(func() {
+					<-start
+					req := httptest.NewRequest(http.MethodPut, expiredPath+"/selection", strings.NewReader(body))
+					req.Header.Set("Content-Type", "application/json")
+					for name, value := range expiredAuth {
+						req.Header.Set(name, value)
+					}
+					res := httptest.NewRecorder()
+					router.ServeHTTP(res, req)
+					results[i] = res
+				})
+			}
+			close(start)
+			workers.Wait()
+			var succeeded int
+			for _, result := range results {
+				require.Contains(t, []int{http.StatusOK, http.StatusConflict}, result.Code, result.Body.String())
+				if result.Code == http.StatusOK {
+					succeeded++
+					var response struct {
+						Data paymentLinkAcceptanceData `json:"data"`
+					}
+					require.NoError(t, json.Unmarshal(result.Body.Bytes(), &response))
+					require.Equal(t, renewed.EvaluationGeneration+1, response.Data.EvaluationGeneration)
+				}
+			}
+			require.Positive(t, succeeded)
+			var generation, decisions int
+			var bound model.DecisionID
+			require.NoError(t, db.QueryRow(ctx, `SELECT s.evaluation_generation,s.decision_id,(SELECT count(*) FROM bnpl.checkout_point_decision_sources d WHERE d.checkout_session_id=s.id) FROM bnpl.checkout_sessions s WHERE s.public_token=$1`, expiring.Token).Scan(&generation, &bound, &decisions))
+			require.Equal(t, renewed.EvaluationGeneration+1, generation)
+			require.Equal(t, 3, decisions, "initial, renewed and one concurrent selection only")
+			require.NotEqual(t, renewedDecision, bound)
+		})
+	})
 	auth := authHeaders(customer.subjectID, permission.CheckoutSessionsReadSelf.Code, permission.CheckoutSessionsStartSelf.Code)
 	creationKey := uuid.NewString()
 	auth[header.IdempotencyKey] = creationKey
@@ -371,6 +540,12 @@ func TestE2E_FreshPointFirstPurchaseWithMultiplePlans(t *testing.T) {
 	confirmed := confirmFakeProviderCheckout(t, router, db, auth, created.Token, path, offered.EvaluationGeneration)
 	require.True(t, confirmed.PaymentRequired)
 	require.NotEmpty(t, confirmed.RedirectURL)
+	// No current-generation selection may replace the commercially admitted
+	// contract; the exact predecessor request remains an immutable replay.
+	callPaymentLinkAcceptance(t, router, paymentLinkAcceptanceRequest{
+		method: http.MethodPut, path: path + "/selection", auth: auth, status: http.StatusForbidden,
+		body: fmt.Sprintf(`{"plan_version_id":%q,"expected_evaluation_generation":%d}`, primary.PlanVersionID.String(), offered.EvaluationGeneration),
+	})
 
 	var contract model.ContractID
 	var paymentIntent string

@@ -231,7 +231,16 @@ func prepareFakeProviderCheckoutCreditWithPolicy(
 		"8b000001-0000-4000-8000-000000000001", "8a000001-0000-4000-8000-000000000001", "1000000014")
 }
 
-func prepareFakeProviderCheckoutBuyer(ctx context.Context, t *testing.T, app *bootstrap.App, db *pgxpool.Pool, merchantProfileID model.MerchantProfileID, provisionCheckoutPolicy, configureShared bool, subjectID, externalID, nationalCode string) fakeProviderCheckoutCustomer {
+func prepareFakeProviderCheckoutBuyer(
+	ctx context.Context,
+	t *testing.T,
+	app *bootstrap.App,
+	db *pgxpool.Pool,
+	merchantProfileID model.MerchantProfileID,
+	provisionCheckoutPolicy, configureShared bool,
+	subjectID, externalID, nationalCode string,
+	beforeAllocation ...func(fakeProviderCheckoutCustomer),
+) fakeProviderCheckoutCustomer {
 	t.Helper()
 	admin := localFakeProviderActor()
 	reviewer := localFakeProviderActor()
@@ -278,6 +287,11 @@ func prepareFakeProviderCheckoutBuyer(ctx context.Context, t *testing.T, app *bo
 	require.NoError(t, err)
 	require.NotEqual(t, customerID.UUID(), externalCustomer.UUID())
 	require.Equal(t, nationalCode, persistedNationalCode)
+
+	// Observe the real denied state before the governed allocation is granted.
+	for _, observe := range beforeAllocation {
+		observe(fakeProviderCheckoutCustomer{id: customerID, externalID: externalCustomer, subjectID: customerAuth.SubjectID})
+	}
 
 	makeFakeProviderPolicy(
 		t,

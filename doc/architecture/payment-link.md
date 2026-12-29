@@ -52,8 +52,7 @@ currency and optional `description` (512 characters, no control characters).
 The authenticated GET returns each valid exact plan version and preview,
 without creating a Decision or Contract. Selection PUT for Point uses
 `plan_version_id` and `expected_evaluation_generation` (omit `credit_kind`); Outlet selection instead supplies `credit_kind` and `expected_evaluation_generation` (omit `plan_version_id`). Both endpoints reject mixed or missing choices, unknown fields and trailing JSON; two plans of the same
-credit kind are distinct. Every explicit Point choice consumes the observed generation. Before commitment, reselecting a valid plan replaces
-the uncommitted Decision and fences its generation. An initiated commitment,
+credit kind are distinct. Every explicit Point choice consumes the observed generation. A lost-response replay supplies the consumed predecessor generation and the same exact version; it returns the stored Offer unchanged. A fresh selection supplies the current observed generation and re-evaluates even the same exact version before commitment (including after a denial or Offer expiry while the session is open). Older generations conflict. The new Decision supersedes the session binding, never rewrites historical Decision evidence, and is not a financial claim. An initiated commitment,
 its selected version, accepted Annex, commission and settlement quote are
 immutable for retry and recovery. Legacy Outlet credit-kind selection remains.
 

@@ -103,5 +103,5 @@ type PointCheckoutPlanTxQueryer interface {
 // before a contract, confirmation or financial claim exists. The caller holds
 // the exact source generation lock, and the replacement Decision is atomic.
 type PointCheckoutPlanSelectionTxQueryer interface {
-	SupersedePointCheckoutSelection(context.Context, model.PointCheckoutSource, model.FinancingPlanVersionID) (model.PointCheckoutSource, error)
+	SupersedePointCheckoutSelection(context.Context, model.PointCheckoutSource) (model.PointCheckoutSource, error)
 }

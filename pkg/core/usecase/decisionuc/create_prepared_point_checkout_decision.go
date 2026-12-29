@@ -85,11 +85,11 @@ func (uc *UseCase) createPointDecisionTx(
 	}
 
 	// Every explicit public choice consumes its observed generation, including
-	// the first selection. A second concurrent different choice with the same
-	// client generation cannot supersede the first without seeing its result.
+	// the first selection and a new explicit choice of the same plan. Concurrent
+	// commands from the same observation cannot both consume that generation.
 	if input.Selection.IsValid() {
-		change := id.IsZero()
-		if !id.IsZero() {
+		change := input.ExplicitSelection || id.IsZero()
+		if !change {
 			bound, err := pointQ.GetPointCheckoutDecisionSource(ctx, id)
 			if err != nil {
 				return CreateOutput{}, err
@@ -101,7 +101,7 @@ func (uc *UseCase) createPointDecisionTx(
 			if !ok {
 				return CreateOutput{}, cerr.ServiceUnavailable(fmt.Errorf("point selection storage unavailable"))
 			}
-			input.Source, err = selector.SupersedePointCheckoutSelection(ctx, input.Source, input.Selection.PlanVersionID)
+			input.Source, err = selector.SupersedePointCheckoutSelection(ctx, input.Source)
 			if cerr.IsCode(err, cerr.CodeResourceNotFound) {
 				return CreateOutput{}, cerr.Conflict(fmt.Errorf("point selection can no longer change"))
 			}

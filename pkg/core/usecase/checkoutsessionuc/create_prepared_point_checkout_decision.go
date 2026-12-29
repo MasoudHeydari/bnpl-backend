@@ -20,22 +20,38 @@ func (uc *UseCase) CreatePreparedPointCheckoutDecision(
 	kind model.CreditKind,
 	selection ...model.PointActivationPlanSelection,
 ) (decisionuc.CreateOutput, error) {
-	if subject.IsZero() {
-		return decisionuc.CreateOutput{}, extcustomer.VerifiedEvidenceRequired()
-	}
-
-	verified, err := extcustomer.ResolveVerifiedSubject(ctx, uc.customerSubjectResolver, subject)
-	if err != nil {
-		return decisionuc.CreateOutput{}, err
-	}
-
 	var chosen model.PointActivationPlanSelection
 	if len(selection) == 1 {
 		chosen = selection[0]
 	}
+
+	return uc.createPreparedPointCheckoutDecision(
+		ctx,
+		agreements,
+		annex,
+		decisionuc.PointEvaluationInput{Source: source, Subject: subject, Kind: kind, Selection: chosen},
+	)
+}
+
+func (uc *UseCase) createPreparedPointCheckoutDecision(
+	ctx context.Context,
+	agreements *agreementuc.UseCase,
+	annex agreementuc.PointAnnexDraftSources,
+	input decisionuc.PointEvaluationInput,
+) (decisionuc.CreateOutput, error) {
+	if input.Subject.IsZero() {
+		return decisionuc.CreateOutput{}, extcustomer.VerifiedEvidenceRequired()
+	}
+
+	verified, err := extcustomer.ResolveVerifiedSubject(ctx, uc.customerSubjectResolver, input.Subject)
+	if err != nil {
+		return decisionuc.CreateOutput{}, err
+	}
+
+	input.Verified = verified
 	return uc.decision.CreatePreparedPointCheckoutDecision(
 		ctx,
 		decisionuc.PointEvaluationSources{Checkout: uc.checkoutSession, Agreements: agreements, Annex: annex},
-		decisionuc.PointEvaluationInput{Source: source, Subject: subject, Verified: verified, Kind: kind, Selection: chosen},
+		input,
 	)
 }

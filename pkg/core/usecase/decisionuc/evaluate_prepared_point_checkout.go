@@ -31,6 +31,9 @@ type PointEvaluationInput struct {
 	Verified  extcustomer.ResolveBySubjectOutput
 	Kind      model.CreditKind
 	Selection model.PointActivationPlanSelection
+	// ExplicitSelection consumes the observed generation even for the same
+	// plan. Confirmation and recovery never set this flag.
+	ExplicitSelection bool
 }
 
 // PointEvaluation is an internal eligibility assessment, not a Decision,
