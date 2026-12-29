@@ -122,7 +122,8 @@ func (uc *UseCase) requireCollectionDispatch(ctx context.Context, tx repo.Tx, co
 		return 0, err
 	}
 	generation := execution.Generation
-	row, err := uc.batches.Tx(tx).LockByID(ctx, intent.BatchID)
+	batchesQ := uc.batches.Tx(tx)
+	row, err := batchesQ.LockByID(ctx, intent.BatchID)
 	if err != nil {
 		return generation, err
 	}
@@ -144,7 +145,8 @@ func (uc *UseCase) requireCollectionDispatch(ctx context.Context, tx repo.Tx, co
 	if err != nil || initial.Provider != "sep" {
 		return generation, cerr.Conflict(fmt.Errorf("collection predecessor is not a durable SEP payment"))
 	}
-	profile, err := uc.customer.Tx(tx).LockByID(ctx, row.CustomerID)
+	customerQ := uc.customer.Tx(tx)
+	profile, err := customerQ.LockByID(ctx, row.CustomerID)
 	if err != nil {
 		return generation, err
 	}
@@ -251,7 +253,8 @@ func (uc *UseCase) runCollectionSepReplacement(ctx context.Context, command coll
 			if err != nil {
 				return err
 			}
-			row, err := uc.batches.Tx(tx).GetByID(ctx, intent.BatchID)
+			batchesQ := uc.batches.Tx(tx)
+			row, err := batchesQ.GetByID(ctx, intent.BatchID)
 			if err != nil {
 				return err
 			}

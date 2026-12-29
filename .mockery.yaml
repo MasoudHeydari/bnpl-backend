@@ -264,6 +264,14 @@ packages:
         config:
           structname: OTPConsumeAuthorizer
 
+  github.com/parstis/bnpl-backend/pkg/core/usecase/policymanagementuc:
+    interfaces:
+      PointCommercialPolicies:
+        config:
+          dir: "pkg/core/mock/policymanagementucmock"
+          pkgname: "policymanagementucmock"
+          structname: PointCommercialPolicies
+
   github.com/parstis/bnpl-backend/pkg/core/usecase/checkoutsessionuc:
     interfaces:
       pointConfirmationReader:

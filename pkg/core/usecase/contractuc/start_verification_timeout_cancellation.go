@@ -16,7 +16,8 @@ import (
 func (uc *UseCase) StartVerificationTimeoutCancellation(ctx context.Context, sessionID model.CheckoutSessionID) (bool, error) {
 	var started bool
 	err := uc.pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
-		peek, err := uc.checkoutSession.Conn(conn).GetByID(ctx, sessionID)
+		checkoutSessionQ := uc.checkoutSession.Conn(conn)
+		peek, err := checkoutSessionQ.GetByID(ctx, sessionID)
 		if err != nil {
 			return err
 		}
@@ -24,14 +25,17 @@ func (uc *UseCase) StartVerificationTimeoutCancellation(ctx context.Context, ses
 			return nil
 		}
 		return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
-			if _, err := uc.customerProfile.Tx(tx).LockByID(ctx, *peek.CustomerID); err != nil {
+			customerQ := uc.customerProfile.Tx(tx)
+			if _, err := customerQ.LockByID(ctx, *peek.CustomerID); err != nil {
 				return err
 			}
-			row, err := uc.contract.Tx(tx).LockByID(ctx, *peek.ContractID)
+			contractQ := uc.contract.Tx(tx)
+			row, err := contractQ.LockByID(ctx, *peek.ContractID)
 			if err != nil {
 				return err
 			}
-			session, err := uc.checkoutSession.Tx(tx).LockByID(ctx, sessionID)
+			checkoutSessionQ := uc.checkoutSession.Tx(tx)
+			session, err := checkoutSessionQ.LockByID(ctx, sessionID)
 			if err != nil {
 				return err
 			}
@@ -51,14 +55,16 @@ func (uc *UseCase) StartVerificationTimeoutCancellation(ctx context.Context, ses
 			if row.FinancialMerchantEntitlementID == nil {
 				return nil
 			}
-			blocked, err := uc.paymentAttempt.Tx(tx).HasBlockingAttemptForContract(ctx, row.ID)
+			paymentAttemptQ := uc.paymentAttempt.Tx(tx)
+			blocked, err := paymentAttemptQ.HasBlockingAttemptForContract(ctx, row.ID)
 			if err != nil || blocked {
 				return err
 			}
-			if active, err := uc.installment.Tx(tx).HasUnreleasedRepaymentClaims(ctx, row.ID); err != nil || active {
+			installmentQ := uc.installment.Tx(tx)
+			if active, err := installmentQ.HasUnreleasedRepaymentClaims(ctx, row.ID); err != nil || active {
 				return err
 			}
-			if _, err := uc.installment.Tx(tx).LockByContractID(ctx, row.ID); err != nil {
+			if _, err := installmentQ.LockByContractID(ctx, row.ID); err != nil {
 				return err
 			}
 			key := "merchant-verification-timeout:" + session.ID.String()

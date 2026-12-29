@@ -379,7 +379,8 @@ func (s *cancellationExternalRequestStep) Execute(
 	err = s.pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
 		return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
 			var readErr error
-			activeClaims, claimErr := s.installments.Tx(tx).HasUnreleasedRepaymentClaims(ctx, contractRow.ID)
+			installmentQ := s.installments.Tx(tx)
+			activeClaims, claimErr := installmentQ.HasUnreleasedRepaymentClaims(ctx, contractRow.ID)
 			if claimErr != nil {
 				return claimErr
 			}
@@ -628,7 +629,8 @@ func (s *cancellationExternalAcceptedStep) ExecuteTx(
 		}
 	}
 
-	if _, err = s.charges.Tx(tx).CancelUnpaidByContractID(ctx, contractID, now); err != nil {
+	installmentChargeQ := s.charges.Tx(tx)
+	if _, err = installmentChargeQ.CancelUnpaidByContractID(ctx, contractID, now); err != nil {
 		return saga.StepResult{}, err
 	}
 	canceled, err := installmentQ.CancelUnpaidByContractID(ctx, contractID, now)

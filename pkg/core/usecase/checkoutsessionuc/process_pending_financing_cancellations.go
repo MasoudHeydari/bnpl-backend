@@ -18,7 +18,8 @@ func (uc *UseCase) ProcessPendingFinancingCancellations(ctx context.Context) err
 	var rows []model.CheckoutSession
 	err := uc.pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
 		var err error
-		rows, err = uc.checkoutSession.Conn(conn).ListPendingFinancingCancellations(ctx, uc.expiryBatchSize)
+		checkoutSessionQ := uc.checkoutSession.Conn(conn)
+		rows, err = checkoutSessionQ.ListPendingFinancingCancellations(ctx, uc.expiryBatchSize)
 		return err
 	})
 	if err != nil {
