@@ -48,6 +48,7 @@ func mustTestCancellationSagaDeps(
 		settings.RetryMaxDelay,
 		contractfixture.Settlement{},
 		mock.NewCustomerProfile(t),
+		mock.NewFinancialCommandExecutions(t), mock.NewInstallment(t), mock.NewInstallmentCharge(t),
 	)
 	require.NoError(t, err)
 
@@ -210,6 +211,7 @@ func TestNew_ConfigValidation(t *testing.T) {
 			settings.RetryMaxDelay,
 			contractfixture.Settlement{},
 			mock.NewCustomerProfile(t),
+			mock.NewFinancialCommandExecutions(t), mock.NewInstallment(t), mock.NewInstallmentCharge(t),
 		)
 		require.NoError(t, err)
 		uc, err := New(

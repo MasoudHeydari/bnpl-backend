@@ -233,7 +233,8 @@ const (
 	// TechnicalFailureCheckoutReason indicates BNPL terminated the checkout after
 	// verifying there is no successful or unknown financial effect. It must not
 	// be used as a stand-in for customer or merchant abandonment.
-	TechnicalFailureCheckoutReason CheckoutCancellationReason = "technical_failure"
+	TechnicalFailureCheckoutReason            CheckoutCancellationReason = "technical_failure"
+	MerchantVerificationTimeoutCheckoutReason CheckoutCancellationReason = "merchant_verification_timeout"
 )
 
 // IsValid reports whether the cancellation reason is a known canonical value.
@@ -241,7 +242,7 @@ func (r CheckoutCancellationReason) IsValid() bool {
 	switch r {
 	case CustomerCanceledCheckoutReason,
 		MerchantCanceledCheckoutReason,
-		TechnicalFailureCheckoutReason:
+		TechnicalFailureCheckoutReason, MerchantVerificationTimeoutCheckoutReason:
 		return true
 
 	default:
@@ -296,7 +297,7 @@ var checkoutSessionStatusTransitions = newStatusTransitionTable(
 			CompletedCheckoutSessionStatus,
 			CancellationPendingCheckoutSessionStatus,
 		},
-		// Future authoritative FC compensation may terminalize cancellation_pending.
+		// Only authoritative FC compensation may terminalize cancellation_pending.
 		CancellationPendingCheckoutSessionStatus: {
 			CanceledCheckoutSessionStatus,
 		},

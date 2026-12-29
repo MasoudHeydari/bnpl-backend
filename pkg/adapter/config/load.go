@@ -622,6 +622,9 @@ func (c *Config) NewContractCancellationSagaDefinition(
 	clk clock.Clock,
 	merchantSettlement contractuc.MerchantSettlementPlanner,
 	customerProfile repo.CustomerProfile,
+	financialExecutions repo.FinancialCommandExecutions,
+	installments repo.Installment,
+	charges repo.InstallmentCharge,
 ) (saga.Definition, error) {
 	return newCancellationSagaDefinition(
 		pool,
@@ -632,6 +635,7 @@ func (c *Config) NewContractCancellationSagaDefinition(
 		c.Usecases.Sagas.ContractCancellation,
 		merchantSettlement,
 		customerProfile,
+		financialExecutions, installments, charges,
 	)
 }
 
@@ -1201,15 +1205,6 @@ func (c *Config) NewExternalInstallmentPaymentClient(
 	clk clock.Clock,
 ) (extinstallmentpayment.Client, error) {
 	return c.External.FinancialCore.newExternalInstallmentPaymentClient(breaker, clk)
-}
-
-// NewExternalContractCancellationClient constructs the configured Financial Core
-// contract cancellation client.
-func (c *Config) NewExternalContractCancellationClient() (
-	extcontractcancellation.Client,
-	error,
-) {
-	return c.External.FinancialCore.newExternalContractCancellationClient()
 }
 
 // String returns a JSON representation of c Config struct with secrets redacted.

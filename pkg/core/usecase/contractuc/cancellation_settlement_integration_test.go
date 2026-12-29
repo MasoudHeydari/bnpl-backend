@@ -89,28 +89,34 @@ func (p *cancellationSettlementProvider) Adjust(
 // first timeout. Its restarted caller must receive the same authoritative
 // result using only the same stored input.
 type cancellationTimeoutProvider struct {
-	command *extcontractcancellation.RequestCancellationInput
+	command *extcontractcancellation.FinancingCancellationCommand
+	receipt extcontractcancellation.FinancingCancellationReceipt
 	calls   int
 }
 
-func (p *cancellationTimeoutProvider) RequestCancellation(
-	_ context.Context,
-	input extcontractcancellation.RequestCancellationInput,
-) (extcontractcancellation.RequestCancellationResult, error) {
+func (p *cancellationTimeoutProvider) ApplyFinancingCancellation(_ context.Context, input extcontractcancellation.FinancingCancellationCommand) (extcontractcancellation.FinancingCancellationReceipt, error) {
 	p.calls++
-
 	if p.command == nil {
 		p.command = &input
-
-		return extcontractcancellation.RequestCancellationResult{}, context.DeadlineExceeded
+		p.receipt = extcontractcancellation.FinancingCancellationReceipt{
+			CancellationID: uuid.NewString(), MerchantEntitlementID: input.MerchantEntitlementID, CommittedAt: time.Now().UTC(),
+			DebtAdjustment: extcontractcancellation.CancellationDebtAdjustment{AdjustmentID: uuid.NewString(), Currency: input.Expected.Currency, PrincipalMinor: input.Expected.PrincipalMinor},
+		}
+		if input.Expected.UpfrontRefundMinor > 0 {
+			p.receipt.WalletRefund = &extcontractcancellation.CancellationWalletRefund{WalletPostingID: uuid.NewString(), Currency: input.Expected.Currency, RefundedMinor: input.Expected.UpfrontRefundMinor, WalletBalanceAfterMinor: input.Expected.UpfrontRefundMinor}
+		}
+		return extcontractcancellation.FinancingCancellationReceipt{}, context.DeadlineExceeded
 	}
-
+	return p.GetFinancingCancellationStatus(context.Background(), input)
+}
+func (p *cancellationTimeoutProvider) GetFinancingCancellationStatus(_ context.Context, input extcontractcancellation.FinancingCancellationCommand) (extcontractcancellation.FinancingCancellationReceipt, error) {
+	if p.command == nil {
+		return extcontractcancellation.FinancingCancellationReceipt{}, extcontractcancellation.ErrReceiptNotFound
+	}
 	if *p.command != input {
-		const op = "contractuc.cancellationTimeoutProvider.RequestCancellation"
-		return extcontractcancellation.RequestCancellationResult{}, extcontractcancellation.Ambiguous(errors.New(op + ": command identity changed"))
+		return extcontractcancellation.FinancingCancellationReceipt{}, extcontractcancellation.Ambiguous(errors.New("command identity changed"))
 	}
-
-	return extcontractcancellation.RequestCancellationResult{Accepted: true, ReusedIdempotentResult: true}, nil
+	return p.receipt, nil
 }
 
 func verifyCancellationOfCompletedSettlement(
@@ -185,9 +191,11 @@ JOIN merchant_settlement_plans p ON p.id=i.plan_id WHERE p.contract_id=$1`,
 	uc.CancellationSaga.AllowInitiation = false
 	replay, err := uc.Cancel(ctx, input)
 	require.NoError(t, err)
-	require.Equal(t, CancelResultAlreadyCanceled, replay.Result)
+	var sagaError string
+	_ = f.pool.Pool.QueryRow(f.ctx, "SELECT coalesce(last_error,'') FROM saga_instances WHERE subject_id=$1 ORDER BY created_at DESC LIMIT 1", f.contract.String()).Scan(&sagaError)
+	require.Equal(t, CancelResultAlreadyCanceled, replay.Result, "saga error: %s", sagaError)
 	require.NotNil(t, replay.Contract.CancellationFinancialCoreAcceptedAt)
-	require.Equal(t, 2, cancellationProvider.calls)
+	require.Equal(t, 1, cancellationProvider.calls)
 
 	assertCanceledSettlementHistory(t, f, settlementProvider, rowID)
 	verifyRefundAfterCompletedCancellation(t, f, settlementUC, settlementProvider, refund)
@@ -213,6 +221,7 @@ func configureRealCancellationSaga(
 		time.Minute,
 		uc.merchantSettlement,
 		uc.customerProfile,
+		financialcommandexecutionrp.New(), uc.installment, uc.installmentCharge,
 	)
 	require.NoError(t, err)
 	registry, err := saga.NewRegistry(definition)

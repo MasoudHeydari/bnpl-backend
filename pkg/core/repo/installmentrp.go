@@ -169,6 +169,9 @@ type InstallmentConnQueryer interface {
 
 // InstallmentTxQueryer exposes transaction-scoped installment operations.
 type InstallmentTxQueryer interface {
+	// CancelUnpaidByContractID cancels the locked unpaid schedule after a verified financing receipt.
+	CancelUnpaidByContractID(context.Context, model.ContractID, time.Time) (int64, error)
+	HasUnreleasedRepaymentClaims(context.Context, model.ContractID) (bool, error)
 	// InstallmentQueryer provides shared installment query operations.
 	InstallmentQueryer
 

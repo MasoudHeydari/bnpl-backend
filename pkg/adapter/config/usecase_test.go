@@ -191,6 +191,7 @@ func TestContract_newUseCase_Validation(t *testing.T) {
 			time.Minute,
 			contractfixture.Settlement{},
 			mock.NewCustomerProfile(t),
+			mock.NewFinancialCommandExecutions(t), mock.NewInstallment(t), mock.NewInstallmentCharge(t),
 		)
 		require.NoError(t, err)
 

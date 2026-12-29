@@ -1008,6 +1008,7 @@ func newPointPaymentContractUseCase(t *testing.T, f *securityFixture, fcClient f
 		time.Minute,
 		planner,
 		profiles,
+		financialcommandexecutionrp.New(), installmentrp.New(), installmentchargerp.New(),
 	)
 	require.NoError(t, err)
 	policies, err := checkoutcatalog.NewRegistry()

@@ -982,8 +982,8 @@ SET
 	cancellation_request_fingerprint = $5,
 	cancellation_requested_at = $6,
 	cancellation_financial_core_idempotency_key = $7,
-	cancellation_tenant_id = $8,
-	cancellation_context_id = $9,
+	cancellation_tenant_id = NULLIF($8::uuid,'00000000-0000-0000-0000-000000000000'::uuid),
+	cancellation_context_id = NULLIF($9::uuid,'00000000-0000-0000-0000-000000000000'::uuid),
 	cancellation_financial_core_accepted_at = NULL,
 	updated_at = $10
 WHERE id = $1
@@ -1044,6 +1044,7 @@ func MarkCanceledAfterCancellation[Q postgres.Queryer](
 UPDATE contracts
 SET
 	status = $2,
+	remaining_principal_amount_minor = 0,
 	canceled_at = COALESCE(canceled_at, $3),
 	cancellation_financial_core_accepted_at = COALESCE(cancellation_financial_core_accepted_at, $3),
 	updated_at = $4

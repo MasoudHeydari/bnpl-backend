@@ -38,53 +38,53 @@ func (_m *ContractCancellationClient) EXPECT() *ContractCancellationClient_Expec
 	return &ContractCancellationClient_Expecter{mock: &_m.Mock}
 }
 
-// RequestCancellation provides a mock function for the type ContractCancellationClient
-func (_mock *ContractCancellationClient) RequestCancellation(ctx context.Context, input contractcancellation.RequestCancellationInput) (contractcancellation.RequestCancellationResult, error) {
-	ret := _mock.Called(ctx, input)
+// ApplyFinancingCancellation provides a mock function for the type ContractCancellationClient
+func (_mock *ContractCancellationClient) ApplyFinancingCancellation(context1 context.Context, financingCancellationCommand contractcancellation.FinancingCancellationCommand) (contractcancellation.FinancingCancellationReceipt, error) {
+	ret := _mock.Called(context1, financingCancellationCommand)
 
 	if len(ret) == 0 {
-		panic("no return value specified for RequestCancellation")
+		panic("no return value specified for ApplyFinancingCancellation")
 	}
 
-	var r0 contractcancellation.RequestCancellationResult
+	var r0 contractcancellation.FinancingCancellationReceipt
 	var r1 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, contractcancellation.RequestCancellationInput) (contractcancellation.RequestCancellationResult, error)); ok {
-		return returnFunc(ctx, input)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, contractcancellation.FinancingCancellationCommand) (contractcancellation.FinancingCancellationReceipt, error)); ok {
+		return returnFunc(context1, financingCancellationCommand)
 	}
-	if returnFunc, ok := ret.Get(0).(func(context.Context, contractcancellation.RequestCancellationInput) contractcancellation.RequestCancellationResult); ok {
-		r0 = returnFunc(ctx, input)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, contractcancellation.FinancingCancellationCommand) contractcancellation.FinancingCancellationReceipt); ok {
+		r0 = returnFunc(context1, financingCancellationCommand)
 	} else {
-		r0 = ret.Get(0).(contractcancellation.RequestCancellationResult)
+		r0 = ret.Get(0).(contractcancellation.FinancingCancellationReceipt)
 	}
-	if returnFunc, ok := ret.Get(1).(func(context.Context, contractcancellation.RequestCancellationInput) error); ok {
-		r1 = returnFunc(ctx, input)
+	if returnFunc, ok := ret.Get(1).(func(context.Context, contractcancellation.FinancingCancellationCommand) error); ok {
+		r1 = returnFunc(context1, financingCancellationCommand)
 	} else {
 		r1 = ret.Error(1)
 	}
 	return r0, r1
 }
 
-// ContractCancellationClient_RequestCancellation_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'RequestCancellation'
-type ContractCancellationClient_RequestCancellation_Call struct {
+// ContractCancellationClient_ApplyFinancingCancellation_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ApplyFinancingCancellation'
+type ContractCancellationClient_ApplyFinancingCancellation_Call struct {
 	*mock.Call
 }
 
-// RequestCancellation is a helper method to define mock.On call
-//   - ctx context.Context
-//   - input contractcancellation.RequestCancellationInput
-func (_e *ContractCancellationClient_Expecter) RequestCancellation(ctx any, input any) *ContractCancellationClient_RequestCancellation_Call {
-	return &ContractCancellationClient_RequestCancellation_Call{Call: _e.mock.On("RequestCancellation", ctx, input)}
+// ApplyFinancingCancellation is a helper method to define mock.On call
+//   - context1 context.Context
+//   - financingCancellationCommand contractcancellation.FinancingCancellationCommand
+func (_e *ContractCancellationClient_Expecter) ApplyFinancingCancellation(context1 any, financingCancellationCommand any) *ContractCancellationClient_ApplyFinancingCancellation_Call {
+	return &ContractCancellationClient_ApplyFinancingCancellation_Call{Call: _e.mock.On("ApplyFinancingCancellation", context1, financingCancellationCommand)}
 }
 
-func (_c *ContractCancellationClient_RequestCancellation_Call) Run(run func(ctx context.Context, input contractcancellation.RequestCancellationInput)) *ContractCancellationClient_RequestCancellation_Call {
+func (_c *ContractCancellationClient_ApplyFinancingCancellation_Call) Run(run func(context1 context.Context, financingCancellationCommand contractcancellation.FinancingCancellationCommand)) *ContractCancellationClient_ApplyFinancingCancellation_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
 			arg0 = args[0].(context.Context)
 		}
-		var arg1 contractcancellation.RequestCancellationInput
+		var arg1 contractcancellation.FinancingCancellationCommand
 		if args[1] != nil {
-			arg1 = args[1].(contractcancellation.RequestCancellationInput)
+			arg1 = args[1].(contractcancellation.FinancingCancellationCommand)
 		}
 		run(
 			arg0,
@@ -94,12 +94,78 @@ func (_c *ContractCancellationClient_RequestCancellation_Call) Run(run func(ctx 
 	return _c
 }
 
-func (_c *ContractCancellationClient_RequestCancellation_Call) Return(requestCancellationResult contractcancellation.RequestCancellationResult, err error) *ContractCancellationClient_RequestCancellation_Call {
-	_c.Call.Return(requestCancellationResult, err)
+func (_c *ContractCancellationClient_ApplyFinancingCancellation_Call) Return(financingCancellationReceipt contractcancellation.FinancingCancellationReceipt, err error) *ContractCancellationClient_ApplyFinancingCancellation_Call {
+	_c.Call.Return(financingCancellationReceipt, err)
 	return _c
 }
 
-func (_c *ContractCancellationClient_RequestCancellation_Call) RunAndReturn(run func(ctx context.Context, input contractcancellation.RequestCancellationInput) (contractcancellation.RequestCancellationResult, error)) *ContractCancellationClient_RequestCancellation_Call {
+func (_c *ContractCancellationClient_ApplyFinancingCancellation_Call) RunAndReturn(run func(context1 context.Context, financingCancellationCommand contractcancellation.FinancingCancellationCommand) (contractcancellation.FinancingCancellationReceipt, error)) *ContractCancellationClient_ApplyFinancingCancellation_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// GetFinancingCancellationStatus provides a mock function for the type ContractCancellationClient
+func (_mock *ContractCancellationClient) GetFinancingCancellationStatus(context1 context.Context, financingCancellationCommand contractcancellation.FinancingCancellationCommand) (contractcancellation.FinancingCancellationReceipt, error) {
+	ret := _mock.Called(context1, financingCancellationCommand)
+
+	if len(ret) == 0 {
+		panic("no return value specified for GetFinancingCancellationStatus")
+	}
+
+	var r0 contractcancellation.FinancingCancellationReceipt
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, contractcancellation.FinancingCancellationCommand) (contractcancellation.FinancingCancellationReceipt, error)); ok {
+		return returnFunc(context1, financingCancellationCommand)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, contractcancellation.FinancingCancellationCommand) contractcancellation.FinancingCancellationReceipt); ok {
+		r0 = returnFunc(context1, financingCancellationCommand)
+	} else {
+		r0 = ret.Get(0).(contractcancellation.FinancingCancellationReceipt)
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, contractcancellation.FinancingCancellationCommand) error); ok {
+		r1 = returnFunc(context1, financingCancellationCommand)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// ContractCancellationClient_GetFinancingCancellationStatus_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'GetFinancingCancellationStatus'
+type ContractCancellationClient_GetFinancingCancellationStatus_Call struct {
+	*mock.Call
+}
+
+// GetFinancingCancellationStatus is a helper method to define mock.On call
+//   - context1 context.Context
+//   - financingCancellationCommand contractcancellation.FinancingCancellationCommand
+func (_e *ContractCancellationClient_Expecter) GetFinancingCancellationStatus(context1 any, financingCancellationCommand any) *ContractCancellationClient_GetFinancingCancellationStatus_Call {
+	return &ContractCancellationClient_GetFinancingCancellationStatus_Call{Call: _e.mock.On("GetFinancingCancellationStatus", context1, financingCancellationCommand)}
+}
+
+func (_c *ContractCancellationClient_GetFinancingCancellationStatus_Call) Run(run func(context1 context.Context, financingCancellationCommand contractcancellation.FinancingCancellationCommand)) *ContractCancellationClient_GetFinancingCancellationStatus_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 contractcancellation.FinancingCancellationCommand
+		if args[1] != nil {
+			arg1 = args[1].(contractcancellation.FinancingCancellationCommand)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *ContractCancellationClient_GetFinancingCancellationStatus_Call) Return(financingCancellationReceipt contractcancellation.FinancingCancellationReceipt, err error) *ContractCancellationClient_GetFinancingCancellationStatus_Call {
+	_c.Call.Return(financingCancellationReceipt, err)
+	return _c
+}
+
+func (_c *ContractCancellationClient_GetFinancingCancellationStatus_Call) RunAndReturn(run func(context1 context.Context, financingCancellationCommand contractcancellation.FinancingCancellationCommand) (contractcancellation.FinancingCancellationReceipt, error)) *ContractCancellationClient_GetFinancingCancellationStatus_Call {
 	_c.Call.Return(run)
 	return _c
 }

@@ -94,6 +94,10 @@ type fakeContractCreator struct {
 	sepBlocked map[model.PaymentAttemptID]bool
 }
 
+func (f *fakeContractCreator) StartVerificationTimeoutCancellation(context.Context, model.CheckoutSessionID) (bool, error) {
+	return false, errors.New("unexpected verification timeout cancellation in confirmation fixture")
+}
+
 func (f *fakeContractCreator) CheckoutSepActionBlocked(_ context.Context, _ repo.Tx, id model.PaymentAttemptID) (bool, error) {
 	return f.sepBlocked[id], nil
 }

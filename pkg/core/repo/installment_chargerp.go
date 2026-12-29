@@ -25,6 +25,8 @@ type InstallmentChargeConnQueryer interface {
 
 // InstallmentChargeTxQueryer exposes transaction-scoped installment charge operations.
 type InstallmentChargeTxQueryer interface {
+	// CancelUnpaidByContractID retires unpaid components of a verified full cancellation.
+	CancelUnpaidByContractID(context.Context, model.ContractID, time.Time) (int64, error)
 	// LockByInstallmentIDs includes charges assessed after an attempt snapshot.
 	LockByInstallmentIDs(context.Context, []model.InstallmentID) ([]model.InstallmentCharge, error)
 	// InstallmentChargeQueryer provides shared installment charge query operations.

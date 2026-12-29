@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/parstis/bnpl-backend/pkg/core/commandreceipt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -17,6 +18,7 @@ import (
 
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/contractrp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/creditaccountrp"
+	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/financialcommandexecutionrp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/inboxrp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/installmentchargerp"
 	lognoop "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/log/noop"
@@ -821,8 +823,14 @@ func TestPostgreSQLCollections_AdditionalChargesRejectedDuringPayment(t *testing
 
 type cancellationClient struct{ accepted bool }
 
-func (c cancellationClient) RequestCancellation(context.Context, cancellation.RequestCancellationInput) (cancellation.RequestCancellationResult, error) {
-	return cancellation.RequestCancellationResult{Accepted: c.accepted}, nil
+func (c cancellationClient) GetFinancingCancellationStatus(context.Context, cancellation.FinancingCancellationCommand) (cancellation.FinancingCancellationReceipt, error) {
+	return cancellation.FinancingCancellationReceipt{}, cancellation.ErrReceiptNotFound
+}
+func (c cancellationClient) ApplyFinancingCancellation(_ context.Context, cmd cancellation.FinancingCancellationCommand) (cancellation.FinancingCancellationReceipt, error) {
+	if !c.accepted {
+		return cancellation.FinancingCancellationReceipt{}, cancellation.Ambiguous(fmt.Errorf("fixture cannot establish committed effects"))
+	}
+	return cancellation.FinancingCancellationReceipt{CancellationID: uuid.NewString(), MerchantEntitlementID: cmd.MerchantEntitlementID, CommittedAt: time.Now().UTC(), DebtAdjustment: cancellation.CancellationDebtAdjustment{AdjustmentID: uuid.NewString(), Currency: cmd.Expected.Currency, PrincipalMinor: cmd.Expected.PrincipalMinor}}, nil
 }
 
 func TestPostgreSQLCollections_AuthoritativeCancellationSaga(t *testing.T) {
@@ -832,10 +840,29 @@ func TestPostgreSQLCollections_AuthoritativeCancellationSaga(t *testing.T) {
 			customer, installment := f.seed(t)
 			_, e := f.uc.AssessCustomer(f.ctx, customer)
 			require.NoError(t, e)
-			f.exec(t, `UPDATE credit_accounts SET exposure_amount_minor=100 WHERE customer_id=$1`, customer)
-			f.exec(t, `UPDATE contracts SET status='canceling',cancellation_idempotency_key='test',cancellation_reason='customer_requested',cancellation_request_fingerprint=$2,cancellation_requested_at=$3,cancellation_financial_core_idempotency_key='test',cancellation_tenant_id=$4,cancellation_context_id=$5 WHERE customer_id=$1`, customer, "sha256:"+fmt.Sprintf("%064x", 1), f.now, uuid.New(), uuid.New())
+			f.exec(t, `UPDATE credit_accounts SET exposure_amount_minor=200 WHERE customer_id=$1`, customer)
+			f.exec(t, `UPDATE contracts SET requested_amount_minor=200,approved_financed_amount_minor=200,remaining_principal_amount_minor=200,status='canceling',cancellation_idempotency_key='test',cancellation_reason='customer_requested',cancellation_request_fingerprint=$2,cancellation_requested_at=$3,cancellation_financial_core_idempotency_key='test',cancellation_tenant_id=$4,cancellation_context_id=$5 WHERE customer_id=$1`, customer, "sha256:"+fmt.Sprintf("%064x", 1), f.now, uuid.New(), uuid.New())
 			var contract model.ContractID
 			require.NoError(t, f.pool.Pool.QueryRow(f.ctx, `SELECT contract_id FROM installments WHERE id=$1`, installment).Scan(&contract))
+			f.exec(t, `INSERT INTO merchant_commission_quotes (contract_id,merchant_profile_id,purchase_channel,financing_plan_code,gross_purchase_amount_minor,commission_rate_bps,commission_amount_minor,used_default_rate,currency,commission_policy_id,commission_policy_version,settlement_policy_id,settlement_policy_version,selection_evidence,relative_schedule)
+SELECT id,merchant_profile_id,purchase_channel,financing_plan_code,requested_amount_minor,0,0,false,currency,'runtime-commission','v1','runtime-settlement','v1',
+'[{"family":"merchant_commission","selection_timestamp":"2026-01-01T00:00:00Z","denied":false,"selected":[{"assignment_id":"fixture-commission","policy_id":"runtime-commission","policy_configuration_version":"v1"}]},{"family":"merchant_settlement","selection_timestamp":"2026-01-01T00:00:00Z","denied":false,"selected":[{"assignment_id":"fixture-settlement","policy_id":"runtime-settlement","policy_configuration_version":"v1"}]}]',
+'[{"month_offset":1,"day_of_month":10,"share_bps":10000}]' FROM contracts WHERE id=$1`, contract)
+
+			entitlement := model.ExternalMerchantEntitlementID(uuid.New())
+			f.exec(t, `UPDATE contracts SET financial_merchant_entitlement_id=$2,financial_receivable_id=$3 WHERE id=$1`, contract, entitlement, uuid.NewString())
+			version := int64(1)
+			original := fc.RecordMerchantEntitlementInput{SourceType: "bnpl_contract", SourceID: contract.String(), SourceVersion: &version, Currency: "IRR", ReceivableAmountMinor: 200, MerchantPayableAmountMinor: 200}
+			fingerprint, err := commandreceipt.Fingerprint(original)
+			require.NoError(t, err)
+			inputJSON, err := json.Marshal(original)
+			require.NoError(t, err)
+			var recognized time.Time
+			require.NoError(t, f.pool.Pool.QueryRow(f.ctx, "SELECT created_at FROM contracts WHERE id=$1", contract).Scan(&recognized))
+			evidenceJSON, err := json.Marshal(commandreceipt.MerchantEntitlementEvidence{MerchantEntitlementID: entitlement, RecognizedAt: recognized})
+			require.NoError(t, err)
+			f.exec(t, `INSERT INTO financial_command_executions(command_id,operation,fingerprint,immutable_input,status,generation,result,created_at,updated_at) VALUES($1,$2,$3,$4::jsonb,'succeeded',1,$5::jsonb,$6,$6)`, commandreceipt.MerchantEntitlementCommandID(contract), commandreceipt.MerchantEntitlementOperation, fingerprint, string(inputJSON), string(evidenceJSON), f.now)
+
 			definition, e := contractuc.NewCancellationSagaDefinition(
 				f.pool,
 				contractrp.New(),
@@ -846,6 +873,7 @@ func TestPostgreSQLCollections_AuthoritativeCancellationSaga(t *testing.T) {
 				time.Minute,
 				contractfixture.Settlement{},
 				customerprofilerp.New(),
+				financialcommandexecutionrp.New(), installmentrp.New(), installmentchargerp.New(),
 			)
 			require.NoError(t, e)
 			subjectType, subjectID := "contract", contract.String()
@@ -865,10 +893,7 @@ func TestPostgreSQLCollections_AuthoritativeCancellationSaga(t *testing.T) {
 						require.True(t, ok)
 						_, e = step.(saga.TransactionalStep).ExecuteTx(ctx, tx, instance)
 					} else {
-						require.Equal(t, saga.StepOutcomeCompensate, external.Outcome)
-						step, ok := definition.Step("contract_cancellation_local_started")
-						require.True(t, ok)
-						_, e = step.(saga.TransactionalCompensatableStep).CompensateTx(ctx, tx, instance)
+						require.Equal(t, saga.StepOutcomeReconcile, external.Outcome)
 					}
 					return e
 				})
@@ -880,7 +905,7 @@ func TestPostgreSQLCollections_AuthoritativeCancellationSaga(t *testing.T) {
 				require.Zero(t, f.scalar(t, `SELECT exposure_amount_minor FROM credit_accounts WHERE customer_id=$1`, customer))
 			} else {
 				require.Equal(t, AssessTransitionBlocked, after.Transition)
-				require.Equal(t, 100, f.scalar(t, `SELECT exposure_amount_minor FROM credit_accounts WHERE customer_id=$1`, customer))
+				require.Equal(t, 200, f.scalar(t, `SELECT exposure_amount_minor FROM credit_accounts WHERE customer_id=$1`, customer))
 			}
 		})
 	}

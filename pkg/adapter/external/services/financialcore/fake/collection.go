@@ -129,7 +129,7 @@ func (c *Client) Prepare(ctx context.Context, plan collectionpayment.Plan, key s
 	}
 	for _, item := range plan.Items {
 		ent, ok := c.entitlementsByID[item.MerchantEntitlementID.String()]
-		if !ok || ent.merchantID != item.MerchantID.String() || ent.customerID != plan.ExternalCustomerID.String() ||
+		if !ok || ent.canceled || ent.merchantID != item.MerchantID.String() || ent.customerID != plan.ExternalCustomerID.String() ||
 			ent.currency != string(plan.Currency) || ent.source.typ != "bnpl_contract" ||
 			ent.source.id != item.ContractID.String() {
 			return external.Result{}, precondition(op, "collection item requires matching recognized entitlement")

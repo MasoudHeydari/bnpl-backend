@@ -434,3 +434,10 @@ func (q txQueryer) ExpireOfferedByContractID(
 ) (int64, error) {
 	return ExpireOfferedByContractID(ctx, q.Tx, contractID, updatedAt)
 }
+
+func (q txQueryer) CancelUnpaidByContractID(ctx context.Context, id model.ContractID, at time.Time) (int64, error) {
+	return CancelUnpaidByContractID(ctx, q.Tx, id, at)
+}
+func (q txQueryer) HasUnreleasedRepaymentClaims(ctx context.Context, id model.ContractID) (bool, error) {
+	return HasUnreleasedRepaymentClaims(ctx, q.Tx, id)
+}

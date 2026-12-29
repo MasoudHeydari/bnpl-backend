@@ -182,3 +182,7 @@ func (q txQueryer) LockByIDs(
 func (q txQueryer) LockByInstallmentIDs(ctx context.Context, ids []model.InstallmentID) ([]model.InstallmentCharge, error) {
 	return LockByInstallmentIDs(ctx, q.Tx, ids)
 }
+
+func (q txQueryer) CancelUnpaidByContractID(ctx context.Context, id model.ContractID, at time.Time) (int64, error) {
+	return CancelUnpaidByContractID(ctx, q.Tx, id, at)
+}

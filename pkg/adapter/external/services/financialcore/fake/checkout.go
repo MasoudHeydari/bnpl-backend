@@ -33,6 +33,9 @@ type entitlement struct {
 	customerID            string
 	currency              string
 	outstanding           int64
+	originalPrincipal     int64
+	collectedUpfront      int64
+	canceled              bool
 	reserved              int64
 	merchantNet           int64
 	settlementAllocated   int64
@@ -124,7 +127,7 @@ func (c *Client) PrepareCollectionObligation(
 	var receivable *entitlement
 	if input.Application == checkoutpayment.ExistingReceivableCollectionApplication {
 		ent, ok := c.entitlementsByID[input.MerchantEntitlementID.String()]
-		if !ok || ent.merchantID != input.ExternalMerchantID || ent.customerID != input.ExternalCustomerID ||
+		if !ok || ent.canceled || ent.merchantID != input.ExternalMerchantID || ent.customerID != input.ExternalCustomerID ||
 			ent.currency != input.Currency || ent.outstanding < input.AmountMinor {
 			return checkoutpayment.PrepareCollectionObligationResult{}, precondition(op, "collection requires matching recognized receivable")
 		}
@@ -441,7 +444,7 @@ func (c *Client) ValidateSettlementEntitlement(merchantID, entitlementID, curren
 	defer c.mu.Unlock()
 
 	ent, ok := c.entitlementsByID[entitlementID]
-	if !ok || ent.merchantID != merchantID || ent.currency != currency || amount <= 0 || amount > ent.merchantNet {
+	if !ok || ent.canceled || ent.merchantID != merchantID || ent.currency != currency || amount <= 0 || amount > ent.merchantNet {
 		return precondition(op, "settlement does not match a recognized payable")
 	}
 
@@ -531,13 +534,15 @@ func (c *Client) RecordMerchantEntitlement(
 		RecognizedAt:          c.clock.Now().UTC(),
 	}
 	entry := &entitlement{
-		source:      key,
-		receipt:     receipt[checkoutpayment.RecordMerchantEntitlementResult]{digest, result},
-		merchantID:  input.ExternalMerchantID,
-		customerID:  input.ExternalCustomerID,
-		currency:    input.Currency,
-		outstanding: input.ReceivableAmountMinor,
-		merchantNet: input.MerchantPayableAmountMinor - input.MerchantTransactionFeeAmountMinor,
+		source:            key,
+		receipt:           receipt[checkoutpayment.RecordMerchantEntitlementResult]{digest, result},
+		merchantID:        input.ExternalMerchantID,
+		customerID:        input.ExternalCustomerID,
+		currency:          input.Currency,
+		outstanding:       input.ReceivableAmountMinor,
+		originalPrincipal: input.ReceivableAmountMinor,
+		collectedUpfront:  input.CollectedCashAmountMinor,
+		merchantNet:       input.MerchantPayableAmountMinor - input.MerchantTransactionFeeAmountMinor,
 	}
 	if input.SettlementDestination != nil {
 		destination := *input.SettlementDestination

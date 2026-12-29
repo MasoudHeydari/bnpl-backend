@@ -670,6 +670,9 @@ func newCancellationSagaDefinition(
 	sagaConfig ContractCancellationSaga,
 	merchantSettlement contractuc.MerchantSettlementPlanner,
 	customerProfile repo.CustomerProfile,
+	financialExecutions repo.FinancialCommandExecutions,
+	installments repo.Installment,
+	charges repo.InstallmentCharge,
 ) (saga.Definition, error) {
 	sagaConfig.ApplyDefaults()
 	return contractuc.NewCancellationSagaDefinition(
@@ -682,6 +685,7 @@ func newCancellationSagaDefinition(
 		sagaConfig.RetryMaxDelay,
 		merchantSettlement,
 		customerProfile,
+		financialExecutions, installments, charges,
 	)
 }
 

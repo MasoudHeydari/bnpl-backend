@@ -387,7 +387,7 @@ func validateCancelInput(input CancelInput) error {
 		return cancellationIdempotencyKeyRequiredError()
 	}
 
-	if !input.Reason.IsValid() {
+	if input.Reason != model.CustomerRequestedContractCancellationReason {
 		return cancellationReasonInvalidError()
 	}
 

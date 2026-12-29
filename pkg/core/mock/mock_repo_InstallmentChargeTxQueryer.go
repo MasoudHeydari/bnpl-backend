@@ -336,6 +336,78 @@ func (_c *InstallmentChargeTxQueryer_CancelOfferedByDecisionIDs_Call) RunAndRetu
 	return _c
 }
 
+// CancelUnpaidByContractID provides a mock function for the type InstallmentChargeTxQueryer
+func (_mock *InstallmentChargeTxQueryer) CancelUnpaidByContractID(context1 context.Context, contractID model.ContractID, time1 time.Time) (int64, error) {
+	ret := _mock.Called(context1, contractID, time1)
+
+	if len(ret) == 0 {
+		panic("no return value specified for CancelUnpaidByContractID")
+	}
+
+	var r0 int64
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, model.ContractID, time.Time) (int64, error)); ok {
+		return returnFunc(context1, contractID, time1)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, model.ContractID, time.Time) int64); ok {
+		r0 = returnFunc(context1, contractID, time1)
+	} else {
+		r0 = ret.Get(0).(int64)
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, model.ContractID, time.Time) error); ok {
+		r1 = returnFunc(context1, contractID, time1)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// InstallmentChargeTxQueryer_CancelUnpaidByContractID_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'CancelUnpaidByContractID'
+type InstallmentChargeTxQueryer_CancelUnpaidByContractID_Call struct {
+	*mock.Call
+}
+
+// CancelUnpaidByContractID is a helper method to define mock.On call
+//   - context1 context.Context
+//   - contractID model.ContractID
+//   - time1 time.Time
+func (_e *InstallmentChargeTxQueryer_Expecter) CancelUnpaidByContractID(context1 any, contractID any, time1 any) *InstallmentChargeTxQueryer_CancelUnpaidByContractID_Call {
+	return &InstallmentChargeTxQueryer_CancelUnpaidByContractID_Call{Call: _e.mock.On("CancelUnpaidByContractID", context1, contractID, time1)}
+}
+
+func (_c *InstallmentChargeTxQueryer_CancelUnpaidByContractID_Call) Run(run func(context1 context.Context, contractID model.ContractID, time1 time.Time)) *InstallmentChargeTxQueryer_CancelUnpaidByContractID_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 model.ContractID
+		if args[1] != nil {
+			arg1 = args[1].(model.ContractID)
+		}
+		var arg2 time.Time
+		if args[2] != nil {
+			arg2 = args[2].(time.Time)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+		)
+	})
+	return _c
+}
+
+func (_c *InstallmentChargeTxQueryer_CancelUnpaidByContractID_Call) Return(n int64, err error) *InstallmentChargeTxQueryer_CancelUnpaidByContractID_Call {
+	_c.Call.Return(n, err)
+	return _c
+}
+
+func (_c *InstallmentChargeTxQueryer_CancelUnpaidByContractID_Call) RunAndReturn(run func(context1 context.Context, contractID model.ContractID, time1 time.Time) (int64, error)) *InstallmentChargeTxQueryer_CancelUnpaidByContractID_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // CountUnpaidCustomerDebitChargesByContractID provides a mock function for the type InstallmentChargeTxQueryer
 func (_mock *InstallmentChargeTxQueryer) CountUnpaidCustomerDebitChargesByContractID(ctx context.Context, contractID model.ContractID) (int64, error) {
 	ret := _mock.Called(ctx, contractID)

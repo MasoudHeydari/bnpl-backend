@@ -547,6 +547,7 @@ func (a *App) NewUseCases() (UseCases, error) {
 		a.Infrastructure.Clock,
 		merchantSettlementUseCase,
 		a.Repos.CustomerProfile,
+		financialcommandexecutionrp.New(), a.Repos.Installment, a.Repos.InstallmentCharge,
 	)
 	if err != nil {
 		return UseCases{}, fmt.Errorf("%s: initialize contract cancellation saga definition: %w", op, err)

@@ -1507,3 +1507,20 @@ ORDER BY i.customer_id ASC, i.due_at ASC, i.id ASC
 
 	return out, nil
 }
+
+// CancelUnpaidByContractID is called only after the Saga has verified a committed FC receipt and locked the schedule.
+func CancelUnpaidByContractID[Q postgres.Queryer](ctx context.Context, q Q, id model.ContractID, at time.Time) (int64, error) {
+	if err := postgres.RequiredTime("updated_at", at); err != nil {
+		return 0, err
+	}
+	return q.Exec(ctx, `UPDATE installments SET status='canceled', updated_at=$2 WHERE contract_id=$1 AND status IN ('scheduled','due','overdue') AND paid_amount_minor=0`, id, at.UTC())
+}
+
+func HasUnreleasedRepaymentClaims[Q postgres.Queryer](ctx context.Context, q Q, id model.ContractID) (bool, error) {
+	row, err := postgres.QueryOne[struct {
+		Exists bool `db:"exists"`
+	}](ctx, q, "check active repayment batch claims", `
+SELECT EXISTS(SELECT 1 FROM repayment_batch_installment_claims claim JOIN installments i ON i.id=claim.installment_id
+WHERE i.contract_id=$1 AND claim.released_at IS NULL) AS exists`, id)
+	return row.Exists, err
+}

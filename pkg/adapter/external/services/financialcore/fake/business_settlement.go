@@ -28,7 +28,7 @@ type fixtureSettlementScope struct {
 }
 
 func settlementScope(ent *entitlement) (fixtureSettlementScope, bool) {
-	if ent == nil || ent.settlementDestination == nil || !ent.settlementDestination.IsValid() {
+	if ent == nil || ent.canceled || ent.settlementDestination == nil || !ent.settlementDestination.IsValid() {
 		return fixtureSettlementScope{}, false
 	}
 	return fixtureSettlementScope{merchant: ent.merchantID, currency: ent.currency, destination: ent.settlementDestination.ID}, true

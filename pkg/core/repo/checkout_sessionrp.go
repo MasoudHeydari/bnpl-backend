@@ -19,6 +19,7 @@ var ErrPaymentLinkCheckoutCreateConflict = errors.New("payment link checkout cre
 // only to serve checkout handoffs, so keeping it behind one port avoids
 // spreading the boundary across repos.
 type CheckoutSessionQueryer interface {
+	ListPendingFinancingCancellations(context.Context, int) ([]model.CheckoutSession, error)
 	// GetByID returns the checkout session identified by id.
 	GetByID(ctx context.Context, id model.CheckoutSessionID) (model.CheckoutSession, error)
 
@@ -62,6 +63,8 @@ type CheckoutSessionConnQueryer interface {
 
 // CheckoutSessionTxQueryer exposes transaction-scoped checkout session operations.
 type CheckoutSessionTxQueryer interface {
+	FinalizeVerificationCancellation(context.Context, model.CheckoutSessionID, time.Time) (model.CheckoutSession, error)
+	TouchPendingFinancingCancellation(context.Context, model.CheckoutSessionID, time.Time) error
 	// CheckoutSessionQueryer provides shared checkout session query operations.
 	CheckoutSessionQueryer
 

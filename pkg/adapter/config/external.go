@@ -15,7 +15,6 @@ import (
 	checkoutpaymentext "github.com/parstis/bnpl-backend/pkg/adapter/external/services/financialcore/checkoutpayment"
 	checkoutpaymentgrpc "github.com/parstis/bnpl-backend/pkg/adapter/external/services/financialcore/checkoutpayment/grpc"
 	checkoutpaymentnoop "github.com/parstis/bnpl-backend/pkg/adapter/external/services/financialcore/checkoutpayment/noop"
-	contractcancellationnoop "github.com/parstis/bnpl-backend/pkg/adapter/external/services/financialcore/contractcancellation/noop"
 	installmentpaymentnoop "github.com/parstis/bnpl-backend/pkg/adapter/external/services/financialcore/installmentpayment/noop"
 	adapterbotmessage "github.com/parstis/bnpl-backend/pkg/adapter/external/thirdparty/botmessage"
 	botmessagebale "github.com/parstis/bnpl-backend/pkg/adapter/external/thirdparty/botmessage/bale"
@@ -25,7 +24,6 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/circuitbreaker"
 	coreclock "github.com/parstis/bnpl-backend/pkg/core/clock"
 	extcheckoutpayment "github.com/parstis/bnpl-backend/pkg/core/external/checkoutpayment"
-	extcontractcancellation "github.com/parstis/bnpl-backend/pkg/core/external/contractcancellation"
 	extcreditassessment "github.com/parstis/bnpl-backend/pkg/core/external/creditassessment"
 	extinstallmentpayment "github.com/parstis/bnpl-backend/pkg/core/external/installmentpayment"
 	corehttpclient "github.com/parstis/bnpl-backend/pkg/core/httpclient"
@@ -388,26 +386,6 @@ func (e ExternalFinancialCore) newExternalInstallmentPaymentClient(
 		// Repayment uses the existing event flow. There is no dedicated
 		// installment session RPC, so this unused port must not invent one.
 		return installmentpaymentnoop.New(), nil
-
-	default:
-		return nil, fmt.Errorf("%s: unsupported external financial core provider: %q", op, e.Provider)
-	}
-}
-
-func (e ExternalFinancialCore) newExternalContractCancellationClient() (
-	extcontractcancellation.Client,
-	error,
-) {
-	const op = "config.ExternalFinancialCore.newExternalContractCancellationClient"
-
-	provider := checkoutpaymentext.Provider(e.Provider)
-
-	switch provider {
-	case checkoutpaymentext.NoopProvider, checkoutpaymentext.GRPCProvider:
-		// Real Financial Core cancellation RPC is not available yet. The noop
-		// adapter refuses to fabricate financial success; production already
-		// rejects financial_core.provider=noop.
-		return contractcancellationnoop.New(), nil
 
 	default:
 		return nil, fmt.Errorf("%s: unsupported external financial core provider: %q", op, e.Provider)

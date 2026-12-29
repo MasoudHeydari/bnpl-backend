@@ -6,7 +6,6 @@ import (
 	"context"
 	"strings"
 
-	"github.com/parstis/bnpl-backend/pkg/core/external/contractcancellation"
 	"github.com/parstis/bnpl-backend/pkg/core/external/installmentpayment"
 )
 
@@ -86,56 +85,4 @@ func copyInstallment(result installmentpayment.CreateInstallmentPaymentResult) i
 	result.ExpiresAt = &expires
 
 	return result
-}
-
-// RequestCancellation returns a synchronous authoritative acknowledgement only
-// when cancellation success is explicitly simulated.
-func (c *Client) RequestCancellation(
-	ctx context.Context,
-	input contractcancellation.RequestCancellationInput,
-) (contractcancellation.RequestCancellationResult, error) {
-	const op = "financialcorefake.Client.RequestCancellation"
-
-	if err := dependencyFailure(ctx, c.config.CancellationOutcome); err != nil {
-		if c.config.CancellationOutcome == unavailable {
-			return contractcancellation.RequestCancellationResult{}, contractcancellation.Retryable(err)
-		}
-
-		return contractcancellation.RequestCancellationResult{}, contractcancellation.Ambiguous(err)
-	}
-
-	if strings.TrimSpace(input.IdempotencyKey) == "" || input.TenantID == "" || input.ContextID == "" ||
-		input.ContractID.IsZero() || input.CustomerID.IsZero() || !input.Reason.IsValid() {
-		return contractcancellation.RequestCancellationResult{}, contractcancellation.Permanent(invalid(op, "incomplete cancellation"))
-	}
-
-	digest, err := fingerprint(input)
-	if err != nil {
-		return contractcancellation.RequestCancellationResult{}, contractcancellation.Permanent(err)
-	}
-
-	c.mu.Lock()
-	defer c.mu.Unlock()
-
-	if existing, ok := c.cancellations[input.IdempotencyKey]; ok {
-		if existing.digest != digest {
-			return contractcancellation.RequestCancellationResult{}, contractcancellation.Permanent(conflict(op))
-		}
-
-		result := existing.result
-		result.ReusedIdempotentResult = true
-
-		return result, nil
-	}
-
-	result := contractcancellation.RequestCancellationResult{
-		Accepted: c.config.CancellationOutcome == "accepted" || c.config.CancellationOutcome == lostResponse,
-	}
-	c.cancellations[input.IdempotencyKey] = receipt[contractcancellation.RequestCancellationResult]{digest, result}
-
-	if c.config.CancellationOutcome == lostResponse {
-		return contractcancellation.RequestCancellationResult{}, contractcancellation.Ambiguous(lostResponseFailure())
-	}
-
-	return result, nil
 }

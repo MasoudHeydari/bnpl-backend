@@ -503,3 +503,11 @@ FOR UPDATE
 func LockByInstallmentIDs[Q postgres.Queryer](ctx context.Context, q Q, ids []model.InstallmentID) ([]model.InstallmentCharge, error) {
 	return postgres.QueryAll[model.InstallmentCharge](ctx, q, "lock installment charges", `SELECT`+installmentChargeColumns+` FROM installment_charges WHERE installment_id=ANY($1::uuid[]) ORDER BY id FOR UPDATE`, ids)
 }
+
+// CancelUnpaidByContractID retires only the unsettled charge components of the locked schedule.
+func CancelUnpaidByContractID[Q postgres.Queryer](ctx context.Context, q Q, id model.ContractID, at time.Time) (int64, error) {
+	if err := postgres.RequiredTime("updated_at", at); err != nil {
+		return 0, err
+	}
+	return q.Exec(ctx, `UPDATE installment_charges c SET charge_status='canceled', updated_at=$2 FROM installments i WHERE c.installment_id=i.id AND i.contract_id=$1 AND i.status IN ('scheduled','due','overdue') AND c.charge_status IN ('offered','applied')`, id, at.UTC())
+}

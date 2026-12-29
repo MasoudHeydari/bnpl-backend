@@ -25,6 +25,7 @@ import (
 	metricsnoop "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/metrics/noop"
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	coreclock "github.com/parstis/bnpl-backend/pkg/core/clock"
+	extcontractcancellation "github.com/parstis/bnpl-backend/pkg/core/external/contractcancellation"
 	extcustomer "github.com/parstis/bnpl-backend/pkg/core/external/customer"
 	extmerchant "github.com/parstis/bnpl-backend/pkg/core/external/merchant"
 	extnotification "github.com/parstis/bnpl-backend/pkg/core/external/notification"
@@ -180,6 +181,7 @@ type confirmSagaHarnessOptions struct {
 	beforeTerminalCheckoutPaymentReplacement func(context.Context) error
 	afterPaymentURL                          func(context.Context, model.ContractID, model.PaymentAttemptID)
 	notificationSubmitter                    extnotification.Submitter
+	cancellationClient                       extcontractcancellation.Client
 }
 
 func newConfirmSagaHarness(t *testing.T, opts confirmSagaHarnessOptions) *confirmSagaHarness {
@@ -368,7 +370,10 @@ func newConfirmSagaHarness(t *testing.T, opts confirmSagaHarnessOptions) *confir
 		infra.IdentifierGenerator,
 	)
 	require.NoError(t, err)
-	cancellationClient := extcontractcancellationnoop.New()
+	cancellationClient := opts.cancellationClient
+	if cancellationClient == nil {
+		cancellationClient = extcontractcancellationnoop.New()
+	}
 	cancellationSagaDefinition, err := cfg.NewContractCancellationSagaDefinition(
 		pool,
 		repos.Contract,
@@ -377,6 +382,7 @@ func newConfirmSagaHarness(t *testing.T, opts confirmSagaHarnessOptions) *confir
 		fixedClock,
 		settlement,
 		repos.CustomerProfile,
+		financialcommandexecutionrp.New(), repos.Installment, repos.InstallmentCharge,
 	)
 	require.NoError(t, err)
 

@@ -10,6 +10,8 @@ import (
 	checkoutgrpc "github.com/parstis/bnpl-backend/pkg/adapter/external/services/financialcore/checkoutpayment/grpc"
 	collectiongrpc "github.com/parstis/bnpl-backend/pkg/adapter/external/services/financialcore/collectionpayment/grpc"
 	collectionnoop "github.com/parstis/bnpl-backend/pkg/adapter/external/services/financialcore/collectionpayment/noop"
+	cancellationgrpc "github.com/parstis/bnpl-backend/pkg/adapter/external/services/financialcore/contractcancellation/grpc"
+	cancellationnoop "github.com/parstis/bnpl-backend/pkg/adapter/external/services/financialcore/contractcancellation/noop"
 	adapterbotmessage "github.com/parstis/bnpl-backend/pkg/adapter/external/thirdparty/botmessage"
 	adaptertrace "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/trace"
 	extcheckoutpayment "github.com/parstis/bnpl-backend/pkg/core/external/checkoutpayment"
@@ -255,6 +257,7 @@ func (a *App) initializeFinancialCore(external *External) error {
 	switch a.Config.External.FinancialCore.Provider {
 	case string(checkoutpaymentext.NoopProvider):
 		external.CollectionPaymentClient = collectionnoop.New()
+		external.ContractCancellationClient = cancellationnoop.New()
 
 	case string(checkoutpaymentext.GRPCProvider):
 		financialConfig := a.Config.External.FinancialCore.GRPC
@@ -282,6 +285,10 @@ func (a *App) initializeFinancialCore(external *External) error {
 		if err != nil {
 			return fmt.Errorf("%s: initialize collection payment v1 client: %w", op, err)
 		}
+		external.ContractCancellationClient, err = cancellationgrpc.New(conn, financialConfig.Timeout)
+		if err != nil {
+			return fmt.Errorf("%s: initialize financing cancellation client: %w", op, err)
+		}
 
 	default:
 		return fmt.Errorf("%s: unsupported Financial Core provider for collection payment v1: %q", op, a.Config.External.FinancialCore.Provider)
@@ -293,11 +300,6 @@ func (a *App) initializeFinancialCore(external *External) error {
 	)
 	if err != nil {
 		return fmt.Errorf("%s: initialize external installment payment client: %w", op, err)
-	}
-
-	external.ContractCancellationClient, err = a.Config.NewExternalContractCancellationClient()
-	if err != nil {
-		return fmt.Errorf("%s: initialize external contract cancellation client: %w", op, err)
 	}
 
 	return nil

@@ -1524,3 +1524,37 @@ RETURNING` + merchantReturnDestinationColumns
 		now,
 	)
 }
+
+// ListPendingFinancingCancellations recovers pending windows even if the process
+// stopped immediately after committing the original timeout. Canceling
+// contracts are driven by their durable Saga, not by a new customer command.
+func ListPendingFinancingCancellations[Q postgres.Queryer](ctx context.Context, q Q, limit int) ([]model.CheckoutSession, error) {
+	if limit <= 0 {
+		return nil, fmt.Errorf("cancellation batch size must be positive")
+	}
+	const query = `SELECT` + checkoutSessionColumns + `
+FROM checkout_sessions WHERE status='cancellation_pending' AND merchant_acceptance_point_id IS NULL
+  AND purchase_channel IN ('pos','online')
+  AND EXISTS (SELECT 1 FROM contracts c WHERE c.id=checkout_sessions.contract_id AND c.financial_merchant_entitlement_id IS NOT NULL
+      AND (c.status='active' OR (c.status='canceled' AND c.cancellation_reason='merchant_verification_timeout')))
+ORDER BY updated_at,id LIMIT $1`
+	return postgres.QueryAll[model.CheckoutSession](ctx, q, "list pending financing cancellations", query, limit)
+}
+
+func FinalizeVerificationCancellation[Q postgres.Queryer](ctx context.Context, q Q, id model.CheckoutSessionID, at time.Time) (model.CheckoutSession, error) {
+	const query = `UPDATE checkout_sessions SET status='canceled',cancellation_reason='merchant_verification_timeout',canceled_at=$2,updated_at=$2,confirmation_attempt_id=NULL
+WHERE id=$1 AND status='cancellation_pending' AND merchant_acceptance_point_id IS NULL
+ AND EXISTS(SELECT 1 FROM contracts c WHERE c.id=checkout_sessions.contract_id AND c.customer_id=checkout_sessions.customer_id
+ AND c.status='canceled' AND c.cancellation_reason='merchant_verification_timeout' AND c.cancellation_financial_core_accepted_at IS NOT NULL AND c.remaining_principal_amount_minor=0)
+RETURNING` + checkoutSessionColumns
+	return postgres.QueryOne[model.CheckoutSession](ctx, q, "finalize verified timeout cancellation", query, id, at.UTC())
+}
+
+// TouchPendingFinancingCancellation rotates an unresolved row without changing its commercial or financial state.
+func TouchPendingFinancingCancellation[Q postgres.Queryer](ctx context.Context, q Q, id model.CheckoutSessionID, at time.Time) error {
+	if err := postgres.RequiredTime("updated_at", at); err != nil {
+		return err
+	}
+	_, err := q.Exec(ctx, `UPDATE checkout_sessions SET updated_at=$2 WHERE id=$1 AND status='cancellation_pending' AND updated_at<$2`, id, at.UTC())
+	return err
+}

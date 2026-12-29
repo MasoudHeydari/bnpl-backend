@@ -251,13 +251,14 @@ type ContractCancellationReason string
 const (
 	// CustomerRequestedContractCancellationReason means the authenticated
 	// customer explicitly requested cancellation of an active contract.
-	CustomerRequestedContractCancellationReason ContractCancellationReason = "customer_requested"
+	CustomerRequestedContractCancellationReason           ContractCancellationReason = "customer_requested"
+	MerchantVerificationTimeoutContractCancellationReason ContractCancellationReason = "merchant_verification_timeout"
 )
 
 // IsValid reports whether the cancellation reason is known by the domain.
 func (r ContractCancellationReason) IsValid() bool {
 	switch r {
-	case CustomerRequestedContractCancellationReason:
+	case CustomerRequestedContractCancellationReason, MerchantVerificationTimeoutContractCancellationReason:
 		return true
 
 	default:

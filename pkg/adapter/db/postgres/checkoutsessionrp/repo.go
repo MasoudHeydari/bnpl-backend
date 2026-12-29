@@ -555,3 +555,16 @@ func (q txQueryer) SetPreferredCreditKind(
 		now,
 	)
 }
+
+func (q connQueryer) ListPendingFinancingCancellations(ctx context.Context, limit int) ([]model.CheckoutSession, error) {
+	return ListPendingFinancingCancellations(ctx, q.Conn, limit)
+}
+func (q txQueryer) ListPendingFinancingCancellations(ctx context.Context, limit int) ([]model.CheckoutSession, error) {
+	return ListPendingFinancingCancellations(ctx, q.Tx, limit)
+}
+func (q txQueryer) FinalizeVerificationCancellation(ctx context.Context, id model.CheckoutSessionID, at time.Time) (model.CheckoutSession, error) {
+	return FinalizeVerificationCancellation(ctx, q.Tx, id, at)
+}
+func (q txQueryer) TouchPendingFinancingCancellation(ctx context.Context, id model.CheckoutSessionID, at time.Time) error {
+	return TouchPendingFinancingCancellation(ctx, q.Tx, id, at)
+}

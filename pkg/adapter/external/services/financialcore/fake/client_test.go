@@ -222,26 +222,33 @@ func TestCancellationLostResponseDoesNotDuplicate(t *testing.T) {
 	ctx := context.Background()
 	client, err := financialcorefake.New(financialcorefake.Config{CancellationOutcome: "lost_response"}, fixedClock())
 	require.NoError(t, err)
-	command := contractcancellation.RequestCancellationInput{
-		IdempotencyKey: "cancel",
-		TenantID:       "tenant",
-		ContextID:      "context",
-		ContractID:     model.ContractID(uuid.New()),
-		CustomerID:     model.CustomerID(uuid.New()),
-		Reason:         model.CustomerRequestedContractCancellationReason,
-	}
-
-	_, err = client.RequestCancellation(ctx, command)
-	require.ErrorIs(t, err, contractcancellation.ErrAmbiguousFailure)
-	result, err := client.RequestCancellation(ctx, command)
+	contractID := uuid.New()
+	entitlement, err := client.RecordMerchantEntitlement(ctx, checkoutpayment.RecordMerchantEntitlementInput{
+		SourceType: "bnpl_contract", SourceID: contractID.String(),
+		ExternalMerchantID: uuid.NewString(), ExternalCustomerID: uuid.NewString(),
+		Currency: "IRR", ReceivableAmountMinor: 500, MerchantPayableAmountMinor: 500,
+	})
 	require.NoError(t, err)
-	require.True(t, result.Accepted)
-	require.True(t, result.ReusedIdempotentResult)
-	command.CustomerID = model.CustomerID(uuid.New())
-
-	_, err = client.RequestCancellation(ctx, command)
-	require.ErrorIs(t, err, contractcancellation.ErrPermanentFailure)
+	command := contractcancellation.FinancingCancellationCommand{
+		SourceType: "bnpl_contract_cancellation", SourceID: uuid.NewString(), SourceVersion: 1,
+		MerchantEntitlementID: entitlement.MerchantEntitlementID.String(),
+		Expected:              contractcancellation.ExpectedCancellationEffects{Currency: model.IRRCurrency, PrincipalMinor: 500},
+	}
+	_, err = client.GetFinancingCancellationStatus(ctx, command)
+	require.ErrorIs(t, err, contractcancellation.ErrReceiptNotFound)
+	_, err = client.ApplyFinancingCancellation(ctx, command)
+	require.ErrorIs(t, err, contractcancellation.ErrRetryableFailure)
+	result, err := client.GetFinancingCancellationStatus(ctx, command)
+	require.NoError(t, err)
+	require.NoError(t, result.Validate(command))
+	replay, err := client.ApplyFinancingCancellation(ctx, command)
+	require.NoError(t, err)
+	require.Equal(t, result, replay)
+	command.Expected.PrincipalMinor++
+	_, err = client.ApplyFinancingCancellation(ctx, command)
+	require.ErrorIs(t, err, contractcancellation.ErrAmbiguousFailure)
 	require.True(t, cerr.IsCode(err, cerr.CodeConflict))
+
 }
 
 func checkoutCommands(

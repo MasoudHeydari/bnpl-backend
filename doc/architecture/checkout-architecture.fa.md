@@ -53,7 +53,7 @@ open → confirming → processing → verify_pending → completed
 
 ایجاد Checkout، اتصال مشتری، Decision، Offer و انتخاب طرح، اعتبار را رزرو یا مصرف نمی‌کنند. Claim انحصاری در مرحلهٔ پذیرش Confirm مالی روی Credit Owner در PostgreSQL گرفته می‌شود؛ تعهد خرید دوم همان شخص (حتی حساب یا محصول اعتباری دیگر) پیش از ایجاد Contract/Attempt/RPC مالی رد می‌شود. Claim در نتیجهٔ نامعلوم، Retry و Restart محفوظ است. با ثبت معتبر تعهد و فعال‌سازی قرارداد و Exposure، فقط Claim همان خرید به‌صورت اتمیک آزاد می‌شود. خرید قبلی در `verify_pending` یا `cancellation_pending` پس از ثبت Exposure مانع خرید جدید با اعتبار باقی‌مانده نیست.
 
-Point منتشرشده بدون Outlet صوری، وضعیت واقعی Checkout و نسخهٔ Point/Link را نگه می‌دارد. تکمیل Payment Link به‌صورت `automatic` و تکمیل POS/Website با `merchant_verified` قبل از Deadline ثبت می‌شود. Merchant Sales فروش تکمیل‌شدهٔ واقعی را با حفظ دامنهٔ مجاز نمایش می‌دهد. مهلت Verify اگر بگذرد، `cancellation_pending` پایدار است؛ Position یا پرداخت تسویهٔ جدید شروع نمی‌شود، ولی بازیابی فرمان مجاز قبلی محفوظ است. تا پیاده‌سازی یکپارچگی معوق لغو مالی و دریافت شاهد معتبر آثار ثبت‌شده، Exposure و شواهد حفظ و از لغو مالی صوری خودداری می‌شود. [تصمیم انقضای Verify و لغو مالی معوق](#verification-timeout-and-deferred-financial-cancellation) را ببینید.
+Point منتشرشده بدون Outlet صوری، وضعیت واقعی Checkout و نسخهٔ Point/Link را نگه می‌دارد. تکمیل Payment Link به‌صورت `automatic` و تکمیل POS/Website با `merchant_verified` قبل از Deadline ثبت می‌شود. Merchant Sales فروش تکمیل‌شدهٔ واقعی را با حفظ دامنهٔ مجاز نمایش می‌دهد. مهلت Verify اگر بگذرد، `cancellation_pending` پایدار است؛ Position یا پرداخت تسویهٔ جدید شروع نمی‌شود، ولی بازیابی فرمان مجاز قبلی محفوظ است. تا دریافت شاهد معتبر آثار ثبت‌شده، Exposure و شواهد حفظ و از لغو مالی صوری خودداری می‌شود. [تصمیم انقضای Verify و لغو مالی](#verification-timeout-and-deferred-financial-cancellation) را ببینید.
 
 شکست قطعی قابل‌تلاش پیش‌پرداخت تا مهلت معتبر، همان قرارداد و Checkout را `open` می‌کند. Retry معتبر جدید هویت Attempt مستقل دارد و اعتبار، منبع خرید و مهلت را مجدداً بررسی می‌کند. بازپخش همان فرمان، Attempt جدید نمی‌سازد. نتیجهٔ نامعلوم یا متناقض نیازمند بازیابی همان فرمان است. لغو امن با احراز مالکیت و شواهد قطعی انجام می‌شود؛ TTL نشست به‌تنهایی مجوز آزادسازی مالی نیست.
 
@@ -90,21 +90,15 @@ Policy لیست مرتب کد Plan می‌دهد؛ اولین Plan فعال، م
 
 **P5-01: پذیرش ریسک.** پس از اتصال مالک شماره با Customer Reference و پیش از OTP، نمایش محدود مانده اعتبار طبق تصمیم مالک محصول برقرار است. فروشنده هم توکن Checkout را دارد و می‌تواند همین سطح فعلی Hosted را ببیند. اتصال مشتری، مجوز خرید نیست؛ اطلاعات جدید نمایش داده نمی‌شود. Payment Link همچنان احراز عادی مشتری را می‌خواهد.
 
-**P5-07: تعویق با تصمیم مالک محصول.** [تصمیم فعلی انقضای Verify و لغو مالی معوق](#verification-timeout-and-deferred-financial-cancellation) مرجع این محدودیت است. لغو، Refund مستقل و ارسال Recovery جدید فاز ۴ همچنان معوق هستند.
+**P5-07: لغو مشروط به رسید معتبر در محدوده بدون پیش‌پرداخت FC V10.** [تصمیم فعلی انقضای Verify و لغو مالی](#verification-timeout-and-deferred-financial-cancellation) مرجع این محدودیت است. شروع لغو دستی عمومی، Refund مستقل و ارسال Recovery جدید فاز ۴ همچنان معوق هستند.
 
 نمایش پیش‌نمایش، انتخاب و پیشنهاد قبلی از کد و نسخهٔ واقعی طرح، تعداد اقساط و الزام پرداخت اولیه استفاده می‌کند؛ انتشار نسخهٔ تازه تاریخچه را عوض نمی‌کند. رد مخصوص یک محصول در نبود منع عمومی مانع انتخاب محصول دیگر نیست. پیش‌نمایش راهنماست؛ پذیرش قطعی در مرز ایجاد تعهد و نتیجهٔ معتبر Financial Core جداگانه تعیین می‌شوند.
 
 <a id="verification-timeout-and-deferred-financial-cancellation"></a>
 
-## انقضای Verify و لغو مالی معوق
+## انقضای Verify و لغو مالی مشروط به رسید معتبر
 
-**تصمیم فعلی مالک محصول:** در خریدهای نیازمند تأیید دستی پذیرنده (Website/Online
-و POS)، انجام Verify در مهلت مقرر بر عهدهٔ پذیرنده است. پیاده‌سازی کامل لغو مالی
-خودکار پس از پایان مهلت آگاهانه معوق است و مانع ادامهٔ توسعهٔ سایر قابلیت‌های
-BNPL نیست. این تصمیم نه الزام Verify را برمی‌دارد، نه موفقیت مالی را اثبات می‌کند
-و نه به معنی آمادگی کامل لغو مالی در یکپارچگی واقعی است. مسیر Payment Link،
-از جمله Acceptance Point Payment Link، به تکمیل تجاری خودکار طبق جریان فعلی پس
-از موفقیت معتبر مالی ادامه می‌دهد.
+**تصمیم فعلی مالک محصول:** مسئولیت Verify برای Website/Online و POS همچنان بر عهدهٔ پذیرنده است. در کاندید FC V10، مسیر لغو خودکار فقط برای خرید بدون وجه اولیه و پس از رسید معتبر فعال‌شدنی است؛ ثبت سرویس FC و تست بین‌سرویسی همچنان شرط انتشار است. Payment Link و Acceptance Point Payment Link تکمیل خودکار پس از موفقیت مالی معتبر را حفظ می‌کنند.
 
 ### رفتار فعلی و مرزهای ایمنی
 
@@ -122,10 +116,11 @@ BNPL نیست. این تصمیم نه الزام Verify را برمی‌دارد
 - Job زمان‌بندی‌شدهٔ `checkout_verification_expiry` ردیف‌های سررسیدشدهٔ
   `verify_pending` را دسته‌ای و با `FOR UPDATE SKIP LOCKED` قفل می‌کند، به
   `cancellation_pending` می‌برد و رویداد `bnpl.checkout.cancellation_pending.v1`
-  را در همان Transaction محلی در Outbox ثبت می‌کند. این مسیر Saga لغو قرارداد
-  (`contract_cancellation_request`) را آغاز نمی‌کند، RPC مالی نمی‌زند، قرارداد
-  مرتبط را لغو نمی‌کند، تعهد پذیرنده را معکوس نمی‌کند، وجه پس نمی‌دهد و Exposure
-  مالی را آزاد نمی‌کند. رویداد فقط شاهد تغییر وضعیت Checkout است، نه رسید مالی.
+  را در همان Transaction محلی در Outbox ثبت می‌کند. sweep جداگانه برای
+  خرید Online/POS با تعهد معتبر و بدون وجه اولیه، همان Saga لغو قرارداد
+  (`contract_cancellation_request`) را بدون انتساب به مشتری آغاز می‌کند.
+  فرمان پایدار در ژورنال ثبت و Get دقیق و در صورت receipt_not_found همان Apply
+  تکرار می‌شود. رویداد Timeout فقط شاهد وضعیت است، نه رسید مالی.
 - `cancellation_pending` مجوز Fulfillment نیست و لغو مالی تکمیل‌شده محسوب
   نمی‌شود. گذشت زمان یا اقدام عملیاتی به‌تنهایی مجوز `completed`/`canceled`
   کردن صوری خرید نیست. شواهد معتبر قبلی قرارداد و Exposure تا تعیین تکلیف
@@ -140,11 +135,10 @@ BNPL نیست. این تصمیم نه الزام Verify را برمی‌دارد
   مجازشده و ثبت نتایج معتبر تاریخی جداگانه حفظ می‌شوند؛ مرجع
   `merchantsettlementinstallmentrp.commercialCheckoutMatch` و
   `merchantsettlementuc.loadSharedClaim` است.
-- گیت شروع `contractuc.Cancel` در ترکیب Runtime همچنان غیرفعال است؛ بازپخش و
-  بازیابی لغوهای قبلاً شروع‌شده و حفظ شواهد معتبر پابرجاست. Saga لغو مستقل است
-  و Job انقضا فعلاً به آن متصل نیست. Adapter انتخاب‌شده برای Noop/gRPC واقعی
-  فعلاً لغو را unsupported برمی‌گرداند و موفقیت ادعا نمی‌کند. فرمان لغو مشتری،
-  ACK انتقال یا Timeout هیچ‌کدام دلیل انجام جبران مالی نیستند.
+- گیت شروع لغو دستی عمومی `contractuc.Cancel` در Runtime همچنان غیرفعال است.
+  مسیر داخلی timeout با هویت سیستمی مستقل و Saga موجود فعال است. آداپتر gRPC
+  از قرارداد رسمی استفاده می‌کند و Noop فقط خطا می‌دهد. هیچ ACK یا Timeout
+  به معنی رسید مالی معتبر نیست.
 
 نقاط پیاده‌سازی: [`ExpirePendingMerchantVerifications`](../../pkg/core/usecase/checkoutsessionuc/expire_pending_merchant_verifications.go)،
 [`VerifyByMerchant`](../../pkg/core/usecase/checkoutsessionuc/verify_by_merchant.go)،
@@ -154,14 +148,15 @@ BNPL نیست. این تصمیم نه الزام Verify را برمی‌دارد
 [`Noop لغو`](../../pkg/adapter/external/services/financialcore/contractcancellation/noop/client.go).
 پیگیری عملیاتی: [BNPL-OPS-004](../coordination/bnpl-operations/README.md#bnpl-ops-004).
 
-### مرز آیندهٔ Financial Core (پیاده‌سازی نشده)
+### مرز قرارداد و انتشار Financial Core
 
-طبق هماهنگی مالک محصول با FC، قرارداد مورد توافق برای آینده چنین است: پکیج
-`parstis.financial.financingcancellation.v1`، سرویس `FinancingCancellationService`
-و RPCهای `ApplyFinancingCancellation` و `GetFinancingCancellationStatus`. این
-نام‌ها مقصد یکپارچگی آتی را مشخص می‌کنند؛ اکنون Proto، کلاینت، RPC پیکربندی‌شده،
-Feature Flag یا جریان اجرایی جدیدی برای لغو مالی در BNPL اضافه نشده است.
-جزئیات Wire و معنای رسید نتیجهٔ Commit‌شده پیش از پیاده‌سازی باید در دسترس باشند.
+نسخهٔ کاندید FC V10 پکیج `parstis.financial.financingcancellation.v1`،
+سرویس `FinancingCancellationService` و RPCهای `ApplyFinancingCancellation`
+و `GetFinancingCancellationStatus` را منتشر کرده است. BNPL فقط Source پایدار
+و Merchant Entitlement اصلی را ارسال می‌کند. رسید باید اصل بدهی، ارز و وجه
+اولیه را دقیقاً اثبات کند؛ سپس لغو اقساط، کاهش اصل بدهی و Exposure یک‌بار
+در تراکنش محلی انجام می‌شود. FC فقط محدوده zero-upfront را با فعال‌سازی صریح
+ثبت می‌کند. نتیجه مبهم یا وجه اولیه فاقد مجوز، معلق می‌ماند.
 مرجع هماهنگی: [FC-008](../coordination/financial-core/README.md#fc-008).
 
 FC مسئول لغو کامل آثار مالی، برگشت Merchant Entitlement، اصلاح Receivable،

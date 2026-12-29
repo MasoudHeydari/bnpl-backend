@@ -763,6 +763,78 @@ func (_c *CheckoutSessionTxQueryer_ExpireOpenDue_Call) RunAndReturn(run func(ctx
 	return _c
 }
 
+// FinalizeVerificationCancellation provides a mock function for the type CheckoutSessionTxQueryer
+func (_mock *CheckoutSessionTxQueryer) FinalizeVerificationCancellation(context1 context.Context, checkoutSessionID model.CheckoutSessionID, time1 time.Time) (model.CheckoutSession, error) {
+	ret := _mock.Called(context1, checkoutSessionID, time1)
+
+	if len(ret) == 0 {
+		panic("no return value specified for FinalizeVerificationCancellation")
+	}
+
+	var r0 model.CheckoutSession
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, model.CheckoutSessionID, time.Time) (model.CheckoutSession, error)); ok {
+		return returnFunc(context1, checkoutSessionID, time1)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, model.CheckoutSessionID, time.Time) model.CheckoutSession); ok {
+		r0 = returnFunc(context1, checkoutSessionID, time1)
+	} else {
+		r0 = ret.Get(0).(model.CheckoutSession)
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, model.CheckoutSessionID, time.Time) error); ok {
+		r1 = returnFunc(context1, checkoutSessionID, time1)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// CheckoutSessionTxQueryer_FinalizeVerificationCancellation_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'FinalizeVerificationCancellation'
+type CheckoutSessionTxQueryer_FinalizeVerificationCancellation_Call struct {
+	*mock.Call
+}
+
+// FinalizeVerificationCancellation is a helper method to define mock.On call
+//   - context1 context.Context
+//   - checkoutSessionID model.CheckoutSessionID
+//   - time1 time.Time
+func (_e *CheckoutSessionTxQueryer_Expecter) FinalizeVerificationCancellation(context1 any, checkoutSessionID any, time1 any) *CheckoutSessionTxQueryer_FinalizeVerificationCancellation_Call {
+	return &CheckoutSessionTxQueryer_FinalizeVerificationCancellation_Call{Call: _e.mock.On("FinalizeVerificationCancellation", context1, checkoutSessionID, time1)}
+}
+
+func (_c *CheckoutSessionTxQueryer_FinalizeVerificationCancellation_Call) Run(run func(context1 context.Context, checkoutSessionID model.CheckoutSessionID, time1 time.Time)) *CheckoutSessionTxQueryer_FinalizeVerificationCancellation_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 model.CheckoutSessionID
+		if args[1] != nil {
+			arg1 = args[1].(model.CheckoutSessionID)
+		}
+		var arg2 time.Time
+		if args[2] != nil {
+			arg2 = args[2].(time.Time)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+		)
+	})
+	return _c
+}
+
+func (_c *CheckoutSessionTxQueryer_FinalizeVerificationCancellation_Call) Return(checkoutSession model.CheckoutSession, err error) *CheckoutSessionTxQueryer_FinalizeVerificationCancellation_Call {
+	_c.Call.Return(checkoutSession, err)
+	return _c
+}
+
+func (_c *CheckoutSessionTxQueryer_FinalizeVerificationCancellation_Call) RunAndReturn(run func(context1 context.Context, checkoutSessionID model.CheckoutSessionID, time1 time.Time) (model.CheckoutSession, error)) *CheckoutSessionTxQueryer_FinalizeVerificationCancellation_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // GetByContractID provides a mock function for the type CheckoutSessionTxQueryer
 func (_mock *CheckoutSessionTxQueryer) GetByContractID(ctx context.Context, contractID model.ContractID) (model.CheckoutSession, error) {
 	ret := _mock.Called(ctx, contractID)
@@ -1335,6 +1407,74 @@ func (_c *CheckoutSessionTxQueryer_LinkDecision_Call) Return(checkoutSession mod
 }
 
 func (_c *CheckoutSessionTxQueryer_LinkDecision_Call) RunAndReturn(run func(ctx context.Context, id model.CheckoutSessionID, decisionID model.DecisionID, expectedGeneration int, updatedAt time.Time) (model.CheckoutSession, error)) *CheckoutSessionTxQueryer_LinkDecision_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// ListPendingFinancingCancellations provides a mock function for the type CheckoutSessionTxQueryer
+func (_mock *CheckoutSessionTxQueryer) ListPendingFinancingCancellations(context1 context.Context, n int) ([]model.CheckoutSession, error) {
+	ret := _mock.Called(context1, n)
+
+	if len(ret) == 0 {
+		panic("no return value specified for ListPendingFinancingCancellations")
+	}
+
+	var r0 []model.CheckoutSession
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, int) ([]model.CheckoutSession, error)); ok {
+		return returnFunc(context1, n)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, int) []model.CheckoutSession); ok {
+		r0 = returnFunc(context1, n)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).([]model.CheckoutSession)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, int) error); ok {
+		r1 = returnFunc(context1, n)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// CheckoutSessionTxQueryer_ListPendingFinancingCancellations_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ListPendingFinancingCancellations'
+type CheckoutSessionTxQueryer_ListPendingFinancingCancellations_Call struct {
+	*mock.Call
+}
+
+// ListPendingFinancingCancellations is a helper method to define mock.On call
+//   - context1 context.Context
+//   - n int
+func (_e *CheckoutSessionTxQueryer_Expecter) ListPendingFinancingCancellations(context1 any, n any) *CheckoutSessionTxQueryer_ListPendingFinancingCancellations_Call {
+	return &CheckoutSessionTxQueryer_ListPendingFinancingCancellations_Call{Call: _e.mock.On("ListPendingFinancingCancellations", context1, n)}
+}
+
+func (_c *CheckoutSessionTxQueryer_ListPendingFinancingCancellations_Call) Run(run func(context1 context.Context, n int)) *CheckoutSessionTxQueryer_ListPendingFinancingCancellations_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 int
+		if args[1] != nil {
+			arg1 = args[1].(int)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *CheckoutSessionTxQueryer_ListPendingFinancingCancellations_Call) Return(checkoutSessions []model.CheckoutSession, err error) *CheckoutSessionTxQueryer_ListPendingFinancingCancellations_Call {
+	_c.Call.Return(checkoutSessions, err)
+	return _c
+}
+
+func (_c *CheckoutSessionTxQueryer_ListPendingFinancingCancellations_Call) RunAndReturn(run func(context1 context.Context, n int) ([]model.CheckoutSession, error)) *CheckoutSessionTxQueryer_ListPendingFinancingCancellations_Call {
 	_c.Call.Return(run)
 	return _c
 }
@@ -2621,6 +2761,69 @@ func (_c *CheckoutSessionTxQueryer_SetPreferredCreditKind_Call) Return(checkoutS
 }
 
 func (_c *CheckoutSessionTxQueryer_SetPreferredCreditKind_Call) RunAndReturn(run func(ctx context.Context, id model.CheckoutSessionID, kind model.CreditKind, updatedAt time.Time) (model.CheckoutSession, error)) *CheckoutSessionTxQueryer_SetPreferredCreditKind_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// TouchPendingFinancingCancellation provides a mock function for the type CheckoutSessionTxQueryer
+func (_mock *CheckoutSessionTxQueryer) TouchPendingFinancingCancellation(context1 context.Context, checkoutSessionID model.CheckoutSessionID, time1 time.Time) error {
+	ret := _mock.Called(context1, checkoutSessionID, time1)
+
+	if len(ret) == 0 {
+		panic("no return value specified for TouchPendingFinancingCancellation")
+	}
+
+	var r0 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, model.CheckoutSessionID, time.Time) error); ok {
+		r0 = returnFunc(context1, checkoutSessionID, time1)
+	} else {
+		r0 = ret.Error(0)
+	}
+	return r0
+}
+
+// CheckoutSessionTxQueryer_TouchPendingFinancingCancellation_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'TouchPendingFinancingCancellation'
+type CheckoutSessionTxQueryer_TouchPendingFinancingCancellation_Call struct {
+	*mock.Call
+}
+
+// TouchPendingFinancingCancellation is a helper method to define mock.On call
+//   - context1 context.Context
+//   - checkoutSessionID model.CheckoutSessionID
+//   - time1 time.Time
+func (_e *CheckoutSessionTxQueryer_Expecter) TouchPendingFinancingCancellation(context1 any, checkoutSessionID any, time1 any) *CheckoutSessionTxQueryer_TouchPendingFinancingCancellation_Call {
+	return &CheckoutSessionTxQueryer_TouchPendingFinancingCancellation_Call{Call: _e.mock.On("TouchPendingFinancingCancellation", context1, checkoutSessionID, time1)}
+}
+
+func (_c *CheckoutSessionTxQueryer_TouchPendingFinancingCancellation_Call) Run(run func(context1 context.Context, checkoutSessionID model.CheckoutSessionID, time1 time.Time)) *CheckoutSessionTxQueryer_TouchPendingFinancingCancellation_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 model.CheckoutSessionID
+		if args[1] != nil {
+			arg1 = args[1].(model.CheckoutSessionID)
+		}
+		var arg2 time.Time
+		if args[2] != nil {
+			arg2 = args[2].(time.Time)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+		)
+	})
+	return _c
+}
+
+func (_c *CheckoutSessionTxQueryer_TouchPendingFinancingCancellation_Call) Return(err error) *CheckoutSessionTxQueryer_TouchPendingFinancingCancellation_Call {
+	_c.Call.Return(err)
+	return _c
+}
+
+func (_c *CheckoutSessionTxQueryer_TouchPendingFinancingCancellation_Call) RunAndReturn(run func(context1 context.Context, checkoutSessionID model.CheckoutSessionID, time1 time.Time) error) *CheckoutSessionTxQueryer_TouchPendingFinancingCancellation_Call {
 	_c.Call.Return(run)
 	return _c
 }

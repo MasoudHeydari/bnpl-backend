@@ -54,6 +54,7 @@ type decisionCreator interface {
 // depends on. It exists so Confirm can be exercised without a full contract
 // use case.
 type contractCreator interface {
+	StartVerificationTimeoutCancellation(ctx context.Context, sessionID model.CheckoutSessionID) (bool, error)
 	PrepareCheckoutContract(ctx context.Context, input contractuc.CreateContractInput) (contractuc.CreateContractOutput, error)
 	SubmitPreparedCheckoutFulfillment(ctx context.Context, prepared contractuc.CreateContractOutput) (contractuc.CreateContractOutput, error)
 	CheckoutSepActionBlocked(ctx context.Context, tx repo.Tx, attemptID model.PaymentAttemptID) (bool, error)

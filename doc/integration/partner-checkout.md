@@ -369,7 +369,7 @@ Permission: `bnpl:checkoutsessions:create:merchant` (`CheckoutSessionsCreateMerc
 
 ### Job انقضای Verify
 
-Task زمان‌بندی‌شدهٔ `checkout_verification_expiry` (بازهٔ تقریبی `1m`، envهای `TASK_CHECKOUT_VERIFICATION_EXPIRY_*`) ردیف‌های `verify_pending` سررسیدشده را با **`verification_deadline_at` ذخیره‌شده** ادعا می‌کند و بدون Refund مشتری و بدون آزادسازی exposure اعتبار، آن‌ها را به `cancellation_pending` می‌برد. جبران مالی معتبر به تعویق افتاده و این وضعیت ممکن است باز بماند؛ پس از پایان پنجرهٔ Verify نباید Fulfill شود.
+Task زمان‌بندی‌شدهٔ `checkout_verification_expiry` (بازهٔ تقریبی `1m`، envهای `TASK_CHECKOUT_VERIFICATION_EXPIRY_*`) ردیف‌های `verify_pending` سررسیدشده را با **`verification_deadline_at` ذخیره‌شده** ادعا می‌کند و بدون Refund مشتری و بدون آزادسازی exposure اعتبار، آن‌ها را به `cancellation_pending` می‌برد. در محدوده بدون پیش‌پرداخت، worker لغو FC V10 را از طریق Saga پایدار بازیابی می‌کند؛ فقط رسید معتبر منطبق می‌تواند Checkout را به canceled برساند و در سایر موارد Pending باقی می‌ماند؛ پس از پایان پنجرهٔ Verify نباید Fulfill شود.
 
 ## ۱۱. Idempotency، Error و سناریوهای شکست
 
@@ -378,7 +378,7 @@ Task زمان‌بندی‌شدهٔ `checkout_verification_expiry` (بازهٔ �
 - اگر Create Timeout/قطع ارتباط داشت، **همان `idempotency_key` و همان مفاد تجاری** را دوباره بفرستید.
 - `idempotency_key` در **Body Create** است، نه Header `Idempotency-Key` مربوط به Provision ترمینال.
 - استفادهٔ دوباره از یک Key با شرایط تجاری یا `customer_phone` متفاوت، Conflict است. شماره Canonical توسط BNPL مقایسه می‌شود.
-- برای تلاش تازه پس از وضعیت Terminal ناموفق (`canceled`/`expired`/`unavailable`/`cancellation_pending`)، **Key جدید** بدهید. یک سفارش `completed` نباید Checkout تازه بگیرد.
+- برای تلاش تازه پس از وضعیت Terminal ناموفق (`canceled`/`expired`/`unavailable`)، **Key جدید** بدهید. یک سفارش `completed` نباید Checkout تازه بگیرد.
 - اگر یک Checkout فعال برای همان `merchant_order_id` وجود دارد، با Key جدید نباید عملیات پرداخت موازی برای همان سفارش بسازید؛ ابتدا وضعیت قبلی را تعیین تکلیف کنید.
 - Merchant باید Verify و Fulfill را Idempotent پردازش کند؛ پارامترهای Browser Return را سیگنال authoritative نداند.
 

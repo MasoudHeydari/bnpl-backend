@@ -3764,14 +3764,24 @@ CREATE TABLE IF NOT EXISTS contracts (
             cancellation_idempotency_key IS NOT NULL
             AND char_length(cancellation_idempotency_key) BETWEEN 1 AND 256
             AND cancellation_reason IS NOT NULL
-            AND cancellation_reason IN ('customer_requested')
+            AND cancellation_reason IN ('customer_requested', 'merchant_verification_timeout')
             AND cancellation_request_fingerprint IS NOT NULL
             AND char_length(cancellation_request_fingerprint) BETWEEN 1 AND 128
             AND cancellation_requested_at IS NOT NULL
             AND cancellation_financial_core_idempotency_key IS NOT NULL
             AND char_length(cancellation_financial_core_idempotency_key) BETWEEN 1 AND 256
-            AND cancellation_tenant_id IS NOT NULL
-            AND cancellation_context_id IS NOT NULL
+            AND (
+                (
+                    cancellation_reason = 'customer_requested'
+                    AND cancellation_tenant_id IS NOT NULL
+                    AND cancellation_context_id IS NOT NULL
+                )
+                OR (
+                    cancellation_reason = 'merchant_verification_timeout'
+                    AND cancellation_tenant_id IS NULL
+                    AND cancellation_context_id IS NULL
+                )
+            )
         )
     ),
     CONSTRAINT chk_contracts_payment_session_metadata CHECK (
@@ -4685,7 +4695,9 @@ CREATE TABLE IF NOT EXISTS checkout_sessions (
     CONSTRAINT chk_checkout_sessions_return_destination_format CHECK (return_destination ~ '^[a-z0-9]+(-[a-z0-9]+)*$'),
     CONSTRAINT chk_checkout_sessions_cancellation_reason CHECK (
         cancellation_reason IS NULL
-        OR cancellation_reason IN ('customer_canceled', 'merchant_canceled', 'technical_failure')
+        OR cancellation_reason IN (
+            'customer_canceled', 'merchant_canceled', 'technical_failure', 'merchant_verification_timeout'
+        )
     ),
     CONSTRAINT fk_checkout_sessions_preferred_credit_kind FOREIGN KEY (preferred_credit_kind) REFERENCES credit_kinds (
         code
@@ -4719,6 +4731,7 @@ CREATE TABLE IF NOT EXISTS checkout_sessions (
         (
             status IN ('verify_pending', 'cancellation_pending')
             OR (status = 'completed' AND completion_method = 'merchant_verified')
+            OR (status = 'canceled' AND cancellation_reason = 'merchant_verification_timeout')
         )
         AND verification_pending_at IS NOT NULL
         AND verification_deadline_at IS NOT NULL
@@ -4728,6 +4741,7 @@ CREATE TABLE IF NOT EXISTS checkout_sessions (
         OR (
             status NOT IN ('verify_pending', 'cancellation_pending')
             AND NOT (status = 'completed' AND completion_method = 'merchant_verified')
+            AND NOT (status = 'canceled' AND cancellation_reason = 'merchant_verification_timeout')
             AND verification_pending_at IS NULL
             AND verification_deadline_at IS NULL
             AND verification_policy_version IS NULL
@@ -4765,8 +4779,18 @@ CREATE TABLE IF NOT EXISTS checkout_sessions (
         )
     ),
     CONSTRAINT chk_checkout_sessions_cancellation_pending CHECK (
-        (status = 'cancellation_pending' AND cancellation_pending_at IS NOT NULL)
-        OR (status <> 'cancellation_pending' AND cancellation_pending_at IS NULL)
+        (
+            (
+                status = 'cancellation_pending'
+                OR (status = 'canceled' AND cancellation_reason = 'merchant_verification_timeout')
+            )
+            AND cancellation_pending_at IS NOT NULL
+        )
+        OR (
+            status <> 'cancellation_pending'
+            AND NOT (status = 'canceled' AND cancellation_reason = 'merchant_verification_timeout')
+            AND cancellation_pending_at IS NULL
+        )
     ),
     CONSTRAINT chk_checkout_sessions_canceled CHECK (
         (

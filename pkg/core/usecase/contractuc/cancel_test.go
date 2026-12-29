@@ -92,6 +92,7 @@ func (d cancelDeps) newUseCase(t *testing.T) *UseCase {
 		settings.RetryMaxDelay,
 		contractfixture.Settlement{},
 		d.customerProfile,
+		mock.NewFinancialCommandExecutions(t), mock.NewInstallment(t), mock.NewInstallmentCharge(t),
 	)
 	require.NoError(t, err)
 
