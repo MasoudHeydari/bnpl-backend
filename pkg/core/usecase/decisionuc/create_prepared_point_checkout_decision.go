@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 )
@@ -77,7 +78,31 @@ func (uc *UseCase) createPointDecisionTx(
 
 	id, err := pointQ.LockBoundPointCheckoutDecision(ctx, input.Source)
 	if err != nil {
+		if cerr.IsCode(err, cerr.CodeResourceNotFound) {
+			return CreateOutput{}, cerr.Conflict(fmt.Errorf("point checkout evaluation generation changed"))
+		}
 		return CreateOutput{}, err
+	}
+
+	if !id.IsZero() && input.Selection.IsValid() {
+		bound, err := pointQ.GetPointCheckoutDecisionSource(ctx, id)
+		if err != nil {
+			return CreateOutput{}, err
+		}
+		if bound.PlanVersionID != input.Selection.PlanVersionID {
+			selector, ok := pointQ.(repo.PointCheckoutPlanSelectionTxQueryer)
+			if !ok {
+				return CreateOutput{}, cerr.ServiceUnavailable(fmt.Errorf("point selection storage unavailable"))
+			}
+			input.Source, err = selector.SupersedePointCheckoutSelection(ctx, input.Source, input.Selection.PlanVersionID)
+			if cerr.IsCode(err, cerr.CodeResourceNotFound) {
+				return CreateOutput{}, cerr.Conflict(fmt.Errorf("point selection can no longer change"))
+			}
+			if err != nil {
+				return CreateOutput{}, err
+			}
+			id = model.DecisionID{}
+		}
 	}
 
 	// Replay of a previously recorded result is not a new evaluation. It
@@ -117,7 +142,7 @@ func (uc *UseCase) createPointDecisionTx(
 		AgreementTemplateVersion: annex.TemplateVersion,
 	}
 	canonical.pointPolicyEvidence = state.Legal.FinancialPolicies
-	fingerprint, err := uc.pointDecisionFingerprint(input.Source, canonical)
+	fingerprint, err := uc.pointDecisionFingerprint(input.Source, canonical, evaluation.Plan.FinancingPlanVersionID)
 	if err != nil {
 		return CreateOutput{}, err
 	}
@@ -156,15 +181,16 @@ func (uc *UseCase) createPointDecisionTx(
 	return result, nil
 }
 
-func (uc *UseCase) pointDecisionFingerprint(source model.PointCheckoutSource, input CreateInput) (string, error) {
+func (uc *UseCase) pointDecisionFingerprint(source model.PointCheckoutSource, input CreateInput, version model.FinancingPlanVersionID) (string, error) {
 	raw := fmt.Sprintf(
-		"point-checkout-decision:v1:%s|%s|%s|%s|%s|%s|%d|%s",
+		"point-checkout-decision:v2:%s|%s|%s|%s|%s|%s|%s|%d|%s",
 		input.CheckoutKey,
 		input.ExternalSubjectID,
 		source.CustomerID,
 		source.AcceptancePointID,
 		source.PaymentLinkVersionID,
 		input.CreditKind,
+		version,
 		input.RequestedAmountMinor,
 		input.Currency,
 	)
@@ -191,7 +217,7 @@ func (uc *UseCase) loadBoundPointDecision(
 	}
 
 	if decision.IdempotencyKey != canonical.CheckoutKey || allocation.CheckoutKey != canonical.CheckoutKey ||
-		allocation.CreditKind != input.Kind || allocation.CustomerID != input.Source.CustomerID ||
+		allocation.CreditKind != input.Kind || (input.Selection.IsValid() && allocation.FinancingPlanVersionID != input.Selection.PlanVersionID) || allocation.CustomerID != input.Source.CustomerID ||
 		allocation.MerchantProfileID != input.Source.MerchantProfileID || allocation.MerchantOutletID != nil ||
 		allocation.PurchaseChannel != model.PaymentLinkPurchaseChannel || allocation.PurchaseSourceID != input.Source.PaymentLinkVersionID.UUID() {
 		return CreateOutput{}, idempotencyConflictError(fmt.Errorf("bound point decision belongs to different checkout inputs"))
@@ -199,7 +225,7 @@ func (uc *UseCase) loadBoundPointDecision(
 
 	canonical.Currency = allocation.Currency
 	canonical.RequestedAmountMinor = allocation.RequestedAmountMinor
-	fingerprint, err := uc.pointDecisionFingerprint(input.Source, canonical)
+	fingerprint, err := uc.pointDecisionFingerprint(input.Source, canonical, allocation.FinancingPlanVersionID)
 	if err != nil {
 		return CreateOutput{}, err
 	}

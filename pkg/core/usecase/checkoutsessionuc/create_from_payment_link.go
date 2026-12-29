@@ -21,7 +21,8 @@ type CreateFromPaymentLinkInput struct {
 	RequestedAmountMinor uint64
 
 	// Currency is the checkout currency.
-	Currency model.Currency
+	Currency    model.Currency
+	Description string
 
 	// IdempotencyKey scopes create/replay to this customer and logical link root.
 	// Retrying through a different source version conflicts; it never rebinds.
@@ -45,6 +46,9 @@ func (uc *UseCase) CreateFromPaymentLink(
 	input CreateFromPaymentLinkInput,
 ) (CreateFromPaymentLinkOutput, error) {
 	const op = "checkoutsessionuc.UseCase.CreateFromPaymentLink"
+	if input.Description != "" {
+		return CreateFromPaymentLinkOutput{}, cerr.InvalidArgument(model.ErrInvalidPointPurchaseDescription)
+	}
 
 	input.IdempotencyKey = strings.TrimSpace(input.IdempotencyKey)
 	err := input.validate()

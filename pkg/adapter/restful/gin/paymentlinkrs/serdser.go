@@ -37,11 +37,13 @@ type resolvePublicResponse struct {
 }
 
 type createCheckoutSessionRequest struct {
+	Description          string         `json:"description,omitempty" binding:"omitempty,max=512"`
 	RequestedAmountMinor uint64         `json:"requested_amount_minor" binding:"required,min=1"`
 	Currency             model.Currency `json:"currency" binding:"required"`
 }
 
 type createCheckoutSessionResponse struct {
+	Description          string                      `json:"description,omitempty"`
 	PreviewOnly          bool                        `json:"preview_only" example:"false"`
 	CheckoutSessionToken string                      `json:"checkout_session_token"`
 	Status               model.CheckoutSessionStatus `json:"status"`
@@ -54,8 +56,9 @@ type createCheckoutSessionResponse struct {
 }
 
 type selectSelectionRequest struct {
-	CreditKind                   model.CreditKind `json:"credit_kind" binding:"required" enums:"pay_in_installments,pay_next_month"`
-	ExpectedEvaluationGeneration int              `json:"expected_evaluation_generation" binding:"required,min=1"`
+	PlanVersionID                *model.FinancingPlanVersionID `json:"plan_version_id,omitempty" swaggertype:"string" format:"uuid"`
+	CreditKind                   model.CreditKind              `json:"credit_kind,omitempty" binding:"omitempty" enums:"pay_in_installments,pay_next_month"`
+	ExpectedEvaluationGeneration int                           `json:"expected_evaluation_generation" binding:"required,min=1"`
 }
 
 type confirmRequest struct {
@@ -63,14 +66,17 @@ type confirmRequest struct {
 }
 
 type getCheckoutSessionResponse struct {
-	CheckoutSessionToken string                                        `json:"checkout_session_token"`
-	Status               model.CheckoutSessionStatus                   `json:"status"`
-	PurchaseChannel      model.PurchaseChannel                         `json:"purchase_channel" enums:"payment_link"`
-	EvaluationGeneration int                                           `json:"evaluation_generation"`
-	SelectedCreditKind   model.CreditKind                              `json:"selected_credit_kind,omitempty"`
-	RequestedAmountMinor uint64                                        `json:"requested_amount_minor"`
-	Currency             model.Currency                                `json:"currency"`
-	CreditOptions        []checkoutprojection.HostedCreditOptionSchema `json:"credit_options"`
+	SelectedPlanID        *model.FinancingPlanID                        `json:"selected_plan_id,omitempty" swaggertype:"string" format:"uuid"`
+	SelectedPlanVersionID *model.FinancingPlanVersionID                 `json:"selected_plan_version_id,omitempty" swaggertype:"string" format:"uuid"`
+	Description           string                                        `json:"description,omitempty"`
+	CheckoutSessionToken  string                                        `json:"checkout_session_token"`
+	Status                model.CheckoutSessionStatus                   `json:"status"`
+	PurchaseChannel       model.PurchaseChannel                         `json:"purchase_channel" enums:"payment_link"`
+	EvaluationGeneration  int                                           `json:"evaluation_generation"`
+	SelectedCreditKind    model.CreditKind                              `json:"selected_credit_kind,omitempty"`
+	RequestedAmountMinor  uint64                                        `json:"requested_amount_minor"`
+	Currency              model.Currency                                `json:"currency"`
+	CreditOptions         []checkoutprojection.HostedCreditOptionSchema `json:"credit_options"`
 	// NewCommitmentAllowed reflects current source-link admission, not an acceptance guarantee.
 	NewCommitmentAllowed  bool                                  `json:"new_commitment_allowed"`
 	RetryPaymentAvailable bool                                  `json:"retry_payment_available"`
@@ -80,12 +86,14 @@ type getCheckoutSessionResponse struct {
 }
 
 type selectSelectionResponse struct {
-	CheckoutSessionToken string                                `json:"checkout_session_token"`
-	Status               model.CheckoutSessionStatus           `json:"status"`
-	SelectedCreditKind   model.CreditKind                      `json:"selected_credit_kind"`
-	EvaluationGeneration int                                   `json:"evaluation_generation"`
-	ExpiresAt            time.Time                             `json:"expires_at"`
-	Offer                *checkoutprojection.HostedOfferSchema `json:"offer,omitempty"`
+	SelectedPlanID        *model.FinancingPlanID                `json:"selected_plan_id,omitempty" swaggertype:"string" format:"uuid"`
+	SelectedPlanVersionID *model.FinancingPlanVersionID         `json:"selected_plan_version_id,omitempty" swaggertype:"string" format:"uuid"`
+	CheckoutSessionToken  string                                `json:"checkout_session_token"`
+	Status                model.CheckoutSessionStatus           `json:"status"`
+	SelectedCreditKind    model.CreditKind                      `json:"selected_credit_kind"`
+	EvaluationGeneration  int                                   `json:"evaluation_generation"`
+	ExpiresAt             time.Time                             `json:"expires_at"`
+	Offer                 *checkoutprojection.HostedOfferSchema `json:"offer,omitempty"`
 }
 
 type confirmResponse struct {
@@ -148,6 +156,7 @@ func toCreateCheckoutSessionInput(c *gin.Context) (checkoutsessionuc.CreateFromP
 
 	return checkoutsessionuc.CreateFromPaymentLinkInput{
 		RequestedAmountMinor: req.RequestedAmountMinor,
+		Description:          req.Description,
 		Currency:             req.Currency,
 		IdempotencyKey:       idempotencyKey,
 		ExternalSubjectID:    authCtx.SubjectID.AsExternalSubjectID(),
@@ -158,6 +167,7 @@ func toCreateCheckoutSessionResponse(
 	output checkoutsessionuc.CreateFromPaymentLinkOutput,
 ) createCheckoutSessionResponse {
 	return createCheckoutSessionResponse{
+		Description:          output.Session.PointPurchaseDescription,
 		CheckoutSessionToken: output.Session.PublicToken.String(),
 		Status:               output.Session.Status,
 		PurchaseChannel:      output.Session.PurchaseChannel,
@@ -183,7 +193,8 @@ func toGetCheckoutSessionResponse(
 		nextAction = "retry_payment"
 	}
 
-	return getCheckoutSessionResponse{
+	resp := getCheckoutSessionResponse{
+		Description:           output.Session.PointPurchaseDescription,
 		RetryPaymentAvailable: output.RetryPaymentAvailable,
 		NextAction:            nextAction,
 		CheckoutSessionToken:  output.Session.PublicToken.String(),
@@ -198,6 +209,11 @@ func toGetCheckoutSessionResponse(
 		Offer:                 projectCheckoutOffer(ctx, output.Offer, output.Session),
 		ExpiresAt:             output.Session.ExpiresAt,
 	}
+	if output.PointPlan.IsValid() {
+		resp.SelectedPlanID = &output.PointPlan.PlanID
+		resp.SelectedPlanVersionID = &output.PointPlan.PlanVersionID
+	}
+	return resp
 }
 
 func projectCheckoutOffer(
@@ -216,7 +232,7 @@ func toSelectSelectionResponse(
 	ctx context.Context,
 	output checkoutsessionuc.SelectSelectionOutput,
 ) selectSelectionResponse {
-	return selectSelectionResponse{
+	resp := selectSelectionResponse{
 		CheckoutSessionToken: output.Session.PublicToken.String(),
 		Status:               output.Session.Status,
 		SelectedCreditKind:   output.Session.SelectedCreditKind,
@@ -224,6 +240,11 @@ func toSelectSelectionResponse(
 		Offer:                checkoutprojection.ProjectPaymentLinkOffer(ctx, output.Offer, output.Session),
 		ExpiresAt:            output.Session.ExpiresAt,
 	}
+	if output.PointPlan.IsValid() {
+		resp.SelectedPlanID = &output.PointPlan.PlanID
+		resp.SelectedPlanVersionID = &output.PointPlan.PlanVersionID
+	}
+	return resp
 }
 
 func toConfirmResponse(ctx context.Context, output checkoutsessionuc.ConfirmOutput) confirmResponse {
@@ -293,6 +314,11 @@ func toSelectSelectionInput(c *gin.Context, link model.MerchantPaymentLink, exte
 		return checkoutsessionuc.SelectPaymentLinkSelectionInput{}, false
 	}
 
+	if req.PlanVersionID != nil || !req.CreditKind.IsValid() {
+		serdser.SerValidationErr(c, "credit_kind", "validation.request_payload_invalid")
+		return checkoutsessionuc.SelectPaymentLinkSelectionInput{}, false
+	}
+
 	return checkoutsessionuc.SelectPaymentLinkSelectionInput{
 		Token:                        sessionToken,
 		ExternalCustomerID:           externalCustomerID,
@@ -359,7 +385,7 @@ func toPointCreateInput(c *gin.Context, input checkoutsessionuc.CreateFromPaymen
 	return checkoutsessionuc.PointCheckoutFromLinkInput{
 		LinkToken: c.Param("token"), Subject: input.ExternalSubjectID,
 		CommandID:   checkoutCommand("bnpl:point-checkout:create:"+input.ExternalSubjectID.String(), input.IdempotencyKey),
-		AmountMinor: input.RequestedAmountMinor, Currency: input.Currency,
+		AmountMinor: input.RequestedAmountMinor, Currency: input.Currency, Description: input.Description,
 	}, nil
 }
 
@@ -375,10 +401,19 @@ func toPointBuyerSession(c *gin.Context, op string) (PointBuyerSession, bool) {
 	}, true
 }
 
-func pointSelectionRequest(c *gin.Context) (selectSelectionRequest, bool) {
-	var req selectSelectionRequest
+type pointSelectSelectionRequest struct {
+	PlanVersionID                model.FinancingPlanVersionID `json:"plan_version_id" binding:"required" swaggertype:"string" format:"uuid"`
+	ExpectedEvaluationGeneration int                          `json:"expected_evaluation_generation" binding:"required,min=1"`
+}
+
+func pointSelectionRequest(c *gin.Context) (pointSelectSelectionRequest, bool) {
+	var req pointSelectSelectionRequest
 	if !serdser.Bind(c, &req, binding.JSON) {
-		return selectSelectionRequest{}, false
+		return pointSelectSelectionRequest{}, false
+	}
+	if req.PlanVersionID.IsZero() {
+		serdser.SerValidationErr(c, "plan_version_id", "validation.required")
+		return pointSelectSelectionRequest{}, false
 	}
 	return req, true
 }

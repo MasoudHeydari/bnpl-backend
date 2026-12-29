@@ -58,15 +58,16 @@ func (q txQueryer) PreparePointCheckout(ctx context.Context, in repo.PointChecko
 	const read = `
 SELECT id, customer_id, evaluation_generation, merchant_profile_id,
 	merchant_acceptance_point_id, merchant_payment_link_id, requested_amount_minor,
-	currency, expires_at > clock_timestamp() AS live
+	currency, point_purchase_description, expires_at > clock_timestamp() AS live
 FROM checkout_sessions
 WHERE merchant_profile_id = $1 AND idempotency_key = $2 AND merchant_acceptance_point_id IS NOT NULL`
 
 	type priorPreparation struct {
 		pointOfferSourceRow
-		Amount   uint64         `db:"requested_amount_minor"`
-		Currency model.Currency `db:"currency"`
-		Live     bool           `db:"live"`
+		Amount      uint64         `db:"requested_amount_minor"`
+		Currency    model.Currency `db:"currency"`
+		Live        bool           `db:"live"`
+		Description string         `db:"point_purchase_description"`
 	}
 
 	key := "point-preparation:" + in.CommandID.String()
@@ -83,7 +84,7 @@ WHERE merchant_profile_id = $1 AND idempotency_key = $2 AND merchant_acceptance_
 	)
 	if err == nil {
 		if prior.CustomerID != in.CustomerID || prior.AcceptancePointID != in.Scope.AcceptancePointID ||
-			prior.PaymentLinkVersionID != in.LinkID || prior.Amount != in.AmountMinor || prior.Currency != in.Currency {
+			prior.PaymentLinkVersionID != in.LinkID || prior.Amount != in.AmountMinor || prior.Currency != in.Currency || prior.Description != in.Description {
 			return model.PointCheckoutSource{}, cerr.IdempotencyConflict(fmt.Errorf("%s: preparation input changed", op))
 		}
 
@@ -102,8 +103,8 @@ WHERE merchant_profile_id = $1 AND idempotency_key = $2 AND merchant_acceptance_
 INSERT INTO checkout_sessions (
 	merchant_profile_id, merchant_acceptance_point_id, merchant_payment_link_id, customer_id, origin,
 	purchase_channel, merchant_order_id, idempotency_key, public_token, return_destination, return_url,
-	requested_amount_minor, currency, status, expires_at, created_at, updated_at
-) VALUES ($1,$2,$3,$4,'internal','payment_link',$5,$5,$6,'payment-link',$7,$8,$9,CASE WHEN $12::bigint > 0 THEN 'open' ELSE 'unavailable' END,$10,$11,$11)
+	requested_amount_minor, currency, point_purchase_description, status, expires_at, created_at, updated_at
+) VALUES ($1,$2,$3,$4,'internal','payment_link',$5,$5,$6,'payment-link',$7,$8,$9,$13,CASE WHEN $12::bigint > 0 THEN 'open' ELSE 'unavailable' END,$10,$11,$11)
 ON CONFLICT (merchant_profile_id, idempotency_key) DO NOTHING
 RETURNING id, customer_id, evaluation_generation, merchant_profile_id, merchant_acceptance_point_id, merchant_payment_link_id`
 
@@ -124,6 +125,7 @@ RETURNING id, customer_id, evaluation_generation, merchant_profile_id, merchant_
 		in.ExpiresAt,
 		in.Now,
 		in.PublishedActivationRevision,
+		in.Description,
 	)
 	if err != nil {
 		if cerr.IsCode(err, cerr.CodeResourceNotFound) {

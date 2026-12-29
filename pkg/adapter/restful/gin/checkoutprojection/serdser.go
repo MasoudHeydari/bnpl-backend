@@ -12,14 +12,21 @@ import (
 
 // HostedCreditOptionSchema is the shared Hosted and Payment Link credit choice projection.
 type HostedCreditOptionSchema struct {
-	CreditKind           model.CreditKind               `json:"credit_kind" enums:"pay_in_installments,pay_next_month"`
-	Available            bool                           `json:"available" example:"true"`
-	Reason               *CreditKindPreviewReasonSchema `json:"reason,omitempty"`
-	RemainingAmountMinor uint64                         `json:"remaining_amount_minor,omitempty" example:"500000000"`
-	SpendableAmountMinor uint64                         `json:"spendable_amount_minor,omitempty" example:"500000000"`
-	PurchaseAllowed      bool                           `json:"purchase_allowed" example:"true"`
-	FinancingPlan        *FinancingPlanSchema           `json:"financing_plan,omitempty"`
-	InstallmentCount     int                            `json:"installment_count,omitempty" example:"4"`
+	PlanID                        *model.FinancingPlanID         `json:"plan_id,omitempty" swaggertype:"string" format:"uuid"`
+	PlanVersionID                 *model.FinancingPlanVersionID  `json:"plan_version_id,omitempty" swaggertype:"string" format:"uuid"`
+	PlanCode                      string                         `json:"plan_code,omitempty"`
+	DisplayName                   string                         `json:"display_name,omitempty"`
+	InitialPaymentRequired        *bool                          `json:"initial_payment_required,omitempty"`
+	PreviewFinancedAmountMinor    *uint64                        `json:"preview_financed_amount_minor,omitempty"`
+	PreviewDownPaymentAmountMinor *uint64                        `json:"preview_down_payment_amount_minor,omitempty"`
+	CreditKind                    model.CreditKind               `json:"credit_kind" enums:"pay_in_installments,pay_next_month"`
+	Available                     bool                           `json:"available" example:"true"`
+	Reason                        *CreditKindPreviewReasonSchema `json:"reason,omitempty"`
+	RemainingAmountMinor          uint64                         `json:"remaining_amount_minor,omitempty" example:"500000000"`
+	SpendableAmountMinor          uint64                         `json:"spendable_amount_minor,omitempty" example:"500000000"`
+	PurchaseAllowed               bool                           `json:"purchase_allowed" example:"true"`
+	FinancingPlan                 *FinancingPlanSchema           `json:"financing_plan,omitempty"`
+	InstallmentCount              int                            `json:"installment_count,omitempty" example:"4"`
 } // @name checkoutsessionrs.HostedCreditOptionSchema
 
 // CreditKindPreviewReasonSchema carries only stable, localizable public reasons.
@@ -32,6 +39,8 @@ type CreditKindPreviewReasonSchema struct {
 // Payment Link may additionally disclose the frozen fee breakdown and safe
 // denial reason to the authenticated owner; the public hosted shape is unchanged.
 type HostedOfferSchema struct {
+	PlanID                          *model.FinancingPlanID         `json:"plan_id,omitempty" swaggertype:"string" format:"uuid"`
+	PlanVersionID                   *model.FinancingPlanVersionID  `json:"plan_version_id,omitempty" swaggertype:"string" format:"uuid"`
 	Reason                          *CreditKindPreviewReasonSchema `json:"reason,omitempty"`
 	CustomerFinancingFeeAmountMinor *uint64                        `json:"customer_financing_fee_amount_minor,omitempty"`
 	Outcome                         checkoutsessionuc.OfferOutcome `json:"outcome" enums:"approved,denied"`
@@ -105,7 +114,7 @@ type CancelResponseSchema struct {
 } // @name checkoutsessionrs.CancelResponseSchema
 
 func HostedCreditOption(option checkoutsessionuc.CreditOption) HostedCreditOptionSchema {
-	return HostedCreditOptionSchema{
+	out := HostedCreditOptionSchema{
 		CreditKind:           option.CreditKind,
 		Available:            option.Available,
 		Reason:               creditKindReason(option.Reason),
@@ -115,6 +124,16 @@ func HostedCreditOption(option checkoutsessionuc.CreditOption) HostedCreditOptio
 		FinancingPlan:        FinancingPlan(option.FinancingPlan),
 		InstallmentCount:     option.InstallmentCount,
 	}
+	if option.PointPlan.IsValid() {
+		out.PlanID = &option.PointPlan.PlanID
+		out.PlanVersionID = &option.PointPlan.PlanVersionID
+		out.PlanCode = option.FinancingPlan.Code
+		out.DisplayName = option.PlanDisplayName
+		out.InitialPaymentRequired = &option.FinancingPlan.InitialPaymentRequired
+		out.PreviewFinancedAmountMinor = option.PreviewFinancedAmountMinor
+		out.PreviewDownPaymentAmountMinor = option.PreviewDownPaymentAmountMinor
+	}
+	return out
 }
 
 func creditKindReason(reason *checkoutsessionuc.CreditKindPreviewReason) *CreditKindPreviewReasonSchema {
@@ -178,7 +197,7 @@ func ProjectPaymentLinkOffer(
 func HostedOffer(offer checkoutsessionuc.Offer) HostedOfferSchema {
 	full := Offer(offer)
 
-	return HostedOfferSchema{
+	out := HostedOfferSchema{
 		Outcome:                        full.Outcome,
 		CreditKind:                     full.CreditKind,
 		FinancingPlan:                  full.FinancingPlan,
@@ -193,6 +212,11 @@ func HostedOffer(offer checkoutsessionuc.Offer) HostedOfferSchema {
 		Installments:                   full.Installments,
 		CheckoutAction:                 full.CheckoutAction,
 	}
+	if offer.PointPlan.IsValid() {
+		out.PlanID = &offer.PointPlan.PlanID
+		out.PlanVersionID = &offer.PointPlan.PlanVersionID
+	}
+	return out
 }
 
 func Offer(offer checkoutsessionuc.Offer) OfferSchema {

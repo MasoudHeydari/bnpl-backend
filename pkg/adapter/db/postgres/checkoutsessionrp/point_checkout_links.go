@@ -20,8 +20,13 @@ WHERE id = $1 AND customer_id = $2 AND merchant_profile_id = $3
 
 func (q txQueryer) AttachPointCheckoutDecision(ctx context.Context, binding model.PointCheckoutDecisionSource) error {
 	const statement = `
-UPDATE checkout_sessions SET decision_id = $7
+UPDATE checkout_sessions SET decision_id = $7,
+ selected_point_plan_id=(SELECT plan_id FROM financing_plan_versions WHERE id=$8),
+ selected_point_plan_version_id=$8,
+ selected_credit_kind=(SELECT credit_kind FROM checkout_decision_allocations WHERE decision_id=$7)
 ` + exactPointSession + `	AND status IN ('open', 'unavailable') AND (decision_id IS NULL OR decision_id = $7)
+    AND EXISTS (SELECT 1 FROM checkout_point_decision_sources source WHERE source.decision_id=$7
+        AND source.checkout_session_id=$1 AND source.evaluation_generation=$6 AND source.financing_plan_version_id=$8)
 RETURNING id`
 
 	s := binding.Checkout
@@ -37,6 +42,7 @@ RETURNING id`
 		s.PaymentLinkVersionID,
 		s.EvaluationGeneration,
 		binding.DecisionID,
+		binding.PlanVersionID,
 	)
 
 	return err

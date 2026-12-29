@@ -307,7 +307,7 @@ func prepareLinkCommitFaultFixture(t *testing.T, point bool) checkoutCommitFixtu
 		base := "/api/v1/payment/links/"
 		created := callPaymentLinkAcceptance(t, engine, paymentLinkAcceptanceRequest{method: http.MethodPost, path: base + fx.publicToken + "/checkout/sessions", auth: auth, status: http.StatusCreated, body: `{"requested_amount_minor":10000000,"currency":"IRR"}`})
 		path = base + "checkout/sessions/" + created.Token
-		selected := callPaymentLinkAcceptance(t, engine, paymentLinkAcceptanceRequest{method: http.MethodPut, path: path + "/selection", auth: auth, status: http.StatusOK, body: fmt.Sprintf(`{"credit_kind":"pay_in_installments","expected_evaluation_generation":%d}`, created.EvaluationGeneration)})
+		selected := callPaymentLinkAcceptance(t, engine, paymentLinkAcceptanceRequest{method: http.MethodPut, path: path + "/selection", auth: auth, status: http.StatusOK, body: fmt.Sprintf(`{"plan_version_id":%q,"expected_evaluation_generation":%d}`, fx.planVersion.String(), created.EvaluationGeneration)})
 		auth["Idempotency-Key"] = uuid.NewString()
 		out := callPaymentLinkAcceptance(t, engine, paymentLinkAcceptanceRequest{method: http.MethodPost, path: path + "/confirm", auth: auth, status: http.StatusOK, body: fmt.Sprintf(`{"evaluation_generation":%d}`, selected.EvaluationGeneration)})
 		require.True(t, out.PaymentRequired)

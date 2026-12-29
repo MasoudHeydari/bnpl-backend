@@ -18,6 +18,7 @@ func (uc *UseCase) CreatePreparedPointCheckoutDecision(
 	source model.PointCheckoutSource,
 	subject model.ExternalSubjectID,
 	kind model.CreditKind,
+	selection ...model.PointActivationPlanSelection,
 ) (decisionuc.CreateOutput, error) {
 	if subject.IsZero() {
 		return decisionuc.CreateOutput{}, extcustomer.VerifiedEvidenceRequired()
@@ -28,9 +29,13 @@ func (uc *UseCase) CreatePreparedPointCheckoutDecision(
 		return decisionuc.CreateOutput{}, err
 	}
 
+	var chosen model.PointActivationPlanSelection
+	if len(selection) == 1 {
+		chosen = selection[0]
+	}
 	return uc.decision.CreatePreparedPointCheckoutDecision(
 		ctx,
 		decisionuc.PointEvaluationSources{Checkout: uc.checkoutSession, Agreements: agreements, Annex: annex},
-		decisionuc.PointEvaluationInput{Source: source, Subject: subject, Verified: verified, Kind: kind},
+		decisionuc.PointEvaluationInput{Source: source, Subject: subject, Verified: verified, Kind: kind, Selection: chosen},
 	)
 }

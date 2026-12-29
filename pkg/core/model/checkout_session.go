@@ -460,6 +460,9 @@ type CheckoutSession struct {
 	// never resolves a customer from it.
 	CustomerReference string `db:"customer_reference" json:"customer_reference"`
 
+	// PointPurchaseDescription is the optional buyer note, not a trusted order ID.
+	PointPurchaseDescription string `db:"point_purchase_description" json:"description,omitempty"`
+
 	// CustomerPhoneCiphertext is the envelope-encrypted canonical E.164 phone the
 	// merchant supplied for OTP verification. Never serialized.
 	CustomerPhoneCiphertext *string `db:"customer_phone_ciphertext" json:"-"`

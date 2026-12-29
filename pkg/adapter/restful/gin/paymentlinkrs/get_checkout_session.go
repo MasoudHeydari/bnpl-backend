@@ -71,7 +71,7 @@ func (rs *resource) GetCheckoutSession(c *gin.Context) {
 }
 
 func (rs *resource) tryGetPointCheckout(c *gin.Context) bool {
-	in, output, handled := rs.findPointSession(c)
+	in, output, handled := rs.findPointSession(c, false)
 	if handled && in.Token != "" {
 		serdser.Ser(
 			c,

@@ -1275,10 +1275,26 @@ definitions:
         enum:
         - pay_in_installments
         - pay_next_month
+      display_name:
+        type: string
       financing_plan:
         $ref: '#/definitions/checkoutsessionrs.FinancingPlanSchema'
+      initial_payment_required:
+        type: boolean
       installment_count:
         example: 4
+        type: integer
+      plan_code:
+        type: string
+      plan_id:
+        format: uuid
+        type: string
+      plan_version_id:
+        format: uuid
+        type: string
+      preview_down_payment_amount_minor:
+        type: integer
+      preview_financed_amount_minor:
         type: integer
       purchase_allowed:
         example: true
@@ -1499,6 +1515,12 @@ definitions:
         - denied
       payable_now_amount_minor:
         type: integer
+      plan_id:
+        format: uuid
+        type: string
+      plan_version_id:
+        format: uuid
+        type: string
       reason:
         $ref: '#/definitions/checkoutsessionrs.CreditKindPreviewReasonSchema'
       requested_amount_minor:
@@ -6036,6 +6058,9 @@ definitions:
     properties:
       currency:
         $ref: '#/definitions/model.Currency'
+      description:
+        maxLength: 512
+        type: string
       requested_amount_minor:
         minimum: 1
         type: integer
@@ -6049,6 +6074,8 @@ definitions:
         type: string
       currency:
         $ref: '#/definitions/model.Currency'
+      description:
+        type: string
       evaluation_generation:
         type: integer
       expires_at:
@@ -6078,6 +6105,8 @@ definitions:
         type: array
       currency:
         $ref: '#/definitions/model.Currency'
+      description:
+        type: string
       evaluation_generation:
         type: integer
       expires_at:
@@ -6101,6 +6130,12 @@ definitions:
         type: boolean
       selected_credit_kind:
         $ref: '#/definitions/model.CreditKind'
+      selected_plan_id:
+        format: uuid
+        type: string
+      selected_plan_version_id:
+        format: uuid
+        type: string
       status:
         $ref: '#/definitions/model.CheckoutSessionStatus'
     type: object
@@ -6144,8 +6179,10 @@ definitions:
       expected_evaluation_generation:
         minimum: 1
         type: integer
+      plan_version_id:
+        format: uuid
+        type: string
     required:
-    - credit_kind
     - expected_evaluation_generation
     type: object
   paymentlinkrs.selectSelectionResponse:
@@ -6160,6 +6197,12 @@ definitions:
         $ref: '#/definitions/checkoutsessionrs.HostedOfferSchema'
       selected_credit_kind:
         $ref: '#/definitions/model.CreditKind'
+      selected_plan_id:
+        format: uuid
+        type: string
+      selected_plan_version_id:
+        format: uuid
+        type: string
       status:
         $ref: '#/definitions/model.CheckoutSessionStatus'
     type: object

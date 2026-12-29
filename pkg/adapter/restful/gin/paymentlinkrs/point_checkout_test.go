@@ -22,9 +22,10 @@ import (
 
 type pointHTTPCheckout struct {
 	PointBuyerCheckout
-	create  func(checkoutsessionuc.PointCheckoutFromLinkInput) (checkoutsessionuc.CreateFromPaymentLinkOutput, error)
-	get     func(PointBuyerSession) (checkoutsessionuc.GetPaymentLinkSessionOutput, error)
-	confirm func(PointBuyerSession, int, uuid.UUID) (checkoutsessionuc.ConfirmOutput, error)
+	create     func(checkoutsessionuc.PointCheckoutFromLinkInput) (checkoutsessionuc.CreateFromPaymentLinkOutput, error)
+	get        func(PointBuyerSession) (checkoutsessionuc.GetPaymentLinkSessionOutput, error)
+	confirm    func(PointBuyerSession, int, uuid.UUID) (checkoutsessionuc.ConfirmOutput, error)
+	selectPlan func(PointBuyerSession, model.FinancingPlanVersionID, int) (checkoutsessionuc.SelectSelectionOutput, error)
 }
 
 func (s pointHTTPCheckout) Create(_ context.Context, in checkoutsessionuc.PointCheckoutFromLinkInput) (checkoutsessionuc.CreateFromPaymentLinkOutput, error) {
@@ -33,6 +34,14 @@ func (s pointHTTPCheckout) Create(_ context.Context, in checkoutsessionuc.PointC
 
 func (s pointHTTPCheckout) Get(_ context.Context, in PointBuyerSession) (checkoutsessionuc.GetPaymentLinkSessionOutput, error) {
 	return s.get(in)
+}
+
+func (s pointHTTPCheckout) Inspect(_ context.Context, in PointBuyerSession) (checkoutsessionuc.GetPaymentLinkSessionOutput, error) {
+	return s.get(in)
+}
+
+func (s pointHTTPCheckout) Select(_ context.Context, in PointBuyerSession, version model.FinancingPlanVersionID, generation int) (checkoutsessionuc.SelectSelectionOutput, error) {
+	return s.selectPlan(in, version, generation)
 }
 
 func (s pointHTTPCheckout) Confirm(_ context.Context, in PointBuyerSession, generation int, command uuid.UUID) (checkoutsessionuc.ConfirmOutput, error) {
@@ -165,4 +174,48 @@ type missingOutletHTTPLink struct{ paymentLinks }
 
 func (missingOutletHTTPLink) LoadUsableByPublicToken(context.Context, string) (model.MerchantPaymentLink, error) {
 	return model.MerchantPaymentLink{}, cerr.ResourceNotFound(errors.New("outlet link not found"))
+}
+
+func TestPointSelectionRequiresExactPlanVersion(t *testing.T) {
+	subject := model.SubjectID{1}
+	version := model.FinancingPlanVersionID{7}
+	selection := model.PointActivationPlanSelection{PlanID: model.FinancingPlanID{8}, PlanVersionID: version}
+	session := model.CheckoutSession{ID: model.CheckoutSessionID{2}, PublicToken: offerHTTPToken, EvaluationGeneration: 3, SelectedCreditKind: model.PayInInstallmentsCreditKind}
+	calls := 0
+	rs := resource{pointCheckout: pointHTTPCheckout{
+		get: func(in PointBuyerSession) (checkoutsessionuc.GetPaymentLinkSessionOutput, error) {
+			require.Equal(t, subject.AsExternalSubjectID(), in.Subject)
+			return checkoutsessionuc.GetPaymentLinkSessionOutput{Session: session}, nil
+		},
+		selectPlan: func(in PointBuyerSession, got model.FinancingPlanVersionID, generation int) (checkoutsessionuc.SelectSelectionOutput, error) {
+			calls++
+			require.Equal(t, version, got)
+			require.Equal(t, 3, generation)
+			return checkoutsessionuc.SelectSelectionOutput{Session: session, EvaluationGeneration: 3, PointPlan: selection}, nil
+		},
+	}}
+	engine := gin.New()
+	engine.Use(func(c *gin.Context) {
+		ctx := permission.WithAuthContext(c.Request.Context(), permission.AuthContext{SubjectID: subject, Permissions: []string{permission.CheckoutSessionsReadSelf.Code, permission.CheckoutSessionsStartSelf.Code}})
+		c.Request = c.Request.WithContext(ctx)
+	})
+	engine.PUT("/checkout/sessions/:session_token/selection", rs.SelectSelection)
+	path := "/checkout/sessions/" + offerHTTPToken.String() + "/selection"
+	for _, tc := range []struct {
+		body   string
+		status int
+	}{
+		{`{"credit_kind":"pay_in_installments","expected_evaluation_generation":3}`, http.StatusUnprocessableEntity},
+		{`{"plan_version_id":"` + version.String() + `","expected_evaluation_generation":3}`, http.StatusOK},
+	} {
+		req := httptest.NewRequest(http.MethodPut, path, strings.NewReader(tc.body))
+		req.Header.Set("Content-Type", "application/json")
+		rec := httptest.NewRecorder()
+		engine.ServeHTTP(rec, req)
+		require.Equal(t, tc.status, rec.Code, rec.Body.String())
+		if tc.status == http.StatusOK {
+			require.Contains(t, rec.Body.String(), version.String())
+		}
+	}
+	require.Equal(t, 1, calls)
 }

@@ -154,6 +154,7 @@ type OfferInstallment struct {
 // Internal risk reasons are never exposed. Reason, when set, contains only
 // a customer-safe reason for the authenticated Payment Link projection.
 type Offer struct {
+	PointPlan model.PointActivationPlanSelection
 	// Outcome reports whether BNPL can finance this checkout.
 	Outcome OfferOutcome
 	Reason  *CreditKindPreviewReason
@@ -335,14 +336,18 @@ type ExternalVerification struct {
 // Amounts are included only after the customer is bound. No Decision is created
 // by listing options.
 type CreditOption struct {
-	CreditKind           model.CreditKind
-	Available            bool
-	Reason               *CreditKindPreviewReason
-	RemainingAmountMinor uint64
-	SpendableAmountMinor uint64
-	PurchaseAllowed      bool
-	FinancingPlan        model.FinancingPlanPresentation
-	InstallmentCount     int
+	PointPlan                     model.PointActivationPlanSelection
+	PlanDisplayName               string
+	PreviewFinancedAmountMinor    *uint64
+	PreviewDownPaymentAmountMinor *uint64
+	CreditKind                    model.CreditKind
+	Available                     bool
+	Reason                        *CreditKindPreviewReason
+	RemainingAmountMinor          uint64
+	SpendableAmountMinor          uint64
+	PurchaseAllowed               bool
+	FinancingPlan                 model.FinancingPlanPresentation
+	InstallmentCount              int
 }
 
 func (i ReturnExternalInput) validate() error {

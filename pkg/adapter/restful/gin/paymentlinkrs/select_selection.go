@@ -85,7 +85,7 @@ func (rs *resource) SelectSelection(c *gin.Context) {
 }
 
 func (rs *resource) trySelectPointCheckout(c *gin.Context) bool {
-	input, _, handled := rs.findPointSession(c)
+	input, _, handled := rs.findPointSession(c, true)
 	if !handled || input.Token == "" {
 		return handled
 	}
@@ -95,7 +95,7 @@ func (rs *resource) trySelectPointCheckout(c *gin.Context) bool {
 		return true
 	}
 
-	output, err := rs.pointCheckout.Select(c.Request.Context(), input, req.CreditKind, req.ExpectedEvaluationGeneration)
+	output, err := rs.pointCheckout.Select(c.Request.Context(), input, req.PlanVersionID, req.ExpectedEvaluationGeneration)
 	if err != nil {
 		serdser.SerErr(c, err)
 

@@ -227,25 +227,32 @@ func prepareFakeProviderCheckoutCreditWithPolicy(
 	provisionCheckoutPolicy bool,
 ) fakeProviderCheckoutCustomer {
 	t.Helper()
+	return prepareFakeProviderCheckoutBuyer(ctx, t, app, db, merchantProfileID, provisionCheckoutPolicy, true,
+		"8b000001-0000-4000-8000-000000000001", "8a000001-0000-4000-8000-000000000001", "1000000014")
+}
 
+func prepareFakeProviderCheckoutBuyer(ctx context.Context, t *testing.T, app *bootstrap.App, db *pgxpool.Pool, merchantProfileID model.MerchantProfileID, provisionCheckoutPolicy, configureShared bool, subjectID, externalID, nationalCode string) fakeProviderCheckoutCustomer {
+	t.Helper()
 	admin := localFakeProviderActor()
 	reviewer := localFakeProviderActor()
 	customerAuth := localFakeProviderActor()
-	customerAuth.SubjectID = model.SubjectID(uuid.MustParse("8b000001-0000-4000-8000-000000000001"))
-	const nationalCode = "1000000014"
-	externalCustomer, err := model.ParseExternalCustomerID("8a000001-0000-4000-8000-000000000001")
+	customerAuth.SubjectID = model.SubjectID(uuid.MustParse(subjectID))
+	externalCustomer, err := model.ParseExternalCustomerID(externalID)
 	require.NoError(t, err)
 
-	// Reset removes all configured allocation rules. Establish an explicit
-	// closed public default through the administrative configuration command.
-	disabled := false
-	for _, kind := range []model.CreditKind{model.PayInInstallmentsCreditKind, model.PayNextMonthCreditKind} {
-		_, err := app.UseCases.CreditAllocation.PutDefault(ctx, creditallocationuc.DefaultInput{
-			CreditKind: kind,
-			Currency:   model.IRRCurrency,
-			Enabled:    &disabled,
-		}, admin.SubjectID.String())
-		require.NoError(t, err)
+	if configureShared {
+		// Reset removes all configured allocation rules. Establish an explicit
+		// closed public default through the administrative configuration command.
+		disabled := false
+		for _, kind := range []model.CreditKind{model.PayInInstallmentsCreditKind, model.PayNextMonthCreditKind} {
+			_, err := app.UseCases.CreditAllocation.PutDefault(ctx, creditallocationuc.DefaultInput{
+				CreditKind: kind,
+				Currency:   model.IRRCurrency,
+				Enabled:    &disabled,
+			}, admin.SubjectID.String())
+			require.NoError(t, err)
+		}
+
 	}
 
 	// First contact creates a profile through the actual credit use case; no
@@ -295,47 +302,51 @@ func prepareFakeProviderCheckoutCreditWithPolicy(
 		)
 	}
 
-	makeFakeProviderPolicy(
-		t,
-		app,
-		admin,
-		reviewer,
-		customerfinancingfee.FamilyCode,
-		"merchant_profile",
-		merchantProfileID.String(),
-		`{"first_installment_rate_bps":0,"subsequent_installment_rate_bps":0,"currency":"IRR"}`,
-	)
-	// Stamp every offered installment with an effective real Collections
-	// policy. Scope is global for this family, so close this test's
-	// assignment before another E2E case starts.
-	collectionsConfig, err := json.Marshal(collectionsv3.New(app.Infrastructure.Clock.BusinessLocation()).Configuration())
-	require.NoError(t, err)
-	collectionsAssignment := makeFakeProviderPolicy(
-		t,
-		app,
-		admin,
-		reviewer,
-		collectionsv3.FamilyCode,
-		"global",
-		"*",
-		string(collectionsConfig),
-	)
-	t.Cleanup(func() {
-		cleanupCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-		defer cancel()
+	if configureShared {
 
-		_, err := app.UseCases.PolicyManagement.Expire(
-			cleanupCtx,
-			collectionsAssignment.ID,
-			policymanagementuc.ExpireInput{
-				CommandID:  uuid.New(),
-				ValidUntil: app.Infrastructure.Clock.Now(),
-				Reason:     "finish local Fake Provider acceptance",
-			},
-			reviewer.SubjectID.UUID(),
+		makeFakeProviderPolicy(
+			t,
+			app,
+			admin,
+			reviewer,
+			customerfinancingfee.FamilyCode,
+			"merchant_profile",
+			merchantProfileID.String(),
+			`{"first_installment_rate_bps":0,"subsequent_installment_rate_bps":0,"currency":"IRR"}`,
 		)
+		// Stamp every offered installment with an effective real Collections
+		// policy. Scope is global for this family, so close this test's
+		// assignment before another E2E case starts.
+		collectionsConfig, err := json.Marshal(collectionsv3.New(app.Infrastructure.Clock.BusinessLocation()).Configuration())
 		require.NoError(t, err)
-	})
+		collectionsAssignment := makeFakeProviderPolicy(
+			t,
+			app,
+			admin,
+			reviewer,
+			collectionsv3.FamilyCode,
+			"global",
+			"*",
+			string(collectionsConfig),
+		)
+		t.Cleanup(func() {
+			cleanupCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+			defer cancel()
+
+			_, err := app.UseCases.PolicyManagement.Expire(
+				cleanupCtx,
+				collectionsAssignment.ID,
+				policymanagementuc.ExpireInput{
+					CommandID:  uuid.New(),
+					ValidUntil: app.Infrastructure.Clock.Now(),
+					Reason:     "finish local Fake Provider acceptance",
+				},
+				reviewer.SubjectID.UUID(),
+			)
+			require.NoError(t, err)
+		})
+
+	}
 
 	eligibilities, err := app.UseCases.CreditAllocation.PutEligibility(
 		ctx,

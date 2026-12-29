@@ -23,6 +23,7 @@ type SelectSelectionInput struct {
 // SelectSelectionOutput returns the session after selection and the prepared
 // Offer bound to the resulting evaluation generation.
 type SelectSelectionOutput struct {
+	PointPlan            model.PointActivationPlanSelection
 	Session              model.CheckoutSession
 	EvaluationGeneration int
 	Offer                Offer

@@ -29,6 +29,20 @@ func (uc *UseCase) LockPointCheckoutEvidence(
 	sources PointAnnexDraftSources,
 	expected model.PointCheckoutSource,
 ) (PointCheckoutEvidence, error) {
+	return uc.lockPointCheckoutEvidence(ctx, tx, checkout, sources, expected, nil)
+}
+
+// LockPointCheckoutEvidenceForPlan evaluates an explicit buyer choice without
+// persisting it. The session, live link, consent, policy and plan are fenced
+// with the same authority used for an already persisted selection.
+func (uc *UseCase) LockPointCheckoutEvidenceForPlan(ctx context.Context, tx repo.Tx, checkout repo.CheckoutSessionPointTxQueryer, sources PointAnnexDraftSources, expected model.PointCheckoutSource, selection model.PointActivationPlanSelection) (PointCheckoutEvidence, error) {
+	if !selection.IsValid() {
+		return PointCheckoutEvidence{}, cerr.InvalidArgument(model.ErrPointTermsNotCovered)
+	}
+	return uc.lockPointCheckoutEvidence(ctx, tx, checkout, sources, expected, &selection)
+}
+
+func (uc *UseCase) lockPointCheckoutEvidence(ctx context.Context, tx repo.Tx, checkout repo.CheckoutSessionPointTxQueryer, sources PointAnnexDraftSources, expected model.PointCheckoutSource, requested *model.PointActivationPlanSelection) (PointCheckoutEvidence, error) {
 	const op = "agreementuc.UseCase.LockPointCheckoutEvidence"
 
 	if checkout == nil || sources.Points == nil || sources.Plans == nil || sources.Policies == nil {
@@ -44,14 +58,18 @@ func (uc *UseCase) LockPointCheckoutEvidence(
 		return PointCheckoutEvidence{}, ErrPointCheckoutLegalEvidenceRequired
 	}
 
-	reader, ok := checkout.(repo.PointCheckoutPlanTxQueryer)
-	if !ok {
-		return PointCheckoutEvidence{}, cerr.InternalError(fmt.Errorf("%s: checkout plan reader is required", op))
-	}
-
-	selection, err := reader.ReadPointCheckoutPlan(ctx, source)
-	if err != nil {
-		return PointCheckoutEvidence{}, pointLegalReadError(op, "read immutable checkout plan", err)
+	var selection model.PointActivationPlanSelection
+	if requested != nil {
+		selection = *requested
+	} else {
+		reader, ok := checkout.(repo.PointCheckoutPlanTxQueryer)
+		if !ok {
+			return PointCheckoutEvidence{}, cerr.InternalError(fmt.Errorf("%s: checkout plan reader is required", op))
+		}
+		selection, err = reader.ReadPointCheckoutPlan(ctx, source)
+		if err != nil {
+			return PointCheckoutEvidence{}, pointLegalReadError(op, "read immutable checkout plan", err)
+		}
 	}
 
 	terms, err := uc.lockPointCommercialInputs(

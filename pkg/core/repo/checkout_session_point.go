@@ -84,6 +84,7 @@ type PointCheckoutPreparation struct {
 	CustomerID                  model.CustomerID
 	CommandID                   uuid.UUID
 	AmountMinor                 uint64
+	Description                 string
 	Currency                    model.Currency
 	Token                       model.CheckoutSessionToken
 	ReturnURL                   string
@@ -96,4 +97,11 @@ type PointCheckoutPreparation struct {
 // published plan.
 type PointCheckoutPlanTxQueryer interface {
 	ReadPointCheckoutPlan(context.Context, model.PointCheckoutSource) (model.PointActivationPlanSelection, error)
+}
+
+// PointCheckoutPlanSelectionTxQueryer supersedes an editable point offer only
+// before a contract, confirmation or financial claim exists. The caller holds
+// the exact source generation lock, and the replacement Decision is atomic.
+type PointCheckoutPlanSelectionTxQueryer interface {
+	SupersedePointCheckoutSelection(context.Context, model.PointCheckoutSource, model.FinancingPlanVersionID) (model.PointCheckoutSource, error)
 }

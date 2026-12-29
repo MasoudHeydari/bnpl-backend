@@ -2,6 +2,7 @@ package checkoutsessionrp
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"time"
 
@@ -27,6 +28,11 @@ type publishedPointBuyerSessionRow struct {
 	DecisionID              *model.DecisionID               `db:"decision_id"`
 	ContractID              *model.ContractID               `db:"contract_id"`
 	ActivationRevision      int64                           `db:"activation_revision"`
+	Description             string                          `db:"point_purchase_description"`
+	SelectedPlanID          *model.FinancingPlanID          `db:"selected_point_plan_id"`
+	SelectedPlanVersionID   *model.FinancingPlanVersionID   `db:"selected_point_plan_version_id"`
+	PlansJSON               json.RawMessage                 `db:"plans"`
+	SelectedPlanUsable      bool                            `db:"selected_plan_usable"`
 	PlanKind                model.CreditKind                `db:"plan_kind"`
 	PlanCode                string                          `db:"plan_code"`
 	PlanVersion             int                             `db:"plan_version"`
@@ -57,10 +63,12 @@ func (*Repo) ReadPublishedPointBuyerSession(
 	const statement = `
 SELECT s.id, s.customer_id, s.evaluation_generation, s.merchant_profile_id,
        s.merchant_acceptance_point_id, s.merchant_payment_link_id, s.public_token,
-       s.origin, s.purchase_channel, s.requested_amount_minor, s.currency, s.expires_at,
+       s.origin, s.purchase_channel, s.requested_amount_minor, s.currency, s.point_purchase_description, s.expires_at,
        s.status, s.completed_at, s.completion_method, s.return_url,
        s.decision_id, s.contract_id, l.point_activation_revision AS activation_revision,
        COALESCE(a.credit_kind, '') AS selected_kind, COALESCE(k.status, '') AS contract_status,
+       s.selected_point_plan_id, s.selected_point_plan_version_id, candidates.plans,
+       candidates.selected_plan_usable,
        COALESCE(p.credit_kind,'') AS plan_kind, COALESCE(p.code,'') AS plan_code, COALESCE(v.version,0) AS plan_version,
        COALESCE(v.installment_count,0) AS plan_installments, COALESCE(v.initial_payment_required,false) AS plan_initial_payment,
        f.checkout_session_id IS NOT NULL AS financial_claim,
@@ -96,8 +104,7 @@ SELECT s.id, s.customer_id, s.evaluation_generation, s.merchant_profile_id,
                AND (pa.state NOT IN ('failed','canceled') OR NOT pa.financial_outcome_resolved
                    OR pa.financial_paid_at IS NOT NULL OR pa.applied_at IS NOT NULL)), false) AS retry_payment_available,
        COALESCE(e.to_status='active' AND e.revision=l.point_activation_revision
-           AND EXISTS (SELECT 1 FROM bnpl.point_live_plan_evidence(s.merchant_acceptance_point_id,e.revision,$5) live
-               WHERE s.selected_point_plan_version_id IS NULL OR live.plan_version_id=s.selected_point_plan_version_id)
+           AND candidates.has_available_plans
            AND m.status IN ('active', 'pending_review') AND m.commercial_status IN ('', 'ACTIVE')
            AND l.valid_from <= $5
            AND (l.status='active' OR (l.status='retiring' AND l.valid_until > $5)), false) AS source_usable
@@ -116,6 +123,17 @@ LEFT JOIN LATERAL (
     WHERE acceptance_point_id=s.merchant_acceptance_point_id AND merchant_profile_id=s.merchant_profile_id
     ORDER BY revision DESC LIMIT 1
 ) e ON true
+CROSS JOIN LATERAL (
+    SELECT COALESCE(jsonb_agg(jsonb_build_object('plan_id',live.plan_id,'plan_version_id',live.plan_version_id,
+        'credit_kind',fp.credit_kind,'name',fp.name,'code',fp.code,'version',fv.version,
+        'installment_count',fv.installment_count,'initial_payment_required',fv.initial_payment_required)
+        ORDER BY live.plan_id),'[]'::jsonb) AS plans,
+        count(*) > 0 AS has_available_plans,
+        COALESCE(bool_or(live.plan_version_id=s.selected_point_plan_version_id),false) AS selected_plan_usable
+    FROM bnpl.point_live_plan_evidence(s.merchant_acceptance_point_id,e.revision,$5) live
+    JOIN financing_plans fp ON fp.id=live.plan_id
+    JOIN financing_plan_versions fv ON fv.id=live.plan_version_id AND fv.plan_id=fp.id
+) candidates
 LEFT JOIN checkout_decision_allocations a ON a.decision_id=s.decision_id AND a.customer_id=s.customer_id
     AND a.merchant_profile_id=s.merchant_profile_id AND a.purchase_source_id=l.id
     AND a.purchase_channel='payment_link' AND a.merchant_outlet_id IS NULL
@@ -154,12 +172,20 @@ WHERE c.external_subject_id=$1
 		return repo.PublishedPointBuyerSession{}, cerr.InternalError(fmt.Errorf("%s: invalid published decision or financial binding", op))
 	}
 
+	var plans []repo.PointBuyerPlan
+	if err := json.Unmarshal(row.PlansJSON, &plans); err != nil {
+		return repo.PublishedPointBuyerSession{}, fmt.Errorf("%s: decode current plans: %w", op, err)
+	}
+	var selected model.PointActivationPlanSelection
+	if row.SelectedPlanID != nil && row.SelectedPlanVersionID != nil {
+		selected = model.PointActivationPlanSelection{PlanID: *row.SelectedPlanID, PlanVersionID: *row.SelectedPlanVersionID}
+	}
 	return repo.PublishedPointBuyerSession{
 		Session: model.CheckoutSession{
 			ID: row.SessionID, PublicToken: row.Token, Origin: row.Origin,
 			MerchantProfileID: row.MerchantProfileID, PurchaseChannel: row.Channel,
 			MerchantPaymentLinkID: &row.PaymentLinkVersionID, CustomerID: &row.CustomerID,
-			RequestedAmountMinor: row.AmountMinor, Currency: row.Currency, SelectedCreditKind: row.SelectedKind,
+			RequestedAmountMinor: row.AmountMinor, PointPurchaseDescription: row.Description, Currency: row.Currency, SelectedCreditKind: row.SelectedKind,
 			ExpiresAt: row.ExpiresAt, DecisionID: row.DecisionID, ContractID: row.ContractID,
 			Status: row.Status, CompletedAt: row.CompletedAt, CompletionMethod: row.CompletionMethod, ReturnURL: row.ReturnURL,
 			EvaluationGeneration: int(row.EvaluationGeneration),
@@ -169,6 +195,7 @@ WHERE c.external_subject_id=$1
 			Code: row.PlanCode, Version: row.PlanVersion, InstallmentCount: row.PlanInstallments,
 			InitialPaymentRequired: row.PlanInitialPayment,
 		},
+		SelectedPlan: selected, Plans: plans, SelectedPlanUsable: row.SelectedPlanUsable,
 		SourceUsable: row.SourceUsable, FinancialClaim: row.FinancialClaim, ContractStatus: row.ContractStatus, RetryPaymentAvailable: row.RetryPaymentAvailable,
 		PaymentActionAttemptID: row.PaymentActionAttemptID, CurrentPaymentAttemptID: row.CurrentPaymentAttemptID,
 	}, nil

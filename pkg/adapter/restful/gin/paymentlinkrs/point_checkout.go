@@ -17,7 +17,8 @@ import (
 type PointBuyerCheckout interface {
 	Create(context.Context, checkoutsessionuc.PointCheckoutFromLinkInput) (checkoutsessionuc.CreateFromPaymentLinkOutput, error)
 	Get(context.Context, PointBuyerSession) (checkoutsessionuc.GetPaymentLinkSessionOutput, error)
-	Select(context.Context, PointBuyerSession, model.CreditKind, int) (checkoutsessionuc.SelectSelectionOutput, error)
+	Inspect(context.Context, PointBuyerSession) (checkoutsessionuc.GetPaymentLinkSessionOutput, error)
+	Select(context.Context, PointBuyerSession, model.FinancingPlanVersionID, int) (checkoutsessionuc.SelectSelectionOutput, error)
 	Confirm(context.Context, PointBuyerSession, int, uuid.UUID) (checkoutsessionuc.ConfirmOutput, error)
 	Cancel(context.Context, PointBuyerSession) (checkoutsessionuc.CancelOutput, error)
 }
@@ -26,6 +27,7 @@ type PointBuyerCheckout interface {
 // never falls back to Outlet handling if a subsequent operation fails.
 func (rs *resource) findPointSession(
 	c *gin.Context,
+	inspectOnly bool,
 ) (PointBuyerSession, checkoutsessionuc.GetPaymentLinkSessionOutput, bool) {
 	const op = "paymentlinkrs.resource.findPointSession"
 	if rs.pointCheckout == nil {
@@ -37,7 +39,11 @@ func (rs *resource) findPointSession(
 		return PointBuyerSession{}, checkoutsessionuc.GetPaymentLinkSessionOutput{}, true
 	}
 
-	output, err := rs.pointCheckout.Get(c.Request.Context(), input)
+	read := rs.pointCheckout.Get
+	if inspectOnly {
+		read = rs.pointCheckout.Inspect
+	}
+	output, err := read(c.Request.Context(), input)
 	if err != nil {
 		if cerr.IsCode(err, cerr.CodeResourceNotFound) {
 			return PointBuyerSession{}, checkoutsessionuc.GetPaymentLinkSessionOutput{}, false

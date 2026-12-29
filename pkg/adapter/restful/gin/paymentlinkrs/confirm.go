@@ -97,7 +97,7 @@ func (rs *resource) Confirm(c *gin.Context) {
 }
 
 func (rs *resource) tryConfirmPointCheckout(c *gin.Context) bool {
-	input, _, handled := rs.findPointSession(c)
+	input, _, handled := rs.findPointSession(c, true)
 	if !handled || input.Token == "" {
 		return handled
 	}

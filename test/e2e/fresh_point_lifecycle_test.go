@@ -89,7 +89,7 @@ func verifyFreshPointLifecycle(t *testing.T, _ context.Context, _ *bootstrap.App
 	require.Equal(t, []string{"point_activation_pending"}, stages)
 	require.False(t, reactivated.PurchaseAvailable, "link bound to the old activation revision must not silently reactivate")
 	require.True(t, reactivated.CanIssuePaymentLink)
-	client.post("/merchant/payment/links", withNewCommand(headers), map[string]any{"point_id": point, "expected_activation_revision": 4, "plan_id": plan, "plan_version_id": version}, http.StatusCreated)
+	client.post("/merchant/payment/links", withNewCommand(headers), map[string]any{"point_id": point, "expected_activation_revision": 4}, http.StatusCreated)
 	published, _, waitingFor := advance(firstDraft)
 	require.Equal(t, "complete", waitingFor)
 	require.True(t, published.PurchaseAvailable)
@@ -106,7 +106,7 @@ func verifyFreshPointLifecycle(t *testing.T, _ context.Context, _ *bootstrap.App
 	require.Equal(t, []string{"point_activation_pending"}, stages)
 	require.False(t, reactivated.PurchaseAvailable)
 	require.True(t, reactivated.CanIssuePaymentLink)
-	client.post("/merchant/payment/links", withNewCommand(headers), map[string]any{"point_id": point, "expected_activation_revision": 7, "plan_id": plan, "plan_version_id": version}, http.StatusCreated)
+	client.post("/merchant/payment/links", withNewCommand(headers), map[string]any{"point_id": point, "expected_activation_revision": 7}, http.StatusCreated)
 	_, _, waitingFor = advance(firstDraft)
 	require.Equal(t, "complete", waitingFor)
 

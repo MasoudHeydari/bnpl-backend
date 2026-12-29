@@ -4457,6 +4457,7 @@ CREATE TABLE IF NOT EXISTS checkout_sessions (
     merchant_order_id text NOT NULL,
     -- Optional merchant correlation handle; never used to resolve a customer identity.
     customer_reference text NOT NULL DEFAULT '',
+    point_purchase_description text NOT NULL DEFAULT '' CHECK (char_length(point_purchase_description) <= 512 AND point_purchase_description !~ '[[:cntrl:]]'),
     -- Envelope-encrypted canonical E.164 customer phone for OTP verification.
     customer_phone_ciphertext text NULL,
     -- Identifier of the key that encrypted customer_phone_ciphertext.
@@ -4619,6 +4620,10 @@ CREATE TABLE IF NOT EXISTS checkout_sessions (
         (selected_point_plan_id IS NULL AND selected_point_plan_version_id IS NULL)
         OR (selected_point_plan_id IS NOT NULL AND selected_point_plan_version_id IS NOT NULL
             AND merchant_acceptance_point_id IS NOT NULL AND purchase_channel = 'payment_link' AND origin = 'internal')
+    ),
+    CONSTRAINT chk_checkout_sessions_point_description CHECK (point_purchase_description = '' OR merchant_acceptance_point_id IS NOT NULL),
+    CONSTRAINT chk_checkout_sessions_point_decision_selection CHECK (
+        merchant_acceptance_point_id IS NULL OR ((decision_id IS NULL) = (selected_point_plan_version_id IS NULL))
     ),
     CONSTRAINT chk_checkout_sessions_evaluation_generation CHECK (evaluation_generation >= 1),
     CONSTRAINT chk_checkout_sessions_contract_link CHECK (
@@ -5480,6 +5485,7 @@ CREATE TABLE checkout_point_decision_sources (
     CHECK (master_consent_command_id <> annex_consent_command_id),
     CONSTRAINT uq_checkout_point_decision_generation UNIQUE (checkout_session_id, evaluation_generation),
     CONSTRAINT uq_checkout_point_exact_decision UNIQUE (decision_id, checkout_session_id, evaluation_generation),
+    CONSTRAINT uq_checkout_point_decision_plan UNIQUE (decision_id, checkout_session_id, evaluation_generation, financing_plan_version_id),
     CONSTRAINT fk_checkout_point_decision_link
     FOREIGN KEY (payment_link_version_id, merchant_profile_id, acceptance_point_id)
     REFERENCES merchant_payment_links (id, merchant_profile_id, merchant_acceptance_point_id)
@@ -5550,8 +5556,8 @@ ADD COLUMN point_bound_contract_id uuid GENERATED ALWAYS AS (
         WHEN merchant_acceptance_point_id IS NOT NULL THEN contract_id
     END
 ) STORED,
-ADD CONSTRAINT fk_checkout_point_bound_decision FOREIGN KEY (point_bound_decision_id, id, evaluation_generation)
-REFERENCES checkout_point_decision_sources (decision_id, checkout_session_id, evaluation_generation),
+ADD CONSTRAINT fk_checkout_point_bound_decision FOREIGN KEY (point_bound_decision_id, id, evaluation_generation, selected_point_plan_version_id)
+REFERENCES checkout_point_decision_sources (decision_id, checkout_session_id, evaluation_generation, financing_plan_version_id),
 ADD CONSTRAINT fk_checkout_point_bound_contract FOREIGN KEY (point_bound_contract_id, id, decision_id)
 REFERENCES contracts (id, point_checkout_session_id, decision_id);
 
@@ -8412,6 +8418,8 @@ GRANT UPDATE (
     merchant_verified_terminal_id,
     preferred_credit_kind,
     selected_credit_kind,
+    selected_point_plan_id,
+    selected_point_plan_version_id,
     settlement_destination_id,
     settlement_destination_observed_at,
     settlement_destination_version,

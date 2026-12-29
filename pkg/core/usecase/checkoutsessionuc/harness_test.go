@@ -195,6 +195,10 @@ func (f *fakeDecisionCreator) EvaluatePreparedPointCheckout(
 	return decisionuc.PointEvaluation{}, errors.New("unexpected prepared point checkout evaluation")
 }
 
+func (f *fakeDecisionCreator) EvaluatePointCheckoutOptions(context.Context, decisionuc.PointEvaluationSources, []decisionuc.PointEvaluationInput) ([]decisionuc.PointCheckoutOptionAssessment, error) {
+	return nil, errors.New("unexpected point checkout option evaluation")
+}
+
 func (f *fakeDecisionCreator) CreatePreparedPointCheckoutDecision(
 	context.Context,
 	decisionuc.PointEvaluationSources,

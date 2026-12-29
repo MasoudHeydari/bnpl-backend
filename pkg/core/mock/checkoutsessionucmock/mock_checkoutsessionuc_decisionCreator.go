@@ -319,6 +319,80 @@ func (_c *DecisionCreator_CreatePreparedPointCheckoutDecision_Call) RunAndReturn
 	return _c
 }
 
+// EvaluatePointCheckoutOptions provides a mock function for the type DecisionCreator
+func (_mock *DecisionCreator) EvaluatePointCheckoutOptions(context1 context.Context, pointEvaluationSources decisionuc.PointEvaluationSources, pointEvaluationInputs []decisionuc.PointEvaluationInput) ([]decisionuc.PointCheckoutOptionAssessment, error) {
+	ret := _mock.Called(context1, pointEvaluationSources, pointEvaluationInputs)
+
+	if len(ret) == 0 {
+		panic("no return value specified for EvaluatePointCheckoutOptions")
+	}
+
+	var r0 []decisionuc.PointCheckoutOptionAssessment
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, decisionuc.PointEvaluationSources, []decisionuc.PointEvaluationInput) ([]decisionuc.PointCheckoutOptionAssessment, error)); ok {
+		return returnFunc(context1, pointEvaluationSources, pointEvaluationInputs)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, decisionuc.PointEvaluationSources, []decisionuc.PointEvaluationInput) []decisionuc.PointCheckoutOptionAssessment); ok {
+		r0 = returnFunc(context1, pointEvaluationSources, pointEvaluationInputs)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).([]decisionuc.PointCheckoutOptionAssessment)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, decisionuc.PointEvaluationSources, []decisionuc.PointEvaluationInput) error); ok {
+		r1 = returnFunc(context1, pointEvaluationSources, pointEvaluationInputs)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// DecisionCreator_EvaluatePointCheckoutOptions_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'EvaluatePointCheckoutOptions'
+type DecisionCreator_EvaluatePointCheckoutOptions_Call struct {
+	*mock.Call
+}
+
+// EvaluatePointCheckoutOptions is a helper method to define mock.On call
+//   - context1 context.Context
+//   - pointEvaluationSources decisionuc.PointEvaluationSources
+//   - pointEvaluationInputs []decisionuc.PointEvaluationInput
+func (_e *DecisionCreator_Expecter) EvaluatePointCheckoutOptions(context1 any, pointEvaluationSources any, pointEvaluationInputs any) *DecisionCreator_EvaluatePointCheckoutOptions_Call {
+	return &DecisionCreator_EvaluatePointCheckoutOptions_Call{Call: _e.mock.On("EvaluatePointCheckoutOptions", context1, pointEvaluationSources, pointEvaluationInputs)}
+}
+
+func (_c *DecisionCreator_EvaluatePointCheckoutOptions_Call) Run(run func(context1 context.Context, pointEvaluationSources decisionuc.PointEvaluationSources, pointEvaluationInputs []decisionuc.PointEvaluationInput)) *DecisionCreator_EvaluatePointCheckoutOptions_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 decisionuc.PointEvaluationSources
+		if args[1] != nil {
+			arg1 = args[1].(decisionuc.PointEvaluationSources)
+		}
+		var arg2 []decisionuc.PointEvaluationInput
+		if args[2] != nil {
+			arg2 = args[2].([]decisionuc.PointEvaluationInput)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+		)
+	})
+	return _c
+}
+
+func (_c *DecisionCreator_EvaluatePointCheckoutOptions_Call) Return(pointCheckoutOptionAssessments []decisionuc.PointCheckoutOptionAssessment, err error) *DecisionCreator_EvaluatePointCheckoutOptions_Call {
+	_c.Call.Return(pointCheckoutOptionAssessments, err)
+	return _c
+}
+
+func (_c *DecisionCreator_EvaluatePointCheckoutOptions_Call) RunAndReturn(run func(context1 context.Context, pointEvaluationSources decisionuc.PointEvaluationSources, pointEvaluationInputs []decisionuc.PointEvaluationInput) ([]decisionuc.PointCheckoutOptionAssessment, error)) *DecisionCreator_EvaluatePointCheckoutOptions_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // EvaluatePreparedPointCheckout provides a mock function for the type DecisionCreator
 func (_mock *DecisionCreator) EvaluatePreparedPointCheckout(context1 context.Context, pointEvaluationSources decisionuc.PointEvaluationSources, pointEvaluationInput decisionuc.PointEvaluationInput) (decisionuc.PointEvaluation, error) {
 	ret := _mock.Called(context1, pointEvaluationSources, pointEvaluationInput)

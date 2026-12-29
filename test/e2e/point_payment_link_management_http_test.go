@@ -178,7 +178,7 @@ func TestE2E_PointPaymentLinkManagementHTTP(t *testing.T) {
 		t,
 		"/merchant/payment/links",
 		withNewCommand(manage),
-		map[string]any{"point_id": fx.point, "expected_activation_revision": fx.revision, "plan_id": fx.plan, "plan_version_id": fx.planVersion},
+		map[string]any{"point_id": fx.point, "expected_activation_revision": fx.revision},
 		http.StatusCreated,
 	)
 	var created merchantpaymentlinkrs.CreateSuccessSchema
@@ -496,7 +496,7 @@ func activatePublishedPointLinkFixture(t *testing.T, planCodes ...string) publis
 	created := client.post(
 		"/merchant/payment/links",
 		withNewCommand(manageHeaders),
-		map[string]any{"point_id": point, "expected_activation_revision": activated.Data.Revision, "plan_id": plan, "plan_version_id": planVersion},
+		map[string]any{"point_id": point, "expected_activation_revision": activated.Data.Revision},
 		http.StatusCreated,
 	)
 	var issuedLink merchantpaymentlinkrs.CreateSuccessSchema
@@ -639,7 +639,7 @@ func testPublishedPointCheckoutRetry(t *testing.T, terminateAnnex bool) {
 	path := base + "checkout/sessions/" + created.Token
 	selected := callPaymentLinkAcceptance(t, fx.engine, paymentLinkAcceptanceRequest{
 		method: http.MethodPut, path: path + "/selection", auth: auth, status: http.StatusOK,
-		body: fmt.Sprintf(`{"credit_kind":"pay_in_installments","expected_evaluation_generation":%d}`, created.EvaluationGeneration),
+		body: fmt.Sprintf(`{"plan_version_id":%q,"expected_evaluation_generation":%d}`, fx.planVersion.String(), created.EvaluationGeneration),
 	})
 	require.NotNil(t, selected.Offer)
 	require.Equal(t, "approved", string(selected.Offer.Outcome), "%+v", selected.Offer.Reason)

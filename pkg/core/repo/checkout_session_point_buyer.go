@@ -19,12 +19,30 @@ type PublishedPointBuyerSessionQuery struct {
 
 // PublishedPointBuyerSession exposes the stored inputs for a continuation.
 // Availability is observational only; the transaction must still recheck it.
+// PointBuyerPlan carries only safe current plan presentation and exact IDs.
+type PointBuyerPlan struct {
+	model.PointActivationPlanSelection
+	CreditKind             model.CreditKind `json:"credit_kind"`
+	Name                   string           `json:"name"`
+	Code                   string           `json:"code"`
+	Version                int              `json:"version"`
+	InstallmentCount       int              `json:"installment_count"`
+	InitialPaymentRequired bool             `json:"initial_payment_required"`
+}
+
+func (p PointBuyerPlan) Presentation() model.FinancingPlanPresentation {
+	return model.FinancingPlanPresentation{Code: p.Code, Version: p.Version, InstallmentCount: p.InstallmentCount, InitialPaymentRequired: p.InitialPaymentRequired}
+}
+
 type PublishedPointBuyerSession struct {
 	Session               model.CheckoutSession
 	Source                model.PointCheckoutSource
 	ActivationRevision    int64
 	PlanKind              model.CreditKind
 	Plan                  model.FinancingPlanPresentation
+	SelectedPlan          model.PointActivationPlanSelection
+	Plans                 []PointBuyerPlan
+	SelectedPlanUsable    bool
 	SourceUsable          bool
 	RetryPaymentAvailable bool
 	FinancialClaim        bool

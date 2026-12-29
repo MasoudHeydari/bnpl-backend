@@ -43853,12 +43853,35 @@ const docTemplate = `{
                         }
                     ]
                 },
+                "display_name": {
+                    "type": "string"
+                },
                 "financing_plan": {
                     "$ref": "#/definitions/checkoutsessionrs.FinancingPlanSchema"
+                },
+                "initial_payment_required": {
+                    "type": "boolean"
                 },
                 "installment_count": {
                     "type": "integer",
                     "example": 4
+                },
+                "plan_code": {
+                    "type": "string"
+                },
+                "plan_id": {
+                    "type": "string",
+                    "format": "uuid"
+                },
+                "plan_version_id": {
+                    "type": "string",
+                    "format": "uuid"
+                },
+                "preview_down_payment_amount_minor": {
+                    "type": "integer"
+                },
+                "preview_financed_amount_minor": {
+                    "type": "integer"
                 },
                 "purchase_allowed": {
                     "type": "boolean",
@@ -44188,6 +44211,14 @@ const docTemplate = `{
                 },
                 "payable_now_amount_minor": {
                     "type": "integer"
+                },
+                "plan_id": {
+                    "type": "string",
+                    "format": "uuid"
+                },
+                "plan_version_id": {
+                    "type": "string",
+                    "format": "uuid"
                 },
                 "reason": {
                     "$ref": "#/definitions/checkoutsessionrs.CreditKindPreviewReasonSchema"
@@ -50756,6 +50787,10 @@ const docTemplate = `{
                 "currency": {
                     "$ref": "#/definitions/model.Currency"
                 },
+                "description": {
+                    "type": "string",
+                    "maxLength": 512
+                },
                 "requested_amount_minor": {
                     "type": "integer",
                     "minimum": 1
@@ -50770,6 +50805,9 @@ const docTemplate = `{
                 },
                 "currency": {
                     "$ref": "#/definitions/model.Currency"
+                },
+                "description": {
+                    "type": "string"
                 },
                 "evaluation_generation": {
                     "type": "integer"
@@ -50817,6 +50855,9 @@ const docTemplate = `{
                 "currency": {
                     "$ref": "#/definitions/model.Currency"
                 },
+                "description": {
+                    "type": "string"
+                },
                 "evaluation_generation": {
                     "type": "integer"
                 },
@@ -50851,6 +50892,14 @@ const docTemplate = `{
                 },
                 "selected_credit_kind": {
                     "$ref": "#/definitions/model.CreditKind"
+                },
+                "selected_plan_id": {
+                    "type": "string",
+                    "format": "uuid"
+                },
+                "selected_plan_version_id": {
+                    "type": "string",
+                    "format": "uuid"
                 },
                 "status": {
                     "$ref": "#/definitions/model.CheckoutSessionStatus"
@@ -50907,7 +50956,6 @@ const docTemplate = `{
         "paymentlinkrs.selectSelectionRequest": {
             "type": "object",
             "required": [
-                "credit_kind",
                 "expected_evaluation_generation"
             ],
             "properties": {
@@ -50925,6 +50973,10 @@ const docTemplate = `{
                 "expected_evaluation_generation": {
                     "type": "integer",
                     "minimum": 1
+                },
+                "plan_version_id": {
+                    "type": "string",
+                    "format": "uuid"
                 }
             }
         },
@@ -50945,6 +50997,14 @@ const docTemplate = `{
                 },
                 "selected_credit_kind": {
                     "$ref": "#/definitions/model.CreditKind"
+                },
+                "selected_plan_id": {
+                    "type": "string",
+                    "format": "uuid"
+                },
+                "selected_plan_version_id": {
+                    "type": "string",
+                    "format": "uuid"
                 },
                 "status": {
                     "$ref": "#/definitions/model.CheckoutSessionStatus"

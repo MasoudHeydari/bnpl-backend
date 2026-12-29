@@ -56,17 +56,21 @@ func (h pointBuyerHTTP) Get(
 	return h.app.UseCases.CheckoutSession.GetPublishedPointCheckoutSession(ctx, h.app.runtimePointCheckoutSources(), pointBuyerSessionInput(in))
 }
 
+func (h pointBuyerHTTP) Inspect(ctx context.Context, in paymentlinkrs.PointBuyerSession) (checkoutsessionuc.GetPaymentLinkSessionOutput, error) {
+	return h.app.UseCases.CheckoutSession.InspectPublishedPointCheckoutSession(ctx, pointBuyerSessionInput(in))
+}
+
 func (h pointBuyerHTTP) Select(
 	ctx context.Context,
 	in paymentlinkrs.PointBuyerSession,
-	kind model.CreditKind,
+	version model.FinancingPlanVersionID,
 	generation int,
 ) (checkoutsessionuc.SelectSelectionOutput, error) {
 	return h.app.UseCases.CheckoutSession.SelectPublishedPointCheckout(
 		ctx,
 		h.app.runtimePointCheckoutSources(),
 		pointBuyerSessionInput(in),
-		kind,
+		version,
 		generation,
 	)
 }

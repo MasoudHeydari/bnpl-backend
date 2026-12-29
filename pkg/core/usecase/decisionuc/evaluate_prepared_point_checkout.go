@@ -26,10 +26,11 @@ type PointEvaluationSources struct {
 // PointEvaluationInput identifies a prepared checkout and the fresh Customer
 // Reference observation from the authenticated subject. It is never a wire DTO.
 type PointEvaluationInput struct {
-	Source   model.PointCheckoutSource
-	Subject  model.ExternalSubjectID
-	Verified extcustomer.ResolveBySubjectOutput
-	Kind     model.CreditKind
+	Source    model.PointCheckoutSource
+	Subject   model.ExternalSubjectID
+	Verified  extcustomer.ResolveBySubjectOutput
+	Kind      model.CreditKind
+	Selection model.PointActivationPlanSelection
 }
 
 // PointEvaluation is an internal eligibility assessment, not a Decision,
@@ -178,7 +179,13 @@ func (uc *UseCase) evaluateLockedPointCheckout(
 	pointCheckoutQ repo.CheckoutSessionPointTxQueryer,
 	state *pointDecisionEvaluationState,
 ) (PointEvaluation, error) {
-	evidence, err := sources.Agreements.LockPointCheckoutEvidence(ctx, tx, pointCheckoutQ, sources.Annex, input.Source)
+	var evidence agreementuc.PointCheckoutEvidence
+	var err error
+	if input.Selection.IsValid() {
+		evidence, err = sources.Agreements.LockPointCheckoutEvidenceForPlan(ctx, tx, pointCheckoutQ, sources.Annex, input.Source, input.Selection)
+	} else {
+		evidence, err = sources.Agreements.LockPointCheckoutEvidence(ctx, tx, pointCheckoutQ, sources.Annex, input.Source)
+	}
 	if err != nil {
 		return PointEvaluation{}, err
 	}
@@ -188,7 +195,7 @@ func (uc *UseCase) evaluateLockedPointCheckout(
 		return PointEvaluation{}, err
 	}
 
-	if terms.Currency != evidence.Offer.Currency {
+	if (terms.PublishedActivationRevision > 0 && !input.Selection.IsValid()) || terms.Currency != evidence.Offer.Currency {
 		return PointEvaluation{}, model.ErrPointTermsNotCovered
 	}
 

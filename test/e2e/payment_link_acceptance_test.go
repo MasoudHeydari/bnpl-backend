@@ -49,15 +49,17 @@ type paymentLinkAcceptanceRequest struct {
 }
 
 type paymentLinkAcceptanceData struct {
-	Token                 string                                `json:"checkout_session_token"`
-	Status                model.CheckoutSessionStatus           `json:"status"`
-	Channel               model.PurchaseChannel                 `json:"purchase_channel"`
-	EvaluationGeneration  int                                   `json:"evaluation_generation"`
-	ReconfirmRequired     bool                                  `json:"reconfirm_required"`
-	PaymentRequired       bool                                  `json:"payment_required"`
-	RedirectURL           string                                `json:"redirect_url"`
-	RetryPaymentAvailable bool                                  `json:"retry_payment_available"`
-	Offer                 *checkoutprojection.HostedOfferSchema `json:"offer"`
+	Description           string                                        `json:"description"`
+	CreditOptions         []checkoutprojection.HostedCreditOptionSchema `json:"credit_options"`
+	Token                 string                                        `json:"checkout_session_token"`
+	Status                model.CheckoutSessionStatus                   `json:"status"`
+	Channel               model.PurchaseChannel                         `json:"purchase_channel"`
+	EvaluationGeneration  int                                           `json:"evaluation_generation"`
+	ReconfirmRequired     bool                                          `json:"reconfirm_required"`
+	PaymentRequired       bool                                          `json:"payment_required"`
+	RedirectURL           string                                        `json:"redirect_url"`
+	RetryPaymentAvailable bool                                          `json:"retry_payment_available"`
+	Offer                 *checkoutprojection.HostedOfferSchema         `json:"offer"`
 }
 
 func callPaymentLinkAcceptance(t *testing.T, engine *gin.Engine, input paymentLinkAcceptanceRequest) paymentLinkAcceptanceData {

@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	"github.com/parstis/bnpl-backend/pkg/core/model"
+	"github.com/parstis/bnpl-backend/pkg/core/usecase/decisionuc"
 )
 
 // GetPublishedPointCheckoutSession reads the authenticated buyer's session.
@@ -23,6 +24,7 @@ func (uc *UseCase) GetPublishedPointCheckoutSession(
 
 	out := GetPaymentLinkSessionOutput{
 		Session:                stored.Session,
+		PointPlan:              stored.SelectedPlan,
 		CreditOptions:          []CreditOption{},
 		PaymentActionAttemptID: stored.PaymentActionAttemptID,
 		PointConfirmationObservation: &PointConfirmationObservation{
@@ -34,48 +36,53 @@ func (uc *UseCase) GetPublishedPointCheckoutSession(
 	sourceOpen := stored.Session.Status == model.OpenCheckoutSessionStatus
 	financialConfigured := sources.RequireNewConfirmation != nil && sources.RequireNewConfirmation() == nil
 	out.NewCommitmentAllowed = sourceOpen && !stored.FinancialClaim && stored.SourceUsable && financialConfigured
-	out.RetryPaymentAvailable = stored.RetryPaymentAvailable && stored.SourceUsable && financialConfigured
+	out.RetryPaymentAvailable = stored.RetryPaymentAvailable && stored.SourceUsable && stored.SelectedPlanUsable && financialConfigured
+	canSelect := out.NewCommitmentAllowed && stored.Session.ContractID == nil
 	if stored.Session.DecisionID != nil {
 		offer, err := uc.publicPointBuyerOffer(ctx, stored.Session)
 		if err != nil {
 			return GetPaymentLinkSessionOutput{}, fmt.Errorf("%s: project stored offer: %w", op, err)
 		}
-
+		offer.PointPlan = stored.SelectedPlan
 		out.Offer = &offer
-		out.NewCommitmentAllowed = out.NewCommitmentAllowed && offer.Outcome == ApprovedOfferOutcome &&
+		out.NewCommitmentAllowed = out.NewCommitmentAllowed && stored.SelectedPlanUsable && offer.Outcome == ApprovedOfferOutcome &&
 			(offer.OfferExpiresAt == nil || uc.clock.Now().UTC().Before(*offer.OfferExpiresAt))
-
+	}
+	if !sourceOpen || stored.FinancialClaim || stored.Session.ContractID != nil || sources.Preparation.Review.Agreements == nil {
+		if stored.Session.DecisionID == nil {
+			out.NewCommitmentAllowed = false
+		}
 		return out, nil
 	}
-
-	if !sourceOpen || sources.Preparation.Review.Agreements == nil {
-		out.NewCommitmentAllowed = false
-		return out, nil
-	}
-
 	review := sources.Preparation.Review
-	assessment, err := uc.EvaluatePreparedPointCheckout(
-		ctx,
-		review.Agreements,
-		review.Annex,
-		stored.Source,
-		in.Subject,
-		stored.PlanKind,
-	)
+	assessments, err := uc.evaluatePublishedPointCheckoutOptions(ctx, review.Agreements, review.Annex, stored.Source, in.Subject, stored.Plans)
 	if err != nil {
-		return GetPaymentLinkSessionOutput{}, fmt.Errorf("%s: preview exact point plan: %w", op, err)
+		return GetPaymentLinkSessionOutput{}, fmt.Errorf("%s: evaluate point plans: %w", op, err)
 	}
-
-	available := offerOutcome(assessment.Financing.Outcome) == ApprovedOfferOutcome
-	option := CreditOption{
-		CreditKind: stored.PlanKind, Available: available, PurchaseAllowed: available && out.NewCommitmentAllowed,
-		FinancingPlan: stored.Plan, InstallmentCount: stored.Plan.InstallmentCount,
+	byPlan := make(map[model.FinancingPlanVersionID]decisionuc.PointCheckoutOptionAssessment, len(assessments))
+	for _, assessment := range assessments {
+		byPlan[assessment.Plan.PlanVersionID] = assessment
 	}
-	if !available {
-		option.Reason = checkoutPreviewDenial(assessment.Financing.ReasonCodes)
+	availableCount := 0
+	for _, plan := range stored.Plans {
+		assessment, ok := byPlan[plan.PlanVersionID]
+		if !ok || assessment.Plan != plan.PointActivationPlanSelection {
+			return GetPaymentLinkSessionOutput{}, fmt.Errorf("%s: exact assessment missing", op)
+		}
+		available := !assessment.TermsUnavailable && offerOutcome(assessment.Evaluation.Financing.Outcome) == ApprovedOfferOutcome
+		option := CreditOption{CreditKind: plan.CreditKind, PointPlan: plan.PointActivationPlanSelection, PlanDisplayName: plan.Name, Available: available, PurchaseAllowed: available && canSelect, FinancingPlan: plan.Presentation(), InstallmentCount: plan.InstallmentCount}
+		if !available {
+			option.Reason = checkoutPreviewDenial(assessment.Evaluation.Financing.ReasonCodes)
+		} else {
+			availableCount++
+			financed, upfront := assessment.Evaluation.Financing.FinancedAmountMinor, assessment.Evaluation.Financing.UpfrontAmountMinor
+			option.PreviewFinancedAmountMinor = &financed
+			option.PreviewDownPaymentAmountMinor = &upfront
+		}
+		out.CreditOptions = append(out.CreditOptions, option)
 	}
-
-	out.CreditOptions = append(out.CreditOptions, option)
-
+	if stored.Session.DecisionID == nil {
+		out.NewCommitmentAllowed = out.NewCommitmentAllowed && availableCount > 0
+	}
 	return out, nil
 }

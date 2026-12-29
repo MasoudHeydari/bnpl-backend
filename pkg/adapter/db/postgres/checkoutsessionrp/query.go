@@ -25,6 +25,7 @@ const checkoutSessionColumns = `
 	merchant_order_id,
 	idempotency_key,
 	customer_reference,
+	point_purchase_description,
 	customer_phone_ciphertext,
 	customer_phone_key_id,
 	customer_id,

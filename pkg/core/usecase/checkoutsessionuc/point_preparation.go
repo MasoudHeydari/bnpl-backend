@@ -21,6 +21,7 @@ type PointCheckoutFromLinkInput struct {
 	CommandID   uuid.UUID
 	AmountMinor uint64
 	Currency    model.Currency
+	Description string
 }
 
 func (uc *UseCase) preparePublishedPointCheckoutFromLink(
@@ -39,6 +40,10 @@ func (uc *UseCase) preparePublishedPointCheckoutFromLink(
 		return model.PointCheckoutSource{}, "", cerr.InvalidArgument(fmt.Errorf("%s: invalid point checkout input", op))
 	}
 
+	if err := model.ValidatePointPurchaseDescription(input.Description); err != nil {
+		return model.PointCheckoutSource{}, "", cerr.InvalidArgument(err)
+	}
+
 	if readPublication == nil {
 		return model.PointCheckoutSource{}, "", cerr.ServiceUnavailable(fmt.Errorf("%s: public point checkout is not configured", op))
 	}
@@ -55,7 +60,7 @@ func (uc *UseCase) preparePublishedPointCheckoutFromLink(
 
 	return uc.preparePointCheckoutWithBuyer(ctx, input.Subject, repo.PointCheckoutPreparation{
 		Scope: link.Scope, LinkID: link.Link.ID, PublishedActivationRevision: link.ActivationRevision,
-		CommandID: input.CommandID, AmountMinor: input.AmountMinor, Currency: input.Currency,
+		CommandID: input.CommandID, AmountMinor: input.AmountMinor, Currency: input.Currency, Description: input.Description,
 	})
 }
 

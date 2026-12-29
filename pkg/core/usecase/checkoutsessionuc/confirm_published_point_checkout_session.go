@@ -31,12 +31,12 @@ func (uc *UseCase) ConfirmPublishedPointCheckoutSession(
 	}
 
 	selected := stored.Session.SelectedCreditKind
-	if stored.Session.DecisionID == nil || !selected.IsValid() || (kind != "" && kind != selected) {
+	if stored.Session.DecisionID == nil || !selected.IsValid() || !stored.SelectedPlan.IsValid() || (kind != "" && kind != selected) {
 		return PointConfirmationOutput{}, checkoutOfferNotReadyError(fmt.Errorf("%s: exact stored checkout offer is required", op))
 	}
 
 	// Do not use current liveness as a condition to recover a prior claim.
-	if !stored.FinancialClaim && stored.Session.Status != model.OpenCheckoutSessionStatus {
+	if !stored.FinancialClaim && (stored.Session.Status != model.OpenCheckoutSessionStatus || !stored.SelectedPlanUsable) {
 		return PointConfirmationOutput{}, newCheckoutNotAllowedError(fmt.Errorf("%s: source inactive or expired", op))
 	}
 
