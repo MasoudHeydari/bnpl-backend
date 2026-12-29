@@ -704,8 +704,46 @@ func TestE2E_FreshPointFirstPurchaseWithMultiplePlans(t *testing.T) {
 	require.NotNil(t, creditRaceOffer.Offer)
 	require.Equal(t, "approved", string(creditRaceOffer.Offer.Outcome))
 
+	// A separate publication is revoked after the external readiness read.
+	// The original publication must remain valid for the same Point.
+	var retiringLink merchantpaymentlinkrs.CreateSuccessSchema
+	client.decode(client.post("/merchant/payment/links", withNewCommand(merchantHeaders), map[string]any{"point_id": point, "expected_activation_revision": revision}, http.StatusCreated), &retiringLink)
+	require.NotEqual(t, link.Data.LinkID, retiringLink.Data.LinkID)
+	retiringAuth := withNewCommand(auth)
+	retiringSession := callPaymentLinkAcceptance(t, router, paymentLinkAcceptanceRequest{method: http.MethodPost, path: base + retiringLink.Data.PublicToken + "/checkout/sessions", auth: retiringAuth, status: http.StatusCreated, body: `{"requested_amount_minor":10000000,"currency":"IRR"}`})
+	retiringPath := base + "checkout/sessions/" + retiringSession.Token
+	retiringOffer := callPaymentLinkAcceptance(t, router, paymentLinkAcceptanceRequest{method: http.MethodPut, path: retiringPath + "/selection", auth: retiringAuth, status: http.StatusOK, body: fmt.Sprintf(`{"plan_version_id":%q,"expected_evaluation_generation":%d}`, primary.PlanVersionID.String(), retiringSession.EvaluationGeneration)})
+	require.NotNil(t, retiringOffer.Offer)
+	require.Equal(t, "approved", string(retiringOffer.Offer.Outcome))
+	beforeRevoke := observePointConfirmationEffects(t, ctx, db)
+	beforeRevokeWrites := financialObserver.writes.Load()
+	releaseRevoke, revokeResponse := startPointConfirmationAtObservation(t, ctx, router, financialObserver, withNewCommand(retiringAuth), retiringPath, retiringOffer.EvaluationGeneration)
+	client.post("/merchant/payment/links/"+retiringLink.Data.LinkID.String()+"/revoke", withNewCommand(merchantHeaders), nil, http.StatusOK)
+	revokedResult := finishPointConfirmationRace(t, ctx, releaseRevoke, revokeResponse)
+	require.Equal(t, beforeRevoke, observePointConfirmationEffects(t, ctx, db))
+	require.Equal(t, beforeRevokeWrites, financialObserver.writes.Load())
+	require.Equal(t, http.StatusConflict, revokedResult.Code, revokedResult.Body.String())
+	require.Contains(t, revokedResult.Body.String(), `"code":"CONFLICT"`)
+	callPaymentLinkAcceptance(t, router, paymentLinkAcceptanceRequest{method: http.MethodGet, path: base + link.Data.PublicToken, status: http.StatusOK})
+
+	// Two distinct initial commands start from the same selected Offer.
+	// Commit the second command while the first is between observation and Tx.
+	beforeDoubleConfirm := observePointConfirmationEffects(t, ctx, db)
+	beforeDoubleWrites := financialObserver.writes.Load()
+	releaseDouble, doubleResponse := startPointConfirmationAtObservation(t, ctx, router, financialObserver, withNewCommand(auth), path, offered.EvaluationGeneration)
 	auth[header.IdempotencyKey] = uuid.NewString()
 	confirmed := confirmFakeProviderCheckout(t, router, db, auth, created.Token, path, offered.EvaluationGeneration)
+	afterWinner := observePointConfirmationEffects(t, ctx, db)
+	afterWinnerWrites := financialObserver.writes.Load()
+	require.Equal(t, beforeDoubleConfirm.Contracts+1, afterWinner.Contracts)
+	require.Equal(t, beforeDoubleConfirm.Attempts+1, afterWinner.Attempts)
+	require.Equal(t, beforeDoubleConfirm.PointConfirmations+1, afterWinner.PointConfirmations)
+	require.Greater(t, afterWinnerWrites, beforeDoubleWrites)
+	doubleResult := finishPointConfirmationRace(t, ctx, releaseDouble, doubleResponse)
+	require.Equal(t, afterWinner, observePointConfirmationEffects(t, ctx, db), "losing confirmer must not create financial state")
+	require.Equal(t, afterWinnerWrites, financialObserver.writes.Load(), "losing confirmer must not submit another financial RPC")
+	require.Equal(t, http.StatusConflict, doubleResult.Code, doubleResult.Body.String())
+	require.Contains(t, doubleResult.Body.String(), `"code":"CONFLICT"`)
 	require.True(t, confirmed.PaymentRequired)
 	require.NotEmpty(t, confirmed.RedirectURL)
 	// No current-generation selection may replace the commercially admitted
@@ -832,7 +870,15 @@ WHERE c.id=$1 AND policy->>'family'='merchant_provisioning' AND jsonb_array_leng
 	require.Equal(t, extraVersion.Data.ID, oneLive.PublicationReadyPlans[0].PlanVersionID)
 
 	alternateControlPath := "/merchant/onboarding/points/" + point.String() + "/plans/" + extraPlan.Data.ID.String() + "/lifecycle"
+	beforePause := observePointConfirmationEffects(t, ctx, db)
+	beforePauseWrites := financialObserver.writes.Load()
+	releasePause, pauseResponse := startPointConfirmationAtObservation(t, ctx, router, financialObserver, withNewCommand(otherAuth), otherPath, otherOffer.EvaluationGeneration)
 	client.post(alternateControlPath, withNewCommand(merchantHeaders), map[string]any{"expected_revision": 0, "blocked": true, "reason": "Pause all plans"}, http.StatusOK)
+	pauseResult := finishPointConfirmationRace(t, ctx, releasePause, pauseResponse)
+	require.Equal(t, beforePause, observePointConfirmationEffects(t, ctx, db))
+	require.Equal(t, beforePauseWrites, financialObserver.writes.Load())
+	require.Equal(t, http.StatusConflict, pauseResult.Code, pauseResult.Body.String())
+	require.Contains(t, pauseResult.Body.String(), `"code":"CONFLICT"`)
 	assertValidButUnavailable := func() {
 		t.Helper()
 		state := readWizard()
@@ -1017,6 +1063,22 @@ WHERE c.id=$1 AND policy->>'family'='merchant_provisioning' AND jsonb_array_leng
 	suspendOffer := callPaymentLinkAcceptance(t, router, paymentLinkAcceptanceRequest{method: http.MethodPut, path: suspendPath + "/selection", auth: suspendAuth, status: http.StatusOK, body: fmt.Sprintf(`{"plan_version_id":%q,"expected_evaluation_generation":%d}`, primary.PlanVersionID.String(), suspendSession.EvaluationGeneration)})
 	require.NotNil(t, suspendOffer.Offer)
 	require.Equal(t, "approved", string(suspendOffer.Offer.Outcome))
+	// A different owner acquires a legitimate claim before the Point is
+	// suspended. A later exact replay and provider result must still be
+	// processed, without authorizing a second attempt at the suspended Point.
+	recoveryAuth := withNewCommand(otherAuth)
+	recoverySession := callPaymentLinkAcceptance(t, router, paymentLinkAcceptanceRequest{method: http.MethodPost, path: base + link.Data.PublicToken + "/checkout/sessions", auth: recoveryAuth, status: http.StatusCreated, body: `{"requested_amount_minor":10000000,"currency":"IRR"}`})
+	recoveryPath := base + "checkout/sessions/" + recoverySession.Token
+	recoveryOffer := callPaymentLinkAcceptance(t, router, paymentLinkAcceptanceRequest{method: http.MethodPut, path: recoveryPath + "/selection", auth: recoveryAuth, status: http.StatusOK, body: fmt.Sprintf(`{"plan_version_id":%q,"expected_evaluation_generation":%d}`, primary.PlanVersionID.String(), recoverySession.EvaluationGeneration)})
+	require.NotNil(t, recoveryOffer.Offer)
+	require.Equal(t, "approved", string(recoveryOffer.Offer.Outcome))
+	recoveryAuth = withNewCommand(recoveryAuth)
+	recoveryConfirmed := confirmFakeProviderCheckout(t, router, db, recoveryAuth, recoverySession.Token, recoveryPath, recoveryOffer.EvaluationGeneration)
+	require.True(t, recoveryConfirmed.PaymentRequired)
+	require.NotEmpty(t, recoveryConfirmed.RedirectURL)
+	var recoveringContract model.ContractID
+	var recoveringIntent string
+	require.NoError(t, db.QueryRow(ctx, `SELECT c.id,p.financial_payment_intent_id FROM bnpl.checkout_sessions s JOIN bnpl.contracts c ON c.id=s.contract_id JOIN bnpl.payment_attempts p ON p.contract_id=c.id WHERE s.public_token=$1`, recoverySession.Token).Scan(&recoveringContract, &recoveringIntent))
 	// Suspending the shared point cannot cancel already recognized financing.
 	client.post("/merchant/onboarding/points/"+point.String()+"/lifecycle", withNewCommand(merchantHeaders), map[string]any{"expected_revision": revision, "status": "suspended", "reason": "Synthetic post-purchase lifecycle check"}, http.StatusOK)
 	var afterStatus model.ContractStatus
@@ -1036,4 +1098,20 @@ WHERE c.id=$1 AND policy->>'family'='merchant_provisioning' AND jsonb_array_leng
 		http.StatusForbidden,
 		cerr.CodeForbidden,
 	)
+	recoveryBefore := observePointConfirmationEffects(t, ctx, db)
+	recoveryWrites := financialObserver.writes.Load()
+	recoveryReplay := confirmFakeProviderCheckout(t, router, db, recoveryAuth, recoverySession.Token, recoveryPath, recoveryOffer.EvaluationGeneration)
+	require.True(t, recoveryReplay.PaymentRequired)
+	require.Equal(t, recoveryConfirmed.RedirectURL, recoveryReplay.RedirectURL)
+	require.Equal(t, recoveryBefore, observePointConfirmationEffects(t, ctx, db))
+	require.Equal(t, recoveryWrites, financialObserver.writes.Load())
+	require.NoError(t, fc.SetCheckoutOutcome(recoveringIntent, checkoutpayment.SucceededPaymentStatus))
+	require.NoError(t, fc.PublishPaymentResult(ctx, publisher, topic, recoveringIntent))
+	recovered := callPaymentLinkAcceptance(t, router, paymentLinkAcceptanceRequest{method: http.MethodGet, path: recoveryPath, auth: recoveryAuth, status: http.StatusOK})
+	require.Equal(t, model.CompletedCheckoutSessionStatus, recovered.Status)
+	require.NotNil(t, recovered.Receipt)
+	require.Equal(t, recoveringContract, recovered.Receipt.ID)
+	var recoveredAttempts int
+	require.NoError(t, db.QueryRow(ctx, `SELECT count(*) FROM bnpl.payment_attempts WHERE contract_id=$1`, recoveringContract).Scan(&recoveredAttempts))
+	require.Equal(t, 1, recoveredAttempts, "recovery must not originate a new attempt")
 }
