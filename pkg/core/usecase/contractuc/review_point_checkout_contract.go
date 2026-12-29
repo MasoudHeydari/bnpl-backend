@@ -129,10 +129,13 @@ func (uc *UseCase) withPointContractAssessment(
 				channel,
 			)
 			if err != nil {
-				return err
+				// A policy or consent change can commit after preflight. Classify
+				// the final locked business rejection before the database adapter
+				// maps untyped transaction errors to INTERNAL_ERROR.
+				return pointLegalAdmissionError(err)
 			}
 
-			return use(ctx, tx, assessment)
+			return pointLegalAdmissionError(use(ctx, tx, assessment))
 		})
 	})
 	if err != nil {

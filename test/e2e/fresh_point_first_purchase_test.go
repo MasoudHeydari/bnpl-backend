@@ -47,6 +47,13 @@ func TestE2E_FreshPointFirstPurchaseWithMultiplePlans(t *testing.T) {
 	app := newFakeProviderApp(t, true, func(cfg *config.Config) {
 		cfg.Usecases.MerchantSettlement.FinancialCoreFeeEnabled = true
 	})
+	fc, ok := app.External.CheckoutPaymentClient.(*financialcorefake.Client)
+	require.True(t, ok)
+	financialObserver := &pointConfirmationRPCObserver{Client: fc, BusinessSettlementClient: fc}
+	app.External.CheckoutPaymentClient = financialObserver
+	var err error
+	app.UseCases, err = app.NewUseCases()
+	require.NoError(t, err)
 	router := newFakeProviderEngine(t, app)
 	client := onboardingHTTP{t: t, router: router}
 	merchant, err := model.ParseExternalMerchantID("8ae8a0b4-377f-4731-9c25-a44a3afaf201")
@@ -526,6 +533,18 @@ func TestE2E_FreshPointFirstPurchaseWithMultiplePlans(t *testing.T) {
 	require.NoError(t, db.QueryRow(ctx, `SELECT decision_id, contract_id IS NOT NULL FROM bnpl.checkout_sessions WHERE public_token=$1`, created.Token).Scan(&currentDecision, &hasContract))
 	require.Equal(t, frozenDecision, currentDecision)
 	require.False(t, hasContract)
+	assertPointConfirmationBlocked(
+		t,
+		ctx,
+		router,
+		db,
+		financialObserver,
+		auth,
+		path,
+		offered.EvaluationGeneration,
+		http.StatusConflict,
+		cerr.CodeConflict,
+	)
 	_, err = app.UseCases.PolicyManagement.Expire(
 		ctx,
 		changedTerms.ID,
@@ -535,6 +554,155 @@ func TestE2E_FreshPointFirstPurchaseWithMultiplePlans(t *testing.T) {
 	require.NoError(t, err)
 	restoredTerms := callPaymentLinkAcceptance(t, router, paymentLinkAcceptanceRequest{method: http.MethodGet, path: path, auth: auth, status: http.StatusOK})
 	require.True(t, restoredTerms.NewCommitmentAllowed)
+
+	// A changed settlement schedule has the same consent fence as commission.
+	changedSchedule := seedAnnexPolicyWithCondition(
+		t,
+		ctx,
+		app,
+		"global",
+		"*",
+		merchantsettlement.FamilyCode,
+		`{"installments":[{"month_offset":2,"day_of_month":15,"share_bps":10000}],"business_day_adjustment":"none"}`,
+		json.RawMessage(`{"field":"financing_plan_code","operator":"eq","value":"pay_in_4_upfront"}`),
+		100,
+	)
+	changed = callPaymentLinkAcceptance(t, router, paymentLinkAcceptanceRequest{method: http.MethodGet, path: path, auth: auth, status: http.StatusOK})
+	require.False(t, changed.NewCommitmentAllowed)
+	require.NotNil(t, changed.Offer)
+	require.Equal(t, "approved", string(changed.Offer.Outcome))
+	require.Len(t, changed.CreditOptions, 2)
+	for _, option := range changed.CreditOptions {
+		require.NotNil(t, option.PlanVersionID)
+		require.Equal(t, *option.PlanVersionID == extraVersion.Data.ID, option.PurchaseAllowed)
+	}
+	assertPointConfirmationBlocked(
+		t,
+		ctx,
+		router,
+		db,
+		financialObserver,
+		auth,
+		path,
+		offered.EvaluationGeneration,
+		http.StatusConflict,
+		cerr.CodeConflict,
+	)
+	_, err = app.UseCases.PolicyManagement.Expire(
+		ctx,
+		changedSchedule.ID,
+		policymanagementuc.ExpireInput{CommandID: uuid.New(), ValidUntil: app.Infrastructure.Clock.Now().UTC(), Reason: "Restore accepted settlement schedule in isolated E2E"},
+		uuid.New(),
+	)
+	require.NoError(t, err)
+	restoredTerms = callPaymentLinkAcceptance(t, router, paymentLinkAcceptanceRequest{method: http.MethodGet, path: path, auth: auth, status: http.StatusOK})
+	require.True(t, restoredTerms.NewCommitmentAllowed)
+
+	// Tightening the governed purchase ceiling below the frozen amount cannot
+	// authorize the old offer. Both plan previews must be currently unavailable.
+	lowerCeiling := seedAnnexPolicyWithCondition(
+		t,
+		ctx,
+		app,
+		"global",
+		"*",
+		"merchant_provisioning",
+		`{"max_amount_minor":5000000,"max_tenure_months":12,"enable_installments":true,"enable_monthly":true}`,
+		nil,
+		100,
+	)
+	changed = callPaymentLinkAcceptance(t, router, paymentLinkAcceptanceRequest{method: http.MethodGet, path: path, auth: auth, status: http.StatusOK})
+	require.False(t, changed.NewCommitmentAllowed)
+	require.NotNil(t, changed.Offer)
+	for _, option := range changed.CreditOptions {
+		require.False(t, option.PurchaseAllowed)
+	}
+	assertPointConfirmationBlocked(
+		t,
+		ctx,
+		router,
+		db,
+		financialObserver,
+		auth,
+		path,
+		offered.EvaluationGeneration,
+		http.StatusConflict,
+		cerr.CodeConflict,
+	)
+	_, err = app.UseCases.PolicyManagement.Expire(
+		ctx,
+		lowerCeiling.ID,
+		policymanagementuc.ExpireInput{CommandID: uuid.New(), ValidUntil: app.Infrastructure.Clock.Now().UTC(), Reason: "Restore accepted ceiling in isolated E2E"},
+		uuid.New(),
+	)
+	require.NoError(t, err)
+	// A real authoritative destination read may change after GET. Neither an
+	// unchanged public Offer nor the old destination can authorize commitment.
+	changedDestination, err := fc.ReadSettlementDestination(ctx, merchant)
+	require.NoError(t, err)
+	changedDestination.Version++
+	changedDestination.ObservedAt = app.Infrastructure.Clock.Now().UTC()
+	financialObserver.destination.Store(&changedDestination)
+	assertPointConfirmationBlocked(
+		t,
+		ctx,
+		router,
+		db,
+		financialObserver,
+		auth,
+		path,
+		offered.EvaluationGeneration,
+		http.StatusConflict,
+		cerr.CodeConflict,
+	)
+	financialObserver.destination.Store(nil)
+
+	// The financial request has performed its external readiness observation,
+	// but has not acquired the final database fence. A concurrently committed
+	// policy change must win, without creating any financial record.
+	beforeRace := observePointConfirmationEffects(t, ctx, db)
+	beforeRaceWrites := financialObserver.writes.Load()
+	releaseRace, raceResponse := startPointConfirmationAtObservation(
+		t,
+		ctx,
+		router,
+		financialObserver,
+		withNewCommand(auth),
+		path,
+		offered.EvaluationGeneration,
+	)
+	racePolicy := seedAnnexPolicyWithCondition(
+		t,
+		ctx,
+		app,
+		"global",
+		"*",
+		merchantcommission.FamilyCode,
+		`{"default_rate_bps":777,"channel_rates":{},"currency":"IRR"}`,
+		json.RawMessage(`{"field":"financing_plan_code","operator":"eq","value":"pay_in_4_upfront"}`),
+		100,
+	)
+	raceResult := finishPointConfirmationRace(t, ctx, releaseRace, raceResponse)
+	require.Equal(t, http.StatusConflict, raceResult.Code, raceResult.Body.String())
+	require.Equal(t, beforeRace, observePointConfirmationEffects(t, ctx, db))
+	require.Equal(t, beforeRaceWrites, financialObserver.writes.Load())
+	_, err = app.UseCases.PolicyManagement.Expire(
+		ctx,
+		racePolicy.ID,
+		policymanagementuc.ExpireInput{CommandID: uuid.New(), ValidUntil: app.Infrastructure.Clock.Now().UTC(), Reason: "Restore commercial policy after fenced race"},
+		uuid.New(),
+	)
+	require.NoError(t, err)
+
+	// This independently approved Offer initially fits the entire credit
+	// limit. The first real successful purchase will reduce the same owner's
+	// available credit, so Confirm must recheck rather than trust this Offer.
+	creditRaceAuth := withNewCommand(auth)
+	creditRaceSession := callPaymentLinkAcceptance(t, router, paymentLinkAcceptanceRequest{method: http.MethodPost, path: base + link.Data.PublicToken + "/checkout/sessions", auth: creditRaceAuth, status: http.StatusCreated, body: `{"requested_amount_minor":90000000,"currency":"IRR"}`})
+	creditRacePath := base + "checkout/sessions/" + creditRaceSession.Token
+	creditRaceOffer := callPaymentLinkAcceptance(t, router, paymentLinkAcceptanceRequest{method: http.MethodPut, path: creditRacePath + "/selection", auth: creditRaceAuth, status: http.StatusOK, body: fmt.Sprintf(`{"plan_version_id":%q,"expected_evaluation_generation":%d}`, primary.PlanVersionID.String(), creditRaceSession.EvaluationGeneration)})
+	require.NotNil(t, creditRaceOffer.Offer)
+	require.Equal(t, "approved", string(creditRaceOffer.Offer.Outcome))
 
 	auth[header.IdempotencyKey] = uuid.NewString()
 	confirmed := confirmFakeProviderCheckout(t, router, db, auth, created.Token, path, offered.EvaluationGeneration)
@@ -579,8 +747,6 @@ SELECT EXISTS (SELECT 1 FROM bnpl.contracts c JOIN bnpl.decision_reasons r ON r.
 CROSS JOIN LATERAL jsonb_array_elements(r.evidence->'policies') policy
 WHERE c.id=$1 AND policy->>'family'='merchant_provisioning' AND jsonb_array_length(policy->'selected')=1)`, contract).Scan(&purchaseLimitEvidence))
 	require.True(t, purchaseLimitEvidence, "current Point purchase ceiling provenance stays on the decision")
-	fc, ok := app.External.CheckoutPaymentClient.(*financialcorefake.Client)
-	require.True(t, ok)
 	registry, err := app.RegisterConsumers()
 	require.NoError(t, err)
 	topic := app.Config.PaymentResultsTopic()
@@ -607,6 +773,22 @@ WHERE c.id=$1 AND policy->>'family'='merchant_provisioning' AND jsonb_array_leng
 	require.NotNil(t, entitlement)
 	require.NotEmpty(t, *entitlement)
 	require.Equal(t, 1, attemptCount)
+	creditChanged := callPaymentLinkAcceptance(t, router, paymentLinkAcceptanceRequest{method: http.MethodGet, path: creditRacePath, auth: creditRaceAuth, status: http.StatusOK})
+	require.False(t, creditChanged.NewCommitmentAllowed)
+	require.NotNil(t, creditChanged.Offer)
+	require.Equal(t, "approved", string(creditChanged.Offer.Outcome), "old approval is historical evidence")
+	assertPointConfirmationBlocked(
+		t,
+		ctx,
+		router,
+		db,
+		financialObserver,
+		creditRaceAuth,
+		creditRacePath,
+		creditRaceOffer.EvaluationGeneration,
+		http.StatusConflict,
+		cerr.CodeConflict,
+	)
 
 	// A different authenticated customer uses the SAME link and even the same
 	// idempotency key. Governed allocation gives this buyer independent credit.
@@ -665,7 +847,18 @@ WHERE c.id=$1 AND policy->>'family'='merchant_provisioning' AND jsonb_array_leng
 	}
 	assertValidButUnavailable()
 	callPaymentLinkAcceptance(t, router, paymentLinkAcceptanceRequest{method: http.MethodPost, path: base + link.Data.PublicToken + "/checkout/sessions", auth: withNewCommand(otherAuth), status: http.StatusConflict, body: `{"requested_amount_minor":10000000,"currency":"IRR"}`})
-	callPaymentLinkAcceptance(t, router, paymentLinkAcceptanceRequest{method: http.MethodPost, path: otherPath + "/confirm", auth: withNewCommand(otherAuth), status: http.StatusForbidden, body: fmt.Sprintf(`{"evaluation_generation":%d}`, otherOffer.EvaluationGeneration)})
+	assertPointConfirmationBlocked(
+		t,
+		ctx,
+		router,
+		db,
+		financialObserver,
+		otherAuth,
+		otherPath,
+		otherOffer.EvaluationGeneration,
+		http.StatusForbidden,
+		cerr.CodeForbidden,
+	)
 	var blockedContract bool
 	require.NoError(t, db.QueryRow(ctx, `SELECT contract_id IS NOT NULL FROM bnpl.checkout_sessions WHERE public_token=$1`, otherSession.Token).Scan(&blockedContract))
 	require.False(t, blockedContract, "unavailable plans cannot create a new contract")
@@ -675,6 +868,18 @@ WHERE c.id=$1 AND policy->>'family'='merchant_provisioning' AND jsonb_array_leng
 	client.post(adminControlPath, withNewCommand(controlAdmin), map[string]any{"external_merchant_id": merchant, "expected_revision": 1, "blocked": true, "reason": "Independent admin suspension"}, http.StatusOK)
 	client.post(alternateControlPath, withNewCommand(merchantHeaders), map[string]any{"expected_revision": 2, "blocked": false, "reason": "Merchant resumes only its own axis"}, http.StatusOK)
 	assertValidButUnavailable()
+	assertPointConfirmationBlocked(
+		t,
+		ctx,
+		router,
+		db,
+		financialObserver,
+		otherAuth,
+		otherPath,
+		otherOffer.EvaluationGeneration,
+		http.StatusForbidden,
+		cerr.CodeForbidden,
+	)
 	client.post(adminControlPath, withNewCommand(controlAdmin), map[string]any{"external_merchant_id": merchant, "expected_revision": 3, "blocked": false, "reason": "Admin clears only its own axis"}, http.StatusOK)
 	resumed := readWizard()
 	require.True(t, resumed.PurchaseAvailable)
@@ -805,6 +1010,13 @@ WHERE c.id=$1 AND policy->>'family'='merchant_provisioning' AND jsonb_array_leng
 	require.NoError(t, db.QueryRow(ctx, `SELECT c.financing_plan_version_id,(SELECT count(*) FROM bnpl.payment_attempts pa WHERE pa.contract_id=c.id) FROM bnpl.checkout_sessions s JOIN bnpl.contracts c ON c.id=s.contract_id WHERE s.public_token=$1`, monthlySession.Token).Scan(&actualMonthlyVersion, &monthlyAttempts))
 	require.Equal(t, monthlyID, actualMonthlyVersion)
 	require.Zero(t, monthlyAttempts, "no-upfront purchase must not create a Payment Attempt")
+	// Keep an uncommitted buyer offer on the live Point before suspending it.
+	suspendAuth := withNewCommand(auth)
+	suspendSession := callPaymentLinkAcceptance(t, router, paymentLinkAcceptanceRequest{method: http.MethodPost, path: base + link.Data.PublicToken + "/checkout/sessions", auth: suspendAuth, status: http.StatusCreated, body: `{"requested_amount_minor":10000000,"currency":"IRR"}`})
+	suspendPath := base + "checkout/sessions/" + suspendSession.Token
+	suspendOffer := callPaymentLinkAcceptance(t, router, paymentLinkAcceptanceRequest{method: http.MethodPut, path: suspendPath + "/selection", auth: suspendAuth, status: http.StatusOK, body: fmt.Sprintf(`{"plan_version_id":%q,"expected_evaluation_generation":%d}`, primary.PlanVersionID.String(), suspendSession.EvaluationGeneration)})
+	require.NotNil(t, suspendOffer.Offer)
+	require.Equal(t, "approved", string(suspendOffer.Offer.Outcome))
 	// Suspending the shared point cannot cancel already recognized financing.
 	client.post("/merchant/onboarding/points/"+point.String()+"/lifecycle", withNewCommand(merchantHeaders), map[string]any{"expected_revision": revision, "status": "suspended", "reason": "Synthetic post-purchase lifecycle check"}, http.StatusOK)
 	var afterStatus model.ContractStatus
@@ -812,4 +1024,16 @@ WHERE c.id=$1 AND policy->>'family'='merchant_provisioning' AND jsonb_array_leng
 	require.NoError(t, db.QueryRow(ctx, `SELECT status, financial_merchant_entitlement_id FROM bnpl.contracts WHERE id=$1`, contract).Scan(&afterStatus, &afterEntitlement))
 	require.Equal(t, contractStatus, afterStatus)
 	require.Equal(t, entitlement, afterEntitlement)
+	assertPointConfirmationBlocked(
+		t,
+		ctx,
+		router,
+		db,
+		financialObserver,
+		suspendAuth,
+		suspendPath,
+		suspendOffer.EvaluationGeneration,
+		http.StatusForbidden,
+		cerr.CodeForbidden,
+	)
 }
