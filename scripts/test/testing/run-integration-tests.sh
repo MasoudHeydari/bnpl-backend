@@ -82,18 +82,52 @@ admin_password="bnpl-integration-admin"
 runtime_user="bnpl"
 runtime_password="security-test-runtime"
 started=false
+owned_volumes=()
 schema_in_container="/tmp/bnpl-integration-000_schema.sql"
 
 cleanup() {
-	if [[ "$started" == true ]]; then
-		"$engine" rm --force "$container" >/dev/null 2>&1 || true
+	[[ "$started" == true ]] || return 0
+	local failed=0 volume
+	# This runner creates no shared or named mounts: all volume mounts on
+	# its disposable container were allocated for this run by the image.
+	if "$engine" container inspect "$container" >/dev/null 2>&1; then
+		"$engine" rm --force --volumes "$container" >/dev/null 2>&1 || true
 	fi
+	for volume in "${owned_volumes[@]}"; do
+		# Auto-removal may race explicit removal. Remove only volumes whose
+		# names were captured from this exact container, never prune.
+		if "$engine" volume inspect "$volume" >/dev/null 2>&1; then
+			"$engine" volume rm "$volume" >/dev/null || failed=1
+		fi
+		if "$engine" volume inspect "$volume" >/dev/null 2>&1; then
+			printf 'integration cleanup: volume %s remains
+' "$volume" >&2
+			failed=1
+		fi
+	done
+	if "$engine" container inspect "$container" >/dev/null 2>&1; then
+		printf 'integration cleanup: container %s remains
+' "$container" >&2
+		failed=1
+	fi
+	if ! "$engine" info >/dev/null 2>&1; then
+		printf 'integration cleanup: cannot verify resource removal
+' >&2
+		failed=1
+	fi
+	if [[ "$failed" == 0 ]]; then
+		printf 'Cleaned isolated PostgreSQL container %s and %d recorded volumes.
+' "$container" "${#owned_volumes[@]}"
+	fi
+	return "$failed"
 }
 
 on_exit() {
 	local status=$?
 	trap - EXIT INT TERM
-	cleanup
+	if ! cleanup; then
+		[[ "$status" != 0 ]] || status=1
+	fi
 	exit "$status"
 }
 
@@ -123,6 +157,12 @@ printf 'Creating container...\n'
 	--env "POSTGRES_PASSWORD=${admin_password}" \
 	"$image" >/dev/null
 started=true
+# Record anonymous volume names while the exact disposable container exists.
+# Inspection failure is a setup failure; the EXIT trap still removes it.
+volume_names="$("$engine" container inspect --format '{{range .Mounts}}{{if eq .Type "volume"}}{{println .Name}}{{end}}{{end}}' "$container")" || die "cannot identify disposable container volumes"
+while IFS= read -r volume; do
+	[[ -z "$volume" ]] || owned_volumes+=("$volume")
+done <<<"$volume_names"
 
 port=""
 printf 'Waiting for published port...\n'
