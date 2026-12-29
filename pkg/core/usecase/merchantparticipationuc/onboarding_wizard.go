@@ -23,7 +23,7 @@ type OnboardingWizardReader struct {
 	pool        repo.Pool
 	clk         clock.Clock
 	read        func(context.Context, repo.Conn, model.ExternalMerchantID, time.Time, model.MerchantOnboardingDraftID) (repo.OnboardingWizardSnapshot, error)
-	commercial  func(context.Context, permission.AuthContext, model.MerchantAcceptancePointID, int64, model.PointActivationPlanSelection) error
+	commercial  func(context.Context, permission.AuthContext, model.MerchantAcceptancePointID, int64, []model.PointActivationPlanSelection) ([]error, error)
 	destination func(context.Context, model.ExternalMerchantID) (model.SettlementDestinationReference, error)
 	annexTerms  func(context.Context, []agreementuc.EnsureOnboardingAnnexInput) (map[model.AgreementID]bool, map[model.FinancingPlanVersionID]bool, error)
 }
@@ -32,7 +32,7 @@ type OnboardingWizardReader struct {
 // Payment Link issuance. This observation does not authorize issuance, which
 // still requires its separate management permission and fresh command checks.
 func (u *OnboardingWizardReader) UsePublicationEvaluator(
-	commercial func(context.Context, permission.AuthContext, model.MerchantAcceptancePointID, int64, model.PointActivationPlanSelection) error,
+	commercial func(context.Context, permission.AuthContext, model.MerchantAcceptancePointID, int64, []model.PointActivationPlanSelection) ([]error, error),
 ) {
 	u.commercial = commercial
 }
@@ -522,15 +522,33 @@ func (u *OnboardingWizardReader) applyPublicationCapability(
 		return
 	}
 
-	eligible := 0
+	plans := make([]model.PointActivationPlanSelection, 0, len(selected.Eligibility))
 	for _, grant := range selected.Eligibility {
 		if !grant.Current || !grant.Status.IsApproved() || grant.Revision < 1 || grant.MerchantPaused || grant.AdminSuspended {
 			continue
 		}
 
-		eligible++
-		plan := model.PointActivationPlanSelection{PlanID: grant.PlanID, PlanVersionID: grant.PlanVersionID}
-		if err := u.commercial(ctx, auth, selected.ID, selected.LifecycleRevision, plan); err != nil {
+		plans = append(plans, model.PointActivationPlanSelection{PlanID: grant.PlanID, PlanVersionID: grant.PlanVersionID})
+	}
+
+	if len(plans) == 0 {
+		out.Readiness.PublicationCommercial = "blocked"
+		out.addBlocker("POINT_NO_ELIGIBLE_PLAN")
+		return
+	}
+
+	results, err := u.commercial(ctx, auth, selected.ID, selected.LifecycleRevision, plans)
+	if err != nil || len(results) != len(plans) {
+		if cerr.IsCode(err, cerr.CodeConflict) || cerr.IsCode(err, cerr.CodeForbidden) {
+			out.Readiness.PublicationCommercial = "blocked"
+		}
+
+		out.addBlocker("POINT_PUBLICATION_READINESS_UNCONFIRMED")
+		return
+	}
+
+	for i, err := range results {
+		if err != nil {
 			if cerr.IsCode(err, cerr.CodeConflict) || cerr.IsCode(err, cerr.CodeForbidden) {
 				out.Readiness.PublicationCommercial = "blocked"
 			}
@@ -538,17 +556,11 @@ func (u *OnboardingWizardReader) applyPublicationCapability(
 			continue
 		}
 
-		out.PublicationReadyPlans = append(out.PublicationReadyPlans, plan)
+		out.PublicationReadyPlans = append(out.PublicationReadyPlans, plans[i])
 	}
 
 	if len(out.PublicationReadyPlans) == 0 {
-		if eligible == 0 {
-			out.Readiness.PublicationCommercial = "blocked"
-			out.addBlocker("POINT_NO_ELIGIBLE_PLAN")
-		} else {
-			out.addBlocker("POINT_PUBLICATION_READINESS_UNCONFIRMED")
-		}
-
+		out.addBlocker("POINT_PUBLICATION_READINESS_UNCONFIRMED")
 		return
 	}
 

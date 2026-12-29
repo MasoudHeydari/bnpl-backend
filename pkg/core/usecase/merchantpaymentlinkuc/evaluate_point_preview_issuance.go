@@ -36,5 +36,5 @@ func (uc *UseCase) EvaluatePointPreviewIssuance(
 		return err
 	}
 
-	return uc.evaluatePointPublicationCommercial(ctx, workspace, pointID, expectedRevision, selection)
+	return uc.evaluatePointPublicationCommercial(ctx, workspace, pointID, expectedRevision, selection, &pointPublicationObservation{})
 }

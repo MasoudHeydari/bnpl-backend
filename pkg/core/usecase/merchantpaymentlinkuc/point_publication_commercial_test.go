@@ -28,18 +28,18 @@ func TestEvaluatePointPublicationCommercialRequiresOwnWideParticipationRead(t *t
 	})
 	unauthenticated := auth
 	unauthenticated.SubjectID = model.SubjectID{}
-	err := uc.EvaluatePointPublicationCommercial(wide, unauthenticated, point, 1, selection)
+	_, err := uc.EvaluatePointPublicationCommercial(wide, unauthenticated, point, 1, []model.PointActivationPlanSelection{selection})
 	require.True(t, cerr.IsCode(err, cerr.CodeUnauthorized), "%v", err)
-	err = uc.EvaluatePointPublicationCommercial(limited, auth, point, 1, selection)
+	_, err = uc.EvaluatePointPublicationCommercial(limited, auth, point, 1, []model.PointActivationPlanSelection{selection})
 	require.True(t, cerr.IsCode(err, cerr.CodeForbidden), "%v", err)
-	err = uc.EvaluatePointPublicationCommercial(t.Context(), auth, point, 1, selection)
+	_, err = uc.EvaluatePointPublicationCommercial(t.Context(), auth, point, 1, []model.PointActivationPlanSelection{selection})
 	require.True(t, cerr.IsCode(err, cerr.CodeForbidden), "%v", err)
 	managerOnly := auth
 	managerOnly.Permissions = []string{permission.MerchantPaymentLinksManageMerchant.Code}
-	err = uc.EvaluatePointPublicationCommercial(wide, managerOnly, point, 1, selection)
+	_, err = uc.EvaluatePointPublicationCommercial(wide, managerOnly, point, 1, []model.PointActivationPlanSelection{selection})
 	require.True(t, cerr.IsCode(err, cerr.CodeForbidden), "%v", err)
-	err = uc.EvaluatePointPublicationCommercial(wide, auth, point, 0, selection)
+	_, err = uc.EvaluatePointPublicationCommercial(wide, auth, point, 0, []model.PointActivationPlanSelection{selection})
 	require.True(t, cerr.IsCode(err, cerr.CodeInvalidArgument), "%v", err)
-	err = uc.EvaluatePointPublicationCommercial(wide, auth, point, 1, selection)
+	_, err = uc.EvaluatePointPublicationCommercial(wide, auth, point, 1, []model.PointActivationPlanSelection{selection})
 	require.True(t, cerr.IsCode(err, cerr.CodeServiceUnavailable), "read authority does not invent provider readiness: %v", err)
 }

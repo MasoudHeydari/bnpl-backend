@@ -250,7 +250,13 @@ func TestOnboardingWizardPublicationCapabilityUsesIssuancePolicy(t *testing.T) {
 			},
 		)
 		require.NoError(t, err)
-		r.UsePublicationEvaluator(preview)
+		r.UsePublicationEvaluator(func(ctx context.Context, auth permission.AuthContext, point model.MerchantAcceptancePointID, revision int64, plans []model.PointActivationPlanSelection) ([]error, error) {
+			results := make([]error, len(plans))
+			for i, choice := range plans {
+				results[i] = preview(ctx, auth, point, revision, choice)
+			}
+			return results, nil
+		})
 		return r
 	}
 
