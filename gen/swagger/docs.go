@@ -39487,7 +39487,7 @@ const docTemplate = `{
                         "PermissionAuth": []
                     }
                 ],
-                "description": "Requires current source eligibility; never creates a commitment.",
+                "description": "Same contract as nested selection: Point uses plan_version_id only, Outlet uses credit_kind only (pay_in_installments or pay_next_month). Send expected_evaluation_generation from the latest session response. Identical Point replay returns the stored Decision; stale generation or unavailable exact plan conflicts (409). Missing or mixed choices fail validation (422). Unknown fields or malformed JSON fail (400). Never creates a commitment.",
                 "consumes": [
                     "application/json"
                 ],
@@ -39507,7 +39507,7 @@ const docTemplate = `{
                         "required": true
                     },
                     {
-                        "description": "Credit-kind selection",
+                        "description": "Point: plan_version_id only; Outlet: credit_kind only; expected_evaluation_generation required",
                         "name": "body",
                         "in": "body",
                         "required": true,
@@ -39553,6 +39553,26 @@ const docTemplate = `{
                         "description": "OK",
                         "schema": {
                             "$ref": "#/definitions/paymentlinkrs.SelectSelectionSuccessSchema"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
                         },
                         "headers": {
                             "X-Correlation-Id": {
@@ -40757,7 +40777,7 @@ const docTemplate = `{
                         "PermissionAuth": []
                     }
                 ],
-                "description": "JWT customer selects an exact eligible plan_version_id for a Point link, or a credit_kind for an Outlet link, and receives an approved Offer or safe denial. Point choices consume the expected evaluation generation; identical replay returns the same decision. No OTP.",
+                "description": "Authenticated Point: send only plan_version_id (exact current eligible UUID); Outlet: send only credit_kind (pay_in_installments or pay_next_month). Both require expected_evaluation_generation from the latest session response. A success returns an Offer or safe denial; Point selection consumes the generation and exact replay returns the same Decision. A stale generation or unavailable plan conflicts (409); ambiguous or incomplete selection fails validation (422). Unknown fields or malformed JSON fail (400). No OTP.",
                 "consumes": [
                     "application/json"
                 ],
@@ -40767,7 +40787,7 @@ const docTemplate = `{
                 "tags": [
                     "Payment Links"
                 ],
-                "summary": "Select payment-link credit kind",
+                "summary": "Select payment-link financing",
                 "parameters": [
                     {
                         "type": "string",
@@ -40834,7 +40854,7 @@ const docTemplate = `{
                         "in": "header"
                     },
                     {
-                        "description": "Credit-kind selection",
+                        "description": "Point: plan_version_id only; Outlet: credit_kind only; expected_evaluation_generation required",
                         "name": "body",
                         "in": "body",
                         "required": true,
@@ -40926,6 +40946,26 @@ const docTemplate = `{
                     },
                     "404": {
                         "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
                         "schema": {
                             "$ref": "#/definitions/serdser.ErrorResponse"
                         },
@@ -48074,6 +48114,10 @@ const docTemplate = `{
                 },
                 "template_version": {
                     "type": "integer"
+                },
+                "terms_current": {
+                    "description": "TermsCurrent is omitted when current commercial terms were not evaluated.",
+                    "type": "boolean"
                 }
             }
         },
@@ -51116,6 +51160,7 @@ const docTemplate = `{
             ],
             "properties": {
                 "credit_kind": {
+                    "description": "Outlet: provide only the credit kind. Point: omit it.",
                     "enum": [
                         "pay_in_installments",
                         "pay_next_month"
@@ -51131,6 +51176,7 @@ const docTemplate = `{
                     "minimum": 1
                 },
                 "plan_version_id": {
+                    "description": "Point: provide only the exact eligible plan version. Outlet: omit it.",
                     "type": "string",
                     "format": "uuid"
                 }
@@ -51592,6 +51638,10 @@ const docTemplate = `{
                 },
                 "status": {
                     "$ref": "#/definitions/model.EligibilityStatus"
+                },
+                "terms_available": {
+                    "description": "TermsAvailable is omitted when commercial terms were not evaluated.",
+                    "type": "boolean"
                 }
             }
         },
@@ -51605,6 +51655,9 @@ const docTemplate = `{
                     "type": "integer"
                 },
                 "usable_published_count": {
+                    "type": "integer"
+                },
+                "valid_published_count": {
                     "type": "integer"
                 }
             }
