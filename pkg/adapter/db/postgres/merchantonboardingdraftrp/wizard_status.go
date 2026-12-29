@@ -156,10 +156,7 @@ point_link_facts AS (
     SELECT p.id AS point_id, l.root_link_id, l.point_activation_revision,
         p.current_status = 'active' AND l.point_activation_revision = p.lifecycle_revision
           AND l.valid_from <= (SELECT at FROM input)
-          AND (l.status = 'active' OR (l.status = 'retiring' AND l.valid_until > (SELECT at FROM input)))
-          AND EXISTS (
-            SELECT 1 FROM bnpl.point_live_plan_evidence(p.id, l.point_activation_revision, (SELECT at FROM input)) plan
-          ) AS usable
+          AND (l.status = 'active' OR (l.status = 'retiring' AND l.valid_until > (SELECT at FROM input))) AS valid
     FROM point_facts p
     JOIN merchant_payment_links l ON l.external_merchant_id = p.external_merchant_id
       AND l.merchant_profile_id = p.merchant_profile_id AND l.merchant_acceptance_point_id = p.id
@@ -168,7 +165,10 @@ point_links AS (
     SELECT point_id,
         count(DISTINCT root_link_id) FILTER (WHERE point_activation_revision IS NULL) AS prepared_count,
         count(DISTINCT root_link_id) FILTER (WHERE point_activation_revision IS NOT NULL) AS published_count,
-        count(DISTINCT root_link_id) FILTER (WHERE usable) AS usable_published_count
+        count(DISTINCT root_link_id) FILTER (WHERE valid) AS valid_published_count,
+        count(DISTINCT root_link_id) FILTER (WHERE valid AND EXISTS (
+            SELECT 1 FROM bnpl.point_live_plan_evidence(point_id, point_activation_revision, (SELECT at FROM input)) plan
+        )) AS usable_published_count
     FROM point_link_facts
     GROUP BY point_id
 ),
@@ -183,6 +183,7 @@ owned_points AS (
         'payment_links', jsonb_build_object(
             'prepared_count', COALESCE(links.prepared_count, 0),
             'published_count', COALESCE(links.published_count, 0),
+            'valid_published_count', COALESCE(links.valid_published_count, 0),
             'usable_published_count', COALESCE(links.usable_published_count, 0)
         ),
         'selected', COALESCE(d.sealed_at IS NOT NULL AND d.selected_channel_id = p.external_sales_channel_id

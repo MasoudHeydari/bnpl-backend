@@ -46,8 +46,11 @@ type OnboardingWizardPoint struct {
 // OnboardingWizardPaymentLinks counts logical roots, not individual versions.
 // A prepared link has no publication revision and cannot authorize a buyer.
 type OnboardingWizardPaymentLinks struct {
-	PreparedCount        int64 `json:"prepared_count"`
-	PublishedCount       int64 `json:"published_count"`
+	PreparedCount  int64 `json:"prepared_count"`
+	PublishedCount int64 `json:"published_count"`
+	// ValidPublishedCount counts current, time-valid publications independently
+	// of reversible plan availability. UsablePublishedCount additionally needs a live plan.
+	ValidPublishedCount  int64 `json:"valid_published_count"`
 	UsablePublishedCount int64 `json:"usable_published_count"`
 }
 

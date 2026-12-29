@@ -293,7 +293,7 @@ func TestOnboardingWizardPublicationCapabilityUsesIssuancePolicy(t *testing.T) {
 	pinned := model.SettlementDestinationReference{ID: model.ExternalSettlementDestinationID{1}, Version: 2, ObservedAt: now.Add(-time.Minute)}
 	facts.Points[0].EverActivated = true
 	facts.Points[0].Destination = &pinned
-	facts.Points[0].PaymentLinks = repo.OnboardingWizardPaymentLinks{PreparedCount: 1, PublishedCount: 2, UsablePublishedCount: 1}
+	facts.Points[0].PaymentLinks = repo.OnboardingWizardPaymentLinks{PreparedCount: 1, PublishedCount: 2, ValidPublishedCount: 1, UsablePublishedCount: 1}
 	facts.Points[1].PaymentLinks = repo.OnboardingWizardPaymentLinks{PreparedCount: 3}
 	facts.Points[1].Destination = &model.SettlementDestinationReference{ID: model.ExternalSettlementDestinationID{9}, Version: 9, ObservedAt: now}
 	for _, tc := range []struct {
@@ -383,7 +383,23 @@ func TestOnboardingWizardPublicationCapabilityUsesIssuancePolicy(t *testing.T) {
 	require.False(t, out.CanIssuePaymentLink)
 	require.Nil(t, out.Master)
 
+	// A temporarily paused plan cannot make an already published link disappear.
 	facts.Points[0].PaymentLinks.UsablePublishedCount = 0
+	facts.Points[0].Eligibility[0].MerchantPaused = true
+	paused := newReader(func(context.Context, permission.AuthContext, model.MerchantAcceptancePointID, int64, model.PointActivationPlanSelection) error {
+		return cerr.Conflict(nil)
+	})
+	out, err = paused.Get(ctx, auth, model.MerchantOnboardingDraftID{})
+	require.NoError(t, err)
+	require.True(t, out.OnboardingComplete)
+	require.False(t, out.PurchaseAvailable)
+	require.NotContains(t, out.Blockers, StatusBlocker{Code: "POINT_PAYMENT_LINK_REQUIRED"})
+	require.NotContains(t, out.NextActions, "issue_payment_link")
+	require.Contains(t, out.Blockers, StatusBlocker{Code: "POINT_NO_ELIGIBLE_PLAN"})
+	require.Empty(t, out.PublicationReadyPlans)
+	facts.Points[0].Eligibility[0].MerchantPaused = false
+	facts.Points[0].PaymentLinks.ValidPublishedCount = 0
+
 	revoked := newReader(func(context.Context, permission.AuthContext, model.MerchantAcceptancePointID, int64, model.PointActivationPlanSelection) error {
 		return nil
 	})
@@ -499,6 +515,7 @@ func TestOnboardingWizardRequiresEverySelectedPlanAnnex(t *testing.T) {
 	facts.Points[0].Status = model.ActiveAcceptancePointStatus
 	facts.Points[0].LifecycleRevision = 1
 	facts.Points[0].PaymentLinks.PublishedCount = 1
+	facts.Points[0].PaymentLinks.ValidPublishedCount = 1
 	facts.Points[0].PaymentLinks.UsablePublishedCount = 1
 	facts.Points[0].Eligibility[0].PlanID = model.FinancingPlanID{1}
 	facts.Points[0].Eligibility[1].PlanID = model.FinancingPlanID{2}

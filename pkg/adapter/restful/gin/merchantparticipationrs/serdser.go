@@ -817,6 +817,7 @@ func toOnboardingWizardEligibilityResponse(in repo.OnboardingWizardEligibility) 
 type onboardingWizardPaymentLinksResponse struct {
 	PreparedCount        int64 `json:"prepared_count"`
 	PublishedCount       int64 `json:"published_count"`
+	ValidPublishedCount  int64 `json:"valid_published_count"`
 	UsablePublishedCount int64 `json:"usable_published_count"`
 } // @name repo.OnboardingWizardPaymentLinks
 
@@ -824,6 +825,7 @@ func toOnboardingWizardPaymentLinksResponse(in repo.OnboardingWizardPaymentLinks
 	return onboardingWizardPaymentLinksResponse{
 		PreparedCount:        in.PreparedCount,
 		PublishedCount:       in.PublishedCount,
+		ValidPublishedCount:  in.ValidPublishedCount,
 		UsablePublishedCount: in.UsablePublishedCount,
 	}
 }

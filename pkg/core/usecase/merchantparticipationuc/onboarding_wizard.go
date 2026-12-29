@@ -430,7 +430,7 @@ func deriveWizardStage(out *OnboardingWizardStatus, selected int) {
 			out.CurrentStage = "payment_link_pending"
 		}
 
-		if point.PaymentLinks.UsablePublishedCount == 0 {
+		if point.PaymentLinks.ValidPublishedCount == 0 {
 			out.addBlocker("POINT_PAYMENT_LINK_REQUIRED")
 		}
 
@@ -511,8 +511,8 @@ func (u *OnboardingWizardReader) applyPublicationCapability(
 	}
 
 	canManage := auth.HasAnyPermission(permission.MerchantPaymentLinksManageMerchant) && !auth.TenantID.IsZero() && !auth.ContextID.IsZero()
-	usableLink := selected.PaymentLinks.UsablePublishedCount > 0
-	if !canManage && !usableLink {
+	validLink := selected.PaymentLinks.ValidPublishedCount > 0
+	if !canManage && !validLink {
 		out.addBlocker("PAYMENT_LINK_MANAGE_PERMISSION_REQUIRED")
 		return
 	}
@@ -522,12 +522,13 @@ func (u *OnboardingWizardReader) applyPublicationCapability(
 		return
 	}
 
-	usableLink = false
+	eligible := 0
 	for _, grant := range selected.Eligibility {
-		if !grant.Current || !grant.Status.IsApproved() || grant.Revision < 1 {
+		if !grant.Current || !grant.Status.IsApproved() || grant.Revision < 1 || grant.MerchantPaused || grant.AdminSuspended {
 			continue
 		}
 
+		eligible++
 		plan := model.PointActivationPlanSelection{PlanID: grant.PlanID, PlanVersionID: grant.PlanVersionID}
 		if err := u.commercial(ctx, auth, selected.ID, selected.LifecycleRevision, plan); err != nil {
 			if cerr.IsCode(err, cerr.CodeConflict) || cerr.IsCode(err, cerr.CodeForbidden) {
@@ -538,26 +539,36 @@ func (u *OnboardingWizardReader) applyPublicationCapability(
 		}
 
 		out.PublicationReadyPlans = append(out.PublicationReadyPlans, plan)
-		if selected.PaymentLinks.UsablePublishedCount > 0 {
-			usableLink = true
-		}
 	}
 
 	if len(out.PublicationReadyPlans) == 0 {
-		out.addBlocker("POINT_PUBLICATION_READINESS_UNCONFIRMED")
+		if eligible == 0 {
+			out.Readiness.PublicationCommercial = "blocked"
+			out.addBlocker("POINT_NO_ELIGIBLE_PLAN")
+		} else {
+			out.addBlocker("POINT_PUBLICATION_READINESS_UNCONFIRMED")
+		}
+
 		return
 	}
 
 	out.Readiness.PublicationCommercial = "ready"
 	out.CanIssuePaymentLink = canManage
-	// A published link is usable only for a currently valid exact plan.
-	if !usableLink {
+	// Only a missing/currently invalid publication needs a new link. A valid
+	// publication without a live plan is deliberately retained for Resume.
+	if !validLink {
 		if canManage {
 			if !slices.Contains(out.NextActions, "issue_payment_link") {
 				out.NextActions = append(out.NextActions, "issue_payment_link")
 			}
 		}
 
+		return
+	}
+
+	if selected.PaymentLinks.UsablePublishedCount == 0 {
+		out.Readiness.PublicationCommercial = "blocked"
+		out.addBlocker("POINT_PUBLICATION_READINESS_UNCONFIRMED")
 		return
 	}
 
