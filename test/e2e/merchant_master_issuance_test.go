@@ -1031,7 +1031,7 @@ func seedAnnexPolicy(t *testing.T, ctx context.Context, app *bootstrap.App, scop
 	seedAnnexPolicyWithCondition(t, ctx, app, scope, subject, family, configuration, nil, 1)
 }
 
-func seedAnnexPolicyWithCondition(t *testing.T, ctx context.Context, app *bootstrap.App, scope, subject, family, configuration string, conditions json.RawMessage, priority int) {
+func seedAnnexPolicyWithCondition(t *testing.T, ctx context.Context, app *bootstrap.App, scope, subject, family, configuration string, conditions json.RawMessage, priority int) model.ManagedPolicyAssignment {
 	t.Helper()
 
 	policies := app.UseCases.PolicyManagement
@@ -1049,11 +1049,12 @@ func seedAnnexPolicyWithCondition(t *testing.T, ctx context.Context, app *bootst
 		CommandID: uuid.New(), ExpectedRevision: v.Revision, Reason: "Isolated Annex E2E",
 	}, checker)
 	require.NoError(t, err)
-	_, err = policies.Activate(ctx, policymanagementuc.AssignmentInput{
+	assignment, err := policies.Activate(ctx, policymanagementuc.AssignmentInput{
 		ID: uuid.New(), Scope: scope, SubjectID: subject, VersionID: version,
 		Priority: priority, ValidFrom: app.Infrastructure.Clock.Now(), Reason: "Isolated Annex E2E",
 	}, checker)
 	require.NoError(t, err)
+	return assignment
 }
 
 func testPointCheckoutChannel(merchant model.ExternalMerchantID, observedAt time.Time) extmerchant.SalesChannelReference {

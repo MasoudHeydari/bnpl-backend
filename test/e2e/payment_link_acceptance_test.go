@@ -49,6 +49,7 @@ type paymentLinkAcceptanceRequest struct {
 }
 
 type paymentLinkAcceptanceData struct {
+	NewCommitmentAllowed  bool                                          `json:"new_commitment_allowed"`
 	Receipt               *model.PointPurchaseReceipt                   `json:"receipt"`
 	Description           string                                        `json:"description"`
 	CreditOptions         []checkoutprojection.HostedCreditOptionSchema `json:"credit_options"`

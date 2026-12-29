@@ -32,6 +32,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/merchantsettlement"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/merchantparticipationuc"
+	"github.com/parstis/bnpl-backend/pkg/core/usecase/policymanagementuc"
 )
 
 // TestE2E_FreshPointFirstPurchaseWithMultiplePlans starts with no BNPL merchant
@@ -327,6 +328,45 @@ func TestE2E_FreshPointFirstPurchaseWithMultiplePlans(t *testing.T) {
 	offered := callPaymentLinkAcceptance(t, router, paymentLinkAcceptanceRequest{method: http.MethodPut, path: path + "/selection", auth: auth, status: http.StatusOK, body: fmt.Sprintf(`{"plan_version_id":%q,"expected_evaluation_generation":%d}`, primary.PlanVersionID.String(), created.EvaluationGeneration)})
 	require.NotNil(t, offered.Offer)
 	require.Equal(t, "approved", string(offered.Offer.Outcome), "%+v", offered.Offer.Reason)
+
+	// A new applicable commercial policy must not make the historical offer
+	// look currently committable. The healthy sibling remains selectable.
+	var frozenDecision model.DecisionID
+	require.NoError(t, db.QueryRow(ctx, `SELECT decision_id FROM bnpl.checkout_sessions WHERE public_token=$1`, created.Token).Scan(&frozenDecision))
+	changedTerms := seedAnnexPolicyWithCondition(
+		t,
+		ctx,
+		app,
+		"global",
+		"*",
+		merchantcommission.FamilyCode,
+		`{"default_rate_bps":999,"channel_rates":{},"currency":"IRR"}`,
+		json.RawMessage(`{"field":"financing_plan_code","operator":"eq","value":"pay_in_4_upfront"}`),
+		100,
+	)
+	changed := callPaymentLinkAcceptance(t, router, paymentLinkAcceptanceRequest{method: http.MethodGet, path: path, auth: auth, status: http.StatusOK})
+	require.NotNil(t, changed.Offer)
+	require.Equal(t, "approved", string(changed.Offer.Outcome))
+	require.False(t, changed.NewCommitmentAllowed)
+	require.Len(t, changed.CreditOptions, 2)
+	for _, option := range changed.CreditOptions {
+		require.NotNil(t, option.PlanVersionID)
+		require.Equal(t, *option.PlanVersionID == extraVersion.Data.ID, option.PurchaseAllowed)
+	}
+	var currentDecision model.DecisionID
+	require.NoError(t, db.QueryRow(ctx, `SELECT decision_id, contract_id IS NOT NULL FROM bnpl.checkout_sessions WHERE public_token=$1`, created.Token).Scan(&currentDecision, &hasContract))
+	require.Equal(t, frozenDecision, currentDecision)
+	require.False(t, hasContract)
+	_, err = app.UseCases.PolicyManagement.Expire(
+		ctx,
+		changedTerms.ID,
+		policymanagementuc.ExpireInput{CommandID: uuid.New(), ValidUntil: app.Infrastructure.Clock.Now().UTC(), Reason: "Restore accepted terms in isolated E2E"},
+		uuid.New(),
+	)
+	require.NoError(t, err)
+	restoredTerms := callPaymentLinkAcceptance(t, router, paymentLinkAcceptanceRequest{method: http.MethodGet, path: path, auth: auth, status: http.StatusOK})
+	require.True(t, restoredTerms.NewCommitmentAllowed)
+
 	auth[header.IdempotencyKey] = uuid.NewString()
 	confirmed := confirmFakeProviderCheckout(t, router, db, auth, created.Token, path, offered.EvaluationGeneration)
 	require.True(t, confirmed.PaymentRequired)
