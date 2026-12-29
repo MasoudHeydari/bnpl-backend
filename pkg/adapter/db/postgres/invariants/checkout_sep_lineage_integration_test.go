@@ -84,9 +84,15 @@ VALUES($1,'principal',$2,100,'debit')`, attemptID, f.installment)
 	_, err = f.pool.Pool.Exec(f.ctx, `UPDATE payment_attempts SET closed_by_sep_admission_command_id=$2,
 	state='failed',financial_outcome_resolved=true,failed_at=now(),failure_code='invented' WHERE id=$1`, attemptID, operationID)
 	assertViolation(t, err, "BN004")
-	require.NoError(t, closeCustomerAction(operationID))
-
 	attempts := paymentattemptrp.New()
+	require.NoError(t, f.pool.Conn(f.ctx, func(ctx context.Context, conn repo.Conn) error {
+		return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
+			attemptsQ := attempts.Tx(tx)
+			_, err := attemptsQ.CloseCheckoutSepPredecessor(ctx, attemptID, operationID, now)
+			return err
+		})
+	}))
+
 	var historical model.PaymentAttempt
 	require.NoError(t, f.pool.Conn(f.ctx, func(ctx context.Context, conn repo.Conn) error {
 		return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
@@ -166,8 +172,19 @@ VALUES($1,'principal',$2,100,'debit')`, id, itemSource)
 	// accounting is applied. Roll back this synthetic observation afterwards.
 	assertViolation(t, createReplacement(model.PaymentAttemptID(uuid.New()), operationID, obligation, f.installment, true), "BN003")
 
-	successorID := model.PaymentAttemptID(uuid.New())
-	require.NoError(t, createReplacement(successorID, operationID, obligation, f.installment, false))
+	var successor model.PaymentAttempt
+	require.NoError(t, f.pool.Conn(f.ctx, func(ctx context.Context, conn repo.Conn) error {
+		return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
+			attemptsQ := attempts.Tx(tx)
+			var err error
+			successor, err = attemptsQ.CreateSepReplacementWithItems(ctx, attemptID, operationID, uuid.NewString(), now)
+			return err
+		})
+	}))
+	successorID := successor.ID
+	require.Len(t, successor.Items, len(historical.Items))
+	require.Equal(t, historical.Items[0].SourceID, successor.Items[0].SourceID)
+	require.Equal(t, historical.Items[0].AmountMinor, successor.Items[0].AmountMinor)
 	assertViolation(t, createReplacement(model.PaymentAttemptID(uuid.New()), operationID, obligation, f.installment, false), "BN003")
 
 	var current model.PaymentAttempt

@@ -73,7 +73,7 @@ func CheckoutContractSessionMatchesAttempt(contractRow Contract, attempt Payment
 // PaymentSession expiry when present). An FC link that outlives the BNPL
 // contract deadline is not customer-actionable.
 func CheckoutPaymentSessionUsableAt(contractRow Contract, attempt PaymentAttempt, now time.Time) bool {
-	if !CheckoutContractSessionMatchesAttempt(contractRow, attempt) {
+	if attempt.ClosedBySepAdmissionCommandID != nil || !CheckoutContractSessionMatchesAttempt(contractRow, attempt) {
 		return false
 	}
 

@@ -332,6 +332,11 @@ func assertCheckoutPaymentSessionRecovery(t *testing.T, point, lockPastCutoff bo
 		now,
 		now,
 	).Return(submittedAttempt, nil).Once()
+	enrichedAttempt := submittedAttempt
+	enrichedAttempt.FinancialPaymentAttemptID = &paymentAttemptID
+	deps.paymentAttemptTx.EXPECT().EnrichFinancialPaymentIdentityIfAbsent(
+		ctx, attempt.ID, paymentIntentID, &paymentSessionID, &paymentAttemptID, now,
+	).Return(enrichedAttempt, nil).Once()
 	deps.idGenerator.EXPECT().Generate().Return("audit-event-id").Once()
 	deps.outboxTx.EXPECT().Create(ctx, testifymock.Anything).Return(model.OutboxMessage{}, nil).Once()
 	deps.paymentAttemptTx.EXPECT().GetByContractIDAndPurposeWithItems(

@@ -245,6 +245,25 @@ func (q txQueryer) CreateCheckoutWithItems(
 	)
 }
 
+func (q txQueryer) CloseCheckoutSepPredecessor(
+	ctx context.Context,
+	id model.PaymentAttemptID,
+	admissionCommandID uuid.UUID,
+	updatedAt time.Time,
+) (model.PaymentAttempt, error) {
+	return CloseCheckoutSepPredecessor(ctx, q.Tx, id, admissionCommandID, updatedAt)
+}
+
+func (q txQueryer) CreateSepReplacementWithItems(
+	ctx context.Context,
+	predecessorID model.PaymentAttemptID,
+	admissionCommandID uuid.UUID,
+	idempotencyKey string,
+	createdAt time.Time,
+) (model.PaymentAttempt, error) {
+	return CreateSepReplacementWithItems(ctx, q.Tx, predecessorID, admissionCommandID, idempotencyKey, createdAt)
+}
+
 func (q txQueryer) BindCollectionObligationIfAbsent(
 	ctx context.Context,
 	id model.PaymentAttemptID,

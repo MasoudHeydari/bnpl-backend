@@ -773,6 +773,20 @@ func (uc *UseCase) ensureCheckoutPaymentSession(
 		return model.Contract{}, model.PaymentAttempt{}, CheckoutPaymentOutput{}, err
 	}
 
+	return uc.persistCheckoutPaymentCreateResult(ctx, contractRow, attempt, paymentResult)
+}
+
+// persistCheckoutPaymentCreateResult attaches the exact FC session evidence
+// for both ordinary Create and the explicit admitted replacement RPC.
+// It never treats a create reply or an idempotent replay as monetary success.
+func (uc *UseCase) persistCheckoutPaymentCreateResult(
+	ctx context.Context,
+	contractRow model.Contract,
+	attempt model.PaymentAttempt,
+	paymentResult extcheckoutpayment.CreateCheckoutPaymentResult,
+) (model.Contract, model.PaymentAttempt, CheckoutPaymentOutput, error) {
+	const op = "contractuc.UseCase.persistCheckoutPaymentCreateResult"
+
 	requestNow := uc.clock.Now().UTC()
 	if err := uc.validateCheckoutPaymentResult(paymentResult, contractRow, requestNow); err != nil {
 		if handled, handledContract, handledAttempt, handledOut, handledErr := uc.handleNonActionableCheckoutPaymentCreateResult(
@@ -806,7 +820,7 @@ func (uc *UseCase) ensureCheckoutPaymentSession(
 		auditPreviousAttemptState *model.PaymentAttemptState
 		postCommitErr             error
 	)
-	err = uc.pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
+	err := uc.pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
 		return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
 			contractQ := uc.contract.Tx(tx)
 			attemptQ := uc.paymentAttempt.Tx(tx)
@@ -926,6 +940,24 @@ func (uc *UseCase) ensureCheckoutPaymentSession(
 				return checkoutPaymentAttemptStateCannotAcceptSessionError(lockedAttempt.State)
 			}
 
+			// V10 requires the selected technical attempt identity, not merely
+			// the intent/session. Retain it even before a Kafka notification.
+			if paymentAttemptID != "" && (savedAttempt.FinancialPaymentAttemptID == nil ||
+				*savedAttempt.FinancialPaymentAttemptID != paymentAttemptID) {
+				enriched, enrichErr := attemptQ.EnrichFinancialPaymentIdentityIfAbsent(
+					ctx,
+					savedAttempt.ID,
+					paymentIntentID,
+					optionalTrimmedString(paymentSessionID),
+					optionalTrimmedString(paymentAttemptID),
+					requestNow,
+				)
+				if enrichErr != nil {
+					return enrichErr
+				}
+				savedAttempt = enriched
+			}
+
 			if auditPreviousAttemptState != nil {
 				if auditErr := uc.insertAttachCheckoutPaymentSessionAuditOutbox(
 					ctx,
@@ -950,7 +982,7 @@ func (uc *UseCase) ensureCheckoutPaymentSession(
 				return currentErr
 			}
 
-			if currentAttempt.ID != lockedAttempt.ID {
+			if lockedAttempt.ClosedBySepAdmissionCommandID != nil || currentAttempt.ID != lockedAttempt.ID {
 				savedContract = lockedContract
 				if postCommitErr == nil {
 					postCommitErr = checkoutPaymentSessionConflictError(

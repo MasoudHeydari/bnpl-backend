@@ -146,6 +146,25 @@ type PaymentAttemptTxQueryer interface {
 		updatedAt time.Time,
 	) (model.PaymentAttempt, error)
 
+	// CloseCheckoutSepPredecessor binds the authoritative admission to the
+	// exact old attempt; the financial outcome and historical handles remain.
+	CloseCheckoutSepPredecessor(
+		ctx context.Context,
+		id model.PaymentAttemptID,
+		admissionCommandID uuid.UUID,
+		updatedAt time.Time,
+	) (model.PaymentAttempt, error)
+
+	// CreateSepReplacementWithItems copies the exact closed predecessor's
+	// economic snapshot and obligation under its one verified admission.
+	CreateSepReplacementWithItems(
+		ctx context.Context,
+		predecessorID model.PaymentAttemptID,
+		admissionCommandID uuid.UUID,
+		idempotencyKey string,
+		createdAt time.Time,
+	) (model.PaymentAttempt, error)
+
 	// BindCollectionObligationIfAbsent stores the prepared Financial Core collection obligation id without allowing a conflicting overwrite.
 	BindCollectionObligationIfAbsent(
 		ctx context.Context,

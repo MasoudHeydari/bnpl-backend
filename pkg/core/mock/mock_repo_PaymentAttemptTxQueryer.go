@@ -732,6 +732,84 @@ func (_c *PaymentAttemptTxQueryer_ClearNextReconciliationAt_Call) RunAndReturn(r
 	return _c
 }
 
+// CloseCheckoutSepPredecessor provides a mock function for the type PaymentAttemptTxQueryer
+func (_mock *PaymentAttemptTxQueryer) CloseCheckoutSepPredecessor(ctx context.Context, id model.PaymentAttemptID, admissionCommandID uuid.UUID, updatedAt time.Time) (model.PaymentAttempt, error) {
+	ret := _mock.Called(ctx, id, admissionCommandID, updatedAt)
+
+	if len(ret) == 0 {
+		panic("no return value specified for CloseCheckoutSepPredecessor")
+	}
+
+	var r0 model.PaymentAttempt
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, model.PaymentAttemptID, uuid.UUID, time.Time) (model.PaymentAttempt, error)); ok {
+		return returnFunc(ctx, id, admissionCommandID, updatedAt)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, model.PaymentAttemptID, uuid.UUID, time.Time) model.PaymentAttempt); ok {
+		r0 = returnFunc(ctx, id, admissionCommandID, updatedAt)
+	} else {
+		r0 = ret.Get(0).(model.PaymentAttempt)
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, model.PaymentAttemptID, uuid.UUID, time.Time) error); ok {
+		r1 = returnFunc(ctx, id, admissionCommandID, updatedAt)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// PaymentAttemptTxQueryer_CloseCheckoutSepPredecessor_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'CloseCheckoutSepPredecessor'
+type PaymentAttemptTxQueryer_CloseCheckoutSepPredecessor_Call struct {
+	*mock.Call
+}
+
+// CloseCheckoutSepPredecessor is a helper method to define mock.On call
+//   - ctx context.Context
+//   - id model.PaymentAttemptID
+//   - admissionCommandID uuid.UUID
+//   - updatedAt time.Time
+func (_e *PaymentAttemptTxQueryer_Expecter) CloseCheckoutSepPredecessor(ctx any, id any, admissionCommandID any, updatedAt any) *PaymentAttemptTxQueryer_CloseCheckoutSepPredecessor_Call {
+	return &PaymentAttemptTxQueryer_CloseCheckoutSepPredecessor_Call{Call: _e.mock.On("CloseCheckoutSepPredecessor", ctx, id, admissionCommandID, updatedAt)}
+}
+
+func (_c *PaymentAttemptTxQueryer_CloseCheckoutSepPredecessor_Call) Run(run func(ctx context.Context, id model.PaymentAttemptID, admissionCommandID uuid.UUID, updatedAt time.Time)) *PaymentAttemptTxQueryer_CloseCheckoutSepPredecessor_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 model.PaymentAttemptID
+		if args[1] != nil {
+			arg1 = args[1].(model.PaymentAttemptID)
+		}
+		var arg2 uuid.UUID
+		if args[2] != nil {
+			arg2 = args[2].(uuid.UUID)
+		}
+		var arg3 time.Time
+		if args[3] != nil {
+			arg3 = args[3].(time.Time)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+			arg3,
+		)
+	})
+	return _c
+}
+
+func (_c *PaymentAttemptTxQueryer_CloseCheckoutSepPredecessor_Call) Return(paymentAttempt model.PaymentAttempt, err error) *PaymentAttemptTxQueryer_CloseCheckoutSepPredecessor_Call {
+	_c.Call.Return(paymentAttempt, err)
+	return _c
+}
+
+func (_c *PaymentAttemptTxQueryer_CloseCheckoutSepPredecessor_Call) RunAndReturn(run func(ctx context.Context, id model.PaymentAttemptID, admissionCommandID uuid.UUID, updatedAt time.Time) (model.PaymentAttempt, error)) *PaymentAttemptTxQueryer_CloseCheckoutSepPredecessor_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // Create provides a mock function for the type PaymentAttemptTxQueryer
 func (_mock *PaymentAttemptTxQueryer) Create(ctx context.Context, contractID model.ContractID, installmentID model.InstallmentID, amountMinor uint64, currency model.Currency, state model.PaymentAttemptState, channel model.PaymentChannel, idempotencyKey string, requestFingerprint string, createdAt time.Time, updatedAt time.Time) (model.PaymentAttempt, error) {
 	ret := _mock.Called(ctx, contractID, installmentID, amountMinor, currency, state, channel, idempotencyKey, requestFingerprint, createdAt, updatedAt)
@@ -1010,6 +1088,90 @@ func (_c *PaymentAttemptTxQueryer_CreateCheckoutWithItems_Call) Return(paymentAt
 }
 
 func (_c *PaymentAttemptTxQueryer_CreateCheckoutWithItems_Call) RunAndReturn(run func(ctx context.Context, contractID model.ContractID, installmentID model.InstallmentID, amountMinor uint64, currency model.Currency, channel model.PaymentChannel, idempotencyKey string, requestFingerprint string, tenantID string, contextID string, providerCode *string, successReturnURL string, failureReturnURL string, cancelReturnURL string, items []model.PaymentAttemptItem, retryOf *model.PaymentAttemptID, createdAt time.Time, updatedAt time.Time) (model.PaymentAttempt, error)) *PaymentAttemptTxQueryer_CreateCheckoutWithItems_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// CreateSepReplacementWithItems provides a mock function for the type PaymentAttemptTxQueryer
+func (_mock *PaymentAttemptTxQueryer) CreateSepReplacementWithItems(ctx context.Context, predecessorID model.PaymentAttemptID, admissionCommandID uuid.UUID, idempotencyKey string, createdAt time.Time) (model.PaymentAttempt, error) {
+	ret := _mock.Called(ctx, predecessorID, admissionCommandID, idempotencyKey, createdAt)
+
+	if len(ret) == 0 {
+		panic("no return value specified for CreateSepReplacementWithItems")
+	}
+
+	var r0 model.PaymentAttempt
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, model.PaymentAttemptID, uuid.UUID, string, time.Time) (model.PaymentAttempt, error)); ok {
+		return returnFunc(ctx, predecessorID, admissionCommandID, idempotencyKey, createdAt)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, model.PaymentAttemptID, uuid.UUID, string, time.Time) model.PaymentAttempt); ok {
+		r0 = returnFunc(ctx, predecessorID, admissionCommandID, idempotencyKey, createdAt)
+	} else {
+		r0 = ret.Get(0).(model.PaymentAttempt)
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, model.PaymentAttemptID, uuid.UUID, string, time.Time) error); ok {
+		r1 = returnFunc(ctx, predecessorID, admissionCommandID, idempotencyKey, createdAt)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// PaymentAttemptTxQueryer_CreateSepReplacementWithItems_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'CreateSepReplacementWithItems'
+type PaymentAttemptTxQueryer_CreateSepReplacementWithItems_Call struct {
+	*mock.Call
+}
+
+// CreateSepReplacementWithItems is a helper method to define mock.On call
+//   - ctx context.Context
+//   - predecessorID model.PaymentAttemptID
+//   - admissionCommandID uuid.UUID
+//   - idempotencyKey string
+//   - createdAt time.Time
+func (_e *PaymentAttemptTxQueryer_Expecter) CreateSepReplacementWithItems(ctx any, predecessorID any, admissionCommandID any, idempotencyKey any, createdAt any) *PaymentAttemptTxQueryer_CreateSepReplacementWithItems_Call {
+	return &PaymentAttemptTxQueryer_CreateSepReplacementWithItems_Call{Call: _e.mock.On("CreateSepReplacementWithItems", ctx, predecessorID, admissionCommandID, idempotencyKey, createdAt)}
+}
+
+func (_c *PaymentAttemptTxQueryer_CreateSepReplacementWithItems_Call) Run(run func(ctx context.Context, predecessorID model.PaymentAttemptID, admissionCommandID uuid.UUID, idempotencyKey string, createdAt time.Time)) *PaymentAttemptTxQueryer_CreateSepReplacementWithItems_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 model.PaymentAttemptID
+		if args[1] != nil {
+			arg1 = args[1].(model.PaymentAttemptID)
+		}
+		var arg2 uuid.UUID
+		if args[2] != nil {
+			arg2 = args[2].(uuid.UUID)
+		}
+		var arg3 string
+		if args[3] != nil {
+			arg3 = args[3].(string)
+		}
+		var arg4 time.Time
+		if args[4] != nil {
+			arg4 = args[4].(time.Time)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+			arg3,
+			arg4,
+		)
+	})
+	return _c
+}
+
+func (_c *PaymentAttemptTxQueryer_CreateSepReplacementWithItems_Call) Return(paymentAttempt model.PaymentAttempt, err error) *PaymentAttemptTxQueryer_CreateSepReplacementWithItems_Call {
+	_c.Call.Return(paymentAttempt, err)
+	return _c
+}
+
+func (_c *PaymentAttemptTxQueryer_CreateSepReplacementWithItems_Call) RunAndReturn(run func(ctx context.Context, predecessorID model.PaymentAttemptID, admissionCommandID uuid.UUID, idempotencyKey string, createdAt time.Time) (model.PaymentAttempt, error)) *PaymentAttemptTxQueryer_CreateSepReplacementWithItems_Call {
 	_c.Call.Return(run)
 	return _c
 }

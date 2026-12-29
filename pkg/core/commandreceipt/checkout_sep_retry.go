@@ -25,6 +25,13 @@ func CheckoutSepRetryAdmissionCommandID(predecessor model.PaymentAttemptID) uuid
 // customer, and technical predecessor in the existing financial execution
 // journal. The caller must construct it from locked domain records.
 type CheckoutSepRetryIntent struct {
+	// These fields identify the authenticated affirmative buyer action and
+	// server-owned disclosure presented for the exact predecessor.
+	BuyerSubjectID     model.ExternalSubjectID
+	ExternalCustomerID model.ExternalCustomerID
+	ClientCommandID    uuid.UUID
+	DisclosureText     string
+
 	CustomerID             model.CustomerID
 	ContractID             model.ContractID
 	InstallmentID          model.InstallmentID
