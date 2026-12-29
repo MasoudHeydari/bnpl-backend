@@ -93,10 +93,11 @@ func (uc *UseCase) resolveAuthoritativeCheckoutResult(
 
 	sourceVersion := int64(1)
 	status, err := uc.checkoutPaymentClient.GetPaymentStatus(ctx, extcheckoutpayment.GetPaymentStatusInput{
-		SourceType:      financialCoreBNPLContractType,
-		SourceID:        attempt.ContractID.String(),
-		SourceVersion:   &sourceVersion,
-		PaymentIntentID: paymentIntentID,
+		SourceType:       financialCoreBNPLContractType,
+		SourceID:         attempt.ContractID.String(),
+		SourceVersion:    &sourceVersion,
+		PaymentIntentID:  paymentIntentID,
+		PaymentAttemptID: attempt.FinancialPaymentAttemptID,
 	})
 	if err != nil {
 		return ProcessInput{}, err
@@ -106,6 +107,10 @@ func (uc *UseCase) resolveAuthoritativeCheckoutResult(
 		return ProcessInput{}, cerr.Conflict(
 			fmt.Errorf("%s: Financial Core returned a different payment intent id", op),
 		)
+	}
+
+	if err := validateCheckoutAttemptObservation(attempt, status); err != nil {
+		return ProcessInput{}, err
 	}
 
 	// Use the persisted relation for checkout payment-result serialization.

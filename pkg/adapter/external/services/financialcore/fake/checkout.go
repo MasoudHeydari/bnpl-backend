@@ -285,20 +285,28 @@ func (c *Client) GetPaymentStatus(ctx context.Context, input checkoutpayment.Get
 	defer c.mu.Unlock()
 
 	entry, ok := c.checkoutsByIntent[input.PaymentIntentID]
-	if !ok || sourceRef(input.SourceType, input.SourceID, input.SourceVersion) != entry.source {
+	if !ok || sourceRef(input.SourceType, input.SourceID, input.SourceVersion) != entry.source ||
+		(input.PaymentAttemptID != nil && *input.PaymentAttemptID != entry.result.PaymentAttemptID) {
 		return checkoutpayment.GetPaymentStatusResult{}, notFound(op)
 	}
 
 	c.advanceCheckout(entry, c.clock.Now().UTC())
 
+	var selected *string
+	if input.PaymentAttemptID != nil {
+		selectedAttemptID := entry.result.PaymentAttemptID
+		selected = &selectedAttemptID
+	}
+
 	return checkoutpayment.GetPaymentStatusResult{
-		PaymentIntentID: entry.result.PaymentIntentID,
-		Status:          entry.status,
-		AmountMinor:     entry.result.AmountMinor,
-		Currency:        entry.result.Currency,
-		CreatedAt:       entry.createdAt,
-		ExpiresAt:       entry.result.ExpiresAt,
-		CompletedAt:     entry.completedAt,
+		PaymentAttemptID: selected,
+		PaymentIntentID:  entry.result.PaymentIntentID,
+		Status:           entry.status,
+		AmountMinor:      entry.result.AmountMinor,
+		Currency:         entry.result.Currency,
+		CreatedAt:        entry.createdAt,
+		ExpiresAt:        entry.result.ExpiresAt,
+		CompletedAt:      entry.completedAt,
 	}, nil
 }
 
