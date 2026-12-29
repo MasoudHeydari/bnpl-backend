@@ -194,6 +194,15 @@ For concrete Core UseCase layout, operation and error placement, DI and automate
   external effect. Preserve existing authentication and single-use evidence;
   recovery after a committed authentication transaction is a domain contract,
   not permission to restore consumed credentials.
+- Every Docker/Podman test run MUST clean up its own containers and volumes
+  after completion, failure, timeout or interruption. Register cleanup before
+  starting resources (test cleanup hooks or an EXIT/INT/TERM trap); label or
+  record their identities and remove all containers and disposable named and
+  anonymous volumes created by that run. Do not rely on removing containers
+  alone: explicitly verify that no test-owned container or volume remains
+  after cleanup, and report any cleanup failure or remaining resource. Never
+  remove working databases, unrelated containers, shared volumes or other
+  developers' resources; do not use indiscriminate Docker/Podman prune commands.
 - Configure fake/isolated test services; never use working data or real
   financial operations as a verification shortcut. Run focused tests during
   development. When verifying implementation changes run `make test-all`
