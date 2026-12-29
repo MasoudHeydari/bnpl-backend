@@ -681,6 +681,8 @@ type onboardingWizardDocumentResponse struct {
 	MasterID         *model.AgreementID            `json:"master_id,omitempty" swaggertype:"string" format:"uuid"`
 	PlanVersionID    *model.FinancingPlanVersionID `json:"plan_version_id,omitempty" swaggertype:"string" format:"uuid"`
 	ApprovalRevision int64                         `json:"approval_revision,omitempty"`
+	// TermsCurrent is omitted when current commercial terms were not evaluated.
+	TermsCurrent *bool `json:"terms_current,omitempty"`
 } // @name merchantparticipationuc.OnboardingWizardDocument
 
 func toOnboardingWizardDocumentResponse(in merchantparticipationuc.OnboardingWizardDocument) onboardingWizardDocumentResponse {
@@ -695,6 +697,7 @@ func toOnboardingWizardDocumentResponse(in merchantparticipationuc.OnboardingWiz
 		MasterID:         in.MasterID,
 		PlanVersionID:    in.PlanVersionID,
 		ApprovalRevision: in.ApprovalRevision,
+		TermsCurrent:     in.TermsCurrent,
 	}
 }
 
@@ -799,6 +802,8 @@ type onboardingWizardEligibilityResponse struct {
 	AdminSuspended  bool                         `json:"admin_suspended"`
 	Revision        int64                        `json:"revision"`
 	Current         bool                         `json:"current"`
+	// TermsAvailable is omitted when commercial terms were not evaluated.
+	TermsAvailable *bool `json:"terms_available,omitempty"`
 } // @name repo.OnboardingWizardEligibility
 
 func toOnboardingWizardEligibilityResponse(in repo.OnboardingWizardEligibility) onboardingWizardEligibilityResponse {
@@ -809,8 +814,9 @@ func toOnboardingWizardEligibilityResponse(in repo.OnboardingWizardEligibility) 
 		Status:          in.Status,
 		Source:          in.Source,
 		ControlRevision: in.ControlRevision, MerchantPaused: in.MerchantPaused, AdminSuspended: in.AdminSuspended,
-		Revision: in.Revision,
-		Current:  in.Current,
+		Revision:       in.Revision,
+		Current:        in.Current,
+		TermsAvailable: in.TermsAvailable,
 	}
 }
 

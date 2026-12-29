@@ -174,3 +174,21 @@ func TestOnboardingPlanOptionShowsCommercialTermsWithoutPolicyIdentifiers(t *tes
 	require.NotContains(t, string(raw), "policy_id")
 	require.NotContains(t, string(raw), "assignment_id")
 }
+
+func TestWizardTransportPreservesCommercialTermsTriState(t *testing.T) {
+	yes, no := true, false
+	for _, v := range []*bool{&yes, &no, nil} {
+		eligibility := repo.OnboardingWizardEligibility{TermsAvailable: v}
+		document := merchantparticipationuc.OnboardingWizardDocument{TermsCurrent: v}
+		for _, pair := range []struct{ core, wire any }{
+			{eligibility, toOnboardingWizardEligibilityResponse(eligibility)},
+			{document, toOnboardingWizardDocumentResponse(document)},
+		} {
+			expected, err := json.Marshal(pair.core)
+			require.NoError(t, err)
+			actual, err := json.Marshal(pair.wire)
+			require.NoError(t, err)
+			require.JSONEq(t, string(expected), string(actual))
+		}
+	}
+}
