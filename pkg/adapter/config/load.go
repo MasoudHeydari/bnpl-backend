@@ -703,6 +703,7 @@ func (c *Config) NewContractUseCase(
 		notificationCommandsTopic,
 		idGenerator,
 		c.External.FinancialCore.PaymentReturnURL,
+		c.External.FinancialCore.CheckoutPaymentProviderCode,
 		cancellationSagaRepo,
 		cancellationSagaExecutor,
 		cancellationSagaDefinition,

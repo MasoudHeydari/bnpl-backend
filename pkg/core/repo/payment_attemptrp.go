@@ -2,6 +2,7 @@ package repo
 
 import (
 	"context"
+	"encoding/json"
 	"time"
 
 	"github.com/google/uuid"
@@ -248,6 +249,16 @@ type PaymentAttemptTxQueryer interface {
 	IncrementFinancialSessionCreateAttemptCount(
 		ctx context.Context,
 		id model.PaymentAttemptID,
+		maxAttempts int,
+		updatedAt time.Time,
+	) (model.PaymentAttempt, error)
+
+	// ReserveCheckoutFinancialSessionCreate binds the exact checkout request
+	// and reserves one legacy synchronous Create in the same write.
+	ReserveCheckoutFinancialSessionCreate(
+		ctx context.Context,
+		id model.PaymentAttemptID,
+		request json.RawMessage,
 		maxAttempts int,
 		updatedAt time.Time,
 	) (model.PaymentAttempt, error)

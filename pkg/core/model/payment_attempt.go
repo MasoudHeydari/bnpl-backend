@@ -2,6 +2,7 @@ package model
 
 import (
 	"database/sql/driver"
+	"encoding/json"
 	"fmt"
 	"strings"
 	"time"
@@ -560,6 +561,10 @@ type PaymentAttempt struct {
 	// FinancialSessionCreateAttemptCount counts sync CreateCheckoutPayment calls
 	// for this immutable attempt. Capped by MaxFinancialSessionCreateAttempts.
 	FinancialSessionCreateAttemptCount int `db:"financial_session_create_attempt_count" json:"financial_session_create_attempt_count,omitempty"`
+
+	// FinancialSessionCreateRequest is the immutable encoded checkout command
+	// reserved before the first FC call. It is not a payment receipt.
+	FinancialSessionCreateRequest json.RawMessage `db:"financial_session_create_request" json:"-"`
 
 	// FinancialSessionCreateLeaseUntil is when the current in-flight
 	// CreateCheckoutPayment reservation expires. A future value blocks another

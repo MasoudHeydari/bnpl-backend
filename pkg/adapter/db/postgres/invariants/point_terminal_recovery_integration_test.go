@@ -1046,6 +1046,7 @@ func newPointPaymentContractUseCase(t *testing.T, f *securityFixture, fcClient f
 		"notification.commands",
 		uuidgen.New(),
 		"https://checkout.test/return",
+		"",
 		0,
 		25,
 		contractuc.CancellationSagaSettings{RetryBaseDelay: time.Second, RetryMaxDelay: time.Minute},

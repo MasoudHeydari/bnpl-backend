@@ -292,3 +292,19 @@ func TestMapCollectionApplication_ExistingReceivableRequiresMerchantEntitlementI
 	require.NoError(t, err)
 	require.Equal(t, "41e2f405-cfa8-532c-8e53-66dc4d41bc5f", app.GetExistingReceivable().GetMerchantEntitlementId())
 }
+
+func TestCheckoutPaymentRequestFrozenProviderIgnoresChangedDefault(t *testing.T) {
+	t.Parallel()
+
+	input := validCreateCheckoutPaymentInput()
+	input.ProviderCode = ""
+	require.Equal(t, "old-default", CheckoutPaymentRequest(input, "old-default").GetProviderCode())
+
+	// Empty is an explicit frozen wire value when FC, rather than BNPL,
+	// selects the provider. A changed local default must not rewrite replay.
+	input.ProviderCodeFrozen = true
+	require.Empty(t, CheckoutPaymentRequest(input, "new-default").GetProviderCode())
+
+	input.ProviderCode = "original-provider"
+	require.Equal(t, "original-provider", CheckoutPaymentRequest(input, "new-default").GetProviderCode())
+}

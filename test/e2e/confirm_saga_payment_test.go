@@ -17,6 +17,7 @@ import (
 
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	checkoutlifecycle "github.com/parstis/bnpl-backend/pkg/core/event/checkoutlifecycle"
+	extcheckoutpayment "github.com/parstis/bnpl-backend/pkg/core/external/checkoutpayment"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/merchantcommission"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/checkoutsessionuc"
@@ -94,7 +95,17 @@ func TestE2E_ConfirmSaga_S_LostFCPaymentResponseAfterCommitRecoversOnce(t *testi
 	session := h.querySession(seed.Session.ID)
 	require.NotNil(t, session.ContractID)
 	require.Equal(t, model.ProcessingCheckoutSessionStatus, session.Status)
-	assert.Equal(t, 1, h.fc.committedPaymentCount())
+	require.Equal(t, 1, h.fc.committedPaymentCount())
+	attempt := h.queryCheckoutPaymentAttempt(*session.ContractID)
+	var command extcheckoutpayment.CreateCheckoutPaymentInput
+	require.NoError(t, json.Unmarshal(attempt.FinancialSessionCreateRequest, &command))
+	require.True(t, command.ProviderCodeFrozen)
+	require.Equal(t, attempt.IdempotencyKey, command.IdempotencyKey)
+	require.Equal(t, attempt.AmountMinor, uint64(command.AmountMinor))
+	require.Equal(t, attempt.ContractID.String(), command.SourceID)
+	require.GreaterOrEqual(t, h.fc.callCount(fcCallCreateCheckoutPayment, command.SourceID), 2, "lost acknowledgement must actually be replayed")
+	require.Equal(t, 1, h.fc.callCount(fcCallPrepareCollectionObligation, command.SourceID), "recovery must not recompute the FC recipient")
+	require.NotNil(t, attempt.FinancialPaymentIntentID)
 }
 
 func TestE2E_ConfirmSaga_T_ConcurrentConfirmNoDuplicatePaymentSessions(t *testing.T) {

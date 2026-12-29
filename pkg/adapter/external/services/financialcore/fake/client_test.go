@@ -392,3 +392,27 @@ func TestCheckoutPendingConfigPreservesWireCompatibleNonterminalStates(t *testin
 	require.Equal(t, checkoutpayment.ProcessingPaymentStatus, status.Status)
 	require.True(t, status.CompletedAt.IsZero())
 }
+
+func TestCheckoutFingerprintUsesFrozenWireProviderNotLocalMarker(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+	clk := fixedClock()
+	client, err := financialcorefake.New(financialcorefake.Config{}, clk)
+	require.NoError(t, err)
+	_, command := checkoutCommands(t, client, clk.Now())
+	command.ProviderCode = "selected-provider"
+	first, err := client.CreateCheckoutPayment(ctx, command)
+	require.NoError(t, err)
+
+	command.ProviderCodeFrozen = true
+	replayed, err := client.CreateCheckoutPayment(ctx, command)
+	require.NoError(t, err)
+	require.True(t, replayed.ReusedIdempotentResult)
+	require.Equal(t, first.PaymentIntentID, replayed.PaymentIntentID)
+	require.Equal(t, first.PaymentAttemptID, replayed.PaymentAttemptID)
+
+	command.ProviderCode = "different-provider"
+	_, err = client.CreateCheckoutPayment(ctx, command)
+	require.True(t, cerr.IsCode(err, cerr.CodeConflict))
+}

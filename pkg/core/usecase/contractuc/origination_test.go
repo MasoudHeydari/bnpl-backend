@@ -136,6 +136,7 @@ func (d originationDeps) newUseCase(t *testing.T) *UseCase {
 		"notification.commands.v1",
 		mock.NewIdentifierGenerator(t),
 		"https://bnpl.example/payments/return",
+		"",
 		5*time.Minute,
 		100,
 		testCancellationSagaSettings(),

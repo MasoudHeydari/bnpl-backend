@@ -165,7 +165,10 @@ func (c *Client) CreateCheckoutPayment(
 		return checkoutpayment.CreateCheckoutPaymentResult{}, invalid(op, "incomplete checkout payment")
 	}
 
-	digest, err := fingerprint(input)
+	// The FC command identity is the wire request, not BNPL's local
+	// ProviderCodeFrozen marker or its current default configuration.
+	wire := checkoutgrpc.CheckoutPaymentRequest(input, c.defaultProvider)
+	digest, err := fingerprint(wire)
 	if err != nil {
 		return checkoutpayment.CreateCheckoutPaymentResult{}, err
 	}
@@ -186,7 +189,7 @@ func (c *Client) CreateCheckoutPayment(
 	}
 
 	outcome, err := fakerules.Select(ctx, c.rules, paymentv1.CheckoutPaymentService_CreateCheckoutPayment_FullMethodName,
-		checkoutgrpc.CheckoutPaymentRequest(input, c.defaultProvider), c.config.CheckoutOutcome)
+		wire, c.config.CheckoutOutcome)
 	if err != nil {
 		return checkoutpayment.CreateCheckoutPaymentResult{}, checkoutgrpc.MapFinancialCoreDependencyError(lognoop.New(), op, err)
 	}

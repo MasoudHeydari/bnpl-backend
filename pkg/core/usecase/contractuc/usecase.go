@@ -63,6 +63,7 @@ type UseCase struct {
 	idGenerator                identifier.Generator
 	businessMetrics            coremetrics.BusinessMetrics
 	paymentReturnURL           string
+	checkoutProviderCode       string
 
 	// creditDebitedNotificationEnabled gates credit-debited SMS outbox inserts.
 	// Default false until Notification confirms production readiness.
@@ -144,6 +145,7 @@ func New(
 	notificationCommandsTopic string,
 	idGenerator identifier.Generator,
 	paymentReturnURL string,
+	checkoutProviderCode string,
 	paymentResultProcessingGracePeriod time.Duration,
 	expiryBatchSize int,
 	cancellationSaga CancellationSagaSettings,
@@ -372,6 +374,7 @@ func New(
 		notificationCommandsTopic:          strings.TrimSpace(notificationCommandsTopic),
 		idGenerator:                        idGenerator,
 		paymentReturnURL:                   strings.TrimSpace(paymentReturnURL),
+		checkoutProviderCode:               strings.TrimSpace(checkoutProviderCode),
 		jurisdictions:                      jurisdictions,
 		cancellationSagaRepo:               cancellationSagaRepo,
 		cancellationSagaExecutor:           cancellationSagaExecutor,

@@ -117,6 +117,7 @@ func (d cancelDeps) newUseCase(t *testing.T) *UseCase {
 		"notification.commands.v1",
 		d.idGenerator,
 		"https://bnpl.example/payments/return",
+		"",
 		5*time.Minute,
 		100,
 		settings,

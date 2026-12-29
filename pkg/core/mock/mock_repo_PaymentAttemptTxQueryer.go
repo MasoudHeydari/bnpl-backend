@@ -6,6 +6,7 @@ package mock
 
 import (
 	"context"
+	"encoding/json"
 	"time"
 
 	"github.com/google/uuid"
@@ -3586,6 +3587,90 @@ func (_c *PaymentAttemptTxQueryer_RecordTerminalCheckoutSuccessEvidence_Call) Re
 }
 
 func (_c *PaymentAttemptTxQueryer_RecordTerminalCheckoutSuccessEvidence_Call) RunAndReturn(run func(ctx context.Context, id model.PaymentAttemptID, paidAt time.Time, updatedAt time.Time) error) *PaymentAttemptTxQueryer_RecordTerminalCheckoutSuccessEvidence_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// ReserveCheckoutFinancialSessionCreate provides a mock function for the type PaymentAttemptTxQueryer
+func (_mock *PaymentAttemptTxQueryer) ReserveCheckoutFinancialSessionCreate(ctx context.Context, id model.PaymentAttemptID, request json.RawMessage, maxAttempts int, updatedAt time.Time) (model.PaymentAttempt, error) {
+	ret := _mock.Called(ctx, id, request, maxAttempts, updatedAt)
+
+	if len(ret) == 0 {
+		panic("no return value specified for ReserveCheckoutFinancialSessionCreate")
+	}
+
+	var r0 model.PaymentAttempt
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, model.PaymentAttemptID, json.RawMessage, int, time.Time) (model.PaymentAttempt, error)); ok {
+		return returnFunc(ctx, id, request, maxAttempts, updatedAt)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, model.PaymentAttemptID, json.RawMessage, int, time.Time) model.PaymentAttempt); ok {
+		r0 = returnFunc(ctx, id, request, maxAttempts, updatedAt)
+	} else {
+		r0 = ret.Get(0).(model.PaymentAttempt)
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, model.PaymentAttemptID, json.RawMessage, int, time.Time) error); ok {
+		r1 = returnFunc(ctx, id, request, maxAttempts, updatedAt)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// PaymentAttemptTxQueryer_ReserveCheckoutFinancialSessionCreate_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ReserveCheckoutFinancialSessionCreate'
+type PaymentAttemptTxQueryer_ReserveCheckoutFinancialSessionCreate_Call struct {
+	*mock.Call
+}
+
+// ReserveCheckoutFinancialSessionCreate is a helper method to define mock.On call
+//   - ctx context.Context
+//   - id model.PaymentAttemptID
+//   - request json.RawMessage
+//   - maxAttempts int
+//   - updatedAt time.Time
+func (_e *PaymentAttemptTxQueryer_Expecter) ReserveCheckoutFinancialSessionCreate(ctx any, id any, request any, maxAttempts any, updatedAt any) *PaymentAttemptTxQueryer_ReserveCheckoutFinancialSessionCreate_Call {
+	return &PaymentAttemptTxQueryer_ReserveCheckoutFinancialSessionCreate_Call{Call: _e.mock.On("ReserveCheckoutFinancialSessionCreate", ctx, id, request, maxAttempts, updatedAt)}
+}
+
+func (_c *PaymentAttemptTxQueryer_ReserveCheckoutFinancialSessionCreate_Call) Run(run func(ctx context.Context, id model.PaymentAttemptID, request json.RawMessage, maxAttempts int, updatedAt time.Time)) *PaymentAttemptTxQueryer_ReserveCheckoutFinancialSessionCreate_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 model.PaymentAttemptID
+		if args[1] != nil {
+			arg1 = args[1].(model.PaymentAttemptID)
+		}
+		var arg2 json.RawMessage
+		if args[2] != nil {
+			arg2 = args[2].(json.RawMessage)
+		}
+		var arg3 int
+		if args[3] != nil {
+			arg3 = args[3].(int)
+		}
+		var arg4 time.Time
+		if args[4] != nil {
+			arg4 = args[4].(time.Time)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+			arg3,
+			arg4,
+		)
+	})
+	return _c
+}
+
+func (_c *PaymentAttemptTxQueryer_ReserveCheckoutFinancialSessionCreate_Call) Return(paymentAttempt model.PaymentAttempt, err error) *PaymentAttemptTxQueryer_ReserveCheckoutFinancialSessionCreate_Call {
+	_c.Call.Return(paymentAttempt, err)
+	return _c
+}
+
+func (_c *PaymentAttemptTxQueryer_ReserveCheckoutFinancialSessionCreate_Call) RunAndReturn(run func(ctx context.Context, id model.PaymentAttemptID, request json.RawMessage, maxAttempts int, updatedAt time.Time) (model.PaymentAttempt, error)) *PaymentAttemptTxQueryer_ReserveCheckoutFinancialSessionCreate_Call {
 	_c.Call.Return(run)
 	return _c
 }

@@ -4020,6 +4020,10 @@ CREATE TABLE IF NOT EXISTS payment_attempts (
     -- idempotency key while state=created. Budget is enforced in application
     -- code (max 3). Not a Financial Core reconciliation counter.
     financial_session_create_attempt_count integer NOT NULL DEFAULT 0,
+    -- Exact pre-dispatch checkout Create body, independently from FC results.
+    financial_session_create_request jsonb NULL CHECK (
+        financial_session_create_request IS NULL OR jsonb_typeof(financial_session_create_request) = 'object'
+    ),
     -- Short lease covering an in-flight CreateCheckoutPayment call. Stale-created
     -- cleanup must not take the row while this timestamp is still in the future.
     -- Lease expiry is not proof that Financial Core did not execute the call.
@@ -7702,6 +7706,44 @@ BEGIN
         WHEN lock_not_available THEN
             RAISE EXCEPTION USING ERRCODE = 'BN003', CONSTRAINT = 'installment_payment_in_progress', MESSAGE = 'Installment financial operation is in progress';
     END;
+    IF TG_OP = 'INSERT' AND NEW.financial_session_create_request IS NOT NULL THEN
+        RAISE EXCEPTION USING ERRCODE = 'BN004', CONSTRAINT = 'checkout_create_request_immutable', MESSAGE = 'Checkout command must be bound by the first dispatch reservation';
+    END IF;
+    IF TG_OP = 'UPDATE' AND OLD.financial_session_create_request IS NOT NULL
+        AND NEW.financial_session_create_request IS DISTINCT FROM OLD.financial_session_create_request THEN
+        RAISE EXCEPTION USING ERRCODE = 'BN004', CONSTRAINT = 'checkout_create_request_immutable', MESSAGE = 'Reserved checkout command cannot change';
+    END IF;
+    IF TG_OP = 'UPDATE' AND OLD.financial_session_create_request IS NULL AND NEW.financial_session_create_request IS NOT NULL THEN
+        IF OLD.purpose <> 'checkout_first_installment'
+            OR OLD.financial_session_create_attempt_count <> 0 OR NEW.financial_session_create_attempt_count <> 1
+            OR NEW.financial_session_create_lease_token IS NULL OR NEW.financial_session_create_lease_until IS NULL
+            OR NEW.financial_session_create_request ->> 'SourceType' IS DISTINCT FROM 'bnpl_contract'
+            OR NEW.financial_session_create_request ->> 'SourceID' IS DISTINCT FROM OLD.contract_id::text
+            OR NEW.financial_session_create_request ->> 'SourceVersion' IS DISTINCT FROM '1'
+            OR NEW.financial_session_create_request ->> 'IdempotencyKey' IS DISTINCT FROM OLD.idempotency_key
+            OR NEW.financial_session_create_request ->> 'AmountMinor' IS DISTINCT FROM OLD.amount_minor::text
+            OR NEW.financial_session_create_request ->> 'Currency' IS DISTINCT FROM OLD.currency
+            OR OLD.financial_collection_obligation_id IS NULL
+            OR NEW.financial_session_create_request ->> 'CollectionObligationID' IS DISTINCT FROM OLD.financial_collection_obligation_id
+            OR NEW.financial_session_create_request ->> 'ProviderCodeFrozen' IS DISTINCT FROM 'true'
+            OR NEW.financial_session_create_request ->> 'ProviderCode' IS NULL
+            OR NEW.financial_session_create_request ->> 'SuccessReturnURL' IS DISTINCT FROM btrim(OLD.success_return_url)
+            OR NEW.financial_session_create_request ->> 'FailureReturnURL' IS DISTINCT FROM btrim(OLD.failure_return_url)
+            OR NEW.financial_session_create_request ->> 'CancelReturnURL' IS DISTINCT FROM btrim(OLD.cancel_return_url)
+            OR NEW.financial_session_create_request ->> 'PayerType' IS DISTINCT FROM 'customer'
+            OR NOT EXISTS (
+                SELECT 1 FROM bnpl.customer_profiles c WHERE c.id = parent.customer_id
+                    AND c.external_customer_id::text = NEW.financial_session_create_request ->> 'PayerID'
+            )
+            OR NOT EXISTS (
+                SELECT 1 FROM bnpl.contracts c WHERE c.id = OLD.contract_id
+                    AND c.expires_at = (NEW.financial_session_create_request ->> 'ExpiresAt')::timestamptz
+            )
+            OR COALESCE(NEW.financial_session_create_request ->> 'PayeeType', '') = ''
+            OR COALESCE(NEW.financial_session_create_request ->> 'Description', '') = '' THEN
+            RAISE EXCEPTION USING ERRCODE = 'BN004', CONSTRAINT = 'checkout_create_request_immutable', MESSAGE = 'Reserved checkout request does not match the first immutable debt command';
+        END IF;
+    END IF;
     IF TG_OP = 'INSERT' AND NEW.retry_of_attempt_id IS NOT NULL AND NOT EXISTS (
         SELECT 1
         FROM bnpl.payment_attempts previous
@@ -8613,6 +8655,7 @@ GRANT UPDATE (
     financial_session_create_attempt_count,
     financial_session_create_lease_token,
     financial_session_create_lease_until,
+    financial_session_create_request,
     last_reconciliation_error,
     manual_review_required_at,
     next_reconciliation_at,

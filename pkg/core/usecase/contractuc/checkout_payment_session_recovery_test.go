@@ -2,6 +2,7 @@ package contractuc
 
 import (
 	"context"
+	"encoding/json"
 	"testing"
 	"time"
 
@@ -99,6 +100,7 @@ func (d checkoutSessionDeps) newUseCase(t *testing.T) *UseCase {
 		"notification.commands.v1",
 		d.idGenerator,
 		"https://bnpl.example/payments/return",
+		"",
 		5*time.Minute,
 		100,
 		testCancellationSagaSettings(),
@@ -186,7 +188,6 @@ func assertCheckoutPaymentSessionRecovery(t *testing.T, point, lockPastCutoff bo
 	customerID := model.CustomerID(uuid.New())
 	merchantProfileID := model.MerchantProfileID(uuid.New())
 	externalCustomerID := model.ExternalCustomerID(uuid.New())
-	merchantID := model.ExternalMerchantID(uuid.New())
 	expiresAt := now.Add(30 * time.Minute)
 	returnURL := "https://bnpl.example/payments/return"
 	reason := model.PaymentSessionCreationTimeoutPaymentReconciliationReason
@@ -239,29 +240,13 @@ func assertCheckoutPaymentSessionRecovery(t *testing.T, point, lockPastCutoff bo
 	invoiceID := "fc-invoice-123"
 	paymentLink := "https://financial.example/pay/123"
 
-	deps.expectConn(ctx)
-	deps.customerProfile.EXPECT().Conn(deps.conn).Return(deps.customerProfileCQ).Once()
-	deps.customerProfileCQ.EXPECT().GetByID(ctx, customerID).Return(model.CustomerProfile{
-		ID:                 customerID,
-		ExternalSubjectID:  model.ExternalSubjectID(externalCustomerID.UUID()),
-		ExternalCustomerID: externalCustomerID,
-	}, nil).Once()
-	deps.merchantProfile.EXPECT().Conn(deps.conn).Return(deps.merchantProfileCQ).Once()
-	deps.merchantProfileCQ.EXPECT().GetByID(ctx, merchantProfileID).Return(model.MerchantProfile{
-		ID:                 merchantProfileID,
-		ExternalMerchantID: merchantID,
-	}, nil).Once()
-
-	deps.checkoutPayment.EXPECT().PrepareCollectionObligation(ctx, testifymock.Anything).Return(
-		extcheckoutpayment.PrepareCollectionObligationResult{
-			CollectionObligationID: obligationID,
-			OutstandingAmountMinor: 1000,
-			Currency:               "IRR",
-			PaymentRecipientType:   extcheckoutpayment.PartyPlatform,
-			PaymentRecipientID:     "",
-		},
-		nil,
-	).Once()
+	uc.checkoutProviderCode = "original-provider"
+	original, err := uc.buildCheckoutPaymentInputFromAttempt(contractRow, attempt, externalCustomerID, extcheckoutpayment.PartyPlatform, "")
+	require.NoError(t, err)
+	attempt.FinancialSessionCreateRequest, err = json.Marshal(original)
+	require.NoError(t, err)
+	// Recovery must not reread the provider/payee or a changed runtime default.
+	uc.checkoutProviderCode = "changed-provider"
 
 	deps.expectConnTx(ctx)
 	if point {
@@ -291,9 +276,10 @@ func assertCheckoutPaymentSessionRecovery(t *testing.T, point, lockPastCutoff bo
 
 	reserved := attempt
 	reserved.FinancialSessionCreateAttemptCount = 2
-	deps.paymentAttemptTx.EXPECT().IncrementFinancialSessionCreateAttemptCount(
+	deps.paymentAttemptTx.EXPECT().ReserveCheckoutFinancialSessionCreate(
 		ctx,
 		attempt.ID,
+		attempt.FinancialSessionCreateRequest,
 		model.MaxFinancialSessionCreateAttempts,
 		now,
 	).Return(reserved, nil).Once()
@@ -301,7 +287,7 @@ func assertCheckoutPaymentSessionRecovery(t *testing.T, point, lockPastCutoff bo
 	deps.checkoutPayment.EXPECT().CreateCheckoutPayment(
 		ctx,
 		testifymock.MatchedBy(func(in extcheckoutpayment.CreateCheckoutPaymentInput) bool {
-			return in.IdempotencyKey == attempt.IdempotencyKey
+			return in.IdempotencyKey == attempt.IdempotencyKey && in.ProviderCode == "original-provider" && in.ProviderCodeFrozen && in.PayeeType == extcheckoutpayment.PartyPlatform
 		}),
 	).Return(
 		extcheckoutpayment.CreateCheckoutPaymentResult{
@@ -421,34 +407,15 @@ func TestEnsureCheckoutPaymentSession_ExhaustedBudgetDoesNotCallFinancialCore(t 
 		}},
 	}
 
-	deps.expectConn(ctx)
-	deps.customerProfile.EXPECT().Conn(deps.conn).Return(deps.customerProfileCQ).Once()
-	deps.customerProfileCQ.EXPECT().GetByID(ctx, customerID).Return(model.CustomerProfile{
-		ID:                 customerID,
-		ExternalSubjectID:  model.ExternalSubjectID(uuid.New()),
-		ExternalCustomerID: model.ExternalCustomerID(uuid.New()),
-	}, nil).Once()
-	deps.merchantProfile.EXPECT().Conn(deps.conn).Return(deps.merchantProfileCQ).Once()
-	deps.merchantProfileCQ.EXPECT().GetByID(ctx, merchantProfileID).Return(model.MerchantProfile{
-		ID:                 merchantProfileID,
-		ExternalMerchantID: model.ExternalMerchantID(uuid.New()),
-	}, nil).Once()
-
-	deps.checkoutPayment.EXPECT().PrepareCollectionObligation(ctx, testifymock.Anything).Return(
-		extcheckoutpayment.PrepareCollectionObligationResult{
-			CollectionObligationID: obligationID,
-			OutstandingAmountMinor: 1000,
-			Currency:               "IRR",
-			PaymentRecipientType:   extcheckoutpayment.PartyPlatform,
-			PaymentRecipientID:     "",
-		},
-		nil,
-	).Once()
+	original, err := uc.buildCheckoutPaymentInputFromAttempt(contractRow, attempt, model.ExternalCustomerID(uuid.New()), extcheckoutpayment.PartyPlatform, "")
+	require.NoError(t, err)
+	attempt.FinancialSessionCreateRequest, err = json.Marshal(original)
+	require.NoError(t, err)
 
 	deps.expectConnTx(ctx)
 	deps.paymentAttempt.EXPECT().Tx(deps.tx).Return(deps.paymentAttemptTx).Once()
 	deps.paymentAttemptTx.EXPECT().LockByID(ctx, attempt.ID).Return(attempt, nil).Once()
 
-	_, _, _, err := uc.ensureCheckoutPaymentSession(ctx, contractRow, attempt)
-	require.Error(t, err)
+	_, _, _, err = uc.ensureCheckoutPaymentSession(ctx, contractRow, attempt)
+	require.EqualError(t, err, checkoutPaymentSessionCreateRetryBudgetExhaustedError().Error())
 }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -183,8 +184,8 @@ func (uc *UseCase) buildCheckoutPaymentInputFromAttempt(
 		)
 	}
 
-	providerCode := ""
-	if attempt.ProviderCode != nil {
+	providerCode := uc.checkoutProviderCode
+	if attempt.ProviderCode != nil && strings.TrimSpace(*attempt.ProviderCode) != "" {
 		providerCode = strings.TrimSpace(*attempt.ProviderCode)
 	}
 
@@ -209,6 +210,7 @@ func (uc *UseCase) buildCheckoutPaymentInputFromAttempt(
 		Currency:    string(contractRow.Currency),
 
 		ProviderCode:           providerCode,
+		ProviderCodeFrozen:     true,
 		CollectionObligationID: collectionObligationID,
 
 		SuccessReturnURL: strings.TrimSpace(*attempt.SuccessReturnURL),
@@ -608,34 +610,7 @@ func (uc *UseCase) ensureCheckoutPaymentSession(
 		}
 	}
 
-	customer, merchant, err := uc.loadCheckoutFinancialParties(ctx, contractRow)
-	if err != nil {
-		return model.Contract{}, model.PaymentAttempt{}, CheckoutPaymentOutput{}, err
-	}
-
-	attempt, prepared, err := uc.ensureCheckoutCollectionObligation(
-		ctx,
-		contractRow,
-		attempt,
-		customer,
-		merchant,
-	)
-	if err != nil {
-		return model.Contract{}, model.PaymentAttempt{}, CheckoutPaymentOutput{}, err
-	}
-
-	payeeType, payeeID, err := extcheckoutpayment.CheckoutPayeeFromPrepare(prepared)
-	if err != nil {
-		return model.Contract{}, model.PaymentAttempt{}, CheckoutPaymentOutput{}, financialCoreCheckoutPaymentUnavailableError(err)
-	}
-
-	request, err := uc.buildCheckoutPaymentInputFromAttempt(
-		contractRow,
-		attempt,
-		customer.ExternalCustomerID,
-		payeeType,
-		payeeID,
-	)
+	attempt, request, err := uc.checkoutSessionCreateCommand(ctx, contractRow, attempt)
 	if err != nil {
 		return model.Contract{}, model.PaymentAttempt{}, CheckoutPaymentOutput{}, err
 	}
@@ -731,9 +706,31 @@ func (uc *UseCase) ensureCheckoutPaymentSession(
 				return nil
 			}
 
-			reserved, reserveErr := paymentAttemptQ.IncrementFinancialSessionCreateAttemptCount(
+			// Another process may have bound the command while this request was
+			// preparing. The first committed request is the only replay body.
+			if len(locked.FinancialSessionCreateRequest) != 0 {
+				var decodeErr error
+				request, decodeErr = decodeCheckoutSessionCreateCommand(contractRow, locked)
+				if decodeErr != nil {
+					return decodeErr
+				}
+			} else if locked.FinancialSessionCreateAttemptCount != 0 {
+				return checkoutSessionCreateCommandUnavailable()
+			}
+
+			if err := validateCheckoutSessionCreateCommand(request, contractRow, locked); err != nil {
+				return err
+			}
+
+			payload, marshalErr := json.Marshal(request)
+			if marshalErr != nil {
+				return marshalErr
+			}
+
+			reserved, reserveErr := paymentAttemptQ.ReserveCheckoutFinancialSessionCreate(
 				ctx,
 				locked.ID,
+				payload,
 				model.MaxFinancialSessionCreateAttempts,
 				now,
 			)

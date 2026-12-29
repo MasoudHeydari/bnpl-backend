@@ -699,6 +699,10 @@ func mapCheckoutPaymentStatus(
 // CheckoutPaymentRequest encodes the request used by the adapter and development matcher.
 func CheckoutPaymentRequest(normalized extcheckoutpayment.CreateCheckoutPaymentInput, defaultProvider string) *paymentv1.CreateCheckoutPaymentRequest {
 	sourceVersion := normalized.SourceVersion
+	provider := normalized.ProviderCode
+	if !normalized.ProviderCodeFrozen {
+		provider = resolveProviderCode(provider, defaultProvider)
+	}
 	request := &paymentv1.CreateCheckoutPaymentRequest{
 		Source: &financialcommonv1.BusinessSourceReference{
 			Type:    normalized.SourceType,
@@ -718,7 +722,7 @@ func CheckoutPaymentRequest(normalized extcheckoutpayment.CreateCheckoutPaymentI
 			AmountMinor: normalized.AmountMinor,
 			Currency:    normalized.Currency,
 		},
-		ProviderCode: resolveProviderCode(normalized.ProviderCode, defaultProvider),
+		ProviderCode: provider,
 		ReturnUrls: &financialcommonv1.PaymentReturnUrls{
 			SuccessUrl: normalized.SuccessReturnURL,
 			FailureUrl: normalized.FailureReturnURL,

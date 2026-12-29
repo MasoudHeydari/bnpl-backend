@@ -97,6 +97,10 @@ type CreateCheckoutPaymentInput struct {
 
 	// ProviderCode selects the Financial Core payment provider to use.
 	ProviderCode string
+	// ProviderCodeFrozen means the persisted command already selected the
+	// exact wire provider. Empty intentionally delegates to FC; the adapter
+	// must not apply a newer local default on replay.
+	ProviderCodeFrozen bool
 
 	// CollectionObligationID is the Financial-owned collection obligation
 	// target for BNPL's initial checkout payment. Required for the collection

@@ -2,6 +2,7 @@ package paymentattemptrp
 
 import (
 	"context"
+	"encoding/json"
 	"time"
 
 	"github.com/google/uuid"
@@ -442,6 +443,16 @@ func (q txQueryer) IncrementFinancialSessionCreateAttemptCount(
 		maxAttempts,
 		updatedAt,
 	)
+}
+
+func (q txQueryer) ReserveCheckoutFinancialSessionCreate(
+	ctx context.Context,
+	id model.PaymentAttemptID,
+	request json.RawMessage,
+	maxAttempts int,
+	updatedAt time.Time,
+) (model.PaymentAttempt, error) {
+	return ReserveCheckoutFinancialSessionCreate(ctx, q.Tx, id, request, maxAttempts, updatedAt)
 }
 
 func (q txQueryer) ClaimExpiredSubmittedForReconciliation(
