@@ -25,6 +25,19 @@ service CollectionPaymentService {
   rpc StartCollectionPayment(StartCollectionPaymentRequest)
       returns (CollectionPaymentStatusResponse);
 
+  // Explicitly retires a never-bound snapshot. It does not amend or cancel a
+  // provider payment. A replacement uses a fresh root and the same item sources.
+  rpc ReleaseUnstartedCollectionPayment(ReleaseUnstartedCollectionPaymentRequest)
+      returns (ReleaseUnstartedCollectionPaymentResponse);
+
+  // Explicit risk consent and one immutable replacement grant for the frozen aggregate.
+  rpc AdmitCollectionSepRetry(AdmitCollectionSepRetryRequest)
+      returns (CollectionSepRetryAdmission);
+
+  // Replay the exact operation after an ambiguous response; Get separately for status.
+  rpc StartCollectionSepReplacement(StartCollectionSepReplacementRequest)
+      returns (StartCollectionSepReplacementResponse);
+
   // Side-effect-free lookup. Source lookup recovers a lost initial response.
   rpc GetCollectionPayment(GetCollectionPaymentRequest)
       returns (CollectionPaymentStatusResponse);
@@ -247,6 +260,17 @@ message StartCollectionPaymentRequest {
   int64 expected_snapshot_revision = 5;
 }
 
+message ReleaseUnstartedCollectionPaymentRequest {
+  string collection_payment_id = 1;
+  int64 expected_snapshot_revision = 2;
+}
+
+message ReleaseUnstartedCollectionPaymentResponse {
+  string collection_payment_id = 1;
+  int64 snapshot_revision = 2;
+  google.protobuf.Timestamp released_at = 3;
+}
+
 message GetCollectionPaymentRequest {
   oneof lookup {
     string collection_payment_id = 1;
@@ -265,6 +289,7 @@ enum CollectionPaymentStatus {
   COLLECTION_PAYMENT_STATUS_FAILED = 7;
   COLLECTION_PAYMENT_STATUS_EXPIRED = 8;
   COLLECTION_PAYMENT_STATUS_BANK_REVERSED = 9;
+  COLLECTION_PAYMENT_STATUS_RELEASED = 10;
 }
 
 // Separate provider evidence from atomic Financial posting. A redirect or local
@@ -327,4 +352,99 @@ message CollectionPaymentStatusResponse {
   // Controlled, non-secret reconciliation/failure reason; not free exception text.
   optional string reason_code = 14;
   bool reused_idempotent_result = 15;
+  optional google.protobuf.Timestamp reservation_released_at = 16;
+  CollectionSepRetryLineage sep_retry_lineage = 17;
+  CollectionReceiptFirstAccounting receipt_first_accounting = 18;
+}
+
+enum CollectionSepRetryMode {
+  COLLECTION_SEP_RETRY_MODE_UNSPECIFIED = 0;
+  COLLECTION_SEP_RETRY_MODE_NEVER_DISPATCHED = 1;
+  COLLECTION_SEP_RETRY_MODE_UNRESOLVED_AFTER_WINDOW = 2;
+}
+
+message AdmitCollectionSepRetryRequest {
+  string collection_payment_id = 1;
+  int64 expected_snapshot_revision = 2;
+  string previous_payment_intent_id = 3;
+  string previous_payment_attempt_id = 4;
+  string operation_id = 5;
+  string consent_evidence_sha256 = 6;
+  bool customer_confirmed_retry = 7;
+  CollectionSepRetryMode retry_mode = 8;
+  string disclosure_version = 9;
+}
+
+enum CollectionSepRetryAdmissionStatus {
+  COLLECTION_SEP_RETRY_ADMISSION_STATUS_UNSPECIFIED = 0;
+  COLLECTION_SEP_RETRY_ADMISSION_STATUS_RECORDED_UNCONSUMED = 1;
+  COLLECTION_SEP_RETRY_ADMISSION_STATUS_CONSUMED = 2;
+}
+
+message CollectionSepRetryAdmission {
+  string admission_id = 1;
+  string collection_payment_id = 2;
+  int64 snapshot_revision = 3;
+  string previous_payment_intent_id = 4;
+  string previous_payment_attempt_id = 5;
+  CollectionSepRetryMode retry_mode = 6;
+  google.protobuf.Timestamp accepted_at = 7;
+  CollectionSepRetryAdmissionStatus status = 8;
+  optional string replacement_payment_intent_id = 9;
+  optional string replacement_payment_attempt_id = 10;
+}
+
+message StartCollectionSepReplacementRequest {
+  StartCollectionPaymentRequest start = 1;
+  string admission_id = 2;
+  string previous_payment_intent_id = 3;
+  CollectionSepRetryMode retry_mode = 4;
+}
+
+// Immutable accepted handles, not proof of provider start/collection. Poll Get separately.
+message StartCollectionSepReplacementResponse {
+  string collection_payment_id = 1;
+  string payment_intent_id = 2;
+  string payment_attempt_id = 3;
+  string payment_session_id = 4;
+  bool reused_idempotent_result = 5;
+}
+
+// Prior lifecycle remains independent of the replacement and economic outcome.
+message CollectionSepRetryLineage {
+  string admission_id = 1;
+  string previous_payment_intent_id = 2;
+  string previous_payment_attempt_id = 3;
+  CollectionSepRetryMode retry_mode = 4;
+  optional string replacement_payment_intent_id = 5;
+  optional string replacement_payment_attempt_id = 6;
+  optional string replacement_payment_session_id = 7;
+  bool predecessor_collected = 8;
+}
+
+enum CollectionHistoricalIntentStatus {
+  COLLECTION_HISTORICAL_INTENT_STATUS_UNSPECIFIED = 0;
+  COLLECTION_HISTORICAL_INTENT_STATUS_CREATED = 1;
+  COLLECTION_HISTORICAL_INTENT_STATUS_PROCESSING = 2;
+  COLLECTION_HISTORICAL_INTENT_STATUS_SUCCEEDED = 3;
+  COLLECTION_HISTORICAL_INTENT_STATUS_FAILED = 4;
+  COLLECTION_HISTORICAL_INTENT_STATUS_CANCELLED = 5;
+  COLLECTION_HISTORICAL_INTENT_STATUS_EXPIRED = 6;
+}
+
+enum CollectionHistoricalAttemptStatus {
+  COLLECTION_HISTORICAL_ATTEMPT_STATUS_UNSPECIFIED = 0;
+  COLLECTION_HISTORICAL_ATTEMPT_STATUS_STARTED = 1;
+  COLLECTION_HISTORICAL_ATTEMPT_STATUS_SUCCEEDED = 2;
+  COLLECTION_HISTORICAL_ATTEMPT_STATUS_FAILED = 3;
+  COLLECTION_HISTORICAL_ATTEMPT_STATUS_CANCELLED = 4;
+}
+
+message CollectionReceiptFirstAccounting {
+  string receipt_id = 1;
+  string applied_payment_intent_id = 2;
+  string applied_payment_attempt_id = 3;
+  google.protobuf.Timestamp accounted_at = 4;
+  CollectionHistoricalIntentStatus historical_intent_status = 5;
+  CollectionHistoricalAttemptStatus historical_attempt_status = 6;
 }

@@ -22,6 +22,16 @@ services:
         otherwise:
           simulate:
             outcome: state
+      AdmitSepRetry:
+        otherwise:
+          error:
+            code: UNIMPLEMENTED
+            message: Candidate RPC not wired yet
+      CreateSepReplacementCheckout:
+        otherwise:
+          error:
+            code: UNIMPLEMENTED
+            message: Candidate RPC not wired yet
   parstis.financial.collectionobligation.v1.CollectionObligationService:
     methods:
       PrepareCollectionObligation:
@@ -62,6 +72,33 @@ services:
         otherwise:
           simulate:
             outcome: state
+      ReleaseUnstartedCollectionPayment:
+        otherwise:
+          error:
+            code: UNIMPLEMENTED
+            message: Candidate RPC not wired yet
+      AdmitCollectionSepRetry:
+        otherwise:
+          error:
+            code: UNIMPLEMENTED
+            message: Candidate RPC not wired yet
+      StartCollectionSepReplacement:
+        otherwise:
+          error:
+            code: UNIMPLEMENTED
+            message: Candidate RPC not wired yet
+  parstis.financial.financingcancellation.v1.FinancingCancellationService:
+    methods:
+      ApplyFinancingCancellation:
+        otherwise:
+          error:
+            code: UNIMPLEMENTED
+            message: Candidate RPC not wired yet
+      GetFinancingCancellationStatus:
+        otherwise:
+          error:
+            code: UNIMPLEMENTED
+            message: Candidate RPC not wired yet
   parstis.financial.merchantsettlement.v1.MerchantSettlementService:
     methods:
       ExecuteMerchantSettlement:

@@ -382,21 +382,23 @@ const (
 	CollectionPaymentStatus_COLLECTION_PAYMENT_STATUS_FAILED                   CollectionPaymentStatus = 7
 	CollectionPaymentStatus_COLLECTION_PAYMENT_STATUS_EXPIRED                  CollectionPaymentStatus = 8
 	CollectionPaymentStatus_COLLECTION_PAYMENT_STATUS_BANK_REVERSED            CollectionPaymentStatus = 9
+	CollectionPaymentStatus_COLLECTION_PAYMENT_STATUS_RELEASED                 CollectionPaymentStatus = 10
 )
 
 // Enum value maps for CollectionPaymentStatus.
 var (
 	CollectionPaymentStatus_name = map[int32]string{
-		0: "COLLECTION_PAYMENT_STATUS_UNSPECIFIED",
-		1: "COLLECTION_PAYMENT_STATUS_PREPARED",
-		2: "COLLECTION_PAYMENT_STATUS_STARTING",
-		3: "COLLECTION_PAYMENT_STATUS_REQUIRES_CUSTOMER_ACTION",
-		4: "COLLECTION_PAYMENT_STATUS_RECONCILIATION_REQUIRED",
-		5: "COLLECTION_PAYMENT_STATUS_ACCOUNTING_PENDING",
-		6: "COLLECTION_PAYMENT_STATUS_SUCCEEDED",
-		7: "COLLECTION_PAYMENT_STATUS_FAILED",
-		8: "COLLECTION_PAYMENT_STATUS_EXPIRED",
-		9: "COLLECTION_PAYMENT_STATUS_BANK_REVERSED",
+		0:  "COLLECTION_PAYMENT_STATUS_UNSPECIFIED",
+		1:  "COLLECTION_PAYMENT_STATUS_PREPARED",
+		2:  "COLLECTION_PAYMENT_STATUS_STARTING",
+		3:  "COLLECTION_PAYMENT_STATUS_REQUIRES_CUSTOMER_ACTION",
+		4:  "COLLECTION_PAYMENT_STATUS_RECONCILIATION_REQUIRED",
+		5:  "COLLECTION_PAYMENT_STATUS_ACCOUNTING_PENDING",
+		6:  "COLLECTION_PAYMENT_STATUS_SUCCEEDED",
+		7:  "COLLECTION_PAYMENT_STATUS_FAILED",
+		8:  "COLLECTION_PAYMENT_STATUS_EXPIRED",
+		9:  "COLLECTION_PAYMENT_STATUS_BANK_REVERSED",
+		10: "COLLECTION_PAYMENT_STATUS_RELEASED",
 	}
 	CollectionPaymentStatus_value = map[string]int32{
 		"COLLECTION_PAYMENT_STATUS_UNSPECIFIED":              0,
@@ -409,6 +411,7 @@ var (
 		"COLLECTION_PAYMENT_STATUS_FAILED":                   7,
 		"COLLECTION_PAYMENT_STATUS_EXPIRED":                  8,
 		"COLLECTION_PAYMENT_STATUS_BANK_REVERSED":            9,
+		"COLLECTION_PAYMENT_STATUS_RELEASED":                 10,
 	}
 )
 
@@ -558,6 +561,220 @@ func (x CollectionPostingOutcome) Number() protoreflect.EnumNumber {
 // Deprecated: Use CollectionPostingOutcome.Descriptor instead.
 func (CollectionPostingOutcome) EnumDescriptor() ([]byte, []int) {
 	return file_financial_collectionpayment_v1_collection_payment_proto_rawDescGZIP(), []int{8}
+}
+
+type CollectionSepRetryMode int32
+
+const (
+	CollectionSepRetryMode_COLLECTION_SEP_RETRY_MODE_UNSPECIFIED             CollectionSepRetryMode = 0
+	CollectionSepRetryMode_COLLECTION_SEP_RETRY_MODE_NEVER_DISPATCHED        CollectionSepRetryMode = 1
+	CollectionSepRetryMode_COLLECTION_SEP_RETRY_MODE_UNRESOLVED_AFTER_WINDOW CollectionSepRetryMode = 2
+)
+
+// Enum value maps for CollectionSepRetryMode.
+var (
+	CollectionSepRetryMode_name = map[int32]string{
+		0: "COLLECTION_SEP_RETRY_MODE_UNSPECIFIED",
+		1: "COLLECTION_SEP_RETRY_MODE_NEVER_DISPATCHED",
+		2: "COLLECTION_SEP_RETRY_MODE_UNRESOLVED_AFTER_WINDOW",
+	}
+	CollectionSepRetryMode_value = map[string]int32{
+		"COLLECTION_SEP_RETRY_MODE_UNSPECIFIED":             0,
+		"COLLECTION_SEP_RETRY_MODE_NEVER_DISPATCHED":        1,
+		"COLLECTION_SEP_RETRY_MODE_UNRESOLVED_AFTER_WINDOW": 2,
+	}
+)
+
+func (x CollectionSepRetryMode) Enum() *CollectionSepRetryMode {
+	p := new(CollectionSepRetryMode)
+	*p = x
+	return p
+}
+
+func (x CollectionSepRetryMode) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (CollectionSepRetryMode) Descriptor() protoreflect.EnumDescriptor {
+	return file_financial_collectionpayment_v1_collection_payment_proto_enumTypes[9].Descriptor()
+}
+
+func (CollectionSepRetryMode) Type() protoreflect.EnumType {
+	return &file_financial_collectionpayment_v1_collection_payment_proto_enumTypes[9]
+}
+
+func (x CollectionSepRetryMode) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use CollectionSepRetryMode.Descriptor instead.
+func (CollectionSepRetryMode) EnumDescriptor() ([]byte, []int) {
+	return file_financial_collectionpayment_v1_collection_payment_proto_rawDescGZIP(), []int{9}
+}
+
+type CollectionSepRetryAdmissionStatus int32
+
+const (
+	CollectionSepRetryAdmissionStatus_COLLECTION_SEP_RETRY_ADMISSION_STATUS_UNSPECIFIED         CollectionSepRetryAdmissionStatus = 0
+	CollectionSepRetryAdmissionStatus_COLLECTION_SEP_RETRY_ADMISSION_STATUS_RECORDED_UNCONSUMED CollectionSepRetryAdmissionStatus = 1
+	CollectionSepRetryAdmissionStatus_COLLECTION_SEP_RETRY_ADMISSION_STATUS_CONSUMED            CollectionSepRetryAdmissionStatus = 2
+)
+
+// Enum value maps for CollectionSepRetryAdmissionStatus.
+var (
+	CollectionSepRetryAdmissionStatus_name = map[int32]string{
+		0: "COLLECTION_SEP_RETRY_ADMISSION_STATUS_UNSPECIFIED",
+		1: "COLLECTION_SEP_RETRY_ADMISSION_STATUS_RECORDED_UNCONSUMED",
+		2: "COLLECTION_SEP_RETRY_ADMISSION_STATUS_CONSUMED",
+	}
+	CollectionSepRetryAdmissionStatus_value = map[string]int32{
+		"COLLECTION_SEP_RETRY_ADMISSION_STATUS_UNSPECIFIED":         0,
+		"COLLECTION_SEP_RETRY_ADMISSION_STATUS_RECORDED_UNCONSUMED": 1,
+		"COLLECTION_SEP_RETRY_ADMISSION_STATUS_CONSUMED":            2,
+	}
+)
+
+func (x CollectionSepRetryAdmissionStatus) Enum() *CollectionSepRetryAdmissionStatus {
+	p := new(CollectionSepRetryAdmissionStatus)
+	*p = x
+	return p
+}
+
+func (x CollectionSepRetryAdmissionStatus) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (CollectionSepRetryAdmissionStatus) Descriptor() protoreflect.EnumDescriptor {
+	return file_financial_collectionpayment_v1_collection_payment_proto_enumTypes[10].Descriptor()
+}
+
+func (CollectionSepRetryAdmissionStatus) Type() protoreflect.EnumType {
+	return &file_financial_collectionpayment_v1_collection_payment_proto_enumTypes[10]
+}
+
+func (x CollectionSepRetryAdmissionStatus) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use CollectionSepRetryAdmissionStatus.Descriptor instead.
+func (CollectionSepRetryAdmissionStatus) EnumDescriptor() ([]byte, []int) {
+	return file_financial_collectionpayment_v1_collection_payment_proto_rawDescGZIP(), []int{10}
+}
+
+type CollectionHistoricalIntentStatus int32
+
+const (
+	CollectionHistoricalIntentStatus_COLLECTION_HISTORICAL_INTENT_STATUS_UNSPECIFIED CollectionHistoricalIntentStatus = 0
+	CollectionHistoricalIntentStatus_COLLECTION_HISTORICAL_INTENT_STATUS_CREATED     CollectionHistoricalIntentStatus = 1
+	CollectionHistoricalIntentStatus_COLLECTION_HISTORICAL_INTENT_STATUS_PROCESSING  CollectionHistoricalIntentStatus = 2
+	CollectionHistoricalIntentStatus_COLLECTION_HISTORICAL_INTENT_STATUS_SUCCEEDED   CollectionHistoricalIntentStatus = 3
+	CollectionHistoricalIntentStatus_COLLECTION_HISTORICAL_INTENT_STATUS_FAILED      CollectionHistoricalIntentStatus = 4
+	CollectionHistoricalIntentStatus_COLLECTION_HISTORICAL_INTENT_STATUS_CANCELLED   CollectionHistoricalIntentStatus = 5
+	CollectionHistoricalIntentStatus_COLLECTION_HISTORICAL_INTENT_STATUS_EXPIRED     CollectionHistoricalIntentStatus = 6
+)
+
+// Enum value maps for CollectionHistoricalIntentStatus.
+var (
+	CollectionHistoricalIntentStatus_name = map[int32]string{
+		0: "COLLECTION_HISTORICAL_INTENT_STATUS_UNSPECIFIED",
+		1: "COLLECTION_HISTORICAL_INTENT_STATUS_CREATED",
+		2: "COLLECTION_HISTORICAL_INTENT_STATUS_PROCESSING",
+		3: "COLLECTION_HISTORICAL_INTENT_STATUS_SUCCEEDED",
+		4: "COLLECTION_HISTORICAL_INTENT_STATUS_FAILED",
+		5: "COLLECTION_HISTORICAL_INTENT_STATUS_CANCELLED",
+		6: "COLLECTION_HISTORICAL_INTENT_STATUS_EXPIRED",
+	}
+	CollectionHistoricalIntentStatus_value = map[string]int32{
+		"COLLECTION_HISTORICAL_INTENT_STATUS_UNSPECIFIED": 0,
+		"COLLECTION_HISTORICAL_INTENT_STATUS_CREATED":     1,
+		"COLLECTION_HISTORICAL_INTENT_STATUS_PROCESSING":  2,
+		"COLLECTION_HISTORICAL_INTENT_STATUS_SUCCEEDED":   3,
+		"COLLECTION_HISTORICAL_INTENT_STATUS_FAILED":      4,
+		"COLLECTION_HISTORICAL_INTENT_STATUS_CANCELLED":   5,
+		"COLLECTION_HISTORICAL_INTENT_STATUS_EXPIRED":     6,
+	}
+)
+
+func (x CollectionHistoricalIntentStatus) Enum() *CollectionHistoricalIntentStatus {
+	p := new(CollectionHistoricalIntentStatus)
+	*p = x
+	return p
+}
+
+func (x CollectionHistoricalIntentStatus) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (CollectionHistoricalIntentStatus) Descriptor() protoreflect.EnumDescriptor {
+	return file_financial_collectionpayment_v1_collection_payment_proto_enumTypes[11].Descriptor()
+}
+
+func (CollectionHistoricalIntentStatus) Type() protoreflect.EnumType {
+	return &file_financial_collectionpayment_v1_collection_payment_proto_enumTypes[11]
+}
+
+func (x CollectionHistoricalIntentStatus) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use CollectionHistoricalIntentStatus.Descriptor instead.
+func (CollectionHistoricalIntentStatus) EnumDescriptor() ([]byte, []int) {
+	return file_financial_collectionpayment_v1_collection_payment_proto_rawDescGZIP(), []int{11}
+}
+
+type CollectionHistoricalAttemptStatus int32
+
+const (
+	CollectionHistoricalAttemptStatus_COLLECTION_HISTORICAL_ATTEMPT_STATUS_UNSPECIFIED CollectionHistoricalAttemptStatus = 0
+	CollectionHistoricalAttemptStatus_COLLECTION_HISTORICAL_ATTEMPT_STATUS_STARTED     CollectionHistoricalAttemptStatus = 1
+	CollectionHistoricalAttemptStatus_COLLECTION_HISTORICAL_ATTEMPT_STATUS_SUCCEEDED   CollectionHistoricalAttemptStatus = 2
+	CollectionHistoricalAttemptStatus_COLLECTION_HISTORICAL_ATTEMPT_STATUS_FAILED      CollectionHistoricalAttemptStatus = 3
+	CollectionHistoricalAttemptStatus_COLLECTION_HISTORICAL_ATTEMPT_STATUS_CANCELLED   CollectionHistoricalAttemptStatus = 4
+)
+
+// Enum value maps for CollectionHistoricalAttemptStatus.
+var (
+	CollectionHistoricalAttemptStatus_name = map[int32]string{
+		0: "COLLECTION_HISTORICAL_ATTEMPT_STATUS_UNSPECIFIED",
+		1: "COLLECTION_HISTORICAL_ATTEMPT_STATUS_STARTED",
+		2: "COLLECTION_HISTORICAL_ATTEMPT_STATUS_SUCCEEDED",
+		3: "COLLECTION_HISTORICAL_ATTEMPT_STATUS_FAILED",
+		4: "COLLECTION_HISTORICAL_ATTEMPT_STATUS_CANCELLED",
+	}
+	CollectionHistoricalAttemptStatus_value = map[string]int32{
+		"COLLECTION_HISTORICAL_ATTEMPT_STATUS_UNSPECIFIED": 0,
+		"COLLECTION_HISTORICAL_ATTEMPT_STATUS_STARTED":     1,
+		"COLLECTION_HISTORICAL_ATTEMPT_STATUS_SUCCEEDED":   2,
+		"COLLECTION_HISTORICAL_ATTEMPT_STATUS_FAILED":      3,
+		"COLLECTION_HISTORICAL_ATTEMPT_STATUS_CANCELLED":   4,
+	}
+)
+
+func (x CollectionHistoricalAttemptStatus) Enum() *CollectionHistoricalAttemptStatus {
+	p := new(CollectionHistoricalAttemptStatus)
+	*p = x
+	return p
+}
+
+func (x CollectionHistoricalAttemptStatus) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (CollectionHistoricalAttemptStatus) Descriptor() protoreflect.EnumDescriptor {
+	return file_financial_collectionpayment_v1_collection_payment_proto_enumTypes[12].Descriptor()
+}
+
+func (CollectionHistoricalAttemptStatus) Type() protoreflect.EnumType {
+	return &file_financial_collectionpayment_v1_collection_payment_proto_enumTypes[12]
+}
+
+func (x CollectionHistoricalAttemptStatus) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use CollectionHistoricalAttemptStatus.Descriptor instead.
+func (CollectionHistoricalAttemptStatus) EnumDescriptor() ([]byte, []int) {
+	return file_financial_collectionpayment_v1_collection_payment_proto_rawDescGZIP(), []int{12}
 }
 
 type CollectionParty struct {
@@ -1567,6 +1784,118 @@ func (x *StartCollectionPaymentRequest) GetExpectedSnapshotRevision() int64 {
 	return 0
 }
 
+type ReleaseUnstartedCollectionPaymentRequest struct {
+	state                    protoimpl.MessageState `protogen:"open.v1"`
+	CollectionPaymentId      string                 `protobuf:"bytes,1,opt,name=collection_payment_id,json=collectionPaymentId,proto3" json:"collection_payment_id,omitempty"`
+	ExpectedSnapshotRevision int64                  `protobuf:"varint,2,opt,name=expected_snapshot_revision,json=expectedSnapshotRevision,proto3" json:"expected_snapshot_revision,omitempty"`
+	unknownFields            protoimpl.UnknownFields
+	sizeCache                protoimpl.SizeCache
+}
+
+func (x *ReleaseUnstartedCollectionPaymentRequest) Reset() {
+	*x = ReleaseUnstartedCollectionPaymentRequest{}
+	mi := &file_financial_collectionpayment_v1_collection_payment_proto_msgTypes[11]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ReleaseUnstartedCollectionPaymentRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ReleaseUnstartedCollectionPaymentRequest) ProtoMessage() {}
+
+func (x *ReleaseUnstartedCollectionPaymentRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_financial_collectionpayment_v1_collection_payment_proto_msgTypes[11]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ReleaseUnstartedCollectionPaymentRequest.ProtoReflect.Descriptor instead.
+func (*ReleaseUnstartedCollectionPaymentRequest) Descriptor() ([]byte, []int) {
+	return file_financial_collectionpayment_v1_collection_payment_proto_rawDescGZIP(), []int{11}
+}
+
+func (x *ReleaseUnstartedCollectionPaymentRequest) GetCollectionPaymentId() string {
+	if x != nil {
+		return x.CollectionPaymentId
+	}
+	return ""
+}
+
+func (x *ReleaseUnstartedCollectionPaymentRequest) GetExpectedSnapshotRevision() int64 {
+	if x != nil {
+		return x.ExpectedSnapshotRevision
+	}
+	return 0
+}
+
+type ReleaseUnstartedCollectionPaymentResponse struct {
+	state               protoimpl.MessageState `protogen:"open.v1"`
+	CollectionPaymentId string                 `protobuf:"bytes,1,opt,name=collection_payment_id,json=collectionPaymentId,proto3" json:"collection_payment_id,omitempty"`
+	SnapshotRevision    int64                  `protobuf:"varint,2,opt,name=snapshot_revision,json=snapshotRevision,proto3" json:"snapshot_revision,omitempty"`
+	ReleasedAt          *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=released_at,json=releasedAt,proto3" json:"released_at,omitempty"`
+	unknownFields       protoimpl.UnknownFields
+	sizeCache           protoimpl.SizeCache
+}
+
+func (x *ReleaseUnstartedCollectionPaymentResponse) Reset() {
+	*x = ReleaseUnstartedCollectionPaymentResponse{}
+	mi := &file_financial_collectionpayment_v1_collection_payment_proto_msgTypes[12]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ReleaseUnstartedCollectionPaymentResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ReleaseUnstartedCollectionPaymentResponse) ProtoMessage() {}
+
+func (x *ReleaseUnstartedCollectionPaymentResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_financial_collectionpayment_v1_collection_payment_proto_msgTypes[12]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ReleaseUnstartedCollectionPaymentResponse.ProtoReflect.Descriptor instead.
+func (*ReleaseUnstartedCollectionPaymentResponse) Descriptor() ([]byte, []int) {
+	return file_financial_collectionpayment_v1_collection_payment_proto_rawDescGZIP(), []int{12}
+}
+
+func (x *ReleaseUnstartedCollectionPaymentResponse) GetCollectionPaymentId() string {
+	if x != nil {
+		return x.CollectionPaymentId
+	}
+	return ""
+}
+
+func (x *ReleaseUnstartedCollectionPaymentResponse) GetSnapshotRevision() int64 {
+	if x != nil {
+		return x.SnapshotRevision
+	}
+	return 0
+}
+
+func (x *ReleaseUnstartedCollectionPaymentResponse) GetReleasedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.ReleasedAt
+	}
+	return nil
+}
+
 type GetCollectionPaymentRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Types that are valid to be assigned to Lookup:
@@ -1580,7 +1909,7 @@ type GetCollectionPaymentRequest struct {
 
 func (x *GetCollectionPaymentRequest) Reset() {
 	*x = GetCollectionPaymentRequest{}
-	mi := &file_financial_collectionpayment_v1_collection_payment_proto_msgTypes[11]
+	mi := &file_financial_collectionpayment_v1_collection_payment_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1592,7 +1921,7 @@ func (x *GetCollectionPaymentRequest) String() string {
 func (*GetCollectionPaymentRequest) ProtoMessage() {}
 
 func (x *GetCollectionPaymentRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_financial_collectionpayment_v1_collection_payment_proto_msgTypes[11]
+	mi := &file_financial_collectionpayment_v1_collection_payment_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1605,7 +1934,7 @@ func (x *GetCollectionPaymentRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetCollectionPaymentRequest.ProtoReflect.Descriptor instead.
 func (*GetCollectionPaymentRequest) Descriptor() ([]byte, []int) {
-	return file_financial_collectionpayment_v1_collection_payment_proto_rawDescGZIP(), []int{11}
+	return file_financial_collectionpayment_v1_collection_payment_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *GetCollectionPaymentRequest) GetLookup() isGetCollectionPaymentRequest_Lookup {
@@ -1663,7 +1992,7 @@ type CollectionPostedAllocation struct {
 
 func (x *CollectionPostedAllocation) Reset() {
 	*x = CollectionPostedAllocation{}
-	mi := &file_financial_collectionpayment_v1_collection_payment_proto_msgTypes[12]
+	mi := &file_financial_collectionpayment_v1_collection_payment_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1675,7 +2004,7 @@ func (x *CollectionPostedAllocation) String() string {
 func (*CollectionPostedAllocation) ProtoMessage() {}
 
 func (x *CollectionPostedAllocation) ProtoReflect() protoreflect.Message {
-	mi := &file_financial_collectionpayment_v1_collection_payment_proto_msgTypes[12]
+	mi := &file_financial_collectionpayment_v1_collection_payment_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1688,7 +2017,7 @@ func (x *CollectionPostedAllocation) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CollectionPostedAllocation.ProtoReflect.Descriptor instead.
 func (*CollectionPostedAllocation) Descriptor() ([]byte, []int) {
-	return file_financial_collectionpayment_v1_collection_payment_proto_rawDescGZIP(), []int{12}
+	return file_financial_collectionpayment_v1_collection_payment_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *CollectionPostedAllocation) GetItemId() string {
@@ -1743,7 +2072,7 @@ type CollectionBankReversal struct {
 
 func (x *CollectionBankReversal) Reset() {
 	*x = CollectionBankReversal{}
-	mi := &file_financial_collectionpayment_v1_collection_payment_proto_msgTypes[13]
+	mi := &file_financial_collectionpayment_v1_collection_payment_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1755,7 +2084,7 @@ func (x *CollectionBankReversal) String() string {
 func (*CollectionBankReversal) ProtoMessage() {}
 
 func (x *CollectionBankReversal) ProtoReflect() protoreflect.Message {
-	mi := &file_financial_collectionpayment_v1_collection_payment_proto_msgTypes[13]
+	mi := &file_financial_collectionpayment_v1_collection_payment_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1768,7 +2097,7 @@ func (x *CollectionBankReversal) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CollectionBankReversal.ProtoReflect.Descriptor instead.
 func (*CollectionBankReversal) Descriptor() ([]byte, []int) {
-	return file_financial_collectionpayment_v1_collection_payment_proto_rawDescGZIP(), []int{13}
+	return file_financial_collectionpayment_v1_collection_payment_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *CollectionBankReversal) GetReversalId() string {
@@ -1837,15 +2166,18 @@ type CollectionPaymentStatusResponse struct {
 	BankReversals     []*CollectionBankReversal     `protobuf:"bytes,12,rep,name=bank_reversals,json=bankReversals,proto3" json:"bank_reversals,omitempty"`
 	AggregateRevision int64                         `protobuf:"varint,13,opt,name=aggregate_revision,json=aggregateRevision,proto3" json:"aggregate_revision,omitempty"`
 	// Controlled, non-secret reconciliation/failure reason; not free exception text.
-	ReasonCode             *string `protobuf:"bytes,14,opt,name=reason_code,json=reasonCode,proto3,oneof" json:"reason_code,omitempty"`
-	ReusedIdempotentResult bool    `protobuf:"varint,15,opt,name=reused_idempotent_result,json=reusedIdempotentResult,proto3" json:"reused_idempotent_result,omitempty"`
+	ReasonCode             *string                           `protobuf:"bytes,14,opt,name=reason_code,json=reasonCode,proto3,oneof" json:"reason_code,omitempty"`
+	ReusedIdempotentResult bool                              `protobuf:"varint,15,opt,name=reused_idempotent_result,json=reusedIdempotentResult,proto3" json:"reused_idempotent_result,omitempty"`
+	ReservationReleasedAt  *timestamppb.Timestamp            `protobuf:"bytes,16,opt,name=reservation_released_at,json=reservationReleasedAt,proto3,oneof" json:"reservation_released_at,omitempty"`
+	SepRetryLineage        *CollectionSepRetryLineage        `protobuf:"bytes,17,opt,name=sep_retry_lineage,json=sepRetryLineage,proto3" json:"sep_retry_lineage,omitempty"`
+	ReceiptFirstAccounting *CollectionReceiptFirstAccounting `protobuf:"bytes,18,opt,name=receipt_first_accounting,json=receiptFirstAccounting,proto3" json:"receipt_first_accounting,omitempty"`
 	unknownFields          protoimpl.UnknownFields
 	sizeCache              protoimpl.SizeCache
 }
 
 func (x *CollectionPaymentStatusResponse) Reset() {
 	*x = CollectionPaymentStatusResponse{}
-	mi := &file_financial_collectionpayment_v1_collection_payment_proto_msgTypes[14]
+	mi := &file_financial_collectionpayment_v1_collection_payment_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1857,7 +2189,7 @@ func (x *CollectionPaymentStatusResponse) String() string {
 func (*CollectionPaymentStatusResponse) ProtoMessage() {}
 
 func (x *CollectionPaymentStatusResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_financial_collectionpayment_v1_collection_payment_proto_msgTypes[14]
+	mi := &file_financial_collectionpayment_v1_collection_payment_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1870,7 +2202,7 @@ func (x *CollectionPaymentStatusResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CollectionPaymentStatusResponse.ProtoReflect.Descriptor instead.
 func (*CollectionPaymentStatusResponse) Descriptor() ([]byte, []int) {
-	return file_financial_collectionpayment_v1_collection_payment_proto_rawDescGZIP(), []int{14}
+	return file_financial_collectionpayment_v1_collection_payment_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *CollectionPaymentStatusResponse) GetSnapshot() *CollectionPaymentSnapshot {
@@ -1976,6 +2308,581 @@ func (x *CollectionPaymentStatusResponse) GetReusedIdempotentResult() bool {
 		return x.ReusedIdempotentResult
 	}
 	return false
+}
+
+func (x *CollectionPaymentStatusResponse) GetReservationReleasedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.ReservationReleasedAt
+	}
+	return nil
+}
+
+func (x *CollectionPaymentStatusResponse) GetSepRetryLineage() *CollectionSepRetryLineage {
+	if x != nil {
+		return x.SepRetryLineage
+	}
+	return nil
+}
+
+func (x *CollectionPaymentStatusResponse) GetReceiptFirstAccounting() *CollectionReceiptFirstAccounting {
+	if x != nil {
+		return x.ReceiptFirstAccounting
+	}
+	return nil
+}
+
+type AdmitCollectionSepRetryRequest struct {
+	state                    protoimpl.MessageState `protogen:"open.v1"`
+	CollectionPaymentId      string                 `protobuf:"bytes,1,opt,name=collection_payment_id,json=collectionPaymentId,proto3" json:"collection_payment_id,omitempty"`
+	ExpectedSnapshotRevision int64                  `protobuf:"varint,2,opt,name=expected_snapshot_revision,json=expectedSnapshotRevision,proto3" json:"expected_snapshot_revision,omitempty"`
+	PreviousPaymentIntentId  string                 `protobuf:"bytes,3,opt,name=previous_payment_intent_id,json=previousPaymentIntentId,proto3" json:"previous_payment_intent_id,omitempty"`
+	PreviousPaymentAttemptId string                 `protobuf:"bytes,4,opt,name=previous_payment_attempt_id,json=previousPaymentAttemptId,proto3" json:"previous_payment_attempt_id,omitempty"`
+	OperationId              string                 `protobuf:"bytes,5,opt,name=operation_id,json=operationId,proto3" json:"operation_id,omitempty"`
+	ConsentEvidenceSha256    string                 `protobuf:"bytes,6,opt,name=consent_evidence_sha256,json=consentEvidenceSha256,proto3" json:"consent_evidence_sha256,omitempty"`
+	CustomerConfirmedRetry   bool                   `protobuf:"varint,7,opt,name=customer_confirmed_retry,json=customerConfirmedRetry,proto3" json:"customer_confirmed_retry,omitempty"`
+	RetryMode                CollectionSepRetryMode `protobuf:"varint,8,opt,name=retry_mode,json=retryMode,proto3,enum=parstis.financial.collectionpayment.v1.CollectionSepRetryMode" json:"retry_mode,omitempty"`
+	DisclosureVersion        string                 `protobuf:"bytes,9,opt,name=disclosure_version,json=disclosureVersion,proto3" json:"disclosure_version,omitempty"`
+	unknownFields            protoimpl.UnknownFields
+	sizeCache                protoimpl.SizeCache
+}
+
+func (x *AdmitCollectionSepRetryRequest) Reset() {
+	*x = AdmitCollectionSepRetryRequest{}
+	mi := &file_financial_collectionpayment_v1_collection_payment_proto_msgTypes[17]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AdmitCollectionSepRetryRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AdmitCollectionSepRetryRequest) ProtoMessage() {}
+
+func (x *AdmitCollectionSepRetryRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_financial_collectionpayment_v1_collection_payment_proto_msgTypes[17]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AdmitCollectionSepRetryRequest.ProtoReflect.Descriptor instead.
+func (*AdmitCollectionSepRetryRequest) Descriptor() ([]byte, []int) {
+	return file_financial_collectionpayment_v1_collection_payment_proto_rawDescGZIP(), []int{17}
+}
+
+func (x *AdmitCollectionSepRetryRequest) GetCollectionPaymentId() string {
+	if x != nil {
+		return x.CollectionPaymentId
+	}
+	return ""
+}
+
+func (x *AdmitCollectionSepRetryRequest) GetExpectedSnapshotRevision() int64 {
+	if x != nil {
+		return x.ExpectedSnapshotRevision
+	}
+	return 0
+}
+
+func (x *AdmitCollectionSepRetryRequest) GetPreviousPaymentIntentId() string {
+	if x != nil {
+		return x.PreviousPaymentIntentId
+	}
+	return ""
+}
+
+func (x *AdmitCollectionSepRetryRequest) GetPreviousPaymentAttemptId() string {
+	if x != nil {
+		return x.PreviousPaymentAttemptId
+	}
+	return ""
+}
+
+func (x *AdmitCollectionSepRetryRequest) GetOperationId() string {
+	if x != nil {
+		return x.OperationId
+	}
+	return ""
+}
+
+func (x *AdmitCollectionSepRetryRequest) GetConsentEvidenceSha256() string {
+	if x != nil {
+		return x.ConsentEvidenceSha256
+	}
+	return ""
+}
+
+func (x *AdmitCollectionSepRetryRequest) GetCustomerConfirmedRetry() bool {
+	if x != nil {
+		return x.CustomerConfirmedRetry
+	}
+	return false
+}
+
+func (x *AdmitCollectionSepRetryRequest) GetRetryMode() CollectionSepRetryMode {
+	if x != nil {
+		return x.RetryMode
+	}
+	return CollectionSepRetryMode_COLLECTION_SEP_RETRY_MODE_UNSPECIFIED
+}
+
+func (x *AdmitCollectionSepRetryRequest) GetDisclosureVersion() string {
+	if x != nil {
+		return x.DisclosureVersion
+	}
+	return ""
+}
+
+type CollectionSepRetryAdmission struct {
+	state                       protoimpl.MessageState            `protogen:"open.v1"`
+	AdmissionId                 string                            `protobuf:"bytes,1,opt,name=admission_id,json=admissionId,proto3" json:"admission_id,omitempty"`
+	CollectionPaymentId         string                            `protobuf:"bytes,2,opt,name=collection_payment_id,json=collectionPaymentId,proto3" json:"collection_payment_id,omitempty"`
+	SnapshotRevision            int64                             `protobuf:"varint,3,opt,name=snapshot_revision,json=snapshotRevision,proto3" json:"snapshot_revision,omitempty"`
+	PreviousPaymentIntentId     string                            `protobuf:"bytes,4,opt,name=previous_payment_intent_id,json=previousPaymentIntentId,proto3" json:"previous_payment_intent_id,omitempty"`
+	PreviousPaymentAttemptId    string                            `protobuf:"bytes,5,opt,name=previous_payment_attempt_id,json=previousPaymentAttemptId,proto3" json:"previous_payment_attempt_id,omitempty"`
+	RetryMode                   CollectionSepRetryMode            `protobuf:"varint,6,opt,name=retry_mode,json=retryMode,proto3,enum=parstis.financial.collectionpayment.v1.CollectionSepRetryMode" json:"retry_mode,omitempty"`
+	AcceptedAt                  *timestamppb.Timestamp            `protobuf:"bytes,7,opt,name=accepted_at,json=acceptedAt,proto3" json:"accepted_at,omitempty"`
+	Status                      CollectionSepRetryAdmissionStatus `protobuf:"varint,8,opt,name=status,proto3,enum=parstis.financial.collectionpayment.v1.CollectionSepRetryAdmissionStatus" json:"status,omitempty"`
+	ReplacementPaymentIntentId  *string                           `protobuf:"bytes,9,opt,name=replacement_payment_intent_id,json=replacementPaymentIntentId,proto3,oneof" json:"replacement_payment_intent_id,omitempty"`
+	ReplacementPaymentAttemptId *string                           `protobuf:"bytes,10,opt,name=replacement_payment_attempt_id,json=replacementPaymentAttemptId,proto3,oneof" json:"replacement_payment_attempt_id,omitempty"`
+	unknownFields               protoimpl.UnknownFields
+	sizeCache                   protoimpl.SizeCache
+}
+
+func (x *CollectionSepRetryAdmission) Reset() {
+	*x = CollectionSepRetryAdmission{}
+	mi := &file_financial_collectionpayment_v1_collection_payment_proto_msgTypes[18]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CollectionSepRetryAdmission) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CollectionSepRetryAdmission) ProtoMessage() {}
+
+func (x *CollectionSepRetryAdmission) ProtoReflect() protoreflect.Message {
+	mi := &file_financial_collectionpayment_v1_collection_payment_proto_msgTypes[18]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CollectionSepRetryAdmission.ProtoReflect.Descriptor instead.
+func (*CollectionSepRetryAdmission) Descriptor() ([]byte, []int) {
+	return file_financial_collectionpayment_v1_collection_payment_proto_rawDescGZIP(), []int{18}
+}
+
+func (x *CollectionSepRetryAdmission) GetAdmissionId() string {
+	if x != nil {
+		return x.AdmissionId
+	}
+	return ""
+}
+
+func (x *CollectionSepRetryAdmission) GetCollectionPaymentId() string {
+	if x != nil {
+		return x.CollectionPaymentId
+	}
+	return ""
+}
+
+func (x *CollectionSepRetryAdmission) GetSnapshotRevision() int64 {
+	if x != nil {
+		return x.SnapshotRevision
+	}
+	return 0
+}
+
+func (x *CollectionSepRetryAdmission) GetPreviousPaymentIntentId() string {
+	if x != nil {
+		return x.PreviousPaymentIntentId
+	}
+	return ""
+}
+
+func (x *CollectionSepRetryAdmission) GetPreviousPaymentAttemptId() string {
+	if x != nil {
+		return x.PreviousPaymentAttemptId
+	}
+	return ""
+}
+
+func (x *CollectionSepRetryAdmission) GetRetryMode() CollectionSepRetryMode {
+	if x != nil {
+		return x.RetryMode
+	}
+	return CollectionSepRetryMode_COLLECTION_SEP_RETRY_MODE_UNSPECIFIED
+}
+
+func (x *CollectionSepRetryAdmission) GetAcceptedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.AcceptedAt
+	}
+	return nil
+}
+
+func (x *CollectionSepRetryAdmission) GetStatus() CollectionSepRetryAdmissionStatus {
+	if x != nil {
+		return x.Status
+	}
+	return CollectionSepRetryAdmissionStatus_COLLECTION_SEP_RETRY_ADMISSION_STATUS_UNSPECIFIED
+}
+
+func (x *CollectionSepRetryAdmission) GetReplacementPaymentIntentId() string {
+	if x != nil && x.ReplacementPaymentIntentId != nil {
+		return *x.ReplacementPaymentIntentId
+	}
+	return ""
+}
+
+func (x *CollectionSepRetryAdmission) GetReplacementPaymentAttemptId() string {
+	if x != nil && x.ReplacementPaymentAttemptId != nil {
+		return *x.ReplacementPaymentAttemptId
+	}
+	return ""
+}
+
+type StartCollectionSepReplacementRequest struct {
+	state                   protoimpl.MessageState         `protogen:"open.v1"`
+	Start                   *StartCollectionPaymentRequest `protobuf:"bytes,1,opt,name=start,proto3" json:"start,omitempty"`
+	AdmissionId             string                         `protobuf:"bytes,2,opt,name=admission_id,json=admissionId,proto3" json:"admission_id,omitempty"`
+	PreviousPaymentIntentId string                         `protobuf:"bytes,3,opt,name=previous_payment_intent_id,json=previousPaymentIntentId,proto3" json:"previous_payment_intent_id,omitempty"`
+	RetryMode               CollectionSepRetryMode         `protobuf:"varint,4,opt,name=retry_mode,json=retryMode,proto3,enum=parstis.financial.collectionpayment.v1.CollectionSepRetryMode" json:"retry_mode,omitempty"`
+	unknownFields           protoimpl.UnknownFields
+	sizeCache               protoimpl.SizeCache
+}
+
+func (x *StartCollectionSepReplacementRequest) Reset() {
+	*x = StartCollectionSepReplacementRequest{}
+	mi := &file_financial_collectionpayment_v1_collection_payment_proto_msgTypes[19]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *StartCollectionSepReplacementRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*StartCollectionSepReplacementRequest) ProtoMessage() {}
+
+func (x *StartCollectionSepReplacementRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_financial_collectionpayment_v1_collection_payment_proto_msgTypes[19]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use StartCollectionSepReplacementRequest.ProtoReflect.Descriptor instead.
+func (*StartCollectionSepReplacementRequest) Descriptor() ([]byte, []int) {
+	return file_financial_collectionpayment_v1_collection_payment_proto_rawDescGZIP(), []int{19}
+}
+
+func (x *StartCollectionSepReplacementRequest) GetStart() *StartCollectionPaymentRequest {
+	if x != nil {
+		return x.Start
+	}
+	return nil
+}
+
+func (x *StartCollectionSepReplacementRequest) GetAdmissionId() string {
+	if x != nil {
+		return x.AdmissionId
+	}
+	return ""
+}
+
+func (x *StartCollectionSepReplacementRequest) GetPreviousPaymentIntentId() string {
+	if x != nil {
+		return x.PreviousPaymentIntentId
+	}
+	return ""
+}
+
+func (x *StartCollectionSepReplacementRequest) GetRetryMode() CollectionSepRetryMode {
+	if x != nil {
+		return x.RetryMode
+	}
+	return CollectionSepRetryMode_COLLECTION_SEP_RETRY_MODE_UNSPECIFIED
+}
+
+// Immutable accepted handles, not proof of provider start/collection. Poll Get separately.
+type StartCollectionSepReplacementResponse struct {
+	state                  protoimpl.MessageState `protogen:"open.v1"`
+	CollectionPaymentId    string                 `protobuf:"bytes,1,opt,name=collection_payment_id,json=collectionPaymentId,proto3" json:"collection_payment_id,omitempty"`
+	PaymentIntentId        string                 `protobuf:"bytes,2,opt,name=payment_intent_id,json=paymentIntentId,proto3" json:"payment_intent_id,omitempty"`
+	PaymentAttemptId       string                 `protobuf:"bytes,3,opt,name=payment_attempt_id,json=paymentAttemptId,proto3" json:"payment_attempt_id,omitempty"`
+	PaymentSessionId       string                 `protobuf:"bytes,4,opt,name=payment_session_id,json=paymentSessionId,proto3" json:"payment_session_id,omitempty"`
+	ReusedIdempotentResult bool                   `protobuf:"varint,5,opt,name=reused_idempotent_result,json=reusedIdempotentResult,proto3" json:"reused_idempotent_result,omitempty"`
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
+}
+
+func (x *StartCollectionSepReplacementResponse) Reset() {
+	*x = StartCollectionSepReplacementResponse{}
+	mi := &file_financial_collectionpayment_v1_collection_payment_proto_msgTypes[20]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *StartCollectionSepReplacementResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*StartCollectionSepReplacementResponse) ProtoMessage() {}
+
+func (x *StartCollectionSepReplacementResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_financial_collectionpayment_v1_collection_payment_proto_msgTypes[20]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use StartCollectionSepReplacementResponse.ProtoReflect.Descriptor instead.
+func (*StartCollectionSepReplacementResponse) Descriptor() ([]byte, []int) {
+	return file_financial_collectionpayment_v1_collection_payment_proto_rawDescGZIP(), []int{20}
+}
+
+func (x *StartCollectionSepReplacementResponse) GetCollectionPaymentId() string {
+	if x != nil {
+		return x.CollectionPaymentId
+	}
+	return ""
+}
+
+func (x *StartCollectionSepReplacementResponse) GetPaymentIntentId() string {
+	if x != nil {
+		return x.PaymentIntentId
+	}
+	return ""
+}
+
+func (x *StartCollectionSepReplacementResponse) GetPaymentAttemptId() string {
+	if x != nil {
+		return x.PaymentAttemptId
+	}
+	return ""
+}
+
+func (x *StartCollectionSepReplacementResponse) GetPaymentSessionId() string {
+	if x != nil {
+		return x.PaymentSessionId
+	}
+	return ""
+}
+
+func (x *StartCollectionSepReplacementResponse) GetReusedIdempotentResult() bool {
+	if x != nil {
+		return x.ReusedIdempotentResult
+	}
+	return false
+}
+
+// Prior lifecycle remains independent of the replacement and economic outcome.
+type CollectionSepRetryLineage struct {
+	state                       protoimpl.MessageState `protogen:"open.v1"`
+	AdmissionId                 string                 `protobuf:"bytes,1,opt,name=admission_id,json=admissionId,proto3" json:"admission_id,omitempty"`
+	PreviousPaymentIntentId     string                 `protobuf:"bytes,2,opt,name=previous_payment_intent_id,json=previousPaymentIntentId,proto3" json:"previous_payment_intent_id,omitempty"`
+	PreviousPaymentAttemptId    string                 `protobuf:"bytes,3,opt,name=previous_payment_attempt_id,json=previousPaymentAttemptId,proto3" json:"previous_payment_attempt_id,omitempty"`
+	RetryMode                   CollectionSepRetryMode `protobuf:"varint,4,opt,name=retry_mode,json=retryMode,proto3,enum=parstis.financial.collectionpayment.v1.CollectionSepRetryMode" json:"retry_mode,omitempty"`
+	ReplacementPaymentIntentId  *string                `protobuf:"bytes,5,opt,name=replacement_payment_intent_id,json=replacementPaymentIntentId,proto3,oneof" json:"replacement_payment_intent_id,omitempty"`
+	ReplacementPaymentAttemptId *string                `protobuf:"bytes,6,opt,name=replacement_payment_attempt_id,json=replacementPaymentAttemptId,proto3,oneof" json:"replacement_payment_attempt_id,omitempty"`
+	ReplacementPaymentSessionId *string                `protobuf:"bytes,7,opt,name=replacement_payment_session_id,json=replacementPaymentSessionId,proto3,oneof" json:"replacement_payment_session_id,omitempty"`
+	PredecessorCollected        bool                   `protobuf:"varint,8,opt,name=predecessor_collected,json=predecessorCollected,proto3" json:"predecessor_collected,omitempty"`
+	unknownFields               protoimpl.UnknownFields
+	sizeCache                   protoimpl.SizeCache
+}
+
+func (x *CollectionSepRetryLineage) Reset() {
+	*x = CollectionSepRetryLineage{}
+	mi := &file_financial_collectionpayment_v1_collection_payment_proto_msgTypes[21]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CollectionSepRetryLineage) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CollectionSepRetryLineage) ProtoMessage() {}
+
+func (x *CollectionSepRetryLineage) ProtoReflect() protoreflect.Message {
+	mi := &file_financial_collectionpayment_v1_collection_payment_proto_msgTypes[21]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CollectionSepRetryLineage.ProtoReflect.Descriptor instead.
+func (*CollectionSepRetryLineage) Descriptor() ([]byte, []int) {
+	return file_financial_collectionpayment_v1_collection_payment_proto_rawDescGZIP(), []int{21}
+}
+
+func (x *CollectionSepRetryLineage) GetAdmissionId() string {
+	if x != nil {
+		return x.AdmissionId
+	}
+	return ""
+}
+
+func (x *CollectionSepRetryLineage) GetPreviousPaymentIntentId() string {
+	if x != nil {
+		return x.PreviousPaymentIntentId
+	}
+	return ""
+}
+
+func (x *CollectionSepRetryLineage) GetPreviousPaymentAttemptId() string {
+	if x != nil {
+		return x.PreviousPaymentAttemptId
+	}
+	return ""
+}
+
+func (x *CollectionSepRetryLineage) GetRetryMode() CollectionSepRetryMode {
+	if x != nil {
+		return x.RetryMode
+	}
+	return CollectionSepRetryMode_COLLECTION_SEP_RETRY_MODE_UNSPECIFIED
+}
+
+func (x *CollectionSepRetryLineage) GetReplacementPaymentIntentId() string {
+	if x != nil && x.ReplacementPaymentIntentId != nil {
+		return *x.ReplacementPaymentIntentId
+	}
+	return ""
+}
+
+func (x *CollectionSepRetryLineage) GetReplacementPaymentAttemptId() string {
+	if x != nil && x.ReplacementPaymentAttemptId != nil {
+		return *x.ReplacementPaymentAttemptId
+	}
+	return ""
+}
+
+func (x *CollectionSepRetryLineage) GetReplacementPaymentSessionId() string {
+	if x != nil && x.ReplacementPaymentSessionId != nil {
+		return *x.ReplacementPaymentSessionId
+	}
+	return ""
+}
+
+func (x *CollectionSepRetryLineage) GetPredecessorCollected() bool {
+	if x != nil {
+		return x.PredecessorCollected
+	}
+	return false
+}
+
+type CollectionReceiptFirstAccounting struct {
+	state                   protoimpl.MessageState            `protogen:"open.v1"`
+	ReceiptId               string                            `protobuf:"bytes,1,opt,name=receipt_id,json=receiptId,proto3" json:"receipt_id,omitempty"`
+	AppliedPaymentIntentId  string                            `protobuf:"bytes,2,opt,name=applied_payment_intent_id,json=appliedPaymentIntentId,proto3" json:"applied_payment_intent_id,omitempty"`
+	AppliedPaymentAttemptId string                            `protobuf:"bytes,3,opt,name=applied_payment_attempt_id,json=appliedPaymentAttemptId,proto3" json:"applied_payment_attempt_id,omitempty"`
+	AccountedAt             *timestamppb.Timestamp            `protobuf:"bytes,4,opt,name=accounted_at,json=accountedAt,proto3" json:"accounted_at,omitempty"`
+	HistoricalIntentStatus  CollectionHistoricalIntentStatus  `protobuf:"varint,5,opt,name=historical_intent_status,json=historicalIntentStatus,proto3,enum=parstis.financial.collectionpayment.v1.CollectionHistoricalIntentStatus" json:"historical_intent_status,omitempty"`
+	HistoricalAttemptStatus CollectionHistoricalAttemptStatus `protobuf:"varint,6,opt,name=historical_attempt_status,json=historicalAttemptStatus,proto3,enum=parstis.financial.collectionpayment.v1.CollectionHistoricalAttemptStatus" json:"historical_attempt_status,omitempty"`
+	unknownFields           protoimpl.UnknownFields
+	sizeCache               protoimpl.SizeCache
+}
+
+func (x *CollectionReceiptFirstAccounting) Reset() {
+	*x = CollectionReceiptFirstAccounting{}
+	mi := &file_financial_collectionpayment_v1_collection_payment_proto_msgTypes[22]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CollectionReceiptFirstAccounting) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CollectionReceiptFirstAccounting) ProtoMessage() {}
+
+func (x *CollectionReceiptFirstAccounting) ProtoReflect() protoreflect.Message {
+	mi := &file_financial_collectionpayment_v1_collection_payment_proto_msgTypes[22]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CollectionReceiptFirstAccounting.ProtoReflect.Descriptor instead.
+func (*CollectionReceiptFirstAccounting) Descriptor() ([]byte, []int) {
+	return file_financial_collectionpayment_v1_collection_payment_proto_rawDescGZIP(), []int{22}
+}
+
+func (x *CollectionReceiptFirstAccounting) GetReceiptId() string {
+	if x != nil {
+		return x.ReceiptId
+	}
+	return ""
+}
+
+func (x *CollectionReceiptFirstAccounting) GetAppliedPaymentIntentId() string {
+	if x != nil {
+		return x.AppliedPaymentIntentId
+	}
+	return ""
+}
+
+func (x *CollectionReceiptFirstAccounting) GetAppliedPaymentAttemptId() string {
+	if x != nil {
+		return x.AppliedPaymentAttemptId
+	}
+	return ""
+}
+
+func (x *CollectionReceiptFirstAccounting) GetAccountedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.AccountedAt
+	}
+	return nil
+}
+
+func (x *CollectionReceiptFirstAccounting) GetHistoricalIntentStatus() CollectionHistoricalIntentStatus {
+	if x != nil {
+		return x.HistoricalIntentStatus
+	}
+	return CollectionHistoricalIntentStatus_COLLECTION_HISTORICAL_INTENT_STATUS_UNSPECIFIED
+}
+
+func (x *CollectionReceiptFirstAccounting) GetHistoricalAttemptStatus() CollectionHistoricalAttemptStatus {
+	if x != nil {
+		return x.HistoricalAttemptStatus
+	}
+	return CollectionHistoricalAttemptStatus_COLLECTION_HISTORICAL_ATTEMPT_STATUS_UNSPECIFIED
 }
 
 var File_financial_collectionpayment_v1_collection_payment_proto protoreflect.FileDescriptor
@@ -2085,7 +2992,15 @@ const file_financial_collectionpayment_v1_collection_payment_proto_rawDesc = "" 
 	"\rprovider_code\x18\x03 \x01(\tR\fproviderCode\x12O\n" +
 	"\vreturn_urls\x18\x04 \x01(\v2..parstis.financial.common.v1.PaymentReturnUrlsR\n" +
 	"returnUrls\x12<\n" +
-	"\x1aexpected_snapshot_revision\x18\x05 \x01(\x03R\x18expectedSnapshotRevision\"\xad\x01\n" +
+	"\x1aexpected_snapshot_revision\x18\x05 \x01(\x03R\x18expectedSnapshotRevision\"\x9c\x01\n" +
+	"(ReleaseUnstartedCollectionPaymentRequest\x122\n" +
+	"\x15collection_payment_id\x18\x01 \x01(\tR\x13collectionPaymentId\x12<\n" +
+	"\x1aexpected_snapshot_revision\x18\x02 \x01(\x03R\x18expectedSnapshotRevision\"\xc9\x01\n" +
+	")ReleaseUnstartedCollectionPaymentResponse\x122\n" +
+	"\x15collection_payment_id\x18\x01 \x01(\tR\x13collectionPaymentId\x12+\n" +
+	"\x11snapshot_revision\x18\x02 \x01(\x03R\x10snapshotRevision\x12;\n" +
+	"\vreleased_at\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
+	"releasedAt\"\xad\x01\n" +
 	"\x1bGetCollectionPaymentRequest\x124\n" +
 	"\x15collection_payment_id\x18\x01 \x01(\tH\x00R\x13collectionPaymentId\x12N\n" +
 	"\x06source\x18\x02 \x01(\v24.parstis.financial.common.v1.BusinessSourceReferenceH\x00R\x06sourceB\b\n" +
@@ -2106,7 +3021,7 @@ const file_financial_collectionpayment_v1_collection_payment_proto_rawDesc = "" 
 	"observedAt\x12Q\n" +
 	"\x14provider_occurred_at\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampH\x00R\x12providerOccurredAt\x88\x01\x01\x12i\n" +
 	"\x0fposting_outcome\x18\a \x01(\x0e2@.parstis.financial.collectionpayment.v1.CollectionPostingOutcomeR\x0epostingOutcomeB\x17\n" +
-	"\x15_provider_occurred_at\"\xeb\t\n" +
+	"\x15_provider_occurred_at\"\xd4\f\n" +
 	"\x1fCollectionPaymentStatusResponse\x12]\n" +
 	"\bsnapshot\x18\x01 \x01(\v2A.parstis.financial.collectionpayment.v1.CollectionPaymentSnapshotR\bsnapshot\x12W\n" +
 	"\x06status\x18\x02 \x01(\x0e2?.parstis.financial.collectionpayment.v1.CollectionPaymentStatusR\x06status\x12l\n" +
@@ -2124,7 +3039,10 @@ const file_financial_collectionpayment_v1_collection_payment_proto_rawDesc = "" 
 	"\x12aggregate_revision\x18\r \x01(\x03R\x11aggregateRevision\x12$\n" +
 	"\vreason_code\x18\x0e \x01(\tH\x06R\n" +
 	"reasonCode\x88\x01\x01\x128\n" +
-	"\x18reused_idempotent_result\x18\x0f \x01(\bR\x16reusedIdempotentResultB\x14\n" +
+	"\x18reused_idempotent_result\x18\x0f \x01(\bR\x16reusedIdempotentResult\x12W\n" +
+	"\x17reservation_released_at\x18\x10 \x01(\v2\x1a.google.protobuf.TimestampH\aR\x15reservationReleasedAt\x88\x01\x01\x12m\n" +
+	"\x11sep_retry_lineage\x18\x11 \x01(\v2A.parstis.financial.collectionpayment.v1.CollectionSepRetryLineageR\x0fsepRetryLineage\x12\x82\x01\n" +
+	"\x18receipt_first_accounting\x18\x12 \x01(\v2H.parstis.financial.collectionpayment.v1.CollectionReceiptFirstAccountingR\x16receiptFirstAccountingB\x14\n" +
 	"\x12_payment_intent_idB\x15\n" +
 	"\x13_payment_attempt_idB\x15\n" +
 	"\x13_payment_session_idB\x0f\n" +
@@ -2132,7 +3050,68 @@ const file_financial_collectionpayment_v1_collection_payment_proto_rawDesc = "" 
 	"\x11_provider_paid_atB\f\n" +
 	"\n" +
 	"_posted_atB\x0e\n" +
-	"\f_reason_code*\x8e\x02\n" +
+	"\f_reason_codeB\x1a\n" +
+	"\x18_reservation_released_at\"\xb1\x04\n" +
+	"\x1eAdmitCollectionSepRetryRequest\x122\n" +
+	"\x15collection_payment_id\x18\x01 \x01(\tR\x13collectionPaymentId\x12<\n" +
+	"\x1aexpected_snapshot_revision\x18\x02 \x01(\x03R\x18expectedSnapshotRevision\x12;\n" +
+	"\x1aprevious_payment_intent_id\x18\x03 \x01(\tR\x17previousPaymentIntentId\x12=\n" +
+	"\x1bprevious_payment_attempt_id\x18\x04 \x01(\tR\x18previousPaymentAttemptId\x12!\n" +
+	"\foperation_id\x18\x05 \x01(\tR\voperationId\x126\n" +
+	"\x17consent_evidence_sha256\x18\x06 \x01(\tR\x15consentEvidenceSha256\x128\n" +
+	"\x18customer_confirmed_retry\x18\a \x01(\bR\x16customerConfirmedRetry\x12]\n" +
+	"\n" +
+	"retry_mode\x18\b \x01(\x0e2>.parstis.financial.collectionpayment.v1.CollectionSepRetryModeR\tretryMode\x12-\n" +
+	"\x12disclosure_version\x18\t \x01(\tR\x11disclosureVersion\"\xf3\x05\n" +
+	"\x1bCollectionSepRetryAdmission\x12!\n" +
+	"\fadmission_id\x18\x01 \x01(\tR\vadmissionId\x122\n" +
+	"\x15collection_payment_id\x18\x02 \x01(\tR\x13collectionPaymentId\x12+\n" +
+	"\x11snapshot_revision\x18\x03 \x01(\x03R\x10snapshotRevision\x12;\n" +
+	"\x1aprevious_payment_intent_id\x18\x04 \x01(\tR\x17previousPaymentIntentId\x12=\n" +
+	"\x1bprevious_payment_attempt_id\x18\x05 \x01(\tR\x18previousPaymentAttemptId\x12]\n" +
+	"\n" +
+	"retry_mode\x18\x06 \x01(\x0e2>.parstis.financial.collectionpayment.v1.CollectionSepRetryModeR\tretryMode\x12;\n" +
+	"\vaccepted_at\x18\a \x01(\v2\x1a.google.protobuf.TimestampR\n" +
+	"acceptedAt\x12a\n" +
+	"\x06status\x18\b \x01(\x0e2I.parstis.financial.collectionpayment.v1.CollectionSepRetryAdmissionStatusR\x06status\x12F\n" +
+	"\x1dreplacement_payment_intent_id\x18\t \x01(\tH\x00R\x1areplacementPaymentIntentId\x88\x01\x01\x12H\n" +
+	"\x1ereplacement_payment_attempt_id\x18\n" +
+	" \x01(\tH\x01R\x1breplacementPaymentAttemptId\x88\x01\x01B \n" +
+	"\x1e_replacement_payment_intent_idB!\n" +
+	"\x1f_replacement_payment_attempt_id\"\xc2\x02\n" +
+	"$StartCollectionSepReplacementRequest\x12[\n" +
+	"\x05start\x18\x01 \x01(\v2E.parstis.financial.collectionpayment.v1.StartCollectionPaymentRequestR\x05start\x12!\n" +
+	"\fadmission_id\x18\x02 \x01(\tR\vadmissionId\x12;\n" +
+	"\x1aprevious_payment_intent_id\x18\x03 \x01(\tR\x17previousPaymentIntentId\x12]\n" +
+	"\n" +
+	"retry_mode\x18\x04 \x01(\x0e2>.parstis.financial.collectionpayment.v1.CollectionSepRetryModeR\tretryMode\"\x9d\x02\n" +
+	"%StartCollectionSepReplacementResponse\x122\n" +
+	"\x15collection_payment_id\x18\x01 \x01(\tR\x13collectionPaymentId\x12*\n" +
+	"\x11payment_intent_id\x18\x02 \x01(\tR\x0fpaymentIntentId\x12,\n" +
+	"\x12payment_attempt_id\x18\x03 \x01(\tR\x10paymentAttemptId\x12,\n" +
+	"\x12payment_session_id\x18\x04 \x01(\tR\x10paymentSessionId\x128\n" +
+	"\x18reused_idempotent_result\x18\x05 \x01(\bR\x16reusedIdempotentResult\"\x92\x05\n" +
+	"\x19CollectionSepRetryLineage\x12!\n" +
+	"\fadmission_id\x18\x01 \x01(\tR\vadmissionId\x12;\n" +
+	"\x1aprevious_payment_intent_id\x18\x02 \x01(\tR\x17previousPaymentIntentId\x12=\n" +
+	"\x1bprevious_payment_attempt_id\x18\x03 \x01(\tR\x18previousPaymentAttemptId\x12]\n" +
+	"\n" +
+	"retry_mode\x18\x04 \x01(\x0e2>.parstis.financial.collectionpayment.v1.CollectionSepRetryModeR\tretryMode\x12F\n" +
+	"\x1dreplacement_payment_intent_id\x18\x05 \x01(\tH\x00R\x1areplacementPaymentIntentId\x88\x01\x01\x12H\n" +
+	"\x1ereplacement_payment_attempt_id\x18\x06 \x01(\tH\x01R\x1breplacementPaymentAttemptId\x88\x01\x01\x12H\n" +
+	"\x1ereplacement_payment_session_id\x18\a \x01(\tH\x02R\x1breplacementPaymentSessionId\x88\x01\x01\x123\n" +
+	"\x15predecessor_collected\x18\b \x01(\bR\x14predecessorCollectedB \n" +
+	"\x1e_replacement_payment_intent_idB!\n" +
+	"\x1f_replacement_payment_attempt_idB!\n" +
+	"\x1f_replacement_payment_session_id\"\x85\x04\n" +
+	" CollectionReceiptFirstAccounting\x12\x1d\n" +
+	"\n" +
+	"receipt_id\x18\x01 \x01(\tR\treceiptId\x129\n" +
+	"\x19applied_payment_intent_id\x18\x02 \x01(\tR\x16appliedPaymentIntentId\x12;\n" +
+	"\x1aapplied_payment_attempt_id\x18\x03 \x01(\tR\x17appliedPaymentAttemptId\x12=\n" +
+	"\faccounted_at\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\vaccountedAt\x12\x82\x01\n" +
+	"\x18historical_intent_status\x18\x05 \x01(\x0e2H.parstis.financial.collectionpayment.v1.CollectionHistoricalIntentStatusR\x16historicalIntentStatus\x12\x85\x01\n" +
+	"\x19historical_attempt_status\x18\x06 \x01(\x0e2I.parstis.financial.collectionpayment.v1.CollectionHistoricalAttemptStatusR\x17historicalAttemptStatus*\x8e\x02\n" +
 	"\x17CollectionComponentType\x12)\n" +
 	"%COLLECTION_COMPONENT_TYPE_UNSPECIFIED\x10\x00\x12'\n" +
 	"#COLLECTION_COMPONENT_TYPE_PRINCIPAL\x10\x01\x12&\n" +
@@ -2169,7 +3148,7 @@ const file_financial_collectionpayment_v1_collection_payment_proto_rawDesc = "" 
 	"!COLLECTION_BASIS_KIND_UNSPECIFIED\x10\x00\x12\"\n" +
 	"\x1eCOLLECTION_BASIS_KIND_PURCHASE\x10\x01\x12%\n" +
 	"!COLLECTION_BASIS_KIND_INSTALLMENT\x10\x02\x12!\n" +
-	"\x1dCOLLECTION_BASIS_KIND_SERVICE\x10\x03*\xd8\x03\n" +
+	"\x1dCOLLECTION_BASIS_KIND_SERVICE\x10\x03*\x80\x04\n" +
 	"\x17CollectionPaymentStatus\x12)\n" +
 	"%COLLECTION_PAYMENT_STATUS_UNSPECIFIED\x10\x00\x12&\n" +
 	"\"COLLECTION_PAYMENT_STATUS_PREPARED\x10\x01\x12&\n" +
@@ -2180,7 +3159,9 @@ const file_financial_collectionpayment_v1_collection_payment_proto_rawDesc = "" 
 	"#COLLECTION_PAYMENT_STATUS_SUCCEEDED\x10\x06\x12$\n" +
 	" COLLECTION_PAYMENT_STATUS_FAILED\x10\a\x12%\n" +
 	"!COLLECTION_PAYMENT_STATUS_EXPIRED\x10\b\x12+\n" +
-	"'COLLECTION_PAYMENT_STATUS_BANK_REVERSED\x10\t*\xc4\x02\n" +
+	"'COLLECTION_PAYMENT_STATUS_BANK_REVERSED\x10\t\x12&\n" +
+	"\"COLLECTION_PAYMENT_STATUS_RELEASED\x10\n" +
+	"*\xc4\x02\n" +
 	"\x19CollectionProviderOutcome\x12+\n" +
 	"'COLLECTION_PROVIDER_OUTCOME_UNSPECIFIED\x10\x00\x12+\n" +
 	"'COLLECTION_PROVIDER_OUTCOME_NOT_STARTED\x10\x01\x12'\n" +
@@ -2195,10 +3176,35 @@ const file_financial_collectionpayment_v1_collection_payment_proto_rawDesc = "" 
 	"\"COLLECTION_POSTING_OUTCOME_PENDING\x10\x02\x12%\n" +
 	"!COLLECTION_POSTING_OUTCOME_POSTED\x10\x03\x12/\n" +
 	"+COLLECTION_POSTING_OUTCOME_REVERSAL_PENDING\x10\x04\x12'\n" +
-	"#COLLECTION_POSTING_OUTCOME_REVERSED\x10\x052\x95\x04\n" +
+	"#COLLECTION_POSTING_OUTCOME_REVERSED\x10\x05*\xaa\x01\n" +
+	"\x16CollectionSepRetryMode\x12)\n" +
+	"%COLLECTION_SEP_RETRY_MODE_UNSPECIFIED\x10\x00\x12.\n" +
+	"*COLLECTION_SEP_RETRY_MODE_NEVER_DISPATCHED\x10\x01\x125\n" +
+	"1COLLECTION_SEP_RETRY_MODE_UNRESOLVED_AFTER_WINDOW\x10\x02*\xcd\x01\n" +
+	"!CollectionSepRetryAdmissionStatus\x125\n" +
+	"1COLLECTION_SEP_RETRY_ADMISSION_STATUS_UNSPECIFIED\x10\x00\x12=\n" +
+	"9COLLECTION_SEP_RETRY_ADMISSION_STATUS_RECORDED_UNCONSUMED\x10\x01\x122\n" +
+	".COLLECTION_SEP_RETRY_ADMISSION_STATUS_CONSUMED\x10\x02*\x83\x03\n" +
+	" CollectionHistoricalIntentStatus\x123\n" +
+	"/COLLECTION_HISTORICAL_INTENT_STATUS_UNSPECIFIED\x10\x00\x12/\n" +
+	"+COLLECTION_HISTORICAL_INTENT_STATUS_CREATED\x10\x01\x122\n" +
+	".COLLECTION_HISTORICAL_INTENT_STATUS_PROCESSING\x10\x02\x121\n" +
+	"-COLLECTION_HISTORICAL_INTENT_STATUS_SUCCEEDED\x10\x03\x12.\n" +
+	"*COLLECTION_HISTORICAL_INTENT_STATUS_FAILED\x10\x04\x121\n" +
+	"-COLLECTION_HISTORICAL_INTENT_STATUS_CANCELLED\x10\x05\x12/\n" +
+	"+COLLECTION_HISTORICAL_INTENT_STATUS_EXPIRED\x10\x06*\xa4\x02\n" +
+	"!CollectionHistoricalAttemptStatus\x124\n" +
+	"0COLLECTION_HISTORICAL_ATTEMPT_STATUS_UNSPECIFIED\x10\x00\x120\n" +
+	",COLLECTION_HISTORICAL_ATTEMPT_STATUS_STARTED\x10\x01\x122\n" +
+	".COLLECTION_HISTORICAL_ATTEMPT_STATUS_SUCCEEDED\x10\x02\x12/\n" +
+	"+COLLECTION_HISTORICAL_ATTEMPT_STATUS_FAILED\x10\x03\x122\n" +
+	".COLLECTION_HISTORICAL_ATTEMPT_STATUS_CANCELLED\x10\x042\xc8\b\n" +
 	"\x18CollectionPaymentService\x12\xa6\x01\n" +
 	"\x18PrepareCollectionPayment\x12G.parstis.financial.collectionpayment.v1.PrepareCollectionPaymentRequest\x1aA.parstis.financial.collectionpayment.v1.CollectionPaymentSnapshot\x12\xa8\x01\n" +
-	"\x16StartCollectionPayment\x12E.parstis.financial.collectionpayment.v1.StartCollectionPaymentRequest\x1aG.parstis.financial.collectionpayment.v1.CollectionPaymentStatusResponse\x12\xa4\x01\n" +
+	"\x16StartCollectionPayment\x12E.parstis.financial.collectionpayment.v1.StartCollectionPaymentRequest\x1aG.parstis.financial.collectionpayment.v1.CollectionPaymentStatusResponse\x12\xc8\x01\n" +
+	"!ReleaseUnstartedCollectionPayment\x12P.parstis.financial.collectionpayment.v1.ReleaseUnstartedCollectionPaymentRequest\x1aQ.parstis.financial.collectionpayment.v1.ReleaseUnstartedCollectionPaymentResponse\x12\xa6\x01\n" +
+	"\x17AdmitCollectionSepRetry\x12F.parstis.financial.collectionpayment.v1.AdmitCollectionSepRetryRequest\x1aC.parstis.financial.collectionpayment.v1.CollectionSepRetryAdmission\x12\xbc\x01\n" +
+	"\x1dStartCollectionSepReplacement\x12L.parstis.financial.collectionpayment.v1.StartCollectionSepReplacementRequest\x1aM.parstis.financial.collectionpayment.v1.StartCollectionSepReplacementResponse\x12\xa4\x01\n" +
 	"\x14GetCollectionPayment\x12C.parstis.financial.collectionpayment.v1.GetCollectionPaymentRequest\x1aG.parstis.financial.collectionpayment.v1.CollectionPaymentStatusResponseB^Z\\github.com/parstis/bnpl-backend/gen/proto/financial/collectionpayment/v1;collectionpaymentv1b\x06proto3"
 
 var (
@@ -2213,96 +3219,128 @@ func file_financial_collectionpayment_v1_collection_payment_proto_rawDescGZIP() 
 	return file_financial_collectionpayment_v1_collection_payment_proto_rawDescData
 }
 
-var file_financial_collectionpayment_v1_collection_payment_proto_enumTypes = make([]protoimpl.EnumInfo, 9)
-var file_financial_collectionpayment_v1_collection_payment_proto_msgTypes = make([]protoimpl.MessageInfo, 15)
+var file_financial_collectionpayment_v1_collection_payment_proto_enumTypes = make([]protoimpl.EnumInfo, 13)
+var file_financial_collectionpayment_v1_collection_payment_proto_msgTypes = make([]protoimpl.MessageInfo, 23)
 var file_financial_collectionpayment_v1_collection_payment_proto_goTypes = []any{
-	(CollectionComponentType)(0),            // 0: parstis.financial.collectionpayment.v1.CollectionComponentType
-	(CollectionAdjustmentType)(0),           // 1: parstis.financial.collectionpayment.v1.CollectionAdjustmentType
-	(CollectionFundingModel)(0),             // 2: parstis.financial.collectionpayment.v1.CollectionFundingModel
-	(CollectionPartyType)(0),                // 3: parstis.financial.collectionpayment.v1.CollectionPartyType
-	(CollectionAllocationPurpose)(0),        // 4: parstis.financial.collectionpayment.v1.CollectionAllocationPurpose
-	(CollectionBasisKind)(0),                // 5: parstis.financial.collectionpayment.v1.CollectionBasisKind
-	(CollectionPaymentStatus)(0),            // 6: parstis.financial.collectionpayment.v1.CollectionPaymentStatus
-	(CollectionProviderOutcome)(0),          // 7: parstis.financial.collectionpayment.v1.CollectionProviderOutcome
-	(CollectionPostingOutcome)(0),           // 8: parstis.financial.collectionpayment.v1.CollectionPostingOutcome
-	(*CollectionParty)(nil),                 // 9: parstis.financial.collectionpayment.v1.CollectionParty
-	(*CollectionAssessment)(nil),            // 10: parstis.financial.collectionpayment.v1.CollectionAssessment
-	(*CollectionFundingShare)(nil),          // 11: parstis.financial.collectionpayment.v1.CollectionFundingShare
-	(*CollectionAllocation)(nil),            // 12: parstis.financial.collectionpayment.v1.CollectionAllocation
-	(*CollectionTaxContext)(nil),            // 13: parstis.financial.collectionpayment.v1.CollectionTaxContext
-	(*CollectionAdjustment)(nil),            // 14: parstis.financial.collectionpayment.v1.CollectionAdjustment
-	(*CollectionComponent)(nil),             // 15: parstis.financial.collectionpayment.v1.CollectionComponent
-	(*CollectionItem)(nil),                  // 16: parstis.financial.collectionpayment.v1.CollectionItem
-	(*PrepareCollectionPaymentRequest)(nil), // 17: parstis.financial.collectionpayment.v1.PrepareCollectionPaymentRequest
-	(*CollectionPaymentSnapshot)(nil),       // 18: parstis.financial.collectionpayment.v1.CollectionPaymentSnapshot
-	(*StartCollectionPaymentRequest)(nil),   // 19: parstis.financial.collectionpayment.v1.StartCollectionPaymentRequest
-	(*GetCollectionPaymentRequest)(nil),     // 20: parstis.financial.collectionpayment.v1.GetCollectionPaymentRequest
-	(*CollectionPostedAllocation)(nil),      // 21: parstis.financial.collectionpayment.v1.CollectionPostedAllocation
-	(*CollectionBankReversal)(nil),          // 22: parstis.financial.collectionpayment.v1.CollectionBankReversal
-	(*CollectionPaymentStatusResponse)(nil), // 23: parstis.financial.collectionpayment.v1.CollectionPaymentStatusResponse
-	(*v1.BusinessSourceReference)(nil),      // 24: parstis.financial.common.v1.BusinessSourceReference
-	(*timestamppb.Timestamp)(nil),           // 25: google.protobuf.Timestamp
-	(*v1.Money)(nil),                        // 26: parstis.financial.common.v1.Money
-	(*v1.PaymentReturnUrls)(nil),            // 27: parstis.financial.common.v1.PaymentReturnUrls
+	(CollectionComponentType)(0),                      // 0: parstis.financial.collectionpayment.v1.CollectionComponentType
+	(CollectionAdjustmentType)(0),                     // 1: parstis.financial.collectionpayment.v1.CollectionAdjustmentType
+	(CollectionFundingModel)(0),                       // 2: parstis.financial.collectionpayment.v1.CollectionFundingModel
+	(CollectionPartyType)(0),                          // 3: parstis.financial.collectionpayment.v1.CollectionPartyType
+	(CollectionAllocationPurpose)(0),                  // 4: parstis.financial.collectionpayment.v1.CollectionAllocationPurpose
+	(CollectionBasisKind)(0),                          // 5: parstis.financial.collectionpayment.v1.CollectionBasisKind
+	(CollectionPaymentStatus)(0),                      // 6: parstis.financial.collectionpayment.v1.CollectionPaymentStatus
+	(CollectionProviderOutcome)(0),                    // 7: parstis.financial.collectionpayment.v1.CollectionProviderOutcome
+	(CollectionPostingOutcome)(0),                     // 8: parstis.financial.collectionpayment.v1.CollectionPostingOutcome
+	(CollectionSepRetryMode)(0),                       // 9: parstis.financial.collectionpayment.v1.CollectionSepRetryMode
+	(CollectionSepRetryAdmissionStatus)(0),            // 10: parstis.financial.collectionpayment.v1.CollectionSepRetryAdmissionStatus
+	(CollectionHistoricalIntentStatus)(0),             // 11: parstis.financial.collectionpayment.v1.CollectionHistoricalIntentStatus
+	(CollectionHistoricalAttemptStatus)(0),            // 12: parstis.financial.collectionpayment.v1.CollectionHistoricalAttemptStatus
+	(*CollectionParty)(nil),                           // 13: parstis.financial.collectionpayment.v1.CollectionParty
+	(*CollectionAssessment)(nil),                      // 14: parstis.financial.collectionpayment.v1.CollectionAssessment
+	(*CollectionFundingShare)(nil),                    // 15: parstis.financial.collectionpayment.v1.CollectionFundingShare
+	(*CollectionAllocation)(nil),                      // 16: parstis.financial.collectionpayment.v1.CollectionAllocation
+	(*CollectionTaxContext)(nil),                      // 17: parstis.financial.collectionpayment.v1.CollectionTaxContext
+	(*CollectionAdjustment)(nil),                      // 18: parstis.financial.collectionpayment.v1.CollectionAdjustment
+	(*CollectionComponent)(nil),                       // 19: parstis.financial.collectionpayment.v1.CollectionComponent
+	(*CollectionItem)(nil),                            // 20: parstis.financial.collectionpayment.v1.CollectionItem
+	(*PrepareCollectionPaymentRequest)(nil),           // 21: parstis.financial.collectionpayment.v1.PrepareCollectionPaymentRequest
+	(*CollectionPaymentSnapshot)(nil),                 // 22: parstis.financial.collectionpayment.v1.CollectionPaymentSnapshot
+	(*StartCollectionPaymentRequest)(nil),             // 23: parstis.financial.collectionpayment.v1.StartCollectionPaymentRequest
+	(*ReleaseUnstartedCollectionPaymentRequest)(nil),  // 24: parstis.financial.collectionpayment.v1.ReleaseUnstartedCollectionPaymentRequest
+	(*ReleaseUnstartedCollectionPaymentResponse)(nil), // 25: parstis.financial.collectionpayment.v1.ReleaseUnstartedCollectionPaymentResponse
+	(*GetCollectionPaymentRequest)(nil),               // 26: parstis.financial.collectionpayment.v1.GetCollectionPaymentRequest
+	(*CollectionPostedAllocation)(nil),                // 27: parstis.financial.collectionpayment.v1.CollectionPostedAllocation
+	(*CollectionBankReversal)(nil),                    // 28: parstis.financial.collectionpayment.v1.CollectionBankReversal
+	(*CollectionPaymentStatusResponse)(nil),           // 29: parstis.financial.collectionpayment.v1.CollectionPaymentStatusResponse
+	(*AdmitCollectionSepRetryRequest)(nil),            // 30: parstis.financial.collectionpayment.v1.AdmitCollectionSepRetryRequest
+	(*CollectionSepRetryAdmission)(nil),               // 31: parstis.financial.collectionpayment.v1.CollectionSepRetryAdmission
+	(*StartCollectionSepReplacementRequest)(nil),      // 32: parstis.financial.collectionpayment.v1.StartCollectionSepReplacementRequest
+	(*StartCollectionSepReplacementResponse)(nil),     // 33: parstis.financial.collectionpayment.v1.StartCollectionSepReplacementResponse
+	(*CollectionSepRetryLineage)(nil),                 // 34: parstis.financial.collectionpayment.v1.CollectionSepRetryLineage
+	(*CollectionReceiptFirstAccounting)(nil),          // 35: parstis.financial.collectionpayment.v1.CollectionReceiptFirstAccounting
+	(*v1.BusinessSourceReference)(nil),                // 36: parstis.financial.common.v1.BusinessSourceReference
+	(*timestamppb.Timestamp)(nil),                     // 37: google.protobuf.Timestamp
+	(*v1.Money)(nil),                                  // 38: parstis.financial.common.v1.Money
+	(*v1.PaymentReturnUrls)(nil),                      // 39: parstis.financial.common.v1.PaymentReturnUrls
 }
 var file_financial_collectionpayment_v1_collection_payment_proto_depIdxs = []int32{
 	3,  // 0: parstis.financial.collectionpayment.v1.CollectionParty.type:type_name -> parstis.financial.collectionpayment.v1.CollectionPartyType
-	24, // 1: parstis.financial.collectionpayment.v1.CollectionAssessment.source:type_name -> parstis.financial.common.v1.BusinessSourceReference
-	25, // 2: parstis.financial.collectionpayment.v1.CollectionAssessment.assessed_at:type_name -> google.protobuf.Timestamp
+	36, // 1: parstis.financial.collectionpayment.v1.CollectionAssessment.source:type_name -> parstis.financial.common.v1.BusinessSourceReference
+	37, // 2: parstis.financial.collectionpayment.v1.CollectionAssessment.assessed_at:type_name -> google.protobuf.Timestamp
 	2,  // 3: parstis.financial.collectionpayment.v1.CollectionFundingShare.model:type_name -> parstis.financial.collectionpayment.v1.CollectionFundingModel
-	9,  // 4: parstis.financial.collectionpayment.v1.CollectionFundingShare.funder:type_name -> parstis.financial.collectionpayment.v1.CollectionParty
+	13, // 4: parstis.financial.collectionpayment.v1.CollectionFundingShare.funder:type_name -> parstis.financial.collectionpayment.v1.CollectionParty
 	4,  // 5: parstis.financial.collectionpayment.v1.CollectionAllocation.purpose:type_name -> parstis.financial.collectionpayment.v1.CollectionAllocationPurpose
-	9,  // 6: parstis.financial.collectionpayment.v1.CollectionAllocation.beneficiary:type_name -> parstis.financial.collectionpayment.v1.CollectionParty
-	26, // 7: parstis.financial.collectionpayment.v1.CollectionAllocation.amount:type_name -> parstis.financial.common.v1.Money
-	9,  // 8: parstis.financial.collectionpayment.v1.CollectionTaxContext.liable_party:type_name -> parstis.financial.collectionpayment.v1.CollectionParty
+	13, // 6: parstis.financial.collectionpayment.v1.CollectionAllocation.beneficiary:type_name -> parstis.financial.collectionpayment.v1.CollectionParty
+	38, // 7: parstis.financial.collectionpayment.v1.CollectionAllocation.amount:type_name -> parstis.financial.common.v1.Money
+	13, // 8: parstis.financial.collectionpayment.v1.CollectionTaxContext.liable_party:type_name -> parstis.financial.collectionpayment.v1.CollectionParty
 	1,  // 9: parstis.financial.collectionpayment.v1.CollectionAdjustment.type:type_name -> parstis.financial.collectionpayment.v1.CollectionAdjustmentType
-	26, // 10: parstis.financial.collectionpayment.v1.CollectionAdjustment.amount:type_name -> parstis.financial.common.v1.Money
-	10, // 11: parstis.financial.collectionpayment.v1.CollectionAdjustment.assessment:type_name -> parstis.financial.collectionpayment.v1.CollectionAssessment
+	38, // 10: parstis.financial.collectionpayment.v1.CollectionAdjustment.amount:type_name -> parstis.financial.common.v1.Money
+	14, // 11: parstis.financial.collectionpayment.v1.CollectionAdjustment.assessment:type_name -> parstis.financial.collectionpayment.v1.CollectionAssessment
 	0,  // 12: parstis.financial.collectionpayment.v1.CollectionComponent.type:type_name -> parstis.financial.collectionpayment.v1.CollectionComponentType
-	10, // 13: parstis.financial.collectionpayment.v1.CollectionComponent.assessment:type_name -> parstis.financial.collectionpayment.v1.CollectionAssessment
-	26, // 14: parstis.financial.collectionpayment.v1.CollectionComponent.gross_amount:type_name -> parstis.financial.common.v1.Money
-	14, // 15: parstis.financial.collectionpayment.v1.CollectionComponent.adjustments:type_name -> parstis.financial.collectionpayment.v1.CollectionAdjustment
-	26, // 16: parstis.financial.collectionpayment.v1.CollectionComponent.net_amount:type_name -> parstis.financial.common.v1.Money
-	12, // 17: parstis.financial.collectionpayment.v1.CollectionComponent.allocations:type_name -> parstis.financial.collectionpayment.v1.CollectionAllocation
-	13, // 18: parstis.financial.collectionpayment.v1.CollectionComponent.tax_context:type_name -> parstis.financial.collectionpayment.v1.CollectionTaxContext
-	24, // 19: parstis.financial.collectionpayment.v1.CollectionItem.source:type_name -> parstis.financial.common.v1.BusinessSourceReference
-	11, // 20: parstis.financial.collectionpayment.v1.CollectionItem.funding_shares:type_name -> parstis.financial.collectionpayment.v1.CollectionFundingShare
-	15, // 21: parstis.financial.collectionpayment.v1.CollectionItem.components:type_name -> parstis.financial.collectionpayment.v1.CollectionComponent
+	14, // 13: parstis.financial.collectionpayment.v1.CollectionComponent.assessment:type_name -> parstis.financial.collectionpayment.v1.CollectionAssessment
+	38, // 14: parstis.financial.collectionpayment.v1.CollectionComponent.gross_amount:type_name -> parstis.financial.common.v1.Money
+	18, // 15: parstis.financial.collectionpayment.v1.CollectionComponent.adjustments:type_name -> parstis.financial.collectionpayment.v1.CollectionAdjustment
+	38, // 16: parstis.financial.collectionpayment.v1.CollectionComponent.net_amount:type_name -> parstis.financial.common.v1.Money
+	16, // 17: parstis.financial.collectionpayment.v1.CollectionComponent.allocations:type_name -> parstis.financial.collectionpayment.v1.CollectionAllocation
+	17, // 18: parstis.financial.collectionpayment.v1.CollectionComponent.tax_context:type_name -> parstis.financial.collectionpayment.v1.CollectionTaxContext
+	36, // 19: parstis.financial.collectionpayment.v1.CollectionItem.source:type_name -> parstis.financial.common.v1.BusinessSourceReference
+	15, // 20: parstis.financial.collectionpayment.v1.CollectionItem.funding_shares:type_name -> parstis.financial.collectionpayment.v1.CollectionFundingShare
+	19, // 21: parstis.financial.collectionpayment.v1.CollectionItem.components:type_name -> parstis.financial.collectionpayment.v1.CollectionComponent
 	5,  // 22: parstis.financial.collectionpayment.v1.CollectionItem.basis_kind:type_name -> parstis.financial.collectionpayment.v1.CollectionBasisKind
-	24, // 23: parstis.financial.collectionpayment.v1.PrepareCollectionPaymentRequest.source:type_name -> parstis.financial.common.v1.BusinessSourceReference
-	16, // 24: parstis.financial.collectionpayment.v1.PrepareCollectionPaymentRequest.items:type_name -> parstis.financial.collectionpayment.v1.CollectionItem
-	26, // 25: parstis.financial.collectionpayment.v1.PrepareCollectionPaymentRequest.payment_amount:type_name -> parstis.financial.common.v1.Money
-	24, // 26: parstis.financial.collectionpayment.v1.CollectionPaymentSnapshot.source:type_name -> parstis.financial.common.v1.BusinessSourceReference
-	16, // 27: parstis.financial.collectionpayment.v1.CollectionPaymentSnapshot.items:type_name -> parstis.financial.collectionpayment.v1.CollectionItem
-	26, // 28: parstis.financial.collectionpayment.v1.CollectionPaymentSnapshot.payment_amount:type_name -> parstis.financial.common.v1.Money
-	25, // 29: parstis.financial.collectionpayment.v1.CollectionPaymentSnapshot.accepted_at:type_name -> google.protobuf.Timestamp
-	25, // 30: parstis.financial.collectionpayment.v1.CollectionPaymentSnapshot.expires_at:type_name -> google.protobuf.Timestamp
-	27, // 31: parstis.financial.collectionpayment.v1.StartCollectionPaymentRequest.return_urls:type_name -> parstis.financial.common.v1.PaymentReturnUrls
-	24, // 32: parstis.financial.collectionpayment.v1.GetCollectionPaymentRequest.source:type_name -> parstis.financial.common.v1.BusinessSourceReference
-	26, // 33: parstis.financial.collectionpayment.v1.CollectionPostedAllocation.amount:type_name -> parstis.financial.common.v1.Money
-	26, // 34: parstis.financial.collectionpayment.v1.CollectionBankReversal.amount:type_name -> parstis.financial.common.v1.Money
-	25, // 35: parstis.financial.collectionpayment.v1.CollectionBankReversal.observed_at:type_name -> google.protobuf.Timestamp
-	25, // 36: parstis.financial.collectionpayment.v1.CollectionBankReversal.provider_occurred_at:type_name -> google.protobuf.Timestamp
-	8,  // 37: parstis.financial.collectionpayment.v1.CollectionBankReversal.posting_outcome:type_name -> parstis.financial.collectionpayment.v1.CollectionPostingOutcome
-	18, // 38: parstis.financial.collectionpayment.v1.CollectionPaymentStatusResponse.snapshot:type_name -> parstis.financial.collectionpayment.v1.CollectionPaymentSnapshot
-	6,  // 39: parstis.financial.collectionpayment.v1.CollectionPaymentStatusResponse.status:type_name -> parstis.financial.collectionpayment.v1.CollectionPaymentStatus
-	7,  // 40: parstis.financial.collectionpayment.v1.CollectionPaymentStatusResponse.provider_outcome:type_name -> parstis.financial.collectionpayment.v1.CollectionProviderOutcome
-	8,  // 41: parstis.financial.collectionpayment.v1.CollectionPaymentStatusResponse.posting_outcome:type_name -> parstis.financial.collectionpayment.v1.CollectionPostingOutcome
-	25, // 42: parstis.financial.collectionpayment.v1.CollectionPaymentStatusResponse.provider_paid_at:type_name -> google.protobuf.Timestamp
-	25, // 43: parstis.financial.collectionpayment.v1.CollectionPaymentStatusResponse.posted_at:type_name -> google.protobuf.Timestamp
-	21, // 44: parstis.financial.collectionpayment.v1.CollectionPaymentStatusResponse.posted_allocations:type_name -> parstis.financial.collectionpayment.v1.CollectionPostedAllocation
-	22, // 45: parstis.financial.collectionpayment.v1.CollectionPaymentStatusResponse.bank_reversals:type_name -> parstis.financial.collectionpayment.v1.CollectionBankReversal
-	17, // 46: parstis.financial.collectionpayment.v1.CollectionPaymentService.PrepareCollectionPayment:input_type -> parstis.financial.collectionpayment.v1.PrepareCollectionPaymentRequest
-	19, // 47: parstis.financial.collectionpayment.v1.CollectionPaymentService.StartCollectionPayment:input_type -> parstis.financial.collectionpayment.v1.StartCollectionPaymentRequest
-	20, // 48: parstis.financial.collectionpayment.v1.CollectionPaymentService.GetCollectionPayment:input_type -> parstis.financial.collectionpayment.v1.GetCollectionPaymentRequest
-	18, // 49: parstis.financial.collectionpayment.v1.CollectionPaymentService.PrepareCollectionPayment:output_type -> parstis.financial.collectionpayment.v1.CollectionPaymentSnapshot
-	23, // 50: parstis.financial.collectionpayment.v1.CollectionPaymentService.StartCollectionPayment:output_type -> parstis.financial.collectionpayment.v1.CollectionPaymentStatusResponse
-	23, // 51: parstis.financial.collectionpayment.v1.CollectionPaymentService.GetCollectionPayment:output_type -> parstis.financial.collectionpayment.v1.CollectionPaymentStatusResponse
-	49, // [49:52] is the sub-list for method output_type
-	46, // [46:49] is the sub-list for method input_type
-	46, // [46:46] is the sub-list for extension type_name
-	46, // [46:46] is the sub-list for extension extendee
-	0,  // [0:46] is the sub-list for field type_name
+	36, // 23: parstis.financial.collectionpayment.v1.PrepareCollectionPaymentRequest.source:type_name -> parstis.financial.common.v1.BusinessSourceReference
+	20, // 24: parstis.financial.collectionpayment.v1.PrepareCollectionPaymentRequest.items:type_name -> parstis.financial.collectionpayment.v1.CollectionItem
+	38, // 25: parstis.financial.collectionpayment.v1.PrepareCollectionPaymentRequest.payment_amount:type_name -> parstis.financial.common.v1.Money
+	36, // 26: parstis.financial.collectionpayment.v1.CollectionPaymentSnapshot.source:type_name -> parstis.financial.common.v1.BusinessSourceReference
+	20, // 27: parstis.financial.collectionpayment.v1.CollectionPaymentSnapshot.items:type_name -> parstis.financial.collectionpayment.v1.CollectionItem
+	38, // 28: parstis.financial.collectionpayment.v1.CollectionPaymentSnapshot.payment_amount:type_name -> parstis.financial.common.v1.Money
+	37, // 29: parstis.financial.collectionpayment.v1.CollectionPaymentSnapshot.accepted_at:type_name -> google.protobuf.Timestamp
+	37, // 30: parstis.financial.collectionpayment.v1.CollectionPaymentSnapshot.expires_at:type_name -> google.protobuf.Timestamp
+	39, // 31: parstis.financial.collectionpayment.v1.StartCollectionPaymentRequest.return_urls:type_name -> parstis.financial.common.v1.PaymentReturnUrls
+	37, // 32: parstis.financial.collectionpayment.v1.ReleaseUnstartedCollectionPaymentResponse.released_at:type_name -> google.protobuf.Timestamp
+	36, // 33: parstis.financial.collectionpayment.v1.GetCollectionPaymentRequest.source:type_name -> parstis.financial.common.v1.BusinessSourceReference
+	38, // 34: parstis.financial.collectionpayment.v1.CollectionPostedAllocation.amount:type_name -> parstis.financial.common.v1.Money
+	38, // 35: parstis.financial.collectionpayment.v1.CollectionBankReversal.amount:type_name -> parstis.financial.common.v1.Money
+	37, // 36: parstis.financial.collectionpayment.v1.CollectionBankReversal.observed_at:type_name -> google.protobuf.Timestamp
+	37, // 37: parstis.financial.collectionpayment.v1.CollectionBankReversal.provider_occurred_at:type_name -> google.protobuf.Timestamp
+	8,  // 38: parstis.financial.collectionpayment.v1.CollectionBankReversal.posting_outcome:type_name -> parstis.financial.collectionpayment.v1.CollectionPostingOutcome
+	22, // 39: parstis.financial.collectionpayment.v1.CollectionPaymentStatusResponse.snapshot:type_name -> parstis.financial.collectionpayment.v1.CollectionPaymentSnapshot
+	6,  // 40: parstis.financial.collectionpayment.v1.CollectionPaymentStatusResponse.status:type_name -> parstis.financial.collectionpayment.v1.CollectionPaymentStatus
+	7,  // 41: parstis.financial.collectionpayment.v1.CollectionPaymentStatusResponse.provider_outcome:type_name -> parstis.financial.collectionpayment.v1.CollectionProviderOutcome
+	8,  // 42: parstis.financial.collectionpayment.v1.CollectionPaymentStatusResponse.posting_outcome:type_name -> parstis.financial.collectionpayment.v1.CollectionPostingOutcome
+	37, // 43: parstis.financial.collectionpayment.v1.CollectionPaymentStatusResponse.provider_paid_at:type_name -> google.protobuf.Timestamp
+	37, // 44: parstis.financial.collectionpayment.v1.CollectionPaymentStatusResponse.posted_at:type_name -> google.protobuf.Timestamp
+	27, // 45: parstis.financial.collectionpayment.v1.CollectionPaymentStatusResponse.posted_allocations:type_name -> parstis.financial.collectionpayment.v1.CollectionPostedAllocation
+	28, // 46: parstis.financial.collectionpayment.v1.CollectionPaymentStatusResponse.bank_reversals:type_name -> parstis.financial.collectionpayment.v1.CollectionBankReversal
+	37, // 47: parstis.financial.collectionpayment.v1.CollectionPaymentStatusResponse.reservation_released_at:type_name -> google.protobuf.Timestamp
+	34, // 48: parstis.financial.collectionpayment.v1.CollectionPaymentStatusResponse.sep_retry_lineage:type_name -> parstis.financial.collectionpayment.v1.CollectionSepRetryLineage
+	35, // 49: parstis.financial.collectionpayment.v1.CollectionPaymentStatusResponse.receipt_first_accounting:type_name -> parstis.financial.collectionpayment.v1.CollectionReceiptFirstAccounting
+	9,  // 50: parstis.financial.collectionpayment.v1.AdmitCollectionSepRetryRequest.retry_mode:type_name -> parstis.financial.collectionpayment.v1.CollectionSepRetryMode
+	9,  // 51: parstis.financial.collectionpayment.v1.CollectionSepRetryAdmission.retry_mode:type_name -> parstis.financial.collectionpayment.v1.CollectionSepRetryMode
+	37, // 52: parstis.financial.collectionpayment.v1.CollectionSepRetryAdmission.accepted_at:type_name -> google.protobuf.Timestamp
+	10, // 53: parstis.financial.collectionpayment.v1.CollectionSepRetryAdmission.status:type_name -> parstis.financial.collectionpayment.v1.CollectionSepRetryAdmissionStatus
+	23, // 54: parstis.financial.collectionpayment.v1.StartCollectionSepReplacementRequest.start:type_name -> parstis.financial.collectionpayment.v1.StartCollectionPaymentRequest
+	9,  // 55: parstis.financial.collectionpayment.v1.StartCollectionSepReplacementRequest.retry_mode:type_name -> parstis.financial.collectionpayment.v1.CollectionSepRetryMode
+	9,  // 56: parstis.financial.collectionpayment.v1.CollectionSepRetryLineage.retry_mode:type_name -> parstis.financial.collectionpayment.v1.CollectionSepRetryMode
+	37, // 57: parstis.financial.collectionpayment.v1.CollectionReceiptFirstAccounting.accounted_at:type_name -> google.protobuf.Timestamp
+	11, // 58: parstis.financial.collectionpayment.v1.CollectionReceiptFirstAccounting.historical_intent_status:type_name -> parstis.financial.collectionpayment.v1.CollectionHistoricalIntentStatus
+	12, // 59: parstis.financial.collectionpayment.v1.CollectionReceiptFirstAccounting.historical_attempt_status:type_name -> parstis.financial.collectionpayment.v1.CollectionHistoricalAttemptStatus
+	21, // 60: parstis.financial.collectionpayment.v1.CollectionPaymentService.PrepareCollectionPayment:input_type -> parstis.financial.collectionpayment.v1.PrepareCollectionPaymentRequest
+	23, // 61: parstis.financial.collectionpayment.v1.CollectionPaymentService.StartCollectionPayment:input_type -> parstis.financial.collectionpayment.v1.StartCollectionPaymentRequest
+	24, // 62: parstis.financial.collectionpayment.v1.CollectionPaymentService.ReleaseUnstartedCollectionPayment:input_type -> parstis.financial.collectionpayment.v1.ReleaseUnstartedCollectionPaymentRequest
+	30, // 63: parstis.financial.collectionpayment.v1.CollectionPaymentService.AdmitCollectionSepRetry:input_type -> parstis.financial.collectionpayment.v1.AdmitCollectionSepRetryRequest
+	32, // 64: parstis.financial.collectionpayment.v1.CollectionPaymentService.StartCollectionSepReplacement:input_type -> parstis.financial.collectionpayment.v1.StartCollectionSepReplacementRequest
+	26, // 65: parstis.financial.collectionpayment.v1.CollectionPaymentService.GetCollectionPayment:input_type -> parstis.financial.collectionpayment.v1.GetCollectionPaymentRequest
+	22, // 66: parstis.financial.collectionpayment.v1.CollectionPaymentService.PrepareCollectionPayment:output_type -> parstis.financial.collectionpayment.v1.CollectionPaymentSnapshot
+	29, // 67: parstis.financial.collectionpayment.v1.CollectionPaymentService.StartCollectionPayment:output_type -> parstis.financial.collectionpayment.v1.CollectionPaymentStatusResponse
+	25, // 68: parstis.financial.collectionpayment.v1.CollectionPaymentService.ReleaseUnstartedCollectionPayment:output_type -> parstis.financial.collectionpayment.v1.ReleaseUnstartedCollectionPaymentResponse
+	31, // 69: parstis.financial.collectionpayment.v1.CollectionPaymentService.AdmitCollectionSepRetry:output_type -> parstis.financial.collectionpayment.v1.CollectionSepRetryAdmission
+	33, // 70: parstis.financial.collectionpayment.v1.CollectionPaymentService.StartCollectionSepReplacement:output_type -> parstis.financial.collectionpayment.v1.StartCollectionSepReplacementResponse
+	29, // 71: parstis.financial.collectionpayment.v1.CollectionPaymentService.GetCollectionPayment:output_type -> parstis.financial.collectionpayment.v1.CollectionPaymentStatusResponse
+	66, // [66:72] is the sub-list for method output_type
+	60, // [60:66] is the sub-list for method input_type
+	60, // [60:60] is the sub-list for extension type_name
+	60, // [60:60] is the sub-list for extension extendee
+	0,  // [0:60] is the sub-list for field type_name
 }
 
 func init() { file_financial_collectionpayment_v1_collection_payment_proto_init() }
@@ -2314,19 +3352,21 @@ func file_financial_collectionpayment_v1_collection_payment_proto_init() {
 	file_financial_collectionpayment_v1_collection_payment_proto_msgTypes[3].OneofWrappers = []any{}
 	file_financial_collectionpayment_v1_collection_payment_proto_msgTypes[6].OneofWrappers = []any{}
 	file_financial_collectionpayment_v1_collection_payment_proto_msgTypes[7].OneofWrappers = []any{}
-	file_financial_collectionpayment_v1_collection_payment_proto_msgTypes[11].OneofWrappers = []any{
+	file_financial_collectionpayment_v1_collection_payment_proto_msgTypes[13].OneofWrappers = []any{
 		(*GetCollectionPaymentRequest_CollectionPaymentId)(nil),
 		(*GetCollectionPaymentRequest_Source)(nil),
 	}
-	file_financial_collectionpayment_v1_collection_payment_proto_msgTypes[13].OneofWrappers = []any{}
-	file_financial_collectionpayment_v1_collection_payment_proto_msgTypes[14].OneofWrappers = []any{}
+	file_financial_collectionpayment_v1_collection_payment_proto_msgTypes[15].OneofWrappers = []any{}
+	file_financial_collectionpayment_v1_collection_payment_proto_msgTypes[16].OneofWrappers = []any{}
+	file_financial_collectionpayment_v1_collection_payment_proto_msgTypes[18].OneofWrappers = []any{}
+	file_financial_collectionpayment_v1_collection_payment_proto_msgTypes[21].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_financial_collectionpayment_v1_collection_payment_proto_rawDesc), len(file_financial_collectionpayment_v1_collection_payment_proto_rawDesc)),
-			NumEnums:      9,
-			NumMessages:   15,
+			NumEnums:      13,
+			NumMessages:   23,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

@@ -19,8 +19,10 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	CheckoutPaymentService_CreateCheckoutPayment_FullMethodName = "/parstis.financial.payment.v1.CheckoutPaymentService/CreateCheckoutPayment"
-	CheckoutPaymentService_GetPaymentStatus_FullMethodName      = "/parstis.financial.payment.v1.CheckoutPaymentService/GetPaymentStatus"
+	CheckoutPaymentService_CreateCheckoutPayment_FullMethodName        = "/parstis.financial.payment.v1.CheckoutPaymentService/CreateCheckoutPayment"
+	CheckoutPaymentService_GetPaymentStatus_FullMethodName             = "/parstis.financial.payment.v1.CheckoutPaymentService/GetPaymentStatus"
+	CheckoutPaymentService_AdmitSepRetry_FullMethodName                = "/parstis.financial.payment.v1.CheckoutPaymentService/AdmitSepRetry"
+	CheckoutPaymentService_CreateSepReplacementCheckout_FullMethodName = "/parstis.financial.payment.v1.CheckoutPaymentService/CreateSepReplacementCheckout"
 )
 
 // CheckoutPaymentServiceClient is the client API for CheckoutPaymentService service.
@@ -35,8 +37,8 @@ const (
 //	service CheckoutPaymentService
 //
 // Artifact: contracts/external/checkout-payment/v1/
-// Contract version: 2.0.0
-// Compatibility: PRE_LAUNCH_BREAKING_RESET_NO_PUBLISHED_IN_REPO_CONSUMERS
+// Contract version: 2.3.0 (candidate; not enabled)
+// Compatibility: WIRE_ADDITIVE_FROM_2_0_0
 //
 // Public Financial authority is intentionally absent from this contract:
 // - FinancialScope is derived from the selected Financial target artifact
@@ -60,6 +62,14 @@ type CheckoutPaymentServiceClient interface {
 	// invoices, or verify the payment provider. Callers poll until a terminal
 	// status is returned.
 	GetPaymentStatus(ctx context.Context, in *GetPaymentStatusRequest, opts ...grpc.CallOption) (*GetPaymentStatusResponse, error)
+	// Explicit customer consent to a new SEP attempt. FC either proves Verify
+	// was never dispatched or evaluates its own elapsed window for a separately
+	// enabled unresolved-outcome risk policy; it permanently fences the predecessor. This is not
+	// proof of no debit. No provider I/O. Exact operation replay only.
+	AdmitSepRetry(ctx context.Context, in *AdmitSepRetryRequest, opts ...grpc.CallOption) (*SepRetryAdmission, error)
+	// Separate RPC avoids an old server ignoring a new field on ordinary Create.
+	// Consumes the exact strict admission and creates one replacement checkout.
+	CreateSepReplacementCheckout(ctx context.Context, in *CreateSepReplacementCheckoutRequest, opts ...grpc.CallOption) (*CreateCheckoutPaymentResponse, error)
 }
 
 type checkoutPaymentServiceClient struct {
@@ -90,6 +100,26 @@ func (c *checkoutPaymentServiceClient) GetPaymentStatus(ctx context.Context, in 
 	return out, nil
 }
 
+func (c *checkoutPaymentServiceClient) AdmitSepRetry(ctx context.Context, in *AdmitSepRetryRequest, opts ...grpc.CallOption) (*SepRetryAdmission, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(SepRetryAdmission)
+	err := c.cc.Invoke(ctx, CheckoutPaymentService_AdmitSepRetry_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *checkoutPaymentServiceClient) CreateSepReplacementCheckout(ctx context.Context, in *CreateSepReplacementCheckoutRequest, opts ...grpc.CallOption) (*CreateCheckoutPaymentResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(CreateCheckoutPaymentResponse)
+	err := c.cc.Invoke(ctx, CheckoutPaymentService_CreateSepReplacementCheckout_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // CheckoutPaymentServiceServer is the server API for CheckoutPaymentService service.
 // All implementations must embed UnimplementedCheckoutPaymentServiceServer
 // for forward compatibility.
@@ -102,8 +132,8 @@ func (c *checkoutPaymentServiceClient) GetPaymentStatus(ctx context.Context, in 
 //	service CheckoutPaymentService
 //
 // Artifact: contracts/external/checkout-payment/v1/
-// Contract version: 2.0.0
-// Compatibility: PRE_LAUNCH_BREAKING_RESET_NO_PUBLISHED_IN_REPO_CONSUMERS
+// Contract version: 2.3.0 (candidate; not enabled)
+// Compatibility: WIRE_ADDITIVE_FROM_2_0_0
 //
 // Public Financial authority is intentionally absent from this contract:
 // - FinancialScope is derived from the selected Financial target artifact
@@ -127,6 +157,14 @@ type CheckoutPaymentServiceServer interface {
 	// invoices, or verify the payment provider. Callers poll until a terminal
 	// status is returned.
 	GetPaymentStatus(context.Context, *GetPaymentStatusRequest) (*GetPaymentStatusResponse, error)
+	// Explicit customer consent to a new SEP attempt. FC either proves Verify
+	// was never dispatched or evaluates its own elapsed window for a separately
+	// enabled unresolved-outcome risk policy; it permanently fences the predecessor. This is not
+	// proof of no debit. No provider I/O. Exact operation replay only.
+	AdmitSepRetry(context.Context, *AdmitSepRetryRequest) (*SepRetryAdmission, error)
+	// Separate RPC avoids an old server ignoring a new field on ordinary Create.
+	// Consumes the exact strict admission and creates one replacement checkout.
+	CreateSepReplacementCheckout(context.Context, *CreateSepReplacementCheckoutRequest) (*CreateCheckoutPaymentResponse, error)
 	mustEmbedUnimplementedCheckoutPaymentServiceServer()
 }
 
@@ -142,6 +180,12 @@ func (UnimplementedCheckoutPaymentServiceServer) CreateCheckoutPayment(context.C
 }
 func (UnimplementedCheckoutPaymentServiceServer) GetPaymentStatus(context.Context, *GetPaymentStatusRequest) (*GetPaymentStatusResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method GetPaymentStatus not implemented")
+}
+func (UnimplementedCheckoutPaymentServiceServer) AdmitSepRetry(context.Context, *AdmitSepRetryRequest) (*SepRetryAdmission, error) {
+	return nil, status.Error(codes.Unimplemented, "method AdmitSepRetry not implemented")
+}
+func (UnimplementedCheckoutPaymentServiceServer) CreateSepReplacementCheckout(context.Context, *CreateSepReplacementCheckoutRequest) (*CreateCheckoutPaymentResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method CreateSepReplacementCheckout not implemented")
 }
 func (UnimplementedCheckoutPaymentServiceServer) mustEmbedUnimplementedCheckoutPaymentServiceServer() {
 }
@@ -201,6 +245,42 @@ func _CheckoutPaymentService_GetPaymentStatus_Handler(srv interface{}, ctx conte
 	return interceptor(ctx, in, info, handler)
 }
 
+func _CheckoutPaymentService_AdmitSepRetry_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(AdmitSepRetryRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(CheckoutPaymentServiceServer).AdmitSepRetry(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: CheckoutPaymentService_AdmitSepRetry_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(CheckoutPaymentServiceServer).AdmitSepRetry(ctx, req.(*AdmitSepRetryRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _CheckoutPaymentService_CreateSepReplacementCheckout_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(CreateSepReplacementCheckoutRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(CheckoutPaymentServiceServer).CreateSepReplacementCheckout(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: CheckoutPaymentService_CreateSepReplacementCheckout_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(CheckoutPaymentServiceServer).CreateSepReplacementCheckout(ctx, req.(*CreateSepReplacementCheckoutRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // CheckoutPaymentService_ServiceDesc is the grpc.ServiceDesc for CheckoutPaymentService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -215,6 +295,14 @@ var CheckoutPaymentService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "GetPaymentStatus",
 			Handler:    _CheckoutPaymentService_GetPaymentStatus_Handler,
+		},
+		{
+			MethodName: "AdmitSepRetry",
+			Handler:    _CheckoutPaymentService_AdmitSepRetry_Handler,
+		},
+		{
+			MethodName: "CreateSepReplacementCheckout",
+			Handler:    _CheckoutPaymentService_CreateSepReplacementCheckout_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

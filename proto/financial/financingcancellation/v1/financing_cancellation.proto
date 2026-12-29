@@ -1,0 +1,53 @@
+syntax = "proto3";
+
+package parstis.financial.financingcancellation.v1;
+
+option go_package = "github.com/parstis/bnpl-backend/gen/proto/financial/financingcancellation/v1;financingcancellationv1";
+
+import "google/protobuf/timestamp.proto";
+import "financial/common/v1/common.proto";
+
+// Financial effects of an owner-approved full cancellation. This service
+// does not decide whether to cancel the purchase or release product credit.
+service FinancingCancellationService {
+  rpc ApplyFinancingCancellation(ApplyFinancingCancellationRequest)
+      returns (FinancingCancellationReceipt);
+  rpc GetFinancingCancellationStatus(GetFinancingCancellationStatusRequest)
+      returns (FinancingCancellationReceipt);
+}
+
+message ApplyFinancingCancellationRequest {
+  // Stable cancellation operation reference. Source service is derived from
+  // the authenticated transport; source version is required.
+  parstis.financial.common.v1.BusinessSourceReference source = 1;
+  string merchant_entitlement_id = 2;
+}
+
+message GetFinancingCancellationStatusRequest {
+  // Exact operation reference and original entitlement used for Apply.
+  parstis.financial.common.v1.BusinessSourceReference source = 1;
+  string merchant_entitlement_id = 2;
+}
+
+// Success is proof of committed financial effects. If the result cannot be
+// established, return a gRPC error rather than a synthetic success receipt.
+message FinancingCancellationReceipt {
+  string cancellation_id = 1;
+  string merchant_entitlement_id = 2;
+  google.protobuf.Timestamp committed_at = 3;
+  DebtAdjustmentReceipt debt_adjustment = 4;
+  // Absent when no recorded upfront payment needed reimbursement.
+  WalletRefundReceipt wallet_refund = 5;
+}
+
+message DebtAdjustmentReceipt {
+  string adjustment_id = 1;
+  parstis.financial.common.v1.Money reduced_principal = 2;
+}
+
+message WalletRefundReceipt {
+  string wallet_posting_id = 1;
+  parstis.financial.common.v1.Money refunded_amount = 2;
+  // Available cash immediately after the committed posting, not a live read.
+  parstis.financial.common.v1.Money wallet_balance_after = 3;
+}

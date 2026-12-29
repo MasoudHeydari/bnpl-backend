@@ -34,8 +34,7 @@ const (
 	CheckoutPaymentStatus_CHECKOUT_PAYMENT_STATUS_FAILED                   CheckoutPaymentStatus = 3
 	CheckoutPaymentStatus_CHECKOUT_PAYMENT_STATUS_EXPIRED                  CheckoutPaymentStatus = 4
 	CheckoutPaymentStatus_CHECKOUT_PAYMENT_STATUS_CANCELLED                CheckoutPaymentStatus = 5
-	// Provider-verified Collection Obligation payment whose Financial
-	// accounting has not yet completed. Keep polling. Not a failure.
+	// Financial accounting pending or unresolved SEP outcome. Keep polling. Not failure.
 	CheckoutPaymentStatus_CHECKOUT_PAYMENT_STATUS_PROCESSING CheckoutPaymentStatus = 6
 )
 
@@ -86,6 +85,215 @@ func (x CheckoutPaymentStatus) Number() protoreflect.EnumNumber {
 // Deprecated: Use CheckoutPaymentStatus.Descriptor instead.
 func (CheckoutPaymentStatus) EnumDescriptor() ([]byte, []int) {
 	return file_financial_payment_v1_checkout_payment_proto_rawDescGZIP(), []int{0}
+}
+
+type CheckoutAttemptFinality int32
+
+const (
+	CheckoutAttemptFinality_CHECKOUT_ATTEMPT_FINALITY_UNSPECIFIED             CheckoutAttemptFinality = 0
+	CheckoutAttemptFinality_CHECKOUT_ATTEMPT_FINALITY_PENDING                 CheckoutAttemptFinality = 1
+	CheckoutAttemptFinality_CHECKOUT_ATTEMPT_FINALITY_RECONCILIATION_REQUIRED CheckoutAttemptFinality = 2
+	// FC recorded successful verification, not a guarantee of merchant payout.
+	CheckoutAttemptFinality_CHECKOUT_ATTEMPT_FINALITY_SUCCEEDED_RECORDED CheckoutAttemptFinality = 3
+)
+
+// Enum value maps for CheckoutAttemptFinality.
+var (
+	CheckoutAttemptFinality_name = map[int32]string{
+		0: "CHECKOUT_ATTEMPT_FINALITY_UNSPECIFIED",
+		1: "CHECKOUT_ATTEMPT_FINALITY_PENDING",
+		2: "CHECKOUT_ATTEMPT_FINALITY_RECONCILIATION_REQUIRED",
+		3: "CHECKOUT_ATTEMPT_FINALITY_SUCCEEDED_RECORDED",
+	}
+	CheckoutAttemptFinality_value = map[string]int32{
+		"CHECKOUT_ATTEMPT_FINALITY_UNSPECIFIED":             0,
+		"CHECKOUT_ATTEMPT_FINALITY_PENDING":                 1,
+		"CHECKOUT_ATTEMPT_FINALITY_RECONCILIATION_REQUIRED": 2,
+		"CHECKOUT_ATTEMPT_FINALITY_SUCCEEDED_RECORDED":      3,
+	}
+)
+
+func (x CheckoutAttemptFinality) Enum() *CheckoutAttemptFinality {
+	p := new(CheckoutAttemptFinality)
+	*p = x
+	return p
+}
+
+func (x CheckoutAttemptFinality) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (CheckoutAttemptFinality) Descriptor() protoreflect.EnumDescriptor {
+	return file_financial_payment_v1_checkout_payment_proto_enumTypes[1].Descriptor()
+}
+
+func (CheckoutAttemptFinality) Type() protoreflect.EnumType {
+	return &file_financial_payment_v1_checkout_payment_proto_enumTypes[1]
+}
+
+func (x CheckoutAttemptFinality) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use CheckoutAttemptFinality.Descriptor instead.
+func (CheckoutAttemptFinality) EnumDescriptor() ([]byte, []int) {
+	return file_financial_payment_v1_checkout_payment_proto_rawDescGZIP(), []int{1}
+}
+
+// Local Attempt lifecycle, not PSP financial finality.
+type CheckoutAttemptStatus int32
+
+const (
+	CheckoutAttemptStatus_CHECKOUT_ATTEMPT_STATUS_UNSPECIFIED CheckoutAttemptStatus = 0
+	CheckoutAttemptStatus_CHECKOUT_ATTEMPT_STATUS_STARTED     CheckoutAttemptStatus = 1
+	CheckoutAttemptStatus_CHECKOUT_ATTEMPT_STATUS_SUCCEEDED   CheckoutAttemptStatus = 2
+	CheckoutAttemptStatus_CHECKOUT_ATTEMPT_STATUS_FAILED      CheckoutAttemptStatus = 3
+	CheckoutAttemptStatus_CHECKOUT_ATTEMPT_STATUS_CANCELLED   CheckoutAttemptStatus = 4
+)
+
+// Enum value maps for CheckoutAttemptStatus.
+var (
+	CheckoutAttemptStatus_name = map[int32]string{
+		0: "CHECKOUT_ATTEMPT_STATUS_UNSPECIFIED",
+		1: "CHECKOUT_ATTEMPT_STATUS_STARTED",
+		2: "CHECKOUT_ATTEMPT_STATUS_SUCCEEDED",
+		3: "CHECKOUT_ATTEMPT_STATUS_FAILED",
+		4: "CHECKOUT_ATTEMPT_STATUS_CANCELLED",
+	}
+	CheckoutAttemptStatus_value = map[string]int32{
+		"CHECKOUT_ATTEMPT_STATUS_UNSPECIFIED": 0,
+		"CHECKOUT_ATTEMPT_STATUS_STARTED":     1,
+		"CHECKOUT_ATTEMPT_STATUS_SUCCEEDED":   2,
+		"CHECKOUT_ATTEMPT_STATUS_FAILED":      3,
+		"CHECKOUT_ATTEMPT_STATUS_CANCELLED":   4,
+	}
+)
+
+func (x CheckoutAttemptStatus) Enum() *CheckoutAttemptStatus {
+	p := new(CheckoutAttemptStatus)
+	*p = x
+	return p
+}
+
+func (x CheckoutAttemptStatus) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (CheckoutAttemptStatus) Descriptor() protoreflect.EnumDescriptor {
+	return file_financial_payment_v1_checkout_payment_proto_enumTypes[2].Descriptor()
+}
+
+func (CheckoutAttemptStatus) Type() protoreflect.EnumType {
+	return &file_financial_payment_v1_checkout_payment_proto_enumTypes[2]
+}
+
+func (x CheckoutAttemptStatus) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use CheckoutAttemptStatus.Descriptor instead.
+func (CheckoutAttemptStatus) EnumDescriptor() ([]byte, []int) {
+	return file_financial_payment_v1_checkout_payment_proto_rawDescGZIP(), []int{2}
+}
+
+type SepRetryMode int32
+
+const (
+	SepRetryMode_SEP_RETRY_MODE_UNSPECIFIED      SepRetryMode = 0
+	SepRetryMode_SEP_RETRY_MODE_NEVER_DISPATCHED SepRetryMode = 1
+	// Not a no-debit finding. FC alone determines the local window and policy.
+	SepRetryMode_SEP_RETRY_MODE_UNRESOLVED_AFTER_WINDOW SepRetryMode = 2
+)
+
+// Enum value maps for SepRetryMode.
+var (
+	SepRetryMode_name = map[int32]string{
+		0: "SEP_RETRY_MODE_UNSPECIFIED",
+		1: "SEP_RETRY_MODE_NEVER_DISPATCHED",
+		2: "SEP_RETRY_MODE_UNRESOLVED_AFTER_WINDOW",
+	}
+	SepRetryMode_value = map[string]int32{
+		"SEP_RETRY_MODE_UNSPECIFIED":             0,
+		"SEP_RETRY_MODE_NEVER_DISPATCHED":        1,
+		"SEP_RETRY_MODE_UNRESOLVED_AFTER_WINDOW": 2,
+	}
+)
+
+func (x SepRetryMode) Enum() *SepRetryMode {
+	p := new(SepRetryMode)
+	*p = x
+	return p
+}
+
+func (x SepRetryMode) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (SepRetryMode) Descriptor() protoreflect.EnumDescriptor {
+	return file_financial_payment_v1_checkout_payment_proto_enumTypes[3].Descriptor()
+}
+
+func (SepRetryMode) Type() protoreflect.EnumType {
+	return &file_financial_payment_v1_checkout_payment_proto_enumTypes[3]
+}
+
+func (x SepRetryMode) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use SepRetryMode.Descriptor instead.
+func (SepRetryMode) EnumDescriptor() ([]byte, []int) {
+	return file_financial_payment_v1_checkout_payment_proto_rawDescGZIP(), []int{3}
+}
+
+type SepRetryAdmissionStatus int32
+
+const (
+	SepRetryAdmissionStatus_SEP_RETRY_ADMISSION_STATUS_UNSPECIFIED SepRetryAdmissionStatus = 0
+	// A durable command receipt, not a guarantee of bank finality or current payability.
+	SepRetryAdmissionStatus_SEP_RETRY_ADMISSION_STATUS_RECORDED_UNCONSUMED SepRetryAdmissionStatus = 1
+	SepRetryAdmissionStatus_SEP_RETRY_ADMISSION_STATUS_CONSUMED            SepRetryAdmissionStatus = 2
+)
+
+// Enum value maps for SepRetryAdmissionStatus.
+var (
+	SepRetryAdmissionStatus_name = map[int32]string{
+		0: "SEP_RETRY_ADMISSION_STATUS_UNSPECIFIED",
+		1: "SEP_RETRY_ADMISSION_STATUS_RECORDED_UNCONSUMED",
+		2: "SEP_RETRY_ADMISSION_STATUS_CONSUMED",
+	}
+	SepRetryAdmissionStatus_value = map[string]int32{
+		"SEP_RETRY_ADMISSION_STATUS_UNSPECIFIED":         0,
+		"SEP_RETRY_ADMISSION_STATUS_RECORDED_UNCONSUMED": 1,
+		"SEP_RETRY_ADMISSION_STATUS_CONSUMED":            2,
+	}
+)
+
+func (x SepRetryAdmissionStatus) Enum() *SepRetryAdmissionStatus {
+	p := new(SepRetryAdmissionStatus)
+	*p = x
+	return p
+}
+
+func (x SepRetryAdmissionStatus) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (SepRetryAdmissionStatus) Descriptor() protoreflect.EnumDescriptor {
+	return file_financial_payment_v1_checkout_payment_proto_enumTypes[4].Descriptor()
+}
+
+func (SepRetryAdmissionStatus) Type() protoreflect.EnumType {
+	return &file_financial_payment_v1_checkout_payment_proto_enumTypes[4]
+}
+
+func (x SepRetryAdmissionStatus) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use SepRetryAdmissionStatus.Descriptor instead.
+func (SepRetryAdmissionStatus) EnumDescriptor() ([]byte, []int) {
+	return file_financial_payment_v1_checkout_payment_proto_rawDescGZIP(), []int{4}
 }
 
 // Financial party used in checkout payment creation.
@@ -578,8 +786,10 @@ type GetPaymentStatusRequest struct {
 	state           protoimpl.MessageState      `protogen:"open.v1"`
 	Source          *v1.BusinessSourceReference `protobuf:"bytes,1,opt,name=source,proto3" json:"source,omitempty"`
 	PaymentIntentId string                      `protobuf:"bytes,2,opt,name=payment_intent_id,json=paymentIntentId,proto3" json:"payment_intent_id,omitempty"`
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
+	// Optional exact historical attempt owned by the same persisted intent.
+	PaymentAttemptId *string `protobuf:"bytes,3,opt,name=payment_attempt_id,json=paymentAttemptId,proto3,oneof" json:"payment_attempt_id,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *GetPaymentStatusRequest) Reset() {
@@ -626,25 +836,46 @@ func (x *GetPaymentStatusRequest) GetPaymentIntentId() string {
 	return ""
 }
 
+func (x *GetPaymentStatusRequest) GetPaymentAttemptId() string {
+	if x != nil && x.PaymentAttemptId != nil {
+		return *x.PaymentAttemptId
+	}
+	return ""
+}
+
 // GetPaymentStatus success response.
 //
 // Failures must be returned through gRPC status, not as a successful payload.
 // completed_at is present only when status is SUCCEEDED.
-// PROCESSING means a Collection Obligation payment may already be
-// provider-verified while Financial accounting is still pending. It is not
-// failure. SUCCEEDED for Collection Obligation means provider verified and
+// PROCESSING means Financial accounting is pending or SEP outcome is
+// unresolved. It is not financial failure or permission to retry. SUCCEEDED for Collection Obligation means provider verified and
 // Financial accounting completed. Journal and ledger identifiers are not
 // exposed.
 type GetPaymentStatusResponse struct {
-	state           protoimpl.MessageState `protogen:"open.v1"`
-	PaymentIntentId string                 `protobuf:"bytes,1,opt,name=payment_intent_id,json=paymentIntentId,proto3" json:"payment_intent_id,omitempty"`
-	Status          CheckoutPaymentStatus  `protobuf:"varint,2,opt,name=status,proto3,enum=parstis.financial.payment.v1.CheckoutPaymentStatus" json:"status,omitempty"`
-	PaymentAmount   *v1.Money              `protobuf:"bytes,3,opt,name=payment_amount,json=paymentAmount,proto3" json:"payment_amount,omitempty"`
-	CreatedAt       *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
-	ExpiresAt       *timestamppb.Timestamp `protobuf:"bytes,5,opt,name=expires_at,json=expiresAt,proto3" json:"expires_at,omitempty"`
-	CompletedAt     *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=completed_at,json=completedAt,proto3" json:"completed_at,omitempty"`
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
+	state            protoimpl.MessageState   `protogen:"open.v1"`
+	PaymentIntentId  string                   `protobuf:"bytes,1,opt,name=payment_intent_id,json=paymentIntentId,proto3" json:"payment_intent_id,omitempty"`
+	Status           CheckoutPaymentStatus    `protobuf:"varint,2,opt,name=status,proto3,enum=parstis.financial.payment.v1.CheckoutPaymentStatus" json:"status,omitempty"`
+	PaymentAmount    *v1.Money                `protobuf:"bytes,3,opt,name=payment_amount,json=paymentAmount,proto3" json:"payment_amount,omitempty"`
+	CreatedAt        *timestamppb.Timestamp   `protobuf:"bytes,4,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
+	ExpiresAt        *timestamppb.Timestamp   `protobuf:"bytes,5,opt,name=expires_at,json=expiresAt,proto3" json:"expires_at,omitempty"`
+	CompletedAt      *timestamppb.Timestamp   `protobuf:"bytes,6,opt,name=completed_at,json=completedAt,proto3" json:"completed_at,omitempty"`
+	PaymentAttemptId *string                  `protobuf:"bytes,7,opt,name=payment_attempt_id,json=paymentAttemptId,proto3,oneof" json:"payment_attempt_id,omitempty"`
+	AttemptFinality  *CheckoutAttemptFinality `protobuf:"varint,8,opt,name=attempt_finality,json=attemptFinality,proto3,enum=parstis.financial.payment.v1.CheckoutAttemptFinality,oneof" json:"attempt_finality,omitempty"`
+	// Absent if finality is not covered; never a grant to bypass FC admission.
+	RetryAllowed *bool `protobuf:"varint,9,opt,name=retry_allowed,json=retryAllowed,proto3,oneof" json:"retry_allowed,omitempty"`
+	// The selected attempt's local lifecycle and completion, not the Intent's.
+	AttemptStatus      *CheckoutAttemptStatus `protobuf:"varint,10,opt,name=attempt_status,json=attemptStatus,proto3,enum=parstis.financial.payment.v1.CheckoutAttemptStatus,oneof" json:"attempt_status,omitempty"`
+	AttemptCompletedAt *timestamppb.Timestamp `protobuf:"bytes,11,opt,name=attempt_completed_at,json=attemptCompletedAt,proto3" json:"attempt_completed_at,omitempty"`
+	// Unique verified successful attempt in this Intent, even if accounting is pending.
+	// Never interpret this field alone as permission to apply the commercial outcome.
+	SuccessfulAttemptId *string `protobuf:"bytes,12,opt,name=successful_attempt_id,json=successfulAttemptId,proto3,oneof" json:"successful_attempt_id,omitempty"`
+	// Present only when FC committed a strict admission for this predecessor.
+	// Absent is not permission to retry. retry_allowed retains its old meaning.
+	SepRetryAdmission *SepRetryAdmission `protobuf:"bytes,13,opt,name=sep_retry_admission,json=sepRetryAdmission,proto3" json:"sep_retry_admission,omitempty"`
+	// Economic proof for the stable debt; independent of the selected attempt.
+	ReceiptFirstAccounting *ReceiptFirstAccounting `protobuf:"bytes,14,opt,name=receipt_first_accounting,json=receiptFirstAccounting,proto3" json:"receipt_first_accounting,omitempty"`
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *GetPaymentStatusResponse) Reset() {
@@ -719,6 +950,407 @@ func (x *GetPaymentStatusResponse) GetCompletedAt() *timestamppb.Timestamp {
 	return nil
 }
 
+func (x *GetPaymentStatusResponse) GetPaymentAttemptId() string {
+	if x != nil && x.PaymentAttemptId != nil {
+		return *x.PaymentAttemptId
+	}
+	return ""
+}
+
+func (x *GetPaymentStatusResponse) GetAttemptFinality() CheckoutAttemptFinality {
+	if x != nil && x.AttemptFinality != nil {
+		return *x.AttemptFinality
+	}
+	return CheckoutAttemptFinality_CHECKOUT_ATTEMPT_FINALITY_UNSPECIFIED
+}
+
+func (x *GetPaymentStatusResponse) GetRetryAllowed() bool {
+	if x != nil && x.RetryAllowed != nil {
+		return *x.RetryAllowed
+	}
+	return false
+}
+
+func (x *GetPaymentStatusResponse) GetAttemptStatus() CheckoutAttemptStatus {
+	if x != nil && x.AttemptStatus != nil {
+		return *x.AttemptStatus
+	}
+	return CheckoutAttemptStatus_CHECKOUT_ATTEMPT_STATUS_UNSPECIFIED
+}
+
+func (x *GetPaymentStatusResponse) GetAttemptCompletedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.AttemptCompletedAt
+	}
+	return nil
+}
+
+func (x *GetPaymentStatusResponse) GetSuccessfulAttemptId() string {
+	if x != nil && x.SuccessfulAttemptId != nil {
+		return *x.SuccessfulAttemptId
+	}
+	return ""
+}
+
+func (x *GetPaymentStatusResponse) GetSepRetryAdmission() *SepRetryAdmission {
+	if x != nil {
+		return x.SepRetryAdmission
+	}
+	return nil
+}
+
+func (x *GetPaymentStatusResponse) GetReceiptFirstAccounting() *ReceiptFirstAccounting {
+	if x != nil {
+		return x.ReceiptFirstAccounting
+	}
+	return nil
+}
+
+// Committed FC primary allocation from an independently verified earlier receipt.
+// Presence is definitive accounting, not bank finality of other attempts.
+type ReceiptFirstAccounting struct {
+	state                   protoimpl.MessageState `protogen:"open.v1"`
+	ReceiptId               string                 `protobuf:"bytes,1,opt,name=receipt_id,json=receiptId,proto3" json:"receipt_id,omitempty"`
+	AppliedPaymentIntentId  string                 `protobuf:"bytes,2,opt,name=applied_payment_intent_id,json=appliedPaymentIntentId,proto3" json:"applied_payment_intent_id,omitempty"`
+	AppliedPaymentAttemptId string                 `protobuf:"bytes,3,opt,name=applied_payment_attempt_id,json=appliedPaymentAttemptId,proto3" json:"applied_payment_attempt_id,omitempty"`
+	AccountedAmount         *v1.Money              `protobuf:"bytes,4,opt,name=accounted_amount,json=accountedAmount,proto3" json:"accounted_amount,omitempty"`
+	AccountedAt             *timestamppb.Timestamp `protobuf:"bytes,5,opt,name=accounted_at,json=accountedAt,proto3" json:"accounted_at,omitempty"`
+	unknownFields           protoimpl.UnknownFields
+	sizeCache               protoimpl.SizeCache
+}
+
+func (x *ReceiptFirstAccounting) Reset() {
+	*x = ReceiptFirstAccounting{}
+	mi := &file_financial_payment_v1_checkout_payment_proto_msgTypes[8]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ReceiptFirstAccounting) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ReceiptFirstAccounting) ProtoMessage() {}
+
+func (x *ReceiptFirstAccounting) ProtoReflect() protoreflect.Message {
+	mi := &file_financial_payment_v1_checkout_payment_proto_msgTypes[8]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ReceiptFirstAccounting.ProtoReflect.Descriptor instead.
+func (*ReceiptFirstAccounting) Descriptor() ([]byte, []int) {
+	return file_financial_payment_v1_checkout_payment_proto_rawDescGZIP(), []int{8}
+}
+
+func (x *ReceiptFirstAccounting) GetReceiptId() string {
+	if x != nil {
+		return x.ReceiptId
+	}
+	return ""
+}
+
+func (x *ReceiptFirstAccounting) GetAppliedPaymentIntentId() string {
+	if x != nil {
+		return x.AppliedPaymentIntentId
+	}
+	return ""
+}
+
+func (x *ReceiptFirstAccounting) GetAppliedPaymentAttemptId() string {
+	if x != nil {
+		return x.AppliedPaymentAttemptId
+	}
+	return ""
+}
+
+func (x *ReceiptFirstAccounting) GetAccountedAmount() *v1.Money {
+	if x != nil {
+		return x.AccountedAmount
+	}
+	return nil
+}
+
+func (x *ReceiptFirstAccounting) GetAccountedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.AccountedAt
+	}
+	return nil
+}
+
+// The authenticated workload attests that the customer explicitly accepted
+// the disclosure of possible temporary duplicate debit. Store its exact proof
+// digest, not free text or credentials. The operation id is stable across retry.
+type AdmitSepRetryRequest struct {
+	state                    protoimpl.MessageState      `protogen:"open.v1"`
+	Source                   *v1.BusinessSourceReference `protobuf:"bytes,1,opt,name=source,proto3" json:"source,omitempty"`
+	PreviousPaymentIntentId  string                      `protobuf:"bytes,2,opt,name=previous_payment_intent_id,json=previousPaymentIntentId,proto3" json:"previous_payment_intent_id,omitempty"`
+	PreviousPaymentAttemptId string                      `protobuf:"bytes,3,opt,name=previous_payment_attempt_id,json=previousPaymentAttemptId,proto3" json:"previous_payment_attempt_id,omitempty"`
+	OperationId              string                      `protobuf:"bytes,4,opt,name=operation_id,json=operationId,proto3" json:"operation_id,omitempty"`
+	ConsentEvidenceSha256    string                      `protobuf:"bytes,5,opt,name=consent_evidence_sha256,json=consentEvidenceSha256,proto3" json:"consent_evidence_sha256,omitempty"`
+	CustomerConfirmedRetry   bool                        `protobuf:"varint,6,opt,name=customer_confirmed_retry,json=customerConfirmedRetry,proto3" json:"customer_confirmed_retry,omitempty"`
+	RetryMode                SepRetryMode                `protobuf:"varint,7,opt,name=retry_mode,json=retryMode,proto3,enum=parstis.financial.payment.v1.SepRetryMode" json:"retry_mode,omitempty"`
+	// Exact disclosure shown and acknowledged by the customer. FC accepts only
+	// the version assigned to this mode and binds it to the operation proof.
+	DisclosureVersion string `protobuf:"bytes,8,opt,name=disclosure_version,json=disclosureVersion,proto3" json:"disclosure_version,omitempty"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
+}
+
+func (x *AdmitSepRetryRequest) Reset() {
+	*x = AdmitSepRetryRequest{}
+	mi := &file_financial_payment_v1_checkout_payment_proto_msgTypes[9]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AdmitSepRetryRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AdmitSepRetryRequest) ProtoMessage() {}
+
+func (x *AdmitSepRetryRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_financial_payment_v1_checkout_payment_proto_msgTypes[9]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AdmitSepRetryRequest.ProtoReflect.Descriptor instead.
+func (*AdmitSepRetryRequest) Descriptor() ([]byte, []int) {
+	return file_financial_payment_v1_checkout_payment_proto_rawDescGZIP(), []int{9}
+}
+
+func (x *AdmitSepRetryRequest) GetSource() *v1.BusinessSourceReference {
+	if x != nil {
+		return x.Source
+	}
+	return nil
+}
+
+func (x *AdmitSepRetryRequest) GetPreviousPaymentIntentId() string {
+	if x != nil {
+		return x.PreviousPaymentIntentId
+	}
+	return ""
+}
+
+func (x *AdmitSepRetryRequest) GetPreviousPaymentAttemptId() string {
+	if x != nil {
+		return x.PreviousPaymentAttemptId
+	}
+	return ""
+}
+
+func (x *AdmitSepRetryRequest) GetOperationId() string {
+	if x != nil {
+		return x.OperationId
+	}
+	return ""
+}
+
+func (x *AdmitSepRetryRequest) GetConsentEvidenceSha256() string {
+	if x != nil {
+		return x.ConsentEvidenceSha256
+	}
+	return ""
+}
+
+func (x *AdmitSepRetryRequest) GetCustomerConfirmedRetry() bool {
+	if x != nil {
+		return x.CustomerConfirmedRetry
+	}
+	return false
+}
+
+func (x *AdmitSepRetryRequest) GetRetryMode() SepRetryMode {
+	if x != nil {
+		return x.RetryMode
+	}
+	return SepRetryMode_SEP_RETRY_MODE_UNSPECIFIED
+}
+
+func (x *AdmitSepRetryRequest) GetDisclosureVersion() string {
+	if x != nil {
+		return x.DisclosureVersion
+	}
+	return ""
+}
+
+type SepRetryAdmission struct {
+	state                    protoimpl.MessageState `protogen:"open.v1"`
+	AdmissionId              string                 `protobuf:"bytes,1,opt,name=admission_id,json=admissionId,proto3" json:"admission_id,omitempty"`
+	PreviousPaymentAttemptId string                 `protobuf:"bytes,2,opt,name=previous_payment_attempt_id,json=previousPaymentAttemptId,proto3" json:"previous_payment_attempt_id,omitempty"`
+	AcceptedAt               *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=accepted_at,json=acceptedAt,proto3" json:"accepted_at,omitempty"`
+	// Both replacement IDs are present only after exact consumption. A consumed
+	// admission must never initiate another payment. Replay the original request.
+	ReplacementPaymentIntentId  *string                 `protobuf:"bytes,4,opt,name=replacement_payment_intent_id,json=replacementPaymentIntentId,proto3,oneof" json:"replacement_payment_intent_id,omitempty"`
+	ReplacementPaymentAttemptId *string                 `protobuf:"bytes,5,opt,name=replacement_payment_attempt_id,json=replacementPaymentAttemptId,proto3,oneof" json:"replacement_payment_attempt_id,omitempty"`
+	Status                      SepRetryAdmissionStatus `protobuf:"varint,6,opt,name=status,proto3,enum=parstis.financial.payment.v1.SepRetryAdmissionStatus" json:"status,omitempty"`
+	RetryMode                   SepRetryMode            `protobuf:"varint,7,opt,name=retry_mode,json=retryMode,proto3,enum=parstis.financial.payment.v1.SepRetryMode" json:"retry_mode,omitempty"`
+	unknownFields               protoimpl.UnknownFields
+	sizeCache                   protoimpl.SizeCache
+}
+
+func (x *SepRetryAdmission) Reset() {
+	*x = SepRetryAdmission{}
+	mi := &file_financial_payment_v1_checkout_payment_proto_msgTypes[10]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SepRetryAdmission) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SepRetryAdmission) ProtoMessage() {}
+
+func (x *SepRetryAdmission) ProtoReflect() protoreflect.Message {
+	mi := &file_financial_payment_v1_checkout_payment_proto_msgTypes[10]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SepRetryAdmission.ProtoReflect.Descriptor instead.
+func (*SepRetryAdmission) Descriptor() ([]byte, []int) {
+	return file_financial_payment_v1_checkout_payment_proto_rawDescGZIP(), []int{10}
+}
+
+func (x *SepRetryAdmission) GetAdmissionId() string {
+	if x != nil {
+		return x.AdmissionId
+	}
+	return ""
+}
+
+func (x *SepRetryAdmission) GetPreviousPaymentAttemptId() string {
+	if x != nil {
+		return x.PreviousPaymentAttemptId
+	}
+	return ""
+}
+
+func (x *SepRetryAdmission) GetAcceptedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.AcceptedAt
+	}
+	return nil
+}
+
+func (x *SepRetryAdmission) GetReplacementPaymentIntentId() string {
+	if x != nil && x.ReplacementPaymentIntentId != nil {
+		return *x.ReplacementPaymentIntentId
+	}
+	return ""
+}
+
+func (x *SepRetryAdmission) GetReplacementPaymentAttemptId() string {
+	if x != nil && x.ReplacementPaymentAttemptId != nil {
+		return *x.ReplacementPaymentAttemptId
+	}
+	return ""
+}
+
+func (x *SepRetryAdmission) GetStatus() SepRetryAdmissionStatus {
+	if x != nil {
+		return x.Status
+	}
+	return SepRetryAdmissionStatus_SEP_RETRY_ADMISSION_STATUS_UNSPECIFIED
+}
+
+func (x *SepRetryAdmission) GetRetryMode() SepRetryMode {
+	if x != nil {
+		return x.RetryMode
+	}
+	return SepRetryMode_SEP_RETRY_MODE_UNSPECIFIED
+}
+
+type CreateSepReplacementCheckoutRequest struct {
+	state                   protoimpl.MessageState        `protogen:"open.v1"`
+	Checkout                *CreateCheckoutPaymentRequest `protobuf:"bytes,1,opt,name=checkout,proto3" json:"checkout,omitempty"`
+	PreviousPaymentIntentId string                        `protobuf:"bytes,2,opt,name=previous_payment_intent_id,json=previousPaymentIntentId,proto3" json:"previous_payment_intent_id,omitempty"`
+	AdmissionId             string                        `protobuf:"bytes,3,opt,name=admission_id,json=admissionId,proto3" json:"admission_id,omitempty"`
+	RetryMode               SepRetryMode                  `protobuf:"varint,4,opt,name=retry_mode,json=retryMode,proto3,enum=parstis.financial.payment.v1.SepRetryMode" json:"retry_mode,omitempty"`
+	unknownFields           protoimpl.UnknownFields
+	sizeCache               protoimpl.SizeCache
+}
+
+func (x *CreateSepReplacementCheckoutRequest) Reset() {
+	*x = CreateSepReplacementCheckoutRequest{}
+	mi := &file_financial_payment_v1_checkout_payment_proto_msgTypes[11]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CreateSepReplacementCheckoutRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CreateSepReplacementCheckoutRequest) ProtoMessage() {}
+
+func (x *CreateSepReplacementCheckoutRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_financial_payment_v1_checkout_payment_proto_msgTypes[11]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CreateSepReplacementCheckoutRequest.ProtoReflect.Descriptor instead.
+func (*CreateSepReplacementCheckoutRequest) Descriptor() ([]byte, []int) {
+	return file_financial_payment_v1_checkout_payment_proto_rawDescGZIP(), []int{11}
+}
+
+func (x *CreateSepReplacementCheckoutRequest) GetCheckout() *CreateCheckoutPaymentRequest {
+	if x != nil {
+		return x.Checkout
+	}
+	return nil
+}
+
+func (x *CreateSepReplacementCheckoutRequest) GetPreviousPaymentIntentId() string {
+	if x != nil {
+		return x.PreviousPaymentIntentId
+	}
+	return ""
+}
+
+func (x *CreateSepReplacementCheckoutRequest) GetAdmissionId() string {
+	if x != nil {
+		return x.AdmissionId
+	}
+	return ""
+}
+
+func (x *CreateSepReplacementCheckoutRequest) GetRetryMode() SepRetryMode {
+	if x != nil {
+		return x.RetryMode
+	}
+	return SepRetryMode_SEP_RETRY_MODE_UNSPECIFIED
+}
+
 var File_financial_payment_v1_checkout_payment_proto protoreflect.FileDescriptor
 
 const file_financial_payment_v1_checkout_payment_proto_rawDesc = "" +
@@ -762,10 +1394,12 @@ const file_financial_payment_v1_checkout_payment_proto_rawDesc = "" +
 	"\fpayment_link\x18\a \x01(\tR\vpaymentLink\x129\n" +
 	"\n" +
 	"expires_at\x18\b \x01(\v2\x1a.google.protobuf.TimestampR\texpiresAt\x128\n" +
-	"\x18reused_idempotent_result\x18\t \x01(\bR\x16reusedIdempotentResult\"\x93\x01\n" +
+	"\x18reused_idempotent_result\x18\t \x01(\bR\x16reusedIdempotentResult\"\xdd\x01\n" +
 	"\x17GetPaymentStatusRequest\x12L\n" +
 	"\x06source\x18\x01 \x01(\v24.parstis.financial.common.v1.BusinessSourceReferenceR\x06source\x12*\n" +
-	"\x11payment_intent_id\x18\x02 \x01(\tR\x0fpaymentIntentId\"\x93\x03\n" +
+	"\x11payment_intent_id\x18\x02 \x01(\tR\x0fpaymentIntentId\x121\n" +
+	"\x12payment_attempt_id\x18\x03 \x01(\tH\x00R\x10paymentAttemptId\x88\x01\x01B\x15\n" +
+	"\x13_payment_attempt_id\"\xfb\b\n" +
 	"\x18GetPaymentStatusResponse\x12*\n" +
 	"\x11payment_intent_id\x18\x01 \x01(\tR\x0fpaymentIntentId\x12K\n" +
 	"\x06status\x18\x02 \x01(\x0e23.parstis.financial.payment.v1.CheckoutPaymentStatusR\x06status\x12I\n" +
@@ -774,7 +1408,56 @@ const file_financial_payment_v1_checkout_payment_proto_rawDesc = "" +
 	"created_at\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\x129\n" +
 	"\n" +
 	"expires_at\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\texpiresAt\x12=\n" +
-	"\fcompleted_at\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\vcompletedAt*\xb5\x02\n" +
+	"\fcompleted_at\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\vcompletedAt\x121\n" +
+	"\x12payment_attempt_id\x18\a \x01(\tH\x00R\x10paymentAttemptId\x88\x01\x01\x12e\n" +
+	"\x10attempt_finality\x18\b \x01(\x0e25.parstis.financial.payment.v1.CheckoutAttemptFinalityH\x01R\x0fattemptFinality\x88\x01\x01\x12(\n" +
+	"\rretry_allowed\x18\t \x01(\bH\x02R\fretryAllowed\x88\x01\x01\x12_\n" +
+	"\x0eattempt_status\x18\n" +
+	" \x01(\x0e23.parstis.financial.payment.v1.CheckoutAttemptStatusH\x03R\rattemptStatus\x88\x01\x01\x12L\n" +
+	"\x14attempt_completed_at\x18\v \x01(\v2\x1a.google.protobuf.TimestampR\x12attemptCompletedAt\x127\n" +
+	"\x15successful_attempt_id\x18\f \x01(\tH\x04R\x13successfulAttemptId\x88\x01\x01\x12_\n" +
+	"\x13sep_retry_admission\x18\r \x01(\v2/.parstis.financial.payment.v1.SepRetryAdmissionR\x11sepRetryAdmission\x12n\n" +
+	"\x18receipt_first_accounting\x18\x0e \x01(\v24.parstis.financial.payment.v1.ReceiptFirstAccountingR\x16receiptFirstAccountingB\x15\n" +
+	"\x13_payment_attempt_idB\x13\n" +
+	"\x11_attempt_finalityB\x10\n" +
+	"\x0e_retry_allowedB\x11\n" +
+	"\x0f_attempt_statusB\x18\n" +
+	"\x16_successful_attempt_id\"\xbd\x02\n" +
+	"\x16ReceiptFirstAccounting\x12\x1d\n" +
+	"\n" +
+	"receipt_id\x18\x01 \x01(\tR\treceiptId\x129\n" +
+	"\x19applied_payment_intent_id\x18\x02 \x01(\tR\x16appliedPaymentIntentId\x12;\n" +
+	"\x1aapplied_payment_attempt_id\x18\x03 \x01(\tR\x17appliedPaymentAttemptId\x12M\n" +
+	"\x10accounted_amount\x18\x04 \x01(\v2\".parstis.financial.common.v1.MoneyR\x0faccountedAmount\x12=\n" +
+	"\faccounted_at\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\vaccountedAt\"\xef\x03\n" +
+	"\x14AdmitSepRetryRequest\x12L\n" +
+	"\x06source\x18\x01 \x01(\v24.parstis.financial.common.v1.BusinessSourceReferenceR\x06source\x12;\n" +
+	"\x1aprevious_payment_intent_id\x18\x02 \x01(\tR\x17previousPaymentIntentId\x12=\n" +
+	"\x1bprevious_payment_attempt_id\x18\x03 \x01(\tR\x18previousPaymentAttemptId\x12!\n" +
+	"\foperation_id\x18\x04 \x01(\tR\voperationId\x126\n" +
+	"\x17consent_evidence_sha256\x18\x05 \x01(\tR\x15consentEvidenceSha256\x128\n" +
+	"\x18customer_confirmed_retry\x18\x06 \x01(\bR\x16customerConfirmedRetry\x12I\n" +
+	"\n" +
+	"retry_mode\x18\a \x01(\x0e2*.parstis.financial.payment.v1.SepRetryModeR\tretryMode\x12-\n" +
+	"\x12disclosure_version\x18\b \x01(\tR\x11disclosureVersion\"\xa3\x04\n" +
+	"\x11SepRetryAdmission\x12!\n" +
+	"\fadmission_id\x18\x01 \x01(\tR\vadmissionId\x12=\n" +
+	"\x1bprevious_payment_attempt_id\x18\x02 \x01(\tR\x18previousPaymentAttemptId\x12;\n" +
+	"\vaccepted_at\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
+	"acceptedAt\x12F\n" +
+	"\x1dreplacement_payment_intent_id\x18\x04 \x01(\tH\x00R\x1areplacementPaymentIntentId\x88\x01\x01\x12H\n" +
+	"\x1ereplacement_payment_attempt_id\x18\x05 \x01(\tH\x01R\x1breplacementPaymentAttemptId\x88\x01\x01\x12M\n" +
+	"\x06status\x18\x06 \x01(\x0e25.parstis.financial.payment.v1.SepRetryAdmissionStatusR\x06status\x12I\n" +
+	"\n" +
+	"retry_mode\x18\a \x01(\x0e2*.parstis.financial.payment.v1.SepRetryModeR\tretryModeB \n" +
+	"\x1e_replacement_payment_intent_idB!\n" +
+	"\x1f_replacement_payment_attempt_id\"\xa8\x02\n" +
+	"#CreateSepReplacementCheckoutRequest\x12V\n" +
+	"\bcheckout\x18\x01 \x01(\v2:.parstis.financial.payment.v1.CreateCheckoutPaymentRequestR\bcheckout\x12;\n" +
+	"\x1aprevious_payment_intent_id\x18\x02 \x01(\tR\x17previousPaymentIntentId\x12!\n" +
+	"\fadmission_id\x18\x03 \x01(\tR\vadmissionId\x12I\n" +
+	"\n" +
+	"retry_mode\x18\x04 \x01(\x0e2*.parstis.financial.payment.v1.SepRetryModeR\tretryMode*\xb5\x02\n" +
 	"\x15CheckoutPaymentStatus\x12'\n" +
 	"#CHECKOUT_PAYMENT_STATUS_UNSPECIFIED\x10\x00\x124\n" +
 	"0CHECKOUT_PAYMENT_STATUS_REQUIRES_CUSTOMER_ACTION\x10\x01\x12%\n" +
@@ -782,10 +1465,31 @@ const file_financial_payment_v1_checkout_payment_proto_rawDesc = "" +
 	"\x1eCHECKOUT_PAYMENT_STATUS_FAILED\x10\x03\x12#\n" +
 	"\x1fCHECKOUT_PAYMENT_STATUS_EXPIRED\x10\x04\x12%\n" +
 	"!CHECKOUT_PAYMENT_STATUS_CANCELLED\x10\x05\x12&\n" +
-	"\"CHECKOUT_PAYMENT_STATUS_PROCESSING\x10\x062\xaf\x02\n" +
+	"\"CHECKOUT_PAYMENT_STATUS_PROCESSING\x10\x06*\xd4\x01\n" +
+	"\x17CheckoutAttemptFinality\x12)\n" +
+	"%CHECKOUT_ATTEMPT_FINALITY_UNSPECIFIED\x10\x00\x12%\n" +
+	"!CHECKOUT_ATTEMPT_FINALITY_PENDING\x10\x01\x125\n" +
+	"1CHECKOUT_ATTEMPT_FINALITY_RECONCILIATION_REQUIRED\x10\x02\x120\n" +
+	",CHECKOUT_ATTEMPT_FINALITY_SUCCEEDED_RECORDED\x10\x03*\xd7\x01\n" +
+	"\x15CheckoutAttemptStatus\x12'\n" +
+	"#CHECKOUT_ATTEMPT_STATUS_UNSPECIFIED\x10\x00\x12#\n" +
+	"\x1fCHECKOUT_ATTEMPT_STATUS_STARTED\x10\x01\x12%\n" +
+	"!CHECKOUT_ATTEMPT_STATUS_SUCCEEDED\x10\x02\x12\"\n" +
+	"\x1eCHECKOUT_ATTEMPT_STATUS_FAILED\x10\x03\x12%\n" +
+	"!CHECKOUT_ATTEMPT_STATUS_CANCELLED\x10\x04*\x7f\n" +
+	"\fSepRetryMode\x12\x1e\n" +
+	"\x1aSEP_RETRY_MODE_UNSPECIFIED\x10\x00\x12#\n" +
+	"\x1fSEP_RETRY_MODE_NEVER_DISPATCHED\x10\x01\x12*\n" +
+	"&SEP_RETRY_MODE_UNRESOLVED_AFTER_WINDOW\x10\x02*\xa2\x01\n" +
+	"\x17SepRetryAdmissionStatus\x12*\n" +
+	"&SEP_RETRY_ADMISSION_STATUS_UNSPECIFIED\x10\x00\x122\n" +
+	".SEP_RETRY_ADMISSION_STATUS_RECORDED_UNCONSUMED\x10\x01\x12'\n" +
+	"#SEP_RETRY_ADMISSION_STATUS_CONSUMED\x10\x022\xc6\x04\n" +
 	"\x16CheckoutPaymentService\x12\x90\x01\n" +
 	"\x15CreateCheckoutPayment\x12:.parstis.financial.payment.v1.CreateCheckoutPaymentRequest\x1a;.parstis.financial.payment.v1.CreateCheckoutPaymentResponse\x12\x81\x01\n" +
-	"\x10GetPaymentStatus\x125.parstis.financial.payment.v1.GetPaymentStatusRequest\x1a6.parstis.financial.payment.v1.GetPaymentStatusResponseBJZHgithub.com/parstis/bnpl-backend/gen/proto/financial/payment/v1;paymentv1b\x06proto3"
+	"\x10GetPaymentStatus\x125.parstis.financial.payment.v1.GetPaymentStatusRequest\x1a6.parstis.financial.payment.v1.GetPaymentStatusResponse\x12t\n" +
+	"\rAdmitSepRetry\x122.parstis.financial.payment.v1.AdmitSepRetryRequest\x1a/.parstis.financial.payment.v1.SepRetryAdmission\x12\x9e\x01\n" +
+	"\x1cCreateSepReplacementCheckout\x12A.parstis.financial.payment.v1.CreateSepReplacementCheckoutRequest\x1a;.parstis.financial.payment.v1.CreateCheckoutPaymentResponseBJZHgithub.com/parstis/bnpl-backend/gen/proto/financial/payment/v1;paymentv1b\x06proto3"
 
 var (
 	file_financial_payment_v1_checkout_payment_proto_rawDescOnce sync.Once
@@ -799,51 +1503,77 @@ func file_financial_payment_v1_checkout_payment_proto_rawDescGZIP() []byte {
 	return file_financial_payment_v1_checkout_payment_proto_rawDescData
 }
 
-var file_financial_payment_v1_checkout_payment_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_financial_payment_v1_checkout_payment_proto_msgTypes = make([]protoimpl.MessageInfo, 8)
+var file_financial_payment_v1_checkout_payment_proto_enumTypes = make([]protoimpl.EnumInfo, 5)
+var file_financial_payment_v1_checkout_payment_proto_msgTypes = make([]protoimpl.MessageInfo, 12)
 var file_financial_payment_v1_checkout_payment_proto_goTypes = []any{
-	(CheckoutPaymentStatus)(0),                 // 0: parstis.financial.payment.v1.CheckoutPaymentStatus
-	(*FinancialParty)(nil),                     // 1: parstis.financial.payment.v1.FinancialParty
-	(*ExistingInvoiceCheckoutTarget)(nil),      // 2: parstis.financial.payment.v1.ExistingInvoiceCheckoutTarget
-	(*CollectionObligationCheckoutTarget)(nil), // 3: parstis.financial.payment.v1.CollectionObligationCheckoutTarget
-	(*CheckoutPaymentTarget)(nil),              // 4: parstis.financial.payment.v1.CheckoutPaymentTarget
-	(*CreateCheckoutPaymentRequest)(nil),       // 5: parstis.financial.payment.v1.CreateCheckoutPaymentRequest
-	(*CreateCheckoutPaymentResponse)(nil),      // 6: parstis.financial.payment.v1.CreateCheckoutPaymentResponse
-	(*GetPaymentStatusRequest)(nil),            // 7: parstis.financial.payment.v1.GetPaymentStatusRequest
-	(*GetPaymentStatusResponse)(nil),           // 8: parstis.financial.payment.v1.GetPaymentStatusResponse
-	(*v1.BusinessSourceReference)(nil),         // 9: parstis.financial.common.v1.BusinessSourceReference
-	(*v1.Money)(nil),                           // 10: parstis.financial.common.v1.Money
-	(*v1.PaymentReturnUrls)(nil),               // 11: parstis.financial.common.v1.PaymentReturnUrls
-	(*timestamppb.Timestamp)(nil),              // 12: google.protobuf.Timestamp
+	(CheckoutPaymentStatus)(0),                  // 0: parstis.financial.payment.v1.CheckoutPaymentStatus
+	(CheckoutAttemptFinality)(0),                // 1: parstis.financial.payment.v1.CheckoutAttemptFinality
+	(CheckoutAttemptStatus)(0),                  // 2: parstis.financial.payment.v1.CheckoutAttemptStatus
+	(SepRetryMode)(0),                           // 3: parstis.financial.payment.v1.SepRetryMode
+	(SepRetryAdmissionStatus)(0),                // 4: parstis.financial.payment.v1.SepRetryAdmissionStatus
+	(*FinancialParty)(nil),                      // 5: parstis.financial.payment.v1.FinancialParty
+	(*ExistingInvoiceCheckoutTarget)(nil),       // 6: parstis.financial.payment.v1.ExistingInvoiceCheckoutTarget
+	(*CollectionObligationCheckoutTarget)(nil),  // 7: parstis.financial.payment.v1.CollectionObligationCheckoutTarget
+	(*CheckoutPaymentTarget)(nil),               // 8: parstis.financial.payment.v1.CheckoutPaymentTarget
+	(*CreateCheckoutPaymentRequest)(nil),        // 9: parstis.financial.payment.v1.CreateCheckoutPaymentRequest
+	(*CreateCheckoutPaymentResponse)(nil),       // 10: parstis.financial.payment.v1.CreateCheckoutPaymentResponse
+	(*GetPaymentStatusRequest)(nil),             // 11: parstis.financial.payment.v1.GetPaymentStatusRequest
+	(*GetPaymentStatusResponse)(nil),            // 12: parstis.financial.payment.v1.GetPaymentStatusResponse
+	(*ReceiptFirstAccounting)(nil),              // 13: parstis.financial.payment.v1.ReceiptFirstAccounting
+	(*AdmitSepRetryRequest)(nil),                // 14: parstis.financial.payment.v1.AdmitSepRetryRequest
+	(*SepRetryAdmission)(nil),                   // 15: parstis.financial.payment.v1.SepRetryAdmission
+	(*CreateSepReplacementCheckoutRequest)(nil), // 16: parstis.financial.payment.v1.CreateSepReplacementCheckoutRequest
+	(*v1.BusinessSourceReference)(nil),          // 17: parstis.financial.common.v1.BusinessSourceReference
+	(*v1.Money)(nil),                            // 18: parstis.financial.common.v1.Money
+	(*v1.PaymentReturnUrls)(nil),                // 19: parstis.financial.common.v1.PaymentReturnUrls
+	(*timestamppb.Timestamp)(nil),               // 20: google.protobuf.Timestamp
 }
 var file_financial_payment_v1_checkout_payment_proto_depIdxs = []int32{
-	2,  // 0: parstis.financial.payment.v1.CheckoutPaymentTarget.invoice:type_name -> parstis.financial.payment.v1.ExistingInvoiceCheckoutTarget
-	3,  // 1: parstis.financial.payment.v1.CheckoutPaymentTarget.collection_obligation:type_name -> parstis.financial.payment.v1.CollectionObligationCheckoutTarget
-	9,  // 2: parstis.financial.payment.v1.CreateCheckoutPaymentRequest.source:type_name -> parstis.financial.common.v1.BusinessSourceReference
-	1,  // 3: parstis.financial.payment.v1.CreateCheckoutPaymentRequest.payer:type_name -> parstis.financial.payment.v1.FinancialParty
-	1,  // 4: parstis.financial.payment.v1.CreateCheckoutPaymentRequest.payee:type_name -> parstis.financial.payment.v1.FinancialParty
-	10, // 5: parstis.financial.payment.v1.CreateCheckoutPaymentRequest.payment_amount:type_name -> parstis.financial.common.v1.Money
-	11, // 6: parstis.financial.payment.v1.CreateCheckoutPaymentRequest.return_urls:type_name -> parstis.financial.common.v1.PaymentReturnUrls
-	12, // 7: parstis.financial.payment.v1.CreateCheckoutPaymentRequest.expires_at:type_name -> google.protobuf.Timestamp
-	4,  // 8: parstis.financial.payment.v1.CreateCheckoutPaymentRequest.target:type_name -> parstis.financial.payment.v1.CheckoutPaymentTarget
+	6,  // 0: parstis.financial.payment.v1.CheckoutPaymentTarget.invoice:type_name -> parstis.financial.payment.v1.ExistingInvoiceCheckoutTarget
+	7,  // 1: parstis.financial.payment.v1.CheckoutPaymentTarget.collection_obligation:type_name -> parstis.financial.payment.v1.CollectionObligationCheckoutTarget
+	17, // 2: parstis.financial.payment.v1.CreateCheckoutPaymentRequest.source:type_name -> parstis.financial.common.v1.BusinessSourceReference
+	5,  // 3: parstis.financial.payment.v1.CreateCheckoutPaymentRequest.payer:type_name -> parstis.financial.payment.v1.FinancialParty
+	5,  // 4: parstis.financial.payment.v1.CreateCheckoutPaymentRequest.payee:type_name -> parstis.financial.payment.v1.FinancialParty
+	18, // 5: parstis.financial.payment.v1.CreateCheckoutPaymentRequest.payment_amount:type_name -> parstis.financial.common.v1.Money
+	19, // 6: parstis.financial.payment.v1.CreateCheckoutPaymentRequest.return_urls:type_name -> parstis.financial.common.v1.PaymentReturnUrls
+	20, // 7: parstis.financial.payment.v1.CreateCheckoutPaymentRequest.expires_at:type_name -> google.protobuf.Timestamp
+	8,  // 8: parstis.financial.payment.v1.CreateCheckoutPaymentRequest.target:type_name -> parstis.financial.payment.v1.CheckoutPaymentTarget
 	0,  // 9: parstis.financial.payment.v1.CreateCheckoutPaymentResponse.status:type_name -> parstis.financial.payment.v1.CheckoutPaymentStatus
-	10, // 10: parstis.financial.payment.v1.CreateCheckoutPaymentResponse.payment_amount:type_name -> parstis.financial.common.v1.Money
-	12, // 11: parstis.financial.payment.v1.CreateCheckoutPaymentResponse.expires_at:type_name -> google.protobuf.Timestamp
-	9,  // 12: parstis.financial.payment.v1.GetPaymentStatusRequest.source:type_name -> parstis.financial.common.v1.BusinessSourceReference
+	18, // 10: parstis.financial.payment.v1.CreateCheckoutPaymentResponse.payment_amount:type_name -> parstis.financial.common.v1.Money
+	20, // 11: parstis.financial.payment.v1.CreateCheckoutPaymentResponse.expires_at:type_name -> google.protobuf.Timestamp
+	17, // 12: parstis.financial.payment.v1.GetPaymentStatusRequest.source:type_name -> parstis.financial.common.v1.BusinessSourceReference
 	0,  // 13: parstis.financial.payment.v1.GetPaymentStatusResponse.status:type_name -> parstis.financial.payment.v1.CheckoutPaymentStatus
-	10, // 14: parstis.financial.payment.v1.GetPaymentStatusResponse.payment_amount:type_name -> parstis.financial.common.v1.Money
-	12, // 15: parstis.financial.payment.v1.GetPaymentStatusResponse.created_at:type_name -> google.protobuf.Timestamp
-	12, // 16: parstis.financial.payment.v1.GetPaymentStatusResponse.expires_at:type_name -> google.protobuf.Timestamp
-	12, // 17: parstis.financial.payment.v1.GetPaymentStatusResponse.completed_at:type_name -> google.protobuf.Timestamp
-	5,  // 18: parstis.financial.payment.v1.CheckoutPaymentService.CreateCheckoutPayment:input_type -> parstis.financial.payment.v1.CreateCheckoutPaymentRequest
-	7,  // 19: parstis.financial.payment.v1.CheckoutPaymentService.GetPaymentStatus:input_type -> parstis.financial.payment.v1.GetPaymentStatusRequest
-	6,  // 20: parstis.financial.payment.v1.CheckoutPaymentService.CreateCheckoutPayment:output_type -> parstis.financial.payment.v1.CreateCheckoutPaymentResponse
-	8,  // 21: parstis.financial.payment.v1.CheckoutPaymentService.GetPaymentStatus:output_type -> parstis.financial.payment.v1.GetPaymentStatusResponse
-	20, // [20:22] is the sub-list for method output_type
-	18, // [18:20] is the sub-list for method input_type
-	18, // [18:18] is the sub-list for extension type_name
-	18, // [18:18] is the sub-list for extension extendee
-	0,  // [0:18] is the sub-list for field type_name
+	18, // 14: parstis.financial.payment.v1.GetPaymentStatusResponse.payment_amount:type_name -> parstis.financial.common.v1.Money
+	20, // 15: parstis.financial.payment.v1.GetPaymentStatusResponse.created_at:type_name -> google.protobuf.Timestamp
+	20, // 16: parstis.financial.payment.v1.GetPaymentStatusResponse.expires_at:type_name -> google.protobuf.Timestamp
+	20, // 17: parstis.financial.payment.v1.GetPaymentStatusResponse.completed_at:type_name -> google.protobuf.Timestamp
+	1,  // 18: parstis.financial.payment.v1.GetPaymentStatusResponse.attempt_finality:type_name -> parstis.financial.payment.v1.CheckoutAttemptFinality
+	2,  // 19: parstis.financial.payment.v1.GetPaymentStatusResponse.attempt_status:type_name -> parstis.financial.payment.v1.CheckoutAttemptStatus
+	20, // 20: parstis.financial.payment.v1.GetPaymentStatusResponse.attempt_completed_at:type_name -> google.protobuf.Timestamp
+	15, // 21: parstis.financial.payment.v1.GetPaymentStatusResponse.sep_retry_admission:type_name -> parstis.financial.payment.v1.SepRetryAdmission
+	13, // 22: parstis.financial.payment.v1.GetPaymentStatusResponse.receipt_first_accounting:type_name -> parstis.financial.payment.v1.ReceiptFirstAccounting
+	18, // 23: parstis.financial.payment.v1.ReceiptFirstAccounting.accounted_amount:type_name -> parstis.financial.common.v1.Money
+	20, // 24: parstis.financial.payment.v1.ReceiptFirstAccounting.accounted_at:type_name -> google.protobuf.Timestamp
+	17, // 25: parstis.financial.payment.v1.AdmitSepRetryRequest.source:type_name -> parstis.financial.common.v1.BusinessSourceReference
+	3,  // 26: parstis.financial.payment.v1.AdmitSepRetryRequest.retry_mode:type_name -> parstis.financial.payment.v1.SepRetryMode
+	20, // 27: parstis.financial.payment.v1.SepRetryAdmission.accepted_at:type_name -> google.protobuf.Timestamp
+	4,  // 28: parstis.financial.payment.v1.SepRetryAdmission.status:type_name -> parstis.financial.payment.v1.SepRetryAdmissionStatus
+	3,  // 29: parstis.financial.payment.v1.SepRetryAdmission.retry_mode:type_name -> parstis.financial.payment.v1.SepRetryMode
+	9,  // 30: parstis.financial.payment.v1.CreateSepReplacementCheckoutRequest.checkout:type_name -> parstis.financial.payment.v1.CreateCheckoutPaymentRequest
+	3,  // 31: parstis.financial.payment.v1.CreateSepReplacementCheckoutRequest.retry_mode:type_name -> parstis.financial.payment.v1.SepRetryMode
+	9,  // 32: parstis.financial.payment.v1.CheckoutPaymentService.CreateCheckoutPayment:input_type -> parstis.financial.payment.v1.CreateCheckoutPaymentRequest
+	11, // 33: parstis.financial.payment.v1.CheckoutPaymentService.GetPaymentStatus:input_type -> parstis.financial.payment.v1.GetPaymentStatusRequest
+	14, // 34: parstis.financial.payment.v1.CheckoutPaymentService.AdmitSepRetry:input_type -> parstis.financial.payment.v1.AdmitSepRetryRequest
+	16, // 35: parstis.financial.payment.v1.CheckoutPaymentService.CreateSepReplacementCheckout:input_type -> parstis.financial.payment.v1.CreateSepReplacementCheckoutRequest
+	10, // 36: parstis.financial.payment.v1.CheckoutPaymentService.CreateCheckoutPayment:output_type -> parstis.financial.payment.v1.CreateCheckoutPaymentResponse
+	12, // 37: parstis.financial.payment.v1.CheckoutPaymentService.GetPaymentStatus:output_type -> parstis.financial.payment.v1.GetPaymentStatusResponse
+	15, // 38: parstis.financial.payment.v1.CheckoutPaymentService.AdmitSepRetry:output_type -> parstis.financial.payment.v1.SepRetryAdmission
+	10, // 39: parstis.financial.payment.v1.CheckoutPaymentService.CreateSepReplacementCheckout:output_type -> parstis.financial.payment.v1.CreateCheckoutPaymentResponse
+	36, // [36:40] is the sub-list for method output_type
+	32, // [32:36] is the sub-list for method input_type
+	32, // [32:32] is the sub-list for extension type_name
+	32, // [32:32] is the sub-list for extension extendee
+	0,  // [0:32] is the sub-list for field type_name
 }
 
 func init() { file_financial_payment_v1_checkout_payment_proto_init() }
@@ -855,13 +1585,16 @@ func file_financial_payment_v1_checkout_payment_proto_init() {
 		(*CheckoutPaymentTarget_Invoice)(nil),
 		(*CheckoutPaymentTarget_CollectionObligation)(nil),
 	}
+	file_financial_payment_v1_checkout_payment_proto_msgTypes[6].OneofWrappers = []any{}
+	file_financial_payment_v1_checkout_payment_proto_msgTypes[7].OneofWrappers = []any{}
+	file_financial_payment_v1_checkout_payment_proto_msgTypes[10].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_financial_payment_v1_checkout_payment_proto_rawDesc), len(file_financial_payment_v1_checkout_payment_proto_rawDesc)),
-			NumEnums:      1,
-			NumMessages:   8,
+			NumEnums:      5,
+			NumMessages:   12,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

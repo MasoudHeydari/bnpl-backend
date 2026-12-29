@@ -41,6 +41,7 @@ func TestFakeConfigurationCoversOwnedRPCDescriptors(t *testing.T) {
 			"parstis.financial.payment.v1.CheckoutPaymentService",
 			"parstis.financial.collectionobligation.v1.CollectionObligationService",
 			"parstis.financial.collectionpayment.v1.CollectionPaymentService",
+			"parstis.financial.financingcancellation.v1.FinancingCancellationService",
 			"parstis.financial.merchantentitlement.v1.MerchantEntitlementService",
 			"parstis.financial.merchantsettlement.v1.MerchantSettlementService",
 			"parstis.financial.payoutdestination.v1.MerchantSettlementReadinessService",
