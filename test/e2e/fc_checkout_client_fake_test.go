@@ -710,3 +710,17 @@ func (c *controllableCheckoutPaymentClient) RecordMerchantEntitlement(
 func (c *controllableCheckoutPaymentClient) ReadSettlementDestination(_ context.Context, merchant model.ExternalMerchantID) (model.SettlementDestinationReference, error) {
 	return model.SettlementDestinationReference{ID: model.ExternalSettlementDestinationID(uuid.NewSHA1(uuid.NameSpaceOID, []byte("e2e-settlement-destination:"+merchant.String()))), Version: 1, ObservedAt: c.recognitionTime().UTC()}, nil
 }
+
+// AdmitSepRetry is deliberately fail-closed until this fixture is extended by
+// the replacement workflow tests. It must never fabricate an admission.
+func (*controllableCheckoutPaymentClient) AdmitSepRetry(context.Context, extcheckoutpayment.AdmitSepRetryInput) (model.SepRetryAdmission, error) {
+	const op = "e2e.controllableCheckoutPaymentClient.AdmitSepRetry"
+	return model.SepRetryAdmission{}, fmt.Errorf("%s: SEP retry not supported by this fixture", op)
+}
+
+// CreateSepReplacementCheckout is deliberately fail-closed for existing E2E
+// flows that do not exercise the candidate contract.
+func (*controllableCheckoutPaymentClient) CreateSepReplacementCheckout(context.Context, extcheckoutpayment.CreateSepReplacementCheckoutInput) (extcheckoutpayment.CreateCheckoutPaymentResult, error) {
+	const op = "e2e.controllableCheckoutPaymentClient.CreateSepReplacementCheckout"
+	return extcheckoutpayment.CreateCheckoutPaymentResult{}, fmt.Errorf("%s: SEP replacement not supported by this fixture", op)
+}

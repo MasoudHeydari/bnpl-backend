@@ -52,6 +52,13 @@ type capturingCheckoutPaymentServer struct {
 	statusErr        error
 
 	createCalls int
+
+	lastAdmissionReq   *paymentv1.AdmitSepRetryRequest
+	admissionResp      *paymentv1.SepRetryAdmission
+	admissionErr       error
+	lastReplacementReq *paymentv1.CreateSepReplacementCheckoutRequest
+	replacementResp    *paymentv1.CreateCheckoutPaymentResponse
+	replacementErr     error
 }
 
 func (s *capturingCheckoutPaymentServer) CreateCheckoutPayment(
@@ -81,6 +88,22 @@ func (s *capturingCheckoutPaymentServer) GetPaymentStatus(
 	}
 
 	return s.statusResp, nil
+}
+
+func (s *capturingCheckoutPaymentServer) AdmitSepRetry(
+	_ context.Context,
+	req *paymentv1.AdmitSepRetryRequest,
+) (*paymentv1.SepRetryAdmission, error) {
+	s.lastAdmissionReq = req
+	return s.admissionResp, s.admissionErr
+}
+
+func (s *capturingCheckoutPaymentServer) CreateSepReplacementCheckout(
+	_ context.Context,
+	req *paymentv1.CreateSepReplacementCheckoutRequest,
+) (*paymentv1.CreateCheckoutPaymentResponse, error) {
+	s.lastReplacementReq = req
+	return s.replacementResp, s.replacementErr
 }
 
 func startCheckoutPaymentBufconn(

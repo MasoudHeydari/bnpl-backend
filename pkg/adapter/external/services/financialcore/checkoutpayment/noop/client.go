@@ -55,3 +55,13 @@ func (c *Client) RecordMerchantEntitlement(
 func (*Client) ReadSettlementDestination(context.Context, model.ExternalMerchantID) (model.SettlementDestinationReference, error) {
 	return model.SettlementDestinationReference{}, cerr.ExternalServiceUnavailable(errors.New("Financial Core settlement readiness is disabled"))
 }
+
+// AdmitSepRetry fails closed while the integration is disabled.
+func (*Client) AdmitSepRetry(context.Context, extcheckoutpayment.AdmitSepRetryInput) (model.SepRetryAdmission, error) {
+	return model.SepRetryAdmission{}, cerr.ExternalServiceUnavailable(errors.New("Financial Core checkout integration is disabled"))
+}
+
+// CreateSepReplacementCheckout fails closed while the integration is disabled.
+func (*Client) CreateSepReplacementCheckout(context.Context, extcheckoutpayment.CreateSepReplacementCheckoutInput) (extcheckoutpayment.CreateCheckoutPaymentResult, error) {
+	return extcheckoutpayment.CreateCheckoutPaymentResult{}, cerr.ExternalServiceUnavailable(errors.New("Financial Core checkout integration is disabled"))
+}

@@ -39,6 +39,72 @@ func (_m *CheckoutPaymentClient) EXPECT() *CheckoutPaymentClient_Expecter {
 	return &CheckoutPaymentClient_Expecter{mock: &_m.Mock}
 }
 
+// AdmitSepRetry provides a mock function for the type CheckoutPaymentClient
+func (_mock *CheckoutPaymentClient) AdmitSepRetry(ctx context.Context, input checkoutpayment.AdmitSepRetryInput) (model.SepRetryAdmission, error) {
+	ret := _mock.Called(ctx, input)
+
+	if len(ret) == 0 {
+		panic("no return value specified for AdmitSepRetry")
+	}
+
+	var r0 model.SepRetryAdmission
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, checkoutpayment.AdmitSepRetryInput) (model.SepRetryAdmission, error)); ok {
+		return returnFunc(ctx, input)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, checkoutpayment.AdmitSepRetryInput) model.SepRetryAdmission); ok {
+		r0 = returnFunc(ctx, input)
+	} else {
+		r0 = ret.Get(0).(model.SepRetryAdmission)
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, checkoutpayment.AdmitSepRetryInput) error); ok {
+		r1 = returnFunc(ctx, input)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// CheckoutPaymentClient_AdmitSepRetry_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'AdmitSepRetry'
+type CheckoutPaymentClient_AdmitSepRetry_Call struct {
+	*mock.Call
+}
+
+// AdmitSepRetry is a helper method to define mock.On call
+//   - ctx context.Context
+//   - input checkoutpayment.AdmitSepRetryInput
+func (_e *CheckoutPaymentClient_Expecter) AdmitSepRetry(ctx any, input any) *CheckoutPaymentClient_AdmitSepRetry_Call {
+	return &CheckoutPaymentClient_AdmitSepRetry_Call{Call: _e.mock.On("AdmitSepRetry", ctx, input)}
+}
+
+func (_c *CheckoutPaymentClient_AdmitSepRetry_Call) Run(run func(ctx context.Context, input checkoutpayment.AdmitSepRetryInput)) *CheckoutPaymentClient_AdmitSepRetry_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 checkoutpayment.AdmitSepRetryInput
+		if args[1] != nil {
+			arg1 = args[1].(checkoutpayment.AdmitSepRetryInput)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *CheckoutPaymentClient_AdmitSepRetry_Call) Return(sepRetryAdmission model.SepRetryAdmission, err error) *CheckoutPaymentClient_AdmitSepRetry_Call {
+	_c.Call.Return(sepRetryAdmission, err)
+	return _c
+}
+
+func (_c *CheckoutPaymentClient_AdmitSepRetry_Call) RunAndReturn(run func(ctx context.Context, input checkoutpayment.AdmitSepRetryInput) (model.SepRetryAdmission, error)) *CheckoutPaymentClient_AdmitSepRetry_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // CreateCheckoutPayment provides a mock function for the type CheckoutPaymentClient
 func (_mock *CheckoutPaymentClient) CreateCheckoutPayment(ctx context.Context, input checkoutpayment.CreateCheckoutPaymentInput) (checkoutpayment.CreateCheckoutPaymentResult, error) {
 	ret := _mock.Called(ctx, input)
@@ -101,6 +167,72 @@ func (_c *CheckoutPaymentClient_CreateCheckoutPayment_Call) Return(createCheckou
 }
 
 func (_c *CheckoutPaymentClient_CreateCheckoutPayment_Call) RunAndReturn(run func(ctx context.Context, input checkoutpayment.CreateCheckoutPaymentInput) (checkoutpayment.CreateCheckoutPaymentResult, error)) *CheckoutPaymentClient_CreateCheckoutPayment_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// CreateSepReplacementCheckout provides a mock function for the type CheckoutPaymentClient
+func (_mock *CheckoutPaymentClient) CreateSepReplacementCheckout(ctx context.Context, input checkoutpayment.CreateSepReplacementCheckoutInput) (checkoutpayment.CreateCheckoutPaymentResult, error) {
+	ret := _mock.Called(ctx, input)
+
+	if len(ret) == 0 {
+		panic("no return value specified for CreateSepReplacementCheckout")
+	}
+
+	var r0 checkoutpayment.CreateCheckoutPaymentResult
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, checkoutpayment.CreateSepReplacementCheckoutInput) (checkoutpayment.CreateCheckoutPaymentResult, error)); ok {
+		return returnFunc(ctx, input)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, checkoutpayment.CreateSepReplacementCheckoutInput) checkoutpayment.CreateCheckoutPaymentResult); ok {
+		r0 = returnFunc(ctx, input)
+	} else {
+		r0 = ret.Get(0).(checkoutpayment.CreateCheckoutPaymentResult)
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, checkoutpayment.CreateSepReplacementCheckoutInput) error); ok {
+		r1 = returnFunc(ctx, input)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// CheckoutPaymentClient_CreateSepReplacementCheckout_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'CreateSepReplacementCheckout'
+type CheckoutPaymentClient_CreateSepReplacementCheckout_Call struct {
+	*mock.Call
+}
+
+// CreateSepReplacementCheckout is a helper method to define mock.On call
+//   - ctx context.Context
+//   - input checkoutpayment.CreateSepReplacementCheckoutInput
+func (_e *CheckoutPaymentClient_Expecter) CreateSepReplacementCheckout(ctx any, input any) *CheckoutPaymentClient_CreateSepReplacementCheckout_Call {
+	return &CheckoutPaymentClient_CreateSepReplacementCheckout_Call{Call: _e.mock.On("CreateSepReplacementCheckout", ctx, input)}
+}
+
+func (_c *CheckoutPaymentClient_CreateSepReplacementCheckout_Call) Run(run func(ctx context.Context, input checkoutpayment.CreateSepReplacementCheckoutInput)) *CheckoutPaymentClient_CreateSepReplacementCheckout_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 checkoutpayment.CreateSepReplacementCheckoutInput
+		if args[1] != nil {
+			arg1 = args[1].(checkoutpayment.CreateSepReplacementCheckoutInput)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *CheckoutPaymentClient_CreateSepReplacementCheckout_Call) Return(createCheckoutPaymentResult checkoutpayment.CreateCheckoutPaymentResult, err error) *CheckoutPaymentClient_CreateSepReplacementCheckout_Call {
+	_c.Call.Return(createCheckoutPaymentResult, err)
+	return _c
+}
+
+func (_c *CheckoutPaymentClient_CreateSepReplacementCheckout_Call) RunAndReturn(run func(ctx context.Context, input checkoutpayment.CreateSepReplacementCheckoutInput) (checkoutpayment.CreateCheckoutPaymentResult, error)) *CheckoutPaymentClient_CreateSepReplacementCheckout_Call {
 	_c.Call.Return(run)
 	return _c
 }

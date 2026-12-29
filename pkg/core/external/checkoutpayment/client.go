@@ -260,5 +260,12 @@ type Client interface {
 
 	GetPaymentStatus(ctx context.Context, input GetPaymentStatusInput) (GetPaymentStatusResult, error)
 
+	// AdmitSepRetry records the exact consent-bound FC grant. It is not proof
+	// of bank non-payment or commercial completion.
+	AdmitSepRetry(ctx context.Context, input AdmitSepRetryInput) (model.SepRetryAdmission, error)
+
+	// CreateSepReplacementCheckout consumes only the explicit FC admission.
+	CreateSepReplacementCheckout(ctx context.Context, input CreateSepReplacementCheckoutInput) (CreateCheckoutPaymentResult, error)
+
 	RecordMerchantEntitlement(ctx context.Context, input RecordMerchantEntitlementInput) (RecordMerchantEntitlementResult, error)
 }
