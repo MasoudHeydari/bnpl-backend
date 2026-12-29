@@ -1000,3 +1000,13 @@ func (q agreementQ) LockByIDs(context.Context, []model.AgreementID) ([]model.Agr
 func (q agreementQ) GetMerchantOnboardingConsentsByIDs(context.Context, []model.AgreementID) ([]model.MerchantOnboardingConsent, error) {
 	return nil, errors.New("stub: batch consent read not supported")
 }
+
+func (q agreementQ) GetByIDs(_ context.Context, ids []model.AgreementID) ([]model.Agreement, error) {
+	out := make([]model.Agreement, 0, len(ids))
+	for _, id := range ids {
+		if document, ok := q.s.agreements[id]; ok {
+			out = append(out, document)
+		}
+	}
+	return out, nil
+}

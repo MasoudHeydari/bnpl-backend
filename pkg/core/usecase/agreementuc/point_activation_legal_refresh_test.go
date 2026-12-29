@@ -141,6 +141,17 @@ func TestActivePointLegalPlansShareOnlyIdenticalPartiesAndKeepExactProofs(t *tes
 	require.NoError(t, h.uc.RequireCurrentActivePointLegal(ctx, fakeTx{}, scope, second, results[2].Proof))
 	require.True(t, cerr.IsCode(h.uc.RequireCurrentActivePointLegal(ctx, fakeTx{}, scope, second, results[0].Proof), cerr.CodeConflict), "same party must not permit proof replay for another Annex")
 	require.Equal(t, 2, probe.fenceCalls)
+	batch, err := h.uc.RequireCurrentActivePointLegalPlans(ctx, fakeTx{}, scope, []PointActiveLegalPlanCheck{
+		{Evidence: first, Proof: results[0].Proof},
+		{Evidence: second, Proof: results[0].Proof},
+		{Evidence: second, Proof: results[2].Proof},
+	})
+	require.NoError(t, err)
+	require.Len(t, batch, 3)
+	require.NoError(t, batch[0])
+	require.True(t, cerr.IsCode(batch[1], cerr.CodeConflict))
+	require.NoError(t, batch[2])
+	require.Equal(t, 3, probe.fenceCalls, "identical authoritative parties and revisions share only the final reference floor check")
 }
 
 func TestPointActivationLegalDeniesMixedMissingAndStaleAuthority(t *testing.T) {

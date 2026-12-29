@@ -53,6 +53,7 @@ func (a *App) pointPaymentLinkOptions() merchantpaymentlinkrs.RegisterOptions {
 			return agreements.LockPointLinkPublicationPlans(ctx, tx, annex, scope, points.ReadCurrentActivation, selections)
 		},
 		RefreshLegalForPlans: agreements.RefreshActivePointLegalPlans,
+		RequireLegalForPlans: agreements.RequireCurrentActivePointLegalPlans,
 		RefreshLegal:         agreements.RefreshActivePointLegal,
 		RequireLegal:         agreements.RequireCurrentActivePointLegal,
 		CreateRoot:           links.CreatePublishedPointRoot,

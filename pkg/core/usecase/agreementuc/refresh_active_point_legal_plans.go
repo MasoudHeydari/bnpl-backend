@@ -41,19 +41,17 @@ func (uc *UseCase) RefreshActivePointLegalPlans(
 	err := uc.pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
 		return conn.ReadSnapshot(ctx, func(ctx context.Context, tx repo.Tx) error {
 			q := uc.agreements.Tx(tx)
-			documents := make(map[model.AgreementID]model.Agreement, len(plans)+1)
-			read := func(ctx context.Context, id model.AgreementID) (model.Agreement, error) {
-				if document, ok := documents[id]; ok {
-					return document, nil
+			ids := make(map[model.AgreementID]bool, len(plans)+1)
+			for i, fence := range fences {
+				if results[i].Err == nil {
+					ids[fence.master.ID], ids[fence.annex.ID] = true, true
 				}
-
-				document, err := q.GetByID(ctx, id)
-				if err == nil {
-					documents[id] = document
-				}
-
-				return document, err
 			}
+			read, err := readExactPointLegalDocuments(ctx, q, ids)
+			if err != nil {
+				return err
+			}
+
 			for i, fence := range fences {
 				if results[i].Err != nil {
 					continue

@@ -38,7 +38,7 @@ func (uc *UseCase) EvaluatePointPublicationCommercial(
 		return nil, cerr.InvalidArgument(fmt.Errorf("%s: point and active lifecycle revision are required", op))
 	}
 
-	if !uc.pointIssuance.configured() || uc.pointIssuance.LockEvidenceForPlans == nil || uc.pointIssuance.RefreshLegalForPlans == nil {
+	if !uc.pointIssuance.configured() || uc.pointIssuance.LockEvidenceForPlans == nil || uc.pointIssuance.RefreshLegalForPlans == nil || uc.pointIssuance.RequireLegalForPlans == nil {
 		return nil, cerr.ServiceUnavailable(fmt.Errorf("%s: point publication policy is not configured", op))
 	}
 

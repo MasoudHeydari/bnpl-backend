@@ -38,6 +38,7 @@ type PointLinkIssuanceSources struct {
 	RequireLegal         func(context.Context, repo.Tx, model.MerchantPointPaymentLinkScope, agreementuc.PointLinkPublicationEvidence, agreementuc.PointActivationLegalObservation) error
 	LockEvidenceForPlans func(context.Context, repo.Tx, model.MerchantPointPaymentLinkScope, []model.PointActivationPlanSelection) ([]agreementuc.PointLinkPublicationPlanEvidence, error)
 	RefreshLegalForPlans func(context.Context, model.MerchantPointPaymentLinkScope, []agreementuc.PointLinkPublicationEvidence) ([]agreementuc.PointActivationLegalPlanObservation, error)
+	RequireLegalForPlans func(context.Context, repo.Tx, model.MerchantPointPaymentLinkScope, []agreementuc.PointActiveLegalPlanCheck) ([]error, error)
 	CreateRoot           func(context.Context, repo.Tx, model.MerchantPointPaymentLinkScope, int64, model.MerchantPaymentLinkID, string, time.Time) (model.PublishedMerchantPointPaymentLink, error)
 	CreateSuccessor      func(
 		context.Context,

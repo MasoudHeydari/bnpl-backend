@@ -308,6 +308,8 @@ type AgreementTxQueryer interface {
 	AppendMerchantOnboardingConsent(context.Context, model.MerchantOnboardingConsent) error
 	// FindGoverningPointAnnexHeads reads the exact unsuperseded governing Annexes.
 	FindGoverningPointAnnexHeads(context.Context, model.MerchantProfileID, model.MerchantAcceptancePointID, []model.FinancingPlanID) ([]model.Agreement, error)
+	// GetByIDs reads exact documents in the caller's consistent snapshot.
+	GetByIDs(context.Context, []model.AgreementID) ([]model.Agreement, error)
 	// LockByIDs locks exact documents in canonical ID order.
 	LockByIDs(context.Context, []model.AgreementID) ([]model.Agreement, error)
 	// GetMerchantOnboardingConsentsByIDs reads only the requested immutable receipts.

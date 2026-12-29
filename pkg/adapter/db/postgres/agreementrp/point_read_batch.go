@@ -26,6 +26,11 @@ func (q txQueryer) FindGoverningPointAnnexHeads(
 	return postgres.QueryAll[model.Agreement](ctx, q.Tx, "read governing Point Annex heads", query, profile, point, codes)
 }
 
+func (q txQueryer) GetByIDs(ctx context.Context, ids []model.AgreementID) ([]model.Agreement, error) {
+	const query = `SELECT` + agreementColumns + `FROM agreements WHERE id=ANY($1::uuid[]) ORDER BY id`
+	return postgres.QueryAll[model.Agreement](ctx, q.Tx, "read exact agreement documents", query, ids)
+}
+
 func (q txQueryer) LockByIDs(ctx context.Context, ids []model.AgreementID) ([]model.Agreement, error) {
 	const query = `SELECT` + agreementColumns + `FROM agreements WHERE id=ANY($1::uuid[]) ORDER BY id FOR UPDATE`
 	return postgres.QueryAll[model.Agreement](ctx, q.Tx, "lock exact agreement documents", query, ids)

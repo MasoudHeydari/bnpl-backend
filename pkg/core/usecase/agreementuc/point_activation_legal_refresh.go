@@ -149,6 +149,30 @@ func (uc *UseCase) requireCurrentPointLegal(
 		return cerr.InternalError(fmt.Errorf("%s: activation transaction is required", op))
 	}
 
+	agreementsQ := uc.agreements.Tx(tx)
+	if err := uc.verifyPointLegalProof(ctx, scope, evidence, proof, status, agreementsQ.GetByID); err != nil {
+		return err
+	}
+
+	// The source checks the current aggregate/contracting subject and official
+	// reference revision fence under the same activation transaction.
+	err := uc.generationSource.RequireCurrentMerchantIssuance(ctx, tx, scope.MerchantProfileID, proof.party, proof.merchantVersion)
+	if err != nil {
+		return fmt.Errorf("%s: fence authoritative legal evidence: %w", op, err)
+	}
+
+	return nil
+}
+
+func (uc *UseCase) verifyPointLegalProof(
+	ctx context.Context,
+	scope model.MerchantPointPaymentLinkScope,
+	evidence PointActivationEvidence,
+	proof PointActivationLegalObservation,
+	status model.MerchantAcceptancePointStatus,
+	read func(context.Context, model.AgreementID) (model.Agreement, error),
+) error {
+	const op = "agreementuc.UseCase.verifyPointLegalProof"
 	fence, err := makePointActivationLegalFence(scope, evidence, status)
 	if err != nil {
 		return err
@@ -161,21 +185,13 @@ func (uc *UseCase) requireCurrentPointLegal(
 		return cerr.Conflict(ErrPointCheckoutLegalEvidenceRequired)
 	}
 
-	agreementsQ := uc.agreements.Tx(tx)
-	party, err := loadPointActivationParty(ctx, agreementsQ, fence, at)
+	party, err := loadPointActivationPartyWithReader(ctx, read, fence, at)
 	if err != nil {
 		return fmt.Errorf("%s: reread locked agreement parties: %w", op, err)
 	}
 
 	if !reflect.DeepEqual(party, proof.party) {
 		return cerr.Conflict(ErrPointCheckoutLegalEvidenceRequired)
-	}
-
-	// The source checks the current aggregate/contracting subject and official
-	// reference revision fence under the same activation transaction.
-	err = uc.generationSource.RequireCurrentMerchantIssuance(ctx, tx, scope.MerchantProfileID, proof.party, proof.merchantVersion)
-	if err != nil {
-		return fmt.Errorf("%s: fence authoritative legal evidence: %w", op, err)
 	}
 
 	return nil

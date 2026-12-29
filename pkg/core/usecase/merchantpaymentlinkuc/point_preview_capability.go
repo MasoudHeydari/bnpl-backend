@@ -106,6 +106,8 @@ func (uc *UseCase) evaluatePointPublicationPlans(
 				return paymentLinkCreateNotAllowedError(fmt.Errorf("%s: point owner changed", op))
 			}
 
+			checks := make([]agreementuc.PointActiveLegalPlanCheck, 0, len(current))
+			checkIndices := make([]int, 0, len(current))
 			for i, plan := range current {
 				index := validIndices[i]
 				if plan.Err != nil {
@@ -116,16 +118,24 @@ func (uc *UseCase) evaluatePointPublicationPlans(
 					results[index] = paymentLinkCreateNotAllowedError(fmt.Errorf("%s: activation evidence changed", op))
 					continue
 				}
-
-				if err := uc.pointIssuance.RequireLegal(ctx, tx, scope, plan.Evidence, validProofs[i]); err != nil {
-					if !cerr.IsCode(err, cerr.CodeConflict) && !cerr.IsCode(err, cerr.CodeForbidden) {
-						return err
-					}
+				checks = append(checks, agreementuc.PointActiveLegalPlanCheck{Evidence: plan.Evidence, Proof: validProofs[i]})
+				checkIndices = append(checkIndices, index)
+			}
+			legal, err := uc.pointIssuance.RequireLegalForPlans(ctx, tx, scope, checks)
+			if err != nil {
+				return err
+			}
+			if len(legal) != len(checks) {
+				return cerr.InternalError(fmt.Errorf("%s: incomplete final legal checks", op))
+			}
+			for i, err := range legal {
+				index := checkIndices[i]
+				if err != nil {
 					results[index] = err
 					continue
 				}
 
-				results[index] = observed.ValidateCommercialPublicationFor(scope, plan.Evidence.Local.Point, plan.Evidence.Activation, uc.clock.Now().UTC())
+				results[index] = observed.ValidateCommercialPublicationFor(scope, checks[i].Evidence.Local.Point, checks[i].Evidence.Activation, uc.clock.Now().UTC())
 			}
 			return nil
 		})

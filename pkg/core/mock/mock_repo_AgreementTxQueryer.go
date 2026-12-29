@@ -652,6 +652,74 @@ func (_c *AgreementTxQueryer_GetByID_Call) RunAndReturn(run func(ctx context.Con
 	return _c
 }
 
+// GetByIDs provides a mock function for the type AgreementTxQueryer
+func (_mock *AgreementTxQueryer) GetByIDs(context1 context.Context, agreementIDs []model.AgreementID) ([]model.Agreement, error) {
+	ret := _mock.Called(context1, agreementIDs)
+
+	if len(ret) == 0 {
+		panic("no return value specified for GetByIDs")
+	}
+
+	var r0 []model.Agreement
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, []model.AgreementID) ([]model.Agreement, error)); ok {
+		return returnFunc(context1, agreementIDs)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, []model.AgreementID) []model.Agreement); ok {
+		r0 = returnFunc(context1, agreementIDs)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).([]model.Agreement)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, []model.AgreementID) error); ok {
+		r1 = returnFunc(context1, agreementIDs)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// AgreementTxQueryer_GetByIDs_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'GetByIDs'
+type AgreementTxQueryer_GetByIDs_Call struct {
+	*mock.Call
+}
+
+// GetByIDs is a helper method to define mock.On call
+//   - context1 context.Context
+//   - agreementIDs []model.AgreementID
+func (_e *AgreementTxQueryer_Expecter) GetByIDs(context1 any, agreementIDs any) *AgreementTxQueryer_GetByIDs_Call {
+	return &AgreementTxQueryer_GetByIDs_Call{Call: _e.mock.On("GetByIDs", context1, agreementIDs)}
+}
+
+func (_c *AgreementTxQueryer_GetByIDs_Call) Run(run func(context1 context.Context, agreementIDs []model.AgreementID)) *AgreementTxQueryer_GetByIDs_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 []model.AgreementID
+		if args[1] != nil {
+			arg1 = args[1].([]model.AgreementID)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *AgreementTxQueryer_GetByIDs_Call) Return(agreements []model.Agreement, err error) *AgreementTxQueryer_GetByIDs_Call {
+	_c.Call.Return(agreements, err)
+	return _c
+}
+
+func (_c *AgreementTxQueryer_GetByIDs_Call) RunAndReturn(run func(context1 context.Context, agreementIDs []model.AgreementID) ([]model.Agreement, error)) *AgreementTxQueryer_GetByIDs_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // GetGenerationByCommandID provides a mock function for the type AgreementTxQueryer
 func (_mock *AgreementTxQueryer) GetGenerationByCommandID(context1 context.Context, uUID uuid.UUID) (model.Agreement, error) {
 	ret := _mock.Called(context1, uUID)
