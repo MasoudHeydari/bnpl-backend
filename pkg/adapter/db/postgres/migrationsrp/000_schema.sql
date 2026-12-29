@@ -1781,7 +1781,9 @@ CREATE TABLE merchant_point_plan_controls (
     merchant_profile_id uuid NOT NULL,
     financing_plan_id uuid NOT NULL REFERENCES financing_plans (id),
     revision bigint NOT NULL CHECK (revision > 0),
-    predecessor_revision bigint GENERATED ALWAYS AS (CASE WHEN revision > 1 THEN revision - 1 END) STORED,
+    predecessor_revision bigint GENERATED ALWAYS AS (CASE
+        WHEN revision > 1 THEN revision - 1
+    END) STORED,
     axis text NOT NULL CHECK (axis IN ('merchant', 'administrator')),
     blocked boolean NOT NULL,
     actor_subject_id uuid NOT NULL CHECK (actor_subject_id <> '00000000-0000-0000-0000-000000000000'::uuid),
@@ -1791,12 +1793,16 @@ CREATE TABLE merchant_point_plan_controls (
     command_id uuid NOT NULL UNIQUE CHECK (command_id <> '00000000-0000-0000-0000-000000000000'::uuid),
     occurred_at timestamptz NOT NULL CHECK (isfinite(occurred_at)),
     PRIMARY KEY (acceptance_point_id, financing_plan_id, revision),
-    FOREIGN KEY (acceptance_point_id, merchant_profile_id) REFERENCES merchant_acceptance_points (id, merchant_profile_id),
+    FOREIGN KEY (acceptance_point_id, merchant_profile_id) REFERENCES merchant_acceptance_points (
+        id, merchant_profile_id
+    ),
     FOREIGN KEY (acceptance_point_id, financing_plan_id, predecessor_revision)
-        REFERENCES merchant_point_plan_controls (acceptance_point_id, financing_plan_id, revision)
+    REFERENCES merchant_point_plan_controls (acceptance_point_id, financing_plan_id, revision)
 );
 
-CREATE INDEX idx_merchant_point_plan_controls_axis ON merchant_point_plan_controls (acceptance_point_id, financing_plan_id, axis, revision DESC);
+CREATE INDEX idx_merchant_point_plan_controls_axis ON merchant_point_plan_controls (
+    acceptance_point_id, financing_plan_id, axis, revision DESC
+);
 
 CREATE OR REPLACE FUNCTION bnpl.guard_merchant_point_plan_control() RETURNS trigger
 LANGUAGE plpgsql SET search_path = pg_catalog, bnpl AS $body$
@@ -2839,7 +2845,14 @@ FOR EACH ROW EXECUTE FUNCTION bnpl.guard_merchant_onboarding_consent();
 -- The current point security activation and each separately signed Annex are
 -- independent authorities. New plan consent does not rewrite the point event.
 CREATE OR REPLACE FUNCTION bnpl.point_live_plan_evidence(point_id uuid, security_revision bigint, at_time timestamptz)
-RETURNS TABLE(plan_id uuid, plan_version_id uuid, annex_id uuid, annex_consent_command_id uuid, master_consent_command_id uuid, approval_revision bigint)
+RETURNS TABLE (
+    plan_id uuid,
+    plan_version_id uuid,
+    annex_id uuid,
+    annex_consent_command_id uuid,
+    master_consent_command_id uuid,
+    approval_revision bigint
+)
 LANGUAGE sql STABLE SET search_path = pg_catalog, bnpl AS $body$
     WITH latest AS (
         SELECT e.* FROM bnpl.merchant_acceptance_point_lifecycle e
@@ -4457,7 +4470,9 @@ CREATE TABLE IF NOT EXISTS checkout_sessions (
     merchant_order_id text NOT NULL,
     -- Optional merchant correlation handle; never used to resolve a customer identity.
     customer_reference text NOT NULL DEFAULT '',
-    point_purchase_description text NOT NULL DEFAULT '' CHECK (char_length(point_purchase_description) <= 512 AND point_purchase_description !~ '[[:cntrl:]]'),
+    point_purchase_description text NOT NULL DEFAULT '' CHECK (
+        char_length(point_purchase_description) <= 512 AND point_purchase_description !~ '[[:cntrl:]]'
+    ),
     -- Envelope-encrypted canonical E.164 customer phone for OTP verification.
     customer_phone_ciphertext text NULL,
     -- Identifier of the key that encrypted customer_phone_ciphertext.
@@ -4614,14 +4629,20 @@ CREATE TABLE IF NOT EXISTS checkout_sessions (
     CONSTRAINT fk_checkout_sessions_selected_credit_kind FOREIGN KEY (selected_credit_kind) REFERENCES credit_kinds (
         code
     ),
-    CONSTRAINT fk_checkout_sessions_selected_point_plan FOREIGN KEY (selected_point_plan_version_id, selected_point_plan_id)
+    CONSTRAINT fk_checkout_sessions_selected_point_plan FOREIGN KEY (
+        selected_point_plan_version_id, selected_point_plan_id
+    )
     REFERENCES financing_plan_versions (id, plan_id),
     CONSTRAINT chk_checkout_sessions_selected_point_plan CHECK (
         (selected_point_plan_id IS NULL AND selected_point_plan_version_id IS NULL)
-        OR (selected_point_plan_id IS NOT NULL AND selected_point_plan_version_id IS NOT NULL
-            AND merchant_acceptance_point_id IS NOT NULL AND purchase_channel = 'payment_link' AND origin = 'internal')
+        OR (
+            selected_point_plan_id IS NOT NULL AND selected_point_plan_version_id IS NOT NULL
+            AND merchant_acceptance_point_id IS NOT NULL AND purchase_channel = 'payment_link' AND origin = 'internal'
+        )
     ),
-    CONSTRAINT chk_checkout_sessions_point_description CHECK (point_purchase_description = '' OR merchant_acceptance_point_id IS NOT NULL),
+    CONSTRAINT chk_checkout_sessions_point_description CHECK (
+        point_purchase_description = '' OR merchant_acceptance_point_id IS NOT NULL
+    ),
     CONSTRAINT chk_checkout_sessions_point_decision_selection CHECK (
         merchant_acceptance_point_id IS NULL OR ((decision_id IS NULL) = (selected_point_plan_version_id IS NULL))
     ),
@@ -5485,7 +5506,9 @@ CREATE TABLE checkout_point_decision_sources (
     CHECK (master_consent_command_id <> annex_consent_command_id),
     CONSTRAINT uq_checkout_point_decision_generation UNIQUE (checkout_session_id, evaluation_generation),
     CONSTRAINT uq_checkout_point_exact_decision UNIQUE (decision_id, checkout_session_id, evaluation_generation),
-    CONSTRAINT uq_checkout_point_decision_plan UNIQUE (decision_id, checkout_session_id, evaluation_generation, financing_plan_version_id),
+    CONSTRAINT uq_checkout_point_decision_plan UNIQUE (
+        decision_id, checkout_session_id, evaluation_generation, financing_plan_version_id
+    ),
     CONSTRAINT fk_checkout_point_decision_link
     FOREIGN KEY (payment_link_version_id, merchant_profile_id, acceptance_point_id)
     REFERENCES merchant_payment_links (id, merchant_profile_id, merchant_acceptance_point_id)
@@ -5556,8 +5579,12 @@ ADD COLUMN point_bound_contract_id uuid GENERATED ALWAYS AS (
         WHEN merchant_acceptance_point_id IS NOT NULL THEN contract_id
     END
 ) STORED,
-ADD CONSTRAINT fk_checkout_point_bound_decision FOREIGN KEY (point_bound_decision_id, id, evaluation_generation, selected_point_plan_version_id)
-REFERENCES checkout_point_decision_sources (decision_id, checkout_session_id, evaluation_generation, financing_plan_version_id),
+ADD CONSTRAINT fk_checkout_point_bound_decision FOREIGN KEY (
+    point_bound_decision_id, id, evaluation_generation, selected_point_plan_version_id
+)
+REFERENCES checkout_point_decision_sources (
+    decision_id, checkout_session_id, evaluation_generation, financing_plan_version_id
+),
 ADD CONSTRAINT fk_checkout_point_bound_contract FOREIGN KEY (point_bound_contract_id, id, decision_id)
 REFERENCES contracts (id, point_checkout_session_id, decision_id);
 

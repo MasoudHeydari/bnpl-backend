@@ -4,13 +4,19 @@ package invariants
 
 import (
 	"context"
+	"encoding/json"
+	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres"
+	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/checkoutsessionrp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/contractrp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantpaymentlinkrp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantprofilerp"
@@ -147,6 +153,12 @@ func TestPostgreSQLPointCompletedPurchaseAppearsInMerchantSales(t *testing.T) {
 				}
 			}
 
+			// Capture the real repository SQL and measure its read projection on
+			// the same isolated synthetic purchase data. This is not a load test.
+			if initialPayment {
+				explainPointSaleReads(t, fx, purchase, all)
+			}
+
 			other := insertAcceptancePointProfile(t, fx.f)
 			for _, hidden := range []merchantuc.ListSalesOutput{
 				readPage(fx.scope.ExternalMerchantID, selected, model.PaymentLinkPurchaseChannel),
@@ -165,5 +177,93 @@ func TestPostgreSQLPointCompletedPurchaseAppearsInMerchantSales(t *testing.T) {
 			after := readPage(fx.scope.ExternalMerchantID, all, model.PaymentLinkPurchaseChannel)
 			require.Equal(t, page, after, "revocation must not erase a historical sale")
 		})
+	}
+}
+
+// pointSaleReadTrace captures exact statements and arguments for EXPLAIN; it
+// never logs token values or interpolates parameters into SQL.
+type pointSaleReadTrace struct {
+	mu    sync.Mutex
+	reads []pgx.TraceQueryStartData
+}
+
+func (tr *pointSaleReadTrace) TraceQueryStart(ctx context.Context, _ *pgx.Conn, data pgx.TraceQueryStartData) context.Context {
+	if strings.HasPrefix(strings.ToUpper(strings.TrimSpace(data.SQL)), "SELECT") {
+		tr.mu.Lock()
+		tr.reads = append(tr.reads, pgx.TraceQueryStartData{SQL: data.SQL, Args: append([]any(nil), data.Args...)})
+		tr.mu.Unlock()
+	}
+	return ctx
+}
+func (*pointSaleReadTrace) TraceQueryEnd(context.Context, *pgx.Conn, pgx.TraceQueryEndData) {}
+func (tr *pointSaleReadTrace) take() []pgx.TraceQueryStartData {
+	tr.mu.Lock()
+	defer tr.mu.Unlock()
+	out := tr.reads
+	tr.reads = nil
+	return out
+}
+
+func explainPointSaleReads(t *testing.T, fx *pointTerminalRecoveryFixture, purchase pointTerminalPurchase, scope model.MerchantOutletScope) {
+	t.Helper()
+	ctx := fx.f.ctx
+	tr := &pointSaleReadTrace{}
+	cfg := fx.f.runtime.Config()
+	cfg.ConnConfig.Tracer = tr
+	pool, err := postgres.NewPool(ctx, cfg)
+	require.NoError(t, err)
+	defer func() { require.NoError(t, pool.Close()) }()
+	tr.take()
+	var token string
+	require.NoError(t, fx.f.admin.QueryRow(ctx, `SELECT public_token FROM bnpl.merchant_payment_links WHERE id=$1`, fx.publication.Link.ID).Scan(&token))
+	now := time.Now().UTC()
+	queries := []struct {
+		name string
+		read func(context.Context, repo.Conn) error
+	}{
+		{"published Point resolve", func(ctx context.Context, c repo.Conn) error {
+			link, e := merchantpaymentlinkrp.New().GetPublishedPointLinkByToken(ctx, c, token, now)
+			if e == nil {
+				require.Equal(t, fx.publication.Link.ID, link.Link.ID)
+			}
+			return e
+		}},
+		{"authenticated Point buyer session", func(ctx context.Context, c repo.Conn) error {
+			row, e := checkoutsessionrp.New().ReadPublishedPointBuyerSession(ctx, c, repo.PublishedPointBuyerSessionQuery{SessionID: purchase.claim.Source.SessionID, Subject: purchase.claim.BuyerSubjectID, At: now})
+			if e == nil {
+				require.NotNil(t, row.Receipt)
+				require.Equal(t, purchase.claim.ContractID, row.Receipt.ID)
+			}
+			return e
+		}},
+		{"merchant sale receipt lookup", func(ctx context.Context, c repo.Conn) error {
+			rows, e := contractrp.New().Conn(c).ListSalesByMerchantProfileID(ctx, fx.scope.MerchantProfileID, scope, model.PaymentLinkPurchaseChannel, &purchase.claim.ContractID, pagination.KeysetRequest{Limit: 20})
+			if e == nil {
+				require.Len(t, rows, 1)
+				require.Equal(t, purchase.claim.ContractID, rows[0].ID)
+			}
+			return e
+		}},
+	}
+	for _, q := range queries {
+		require.NoError(t, pool.Conn(ctx, q.read))
+		reads := tr.take()
+		require.Len(t, reads, 1, q.name)
+		var raw json.RawMessage
+		require.NoError(t, fx.f.runtime.QueryRow(ctx, "EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) "+reads[0].SQL, reads[0].Args...).Scan(&raw))
+		var plan []struct {
+			PlanningTime  float64 `json:"Planning Time"`
+			ExecutionTime float64 `json:"Execution Time"`
+			Plan          struct {
+				NodeType         string  `json:"Node Type"`
+				ActualRows       float64 `json:"Actual Rows"`
+				SharedHitBlocks  int     `json:"Shared Hit Blocks"`
+				SharedReadBlocks int     `json:"Shared Read Blocks"`
+			} `json:"Plan"`
+		}
+		require.NoError(t, json.Unmarshal(raw, &plan))
+		require.Len(t, plan, 1)
+		require.NotEmpty(t, plan[0].Plan.NodeType)
+		t.Logf("POINT_QUERY_EXPLAIN name=%q queries=%d planning_ms=%.3f execution_ms=%.3f rows=%.0f shared_hits=%d shared_reads=%d root=%q", q.name, len(reads), plan[0].PlanningTime, plan[0].ExecutionTime, plan[0].Plan.ActualRows, plan[0].Plan.SharedHitBlocks, plan[0].Plan.SharedReadBlocks, plan[0].Plan.NodeType)
 	}
 }
