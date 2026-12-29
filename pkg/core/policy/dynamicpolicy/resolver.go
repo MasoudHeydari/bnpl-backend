@@ -120,6 +120,9 @@ type Scope struct{ Type, ID string }
 // AcceptancePointScope is a BNPL-local policy partition for one point.
 const AcceptancePointScope = "merchant_acceptance_point"
 
+// SalesChannelTypeScope partitions commercial defaults by the governed channel kind, never a channel ID.
+const SalesChannelTypeScope = "sales_channel_type"
+
 // Selection is the outcome of a Family's declared Composition strategy.
 type Selection struct {
 	Composition     Composition

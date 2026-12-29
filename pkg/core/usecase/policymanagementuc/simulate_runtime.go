@@ -12,6 +12,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
+	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy"
 	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/condition"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
@@ -377,6 +378,9 @@ func validSimulationSubject(scope, subject string) bool {
 	switch scope {
 	case "global":
 		return subject == "*"
+
+	case dynamicpolicy.SalesChannelTypeScope:
+		return model.SalesChannelKind(subject).IsOnline()
 
 	case "credit_owner", "merchant_profile", dynamicpolicy.AcceptancePointScope:
 		id, e := uuid.Parse(subject)

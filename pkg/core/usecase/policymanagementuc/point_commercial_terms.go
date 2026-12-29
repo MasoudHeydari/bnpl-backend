@@ -16,7 +16,7 @@ import (
 )
 
 // CurrentPointFinancialTerms evaluates the existing managed-policy families for
-// one point with no merchant/global fallback. Callers must read the point from
+// one Point and plan in Point > Merchant > Channel Type > Global precedence. Callers must read the point from
 // its authorized local scope and keep the policy revision fences in the same
 // transaction as origination. This method alone never authorizes a purchase.
 func (r *Runtime) CurrentPointFinancialTerms(
@@ -26,7 +26,7 @@ func (r *Runtime) CurrentPointFinancialTerms(
 	planCode string,
 ) (model.PointFinancialTerms, []EvidenceInput, error) {
 	const op = "policymanagementuc.Runtime.CurrentPointFinancialTerms"
-	if point.ID.IsZero() || point.MerchantProfileID.IsZero() || model.ValidateFinancingPlanCode(planCode) != nil {
+	if point.ID.IsZero() || point.MerchantProfileID.IsZero() || !point.SalesChannel.Kind.IsOnline() || model.ValidateFinancingPlanCode(planCode) != nil {
 		return model.PointFinancialTerms{}, nil, cerr.InvalidArgument(fmt.Errorf("%s: a scoped point and plan are required", op))
 	}
 
@@ -49,10 +49,11 @@ func (r *Runtime) CurrentPointFinancialTerms(
 
 	const channel = model.PaymentLinkPurchaseChannel
 	commissionFacts := merchantcommission.Facts(channel, planCode, point.MerchantProfileID)
-	commissionCandidate, commissionEvidence, err := r.exactPointSelection(
+	commissionCandidate, commissionEvidence, err := r.pointCommercialSelection(
 		ctx,
 		tx,
-		point.ID,
+		point,
+		planCode,
 		merchantcommission.FamilyCode,
 		commissionFacts,
 	)
@@ -72,10 +73,11 @@ func (r *Runtime) CurrentPointFinancialTerms(
 
 	settlementFacts := merchantsettlement.Facts(point.MerchantProfileID, planCode)
 	settlementFacts["purchase_channel"] = condition.StringValue(string(channel))
-	settlementCandidate, settlementEvidence, err := r.exactPointSelection(
+	settlementCandidate, settlementEvidence, err := r.pointCommercialSelection(
 		ctx,
 		tx,
-		point.ID,
+		point,
+		planCode,
 		merchantsettlement.FamilyCode,
 		settlementFacts,
 	)
@@ -105,31 +107,62 @@ func (r *Runtime) CurrentPointFinancialTerms(
 	}, []EvidenceInput{provisioningEvidence, commissionEvidence, settlementEvidence}, nil
 }
 
-func (r *Runtime) exactPointSelection(
+func (r *Runtime) pointCommercialSelection(
 	ctx context.Context,
 	tx repo.Tx,
-	id model.MerchantAcceptancePointID,
+	point model.MerchantAcceptancePoint,
+	planCode string,
 	family string,
 	facts map[string]condition.Value,
 ) (dynamicpolicy.Candidate, EvidenceInput, error) {
+	scopes := []dynamicpolicy.Scope{
+		{Type: dynamicpolicy.AcceptancePointScope, ID: point.ID.String()},
+		{Type: "merchant_profile", ID: point.MerchantProfileID.String()},
+		{Type: dynamicpolicy.SalesChannelTypeScope, ID: string(point.SalesChannel.Kind)},
+	}
 	candidate, evidence, err := r.selectForEvidence(
 		ctx,
 		tx,
 		family,
 		facts,
-		dynamicpolicy.Scope{Type: dynamicpolicy.AcceptancePointScope, ID: id.String()},
+		scopes...,
 	)
 	if err != nil {
 		return dynamicpolicy.Candidate{}, EvidenceInput{}, err
 	}
 
-	if !isExactPointCandidate(id, candidate) || candidate.PolicyID == "" || candidate.Version == "" {
+	if !pointCommercialCandidateMatches(point, candidate) || candidate.PolicyID == "" || candidate.Version == "" {
 		return dynamicpolicy.Candidate{}, EvidenceInput{}, cerr.ServiceUnavailable(dynamicpolicy.ErrNotConfigured)
+	}
+
+	// Keep the precise trusted facts used for the plan and scope resolution,
+	// even if a governed default applies to more than one Point.
+	evidence.Facts = map[string]any{
+		"acceptance_point_id": point.ID.String(),
+		"merchant_profile_id": point.MerchantProfileID.String(),
+		"sales_channel_type":  string(point.SalesChannel.Kind),
+		"financing_plan_code": planCode,
+		"purchase_channel":    string(model.PaymentLinkPurchaseChannel),
 	}
 
 	return candidate, evidence, nil
 }
 
-func isExactPointCandidate(id model.MerchantAcceptancePointID, candidate dynamicpolicy.Candidate) bool {
-	return !id.IsZero() && candidate.Scope == dynamicpolicy.AcceptancePointScope && candidate.SubjectID == id.String()
+func pointCommercialCandidateMatches(point model.MerchantAcceptancePoint, candidate dynamicpolicy.Candidate) bool {
+	switch candidate.Scope {
+	case dynamicpolicy.AcceptancePointScope:
+		return !point.ID.IsZero() && candidate.SubjectID == point.ID.String()
+
+	case "merchant_profile":
+		return !point.MerchantProfileID.IsZero() && candidate.SubjectID == point.MerchantProfileID.String()
+
+	case dynamicpolicy.SalesChannelTypeScope:
+		return point.SalesChannel.Kind.IsOnline() && candidate.SubjectID == string(point.SalesChannel.Kind)
+
+	case "global":
+		return candidate.SubjectID == "*"
+
+	default:
+		return false
+	}
 }

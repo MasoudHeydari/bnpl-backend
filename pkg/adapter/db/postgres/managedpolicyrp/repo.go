@@ -230,6 +230,10 @@ func (r reader[Q]) ScopeExists(ctx context.Context, scope, subject string) (bool
 		return subject == "*", nil
 	}
 
+	if scope == dynamicpolicy.SalesChannelTypeScope {
+		return model.SalesChannelKind(subject).IsOnline(), nil
+	}
+
 	var query string
 	switch scope {
 	case "credit_owner":

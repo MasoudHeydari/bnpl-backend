@@ -2856,8 +2856,12 @@ BEGIN
                 SELECT 1 FROM bnpl.policy_assignments assignment
                 JOIN bnpl.policy_versions version ON version.id = assignment.managed_version_id
                 WHERE ((ref.family = 'merchant_provisioning' AND assignment.subject_type = 'global' AND assignment.subject_id = '*')
-                    OR (ref.family <> 'merchant_provisioning' AND assignment.subject_type = 'merchant_acceptance_point'
-                      AND assignment.subject_id = NEW.acceptance_point_id::text))
+                    OR (ref.family <> 'merchant_provisioning' AND (
+                        (assignment.subject_type = 'merchant_acceptance_point' AND assignment.subject_id = NEW.acceptance_point_id::text)
+                        OR (assignment.subject_type = 'merchant_profile' AND assignment.subject_id = NEW.merchant_profile_id::text)
+                        OR (assignment.subject_type = 'sales_channel_type' AND assignment.subject_id = proof #>> '{channel,Kind}')
+                        OR (assignment.subject_type = 'global' AND assignment.subject_id = '*')
+                    )))
                   AND assignment.policy_family = ref.family AND assignment.policy_id = ref.policy->>'id'
                   AND assignment.policy_version = ref.policy->>'version'
                   AND assignment.valid_from <= NEW.occurred_at
@@ -6186,11 +6190,32 @@ BEGIN
                 AND a.template_version = c.agreement_template_version
                 AND (c.point_checkout_session_id IS NULL OR EXISTS (
                     SELECT 1 FROM bnpl.checkout_point_decision_sources p
+                    JOIN bnpl.merchant_acceptance_points point ON point.id = p.acceptance_point_id
+                        AND point.merchant_profile_id = c.merchant_profile_id
                     WHERE p.decision_id = c.decision_id AND p.checkout_session_id = c.point_checkout_session_id
-                        AND (NEW.selection_evidence #>> '{0,selected,0,scope}') = 'merchant_acceptance_point'
-                        AND (NEW.selection_evidence #>> '{1,selected,0,scope}') = 'merchant_acceptance_point'
-                        AND (NEW.selection_evidence #>> '{0,selected,0,subject_id}') = p.acceptance_point_id::text
-                        AND (NEW.selection_evidence #>> '{1,selected,0,subject_id}') = p.acceptance_point_id::text
+                        AND NOT EXISTS (
+                            SELECT 1
+                            FROM jsonb_array_elements(NEW.selection_evidence) AS evidence(item)
+                            WHERE NOT EXISTS (
+                                SELECT 1 FROM bnpl.policy_assignments assignment
+                                JOIN bnpl.policy_versions version ON version.id = assignment.managed_version_id
+                                WHERE assignment.id::text = item #>> '{selected,0,assignment_id}'
+                                    AND assignment.policy_family = item->>'family'
+                                    AND assignment.policy_id = item #>> '{selected,0,policy_id}'
+                                    AND assignment.policy_version = item #>> '{selected,0,policy_configuration_version}'
+                                    AND assignment.subject_type = item #>> '{selected,0,scope}'
+                                    AND assignment.subject_id = item #>> '{selected,0,subject_id}'
+                                    AND assignment.valid_from <= (item->>'selection_timestamp')::timestamptz
+                                    AND (assignment.valid_until IS NULL OR assignment.valid_until > (item->>'selection_timestamp')::timestamptz)
+                                    AND version.published_at <= (item->>'selection_timestamp')::timestamptz
+                                    AND (
+                                        (assignment.subject_type = 'merchant_acceptance_point' AND assignment.subject_id = p.acceptance_point_id::text)
+                                        OR (assignment.subject_type = 'merchant_profile' AND assignment.subject_id = c.merchant_profile_id::text)
+                                        OR (assignment.subject_type = 'sales_channel_type' AND assignment.subject_id = point.sales_channel_kind)
+                                        OR (assignment.subject_type = 'global' AND assignment.subject_id = '*')
+                                    )
+                            )
+                        )
                 ))
         ) THEN
         RAISE EXCEPTION '%', 'merchant commission quote does not match the contract terms'

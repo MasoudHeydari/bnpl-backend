@@ -7,7 +7,7 @@ const Migration = "000_schema.sql"
 const policyRevisionTrigger = "bump_managed_policy_assignment_revision"
 
 // MigrationSHA256 fingerprints the reviewed baseline schema SQL.
-const MigrationSHA256 = "sha256:70a02a1922297aaae26ab452fa3cec8285c1d502b0ab84680d616aa6294c8171"
+const MigrationSHA256 = "sha256:1376a9c7d22e75789f3eee6363fa20aad524acf4c6bef140536ee58ac99f7a70"
 
 var managed = []Invariant{
 	{
@@ -41,7 +41,7 @@ var managed = []Invariant{
 		Owner: "MerchantParticipation", Schema: "bnpl", Table: "merchant_acceptance_point_lifecycle",
 		Trigger: "guard_merchant_acceptance_point_lifecycle", Function: "guard_merchant_acceptance_point_lifecycle", Migration: Migration,
 		Code: "pkg/adapter/db/postgres/merchantacceptancepointrp", EnabledState: "O", TriggerType: 31,
-		FunctionSHA256: "6843cde8ffcdd339936b5f8302007713a82560266a6ddefb86708ecfb41a2984",
+		FunctionSHA256: "fbb839fed13fad4a50f67d7a648c0f6e745a5d515b95b868d892ff5912dc3381",
 		Guidance:       "Restore the reviewed acceptance point activation and append-only lifecycle guard.",
 	},
 	{
@@ -157,7 +157,7 @@ var managed = []Invariant{
 		Guidance: "Inspect phase-four financial integrity and restore through a reviewed migration.",
 		Code:     "pkg/core/usecase/merchantsettlementuc", EnabledState: "O",
 		TriggerType: 7, Deferred: false,
-		FunctionSHA256: "da18594eb171623295935a293c47093ce55fc6780084f043449e2d8d75c95076",
+		FunctionSHA256: "71fd13ac880d799d1cfaf74f418c5e0737b8a12416661cdb08515b5ed0c4eb79",
 	},
 	{
 		Name: "guard_merchant_commission_snapshot", Description: "Commission matches frozen terms and preserves financial history.", Owner: "MerchantSettlement",
