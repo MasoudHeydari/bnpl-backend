@@ -46,6 +46,9 @@ func TestPreparePointTermsConsentTxFencesMerchantAndAnnex(t *testing.T) {
 	annex.AgreementType, annex.Status, annex.GoverningSince = model.AcceptancePointCommercialAnnexAgreementType, model.PendingAcceptanceAgreementStatus, nil
 	annex.AcceptancePointID, annex.MasterAgreementID = &point.ID, &master.ID
 	annex.DocumentSHA256, annex.DocumentStorageKey = strings.Repeat("b", 64), "synthetic/annex.pdf"
+	scope := model.PointEligibilityScope{MerchantProfileID: profile.ID, AcceptancePointID: point.ID, PlanID: model.FinancingPlanID{1}, PlanVersionID: model.FinancingPlanVersionID{2}}
+	annex.TermsSnapshot, err = json.Marshal(pointAnnexDraftSnapshot{MerchantAgreementTerms: model.MerchantAgreementTerms{Rows: []model.MerchantAgreementCommercialRow{{PlanID: scope.PlanID, PlanVersionID: scope.PlanVersionID}}}, ApprovalRevision: 3})
+	require.NoError(t, err)
 	ack := model.PointTermsAcknowledgment{
 		Accepted: true, AgreementID: annex.ID, TemplateID: annex.TemplateID,
 		TemplateVersion: annex.TemplateVersion, DocumentSHA256: annex.DocumentSHA256,
@@ -91,6 +94,7 @@ func TestPreparePointTermsConsentTxFencesMerchantAndAnnex(t *testing.T) {
 			pointQ.EXPECT().GetByID(ctx, profile.ID, point.ID).Return(point, nil).Once(),
 			agreementQ.EXPECT().LockByID(ctx, master.ID).Return(master, nil).Once(),
 			agreementQ.EXPECT().LockByID(ctx, annex.ID).Return(annex, nil).Once(),
+			pointQ.EXPECT().LatestEligibility(ctx, scope).Return(model.PointEligibilityEvent{Scope: scope, Status: model.ApprovedEligibilityStatus, Revision: 3}, nil).Once(),
 			clk.EXPECT().Now().Return(now).Once(),
 		)
 

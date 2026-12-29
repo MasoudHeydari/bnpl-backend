@@ -2,6 +2,7 @@ package agreementuc
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
@@ -48,6 +49,7 @@ func (a *MerchantAccess) PreparePointTermsConsentTx(
 		return model.PointTermsConsentDraft{}, cerr.ResourceNotFound(model.ErrPointTermsConsentRequired)
 	}
 
+	var pointQ repo.MerchantAcceptancePointTxQueryer
 	var point *model.MerchantAcceptancePoint
 	var master *model.Agreement
 	if candidate.AgreementType == model.AcceptancePointCommercialAnnexAgreementType {
@@ -55,7 +57,7 @@ func (a *MerchantAccess) PreparePointTermsConsentTx(
 			return model.PointTermsConsentDraft{}, cerr.InternalError(fmt.Errorf("%s: point repository is required", op))
 		}
 
-		pointQ := points.Tx(tx)
+		pointQ = points.Tx(tx)
 		storedPoint, lookupErr := pointQ.GetByID(ctx, profile.ID, *candidate.AcceptancePointID)
 		if lookupErr != nil {
 			return model.PointTermsConsentDraft{}, fmt.Errorf("%s: read scoped point: %w", op, lookupErr)
@@ -78,6 +80,23 @@ func (a *MerchantAccess) PreparePointTermsConsentTx(
 
 	if !merchantPointConsentScope(locked, profile.ID) || locked.AgreementType != candidate.AgreementType {
 		return model.PointTermsConsentDraft{}, cerr.ResourceNotFound(model.ErrPointTermsConsentRequired)
+	}
+
+	if point != nil {
+		var terms pointAnnexDraftSnapshot
+		if json.Unmarshal(locked.TermsSnapshot, &terms) != nil || len(terms.Rows) != 1 || terms.ApprovalRevision < 1 || terms.Rows[0].PlanID.IsZero() || terms.Rows[0].PlanVersionID.IsZero() {
+			return model.PointTermsConsentDraft{}, cerr.Conflict(model.ErrPointTermsNotCovered)
+		}
+
+		scope := model.PointEligibilityScope{MerchantProfileID: profile.ID, AcceptancePointID: point.ID, PlanID: terms.Rows[0].PlanID, PlanVersionID: terms.Rows[0].PlanVersionID}
+		grant, err := pointQ.LatestEligibility(ctx, scope)
+		if err != nil {
+			return model.PointTermsConsentDraft{}, err
+		}
+
+		if grant.Scope != scope || !grant.Status.IsApproved() || grant.Revision != terms.ApprovalRevision {
+			return model.PointTermsConsentDraft{}, cerr.Conflict(model.ErrPointTermsNotCovered)
+		}
 	}
 
 	auth, _ := permission.FromContext(ctx) // Verified by authorizeMerchantWorkspace.

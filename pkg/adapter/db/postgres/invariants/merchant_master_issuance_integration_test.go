@@ -377,8 +377,8 @@ func testPointAnnexIssuanceEvidenceForPlan(
 	requireConstraint(t, issue(), "23514", "point_annex_issuance_evidence")
 	_, err = f.runtime.Pool.Exec(f.ctx, `
 		INSERT INTO merchant_point_eligibility_history (acceptance_point_id,merchant_profile_id,financing_plan_id,
-		  financing_plan_version_id,channel,revision,status,actor_subject_id,command_id,occurred_at)
-		VALUES ($1,$2,$3,$4,'payment_link',1,'approved',gen_random_uuid(),gen_random_uuid(),now())`,
+		  financing_plan_version_id,channel,revision,status,actor_subject_id,command_id,occurred_at,source)
+		VALUES ($1,$2,$3,$4,'payment_link',1,'approved',gen_random_uuid(),gen_random_uuid(),now(),'administrator')`,
 		point,
 		owner.ID,
 		plan,

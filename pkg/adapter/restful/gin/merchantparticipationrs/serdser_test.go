@@ -155,3 +155,22 @@ func TestOnboardingPlanSelectionTransportAcceptsOnlyExactVersionIDs(t *testing.T
 		}
 	}
 }
+
+func TestOnboardingPlanOptionShowsCommercialTermsWithoutPolicyIdentifiers(t *testing.T) {
+	in := merchantparticipationuc.OnboardingPlanOption{
+		PlanID: model.FinancingPlanID{1}, PlanVersionID: model.FinancingPlanVersionID{2}, Code: "pay_in_4", Name: "Four installments",
+		InstallmentCount: 4, InitialPaymentRequired: true, CommissionRateBPS: 400, CanSelect: true,
+		SettlementSchedule: []model.AgreementSettlementTerm{{MonthOffset: 1, DayOfMonth: 5, ShareBPS: 10000}},
+	}
+	got := toOnboardingPlanOptionResponse(in)
+	require.Equal(t, 4, got.InstallmentCount)
+	require.True(t, got.InitialPaymentRequired)
+	require.True(t, got.CanSelect)
+	require.Equal(t, model.RateBPS(400), got.CommissionRateBPS)
+	require.Len(t, got.SettlementSchedule, 1)
+	require.Equal(t, 5, got.SettlementSchedule[0].DayOfMonth)
+	raw, err := json.Marshal(got)
+	require.NoError(t, err)
+	require.NotContains(t, string(raw), "policy_id")
+	require.NotContains(t, string(raw), "assignment_id")
+}

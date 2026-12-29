@@ -113,6 +113,7 @@ type pointEligibilityResponse struct {
 	PlanVersionID model.FinancingPlanVersionID    `json:"plan_version_id" swaggertype:"string" format:"uuid"`
 	Channel       model.PurchaseChannel           `json:"channel" enums:"payment_link"`
 	Status        model.EligibilityStatus         `json:"status" enums:"approved,revoked"`
+	Source        model.PointEligibilitySource    `json:"source"`
 	Revision      int64                           `json:"revision"`
 }
 
@@ -792,6 +793,7 @@ type onboardingWizardEligibilityResponse struct {
 	PlanVersionID model.FinancingPlanVersionID `json:"plan_version_id" swaggertype:"string" format:"uuid"`
 	PlanCode      string                       `json:"plan_code"`
 	Status        model.EligibilityStatus      `json:"status"`
+	Source        model.PointEligibilitySource `json:"source"`
 	Revision      int64                        `json:"revision"`
 	Current       bool                         `json:"current"`
 } // @name repo.OnboardingWizardEligibility
@@ -802,6 +804,7 @@ func toOnboardingWizardEligibilityResponse(in repo.OnboardingWizardEligibility) 
 		PlanVersionID: in.PlanVersionID,
 		PlanCode:      in.PlanCode,
 		Status:        in.Status,
+		Source:        in.Source,
 		Revision:      in.Revision,
 		Current:       in.Current,
 	}
@@ -1075,7 +1078,7 @@ func toDevelopmentPointResponse(point model.MerchantAcceptancePoint) development
 func toPointEligibilityResponse(decision model.PointEligibilityEvent) pointEligibilityResponse {
 	return pointEligibilityResponse{
 		PointID: decision.Scope.AcceptancePointID, PlanVersionID: decision.Scope.PlanVersionID,
-		Channel: model.PaymentLinkPurchaseChannel, Status: decision.Status, Revision: decision.Revision,
+		Channel: model.PaymentLinkPurchaseChannel, Status: decision.Status, Source: decision.Source, Revision: decision.Revision,
 	}
 }
 
@@ -1391,21 +1394,39 @@ type selectOnboardingPlansRequest struct {
 }
 
 type onboardingPlanOptionResponse struct {
-	PlanID                   model.FinancingPlanID        `json:"plan_id" swaggertype:"string" format:"uuid"`
-	PlanVersionID            model.FinancingPlanVersionID `json:"plan_version_id" swaggertype:"string" format:"uuid"`
-	Code                     string                       `json:"code"`
-	CreditKind               model.CreditKind             `json:"credit_kind"`
-	MaxPurchaseAmountMinor   uint64                       `json:"max_purchase_amount_minor"`
-	MaxRepaymentTenureMonths uint                         `json:"max_repayment_tenure_months"`
-	Currency                 model.Currency               `json:"currency"`
+	PlanID                   model.FinancingPlanID              `json:"plan_id" swaggertype:"string" format:"uuid"`
+	PlanVersionID            model.FinancingPlanVersionID       `json:"plan_version_id" swaggertype:"string" format:"uuid"`
+	Code                     string                             `json:"code"`
+	Name                     string                             `json:"name"`
+	InstallmentCount         int                                `json:"installment_count"`
+	InitialPaymentRequired   bool                               `json:"initial_payment_required"`
+	CommissionRateBPS        model.RateBPS                      `json:"commission_rate_bps"`
+	SettlementSchedule       []onboardingPlanSettlementResponse `json:"settlement_schedule"`
+	CanSelect                bool                               `json:"can_select"`
+	CreditKind               model.CreditKind                   `json:"credit_kind"`
+	MaxPurchaseAmountMinor   uint64                             `json:"max_purchase_amount_minor"`
+	MaxRepaymentTenureMonths uint                               `json:"max_repayment_tenure_months"`
+	Currency                 model.Currency                     `json:"currency"`
 }
 
 func toOnboardingPlanOptionResponse(in merchantparticipationuc.OnboardingPlanOption) onboardingPlanOptionResponse {
 	return onboardingPlanOptionResponse{
-		PlanID: in.PlanID, PlanVersionID: in.PlanVersionID, Code: in.Code,
+		PlanID: in.PlanID, PlanVersionID: in.PlanVersionID, Code: in.Code, Name: in.Name,
+		InstallmentCount: in.InstallmentCount, InitialPaymentRequired: in.InitialPaymentRequired, CanSelect: in.CanSelect,
+		CommissionRateBPS: in.CommissionRateBPS, SettlementSchedule: serdser.MapSlice(in.SettlementSchedule, toOnboardingPlanSettlementResponse),
 		CreditKind: in.CreditKind, MaxPurchaseAmountMinor: in.MaxPurchaseAmountMinor,
 		MaxRepaymentTenureMonths: in.MaxRepaymentTenureMonths, Currency: in.Currency,
 	}
+}
+
+type onboardingPlanSettlementResponse struct {
+	MonthOffset int           `json:"month_offset"`
+	DayOfMonth  int           `json:"day_of_month"`
+	ShareBPS    model.RateBPS `json:"share_bps"`
+}
+
+func toOnboardingPlanSettlementResponse(in model.AgreementSettlementTerm) onboardingPlanSettlementResponse {
+	return onboardingPlanSettlementResponse{MonthOffset: in.MonthOffset, DayOfMonth: in.DayOfMonth, ShareBPS: in.ShareBPS}
 }
 
 type onboardingPlanSelectionResponse struct {

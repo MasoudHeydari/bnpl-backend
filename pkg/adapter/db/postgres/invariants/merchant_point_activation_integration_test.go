@@ -155,8 +155,8 @@ func TestPointActivationPersistsExactApprovedEvidence(t *testing.T) {
 	require.NoError(t, err)
 	addGrant := func(revision int, status string) error {
 		_, err := f.runtime.Pool.Exec(f.ctx, `
-			INSERT INTO merchant_point_eligibility_history (acceptance_point_id,merchant_profile_id,financing_plan_id,financing_plan_version_id,channel,revision,status,actor_subject_id,command_id,occurred_at)
-			VALUES ($1,$2,$3,$4,'payment_link',$5,$6,$7,gen_random_uuid(),now())`, pointID, owner.ID, additionalPlan, additionalVersion, revision, status, signer)
+			INSERT INTO merchant_point_eligibility_history (acceptance_point_id,merchant_profile_id,financing_plan_id,financing_plan_version_id,channel,revision,status,actor_subject_id,command_id,occurred_at,source)
+			VALUES ($1,$2,$3,$4,'payment_link',$5,$6,$7,gen_random_uuid(),now(),'administrator')`, pointID, owner.ID, additionalPlan, additionalVersion, revision, status, signer)
 		return err
 	}
 	require.NoError(t, addGrant(1, "approved"))

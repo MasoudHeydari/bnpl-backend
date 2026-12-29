@@ -57,6 +57,7 @@ type OnboardingWizardEligibility struct {
 	PlanVersionID model.FinancingPlanVersionID `json:"plan_version_id" swaggertype:"string" format:"uuid"`
 	PlanCode      string                       `json:"plan_code"`
 	Status        model.EligibilityStatus      `json:"status"`
+	Source        model.PointEligibilitySource `json:"source"`
 	Revision      int64                        `json:"revision"`
 	Current       bool                         `json:"current"`
 }

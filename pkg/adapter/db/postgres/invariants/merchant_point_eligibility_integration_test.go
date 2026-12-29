@@ -47,8 +47,8 @@ func TestPointEligibilityHistoryUsesExactPublishedPlanAndOwner(t *testing.T) {
 		_, err := f.runtime.Pool.Exec(
 			f.ctx,
 			`INSERT INTO merchant_point_eligibility_history (acceptance_point_id, merchant_profile_id,
-			financing_plan_id, financing_plan_version_id, channel, status, revision, actor_subject_id, command_id, occurred_at)
-			VALUES ($1, $2, $3, $4, 'payment_link', $5, $6, $7, gen_random_uuid(), now())`,
+			financing_plan_id, financing_plan_version_id, channel, status, revision, actor_subject_id, command_id, occurred_at, source)
+			VALUES ($1, $2, $3, $4, 'payment_link', $5, $6, $7, gen_random_uuid(), now(), 'administrator')`,
 			point,
 			scope,
 			plan,

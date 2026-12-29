@@ -7,7 +7,7 @@ const Migration = "000_schema.sql"
 const policyRevisionTrigger = "bump_managed_policy_assignment_revision"
 
 // MigrationSHA256 fingerprints the reviewed baseline schema SQL.
-const MigrationSHA256 = "sha256:1376a9c7d22e75789f3eee6363fa20aad524acf4c6bef140536ee58ac99f7a70"
+const MigrationSHA256 = "sha256:e56bd73922eb37580766e2f1eedd52003cb16c541f62a227747182490b53ec65"
 
 var managed = []Invariant{
 	{
@@ -73,7 +73,7 @@ var managed = []Invariant{
 		Owner: "MerchantEligibility", Schema: "bnpl", Table: "merchant_point_eligibility_history",
 		Trigger: "guard_merchant_point_eligibility", Function: "guard_merchant_point_eligibility", Migration: Migration,
 		Code: "pkg/adapter/db/postgres/merchantacceptancepointrp", EnabledState: "O", TriggerType: 31,
-		FunctionSHA256: "01468b4f4aeb5a1fc35bf12e1730013abc8322cb4ca629f325405d6a04720993",
+		FunctionSHA256: "eae9b497a19fb8e9ffa15e297ed9e37d011abf774566b23c62862dcde6e8bc53",
 		Guidance:       "Restore the reviewed point eligibility guard with a reviewed schema change.",
 	},
 	{
@@ -299,7 +299,7 @@ var managed = []Invariant{
 		Code:           "pkg/core/usecase/agreementuc",
 		EnabledState:   "O",
 		TriggerType:    7,
-		FunctionSHA256: "9efcb6826bd26c49a0466ff47b29e1d144def004566ab2c65e9d7d32d67af5fe",
+		FunctionSHA256: "479ec94c0f9cb56c36456cc827957ea39da3296259f85f72cf96f05b73629ad0",
 	},
 	{
 		Name:           "agreement_acceptance_binding",

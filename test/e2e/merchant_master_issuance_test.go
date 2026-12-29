@@ -744,8 +744,8 @@ func verifyClosedPointCheckout(
 
 	_, err = db.Exec(ctx, `
 		INSERT INTO bnpl.merchant_point_eligibility_history (acceptance_point_id,merchant_profile_id,financing_plan_id,
-		  financing_plan_version_id,channel,status,revision,actor_subject_id,command_id,occurred_at)
-		VALUES ($1,$2,$3,$4,'payment_link','revoked',2,gen_random_uuid(),gen_random_uuid(),now())`,
+		  financing_plan_version_id,channel,status,revision,actor_subject_id,command_id,occurred_at,source)
+		VALUES ($1,$2,$3,$4,'payment_link','revoked',2,gen_random_uuid(),gen_random_uuid(),now(),'administrator')`,
 		point,
 		source.MerchantProfileID,
 		plan,

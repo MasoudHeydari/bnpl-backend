@@ -100,7 +100,7 @@ func (u *OnboardingDrafts) DecidePointEligibility(
 			}
 
 			result := model.PointEligibilityEvent{
-				Scope: scope, Status: in.Status, Revision: previous.Revision + 1,
+				Scope: scope, Status: in.Status, Source: model.PointEligibilityAdministrator, Revision: previous.Revision + 1,
 				Actor: auth.SubjectID, CommandID: in.CommandID, OccurredAt: u.clock.Now().UTC().Truncate(time.Microsecond),
 			}
 			if err := pointQ.RecordEligibility(ctx, result); err != nil {

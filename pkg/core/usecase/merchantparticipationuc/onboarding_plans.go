@@ -32,6 +32,12 @@ type OnboardingPlanOption struct {
 	PlanID                   model.FinancingPlanID
 	PlanVersionID            model.FinancingPlanVersionID
 	Code                     string
+	Name                     string
+	InstallmentCount         int
+	InitialPaymentRequired   bool
+	CommissionRateBPS        model.RateBPS
+	SettlementSchedule       []model.AgreementSettlementTerm
+	CanSelect                bool
 	CreditKind               model.CreditKind
 	Currency                 model.Currency
 	MaxPurchaseAmountMinor   uint64
@@ -173,64 +179,87 @@ func (u *OnboardingDrafts) selectPointPlans(ctx context.Context, tx repo.Tx, sou
 
 	byVersion := make(map[model.FinancingPlanVersionID]onboardingPlanCandidate, len(candidates))
 	for _, candidate := range candidates {
+		if !onboardingCandidateAllowed(view, candidate.Option) {
+			continue
+		}
+
 		result.Available = append(result.Available, candidate.Option)
 		byVersion[candidate.Option.PlanVersionID] = candidate
 	}
 
-	// An existing selection is never silently expanded, replaced or restored
-	// after revocation. A repeated exact selection returns existing evidence.
-	if len(view.Eligibility) > 0 {
-		grants := currentOnboardingGrants(view)
-		if len(grants) == 0 || len(grants) != len(view.Eligibility) {
-			return result, cerr.Conflict(model.ErrPointTermsNotCovered)
-		}
-
-		if len(versions) > 0 && len(grants) != len(versions) {
-			return result, cerr.Conflict(fmt.Errorf("%s: initial plan selection already exists", op))
-		}
-
-		for _, grant := range grants {
-			if _, eligible := byVersion[grant.PlanVersionID]; !eligible || (len(versions) > 0 && !slices.Contains(versions, grant.PlanVersionID)) {
-				return result, cerr.Conflict(model.ErrPointTermsNotCovered)
-			}
-
-			event, err := pointQ.LatestEligibility(ctx, model.PointEligibilityScope{MerchantProfileID: profile.ID, AcceptancePointID: point.ID, PlanID: grant.PlanID, PlanVersionID: grant.PlanVersionID})
-			if err != nil {
-				return result, err
-			}
-
-			result.Selected = append(result.Selected, event)
-		}
-
-		return result, nil
+	grants := currentOnboardingGrants(view)
+	byGrant := make(map[model.FinancingPlanVersionID]repo.OnboardingWizardEligibility, len(grants))
+	for _, grant := range grants {
+		byGrant[grant.PlanVersionID] = grant
 	}
 
-	if len(candidates) == 0 {
-		if len(versions) == 0 {
-			return result, nil
-		}
-
-		return result, cerr.Conflict(model.ErrPointTermsNotCovered)
-	}
-
+	// Automatic progress retains an existing exact current selection. Historical
+	// eligibility rows and superseded versions are not active choices.
 	if len(versions) == 0 {
-		if len(candidates) > 1 {
+		if len(grants) > 0 {
+			for _, grant := range grants {
+				versions = append(versions, grant.PlanVersionID)
+			}
+		} else if len(result.Available) == 1 {
+			versions = []model.FinancingPlanVersionID{result.Available[0].PlanVersionID}
+		} else {
 			return result, nil
 		}
-
-		versions = []model.FinancingPlanVersionID{candidates[0].Option.PlanVersionID}
 	}
 
 	for _, version := range versions {
-		candidate, eligible := byVersion[version]
-		if !eligible {
+		if _, eligible := byVersion[version]; !eligible {
+			return result, cerr.Conflict(model.ErrPointTermsNotCovered)
+		}
+	}
+
+	// Explicit correction may withdraw only the merchant's unsigned governed
+	// selection. The same profile lock fences consent, administrator decisions
+	// and activation; signed or administrator-owned grants are not silently revoked.
+	for _, grant := range grants {
+		if slices.Contains(versions, grant.PlanVersionID) {
+			continue
+		}
+
+		if !mayWithdrawOnboardingGrant(view, grant) {
 			return result, cerr.Conflict(model.ErrPointTermsNotCovered)
 		}
 
 		event := model.PointEligibilityEvent{
-			Scope:  model.PointEligibilityScope{MerchantProfileID: profile.ID, AcceptancePointID: point.ID, PlanID: candidate.Option.PlanID, PlanVersionID: version},
-			Status: model.ApprovedEligibilityStatus, Revision: 1, Actor: actor,
-			CommandID: uuid.NewSHA1(commandID, []byte(version.String())), OccurredAt: u.clock.Now().UTC().Truncate(time.Microsecond),
+			Scope:  model.PointEligibilityScope{MerchantProfileID: profile.ID, AcceptancePointID: point.ID, PlanID: grant.PlanID, PlanVersionID: grant.PlanVersionID},
+			Status: model.RevokedEligibilityStatus, Source: model.PointEligibilityMerchantWithdrawal, Revision: grant.Revision + 1,
+			Actor: actor, CommandID: uuid.NewSHA1(commandID, []byte("withdraw/"+grant.PlanVersionID.String())), OccurredAt: u.clock.Now().UTC().Truncate(time.Microsecond),
+		}
+		if err := pointQ.RecordEligibility(ctx, event); err != nil {
+			return result, err
+		}
+	}
+
+	for _, version := range versions {
+		candidate := byVersion[version]
+		scope := model.PointEligibilityScope{MerchantProfileID: profile.ID, AcceptancePointID: point.ID, PlanID: candidate.Option.PlanID, PlanVersionID: version}
+		previous, err := pointQ.LatestEligibility(ctx, scope)
+		if err != nil && !cerr.IsCode(err, cerr.CodeResourceNotFound) {
+			return result, err
+		}
+
+		if grant, exists := byGrant[version]; exists {
+			if previous.Revision != grant.Revision || previous.Status != model.ApprovedEligibilityStatus {
+				return result, cerr.Conflict(model.ErrPointTermsNotCovered)
+			}
+
+			result.Selected = append(result.Selected, previous)
+			result.Evidence[version.String()] = candidate
+			continue
+		}
+
+		if previous.Revision > 0 && (previous.Status != model.RevokedEligibilityStatus || previous.Source != model.PointEligibilityMerchantWithdrawal) {
+			return result, cerr.Conflict(model.ErrPointTermsNotCovered)
+		}
+
+		event := model.PointEligibilityEvent{
+			Scope: scope, Status: model.ApprovedEligibilityStatus, Source: model.PointEligibilityGovernedSelection, Revision: previous.Revision + 1,
+			Actor: actor, CommandID: uuid.NewSHA1(commandID, []byte(version.String())), OccurredAt: u.clock.Now().UTC().Truncate(time.Microsecond),
 		}
 		if err := pointQ.RecordEligibility(ctx, event); err != nil {
 			return result, err
@@ -311,8 +340,14 @@ func pointPlanCandidates(ctx context.Context, tx repo.Tx, sources OnboardingPlan
 		}
 
 		out = append(out, onboardingPlanCandidate{
-			Option: OnboardingPlanOption{PlanID: plan.ID, PlanVersionID: version.ID, Code: plan.Code, CreditKind: plan.CreditKind, Currency: limits.Currency, MaxPurchaseAmountMinor: limits.MaxPurchaseAmountMinor, MaxRepaymentTenureMonths: limits.MaxRepaymentTenureMonths},
-			Terms:  terms, PolicyEvidence: evidence,
+			Option: OnboardingPlanOption{
+				PlanID: plan.ID, PlanVersionID: version.ID, Code: plan.Code, Name: plan.Name,
+				InstallmentCount: version.InstallmentCount, InitialPaymentRequired: version.InitialPaymentRequired,
+				CommissionRateBPS: terms.CommissionBPS, SettlementSchedule: slices.Clone(terms.SettlementSchedule), CanSelect: true,
+				CreditKind: plan.CreditKind, Currency: limits.Currency, MaxPurchaseAmountMinor: limits.MaxPurchaseAmountMinor,
+				MaxRepaymentTenureMonths: limits.MaxRepaymentTenureMonths,
+			},
+			Terms: terms, PolicyEvidence: evidence,
 		})
 	}
 
@@ -346,4 +381,38 @@ func onboardingPlanCatalog(ctx context.Context, plans repo.FinancingPlanTxQuerye
 			return out, nil
 		}
 	}
+}
+
+// An administrator's revocation of a stable plan is never implicitly restored
+// by the merchant selecting a new version. Explicit current administrator
+// approval is the authority to lift that restriction.
+func onboardingCandidateAllowed(view OnboardingWizardPoint, candidate OnboardingPlanOption) bool {
+	for _, grant := range view.Eligibility {
+		if grant.PlanID == candidate.PlanID && grant.PlanVersionID == candidate.PlanVersionID && grant.Current &&
+			grant.Status == model.ApprovedEligibilityStatus && grant.Source == model.PointEligibilityAdministrator {
+			return true
+		}
+	}
+
+	for _, grant := range view.Eligibility {
+		if grant.PlanID == candidate.PlanID && grant.Status == model.RevokedEligibilityStatus && grant.Source != model.PointEligibilityMerchantWithdrawal {
+			return false
+		}
+	}
+
+	return true
+}
+
+func mayWithdrawOnboardingGrant(view OnboardingWizardPoint, grant repo.OnboardingWizardEligibility) bool {
+	if !grant.Current || grant.Status != model.ApprovedEligibilityStatus || grant.Source != model.PointEligibilityGovernedSelection {
+		return false
+	}
+
+	for _, annex := range view.Annexes {
+		if annex.PlanVersionID != nil && *annex.PlanVersionID == grant.PlanVersionID && annex.ApprovalRevision == grant.Revision && (annex.Acknowledged || annex.Effective) {
+			return false
+		}
+	}
+
+	return true
 }

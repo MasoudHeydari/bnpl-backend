@@ -217,12 +217,12 @@ owned_points AS (
     LEFT JOIN LATERAL (
         SELECT jsonb_agg(jsonb_build_object(
           'plan_id', latest.financing_plan_id, 'plan_version_id', latest.financing_plan_version_id,
-          'plan_code', fplan.code, 'status', latest.status, 'revision', latest.revision,
+          'plan_code', fplan.code, 'status', latest.status, 'source', latest.source, 'revision', latest.revision,
           'current', fplan.status = 'active' AND v.version = fplan.current_version AND v.published_at IS NOT NULL
         ) ORDER BY fplan.code, latest.financing_plan_version_id) AS entries
         FROM (
           SELECT DISTINCT ON (financing_plan_version_id)
-            financing_plan_id, financing_plan_version_id, status, revision
+            financing_plan_id, financing_plan_version_id, status, source, revision
           FROM merchant_point_eligibility_history
           WHERE acceptance_point_id = p.id AND merchant_profile_id = p.merchant_profile_id AND channel = 'payment_link'
           ORDER BY financing_plan_version_id, revision DESC

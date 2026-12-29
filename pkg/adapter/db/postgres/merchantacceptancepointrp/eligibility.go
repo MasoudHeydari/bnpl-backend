@@ -14,17 +14,18 @@ func (q queryer[Q]) LatestEligibility(
 	ctx context.Context, scope model.PointEligibilityScope,
 ) (model.PointEligibilityEvent, error) {
 	const op = "merchantacceptancepointrp.LatestEligibility"
-	const query = `SELECT status, revision, actor_subject_id, command_id, occurred_at
+	const query = `SELECT status, source, revision, actor_subject_id, command_id, occurred_at
 		FROM merchant_point_eligibility_history
 		WHERE merchant_profile_id = $1 AND acceptance_point_id = $2
 			AND financing_plan_id = $3 AND financing_plan_version_id = $4 AND channel = 'payment_link'
 		ORDER BY revision DESC LIMIT 1`
 	type row struct {
-		Status     model.EligibilityStatus `db:"status"`
-		Revision   int64                   `db:"revision"`
-		Actor      model.SubjectID         `db:"actor_subject_id"`
-		CommandID  uuid.UUID               `db:"command_id"`
-		OccurredAt time.Time               `db:"occurred_at"`
+		Status     model.EligibilityStatus      `db:"status"`
+		Source     model.PointEligibilitySource `db:"source"`
+		Revision   int64                        `db:"revision"`
+		Actor      model.SubjectID              `db:"actor_subject_id"`
+		CommandID  uuid.UUID                    `db:"command_id"`
+		OccurredAt time.Time                    `db:"occurred_at"`
 	}
 	value, err := postgres.QueryOne[row](
 		ctx,
@@ -41,7 +42,7 @@ func (q queryer[Q]) LatestEligibility(
 	}
 
 	return model.PointEligibilityEvent{
-		Scope: scope, Status: value.Status, Revision: value.Revision,
+		Scope: scope, Status: value.Status, Source: value.Source, Revision: value.Revision,
 		Actor: value.Actor, CommandID: value.CommandID, OccurredAt: value.OccurredAt.UTC(),
 	}, nil
 }
@@ -51,8 +52,8 @@ func (q txQueryer) RecordEligibility(ctx context.Context, event model.PointEligi
 	const op = "merchantacceptancepointrp.RecordEligibility"
 	const query = `INSERT INTO merchant_point_eligibility_history (
 		merchant_profile_id, acceptance_point_id, financing_plan_id, financing_plan_version_id,
-		channel, status, revision, actor_subject_id, command_id, occurred_at
-	) VALUES ($1,$2,$3,$4,'payment_link',$5,$6,$7,$8,$9) RETURNING revision`
+		channel, status, source, revision, actor_subject_id, command_id, occurred_at
+	) VALUES ($1,$2,$3,$4,'payment_link',$5,$6,$7,$8,$9,$10) RETURNING revision`
 	type row struct {
 		Revision int64 `db:"revision"`
 	}
@@ -66,6 +67,7 @@ func (q txQueryer) RecordEligibility(ctx context.Context, event model.PointEligi
 		event.Scope.PlanID,
 		event.Scope.PlanVersionID,
 		event.Status,
+		event.Source,
 		event.Revision,
 		event.Actor,
 		event.CommandID,

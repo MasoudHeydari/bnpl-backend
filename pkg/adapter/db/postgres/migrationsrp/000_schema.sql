@@ -1665,6 +1665,7 @@ CREATE TABLE merchant_point_eligibility_history (
         WHEN revision > 1 THEN revision - 1
     END) STORED,
     status text NOT NULL CHECK (status IN ('approved', 'revoked')),
+    source text NOT NULL CHECK (source IN ('administrator', 'governed_selection', 'merchant_withdrawal')),
     predecessor_status text GENERATED ALWAYS AS
     (CASE status
         WHEN 'approved' THEN 'revoked'
@@ -1691,7 +1692,11 @@ CREATE TABLE merchant_point_eligibility_history (
     REFERENCES merchant_point_eligibility_history (
         acceptance_point_id, financing_plan_version_id, channel, revision, status
     ),
-    CONSTRAINT chk_point_eligibility_initial CHECK (revision <> 1 OR status = 'approved')
+    CONSTRAINT chk_point_eligibility_initial CHECK (revision <> 1 OR status = 'approved'),
+    CONSTRAINT chk_point_eligibility_source CHECK (
+        source = 'administrator' OR (status = 'approved' AND source = 'governed_selection')
+        OR (status = 'revoked' AND source = 'merchant_withdrawal')
+    )
 );
 
 CREATE OR REPLACE FUNCTION bnpl.guard_merchant_point_eligibility() RETURNS trigger
@@ -1702,7 +1707,7 @@ BEGIN
     END IF;
     -- The same profile lock fences approval, revocation and point activation.
     PERFORM 1 FROM merchant_profiles WHERE id = NEW.merchant_profile_id FOR NO KEY UPDATE;
-    IF NEW.status = 'approved' THEN
+    IF NEW.status = 'approved' OR NEW.source = 'merchant_withdrawal' THEN
         IF (SELECT COALESCE(
                 (SELECT e.to_status FROM merchant_acceptance_point_lifecycle e
                  WHERE e.acceptance_point_id = p.id ORDER BY e.revision DESC LIMIT 1),
@@ -1713,6 +1718,8 @@ BEGIN
             RAISE EXCEPTION 'point eligibility requires a pending point of the same merchant'
                 USING ERRCODE = '23514', CONSTRAINT = 'point_eligibility_pending_owner';
         END IF;
+    END IF;
+    IF NEW.status = 'approved' THEN
         IF NOT EXISTS (
             SELECT 1 FROM financing_plans p
             JOIN financing_plan_versions v ON v.plan_id = p.id AND v.version = p.current_version
@@ -1723,6 +1730,42 @@ BEGIN
             RAISE EXCEPTION 'point eligibility requires the exact active published plan version'
                 USING ERRCODE = '23514', CONSTRAINT = 'point_eligibility_published_version';
         END IF;
+    END IF;
+    IF NEW.source = 'merchant_withdrawal' AND (
+        NOT EXISTS (
+            SELECT 1 FROM bnpl.merchant_point_eligibility_history prior
+            WHERE prior.acceptance_point_id = NEW.acceptance_point_id
+              AND prior.financing_plan_version_id = NEW.financing_plan_version_id
+              AND prior.revision = NEW.revision - 1 AND prior.status = 'approved' AND prior.source = 'governed_selection'
+        ) OR EXISTS (
+            SELECT 1 FROM bnpl.agreements a
+            JOIN bnpl.merchant_onboarding_consents consent ON consent.agreement_id = a.id
+            WHERE a.acceptance_point_id = NEW.acceptance_point_id AND a.merchant_profile_id = NEW.merchant_profile_id
+              AND a.agreement_type = 'acceptance_point_commercial_annex'
+              AND a.terms_snapshot #>> '{merchant_terms,0,plan_version_id}' = NEW.financing_plan_version_id::text
+              AND a.terms_snapshot->>'point_approval_revision' = (NEW.revision - 1)::text
+        )
+    ) THEN
+        RAISE EXCEPTION 'merchant withdrawal requires unsigned governed initial selection'
+            USING ERRCODE = '23514', CONSTRAINT = 'point_eligibility_selection_withdrawal';
+    END IF;
+    IF NEW.source = 'governed_selection' AND (
+        (NEW.revision > 1 AND NOT EXISTS (
+            SELECT 1 FROM bnpl.merchant_point_eligibility_history prior
+            WHERE prior.acceptance_point_id = NEW.acceptance_point_id
+              AND prior.financing_plan_version_id = NEW.financing_plan_version_id
+              AND prior.revision = NEW.revision - 1 AND prior.status = 'revoked' AND prior.source = 'merchant_withdrawal'
+        )) OR EXISTS (
+            SELECT 1 FROM (
+                SELECT DISTINCT ON (h.financing_plan_version_id) h.status, h.source
+                FROM bnpl.merchant_point_eligibility_history h
+                WHERE h.acceptance_point_id = NEW.acceptance_point_id AND h.financing_plan_id = NEW.financing_plan_id
+                ORDER BY h.financing_plan_version_id, h.revision DESC
+            ) previous WHERE previous.status = 'revoked' AND previous.source = 'administrator'
+        )
+    ) THEN
+        RAISE EXCEPTION 'governed selection cannot restore administrative revocation'
+            USING ERRCODE = '23514', CONSTRAINT = 'point_eligibility_administrative_revocation';
     END IF;
     RETURN NEW;
 END;
@@ -2682,6 +2725,8 @@ LANGUAGE plpgsql SET search_path = pg_catalog, bnpl AS $body$
 DECLARE
     issued bnpl.agreements%ROWTYPE;
 BEGIN
+    -- Serialize consent against changes to initial selection and administrator grants.
+    PERFORM 1 FROM bnpl.merchant_profiles WHERE id = NEW.merchant_profile_id FOR NO KEY UPDATE;
     SELECT * INTO issued FROM bnpl.agreements WHERE id = NEW.agreement_id FOR SHARE;
     IF NOT FOUND OR issued.agreement_type NOT IN ('merchant_master', 'acceptance_point_commercial_annex')
         OR issued.party_type <> 'merchant'
@@ -2695,6 +2740,21 @@ BEGIN
               AND m.superseded_at IS NULL AND (m.valid_from IS NULL OR m.valid_from <= NEW.acknowledged_at)
               AND (m.valid_to IS NULL OR m.valid_to > NEW.acknowledged_at)
               AND m.party_snapshot = issued.party_snapshot
+        ))
+        OR (issued.agreement_type = 'acceptance_point_commercial_annex' AND NOT EXISTS (
+            SELECT 1 FROM bnpl.financing_plans plan
+            JOIN bnpl.financing_plan_versions version ON version.plan_id = plan.id AND version.version = plan.current_version
+            JOIN LATERAL (
+                SELECT h.status, h.revision FROM bnpl.merchant_point_eligibility_history h
+                WHERE h.acceptance_point_id = issued.acceptance_point_id AND h.merchant_profile_id = issued.merchant_profile_id
+                  AND h.financing_plan_id = plan.id AND h.financing_plan_version_id = version.id
+                ORDER BY h.revision DESC LIMIT 1
+            ) approval ON true
+            WHERE plan.id::text = issued.terms_snapshot #>> '{merchant_terms,0,plan_id}'
+              AND version.id::text = issued.terms_snapshot #>> '{merchant_terms,0,plan_version_id}'
+              AND plan.status = 'active' AND version.published_at <= NEW.acknowledged_at
+              AND approval.status = 'approved' AND approval.revision::text = issued.terms_snapshot->>'point_approval_revision'
+            FOR SHARE OF plan
         ))
         OR issued.status <> 'pending_acceptance'
         OR issued.governing_since IS NOT NULL OR issued.superseded_at IS NOT NULL
