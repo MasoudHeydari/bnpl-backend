@@ -2,10 +2,10 @@
 
 - مخاطب: تیم Frontend پنل Merchant
 - شاخه: `feat/person-shared-credit-v1-20261124`
-- مبنای بررسی کد: [`d8c15da9`](https://github.com/parstis/bnpl-backend/commit/d8c15da9e6e6ad57b80ca2b01c7f721eb79a96cd)، ۲۹ دسامبر ۲۰۲۶
+- مبنای بررسی کد: [`32d7515d`](https://github.com/parstis/bnpl-backend/commit/32d7515d9ac88d0bf0f0a84102e1e4278ce52100)، ۲۹ دسامبر ۲۰۲۶
 - مرجع قرارداد: Router، handler، DTO، UseCase، wiring، مدل و تست‌های همین نسخه؛ این سند طرح API جدید نیست.
 - دامنه: فعال‌سازی فروش اقساطی برای پذیرندهٔ حقیقی که ثبت‌نام پایهٔ Merchant Service را تکمیل کرده و در زمان ثبت درخواست اولیه شعبهٔ فیزیکی ندارد. این سند جایگزین راهنمای قبلی همین مسیر Point است، نه مسیر Participation مبتنی بر Outlet.
-- وضعیت انتشار: **پیش‌انتشار؛ بخش عمدهٔ APIهای Wizard در snapshot فعلی فقط در Build توسعه mount می‌شوند.** هدف تأییدشدهٔ محصول، یکسان‌بودن APIهای تجاری در Dev/Prod است. این هدف را با موجودبودن امروز API اشتباه نگیرید. بخش ۱۰ موانع باقیمانده را روشن می‌کند.
+- وضعیت انتشار: **پیش‌انتشار؛ همهٔ APIهای تجاری این سند در هر دو Build توسعه و تولید ثبت شده‌اند** و مسیرهای جدید در Envoy محلی و Hamravesh تعریف شده‌اند. یکسان‌بودن route به معنی آماده‌بودن محیط، داده، permission یا سرویس بیرونی نیست. بخش ۱۰ پیش‌نیازهای عملیاتی را مشخص می‌کند.
 
 ## ۱. مرز محصول و مفاهیم
 
@@ -29,30 +29,32 @@
 
 | قابلیت | واقعیت در کد |
 | --- | --- |
-| بازکردن Draft، انتخاب کانال، Seal و بازیابی Status | REST موجود (Dev) |
+| بازکردن Draft، انتخاب کانال، Seal و بازیابی Status | REST مشترک Dev/Prod |
 | چند درخواست مستقل | هر Draft دقیقاً یک کانال؛ چند Draft بسته‌شده و حداکثر یک Draft باز در هر Merchant؛ `start_new=true` و `draft_id` قابل استفاده |
-| تولید PDF مستند Master و Annex | موتور واقعی Gotenberg/ذخیرهٔ خصوصی؛ صدور دستی مجاز ادمین موجود؛ orchestration خودکار در Core/Bootstrap موجود ولی در این snapshot بدون HTTP entry point |
-| تأیید رضایت به سند Master/Annex | REST موجود (Dev)، نه تأیید/فعال‌سازی خودکار خود سند |
-| صلاحیت Point و طرح | اعطای دقیق صلاحیت توسط ادمین موجود؛ انتخاب یا درخواست چند طرح توسط پذیرنده در Wizard هنوز قرارداد REST ندارد |
-| فعال‌سازی Point | فرمان REST مستقل (Dev)، بررسی جاری حقوقی/تجاری و FC؛ بدون ایجاد خرید |
-| انتشار و مدیریت لینک Point | همان APIهای Merchant Payment Link؛ مسیر صدور Point هنوز به wiring/gate توسعه وابسته است |
-| تعلیق، بازگشت به readiness و خاتمهٔ Point | منطق و آزمون داخلی موجود؛ REST lifecycle هنوز mount نشده |
-| خرید خریدار | مسیر مستقل، نه مرحلهٔ Wizard؛ آمادگی لحظه‌ای باید از پاسخ معتبر خوانده شود |
-| قطعیت عملیاتی | آزمون محیط واقعی Merchant/Gateway/FC/Gotenberg لازم است؛ تست Fake جای تأیید محیط واقعی نیست |
+| پیشبرد خودکار | فرمان REST `advance`؛ تولید/مؤثرکردن قراردادها، binding Point، اعطای صلاحیت و فعال‌سازی با کنترل پیش‌شرط‌ها |
+| طرح‌ها | یک طرح واجد شرایط به‌صورت خودکار؛ چند طرح با انتخاب صریح یک یا چند نسخهٔ دقیق از پاسخ `advance` |
+| تولید PDF Master و Annex | Gotenberg و ذخیرهٔ خصوصی؛ صدور خودکار با `advance`؛ رضایت هر سند مستقل و صریح |
+| شرایط تجاری Point | سقف مبلغ/مدت، ارز، محصولات مجاز، کمیسیون و تسویه در Annex دقیق هر طرح تثبیت می‌شوند |
+| فعال‌سازی Point | خودکار با `advance` پس از مؤثرشدن همهٔ Annexهای طرح‌های منتخب؛ فرمان مستقل activate نیز باقی است |
+| انتشار و مدیریت لینک | Merchant Payment Link با زوج دقیق plan_id و plan_version_id؛ انتشار صریح کاربر |
+| تعلیق، بازگشت به readiness و خاتمهٔ Point | REST مستقل Merchant/Admin؛ resume فعال‌سازی مستقیم نیست |
+| بررسی استثنا | صف، جزئیات، تاریخچه و فرمان review ادمین؛ پنل Merchant فقط وضعیت و پیشبرد مجاز خودش |
+| خرید خریدار | مسیر مستقل؛ طرح از لینک، ارز و حدود خرید از Annex معتبر و سیاست جاری |
+| قطعیت عملیاتی | تست محیط واقعی Merchant/Gateway/FC/Gotenberg لازم است؛ Fake جای تأیید محیط واقعی نیست |
 
 ## ۲. تجربهٔ کاربری پیشنهادی (۵ مرحلهٔ نمایشی)
 
-این پنج مرحله برای UX هستند؛ مقدار `current_stage` سرور را با نام مرحله‌های بصری یکی فرض نکنید. Widget وضعیت، دکمه‌ها و وضعیت انتظار باید از `next_actions`، `blockers`، مجوز session و فیلدهای readiness تغذیه شوند.
+این پنج مرحله برای UX هستند؛ مقدار `current_stage` سرور را با نام مرحله‌های بصری یکی فرض نکنید. Widget وضعیت، دکمه‌ها و انتظار از `next_actions`، `blockers`، نتیجهٔ `advance` و permission/session تغذیه شوند.
 
 | مرحلهٔ نمایشی | رفتار واقعی |
 | --- | --- |
-| ۱. انتخاب کانال فروش | خواندن status، open/resume Draft، انتخاب یک کانال ثبت‌شده، تأیید ارسال و Seal |
-| ۲. طرح و ابزار پذیرش | نمایش ابزار پشتیبانی‌شدهٔ `payment_link` و طرح‌های موجود در `eligibility`؛ تا زمان صدور Annex عدد قطعی تجاری نشان ندهید. انتخاب آزاد چند طرح در نسخهٔ کد مبنا wire contract ندارد؛ فرانت آن را جعل نکند. |
-| ۳. قرارداد اصلی | فقط اگر قرارداد معتبر پذیرفته/مؤثر نیست، نمایش PDF واقعی و رضایت صریح؛ صدور و مؤثرشدن در بک‌اند |
-| ۴. پیوست تجاری | PDF مستقل Point/طرح؛ شرایط دقیق قابل نمایش پس از صدور و پذیرش مستقل |
-| ۵. فعال‌سازی و ابزار فروش | پس از readiness، فعال‌سازی همان Point و سپس انتشار صریح اولین Payment Link؛ نمایش جداگانهٔ تکمیل تاریخی و آمادگی فروش جاری |
+| ۱. انتخاب کانال فروش | status، open/resume Draft، انتخاب یک کانال ثبت‌شده، Seal و advance |
+| ۲. قرارداد اصلی | advance قرارداد اصلی را صادر می‌کند؛ اگر معتبر و مؤثر نیست، PDF واقعی و رضایت صریح؛ دوباره advance |
+| ۳. طرح و ابزار پذیرش | پس از Master و binding Point؛ یک طرح واجد شرایط خودکار، در صورت چند طرح نمایش `available_plans` و انتخاب صریح؛ فقط payment_link |
+| ۴. پیوست تجاری | advance برای هر طرح منتخب Annex مستقل صادر می‌کند؛ مشاهده و پذیرش تک‌تک اسناد، سپس advance |
+| ۵. فعال‌سازی و ابزار فروش | advance تمام پیش‌شرط‌ها و FC را بررسی و Point را فعال می‌کند؛ انتشار صریح لینک برای طرح منتخب از `publication_ready_plans`؛ نمایش تکمیل تاریخی جدا از آمادگی جاری |
 
-**ترتیب فنی فعلی:** بک‌اند Master را قبل از binding Point و اعطای صلاحیت و Annex پیش می‌برد. مرحلهٔ دوم بصری یک نمایش/انتخاب مقدماتی است، نه API انتخاب طرح قبل از Master. اگر هنوز eligibility در پاسخ نیست، آن بخش را به زمان موجودشدن صلاحیت منتقل کنید. پنج مرحله نباید کاربر را در یک ترتیب ثابت و ناسازگار با سرور حبس کنند.
+ترتیب بالا تابع دادهٔ سرور است: Master مؤثر قبلی نیازمند رضایت مجدد نیست؛ مرحلهٔ انتخاب یک طرح خودکار ممکن است حذف شود. Wizard نباید کاربر را در مرحلهٔ بصری ثابت حبس کند.
 
 ### مسیر اجرایی (بدون فراخوانی API ادمین از مرورگر)
 
@@ -62,23 +64,25 @@ flowchart TD
     B -->|نه| C["POST onboarding-draft"]
     B -->|بله| D["resume exact draft_id"]
     C --> D
-    D --> E["PUT channel; POST seal"]
-    E --> F["GET status; پیشبرد سمت سرور"]
-    F --> G{"Master مؤثر؟"}
-    G -->|منتظر رضایت| H["GET PDF; پذیرش Master"]
+    D --> E["PUT channel; POST seal در صورت نیاز"]
+    E --> F["POST applications/draft_id/advance"]
+    F --> G{"waiting_for"}
+    G -->|master_consent| H["GET PDF; پذیرش Master"]
     H --> F
-    G -->|بله| I["Point و eligibility؛ مراحل بک‌اند"]
-    I --> J{"Annex مؤثر؟"}
-    J -->|منتظر رضایت| K["GET PDF; پذیرش Annex"]
+    G -->|plan_selection| I["انتخاب از available_plans; POST plans"]
+    I --> F
+    G -->|annex_consent| K["GET PDF هر Annex; پذیرش مستقل"]
     K --> F
-    J -->|بله| L["activate_point در صورت اعلام سرور"]
-    L --> M["GET status; issue_payment_link در صورت مجاز بودن"]
+    G -->|payment_link_publication| M["GET status; انتخاب publication_ready_plans"]
     M --> N["POST payment/links"]
     N --> O["GET status; مدیریت لینک و readiness"]
-    F -->|مانع یا بازبینی| P["انتظار / تلاش مجدد مجاز / پیگیری"]
+    G -->|complete| O
+    G -->|draft_submission| D
+    G -->|review_required یا rejected| P["پیگیری / انتظار"]
+    F -->|خطا یا نتیجه نامعلوم| Q["GET status; retry کنترل‌شده"]
 ```
 
-نمایش انتظار در نمودار تضمین پیشرفت خودکار نیست: در کد مبنا GET وضعیت read/projection است، Seal صرفاً پروفایل را تأمین می‌کند و پیشبرد داخلی هنوز HTTP عمومی متصل ندارد. برای تست توسعه، اپراتور مجاز یا harness بک‌اند مراحل مستقل را پیش می‌برد؛ UI فقط GET می‌کند و رضایت واقعی/فرمان مجاز کاربر را می‌فرستد. پس از انتشار orchestration، دستور HTTP و پاسخ واقعی باید به همین سند افزوده شوند.
+`GET status` صرفاً read/projection است و جای فرمان پیشبرد را نمی‌گیرد. پس از Seal، پذیرش Master، انتخاب طرح، پذیرش Annexها و resume به readiness، در صورت امکان ادامهٔ همان درخواست، `advance` را فراخوانی کنید. این فرمان تا رسیدن به مانع/مرحلهٔ انسانی پیش می‌رود؛ رضایت یا انتشار لینک را به‌جای کاربر انجام نمی‌دهد. فراخوانی کور یا loop سریع ممنوع؛ پس از timeout ابتدا وضعیت همان draft را بازیابی کنید.
 
 ## ۳. قرارداد HTTP مشترک
 
@@ -108,6 +112,8 @@ Base URL از تنظیمات محیط و Gateway تأمین شود؛ همهٔ م
 | A-ACCEPT | `bnpl:agreements:accept:merchant` |
 | L-READ | `bnpl:merchantpaymentlinks:read:merchant` |
 | L-MANAGE | `bnpl:merchantpaymentlinks:manage:merchant` |
+| P-READ-ANY (ادمین) | `bnpl:merchant:participations:read:any` |
+| P-MANAGE-ANY (ادمین) | `bnpl:merchant:participations:manage:any` |
 
 فرانت حتی در محیط توسعه باید خطای دسترسی را مدیریت کند. وضعیت `next_actions` به‌تنهایی جای Permission نیست (مثلاً مشاهدهٔ سند با پذیرش سند صلاحیت متفاوت دارد). هیچ فراخوانی Merchant نباید با permission ادمین انجام شود.
 
@@ -158,7 +164,7 @@ Base URL از تنظیمات محیط و Gateway تأمین شود؛ همهٔ م
 | 400 / 422 | خطای ورودی یا پیش‌شرط؛ فیلد/کد را نمایش بدهید و بی‌جهت retry نکنید. |
 | 401 | session معتبر نیست یا احراز هویت/هدر trusted ناقص است؛ به مسیر احراز هویت مراجعه کنید. |
 | 403 | permission، Workspace یا اختیار پذیرش ناکافی؛ خودکار retry نکنید. |
-| 404 | منبع ناموجود/خارج از دامنه یا route در build فعلی mount نشده؛ به مسیر legacy fallback نکنید. |
+| 404 | منبع ناموجود/خارج از دامنه یا خطای deployment/routing؛ به مسیر legacy fallback نکنید. |
 | 409 | تعارض revision، پیش‌شرط، سند تغییرکرده، عملیات در جریان یا idempotency؛ ابتدا GET دقیق و سپس تصمیم. |
 | 429 / 503، timeout یا 5xx | احتمال اختلال یا نتیجهٔ نامعلوم؛ backoff محدود، GET وضعیت، فقط در صورت نیاز همان فرمان با همان key و payload. خطا را شکست قطعی عملیات فرض نکنید. |
 
@@ -166,28 +172,31 @@ Base URL از تنظیمات محیط و Gateway تأمین شود؛ همهٔ م
 
 ## ۴. فهرست APIهای مورد نیاز پنل
 
-همهٔ مسیرها با Prefix مشترک `/api/v1` هستند. در جدول، مسیر پس از Prefix آمده است. گروه Dev به معنی وضعیت snapshot است، نه قاعدهٔ قابل حفظ در محصول. دستورات Point و قراردادها Workspace سراسری لازم دارند.
+همهٔ مسیرها با Prefix مشترک `/api/v1` هستند و در Dev/Prod ثبت می‌شوند. در جدول، مسیر پس از Prefix آمده است. دستورات Point و قراردادها Workspace سراسری لازم دارند؛ مستندات ادمین در بخش ۱۰ است.
 
-| Method | Path | Permission | Key | موفقیت | وضعیت |
-| --- | --- | --- | --- | --- | --- |
-| GET | `/merchant/onboarding/status?draft_id={draft_id}` | P-READ | خیر | 200 | Dev |
-| POST | `/merchant/onboarding-draft?start_new=true` | P-SUBMIT | بله | 200 | Dev |
-| GET | `/merchant/onboarding-draft?draft_id={draft_id}` | P-SUBMIT | خیر | 200 | Dev |
-| PUT | `/merchant/onboarding-draft/channel` | P-SUBMIT | بله | 200 | Dev |
-| POST | `/merchant/onboarding-draft/seal` | P-SUBMIT | بله | 200 | Dev |
-| GET | `/merchant/master-agreements` | A-READ | خیر | 200 | Dev |
-| GET | `/merchant/agreements` | A-READ | خیر | 200 | هر دو با wiring |
-| GET | `/merchant/agreements/{id}` | A-READ | خیر | 200 | هر دو با wiring |
-| GET | `/merchant/agreements/{id}/document` | A-READ | خیر | 200 PDF | هر دو با wiring |
-| POST | `/merchant/master-agreements/{id}/accept` | A-ACCEPT | بله | 200 | Dev |
-| POST | `/merchant/point-annexes/{id}/accept` | A-ACCEPT | بله | 200 | Dev |
-| POST | `/merchant/onboarding/points/{point_id}/activate` | P-SUBMIT | بله | 200 | Dev |
-| POST | `/merchant/payment/links` | L-MANAGE | بله | 201 / replay 200 | Route مشترک، Point تحت gate توسعه |
-| GET | `/merchant/payment/links?point_id={point_id}` | L-READ | خیر | 200 | مشترک |
-| GET | `/merchant/payment/links/{id}` | L-READ | خیر | 200 | مشترک |
-| POST | `/merchant/payment/links/{id}/rotate` | L-MANAGE | بله | 201 / replay 200 | مشترک؛ تابع پیش‌شرط Point |
-| POST | `/merchant/payment/links/{id}/revoke` | L-MANAGE | خیر | 200 | مشترک |
-| GET | `/merchant/payment/links/{id}/history` | L-READ | خیر | 200 | مشترک |
+| Method | Path | Permission | Key | موفقیت |
+| --- | --- | --- | --- | --- |
+| GET | `/merchant/onboarding/status?draft_id={draft_id}` | P-READ | خیر | 200 |
+| POST | `/merchant/onboarding-draft?start_new=true` | P-SUBMIT | بله | 200 |
+| GET | `/merchant/onboarding-draft?draft_id={draft_id}` | P-SUBMIT | خیر | 200 |
+| PUT | `/merchant/onboarding-draft/channel` | P-SUBMIT | بله | 200 |
+| POST | `/merchant/onboarding-draft/seal` | P-SUBMIT | بله | 200 |
+| POST | `/merchant/onboarding/applications/{draft_id}/advance` | P-READ + P-SUBMIT | خیر | 200 |
+| POST | `/merchant/onboarding/applications/{draft_id}/plans` | P-READ + P-SUBMIT | بله | 200 |
+| GET | `/merchant/master-agreements` | A-READ | خیر | 200 |
+| GET | `/merchant/agreements` | A-READ | خیر | 200 |
+| GET | `/merchant/agreements/{id}` | A-READ | خیر | 200 |
+| GET | `/merchant/agreements/{id}/document` | A-READ | خیر | 200 PDF |
+| POST | `/merchant/master-agreements/{id}/accept` | A-ACCEPT | بله | 200 |
+| POST | `/merchant/point-annexes/{id}/accept` | A-ACCEPT | بله | 200 |
+| POST | `/merchant/onboarding/points/{point_id}/activate` | P-SUBMIT | بله | 200 |
+| POST | `/merchant/onboarding/points/{point_id}/lifecycle` | P-SUBMIT | بله | 200 |
+| POST | `/merchant/payment/links` | L-MANAGE | بله | 201 / replay 200 |
+| GET | `/merchant/payment/links?point_id={point_id}` | L-READ | خیر | 200 |
+| GET | `/merchant/payment/links/{id}` | L-READ | خیر | 200 |
+| POST | `/merchant/payment/links/{id}/rotate` | L-MANAGE | بله | 201 / replay 200 |
+| POST | `/merchant/payment/links/{id}/revoke` | L-MANAGE | خیر | 200 |
+| GET | `/merchant/payment/links/{id}/history` | L-READ | خیر | 200 |
 
 در queryهای GET مقدار `draft_id` و `point_id`، و در POST open مقدار `start_new` اختیاری‌اند. برای شروع اول query نداده و برای کانال بعدی به صورت صریح `start_new=true` بدهید.
 
@@ -220,6 +229,7 @@ Base URL از تنظیمات محیط و Gateway تأمین شود؛ همهٔ م
   "blockers": [{"code": "ONBOARDING_DRAFT_REQUIRED"}],
   "next_actions": ["open_draft"],
   "agreement_documents_access": "available",
+  "publication_ready_plans": [],
   "can_issue_payment_link": false,
   "can_issue_preview_payment_link": false,
   "purchase_available": false,
@@ -273,6 +283,7 @@ type WizardPoint = {
     prepared_count: number;
     published_count: number;
     usable_published_count: number;
+    usable_published_plan_versions: string[];
   };
 };
 
@@ -300,6 +311,7 @@ type WizardStatus = {
   blockers: { code: string }[];
   next_actions: string[];
   agreement_documents_access: "available" | "restricted";
+  publication_ready_plans: { plan_id: string; plan_version_id: string }[];
   can_issue_payment_link: boolean;
   can_issue_preview_payment_link: boolean;
   purchase_available: boolean;
@@ -316,18 +328,18 @@ type WizardStatus = {
 | `open_draft` | `open_draft` | شروع فعال‌سازی |
 | `select_sales_channel` | `select_sales_channel` | انتخاب کانال ثبت‌شده |
 | `seal_draft` | `seal_draft` | تأیید و ارسال |
-| `profile_pending` | — | انتظار ایجاد پروفایل |
+| `profile_pending` | — | بررسی آماده‌شدن پروفایل؛ اگر بعد از Seal باقی ماند پیگیری |
 | `merchant_profile_blocked` | — | پذیرنده فعلاً واجد شرایط ادامه نیست؛ پیگیری |
-| `master_issuance_pending` | — | آماده‌سازی PDF قرارداد اصلی |
+| `master_issuance_pending` | — | advance برای آماده‌سازی PDF قرارداد اصلی |
 | `master_acceptance` | `review_master_for_acceptance` | دریافت PDF Master؛ پذیرش فقط پس از رضایت صریح |
-| `master_activation_pending` | — | انتظار مؤثرشدن قرارداد اصلی |
-| `acceptance_point_pending` | — | آماده‌سازی Point در بک‌اند |
+| `master_activation_pending` | — | advance برای مؤثرشدن قرارداد اصلی |
+| `acceptance_point_pending` | — | advance برای binding Point |
 | `acceptance_point_blocked` | — | Point در وضعیت مجاز ادامه نیست |
-| `eligibility_pending` | — | انتظار اعطای صلاحیت دقیق طرح و کانال |
-| `annex_issuance_pending` | — | آماده‌سازی پیوست تجاری |
-| `annex_acceptance` | `review_annex_for_acceptance` | PDF پیوست دقیق، تأیید مستقل |
-| `annex_activation_pending` | — | انتظار مؤثرشدن پیوست |
-| `point_activation_pending` | `activate_point` | با revision فعلی فعال کنید؛ FC ممکن است آماده نباشد |
+| `eligibility_pending` | — | advance برای offer طرح‌ها؛ در plan_selection انتخاب صریح |
+| `annex_issuance_pending` | — | advance برای آماده‌سازی پیوست همهٔ طرح‌های منتخب |
+| `annex_acceptance` | `review_annex_for_acceptance` | PDF و تأیید مستقل هر Annex موردنیاز |
+| `annex_activation_pending` | — | advance برای مؤثرشدن پیوست‌ها |
+| `point_activation_pending` | `activate_point` | advance یا فرمان مستقل با revision فعلی؛ FC ممکن است آماده نباشد |
 | `payment_link_pending` | `issue_payment_link` در صورت فراهم بودن publication | صدور اولین لینک |
 | `onboarding_complete` | `issue_payment_link` در صورت نیاز و مجاز بودن | تکمیل تاریخی؛ مدیریت ابزار و readiness فعلی |
 
@@ -350,15 +362,16 @@ type WizardStatus = {
 | `POINT_PAYMENT_LINK_REQUIRED` | در صورت action مجاز، لینک بسازید |
 | `ONBOARDING_APPLICATION_REVIEW_REQUIRED`، `ONBOARDING_APPLICATION_REJECTED` | ادامه خودکار متوقف؛ درخواست نیازمند بررسی یا رد شده |
 
-در `application_review` فقط revision، stage، status و reason_code مشتری‌پسند ارائه می‌شود (نه یادداشت/هویت اپراتور). `review_required` و `rejected` مسدودکننده‌اند؛ `retryable` اختلال قابل تلاش مجدد است و `retry_approved` اجازهٔ بازآزمایی پیش‌شرط‌ها، نه تصویب تجاری؛ `resolved` یعنی مورد بررسی رفع شده است. در کد مبنا command HTTP بررسی/advance موجود نیست؛ این status فقط برای نمایش است. `POINT_PLAN_SELECTION_REQUIRED` در نتیجهٔ **داخلی advance** برای چند grant قابل انتخاب تولید می‌شود و فعلاً GET عادی آن را تضمین نمی‌کند.
+در `application_review` فقط revision، stage، status و reason_code مشتری‌پسند ارائه می‌شود (نه یادداشت/هویت اپراتور). `review_required` و `rejected` مسدودکننده‌اند؛ `retryable` اختلال قابل تلاش مجدد است و `retry_approved` اجازهٔ بازآزمایی پیش‌شرط‌ها، نه تصویب تجاری؛ `resolved` یعنی مورد بررسی رفع شده است. `POINT_PLAN_SELECTION_REQUIRED` در `advance.wizard.blockers` وقتی `waiting_for=plan_selection` تولید می‌شود؛ GET عادی الزاماً آن را یا کاتالوگ `available_plans` برنمی‌گرداند. برای بازیابی مرحلهٔ انتخاب پس از refresh، advance را برای draft دقیق فراخوانی کنید.
 
-پیشنهاد UX: پس از هر فرمان، GET؛ در انتظار با backoff محدود و فقط هنگام فعال‌بودن صفحه poll وضعیت (مثلاً ۳ تا ۱۵ ثانیه، سپس دکمهٔ «بررسی مجدد»؛ این عدد توصیهٔ UI است، نه SLA). در حالت نیازمند رضایت یا رد، polling تهاجمی نکنید. تغییر Workspace/صفحه باید poll قبلی را لغو کند.
+پیشنهاد UX: GET پس از فرمان و استفاده از wizard نتیجهٔ advance؛ در انتظار فقط هنگام فعال‌بودن صفحه با backoff محدود poll وضعیت (مثلاً ۳ تا ۱۵ ثانیه، سپس دکمهٔ «بررسی مجدد»؛ توصیهٔ UI نه SLA). GET به تنهایی عملیات را پیش نمی‌برد. در retryable یا retry_approved با کنترل in-flight و backoff به همان advance برگردید؛ در نیازمند رضایت/انتخاب، review_required یا rejected، loop پیشبرد نزنید. تغییر Workspace/صفحه poll قبلی را لغو کند.
 
 ### جداسازی موفقیت تاریخی از آمادگی فعلی
 
 - `onboarding_complete`: Point منتخب سابقهٔ فعال‌سازی و انتشار لینک دارد، نه کل Merchant؛ حتی پس از ابطال/انقضای لینک یا قطعی موقت سرویس ممکن است true بماند.
 - `ever_activated`: سابقهٔ Point؛ Status جاری جداست. وضعیت Point شامل `pending_readiness`، `active`، `suspended`، `terminated` است.
 - `payment_links`: شمار ریشه‌های منطقی؛ نسخه‌های rotate دوباره شمرده نمی‌شوند. لینک داخلی آماده‌شده انتشار واقعی نیست.
+- `publication_ready_plans`: زوج‌های دقیق طرح/نسخهٔ مجاز برای انتشار از Point منتخب؛ `payment_links.usable_published_plan_versions` نسخه‌های دارای لینک قابل استفاده از نظر lifecycle است. هر لینک به یک زوج دقیق تعلق دارد.
 - `can_issue_payment_link`: قابلیت انتشار با مجوز و شواهد تجاری/حقوقی معتبر؛ به تنهایی آمادگی خرید یا FC را ثابت نمی‌کند. `can_issue_preview_payment_link` در مسیر فعلی false است.
 - `purchase_available`، `new_commitment_allowed` و `readiness.operational_ready`: مشاهدهٔ فعلی از Point منتخب، لینک قابل استفاده و مقصد تسویهٔ دقیق فعلی؛ پیش‌شرط نهایی خرید و اعتبار خریدار در Backend مجدداً ارزیابی می‌شود.
 - وضعیت `not_configured` یا `unknown` یا `destination_changed` خطای مالی قطعی یا ابطال Master نیست؛ وضعیت «آماده‌سازی/پیگیری» مستقل نشان دهید.
@@ -405,22 +418,87 @@ type WizardStatus = {
 
 مقدار revision را از پاسخ واقعی بگیرید، افزایش آن را حدس نزنید. Seal شواهد immutable ثبت اولیه (حقیقی، ثبت پایه کامل، وضعیت ACTIVE مرجع، بدون شعبه و کانال معتبر) را ذخیره می‌کند؛ در صورت نبود، پروفایل `pending_review` ایجاد می‌کند و پروفایل موجود را حفظ می‌کند. قرارداد، Point، صلاحیت طرح یا مجوز فروش صادر نمی‌کند. پس از Seal امکان تغییر کانال در همان Draft نیست. اگر اطلاعات مرجع تغییر کند، خطای واقعی را نمایش دهید و دوباره وضعیت/کانال را بخوانید؛ ثبت مجدد اطلاعات پایه در BNPL راه‌حل نیست.
 
-برای درخواست جدید، کانال جدید و `start_new=true`؛ Master معتبر مشترک می‌ماند. افزودن شعبه در آینده نباید به‌خودی‌خود Point قبلاً فعال را نامعتبر کند؛ محدودیت ورود درخواست اولیهٔ بدون شعبه با اعتبار جاری Point فرق دارد.
+پس از Seal موفق، `POST /api/v1/merchant/onboarding/applications/{draft_id}/advance` را فراخوانی کنید. برای درخواست جدید، کانال جدید و `start_new=true`؛ Master معتبر مشترک می‌ماند. افزودن شعبه در آینده نباید به‌خودی‌خود Point قبلاً فعال را نامعتبر کند؛ محدودیت ورود درخواست اولیهٔ بدون شعبه با اعتبار جاری Point فرق دارد.
+
+### ۶.۴. پیشبرد درخواست — POST /api/v1/merchant/onboarding/applications/{draft_id}/advance
+
+بدون body و بدون Idempotency-Key؛ به P-READ و P-SUBMIT و Workspace سراسری نیاز دارد. `draft_id` همان UUID درخواست است، نه Point یا Merchant. سرور فرمان‌های داخلی را بر اساس وضعیت durable و هویت/نسخهٔ جاری تولید می‌کند. پاسخ 200، `data`:
+
+```ts
+type OnboardingPlanOption = {
+  plan_id: string;
+  plan_version_id: string;
+  code: string;
+  credit_kind: string;
+  max_purchase_amount_minor: number;
+  max_repayment_tenure_months: number;
+  currency: string;
+};
+type AdvanceResult = {
+  wizard: WizardStatus;
+  performed_stages: string[];
+  waiting_for: string;
+  available_plans: OnboardingPlanOption[];
+};
+```
+
+`performed_stages` مراحل خودکاری است که همین فراخوانی انجام داده، نه همهٔ completed_stages تاریخی. `available_plans` فقط در مرحلهٔ eligibility از سرور خوانده می‌شود؛ null/خالی را نیز تحمل کنید. `wizard` همان DTO بخش ۵ است. برای تصمیم UI ابتدا waiting_for و wizard را با هم بررسی کنید:
+
+| waiting_for | اقدام فرانت |
+| --- | --- |
+| `draft_submission` | تکمیل Draft یا Seal طبق وضعیت |
+| `master_consent` | نمایش و پذیرش PDF Master؛ سپس advance |
+| `plan_selection` | نمایش گزینه‌های available_plans، انتخاب صریح و POST plans؛ سپس advance |
+| `annex_consent` | نمایش و پذیرش همهٔ پیوست‌های لازم به‌صورت مستقل؛ سپس advance |
+| `payment_link_publication` | هنوز لینک اول منتشر نشده؛ status و publication_ready_plans را بخوانید و با اقدام صریح لینک بسازید |
+| `complete` | تکمیل تاریخی؛ readiness جاری را جداگانه نمایش دهید |
+| `review_required` / `rejected` | وضعیت و مانع را نمایش دهید؛ پیشبرد مکرر خودکار نکنید |
+
+خطاهای مراحل خودکار در پاسخ HTTP خطا گزارش می‌شوند و ممکن است outcome بازبینی ثبت شود. در خطا یا قطع ارتباط، GET همان draft، سپس تصمیم بر مبنای stage/review؛ advance را موازی نزنید. ناشناخته بودن waiting_for به معنی موفقیت نیست.
 
 ## ۷. طرح، شرایط تجاری و قرارداد PDF
 
-### ۷.۱. نمایش اطلاعات طرح و ابزار
+### ۷.۱. انتخاب اولیهٔ طرح و نمایش شرایط
 
-در snapshot فعلی فیلدهای eligibility از Wizard شامل plan_id، plan_version_id، plan_code، status، revision و current است. فقط `current=true` و `status=approved` را grant فعلی بدانید. کاربر plan version یا commission را در بدنه‌های Draft/Seal ارسال نمی‌کند. کاتالوگ Participation قدیمی (Outlet) منبع plan grant برای Point نیست. پیشبرد داخلی اگر چند grant جاری ببیند متوقف می‌شود؛ هیچ plan را خودسرانه انتخاب نمی‌کند.
+اگر فقط یک طرح واجد شرایط باشد، advance صلاحیت آن را خودکار ثبت می‌کند. اگر چند گزینه وجود داشته باشد، هیچ نسخه‌ای خودسرانه انتخاب نمی‌شود؛ از `available_plans` پاسخ advance یک یا چند نسخهٔ دقیق انتخاب کنید. گزینه‌ها بر اساس کاتالوگ فعال/منتشرشده/قابل درخواست و سیاست تجاری معتبر محدود شده‌اند. در نبود گزینه/سیاست معتبر، پیشبرد خطا و پیگیری مناسب دارد، نه سقف نامحدود یا طرح ساختگی.
 
-پس از صدور Annex، `GET /api/v1/merchant/agreements/{id}` با A-READ، اطلاعات دقیق سند در `data.agreement` و آرایهٔ `data.acceptances` می‌دهد. از `agreement.terms_snapshot` سند همان Point استفاده کنید؛ شکل تجاری snapshot فعلی Annex شامل `schema`، `currency`، `merchant_terms[]` است. در سطر دقیق:
+`POST /api/v1/merchant/onboarding/applications/{draft_id}/plans` — P-READ + P-SUBMIT، Workspace سراسری، Idempotency-Key (UUID). درخواست:
+
+```json
+{
+  "plan_version_ids": [
+    "11111111-1111-4111-8111-111111111111",
+    "22222222-2222-4222-8222-222222222222"
+  ]
+}
+```
+
+آرایهٔ ۱ تا ۱۰۰ UUID یکتا از گزینه‌های دریافتی؛ نسخهٔ یک طرح را دوبار یا ID ثابت طرح را به جای نسخه نفرستید. پاسخ 200، `data`:
+
+```ts
+type PlanSelectionResult = {
+  selected: {
+    point_id: string;
+    plan_version_id: string;
+    channel: "payment_link";
+    status: "approved" | "revoked";
+    revision: number;
+  }[];
+  available: OnboardingPlanOption[];
+};
+```
+
+فقط برای انتخاب اولیهٔ Point در pending_readiness، بعد از Seal، Master مؤثر و binding قابل استفاده است. انتخاب قبلی به‌صورت ضمنی توسعه، جایگزین یا پس از revoke احیا نمی‌شود؛ ارسال مجدد انتخاب دقیق یا replay طبق پیش‌شرط‌های سرویس. پس از موفقیت advance و وضعیت را تازه کنید؛ `selected` grant است نه سند مؤثر یا مجوز خرید. در Wizard فقط eligibility با current=true و status=approved را grant جاری بدانید. کاتالوگ Outlet قدیمی جایگزین این API نیست.
+
+مبلغ/مدت گزینه‌ها از سیاست پلتفرم می‌آیند؛ پذیرنده در body مبلغ، مدت، ارز، کمیسیون یا تسویه تعیین نمی‌کند. شرایط حقوقی نهایی از PDF و snapshot Annex دقیق همان plan خوانده می‌شوند. `GET /api/v1/merchant/agreements/{id}` با A-READ، `data.agreement` و `data.acceptances` می‌دهد. در `agreement.terms_snapshot` مربوط به Annex، `schema`، `currency` و `merchant_terms[]` قرار دارند. در سطر دقیق:
 - `plan_id`، `plan_version_id`، `plan_version`، `plan_code`
 - `installment_count`، `initial_payment_required`، `repayment_schedule`، `purchase_channel`
-- `commission_at_issue_bps`، `commission_min_bps`، `commission_max_bps`؛ واحد BPS (۱۰۰ BPS = ۱ درصد)
+- `commission_at_issue_bps`، `commission_min_bps`، `commission_max_bps`؛ (۱۰۰ BPS = ۱ درصد)
 - `commission_policy` و `settlement_policy` با id/version
-- `settlement_schedule[]` شامل `month_offset`، `day_of_month`، `share_bps`؛ زمان‌بندی نسبی قرارداد، نه تاریخ تسویهٔ یک خرید واقعی
+- `settlement_schedule[]` شامل `month_offset`، `day_of_month`، `share_bps`؛ زمان‌بندی نسبی قرارداد، نه تاریخ تسویهٔ خرید واقعی
+- `point_purchase_limits` (برای Annex مسیر Point): `currency`، `max_purchase_amount_minor`، `max_repayment_tenure_months`، `enable_installments`، `enable_monthly`، `provisioning_policy` (id/version).
 
-Master، Annex و قراردادهای دیگر snapshotهای متفاوت دارند؛ این structure را به همهٔ agreement_typeها اعمال نکنید. در snapshot بررسی‌شده سقف مبلغ/مدت مستقل Point هنوز به DTO Annex افزوده نشده؛ برای UI رقم قطعی نسازید. ارز خرید Point باید از شرایط Annex معتبر گرفته شود، نه آرایه خالی ارز Merchant Profile. قرارداد نهایی PDF و backend مرجع هستند؛ نمایش خلاصهٔ تجاری جایگزین مشاهدهٔ PDF نیست.
+ارز، سقف و محصولات مجاز از سیاست Merchant Provisioning معتبر در Annex همان Point/طرح تثبیت می‌شوند؛ روی کل Merchant اعمال نمی‌شوند. در checkout مسیر Point، ارز از Annex پذیرفته‌شده و معتبر و محدودیت‌ها از اشتراک شرایط پذیرفته‌شده و سیاست جاری کنترل می‌شوند؛ کنترل‌های اعتبار، دسترسی و مبلغ تغییر نکرده‌اند. Master و قراردادهای دیگر snapshot متفاوت دارند. نمایش خلاصهٔ تجاری جایگزین PDF نیست.
 
 ### ۷.۲. تولید PDF در بک‌اند (Gotenberg)
 
@@ -430,7 +508,7 @@ Master، Annex و قراردادهای دیگر snapshotهای متفاوت دا
 3. ذخیرهٔ خصوصی immutable artifact و ثبت digest؛ در صورت بازیابی یک artifact قبلی معتبر، همان بایت‌ها استفاده می‌شوند، نه قرارداد جدید.
 4. سند در `pending_acceptance` برای طرف قرارداد قابل مشاهده می‌شود. در صورت نبود سند/خطای renderer، رضایت را باز نکنید.
 
-مسیر داخلی `EnsureOnboardingMaster` و `EnsureOnboardingAnnex` این عملیات را از orchestration انجام می‌دهند. در مبنای فعلی، entry point عمومی advance هنوز ثبت نشده و صدور دستی مجاز از مسیر ادمین زیر امکان‌پذیر است (فقط جهت شناخت رفتار بک‌اند، **پنل پذیرنده این‌ها را فراخوانی نمی‌کند**):
+مسیر داخلی `EnsureOnboardingMaster` و `EnsureOnboardingAnnex` این عملیات را از orchestration انجام می‌دهند. این عملیات با فراخوانی HTTP advance در بک‌اند انجام می‌شود؛ فرانت API مستقیم تولید PDF فراخوانی نمی‌کند. صدور دستی مجاز از مسیر ادمین نیز امکان‌پذیر است (فقط جهت شناخت رفتار بک‌اند، **پنل پذیرنده این‌ها را فراخوانی نمی‌کند**):
 - `POST /api/v1/admin/agreements/merchant-master/issue`
 - `POST /api/v1/admin/agreements/point-annexes` (رزرو)
 - `POST /api/v1/admin/agreements/point-annexes/{id}/issue` (صدور PDF)
@@ -440,7 +518,7 @@ Generic generate/preview template مسیر جایگزین رضایت Master یا
 ### ۷.۳. خواندن متادیتا و PDF
 
 - Master جاری: `status.master_agreement`؛ در صورت نیاز `GET /api/v1/merchant/master-agreements` (آرایهٔ موارد صادرشده با id، template_id، template_version، document_sha256، status و document_path).
-- Annex جاری: `status.acceptance_points.find(p => p.selected).annexes`؛ سندی که master_id آن منطبق بر Master جاری و plan_version_id و approval_revision آن منطبق با grant فعلی approved/current باشد. فقط سند `pending_acceptance` با digest و `acknowledged=false` را برای پذیرش جدید ارائه کنید. اگر بیش از یک سند واجد شرایط است و scope انتخاب مشخص نیست، انتخاب دلخواه نکنید؛ نیازمند رفع ابهام بک‌اند است.
+- Annex جاری: `status.acceptance_points.find(p => p.selected).annexes`؛ سندی که master_id آن منطبق بر Master جاری و plan_version_id و approval_revision آن منطبق با grant فعلی approved/current باشد. فقط سند `pending_acceptance` با digest و `acknowledged=false` را برای پذیرش جدید ارائه کنید. در صورت انتخاب چند طرح، همهٔ Annexهای مطابق grantهای جاری را جداگانه ارائه و برای هرکدام رضایت مستقل ثبت کنید؛ به یک سند یا اولین عضو آرایه اکتفا نکنید. اگر برای یک grant چند سند مبهم وجود دارد، انتخاب دلخواه نکنید و پیگیری کنید.
 - فهرست و جزئیات عمومی سند: `GET /api/v1/merchant/agreements` (آرایه در data، فیلتر اختیاری `status`) و `GET /api/v1/merchant/agreements/{id}`؛ از وضعیت Wizard برای هدایت پذیرش استفاده کنید، نه لیست قراردادهای قدیمی.
 
 **دریافت بایت دقیق فایل:**
@@ -519,13 +597,13 @@ async function getReviewedPdf(base: string, token: string, doc: WizardAgreement)
 }
 ```
 
-این رسیدِ acknowledgment است؛ توافق‌نامه الزاماً هنوز active/effective نیست. همان فرمان idempotent است. پس از موفقیت GET status را با draft_id تکرار کنید. در صورت رد یا انصراف، POST نزنید؛ مسیر decline جداگانه در این API تعریف نشده است. هنگام تغییر سند، تأیید قبلی UI را پاک و PDF جدید را ارائه کنید.
+این رسیدِ acknowledgment است؛ توافق‌نامه الزاماً هنوز active/effective نیست. همان فرمان idempotent است. پس از موفقیت GET status را با draft_id تکرار کنید و advance را برای مؤثرشدن سند و ادامهٔ مراحل صدا بزنید. اگر چند Annex منتظر پذیرش‌اند، تک‌تک را با رضایت مستقل تکمیل کنید. در صورت رد یا انصراف، POST نزنید؛ مسیر decline جداگانه در این API تعریف نشده است. هنگام تغییر سند، تأیید قبلی UI را پاک و PDF جدید را ارائه کنید.
 
 ## ۸. فعال‌سازی Point و صدور لینک
 
 ### فعال‌سازی — POST /api/v1/merchant/onboarding/points/{point_id}/activate
 
-فقط وقتی `next_actions` شامل `activate_point` و Point منتخب درست است و P-SUBMIT دارید. Key و body:
+در مسیر استاندارد Wizard، advance پس از مؤثرشدن همهٔ پیوست‌ها Point را فعال می‌کند؛ فرمان مستقل زیر برای کنترل صریح/بازیابی باقی است. فقط وقتی `next_actions` شامل `activate_point` و Point منتخب درست است و P-SUBMIT دارید. Key و body:
 
 ```json
 {"expected_revision":0}
@@ -536,16 +614,21 @@ async function getReviewedPdf(base: string, token: string, doc: WizardAgreement)
 {"point_id":"44444444-4444-4444-8444-444444444444","status":"active","revision":1}
 ```
 
-فعال‌سازی مستقل Point، Master/Annex مؤثر، grant و policy مناسب، تعلق و پیوستگی کانال و readiness مقصد FC را دوباره بررسی می‌کند. خواندن مقصد تسویه در این مرحله ثبت Entitlement، ساخت Position، پرداخت یا برداشت نیست. پس از فرمان از GET status استفاده کنید. در اختلال FC روی `pending_readiness` بمانید و retry مجاز را دنبال کنید؛ هیچ mock مالی در frontend نسازید.
+فعال‌سازی مستقل Point، Master مؤثر و Annex مؤثر هر grant منتخب، policy مناسب، تعلق و پیوستگی کانال و readiness مقصد FC را دوباره بررسی می‌کند. خواندن مقصد تسویه در این مرحله ثبت Entitlement، ساخت Position، پرداخت یا برداشت نیست. پس از فرمان از GET status استفاده کنید. در اختلال FC روی `pending_readiness` بمانید و retry مجاز را دنبال کنید؛ هیچ mock مالی در frontend نسازید.
 
 ### صدور لینک — POST /api/v1/merchant/payment/links
 
 فقط با L-MANAGE و `can_issue_payment_link=true` برای Point درست (در جریان Wizard، اولین انتشار با `issue_payment_link` در next_actions). برای ساخت لینک اضافی در صفحه مدیریت، capability جاری را دوباره بررسی کنید، حتی اگر Wizard تکمیل تاریخی باشد. Key لازم است؛ body:
 ```json
-{"point_id":"44444444-4444-4444-8444-444444444444","expected_activation_revision":1}
+{
+  "point_id":"44444444-4444-4444-8444-444444444444",
+  "expected_activation_revision":1,
+  "plan_id":"66666666-6666-4666-8666-666666666666",
+  "plan_version_id":"11111111-1111-4111-8111-111111111111"
+}
 ```
 
-مقدار revision آخرین lifecycle_revision فعال؛ `external_outlet_id` را نفرستید. body شامل مبلغ، ارز یا تعداد اقساط نیست؛ این لینک ابزار پذیرش است، نه مبلغ یک خرید.
+مقدار revision آخرین lifecycle_revision فعال؛ هر دو plan_id و plan_version_id الزامی و از یک عضو `publication_ready_plans` جاری انتخاب می‌شوند، حتی اگر فقط یک طرح موجود باشد. برای چند طرح، انتشار لینک هر طرح مستقل و با فرمان/کلید جداست.  `external_outlet_id` را نفرستید. body شامل مبلغ، ارز یا تعداد اقساط نیست؛ این لینک ابزار پذیرش است، نه مبلغ یک خرید.
 
 نمونهٔ پاسخ 201 (تکرار همان command با `replayed=true`، 200):
 ```json
@@ -553,6 +636,8 @@ async function getReviewedPdf(base: string, token: string, doc: WizardAgreement)
   "preview_only":false,
   "point_id":"44444444-4444-4444-8444-444444444444",
   "activation_revision":1,
+  "plan_id":"66666666-6666-4666-8666-666666666666",
+  "plan_version_id":"11111111-1111-4111-8111-111111111111",
   "id":"77777777-7777-4777-8777-777777777777",
   "root_link_id":"77777777-7777-4777-8777-777777777777",
   "external_merchant_id":"88888888-8888-4888-8888-888888888888",
@@ -593,6 +678,8 @@ async function getReviewedPdf(base: string, token: string, doc: WizardAgreement)
   "external_merchant_id": "8e1a2b3c-4d5e-4f6a-8b7c-9d0e1f2a3b4c",
   "point_id": "44444444-4444-4444-8444-444444444444",
   "activation_revision": 1,
+  "plan_id": "66666666-6666-4666-8666-666666666666",
+  "plan_version_id": "11111111-1111-4111-8111-111111111111",
   "preview_only": false,
   "purchase_channel": "payment_link",
   "version": 1,
@@ -638,7 +725,7 @@ async function getReviewedPdf(base: string, token: string, doc: WizardAgreement)
 - `Idempotency-Key` الزامی
 - بدنه اختیاری: `{"grace_period_seconds": 3600}`
 
-چرخش توکن جدید می‌سازد، به همان Point و همان `activation_revision` می‌ماند، و سیاست تجاری/حقوقی/کانال/نسخهٔ فعال را دوباره بررسی می‌کند. لینک به Point یا مقصد دیگر منتقل نمی‌شود. `preview_only` حفظ می‌شود. تکرار همان کلید تا پایان پنجرهٔ تحویل همان توکن را برمی‌گرداند.
+چرخش توکن جدید می‌سازد، به همان Point، همان زوج طرح/نسخه و همان `activation_revision` می‌ماند، و سیاست تجاری/حقوقی/کانال/نسخهٔ فعال را دوباره بررسی می‌کند. لینک به Point یا مقصد دیگر منتقل نمی‌شود. `preview_only` حفظ می‌شود. تکرار همان کلید تا پایان پنجرهٔ تحویل همان توکن را برمی‌گرداند.
 
 پاسخ موفق چرخش اول معمولاً `201` است؛ بازپخش همان کلید `200` با `replayed=true`. اگر Point تعلیق شده یا revision فعال عوض شده باشد، چرخش رد می‌شود.
 
@@ -650,6 +737,47 @@ async function getReviewedPdf(base: string, token: string, doc: WizardAgreement)
 
 نسخه‌ها و وضعیت‌های چرخه را به‌صورت آرایه در `data` برمی‌گرداند. بعد از تعلیق Point هم برای مالک مجاز قابل خواندن است. توکن خام ندارد.
 
+### چرخهٔ عمر Point (مستقل از ابطال لینک)
+
+`POST /api/v1/merchant/onboarding/points/{point_id}/lifecycle` — P-SUBMIT، Workspace سراسری، Idempotency-Key UUID. بدنه:
+
+```json
+{
+  "expected_revision": 1,
+  "status": "suspended",
+  "reason": "توقف موقت فروش اقساطی"
+}
+```
+
+`expected_revision` از lifecycle_revision جاری، حداقل صفر؛ reason الزامی و حداکثر ۵۰۰ کاراکتر. وضعیت درخواست فقط یکی از suspended، pending_readiness، terminated است. انتقال‌های مجاز:
+
+| وضعیت مبدأ | مقصد مجاز |
+| --- | --- |
+| pending_readiness | suspended / terminated |
+| active | suspended / terminated |
+| suspended | pending_readiness / terminated |
+| terminated | هیچ (پایانی) |
+
+پاسخ 200:
+
+```ts
+type PointLifecycleResult = {
+  point_id: string;
+  merchant_id: string;
+  revision: number;
+  from: string;
+  status: string;
+  actor_subject_id: string;
+  tenant_id: string;
+  context_id: string;
+  actor_type: "merchant" | "admin";
+  reason: string;
+  occurred_at: string;
+};
+```
+
+پس از پاسخ یا conflict، status همان draft و فهرست لینک را تازه کنید. بازگشت از تعلیق فقط به pending_readiness است و به معنی فعال‌شدن نیست؛ advance یا فرمان activate باید قراردادها، grantها، policy و FC را دوباره اعتبارسنجی کند. ادمین ممکن است hold مستقل داشته باشد؛ فرانت حق دورزدن آن را ندارد. لینک‌های revision قبلی پس از reactivation دوباره قابل استفاده نمی‌شوند؛ لینک جدید با revision فعال و طرح مجاز منتشر کنید. پایان یا تعلیق Point، خریدهای قبلی/تعهدات مالی شناخته‌شده را لغو نمی‌کند و Point دیگر را تغییر نمی‌دهد. تأیید واضح کاربر خصوصاً برای termination ضروری است.
+
 ### پیوست فنی: Checkout خریدار با لینک منتشرشده
 
 این قسمت مرز خروج از Wizard و شروع خرید است، نه فرایند پنل Merchant. Resolve اولیه عمومی است؛ ساخت و ادامهٔ Checkout خریدار به JWT و مجوزهای مربوطه نیاز دارد.
@@ -657,7 +785,7 @@ async function getReviewedPdf(base: string, token: string, doc: WizardAgreement)
 1. `GET /api/v1/payment/links/{token}` لینک منتشرشده را Resolve می‌کند. پاسخ Point دارای `preview_only: false` است و `external_outlet_id` ندارد. توکن فعال و توکن در مهلت چرخش، تا پیش از `valid_until`، هر دو Resolve می‌شوند.
 2. `POST /api/v1/payment/links/{token}/checkout/sessions` با مبلغ، ارز و `Idempotency-Key` نشست می‌سازد. ساخت نشست جدید فقط با توکنی انجام می‌شود که در همان لحظه قابل استفاده باشد.
 3. `GET /api/v1/payment/links/{token}/checkout/sessions/{session_token}` وضعیت، گزینه‌های اعتبار و پیشنهاد را می‌خواند.
-4. `PUT /api/v1/payment/links/{token}/checkout/sessions/{session_token}/selection` طرح/نوع اعتبار را انتخاب می‌کند.
+4. `PUT /api/v1/payment/links/{token}/checkout/sessions/{session_token}/selection` پیشنهاد/نوع اعتبار مجاز را طبق پاسخ checkout انتخاب می‌کند؛ در Point طرح و نسخه از لینک ثابت شده‌اند و خریدار نمی‌تواند طرح دیگری جایگزین کند.
 5. `POST /api/v1/payment/links/{token}/checkout/sessions/{session_token}/confirm` تأیید است.
 
 پس از ساخت نشست، ادامه با توکن نشست هم ممکن است:
@@ -666,7 +794,7 @@ async function getReviewedPdf(base: string, token: string, doc: WizardAgreement)
 - `PUT /api/v1/payment/links/checkout/sessions/{session_token}/selection`
 - `POST /api/v1/payment/links/checkout/sessions/{session_token}/confirm`
 
-در GET مقدار `new_commitment_allowed` و صلاحیت پیشنهاد خریدار را برای نمایش دکمهٔ تأیید اولیه بخوانید؛ این مقادیر تضمین ثبت تعهد نیستند. تأیید دوباره همهٔ شواهد جاری و مقصد پین‌شده را بررسی می‌کند. اگر provider مشترک مالی پیکربندی نشده باشد، شروع تعهد جدید رد می‌شود. هیچ وضعیت یا نتیجهٔ مالی را از `preview_only` استنباط نکنید. `preview_only=false` صرفاً نوع انتشار است.
+در مسیر Point، currency و حدود خرید از Annex پذیرفته‌شدهٔ همان طرح و سیاست جاری بررسی می‌شوند؛ خالی بودن Currencies پروفایل تازه به‌خودی‌خود مانع نیست. در GET مقدار `new_commitment_allowed` و صلاحیت پیشنهاد خریدار را برای نمایش دکمهٔ تأیید اولیه بخوانید؛ این مقادیر تضمین ثبت تعهد نیستند. تأیید دوباره همهٔ شواهد جاری و مقصد پین‌شده را بررسی می‌کند. اگر provider مشترک مالی پیکربندی نشده باشد، شروع تعهد جدید رد می‌شود. هیچ وضعیت یا نتیجهٔ مالی را از `preview_only` استنباط نکنید. `preview_only=false` صرفاً نوع انتشار است.
 
 ### پیوست فنی: شکست قطعی پیش‌پرداخت، Retry و لغو امن
 
@@ -683,24 +811,51 @@ async function getReviewedPdf(base: string, token: string, doc: WizardAgreement)
 برای پذیرندهٔ دارای شعبه، گردش قبلی Participation و Payment Link مستقل است. مسیر فهرست شعبه‌ها `GET /api/v1/merchant/outlets` و شناسهٔ خارجی `outlet_id` است. در آن گردش `point_id` به جای Outlet استفاده نمی‌شود. Outlet، POS و Website نیز از قاعدهٔ مشترک Retry همان Checkout پس از شکست قطعی قابل‌تلاش و حفظ Claim مالی استفاده می‌کنند. OTP در POS و Website در صورت نیاز تازه گرفته می‌شود؛ Payment Link از احراز هویت JWT استفاده می‌کند.
 
 
-## ۱۰. وابستگی‌ها و قراردادهای هنوز منتشرنشده در مبنای کد
+## ۱۰. وابستگی‌های محیطی و API ادمین
 
-این بخش برای جلوگیری از دوباره‌کاری تیم‌هاست؛ نام route یا DTO آینده را تعهد API تلقی نکنید. تیم Frontend می‌تواند هم‌زمان UI و اتصال قراردادهای محقق‌شده را توسعه دهد. برای progress واقعی انتها‌به‌انتها باید این موارد در نسخهٔ بعدی بک‌اند نهایی و با اجرای واقعی تست شوند.
+تمام مسیرهای تجاری بالا در Dev و Prod به‌صورت مشترک ثبت شده‌اند؛ تغییر Build به معنی حذف permission یا تعهد به آماده‌بودن اتصال‌های خارجی نیست. موارد باقی‌مانده برای اجرای واقعی:
 
-| موضوع | مشاهده در کد مبنا و کار Frontend |
+| موضوع | کار Frontend / Backend |
 | --- | --- |
-| Dev/Prod | Router/Wiring بخش Draft، Status، Master/Annex consent و Point activation را در Development ثبت می‌کنند؛ Point publication نیز gate توسعه دارد. تصمیم محصول انتشار همهٔ routeهای تجاری در هر دو Build است، اما در مبنای این سند هنوز اجرا نشده. همان نام مسیرهای واقعی را حفظ کنید؛ مسیرهای Dev فرضی یا URL دوم نسازید. |
-| پیشبرد خودکار | `AdvanceMerchantOnboardingApplication` در Bootstrap و `AdvanceApplication` در Core پیاده شده‌اند ولی هیچ HTTP route پیشبرد در Router مبنا ثبت نشده. این فرمان داخلی Master/Annex واقعی را ایجاد/مؤثر، Point را bind/activate می‌کند و برای تأیید کاربر، صلاحیت حل‌نشده، انتخاب مبهم طرح، انتشار لینک یا review متوقف می‌شود. هیچ API فرضی advance را صدا نزنید. |
-| چند طرح و صلاحیت خودکار | ساخت Annex خودکار تنها برای یک grant دقیق فعلی ادامه پیدا می‌کند. API انتخاب طرح مستقل Point و اعطای خودکار صلاحیت در این مبنا کامل نیست؛ UI قابلیت/شرایطی را که API برنگردانده انتخاب‌پذیر نکند. انتخاب چند طرح نیازمند grant و پیوست دقیق هر طرح و نسخه است. |
-| سقف مبلغ و مدت | پیوست فعلی ارز، نسخه طرح، تعداد اقساط، کمیسیون و تسویه را دارد ولی سقف مبلغ/مدت مستقل Point هنوز قرارداد عمومی ندارد. تا نهایی‌شدن policy/Annex فیلد جدید یا رقم ثابت اضافه نکنید. |
-| چرخه عمر Point | suspend/resume-to-pending/terminate در Core و DB آزمون شده، HTTP lifecycle هنوز ثبت نشده. دکمهٔ مدیریتی lifecycle فقط بعد از انتشار route/permission/body واقعی فعال شود. ابطال لینک ≠ تعلیق Point؛ resume ≠ active شدن. |
-| بررسی ادمین و فهرست درخواست‌ها | application review، admin detail/list/history در Core/Bootstrap موجودند؛ route جدید عمومی در کد مبنا نیست. در پنل Merchant، `application_review` را نمایش دهید. GET با `draft_id` برای درخواست دقیق موجود است ولی API لیست همهٔ Draftهای Merchant موجود نیست. برای بازیابی پس از refresh شناسهٔ انتخاب‌شده را در مسیر/ناوبری scoped نگه دارید؛ لیست محلی را مرجع حقیقت ندانید. |
-| فهرست Sales Channel | قرارداد REST لیست کانال متعلق به Merchant باید از تیم Merchant تأمین شود؛ BNPL gRPC read دارد، رابط HTTP مصرف مرورگر ندارد. |
-| Gateway Workspace | Envoy محلی و Hamravesh مسیر مشترک `/api/v1/merchant` را به BNPL می‌فرستند، JWT و strip هدرهای Workspace دارند؛ کامنت و Lua فعلی نشان می‌دهند Workspace Resolver مورد اعتماد هنوز در همین snapshot پیاده نشده است. در نبود Resolver واقعی لازم است تیم زیرساخت محیط تست را با resolution مجاز آماده کند؛ frontend هدرهای اعتماد را spoof نکند. |
-| PDF و CORS | Gotenberg/Template/Private storage باید آماده باشند. header digest از BNPL می‌آید اما expose در Envoy فعلی وجود ندارد؛ از digest DTO و بایت PDF استفاده کنید یا هماهنگی CORS انجام شود. |
-| محیط مالی | نتیجهٔ readiness از FC و حقیقت پول از FC. Fake Simulator تنها برای Dev، جدا و loopback؛ استفاده مستقیم browser یا نتیجهٔ آزمایشی به عنوان تأیید واقعی ممنوع. Swagger API تجاری نیست و فعال‌سازی آن تابع build/config موجود است. |
+| فهرست درخواست‌های Merchant | GET با draft_id درخواست دقیق را بازیابی می‌کند؛ API فهرست همهٔ Draftهای Merchant منتشر نشده. شناسهٔ انتخاب‌شده را در ناوبری scoped نگه دارید؛ فهرست محلی مرجع حقیقت نیست. |
+| Sales Channel | REST لیست کانال متعلق به Merchant باید از تیم Merchant تأمین شود؛ BNPL gRPC read دارد، رابط HTTP مصرف مرورگر ندارد. |
+| Gateway Workspace | Envoy محلی و Hamravesh مسیرها و JWT و strip هدرهای Workspace دارند؛ Workspace Resolver مورد اعتماد وابستگی خارجی است. زیرساخت محیط باید resolution مجاز را فراهم کند؛ فرانت هدر trusted را spoof نکند. |
+| PDF و CORS | Gotenberg، Template و Private storage آماده باشند؛ digest DTO و بایت PDF را تطبیق دهید، expose header در صورت نیاز با زیرساخت هماهنگ شود. |
+| محیط مالی | readiness و حقیقت پول از FC؛ Fake Simulator مستقل فقط Dev و loopback، نه API مرورگر یا اثبات تسویهٔ واقعی. Swagger در هر دو Build تنها با gin.swagger.enabled فعال می‌شود. |
+| سیاست و کاتالوگ | سیاست تجاری/Provisioning و plan/templateهای معتبر باید publish و پیکربندی شده باشند؛ نبود policy را با مقدار پیش‌فرض در فرانت پنهان نکنید. |
 
-برای تشخیص پیشرفت مراحل وابسته به بک‌اند، **صرف Poll کردن GET کافی نیست**. تا انتشار orchestration، سناریوی تست باید با backend harness/اپراتور مجاز پیش برود. مسیرهای ادمین که در کد فعلی وجود دارند (مستند جهت آگاهی تیم Backend، نه فراخوانی از frontend پذیرنده):
+### APIهای استثنا و پنل ادمین (جدا از پنل پذیرنده)
+
+مسیرها در هر دو Build و Gateway موجودند؛ فقط session ادمین با permission مربوطه، نه JWT پذیرنده. تمام مسیرها با Prefix /api/v1 هستند.
+
+| Method | Path | Permission | Key | موفقیت |
+| --- | --- | --- | --- | --- |
+| GET | `/admin/merchant/onboarding-applications` | P-READ-ANY | خیر | 200 |
+| GET | `/admin/merchant/onboarding-applications/{draft_id}` | P-READ-ANY | خیر | 200 |
+| GET | `/admin/merchant/onboarding-applications/{draft_id}/reviews` | P-READ-ANY | خیر | 200 |
+| POST | `/admin/merchant/onboarding-applications/{draft_id}/review` | P-MANAGE-ANY | بله | 200 |
+| POST | `/admin/merchant/onboarding-points/{point_id}/lifecycle` | P-MANAGE-ANY | بله | 200 |
+
+فهرست: query اختیاری `external_merchant_id` (UUID)، `stage`، `status` (draft/submitted/complete/blocked/review_required/retryable/rejected/retry_approved)، `limit` (۱–۱۰۰)، `after_id` (UUID)، `after_created_at` (RFC3339Nano)، `order` (asc/desc). cursor بعدی از meta.pagination؛ زوج cursor را مطابق پاسخ حفظ کنید. داده آرایهٔ merchant_id، draft_id، created_at، status، details است.
+
+جزئیات: query الزامی `external_merchant_id`؛ data شامل `wizard: WizardStatus` و `review?` است. History همان query مالک الزامی و `before_revision` (اختیاری، exclusive)، `limit` ۱–۱۰۰؛ data شامل `events` و `next_before_revision?`. رویداد review شامل draft_id، merchant_id، revision، stage، status، reason_code، reason اختیاری، actor_type، actor_subject_id، actor_tenant_id، actor_context_id، command_id، occurred_at است.
+
+فرمان review با UUID Key و body:
+
+```json
+{
+  "external_merchant_id": "88888888-8888-4888-8888-888888888888",
+  "expected_review_revision": 1,
+  "action": "retry",
+  "reason": "شرایط بازآزمایی بررسی شد"
+}
+```
+
+action یکی از approve/retry/reject، revision فعلی بالاتر از صفر و reason الزامی حداکثر ۵۰۰. پاسخ 200 رویداد review جدید؛ approve یا retry صرفاً اجازهٔ ادامهٔ بررسی‌های معمول را می‌دهد، نه پذیرش حقوقی از جانب پذیرنده، grant خودسرانه، فعال‌سازی Point یا مجوز مالی. رد فقط همان application را متوقف می‌کند.
+
+lifecycle ادمین همان body/response بخش ۹ به‌علاوهٔ `external_merchant_id` الزامی در body است؛ actor_type=admin. انتقال و کنترل revision مشابه است؛ حق فعال‌سازی مستقیم وجود ندارد.
+
+مسیرهای دستی ادمین زیر همچنان برای عملیات مجاز اختصاصی باقی‌اند؛ در فلو عادی Wizard از مرورگر Merchant فراخوانی نمی‌شوند:
 - `POST /api/v1/admin/merchant/onboarding-points/bind`
 - `POST /api/v1/admin/merchant/onboarding-points/eligibility`
 - `POST /api/v1/admin/agreements/merchant-master/issue`
@@ -708,8 +863,6 @@ async function getReviewedPdf(base: string, token: string, doc: WizardAgreement)
 - `POST /api/v1/admin/agreements/point-annexes`
 - `POST /api/v1/admin/agreements/point-annexes/{id}/issue`
 - `POST /api/v1/admin/agreements/point-annexes/{id}/activate`
-
-هنگام عرضهٔ تغییرات بعدی، این سند باید با همان commit دارای Router/DTO جدید به‌روزرسانی شود؛ UI را به data placeholder غیرقابل‌تمایز با API واقعی متصل نکنید.
 
 ## ۱۱. چک‌لیست تحویل و آزمون تیم فرانت
 
@@ -720,16 +873,21 @@ async function getReviewedPdf(base: string, token: string, doc: WizardAgreement)
 | خروج و بازگشت | بازیابی draft_id دقیق، همان سند و stage؛ بازکردن Draft جدید بدون قصد کاربر ممنوع |
 | دو تب هم‌زمان | stale revision / conflict → refresh؛ به‌صورت خام retry نکنید |
 | پاسخ گم‌شده | همان command UUID و payload؛ پیام موفقیت مضاعف/فرمان دوباره ایجاد نشود |
+| advance بعد از Seal و رضایت | بدون body/Key؛ انتظار صحیح و بازخوانی پس از خطا؛ عدم فراخوانی API ادمین |
+| یک یا چند طرح | یک طرح خودکار؛ چند گزینه انتخاب صریح؛ بازیابی offer با advance؛ منع جایگزینی ضمنی انتخاب |
 | قرارداد Master | PDF واقعی نمایش داده شود، digest تطبیق داده شود؛ امکان تأیید پیش‌فرض وجود نداشته باشد |
 | قرارداد Master از قبل مؤثر | ردکردن مرحلهٔ تکراری تأیید؛ استفاده از وضعیت سرور |
-| مصوبه/Annex | شرایط دقیق طرح و Point؛ پذیرش مستقل، منع استفادهٔ سند یا digest قدیمی |
+| مصوبه/Annex | شرایط دقیق هر طرح و Point (ارز/سقف/مدت/کمیسیون/تسویه)؛ پذیرش همهٔ پیوست‌ها مستقل، منع استفادهٔ سند یا digest قدیمی |
 | نبود permission خواندن/پذیرش | خطای مناسب و عدم نمایش/پذیرش ناخواسته؛ عدم دسترسی به سند Merchant دیگر |
 | application_review | حالت retryable / review_required / rejected / resolved به‌درستی و بدون جعل approval |
 | FC قطع یا مقصد تغییر کرده | عدم نمایش فروش آماده؛ حفظ progress تاریخی و retry/reconciliation طبق Backend |
-| فعال‌سازی و صدور لینک اول | revision صحیح، link منتشرشده و GET وضعیت؛ عدم ساخت URL نامعتبر |
+| فعال‌سازی و صدور لینک اول | advance بعد از همهٔ Annexها؛ revision صحیح و زوج طرح/نسخهٔ آماده، link منتشرشده و GET وضعیت؛ عدم ساخت URL نامعتبر |
+| دو طرح یک Point | دو Annex و دو لینک مستقل؛ خرید با هر لینک صرفاً طرح پین‌شدهٔ خودش |
+| lifecycle | suspend، resume به pending_readiness، بازفعال‌سازی پس از اعتبارسنجی، لینک قبلی نامعتبر، terminate پایانی و حفظ خرید قبلی |
 | لینک باطل یا Rotate | نمایش نسخه‌ها و وضعیت، افشای توکن از GET ممنوع؛ حفظ سابقه و بررسی readiness |
 | کانال دوم | Draft جدید؛ Master مشترک، Annex و AP مستقل؛ عملیات کانال دوم، اولی را غیرفعال نکند |
 | وضعیت ناشناخته | نمایش امن/refresh؛ عدم ارسال عمل ناشناخته یا fallback به مسیر legacy |
+| برابری route | همین APIها در Dev و Prod با permission، بدون تغییر URL؛ Swagger تابع config و Fake جدا |
 | تست محیط واقعی | مرورگر → Gateway با JWT/Workspace واقعی → BNPL → Merchant/FC و Gotenberg؛ مجوز و CORS واقعی بررسی شود |
 | خرید نخست | Resolve و Checkout به عنوان خریدار مجزا، با ارز Annex معتبر و نتیجهٔ واقعی FC؛ به صرف onboarding_complete=true موفق فرض نشود |
 
@@ -739,13 +897,13 @@ async function getReviewedPdf(base: string, token: string, doc: WizardAgreement)
 
 - [Router مشترک](../../pkg/adapter/restful/gin/routes/register.go)، [Bootstrap route](../../cmd/bnpl/bootstrap/route.go)
 - [Onboarding HTTP routes](../../pkg/adapter/restful/gin/merchantparticipationrs/resource.go)، [DTOها](../../pkg/adapter/restful/gin/merchantparticipationrs/serdser.go)، [Status handler](../../pkg/adapter/restful/gin/merchantparticipationrs/get_wizard_status.go)
-- [Draft use case](../../pkg/core/usecase/merchantparticipationuc/onboarding_draft.go)، [Wizard projection](../../pkg/core/usecase/merchantparticipationuc/onboarding_wizard.go)، [Internal advance](../../pkg/core/usecase/merchantparticipationuc/onboarding_advance.go)، [Bootstrap advance](../../cmd/bnpl/bootstrap/onboarding_advance.go)
+- [Draft use case](../../pkg/core/usecase/merchantparticipationuc/onboarding_draft.go)، [Wizard projection](../../pkg/core/usecase/merchantparticipationuc/onboarding_wizard.go)، [Advance use case](../../pkg/core/usecase/merchantparticipationuc/onboarding_advance.go)، [Bootstrap advance](../../cmd/bnpl/bootstrap/onboarding_advance.go)، [Plan selection](../../pkg/core/usecase/merchantparticipationuc/onboarding_plans.go)، [Advance handler](../../pkg/adapter/restful/gin/merchantparticipationrs/advance_application.go)، [Plans handler](../../pkg/adapter/restful/gin/merchantparticipationrs/select_onboarding_plans.go)، [Merchant lifecycle handler](../../pkg/adapter/restful/gin/merchantparticipationrs/merchant_point_lifecycle.go)، [Admin review handler](../../pkg/adapter/restful/gin/merchantparticipationrs/review_onboarding_application.go)
 - [Wizard DB snapshot](../../pkg/adapter/db/postgres/merchantonboardingdraftrp/wizard_status.go)، [Application review](../../pkg/core/model/onboarding_application_review.go)
-- [Agreement routes](../../pkg/adapter/restful/gin/agreementrs/resource.go)، [Agreement DTOها و binary response](../../pkg/adapter/restful/gin/agreementrs/serdser.go)، [Master automatic issuance](../../pkg/core/usecase/agreementuc/ensure_onboarding_master.go)، [Annex automatic issuance](../../pkg/core/usecase/agreementuc/ensure_onboarding_annex.go)، [رندر و ذخیره](../../pkg/core/usecase/agreementuc/generation_document.go)، [Gotenberg adapter](../../pkg/adapter/infrastructure/pdf/gotenberg/renderer.go)، [Annex terms](../../pkg/core/model/agreement_terms.go)
+- [Agreement routes](../../pkg/adapter/restful/gin/agreementrs/resource.go)، [Agreement DTOها و binary response](../../pkg/adapter/restful/gin/agreementrs/serdser.go)، [Master automatic issuance](../../pkg/core/usecase/agreementuc/ensure_onboarding_master.go)، [Annex automatic issuance](../../pkg/core/usecase/agreementuc/ensure_onboarding_annex.go)، [رندر و ذخیره](../../pkg/core/usecase/agreementuc/generation_document.go)، [Gotenberg adapter](../../pkg/adapter/infrastructure/pdf/gotenberg/renderer.go)، [Annex terms](../../pkg/core/model/agreement_terms.go)، [Point limits](../../pkg/core/model/acceptance_point_commercial_terms.go)
 - [Payment Link routes](../../pkg/adapter/restful/gin/merchantpaymentlinkrs/resource.go)، [Payment Link DTOها](../../pkg/adapter/restful/gin/merchantpaymentlinkrs/serdser.go)، [Point publication wiring](../../cmd/bnpl/bootstrap/point_payment_link.go)، [Buyer link routes](../../pkg/adapter/restful/gin/paymentlinkrs/resource.go)
 - [Success envelope](../../pkg/adapter/restful/gin/serdser/success_response.go)، [Error envelope](../../pkg/adapter/restful/gin/serdser/error_response.go)، [Permissions](../../pkg/core/permission/catalog_merchant_panel.go)، [Workspace middleware](../../pkg/adapter/restful/gin/middleware/merchant_workspace.go)
 - [Merchant reference](../../pkg/core/external/merchant/sales_channel_reference.go)، [Local Envoy](../../deploy/gateway/local/envoy/envoy.yaml)، [Hamravesh Envoy](../../deploy/gateway/hamravesh/envoy/envoy.yaml)
-- [HTTP Draft E2E](../../test/e2e/merchant_onboarding_draft_http_test.go)، [HTTP Status E2E](../../test/e2e/merchant_onboarding_status_http_test.go)، [Fresh Merchant / master / annex E2E](../../test/e2e/fresh_merchant_master_issuance_test.go)، [Point lifecycle E2E](../../test/e2e/fresh_point_lifecycle_test.go)، [Payment Link HTTP E2E](../../test/e2e/point_payment_link_management_http_test.go)
+- [HTTP Draft E2E](../../test/e2e/merchant_onboarding_draft_http_test.go)، [HTTP Status E2E](../../test/e2e/merchant_onboarding_status_http_test.go)، [Fresh Merchant / master / annex E2E](../../test/e2e/fresh_merchant_master_issuance_test.go)، [Point lifecycle E2E](../../test/e2e/fresh_point_lifecycle_test.go)، [Payment Link HTTP E2E](../../test/e2e/point_payment_link_management_http_test.go)، [First purchase / multiple plans E2E](../../test/e2e/fresh_point_first_purchase_test.go)، [Wizard publication E2E](../../test/e2e/onboarding_wizard_publication_http_test.go)، [اسکریپت آزمون پذیرنده](../../scripts/test/merchant-onboarding/README.md)
 - سند دامنه: [Merchant Onboarding V1](../architecture/merchant-onboarding-v1.md)؛ راهنمای lane قدیمی Outlet: [Merchant BNPL Enablement](merchant-bnpl-enablement.fa.md).
 
 این نسخهٔ مستند از بازبینی ایستای سورس، wiring، route و تست‌های موجود تهیه شده است. این کار مستندسازی است، نه اجرای محیط واقعی یا ادعای اجرای مجدد suite. هیچ کد اجرایی، قرارداد مالی یا route جدیدی با این سند تغییر نمی‌کند. داده‌ها، UUIDها، تاریخ‌ها و برچسب‌های نمایشی مثال آموزشی‌اند.
