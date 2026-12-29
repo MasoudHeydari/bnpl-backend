@@ -22,6 +22,8 @@ type MerchantAcceptancePointQueryer interface {
 		pointID model.MerchantAcceptancePointID,
 	) (model.MerchantAcceptancePoint, error)
 	LatestEligibility(ctx context.Context, scope model.PointEligibilityScope) (model.PointEligibilityEvent, error)
+	PlanControl(ctx context.Context, profileID model.MerchantProfileID, pointID model.MerchantAcceptancePointID, planID model.FinancingPlanID) (model.PointPlanControlState, error)
+	HasPlanEligibility(ctx context.Context, profileID model.MerchantProfileID, pointID model.MerchantAcceptancePointID, planID model.FinancingPlanID) (bool, error)
 	// LifecycleCommand returns the immutable command for the exact point revision.
 	LifecycleCommand(ctx context.Context, profileID model.MerchantProfileID, pointID model.MerchantAcceptancePointID, revision int64) (uuid.UUID, error)
 }
@@ -33,4 +35,5 @@ type MerchantAcceptancePointTxQueryer interface {
 	Insert(ctx context.Context, point model.MerchantAcceptancePoint) (model.MerchantAcceptancePoint, error)
 	RecordTransition(ctx context.Context, event model.MerchantAcceptancePointTransition) error
 	RecordEligibility(ctx context.Context, event model.PointEligibilityEvent) error
+	RecordPlanControl(ctx context.Context, event model.PointPlanControlEvent) error
 }

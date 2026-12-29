@@ -1774,6 +1774,68 @@ $body$;
 CREATE TRIGGER guard_merchant_point_eligibility BEFORE INSERT OR UPDATE OR DELETE
 ON merchant_point_eligibility_history FOR EACH ROW EXECUTE FUNCTION bnpl.guard_merchant_point_eligibility();
 
+-- Independent controls retain administrative holds even when the merchant
+-- pauses or resumes the same stable plan, and across plan/Point revisions.
+CREATE TABLE merchant_point_plan_controls (
+    acceptance_point_id uuid NOT NULL,
+    merchant_profile_id uuid NOT NULL,
+    financing_plan_id uuid NOT NULL REFERENCES financing_plans (id),
+    revision bigint NOT NULL CHECK (revision > 0),
+    predecessor_revision bigint GENERATED ALWAYS AS (CASE WHEN revision > 1 THEN revision - 1 END) STORED,
+    axis text NOT NULL CHECK (axis IN ('merchant', 'administrator')),
+    blocked boolean NOT NULL,
+    actor_subject_id uuid NOT NULL CHECK (actor_subject_id <> '00000000-0000-0000-0000-000000000000'::uuid),
+    actor_tenant_id uuid NOT NULL CHECK (actor_tenant_id <> '00000000-0000-0000-0000-000000000000'::uuid),
+    actor_context_id uuid NOT NULL CHECK (actor_context_id <> '00000000-0000-0000-0000-000000000000'::uuid),
+    reason text NOT NULL CHECK (char_length(btrim(reason)) BETWEEN 1 AND 500),
+    command_id uuid NOT NULL UNIQUE CHECK (command_id <> '00000000-0000-0000-0000-000000000000'::uuid),
+    occurred_at timestamptz NOT NULL CHECK (isfinite(occurred_at)),
+    PRIMARY KEY (acceptance_point_id, financing_plan_id, revision),
+    FOREIGN KEY (acceptance_point_id, merchant_profile_id) REFERENCES merchant_acceptance_points (id, merchant_profile_id),
+    FOREIGN KEY (acceptance_point_id, financing_plan_id, predecessor_revision)
+        REFERENCES merchant_point_plan_controls (acceptance_point_id, financing_plan_id, revision)
+);
+
+CREATE INDEX idx_merchant_point_plan_controls_axis ON merchant_point_plan_controls (acceptance_point_id, financing_plan_id, axis, revision DESC);
+
+CREATE OR REPLACE FUNCTION bnpl.guard_merchant_point_plan_control() RETURNS trigger
+LANGUAGE plpgsql SET search_path = pg_catalog, bnpl AS $body$
+BEGIN
+    IF TG_OP <> 'INSERT' THEN
+        RAISE EXCEPTION 'point plan controls are immutable' USING ERRCODE = '23514';
+    END IF;
+    PERFORM 1 FROM bnpl.merchant_profiles WHERE id = NEW.merchant_profile_id FOR NO KEY UPDATE;
+    IF NOT EXISTS (
+        SELECT 1 FROM bnpl.merchant_point_eligibility_history h
+         WHERE h.acceptance_point_id = NEW.acceptance_point_id AND h.merchant_profile_id = NEW.merchant_profile_id
+           AND h.financing_plan_id = NEW.financing_plan_id
+    ) OR COALESCE((SELECT e.to_status FROM bnpl.merchant_acceptance_point_lifecycle e
+        WHERE e.acceptance_point_id = NEW.acceptance_point_id ORDER BY e.revision DESC LIMIT 1), 'pending_readiness') = 'terminated'
+        OR COALESCE((SELECT e.blocked FROM bnpl.merchant_point_plan_controls e
+        WHERE e.acceptance_point_id = NEW.acceptance_point_id AND e.financing_plan_id = NEW.financing_plan_id AND e.axis = NEW.axis
+        ORDER BY e.revision DESC LIMIT 1), false) = NEW.blocked THEN
+        RAISE EXCEPTION 'invalid point plan control transition' USING ERRCODE = '23514', CONSTRAINT = 'guard_merchant_point_plan_control';
+    END IF;
+    RETURN NEW;
+END;
+$body$;
+
+CREATE TRIGGER guard_merchant_point_plan_control BEFORE INSERT OR UPDATE OR DELETE ON merchant_point_plan_controls
+FOR EACH ROW EXECUTE FUNCTION bnpl.guard_merchant_point_plan_control();
+
+-- All new commitments use exactly the effective independent control axes.
+-- Historical confirmations and already permitted financial recovery do not.
+CREATE OR REPLACE FUNCTION bnpl.point_plan_blocked(point_id uuid, plan_id uuid) RETURNS boolean
+LANGUAGE sql STABLE SET search_path = pg_catalog, bnpl AS $body$
+    SELECT COALESCE(bool_or(current_control.blocked), false)
+    FROM (
+        SELECT DISTINCT ON (axis) axis, blocked
+        FROM bnpl.merchant_point_plan_controls c
+        WHERE c.acceptance_point_id = point_id AND c.financing_plan_id = plan_id
+        ORDER BY axis, revision DESC
+    ) current_control;
+$body$;
+
 CREATE INDEX idx_merchant_profiles_reference_sync ON merchant_profiles (reference_sync_after, id);
 
 COMMENT ON COLUMN merchant_profiles.aggregate_version IS 'Merchant Reference aggregate_version applied to this local projection; never apply an older version over a newer one.';
@@ -5289,6 +5351,7 @@ BEGIN
                         SELECT 1 FROM jsonb_array_elements(latest.activation_evidence->'plans') plan
                         WHERE plan->>'plan_id' = NEW.point_plan_id::text
                           AND plan->>'plan_version_id' = NEW.point_plan_version_id::text
+                          AND NOT bnpl.point_plan_blocked(point.id, NEW.point_plan_id)
                     )
             ) THEN
                 RAISE EXCEPTION 'point payment link requires the current active revision'
@@ -5651,6 +5714,7 @@ BEGIN
             AND source.customer_id = buyer.id AND source.merchant_profile_id = s.merchant_profile_id
             AND source.acceptance_point_id = s.merchant_acceptance_point_id AND source.payment_link_version_id = l.id
             AND source.financing_plan_version_id = l.point_plan_version_id
+            AND NOT bnpl.point_plan_blocked(l.merchant_acceptance_point_id, l.point_plan_id)
             AND EXISTS (
                 SELECT 1 FROM jsonb_array_elements(latest.activation_evidence->'plans') plan
                 WHERE plan->>'plan_id' = l.point_plan_id::text
@@ -8145,6 +8209,8 @@ GRANT EXECUTE ON FUNCTION bnpl.guard_merchant_commercial_terms() TO bnpl;
 GRANT SELECT, INSERT ON bnpl.merchant_profiles TO bnpl;
 GRANT SELECT, INSERT ON bnpl.merchant_acceptance_points, bnpl.merchant_acceptance_point_lifecycle TO bnpl;
 GRANT SELECT, INSERT ON bnpl.merchant_point_eligibility_history TO bnpl;
+GRANT SELECT, INSERT ON bnpl.merchant_point_plan_controls TO bnpl;
+GRANT EXECUTE ON FUNCTION bnpl.guard_merchant_point_plan_control(), bnpl.point_plan_blocked(uuid, uuid) TO bnpl;
 GRANT EXECUTE ON FUNCTION bnpl.guard_merchant_point_eligibility(),
 bnpl.guard_merchant_acceptance_point_lifecycle() TO bnpl;
 

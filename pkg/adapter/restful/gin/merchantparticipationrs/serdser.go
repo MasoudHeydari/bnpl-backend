@@ -789,24 +789,28 @@ func toOnboardingWizardProfileResponse(in repo.OnboardingWizardProfile) onboardi
 }
 
 type onboardingWizardEligibilityResponse struct {
-	PlanID        model.FinancingPlanID        `json:"plan_id" swaggertype:"string" format:"uuid"`
-	PlanVersionID model.FinancingPlanVersionID `json:"plan_version_id" swaggertype:"string" format:"uuid"`
-	PlanCode      string                       `json:"plan_code"`
-	Status        model.EligibilityStatus      `json:"status"`
-	Source        model.PointEligibilitySource `json:"source"`
-	Revision      int64                        `json:"revision"`
-	Current       bool                         `json:"current"`
+	PlanID          model.FinancingPlanID        `json:"plan_id" swaggertype:"string" format:"uuid"`
+	PlanVersionID   model.FinancingPlanVersionID `json:"plan_version_id" swaggertype:"string" format:"uuid"`
+	PlanCode        string                       `json:"plan_code"`
+	Status          model.EligibilityStatus      `json:"status"`
+	Source          model.PointEligibilitySource `json:"source"`
+	ControlRevision int64                        `json:"control_revision"`
+	MerchantPaused  bool                         `json:"merchant_paused"`
+	AdminSuspended  bool                         `json:"admin_suspended"`
+	Revision        int64                        `json:"revision"`
+	Current         bool                         `json:"current"`
 } // @name repo.OnboardingWizardEligibility
 
 func toOnboardingWizardEligibilityResponse(in repo.OnboardingWizardEligibility) onboardingWizardEligibilityResponse {
 	return onboardingWizardEligibilityResponse{
-		PlanID:        in.PlanID,
-		PlanVersionID: in.PlanVersionID,
-		PlanCode:      in.PlanCode,
-		Status:        in.Status,
-		Source:        in.Source,
-		Revision:      in.Revision,
-		Current:       in.Current,
+		PlanID:          in.PlanID,
+		PlanVersionID:   in.PlanVersionID,
+		PlanCode:        in.PlanCode,
+		Status:          in.Status,
+		Source:          in.Source,
+		ControlRevision: in.ControlRevision, MerchantPaused: in.MerchantPaused, AdminSuspended: in.AdminSuspended,
+		Revision: in.Revision,
+		Current:  in.Current,
 	}
 }
 
@@ -1458,4 +1462,87 @@ func toOnboardingPlanSelectionInput(c *gin.Context) (model.MerchantOnboardingDra
 	}
 
 	return draft, command, request.PlanVersionIDs, true
+}
+
+// The two control requests remain distinct so a merchant cannot nominate a different owner.
+type pointPlanLifecycleRequest struct {
+	ExpectedRevision *int64 `json:"expected_revision" binding:"required,gte=0"`
+	Blocked          *bool  `json:"blocked" binding:"required"`
+	Reason           string `json:"reason" binding:"required,max=500"`
+}
+
+type adminPointPlanLifecycleRequest struct {
+	MerchantID       model.ExternalMerchantID `json:"external_merchant_id" binding:"required" swaggertype:"string" format:"uuid"`
+	ExpectedRevision *int64                   `json:"expected_revision" binding:"required,gte=0"`
+	Blocked          *bool                    `json:"blocked" binding:"required"`
+	Reason           string                   `json:"reason" binding:"required,max=500"`
+}
+
+type pointPlanLifecycleResponse struct {
+	PointID        model.MerchantAcceptancePointID `json:"point_id" swaggertype:"string" format:"uuid"`
+	PlanID         model.FinancingPlanID           `json:"plan_id" swaggertype:"string" format:"uuid"`
+	Revision       int64                           `json:"control_revision"`
+	MerchantPaused bool                            `json:"merchant_paused"`
+	AdminSuspended bool                            `json:"admin_suspended"`
+}
+
+func toPointPlanLifecycleSources(in DevelopmentPointRepositories) merchantparticipationuc.PointEligibilityRepositories {
+	return merchantparticipationuc.PointEligibilityRepositories{Profiles: in.Profiles, Points: in.Points, Plans: in.Plans}
+}
+
+func toPointPlanLifecycleResponse(in merchantparticipationuc.PointPlanLifecycleOutput) pointPlanLifecycleResponse {
+	return pointPlanLifecycleResponse{PointID: in.PointID, PlanID: in.PlanID, Revision: in.State.Revision, MerchantPaused: in.State.MerchantPaused, AdminSuspended: in.State.AdminSuspended}
+}
+
+func toPointPlanLifecycleInput(c *gin.Context, admin bool) (merchantparticipationuc.PointPlanLifecycleInput, bool) {
+	auth, ok := authFromContext(c)
+	if !ok {
+		return merchantparticipationuc.PointPlanLifecycleInput{}, false
+	}
+
+	point, err := model.ParseMerchantAcceptancePointID(c.Param("point_id"))
+	if err != nil || point.IsZero() {
+		serdser.SerErr(c, cerr.InvalidArgument(model.ErrInvalidAcceptancePoint))
+		return merchantparticipationuc.PointPlanLifecycleInput{}, false
+	}
+
+	plan, err := model.ParseFinancingPlanID(c.Param("plan_id"))
+	if err != nil || plan.IsZero() {
+		serdser.SerErr(c, cerr.InvalidArgument(model.ErrPointTermsNotCovered))
+		return merchantparticipationuc.PointPlanLifecycleInput{}, false
+	}
+
+	command, ok := serdser.RequireCommandID(c)
+	if !ok {
+		return merchantparticipationuc.PointPlanLifecycleInput{}, false
+	}
+
+	out := merchantparticipationuc.PointPlanLifecycleInput{CommandID: command, PointID: point, PlanID: plan, Auth: auth}
+	if admin {
+		var request adminPointPlanLifecycleRequest
+		if !serdser.Bind(c, &request, onboardingCommandJSON{}) {
+			return merchantparticipationuc.PointPlanLifecycleInput{}, false
+		}
+
+		if request.MerchantID.IsZero() {
+			serdser.SerErr(c, cerr.InvalidArgument(model.ErrInvalidAcceptancePoint))
+			return merchantparticipationuc.PointPlanLifecycleInput{}, false
+		}
+
+		out.AdminMerchant = request.MerchantID
+		out.ExpectedRevision = *request.ExpectedRevision
+		out.Blocked = *request.Blocked
+		out.Reason = request.Reason
+	} else {
+		var request pointPlanLifecycleRequest
+		if !serdser.Bind(c, &request, onboardingCommandJSON{}) {
+			return merchantparticipationuc.PointPlanLifecycleInput{}, false
+		}
+
+		out.ExpectedRevision = *request.ExpectedRevision
+		out.Blocked = *request.Blocked
+		out.Reason = request.Reason
+	}
+
+	return out, true
 }

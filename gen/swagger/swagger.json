@@ -16639,6 +16639,275 @@
                 }
             }
         },
+        "/api/v1/admin/merchant/onboarding-points/{point_id}/plans/{plan_id}/lifecycle": {
+            "post": {
+                "security": [
+                    {
+                        "PermissionAuth": []
+                    }
+                ],
+                "description": "Does not change the Point security revision, eligibility, consent or previous financial operations. Clearing this control cannot clear the other authority's control.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Merchant Onboarding"
+                ],
+                "summary": "Change one Point plan control",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Exact point UUID",
+                        "name": "point_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Stable plan UUID",
+                        "name": "plan_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Stable command UUID",
+                        "name": "Idempotency-Key",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "description": "Expected control revision, blocked and reason",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/merchantparticipationrs.adminPointPlanLifecycleRequest"
+                        }
+                    },
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Trusted subject UUID",
+                        "name": "x-auth-subject-id",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Trusted tenant UUID",
+                        "name": "x-auth-tenant-id",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Trusted context UUID",
+                        "name": "x-auth-context-id",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "example": "bnpl:merchant:participations:manage:any",
+                        "description": "Trusted permissions",
+                        "name": "x-auth-permissions",
+                        "in": "header",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/merchantparticipationrs.pointPlanLifecycleEnvelope"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Returned by the trace middleware"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Returned by the trace middleware"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Returned by the trace middleware"
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Returned by the trace middleware"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Returned by the trace middleware"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Returned by the trace middleware"
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Returned by the trace middleware"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Returned by the trace middleware"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Returned by the trace middleware"
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Returned by the trace middleware"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Returned by the trace middleware"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Returned by the trace middleware"
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Returned by the trace middleware"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Returned by the trace middleware"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Returned by the trace middleware"
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Returned by the trace middleware"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Returned by the trace middleware"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Returned by the trace middleware"
+                            }
+                        }
+                    },
+                    "413": {
+                        "description": "Request Entity Too Large",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Returned by the trace middleware"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Returned by the trace middleware"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Returned by the trace middleware"
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Unprocessable Entity",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Returned by the trace middleware"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Returned by the trace middleware"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Returned by the trace middleware"
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Returned by the trace middleware"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Returned by the trace middleware"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Returned by the trace middleware"
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/admin/merchant/participations": {
             "get": {
                 "security": [
@@ -32825,6 +33094,275 @@
                 }
             }
         },
+        "/api/v1/merchant/onboarding/points/{point_id}/plans/{plan_id}/lifecycle": {
+            "post": {
+                "security": [
+                    {
+                        "PermissionAuth": []
+                    }
+                ],
+                "description": "Does not change the Point security revision, eligibility, consent or previous financial operations. Clearing this control cannot clear the other authority's control.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Merchant Onboarding"
+                ],
+                "summary": "Change one Point plan control",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Exact point UUID",
+                        "name": "point_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Stable plan UUID",
+                        "name": "plan_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Stable command UUID",
+                        "name": "Idempotency-Key",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "description": "Expected control revision, blocked and reason",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/merchantparticipationrs.pointPlanLifecycleRequest"
+                        }
+                    },
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Trusted subject UUID",
+                        "name": "x-auth-subject-id",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Trusted tenant UUID",
+                        "name": "x-auth-tenant-id",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Trusted context UUID",
+                        "name": "x-auth-context-id",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "example": "bnpl:merchant:participations:submit:merchant",
+                        "description": "Trusted permissions",
+                        "name": "x-auth-permissions",
+                        "in": "header",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/merchantparticipationrs.pointPlanLifecycleEnvelope"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Returned by the trace middleware"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Returned by the trace middleware"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Returned by the trace middleware"
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Returned by the trace middleware"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Returned by the trace middleware"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Returned by the trace middleware"
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Returned by the trace middleware"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Returned by the trace middleware"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Returned by the trace middleware"
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Returned by the trace middleware"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Returned by the trace middleware"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Returned by the trace middleware"
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Returned by the trace middleware"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Returned by the trace middleware"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Returned by the trace middleware"
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Returned by the trace middleware"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Returned by the trace middleware"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Returned by the trace middleware"
+                            }
+                        }
+                    },
+                    "413": {
+                        "description": "Request Entity Too Large",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Returned by the trace middleware"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Returned by the trace middleware"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Returned by the trace middleware"
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Unprocessable Entity",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Returned by the trace middleware"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Returned by the trace middleware"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Returned by the trace middleware"
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Returned by the trace middleware"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Returned by the trace middleware"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Returned by the trace middleware"
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/merchant/onboarding/status": {
             "get": {
                 "security": [
@@ -46436,6 +46974,32 @@
                 }
             }
         },
+        "merchantparticipationrs.adminPointPlanLifecycleRequest": {
+            "type": "object",
+            "required": [
+                "blocked",
+                "expected_revision",
+                "external_merchant_id",
+                "reason"
+            ],
+            "properties": {
+                "blocked": {
+                    "type": "boolean"
+                },
+                "expected_revision": {
+                    "type": "integer",
+                    "minimum": 0
+                },
+                "external_merchant_id": {
+                    "type": "string",
+                    "format": "uuid"
+                },
+                "reason": {
+                    "type": "string",
+                    "maxLength": 500
+                }
+            }
+        },
         "merchantparticipationrs.adminRequestResponse": {
             "type": "object",
             "properties": {
@@ -46787,8 +47351,14 @@
         "merchantparticipationrs.onboardingPlanOptionResponse": {
             "type": "object",
             "properties": {
+                "can_select": {
+                    "type": "boolean"
+                },
                 "code": {
                     "type": "string"
+                },
+                "commission_rate_bps": {
+                    "$ref": "#/definitions/model.RateBPS"
                 },
                 "credit_kind": {
                     "$ref": "#/definitions/model.CreditKind"
@@ -46796,11 +47366,20 @@
                 "currency": {
                     "$ref": "#/definitions/model.Currency"
                 },
+                "initial_payment_required": {
+                    "type": "boolean"
+                },
+                "installment_count": {
+                    "type": "integer"
+                },
                 "max_purchase_amount_minor": {
                     "type": "integer"
                 },
                 "max_repayment_tenure_months": {
                     "type": "integer"
+                },
+                "name": {
+                    "type": "string"
                 },
                 "plan_id": {
                     "type": "string",
@@ -46809,6 +47388,12 @@
                 "plan_version_id": {
                     "type": "string",
                     "format": "uuid"
+                },
+                "settlement_schedule": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/merchantparticipationrs.onboardingPlanSettlementResponse"
+                    }
                 }
             }
         },
@@ -46837,6 +47422,20 @@
                     "items": {
                         "$ref": "#/definitions/merchantparticipationrs.pointEligibilityResponse"
                     }
+                }
+            }
+        },
+        "merchantparticipationrs.onboardingPlanSettlementResponse": {
+            "type": "object",
+            "properties": {
+                "day_of_month": {
+                    "type": "integer"
+                },
+                "month_offset": {
+                    "type": "integer"
+                },
+                "share_bps": {
+                    "$ref": "#/definitions/model.RateBPS"
                 }
             }
         },
@@ -47000,6 +47599,9 @@
                 "revision": {
                     "type": "integer"
                 },
+                "source": {
+                    "$ref": "#/definitions/model.PointEligibilitySource"
+                },
                 "status": {
                     "enum": [
                         "approved",
@@ -47096,6 +47698,60 @@
                     "$ref": "#/definitions/model.MerchantAcceptancePointStatus"
                 },
                 "tenant_id": {
+                    "type": "string",
+                    "format": "uuid"
+                }
+            }
+        },
+        "merchantparticipationrs.pointPlanLifecycleEnvelope": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "$ref": "#/definitions/merchantparticipationrs.pointPlanLifecycleResponse"
+                },
+                "meta": {
+                    "$ref": "#/definitions/serdser.SuccessMetaNoPagination"
+                }
+            }
+        },
+        "merchantparticipationrs.pointPlanLifecycleRequest": {
+            "type": "object",
+            "required": [
+                "blocked",
+                "expected_revision",
+                "reason"
+            ],
+            "properties": {
+                "blocked": {
+                    "type": "boolean"
+                },
+                "expected_revision": {
+                    "type": "integer",
+                    "minimum": 0
+                },
+                "reason": {
+                    "type": "string",
+                    "maxLength": 500
+                }
+            }
+        },
+        "merchantparticipationrs.pointPlanLifecycleResponse": {
+            "type": "object",
+            "properties": {
+                "admin_suspended": {
+                    "type": "boolean"
+                },
+                "control_revision": {
+                    "type": "integer"
+                },
+                "merchant_paused": {
+                    "type": "boolean"
+                },
+                "plan_id": {
+                    "type": "string",
+                    "format": "uuid"
+                },
+                "point_id": {
                     "type": "string",
                     "format": "uuid"
                 }
@@ -49826,6 +50482,19 @@
                 "WalletPaymentChannel"
             ]
         },
+        "model.PointEligibilitySource": {
+            "type": "string",
+            "enum": [
+                "administrator",
+                "governed_selection",
+                "merchant_withdrawal"
+            ],
+            "x-enum-varnames": [
+                "PointEligibilityAdministrator",
+                "PointEligibilityGovernedSelection",
+                "PointEligibilityMerchantWithdrawal"
+            ]
+        },
         "model.PurchaseChannel": {
             "type": "string",
             "enum": [
@@ -50701,7 +51370,16 @@
         "repo.OnboardingWizardEligibility": {
             "type": "object",
             "properties": {
+                "admin_suspended": {
+                    "type": "boolean"
+                },
+                "control_revision": {
+                    "type": "integer"
+                },
                 "current": {
+                    "type": "boolean"
+                },
+                "merchant_paused": {
                     "type": "boolean"
                 },
                 "plan_code": {
@@ -50717,6 +51395,9 @@
                 },
                 "revision": {
                     "type": "integer"
+                },
+                "source": {
+                    "$ref": "#/definitions/model.PointEligibilitySource"
                 },
                 "status": {
                     "$ref": "#/definitions/model.EligibilityStatus"

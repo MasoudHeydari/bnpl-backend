@@ -109,7 +109,11 @@ func (*Repo) ReadCurrentActivation(
 	scope model.MerchantPointPaymentLinkScope,
 ) (model.PointActivationEvidence, error) {
 	const op = "merchantacceptancepointrp.ReadCurrentActivation"
-	const query = `SELECT latest.activation_evidence
+	const query = `SELECT jsonb_set(latest.activation_evidence, '{plans}', COALESCE((
+		SELECT jsonb_agg(proof ORDER BY proof->>'plan_id')
+		FROM jsonb_array_elements(latest.activation_evidence->'plans') AS proof
+		WHERE NOT bnpl.point_plan_blocked(p.id, (proof->>'plan_id')::uuid)
+	), '[]'::jsonb)) AS activation_evidence
 		FROM merchant_acceptance_points p
 		JOIN LATERAL (
 			SELECT e.to_status, e.activation_evidence

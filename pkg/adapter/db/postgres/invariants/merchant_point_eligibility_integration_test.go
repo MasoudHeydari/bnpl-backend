@@ -65,6 +65,43 @@ func TestPointEligibilityHistoryUsesExactPublishedPlanAndOwner(t *testing.T) {
 	requireConstraint(t, write(owner.ID.UUID(), v1, "revoked", 1), "23514", "chk_point_eligibility_initial")
 	require.NoError(t, write(owner.ID.UUID(), v1, "approved", 1))
 
+	// Real PostgreSQL control axes are independent, including when the admin
+	// suspension arrives while a merchant pause already exists.
+	control := func(profile uuid.UUID, target any, revision int64, axis string, blocked bool) error {
+		_, err := f.runtime.Pool.Exec(
+			f.ctx,
+			`INSERT INTO merchant_point_plan_controls(merchant_profile_id,acceptance_point_id,financing_plan_id,revision,axis,blocked,actor_subject_id,actor_tenant_id,actor_context_id,reason,command_id,occurred_at)
+			 VALUES ($1,$2,$3,$4,$5,$6,gen_random_uuid(),gen_random_uuid(),gen_random_uuid(),'test control',gen_random_uuid(),now())`,
+			profile,
+			target,
+			plan,
+			revision,
+			axis,
+			blocked,
+		)
+		return err
+	}
+	blocked := func() bool {
+		var answer bool
+		require.NoError(t, f.runtime.Pool.QueryRow(f.ctx, "SELECT bnpl.point_plan_blocked($1,$2)", point, plan).Scan(&answer))
+		return answer
+	}
+	requireConstraint(t, control(other.ID.UUID(), point, 1, "merchant", true), "23514", "guard_merchant_point_plan_control")
+	requireConstraint(t, control(owner.ID.UUID(), sibling, 1, "merchant", true), "23514", "guard_merchant_point_plan_control")
+	require.False(t, blocked())
+	require.NoError(t, control(owner.ID.UUID(), point, 1, "merchant", true))
+	require.True(t, blocked())
+	require.NoError(t, control(owner.ID.UUID(), point, 2, "administrator", true))
+	require.NoError(t, control(owner.ID.UUID(), point, 3, "merchant", false))
+	require.True(t, blocked())
+	requireConstraint(t, control(owner.ID.UUID(), point, 4, "merchant", false), "23514", "guard_merchant_point_plan_control")
+	require.NoError(t, control(owner.ID.UUID(), point, 4, "administrator", false))
+	require.False(t, blocked())
+	_, err = f.runtime.Pool.Exec(f.ctx, "DELETE FROM merchant_point_plan_controls WHERE acceptance_point_id=$1", point)
+	requireConstraint(t, err, "42501", "")
+	_, err = f.admin.Exec(f.ctx, "UPDATE bnpl.merchant_point_plan_controls SET blocked=false WHERE acceptance_point_id=$1", point)
+	requireConstraint(t, err, "23514", "")
+
 	var count int
 	err = f.runtime.Pool.QueryRow(
 		f.ctx,

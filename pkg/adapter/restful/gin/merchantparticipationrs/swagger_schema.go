@@ -117,3 +117,8 @@ type onboardingPlanSelectionEnvelope struct {
 	Data onboardingPlanSelectionResponse `json:"data"`
 	Meta serdser.SuccessMetaNoPagination `json:"meta"`
 }
+
+type pointPlanLifecycleEnvelope struct {
+	Data pointPlanLifecycleResponse      `json:"data"`
+	Meta serdser.SuccessMetaNoPagination `json:"meta"`
+}

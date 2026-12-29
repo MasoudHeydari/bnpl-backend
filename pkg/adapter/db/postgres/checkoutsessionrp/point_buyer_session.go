@@ -96,6 +96,7 @@ SELECT s.id, s.customer_id, s.evaluation_generation, s.merchant_profile_id,
                AND (pa.state NOT IN ('failed','canceled') OR NOT pa.financial_outcome_resolved
                    OR pa.financial_paid_at IS NOT NULL OR pa.applied_at IS NOT NULL)), false) AS retry_payment_available,
        COALESCE(e.to_status='active' AND e.revision=l.point_activation_revision
+           AND NOT bnpl.point_plan_blocked(s.merchant_acceptance_point_id, l.point_plan_id)
            AND m.status IN ('active', 'pending_review') AND m.commercial_status IN ('', 'ACTIVE')
            AND l.valid_from <= $5
            AND (l.status='active' OR (l.status='retiring' AND l.valid_until > $5)), false) AS source_usable

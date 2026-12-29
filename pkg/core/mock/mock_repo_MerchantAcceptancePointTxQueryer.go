@@ -189,6 +189,84 @@ func (_c *MerchantAcceptancePointTxQueryer_GetByID_Call) RunAndReturn(run func(c
 	return _c
 }
 
+// HasPlanEligibility provides a mock function for the type MerchantAcceptancePointTxQueryer
+func (_mock *MerchantAcceptancePointTxQueryer) HasPlanEligibility(ctx context.Context, profileID model.MerchantProfileID, pointID model.MerchantAcceptancePointID, planID model.FinancingPlanID) (bool, error) {
+	ret := _mock.Called(ctx, profileID, pointID, planID)
+
+	if len(ret) == 0 {
+		panic("no return value specified for HasPlanEligibility")
+	}
+
+	var r0 bool
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, model.MerchantProfileID, model.MerchantAcceptancePointID, model.FinancingPlanID) (bool, error)); ok {
+		return returnFunc(ctx, profileID, pointID, planID)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, model.MerchantProfileID, model.MerchantAcceptancePointID, model.FinancingPlanID) bool); ok {
+		r0 = returnFunc(ctx, profileID, pointID, planID)
+	} else {
+		r0 = ret.Get(0).(bool)
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, model.MerchantProfileID, model.MerchantAcceptancePointID, model.FinancingPlanID) error); ok {
+		r1 = returnFunc(ctx, profileID, pointID, planID)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MerchantAcceptancePointTxQueryer_HasPlanEligibility_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'HasPlanEligibility'
+type MerchantAcceptancePointTxQueryer_HasPlanEligibility_Call struct {
+	*mock.Call
+}
+
+// HasPlanEligibility is a helper method to define mock.On call
+//   - ctx context.Context
+//   - profileID model.MerchantProfileID
+//   - pointID model.MerchantAcceptancePointID
+//   - planID model.FinancingPlanID
+func (_e *MerchantAcceptancePointTxQueryer_Expecter) HasPlanEligibility(ctx any, profileID any, pointID any, planID any) *MerchantAcceptancePointTxQueryer_HasPlanEligibility_Call {
+	return &MerchantAcceptancePointTxQueryer_HasPlanEligibility_Call{Call: _e.mock.On("HasPlanEligibility", ctx, profileID, pointID, planID)}
+}
+
+func (_c *MerchantAcceptancePointTxQueryer_HasPlanEligibility_Call) Run(run func(ctx context.Context, profileID model.MerchantProfileID, pointID model.MerchantAcceptancePointID, planID model.FinancingPlanID)) *MerchantAcceptancePointTxQueryer_HasPlanEligibility_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 model.MerchantProfileID
+		if args[1] != nil {
+			arg1 = args[1].(model.MerchantProfileID)
+		}
+		var arg2 model.MerchantAcceptancePointID
+		if args[2] != nil {
+			arg2 = args[2].(model.MerchantAcceptancePointID)
+		}
+		var arg3 model.FinancingPlanID
+		if args[3] != nil {
+			arg3 = args[3].(model.FinancingPlanID)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+			arg3,
+		)
+	})
+	return _c
+}
+
+func (_c *MerchantAcceptancePointTxQueryer_HasPlanEligibility_Call) Return(b bool, err error) *MerchantAcceptancePointTxQueryer_HasPlanEligibility_Call {
+	_c.Call.Return(b, err)
+	return _c
+}
+
+func (_c *MerchantAcceptancePointTxQueryer_HasPlanEligibility_Call) RunAndReturn(run func(ctx context.Context, profileID model.MerchantProfileID, pointID model.MerchantAcceptancePointID, planID model.FinancingPlanID) (bool, error)) *MerchantAcceptancePointTxQueryer_HasPlanEligibility_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // Insert provides a mock function for the type MerchantAcceptancePointTxQueryer
 func (_mock *MerchantAcceptancePointTxQueryer) Insert(ctx context.Context, point model.MerchantAcceptancePoint) (model.MerchantAcceptancePoint, error) {
 	ret := _mock.Called(ctx, point)
@@ -401,6 +479,84 @@ func (_c *MerchantAcceptancePointTxQueryer_LifecycleCommand_Call) RunAndReturn(r
 	return _c
 }
 
+// PlanControl provides a mock function for the type MerchantAcceptancePointTxQueryer
+func (_mock *MerchantAcceptancePointTxQueryer) PlanControl(ctx context.Context, profileID model.MerchantProfileID, pointID model.MerchantAcceptancePointID, planID model.FinancingPlanID) (model.PointPlanControlState, error) {
+	ret := _mock.Called(ctx, profileID, pointID, planID)
+
+	if len(ret) == 0 {
+		panic("no return value specified for PlanControl")
+	}
+
+	var r0 model.PointPlanControlState
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, model.MerchantProfileID, model.MerchantAcceptancePointID, model.FinancingPlanID) (model.PointPlanControlState, error)); ok {
+		return returnFunc(ctx, profileID, pointID, planID)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, model.MerchantProfileID, model.MerchantAcceptancePointID, model.FinancingPlanID) model.PointPlanControlState); ok {
+		r0 = returnFunc(ctx, profileID, pointID, planID)
+	} else {
+		r0 = ret.Get(0).(model.PointPlanControlState)
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, model.MerchantProfileID, model.MerchantAcceptancePointID, model.FinancingPlanID) error); ok {
+		r1 = returnFunc(ctx, profileID, pointID, planID)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MerchantAcceptancePointTxQueryer_PlanControl_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'PlanControl'
+type MerchantAcceptancePointTxQueryer_PlanControl_Call struct {
+	*mock.Call
+}
+
+// PlanControl is a helper method to define mock.On call
+//   - ctx context.Context
+//   - profileID model.MerchantProfileID
+//   - pointID model.MerchantAcceptancePointID
+//   - planID model.FinancingPlanID
+func (_e *MerchantAcceptancePointTxQueryer_Expecter) PlanControl(ctx any, profileID any, pointID any, planID any) *MerchantAcceptancePointTxQueryer_PlanControl_Call {
+	return &MerchantAcceptancePointTxQueryer_PlanControl_Call{Call: _e.mock.On("PlanControl", ctx, profileID, pointID, planID)}
+}
+
+func (_c *MerchantAcceptancePointTxQueryer_PlanControl_Call) Run(run func(ctx context.Context, profileID model.MerchantProfileID, pointID model.MerchantAcceptancePointID, planID model.FinancingPlanID)) *MerchantAcceptancePointTxQueryer_PlanControl_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 model.MerchantProfileID
+		if args[1] != nil {
+			arg1 = args[1].(model.MerchantProfileID)
+		}
+		var arg2 model.MerchantAcceptancePointID
+		if args[2] != nil {
+			arg2 = args[2].(model.MerchantAcceptancePointID)
+		}
+		var arg3 model.FinancingPlanID
+		if args[3] != nil {
+			arg3 = args[3].(model.FinancingPlanID)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+			arg3,
+		)
+	})
+	return _c
+}
+
+func (_c *MerchantAcceptancePointTxQueryer_PlanControl_Call) Return(pointPlanControlState model.PointPlanControlState, err error) *MerchantAcceptancePointTxQueryer_PlanControl_Call {
+	_c.Call.Return(pointPlanControlState, err)
+	return _c
+}
+
+func (_c *MerchantAcceptancePointTxQueryer_PlanControl_Call) RunAndReturn(run func(ctx context.Context, profileID model.MerchantProfileID, pointID model.MerchantAcceptancePointID, planID model.FinancingPlanID) (model.PointPlanControlState, error)) *MerchantAcceptancePointTxQueryer_PlanControl_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // RecordEligibility provides a mock function for the type MerchantAcceptancePointTxQueryer
 func (_mock *MerchantAcceptancePointTxQueryer) RecordEligibility(ctx context.Context, event model.PointEligibilityEvent) error {
 	ret := _mock.Called(ctx, event)
@@ -454,6 +610,63 @@ func (_c *MerchantAcceptancePointTxQueryer_RecordEligibility_Call) Return(err er
 }
 
 func (_c *MerchantAcceptancePointTxQueryer_RecordEligibility_Call) RunAndReturn(run func(ctx context.Context, event model.PointEligibilityEvent) error) *MerchantAcceptancePointTxQueryer_RecordEligibility_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// RecordPlanControl provides a mock function for the type MerchantAcceptancePointTxQueryer
+func (_mock *MerchantAcceptancePointTxQueryer) RecordPlanControl(ctx context.Context, event model.PointPlanControlEvent) error {
+	ret := _mock.Called(ctx, event)
+
+	if len(ret) == 0 {
+		panic("no return value specified for RecordPlanControl")
+	}
+
+	var r0 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, model.PointPlanControlEvent) error); ok {
+		r0 = returnFunc(ctx, event)
+	} else {
+		r0 = ret.Error(0)
+	}
+	return r0
+}
+
+// MerchantAcceptancePointTxQueryer_RecordPlanControl_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'RecordPlanControl'
+type MerchantAcceptancePointTxQueryer_RecordPlanControl_Call struct {
+	*mock.Call
+}
+
+// RecordPlanControl is a helper method to define mock.On call
+//   - ctx context.Context
+//   - event model.PointPlanControlEvent
+func (_e *MerchantAcceptancePointTxQueryer_Expecter) RecordPlanControl(ctx any, event any) *MerchantAcceptancePointTxQueryer_RecordPlanControl_Call {
+	return &MerchantAcceptancePointTxQueryer_RecordPlanControl_Call{Call: _e.mock.On("RecordPlanControl", ctx, event)}
+}
+
+func (_c *MerchantAcceptancePointTxQueryer_RecordPlanControl_Call) Run(run func(ctx context.Context, event model.PointPlanControlEvent)) *MerchantAcceptancePointTxQueryer_RecordPlanControl_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 model.PointPlanControlEvent
+		if args[1] != nil {
+			arg1 = args[1].(model.PointPlanControlEvent)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *MerchantAcceptancePointTxQueryer_RecordPlanControl_Call) Return(err error) *MerchantAcceptancePointTxQueryer_RecordPlanControl_Call {
+	_c.Call.Return(err)
+	return _c
+}
+
+func (_c *MerchantAcceptancePointTxQueryer_RecordPlanControl_Call) RunAndReturn(run func(ctx context.Context, event model.PointPlanControlEvent) error) *MerchantAcceptancePointTxQueryer_RecordPlanControl_Call {
 	_c.Call.Return(run)
 	return _c
 }

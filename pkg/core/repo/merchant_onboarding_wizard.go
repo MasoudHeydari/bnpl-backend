@@ -53,13 +53,16 @@ type OnboardingWizardPaymentLinks struct {
 }
 
 type OnboardingWizardEligibility struct {
-	PlanID        model.FinancingPlanID        `json:"plan_id" swaggertype:"string" format:"uuid"`
-	PlanVersionID model.FinancingPlanVersionID `json:"plan_version_id" swaggertype:"string" format:"uuid"`
-	PlanCode      string                       `json:"plan_code"`
-	Status        model.EligibilityStatus      `json:"status"`
-	Source        model.PointEligibilitySource `json:"source"`
-	Revision      int64                        `json:"revision"`
-	Current       bool                         `json:"current"`
+	PlanID          model.FinancingPlanID        `json:"plan_id" swaggertype:"string" format:"uuid"`
+	PlanVersionID   model.FinancingPlanVersionID `json:"plan_version_id" swaggertype:"string" format:"uuid"`
+	PlanCode        string                       `json:"plan_code"`
+	Status          model.EligibilityStatus      `json:"status"`
+	Source          model.PointEligibilitySource `json:"source"`
+	ControlRevision int64                        `json:"control_revision"`
+	MerchantPaused  bool                         `json:"merchant_paused"`
+	AdminSuspended  bool                         `json:"admin_suspended"`
+	Revision        int64                        `json:"revision"`
+	Current         bool                         `json:"current"`
 }
 
 type OnboardingWizardDocument struct {

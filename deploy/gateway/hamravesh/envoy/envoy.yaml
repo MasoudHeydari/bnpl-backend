@@ -773,6 +773,28 @@ static_resources:
                         # These mutation routes have no retry policy. Never publish simulator routes.
                         - match:
                             safe_regex:
+                              regex: "^/api/v1/merchant/onboarding/points/[^/]+/plans/[^/]+/lifecycle$"
+                            headers:
+                              - name: ":method"
+                                string_match:
+                                  safe_regex:
+                                    regex: "^(POST|OPTIONS)$"
+                          route:
+                            cluster: "bnpl_backend"
+                            timeout: 30s
+                        - match:
+                            safe_regex:
+                              regex: "^/api/v1/admin/merchant/onboarding-points/[^/]+/plans/[^/]+/lifecycle$"
+                            headers:
+                              - name: ":method"
+                                string_match:
+                                  safe_regex:
+                                    regex: "^(POST|OPTIONS)$"
+                          route:
+                            cluster: "bnpl_backend"
+                            timeout: 30s
+                        - match:
+                            safe_regex:
                               regex: "^/api/v1/merchant/onboarding/points/[^/]+/lifecycle$"
                             headers:
                               - name: ":method"

@@ -33,6 +33,8 @@ func PrivilegeRegistry() []TablePrivilegePolicy {
 const PrivilegeMigration = "000_schema.sql"
 
 var privileges = []TablePrivilegePolicy{
+	{Schema: "bnpl", Table: "merchant_point_plan_controls", Migration: PrivilegeMigration,
+		Description: "Immutable independent merchant pause and administrator suspension.", Operations: []Operation{SelectOperation, InsertOperation}},
 	{
 		Schema: "bnpl", Table: "point_checkout_financial_confirmations", Migration: PrivilegeMigration,
 		Description: "Append-only scoped financial confirmation, with no mutable operation or provider state.",
@@ -370,7 +372,7 @@ var privileges = []TablePrivilegePolicy{
 }
 
 // PrivilegeMigrationSHA256 fingerprints the reviewed baseline privilege grants.
-const PrivilegeMigrationSHA256 = "sha256:70a02a1922297aaae26ab452fa3cec8285c1d502b0ab84680d616aa6294c8171"
+const PrivilegeMigrationSHA256 = "sha256:6461e6fab6dd2e80443af3e7900f821f54a183b7d76d506108bee645c26e4825"
 
 const PermissionHistoryMigration = "000_schema.sql"
 

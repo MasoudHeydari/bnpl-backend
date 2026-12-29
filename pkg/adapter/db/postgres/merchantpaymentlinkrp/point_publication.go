@@ -227,6 +227,7 @@ const usablePointPublication = `l.point_activation_revision IS NOT NULL AND EXIS
 	) current_grant ON current_grant.status='approved' AND current_grant.revision::text=proof->>'approval_revision'
 	WHERE latest.to_status = 'active' AND latest.revision = l.point_activation_revision
 	  AND proof->>'plan_id'=l.point_plan_id::text AND proof->>'plan_version_id'=l.point_plan_version_id::text
+	  AND NOT bnpl.point_plan_blocked(l.merchant_acceptance_point_id, l.point_plan_id)
 	  AND v.published_at <= observed.at
 )`
 

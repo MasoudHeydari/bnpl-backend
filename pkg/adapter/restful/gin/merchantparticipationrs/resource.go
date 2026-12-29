@@ -199,6 +199,18 @@ func RegisterPointLifecycle(router *gin.RouterGroup, drafts *merchantparticipati
 		auth.RequireAny(permission.MerchantParticipationsManageAny),
 		rs.adminPointLifecycle,
 	)
+	router.POST(
+		"/merchant/onboarding/points/:point_id/plans/:plan_id/lifecycle",
+		auth.RequireAny(permission.MerchantParticipationsSubmitMerchant),
+		auth.RequireMerchantWorkspace(),
+		auth.RequireAllMerchantOutlets(),
+		rs.merchantPointPlanLifecycle,
+	)
+	router.POST(
+		"/admin/merchant/onboarding-points/:point_id/plans/:plan_id/lifecycle",
+		auth.RequireAny(permission.MerchantParticipationsManageAny),
+		rs.adminPointPlanLifecycle,
+	)
 }
 
 // SelectOnboardingPlans validates only the merchant's exact plan version choices.

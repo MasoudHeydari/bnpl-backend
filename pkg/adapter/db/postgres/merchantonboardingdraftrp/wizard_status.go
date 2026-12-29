@@ -176,6 +176,7 @@ point_link_facts AS (
                 AND (annex.valid_to IS NULL OR annex.valid_to > (SELECT at FROM input))
             WHERE event.acceptance_point_id=p.id AND event.revision=l.point_activation_revision
                 AND proof->>'plan_id'=l.point_plan_id::text AND proof->>'plan_version_id'=l.point_plan_version_id::text
+                AND NOT bnpl.point_plan_blocked(p.id, l.point_plan_id)
                 AND v.published_at <= (SELECT at FROM input)
           ) AS usable
     FROM point_facts p
@@ -218,6 +219,7 @@ owned_points AS (
         SELECT jsonb_agg(jsonb_build_object(
           'plan_id', latest.financing_plan_id, 'plan_version_id', latest.financing_plan_version_id,
           'plan_code', fplan.code, 'status', latest.status, 'source', latest.source, 'revision', latest.revision,
+          'control_revision', COALESCE(control.revision,0), 'merchant_paused', COALESCE(control.merchant_paused,false), 'admin_suspended', COALESCE(control.admin_suspended,false),
           'current', fplan.status = 'active' AND v.version = fplan.current_version AND v.published_at IS NOT NULL
         ) ORDER BY fplan.code, latest.financing_plan_version_id) AS entries
         FROM (
@@ -229,6 +231,12 @@ owned_points AS (
         ) latest
         JOIN financing_plans fplan ON fplan.id = latest.financing_plan_id
         JOIN financing_plan_versions v ON v.id = latest.financing_plan_version_id AND v.plan_id = fplan.id
+        LEFT JOIN LATERAL (
+            SELECT max(revision) AS revision, bool_or(blocked) FILTER (WHERE axis='merchant') AS merchant_paused,
+              bool_or(blocked) FILTER (WHERE axis='administrator') AS admin_suspended
+            FROM (SELECT DISTINCT ON (axis) axis, blocked, revision FROM merchant_point_plan_controls c
+                WHERE c.acceptance_point_id=p.id AND c.financing_plan_id=fplan.id ORDER BY axis, revision DESC) current_control
+        ) control ON true
     ) g ON true
     LEFT JOIN LATERAL (
         SELECT jsonb_agg(public_fields ORDER BY created_at DESC, id DESC) AS entries FROM documents

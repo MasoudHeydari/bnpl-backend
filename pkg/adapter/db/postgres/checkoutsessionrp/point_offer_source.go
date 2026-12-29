@@ -100,7 +100,8 @@ WHERE l.id = $1 AND p.id = $2 AND p.merchant_profile_id = $3
 	AND ($4::bigint IS NULL OR COALESCE(l.point_activation_revision, 0) = $4)
 	AND (
 		(l.point_activation_revision IS NULL AND COALESCE(lifecycle.to_status, p.status) = 'pending_readiness')
-		OR (l.point_activation_revision = lifecycle.revision AND lifecycle.to_status = 'active')
+		OR (l.point_activation_revision = lifecycle.revision AND lifecycle.to_status = 'active'
+            AND NOT bnpl.point_plan_blocked(p.id, l.point_plan_id))
 	)
 FOR UPDATE OF l`
 	const usableQuery = `

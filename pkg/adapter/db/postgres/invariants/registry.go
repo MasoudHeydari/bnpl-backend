@@ -7,9 +7,17 @@ const Migration = "000_schema.sql"
 const policyRevisionTrigger = "bump_managed_policy_assignment_revision"
 
 // MigrationSHA256 fingerprints the reviewed baseline schema SQL.
-const MigrationSHA256 = "sha256:e56bd73922eb37580766e2f1eedd52003cb16c541f62a227747182490b53ec65"
+const MigrationSHA256 = "sha256:6461e6fab6dd2e80443af3e7900f821f54a183b7d76d506108bee645c26e4825"
 
 var managed = []Invariant{
+	{
+		Name: "merchant_point_plan_control", Description: "Immutable independent merchant and administrative plan controls.",
+		Owner: "MerchantParticipation", Schema: "bnpl", Table: "merchant_point_plan_controls",
+		Trigger: "guard_merchant_point_plan_control", Function: "guard_merchant_point_plan_control", Migration: Migration,
+		Code: "pkg/adapter/db/postgres/merchantacceptancepointrp", EnabledState: "O", TriggerType: 31,
+		FunctionSHA256: "319e0e4e81199d8d8c7d3c63edfd7d6700c06c035e22d34be9c3d01ddb35cbe7",
+		Guidance:       "Restore append-only plan controls and distinct authority axes.",
+	},
 	{
 		Name: "credit_owner_checkout_claims_immutable", Description: "Claim ownership and release evidence are durable.",
 		Owner: "Checkout", Schema: "bnpl", Table: "credit_owner_checkout_claims", Trigger: "credit_owner_checkout_claims_immutable", Function: "guard_checkout_claim_history", Migration: Migration,
@@ -33,7 +41,7 @@ var managed = []Invariant{
 		Owner: "Checkout", Schema: "bnpl", Table: "point_checkout_financial_confirmations",
 		Trigger: "guard_point_checkout_financial_confirmation", Function: "guard_point_checkout_financial_confirmation", Migration: Migration,
 		Code: "pkg/adapter/db/postgres/checkoutsessionrp", EnabledState: "O", TriggerType: 31,
-		FunctionSHA256: "2e942ba9ae1e6469e8b0654fca414f8512ddef803212845268905677d1d3ad7c",
+		FunctionSHA256: "c7f1941025d488313c3f3fe828b268c9b2ffd2c26163ab61a34791cbb7ff9285",
 		Guidance:       "Restore the reviewed live publication, exact attribution and immutable confirmation guard.",
 	},
 	{
@@ -98,7 +106,7 @@ var managed = []Invariant{
 		Function: "enforce_merchant_payment_link_lifecycle", Migration: Migration,
 		Guidance: "Inspect Payment Link source and lifecycle invariants; restore with a reviewed migration.",
 		Code:     "pkg/core/usecase/merchantpaymentlinkuc", EnabledState: "O",
-		TriggerType: 23, Deferred: false, FunctionSHA256: "74422847c06b4e3b306e787dc3df69be14ad67f013b9068678c8e25c0649d108",
+		TriggerType: 23, Deferred: false, FunctionSHA256: "03cd38787245e8b41acfbcc683a6248d6c4a0d8c3b4febeb73eccbb463b27487",
 	},
 	{
 		Name: "guard_financial_command_execution", Description: "Financial command identity, dispatched tokens and evidence are immutable; conflict observations preserve the exact ordered prefix and success cannot reopen.", Owner: "FinancialCommand",
