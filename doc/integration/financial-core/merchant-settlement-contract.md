@@ -269,3 +269,29 @@ Sent, Released, Unresolved, Mismatched and ManualReview describe worker
 activity, not financial outcome totals. Structured task logs include each
 outcome (including `cancelled_count`) even when another batch record fails.
 The local historical installment status and economic accounting are unchanged.
+
+## V10 candidate: settlement and payout evidence
+
+The candidate BusinessSettlement, SettlementPositionLookup and
+SettlementPayoutStatus protos match the imported BNPL contracts after
+normalizing source paths, comments and language-specific code generation
+options. The existing settlement lifecycle uses the same committed entitlement,
+authoritative position scope, pinned destination, immutable per-share command
+and receipt for POS, Online and Point Payment Link. Lookup is a read, not
+authorization to create a position; a conflicting activation cannot be treated
+as the winning receipt.
+
+Financial Core may return a payout status without a transition timestamp.
+Such observations, including UNKNOWN, remain in the payout history with a
+null timestamp. They cannot replace ordered authoritative evidence, mark a
+payout paid or failed, release allocated capacity or authorize another payout.
+The accepted allocation remains unresolved until an orderable authoritative
+observation establishes its disposition. Reconciliation resumes with the
+original payout ID, and a subsequently confirmed success advances accounting
+once. The PostgreSQL regression
+`TestPostgreSQLSettlement_PayoutOutcomeCounterNullableUnknown` exercises
+repeated timestamp-less reads followed by an exact successful observation and
+its duplicate, using the real durable journal and settlement projection.
+
+This establishes local contract and persistence behavior, not deployment or
+live Financial Core registration of the candidate RPCs.

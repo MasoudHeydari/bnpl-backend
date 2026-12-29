@@ -200,6 +200,62 @@ func TestPostgreSQLSettlement_PayoutOutcomeCounterUnorderedAndMismatched(t *test
 	require.Len(t, r.peer.requests, 1)
 }
 
+func TestPostgreSQLSettlement_PayoutOutcomeCounterNullableUnknown(t *testing.T) {
+	r := newReversalFixture(t, commissionZero, settlementAzarFifth)
+	original := dispatchForOutcomeCounter(t, r)
+	accepted := acceptanceFromInstallment(original)
+	before := r.read(t).Payout
+	require.Equal(t, original.AmountMinor, before.AllocatedAmountMinor)
+	require.Equal(t, original.AmountMinor, before.UnresolvedAmountMinor)
+	require.Zero(t, before.AuthoritativelyPaidAmountMinor)
+
+	// UNKNOWN without a provider timestamp is evidence of uncertainty. Repeated
+	// reads through the authoritative reconciliation path must not create a
+	// second write, release the allocation or manufacture a transition time.
+	for i := 0; i < 2; i++ {
+		r.f.clock.Set(r.f.clock.Now().Add(time.Minute))
+		current := r.f.installments(t, r.contract.ID)[0]
+		r.peer.observation = testOutcomeObservation(current, extmerchantsettlement.PayoutUnknown, nil)
+		var result ProcessResult
+		require.NoError(t, r.uc.reconcileSharedPayout(r.f.ctx, r.worker, current, &result))
+		require.Equal(t, ProcessResult{Unresolved: 1}, result)
+		current = r.f.installments(t, r.contract.ID)[0]
+		require.Equal(t, accepted, acceptanceFromInstallment(current))
+		require.Equal(t, model.SentMerchantSettlementInstallmentStatus, current.Status)
+		require.Nil(t, current.SucceededAt)
+		require.Nil(t, current.FailedAt)
+		require.Empty(t, current.PayoutStatusEvidence)
+		require.Nil(t, CurrentInstallmentPayout(current).ChangedAt)
+		var history []payoutHistoryEntry
+		require.NoError(t, json.Unmarshal(current.PayoutStatusHistory, &history))
+		require.Len(t, history, 1, "identical timestamp-less observations are deduplicated")
+		require.Equal(t, payoutObservationUnordered, history[0].Disposition)
+		require.Equal(t, extmerchantsettlement.PayoutUnknown, history[0].Observation.Status)
+		require.Nil(t, history[0].Observation.ChangedAt)
+		position := r.read(t).Payout
+		require.Equal(t, before.AllocatedAmountMinor, position.AllocatedAmountMinor)
+		require.Equal(t, before.UnallocatedAmountMinor, position.UnallocatedAmountMinor)
+		require.Equal(t, before.UnresolvedAmountMinor, position.UnresolvedAmountMinor)
+		require.Zero(t, position.AuthoritativelyPaidAmountMinor)
+		require.Len(t, r.peer.requests, 1)
+	}
+
+	at := r.f.clock.Now().Add(time.Minute)
+	require.Equal(t, ProcessResult{Succeeded: 1}, r.observe(t, 0, extmerchantsettlement.PayoutSucceeded, at))
+	require.Equal(t, ProcessResult{}, r.observe(t, 0, extmerchantsettlement.PayoutSucceeded, at))
+	current := r.f.installments(t, r.contract.ID)[0]
+	require.Equal(t, accepted, acceptanceFromInstallment(current))
+	require.Equal(t, model.SucceededMerchantSettlementInstallmentStatus, current.Status)
+	require.NotNil(t, current.SucceededAt)
+	require.True(t, current.SucceededAt.Equal(at))
+	position := r.read(t).Payout
+	require.Equal(t, before.AllocatedAmountMinor, position.AllocatedAmountMinor)
+	require.Equal(t, before.UnallocatedAmountMinor, position.UnallocatedAmountMinor)
+	require.Zero(t, position.UnresolvedAmountMinor)
+	require.Equal(t, original.AmountMinor, position.AuthoritativelyPaidAmountMinor)
+	require.Len(t, r.peer.requests, 1)
+}
+
 func TestPostgreSQLSettlement_PayoutOutcomeCounterCommitFailure(t *testing.T) {
 	r := newReversalFixture(t, commissionZero, settlementAzarFifth)
 	row := dispatchForOutcomeCounter(t, r)
