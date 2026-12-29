@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"sort"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -36,6 +37,8 @@ type sharedPointPerfSQL struct {
 	SQL     string
 	Args    []any
 	Elapsed time.Duration
+	Rows    int64
+	Select  bool
 }
 type sharedPointPerfKey struct{}
 type sharedPointPerfTrace struct {
@@ -55,7 +58,7 @@ func (tr *sharedPointPerfTrace) TraceQueryStart(ctx context.Context, _ *pgx.Conn
 		Started time.Time
 	}{data.SQL, append([]any(nil), data.Args...), time.Now()})
 }
-func (tr *sharedPointPerfTrace) TraceQueryEnd(ctx context.Context, _ *pgx.Conn, _ pgx.TraceQueryEndData) {
+func (tr *sharedPointPerfTrace) TraceQueryEnd(ctx context.Context, _ *pgx.Conn, data pgx.TraceQueryEndData) {
 	rec, ok := ctx.Value(sharedPointPerfKey{}).(struct {
 		SQL     string
 		Args    []any
@@ -67,7 +70,7 @@ func (tr *sharedPointPerfTrace) TraceQueryEnd(ctx context.Context, _ *pgx.Conn, 
 
 	tr.mu.Lock()
 	defer tr.mu.Unlock()
-	tr.statements = append(tr.statements, sharedPointPerfSQL{SQL: rec.SQL, Args: rec.Args, Elapsed: time.Since(rec.Started)})
+	tr.statements = append(tr.statements, sharedPointPerfSQL{SQL: rec.SQL, Args: rec.Args, Elapsed: time.Since(rec.Started), Rows: data.CommandTag.RowsAffected(), Select: data.CommandTag.Select()})
 }
 func (tr *sharedPointPerfTrace) begin() {
 	tr.mu.Lock()
@@ -196,13 +199,13 @@ func TestE2E_SharedPointReadPerformanceMatrix(t *testing.T) {
 		app.External = originalExternal
 		normal.Close()
 	})
-	var rpc atomic.Int64
+	var customerRPC, merchantRPC, channelRPC, legalRPC, financialRPC atomic.Int64
 	app.Pool = &postgres.Pool{Pool: normal}
-	app.External.CustomerResolver = sharedPointPerfCustomer{app.External.CustomerResolver, &rpc}
-	app.External.MerchantReferenceClient = sharedPointPerfMerchant{ReferenceClient: app.External.MerchantReferenceClient, SalesChannelReferenceClient: app.External.MerchantSalesChannels, calls: &rpc}
-	app.External.MerchantSalesChannels = sharedPointPerfChannels{app.External.MerchantSalesChannels, &rpc}
-	app.External.MerchantLegalReferenceClient = sharedPointPerfLegal{app.External.MerchantLegalReferenceClient, &rpc}
-	app.External.CheckoutPaymentClient = sharedPointPerfFC{Client: app.External.CheckoutPaymentClient, BusinessSettlementClient: fx.fc, calls: &rpc}
+	app.External.CustomerResolver = sharedPointPerfCustomer{app.External.CustomerResolver, &customerRPC}
+	app.External.MerchantReferenceClient = sharedPointPerfMerchant{ReferenceClient: app.External.MerchantReferenceClient, SalesChannelReferenceClient: app.External.MerchantSalesChannels, calls: &merchantRPC}
+	app.External.MerchantSalesChannels = sharedPointPerfChannels{app.External.MerchantSalesChannels, &channelRPC}
+	app.External.MerchantLegalReferenceClient = sharedPointPerfLegal{app.External.MerchantLegalReferenceClient, &legalRPC}
+	app.External.CheckoutPaymentClient = sharedPointPerfFC{Client: app.External.CheckoutPaymentClient, BusinessSettlementClient: fx.fc, calls: &financialRPC}
 	app.UseCases, err = app.NewUseCases()
 	require.NoError(t, err)
 	router := newFakeProviderEngine(t, app)
@@ -233,7 +236,10 @@ func TestE2E_SharedPointReadPerformanceMatrix(t *testing.T) {
 	var receipt model.ContractID
 	measure := func(catalog, active, sample int, label string, fn func()) []sharedPointPerfSQL {
 		t.Helper()
-		rpc.Store(0)
+		for _, calls := range []*atomic.Int64{&customerRPC, &merchantRPC, &channelRPC, &legalRPC, &financialRPC} {
+			calls.Store(0)
+		}
+		poolBefore := normal.Stat()
 		tr.begin()
 		started := time.Now()
 		fn()
@@ -241,6 +247,8 @@ func TestE2E_SharedPointReadPerformanceMatrix(t *testing.T) {
 		statements := tr.end()
 		begin, commit, rollback, locks, sqlCount := 0, 0, 0, 0, 0
 		var sqlTime time.Duration
+		var returnedRows int64
+		frequencies := map[string]int{}
 		for _, q := range statements {
 			text := strings.ToLower(strings.TrimSpace(q.SQL))
 			switch {
@@ -252,6 +260,10 @@ func TestE2E_SharedPointReadPerformanceMatrix(t *testing.T) {
 				rollback++
 			default:
 				sqlCount++
+				frequencies[strings.Join(strings.Fields(text), " ")]++
+				if q.Select {
+					returnedRows += q.Rows
+				}
 			}
 			if strings.Contains(text, "for update") || strings.Contains(text, "for no key update") || strings.Contains(text, "for share") {
 				locks++
@@ -259,7 +271,26 @@ func TestE2E_SharedPointReadPerformanceMatrix(t *testing.T) {
 			sqlTime += q.Elapsed
 		}
 		require.NotEmpty(t, statements, label)
-		t.Logf("POINT_PERF catalog=%d active=%d sample=%d op=%q sql=%d begin=%d commit=%d rollback=%d lock_statements=%d rpc=%d elapsed_ms=%.3f sum_sql_ms=%.3f", catalog, active, sample, label, sqlCount, begin, commit, rollback, locks, rpc.Load(), float64(elapsed)/float64(time.Millisecond), float64(sqlTime)/float64(time.Millisecond))
+		poolAfter := normal.Stat()
+		totalRPC := customerRPC.Load() + merchantRPC.Load() + channelRPC.Load() + legalRPC.Load() + financialRPC.Load()
+		t.Logf("POINT_PERF catalog=%d active=%d sample=%d op=%q sql=%d begin=%d commit=%d rollback=%d lock_statements=%d select_command_rows=%d rpc=%d customer_rpc=%d merchant_rpc=%d channel_rpc=%d legal_rpc=%d financial_rpc=%d elapsed_ms=%.3f sum_sql_ms=%.3f acquire_count=%d acquire_ms=%.3f empty_acquire_wait_ms=%.3f", catalog, active, sample, label, sqlCount, begin, commit, rollback, locks, returnedRows, totalRPC, customerRPC.Load(), merchantRPC.Load(), channelRPC.Load(), legalRPC.Load(), financialRPC.Load(), float64(elapsed)/float64(time.Millisecond), float64(sqlTime)/float64(time.Millisecond), poolAfter.AcquireCount()-poolBefore.AcquireCount(), float64(poolAfter.AcquireDuration()-poolBefore.AcquireDuration())/float64(time.Millisecond), float64(poolAfter.EmptyAcquireWaitTime()-poolBefore.EmptyAcquireWaitTime())/float64(time.Millisecond))
+		// Report repeated statement templates without parameter values. The
+		// measured pgx command rows are not PostgreSQL planner rows scanned.
+		if sample == 0 {
+			ordered := make([]string, 0, len(frequencies))
+			for query := range frequencies {
+				ordered = append(ordered, query)
+			}
+			sort.Slice(ordered, func(i, j int) bool {
+				if frequencies[ordered[i]] == frequencies[ordered[j]] {
+					return ordered[i] < ordered[j]
+				}
+				return frequencies[ordered[i]] > frequencies[ordered[j]]
+			})
+			for _, query := range ordered[:min(5, len(ordered))] {
+				t.Logf("POINT_PERF_HOT catalog=%d active=%d op=%q count=%d sql_template=%q", catalog, active, label, frequencies[query], query)
+			}
+		}
 		return statements
 	}
 	catalogCount := func() int {
