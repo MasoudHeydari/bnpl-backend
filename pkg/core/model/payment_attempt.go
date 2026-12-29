@@ -246,6 +246,10 @@ func (r PaymentReconciliationReason) AllowsRecoveredPaymentSession() bool {
 // Checkout-first-installment may still reserve while reconciliation_required
 // for recoverable session-creation uncertainty.
 func (a PaymentAttempt) CanReserveFinancialSessionCreate() bool {
+	if a.ClosedBySepAdmissionCommandID != nil {
+		return false
+	}
+
 	if a.Purpose == InstallmentRepaymentFinancialCorePaymentPurpose {
 		return a.State == CreatedPaymentAttemptState
 	}
@@ -520,6 +524,15 @@ type PaymentAttempt struct {
 
 	// RetryOfAttemptID binds an explicit checkout retry to the failed attempt it replaced.
 	RetryOfAttemptID *PaymentAttemptID `db:"retry_of_attempt_id" json:"-"`
+
+	// ClosedBySepAdmissionCommandID records the authoritative grant whose
+	// predecessor can no longer be used for new customer action. It never
+	// changes the bank outcome or historical provider/session evidence.
+	ClosedBySepAdmissionCommandID *uuid.UUID `db:"closed_by_sep_admission_command_id" json:"-"`
+
+	// ReplacementSepAdmissionCommandID identifies the exact grant consumed
+	// by this technical successor; it is immutable and unique.
+	ReplacementSepAdmissionCommandID *uuid.UUID `db:"replacement_sep_admission_command_id" json:"-"`
 
 	// FinancialCollectionObligationID is the Financial Core collection obligation prepared before checkout.
 	FinancialCollectionObligationID *string `db:"financial_collection_obligation_id" json:"financial_collection_obligation_id,omitempty"`

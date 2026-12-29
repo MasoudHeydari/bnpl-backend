@@ -4006,6 +4006,9 @@ CREATE TABLE IF NOT EXISTS payment_attempts (
     -- Self-describing request fingerprint in algorithm:digest form (for example sha256:<64-hex>).
     request_fingerprint text NOT NULL CHECK (request_fingerprint ~ '^sha256:[0-9a-f]{64}$'),
     retry_of_attempt_id uuid NULL REFERENCES payment_attempts (id),
+    -- Customer-action lineage is distinct from financial outcome resolution.
+    closed_by_sep_admission_command_id uuid NULL REFERENCES financial_command_executions (command_id),
+    replacement_sep_admission_command_id uuid NULL REFERENCES financial_command_executions (command_id),
     financial_collection_obligation_id text NULL,
     financial_payment_intent_id text NULL,
     financial_payment_attempt_id text NULL,
@@ -4114,7 +4117,15 @@ CREATE TABLE IF NOT EXISTS payment_attempts (
         retry_of_attempt_id IS NULL OR (retry_of_attempt_id <> id AND purpose = 'checkout_first_installment')
     ),
     CONSTRAINT uq_payment_attempts_installment_idempotency_key UNIQUE (installment_id, idempotency_key),
-    CONSTRAINT uq_payment_attempts_retry_of UNIQUE (retry_of_attempt_id)
+    CONSTRAINT uq_payment_attempts_retry_of UNIQUE (retry_of_attempt_id),
+    CONSTRAINT uq_payment_attempts_closed_sep_admission UNIQUE (closed_by_sep_admission_command_id),
+    CONSTRAINT uq_payment_attempts_replacement_sep_admission UNIQUE (replacement_sep_admission_command_id),
+    CONSTRAINT chk_payment_attempts_sep_lineage CHECK (
+        (closed_by_sep_admission_command_id IS NULL OR purpose = 'checkout_first_installment')
+        AND (replacement_sep_admission_command_id IS NULL OR retry_of_attempt_id IS NOT NULL)
+        AND (closed_by_sep_admission_command_id IS NULL OR replacement_sep_admission_command_id IS NULL
+            OR closed_by_sep_admission_command_id <> replacement_sep_admission_command_id)
+    )
 );
 
 CREATE UNIQUE INDEX IF NOT EXISTS uq_payment_attempts_financial_payment_intent_id ON payment_attempts (
@@ -7722,6 +7733,97 @@ OLD.applied_at))) THEN
 END
 $body$;
 
+-- Preserve the exact financial admission that closes a predecessor for new
+-- customer action. The existing installment freeze and successful-payment
+-- guard remain independent; this receipt never proves bank resolution.
+CREATE FUNCTION bnpl.guard_checkout_sep_retry_lineage()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SET search_path = pg_catalog, bnpl
+AS $body$
+BEGIN
+    IF TG_OP = 'INSERT' THEN
+        IF NEW.closed_by_sep_admission_command_id IS NOT NULL THEN
+            RAISE EXCEPTION
+                USING ERRCODE = 'BN004', CONSTRAINT = 'checkout_sep_admission_immutable', MESSAGE = 'New payment cannot start as a superseded predecessor';
+        END IF;
+        IF NEW.replacement_sep_admission_command_id IS NOT NULL AND NOT EXISTS (
+            SELECT 1
+            FROM bnpl.payment_attempts p
+            WHERE p.id = NEW.retry_of_attempt_id
+                AND p.closed_by_sep_admission_command_id = NEW.replacement_sep_admission_command_id
+                AND p.contract_id = NEW.contract_id
+                AND p.installment_id = NEW.installment_id
+                AND p.amount_minor = NEW.amount_minor
+                AND p.currency = NEW.currency
+        ) THEN
+            RAISE EXCEPTION
+                USING ERRCODE = 'BN004', CONSTRAINT = 'checkout_sep_admission_immutable', MESSAGE = 'Replacement must reference the exact admitted predecessor';
+        END IF;
+        RETURN NEW;
+    END IF;
+    IF NEW.replacement_sep_admission_command_id IS DISTINCT FROM OLD.replacement_sep_admission_command_id
+        OR (OLD.closed_by_sep_admission_command_id IS NOT NULL AND NEW.closed_by_sep_admission_command_id IS DISTINCT FROM OLD.closed_by_sep_admission_command_id) THEN
+        RAISE EXCEPTION
+            USING ERRCODE = 'BN004', CONSTRAINT = 'checkout_sep_admission_immutable', MESSAGE = 'SEP payment lineage cannot change';
+    END IF;
+    IF OLD.closed_by_sep_admission_command_id IS NULL AND NEW.closed_by_sep_admission_command_id IS NOT NULL THEN
+        IF OLD.purpose <> 'checkout_first_installment' OR OLD.financial_paid_at IS NOT NULL OR OLD.applied_at IS NOT NULL OR OLD.state = 'succeeded'
+            OR NEW.state IS DISTINCT FROM OLD.state
+            OR NEW.financial_outcome_resolved IS DISTINCT FROM OLD.financial_outcome_resolved
+            OR NEW.financial_paid_at IS DISTINCT FROM OLD.financial_paid_at
+            OR NEW.applied_at IS DISTINCT FROM OLD.applied_at
+            OR NEW.financial_payment_intent_id IS DISTINCT FROM OLD.financial_payment_intent_id
+            OR NEW.financial_payment_attempt_id IS DISTINCT FROM OLD.financial_payment_attempt_id
+            OR NEW.financial_collection_obligation_id IS DISTINCT FROM OLD.financial_collection_obligation_id
+            OR NEW.financial_payment_session_id IS DISTINCT FROM OLD.financial_payment_session_id
+            OR NEW.payment_url IS DISTINCT FROM OLD.payment_url
+            OR NOT EXISTS (
+                SELECT 1
+                FROM bnpl.financial_command_executions e
+                JOIN bnpl.installments i ON i.id = OLD.installment_id
+                WHERE e.command_id = NEW.closed_by_sep_admission_command_id
+                    AND e.operation = 'checkout.sep_retry.admit'
+                    AND e.status = 'succeeded'
+                    AND e.conflict_evidence IS NULL
+                    AND e.immutable_input ->> 'PredecessorID' = OLD.id::text
+                    AND e.immutable_input ->> 'ContractID' = OLD.contract_id::text
+                    AND e.immutable_input ->> 'InstallmentID' = OLD.installment_id::text
+                    AND e.immutable_input ->> 'CustomerID' = i.customer_id::text
+                    AND e.immutable_input ->> 'AmountMinor' = OLD.amount_minor::text
+                    AND e.immutable_input ->> 'Currency' = OLD.currency
+                    AND e.immutable_input ->> 'CollectionObligationID' = OLD.financial_collection_obligation_id
+                    AND e.immutable_input ->> 'PreviousIntentID' = OLD.financial_payment_intent_id
+                    AND e.immutable_input ->> 'PreviousAttemptID' = OLD.financial_payment_attempt_id
+                    AND e.immutable_input -> 'Consent' ->> 'OperationID' = e.command_id::text
+                    AND e.immutable_input -> 'Consent' ->> 'Confirmed' = 'true'
+                    AND e.immutable_input -> 'Consent' ->> 'EvidenceSHA256' ~ '^[0-9a-f]{64}$'
+                    AND (
+                        (e.immutable_input -> 'Consent' ->> 'Mode' = 'never_dispatched' AND e.immutable_input -> 'Consent' ->> 'DisclosureVersion' = 'sep-never-dispatched-v1')
+                        OR (e.immutable_input -> 'Consent' ->> 'Mode' = 'unresolved_after_window' AND e.immutable_input -> 'Consent' ->> 'DisclosureVersion' = 'sep-unknown-after-window-v1')
+                    )
+                    AND e.result ->> 'PreviousPaymentAttemptID' = OLD.financial_payment_attempt_id
+                    AND e.result ->> 'Mode' = e.immutable_input -> 'Consent' ->> 'Mode'
+                    AND e.result ->> 'Status' = 'recorded_unconsumed'
+                    AND e.result ->> 'ID' ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+                    AND e.result ->> 'ID' <> '00000000-0000-0000-0000-000000000000'
+                    AND e.result ->> 'AcceptedAt' IS NOT NULL
+                    AND e.result ->> 'ReplacementPaymentIntentID' IS NULL
+                    AND e.result ->> 'ReplacementPaymentAttemptID' IS NULL
+            ) THEN
+            RAISE EXCEPTION
+                USING ERRCODE = 'BN004', CONSTRAINT = 'checkout_sep_admission_immutable', MESSAGE = 'Only an exact authoritative SEP admission can close customer action';
+        END IF;
+    END IF;
+    RETURN NEW;
+END
+$body$;
+
+CREATE TRIGGER payment_attempt_sep_retry_lineage
+BEFORE INSERT OR UPDATE ON bnpl.payment_attempts
+FOR EACH ROW
+EXECUTE FUNCTION bnpl.guard_checkout_sep_retry_lineage();
+
 CREATE FUNCTION bnpl.guard_payment_items()
 RETURNS TRIGGER
 LANGUAGE plpgsql
@@ -8411,6 +8513,7 @@ GRANT UPDATE (
     applied_at,
     cancel_return_url,
     canceled_at,
+    closed_by_sep_admission_command_id,
     context_id,
     expired_at,
     failed_at,
@@ -8681,6 +8784,7 @@ GRANT UPDATE (
 GRANT EXECUTE ON FUNCTION bnpl.guard_installment_charge(),
 bnpl.guard_installment_settlement(),
 bnpl.guard_payment_attempt_freeze(),
+bnpl.guard_checkout_sep_retry_lineage(),
 bnpl.guard_payment_items(),
 bnpl.verify_payment_snapshot_commit(),
 bnpl.reject_claimed_installment_payment_attempt() TO bnpl;
