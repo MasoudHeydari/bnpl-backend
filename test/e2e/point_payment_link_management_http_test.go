@@ -178,7 +178,7 @@ func TestE2E_PointPaymentLinkManagementHTTP(t *testing.T) {
 		t,
 		"/merchant/payment/links",
 		withNewCommand(manage),
-		map[string]any{"point_id": fx.point, "expected_activation_revision": fx.revision},
+		map[string]any{"point_id": fx.point, "expected_activation_revision": fx.revision, "plan_id": fx.plan, "plan_version_id": fx.planVersion},
 		http.StatusCreated,
 	)
 	var created merchantpaymentlinkrs.CreateSuccessSchema
@@ -212,6 +212,8 @@ type publishedPointLinkFixture struct {
 	client        onboardingHTTP
 	merchant      model.ExternalMerchantID
 	point         model.MerchantAcceptancePointID
+	plan          model.FinancingPlanID
+	planVersion   model.FinancingPlanVersionID
 	linkID        model.MerchantPaymentLinkID
 	annexID       model.AgreementID
 	publicToken   string
@@ -494,7 +496,7 @@ func activatePublishedPointLinkFixture(t *testing.T, planCodes ...string) publis
 	created := client.post(
 		"/merchant/payment/links",
 		withNewCommand(manageHeaders),
-		map[string]any{"point_id": point, "expected_activation_revision": activated.Data.Revision},
+		map[string]any{"point_id": point, "expected_activation_revision": activated.Data.Revision, "plan_id": plan, "plan_version_id": planVersion},
 		http.StatusCreated,
 	)
 	var issuedLink merchantpaymentlinkrs.CreateSuccessSchema
@@ -511,6 +513,8 @@ func activatePublishedPointLinkFixture(t *testing.T, planCodes ...string) publis
 		client:        client,
 		merchant:      merchant,
 		point:         point,
+		plan:          plan,
+		planVersion:   planVersion,
 		linkID:        issuedLink.Data.LinkID,
 		annexID:       annex.Data.ID,
 		publicToken:   issuedLink.Data.PublicToken,

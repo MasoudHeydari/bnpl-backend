@@ -1,0 +1,368 @@
+//go:build development && e2e
+
+package e2e_test
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"strings"
+	"testing"
+
+	"github.com/google/uuid"
+	"github.com/stretchr/testify/require"
+
+	"github.com/parstis/bnpl-backend/pkg/adapter/config"
+	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/agreementrp"
+	financialcorefake "github.com/parstis/bnpl-backend/pkg/adapter/external/services/financialcore/fake"
+	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/merchantpaymentlinkrs"
+	"github.com/parstis/bnpl-backend/pkg/adapter/restful/header"
+	"github.com/parstis/bnpl-backend/pkg/core/cerr"
+	"github.com/parstis/bnpl-backend/pkg/core/external/checkoutpayment"
+	"github.com/parstis/bnpl-backend/pkg/core/messaging"
+	"github.com/parstis/bnpl-backend/pkg/core/model"
+	"github.com/parstis/bnpl-backend/pkg/core/permission"
+	configuredcheckout "github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/checkout/configured"
+	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/merchantcommission"
+	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/merchantsettlement"
+	"github.com/parstis/bnpl-backend/pkg/core/repo"
+	"github.com/parstis/bnpl-backend/pkg/core/usecase/merchantparticipationuc"
+)
+
+// TestE2E_FreshPointFirstPurchaseWithMultiplePlans starts with no BNPL merchant
+// business objects. All onboarding, plan selection, legal consent, publication
+// and purchase commands use the actual HTTP Resource. Platform and buyer
+// fixtures execute governed commands; SQL is used only to read assertions.
+// Merchant/FC/notification are the configured external fake providers.
+func TestE2E_FreshPointFirstPurchaseWithMultiplePlans(t *testing.T) {
+	db := newMerchantFreeDevelopmentDatabase(t)
+	ctx := fakeProviderCheckoutContext(t)
+	app := newFakeProviderApp(t, true, func(cfg *config.Config) {
+		cfg.Usecases.MerchantSettlement.FinancialCoreFeeEnabled = true
+	})
+	router := newFakeProviderEngine(t, app)
+	client := onboardingHTTP{t: t, router: router}
+	merchant, err := model.ParseExternalMerchantID("8ae8a0b4-377f-4731-9c25-a44a3afaf201")
+	require.NoError(t, err)
+
+	manager := localFakeProviderActor(permission.MerchantParticipationsSubmitMerchant, permission.MerchantParticipationsReadMerchant, permission.AgreementsReadMerchant, permission.MerchantPaymentLinksManageMerchant)
+	scope := model.MerchantOutletScope{Kind: model.AllMerchantOutlets}
+	merchantHeaders := onboardingWorkspaceHeaders(manager, merchant, scope)
+	admin := localFakeProviderActor(permission.AgreementsManageAny, permission.FinancingPlansManageAny)
+	adminHeaders := onboardingCommand(admin)
+
+	for _, typ := range []model.AgreementType{model.MerchantMasterAgreementType, model.AcceptancePointCommercialAnnexAgreementType} {
+		var template struct {
+			Data struct {
+				ID model.AgreementTemplateID `json:"id"`
+			}
+		}
+		code := "fresh_purchase_" + string(typ)
+		client.decode(client.post("/admin/agreementtemplates", withNewCommand(adminHeaders), map[string]any{"code": code, "agreement_type": typ, "name": code}, http.StatusCreated), &template)
+		path := "/admin/agreementtemplates/" + template.Data.ID.String()
+		var version struct {
+			Data struct {
+				Version int `json:"version"`
+			}
+		}
+		client.decode(client.post(path+"/versions", withNewCommand(adminHeaders), map[string]any{"html_body": "<html lang=\"fa\" dir=\"rtl\"><body><h1>شرایط پذیرنده</h1><p>{{.Party.name}}</p></body></html>"}, http.StatusCreated), &version)
+		client.post(fmt.Sprintf("%s/versions/%d/publish", path, version.Data.Version), withNewCommand(adminHeaders), nil, http.StatusOK)
+		client.post(path+"/activate", withNewCommand(adminHeaders), map[string]any{"version": version.Data.Version}, http.StatusOK)
+	}
+
+	// Add a second explicit, requestable published product by its real API.
+	var extraPlan struct {
+		Data struct {
+			ID model.FinancingPlanID `json:"id"`
+		}
+	}
+	client.decode(client.post("/admin/financing/plans", withNewCommand(adminHeaders), map[string]any{"code": "fresh_purchase_alternate", "name": "Alternate synthetic plan", "credit_kind": model.PayInInstallmentsCreditKind, "catalog_visible": true, "catalog_requestable": true}, http.StatusCreated), &extraPlan)
+	planPath := "/admin/financing/plans/" + extraPlan.Data.ID.String()
+	var extraVersion struct {
+		Data struct {
+			ID model.FinancingPlanVersionID `json:"id"`
+		}
+	}
+	client.decode(client.post(planPath+"/versions", withNewCommand(adminHeaders), map[string]any{"installment_count": 3, "initial_payment_required": true}, http.StatusCreated), &extraVersion)
+	versionPath := planPath + "/versions/" + extraVersion.Data.ID.String()
+	client.post(versionPath+"/publish", withNewCommand(adminHeaders), nil, http.StatusOK)
+	client.post(versionPath+"/activate", withNewCommand(adminHeaders), nil, http.StatusOK)
+
+	seedAnnexProvisioningPolicy(t, ctx, app)
+
+	const draftPath = "/merchant/onboarding-draft"
+	var draft struct {
+		Data struct {
+			ID       model.MerchantOnboardingDraftID `json:"id"`
+			Revision int64                           `json:"revision"`
+			Sealed   bool                            `json:"sealed"`
+		}
+	}
+	client.decode(client.post(draftPath, withNewCommand(merchantHeaders), nil, http.StatusOK), &draft)
+	require.False(t, draft.Data.Sealed)
+	selection, err := json.Marshal(map[string]any{"draft_id": draft.Data.ID, "expected_revision": draft.Data.Revision, "sales_channel_id": "synthetic-social-channel"})
+	require.NoError(t, err)
+	client.decode(callFakePartnerCheckout(t, router, fakePartnerRequest{method: http.MethodPut, path: "/api/v1" + draftPath + "/channel", headers: withNewCommand(merchantHeaders), body: string(selection), status: http.StatusOK}), &draft)
+	client.decode(client.post(draftPath+"/seal", withNewCommand(merchantHeaders), map[string]any{"draft_id": draft.Data.ID, "expected_revision": draft.Data.Revision}, http.StatusOK), &draft)
+	require.True(t, draft.Data.Sealed)
+
+	applicationPath := "/merchant/onboarding/applications/" + draft.Data.ID.String()
+	type availablePlan struct {
+		PlanID        model.FinancingPlanID        `json:"plan_id"`
+		PlanVersionID model.FinancingPlanVersionID `json:"plan_version_id"`
+		Code          string                       `json:"code"`
+	}
+	type advanceData struct {
+		Wizard         merchantparticipationuc.OnboardingWizardStatus `json:"wizard"`
+		WaitingFor     string                                         `json:"waiting_for"`
+		AvailablePlans []availablePlan                                `json:"available_plans"`
+	}
+	advance := func() advanceData {
+		t.Helper()
+		var out struct {
+			Data advanceData `json:"data"`
+		}
+		client.decode(client.post(applicationPath+"/advance", merchantHeaders, nil, http.StatusOK), &out)
+		return out.Data
+	}
+	initial := advance()
+	require.Equal(t, "master_consent", initial.WaitingFor)
+	require.NotNil(t, initial.Wizard.Master)
+	reference, err := app.External.MerchantReferenceClient.GetMerchant(ctx, merchant)
+	require.NoError(t, err)
+	signer := localFakeProviderActor(permission.AgreementsAcceptMerchant)
+	signer.SubjectID = model.SubjectID(reference.ContractingSubjectID.UUID())
+	signerHeaders := onboardingWorkspaceHeaders(signer, merchant, scope)
+	accept := func(path string, document merchantparticipationuc.OnboardingWizardDocument) {
+		t.Helper()
+		pdf := callFakePartnerCheckout(t, router, fakePartnerRequest{method: http.MethodGet, path: "/api/v1/merchant/agreements/" + document.ID.String() + "/document", headers: merchantHeaders, status: http.StatusOK})
+		require.True(t, bytes.HasPrefix(pdf.Body.Bytes(), []byte("%PDF-")))
+		require.Equal(t, document.Digest, fmt.Sprintf("%x", sha256.Sum256(pdf.Body.Bytes())))
+		client.post(path+document.ID.String()+"/accept", withNewCommand(signerHeaders), map[string]any{"accepted": true, "template_id": document.TemplateID, "template_version": document.TemplateVersion, "document_sha256": document.Digest}, http.StatusOK)
+	}
+	accept("/merchant/master-agreements/", *initial.Wizard.Master)
+
+	// Missing Point-specific financial policies must be visible as an
+	// exception, never an arbitrary grant. After the policy governance step
+	// the same application resumes without changing the Merchant's profile.
+	client.post(applicationPath+"/advance", merchantHeaders, nil, http.StatusServiceUnavailable)
+	stateResponse := callFakePartnerCheckout(t, router, fakePartnerRequest{method: http.MethodGet, path: "/api/v1/merchant/onboarding/status?draft_id=" + draft.Data.ID.String(), headers: merchantHeaders, status: http.StatusOK})
+	var state struct {
+		Data merchantparticipationuc.OnboardingWizardStatus `json:"data"`
+	}
+	client.decode(stateResponse, &state)
+	require.NotNil(t, state.Data.Review)
+	require.Equal(t, "eligibility_pending", state.Data.Review.Stage)
+	require.Len(t, state.Data.Points, 1)
+	point := state.Data.Points[0].ID
+	require.Equal(t, model.PendingReadinessAcceptancePointStatus, state.Data.Points[0].Status)
+	require.Empty(t, state.Data.Points[0].Eligibility)
+	require.NotNil(t, state.Data.Profile)
+	profile := state.Data.Profile.ID
+	seedAnnexPointPolicy(t, ctx, app, point, merchantcommission.FamilyCode, `{"default_rate_bps":123,"channel_rates":{},"currency":"IRR"}`)
+	seedAnnexPointPolicy(t, ctx, app, point, merchantsettlement.FamilyCode, `{"installments":[{"month_offset":1,"day_of_month":5,"share_bps":10000}],"business_day_adjustment":"none"}`)
+
+	pick := advance()
+	require.Equal(t, "plan_selection", pick.WaitingFor)
+	require.Len(t, pick.AvailablePlans, 2)
+	require.Empty(t, pick.Wizard.Points[0].Eligibility)
+	var primary availablePlan
+	for _, p := range pick.AvailablePlans {
+		if p.Code == "pay_in_4_upfront" {
+			primary = p
+		}
+	}
+	require.False(t, primary.PlanID.IsZero())
+	require.False(t, primary.PlanVersionID.IsZero())
+	client.post(applicationPath+"/plans", withNewCommand(merchantHeaders), map[string]any{"plan_version_ids": []model.FinancingPlanVersionID{model.FinancingPlanVersionID(uuid.New())}}, http.StatusConflict)
+
+	chooseHeaders := withNewCommand(merchantHeaders)
+	choose := map[string]any{"plan_version_ids": []model.FinancingPlanVersionID{primary.PlanVersionID, extraVersion.Data.ID}}
+	selectionResponse := client.post(applicationPath+"/plans", chooseHeaders, choose, http.StatusOK)
+	var selected struct {
+		Data struct {
+			Selected []struct {
+				PlanVersionID model.FinancingPlanVersionID `json:"plan_version_id"`
+				Status        model.EligibilityStatus      `json:"status"`
+				Revision      int64                        `json:"revision"`
+			} `json:"selected"`
+		} `json:"data"`
+	}
+	client.decode(selectionResponse, &selected)
+	require.Len(t, selected.Data.Selected, 2)
+	for _, selectedPlan := range selected.Data.Selected {
+		require.Equal(t, model.ApprovedEligibilityStatus, selectedPlan.Status)
+		require.EqualValues(t, 1, selectedPlan.Revision)
+	}
+	replay := client.post(applicationPath+"/plans", chooseHeaders, choose, http.StatusOK)
+	var replayed struct {
+		Data json.RawMessage `json:"data"`
+	}
+	var firstSelection struct {
+		Data json.RawMessage `json:"data"`
+	}
+	client.decode(selectionResponse, &firstSelection)
+	client.decode(replay, &replayed)
+	require.JSONEq(t, string(firstSelection.Data), string(replayed.Data))
+	client.post(applicationPath+"/plans", withNewCommand(merchantHeaders), map[string]any{"plan_version_ids": []model.FinancingPlanVersionID{extraVersion.Data.ID}}, http.StatusConflict)
+
+	issued := advance()
+	require.Equal(t, "annex_consent", issued.WaitingFor)
+	require.Len(t, issued.Wizard.Points[0].Annexes, 2)
+	documents := issued.Wizard.Points[0].Annexes
+	require.NotEqual(t, documents[0].ID, documents[1].ID)
+	require.NotNil(t, documents[0].PlanVersionID)
+	require.NotNil(t, documents[1].PlanVersionID)
+	require.NotEqual(t, *documents[0].PlanVersionID, *documents[1].PlanVersionID)
+	accept("/merchant/point-annexes/", documents[0])
+	partial := advance()
+	require.Equal(t, "annex_consent", partial.WaitingFor)
+	require.Equal(t, model.PendingReadinessAcceptancePointStatus, partial.Wizard.Points[0].Status)
+	accept("/merchant/point-annexes/", documents[1])
+	activated := advance()
+	require.Equal(t, "payment_link_publication", activated.WaitingFor)
+	require.Equal(t, model.ActiveAcceptancePointStatus, activated.Wizard.Points[0].Status)
+	require.Len(t, activated.Wizard.PublicationReadyPlans, 2)
+	for _, document := range activated.Wizard.Points[0].Annexes {
+		require.True(t, document.Effective)
+	}
+
+	// The real agreement repository must never choose an arbitrary head for
+	// the older non-public shadow checkout when two plans are governed.
+	err = app.Pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
+		return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
+			agreementsQ := agreementrp.New().Tx(tx)
+			scope := model.Agreement{AgreementType: model.AcceptancePointCommercialAnnexAgreementType, MerchantProfileID: &profile, AcceptancePointID: &point}
+			_, err := agreementsQ.FindGoverningHead(ctx, scope)
+			require.True(t, cerr.IsCode(err, cerr.CodeResourceNotFound), "%v", err)
+			for _, pair := range []availablePlan{primary, {PlanID: extraPlan.Data.ID, PlanVersionID: extraVersion.Data.ID}} {
+				scope.AnnexPlanID = &pair.PlanID
+				head, err := agreementsQ.FindGoverningHead(ctx, scope)
+				if err != nil {
+					return err
+				}
+				require.Equal(t, &pair.PlanVersionID, head.AnnexPlanVersionID)
+			}
+			return nil
+		})
+	})
+	require.NoError(t, err)
+
+	var status model.MerchantStatus
+	var currencies int
+	var outlets int
+	require.NoError(t, db.QueryRow(ctx, `SELECT status, jsonb_array_length(currencies),(SELECT count(*) FROM bnpl.merchant_outlets WHERE merchant_profile_id=$1) FROM bnpl.merchant_profiles WHERE id=$1`, profile).Scan(&status, &currencies, &outlets))
+	require.Equal(t, model.PendingReviewMerchantStatus, status)
+	require.Zero(t, currencies)
+	require.Zero(t, outlets)
+
+	revision := activated.Wizard.Points[0].LifecycleRevision
+	var links []merchantpaymentlinkrs.CreateSuccessSchema
+	for _, pair := range []availablePlan{primary, {PlanID: extraPlan.Data.ID, PlanVersionID: extraVersion.Data.ID}} {
+		var link merchantpaymentlinkrs.CreateSuccessSchema
+		client.decode(client.post("/merchant/payment/links", withNewCommand(merchantHeaders), map[string]any{"point_id": point, "expected_activation_revision": revision, "plan_id": pair.PlanID, "plan_version_id": pair.PlanVersionID}, http.StatusCreated), &link)
+		require.NotEmpty(t, link.Data.PublicToken)
+		require.Equal(t, &pair.PlanID, link.Data.PlanID)
+		require.Equal(t, &pair.PlanVersionID, link.Data.PlanVersionID)
+		links = append(links, link)
+	}
+	require.NotEqual(t, links[0].Data.PublicToken, links[1].Data.PublicToken)
+
+	// Governed buyer credit, not SQL-preactivated capacity; explicit checkout
+	// policy names both products. Each published link selects only its own plan.
+	makeFakeProviderPolicy(t, app, localFakeProviderActor(), localFakeProviderActor(), configuredcheckout.FamilyCode, "merchant_profile", profile.String(), strings.Replace(fakeProviderCheckoutPolicyJSON, `["pay_in_4_upfront"]`, `["pay_in_4_upfront","fresh_purchase_alternate"]`, 1))
+	customer := prepareFakeProviderCheckoutCreditWithPolicy(ctx, t, app, db, profile, false)
+	auth := authHeaders(customer.subjectID, permission.CheckoutSessionsReadSelf.Code, permission.CheckoutSessionsStartSelf.Code)
+	auth[header.IdempotencyKey] = uuid.NewString()
+	base := "/api/v1/payment/links/"
+	created := callPaymentLinkAcceptance(t, router, paymentLinkAcceptanceRequest{method: http.MethodPost, path: base + links[0].Data.PublicToken + "/checkout/sessions", auth: auth, status: http.StatusCreated, body: `{"requested_amount_minor":10000000,"currency":"IRR"}`})
+	require.NotEmpty(t, created.Token)
+	path := base + "checkout/sessions/" + created.Token
+	offered := callPaymentLinkAcceptance(t, router, paymentLinkAcceptanceRequest{method: http.MethodPut, path: path + "/selection", auth: auth, status: http.StatusOK, body: fmt.Sprintf(`{"credit_kind":"pay_in_installments","expected_evaluation_generation":%d}`, created.EvaluationGeneration)})
+	require.NotNil(t, offered.Offer)
+	require.Equal(t, "approved", string(offered.Offer.Outcome), "%+v", offered.Offer.Reason)
+	auth[header.IdempotencyKey] = uuid.NewString()
+	confirmed := confirmFakeProviderCheckout(t, router, db, auth, created.Token, path, offered.EvaluationGeneration)
+	require.True(t, confirmed.PaymentRequired)
+	require.NotEmpty(t, confirmed.RedirectURL)
+
+	var contract model.ContractID
+	var paymentIntent string
+	var actualPlan model.FinancingPlanVersionID
+	var actualAnnex model.AgreementID
+	var actualPoint model.MerchantAcceptancePointID
+	var destination model.ExternalSettlementDestinationID
+	var destinationVersion int64
+	require.NoError(t, db.QueryRow(ctx, `
+SELECT c.id,p.financial_payment_intent_id,c.financing_plan_version_id,c.agreement_id,s.merchant_acceptance_point_id,s.settlement_destination_id,s.settlement_destination_version
+FROM bnpl.checkout_sessions s JOIN bnpl.contracts c ON c.id=s.contract_id
+JOIN bnpl.payment_attempts p ON p.contract_id=c.id WHERE s.public_token=$1`, created.Token).Scan(&contract, &paymentIntent, &actualPlan, &actualAnnex, &actualPoint, &destination, &destinationVersion))
+	require.Equal(t, primary.PlanVersionID, actualPlan)
+	for _, document := range documents {
+		if *document.PlanVersionID == primary.PlanVersionID {
+			require.Equal(t, document.ID, actualAnnex)
+		}
+	}
+	require.Equal(t, point, actualPoint)
+	require.False(t, destination.IsZero())
+	require.Positive(t, destinationVersion)
+	var quoteFamilyCount int
+	var commissionFamily, settlementFamily string
+	require.NoError(t, db.QueryRow(ctx, `SELECT jsonb_array_length(selection_evidence),selection_evidence #>> '{0,family}',selection_evidence #>> '{1,family}' FROM bnpl.merchant_commission_quotes WHERE contract_id=$1`, contract).Scan(&quoteFamilyCount, &commissionFamily, &settlementFamily))
+	require.Equal(t, 2, quoteFamilyCount)
+	require.Equal(t, "merchant_commission", commissionFamily)
+	require.Equal(t, "merchant_settlement", settlementFamily)
+	var purchaseLimitEvidence bool
+	require.NoError(t, db.QueryRow(ctx, `
+SELECT EXISTS (SELECT 1 FROM bnpl.contracts c JOIN bnpl.decision_reasons r ON r.decision_id=c.decision_id
+CROSS JOIN LATERAL jsonb_array_elements(r.evidence->'policies') policy
+WHERE c.id=$1 AND policy->>'family'='merchant_provisioning' AND jsonb_array_length(policy->'selected')=1)`, contract).Scan(&purchaseLimitEvidence))
+	require.True(t, purchaseLimitEvidence, "current Point purchase ceiling provenance stays on the decision")
+	fc, ok := app.External.CheckoutPaymentClient.(*financialcorefake.Client)
+	require.True(t, ok)
+	registry, err := app.RegisterConsumers()
+	require.NoError(t, err)
+	topic := app.Config.PaymentResultsTopic()
+	publisher := fakeProviderPaymentPublisher(func(publishCtx context.Context, destination string, msg messaging.Message) error {
+		require.Equal(t, topic, destination)
+		return registry.Handle(publishCtx, msg)
+	})
+	require.NoError(t, fc.SetCheckoutOutcome(paymentIntent, checkoutpayment.SucceededPaymentStatus))
+	require.NoError(t, fc.PublishPaymentResult(ctx, publisher, topic, paymentIntent))
+	require.NoError(t, fc.PublishPaymentResult(ctx, publisher, topic, paymentIntent))
+	finished := callPaymentLinkAcceptance(t, router, paymentLinkAcceptanceRequest{method: http.MethodGet, path: path, auth: auth, status: http.StatusOK})
+	require.Equal(t, model.CompletedCheckoutSessionStatus, finished.Status)
+	var contractStatus model.ContractStatus
+	var entitlement *string
+	var attemptCount int
+	require.NoError(t, db.QueryRow(ctx, `SELECT status,financial_merchant_entitlement_id,(SELECT count(*) FROM bnpl.payment_attempts WHERE contract_id=$1) FROM bnpl.contracts WHERE id=$1`, contract).Scan(&contractStatus, &entitlement, &attemptCount))
+	require.Equal(t, model.ActiveContractStatus, contractStatus)
+	require.NotNil(t, entitlement)
+	require.NotEmpty(t, *entitlement)
+	require.Equal(t, 1, attemptCount)
+
+	// A second link under the same point and credit kind selects its own
+	// accepted plan, not whichever Annex happened to be queried first.
+	auth[header.IdempotencyKey] = uuid.NewString()
+	otherSession := callPaymentLinkAcceptance(t, router, paymentLinkAcceptanceRequest{method: http.MethodPost, path: base + links[1].Data.PublicToken + "/checkout/sessions", auth: auth, status: http.StatusCreated, body: `{"requested_amount_minor":10000000,"currency":"IRR"}`})
+	require.NotEmpty(t, otherSession.Token)
+	otherPath := base + "checkout/sessions/" + otherSession.Token
+	otherOffer := callPaymentLinkAcceptance(t, router, paymentLinkAcceptanceRequest{method: http.MethodPut, path: otherPath + "/selection", auth: auth, status: http.StatusOK, body: fmt.Sprintf(`{"credit_kind":"pay_in_installments","expected_evaluation_generation":%d}`, otherSession.EvaluationGeneration)})
+	require.NotNil(t, otherOffer.Offer)
+	require.Equal(t, "approved", string(otherOffer.Offer.Outcome), "%+v", otherOffer.Offer.Reason)
+	var otherPlan model.FinancingPlanVersionID
+	var otherAnnex model.AgreementID
+	require.NoError(t, db.QueryRow(ctx, `SELECT a.financing_plan_version_id,a.agreement_id FROM bnpl.checkout_sessions s JOIN bnpl.checkout_decision_allocations a ON a.decision_id=s.decision_id WHERE s.public_token=$1`, otherSession.Token).Scan(&otherPlan, &otherAnnex))
+	require.Equal(t, extraVersion.Data.ID, otherPlan)
+	require.NotEqual(t, actualAnnex, otherAnnex)
+	// Suspending the shared point cannot cancel already recognized financing.
+	client.post("/merchant/onboarding/points/"+point.String()+"/lifecycle", withNewCommand(merchantHeaders), map[string]any{"expected_revision": revision, "status": "suspended", "reason": "Synthetic post-purchase lifecycle check"}, http.StatusOK)
+	var afterStatus model.ContractStatus
+	var afterEntitlement *string
+	require.NoError(t, db.QueryRow(ctx, `SELECT status, financial_merchant_entitlement_id FROM bnpl.contracts WHERE id=$1`, contract).Scan(&afterStatus, &afterEntitlement))
+	require.Equal(t, contractStatus, afterStatus)
+	require.Equal(t, entitlement, afterEntitlement)
+}

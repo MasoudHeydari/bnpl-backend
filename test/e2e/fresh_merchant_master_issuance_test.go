@@ -32,8 +32,8 @@ import (
 )
 
 // This focused stage test uses real onboarding HTTP and actual Gotenberg.
-// EnsureOnboardingMaster is the internal progression step until the unified
-// application advance transport is wired. It is not a full purchase E2E.
+// It exercises the exact application advance, review, history, and point lifecycle
+// operations. First-purchase verification remains a separate focused E2E.
 func TestE2E_FreshMerchantMasterIssuanceUsesSealedApplication(t *testing.T) {
 	db := newMerchantFreeDevelopmentDatabase(t)
 	base := fakeProviderCheckoutContext(t)
@@ -207,9 +207,8 @@ func TestE2E_FreshMerchantMasterIssuanceUsesSealedApplication(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, 1, consents)
 	firstPointAdvance, err := app.AdvanceMerchantOnboardingApplication(merchantCtx, first.DraftID)
-	require.NoError(t, err)
+	require.True(t, cerr.IsCode(err, cerr.CodeServiceUnavailable), "%v", err)
 	require.Equal(t, []string{"acceptance_point_pending"}, firstPointAdvance.PerformedStages)
-	require.Equal(t, "eligibility_approval", firstPointAdvance.WaitingFor)
 	firstPoint, err := bind(merchantCtx, first)
 	require.NoError(t, err)
 	require.Equal(t, model.PendingReadinessAcceptancePointStatus, firstPoint.Status)
@@ -222,9 +221,8 @@ func TestE2E_FreshMerchantMasterIssuanceUsesSealedApplication(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, firstPoint.ID, existingPoint.ID)
 	secondPointAdvance, err := app.AdvanceMerchantOnboardingApplication(merchantCtx, second.DraftID)
-	require.NoError(t, err)
+	require.True(t, cerr.IsCode(err, cerr.CodeServiceUnavailable), "%v", err)
 	require.Equal(t, []string{"acceptance_point_pending"}, secondPointAdvance.PerformedStages)
-	require.Equal(t, "eligibility_approval", secondPointAdvance.WaitingFor)
 	secondPoint, err := bind(merchantCtx, second)
 	require.NoError(t, err)
 	require.Equal(t, model.PendingReadinessAcceptancePointStatus, secondPoint.Status)
@@ -234,12 +232,11 @@ func TestE2E_FreshMerchantMasterIssuanceUsesSealedApplication(t *testing.T) {
 	require.Equal(t, 2, points)
 	require.Zero(t, links+outlets)
 
-	// Stage test: use the existing explicit operator approval and platform
-	// policy governance while automatic eligibility authority is unresolved.
-	// Annex issuance itself uses the actual merchant-scoped progression step.
+	// Platform policies are created by the real policy governance path.
+	// The application selects the only requestable eligible plan automatically.
 	var plan model.FinancingPlanID
 	var planVersion model.FinancingPlanVersionID
-	err = db.QueryRow(t.Context(), `SELECT p.id,v.id FROM bnpl.financing_plans p JOIN bnpl.financing_plan_versions v ON v.plan_id=p.id AND v.version=p.current_version WHERE p.status='active' AND v.published_at IS NOT NULL ORDER BY p.code LIMIT 1`).Scan(&plan, &planVersion)
+	err = db.QueryRow(t.Context(), `SELECT p.id,v.id FROM bnpl.financing_plans p JOIN bnpl.financing_plan_versions v ON v.plan_id=p.id AND v.version=p.current_version WHERE p.status='active' AND v.published_at IS NOT NULL AND p.code='pay_in_4_upfront'`).Scan(&plan, &planVersion)
 	require.NoError(t, err)
 	var annexTemplate struct {
 		Data struct {
@@ -257,16 +254,14 @@ func TestE2E_FreshMerchantMasterIssuanceUsesSealedApplication(t *testing.T) {
 	}
 	_, err = app.UseCases.MerchantAgreement.EnsureOnboardingAnnex(merchantCtx, sources, annexInput(firstPoint))
 	require.True(t, cerr.IsCode(err, cerr.CodeConflict), "%v", err)
-	grant := localFakeProviderActor(permission.MerchantFinancingEligibilitiesManageAny, permission.MerchantPurchaseChannelEligibilitiesManageAny)
 	seedAnnexProvisioningPolicy(t, base, app)
 	for i, point := range []model.MerchantAcceptancePoint{firstPoint, secondPoint} {
-		client.post("/admin/merchant/onboarding-points/eligibility", onboardingCommand(grant), map[string]any{"merchant_id": merchant, "point_id": point.ID, "plan_id": plan, "plan_version_id": planVersion, "status": "approved"}, http.StatusOK)
 		seedAnnexPointPolicy(t, base, app, point.ID, merchantcommission.FamilyCode, fmt.Sprintf(`{"default_rate_bps":%d,"channel_rates":{},"currency":"IRR"}`, 123+i*20))
 		seedAnnexPointPolicy(t, base, app, point.ID, merchantsettlement.FamilyCode, `{"installments":[{"month_offset":1,"day_of_month":5,"share_bps":10000}],"business_day_adjustment":"none"}`)
 	}
 	firstAnnexAdvance, err := app.AdvanceMerchantOnboardingApplication(merchantCtx, first.DraftID)
 	require.NoError(t, err)
-	require.Equal(t, []string{"annex_issuance_pending"}, firstAnnexAdvance.PerformedStages)
+	require.Equal(t, []string{"eligibility_pending", "annex_issuance_pending"}, firstAnnexAdvance.PerformedStages)
 	require.Equal(t, "annex_consent", firstAnnexAdvance.WaitingFor)
 	firstAnnex, err := app.UseCases.MerchantAgreement.EnsureOnboardingAnnex(merchantCtx, sources, annexInput(firstPoint))
 	require.NoError(t, err)
@@ -278,7 +273,7 @@ func TestE2E_FreshMerchantMasterIssuanceUsesSealedApplication(t *testing.T) {
 	require.Equal(t, firstAnnex.Agreement.ID, otherReplay.Agreement.ID)
 	secondAnnexAdvance, err := app.AdvanceMerchantOnboardingApplication(merchantCtx, second.DraftID)
 	require.NoError(t, err)
-	require.Equal(t, []string{"annex_issuance_pending"}, secondAnnexAdvance.PerformedStages)
+	require.Equal(t, []string{"eligibility_pending", "annex_issuance_pending"}, secondAnnexAdvance.PerformedStages)
 	require.Equal(t, "annex_consent", secondAnnexAdvance.WaitingFor)
 	secondAnnex, err := app.UseCases.MerchantAgreement.EnsureOnboardingAnnex(merchantCtx, sources, annexInput(secondPoint))
 	require.NoError(t, err)
@@ -371,23 +366,34 @@ func TestE2E_FreshMerchantMasterIssuanceUsesSealedApplication(t *testing.T) {
 	failure := readReview(first.DraftID)
 	require.Equal(t, model.RetryableOnboardingReviewStatus, failure.Status)
 	require.Equal(t, "point_activation_pending", failure.Stage)
-	require.EqualValues(t, 1, failure.Revision)
+	require.EqualValues(t, 3, failure.Revision)
 	reviewActor := localFakeProviderActor(permission.MerchantParticipationsManageAny, permission.MerchantParticipationsReadAny)
-	reviewCtx := permission.WithAuthContext(base, reviewActor)
-	approveRetry := merchantparticipationuc.ReviewOnboardingApplicationInput{CommandID: uuid.New(), MerchantID: merchant, DraftID: first.DraftID, ExpectedRevision: failure.Revision, Action: "retry", Reason: "restore synthetic readiness dependency"}
-	_, err = app.ReviewMerchantOnboardingApplication(merchantCtx, approveRetry)
-	require.True(t, cerr.IsCode(err, cerr.CodeForbidden), "%v", err)
-	approvedReview, err := app.ReviewMerchantOnboardingApplication(reviewCtx, approveRetry)
-	require.NoError(t, err)
+	reviewPath := func(draft model.MerchantOnboardingDraftID) string {
+		return "/admin/merchant/onboarding-applications/" + draft.String() + "/review"
+	}
+	reviewBody := func(revision int64, action, reason string) map[string]any {
+		return map[string]any{"external_merchant_id": merchant, "expected_review_revision": revision, "action": action, "reason": reason}
+	}
+	review := func(draft model.MerchantOnboardingDraftID, command map[string]string, body map[string]any, status int) model.OnboardingApplicationReview {
+		response := client.post(reviewPath(draft), command, body, status)
+		if status != http.StatusOK {
+			return model.OnboardingApplicationReview{}
+		}
+		var result struct {
+			Data model.OnboardingApplicationReview `json:"data"`
+		}
+		client.decode(response, &result)
+		return result.Data
+	}
+	approveRetry := reviewBody(failure.Revision, "retry", "restore synthetic readiness dependency")
+	command := onboardingCommand(reviewActor)
+	review(first.DraftID, withNewCommand(headers), approveRetry, http.StatusForbidden)
+	approvedReview := review(first.DraftID, command, approveRetry, http.StatusOK)
 	require.Equal(t, model.ApprovedRetryOnboardingReviewStatus, approvedReview.Status)
 	require.Equal(t, reviewActor.SubjectID, approvedReview.Actor)
-	exactReplay, err := app.ReviewMerchantOnboardingApplication(reviewCtx, approveRetry)
-	require.NoError(t, err)
+	exactReplay := review(first.DraftID, command, approveRetry, http.StatusOK)
 	require.Equal(t, approvedReview, exactReplay)
-	unauthorizedRepeat := approveRetry
-	unauthorizedRepeat.CommandID = uuid.New()
-	_, err = app.ReviewMerchantOnboardingApplication(reviewCtx, unauthorizedRepeat)
-	require.True(t, cerr.IsCode(err, cerr.CodeConflict), "%v", err)
+	review(first.DraftID, onboardingCommand(reviewActor), approveRetry, http.StatusConflict)
 	// The sibling receives its own provider exception; rejecting only that
 	// exact application must fence further automatic activation without
 	// altering the first application's approved retry or governing Master.
@@ -436,8 +442,7 @@ func TestE2E_FreshMerchantMasterIssuanceUsesSealedApplication(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("point activation did not reach external readiness fence")
 	}
-	rejected, err := app.ReviewMerchantOnboardingApplication(reviewCtx, merchantparticipationuc.ReviewOnboardingApplicationInput{CommandID: uuid.New(), MerchantID: merchant, DraftID: second.DraftID, ExpectedRevision: siblingFailure.Revision, Action: "reject", Reason: "synthetic exception review: refuse only second application"})
-	require.NoError(t, err)
+	rejected := review(second.DraftID, onboardingCommand(reviewActor), reviewBody(siblingFailure.Revision, "reject", "synthetic exception review: refuse only second application"), http.StatusOK)
 	require.Equal(t, model.RejectedOnboardingReviewStatus, rejected.Status)
 	releaseReadiness()
 	select {
@@ -447,21 +452,56 @@ func TestE2E_FreshMerchantMasterIssuanceUsesSealedApplication(t *testing.T) {
 		t.Fatal("stale activation did not finish")
 	}
 	app.External.CheckoutPaymentClient = originalFCClient
-	historyInput := merchantparticipationuc.AdminOnboardingReviewHistoryInput{MerchantID: merchant, DraftID: second.DraftID, Limit: 1}
-	_, err = app.UseCases.DevelopmentOnboardingDrafts.AdminReviewHistory(merchantCtx, historyInput)
-	require.True(t, cerr.IsCode(err, cerr.CodeForbidden), "%v", err)
-	history, err := app.UseCases.DevelopmentOnboardingDrafts.AdminReviewHistory(reviewCtx, historyInput)
-	require.NoError(t, err)
+	historyPath := "/api/v1/admin/merchant/onboarding-applications/" + second.DraftID.String() + "/reviews?external_merchant_id=" + merchant.String() + "&limit=1"
+	callFakePartnerCheckout(t, router, fakePartnerRequest{method: http.MethodGet, path: historyPath, headers: headers, status: http.StatusForbidden})
+	readHistory := func(path string) merchantparticipationuc.AdminOnboardingReviewHistoryOutput {
+		response := callFakePartnerCheckout(t, router, fakePartnerRequest{method: http.MethodGet, path: path, headers: onboardingHeaders(reviewActor), status: http.StatusOK})
+		var result struct {
+			Data struct {
+				Events             []model.OnboardingApplicationReview `json:"events"`
+				NextBeforeRevision *int64                              `json:"next_before_revision"`
+			} `json:"data"`
+		}
+		client.decode(response, &result)
+		return merchantparticipationuc.AdminOnboardingReviewHistoryOutput{Events: result.Data.Events, NextBeforeRevision: result.Data.NextBeforeRevision}
+	}
+	history := readHistory(historyPath)
 	require.Len(t, history.Events, 1)
 	require.NotNil(t, history.NextBeforeRevision)
 	require.Equal(t, rejected, history.Events[0])
 	require.Equal(t, reviewActor.SubjectID, history.Events[0].Actor)
-	historyInput.BeforeRevision = *history.NextBeforeRevision
-	history, err = app.UseCases.DevelopmentOnboardingDrafts.AdminReviewHistory(reviewCtx, historyInput)
-	require.NoError(t, err)
+	history = readHistory(fmt.Sprintf("%s&before_revision=%d", historyPath, *history.NextBeforeRevision))
 	require.Len(t, history.Events, 1)
 	require.Equal(t, model.RetryableOnboardingReviewStatus, history.Events[0].Status)
+	require.Equal(t, "point_activation_pending", history.Events[0].Stage)
+	require.Equal(t, siblingFailure.Revision, history.Events[0].Revision)
+	require.NotNil(t, history.NextBeforeRevision)
+	history = readHistory(fmt.Sprintf("%s&before_revision=%d", historyPath, *history.NextBeforeRevision))
+	require.Len(t, history.Events, 1)
+	require.Equal(t, model.ResolvedOnboardingReviewStatus, history.Events[0].Status)
+	require.Equal(t, "eligibility_pending", history.Events[0].Stage)
+	require.EqualValues(t, 2, history.Events[0].Revision)
+	require.NotNil(t, history.NextBeforeRevision)
+	history = readHistory(fmt.Sprintf("%s&before_revision=%d", historyPath, *history.NextBeforeRevision))
+	require.Len(t, history.Events, 1)
+	require.Equal(t, model.RetryableOnboardingReviewStatus, history.Events[0].Status)
+	require.Equal(t, "eligibility_pending", history.Events[0].Stage)
+	require.EqualValues(t, 1, history.Events[0].Revision)
 	require.Nil(t, history.NextBeforeRevision)
+
+	queuePath := "/api/v1/admin/merchant/onboarding-applications?external_merchant_id=" + merchant.String() + "&status=rejected&limit=100"
+	callFakePartnerCheckout(t, router, fakePartnerRequest{method: http.MethodGet, path: queuePath, headers: headers, status: http.StatusForbidden})
+	queue := callFakePartnerCheckout(t, router, fakePartnerRequest{method: http.MethodGet, path: queuePath, headers: onboardingHeaders(reviewActor), status: http.StatusOK})
+	var queueResult struct {
+		Data []struct {
+			DraftID model.MerchantOnboardingDraftID `json:"draft_id"`
+			Status  string                          `json:"status"`
+		} `json:"data"`
+	}
+	client.decode(queue, &queueResult)
+	require.Len(t, queueResult.Data, 1)
+	require.Equal(t, second.DraftID, queueResult.Data[0].DraftID)
+	require.Equal(t, "rejected", queueResult.Data[0].Status)
 
 	require.Equal(t, model.RejectedOnboardingReviewStatus, readReview(second.DraftID).Status)
 
@@ -471,7 +511,7 @@ func TestE2E_FreshMerchantMasterIssuanceUsesSealedApplication(t *testing.T) {
 	require.Empty(t, siblingWait.PerformedStages)
 	// Existing direct activation cannot bypass the rejected exact bound
 	// application either. This must fail even with healthy FC and accepted Annex.
-	_, err = app.AutoActivateMerchantPoint(merchantCtx, merchantparticipationuc.AutoActivatePointInput{CommandID: uuid.New(), PointID: secondPoint.ID, ExpectedRevision: 0, Auth: applicant})
+	_, err = app.AutoActivateMerchantPoint(merchantCtx, merchantparticipationuc.AutoActivatePointInput{CommandID: uuid.New(), PointID: secondPoint.ID, ExpectedRevision: 0, Auth: applicant, SelectedPlans: []model.PointActivationPlanSelection{{PlanID: plan, PlanVersionID: planVersion}}})
 	require.True(t, cerr.IsCode(err, cerr.CodeConflict), "%v", err)
 
 	firstState, secondState := model.MerchantAcceptancePointStatus(""), model.MerchantAcceptancePointStatus("")
@@ -486,7 +526,7 @@ func TestE2E_FreshMerchantMasterIssuanceUsesSealedApplication(t *testing.T) {
 	// Existing merchant API publishes the explicit link; the orchestrator
 	// never publishes or creates a purchase on the merchant's behalf.
 	require.True(t, replayAdvance.Wizard.CanIssuePaymentLink)
-	client.post("/merchant/payment/links", withNewCommand(headers), map[string]any{"point_id": firstPoint.ID, "expected_activation_revision": 1}, http.StatusCreated)
+	client.post("/merchant/payment/links", withNewCommand(headers), map[string]any{"point_id": firstPoint.ID, "expected_activation_revision": 1, "plan_id": plan, "plan_version_id": planVersion}, http.StatusCreated)
 	complete, err := app.AdvanceMerchantOnboardingApplication(merchantCtx, first.DraftID)
 	require.NoError(t, err)
 	require.Equal(t, "complete", complete.WaitingFor)
@@ -499,6 +539,6 @@ func TestE2E_FreshMerchantMasterIssuanceUsesSealedApplication(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, 1, linkCount)
 	require.Zero(t, contractCount)
-	verifyFreshPointLifecycle(t, merchantCtx, app, client, headers, applicant, first.DraftID, second.DraftID, firstPoint.ID)
+	verifyFreshPointLifecycle(t, merchantCtx, app, client, headers, applicant, first.DraftID, second.DraftID, firstPoint.ID, plan, planVersion)
 
 }

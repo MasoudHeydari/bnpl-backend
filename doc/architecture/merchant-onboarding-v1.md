@@ -6,7 +6,85 @@ The scope is initial onboarding for a registered natural-person merchant
 without a physical outlet and with a valid website or social channel.
 Adding a physical outlet later must not revoke the existing online path.
 
-## Current implementation and remaining acceptance gates (28 December 2026)
+## Current implementation and acceptance gates (29 December 2026)
+
+The pre-release implementation through `ce006047` covers initial Point onboarding
+and checkout in the Development build. The following updates supersede the
+December 28 assessment below; the older section is retained as historical evidence.
+The Outlet-backed path and its existing merchant commercial requirements remain
+independent.
+
+- The exact sealed application and governing Master consent are prerequisites
+  for the plan offer. BNPL uses the active published, visible, requestable and
+  executable plan catalog and applicable policies. One eligible plan is selected
+  automatically; multiple eligible plans require explicit merchant selection of
+  one or more exact version IDs. An existing grant is not silently replaced or
+  restored after revocation. Missing applicable commercial policies are a recorded
+  application exception, not an unlimited default or an invented admin grant.
+- The accepted Point Annex freezes the platform provisioning currency, purchase
+  ceiling, repayment-tenure ceiling, enabled credit products and policy reference
+  alongside the exact Point commission and settlement terms. Each stable plan has
+  a separate governing Annex, exact version, approval revision, genuine PDF and
+  contracting-party consent. Replacing the governing Annex of one plan cannot
+  supersede its sibling. No merchant-wide currency or fictitious outlet is created.
+- The Point activates only after the current selected approved plans all have
+  effective, consented Annexes; the immutable activation bundle includes an exact
+  proof per plan. The database guard rejects omitted eligible grants, altered
+  policy ceilings, incorrect documents, consent or assignment references. The
+  provider path reads FC readiness only during activation; it does not dispatch
+  a financial command. Suspension, resumption to pending readiness, administrative
+  holds and termination are scoped to that Point and preserve prior purchases.
+- A merchant explicitly publishes a link with `point_id`,
+  `expected_activation_revision`, `plan_id` and `plan_version_id`. Link management
+  responses carry the exact stored plan pair. Rotation inherits the pair; historical
+  links from an older activation revision do not become usable automatically.
+  Public checkout obtains its plan from the link, never an arbitrary buyer field.
+  The internal unpublishable shadow path cannot choose between multiple governing
+  Annexes. Checkout intersects current and signed purchase/tenure/product limits
+  with the existing buyer credit and admission rules. The policy evidence is
+  recorded on the decision; the financial quote retains the exact commission and
+  settlement evidence contract. Neither this model nor the quote change invents a
+  new FC operation or changes Outlet financing terms.
+
+The following eight scoped business operations have been added to the Development
+HTTP registration, generated Swagger and both Local and Hamravesh Gateway
+configurations. Existing permission checks and Gateway JWT policies are retained.
+
+| Method | Path (all under `/api/v1`) |
+| --- | --- |
+| POST | `/merchant/onboarding/applications/{draft_id}/advance` |
+| POST | `/merchant/onboarding/applications/{draft_id}/plans` |
+| GET | `/admin/merchant/onboarding-applications` |
+| GET | `/admin/merchant/onboarding-applications/{draft_id}` |
+| GET | `/admin/merchant/onboarding-applications/{draft_id}/reviews` |
+| POST | `/admin/merchant/onboarding-applications/{draft_id}/review` |
+| POST | `/merchant/onboarding/points/{point_id}/lifecycle` |
+| POST | `/admin/merchant/onboarding-points/{point_id}/lifecycle` |
+
+**Verified:** the isolated PostgreSQL invariant suite on the final formatted
+baseline passed all seven top-level tests and six publication subtests. The
+clean initial purchase test `TestE2E_FreshPointFirstPurchaseWithMultiplePlans`
+passed through real BNPL HTTP handlers, repositories, policy governance, private
+Gotenberg documents and PostgreSQL. It creates a new sealed merchant without
+currencies or outlets, selects two plans, proves distinct signed Annexes, publishes
+both exact links, completes the first customer's simulated upfront payment and
+local contract entitlement processing, verifies the other link chooses its own
+plan, and confirms that suspending the Point preserves the recognized purchase.
+The preceding two-Point Master/restart/operator-review/lifecycle E2E also passed.
+The final focused HTTP suite also passed Wizard publication, Point link management,
+and definitive checkout failure/retry with both unchanged and terminated Annexes.
+External Merchant, Customer and FC operations use the configured test providers;
+no working database, live payment, entitlement or payout has been changed.
+
+**Remaining gate:** Production business-route, dependency and Swagger parity is
+not yet changed. Development registrations and both Gateway configurations are
+covered by focused route tests; actual external integration and deployment are
+not established by these isolated checks. Keep Production profile restrictions,
+JWT and permissions in place until the outstanding profile change is explicitly
+approved and verified. Do not equate an accepted payment, local test entitlement,
+or read-only FC readiness with successful settlement or live provider conformance.
+
+## Historical implementation assessment (28 December 2026)
 
 The implementation is still pre-release. The earlier phase descriptions below
 record the initial architecture review and intermediate limitations; this section
