@@ -246,7 +246,9 @@ func (r PaymentReconciliationReason) AllowsRecoveredPaymentSession() bool {
 // Checkout-first-installment may still reserve while reconciliation_required
 // for recoverable session-creation uncertainty.
 func (a PaymentAttempt) CanReserveFinancialSessionCreate() bool {
-	if a.ClosedBySepAdmissionCommandID != nil {
+	// Admitted predecessors are closed for new customer action; successors
+	// must use the distinct CreateSepReplacementCheckout command.
+	if a.ClosedBySepAdmissionCommandID != nil || a.ReplacementSepAdmissionCommandID != nil {
 		return false
 	}
 

@@ -7,7 +7,7 @@ const Migration = "000_schema.sql"
 const policyRevisionTrigger = "bump_managed_policy_assignment_revision"
 
 // MigrationSHA256 fingerprints the reviewed baseline schema SQL.
-const MigrationSHA256 = "sha256:16f64fb85deb8e6dc04eaa9b8512eae4e242473b718e03655bef07e42083589e"
+const MigrationSHA256 = "sha256:1d590b771f6fb73252df02139eb5340d404a949c83f5465f1fc1344e8afec07e"
 
 var managed = []Invariant{
 	{
@@ -559,7 +559,7 @@ var managed = []Invariant{
 		EnabledState:   "O",
 		TriggerType:    21,
 		Deferred:       true,
-		FunctionSHA256: "68ef13ed1a3a83a9bf995d0a2bc3fc5f47286566c5d629097cd6762ab732e395",
+		FunctionSHA256: "5555324860ef29a29b427b7cef9609b7e9d8d1acdf50b85bd765bd0163ad69d2",
 	},
 	{
 		Name:           "installment_no_charges_after_paid",
@@ -607,7 +607,7 @@ var managed = []Invariant{
 		EnabledState:   "O",
 		TriggerType:    31,
 		Deferred:       false,
-		FunctionSHA256: "1541bf4a3dd09b500d83b1797661bc4c98b369f1b6c96490b289309916407fe0",
+		FunctionSHA256: "92f20a5c5b0d3af133da8b1a1a8dc90774c81aa3c23c650fdc6d71c4a606eafd",
 	},
 	{
 		Name:           "installment_payment_freeze",
@@ -639,7 +639,7 @@ var managed = []Invariant{
 		EnabledState:   "O",
 		TriggerType:    5,
 		Deferred:       true,
-		FunctionSHA256: "68ef13ed1a3a83a9bf995d0a2bc3fc5f47286566c5d629097cd6762ab732e395",
+		FunctionSHA256: "5555324860ef29a29b427b7cef9609b7e9d8d1acdf50b85bd765bd0163ad69d2",
 	},
 	{
 		Name:           "installment_payment_freeze",
@@ -655,7 +655,7 @@ var managed = []Invariant{
 		EnabledState:   "O",
 		TriggerType:    5,
 		Deferred:       true,
-		FunctionSHA256: "68ef13ed1a3a83a9bf995d0a2bc3fc5f47286566c5d629097cd6762ab732e395",
+		FunctionSHA256: "5555324860ef29a29b427b7cef9609b7e9d8d1acdf50b85bd765bd0163ad69d2",
 	},
 	{
 		Name:           "installment_payment_freeze",
@@ -671,7 +671,7 @@ var managed = []Invariant{
 		EnabledState:   "O",
 		TriggerType:    17,
 		Deferred:       true,
-		FunctionSHA256: "68ef13ed1a3a83a9bf995d0a2bc3fc5f47286566c5d629097cd6762ab732e395",
+		FunctionSHA256: "5555324860ef29a29b427b7cef9609b7e9d8d1acdf50b85bd765bd0163ad69d2",
 	},
 	{
 		Name: "guard_repayment_batch_snapshot", Description: "An accepted collection snapshot and first Start command cannot change.",
@@ -686,7 +686,7 @@ var managed = []Invariant{
 		Owner: "Checkout", Schema: "bnpl", Table: "payment_attempts", Trigger: "payment_attempt_sep_retry_lineage",
 		Function: "guard_checkout_sep_retry_lineage", Migration: Migration, EnabledState: "O", TriggerType: 23,
 		Code: "pkg/adapter/db/postgres/paymentattemptrp", Guidance: "Verify the authoritative command journal and restore the reviewed checkout lineage guard.",
-		FunctionSHA256: "0b9cb02054cf09d5aacff732f774de6cca3e7318818916524ab5017c57838f42",
+		FunctionSHA256: "8b3560767bf7fd9eac49fb3eb25af3d7fd7b4ee30c1072ad18f1adbbead9e980",
 	},
 	{
 		Name:           "repayment_batch_claim_guard",

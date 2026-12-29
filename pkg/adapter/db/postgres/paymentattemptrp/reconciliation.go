@@ -37,6 +37,8 @@ SET
 	financial_session_create_lease_token = gen_random_uuid(),
 	updated_at = $2
 WHERE id = $1
+  AND closed_by_sep_admission_command_id IS NULL
+  AND replacement_sep_admission_command_id IS NULL
   AND financial_session_create_attempt_count < $4
   AND (
 	financial_session_create_lease_until IS NULL

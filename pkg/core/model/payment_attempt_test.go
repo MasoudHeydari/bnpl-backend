@@ -137,6 +137,11 @@ func TestPaymentAttempt_SepAdmissionClosesCustomerActionWithoutResolvingOutcome(
 		require.False(t, attempt.CanReserveFinancialSessionCreate())
 		require.True(t, attempt.BlocksNewPaymentAttempt())
 		require.False(t, attempt.FinancialOutcomeResolved)
+
+		attempt.ClosedBySepAdmissionCommandID = nil
+		attempt.ReplacementSepAdmissionCommandID = &admission
+		require.False(t, attempt.CanReserveFinancialSessionCreate())
+		require.True(t, attempt.BlocksNewPaymentAttempt())
 	}
 }
 

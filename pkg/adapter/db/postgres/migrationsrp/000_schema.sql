@@ -4123,8 +4123,10 @@ CREATE TABLE IF NOT EXISTS payment_attempts (
     CONSTRAINT chk_payment_attempts_sep_lineage CHECK (
         (closed_by_sep_admission_command_id IS NULL OR purpose = 'checkout_first_installment')
         AND (replacement_sep_admission_command_id IS NULL OR retry_of_attempt_id IS NOT NULL)
-        AND (closed_by_sep_admission_command_id IS NULL OR replacement_sep_admission_command_id IS NULL
-            OR closed_by_sep_admission_command_id <> replacement_sep_admission_command_id)
+        AND (
+            closed_by_sep_admission_command_id IS NULL OR replacement_sep_admission_command_id IS NULL
+            OR closed_by_sep_admission_command_id <> replacement_sep_admission_command_id
+        )
     )
 );
 
@@ -4149,15 +4151,18 @@ state = 'succeeded';
 -- excluded so a new PaymentAttempt (new idempotency key) may proceed.
 CREATE UNIQUE INDEX IF NOT EXISTS uq_payment_attempts_active_installment ON payment_attempts (installment_id)
 WHERE
-state IN ('created', 'submitted', 'reconciliation_required', 'manual_review_required')
-OR (
-    state = 'expired'
-    AND NOT financial_outcome_resolved
-    AND NOT (
-        purpose = 'installment_repayment'
-        AND submitted_at IS NULL
-        AND (payment_url IS NULL OR btrim(payment_url) = '')
-        AND (financial_payment_session_id IS NULL OR btrim(financial_payment_session_id) = '')
+closed_by_sep_admission_command_id IS NULL
+AND (
+    state IN ('created', 'submitted', 'reconciliation_required', 'manual_review_required')
+    OR (
+        state = 'expired'
+        AND NOT financial_outcome_resolved
+        AND NOT (
+            purpose = 'installment_repayment'
+            AND submitted_at IS NULL
+            AND (payment_url IS NULL OR btrim(payment_url) = '')
+            AND (financial_payment_session_id IS NULL OR btrim(financial_payment_session_id) = '')
+        )
     )
 );
 
@@ -7697,8 +7702,36 @@ BEGIN
         WHEN lock_not_available THEN
             RAISE EXCEPTION USING ERRCODE = 'BN003', CONSTRAINT = 'installment_payment_in_progress', MESSAGE = 'Installment financial operation is in progress';
     END;
-    IF TG_OP = 'INSERT' AND NEW.retry_of_attempt_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM bnpl.payment_attempts previous WHERE previous.id = NEW.retry_of_attempt_id AND previous.contract_id = NEW.contract_id AND previous.installment_id = NEW.installment_id AND previous.purpose = NEW.purpose AND previous.state IN ('failed', 'canceled') AND previous.financial_outcome_resolved AND previous.financial_paid_at IS NULL AND previous.applied_at IS NULL) THEN
-        RAISE EXCEPTION USING ERRCODE = 'BN003', CONSTRAINT = 'installment_payment_in_progress', MESSAGE = 'Retry predecessor is not a resolved unsuccessful checkout payment';
+    IF TG_OP = 'INSERT' AND NEW.retry_of_attempt_id IS NOT NULL AND NOT EXISTS (
+        SELECT 1
+        FROM bnpl.payment_attempts previous
+        WHERE previous.id = NEW.retry_of_attempt_id
+            AND previous.contract_id = NEW.contract_id
+            AND previous.installment_id = NEW.installment_id
+            AND previous.purpose = NEW.purpose
+            AND previous.financial_paid_at IS NULL
+            AND previous.applied_at IS NULL
+            AND (
+                (NEW.replacement_sep_admission_command_id IS NULL AND previous.closed_by_sep_admission_command_id IS NULL
+                    AND previous.state IN ('failed', 'canceled') AND previous.financial_outcome_resolved)
+                OR (
+                    NEW.replacement_sep_admission_command_id IS NOT NULL
+                    AND previous.closed_by_sep_admission_command_id = NEW.replacement_sep_admission_command_id
+                    AND previous.amount_minor = NEW.amount_minor
+                    AND previous.currency = NEW.currency
+                    AND previous.state <> 'succeeded'
+                    AND EXISTS (
+                        SELECT 1 FROM bnpl.financial_command_executions e
+                        WHERE e.command_id = NEW.replacement_sep_admission_command_id
+                            AND e.operation = 'checkout.sep_retry.admit'
+                            AND e.status = 'succeeded'
+                            AND e.conflict_evidence IS NULL
+                            AND e.result ->> 'Status' = 'recorded_unconsumed'
+                    )
+                )
+            )
+    ) THEN
+        RAISE EXCEPTION USING ERRCODE = 'BN003', CONSTRAINT = 'installment_payment_in_progress', MESSAGE = 'Retry predecessor is not resolved or exactly admitted';
     END IF;
     IF TG_OP = 'UPDATE' AND ((OLD.financial_payment_intent_id IS NOT NULL AND NEW.financial_payment_intent_id IS DISTINCT FROM OLD.financial_payment_intent_id) OR (OLD.financial_collection_obligation_id IS NOT NULL AND NEW.financial_collection_obligation_id IS DISTINCT FROM OLD.financial_collection_obligation_id) OR (OLD.state = 'succeeded' AND (NEW.financial_paid_at,
 NEW.applied_at) IS DISTINCT FROM (OLD.financial_paid_at,
@@ -7714,7 +7747,28 @@ OLD.applied_at))) THEN
                 FROM
                     bnpl.payment_attempts p
                 WHERE
-                    p.installment_id = NEW.installment_id AND (p.state IN ('created', 'submitted', 'reconciliation_required', 'manual_review_required', 'succeeded') OR ((p.state IN ('failed', 'canceled', 'expired') AND NOT p.financial_outcome_resolved) AND NOT ((p.state = 'canceled' AND p.purpose = 'installment_repayment' AND p.failure_code = 'session_creation_retry_exhausted' AND p.submitted_at IS NULL AND (p.payment_url IS NULL OR btrim(p.payment_url) = '')) OR (p.state = 'expired' AND p.purpose = 'installment_repayment' AND p.submitted_at IS NULL AND (p.payment_url IS NULL OR btrim(p.payment_url) = '') AND (p.financial_payment_session_id IS NULL OR btrim(p.financial_payment_session_id) = '')))))) THEN
+                    p.installment_id = NEW.installment_id
+                    AND (
+                        p.state = 'succeeded'
+                        OR (NEW.replacement_sep_admission_command_id IS NOT NULL AND (p.financial_paid_at IS NOT NULL OR p.applied_at IS NOT NULL))
+                        OR (
+                            (p.state IN ('created', 'submitted', 'reconciliation_required', 'manual_review_required')
+                                OR ((p.state IN ('failed', 'canceled', 'expired') AND NOT p.financial_outcome_resolved)
+                                    AND NOT (
+                                        (p.state = 'canceled' AND p.purpose = 'installment_repayment' AND p.failure_code = 'session_creation_retry_exhausted' AND p.submitted_at IS NULL AND (p.payment_url IS NULL OR btrim(p.payment_url) = ''))
+                                        OR (p.state = 'expired' AND p.purpose = 'installment_repayment' AND p.submitted_at IS NULL AND (p.payment_url IS NULL OR btrim(p.payment_url) = '') AND (p.financial_payment_session_id IS NULL OR btrim(p.financial_payment_session_id) = ''))
+                                    )
+                                ))
+                            AND NOT (
+                                NEW.replacement_sep_admission_command_id IS NOT NULL
+                                AND p.closed_by_sep_admission_command_id IS NOT NULL
+                                AND p.purpose = 'checkout_first_installment'
+                                AND p.contract_id = NEW.contract_id
+                                AND p.amount_minor = NEW.amount_minor
+                                AND p.currency = NEW.currency
+                            )
+                        )
+                    )) THEN
                 RAISE EXCEPTION USING ERRCODE = 'BN003', CONSTRAINT = 'installment_payment_in_progress', MESSAGE = 'Existing financial outcome must be resolved before another payment';
                 END IF;
                 IF TG_OP = 'INSERT' AND parent.status = 'paid' THEN
@@ -7756,6 +7810,12 @@ BEGIN
                 AND p.installment_id = NEW.installment_id
                 AND p.amount_minor = NEW.amount_minor
                 AND p.currency = NEW.currency
+                AND p.financial_collection_obligation_id = NEW.financial_collection_obligation_id
+                AND NEW.state = 'created'
+                AND NOT NEW.financial_outcome_resolved
+                AND NEW.financial_payment_intent_id IS NULL
+                AND NEW.financial_payment_attempt_id IS NULL
+                AND NEW.financial_payment_session_id IS NULL
         ) THEN
             RAISE EXCEPTION
                 USING ERRCODE = 'BN004', CONSTRAINT = 'checkout_sep_admission_immutable', MESSAGE = 'Replacement must reference the exact admitted predecessor';
@@ -7766,6 +7826,14 @@ BEGIN
         OR (OLD.closed_by_sep_admission_command_id IS NOT NULL AND NEW.closed_by_sep_admission_command_id IS DISTINCT FROM OLD.closed_by_sep_admission_command_id) THEN
         RAISE EXCEPTION
             USING ERRCODE = 'BN004', CONSTRAINT = 'checkout_sep_admission_immutable', MESSAGE = 'SEP payment lineage cannot change';
+    END IF;
+    IF OLD.closed_by_sep_admission_command_id IS NOT NULL AND (
+        NEW.financial_payment_attempt_id IS DISTINCT FROM OLD.financial_payment_attempt_id
+        OR (OLD.financial_payment_session_id IS NOT NULL AND NEW.financial_payment_session_id IS DISTINCT FROM OLD.financial_payment_session_id)
+        OR (OLD.payment_url IS NOT NULL AND NEW.payment_url IS DISTINCT FROM OLD.payment_url)
+    ) THEN
+        RAISE EXCEPTION
+            USING ERRCODE = 'BN004', CONSTRAINT = 'checkout_sep_admission_immutable', MESSAGE = 'Admitted predecessor handles cannot change';
     END IF;
     IF OLD.closed_by_sep_admission_command_id IS NULL AND NEW.closed_by_sep_admission_command_id IS NOT NULL THEN
         IF OLD.purpose <> 'checkout_first_installment' OR OLD.financial_paid_at IS NOT NULL OR OLD.applied_at IS NOT NULL OR OLD.state = 'succeeded'
@@ -7977,6 +8045,22 @@ END IF;
         id = p.installment_id;
     IF p.id IS NULL THEN
         RETURN NULL;
+    END IF;
+    IF p.replacement_sep_admission_command_id IS NOT NULL AND EXISTS (
+        (
+            SELECT item_type, source_id, amount_minor, effect FROM bnpl.payment_attempt_items WHERE payment_attempt_id = p.id
+            EXCEPT
+            SELECT item_type, source_id, amount_minor, effect FROM bnpl.payment_attempt_items WHERE payment_attempt_id = p.retry_of_attempt_id
+        )
+        UNION ALL
+        (
+            SELECT item_type, source_id, amount_minor, effect FROM bnpl.payment_attempt_items WHERE payment_attempt_id = p.retry_of_attempt_id
+            EXCEPT
+            SELECT item_type, source_id, amount_minor, effect FROM bnpl.payment_attempt_items WHERE payment_attempt_id = p.id
+        )
+    ) THEN
+        RAISE EXCEPTION
+            USING ERRCODE = 'BN004', CONSTRAINT = 'checkout_sep_snapshot_immutable', MESSAGE = 'Replacement must preserve every predecessor payment item';
     END IF;
     IF (
         SELECT

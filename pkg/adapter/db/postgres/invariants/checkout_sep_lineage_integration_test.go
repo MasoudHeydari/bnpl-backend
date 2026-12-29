@@ -14,6 +14,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/financialcommandexecutionrp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/paymentattemptrp"
 	adapterclock "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/clock"
+	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/commandreceipt"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
@@ -107,9 +108,8 @@ VALUES($1,'principal',$2,100,'debit')`, attemptID, f.installment)
 	require.False(t, historical.CanReserveFinancialSessionCreate())
 	require.Len(t, historical.Items, 1)
 
-	// Admission is immutable, and ordinary replacement/legacy retry cannot
-	// bypass the still-active financial guard. Phase 10 must add its exact
-	// authorized successor path rather than weaken this invariant.
+	// Admission is immutable; an ordinary retry still cannot bypass the
+	// unresolved predecessor. Only the exact admitted successor may coexist.
 	_, err = f.pool.Pool.Exec(f.ctx, "UPDATE payment_attempts SET closed_by_sep_admission_command_id=NULL WHERE id=$1", attemptID)
 	assertViolation(t, err, "BN004")
 	assertViolation(t, closeCustomerAction(wrong.Consent.OperationID), "BN004")
@@ -120,4 +120,85 @@ VALUES($1,'principal',$2,100,'debit')`, attemptID, f.installment)
  'https://bnpl.example/success','https://bnpl.example/failure','https://bnpl.example/cancel',$5)`,
 		f.contract, f.installment, uuid.NewString(), "sha256:"+strings.Repeat("0", 64), attemptID)
 	assertViolation(t, err, "BN003")
+
+	// A later observation cannot silently retarget the admitted predecessor.
+	_, err = f.pool.Pool.Exec(f.ctx, "UPDATE payment_attempts SET financial_payment_attempt_id=$2 WHERE id=$1", attemptID, uuid.NewString())
+	assertViolation(t, err, "BN004")
+
+	createReplacement := func(id model.PaymentAttemptID, grant uuid.UUID, debt string, itemSource uuid.UUID, positiveBefore bool) error {
+		tx, err := f.pool.Pool.Begin(f.ctx)
+		if err != nil {
+			return err
+		}
+
+		defer tx.Rollback(f.ctx)
+		if positiveBefore {
+			_, err = tx.Exec(f.ctx, "UPDATE payment_attempts SET financial_paid_at=now() WHERE id=$1", attemptID)
+			if err != nil {
+				return err
+			}
+		}
+
+		_, err = tx.Exec(f.ctx, `INSERT INTO payment_attempts (
+	id,contract_id,installment_id,amount_minor,currency,purpose,state,channel,idempotency_key,request_fingerprint,
+	success_return_url,failure_return_url,cancel_return_url,retry_of_attempt_id,replacement_sep_admission_command_id,
+	financial_collection_obligation_id
+) VALUES ($1,$2,$3,100,'IRR','checkout_first_installment','created','gateway',$4,$5,
+ 'https://bnpl.example/success','https://bnpl.example/failure','https://bnpl.example/cancel',$6,$7,$8)`,
+			id, f.contract, f.installment, uuid.NewString(), "sha256:"+strings.Repeat("0", 64), attemptID, grant, debt)
+		if err != nil {
+			return err
+		}
+
+		_, err = tx.Exec(f.ctx, `INSERT INTO payment_attempt_items(payment_attempt_id,item_type,source_id,amount_minor,effect)
+VALUES($1,'principal',$2,100,'debit')`, id, itemSource)
+		if err != nil {
+			return err
+		}
+
+		return tx.Commit(f.ctx)
+	}
+
+	assertViolation(t, createReplacement(model.PaymentAttemptID(uuid.New()), wrong.Consent.OperationID, obligation, f.installment, false), "BN003")
+	assertViolation(t, createReplacement(model.PaymentAttemptID(uuid.New()), operationID, uuid.NewString(), f.installment, false), "BN004")
+	assertViolation(t, createReplacement(model.PaymentAttemptID(uuid.New()), operationID, obligation, uuid.New(), false), "BN004")
+	// Positive receipt evidence prevents a new successor even before financial
+	// accounting is applied. Roll back this synthetic observation afterwards.
+	assertViolation(t, createReplacement(model.PaymentAttemptID(uuid.New()), operationID, obligation, f.installment, true), "BN003")
+
+	successorID := model.PaymentAttemptID(uuid.New())
+	require.NoError(t, createReplacement(successorID, operationID, obligation, f.installment, false))
+	assertViolation(t, createReplacement(model.PaymentAttemptID(uuid.New()), operationID, obligation, f.installment, false), "BN003")
+
+	var current model.PaymentAttempt
+	require.NoError(t, f.pool.Conn(f.ctx, func(ctx context.Context, conn repo.Conn) error {
+		return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
+			attemptsQ := attempts.Tx(tx)
+			var err error
+			current, err = attemptsQ.GetByContractIDAndPurposeWithItems(ctx, model.ContractID(f.contract), model.CheckoutFirstInstallmentFinancialCorePaymentPurpose)
+			return err
+		})
+	}))
+	require.Equal(t, successorID, current.ID)
+	require.Equal(t, attemptID, *current.RetryOfAttemptID)
+	require.Equal(t, operationID, *current.ReplacementSepAdmissionCommandID)
+	require.Equal(t, obligation, *current.FinancialCollectionObligationID)
+	require.False(t, current.CanReserveFinancialSessionCreate(), "admitted successor must never use ordinary CreateCheckoutPayment")
+	require.Nil(t, current.FinancialPaymentIntentID)
+	require.False(t, current.FinancialOutcomeResolved)
+	err = f.pool.Conn(f.ctx, func(ctx context.Context, conn repo.Conn) error {
+		return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
+			attemptsQ := attempts.Tx(tx)
+			_, err := attemptsQ.IncrementFinancialSessionCreateAttemptCount(ctx, successorID, model.MaxFinancialSessionCreateAttempts, now)
+			return err
+		})
+	})
+	require.True(t, cerr.IsCode(err, cerr.CodeConflict), "legacy session creation reservation must reject the admitted successor: %v", err)
+	var unresolvedCount, customerActionCount int
+	require.NoError(t, f.pool.Pool.QueryRow(f.ctx, `SELECT
+	count(*) FILTER (WHERE NOT financial_outcome_resolved),
+	count(*) FILTER (WHERE closed_by_sep_admission_command_id IS NULL AND state IN ('created','submitted','reconciliation_required'))
+FROM payment_attempts WHERE installment_id=$1`, f.installment).Scan(&unresolvedCount, &customerActionCount))
+	require.Equal(t, 2, unresolvedCount)
+	require.Equal(t, 1, customerActionCount)
 }

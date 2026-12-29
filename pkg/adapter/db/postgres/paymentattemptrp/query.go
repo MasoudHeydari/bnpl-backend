@@ -357,10 +357,10 @@ WHERE contract_id = $1
   AND purpose = $2
 ORDER BY
   CASE WHEN purpose = 'checkout_first_installment' AND (state='succeeded' OR financial_paid_at IS NOT NULL OR applied_at IS NOT NULL) THEN -1
-  WHEN state IN ('created', 'submitted', 'reconciliation_required','manual_review_required') OR (state IN ('failed','canceled','expired') AND NOT financial_outcome_resolved AND NOT (
+  WHEN closed_by_sep_admission_command_id IS NULL AND (state IN ('created', 'submitted', 'reconciliation_required','manual_review_required') OR (state IN ('failed','canceled','expired') AND NOT financial_outcome_resolved AND NOT (
       (state = 'canceled' AND purpose = 'installment_repayment' AND failure_code = 'session_creation_retry_exhausted' AND submitted_at IS NULL AND (payment_url IS NULL OR btrim(payment_url) = ''))
       OR (state = 'expired' AND purpose = 'installment_repayment' AND submitted_at IS NULL AND (payment_url IS NULL OR btrim(payment_url) = '') AND (financial_payment_session_id IS NULL OR btrim(financial_payment_session_id) = ''))
-    )) THEN 0 ELSE 1 END,
+    ))) THEN 0 ELSE 1 END,
   CASE WHEN purpose = 'checkout_first_installment' AND EXISTS (SELECT 1 FROM payment_attempts newer WHERE newer.retry_of_attempt_id=payment_attempts.id) THEN 1 ELSE 0 END,
   created_at DESC,
   updated_at DESC,
