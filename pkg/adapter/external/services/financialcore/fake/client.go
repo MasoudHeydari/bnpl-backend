@@ -60,14 +60,17 @@ type Client struct {
 	rules           *fakereply.Conn
 	defaultProvider string
 
-	mu                         sync.Mutex
-	obligations                map[source]obligation
-	obligationsByID            map[string]source
-	entitlements               map[source]*entitlement
-	entitlementsByID           map[string]*entitlement
-	checkouts                  map[string]*checkout
-	checkoutsByIntent          map[string]*checkout
-	checkoutsBySession         map[string]*checkout
+	mu                       sync.Mutex
+	obligations              map[source]obligation
+	obligationsByID          map[string]source
+	entitlements             map[source]*entitlement
+	entitlementsByID         map[string]*entitlement
+	checkouts                map[string]*checkout
+	checkoutsByIntent        map[string]*checkout
+	checkoutsBySession       map[string]*checkout
+	sepAdmissionsByOperation map[string]*checkoutSepAdmission
+	sepAdmissionsByID        map[string]*checkoutSepAdmission
+
 	collections                map[uuid.UUID]*collection
 	collectionsByID            map[string]*collection
 	collectionPrepareKeys      map[string]*collection
@@ -150,15 +153,18 @@ func New(config Config, clk clock.Clock) (*Client, error) {
 	}
 
 	return &Client{
-		clock:                      clk,
-		config:                     config,
-		obligations:                make(map[source]obligation),
-		obligationsByID:            make(map[string]source),
-		entitlements:               make(map[source]*entitlement),
-		entitlementsByID:           make(map[string]*entitlement),
-		checkouts:                  make(map[string]*checkout),
-		checkoutsByIntent:          make(map[string]*checkout),
-		checkoutsBySession:         make(map[string]*checkout),
+		clock:                    clk,
+		config:                   config,
+		obligations:              make(map[source]obligation),
+		obligationsByID:          make(map[string]source),
+		entitlements:             make(map[source]*entitlement),
+		entitlementsByID:         make(map[string]*entitlement),
+		checkouts:                make(map[string]*checkout),
+		checkoutsByIntent:        make(map[string]*checkout),
+		checkoutsBySession:       make(map[string]*checkout),
+		sepAdmissionsByOperation: make(map[string]*checkoutSepAdmission),
+		sepAdmissionsByID:        make(map[string]*checkoutSepAdmission),
+
 		collections:                make(map[uuid.UUID]*collection),
 		collectionsByID:            make(map[string]*collection),
 		collectionPrepareKeys:      make(map[string]*collection),

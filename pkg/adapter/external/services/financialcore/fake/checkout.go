@@ -42,13 +42,17 @@ type entitlement struct {
 
 type checkout struct {
 	receipt[checkoutpayment.CreateCheckoutPaymentResult]
-	source       source
-	obligationID string
-	receivable   *entitlement
-	createdAt    time.Time
-	completedAt  time.Time
-	status       checkoutpayment.PaymentStatus
-	outcome      string
+	source           source
+	obligationID     string
+	receivable       *entitlement
+	createdAt        time.Time
+	completedAt      time.Time
+	status           checkoutpayment.PaymentStatus
+	outcome          string
+	wire             *paymentv1.CreateCheckoutPaymentRequest
+	sepEvidence      *SEPVerifyEvidence
+	sepAdmission     *checkoutSepAdmission
+	sepReplacementOf *checkout
 }
 
 // PrepareCollectionObligation creates or recovers one collection obligation for the exact source.
@@ -218,6 +222,10 @@ func (c *Client) CreateCheckoutPayment(
 		}
 
 		c.advanceCheckout(previous, now)
+		if previous.sepAdmission != nil {
+			return checkoutpayment.CreateCheckoutPaymentResult{}, precondition(op, "SEP admission requires the distinct replacement RPC")
+		}
+
 		switch previous.status {
 		case checkoutpayment.FailedPaymentStatus, checkoutpayment.ExpiredPaymentStatus, checkoutpayment.CanceledPaymentStatus:
 			// A definitive unsuccessful prior attempt permits a new session.
@@ -259,6 +267,7 @@ func (c *Client) CreateCheckoutPayment(
 		status:       result.Status,
 		outcome:      outcome,
 		receivable:   obligation.receivable,
+		wire:         wire,
 	}
 	c.checkouts[input.IdempotencyKey] = entry
 	c.checkoutsByIntent[result.PaymentIntentID] = entry
@@ -301,7 +310,7 @@ func (c *Client) GetPaymentStatus(ctx context.Context, input checkoutpayment.Get
 		selected = &selectedAttemptID
 	}
 
-	return checkoutpayment.GetPaymentStatusResult{
+	result := checkoutpayment.GetPaymentStatusResult{
 		PaymentAttemptID: selected,
 		PaymentIntentID:  entry.result.PaymentIntentID,
 		Status:           entry.status,
@@ -310,7 +319,9 @@ func (c *Client) GetPaymentStatus(ctx context.Context, input checkoutpayment.Get
 		CreatedAt:        entry.createdAt,
 		ExpiresAt:        entry.result.ExpiresAt,
 		CompletedAt:      entry.completedAt,
-	}, nil
+	}
+	c.observeSEPStatus(entry, &result)
+	return result, nil
 }
 
 // SetCheckoutOutcome changes one test session without a public endpoint.
@@ -333,7 +344,7 @@ func (c *Client) SetCheckoutOutcome(intentID string, status checkoutpayment.Paym
 	}
 
 	now := c.clock.Now().UTC()
-	if entry.status != checkoutpayment.ProcessingPaymentStatus && !now.Before(entry.result.ExpiresAt) {
+	if entry.sepAdmission == nil && entry.status != checkoutpayment.ProcessingPaymentStatus && !now.Before(entry.result.ExpiresAt) {
 		c.finishCheckout(entry, checkoutpayment.ExpiredPaymentStatus, entry.result.ExpiresAt)
 
 		return precondition(op, "expired payment cannot transition")
@@ -354,6 +365,10 @@ func (c *Client) SetCheckoutOutcome(intentID string, status checkoutpayment.Paym
 }
 
 func (c *Client) advanceCheckout(entry *checkout, now time.Time) {
+	if entry.sepAdmission != nil {
+		return
+	}
+
 	switch entry.status {
 	case checkoutpayment.SucceededPaymentStatus, checkoutpayment.FailedPaymentStatus, checkoutpayment.ExpiredPaymentStatus, checkoutpayment.CanceledPaymentStatus:
 		return
@@ -380,6 +395,10 @@ func (c *Client) advanceCheckout(entry *checkout, now time.Time) {
 
 func (c *Client) expireCheckouts(now time.Time) {
 	for _, entry := range c.checkouts {
+		if entry.sepAdmission != nil {
+			continue
+		}
+
 		switch entry.status {
 		case checkoutpayment.RequiresActionPaymentStatus:
 			if !now.Before(entry.result.ExpiresAt) {

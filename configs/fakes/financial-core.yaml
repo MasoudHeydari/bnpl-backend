@@ -24,14 +24,12 @@ services:
             outcome: state
       AdmitSepRetry:
         otherwise:
-          error:
-            code: UNIMPLEMENTED
-            message: Candidate RPC not wired yet
+          simulate:
+            outcome: state
       CreateSepReplacementCheckout:
         otherwise:
-          error:
-            code: UNIMPLEMENTED
-            message: Candidate RPC not wired yet
+          simulate:
+            outcome: state
   parstis.financial.collectionobligation.v1.CollectionObligationService:
     methods:
       PrepareCollectionObligation:
