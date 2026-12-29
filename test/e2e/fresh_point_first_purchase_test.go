@@ -1056,6 +1056,31 @@ WHERE c.id=$1 AND policy->>'family'='merchant_provisioning' AND jsonb_array_leng
 	require.NoError(t, db.QueryRow(ctx, `SELECT c.financing_plan_version_id,(SELECT count(*) FROM bnpl.payment_attempts pa WHERE pa.contract_id=c.id) FROM bnpl.checkout_sessions s JOIN bnpl.contracts c ON c.id=s.contract_id WHERE s.public_token=$1`, monthlySession.Token).Scan(&actualMonthlyVersion, &monthlyAttempts))
 	require.Equal(t, monthlyID, actualMonthlyVersion)
 	require.Zero(t, monthlyAttempts, "no-upfront purchase must not create a Payment Attempt")
+	// Revoke an actual exact eligibility and terminate an unrelated governing
+	// Annex after the customer obtained Offers. Neither action may create a
+	// new financial record or invalidate the healthy primary plan.
+	eligibilityAuth := withNewCommand(auth)
+	eligibilitySession := callPaymentLinkAcceptance(t, router, paymentLinkAcceptanceRequest{method: http.MethodPost, path: base + link.Data.PublicToken + "/checkout/sessions", auth: eligibilityAuth, status: http.StatusCreated, body: `{"requested_amount_minor":10000000,"currency":"IRR"}`})
+	eligibilityPath := base + "checkout/sessions/" + eligibilitySession.Token
+	eligibilityOffer := callPaymentLinkAcceptance(t, router, paymentLinkAcceptanceRequest{method: http.MethodPut, path: eligibilityPath + "/selection", auth: eligibilityAuth, status: http.StatusOK, body: fmt.Sprintf(`{"plan_version_id":%q,"expected_evaluation_generation":%d}`, extraVersion.Data.ID.String(), eligibilitySession.EvaluationGeneration)})
+	require.NotNil(t, eligibilityOffer.Offer)
+	require.Equal(t, "approved", string(eligibilityOffer.Offer.Outcome))
+	eligibilityAdmin := onboardingCommand(localFakeProviderActor(permission.MerchantFinancingEligibilitiesManageAny, permission.MerchantPurchaseChannelEligibilitiesManageAny))
+	client.post("/admin/merchant/onboarding-points/eligibility", withNewCommand(eligibilityAdmin), map[string]any{"merchant_id": merchant, "point_id": point, "plan_id": extraPlan.Data.ID, "plan_version_id": extraVersion.Data.ID, "status": "revoked"}, http.StatusOK)
+	assertPointConfirmationBlocked(t, ctx, router, db, financialObserver, eligibilityAuth, eligibilityPath, eligibilityOffer.EvaluationGeneration, http.StatusForbidden, cerr.CodeForbidden)
+
+	annexAuth := withNewCommand(otherAuth)
+	annexSession := callPaymentLinkAcceptance(t, router, paymentLinkAcceptanceRequest{method: http.MethodPost, path: base + link.Data.PublicToken + "/checkout/sessions", auth: annexAuth, status: http.StatusCreated, body: `{"requested_amount_minor":10000000,"currency":"IRR"}`})
+	annexPath := base + "checkout/sessions/" + annexSession.Token
+	annexOffer := callPaymentLinkAcceptance(t, router, paymentLinkAcceptanceRequest{method: http.MethodPut, path: annexPath + "/selection", auth: annexAuth, status: http.StatusOK, body: fmt.Sprintf(`{"plan_version_id":%q,"expected_evaluation_generation":%d}`, monthlyID.String(), annexSession.EvaluationGeneration)})
+	require.NotNil(t, annexOffer.Offer)
+	require.Equal(t, "approved", string(annexOffer.Offer.Outcome))
+	client.post("/admin/agreements/"+monthlyDocument.ID.String()+"/terminate", withNewCommand(adminHeaders), map[string]any{"command_id": uuid.NewString()}, http.StatusOK)
+	var terminated model.AgreementStatus
+	require.NoError(t, db.QueryRow(ctx, `SELECT status FROM bnpl.agreements WHERE id=$1`, monthlyDocument.ID).Scan(&terminated))
+	require.Equal(t, model.TerminatedAgreementStatus, terminated)
+	assertPointConfirmationBlocked(t, ctx, router, db, financialObserver, annexAuth, annexPath, annexOffer.EvaluationGeneration, http.StatusForbidden, cerr.CodeForbidden)
+
 	// Keep an uncommitted buyer offer on the live Point before suspending it.
 	suspendAuth := withNewCommand(auth)
 	suspendSession := callPaymentLinkAcceptance(t, router, paymentLinkAcceptanceRequest{method: http.MethodPost, path: base + link.Data.PublicToken + "/checkout/sessions", auth: suspendAuth, status: http.StatusCreated, body: `{"requested_amount_minor":10000000,"currency":"IRR"}`})
