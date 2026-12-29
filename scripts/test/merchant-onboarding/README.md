@@ -102,6 +102,10 @@ $P select --draft-id "$DRAFT_ID" --revision 1 --channel-id "$SALES_CHANNEL_ID" \
   --state-file "$S" --confirm-write
 $P seal --draft-id "$DRAFT_ID" --revision "$DRAFT_REVISION" --state-file "$S" --confirm-write
 $P status --draft-id "$DRAFT_ID" --state-file "$S"
+$P advance --draft-id "$DRAFT_ID" --state-file "$S" --confirm-write
+# When advance returns available_plans, select the exact offered versions.
+$P plans --draft-id "$DRAFT_ID" --plan-version-id "$PLAN_VERSION_ID" \
+  --state-file "$S" --confirm-write
 $P document --agreement-id "$AGREEMENT_ID" --output scripts/test/.local/point-agreement.pdf
 ```
 
@@ -115,10 +119,13 @@ It does not fabricate consent.
 $P accept-master --agreement-id "$AGREEMENT_ID" --template-id "$TEMPLATE_ID" \
   --template-version "$TEMPLATE_VERSION" --document-sha256 "$PDF_SHA256" \
   --reviewed-pdf scripts/test/.local/point-agreement.pdf --state-file "$S" --confirm-write
-# Use accept-annex for a separately reviewed Annex, with its own exact PDF/metadata.
+# Resume ordinary checks and review each selected plan's separate Annex.
+$P advance --draft-id "$DRAFT_ID" --state-file "$S" --confirm-write
+# Use accept-annex for every separately reviewed Annex, with its own exact PDF/metadata.
 $P activate-point --point-id "$POINT_ID" --revision "$POINT_REVISION" \
   --state-file "$S" --confirm-write
 $P publish --point-id "$POINT_ID" --revision "$ACTIVATION_REVISION" \
+  --plan-id "$PLAN_ID" --plan-version-id "$PLAN_VERSION_ID" \
   --state-file "$S" --token-output scripts/test/.local/point-link-token.txt --confirm-write
 ```
 
@@ -126,9 +133,27 @@ The first activation revision is 1; the initial pending lifecycle revision is
 0. Obtain both from the actual wizard, not guessed constants. Publication is an
 explicit operation, and its token is not emitted to shared state or printed by
 this CLI. Supply a new private `--token-output` file only if you need the token.
-The orchestration/exception commands are currently internal application commands;
-this script does not call an unregistered route or silently execute admin review,
-eligibility approval, or an acceptance on behalf of the signer. Stop at any
-unresolved step shown by `status`; the first-purchase validation is separate.
+The onboarding transport is currently registered in the Development build only.
+The CLI does not silently execute admin review, eligibility approval, or acceptance
+on behalf of the signer. For a real exception, use the authorized admin actor
+with participation read/manage permissions:
+
+```bash
+$P admin-list --status review_required
+$P admin-detail --draft-id "$DRAFT_ID" --merchant-id "$MERCHANT_ID"
+$P admin-history --draft-id "$DRAFT_ID" --merchant-id "$MERCHANT_ID"
+$P admin-review --draft-id "$DRAFT_ID" --merchant-id "$MERCHANT_ID" \
+  --revision "$REVIEW_REVISION" --decision retry --reason "Reviewed exception" \
+  --state-file "$S" --confirm-write
+```
+
+Approval/retry authorizes ordinary checks, not actual activation, consent, or
+financial activity. The merchant calls advance again after approval. To perform
+an explicit point lifecycle action use `lifecycle` (merchant scope) or
+`admin-lifecycle` (explicit `--merchant-id` and admin permission), providing
+`--point-id`, exact `--revision`, `--status` (suspended, pending_readiness or
+terminated), `--reason`, state/replay and confirmation. Resume moves to pending
+readiness; activation and publication remain separate. Stop at unresolved steps
+shown by status or advance; first-purchase validation is separate.
 
 Offline verification: `python3 -B -m unittest discover -s scripts/test/merchant-onboarding -p 'test_point_onboarding_flow.py'`.

@@ -26,7 +26,9 @@ class PointOnboardingTests(unittest.TestCase):
     def args(self, **kwargs):
         return argparse.Namespace(**({key: None for key in (
             "draft_id", "channel_id", "agreement_id", "template_id", "document_sha256", "reviewed_pdf",
-            "point_id", "output", "token_output", "replay_key", "revision", "template_version")}
+            "point_id", "output", "token_output", "replay_key", "revision", "template_version",
+            "plan_id", "plan_version_id", "merchant_id", "stage", "status", "reason", "decision",
+            "limit", "before_revision", "after_id", "after_created_at", "order")}
             | kwargs))
 
     def test_select_and_seal_are_exact_and_outletless(self):
@@ -59,8 +61,13 @@ class PointOnboardingTests(unittest.TestCase):
     def test_publish_uses_exact_point_and_never_returns_secret(self):
         session = Session()
         point = uid()
-        result = execute(session, "publish", self.args(point_id=point, revision=1))
-        self.assertEqual(session.calls[0][1]["body"], {"point_id": point, "expected_activation_revision": 1})
+        plan, version = uid(), uid()
+        with self.assertRaises(FlowError):
+            execute(session, "publish", self.args(point_id=point, revision=1))
+        self.assertEqual(session.calls, [])
+        result = execute(session, "publish", self.args(point_id=point, revision=1, plan_id=plan, plan_version_id=[version]))
+        self.assertEqual(session.calls[0][1]["body"], {"point_id": point, "expected_activation_revision": 1,
+                                                        "plan_id": plan, "plan_version_id": version})
         self.assertNotIn("public_token", result["data"])
         self.assertTrue(session.calls[0][0].sensitive_response)
 
@@ -71,3 +78,40 @@ class PointOnboardingTests(unittest.TestCase):
         self.assertEqual(session.calls[0][1]["query"], {"draft_id": draft})
         execute(session, "activate-point", self.args(point_id=point, revision=0))
         self.assertEqual(session.calls[1][1]["body"], {"expected_revision": 0})
+
+    def test_plans_and_advance_use_actual_merchant_application_routes(self):
+        session = Session()
+        draft, version1, version2 = uid(), uid(), uid()
+        execute(session, "advance", self.args(draft_id=draft))
+        op, call = session.calls[0]
+        self.assertEqual(op.actor, "merchant")
+        self.assertIsNone(call["body"])
+        self.assertEqual(call["params"], {"draft_id": draft})
+        with self.assertRaises(FlowError):
+            execute(session, "plans", self.args(draft_id=draft, plan_version_id=[version1, version1]))
+        self.assertEqual(len(session.calls), 1)
+        execute(session, "plans", self.args(draft_id=draft, plan_version_id=[version1, version2]))
+        op, call = session.calls[1]
+        self.assertTrue(op.idempotent)
+        self.assertEqual(call["body"], {"plan_version_ids": [version1, version2]})
+
+    def test_lifecycle_and_admin_review_preserve_actor_boundaries(self):
+        session = Session()
+        merchant, point, draft = uid(), uid(), uid()
+        with self.assertRaises(FlowError):
+            execute(session, "lifecycle", self.args(point_id=point, revision=1, status="active", reason="manual"))
+        execute(session, "lifecycle", self.args(point_id=point, revision=1, status="suspended", reason="manual"))
+        op, call = session.calls[0]
+        self.assertEqual(op.actor, "merchant")
+        self.assertNotIn("external_merchant_id", call["body"])
+        execute(session, "admin-lifecycle", self.args(point_id=point, revision=2, status="pending_readiness",
+                                                       reason="reviewed", merchant_id=merchant))
+        op, call = session.calls[1]
+        self.assertEqual(op.actor, "admin")
+        self.assertEqual(call["body"]["external_merchant_id"], merchant)
+        execute(session, "admin-review", self.args(draft_id=draft, merchant_id=merchant, revision=1,
+                                                    decision="retry", reason="reviewed"))
+        self.assertEqual(session.calls[2][1]["body"], {"external_merchant_id": merchant, "expected_review_revision": 1,
+                                                        "action": "retry", "reason": "reviewed"})
+        execute(session, "admin-history", self.args(draft_id=draft, merchant_id=merchant, before_revision=2, limit=3))
+        self.assertEqual(session.calls[3][1]["query"], {"external_merchant_id": merchant, "before_revision": 2, "limit": 3})
