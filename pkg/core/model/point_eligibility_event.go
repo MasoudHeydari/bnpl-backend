@@ -15,7 +15,7 @@ type PointEligibilityScope struct {
 	PlanVersionID     FinancingPlanVersionID
 }
 
-// PointEligibilityEvent is a durable BNPL operator action, not a Merchant observation.
+// PointEligibilityEvent is a durable BNPL authorization (operator or system-policy receipt), not a Merchant observation.
 type PointEligibilityEvent struct {
 	Scope      PointEligibilityScope
 	Status     EligibilityStatus

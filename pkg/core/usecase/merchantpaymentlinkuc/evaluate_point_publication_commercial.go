@@ -19,6 +19,7 @@ func (uc *UseCase) EvaluatePointPublicationCommercial(
 	auth permission.AuthContext,
 	pointID model.MerchantAcceptancePointID,
 	expectedRevision int64,
+	selection model.PointActivationPlanSelection,
 ) error {
 	const op = "merchantpaymentlinkuc.UseCase.EvaluatePointPublicationCommercial"
 
@@ -40,5 +41,5 @@ func (uc *UseCase) EvaluatePointPublicationCommercial(
 		return cerr.ServiceUnavailable(fmt.Errorf("%s: point publication policy is not configured", op))
 	}
 
-	return uc.evaluatePointPublicationCommercial(ctx, workspace, pointID, expectedRevision)
+	return uc.evaluatePointPublicationCommercial(ctx, workspace, pointID, expectedRevision, selection)
 }

@@ -90,3 +90,10 @@ type PointCheckoutPreparation struct {
 	Now                         time.Time
 	ExpiresAt                   time.Time
 }
+
+// PointCheckoutPlanTxQueryer reads the immutable plan binding for an exact
+// published source. For internal shadow sources the zero value denotes no
+// published plan.
+type PointCheckoutPlanTxQueryer interface {
+	ReadPointCheckoutPlan(context.Context, model.PointCheckoutSource) (model.PointActivationPlanSelection, error)
+}

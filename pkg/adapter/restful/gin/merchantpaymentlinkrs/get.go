@@ -10,7 +10,7 @@ import (
 // Get handles GET /api/v1/merchant/payment/links/{id}.
 //
 //	@Summary		Get merchant payment link
-//	@Description	Returns one payment-link version owned by the authenticated merchant. Never returns public_token plaintext.
+//	@Description	Returns one authorized Outlet link version or published Point link version of the authenticated merchant. Point requires ALL_OUTLETS scope; unpublished Point links are excluded. Never returns public_token plaintext.
 //	@Description	Requires bnpl:merchantpaymentlinks:read:merchant.
 //	@Tags			Merchant Payment Links
 //	@Produce		json

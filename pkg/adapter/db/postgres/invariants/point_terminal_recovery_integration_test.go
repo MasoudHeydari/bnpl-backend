@@ -218,9 +218,10 @@ func newPointTerminalRecoveryFixtureWithPlan(t *testing.T, batchSize int, upfron
 	}
 
 	var (
-		pointID model.MerchantAcceptancePointID
-		signer  model.SubjectID
-		proof   model.PointActivationEvidence
+		pointID   model.MerchantAcceptancePointID
+		signer    model.SubjectID
+		proof     model.PointActivationEvidence
+		planProof model.PointActivationPlanEvidence
 	)
 	err := f.runtime.Pool.QueryRow(f.ctx, `
 		SELECT an.acceptance_point_id, mc.actor_subject_id,
@@ -235,24 +236,25 @@ func newPointTerminalRecoveryFixtureWithPlan(t *testing.T, batchSize int, upfron
 	).Scan(
 		&pointID,
 		&signer,
-		&proof.PlanVersionID,
+		&planProof.PlanVersionID,
 		&proof.Master.ID,
 		&proof.Master.TemplateID,
 		&proof.Master.TemplateVersion,
 		&proof.Master.DocumentSHA256,
 		&proof.MasterConsentCommandID,
-		&proof.Annex.ID,
-		&proof.Annex.TemplateID,
-		&proof.Annex.TemplateVersion,
-		&proof.Annex.DocumentSHA256,
-		&proof.AnnexConsentCommandID,
+		&planProof.Annex.ID,
+		&planProof.Annex.TemplateID,
+		&planProof.Annex.TemplateVersion,
+		&planProof.Annex.DocumentSHA256,
+		&planProof.AnnexConsentCommandID,
 	)
 	require.NoError(t, err)
 
 	policiesAt := time.Now().UTC().Truncate(time.Microsecond)
-	proof.CommissionPolicy = insertActivationPointPolicy(t, f, pointID, "merchant_commission", policiesAt)
-	proof.SettlementPolicy = insertActivationPointPolicy(t, f, pointID, "merchant_settlement", policiesAt)
-	proof.ApprovalRevision = 1
+	planProof.CommissionPolicy = insertActivationPointPolicy(t, f, pointID, "merchant_commission", policiesAt)
+	planProof.SettlementPolicy = insertActivationPointPolicy(t, f, pointID, "merchant_settlement", policiesAt)
+	planProof.ApprovalRevision = 1
+	proof.Plans = []model.PointActivationPlanEvidence{fixtureActivationPlan(t, f, pointID, planProof, policiesAt)}
 	proof.MerchantReferenceVersion = 3
 	proof.SettlementDestination.ID = model.ExternalSettlementDestinationID(uuid.New())
 	proof.SettlementDestination.Version = 2
@@ -300,6 +302,7 @@ func newPointTerminalRecoveryFixtureWithPlan(t *testing.T, batchSize int, upfron
 			tx,
 			scope,
 			revision,
+			proof.Plans[0].PointActivationPlanSelection,
 			linkID,
 			uuid.NewString(),
 			time.Now().UTC(),
@@ -493,8 +496,8 @@ func (fx *pointTerminalRecoveryFixture) seedPurchase(t *testing.T, key string, c
 			FROM contracts c JOIN policy_assignments a ON a.policy_id=$2 AND a.subject_id=$4
 			JOIN policy_assignments b ON b.policy_id=$3 AND b.subject_id=$4 WHERE c.id=$1`,
 			in.ContractID,
-			fx.proof.CommissionPolicy.ID,
-			fx.proof.SettlementPolicy.ID,
+			fx.proof.Plans[0].CommissionPolicy.ID,
+			fx.proof.Plans[0].SettlementPolicy.ID,
 			fx.scope.AcceptancePointID.String(),
 		)
 		require.NoError(t, err)

@@ -26,6 +26,7 @@ func (uc *UseCase) LockPointLinkPublicationEvidence(
 	sources PointAnnexDraftSources,
 	scope model.MerchantPointPaymentLinkScope,
 	readActivation func(context.Context, repo.Tx, model.MerchantPointPaymentLinkScope) (model.PointActivationEvidence, error),
+	selection model.PointActivationPlanSelection,
 ) (PointLinkPublicationEvidence, error) {
 	const op = "agreementuc.UseCase.LockPointLinkPublicationEvidence"
 
@@ -33,22 +34,39 @@ func (uc *UseCase) LockPointLinkPublicationEvidence(
 		return PointLinkPublicationEvidence{}, cerr.InternalError(fmt.Errorf("%s: scoped activation reader is required", op))
 	}
 
-	local, err := uc.lockPointLocalEvidence(ctx, tx, sources, scope, model.ActiveAcceptancePointStatus)
-	if err != nil {
-		return PointLinkPublicationEvidence{}, err
-	}
-
 	activation, err := readActivation(ctx, tx, scope)
 	if err != nil {
 		return PointLinkPublicationEvidence{}, fmt.Errorf("%s: load exact active lifecycle record: %w", op, err)
 	}
 
+	if !selection.IsValid() {
+		return PointLinkPublicationEvidence{}, cerr.Conflict(fmt.Errorf("%s: exact publication plan is required", op))
+	}
+
+	proof, ok := activation.ExactPlan(selection)
+	if !ok {
+		return PointLinkPublicationEvidence{}, cerr.Conflict(fmt.Errorf("%s: selected plan is absent from the activation bundle", op))
+	}
+
+	local, err := uc.lockPointLocalEvidence(
+		ctx,
+		tx,
+		sources,
+		scope,
+		model.ActiveAcceptancePointStatus,
+		selection,
+	)
+	if err != nil {
+		return PointLinkPublicationEvidence{}, err
+	}
+
 	if local.Point.LifecycleRevision <= 0 || !activation.SettlementDestination.IsValid() ||
-		activation.Master != local.Master || activation.Annex != local.Annex ||
+		activation.Master != local.Master || proof.Annex != local.Annex ||
 		activation.MasterConsentCommandID != local.Legal.MasterConsentCommandID ||
-		activation.AnnexConsentCommandID != local.Legal.AnnexConsentCommandID ||
-		activation.PlanVersionID != local.PlanVersionID || activation.ApprovalRevision != local.ApprovalRevision ||
-		activation.CommissionPolicy != local.CommissionPolicy || activation.SettlementPolicy != local.SettlementPolicy ||
+		proof.AnnexConsentCommandID != local.Legal.AnnexConsentCommandID ||
+		proof.PlanVersionID != local.PlanVersionID || proof.ApprovalRevision != local.ApprovalRevision ||
+		proof.AcceptedPurchaseLimits != local.AcceptedPurchaseLimits ||
+		proof.CommissionPolicy != local.CommissionPolicy || proof.SettlementPolicy != local.SettlementPolicy ||
 		local.Point.ValidateCurrentSalesChannel(activation.Channel) != nil {
 		return PointLinkPublicationEvidence{}, cerr.Conflict(fmt.Errorf("%s: active point approval no longer matches current facts", op))
 	}

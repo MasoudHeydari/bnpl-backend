@@ -2,21 +2,27 @@ package merchantparticipationrs
 
 import (
 	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"strings"
 	"testing"
 
+	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
-	"github.com/parstis/bnpl-backend/pkg/core/model"
+	"github.com/stretchr/testify/require"
 
+	"github.com/parstis/bnpl-backend/pkg/core/model"
+	"github.com/parstis/bnpl-backend/pkg/core/permission"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/merchantparticipationuc"
-	"github.com/stretchr/testify/require"
 )
 
 func TestWizardResponseProjectionPreservesWire(t *testing.T) {
 	sample := merchantparticipationuc.OnboardingWizardStatus{
-		CompletedStages: []string{},
-		Points:          []merchantparticipationuc.OnboardingWizardPoint{{Eligibility: []repo.OnboardingWizardEligibility{}, Annexes: []merchantparticipationuc.OnboardingWizardDocument{}, PaymentLinks: repo.OnboardingWizardPaymentLinks{PreparedCount: 2, PublishedCount: 1}}},
-		NextActions:     []string{"issue_link"}, CanIssuePreviewPaymentLink: true,
+		CompletedStages:       []string{},
+		PublicationReadyPlans: []model.PointActivationPlanSelection{{PlanID: model.FinancingPlanID{1}, PlanVersionID: model.FinancingPlanVersionID{2}}},
+		Points:                []merchantparticipationuc.OnboardingWizardPoint{{Eligibility: []repo.OnboardingWizardEligibility{}, Annexes: []merchantparticipationuc.OnboardingWizardDocument{}, PaymentLinks: repo.OnboardingWizardPaymentLinks{PreparedCount: 2, PublishedCount: 1}}},
+		NextActions:           []string{"issue_link"}, CanIssuePreviewPaymentLink: true,
 	}
 	for _, old := range []merchantparticipationuc.OnboardingWizardStatus{{}, sample} {
 		before, err := json.Marshal(old)
@@ -53,4 +59,99 @@ func TestWizardTransportUUIDAndReadinessGolden(t *testing.T) {
 	require.Contains(t, string(after), `"agreement_documents_access":"restricted"`)
 	require.Contains(t, string(after), `"sales_channel_id":"channel-1"`)
 	require.Contains(t, string(after), `"settlement_readiness":"destination_changed"`)
+}
+
+func TestPointLifecycleTransportScopesAndRejectsSpoofedMerchant(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	point := uuid.NewString()
+	merchant := uuid.NewString()
+	command := uuid.NewString()
+	actor := permission.AuthContext{SubjectID: model.SubjectID{1}, TenantID: model.TenantID{2}, ContextID: model.ContextID{3}, Permissions: []string{permission.MerchantParticipationsSubmitMerchant.Code}}
+	for _, tc := range []struct {
+		name  string
+		admin bool
+		body  string
+		valid bool
+	}{
+		{"merchant suspend", false, `{"expected_revision":0,"status":"suspended","reason":"own sale pause"}`, true},
+		{"merchant cannot spoof owner", false, `{"expected_revision":0,"status":"suspended","reason":"pause","external_merchant_id":"` + merchant + `"}`, false},
+		{"merchant cannot directly activate", false, `{"expected_revision":0,"status":"active","reason":"pause"}`, false},
+		{"only one command document", false, `{"expected_revision":0,"status":"suspended","reason":"pause"}{}`, false},
+		{"missing revision", false, `{"status":"suspended","reason":"pause"}`, false},
+		{"admin exact scope", true, `{"external_merchant_id":"` + merchant + `","expected_revision":1,"status":"pending_readiness","reason":"hold resolved"}`, true},
+		{"admin missing scope", true, `{"expected_revision":0,"status":"terminated","reason":"close"}`, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			rr := httptest.NewRecorder()
+			c, _ := gin.CreateTestContext(rr)
+			req := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(tc.body))
+			req.Header.Set("Content-Type", "application/json")
+			req.Header.Set("Idempotency-Key", command)
+			c.Request = req.WithContext(permission.WithAuthContext(req.Context(), actor))
+			c.Params = gin.Params{{Key: "point_id", Value: point}}
+			input, ok := toPointLifecycleInput(c, tc.admin)
+			require.Equal(t, tc.valid, ok)
+			if !tc.valid {
+				require.GreaterOrEqual(t, rr.Code, 400)
+				return
+			}
+
+			require.Equal(t, point, input.PointID.String())
+			require.Equal(t, command, input.CommandID.String())
+			require.Equal(t, actor, input.Auth)
+			if tc.admin {
+				require.Equal(t, merchant, input.AdminMerchant.String())
+			} else {
+				require.True(t, input.AdminMerchant.IsZero())
+			}
+		})
+	}
+}
+
+func TestAdminOnboardingAuditNotInMerchantWizard(t *testing.T) {
+	status := merchantparticipationuc.OnboardingWizardStatus{
+		AdminReview: &model.OnboardingApplicationReview{DraftID: model.MerchantOnboardingDraftID{1}, Revision: 7, Reason: "private operator note", Actor: model.SubjectID{9}},
+	}
+	merchant, err := json.Marshal(toOnboardingWizardStatusResponse(status))
+	require.NoError(t, err)
+	require.NotContains(t, string(merchant), "private operator note")
+	require.NotContains(t, string(merchant), "actor_subject_id")
+	admin, err := json.Marshal(toAdminOnboardingDetailResponse(status))
+	require.NoError(t, err)
+	require.Contains(t, string(admin), "private operator note")
+	require.Contains(t, string(admin), "actor_subject_id")
+	require.Contains(t, string(admin), `"revision":7`)
+}
+
+func TestOnboardingPlanSelectionTransportAcceptsOnlyExactVersionIDs(t *testing.T) {
+	draft := uuid.NewString()
+	id := uuid.NewString()
+	cmd := uuid.NewString()
+	for _, tc := range []struct {
+		body  string
+		valid bool
+	}{
+		{`{"plan_version_ids":["` + id + `"]}`, true},
+		{`{"plan_version_ids":[]}`, false},
+		{`{"plan_version_ids":["00000000-0000-0000-0000-000000000000"]}`, false},
+		{`{"plan_version_ids":["` + id + `"],"max_purchase_amount_minor":9999999}`, false},
+		{`{"plan_version_ids":["` + id + `"],"merchant_id":"` + uuid.NewString() + `"}`, false},
+	} {
+		rr := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(rr)
+		c.Request = httptest.NewRequest(http.MethodPost, "/", strings.NewReader(tc.body))
+		c.Request.Header.Set("Content-Type", "application/json")
+		c.Request.Header.Set("Idempotency-Key", cmd)
+		c.Params = gin.Params{{Key: "draft_id", Value: draft}}
+		gotDraft, gotCommand, versions, ok := toOnboardingPlanSelectionInput(c)
+		require.Equal(t, tc.valid, ok, tc.body)
+		if ok {
+			require.Equal(t, draft, gotDraft.String())
+			require.Equal(t, cmd, gotCommand.String())
+			require.Len(t, versions, 1)
+			require.Equal(t, id, versions[0].String())
+		} else {
+			require.GreaterOrEqual(t, rr.Code, 400)
+		}
+	}
 }

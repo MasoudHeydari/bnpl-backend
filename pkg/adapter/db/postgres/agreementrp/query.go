@@ -54,6 +54,10 @@ const agreementColumns = `
 	business_partner_id,
 	acceptance_point_id,
 	master_agreement_id,
+	CASE WHEN agreement_type = 'acceptance_point_commercial_annex' THEN
+		(terms_snapshot #>> '{merchant_terms,0,plan_id}')::uuid END AS annex_plan_id,
+	CASE WHEN agreement_type = 'acceptance_point_commercial_annex' THEN
+		(terms_snapshot #>> '{merchant_terms,0,plan_version_id}')::uuid END AS annex_plan_version_id,
 	status,
 	change_kind,
 	predecessor_id,
@@ -426,6 +430,17 @@ func Create[Q postgres.Queryer](
 
 	if !params.Status.IsValid() {
 		return model.Agreement{}, fmt.Errorf("%s: %w", op, model.ErrInvalidAgreementStatus)
+	}
+
+	if params.AnnexPlanID != nil || params.AnnexPlanVersionID != nil {
+		var terms model.MerchantAgreementTerms
+		if params.AgreementType != model.AcceptancePointCommercialAnnexAgreementType ||
+			params.AnnexPlanID == nil || params.AnnexPlanVersionID == nil ||
+			params.AnnexPlanID.IsZero() || params.AnnexPlanVersionID.IsZero() ||
+			json.Unmarshal(params.TermsSnapshot, &terms) != nil || len(terms.Rows) != 1 ||
+			terms.Rows[0].PlanID != *params.AnnexPlanID || terms.Rows[0].PlanVersionID != *params.AnnexPlanVersionID {
+			return model.Agreement{}, fmt.Errorf("%s: %w", op, model.ErrPointTermsNotCovered)
+		}
 	}
 
 	err := postgres.RequiredTimes(map[string]time.Time{"created_at": params.CreatedAt})

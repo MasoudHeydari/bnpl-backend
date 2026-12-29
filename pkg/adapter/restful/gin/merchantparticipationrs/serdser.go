@@ -3,6 +3,7 @@ package merchantparticipationrs
 import (
 	"encoding/json"
 	"fmt"
+	"mime"
 	"net/http"
 	"time"
 
@@ -22,6 +23,15 @@ import (
 
 type openOnboardingDraftQuery struct {
 	StartNew bool `form:"start_new"`
+}
+
+func openOnboardingDraftStartNew(c *gin.Context) (bool, bool) {
+	var query openOnboardingDraftQuery
+	if !serdser.Bind(c, &query, binding.Query) {
+		return false, false
+	}
+
+	return query.StartNew, true
 }
 
 type readOnboardingDraftQuery struct {
@@ -608,6 +618,15 @@ func toOnboardingReviewSummaryResponse(in merchantparticipationuc.OnboardingRevi
 	return onboardingReviewSummaryResponse{Revision: in.Revision, Stage: in.Stage, Status: in.Status, ReasonCode: in.ReasonCode}
 }
 
+type publicationReadyPlanResponse struct {
+	PlanID        model.FinancingPlanID        `json:"plan_id" swaggertype:"string" format:"uuid"`
+	PlanVersionID model.FinancingPlanVersionID `json:"plan_version_id" swaggertype:"string" format:"uuid"`
+}
+
+func toPublicationReadyPlanResponse(in model.PointActivationPlanSelection) publicationReadyPlanResponse {
+	return publicationReadyPlanResponse{PlanID: in.PlanID, PlanVersionID: in.PlanVersionID}
+}
+
 type onboardingWizardStatusResponse struct {
 	Review                     *onboardingReviewSummaryResponse  `json:"application_review,omitempty"`
 	OnboardingComplete         bool                              `json:"onboarding_complete"`
@@ -621,6 +640,7 @@ type onboardingWizardStatusResponse struct {
 	Blockers                   []statusBlockerResponse           `json:"blockers"`
 	NextActions                []string                          `json:"next_actions"`
 	AgreementDocumentsAccess   string                            `json:"agreement_documents_access" enums:"available,restricted"`
+	PublicationReadyPlans      []publicationReadyPlanResponse    `json:"publication_ready_plans"`
 	CanIssuePaymentLink        bool                              `json:"can_issue_payment_link"`
 	CanIssuePreviewPaymentLink bool                              `json:"can_issue_preview_payment_link"`
 	PurchaseAvailable          bool                              `json:"purchase_available"`
@@ -641,6 +661,7 @@ func toOnboardingWizardStatusResponse(in merchantparticipationuc.OnboardingWizar
 		Blockers:                   serdser.MapSlice(in.Blockers, toStatusBlockerResponse),
 		NextActions:                in.NextActions,
 		AgreementDocumentsAccess:   in.AgreementDocumentsAccess,
+		PublicationReadyPlans:      serdser.MapSlice(in.PublicationReadyPlans, toPublicationReadyPlanResponse),
 		CanIssuePaymentLink:        in.CanIssuePaymentLink,
 		CanIssuePreviewPaymentLink: in.CanIssuePreviewPaymentLink,
 		PurchaseAvailable:          in.PurchaseAvailable,
@@ -787,16 +808,18 @@ func toOnboardingWizardEligibilityResponse(in repo.OnboardingWizardEligibility) 
 }
 
 type onboardingWizardPaymentLinksResponse struct {
-	PreparedCount        int64 `json:"prepared_count"`
-	PublishedCount       int64 `json:"published_count"`
-	UsablePublishedCount int64 `json:"usable_published_count"`
+	PreparedCount               int64                          `json:"prepared_count"`
+	PublishedCount              int64                          `json:"published_count"`
+	UsablePublishedCount        int64                          `json:"usable_published_count"`
+	UsablePublishedPlanVersions []model.FinancingPlanVersionID `json:"usable_published_plan_versions" swaggertype:"array,string" format:"uuid"`
 } // @name repo.OnboardingWizardPaymentLinks
 
 func toOnboardingWizardPaymentLinksResponse(in repo.OnboardingWizardPaymentLinks) onboardingWizardPaymentLinksResponse {
 	return onboardingWizardPaymentLinksResponse{
-		PreparedCount:        in.PreparedCount,
-		PublishedCount:       in.PublishedCount,
-		UsablePublishedCount: in.UsablePublishedCount,
+		PreparedCount:               in.PreparedCount,
+		PublishedCount:              in.PublishedCount,
+		UsablePublishedCount:        in.UsablePublishedCount,
+		UsablePublishedPlanVersions: in.UsablePublishedPlanVersions,
 	}
 }
 
@@ -1062,4 +1085,356 @@ func toAdminPage(items []model.MerchantParticipationRequest, limit int) corepagi
 
 func toMerchantPage(items []model.MerchantParticipationRequest, limit int) corepagination.KeysetPage[merchantRequestResponse] {
 	return pagination.NewKeysetPage(toMerchantResponses(items), limit, merchantCursor)
+}
+
+// pointLifecycleRequest contains only the merchant-owned point's requested
+// transition. The authenticated workspace supplies its merchant identity.
+type pointLifecycleRequest struct {
+	ExpectedRevision *int64                              `json:"expected_revision" binding:"required,gte=0"`
+	Status           model.MerchantAcceptancePointStatus `json:"status" binding:"required,oneof=suspended pending_readiness terminated" enums:"suspended,pending_readiness,terminated"`
+	Reason           string                              `json:"reason" binding:"required,max=500"`
+}
+
+// adminPointLifecycleRequest identifies an explicit merchant scope. It is
+// accepted only by the independently authorized administrative endpoint.
+type adminPointLifecycleRequest struct {
+	MerchantID       model.ExternalMerchantID            `json:"external_merchant_id" binding:"required" swaggertype:"string" format:"uuid"`
+	ExpectedRevision *int64                              `json:"expected_revision" binding:"required,gte=0"`
+	Status           model.MerchantAcceptancePointStatus `json:"status" binding:"required,oneof=suspended pending_readiness terminated" enums:"suspended,pending_readiness,terminated"`
+	Reason           string                              `json:"reason" binding:"required,max=500"`
+}
+
+type pointLifecycleResponse struct {
+	PointID    model.MerchantAcceptancePointID     `json:"point_id" swaggertype:"string" format:"uuid"`
+	MerchantID model.ExternalMerchantID            `json:"merchant_id" swaggertype:"string" format:"uuid"`
+	Revision   int64                               `json:"revision"`
+	From       model.MerchantAcceptancePointStatus `json:"from"`
+	Status     model.MerchantAcceptancePointStatus `json:"status"`
+	Actor      model.SubjectID                     `json:"actor_subject_id" swaggertype:"string" format:"uuid"`
+	Tenant     model.TenantID                      `json:"tenant_id" swaggertype:"string" format:"uuid"`
+	Context    model.ContextID                     `json:"context_id" swaggertype:"string" format:"uuid"`
+	ActorType  string                              `json:"actor_type" enums:"merchant,admin"`
+	Reason     string                              `json:"reason"`
+	OccurredAt time.Time                           `json:"occurred_at"`
+}
+
+func toPointLifecycleResponse(in merchantparticipationuc.PointLifecycleOutput, actorType string) pointLifecycleResponse {
+	return pointLifecycleResponse{
+		PointID: in.PointID, MerchantID: in.MerchantID, Revision: in.Revision,
+		From: in.From, Status: in.To, Actor: in.Actor, Tenant: in.Tenant,
+		Context: in.Context, ActorType: actorType, Reason: in.Reason, OccurredAt: in.OccurredAt,
+	}
+}
+
+// Strict decoding prevents a caller from supplying a merchant/actor identity
+// to the merchant endpoint or appending a second command document.
+type onboardingCommandJSON struct{}
+
+func (onboardingCommandJSON) Name() string { return "json" }
+
+func (onboardingCommandJSON) Bind(request *http.Request, input any) error {
+	const op = "merchantparticipationrs.onboardingCommandJSON.Bind"
+
+	mediaType, _, err := mime.ParseMediaType(request.Header.Get("Content-Type"))
+	if err != nil || mediaType != "application/json" {
+		return fmt.Errorf("%s: application/json is required", op)
+	}
+
+	trailing, err := serdser.DecodeStrictJSON(request.Body, input)
+	if err != nil {
+		return fmt.Errorf("%s: decode one command document: %w", op, err)
+	}
+
+	if trailing {
+		return fmt.Errorf("%s: multiple command documents are not allowed", op)
+	}
+
+	return binding.Validator.ValidateStruct(input)
+}
+
+func toPointLifecycleInput(c *gin.Context, admin bool) (merchantparticipationuc.PointLifecycleInput, bool) {
+	auth, ok := authFromContext(c)
+	if !ok {
+		return merchantparticipationuc.PointLifecycleInput{}, false
+	}
+
+	point, err := model.ParseMerchantAcceptancePointID(c.Param("point_id"))
+	if err != nil || point.IsZero() {
+		serdser.SerErr(c, cerr.InvalidArgument(model.ErrInvalidAcceptancePoint))
+		return merchantparticipationuc.PointLifecycleInput{}, false
+	}
+
+	command, ok := serdser.RequireCommandID(c)
+	if !ok {
+		return merchantparticipationuc.PointLifecycleInput{}, false
+	}
+
+	out := merchantparticipationuc.PointLifecycleInput{CommandID: command, PointID: point, Auth: auth}
+	if admin {
+		var request adminPointLifecycleRequest
+		if !serdser.Bind(c, &request, onboardingCommandJSON{}) {
+			return merchantparticipationuc.PointLifecycleInput{}, false
+		}
+
+		if request.MerchantID.IsZero() {
+			serdser.SerErr(c, cerr.InvalidArgument(model.ErrInvalidAcceptancePoint))
+			return merchantparticipationuc.PointLifecycleInput{}, false
+		}
+
+		out.AdminMerchant = request.MerchantID
+		out.ExpectedRevision = *request.ExpectedRevision
+		out.To = request.Status
+		out.Reason = request.Reason
+	} else {
+		var request pointLifecycleRequest
+		if !serdser.Bind(c, &request, onboardingCommandJSON{}) {
+			return merchantparticipationuc.PointLifecycleInput{}, false
+		}
+
+		out.ExpectedRevision = *request.ExpectedRevision
+		out.To = request.Status
+		out.Reason = request.Reason
+	}
+
+	return out, true
+}
+
+type onboardingAdvanceResponse struct {
+	Wizard          onboardingWizardStatusResponse `json:"wizard"`
+	PerformedStages []string                       `json:"performed_stages"`
+	WaitingFor      string                         `json:"waiting_for"`
+	AvailablePlans  []onboardingPlanOptionResponse `json:"available_plans"`
+}
+
+func toOnboardingAdvanceResponse(in merchantparticipationuc.OnboardingAdvanceOutput) onboardingAdvanceResponse {
+	return onboardingAdvanceResponse{Wizard: toOnboardingWizardStatusResponse(in.Wizard), PerformedStages: in.PerformedStages, WaitingFor: in.WaitingFor, AvailablePlans: serdser.MapSlice(in.AvailablePlans, toOnboardingPlanOptionResponse)}
+}
+
+func applicationDraftIDParam(c *gin.Context) (model.MerchantOnboardingDraftID, bool) {
+	id, err := model.ParseMerchantOnboardingDraftID(c.Param("draft_id"))
+	if err != nil || id.IsZero() {
+		serdser.SerErr(c, cerr.InvalidArgument(model.ErrInvalidOnboardingDraft))
+		return model.MerchantOnboardingDraftID{}, false
+	}
+
+	return id, true
+}
+
+type adminOnboardingApplicationFilter struct {
+	MerchantID string `form:"external_merchant_id"`
+	Stage      string `form:"stage"`
+	Status     string `form:"status"`
+}
+
+func toAdminOnboardingListInput(c *gin.Context) (merchantparticipationuc.AdminListOnboardingInput, bool) {
+	var filter adminOnboardingApplicationFilter
+	if !serdser.Bind(c, &filter, binding.Query) {
+		return merchantparticipationuc.AdminListOnboardingInput{}, false
+	}
+
+	page, ok := pagination.ParseKeyset(c)
+	if !ok {
+		return merchantparticipationuc.AdminListOnboardingInput{}, false
+	}
+
+	out := merchantparticipationuc.AdminListOnboardingInput{Stage: filter.Stage, Status: filter.Status, Page: page}
+	if filter.MerchantID != "" {
+		owner, err := model.ParseExternalMerchantID(filter.MerchantID)
+		if err != nil || owner.IsZero() {
+			serdser.SerErr(c, cerr.InvalidArgument(model.ErrInvalidOnboardingDraft))
+			return merchantparticipationuc.AdminListOnboardingInput{}, false
+		}
+
+		out.MerchantID = &owner
+	}
+
+	return out, true
+}
+
+type adminOnboardingApplicationReviewResponse struct {
+	DraftID    model.MerchantOnboardingDraftID `json:"draft_id" swaggertype:"string" format:"uuid"`
+	MerchantID model.ExternalMerchantID        `json:"merchant_id" swaggertype:"string" format:"uuid"`
+	Revision   int64                           `json:"revision"`
+	Stage      string                          `json:"stage"`
+	Status     model.OnboardingReviewStatus    `json:"status" enums:"retryable,review_required,retry_approved,rejected,resolved"`
+	ReasonCode string                          `json:"reason_code"`
+	Reason     string                          `json:"reason,omitempty"`
+	ActorType  model.DecisionActorType         `json:"actor_type"`
+	Actor      model.SubjectID                 `json:"actor_subject_id" swaggertype:"string" format:"uuid"`
+	Tenant     model.TenantID                  `json:"actor_tenant_id" swaggertype:"string" format:"uuid"`
+	Context    model.ContextID                 `json:"actor_context_id" swaggertype:"string" format:"uuid"`
+	CommandID  uuid.UUID                       `json:"command_id" swaggertype:"string" format:"uuid"`
+	OccurredAt time.Time                       `json:"occurred_at"`
+}
+
+func toAdminOnboardingReviewResponse(in model.OnboardingApplicationReview) adminOnboardingApplicationReviewResponse {
+	return adminOnboardingApplicationReviewResponse{
+		DraftID: in.DraftID, MerchantID: in.MerchantID, Revision: in.Revision,
+		Stage: in.Stage, Status: in.Status, ReasonCode: in.ReasonCode, Reason: in.Reason,
+		ActorType: in.ActorType, Actor: in.Actor, Tenant: in.Tenant, Context: in.Context,
+		CommandID: in.CommandID, OccurredAt: in.OccurredAt,
+	}
+}
+
+// Keep operator-only audit metadata separate from the merchant wizard response.
+type adminOnboardingDetailResponse struct {
+	Wizard onboardingWizardStatusResponse            `json:"wizard"`
+	Review *adminOnboardingApplicationReviewResponse `json:"review,omitempty"`
+}
+
+func toAdminOnboardingDetailResponse(in merchantparticipationuc.OnboardingWizardStatus) adminOnboardingDetailResponse {
+	return adminOnboardingDetailResponse{Wizard: toOnboardingWizardStatusResponse(in), Review: serdser.MapOptional(in.AdminReview, toAdminOnboardingReviewResponse)}
+}
+
+type adminOnboardingListItemResponse struct {
+	MerchantID model.ExternalMerchantID        `json:"merchant_id" swaggertype:"string" format:"uuid"`
+	DraftID    model.MerchantOnboardingDraftID `json:"draft_id" swaggertype:"string" format:"uuid"`
+	CreatedAt  time.Time                       `json:"created_at"`
+	Status     string                          `json:"status"`
+	Details    adminOnboardingDetailResponse   `json:"details"`
+}
+
+func toAdminOnboardingListItemResponse(in merchantparticipationuc.AdminOnboardingApplication) adminOnboardingListItemResponse {
+	return adminOnboardingListItemResponse{
+		MerchantID: in.MerchantID, DraftID: in.DraftID, CreatedAt: in.CreatedAt,
+		Status: in.Status, Details: toAdminOnboardingDetailResponse(in.Wizard),
+	}
+}
+
+func toAdminOnboardingPage(in merchantparticipationuc.AdminListOnboardingOutput) corepagination.KeysetPage[adminOnboardingListItemResponse] {
+	return corepagination.KeysetPage[adminOnboardingListItemResponse]{
+		Data: serdser.MapSlice(in.Applications, toAdminOnboardingListItemResponse), Meta: in.Keyset,
+	}
+}
+
+func adminOnboardingMerchantParam(c *gin.Context) (model.ExternalMerchantID, bool) {
+	owner, err := model.ParseExternalMerchantID(c.Query("external_merchant_id"))
+	if err != nil || owner.IsZero() {
+		serdser.SerErr(c, cerr.InvalidArgument(model.ErrInvalidOnboardingDraft))
+		return model.ExternalMerchantID{}, false
+	}
+
+	return owner, true
+}
+
+type adminOnboardingReviewHistoryQuery struct {
+	BeforeRevision int64 `form:"before_revision" binding:"gte=0"`
+	Limit          int   `form:"limit" binding:"omitempty,min=1,max=100"`
+}
+
+type adminOnboardingReviewHistoryResponse struct {
+	Events             []adminOnboardingApplicationReviewResponse `json:"events"`
+	NextBeforeRevision *int64                                     `json:"next_before_revision,omitempty"`
+}
+
+func toAdminOnboardingReviewHistoryResponse(in merchantparticipationuc.AdminOnboardingReviewHistoryOutput) adminOnboardingReviewHistoryResponse {
+	return adminOnboardingReviewHistoryResponse{
+		Events: serdser.MapSlice(in.Events, toAdminOnboardingReviewResponse), NextBeforeRevision: in.NextBeforeRevision,
+	}
+}
+
+func toAdminOnboardingReviewHistoryInput(c *gin.Context) (merchantparticipationuc.AdminOnboardingReviewHistoryInput, bool) {
+	owner, ok := adminOnboardingMerchantParam(c)
+	if !ok {
+		return merchantparticipationuc.AdminOnboardingReviewHistoryInput{}, false
+	}
+
+	draft, ok := applicationDraftIDParam(c)
+	if !ok {
+		return merchantparticipationuc.AdminOnboardingReviewHistoryInput{}, false
+	}
+
+	var query adminOnboardingReviewHistoryQuery
+	if !serdser.Bind(c, &query, binding.Query) {
+		return merchantparticipationuc.AdminOnboardingReviewHistoryInput{}, false
+	}
+
+	return merchantparticipationuc.AdminOnboardingReviewHistoryInput{MerchantID: owner, DraftID: draft, BeforeRevision: query.BeforeRevision, Limit: query.Limit}, true
+}
+
+type adminOnboardingReviewRequest struct {
+	MerchantID       model.ExternalMerchantID `json:"external_merchant_id" binding:"required" swaggertype:"string" format:"uuid"`
+	ExpectedRevision int64                    `json:"expected_review_revision" binding:"required,gt=0"`
+	Action           string                   `json:"action" binding:"required,oneof=approve retry reject" enums:"approve,retry,reject"`
+	Reason           string                   `json:"reason" binding:"required,max=500"`
+}
+
+func toAdminOnboardingReviewInput(c *gin.Context) (merchantparticipationuc.ReviewOnboardingApplicationInput, bool) {
+	draft, ok := applicationDraftIDParam(c)
+	if !ok {
+		return merchantparticipationuc.ReviewOnboardingApplicationInput{}, false
+	}
+
+	command, ok := serdser.RequireCommandID(c)
+	if !ok {
+		return merchantparticipationuc.ReviewOnboardingApplicationInput{}, false
+	}
+
+	var request adminOnboardingReviewRequest
+	if !serdser.Bind(c, &request, onboardingCommandJSON{}) {
+		return merchantparticipationuc.ReviewOnboardingApplicationInput{}, false
+	}
+
+	if request.MerchantID.IsZero() {
+		serdser.SerErr(c, cerr.InvalidArgument(model.ErrInvalidOnboardingReview))
+		return merchantparticipationuc.ReviewOnboardingApplicationInput{}, false
+	}
+
+	return merchantparticipationuc.ReviewOnboardingApplicationInput{
+		CommandID: command, MerchantID: request.MerchantID, DraftID: draft,
+		ExpectedRevision: request.ExpectedRevision, Action: request.Action, Reason: request.Reason,
+	}, true
+}
+
+type selectOnboardingPlansRequest struct {
+	PlanVersionIDs []model.FinancingPlanVersionID `json:"plan_version_ids" binding:"required,min=1,max=100,dive,required" swaggertype:"array,string" format:"uuid"`
+}
+
+type onboardingPlanOptionResponse struct {
+	PlanID                   model.FinancingPlanID        `json:"plan_id" swaggertype:"string" format:"uuid"`
+	PlanVersionID            model.FinancingPlanVersionID `json:"plan_version_id" swaggertype:"string" format:"uuid"`
+	Code                     string                       `json:"code"`
+	CreditKind               model.CreditKind             `json:"credit_kind"`
+	MaxPurchaseAmountMinor   uint64                       `json:"max_purchase_amount_minor"`
+	MaxRepaymentTenureMonths uint                         `json:"max_repayment_tenure_months"`
+	Currency                 model.Currency               `json:"currency"`
+}
+
+func toOnboardingPlanOptionResponse(in merchantparticipationuc.OnboardingPlanOption) onboardingPlanOptionResponse {
+	return onboardingPlanOptionResponse{
+		PlanID: in.PlanID, PlanVersionID: in.PlanVersionID, Code: in.Code,
+		CreditKind: in.CreditKind, MaxPurchaseAmountMinor: in.MaxPurchaseAmountMinor,
+		MaxRepaymentTenureMonths: in.MaxRepaymentTenureMonths, Currency: in.Currency,
+	}
+}
+
+type onboardingPlanSelectionResponse struct {
+	Selected  []pointEligibilityResponse     `json:"selected"`
+	Available []onboardingPlanOptionResponse `json:"available"`
+}
+
+func toOnboardingPlanSelectionResponse(in merchantparticipationuc.OnboardingPlanSelectionOutput) onboardingPlanSelectionResponse {
+	return onboardingPlanSelectionResponse{
+		Selected:  serdser.MapSlice(in.Selected, toPointEligibilityResponse),
+		Available: serdser.MapSlice(in.Available, toOnboardingPlanOptionResponse),
+	}
+}
+
+func toOnboardingPlanSelectionInput(c *gin.Context) (model.MerchantOnboardingDraftID, uuid.UUID, []model.FinancingPlanVersionID, bool) {
+	draft, ok := applicationDraftIDParam(c)
+	if !ok {
+		return model.MerchantOnboardingDraftID{}, uuid.Nil, nil, false
+	}
+
+	command, ok := serdser.RequireCommandID(c)
+	if !ok {
+		return model.MerchantOnboardingDraftID{}, uuid.Nil, nil, false
+	}
+
+	var request selectOnboardingPlansRequest
+	if !serdser.Bind(c, &request, onboardingCommandJSON{}) {
+		return model.MerchantOnboardingDraftID{}, uuid.Nil, nil, false
+	}
+
+	return draft, command, request.PlanVersionIDs, true
 }

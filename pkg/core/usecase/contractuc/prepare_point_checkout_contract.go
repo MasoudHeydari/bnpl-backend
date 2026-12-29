@@ -67,7 +67,7 @@ func (uc *UseCase) preparePointCheckoutContract(
 					AcceptancePointID: input.Checkout.AcceptancePointID,
 				}
 				var err error
-				legal, err = uc.refreshFirstPointConfirmationLegal(ctx, sources.Review, scope, activationRevision)
+				legal, err = uc.refreshFirstPointConfirmationLegal(ctx, sources.Review, scope, activationRevision, input.Checkout)
 				if err != nil {
 					return err
 				}
@@ -148,15 +148,33 @@ func (uc *UseCase) refreshFirstPointConfirmationLegal(
 	sources PointContractReviewSources,
 	scope model.MerchantPointPaymentLinkScope,
 	revision int64,
+	source model.PointCheckoutSource,
 ) (agreementuc.PointActivationLegalObservation, error) {
 	var local agreementuc.PointLinkPublicationEvidence
 	err := uc.pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
 		return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
-			var lockErr error
-			local, lockErr = sources.Agreements.LockPointLinkPublicationEvidence(ctx, tx, sources.Annex, scope, sources.ReadActivation)
+			sessionsQ := uc.checkoutSession.Tx(tx)
+			planReader, ok := sessionsQ.(repo.PointCheckoutPlanTxQueryer)
+			if !ok {
+				return pointCheckoutFinancialAdmissionUnavailable()
+			}
+
+			selected, err := planReader.ReadPointCheckoutPlan(ctx, source)
+			if err != nil {
+				return err
+			}
+
+			local, err = sources.Agreements.LockPointLinkPublicationEvidence(
+				ctx,
+				tx,
+				sources.Annex,
+				scope,
+				sources.ReadActivation,
+				selected,
+			)
 			// Classify a business rejection inside the transaction, before the
 			// connection adapter maps unknown errors to INTERNAL_ERROR.
-			return pointLegalAdmissionError(lockErr)
+			return pointLegalAdmissionError(err)
 		})
 	})
 	if err != nil {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
@@ -21,7 +22,7 @@ type OnboardingWizardReader struct {
 	pool        repo.Pool
 	clk         clock.Clock
 	read        func(context.Context, repo.Conn, model.ExternalMerchantID, time.Time, model.MerchantOnboardingDraftID) (repo.OnboardingWizardSnapshot, error)
-	commercial  func(context.Context, permission.AuthContext, model.MerchantAcceptancePointID, int64) error
+	commercial  func(context.Context, permission.AuthContext, model.MerchantAcceptancePointID, int64, model.PointActivationPlanSelection) error
 	destination func(context.Context, model.ExternalMerchantID) (model.SettlementDestinationReference, error)
 }
 
@@ -29,7 +30,7 @@ type OnboardingWizardReader struct {
 // Payment Link issuance. This observation does not authorize issuance, which
 // still requires its separate management permission and fresh command checks.
 func (u *OnboardingWizardReader) UsePublicationEvaluator(
-	commercial func(context.Context, permission.AuthContext, model.MerchantAcceptancePointID, int64) error,
+	commercial func(context.Context, permission.AuthContext, model.MerchantAcceptancePointID, int64, model.PointActivationPlanSelection) error,
 ) {
 	u.commercial = commercial
 }
@@ -59,23 +60,24 @@ func NewOnboardingWizardReader(
 }
 
 type OnboardingWizardStatus struct {
-	Review                     *OnboardingReviewSummary           `json:"application_review,omitempty"`
-	AdminReview                *model.OnboardingApplicationReview `json:"admin_review,omitempty"`
-	OnboardingComplete         bool                               `json:"onboarding_complete"`
-	CurrentStage               string                             `json:"current_stage"`
-	CompletedStages            []string                           `json:"completed_stages"`
-	Draft                      *repo.OnboardingWizardDraft        `json:"draft"`
-	Profile                    *repo.OnboardingWizardProfile      `json:"merchant_profile"`
-	Master                     *OnboardingWizardDocument          `json:"master_agreement"`
-	Points                     []OnboardingWizardPoint            `json:"acceptance_points"`
-	Readiness                  OnboardingWizardReadiness          `json:"readiness"`
-	Blockers                   []StatusBlocker                    `json:"blockers"`
-	NextActions                []string                           `json:"next_actions"`
-	AgreementDocumentsAccess   string                             `json:"agreement_documents_access"`
-	CanIssuePaymentLink        bool                               `json:"can_issue_payment_link"`
-	CanIssuePreviewPaymentLink bool                               `json:"can_issue_preview_payment_link"`
-	PurchaseAvailable          bool                               `json:"purchase_available"`
-	NewCommitmentAllowed       bool                               `json:"new_commitment_allowed"`
+	Review                     *OnboardingReviewSummary             `json:"application_review,omitempty"`
+	AdminReview                *model.OnboardingApplicationReview   `json:"admin_review,omitempty"`
+	OnboardingComplete         bool                                 `json:"onboarding_complete"`
+	CurrentStage               string                               `json:"current_stage"`
+	CompletedStages            []string                             `json:"completed_stages"`
+	Draft                      *repo.OnboardingWizardDraft          `json:"draft"`
+	Profile                    *repo.OnboardingWizardProfile        `json:"merchant_profile"`
+	Master                     *OnboardingWizardDocument            `json:"master_agreement"`
+	Points                     []OnboardingWizardPoint              `json:"acceptance_points"`
+	Readiness                  OnboardingWizardReadiness            `json:"readiness"`
+	Blockers                   []StatusBlocker                      `json:"blockers"`
+	NextActions                []string                             `json:"next_actions"`
+	AgreementDocumentsAccess   string                               `json:"agreement_documents_access"`
+	PublicationReadyPlans      []model.PointActivationPlanSelection `json:"publication_ready_plans"`
+	CanIssuePaymentLink        bool                                 `json:"can_issue_payment_link"`
+	CanIssuePreviewPaymentLink bool                                 `json:"can_issue_preview_payment_link"`
+	PurchaseAvailable          bool                                 `json:"purchase_available"`
+	NewCommitmentAllowed       bool                                 `json:"new_commitment_allowed"`
 }
 
 // OnboardingReviewSummary exposes only stage, state and stable reason code
@@ -365,39 +367,44 @@ func deriveWizardStage(out *OnboardingWizardStatus, selected int) {
 	}
 
 	out.complete("financing_eligibility_approved")
-	furthest := 0
-	for _, a := range point.Annexes {
-		if a.MasterID == nil || *a.MasterID != out.Master.ID || a.PlanVersionID == nil ||
-			a.ApprovalRevision <= 0 || current[*a.PlanVersionID] != a.ApprovalRevision {
-			continue
+	// Every selected approved plan needs its own accepted, effective Annex.
+	// An advanced sibling document cannot hide another plan still waiting.
+	progress := 3
+	for version, revision := range current {
+		planProgress := 0
+		for _, a := range point.Annexes {
+			if a.MasterID == nil || *a.MasterID != out.Master.ID || a.PlanVersionID == nil || *a.PlanVersionID != version ||
+				a.ApprovalRevision <= 0 || revision != a.ApprovalRevision {
+				continue
+			}
+
+			out.Readiness.CommercialTerms = "snapshot_available"
+			switch {
+			case a.Effective:
+				planProgress = max(planProgress, 3)
+			case a.Acknowledged:
+				planProgress = max(planProgress, 2)
+			case a.Status == model.PendingAcceptanceAgreementStatus && a.Digest != "":
+				planProgress = max(planProgress, 1)
+			}
 		}
 
-		out.Readiness.CommercialTerms = "snapshot_available"
-		switch {
-		case a.Effective:
-			furthest = max(furthest, 3)
-
-		case a.Acknowledged:
-			furthest = max(furthest, 2)
-
-		case a.Status == model.PendingAcceptanceAgreementStatus && a.Digest != "":
-			furthest = max(furthest, 1)
-		}
+		progress = min(progress, planProgress)
 	}
 
-	if furthest < 1 {
+	if progress < 1 {
 		out.stopAt("annex_issuance_pending", "COMMERCIAL_ANNEX_ISSUANCE_REQUIRED", "")
 		return
 	}
 
 	out.complete("annex_issued")
-	if furthest < 2 {
+	if progress < 2 {
 		out.stopAt("annex_acceptance", "COMMERCIAL_ANNEX_ACCEPTANCE_REQUIRED", "review_annex_for_acceptance")
 		return
 	}
 
 	out.complete("annex_acknowledged")
-	if furthest < 3 {
+	if progress < 3 {
 		out.stopAt("annex_activation_pending", "COMMERCIAL_ANNEX_EFFECTIVE_REQUIRED", "")
 		return
 	}
@@ -504,19 +511,35 @@ func (u *OnboardingWizardReader) applyPublicationCapability(
 		return
 	}
 
-	if err := u.commercial(ctx, auth, selected.ID, selected.LifecycleRevision); err != nil {
-		if cerr.IsCode(err, cerr.CodeConflict) || cerr.IsCode(err, cerr.CodeForbidden) {
-			out.Readiness.PublicationCommercial = "blocked"
+	usableLink = false
+	for _, grant := range selected.Eligibility {
+		if !grant.Current || !grant.Status.IsApproved() || grant.Revision < 1 {
+			continue
 		}
 
+		plan := model.PointActivationPlanSelection{PlanID: grant.PlanID, PlanVersionID: grant.PlanVersionID}
+		if err := u.commercial(ctx, auth, selected.ID, selected.LifecycleRevision, plan); err != nil {
+			if cerr.IsCode(err, cerr.CodeConflict) || cerr.IsCode(err, cerr.CodeForbidden) {
+				out.Readiness.PublicationCommercial = "blocked"
+			}
+
+			continue
+		}
+
+		out.PublicationReadyPlans = append(out.PublicationReadyPlans, plan)
+		if selected.PaymentLinks.UsablePublishedCount > 0 && slices.Contains(selected.PaymentLinks.UsablePublishedPlanVersions, plan.PlanVersionID) {
+			usableLink = true
+		}
+	}
+
+	if len(out.PublicationReadyPlans) == 0 {
 		out.addBlocker("POINT_PUBLICATION_READINESS_UNCONFIRMED")
 		return
 	}
 
 	out.Readiness.PublicationCommercial = "ready"
 	out.CanIssuePaymentLink = canManage
-	// Internal prepared links are not issued by the public Point link command.
-	// Never expose preview issuance capability as permission to publish.
+	// A published link is usable only for a currently valid exact plan.
 	if !usableLink {
 		if canManage {
 			out.NextActions = []string{"issue_payment_link"}

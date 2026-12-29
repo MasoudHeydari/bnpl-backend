@@ -10,7 +10,7 @@ import (
 // Revoke handles POST /api/v1/merchant/payment/links/{id}/revoke.
 //
 //	@Summary		Revoke merchant payment link chain
-//	@Description	Revokes the active/retiring root versions. A retry returns the original revocation IDs and time.
+//	@Description	Revokes the active/retiring root versions of the authorized Outlet or published Point link. Point requires ALL_OUTLETS scope; existing contracts are not canceled. A retry returns the original revocation IDs and time.
 //	@Description	Requires bnpl:merchantpaymentlinks:manage:merchant.
 //	@Tags			Merchant Payment Links
 //	@Produce		json

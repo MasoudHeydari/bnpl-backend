@@ -438,3 +438,8 @@ error.default.unsupported_media_type: "Unsupported request content type."
 
 success.policy_retrieved: "Policy information retrieved."
 success.policy_configured: "Policy configuration saved."
+
+success.merchant_point_lifecycle_updated: "Acceptance point lifecycle changed."
+success.merchant_onboarding_advanced: "Onboarding progress evaluated."
+success.merchant_onboarding_reviewed: "Application exception review recorded."
+success.merchant_onboarding_plans_selected: "Onboarding plan choices recorded."

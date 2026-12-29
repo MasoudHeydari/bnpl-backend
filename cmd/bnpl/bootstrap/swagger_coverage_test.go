@@ -138,11 +138,15 @@ func TestSwaggerDocumentsTraceHeadersAndRealisticFailures(t *testing.T) {
 
 	requiredHeaders := []string{header.TraceID, header.RequestID, header.CorrelationID}
 	pathsWith503 := map[string]struct{}{
-		"/api/v1/merchant/onboarding/points/{point_id}/activate": {},
-		"/api/v1/admin/agreements/point-annexes":                 {},
-		"/api/v1/admin/agreements/point-annexes/{id}/issue":      {},
-		"/api/v1/merchant/point-annexes/{id}/accept":             {},
-		"/api/v1/admin/agreements/point-annexes/{id}/activate":   {},
+		"/api/v1/merchant/onboarding/applications/{draft_id}/plans":        {},
+		"/api/v1/merchant/onboarding/applications/{draft_id}/advance":      {},
+		"/api/v1/admin/merchant/onboarding-applications":                   {},
+		"/api/v1/admin/merchant/onboarding-applications/{draft_id}/review": {},
+		"/api/v1/merchant/onboarding/points/{point_id}/activate":           {},
+		"/api/v1/admin/agreements/point-annexes":                           {},
+		"/api/v1/admin/agreements/point-annexes/{id}/issue":                {},
+		"/api/v1/merchant/point-annexes/{id}/accept":                       {},
+		"/api/v1/admin/agreements/point-annexes/{id}/activate":             {},
 
 		"/api/v1/admin/agreements/merchant-master/{id}/activate":      {},
 		"/api/v1/admin/merchant/onboarding-points/bind":               {},
@@ -152,7 +156,8 @@ func TestSwaggerDocumentsTraceHeadersAndRealisticFailures(t *testing.T) {
 		"/api/v1/merchant/master-agreements/{id}/accept":              {},
 		"/api/v1/admin/agreementtemplates/preview":                    {},
 		"/api/v1/admin/agreements/{agreement_id}/artifact-inspection": {},
-		"/api/v1/merchant/payment/links":                              {}, // mandatory Merchant and Outlet references
+		"/api/v1/merchant/payment/links":                              {}, // mandatory Merchant and Outlet/Point references
+		"/api/v1/merchant/payment/links/{id}/rotate":                  {}, // point publication dependency unavailable
 
 		"/api/v1/admin/merchant/participations/{id}/activate":      {},
 		"/api/v1/admin/signingauthorities":                         {},

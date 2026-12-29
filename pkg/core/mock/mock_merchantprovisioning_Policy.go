@@ -98,6 +98,50 @@ func (_c *MerchantProvisioningPolicy_Evaluate_Call) RunAndReturn(run func(mercha
 	return _c
 }
 
+// PointLimits provides a mock function for the type MerchantProvisioningPolicy
+func (_mock *MerchantProvisioningPolicy) PointLimits() model.PointPurchaseLimits {
+	ret := _mock.Called()
+
+	if len(ret) == 0 {
+		panic("no return value specified for PointLimits")
+	}
+
+	var r0 model.PointPurchaseLimits
+	if returnFunc, ok := ret.Get(0).(func() model.PointPurchaseLimits); ok {
+		r0 = returnFunc()
+	} else {
+		r0 = ret.Get(0).(model.PointPurchaseLimits)
+	}
+	return r0
+}
+
+// MerchantProvisioningPolicy_PointLimits_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'PointLimits'
+type MerchantProvisioningPolicy_PointLimits_Call struct {
+	*mock.Call
+}
+
+// PointLimits is a helper method to define mock.On call
+func (_e *MerchantProvisioningPolicy_Expecter) PointLimits() *MerchantProvisioningPolicy_PointLimits_Call {
+	return &MerchantProvisioningPolicy_PointLimits_Call{Call: _e.mock.On("PointLimits")}
+}
+
+func (_c *MerchantProvisioningPolicy_PointLimits_Call) Run(run func()) *MerchantProvisioningPolicy_PointLimits_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		run()
+	})
+	return _c
+}
+
+func (_c *MerchantProvisioningPolicy_PointLimits_Call) Return(pointPurchaseLimits model.PointPurchaseLimits) *MerchantProvisioningPolicy_PointLimits_Call {
+	_c.Call.Return(pointPurchaseLimits)
+	return _c
+}
+
+func (_c *MerchantProvisioningPolicy_PointLimits_Call) RunAndReturn(run func() model.PointPurchaseLimits) *MerchantProvisioningPolicy_PointLimits_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // Ref provides a mock function for the type MerchantProvisioningPolicy
 func (_mock *MerchantProvisioningPolicy) Ref() policy.Ref {
 	ret := _mock.Called()

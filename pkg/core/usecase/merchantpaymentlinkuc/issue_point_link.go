@@ -3,6 +3,7 @@ package merchantpaymentlinkuc
 import (
 	"context"
 	"fmt"
+	"reflect"
 	"time"
 
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
@@ -17,6 +18,7 @@ type IssuePointLinkInput struct {
 	Auth                       permission.AuthContext
 	PointID                    model.MerchantAcceptancePointID
 	ExpectedActivationRevision int64
+	Selection                  model.PointActivationPlanSelection
 	IdempotencyKey             string
 }
 
@@ -30,11 +32,11 @@ type IssuePointLinkOutput struct {
 // PointLinkIssuanceSources verifies authorizations and Merchant facts for an
 // informational link. Financial readiness is checked only before confirmation.
 type PointLinkIssuanceSources struct {
-	LockEvidence     func(context.Context, repo.Tx, model.MerchantPointPaymentLinkScope) (agreementuc.PointLinkPublicationEvidence, error)
+	LockEvidence     func(context.Context, repo.Tx, model.MerchantPointPaymentLinkScope, model.PointActivationPlanSelection) (agreementuc.PointLinkPublicationEvidence, error)
 	ObserveProviders func(context.Context, model.MerchantPointPaymentLinkScope, model.MerchantAcceptancePoint) (merchantadmission.PointActivationObservation, error)
 	RefreshLegal     func(context.Context, model.MerchantPointPaymentLinkScope, agreementuc.PointLinkPublicationEvidence) (agreementuc.PointActivationLegalObservation, error)
 	RequireLegal     func(context.Context, repo.Tx, model.MerchantPointPaymentLinkScope, agreementuc.PointLinkPublicationEvidence, agreementuc.PointActivationLegalObservation) error
-	CreateRoot       func(context.Context, repo.Tx, model.MerchantPointPaymentLinkScope, int64, model.MerchantPaymentLinkID, string, time.Time) (model.PublishedMerchantPointPaymentLink, error)
+	CreateRoot       func(context.Context, repo.Tx, model.MerchantPointPaymentLinkScope, int64, model.PointActivationPlanSelection, model.MerchantPaymentLinkID, string, time.Time) (model.PublishedMerchantPointPaymentLink, error)
 	CreateSuccessor  func(
 		context.Context,
 		repo.Tx,
@@ -80,7 +82,7 @@ func (uc *UseCase) IssuePointLink(
 			scope = model.MerchantPointPaymentLinkScope{
 				MerchantProfileID: profile.ID, ExternalMerchantID: workspace.MerchantID, AcceptancePointID: input.PointID,
 			}
-			local, err = lockPointIssuanceEvidence(ctx, tx, sources, scope, input.ExpectedActivationRevision)
+			local, err = lockPointIssuanceEvidence(ctx, tx, sources, scope, input.ExpectedActivationRevision, input.Selection)
 			return err
 		})
 	})
@@ -107,12 +109,12 @@ func (uc *UseCase) IssuePointLink(
 	var result IssuePointLinkOutput
 	err = uc.pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
 		return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
-			current, err := lockPointIssuanceEvidence(ctx, tx, sources, scope, input.ExpectedActivationRevision)
+			current, err := lockPointIssuanceEvidence(ctx, tx, sources, scope, input.ExpectedActivationRevision, input.Selection)
 			if err != nil {
 				return err
 			}
 
-			if current.Activation != local.Activation {
+			if !reflect.DeepEqual(current.Activation, local.Activation) {
 				return paymentLinkCreateNotAllowedError(fmt.Errorf("%s: activation evidence changed", op))
 			}
 
@@ -149,7 +151,7 @@ func pointLinkIssuanceWorkspace(ctx context.Context, in IssuePointLinkInput) (pe
 		return permission.MerchantWorkspace{}, cerr.Forbidden(fmt.Errorf("%s: authorized merchant-wide workspace is required", op))
 	}
 
-	if in.PointID.IsZero() || in.ExpectedActivationRevision <= 0 {
+	if in.PointID.IsZero() || in.ExpectedActivationRevision <= 0 || !in.Selection.IsValid() {
 		return permission.MerchantWorkspace{}, cerr.InvalidArgument(fmt.Errorf("%s: point and active lifecycle revision are required", op))
 	}
 
@@ -166,8 +168,13 @@ func lockPointIssuanceEvidence(
 	sources PointLinkIssuanceSources,
 	scope model.MerchantPointPaymentLinkScope,
 	expectedRevision int64,
+	selection model.PointActivationPlanSelection,
 ) (agreementuc.PointLinkPublicationEvidence, error) {
-	current, err := sources.LockEvidence(ctx, tx, scope)
+	if !selection.IsValid() {
+		return agreementuc.PointLinkPublicationEvidence{}, paymentLinkCreateNotAllowedError(fmt.Errorf("exact plan is required"))
+	}
+
+	current, err := sources.LockEvidence(ctx, tx, scope, selection)
 	if err != nil {
 		return agreementuc.PointLinkPublicationEvidence{}, err
 	}
@@ -189,7 +196,7 @@ func (uc *UseCase) deliverPointLink(
 ) (IssuePointLinkOutput, error) {
 	links := uc.paymentLink.Tx(tx)
 	key := createKeyPrefix + input.IdempotencyKey
-	fingerprint := pointPublicationFingerprint(scope, input.ExpectedActivationRevision)
+	fingerprint := pointPublicationFingerprint(scope, input.ExpectedActivationRevision, input.Selection)
 	delivery, err := links.GetIssuanceDeliveryByMerchantIdempotencyKey(ctx, scope.ExternalMerchantID, key)
 	if err == nil {
 		if delivery.RequestFingerprint != fingerprint {
@@ -214,7 +221,7 @@ func (uc *UseCase) deliverPointLink(
 			return IssuePointLinkOutput{}, err
 		}
 
-		if publication.Scope != scope || publication.ActivationRevision != input.ExpectedActivationRevision ||
+		if publication.Scope != scope || publication.ActivationRevision != input.ExpectedActivationRevision || publication.Plan != input.Selection ||
 			publication.Link.ID != delivery.LinkID || publication.Link.RootLinkID != delivery.RootLinkID {
 			return IssuePointLinkOutput{}, issuanceReplayUnavailableError(fmt.Errorf("issuance delivery no longer identifies the exact publication"))
 		}
@@ -233,7 +240,16 @@ func (uc *UseCase) deliverPointLink(
 		return IssuePointLinkOutput{}, err
 	}
 
-	publication, err := sources.CreateRoot(ctx, tx, scope, input.ExpectedActivationRevision, newLinkID(), token, now)
+	publication, err := sources.CreateRoot(
+		ctx,
+		tx,
+		scope,
+		input.ExpectedActivationRevision,
+		input.Selection,
+		newLinkID(),
+		token,
+		now,
+	)
 	if err != nil {
 		return IssuePointLinkOutput{}, err
 	}
@@ -250,6 +266,13 @@ func (uc *UseCase) deliverPointLink(
 	return IssuePointLinkOutput{Publication: publication, PublicToken: token, TokenReplayableUntil: expiry}, nil
 }
 
-func pointPublicationFingerprint(scope model.MerchantPointPaymentLinkScope, revision int64) string {
-	return fmt.Sprintf("%s|public-point|%s|%s|%d", fingerprintVersion, scope.MerchantProfileID, scope.AcceptancePointID, revision)
+func pointPublicationFingerprint(scope model.MerchantPointPaymentLinkScope, revision int64, selection model.PointActivationPlanSelection) string {
+	return fmt.Sprintf("%s|public-point|%s|%s|%d|%s|%s",
+		fingerprintVersion,
+		scope.MerchantProfileID,
+		scope.AcceptancePointID,
+		revision,
+		selection.PlanID,
+		selection.PlanVersionID,
+	)
 }

@@ -8,5 +8,6 @@ type PublishedMerchantPointPaymentLink struct {
 	Scope              MerchantPointPaymentLinkScope
 	Link               MerchantPointPaymentLink
 	ActivationRevision int64
+	Plan               PointActivationPlanSelection
 	ValidFrom          time.Time
 }

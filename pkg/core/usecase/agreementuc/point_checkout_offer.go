@@ -44,7 +44,24 @@ func (uc *UseCase) LockPointCheckoutEvidence(
 		return PointCheckoutEvidence{}, ErrPointCheckoutLegalEvidenceRequired
 	}
 
-	terms, err := uc.lockPointCommercialInputs(ctx, tx, sources, source.MerchantProfileID, source.AcceptancePointID)
+	reader, ok := checkout.(repo.PointCheckoutPlanTxQueryer)
+	if !ok {
+		return PointCheckoutEvidence{}, cerr.InternalError(fmt.Errorf("%s: checkout plan reader is required", op))
+	}
+
+	selection, err := reader.ReadPointCheckoutPlan(ctx, source)
+	if err != nil {
+		return PointCheckoutEvidence{}, pointLegalReadError(op, "read immutable checkout plan", err)
+	}
+
+	terms, err := uc.lockPointCommercialInputs(
+		ctx,
+		tx,
+		sources,
+		source.MerchantProfileID,
+		source.AcceptancePointID,
+		selection,
+	)
 	if err != nil {
 		return PointCheckoutEvidence{}, err
 	}
@@ -77,14 +94,25 @@ func (uc *UseCase) lockPointCommercialInputs(
 	sources PointAnnexDraftSources,
 	profileID model.MerchantProfileID,
 	pointID model.MerchantAcceptancePointID,
+	selection model.PointActivationPlanSelection,
 ) (pointCommercialInputs, error) {
 	const op = "agreementuc.UseCase.lockPointCommercialInputs"
 
-	q := uc.agreements.Tx(tx)
-	annexHead, err := q.FindGoverningHead(ctx, model.Agreement{
+	scope := model.Agreement{
 		AgreementType:     model.AcceptancePointCommercialAnnexAgreementType,
 		MerchantProfileID: &profileID, AcceptancePointID: &pointID,
-	})
+	}
+	// Only a prepared shadow checkout may lack a stored publication plan.
+	// Its governing head query rejects ambiguity between multiple Plans.
+	if selection != (model.PointActivationPlanSelection{}) && !selection.IsValid() {
+		return pointCommercialInputs{}, model.ErrPointTermsNotCovered
+	}
+	if selection.IsValid() {
+		scope.AnnexPlanID = &selection.PlanID
+	}
+
+	q := uc.agreements.Tx(tx)
+	annexHead, err := q.FindGoverningHead(ctx, scope)
 	if err != nil {
 		return pointCommercialInputs{}, pointLegalReadError(op, "find governing Annex", err)
 	}
@@ -120,6 +148,11 @@ func (uc *UseCase) lockPointCommercialInputs(
 	}
 
 	row := frozen.Rows[0]
+	if selection.IsValid() &&
+		(row.PlanID != selection.PlanID || row.PlanVersionID != selection.PlanVersionID) {
+		return pointCommercialInputs{}, model.ErrPointTermsNotCovered
+	}
+
 	eligibility := model.PointEligibilityScope{
 		MerchantProfileID: profileID, AcceptancePointID: pointID,
 		PlanID: row.PlanID, PlanVersionID: row.PlanVersionID,

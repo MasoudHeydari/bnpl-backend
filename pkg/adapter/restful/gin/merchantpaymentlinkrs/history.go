@@ -10,7 +10,7 @@ import (
 // History handles GET /api/v1/merchant/payment/links/{id}/history.
 //
 //	@Summary		List merchant payment link history
-//	@Description	Returns version history for the payment-link root chain. Empty list is 200 when history is empty.
+//	@Description	Returns version history for the authorized Outlet or published Point root chain. Point requires ALL_OUTLETS scope; unpublished Point links are excluded. Empty list is 200 when history is empty.
 //	@Description	Requires bnpl:merchantpaymentlinks:read:merchant. Never returns public_token plaintext.
 //	@Tags			Merchant Payment Links
 //	@Produce		json

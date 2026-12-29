@@ -6,6 +6,7 @@ import (
 
 	"github.com/parstis/bnpl-backend/internal/buildprofile"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantacceptancepointrp"
+	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantonboardingdraftrp"
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
@@ -34,9 +35,32 @@ func (a *App) AutoActivateMerchantPoint(
 	}
 	sources := merchantparticipationuc.AutoActivatePointSources{
 		Profiles: a.Repos.MerchantProfile,
-		Points:   points,
-		LockEvidence: func(ctx context.Context, tx repo.Tx, scope model.MerchantPointPaymentLinkScope) (agreementuc.PointActivationEvidence, error) {
-			return agreements.LockPointActivationEvidence(ctx, tx, annex, scope)
+		ReadSelectedPlans: func(ctx context.Context, tx repo.Tx, scope model.MerchantPointPaymentLinkScope, draftID model.MerchantOnboardingDraftID) ([]model.PointActivationPlanSelection, error) {
+			facts, err := merchantonboardingdraftrp.ReadWizardSnapshotTx(ctx, tx, scope.ExternalMerchantID, a.Infrastructure.Clock.Now().UTC(), draftID)
+			if err != nil {
+				return nil, err
+			}
+
+			for _, point := range facts.Points {
+				if point.ID != scope.AcceptancePointID || !point.Selected {
+					continue
+				}
+
+				var result []model.PointActivationPlanSelection
+				for _, grant := range point.Eligibility {
+					if grant.Current && grant.Status.IsApproved() && grant.Revision > 0 {
+						result = append(result, model.PointActivationPlanSelection{PlanID: grant.PlanID, PlanVersionID: grant.PlanVersionID})
+					}
+				}
+
+				return result, nil
+			}
+
+			return nil, cerr.Conflict(model.ErrOnboardingDraftChanged)
+		},
+		Points: points,
+		LockEvidence: func(ctx context.Context, tx repo.Tx, scope model.MerchantPointPaymentLinkScope, selection model.PointActivationPlanSelection) (agreementuc.PointActivationEvidence, error) {
+			return agreements.LockPointActivationEvidence(ctx, tx, annex, scope, selection)
 		},
 		RefreshLegal:     agreements.RefreshPointActivationLegal,
 		RequireLegal:     agreements.RequireCurrentPointActivationLegal,

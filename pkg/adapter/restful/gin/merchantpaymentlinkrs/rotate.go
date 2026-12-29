@@ -10,7 +10,7 @@ import (
 // Rotate handles POST /api/v1/merchant/payment/links/{id}/rotate.
 //
 //	@Summary		Rotate merchant payment link token
-//	@Description	Issues a new public_token version; previous active version becomes retiring for the grace window.
+//	@Description	Issues a new public_token version of the authorized Outlet or published Point link; previous active version becomes retiring for the grace window. Point requires ALL_OUTLETS scope and inherits the exact activation revision and plan_id/plan_version_id of the existing chain. Current publication prerequisites are rechecked; no replacement plan can be supplied.
 //	@Description	Show-once public_token. Idempotent per logical link and Idempotency-Key; grace mismatch on same key is 409.
 //	@Description	Requires bnpl:merchantpaymentlinks:manage:merchant.
 //	@Tags			Merchant Payment Links
@@ -34,6 +34,7 @@ import (
 //	@Failure		404					{object}	serdser.ErrorResponse
 //	@Failure		409					{object}	serdser.ErrorResponse
 //	@Failure		422					{object}	serdser.ErrorResponse
+//	@Failure 503 {object} serdser.ErrorResponse
 //	@Failure		500					{object}	serdser.ErrorResponse
 //	@Header			200					{string}	X-Trace-Id			"Always set: reuse inbound value or generate"
 //	@Header			200					{string}	X-Request-Id		"Always set: reuse inbound value or generate"
@@ -62,6 +63,9 @@ import (
 //	@Header			500					{string}	X-Trace-Id			"Always set: reuse inbound value or generate"
 //	@Header			500					{string}	X-Request-Id		"Always set: reuse inbound value or generate"
 //	@Header			500					{string}	X-Correlation-Id	"Always set: reuse inbound value or generate"
+//	@Header 503 {string} X-Trace-Id "Always set: reuse inbound value or generate"
+//	@Header 503 {string} X-Request-Id "Always set: reuse inbound value or generate"
+//	@Header 503 {string} X-Correlation-Id "Always set: reuse inbound value or generate"
 //	@Security		PermissionAuth
 //	@Router			/api/v1/merchant/payment/links/{id}/rotate [post]
 func (rs *resource) Rotate(c *gin.Context) {

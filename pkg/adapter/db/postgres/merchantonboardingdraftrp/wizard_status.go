@@ -152,19 +152,45 @@ point_facts AS (
         ORDER BY revision DESC LIMIT 1
     ) l ON true
 ),
-point_links AS (
-    SELECT p.id AS point_id,
-        count(DISTINCT l.root_link_id) FILTER (WHERE l.point_activation_revision IS NULL) AS prepared_count,
-        count(DISTINCT l.root_link_id) FILTER (WHERE l.point_activation_revision IS NOT NULL) AS published_count,
-        count(DISTINCT l.root_link_id) FILTER (
-            WHERE p.current_status = 'active' AND l.point_activation_revision = p.lifecycle_revision
-              AND l.valid_from <= (SELECT at FROM input)
-              AND (l.status = 'active' OR (l.status = 'retiring' AND l.valid_until > (SELECT at FROM input)))
-        ) AS usable_published_count
+point_link_facts AS (
+    SELECT p.id AS point_id, l.root_link_id, l.point_activation_revision, l.point_plan_version_id,
+        p.current_status = 'active' AND l.point_activation_revision = p.lifecycle_revision
+          AND l.valid_from <= (SELECT at FROM input)
+          AND (l.status = 'active' OR (l.status = 'retiring' AND l.valid_until > (SELECT at FROM input)))
+          AND EXISTS (
+            SELECT 1 FROM merchant_acceptance_point_lifecycle event
+            CROSS JOIN LATERAL jsonb_array_elements(event.activation_evidence->'plans') AS proof
+            JOIN financing_plan_versions v ON v.id=l.point_plan_version_id AND v.plan_id=l.point_plan_id
+            JOIN financing_plans fp ON fp.id=v.plan_id AND fp.status='active' AND fp.current_version=v.version
+            JOIN LATERAL (
+                SELECT h.revision, h.status FROM merchant_point_eligibility_history h
+                WHERE h.acceptance_point_id=p.id AND h.merchant_profile_id=p.merchant_profile_id
+                    AND h.financing_plan_id=fp.id AND h.financing_plan_version_id=v.id AND h.channel='payment_link'
+                ORDER BY h.revision DESC LIMIT 1
+            ) current_grant ON current_grant.status='approved' AND current_grant.revision::text=proof->>'approval_revision'
+            JOIN agreements annex ON annex.id::text=proof #>> '{annex,ID}'
+                AND annex.acceptance_point_id=p.id AND annex.merchant_profile_id=p.merchant_profile_id
+                AND annex.status='active' AND annex.superseded_at IS NULL
+                AND annex.governing_since <= (SELECT at FROM input)
+                AND (annex.valid_from IS NULL OR annex.valid_from <= (SELECT at FROM input))
+                AND (annex.valid_to IS NULL OR annex.valid_to > (SELECT at FROM input))
+            WHERE event.acceptance_point_id=p.id AND event.revision=l.point_activation_revision
+                AND proof->>'plan_id'=l.point_plan_id::text AND proof->>'plan_version_id'=l.point_plan_version_id::text
+                AND v.published_at <= (SELECT at FROM input)
+          ) AS usable
     FROM point_facts p
     JOIN merchant_payment_links l ON l.external_merchant_id = p.external_merchant_id
       AND l.merchant_profile_id = p.merchant_profile_id AND l.merchant_acceptance_point_id = p.id
-    GROUP BY p.id
+),
+point_links AS (
+    SELECT point_id,
+        count(DISTINCT root_link_id) FILTER (WHERE point_activation_revision IS NULL) AS prepared_count,
+        count(DISTINCT root_link_id) FILTER (WHERE point_activation_revision IS NOT NULL) AS published_count,
+        count(DISTINCT root_link_id) FILTER (WHERE usable) AS usable_published_count,
+        jsonb_agg(DISTINCT point_plan_version_id ORDER BY point_plan_version_id)
+            FILTER (WHERE usable) AS usable_published_plan_versions
+    FROM point_link_facts
+    GROUP BY point_id
 ),
 owned_points AS (
     SELECT p.id, p.merchant_profile_id, jsonb_build_object(
@@ -177,7 +203,8 @@ owned_points AS (
         'payment_links', jsonb_build_object(
             'prepared_count', COALESCE(links.prepared_count, 0),
             'published_count', COALESCE(links.published_count, 0),
-            'usable_published_count', COALESCE(links.usable_published_count, 0)
+            'usable_published_count', COALESCE(links.usable_published_count, 0),
+            'usable_published_plan_versions', COALESCE(links.usable_published_plan_versions, '[]'::jsonb)
         ),
         'selected', COALESCE(d.sealed_at IS NOT NULL AND d.selected_channel_id = p.external_sales_channel_id
           AND d.submission_snapshot #>> '{Channel,DestinationRevision}' = p.destination_revision, false),

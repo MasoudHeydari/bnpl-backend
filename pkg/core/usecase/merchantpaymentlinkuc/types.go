@@ -15,6 +15,7 @@ type LinkView struct {
 	ExternalOutletID   model.ExternalOutletID
 	PointID            *model.MerchantAcceptancePointID
 	ActivationRevision int64
+	PointPlan          model.PointActivationPlanSelection
 	// PreviewOnly identifies internal-only preparation, not purchase readiness.
 	PreviewOnly     bool
 	PurchaseChannel model.PurchaseChannel

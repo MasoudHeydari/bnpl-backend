@@ -69,7 +69,7 @@ func (uc *UseCase) RetryPointCheckoutConfirmation(
 	}
 
 	scope := model.MerchantPointPaymentLinkScope{MerchantProfileID: claim.Source.MerchantProfileID, ExternalMerchantID: channel.ExternalMerchantID, AcceptancePointID: claim.Source.AcceptancePointID}
-	legal, err := uc.refreshFirstPointConfirmationLegal(ctx, sources.Review, scope, claim.ActivationRevision)
+	legal, err := uc.refreshFirstPointConfirmationLegal(ctx, sources.Review, scope, claim.ActivationRevision, claim.Source)
 	if err != nil {
 		return CreateContractOutput{}, pointLegalAdmissionError(err)
 	}
@@ -162,7 +162,24 @@ func (uc *UseCase) RetryPointCheckoutConfirmation(
 				return err
 			}
 
-			active, err := sources.Review.Agreements.LockPointLinkPublicationEvidence(ctx, tx, sources.Review.Annex, scope, sources.Review.ReadActivation)
+			planReader, ok := sessionsQ.(repo.PointCheckoutPlanTxQueryer)
+			if !ok {
+				return pointCheckoutFinancialAdmissionUnavailable()
+			}
+
+			selected, err := planReader.ReadPointCheckoutPlan(ctx, claim.Source)
+			if err != nil {
+				return err
+			}
+
+			active, err := sources.Review.Agreements.LockPointLinkPublicationEvidence(
+				ctx,
+				tx,
+				sources.Review.Annex,
+				scope,
+				sources.Review.ReadActivation,
+				selected,
+			)
 			if err != nil {
 				return pointLegalAdmissionError(err)
 			}

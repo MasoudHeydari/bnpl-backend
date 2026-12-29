@@ -72,8 +72,10 @@ type CreateAgreementTemplateVersionParams struct {
 
 // CreateAgreementParams carries the facts of a new agreement.
 type CreateAgreementParams struct {
-	AcceptancePointID *model.MerchantAcceptancePointID
-	MasterAgreementID *model.AgreementID
+	AcceptancePointID  *model.MerchantAcceptancePointID
+	MasterAgreementID  *model.AgreementID
+	AnnexPlanID        *model.FinancingPlanID
+	AnnexPlanVersionID *model.FinancingPlanVersionID
 	// AgreementType is the legal purpose of the agreement.
 	AgreementType model.AgreementType
 

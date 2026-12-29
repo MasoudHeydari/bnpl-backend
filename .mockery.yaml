@@ -79,6 +79,7 @@ packages:
       CheckoutSessionQueryer:
       CheckoutSessionTxQueryer:
       CheckoutSessionCreditKindTxQueryer:
+      PointCheckoutPlanTxQueryer:
       CheckoutSessionPointTxQueryer:
       PointCheckoutRetryTxQueryer:
       CustomerProfile:

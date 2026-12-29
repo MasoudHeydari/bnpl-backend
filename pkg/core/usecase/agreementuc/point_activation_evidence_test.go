@@ -14,7 +14,7 @@ import (
 )
 
 func TestLockPointActivationEvidenceDoesNotRequireCheckout(t *testing.T) {
-	for _, name := range []string{"exact evidence", "wrong merchant", "revoked grant", "missing consent", "current link evidence", "changed activation policy"} {
+	for _, name := range []string{"exact evidence", "wrong merchant", "revoked grant", "missing consent", "current link evidence", "tighter current purchase limit", "changed activation policy"} {
 		t.Run(name, func(t *testing.T) {
 			h, legal := pointCheckoutLegalFixture(t)
 			ctx := t.Context()
@@ -40,15 +40,16 @@ func TestLockPointActivationEvidenceDoesNotRequireCheckout(t *testing.T) {
 			plans := mock.NewFinancingPlan(t)
 			policies := &pointAnnexPoliciesFixture{}
 			sources := PointAnnexDraftSources{Points: points, Plans: plans, Policies: policies}
+			planID, versionID := model.FinancingPlanID{1}, model.FinancingPlanVersionID{1}
+			selection := model.PointActivationPlanSelection{PlanID: planID, PlanVersionID: versionID}
 
 			if name == "wrong merchant" {
-				out, err := h.uc.LockPointActivationEvidence(ctx, tx, sources, scope)
+				out, err := h.uc.LockPointActivationEvidence(ctx, tx, sources, scope, selection)
 				require.True(t, cerr.IsCode(err, cerr.CodeResourceNotFound), "%v", err)
 				require.Empty(t, out)
 				return
 			}
 
-			planID, versionID := model.FinancingPlanID{1}, model.FinancingPlanVersionID{1}
 			schedule := model.FinancingSchedule{Installments: []model.FinancingScheduleEntry{
 				{Sequence: 1, DueKind: model.AtPurchaseFinancingDue},
 				{Sequence: 2, DueKind: model.MonthsAfterPurchaseFinancingDue, Months: 1},
@@ -79,6 +80,12 @@ func TestLockPointActivationEvidenceDoesNotRequireCheckout(t *testing.T) {
 			require.NoError(t, err)
 			annex := h.agreements.agreements[legal.Annex.ID]
 			annex.TermsSnapshot = snapshot
+			annex.AnnexPlanID, annex.AnnexPlanVersionID = &planID, &versionID
+			acceptedLimits := policies.terms.PurchaseLimits
+			if name == "tighter current purchase limit" {
+				policies.terms.PurchaseLimits.MaxPurchaseAmountMinor--
+				policies.terms.PurchaseLimits.ProvisioningPolicy.Version = "2"
+			}
 			h.agreements.agreements[annex.ID] = annex
 
 			pointQ := mock.NewMerchantAcceptancePointTxQueryer(t)
@@ -90,7 +97,7 @@ func TestLockPointActivationEvidenceDoesNotRequireCheckout(t *testing.T) {
 					Status: model.ActiveSalesChannel, ReferenceVersion: "1", DestinationRevision: "test-revision", ObservedAt: h.now,
 				},
 			}
-			linkCase := name == "current link evidence" || name == "changed activation policy"
+			linkCase := name == "current link evidence" || name == "changed activation policy" || name == "tighter current purchase limit"
 			if linkCase {
 				point.Status = model.ActiveAcceptancePointStatus
 				point.LifecycleRevision = 1
@@ -107,7 +114,7 @@ func TestLockPointActivationEvidenceDoesNotRequireCheckout(t *testing.T) {
 
 			pointQ.EXPECT().LatestEligibility(ctx, eligibility).Return(approval, nil).Once()
 			if name == "revoked grant" {
-				out, err := h.uc.LockPointActivationEvidence(ctx, tx, sources, scope)
+				out, err := h.uc.LockPointActivationEvidence(ctx, tx, sources, scope, selection)
 				require.ErrorIs(t, err, model.ErrPointTermsNotCovered)
 				require.Empty(t, out)
 				return
@@ -128,18 +135,22 @@ func TestLockPointActivationEvidenceDoesNotRequireCheckout(t *testing.T) {
 
 			if linkCase {
 				activation := model.PointActivationEvidence{
-					Master: legal.Master, Annex: legal.Annex,
-					MasterConsentCommandID: h.agreements.masterConsents[0].CommandID,
-					AnnexConsentCommandID:  h.agreements.masterConsents[1].CommandID,
-					PlanVersionID:          versionID, ApprovalRevision: 1, Channel: point.SalesChannel,
+					Master:                   legal.Master,
+					MasterConsentCommandID:   h.agreements.masterConsents[0].CommandID,
+					Channel:                  point.SalesChannel,
 					MerchantReferenceVersion: 4, MerchantObservedAt: h.now,
 					SettlementDestination: model.SettlementDestinationReference{
 						ID: model.ExternalSettlementDestinationID{4}, Version: 2, ObservedAt: h.now,
 					},
-					CommissionPolicy: policies.terms.CommissionPolicy, SettlementPolicy: policies.terms.SettlementPolicy,
 				}
+				activation.Plans = []model.PointActivationPlanEvidence{{
+					PointActivationPlanSelection: selection,
+					Annex:                        legal.Annex, AnnexConsentCommandID: h.agreements.masterConsents[1].CommandID, ApprovalRevision: 1,
+					AcceptedPurchaseLimits: acceptedLimits, CurrentPurchaseLimits: acceptedLimits,
+					CommissionPolicy: policies.terms.CommissionPolicy, SettlementPolicy: policies.terms.SettlementPolicy,
+				}}
 				if name == "changed activation policy" {
-					activation.SettlementPolicy.Version = "stale"
+					activation.Plans[0].SettlementPolicy.Version = "stale"
 				}
 
 				out, err := h.uc.LockPointLinkPublicationEvidence(ctx, tx, sources, scope,
@@ -148,6 +159,7 @@ func TestLockPointActivationEvidenceDoesNotRequireCheckout(t *testing.T) {
 						require.Equal(t, scope, scopeGot)
 						return activation, nil
 					},
+					selection,
 				)
 				if name == "changed activation policy" {
 					require.True(t, cerr.IsCode(err, cerr.CodeConflict), "%v", err)
@@ -158,10 +170,18 @@ func TestLockPointActivationEvidenceDoesNotRequireCheckout(t *testing.T) {
 				require.NoError(t, err)
 				require.Equal(t, point.LifecycleRevision, out.Local.Point.LifecycleRevision)
 				require.Equal(t, activation.SettlementDestination, out.Activation.SettlementDestination)
+				if name == "tighter current purchase limit" {
+					offer := model.PointCheckoutOfferFreeze{
+						Currency: model.IRRCurrency, AcceptedPurchaseLimits: out.Local.AcceptedPurchaseLimits,
+						CurrentPurchaseLimits: out.Local.CurrentPurchaseLimits,
+					}
+					require.True(t, offer.AllowsPurchase(acceptedLimits.MaxPurchaseAmountMinor-1, model.PayInInstallmentsCreditKind))
+					require.False(t, offer.AllowsPurchase(acceptedLimits.MaxPurchaseAmountMinor, model.PayInInstallmentsCreditKind))
+				}
 				return
 			}
 
-			out, err := h.uc.LockPointActivationEvidence(ctx, tx, sources, scope)
+			out, err := h.uc.LockPointActivationEvidence(ctx, tx, sources, scope, selection)
 			if name == "missing consent" {
 				require.ErrorIs(t, err, ErrPointCheckoutLegalEvidenceRequired)
 				require.Empty(t, out)

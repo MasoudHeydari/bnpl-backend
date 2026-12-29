@@ -362,14 +362,15 @@ func (q agreementQ) GetGenerationByCommandID(_ context.Context, id uuid.UUID) (m
 
 func (q agreementQ) Create(_ context.Context, params repo.CreateAgreementParams) (model.Agreement, error) {
 	agreement := model.Agreement{
-		ID:                      model.AgreementID(uuid.New()),
-		AgreementType:           params.AgreementType,
-		TemplateID:              params.TemplateID,
-		TemplateVersion:         params.TemplateVersion,
-		PartyType:               params.PartyType,
-		MerchantProfileID:       params.MerchantProfileID,
-		AcceptancePointID:       params.AcceptancePointID,
-		MasterAgreementID:       params.MasterAgreementID,
+		ID:                model.AgreementID(uuid.New()),
+		AgreementType:     params.AgreementType,
+		TemplateID:        params.TemplateID,
+		TemplateVersion:   params.TemplateVersion,
+		PartyType:         params.PartyType,
+		MerchantProfileID: params.MerchantProfileID,
+		AcceptancePointID: params.AcceptancePointID,
+		MasterAgreementID: params.MasterAgreementID,
+		AnnexPlanID:       params.AnnexPlanID, AnnexPlanVersionID: params.AnnexPlanVersionID,
 		BusinessPartnerID:       params.BusinessPartnerID,
 		Status:                  params.Status,
 		ChangeKind:              params.ChangeKind,

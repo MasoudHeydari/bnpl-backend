@@ -283,8 +283,8 @@ func seedPointFinancialCommitmentWithTerms(
 		WHERE s.id = $5`,
 		claim.DecisionID,
 		expiresAt,
-		proof.PlanVersionID,
-		proof.Annex.ID,
+		proof.Plans[0].PlanVersionID,
+		proof.Plans[0].Annex.ID,
 		claim.Source.SessionID,
 		installmentCount,
 		initialPaymentRequired,
@@ -299,9 +299,9 @@ func seedPointFinancialCommitmentWithTerms(
 		) SELECT $1,s.id,s.evaluation_generation,s.customer_id,s.merchant_profile_id,s.merchant_acceptance_point_id,
 			s.merchant_payment_link_id,$2,$3,$4 FROM checkout_sessions s WHERE s.id=$5`,
 		claim.DecisionID,
-		proof.PlanVersionID,
+		proof.Plans[0].PlanVersionID,
 		proof.MasterConsentCommandID,
-		proof.AnnexConsentCommandID,
+		proof.Plans[0].AnnexConsentCommandID,
 		claim.Source.SessionID,
 	)
 	require.NoError(t, err)
@@ -309,8 +309,8 @@ func seedPointFinancialCommitmentWithTerms(
 	err = withTx(func(ctx context.Context, tx repo.Tx) error {
 		q := checkoutsessionrp.New().Tx(tx).(repo.CheckoutSessionPointTxQueryer)
 		err := q.AttachPointCheckoutDecision(ctx, model.PointCheckoutDecisionSource{
-			DecisionID: claim.DecisionID, Checkout: claim.Source, PlanVersionID: proof.PlanVersionID,
-			MasterConsentCommandID: proof.MasterConsentCommandID, AnnexConsentCommandID: proof.AnnexConsentCommandID,
+			DecisionID: claim.DecisionID, Checkout: claim.Source, PlanVersionID: proof.Plans[0].PlanVersionID,
+			MasterConsentCommandID: proof.MasterConsentCommandID, AnnexConsentCommandID: proof.Plans[0].AnnexConsentCommandID,
 		})
 		if err != nil {
 			return err

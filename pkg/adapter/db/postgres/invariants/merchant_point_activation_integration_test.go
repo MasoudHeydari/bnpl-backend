@@ -4,6 +4,7 @@ package invariants
 
 import (
 	"context"
+	"encoding/json"
 	"strings"
 	"testing"
 	"time"
@@ -56,6 +57,7 @@ func TestPointActivationPersistsExactApprovedEvidence(t *testing.T) {
 	policiesAt := time.Now().UTC().Truncate(time.Microsecond)
 	commission := insertActivationPointPolicy(t, f, pointID, "merchant_commission", policiesAt)
 	settlement := insertActivationPointPolicy(t, f, pointID, "merchant_settlement", policiesAt)
+	selectedPlan := fixtureActivationPlan(t, f, pointID, model.PointActivationPlanEvidence{Annex: annex, AnnexConsentCommandID: annexConsent, ApprovalRevision: 1, CommissionPolicy: commission, SettlementPolicy: settlement}, policiesAt)
 	siblingID := insertAgreementScopePoint(t, f, owner)
 	scope := model.MerchantPointPaymentLinkScope{
 		AcceptancePointID: pointID, MerchantProfileID: owner.ID, ExternalMerchantID: owner.ExternalMerchantID,
@@ -66,6 +68,31 @@ func TestPointActivationPersistsExactApprovedEvidence(t *testing.T) {
 			return conn.Tx(ctx, run)
 		})
 	}
+
+	// Internal shadow links can use an unambiguous single governing Annex.
+	// Published links always select their exact stable plan scope.
+	findHead := func(point model.MerchantAcceptancePointID, plan *model.FinancingPlanID) (head model.Agreement, err error) {
+		err = withTx(func(ctx context.Context, tx repo.Tx) error {
+			agreementsQ := agreementrp.New().Tx(tx)
+			head, err = agreementsQ.FindGoverningHead(ctx, model.Agreement{
+				AgreementType:     model.AcceptancePointCommercialAnnexAgreementType,
+				MerchantProfileID: &owner.ID, AcceptancePointID: &point, AnnexPlanID: plan,
+			})
+			return err
+		})
+		return head, err
+	}
+	head, err := findHead(pointID, nil)
+	require.NoError(t, err)
+	require.Equal(t, annex.ID, head.ID)
+	head, err = findHead(pointID, &selectedPlan.PlanID)
+	require.NoError(t, err)
+	require.Equal(t, annex.ID, head.ID)
+	_, err = findHead(siblingID, nil)
+	require.Error(t, err)
+	wrongPlan := model.FinancingPlanID(uuid.New())
+	_, err = findHead(pointID, &wrongPlan)
+	require.Error(t, err)
 
 	var expected model.PointActivationEvidence
 	err = withTx(func(ctx context.Context, tx repo.Tx) error {
@@ -80,22 +107,63 @@ func TestPointActivationPersistsExactApprovedEvidence(t *testing.T) {
 		channel.ReferenceVersion = "merchant-live-channel-revision"
 		channel.ObservedAt = at
 		expected = model.PointActivationEvidence{
-			Master: master, Annex: annex,
-			MasterConsentCommandID: masterConsent, AnnexConsentCommandID: annexConsent,
-			PlanVersionID: planVersionID, ApprovalRevision: 1, MerchantReferenceVersion: 3, MerchantObservedAt: at,
-			Channel: channel, CommissionPolicy: commission, SettlementPolicy: settlement,
+			Master:                   master,
+			MasterConsentCommandID:   masterConsent,
+			MerchantReferenceVersion: 3, MerchantObservedAt: at,
+			Channel: channel,
 			SettlementDestination: model.SettlementDestinationReference{
 				ID: model.ExternalSettlementDestinationID(uuid.New()), Version: 2, ObservedAt: at,
 			},
 		}
-		event, err := point.NewActivation(expected, signer, uuid.New(), at)
-		if err != nil {
-			return err
-		}
-
-		return pointsQ.RecordTransition(ctx, event)
+		expected.Plans = []model.PointActivationPlanEvidence{selectedPlan}
+		return nil
 	})
-	require.NoError(t, err, "runtime must append the first active event with exact real fixture rows")
+	require.NoError(t, err)
+
+	activate := func(evidence model.PointActivationEvidence) error {
+		return withTx(func(ctx context.Context, tx repo.Tx) error {
+			pointsQ := store.Tx(tx)
+			point, err := pointsQ.GetByID(ctx, owner.ID, pointID)
+			if err != nil {
+				return err
+			}
+
+			event, err := point.NewActivation(evidence, signer, uuid.New(), time.Now().UTC())
+			if err != nil {
+				return err
+			}
+
+			return pointsQ.RecordTransition(ctx, event)
+		})
+	}
+
+	altered := expected
+	altered.Plans = append([]model.PointActivationPlanEvidence(nil), expected.Plans...)
+	altered.Plans[0].CurrentPurchaseLimits.MaxPurchaseAmountMinor++
+	requireConstraint(t, activate(altered), "23514", "guard_merchant_acceptance_point_lifecycle")
+
+	var additionalPlan model.FinancingPlanID
+	var additionalVersion model.FinancingPlanVersionID
+	err = f.admin.QueryRow(f.ctx, `
+		WITH plan AS (
+			INSERT INTO bnpl.financing_plans (code,name,credit_kind,status,current_version,created_at,updated_at)
+			VALUES ('activation_second_plan','Second activation plan','pay_in_installments','active',1,now(),now()) RETURNING id
+		)
+		INSERT INTO bnpl.financing_plan_versions (plan_id,version,installment_count,initial_payment_required,schedule,created_by,created_at,published_by,published_at)
+		SELECT plan.id,1,v.installment_count,v.initial_payment_required,v.schedule,gen_random_uuid(),now(),gen_random_uuid(),now()
+		FROM plan CROSS JOIN bnpl.financing_plan_versions v WHERE v.id=$1 RETURNING plan_id,id`, planVersionID).Scan(&additionalPlan, &additionalVersion)
+	require.NoError(t, err)
+	addGrant := func(revision int, status string) error {
+		_, err := f.runtime.Pool.Exec(f.ctx, `
+			INSERT INTO merchant_point_eligibility_history (acceptance_point_id,merchant_profile_id,financing_plan_id,financing_plan_version_id,channel,revision,status,actor_subject_id,command_id,occurred_at)
+			VALUES ($1,$2,$3,$4,'payment_link',$5,$6,$7,gen_random_uuid(),now())`, pointID, owner.ID, additionalPlan, additionalVersion, revision, status, signer)
+		return err
+	}
+	require.NoError(t, addGrant(1, "approved"))
+	requireConstraint(t, activate(expected), "23514", "guard_merchant_acceptance_point_lifecycle")
+	require.NoError(t, addGrant(2, "revoked"))
+
+	require.NoError(t, activate(expected), "runtime must append the first active event with exact real fixture rows")
 
 	var (
 		persisted    model.PointActivationEvidence
@@ -126,7 +194,9 @@ func TestPointActivationPersistsExactApprovedEvidence(t *testing.T) {
 		return err
 	})
 	require.NoError(t, err)
-	require.Equal(t, expected, persisted)
+	require.Equal(t, expected.Plans, persisted.Plans)
+	require.Equal(t, expected.Master, persisted.Master)
+	require.Equal(t, expected.SettlementDestination, persisted.SettlementDestination)
 	require.Equal(t, model.ActiveAcceptancePointStatus, active.Status)
 	require.EqualValues(t, 1, active.LifecycleRevision)
 	require.Equal(t, model.PendingReadinessAcceptancePointStatus, sibling.Status)
@@ -243,6 +313,9 @@ func insertActivationPointPolicy(
 
 	case "merchant_settlement":
 		configuration = `{"installments":[{"month_offset":1,"day_of_month":10,"share_bps":10000}],"business_day_adjustment":"none"}`
+
+	case "merchant_provisioning":
+		configuration = `{"max_amount_minor":1000000000,"max_tenure_months":12,"enable_installments":true,"enable_monthly":false}`
 	}
 
 	_, err := f.runtime.Exec(
@@ -259,7 +332,9 @@ func insertActivationPointPolicy(
 		INSERT INTO bnpl.policy_assignments
 			(managed_version_id,policy_family,policy_id,policy_version,subject_type,subject_id,
 			 valid_from,created_by,created_at,updated_at)
-		SELECT v.id,p.family,v.policy_id::text,'1','merchant_acceptance_point',$5,$4,$3::uuid::text,$4,$4
+		SELECT v.id,p.family,v.policy_id::text,'1',
+			CASE WHEN p.family='merchant_provisioning' THEN 'global' ELSE 'merchant_acceptance_point' END,
+			CASE WHEN p.family='merchant_provisioning' THEN '*' ELSE $5 END,$4,$3::uuid::text,$4,$4
 		FROM v JOIN p ON p.id=v.policy_id`,
 		id,
 		family,
@@ -271,4 +346,29 @@ func insertActivationPointPolicy(
 	require.NoError(t, err)
 
 	return model.AgreementPolicyRef{ID: id.String(), Version: "1"}
+}
+
+func fixtureActivationPlan(t *testing.T, f *securityFixture, point model.MerchantAcceptancePointID, proof model.PointActivationPlanEvidence, at time.Time) model.PointActivationPlanEvidence {
+	t.Helper()
+
+	var selection model.PointActivationPlanSelection
+	var raw []byte
+	err := f.runtime.Pool.QueryRow(f.ctx, `
+		SELECT (terms_snapshot #>> '{merchant_terms,0,plan_id}')::uuid,
+		    (terms_snapshot #>> '{merchant_terms,0,plan_version_id}')::uuid,
+		    terms_snapshot #> '{merchant_terms,0,point_purchase_limits}'
+		FROM agreements WHERE id=$1`, proof.Annex.ID).Scan(&selection.PlanID, &selection.PlanVersionID, &raw)
+	require.NoError(t, err)
+
+	var accepted model.PointPurchaseLimits
+	require.NoError(t, json.Unmarshal(raw, &accepted))
+	current := accepted
+	current.ProvisioningPolicy = insertActivationPointPolicy(t, f, point, "merchant_provisioning", at)
+
+	return model.PointActivationPlanEvidence{
+		PointActivationPlanSelection: selection,
+		Annex:                        proof.Annex, AnnexConsentCommandID: proof.AnnexConsentCommandID,
+		ApprovalRevision: proof.ApprovalRevision, CommissionPolicy: proof.CommissionPolicy, SettlementPolicy: proof.SettlementPolicy,
+		AcceptedPurchaseLimits: accepted, CurrentPurchaseLimits: current,
+	}
 }

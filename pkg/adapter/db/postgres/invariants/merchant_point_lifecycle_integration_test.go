@@ -98,17 +98,24 @@ func TestAcceptancePointLifecycleHistory(t *testing.T) {
 		}
 	}
 	proof := model.PointActivationEvidence{
-		Master: fakeDocument(), Annex: fakeDocument(),
-		MasterConsentCommandID: uuid.New(), AnnexConsentCommandID: uuid.New(),
-		PlanVersionID: model.FinancingPlanVersionID(uuid.New()), ApprovalRevision: 1,
+		Master:                   fakeDocument(),
+		MasterConsentCommandID:   uuid.New(),
 		MerchantReferenceVersion: 2, MerchantObservedAt: pending.SalesChannel.ObservedAt,
 		Channel: pending.SalesChannel,
 		SettlementDestination: model.SettlementDestinationReference{
 			ID: model.ExternalSettlementDestinationID(uuid.New()), Version: 2, ObservedAt: pending.SalesChannel.ObservedAt,
 		},
-		CommissionPolicy: model.AgreementPolicyRef{ID: "wrong-point-commission", Version: "1"},
-		SettlementPolicy: model.AgreementPolicyRef{ID: "wrong-point-settlement", Version: "1"},
 	}
+	limits := model.PointPurchaseLimits{
+		Currency: "IRR", MaxPurchaseAmountMinor: 10000, MaxRepaymentTenureMonths: 3,
+		EnableInstallments: true, ProvisioningPolicy: model.AgreementPolicyRef{ID: "provisioning", Version: "1"},
+	}
+	proof.Plans = []model.PointActivationPlanEvidence{{
+		PointActivationPlanSelection: model.PointActivationPlanSelection{PlanID: model.FinancingPlanID{1}, PlanVersionID: model.FinancingPlanVersionID(uuid.New())},
+		Annex:                        fakeDocument(), AnnexConsentCommandID: uuid.New(),
+		ApprovalRevision: 1, CommissionPolicy: model.AgreementPolicyRef{ID: "wrong-point-commission", Version: "1"}, SettlementPolicy: model.AgreementPolicyRef{ID: "wrong-point-settlement", Version: "1"},
+		AcceptedPurchaseLimits: limits, CurrentPurchaseLimits: limits,
+	}}
 	activation, err := pending.NewActivation(proof, suspend.Actor, uuid.New(), pending.SalesChannel.ObservedAt.Add(time.Second))
 	require.NoError(t, err)
 	requireConstraint(t, write(activation), "23514", "guard_merchant_acceptance_point_lifecycle")

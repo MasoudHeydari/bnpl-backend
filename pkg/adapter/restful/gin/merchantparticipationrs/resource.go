@@ -4,8 +4,10 @@ import (
 	"context"
 
 	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
 	"github.com/parstis/bnpl-backend/internal/buildprofile"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/middleware"
+	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/permission"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/merchantparticipationuc"
@@ -151,4 +153,102 @@ func RegisterOnboardingWizardStatus(router *gin.RouterGroup, reader *merchantpar
 
 type onboardingWizardStatusResource struct {
 	reader *merchantparticipationuc.OnboardingWizardReader
+}
+
+type pointLifecycleResource struct {
+	drafts       *merchantparticipationuc.OnboardingDrafts
+	repositories DevelopmentPointRepositories
+}
+
+type applicationCommandResource struct {
+	drafts      *merchantparticipationuc.OnboardingDrafts
+	reader      *merchantparticipationuc.OnboardingWizardReader
+	advance     AdvanceOnboardingApplication
+	review      ReviewOnboardingApplication
+	list        ListOnboardingApplications
+	selectPlans SelectOnboardingPlans
+}
+
+// AdvanceOnboardingApplication resumes the real, actor-scoped application.
+type AdvanceOnboardingApplication func(context.Context, model.MerchantOnboardingDraftID) (merchantparticipationuc.OnboardingAdvanceOutput, error)
+
+// ReviewOnboardingApplication records only the operator's exception decision.
+type ReviewOnboardingApplication func(context.Context, merchantparticipationuc.ReviewOnboardingApplicationInput) (model.OnboardingApplicationReview, error)
+
+// ListOnboardingApplications reads a bounded application queue.
+type ListOnboardingApplications func(context.Context, permission.AuthContext, merchantparticipationuc.AdminListOnboardingInput) (merchantparticipationuc.AdminListOnboardingOutput, error)
+
+// RegisterPointLifecycle exposes the exact independent merchant and admin
+// lifecycle commands under the current onboarding build boundary. No direct
+// activation or broader workspace access is introduced.
+func RegisterPointLifecycle(router *gin.RouterGroup, drafts *merchantparticipationuc.OnboardingDrafts, repositories DevelopmentPointRepositories) {
+	if !buildprofile.IsDevelopment() || drafts == nil || repositories.Profiles == nil || repositories.Points == nil {
+		return
+	}
+
+	rs := pointLifecycleResource{drafts: drafts, repositories: repositories}
+	auth := middleware.AuthContext()
+	router.POST(
+		"/merchant/onboarding/points/:point_id/lifecycle",
+		auth.RequireAny(permission.MerchantParticipationsSubmitMerchant),
+		auth.RequireMerchantWorkspace(),
+		auth.RequireAllMerchantOutlets(),
+		rs.merchantPointLifecycle,
+	)
+	router.POST(
+		"/admin/merchant/onboarding-points/:point_id/lifecycle",
+		auth.RequireAny(permission.MerchantParticipationsManageAny),
+		rs.adminPointLifecycle,
+	)
+}
+
+// SelectOnboardingPlans validates only the merchant's exact plan version choices.
+type SelectOnboardingPlans func(context.Context, model.MerchantOnboardingDraftID, uuid.UUID, []model.FinancingPlanVersionID) (merchantparticipationuc.OnboardingPlanSelectionOutput, error)
+
+type ApplicationCommandOptions struct {
+	Advance     AdvanceOnboardingApplication
+	Review      ReviewOnboardingApplication
+	List        ListOnboardingApplications
+	SelectPlans SelectOnboardingPlans
+}
+
+// RegisterApplicationCommands attaches the real application operations. Keep
+// read-any distinct from manage-any and require both merchant permissions on
+// application advancement. Authorization is also checked within the UseCase.
+func RegisterApplicationCommands(
+	router *gin.RouterGroup,
+	drafts *merchantparticipationuc.OnboardingDrafts,
+	reader *merchantparticipationuc.OnboardingWizardReader,
+	opts ApplicationCommandOptions,
+) {
+	if !buildprofile.IsDevelopment() || drafts == nil || reader == nil || opts.Advance == nil || opts.Review == nil || opts.List == nil || opts.SelectPlans == nil {
+		return
+	}
+
+	rs := applicationCommandResource{drafts: drafts, reader: reader, advance: opts.Advance, review: opts.Review, list: opts.List, selectPlans: opts.SelectPlans}
+	auth := middleware.AuthContext()
+	router.POST(
+		"/merchant/onboarding/applications/:draft_id/advance",
+		auth.RequireAny(permission.MerchantParticipationsSubmitMerchant),
+		auth.RequireMerchantWorkspace(),
+		auth.RequireAllMerchantOutlets(),
+		auth.RequireAny(permission.MerchantParticipationsReadMerchant),
+		rs.advanceApplication,
+	)
+	router.POST(
+		"/merchant/onboarding/applications/:draft_id/plans",
+		auth.RequireAny(permission.MerchantParticipationsSubmitMerchant),
+		auth.RequireMerchantWorkspace(),
+		auth.RequireAllMerchantOutlets(),
+		auth.RequireAny(permission.MerchantParticipationsReadMerchant),
+		rs.selectOnboardingPlans,
+	)
+
+	admin := router.Group("/admin/merchant/onboarding-applications")
+	read := auth.RequireAny(permission.MerchantParticipationsReadAny)
+	manage := auth.RequireAny(permission.MerchantParticipationsManageAny)
+	admin.GET("", read, rs.listOnboardingAdmin)
+	admin.GET("/:draft_id", read, rs.getOnboardingAdmin)
+	admin.GET("/:draft_id/reviews", read, rs.onboardingReviewHistory)
+	admin.POST("/:draft_id/review", manage, rs.reviewOnboardingApplication)
 }

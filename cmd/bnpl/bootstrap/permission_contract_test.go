@@ -30,7 +30,15 @@ func developmentOnlyMerchantOnboardingPath(path string) bool {
 		"/api/v1/admin/merchant/onboarding-points/eligibility", "/api/v1/admin/agreements/merchant-master/{id}/activate",
 		"/api/v1/admin/agreements/merchant-master/issue", "/api/v1/merchant/master-agreements",
 		"/api/v1/merchant/master-agreements/{id}/accept", "/api/v1/merchant/onboarding/status",
-		"/api/v1/merchant/onboarding/points/{point_id}/activate":
+		"/api/v1/merchant/onboarding/points/{point_id}/activate",
+		"/api/v1/merchant/onboarding/points/{point_id}/lifecycle",
+		"/api/v1/admin/merchant/onboarding-points/{point_id}/lifecycle",
+		"/api/v1/merchant/onboarding/applications/{draft_id}/advance",
+		"/api/v1/merchant/onboarding/applications/{draft_id}/plans",
+		"/api/v1/admin/merchant/onboarding-applications",
+		"/api/v1/admin/merchant/onboarding-applications/{draft_id}",
+		"/api/v1/admin/merchant/onboarding-applications/{draft_id}/review",
+		"/api/v1/admin/merchant/onboarding-applications/{draft_id}/reviews":
 		return true
 
 	default:
@@ -48,6 +56,14 @@ type protectedRoutePermission struct {
 
 func protectedRoutePermissions() []protectedRoutePermission {
 	return []protectedRoutePermission{
+		{Method: http.MethodPost, GinPath: "/api/v1/merchant/onboarding/applications/" + uuid.NewString() + "/plans", SwaggerPath: "/api/v1/merchant/onboarding/applications/{draft_id}/plans", Permission: permission.MerchantParticipationsSubmitMerchant, PermissionExample: permission.MerchantParticipationsSubmitMerchant.Code + "," + permission.MerchantParticipationsReadMerchant.Code},
+		{Method: http.MethodPost, GinPath: "/api/v1/merchant/onboarding/points/" + uuid.NewString() + "/lifecycle", SwaggerPath: "/api/v1/merchant/onboarding/points/{point_id}/lifecycle", Permission: permission.MerchantParticipationsSubmitMerchant},
+		{Method: http.MethodPost, GinPath: "/api/v1/admin/merchant/onboarding-points/" + uuid.NewString() + "/lifecycle", SwaggerPath: "/api/v1/admin/merchant/onboarding-points/{point_id}/lifecycle", Permission: permission.MerchantParticipationsManageAny},
+		{Method: http.MethodPost, GinPath: "/api/v1/merchant/onboarding/applications/" + uuid.NewString() + "/advance", SwaggerPath: "/api/v1/merchant/onboarding/applications/{draft_id}/advance", Permission: permission.MerchantParticipationsSubmitMerchant, PermissionExample: permission.MerchantParticipationsSubmitMerchant.Code + "," + permission.MerchantParticipationsReadMerchant.Code},
+		{Method: http.MethodGet, GinPath: "/api/v1/admin/merchant/onboarding-applications", SwaggerPath: "/api/v1/admin/merchant/onboarding-applications", Permission: permission.MerchantParticipationsReadAny},
+		{Method: http.MethodGet, GinPath: "/api/v1/admin/merchant/onboarding-applications/" + uuid.NewString(), SwaggerPath: "/api/v1/admin/merchant/onboarding-applications/{draft_id}", Permission: permission.MerchantParticipationsReadAny},
+		{Method: http.MethodGet, GinPath: "/api/v1/admin/merchant/onboarding-applications/" + uuid.NewString() + "/reviews", SwaggerPath: "/api/v1/admin/merchant/onboarding-applications/{draft_id}/reviews", Permission: permission.MerchantParticipationsReadAny},
+		{Method: http.MethodPost, GinPath: "/api/v1/admin/merchant/onboarding-applications/" + uuid.NewString() + "/review", SwaggerPath: "/api/v1/admin/merchant/onboarding-applications/{draft_id}/review", Permission: permission.MerchantParticipationsManageAny},
 		{Method: http.MethodPost, GinPath: "/api/v1/admin/agreements/point-annexes", SwaggerPath: "/api/v1/admin/agreements/point-annexes", Permission: permission.AgreementsManageAny},
 		{Method: http.MethodPost, GinPath: "/api/v1/admin/agreements/point-annexes/" + uuid.NewString() + "/issue", SwaggerPath: "/api/v1/admin/agreements/point-annexes/{id}/issue", Permission: permission.AgreementsManageAny},
 		{Method: http.MethodPost, GinPath: "/api/v1/merchant/point-annexes/" + uuid.NewString() + "/accept", SwaggerPath: "/api/v1/merchant/point-annexes/{id}/accept", Permission: permission.AgreementsAcceptMerchant},
@@ -1313,5 +1329,38 @@ func TestMerchantPanelRequiresResolvedWorkspace(t *testing.T) {
 				require.Equal(t, http.StatusForbidden, recorder.Code)
 			}
 		})
+	}
+}
+
+// TestOnboardingAdvanceRequiresBothMerchantPermissions independently checks
+// the second mandatory permission after verified workspace extraction.
+func TestOnboardingAdvanceRequiresBothMerchantPermissions(t *testing.T) {
+	if buildprofile.IsProduction() {
+		t.Skip("current onboarding routes are restricted to Development")
+	}
+
+	cfg := noopTestConfig()
+	app := testAppWithInfrastructure(t, cfg)
+	usecases, err := app.NewUseCases()
+	require.NoError(t, err)
+	app.UseCases = usecases
+	engine, err := cfg.NewGinEngine(app.Infrastructure.Trace, app.Infrastructure.Logger, app.Infrastructure.ErrorReporter)
+	require.NoError(t, err)
+	require.NoError(t, app.RegisterRoutes(engine))
+
+	for _, action := range []string{"advance", "plans"} {
+		for _, grant := range []permission.Permission{permission.MerchantParticipationsReadMerchant, permission.MerchantParticipationsSubmitMerchant} {
+			req := httptest.NewRequest(http.MethodPost, "/api/v1/merchant/onboarding/applications/"+uuid.NewString()+"/"+action, http.NoBody)
+			req.Header.Set(header.AuthSubjectID, uuid.NewString())
+			req.Header.Set(header.AuthTenantID, uuid.NewString())
+			req.Header.Set(header.AuthContextID, uuid.NewString())
+			req.Header.Set(header.AuthMerchantID, uuid.NewString())
+			req.Header.Set(header.AuthOutletScope, "ALL_OUTLETS")
+			req.Header.Set(header.AuthOutletIDs, "[]")
+			req.Header.Set(header.AuthPermissions, grant.Code)
+			rr := httptest.NewRecorder()
+			engine.ServeHTTP(rr, req)
+			require.Equal(t, http.StatusForbidden, rr.Code)
+		}
 	}
 }

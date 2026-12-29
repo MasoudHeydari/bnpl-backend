@@ -277,7 +277,14 @@ func (uc *UseCase) reviewPointCheckoutContractTx(
 		scope := model.MerchantPointPaymentLinkScope{
 			MerchantProfileID: merchant.ID, ExternalMerchantID: merchant.ExternalMerchantID, AcceptancePointID: point.ID,
 		}
-		active, err := sources.Agreements.LockPointLinkPublicationEvidence(ctx, tx, sources.Annex, scope, sources.ReadActivation)
+		active, err := sources.Agreements.LockPointLinkPublicationEvidence(
+			ctx,
+			tx,
+			sources.Annex,
+			scope,
+			sources.ReadActivation,
+			model.PointActivationPlanSelection{PlanID: evidence.Offer.PlanID, PlanVersionID: evidence.Offer.PlanVersionID},
+		)
 		if err != nil {
 			return pointContractAssessment{}, err
 		}

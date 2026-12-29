@@ -11,9 +11,9 @@ import (
 //
 //	@Summary		Create merchant payment link
 //	@Description	Creates a payment link for either an authorized Outlet, or an exact active Acceptance Point when outlet-free checkout is available.
-//	@Description	Merchant and ownership come from the trusted workspace, not the actor subject or request body. For Point supply point_id and expected_activation_revision and omit external_outlet_id. Point requires ALL_OUTLETS scope. A published Point link is not a preview; financial confirmation separately checks current eligibility and readiness.
+//	@Description	Merchant and ownership come from the trusted workspace, not the actor subject or request body. For a Point all four fields point_id, expected_activation_revision, plan_id, and plan_version_id are required; omit external_outlet_id. Point requires ALL_OUTLETS scope and the exact approved plan/version pair. For an Outlet supply external_outlet_id only and omit all four Point fields. A published Point link is not a preview; financial confirmation separately checks current eligibility and readiness.
 //	@Description	Requires bnpl:merchantpaymentlinks:manage:merchant. No terminal/API key; public_token is show-once.
-//	@Description	Idempotent per merchant and Idempotency-Key within the replay window; authorization and readiness are rechecked. Outlet rotate/revoke/history routes do not govern Point publication.
+//	@Description	Idempotent per merchant and Idempotency-Key within the replay window; authorization and readiness are rechecked. Published Point links use the same List, Get, Rotate, Revoke and History routes with ALL_OUTLETS scope. Rotation inherits the exact published Point activation revision and plan pair and revalidates readiness.
 //	@Tags			Merchant Payment Links
 //	@Accept			json
 //	@Produce		json
@@ -25,7 +25,7 @@ import (
 //	@Param			X-Trace-Id			header		string					false	"Optional; reused when present otherwise generated. Always returned."
 //	@Param			X-Request-Id		header		string					false	"Optional; reused when present otherwise generated. Always returned."
 //	@Param			X-Correlation-Id	header		string					false	"Optional; reused when present otherwise generated. Always returned."
-//	@Param			body				body		CreateRequestSchema		true	"Exactly one binding: external_outlet_id, or point_id and expected_activation_revision"
+//	@Param			body				body		CreateRequestSchema		true	"Exactly one binding: external_outlet_id, or all four required Point fields point_id, expected_activation_revision, plan_id and plan_version_id"
 //	@Success		201					{object}	CreateSuccessSchema		"Payment link created"
 //	@Success		200					{object}	CreateSuccessSchema		"Idempotent replay"
 //	@Failure		400					{object}	serdser.ErrorResponse

@@ -1,6 +1,7 @@
 package bootstrap
 
 import (
+	"context"
 	"fmt"
 	"strings"
 
@@ -16,6 +17,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/routes"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/shortlinkrs"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/swaggerrs"
+	"github.com/parstis/bnpl-backend/pkg/core/permission"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/agreementuc"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/merchantparticipationuc"
@@ -106,13 +108,21 @@ func (a *App) RegisterRoutes(e *gin.Engine) error {
 			DevelopmentOnboardingPoints: developmentPoints,
 			OnboardingWizardStatus:      wizardStatus,
 			AutoPointActivation:         a.AutoActivateMerchantPoint,
-			MerchantSettlement:          a.UseCases.MerchantSettlementReader,
-			CreditAllocation:            a.UseCases.CreditAllocation,
-			CreditAllocationOptions:     creditallocationrs.RegisterOptions{ImportMaxItems: a.Config.Usecases.CreditAllocation.EffectiveMaxItems(), ImportMaxBodyBytes: a.Config.Usecases.CreditAllocation.EffectiveMaxBodyBytes()},
-			RepaymentBatchProviderCode:  a.Config.External.FinancialCore.CheckoutPaymentProviderCode,
-			RepaymentBatchReturnURL:     a.Config.External.FinancialCore.PaymentReturnURL,
-			Merchant:                    merchantrs.RegisterOptions{},
-			MerchantPaymentLink:         a.pointPaymentLinkOptions(),
+			ApplicationCommands: merchantparticipationrs.ApplicationCommandOptions{
+				Advance:     a.AdvanceMerchantOnboardingApplication,
+				SelectPlans: a.SelectMerchantOnboardingPlans,
+				Review:      a.ReviewMerchantOnboardingApplication,
+				List: func(ctx context.Context, auth permission.AuthContext, in merchantparticipationuc.AdminListOnboardingInput) (merchantparticipationuc.AdminListOnboardingOutput, error) {
+					return wizardStatus.AdminListApplications(ctx, auth, in, merchantonboardingdraftrp.ListWizardCandidates)
+				},
+			},
+			MerchantSettlement:         a.UseCases.MerchantSettlementReader,
+			CreditAllocation:           a.UseCases.CreditAllocation,
+			CreditAllocationOptions:    creditallocationrs.RegisterOptions{ImportMaxItems: a.Config.Usecases.CreditAllocation.EffectiveMaxItems(), ImportMaxBodyBytes: a.Config.Usecases.CreditAllocation.EffectiveMaxBodyBytes()},
+			RepaymentBatchProviderCode: a.Config.External.FinancialCore.CheckoutPaymentProviderCode,
+			RepaymentBatchReturnURL:    a.Config.External.FinancialCore.PaymentReturnURL,
+			Merchant:                   merchantrs.RegisterOptions{},
+			MerchantPaymentLink:        a.pointPaymentLinkOptions(),
 			PaymentLink: paymentlinkrs.RegisterOptions{
 				ResolvePointAware: a.resolvePublicPaymentLink,
 				PointCheckout:     pointBuyerHTTP{app: a},

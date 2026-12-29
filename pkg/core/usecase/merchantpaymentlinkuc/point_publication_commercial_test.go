@@ -19,6 +19,7 @@ func TestEvaluatePointPublicationCommercialRequiresOwnWideParticipationRead(t *t
 	}
 	owner := model.ExternalMerchantID{4}
 	point := model.MerchantAcceptancePointID{5}
+	selection := model.PointActivationPlanSelection{PlanID: model.FinancingPlanID{6}, PlanVersionID: model.FinancingPlanVersionID{7}}
 	wide := permission.WithMerchantWorkspace(t.Context(), permission.MerchantWorkspace{
 		MerchantID: owner, Scope: model.MerchantOutletScope{Kind: model.AllMerchantOutlets},
 	})
@@ -27,18 +28,18 @@ func TestEvaluatePointPublicationCommercialRequiresOwnWideParticipationRead(t *t
 	})
 	unauthenticated := auth
 	unauthenticated.SubjectID = model.SubjectID{}
-	err := uc.EvaluatePointPublicationCommercial(wide, unauthenticated, point, 1)
+	err := uc.EvaluatePointPublicationCommercial(wide, unauthenticated, point, 1, selection)
 	require.True(t, cerr.IsCode(err, cerr.CodeUnauthorized), "%v", err)
-	err = uc.EvaluatePointPublicationCommercial(limited, auth, point, 1)
+	err = uc.EvaluatePointPublicationCommercial(limited, auth, point, 1, selection)
 	require.True(t, cerr.IsCode(err, cerr.CodeForbidden), "%v", err)
-	err = uc.EvaluatePointPublicationCommercial(t.Context(), auth, point, 1)
+	err = uc.EvaluatePointPublicationCommercial(t.Context(), auth, point, 1, selection)
 	require.True(t, cerr.IsCode(err, cerr.CodeForbidden), "%v", err)
 	managerOnly := auth
 	managerOnly.Permissions = []string{permission.MerchantPaymentLinksManageMerchant.Code}
-	err = uc.EvaluatePointPublicationCommercial(wide, managerOnly, point, 1)
+	err = uc.EvaluatePointPublicationCommercial(wide, managerOnly, point, 1, selection)
 	require.True(t, cerr.IsCode(err, cerr.CodeForbidden), "%v", err)
-	err = uc.EvaluatePointPublicationCommercial(wide, auth, point, 0)
+	err = uc.EvaluatePointPublicationCommercial(wide, auth, point, 0, selection)
 	require.True(t, cerr.IsCode(err, cerr.CodeInvalidArgument), "%v", err)
-	err = uc.EvaluatePointPublicationCommercial(wide, auth, point, 1)
+	err = uc.EvaluatePointPublicationCommercial(wide, auth, point, 1, selection)
 	require.True(t, cerr.IsCode(err, cerr.CodeServiceUnavailable), "read authority does not invent provider readiness: %v", err)
 }

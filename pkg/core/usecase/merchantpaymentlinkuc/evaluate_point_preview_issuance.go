@@ -17,6 +17,7 @@ func (uc *UseCase) EvaluatePointPreviewIssuance(
 	auth permission.AuthContext,
 	pointID model.MerchantAcceptancePointID,
 	expectedRevision int64,
+	selection model.PointActivationPlanSelection,
 ) error {
 	const op = "merchantpaymentlinkuc.UseCase.EvaluatePointPreviewIssuance"
 
@@ -24,12 +25,16 @@ func (uc *UseCase) EvaluatePointPreviewIssuance(
 		return cerr.ServiceUnavailable(fmt.Errorf("%s: preview issuance is not configured", op))
 	}
 
+	if !selection.IsValid() {
+		return cerr.InvalidArgument(fmt.Errorf("%s: exact plan is required", op))
+	}
+
 	workspace, err := pointLinkIssuanceWorkspace(ctx, IssuePointLinkInput{
-		Auth: auth, PointID: pointID, ExpectedActivationRevision: expectedRevision, IdempotencyKey: "preview-eval",
+		Auth: auth, PointID: pointID, ExpectedActivationRevision: expectedRevision, IdempotencyKey: "preview-eval", Selection: selection,
 	})
 	if err != nil {
 		return err
 	}
 
-	return uc.evaluatePointPublicationCommercial(ctx, workspace, pointID, expectedRevision)
+	return uc.evaluatePointPublicationCommercial(ctx, workspace, pointID, expectedRevision, selection)
 }

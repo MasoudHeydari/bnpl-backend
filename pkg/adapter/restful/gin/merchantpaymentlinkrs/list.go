@@ -10,7 +10,7 @@ import (
 // List handles GET /api/v1/merchant/payment/links.
 //
 //	@Summary		List merchant payment links
-//	@Description	Returns current payment-link versions for authorized outlets only. Empty scope or empty list returns 200 with no items.
+//	@Description	Returns current payment-link versions for authorized Outlets and published Point links for the same merchant with ALL_OUTLETS scope. Point drafts and unpublished preview links are excluded. Optional point_id filters only the exact Point with ALL_OUTLETS scope. Empty results return 200.
 //	@Description	Requires bnpl:merchantpaymentlinks:read:merchant. Never returns public_token plaintext.
 //	@Tags			Merchant Payment Links
 //	@Produce		json
@@ -21,13 +21,18 @@ import (
 //	@Param			X-Trace-Id			header		string				false	"Optional; reused when present otherwise generated. Always returned."
 //	@Param			X-Request-Id		header		string				false	"Optional; reused when present otherwise generated. Always returned."
 //	@Param			X-Correlation-Id	header		string				false	"Optional; reused when present otherwise generated. Always returned."
+//	@Param point_id query string false "Exact published Acceptance Point UUID; requires ALL_OUTLETS scope" format(uuid)
 //	@Success		200					{object}	ListSuccessSchema	"Payment links listed"
+//	@Failure 400 {object} serdser.ErrorResponse
 //	@Failure		401					{object}	serdser.ErrorResponse
 //	@Failure		403					{object}	serdser.ErrorResponse
 //	@Failure		500					{object}	serdser.ErrorResponse
 //	@Header			200					{string}	X-Trace-Id			"Always set: reuse inbound value or generate"
 //	@Header			200					{string}	X-Request-Id		"Always set: reuse inbound value or generate"
 //	@Header			200					{string}	X-Correlation-Id	"Always set: reuse inbound value or generate"
+//	@Header 400 {string} X-Trace-Id "Always set: reuse inbound value or generate"
+//	@Header 400 {string} X-Request-Id "Always set: reuse inbound value or generate"
+//	@Header 400 {string} X-Correlation-Id "Always set: reuse inbound value or generate"
 //	@Header			401					{string}	X-Trace-Id			"Always set: reuse inbound value or generate"
 //	@Header			401					{string}	X-Request-Id		"Always set: reuse inbound value or generate"
 //	@Header			401					{string}	X-Correlation-Id	"Always set: reuse inbound value or generate"

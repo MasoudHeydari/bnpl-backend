@@ -82,3 +82,38 @@ type onboardingWizardStatusEnvelope struct {
 	Data onboardingWizardStatusResponse  `json:"data"`
 	Meta serdser.SuccessMetaNoPagination `json:"meta"`
 }
+
+type pointLifecycleEnvelope struct {
+	Data pointLifecycleResponse          `json:"data"`
+	Meta serdser.SuccessMetaNoPagination `json:"meta"`
+}
+
+type onboardingAdvanceEnvelope struct {
+	Data onboardingAdvanceResponse       `json:"data"`
+	Meta serdser.SuccessMetaNoPagination `json:"meta"`
+}
+
+type adminOnboardingListEnvelope struct {
+	Data []adminOnboardingListItemResponse `json:"data"`
+	Meta serdser.SuccessMeta               `json:"meta"`
+}
+
+type adminOnboardingDetailEnvelope struct {
+	Data adminOnboardingDetailResponse   `json:"data"`
+	Meta serdser.SuccessMetaNoPagination `json:"meta"`
+}
+
+type adminOnboardingReviewHistoryEnvelope struct {
+	Data adminOnboardingReviewHistoryResponse `json:"data"`
+	Meta serdser.SuccessMetaNoPagination      `json:"meta"`
+}
+
+type adminOnboardingReviewEnvelope struct {
+	Data adminOnboardingApplicationReviewResponse `json:"data"`
+	Meta serdser.SuccessMetaNoPagination          `json:"meta"`
+}
+
+type onboardingPlanSelectionEnvelope struct {
+	Data onboardingPlanSelectionResponse `json:"data"`
+	Meta serdser.SuccessMetaNoPagination `json:"meta"`
+}

@@ -99,6 +99,9 @@ func (a *MerchantAccess) EnsureOnboardingAnnex(ctx context.Context, sources Poin
 				continue
 			}
 			evidence, err := annexReservationEvidence(agreement)
+			if err == nil && evidence.Scope.PlanID != in.Scope.PlanID {
+				continue
+			}
 			if err != nil || evidence.Scope != in.Scope || evidence.MasterID != in.MasterID || evidence.ApprovalRevision != in.ApprovalRevision || existing != nil {
 				return ReservePointAnnexDraftOutput{}, cerr.Conflict(fmt.Errorf("%s: existing Annex requires explicit legal review", op))
 			}

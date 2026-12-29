@@ -2,7 +2,6 @@ package merchantparticipationrs
 
 import (
 	"github.com/gin-gonic/gin"
-	"github.com/gin-gonic/gin/binding"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
 )
 
@@ -55,11 +54,11 @@ func (rs developmentOnboardingResource) openOnboardingDraft(c *gin.Context) {
 		return
 	}
 
-	var query openOnboardingDraftQuery
-	if !serdser.Bind(c, &query, binding.Query) {
+	startNew, ok := openOnboardingDraftStartNew(c)
+	if !ok {
 		return
 	}
 
-	draft, err := rs.drafts.Open(c.Request.Context(), auth, command, query.StartNew)
+	draft, err := rs.drafts.Open(c.Request.Context(), auth, command, startNew)
 	sendOnboardingDraft(c, draft, err)
 }

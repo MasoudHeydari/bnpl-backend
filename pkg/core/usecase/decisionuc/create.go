@@ -53,6 +53,9 @@ type CreateInput struct {
 	// pointAgreement is set only by the internal prepared-point decision path
 	// while holding the verified offer and checkout fences.
 	pointAgreement *model.CheckoutAgreementFreeze
+	// pointPolicyEvidence is the exact current commercial and purchase-limit
+	// selection observed under the same point decision transaction.
+	pointPolicyEvidence []policymanagementuc.EvidenceInput
 }
 
 // CreateOutput returns the persisted checkout decision inquiry summary.
@@ -779,7 +782,7 @@ func (uc *UseCase) persistCheckoutDecision(
 		ctx,
 		tx,
 		decision,
-		[]policymanagementuc.EvidenceInput{checkoutEvidence},
+		append([]policymanagementuc.EvidenceInput{checkoutEvidence}, input.pointPolicyEvidence...),
 		history,
 	); err != nil {
 		return err
@@ -889,7 +892,7 @@ func (uc *UseCase) persistCheckoutDecisionWithAllocation(
 	checkoutEvidence.Facts["financing_plan_code"] = freeze.FinancingPlanCode
 	checkoutEvidence.Facts["upfront_amount_minor"] = evaluation.UpfrontAmountMinor
 	checkoutEvidence.Facts["financed_amount_minor"] = evaluation.FinancedAmountMinor
-	selections := []policymanagementuc.EvidenceInput{checkoutEvidence}
+	selections := append([]policymanagementuc.EvidenceInput{checkoutEvidence}, input.pointPolicyEvidence...)
 
 	agreementFreeze, err := uc.checkoutAgreementFreeze(ctx, tx, input, merchantProfileID, now)
 	if err != nil {

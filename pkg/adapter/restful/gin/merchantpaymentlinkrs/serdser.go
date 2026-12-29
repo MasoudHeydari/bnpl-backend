@@ -21,6 +21,8 @@ const cacheControlNoStore = "no-store"
 const maxGraceSeconds = int64(math.MaxInt64 / int64(time.Second))
 
 type createRequest struct {
+	PlanID                     *model.FinancingPlanID           `json:"plan_id,omitempty" swaggertype:"string" format:"uuid"`
+	PlanVersionID              *model.FinancingPlanVersionID    `json:"plan_version_id,omitempty" swaggertype:"string" format:"uuid"`
 	ExternalOutletID           *model.ExternalOutletID          `json:"external_outlet_id,omitempty" swaggertype:"string" example:"8e1a2b3c-4d5e-4f6a-8b7c-9d0e1f2a3b4c" format:"uuid"`
 	PointID                    *model.MerchantAcceptancePointID `json:"point_id,omitempty" swaggertype:"string" format:"uuid"`
 	ExpectedActivationRevision *int64                           `json:"expected_activation_revision,omitempty" minimum:"1" example:"1"`
@@ -38,6 +40,8 @@ type linkResponse struct {
 	ExternalMerchantID model.ExternalMerchantID         `json:"external_merchant_id" example:"8e1a2b3c-4d5e-4f6a-8b7c-9d0e1f2a3b4c" format:"uuid"`
 	ExternalOutletID   *model.ExternalOutletID          `json:"external_outlet_id,omitempty" swaggertype:"string" example:"8e1a2b3c-4d5e-4f6a-8b7c-9d0e1f2a3b4c" format:"uuid"`
 	PointID            *model.MerchantAcceptancePointID `json:"point_id,omitempty" swaggertype:"string" format:"uuid"`
+	PlanID             *model.FinancingPlanID           `json:"plan_id,omitempty" swaggertype:"string" format:"uuid"`
+	PlanVersionID      *model.FinancingPlanVersionID    `json:"plan_version_id,omitempty" swaggertype:"string" format:"uuid"`
 	ActivationRevision int64                            `json:"activation_revision,omitempty" minimum:"1" example:"1"`
 	PurchaseChannel    model.PurchaseChannel            `json:"purchase_channel" example:"payment_link"`
 	Version            int64                            `json:"version" example:"1"`
@@ -51,6 +55,8 @@ type linkResponse struct {
 type createResponse struct {
 	PreviewOnly        bool                             `json:"preview_only" example:"false"`
 	PointID            *model.MerchantAcceptancePointID `json:"point_id,omitempty" swaggertype:"string" format:"uuid"`
+	PlanID             *model.FinancingPlanID           `json:"plan_id,omitempty" swaggertype:"string" format:"uuid"`
+	PlanVersionID      *model.FinancingPlanVersionID    `json:"plan_version_id,omitempty" swaggertype:"string" format:"uuid"`
 	ActivationRevision int64                            `json:"activation_revision,omitempty" minimum:"1" example:"1"`
 	LinkID             model.MerchantPaymentLinkID      `json:"id" example:"7f3d9a10-2b4c-4e5f-9a6b-1c2d3e4f5a6b" format:"uuid"`
 	RootLinkID         model.MerchantPaymentLinkID      `json:"root_link_id" example:"7f3d9a10-2b4c-4e5f-9a6b-1c2d3e4f5a6b" format:"uuid"`
@@ -74,6 +80,8 @@ type retiringLinkResponse struct {
 type rotateResponse struct {
 	PreviewOnly        bool                             `json:"preview_only" example:"false"`
 	PointID            *model.MerchantAcceptancePointID `json:"point_id,omitempty" swaggertype:"string" format:"uuid"`
+	PlanID             *model.FinancingPlanID           `json:"plan_id,omitempty" swaggertype:"string" format:"uuid"`
+	PlanVersionID      *model.FinancingPlanVersionID    `json:"plan_version_id,omitempty" swaggertype:"string" format:"uuid"`
 	ActivationRevision int64                            `json:"activation_revision,omitempty" minimum:"1" example:"1"`
 	LinkID             model.MerchantPaymentLinkID      `json:"id" example:"7f3d9a10-2b4c-4e5f-9a6b-1c2d3e4f5a6b" format:"uuid"`
 	RootLinkID         model.MerchantPaymentLinkID      `json:"root_link_id" example:"7f3d9a10-2b4c-4e5f-9a6b-1c2d3e4f5a6b" format:"uuid"`
@@ -168,6 +176,10 @@ func toLinkResponse(view merchantpaymentlinkuc.LinkView) linkResponse {
 		CreatedAt:          view.CreatedAt,
 		UpdatedAt:          view.UpdatedAt,
 	}
+	if view.PointID != nil && view.PointPlan.IsValid() {
+		resp.PlanID = &view.PointPlan.PlanID
+		resp.PlanVersionID = &view.PointPlan.PlanVersionID
+	}
 	if !view.ExternalOutletID.IsZero() {
 		outletID := view.ExternalOutletID
 		resp.ExternalOutletID = &outletID
@@ -200,7 +212,7 @@ func toCreateInput(c *gin.Context) (createInputs, bool) {
 	}
 
 	if req.PointID == nil {
-		if req.ExpectedActivationRevision != nil {
+		if req.ExpectedActivationRevision != nil || req.PlanID != nil || req.PlanVersionID != nil {
 			serdser.SerValidationErr(c, "point_id", "validation.required")
 			return createInputs{}, false
 		}
@@ -233,6 +245,16 @@ func toCreateInput(c *gin.Context) (createInputs, bool) {
 		return createInputs{}, false
 	}
 
+	if req.PlanID == nil || req.PlanID.IsZero() {
+		serdser.SerValidationErr(c, "plan_id", "validation.required")
+		return createInputs{}, false
+	}
+
+	if req.PlanVersionID == nil || req.PlanVersionID.IsZero() {
+		serdser.SerValidationErr(c, "plan_version_id", "validation.required")
+		return createInputs{}, false
+	}
+
 	auth, ok := permission.FromContext(c.Request.Context())
 	if !ok || auth.SubjectID.IsZero() {
 		serdser.SerErr(c, cerr.Unauthorized(fmt.Errorf("%s: authenticated merchant actor is required", op)))
@@ -247,6 +269,7 @@ func toCreateInput(c *gin.Context) (createInputs, bool) {
 
 	return createInputs{point: &merchantpaymentlinkuc.IssuePointLinkInput{
 		Auth: auth, PointID: *req.PointID, ExpectedActivationRevision: *req.ExpectedActivationRevision, IdempotencyKey: key,
+		Selection: model.PointActivationPlanSelection{PlanID: *req.PlanID, PlanVersionID: *req.PlanVersionID},
 	}}, true
 }
 
@@ -382,13 +405,18 @@ func toCreateResponse(output merchantpaymentlinkuc.CreateOutput) createResponse 
 func toPointCreateResponse(output merchantpaymentlinkuc.IssuePointLinkOutput) createResponse {
 	point := output.Publication.Scope.AcceptancePointID
 	link := output.Publication.Link
-	return createResponse{
+	resp := createResponse{
 		LinkID: link.ID, RootLinkID: link.RootLinkID,
 		ExternalMerchantID: output.Publication.Scope.ExternalMerchantID, PointID: &point,
 		ActivationRevision: output.Publication.ActivationRevision, PurchaseChannel: model.PaymentLinkPurchaseChannel,
 		Version: link.Version, Status: link.Status, PublicToken: output.PublicToken,
 		ValidFrom: output.Publication.ValidFrom, ExpiresAt: output.TokenReplayableUntil, Replayed: output.Replayed,
 	}
+	if output.Publication.Plan.IsValid() {
+		resp.PlanID = &output.Publication.Plan.PlanID
+		resp.PlanVersionID = &output.Publication.Plan.PlanVersionID
+	}
+	return resp
 }
 
 func toRotateResponse(output merchantpaymentlinkuc.RotateOutput) rotateResponse {
@@ -401,7 +429,7 @@ func toRotateResponse(output merchantpaymentlinkuc.RotateOutput) rotateResponse 
 		}
 	}
 
-	return rotateResponse{
+	resp := rotateResponse{
 		PreviewOnly:        output.PreviewOnly,
 		PointID:            output.PointID,
 		ActivationRevision: output.ActivationRevision,
@@ -416,6 +444,11 @@ func toRotateResponse(output merchantpaymentlinkuc.RotateOutput) rotateResponse 
 		ExpiresAt:          output.ExpiresAt,
 		Replayed:           output.Replayed,
 	}
+	if output.PointID != nil && output.PointPlan.IsValid() {
+		resp.PlanID = &output.PointPlan.PlanID
+		resp.PlanVersionID = &output.PointPlan.PlanVersionID
+	}
+	return resp
 }
 
 func toRevokeResponse(output merchantpaymentlinkuc.RevokeOutput) revokeResponse {

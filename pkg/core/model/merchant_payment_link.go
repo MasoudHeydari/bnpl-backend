@@ -158,6 +158,7 @@ type ManagedMerchantPaymentLink struct {
 	MerchantOutletID          *MerchantOutletID
 	MerchantAcceptancePointID *MerchantAcceptancePointID
 	PointActivationRevision   *int64
+	PointPlan                 PointActivationPlanSelection
 	ExternalMerchantID        ExternalMerchantID
 	ExternalOutletID          *ExternalOutletID
 	PurchaseChannel           PurchaseChannel

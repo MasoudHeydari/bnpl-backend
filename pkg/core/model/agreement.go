@@ -654,8 +654,10 @@ type Agreement struct {
 	MerchantProfileID *MerchantProfileID `db:"merchant_profile_id" json:"merchant_profile_id,omitempty"`
 
 	// The Annex binds an exact BNPL acceptance point and an exact Merchant Master version.
-	AcceptancePointID *MerchantAcceptancePointID `db:"acceptance_point_id" json:"acceptance_point_id,omitempty"`
-	MasterAgreementID *AgreementID               `db:"master_agreement_id" json:"master_agreement_id,omitempty"`
+	AcceptancePointID  *MerchantAcceptancePointID `db:"acceptance_point_id" json:"acceptance_point_id,omitempty"`
+	MasterAgreementID  *AgreementID               `db:"master_agreement_id" json:"master_agreement_id,omitempty"`
+	AnnexPlanID        *FinancingPlanID           `db:"annex_plan_id" json:"annex_plan_id,omitempty"`
+	AnnexPlanVersionID *FinancingPlanVersionID    `db:"annex_plan_version_id" json:"annex_plan_version_id,omitempty"`
 
 	// BusinessPartnerID is set exactly when PartyType is business_partner.
 	BusinessPartnerID *BusinessPartnerID `db:"business_partner_id" json:"business_partner_id,omitempty"`

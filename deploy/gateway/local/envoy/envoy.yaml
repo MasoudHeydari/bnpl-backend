@@ -831,6 +831,96 @@ static_resources:
                           route:
                             cluster: "bnpl_backend"
                             timeout: 30s
+                        # Merchant onboarding: exact application and point operations. Gateway JWT
+                        # remains required for every operation; BNPL enforces workspace + permissions.
+                        # These mutation routes have no retry policy. Never publish simulator routes.
+                        - match:
+                            safe_regex:
+                              regex: "^/api/v1/merchant/onboarding/points/[^/]+/lifecycle$"
+                            headers:
+                              - name: ":method"
+                                string_match:
+                                  safe_regex:
+                                    regex: "^(POST|OPTIONS)$"
+                          route:
+                            cluster: "bnpl_backend"
+                            timeout: 30s
+                        - match:
+                            safe_regex:
+                              regex: "^/api/v1/merchant/onboarding/applications/[^/]+/advance$"
+                            headers:
+                              - name: ":method"
+                                string_match:
+                                  safe_regex:
+                                    regex: "^(POST|OPTIONS)$"
+                          route:
+                            cluster: "bnpl_backend"
+                            timeout: 30s
+                        - match:
+                            safe_regex:
+                              regex: "^/api/v1/merchant/onboarding/applications/[^/]+/plans$"
+                            headers:
+                              - name: ":method"
+                                string_match:
+                                  safe_regex:
+                                    regex: "^(POST|OPTIONS)$"
+                          route:
+                            cluster: "bnpl_backend"
+                            timeout: 30s
+                        - match:
+                            safe_regex:
+                              regex: "^/api/v1/admin/merchant/onboarding-points/[^/]+/lifecycle$"
+                            headers:
+                              - name: ":method"
+                                string_match:
+                                  safe_regex:
+                                    regex: "^(POST|OPTIONS)$"
+                          route:
+                            cluster: "bnpl_backend"
+                            timeout: 30s
+                        - match:
+                            path: "/api/v1/admin/merchant/onboarding-applications"
+                            headers:
+                              - name: ":method"
+                                string_match:
+                                  safe_regex:
+                                    regex: "^(GET|OPTIONS)$"
+                          route:
+                            cluster: "bnpl_backend"
+                            timeout: 30s
+                        - match:
+                            safe_regex:
+                              regex: "^/api/v1/admin/merchant/onboarding-applications/[^/]+$"
+                            headers:
+                              - name: ":method"
+                                string_match:
+                                  safe_regex:
+                                    regex: "^(GET|OPTIONS)$"
+                          route:
+                            cluster: "bnpl_backend"
+                            timeout: 30s
+                        - match:
+                            safe_regex:
+                              regex: "^/api/v1/admin/merchant/onboarding-applications/[^/]+/reviews$"
+                            headers:
+                              - name: ":method"
+                                string_match:
+                                  safe_regex:
+                                    regex: "^(GET|OPTIONS)$"
+                          route:
+                            cluster: "bnpl_backend"
+                            timeout: 30s
+                        - match:
+                            safe_regex:
+                              regex: "^/api/v1/admin/merchant/onboarding-applications/[^/]+/review$"
+                            headers:
+                              - name: ":method"
+                                string_match:
+                                  safe_regex:
+                                    regex: "^(POST|OPTIONS)$"
+                          route:
+                            cluster: "bnpl_backend"
+                            timeout: 30s
                         - match:
                             path: "/api/v1/admin/merchant/onboarding-points/bind"
                             headers:

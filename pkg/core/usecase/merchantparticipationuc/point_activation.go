@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 
 	"github.com/google/uuid"
 
@@ -26,6 +27,7 @@ type AutoActivatePointInput struct {
 	ExpectedRevision int64
 	Auth             permission.AuthContext
 	ApplicationFence repo.OnboardingApplicationFence
+	SelectedPlans    []model.PointActivationPlanSelection
 }
 
 type AutoActivatePointOutput struct {
@@ -35,12 +37,13 @@ type AutoActivatePointOutput struct {
 }
 
 type AutoActivatePointSources struct {
-	Profiles         repo.MerchantProfile
-	Points           repo.MerchantAcceptancePoint
-	LockEvidence     func(context.Context, repo.Tx, model.MerchantPointPaymentLinkScope) (agreementuc.PointActivationEvidence, error)
-	RefreshLegal     func(context.Context, model.MerchantPointPaymentLinkScope, agreementuc.PointActivationEvidence) (agreementuc.PointActivationLegalObservation, error)
-	RequireLegal     func(context.Context, repo.Tx, model.MerchantPointPaymentLinkScope, agreementuc.PointActivationEvidence, agreementuc.PointActivationLegalObservation) error
-	ObserveProviders func(context.Context, model.MerchantPointPaymentLinkScope, model.MerchantAcceptancePoint) (merchantadmission.PointActivationObservation, error)
+	Profiles          repo.MerchantProfile
+	Points            repo.MerchantAcceptancePoint
+	ReadSelectedPlans func(context.Context, repo.Tx, model.MerchantPointPaymentLinkScope, model.MerchantOnboardingDraftID) ([]model.PointActivationPlanSelection, error)
+	LockEvidence      func(context.Context, repo.Tx, model.MerchantPointPaymentLinkScope, model.PointActivationPlanSelection) (agreementuc.PointActivationEvidence, error)
+	RefreshLegal      func(context.Context, model.MerchantPointPaymentLinkScope, agreementuc.PointActivationEvidence) (agreementuc.PointActivationLegalObservation, error)
+	RequireLegal      func(context.Context, repo.Tx, model.MerchantPointPaymentLinkScope, agreementuc.PointActivationEvidence, agreementuc.PointActivationLegalObservation) error
+	ObserveProviders  func(context.Context, model.MerchantPointPaymentLinkScope, model.MerchantAcceptancePoint) (merchantadmission.PointActivationObservation, error)
 }
 
 // AutoActivatePoint records only an exact Point transition after all independent
@@ -66,9 +69,17 @@ func (u *OnboardingDrafts) AutoActivatePoint(
 		return AutoActivatePointOutput{}, cerr.InvalidArgument(fmt.Errorf("%s: command, point and current lifecycle revision are required", op))
 	}
 
-	if sources.Profiles == nil || sources.Points == nil || sources.LockEvidence == nil ||
+	if sources.Profiles == nil || sources.Points == nil || sources.LockEvidence == nil || sources.ReadSelectedPlans == nil ||
 		sources.RefreshLegal == nil || sources.RequireLegal == nil || sources.ObserveProviders == nil {
 		return AutoActivatePointOutput{}, cerr.ServiceUnavailable(fmt.Errorf("%s: incomplete point activation components", op))
+	}
+
+	var selections []model.PointActivationPlanSelection
+	if len(in.SelectedPlans) > 0 {
+		selections, err = model.CanonicalPointActivationPlans(in.SelectedPlans)
+		if err != nil {
+			return AutoActivatePointOutput{}, cerr.InvalidArgument(err)
+		}
 	}
 
 	intent := struct {
@@ -78,7 +89,8 @@ func (u *OnboardingDrafts) AutoActivatePoint(
 		Subject          model.SubjectID
 		Tenant           model.TenantID
 		Context          model.ContextID
-	}{owner, in.PointID, in.ExpectedRevision, in.Auth.SubjectID, in.Auth.TenantID, in.Auth.ContextID}
+		Plans            []model.PointActivationPlanSelection
+	}{owner, in.PointID, in.ExpectedRevision, in.Auth.SubjectID, in.Auth.TenantID, in.Auth.ContextID, selections}
 	prior, found, err := commandreceipt.Read[AutoActivatePointOutput](
 		ctx, u.pool, u.receipts, in.CommandID, autoActivatePointOperation, intent,
 	)
@@ -87,7 +99,8 @@ func (u *OnboardingDrafts) AutoActivatePoint(
 	}
 
 	var scope model.MerchantPointPaymentLinkScope
-	var local agreementuc.PointActivationEvidence
+	var local []agreementuc.PointActivationEvidence
+	var actual []model.PointActivationPlanSelection
 	err = u.pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
 		return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
 			profilesQ := sources.Profiles.Tx(tx)
@@ -99,7 +112,7 @@ func (u *OnboardingDrafts) AutoActivatePoint(
 			scope = model.MerchantPointPaymentLinkScope{
 				MerchantProfileID: profile.ID, ExternalMerchantID: owner, AcceptancePointID: in.PointID,
 			}
-			local, err = u.lockAutomaticPointEvidence(ctx, tx, sources, scope, in.ExpectedRevision, in.ApplicationFence == nil)
+			local, actual, err = u.lockAutomaticPointBundle(ctx, tx, sources, scope, in, selections)
 			return err
 		})
 	})
@@ -107,20 +120,23 @@ func (u *OnboardingDrafts) AutoActivatePoint(
 		return AutoActivatePointOutput{}, fmt.Errorf("%s: inspect local readiness: %w", op, err)
 	}
 
-	observed, err := sources.ObserveProviders(ctx, scope, local.Point)
+	observed, err := sources.ObserveProviders(ctx, scope, local[0].Point)
 	if err != nil {
 		return AutoActivatePointOutput{}, fmt.Errorf("%s: inspect provider readiness: %w", op, err)
 	}
 
-	legal, err := sources.RefreshLegal(ctx, scope, local)
-	if err != nil {
-		return AutoActivatePointOutput{}, fmt.Errorf("%s: verify provider legal evidence: %w", op, err)
-	}
-
+	legal := make([]agreementuc.PointActivationLegalObservation, len(local))
 	merchantVersion, merchantObservedAt := observed.MerchantRevision()
-	if merchantVersion <= 0 || merchantVersion != legal.MerchantVersion() ||
-		observed.ContractingSubject().IsZero() || observed.ContractingSubject() != legal.ContractingSubject() {
-		return AutoActivatePointOutput{}, cerr.Conflict(fmt.Errorf("%s: merchant versions or contracting party changed between checks", op))
+	for index, plan := range local {
+		legal[index], err = sources.RefreshLegal(ctx, scope, plan)
+		if err != nil {
+			return AutoActivatePointOutput{}, fmt.Errorf("%s: verify provider legal evidence: %w", op, err)
+		}
+
+		if merchantVersion <= 0 || merchantVersion != legal[index].MerchantVersion() ||
+			observed.ContractingSubject().IsZero() || observed.ContractingSubject() != legal[index].ContractingSubject() {
+			return AutoActivatePointOutput{}, cerr.Conflict(fmt.Errorf("%s: merchant versions or contracting party changed between checks", op))
+		}
 	}
 
 	out, _, err := commandreceipt.RunInPool(
@@ -131,7 +147,7 @@ func (u *OnboardingDrafts) AutoActivatePoint(
 		autoActivatePointOperation,
 		intent,
 		func(ctx context.Context, tx repo.Tx) (AutoActivatePointOutput, error) {
-			current, err := u.lockAutomaticPointEvidence(ctx, tx, sources, scope, in.ExpectedRevision, in.ApplicationFence == nil)
+			current, _, err := u.lockAutomaticPointBundle(ctx, tx, sources, scope, in, actual)
 			if err != nil {
 				return AutoActivatePointOutput{}, err
 			}
@@ -141,27 +157,41 @@ func (u *OnboardingDrafts) AutoActivatePoint(
 					return AutoActivatePointOutput{}, err
 				}
 			}
-			if current.PlanVersionID != local.PlanVersionID || current.ApprovalRevision != local.ApprovalRevision ||
-				current.CommissionPolicy != local.CommissionPolicy || current.SettlementPolicy != local.SettlementPolicy {
-				return AutoActivatePointOutput{}, cerr.Conflict(fmt.Errorf("%s: approved commercial terms changed", op))
+			proofs := make([]model.PointActivationPlanEvidence, 0, len(current))
+			for index, plan := range current {
+				baseline := local[index]
+				if plan.Master != baseline.Master || plan.Annex != baseline.Annex || plan.Legal != baseline.Legal ||
+					plan.PlanVersionID != baseline.PlanVersionID || plan.ApprovalRevision != baseline.ApprovalRevision ||
+					plan.AcceptedPurchaseLimits != baseline.AcceptedPurchaseLimits || plan.CurrentPurchaseLimits != baseline.CurrentPurchaseLimits ||
+					plan.CommissionPolicy != baseline.CommissionPolicy || plan.SettlementPolicy != baseline.SettlementPolicy {
+					return AutoActivatePointOutput{}, cerr.Conflict(fmt.Errorf("%s: approved commercial terms changed", op))
+				}
+
+				if err := sources.RequireLegal(ctx, tx, scope, plan, legal[index]); err != nil {
+					return AutoActivatePointOutput{}, err
+				}
+
+				proofs = append(proofs, model.PointActivationPlanEvidence{
+					PointActivationPlanSelection: actual[index],
+					Annex:                        plan.Annex, AnnexConsentCommandID: plan.Legal.AnnexConsentCommandID,
+					ApprovalRevision:       plan.ApprovalRevision,
+					AcceptedPurchaseLimits: plan.AcceptedPurchaseLimits, CurrentPurchaseLimits: plan.CurrentPurchaseLimits,
+					CommissionPolicy: plan.CommissionPolicy, SettlementPolicy: plan.SettlementPolicy,
+				})
 			}
 
-			if err := sources.RequireLegal(ctx, tx, scope, current, legal); err != nil {
-				return AutoActivatePointOutput{}, err
-			}
-
+			selected := current[0]
 			now := u.clock.Now().UTC()
-			if err := observed.ValidateFor(scope, current.Point, now); err != nil {
+			if err := observed.ValidateFor(scope, selected.Point, now); err != nil {
 				return AutoActivatePointOutput{}, err
 			}
 
-			event, err := current.Point.NewActivation(model.PointActivationEvidence{
-				Master: current.Master, Annex: current.Annex,
-				MasterConsentCommandID: current.Legal.MasterConsentCommandID, AnnexConsentCommandID: current.Legal.AnnexConsentCommandID,
-				PlanVersionID: current.PlanVersionID, ApprovalRevision: current.ApprovalRevision,
+			event, err := selected.Point.NewActivation(model.PointActivationEvidence{
+				Plans: proofs, Master: selected.Master,
+				MasterConsentCommandID: selected.Legal.MasterConsentCommandID,
+
 				Channel: observed.Channel(), SettlementDestination: observed.Destination(),
 				MerchantReferenceVersion: merchantVersion, MerchantObservedAt: merchantObservedAt,
-				CommissionPolicy: current.CommissionPolicy, SettlementPolicy: current.SettlementPolicy,
 			}, in.Auth.SubjectID, in.CommandID, now)
 			if err != nil {
 				return AutoActivatePointOutput{}, cerr.Conflict(err)
@@ -179,6 +209,78 @@ func (u *OnboardingDrafts) AutoActivatePoint(
 	return out, err
 }
 
+func (u *OnboardingDrafts) lockAutomaticPointBundle(
+	ctx context.Context,
+	tx repo.Tx,
+	sources AutoActivatePointSources,
+	scope model.MerchantPointPaymentLinkScope,
+	in AutoActivatePointInput,
+	selections []model.PointActivationPlanSelection,
+) ([]agreementuc.PointActivationEvidence, []model.PointActivationPlanSelection, error) {
+	profilesQ := sources.Profiles.Tx(tx)
+	profile, err := profilesQ.LockByID(ctx, scope.MerchantProfileID)
+	if err != nil {
+		return nil, nil, err
+	}
+
+	if profile.ExternalMerchantID != scope.ExternalMerchantID {
+		return nil, nil, cerr.ResourceNotFound(model.ErrInvalidAcceptancePointTransition)
+	}
+
+	pointsQ := sources.Points.Tx(tx)
+	point, err := pointsQ.GetByID(ctx, scope.MerchantProfileID, scope.AcceptancePointID)
+	if err != nil {
+		return nil, nil, err
+	}
+
+	draftsQ := u.drafts.Tx(tx)
+	draft, err := draftsQ.GetSealedByChannel(
+		ctx,
+		scope.ExternalMerchantID,
+		point.SalesChannel.ID,
+		point.SalesChannel.DestinationRevision,
+	)
+	if err != nil {
+		return nil, nil, err
+	}
+
+	current, err := sources.ReadSelectedPlans(ctx, tx, scope, draft.ID)
+	if err != nil {
+		return nil, nil, err
+	}
+
+	current, err = model.CanonicalPointActivationPlans(current)
+	if err != nil || (len(selections) != 0 && !slices.Equal(selections, current)) {
+		return nil, nil, cerr.Conflict(model.ErrPointTermsNotCovered)
+	}
+
+	out := make([]agreementuc.PointActivationEvidence, 0, len(current))
+	for _, selection := range current {
+		current, err := u.lockAutomaticPointEvidence(
+			ctx,
+			tx,
+			sources,
+			scope,
+			in.ExpectedRevision,
+			in.ApplicationFence == nil,
+			selection,
+		)
+		if err != nil {
+			return nil, nil, err
+		}
+
+		if current.PlanVersionID != selection.PlanVersionID ||
+			(len(out) > 0 && (out[0].Master != current.Master ||
+				out[0].Legal.MasterConsentCommandID != current.Legal.MasterConsentCommandID)) {
+			return nil, nil, cerr.Conflict(agreementuc.ErrPointCheckoutLegalEvidenceRequired)
+		}
+
+		out = append(out, current)
+	}
+
+	return out, current, nil
+}
+
 func (u *OnboardingDrafts) lockAutomaticPointEvidence(
 	ctx context.Context,
 	tx repo.Tx,
@@ -186,13 +288,14 @@ func (u *OnboardingDrafts) lockAutomaticPointEvidence(
 	scope model.MerchantPointPaymentLinkScope,
 	expectedRevision int64,
 	checkBoundReview bool,
+	selection model.PointActivationPlanSelection,
 ) (agreementuc.PointActivationEvidence, error) {
 	pointsQ := sources.Points.Tx(tx)
 	if _, err := pointsQ.GetByID(ctx, scope.MerchantProfileID, scope.AcceptancePointID); err != nil {
 		return agreementuc.PointActivationEvidence{}, err
 	}
 
-	local, err := sources.LockEvidence(ctx, tx, scope)
+	local, err := sources.LockEvidence(ctx, tx, scope, selection)
 	if err != nil {
 		if errors.Is(err, agreementuc.ErrPointCheckoutLegalEvidenceRequired) || errors.Is(err, model.ErrPointTermsNotCovered) {
 			return agreementuc.PointActivationEvidence{}, cerr.Conflict(err)

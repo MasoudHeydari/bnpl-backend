@@ -2,12 +2,15 @@ package merchantsettlementuc
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"slices"
 
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/policy"
+	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/merchantcommission"
+	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/merchantsettlement"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/agreementuc"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/policymanagementuc"
@@ -82,7 +85,7 @@ func (uc *UseCase) FreezePointOriginationTx(
 		return cerr.Conflict(fmt.Errorf("%s: contract amount or currency differs from checkout", op))
 	}
 
-	selection, err := policymanagementuc.MarshalSelectionEvidence(evidence.FinancialPolicies...)
+	selection, err := pointOriginationQuoteEvidence(evidence.FinancialPolicies)
 	if err != nil {
 		return fmt.Errorf("%s: freeze point policy evidence: %w", op, err)
 	}
@@ -102,4 +105,34 @@ func (uc *UseCase) FreezePointOriginationTx(
 		SettlementPolicy: policy.Ref{ID: offer.SettlementPolicy.ID, Version: offer.SettlementPolicy.Version},
 		relativeSchedule: slices.Clone(offer.SettlementSchedule), selectionEvidence: selection,
 	})
+}
+
+// pointOriginationQuoteEvidence preserves the existing exact two-family quote
+// contract. Purchase-limit policy is a separate admission authority and is
+// retained with the Point decision and activation, not as a settlement quote.
+func pointOriginationQuoteEvidence(inputs []policymanagementuc.EvidenceInput) (json.RawMessage, error) {
+	const op = "merchantsettlementuc.pointOriginationQuoteEvidence"
+	var commission, settlement *policymanagementuc.EvidenceInput
+	for _, input := range inputs {
+		switch input.Family {
+		case merchantcommission.FamilyCode:
+			if commission != nil {
+				return nil, cerr.Conflict(fmt.Errorf("%s: duplicate commission policy evidence", op))
+			}
+
+			commission = &input
+		case merchantsettlement.FamilyCode:
+			if settlement != nil {
+				return nil, cerr.Conflict(fmt.Errorf("%s: duplicate settlement policy evidence", op))
+			}
+
+			settlement = &input
+		}
+	}
+
+	if commission == nil || settlement == nil {
+		return nil, cerr.Conflict(fmt.Errorf("%s: exact commission and settlement policy evidence required", op))
+	}
+
+	return policymanagementuc.MarshalSelectionEvidence(*commission, *settlement)
 }

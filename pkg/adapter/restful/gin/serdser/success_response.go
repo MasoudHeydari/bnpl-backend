@@ -35,8 +35,12 @@ const (
 	SuccessCodeMerchantOnboardingPointActivated SuccessCode = "MERCHANT_ONBOARDING_POINT_ACTIVATED"
 	SuccessCodeMerchantPointEligibilityDecided  SuccessCode = "MERCHANT_POINT_ELIGIBILITY_DECIDED"
 	// SuccessCodeMerchantOnboardingDraft indicates private draft progress was returned.
-	SuccessCodeMerchantOnboardingDraft  SuccessCode = "MERCHANT_ONBOARDING_DRAFT_RETURNED"
-	SuccessCodeMerchantOnboardingStatus SuccessCode = "MERCHANT_ONBOARDING_STATUS_RETURNED"
+	SuccessCodeMerchantOnboardingDraft         SuccessCode = "MERCHANT_ONBOARDING_DRAFT_RETURNED"
+	SuccessCodeMerchantOnboardingStatus        SuccessCode = "MERCHANT_ONBOARDING_STATUS_RETURNED"
+	SuccessCodeMerchantPointLifecycleUpdated   SuccessCode = "MERCHANT_POINT_LIFECYCLE_UPDATED"
+	SuccessCodeMerchantOnboardingAdvanced      SuccessCode = "MERCHANT_ONBOARDING_ADVANCED"
+	SuccessCodeMerchantOnboardingReviewed      SuccessCode = "MERCHANT_ONBOARDING_REVIEWED"
+	SuccessCodeMerchantOnboardingPlansSelected SuccessCode = "MERCHANT_ONBOARDING_PLANS_SELECTED"
 	// SuccessCodeMerchantParticipationSubmitted indicates a participation request was submitted.
 	SuccessCodeMerchantParticipationSubmitted SuccessCode = "MERCHANT_PARTICIPATION_SUBMITTED"
 	// SuccessCodeMerchantParticipationRetrieved indicates a participation read succeeded.
@@ -642,6 +646,10 @@ var (
 	SuccessMessageMerchantPointEligibilityDecided  = SuccessMessageKey{value: "success.merchant_point_eligibility_decided"}
 	SuccessMessageMerchantOnboardingDraft          = SuccessMessageKey{value: "success.merchant_onboarding_draft_returned"}
 	SuccessMessageMerchantOnboardingStatus         = SuccessMessageKey{value: "success.merchant_onboarding_status_returned"}
+	SuccessMessageMerchantPointLifecycleUpdated    = SuccessMessageKey{value: "success.merchant_point_lifecycle_updated"}
+	SuccessMessageMerchantOnboardingAdvanced       = SuccessMessageKey{value: "success.merchant_onboarding_advanced"}
+	SuccessMessageMerchantOnboardingReviewed       = SuccessMessageKey{value: "success.merchant_onboarding_reviewed"}
+	SuccessMessageMerchantOnboardingPlansSelected  = SuccessMessageKey{value: "success.merchant_onboarding_plans_selected"}
 	SuccessMessageMerchantParticipationRetrieved   = SuccessMessageKey{value: "success.merchant_participation_retrieved"}
 	SuccessMessageMerchantParticipationReviewed    = SuccessMessageKey{value: "success.merchant_participation_reviewed"}
 	SuccessMessageMerchantEligibilityRequested     = SuccessMessageKey{value: "success.merchant_eligibility_requested"}

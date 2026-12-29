@@ -162,6 +162,7 @@ func TestEvaluatePointPreviewIssuanceFailsClosedWithoutSources(t *testing.T) {
 		permission.AuthContext{SubjectID: model.SubjectID{1}, TenantID: model.TenantID{2}, ContextID: model.ContextID{3}},
 		model.MerchantAcceptancePointID{1},
 		1,
+		model.PointActivationPlanSelection{PlanID: model.FinancingPlanID{1}, PlanVersionID: model.FinancingPlanVersionID{2}},
 	)
 	require.True(t, cerr.IsCode(err, cerr.CodeServiceUnavailable), "%v", err)
 }

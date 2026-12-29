@@ -382,6 +382,7 @@ type RotateOutput struct {
 	ExternalMerchantID model.ExternalMerchantID
 	PointID            *model.MerchantAcceptancePointID
 	ActivationRevision int64
+	PointPlan          model.PointActivationPlanSelection
 	// PreviewOnly identifies internal-only preparation, not purchase readiness.
 	PreviewOnly bool
 	Version     int64

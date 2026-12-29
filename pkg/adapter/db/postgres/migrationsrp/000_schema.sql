@@ -2409,7 +2409,7 @@ CREATE TABLE agreements (
         OR (
             agreement_type = 'acceptance_point_commercial_annex' AND generation_command_id IS NULL
             AND governing_since IS NULL AND superseded_at IS NULL AND last_decision_id IS NULL
-            AND change_kind = 'initial' AND predecessor_id IS NULL AND required_acceptance_count = 1
+            AND change_kind IN ('initial', 'replacement') AND required_acceptance_count = 1
             AND status IN ('draft', 'pending_acceptance')
             AND document_storage_key = 'agreements/' || id::text || '/issued.pdf'
             AND document_sha256 ~ '^[0-9a-f]{64}$' AND document_content_type = 'application/pdf'
@@ -2430,9 +2430,9 @@ CREATE TABLE agreements (
         )
         OR (
             agreement_type = 'acceptance_point_commercial_annex' AND generation_command_id IS NULL
-            AND governing_since IS NOT NULL AND superseded_at IS NULL AND last_decision_id IS NOT NULL
-            AND change_kind = 'initial' AND required_acceptance_count = 1
-            AND status IN ('active', 'suspended', 'expired', 'terminated')
+            AND governing_since IS NOT NULL AND last_decision_id IS NOT NULL
+            AND change_kind IN ('initial', 'replacement') AND required_acceptance_count = 1
+            AND status IN ('active', 'suspended', 'expired', 'terminated', 'superseded')
             AND document_storage_key = 'agreements/' || id::text || '/issued.pdf'
             AND document_sha256 ~ '^[0-9a-f]{64}$' AND document_content_type = 'application/pdf'
         )
@@ -2584,7 +2584,7 @@ ON agreements (merchant_profile_id, agreement_type)
 WHERE merchant_profile_id IS NOT NULL AND acceptance_point_id IS NULL
 AND governing_since IS NOT NULL AND superseded_at IS NULL;
 CREATE UNIQUE INDEX uq_agreements_governing_point_annex
-ON agreements (acceptance_point_id)
+ON agreements (acceptance_point_id, (terms_snapshot #>> '{merchant_terms,0,plan_id}'))
 WHERE acceptance_point_id IS NOT NULL AND governing_since IS NOT NULL AND superseded_at IS NULL;
 CREATE UNIQUE INDEX uq_agreements_governing_guarantee
 ON agreements (business_partner_id, agreement_type, guaranteed_limit_currency)
@@ -2626,6 +2626,8 @@ BEGIN
         OR prior.party_type <> NEW.party_type
         OR prior.merchant_profile_id IS DISTINCT FROM NEW.merchant_profile_id
         OR prior.acceptance_point_id IS DISTINCT FROM NEW.acceptance_point_id
+        OR (NEW.agreement_type = 'acceptance_point_commercial_annex' AND
+            prior.terms_snapshot #>> '{merchant_terms,0,plan_id}' IS DISTINCT FROM NEW.terms_snapshot #>> '{merchant_terms,0,plan_id}')
         OR prior.business_partner_id IS DISTINCT FROM NEW.business_partner_id
         OR (NEW.business_partner_id IS NOT NULL AND prior.guaranteed_limit_currency <> NEW.guaranteed_limit_currency)
     THEN RAISE EXCEPTION 'invalid agreement predecessor scope or state' USING ERRCODE = '23514'; END IF;
@@ -2719,6 +2721,7 @@ CREATE OR REPLACE FUNCTION bnpl.guard_merchant_acceptance_point_lifecycle() RETU
 LANGUAGE plpgsql SET search_path = pg_catalog, bnpl AS $body$
 DECLARE
     proof jsonb;
+    plan_proof jsonb;
 BEGIN
     IF TG_OP <> 'INSERT' THEN
         RAISE EXCEPTION 'point lifecycle history is immutable'
@@ -2729,97 +2732,150 @@ BEGIN
         RETURN NEW;
     END IF;
 
-    proof := NEW.activation_evidence;
-    IF NOT COALESCE(
-        jsonb_typeof(proof->'merchant_reference_version') = 'number'
-        AND proof->>'merchant_reference_version' ~ '^[1-9][0-9]{0,18}$'
-        AND (proof->>'merchant_observed_at')::timestamptz > TIMESTAMPTZ '0001-01-01 00:00:00+00'
-        AND (proof->>'merchant_observed_at')::timestamptz <= NEW.occurred_at + INTERVAL '1 microsecond'
-        AND proof #>> '{settlement_destination,ID}' ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
-        AND proof #>> '{settlement_destination,ID}' <> '00000000-0000-0000-0000-000000000000'
-        AND jsonb_typeof(proof #> '{settlement_destination,Version}') = 'number'
-        AND proof #>> '{settlement_destination,Version}' ~ '^[1-9][0-9]{0,18}$'
-        AND (proof #>> '{settlement_destination,ObservedAt}')::timestamptz > TIMESTAMPTZ '0001-01-01 00:00:00+00'
-        AND (proof #>> '{settlement_destination,ObservedAt}')::timestamptz <= NEW.occurred_at + INTERVAL '1 microsecond',
-        false
-    ) OR NOT EXISTS (
-        SELECT 1
-        FROM bnpl.merchant_acceptance_points point
-        JOIN bnpl.merchant_profiles profile ON profile.id = point.merchant_profile_id
-        JOIN bnpl.merchant_onboarding_consents mc ON mc.command_id::text = proof->>'master_consent_command_id'
-        JOIN bnpl.merchant_onboarding_consents ac ON ac.command_id::text = proof->>'annex_consent_command_id'
-        JOIN bnpl.agreements master ON master.id = mc.agreement_id
-        JOIN bnpl.agreements annex ON annex.id = ac.agreement_id
-        JOIN bnpl.financing_plan_versions version ON version.id::text = proof->>'plan_version_id'
-        JOIN bnpl.financing_plans plan ON plan.id = version.plan_id AND plan.current_version = version.version
-        JOIN LATERAL (
-            SELECT h.revision, h.status
-            FROM bnpl.merchant_point_eligibility_history h
-            WHERE h.acceptance_point_id = point.id AND h.merchant_profile_id = profile.id
-              AND h.financing_plan_id = plan.id AND h.financing_plan_version_id = version.id AND h.channel = 'payment_link'
-            ORDER BY h.revision DESC LIMIT 1
-        ) approval ON true
-        WHERE point.id = NEW.acceptance_point_id AND point.merchant_profile_id = NEW.merchant_profile_id
-          AND profile.status IN ('pending_review', 'active')
-          AND (proof->>'merchant_reference_version')::numeric >= profile.aggregate_version
-          AND point.external_merchant_id::text = proof #>> '{channel,ExternalMerchantID}'
-          AND point.external_sales_channel_id = proof #>> '{channel,ID}'
-          AND point.sales_channel_kind = proof #>> '{channel,Kind}'
-          AND point.destination_revision = proof #>> '{channel,DestinationRevision}'
-          AND proof #>> '{channel,Status}' = 'active' AND proof #>> '{channel,ReferenceVersion}' <> ''
-          AND (proof #>> '{channel,ObservedAt}')::timestamptz >= point.observed_at
-          AND (proof #>> '{channel,ObservedAt}')::timestamptz <= NEW.occurred_at + INTERVAL '1 microsecond'
-          AND master.id::text = proof #>> '{master,ID}' AND annex.id::text = proof #>> '{annex,ID}'
-          AND master.agreement_type = 'merchant_master' AND annex.agreement_type = 'acceptance_point_commercial_annex'
-          AND master.merchant_profile_id = profile.id AND annex.merchant_profile_id = profile.id
-          AND master.acceptance_point_id IS NULL AND annex.acceptance_point_id = point.id
-          AND annex.master_agreement_id = master.id AND annex.party_snapshot = master.party_snapshot
-          AND mc.merchant_profile_id = profile.id AND ac.merchant_profile_id = profile.id
-          AND mc.actor_subject_id = ac.actor_subject_id
-          AND mc.template_id = master.template_id AND mc.template_version = master.template_version
-          AND mc.document_sha256 = master.document_sha256
-          AND ac.template_id = annex.template_id AND ac.template_version = annex.template_version
-          AND ac.document_sha256 = annex.document_sha256
-          AND mc.template_id::text = proof #>> '{master,TemplateID}'
-          AND to_jsonb(mc.template_version) = proof #> '{master,TemplateVersion}'
-          AND mc.document_sha256 = proof #>> '{master,DocumentSHA256}'
-          AND ac.template_id::text = proof #>> '{annex,TemplateID}'
-          AND to_jsonb(ac.template_version) = proof #> '{annex,TemplateVersion}'
-          AND ac.document_sha256 = proof #>> '{annex,DocumentSHA256}'
-          AND mc.acknowledged_at <= NEW.occurred_at AND ac.acknowledged_at <= NEW.occurred_at
-          AND master.status = 'active' AND annex.status = 'active'
-          AND master.governing_since <= NEW.occurred_at AND annex.governing_since <= NEW.occurred_at
-          AND master.superseded_at IS NULL AND annex.superseded_at IS NULL
-          AND (master.valid_from IS NULL OR master.valid_from <= NEW.occurred_at)
-          AND (annex.valid_from IS NULL OR annex.valid_from <= NEW.occurred_at)
-          AND (master.valid_to IS NULL OR master.valid_to > NEW.occurred_at)
-          AND (annex.valid_to IS NULL OR annex.valid_to > NEW.occurred_at)
-          AND plan.status = 'active' AND version.published_at <= NEW.occurred_at
-          AND approval.status = 'approved' AND to_jsonb(approval.revision) = proof->'approval_revision'
-          AND approval.revision::text = annex.terms_snapshot->>'point_approval_revision'
-          AND plan.id::text = annex.terms_snapshot #>> '{merchant_terms,0,plan_id}'
-          AND version.id::text = annex.terms_snapshot #>> '{merchant_terms,0,plan_version_id}'
-          AND annex.terms_snapshot #>> '{merchant_terms,0,purchase_channel}' = 'payment_link'
-        FOR SHARE OF master, annex, plan
-    ) OR EXISTS (
-        SELECT 1
-        FROM (VALUES ('merchant_commission', proof->'commission_policy'),
-                     ('merchant_settlement', proof->'settlement_policy')) AS ref(family, policy)
-        WHERE NOT EXISTS (
-            SELECT 1 FROM bnpl.policy_assignments assignment
-            JOIN bnpl.policy_versions version ON version.id = assignment.managed_version_id
-            WHERE assignment.subject_type = 'merchant_acceptance_point'
-              AND assignment.subject_id = NEW.acceptance_point_id::text
-              AND assignment.policy_family = ref.family AND assignment.policy_id = ref.policy->>'id'
-              AND assignment.policy_version = ref.policy->>'version'
-              AND assignment.valid_from <= NEW.occurred_at
-              AND (assignment.valid_until IS NULL OR assignment.valid_until > NEW.occurred_at)
-              AND version.published_at <= NEW.occurred_at
-        )
-    ) THEN
-        RAISE EXCEPTION 'point activation requires exact approved and accepted evidence'
+    IF jsonb_typeof(NEW.activation_evidence->'plans') IS DISTINCT FROM 'array'
+        OR jsonb_array_length(NEW.activation_evidence->'plans') = 0 THEN
+        RAISE EXCEPTION 'point activation requires a nonempty plan bundle'
             USING ERRCODE = '23514', CONSTRAINT = 'guard_merchant_acceptance_point_lifecycle';
     END IF;
+    IF EXISTS (
+        SELECT 1 FROM jsonb_array_elements(NEW.activation_evidence->'plans') item
+        GROUP BY item->>'plan_id' HAVING count(*) > 1 OR item->>'plan_id' IS NULL
+    ) THEN
+        RAISE EXCEPTION 'point activation requires independent unique plan proofs'
+            USING ERRCODE = '23514', CONSTRAINT = 'guard_merchant_acceptance_point_lifecycle';
+    END IF;
+    IF EXISTS (
+        SELECT 1
+        FROM bnpl.financing_plans plan
+        JOIN bnpl.financing_plan_versions version ON version.plan_id = plan.id AND version.version = plan.current_version
+        JOIN LATERAL (
+            SELECT h.status
+            FROM bnpl.merchant_point_eligibility_history h
+            WHERE h.acceptance_point_id = NEW.acceptance_point_id
+              AND h.merchant_profile_id = NEW.merchant_profile_id
+              AND h.financing_plan_version_id = version.id AND h.channel = 'payment_link'
+            ORDER BY h.revision DESC LIMIT 1
+        ) approval ON true
+        WHERE plan.status = 'active' AND version.published_at IS NOT NULL AND approval.status = 'approved'
+          AND NOT EXISTS (
+              SELECT 1 FROM jsonb_array_elements(NEW.activation_evidence->'plans') item
+              WHERE item->>'plan_id' = plan.id::text AND item->>'plan_version_id' = version.id::text
+          )
+    ) THEN
+        RAISE EXCEPTION 'point activation requires every current approved plan'
+            USING ERRCODE = '23514', CONSTRAINT = 'guard_merchant_acceptance_point_lifecycle';
+    END IF;
+    FOR plan_proof IN SELECT value FROM jsonb_array_elements(NEW.activation_evidence->'plans') LOOP
+        proof := NEW.activation_evidence || jsonb_build_object(
+            'annex', plan_proof->'annex',
+            'annex_consent_command_id', plan_proof->'annex_consent_command_id',
+            'plan_version_id', plan_proof->'plan_version_id',
+            'approval_revision', plan_proof->'approval_revision',
+            'commission_policy', plan_proof->'commission_policy',
+            'settlement_policy', plan_proof->'settlement_policy'
+        );
+        IF NOT COALESCE(
+            jsonb_typeof(proof->'merchant_reference_version') = 'number'
+            AND proof->>'merchant_reference_version' ~ '^[1-9][0-9]{0,18}$'
+            AND (proof->>'merchant_observed_at')::timestamptz > TIMESTAMPTZ '0001-01-01 00:00:00+00'
+            AND (proof->>'merchant_observed_at')::timestamptz <= NEW.occurred_at + INTERVAL '1 microsecond'
+            AND proof #>> '{settlement_destination,ID}' ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+            AND proof #>> '{settlement_destination,ID}' <> '00000000-0000-0000-0000-000000000000'
+            AND jsonb_typeof(proof #> '{settlement_destination,Version}') = 'number'
+            AND proof #>> '{settlement_destination,Version}' ~ '^[1-9][0-9]{0,18}$'
+            AND (proof #>> '{settlement_destination,ObservedAt}')::timestamptz > TIMESTAMPTZ '0001-01-01 00:00:00+00'
+            AND (proof #>> '{settlement_destination,ObservedAt}')::timestamptz <= NEW.occurred_at + INTERVAL '1 microsecond',
+            false
+        ) OR NOT EXISTS (
+            SELECT 1
+            FROM bnpl.merchant_acceptance_points point
+            JOIN bnpl.merchant_profiles profile ON profile.id = point.merchant_profile_id
+            JOIN bnpl.merchant_onboarding_consents mc ON mc.command_id::text = proof->>'master_consent_command_id'
+            JOIN bnpl.merchant_onboarding_consents ac ON ac.command_id::text = proof->>'annex_consent_command_id'
+            JOIN bnpl.agreements master ON master.id = mc.agreement_id
+            JOIN bnpl.agreements annex ON annex.id = ac.agreement_id
+            JOIN bnpl.financing_plan_versions version ON version.id::text = proof->>'plan_version_id'
+            JOIN bnpl.financing_plans plan ON plan.id = version.plan_id AND plan.current_version = version.version
+            JOIN LATERAL (
+                SELECT h.revision, h.status
+                FROM bnpl.merchant_point_eligibility_history h
+                WHERE h.acceptance_point_id = point.id AND h.merchant_profile_id = profile.id
+                  AND h.financing_plan_id = plan.id AND h.financing_plan_version_id = version.id AND h.channel = 'payment_link'
+                ORDER BY h.revision DESC LIMIT 1
+            ) approval ON true
+            WHERE point.id = NEW.acceptance_point_id AND point.merchant_profile_id = NEW.merchant_profile_id
+              AND profile.status IN ('pending_review', 'active')
+              AND (proof->>'merchant_reference_version')::numeric >= profile.aggregate_version
+              AND point.external_merchant_id::text = proof #>> '{channel,ExternalMerchantID}'
+              AND point.external_sales_channel_id = proof #>> '{channel,ID}'
+              AND point.sales_channel_kind = proof #>> '{channel,Kind}'
+              AND point.destination_revision = proof #>> '{channel,DestinationRevision}'
+              AND proof #>> '{channel,Status}' = 'active' AND proof #>> '{channel,ReferenceVersion}' <> ''
+              AND (proof #>> '{channel,ObservedAt}')::timestamptz >= point.observed_at
+              AND (proof #>> '{channel,ObservedAt}')::timestamptz <= NEW.occurred_at + INTERVAL '1 microsecond'
+              AND master.id::text = proof #>> '{master,ID}' AND annex.id::text = proof #>> '{annex,ID}'
+              AND master.agreement_type = 'merchant_master' AND annex.agreement_type = 'acceptance_point_commercial_annex'
+              AND master.merchant_profile_id = profile.id AND annex.merchant_profile_id = profile.id
+              AND master.acceptance_point_id IS NULL AND annex.acceptance_point_id = point.id
+              AND annex.master_agreement_id = master.id AND annex.party_snapshot = master.party_snapshot
+              AND mc.merchant_profile_id = profile.id AND ac.merchant_profile_id = profile.id
+              AND mc.actor_subject_id = ac.actor_subject_id
+              AND mc.template_id = master.template_id AND mc.template_version = master.template_version
+              AND mc.document_sha256 = master.document_sha256
+              AND ac.template_id = annex.template_id AND ac.template_version = annex.template_version
+              AND ac.document_sha256 = annex.document_sha256
+              AND mc.template_id::text = proof #>> '{master,TemplateID}'
+              AND to_jsonb(mc.template_version) = proof #> '{master,TemplateVersion}'
+              AND mc.document_sha256 = proof #>> '{master,DocumentSHA256}'
+              AND ac.template_id::text = proof #>> '{annex,TemplateID}'
+              AND to_jsonb(ac.template_version) = proof #> '{annex,TemplateVersion}'
+              AND ac.document_sha256 = proof #>> '{annex,DocumentSHA256}'
+              AND mc.acknowledged_at <= NEW.occurred_at AND ac.acknowledged_at <= NEW.occurred_at
+              AND master.status = 'active' AND annex.status = 'active'
+              AND master.governing_since <= NEW.occurred_at AND annex.governing_since <= NEW.occurred_at
+              AND master.superseded_at IS NULL AND annex.superseded_at IS NULL
+              AND (master.valid_from IS NULL OR master.valid_from <= NEW.occurred_at)
+              AND (annex.valid_from IS NULL OR annex.valid_from <= NEW.occurred_at)
+              AND (master.valid_to IS NULL OR master.valid_to > NEW.occurred_at)
+              AND (annex.valid_to IS NULL OR annex.valid_to > NEW.occurred_at)
+              AND plan.id::text = plan_proof->>'plan_id' AND plan.status = 'active' AND version.published_at <= NEW.occurred_at
+              AND approval.status = 'approved' AND to_jsonb(approval.revision) = proof->'approval_revision'
+              AND approval.revision::text = annex.terms_snapshot->>'point_approval_revision'
+              AND plan.id::text = annex.terms_snapshot #>> '{merchant_terms,0,plan_id}'
+              AND version.id::text = annex.terms_snapshot #>> '{merchant_terms,0,plan_version_id}'
+              AND annex.terms_snapshot #>> '{merchant_terms,0,purchase_channel}' = 'payment_link'
+              AND annex.terms_snapshot #> '{merchant_terms,0,point_purchase_limits}' = plan_proof->'accepted_purchase_limits'
+              AND jsonb_typeof(plan_proof->'current_purchase_limits') = 'object'
+            FOR SHARE OF master, annex, plan
+        ) OR EXISTS (
+            SELECT 1
+            FROM (VALUES ('merchant_commission', proof->'commission_policy'),
+                         ('merchant_settlement', proof->'settlement_policy'),
+                         ('merchant_provisioning', plan_proof #> '{current_purchase_limits,provisioning_policy}')) AS ref(family, policy)
+            WHERE NOT EXISTS (
+                SELECT 1 FROM bnpl.policy_assignments assignment
+                JOIN bnpl.policy_versions version ON version.id = assignment.managed_version_id
+                WHERE ((ref.family = 'merchant_provisioning' AND assignment.subject_type = 'global' AND assignment.subject_id = '*')
+                    OR (ref.family <> 'merchant_provisioning' AND assignment.subject_type = 'merchant_acceptance_point'
+                      AND assignment.subject_id = NEW.acceptance_point_id::text))
+                  AND assignment.policy_family = ref.family AND assignment.policy_id = ref.policy->>'id'
+                  AND assignment.policy_version = ref.policy->>'version'
+                  AND assignment.valid_from <= NEW.occurred_at
+                  AND (assignment.valid_until IS NULL OR assignment.valid_until > NEW.occurred_at)
+                  AND version.published_at <= NEW.occurred_at
+                  AND (ref.family <> 'merchant_provisioning' OR (
+                      plan_proof #>> '{current_purchase_limits,currency}' = 'IRR'
+                      AND plan_proof #> '{current_purchase_limits,max_purchase_amount_minor}' = version.configuration->'max_amount_minor'
+                      AND plan_proof #> '{current_purchase_limits,max_repayment_tenure_months}' = version.configuration->'max_tenure_months'
+                      AND plan_proof #> '{current_purchase_limits,enable_installments}' = version.configuration->'enable_installments'
+                      AND plan_proof #> '{current_purchase_limits,enable_monthly}' = version.configuration->'enable_monthly'
+                  ))
+            )
+        ) THEN
+            RAISE EXCEPTION 'point activation requires exact approved and accepted evidence'
+                USING ERRCODE = '23514', CONSTRAINT = 'guard_merchant_acceptance_point_lifecycle';
+        END IF;
+    END LOOP;
     RETURN NEW;
 END;
 $body$;
@@ -5050,6 +5106,8 @@ CREATE TABLE IF NOT EXISTS merchant_payment_links (
     merchant_acceptance_point_id uuid NULL,
     -- Publication is explicit and immutable; prepared links carry no activation revision.
     point_activation_revision bigint NULL,
+    point_plan_id uuid NULL,
+    point_plan_version_id uuid NULL,
     point_activation_status text GENERATED ALWAYS AS ('active') STORED,
     external_merchant_id uuid NOT NULL,
     external_outlet_id uuid NULL,
@@ -5098,9 +5156,15 @@ CREATE TABLE IF NOT EXISTS merchant_payment_links (
         (merchant_outlet_id IS NOT NULL AND external_outlet_id IS NOT NULL AND merchant_acceptance_point_id IS NULL)
         OR (merchant_outlet_id IS NULL AND external_outlet_id IS NULL AND merchant_acceptance_point_id IS NOT NULL)
     ),
-    CONSTRAINT chk_payment_links_point_publication CHECK (point_activation_revision IS NULL OR (
-        merchant_acceptance_point_id IS NOT NULL AND point_activation_revision > 0 AND version >= 1
-    )),
+    CONSTRAINT fk_payment_links_point_plan_version FOREIGN KEY (point_plan_version_id, point_plan_id)
+    REFERENCES financing_plan_versions (id, plan_id),
+    CONSTRAINT chk_payment_links_point_publication CHECK (
+        (point_activation_revision IS NULL AND point_plan_id IS NULL AND point_plan_version_id IS NULL)
+        OR (
+            merchant_acceptance_point_id IS NOT NULL AND point_activation_revision > 0 AND version >= 1
+            AND point_plan_id IS NOT NULL AND point_plan_version_id IS NOT NULL
+        )
+    ),
     CONSTRAINT chk_merchant_payment_links_version CHECK (version > 0),
     CONSTRAINT chk_merchant_payment_links_purchase_channel CHECK (purchase_channel = 'payment_link'),
     CONSTRAINT chk_merchant_payment_links_status CHECK (status IN ('active', 'retiring', 'expired', 'revoked')),
@@ -5148,7 +5212,7 @@ BEGIN
                 SELECT 1
                 FROM bnpl.merchant_acceptance_points point
                 JOIN LATERAL (
-                    SELECT e.revision, e.to_status, e.occurred_at
+                    SELECT e.revision, e.to_status, e.occurred_at, e.activation_evidence
                     FROM bnpl.merchant_acceptance_point_lifecycle e
                     WHERE e.acceptance_point_id = point.id AND e.merchant_profile_id = point.merchant_profile_id
                     ORDER BY e.revision DESC LIMIT 1
@@ -5157,6 +5221,11 @@ BEGIN
                     AND point.merchant_profile_id = NEW.merchant_profile_id
                     AND point.external_merchant_id = NEW.external_merchant_id
                     AND NEW.valid_from >= latest.occurred_at
+                    AND EXISTS (
+                        SELECT 1 FROM jsonb_array_elements(latest.activation_evidence->'plans') plan
+                        WHERE plan->>'plan_id' = NEW.point_plan_id::text
+                          AND plan->>'plan_version_id' = NEW.point_plan_version_id::text
+                    )
             ) THEN
                 RAISE EXCEPTION 'point payment link requires the current active revision'
                     USING ERRCODE = '23514', CONSTRAINT = 'guard_point_payment_link_publication';
@@ -5167,6 +5236,8 @@ BEGIN
                 WHERE root.id = NEW.root_link_id
                     AND root.merchant_acceptance_point_id = NEW.merchant_acceptance_point_id
                     AND root.point_activation_revision = NEW.point_activation_revision
+                    AND root.point_plan_id = NEW.point_plan_id
+                    AND root.point_plan_version_id = NEW.point_plan_version_id
             ) THEN
                 RAISE EXCEPTION 'published link successor must keep the original point and activation revision'
                     USING ERRCODE = '23514', CONSTRAINT = 'guard_point_payment_link_publication';
@@ -5183,10 +5254,10 @@ BEGIN
     END IF;
 
     IF ROW (NEW.id, NEW.root_link_id, NEW.previous_link_id, NEW.version, NEW.merchant_profile_id,
-        NEW.merchant_outlet_id, NEW.merchant_acceptance_point_id, NEW.point_activation_revision, NEW.external_merchant_id, NEW.external_outlet_id,
+        NEW.merchant_outlet_id, NEW.merchant_acceptance_point_id, NEW.point_activation_revision, NEW.point_plan_id, NEW.point_plan_version_id, NEW.external_merchant_id, NEW.external_outlet_id,
         NEW.purchase_channel, NEW.public_token, NEW.valid_from, NEW.created_at)
         IS DISTINCT FROM ROW (OLD.id, OLD.root_link_id, OLD.previous_link_id, OLD.version, OLD.merchant_profile_id,
-        OLD.merchant_outlet_id, OLD.merchant_acceptance_point_id, OLD.point_activation_revision, OLD.external_merchant_id, OLD.external_outlet_id,
+        OLD.merchant_outlet_id, OLD.merchant_acceptance_point_id, OLD.point_activation_revision, OLD.point_plan_id, OLD.point_plan_version_id, OLD.external_merchant_id, OLD.external_outlet_id,
         OLD.purchase_channel, OLD.public_token, OLD.valid_from, OLD.created_at) THEN
         RAISE EXCEPTION 'payment link version identity is immutable' USING ERRCODE = '23514';
     END IF;
@@ -5515,9 +5586,14 @@ BEGIN
             AND source.checkout_session_id = s.id AND source.evaluation_generation = s.evaluation_generation
             AND source.customer_id = buyer.id AND source.merchant_profile_id = s.merchant_profile_id
             AND source.acceptance_point_id = s.merchant_acceptance_point_id AND source.payment_link_version_id = l.id
-            AND source.financing_plan_version_id::text = latest.activation_evidence->>'plan_version_id'
+            AND source.financing_plan_version_id = l.point_plan_version_id
+            AND EXISTS (
+                SELECT 1 FROM jsonb_array_elements(latest.activation_evidence->'plans') plan
+                WHERE plan->>'plan_id' = l.point_plan_id::text
+                  AND plan->>'plan_version_id' = l.point_plan_version_id::text
+                  AND plan->>'annex_consent_command_id' = source.annex_consent_command_id::text
+            )
             AND source.master_consent_command_id::text = latest.activation_evidence->>'master_consent_command_id'
-            AND source.annex_consent_command_id::text = latest.activation_evidence->>'annex_consent_command_id'
             AND NEW.destination_id::text = latest.activation_evidence #>> '{settlement_destination,ID}'
             AND NEW.destination_version::text = latest.activation_evidence #>> '{settlement_destination,Version}'
             AND allocation.expires_at > NEW.claimed_at AND allocation.approved_financed_amount_minor > 0

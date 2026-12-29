@@ -44,6 +44,7 @@ func (a *App) AdvanceMerchantOnboardingApplication(ctx context.Context, draftID 
 	}
 	review := merchantparticipationuc.OnboardingReviewSources{Profiles: a.Repos.MerchantProfile, ReadSnapshot: merchantonboardingdraftrp.ReadWizardSnapshotTx}
 	sources := merchantparticipationuc.OnboardingAdvanceSources{
+		SelectPlans: a.selectMerchantOnboardingPlans,
 		EnsureMaster: func(ctx context.Context, in agreementuc.EnsureOnboardingMasterInput) (agreementuc.Output, error) {
 			in.Fence = fence
 			return agreements.EnsureOnboardingMaster(ctx, merchantonboardingdraftrp.New(), in)

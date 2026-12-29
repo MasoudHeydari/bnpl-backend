@@ -38,9 +38,10 @@ func TestPointPaymentLinkPublicationRequiresExactCurrentActivation(t *testing.T)
 	testPointAnnexIssuanceEvidence(t, f, owner, masterID)
 
 	var (
-		pointID model.MerchantAcceptancePointID
-		signer  model.SubjectID
-		proof   model.PointActivationEvidence
+		pointID   model.MerchantAcceptancePointID
+		signer    model.SubjectID
+		proof     model.PointActivationEvidence
+		planProof model.PointActivationPlanEvidence
 	)
 
 	err := f.runtime.Pool.QueryRow(f.ctx, `
@@ -56,24 +57,25 @@ func TestPointPaymentLinkPublicationRequiresExactCurrentActivation(t *testing.T)
 	).Scan(
 		&pointID,
 		&signer,
-		&proof.PlanVersionID,
+		&planProof.PlanVersionID,
 		&proof.Master.ID,
 		&proof.Master.TemplateID,
 		&proof.Master.TemplateVersion,
 		&proof.Master.DocumentSHA256,
 		&proof.MasterConsentCommandID,
-		&proof.Annex.ID,
-		&proof.Annex.TemplateID,
-		&proof.Annex.TemplateVersion,
-		&proof.Annex.DocumentSHA256,
-		&proof.AnnexConsentCommandID,
+		&planProof.Annex.ID,
+		&planProof.Annex.TemplateID,
+		&planProof.Annex.TemplateVersion,
+		&planProof.Annex.DocumentSHA256,
+		&planProof.AnnexConsentCommandID,
 	)
 	require.NoError(t, err)
 
 	policiesAt := time.Now().UTC().Truncate(time.Microsecond)
-	proof.CommissionPolicy = insertActivationPointPolicy(t, f, pointID, "merchant_commission", policiesAt)
-	proof.SettlementPolicy = insertActivationPointPolicy(t, f, pointID, "merchant_settlement", policiesAt)
-	proof.ApprovalRevision = 1
+	planProof.CommissionPolicy = insertActivationPointPolicy(t, f, pointID, "merchant_commission", policiesAt)
+	planProof.SettlementPolicy = insertActivationPointPolicy(t, f, pointID, "merchant_settlement", policiesAt)
+	planProof.ApprovalRevision = 1
+	proof.Plans = []model.PointActivationPlanEvidence{fixtureActivationPlan(t, f, pointID, planProof, policiesAt)}
 	proof.MerchantReferenceVersion = 3
 	proof.SettlementDestination.ID = model.ExternalSettlementDestinationID(uuid.New())
 	proof.SettlementDestination.Version = 2
@@ -117,6 +119,7 @@ func TestPointPaymentLinkPublicationRequiresExactCurrentActivation(t *testing.T)
 				tx,
 				nextScope,
 				revision,
+				proof.Plans[0].PointActivationPlanSelection,
 				id,
 				token,
 				now,
@@ -494,7 +497,7 @@ func TestPointPaymentLinkPublicationRequiresExactCurrentActivation(t *testing.T)
 	}))
 
 	verifyConfirmedPointTerminalUpfrontFailureRecovery(t, f, financialConfirmation, withTx)
-	verifyConcurrentPublishedPointRotateAndRevoke(t, f, links, scope, nextRevision, withTx)
+	verifyConcurrentPublishedPointRotateAndRevoke(t, f, links, scope, nextRevision, proof.Plans[0].PointActivationPlanSelection, withTx)
 }
 
 func verifyConcurrentPublishedPointRotateAndRevoke(
@@ -503,6 +506,7 @@ func verifyConcurrentPublishedPointRotateAndRevoke(
 	links *merchantpaymentlinkrp.Repo,
 	scope model.MerchantPointPaymentLinkScope,
 	revision int64,
+	selection model.PointActivationPlanSelection,
 	withTx func(repo.TxHandler) error,
 ) {
 	t.Helper()
@@ -517,6 +521,7 @@ func verifyConcurrentPublishedPointRotateAndRevoke(
 			tx,
 			scope,
 			revision,
+			selection,
 			rootID,
 			rootToken,
 			time.Now().UTC(),

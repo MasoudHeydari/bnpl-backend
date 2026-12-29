@@ -11,7 +11,11 @@ import (
 func findGoverningHead[Q postgres.Queryer](ctx context.Context, q Q, scope model.Agreement) (model.Agreement, error) {
 	const annex = `SELECT` + agreementColumns + `
 FROM agreements WHERE merchant_profile_id = $1 AND agreement_type = $2 AND acceptance_point_id = $3
-	AND governing_since IS NOT NULL AND superseded_at IS NULL`
+	AND governing_since IS NOT NULL AND superseded_at IS NULL
+	AND (terms_snapshot #>> '{merchant_terms,0,plan_id}' = $4::text
+		OR ($4::text IS NULL AND (SELECT COUNT(*) FROM agreements a
+			WHERE a.merchant_profile_id = $1 AND a.agreement_type = $2 AND a.acceptance_point_id = $3
+			AND a.governing_since IS NOT NULL AND a.superseded_at IS NULL) = 1))`
 	const merchant = `SELECT` + agreementColumns + `
 FROM agreements WHERE merchant_profile_id = $1 AND agreement_type = $2 AND acceptance_point_id IS NULL
 	AND governing_since IS NOT NULL AND superseded_at IS NULL`
@@ -28,6 +32,7 @@ FROM agreements WHERE business_partner_id = $1 AND agreement_type = $2 AND guara
 			postgres.Nullable(scope.MerchantProfileID),
 			scope.AgreementType,
 			postgres.Nullable(scope.AcceptancePointID),
+			postgres.Nullable(scope.AnnexPlanID),
 		)
 	}
 

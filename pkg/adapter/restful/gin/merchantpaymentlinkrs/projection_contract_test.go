@@ -62,3 +62,52 @@ func TestPaymentLinkProjectionPreservesWireContract(t *testing.T) {
 		})
 	}
 }
+
+func TestPointPaymentLinkResponseExactPlanPair(t *testing.T) {
+	point := model.MerchantAcceptancePointID(uuid.New())
+	outlet := model.ExternalOutletID(uuid.New())
+	selection := model.PointActivationPlanSelection{PlanID: model.FinancingPlanID(uuid.New()), PlanVersionID: model.FinancingPlanVersionID(uuid.New())}
+	second := model.PointActivationPlanSelection{PlanID: model.FinancingPlanID(uuid.New()), PlanVersionID: model.FinancingPlanVersionID(uuid.New())}
+	assertPair := func(value any, expected *model.PointActivationPlanSelection) {
+		t.Helper()
+		data, err := json.Marshal(value)
+		require.NoError(t, err)
+		var object map[string]any
+		require.NoError(t, json.Unmarshal(data, &object))
+		if expected == nil {
+			require.NotContains(t, object, "plan_id")
+			require.NotContains(t, object, "plan_version_id")
+			return
+		}
+		require.Equal(t, expected.PlanID.String(), object["plan_id"])
+		require.Equal(t, expected.PlanVersionID.String(), object["plan_version_id"])
+		require.NotContains(t, object, "external_outlet_id")
+	}
+	assertPair(toPointCreateResponse(merchantpaymentlinkuc.IssuePointLinkOutput{
+		Publication: model.PublishedMerchantPointPaymentLink{
+			Scope: model.MerchantPointPaymentLinkScope{AcceptancePointID: point},
+			Plan:  selection,
+		},
+	}), &selection)
+	assertPair(toCreateResponse(merchantpaymentlinkuc.CreateOutput{ExternalOutletID: outlet}), nil)
+
+	// List and History use the same collection mapper as Get's individual row.
+	views := []merchantpaymentlinkuc.LinkView{
+		{PointID: &point, PointPlan: selection},
+		{PointID: &point, PointPlan: second},
+		{ExternalOutletID: outlet},
+	}
+	items := toLinkResponses(views)
+	require.Len(t, items, 3)
+	assertPair(items[0], &selection)
+	assertPair(items[1], &second)
+	assertPair(items[2], nil)
+	assertPair(toLinkResponse(views[1]), &second)
+	assertPair(toLinkResponse(merchantpaymentlinkuc.LinkView{PointID: &point, PointPlan: model.PointActivationPlanSelection{PlanID: selection.PlanID}}), nil)
+	assertPair(toLinkResponse(merchantpaymentlinkuc.LinkView{ExternalOutletID: outlet, PointPlan: selection}), nil)
+
+	for _, replay := range []bool{false, true} {
+		assertPair(toRotateResponse(merchantpaymentlinkuc.RotateOutput{PointID: &point, PointPlan: selection, Replayed: replay}), &selection)
+		assertPair(toRotateResponse(merchantpaymentlinkuc.RotateOutput{PointPlan: selection, Replayed: replay}), nil)
+	}
+}

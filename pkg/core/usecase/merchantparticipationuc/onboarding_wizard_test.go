@@ -225,7 +225,7 @@ func TestOnboardingWizardPublicationCapabilityUsesIssuancePolicy(t *testing.T) {
 			{
 				ID: pointID, Selected: true, Status: model.ActiveAcceptancePointStatus, LifecycleRevision: 4,
 				PaymentLinks: repo.OnboardingWizardPaymentLinks{PreparedCount: 1},
-				Eligibility:  []repo.OnboardingWizardEligibility{{PlanVersionID: planVersion, Current: true, Status: model.ApprovedEligibilityStatus, Revision: 2}},
+				Eligibility:  []repo.OnboardingWizardEligibility{{PlanID: model.FinancingPlanID{1}, PlanVersionID: planVersion, Current: true, Status: model.ApprovedEligibilityStatus, Revision: 2}},
 				Annexes: []repo.OnboardingWizardDocument{{
 					ID: model.AgreementID{3}, Digest: "annex", Status: model.ActiveAgreementStatus, Acknowledged: true,
 					GoverningSince: &governing, MasterID: &masterID, PlanVersionID: &planVersion, ApprovalRevision: 2,
@@ -235,7 +235,7 @@ func TestOnboardingWizardPublicationCapabilityUsesIssuancePolicy(t *testing.T) {
 		},
 	}
 
-	newReader := func(preview func(context.Context, permission.AuthContext, model.MerchantAcceptancePointID, int64) error) *OnboardingWizardReader {
+	newReader := func(preview func(context.Context, permission.AuthContext, model.MerchantAcceptancePointID, int64, model.PointActivationPlanSelection) error) *OnboardingWizardReader {
 		pool := mock.NewPool(t)
 		conn := mock.NewConn(t)
 		pool.EXPECT().Conn(testifymock.Anything, testifymock.Anything).
@@ -263,9 +263,10 @@ func TestOnboardingWizardPublicationCapabilityUsesIssuancePolicy(t *testing.T) {
 		MerchantID: model.ExternalMerchantID{1}, Scope: model.MerchantOutletScope{Kind: model.AllMerchantOutlets},
 	})
 
-	available := newReader(func(_ context.Context, _ permission.AuthContext, id model.MerchantAcceptancePointID, revision int64) error {
+	available := newReader(func(_ context.Context, _ permission.AuthContext, id model.MerchantAcceptancePointID, revision int64, selection model.PointActivationPlanSelection) error {
 		require.Equal(t, pointID, id)
 		require.EqualValues(t, 4, revision)
+		require.Equal(t, model.PointActivationPlanSelection{PlanID: model.FinancingPlanID{1}, PlanVersionID: planVersion}, selection)
 		return nil
 	})
 	out, err := available.Get(ctx, auth, model.MerchantOnboardingDraftID{})
@@ -279,7 +280,7 @@ func TestOnboardingWizardPublicationCapabilityUsesIssuancePolicy(t *testing.T) {
 	require.False(t, out.NewCommitmentAllowed)
 	require.Equal(t, []string{"issue_payment_link"}, out.NextActions)
 
-	blocked := newReader(func(context.Context, permission.AuthContext, model.MerchantAcceptancePointID, int64) error {
+	blocked := newReader(func(context.Context, permission.AuthContext, model.MerchantAcceptancePointID, int64, model.PointActivationPlanSelection) error {
 		return cerr.Conflict(nil)
 	})
 	out, err = blocked.Get(ctx, auth, model.MerchantOnboardingDraftID{})
@@ -291,7 +292,7 @@ func TestOnboardingWizardPublicationCapabilityUsesIssuancePolicy(t *testing.T) {
 	pinned := model.SettlementDestinationReference{ID: model.ExternalSettlementDestinationID{1}, Version: 2, ObservedAt: now.Add(-time.Minute)}
 	facts.Points[0].EverActivated = true
 	facts.Points[0].Destination = &pinned
-	facts.Points[0].PaymentLinks = repo.OnboardingWizardPaymentLinks{PreparedCount: 1, PublishedCount: 2, UsablePublishedCount: 1}
+	facts.Points[0].PaymentLinks = repo.OnboardingWizardPaymentLinks{PreparedCount: 1, PublishedCount: 2, UsablePublishedCount: 1, UsablePublishedPlanVersions: []model.FinancingPlanVersionID{planVersion}}
 	facts.Points[1].PaymentLinks = repo.OnboardingWizardPaymentLinks{PreparedCount: 3}
 	facts.Points[1].Destination = &model.SettlementDestinationReference{ID: model.ExternalSettlementDestinationID{9}, Version: 9, ObservedAt: now}
 	for _, tc := range []struct {
@@ -325,7 +326,7 @@ func TestOnboardingWizardPublicationCapabilityUsesIssuancePolicy(t *testing.T) {
 		}, state: "unknown"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			r := newReader(func(_ context.Context, _ permission.AuthContext, id model.MerchantAcceptancePointID, revision int64) error {
+			r := newReader(func(_ context.Context, _ permission.AuthContext, id model.MerchantAcceptancePointID, revision int64, selection model.PointActivationPlanSelection) error {
 				require.Equal(t, pointID, id)
 				require.EqualValues(t, 4, revision)
 				return nil
@@ -348,7 +349,7 @@ func TestOnboardingWizardPublicationCapabilityUsesIssuancePolicy(t *testing.T) {
 		})
 	}
 
-	commercialOutage := newReader(func(context.Context, permission.AuthContext, model.MerchantAcceptancePointID, int64) error {
+	commercialOutage := newReader(func(context.Context, permission.AuthContext, model.MerchantAcceptancePointID, int64, model.PointActivationPlanSelection) error {
 		return cerr.ExternalServiceUnavailable(nil)
 	})
 	commercialOutage.UseSettlementReadinessEvaluator(func(context.Context, model.ExternalMerchantID) (model.SettlementDestinationReference, error) {
@@ -366,9 +367,10 @@ func TestOnboardingWizardPublicationCapabilityUsesIssuancePolicy(t *testing.T) {
 
 	readOnly := auth
 	readOnly.Permissions = []string{permission.MerchantParticipationsReadMerchant.Code}
-	r := newReader(func(_ context.Context, _ permission.AuthContext, id model.MerchantAcceptancePointID, revision int64) error {
+	r := newReader(func(_ context.Context, _ permission.AuthContext, id model.MerchantAcceptancePointID, revision int64, selection model.PointActivationPlanSelection) error {
 		require.Equal(t, pointID, id)
 		require.EqualValues(t, 4, revision)
+		require.Equal(t, model.PointActivationPlanSelection{PlanID: model.FinancingPlanID{1}, PlanVersionID: planVersion}, selection)
 		return nil
 	})
 	r.UseSettlementReadinessEvaluator(func(context.Context, model.ExternalMerchantID) (model.SettlementDestinationReference, error) {
@@ -381,7 +383,7 @@ func TestOnboardingWizardPublicationCapabilityUsesIssuancePolicy(t *testing.T) {
 	require.Nil(t, out.Master)
 
 	facts.Points[0].PaymentLinks.UsablePublishedCount = 0
-	revoked := newReader(func(context.Context, permission.AuthContext, model.MerchantAcceptancePointID, int64) error {
+	revoked := newReader(func(context.Context, permission.AuthContext, model.MerchantAcceptancePointID, int64, model.PointActivationPlanSelection) error {
 		return nil
 	})
 	revoked.UseSettlementReadinessEvaluator(func(context.Context, model.ExternalMerchantID) (model.SettlementDestinationReference, error) {
@@ -397,7 +399,7 @@ func TestOnboardingWizardPublicationCapabilityUsesIssuancePolicy(t *testing.T) {
 	require.Equal(t, []string{"issue_payment_link"}, out.NextActions)
 
 	facts.Points[0].Status = model.SuspendedAcceptancePointStatus
-	suspended := newReader(func(context.Context, permission.AuthContext, model.MerchantAcceptancePointID, int64) error {
+	suspended := newReader(func(context.Context, permission.AuthContext, model.MerchantAcceptancePointID, int64, model.PointActivationPlanSelection) error {
 		t.Fatal("suspended points must not evaluate preview issuance")
 		return nil
 	})
@@ -457,4 +459,36 @@ func TestOnboardingWizardExactApplicationAndOperatorRead(t *testing.T) {
 	require.Equal(t, "restricted", adminStatus.AgreementDocumentsAccess)
 	require.Empty(t, adminStatus.NextActions)
 	require.False(t, adminStatus.NewCommitmentAllowed)
+}
+
+func TestOnboardingWizardRequiresEverySelectedPlanAnnex(t *testing.T) {
+	now := time.Unix(1000, 0)
+	governing := now.Add(-time.Hour)
+	masterID := model.AgreementID{1}
+	first, second := model.FinancingPlanVersionID{1}, model.FinancingPlanVersionID{2}
+	facts := repo.OnboardingWizardSnapshot{
+		Draft:   &repo.OnboardingWizardDraft{ID: model.MerchantOnboardingDraftID{1}, Revision: 2, Channel: "social", Sealed: true},
+		Profile: &repo.OnboardingWizardProfile{ID: model.MerchantProfileID{1}, Status: model.PendingReviewMerchantStatus},
+		Master:  &repo.OnboardingWizardDocument{ID: masterID, Acknowledged: true, Digest: "master", Status: model.ActiveAgreementStatus, GoverningSince: &governing},
+		Points: []repo.OnboardingWizardPoint{{
+			ID: model.MerchantAcceptancePointID{1}, Selected: true, Status: model.PendingReadinessAcceptancePointStatus,
+			Eligibility: []repo.OnboardingWizardEligibility{
+				{PlanVersionID: first, Current: true, Status: model.ApprovedEligibilityStatus, Revision: 1},
+				{PlanVersionID: second, Current: true, Status: model.ApprovedEligibilityStatus, Revision: 1},
+			},
+			Annexes: []repo.OnboardingWizardDocument{{
+				ID: model.AgreementID{2}, Status: model.ActiveAgreementStatus, Acknowledged: true, Digest: "first", MasterID: &masterID, PlanVersionID: &first, ApprovalRevision: 1, GoverningSince: &governing,
+			}},
+		}},
+	}
+	require.Equal(t, "annex_issuance_pending", projectOnboardingWizard(facts, now).CurrentStage)
+	facts.Points[0].Annexes = append(facts.Points[0].Annexes, repo.OnboardingWizardDocument{
+		ID: model.AgreementID{3}, Status: model.PendingAcceptanceAgreementStatus, Digest: "second", MasterID: &masterID, PlanVersionID: &second, ApprovalRevision: 1,
+	})
+	require.Equal(t, "annex_acceptance", projectOnboardingWizard(facts, now).CurrentStage)
+	facts.Points[0].Annexes[1].Acknowledged = true
+	require.Equal(t, "annex_activation_pending", projectOnboardingWizard(facts, now).CurrentStage)
+	facts.Points[0].Annexes[1].Status = model.ActiveAgreementStatus
+	facts.Points[0].Annexes[1].GoverningSince = &governing
+	require.Equal(t, "point_activation_pending", projectOnboardingWizard(facts, now).CurrentStage)
 }

@@ -116,6 +116,7 @@ func (uc *UseCase) createPointDecisionTx(
 		AgreementID: annex.ID, AgreementTemplateID: annex.TemplateID,
 		AgreementTemplateVersion: annex.TemplateVersion,
 	}
+	canonical.pointPolicyEvidence = state.Legal.FinancialPolicies
 	fingerprint, err := uc.pointDecisionFingerprint(input.Source, canonical)
 	if err != nil {
 		return CreateOutput{}, err

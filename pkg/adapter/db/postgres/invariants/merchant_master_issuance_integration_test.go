@@ -355,7 +355,8 @@ func testPointAnnexIssuanceEvidenceForPlan(
 		  acceptance_point_id,master_agreement_id,status,party_snapshot,terms_snapshot,created_by)
 		SELECT 'acceptance_point_commercial_annex',$1,1,'merchant',merchant_profile_id,$2,id,'draft',party_snapshot,
 		  jsonb_build_object('point_approval_revision',1,'merchant_terms',jsonb_build_array(
-		    jsonb_build_object('plan_id',$4::uuid,'plan_version_id',$5::uuid,'purchase_channel','payment_link'))),
+		    jsonb_build_object('plan_id',$4::uuid,'plan_version_id',$5::uuid,'purchase_channel','payment_link',
+		      'point_purchase_limits','{"currency":"IRR","max_purchase_amount_minor":1000000000,"max_repayment_tenure_months":12,"enable_installments":true,"enable_monthly":false,"provisioning_policy":{"id":"fixture-policy","version":"1"}}'::jsonb))),
 		  gen_random_uuid() FROM agreements WHERE id=$3 RETURNING id`,
 		templateID,
 		point,

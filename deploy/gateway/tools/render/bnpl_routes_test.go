@@ -175,6 +175,12 @@ func TestBNPLDocumentedOperationsMatchGatewayPolicy(t *testing.T) {
 				{"GET", "/api/v1/admin/credits/internal"}, {"GET", "/api/v1/admin/credits/allocation/internal"},
 				{"POST", "/api/v1/admin/financing/plans/id/internal"}, {"GET", "/api/v1/admin/merchant/onboarding-points/bind"},
 				{"POST", "/api/v1/business/partners/id/obligations"}, {"GET", "/api/v1/internal/checkout-sessions"},
+				{"GET", "/api/v1/admin/merchant/onboarding-points/id/lifecycle"},
+				{"POST", "/api/v1/admin/merchant/onboarding-applications/id/reviews"},
+				{"GET", "/api/v1/admin/merchant/onboarding-applications/id/review"},
+				{"PUT", "/api/v1/admin/merchant/onboarding-applications/id/review"},
+				{"POST", "/control/otp"}, {"POST", "/control/payments/id"},
+				{"GET", "/control/payments/id"}, {"GET", "/fake-payment/id"}, {"GET", "/simulator.js"},
 			} {
 				route := firstBNPLMatch(t, platform, probe.method, probe.path, apiHost)
 				require.Empty(t, route.Route.Cluster, "%s %s unexpectedly exposed", probe.method, probe.path)

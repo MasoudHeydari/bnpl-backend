@@ -3,6 +3,7 @@ package model
 import (
 	"errors"
 	"math"
+	"slices"
 	"time"
 
 	"github.com/google/uuid"
@@ -83,18 +84,13 @@ func (p MerchantAcceptancePoint) NewTransition(
 // approval, point-scoped policy versions and provider observations. It is not
 // a signed merchant authorization or a reservation of the payout destination.
 type PointActivationEvidence struct {
+	Plans                    []PointActivationPlanEvidence  `json:"plans"`
 	Master                   PointOfferAgreementFreeze      `json:"master"`
-	Annex                    PointOfferAgreementFreeze      `json:"annex"`
 	MasterConsentCommandID   uuid.UUID                      `json:"master_consent_command_id"`
-	AnnexConsentCommandID    uuid.UUID                      `json:"annex_consent_command_id"`
-	PlanVersionID            FinancingPlanVersionID         `json:"plan_version_id"`
-	ApprovalRevision         int64                          `json:"approval_revision"`
 	MerchantReferenceVersion int64                          `json:"merchant_reference_version"`
 	MerchantObservedAt       time.Time                      `json:"merchant_observed_at"`
 	Channel                  SalesChannelSnapshot           `json:"channel"`
 	SettlementDestination    SettlementDestinationReference `json:"settlement_destination"`
-	CommissionPolicy         AgreementPolicyRef             `json:"commission_policy"`
-	SettlementPolicy         AgreementPolicyRef             `json:"settlement_policy"`
 }
 
 // NewActivation is the only constructor for an active lifecycle event. Its
@@ -109,19 +105,16 @@ func (p MerchantAcceptancePoint) NewActivation(
 	if p.ID.IsZero() || p.MerchantProfileID.IsZero() || actor.IsZero() ||
 		commandID == uuid.Nil || at.IsZero() || p.LifecycleRevision < 0 ||
 		p.LifecycleRevision == math.MaxInt64 || p.Status != PendingReadinessAcceptancePointStatus ||
-		!evidence.Master.valid() || !evidence.Annex.valid() || evidence.Master.ID == evidence.Annex.ID ||
-		evidence.MasterConsentCommandID == uuid.Nil || evidence.AnnexConsentCommandID == uuid.Nil ||
-		evidence.MasterConsentCommandID == evidence.AnnexConsentCommandID ||
-		evidence.PlanVersionID.IsZero() || evidence.ApprovalRevision <= 0 ||
+		!evidence.Master.valid() || evidence.MasterConsentCommandID == uuid.Nil ||
+		!validPointActivationBundle(evidence) ||
 		evidence.MerchantReferenceVersion <= 0 || evidence.MerchantObservedAt.IsZero() || evidence.MerchantObservedAt.After(at) ||
 		p.ValidateCurrentSalesChannel(evidence.Channel) != nil ||
 		evidence.Channel.ObservedAt.Before(p.SalesChannel.ObservedAt) || evidence.Channel.ObservedAt.After(at) ||
-		!evidence.SettlementDestination.IsValid() || evidence.SettlementDestination.ObservedAt.After(at) ||
-		evidence.CommissionPolicy.ID == "" || evidence.CommissionPolicy.Version == "" ||
-		evidence.SettlementPolicy.ID == "" || evidence.SettlementPolicy.Version == "" {
+		!evidence.SettlementDestination.IsValid() || evidence.SettlementDestination.ObservedAt.After(at) {
 		return MerchantAcceptancePointTransition{}, ErrInvalidAcceptancePointTransition
 	}
 
+	evidence.Plans = slices.Clone(evidence.Plans)
 	evidence.MerchantObservedAt = evidence.MerchantObservedAt.UTC()
 	evidence.Channel.ObservedAt = evidence.Channel.ObservedAt.UTC()
 	evidence.SettlementDestination.ObservedAt = evidence.SettlementDestination.ObservedAt.UTC()
@@ -131,4 +124,25 @@ func (p MerchantAcceptancePoint) NewActivation(
 		Revision: p.LifecycleRevision + 1, From: p.Status, To: ActiveAcceptancePointStatus,
 		Actor: actor, CommandID: commandID, OccurredAt: at.UTC(), Activation: &evidence,
 	}, nil
+}
+
+func validPointActivationBundle(evidence PointActivationEvidence) bool {
+	if len(evidence.Plans) == 0 {
+		return false
+	}
+
+	annexes := make(map[AgreementID]bool, len(evidence.Plans))
+	consents := make(map[uuid.UUID]bool, len(evidence.Plans))
+	for i, plan := range evidence.Plans {
+		if !plan.valid(evidence.Master, evidence.MasterConsentCommandID) ||
+			(i > 0 && plan.PlanID.String() <= evidence.Plans[i-1].PlanID.String()) ||
+			annexes[plan.Annex.ID] || consents[plan.AnnexConsentCommandID] {
+			return false
+		}
+
+		annexes[plan.Annex.ID] = true
+		consents[plan.AnnexConsentCommandID] = true
+	}
+
+	return true
 }

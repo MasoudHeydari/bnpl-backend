@@ -4,6 +4,7 @@ package invariants
 
 import (
 	"context"
+	"fmt"
 	"testing"
 	"time"
 
@@ -67,6 +68,32 @@ func TestMerchantOnboardingAgreementDraftIsolation(t *testing.T) {
 	require.Equal(t, &pointA, annexA.AcceptancePointID)
 	require.Equal(t, &master.ID, annexA.MasterAgreementID)
 
+	planA, versionA := model.FinancingPlanID{1}, model.FinancingPlanVersionID{1}
+	planB, versionB := model.FinancingPlanID{2}, model.FinancingPlanVersionID{2}
+	params.AnnexPlanID, params.AnnexPlanVersionID = &planA, &versionA
+	params.TermsSnapshot = []byte(fmt.Sprintf(`{"merchant_terms":[{"plan_id":"%s","plan_version_id":"%s"}]}`, planA, versionA))
+	samePointA, err := create(params)
+	require.NoError(t, err)
+	require.Equal(t, &planA, samePointA.AnnexPlanID)
+	require.Equal(t, &versionA, samePointA.AnnexPlanVersionID)
+	params.AnnexPlanID, params.AnnexPlanVersionID = &planB, &versionB
+	_, err = create(params)
+	require.ErrorIs(t, err, model.ErrPointTermsNotCovered, "declared plan must equal frozen terms")
+	params.TermsSnapshot = []byte(fmt.Sprintf(`{"merchant_terms":[{"plan_id":"%s","plan_version_id":"%s"}]}`, planB, versionB))
+	samePointB, err := create(params)
+	require.NoError(t, err)
+	require.Equal(t, &pointA, samePointB.AcceptancePointID)
+	require.Equal(t, &planB, samePointB.AnnexPlanID)
+	require.Equal(t, &versionB, samePointB.AnnexPlanVersionID)
+	require.NotEqual(t, samePointA.ID, samePointB.ID)
+
+	var indexDefinition string
+	err = f.admin.QueryRow(f.ctx, "SELECT pg_get_indexdef('bnpl.uq_agreements_governing_point_annex'::regclass)").Scan(&indexDefinition)
+	require.NoError(t, err)
+	require.Contains(t, indexDefinition, "{merchant_terms,0,plan_id}")
+
+	params.AnnexPlanID, params.AnnexPlanVersionID = nil, nil
+	params.TermsSnapshot = nil
 	params.AcceptancePointID = &pointB
 	annexB, err := create(params)
 	require.NoError(t, err)

@@ -42,6 +42,8 @@ type ReservePointAnnexDraftInput struct {
 	MasterID         model.AgreementID
 	ExpectedApproval int64
 	TemplateCode     string
+	// PredecessorID explicitly replaces the governing Annex for this same plan.
+	PredecessorID *model.AgreementID `json:"PredecessorID,omitempty"`
 }
 
 type ReservePointAnnexDraftOutput struct {
@@ -150,8 +152,14 @@ func (uc *UseCase) reservePointAnnexDraft(
 	draft := model.Agreement{
 		AgreementType: model.AcceptancePointCommercialAnnexAgreementType, PartyType: model.MerchantAgreementPartyType,
 		MerchantProfileID: &profile.ID, AcceptancePointID: &point.ID, MasterAgreementID: &master.ID,
+		AnnexPlanID: &in.Scope.PlanID, AnnexPlanVersionID: &in.Scope.PlanVersionID,
 		Status: model.DraftAgreementStatus, ChangeKind: model.InitialAgreementChange,
 	}
+	if in.PredecessorID != nil {
+		draft.ChangeKind = model.ReplacementAgreementChange
+		draft.PredecessorID = in.PredecessorID
+	}
+
 	now := uc.clock.Now().UTC()
 	if err := draft.ValidateAnnexAuthorityAt(point, master, now); err != nil {
 		return model.Agreement{}, cerr.Conflict(err)
@@ -215,8 +223,9 @@ func (uc *UseCase) reservePointAnnexDraft(
 	}
 
 	return q.Create(ctx, repo.CreateAgreementParams{
-		AgreementType: draft.AgreementType, PartyType: draft.PartyType, Status: draft.Status, ChangeKind: draft.ChangeKind,
+		AgreementType: draft.AgreementType, PartyType: draft.PartyType, Status: draft.Status, ChangeKind: draft.ChangeKind, PredecessorID: draft.PredecessorID,
 		AcceptancePointID: draft.AcceptancePointID, MasterAgreementID: draft.MasterAgreementID, MerchantProfileID: draft.MerchantProfileID,
+		AnnexPlanID: draft.AnnexPlanID, AnnexPlanVersionID: draft.AnnexPlanVersionID,
 		TemplateID: template.ID, TemplateVersion: version.Version,
 		PartySnapshot: master.PartySnapshot, TermsSnapshot: snapshot, RequiredAcceptanceCount: 1, CreatedBy: actor, CreatedAt: now,
 		GuaranteedLimitCurrency: terms.Currency,

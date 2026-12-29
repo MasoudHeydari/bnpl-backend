@@ -3,6 +3,7 @@ package merchantpaymentlinkuc
 import (
 	"context"
 	"fmt"
+	"reflect"
 
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/permission"
@@ -15,6 +16,7 @@ func (uc *UseCase) evaluatePointPublicationCommercial(
 	workspace permission.MerchantWorkspace,
 	pointID model.MerchantAcceptancePointID,
 	expectedRevision int64,
+	selection model.PointActivationPlanSelection,
 ) error {
 	const op = "merchantpaymentlinkuc.UseCase.evaluatePointPublicationCommercial"
 
@@ -31,7 +33,7 @@ func (uc *UseCase) evaluatePointPublicationCommercial(
 			scope = model.MerchantPointPaymentLinkScope{
 				MerchantProfileID: profile.ID, ExternalMerchantID: workspace.MerchantID, AcceptancePointID: pointID,
 			}
-			current, evidenceErr := lockPointIssuanceEvidence(ctx, tx, uc.pointIssuance, scope, expectedRevision)
+			current, evidenceErr := lockPointIssuanceEvidence(ctx, tx, uc.pointIssuance, scope, expectedRevision, selection)
 			if evidenceErr != nil {
 				return evidenceErr
 			}
@@ -62,12 +64,12 @@ func (uc *UseCase) evaluatePointPublicationCommercial(
 
 	return uc.pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
 		return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
-			current, lockErr := lockPointIssuanceEvidence(ctx, tx, uc.pointIssuance, scope, expectedRevision)
+			current, lockErr := lockPointIssuanceEvidence(ctx, tx, uc.pointIssuance, scope, expectedRevision, selection)
 			if lockErr != nil {
 				return lockErr
 			}
 
-			if current.Activation != local.Activation {
+			if !reflect.DeepEqual(current.Activation, local.Activation) {
 				return paymentLinkCreateNotAllowedError(fmt.Errorf("%s: activation evidence changed", op))
 			}
 

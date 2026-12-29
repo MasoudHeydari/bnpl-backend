@@ -107,7 +107,7 @@ JOIN merchant_profiles m ON m.id=s.merchant_profile_id AND m.external_merchant_i
 JOIN merchant_acceptance_point_lifecycle authorized ON authorized.acceptance_point_id=s.merchant_acceptance_point_id
     AND authorized.merchant_profile_id=s.merchant_profile_id AND authorized.revision=l.point_activation_revision
     AND authorized.to_status='active'
-JOIN financing_plan_versions v ON v.id::text=authorized.activation_evidence->>'plan_version_id'
+JOIN financing_plan_versions v ON v.id=l.point_plan_version_id AND v.plan_id=l.point_plan_id
 JOIN financing_plans p ON p.id=v.plan_id
 LEFT JOIN LATERAL (
     SELECT revision, to_status FROM merchant_acceptance_point_lifecycle

@@ -14,6 +14,8 @@ const managedPaymentLinkColumns = `
 	merchant_outlet_id,
 	merchant_acceptance_point_id,
 	point_activation_revision,
+	point_plan_id,
+	point_plan_version_id,
 	external_merchant_id,
 	external_outlet_id,
 	purchase_channel,
@@ -33,6 +35,8 @@ type managedPaymentLinkRow struct {
 	MerchantOutletID          *model.MerchantOutletID          `db:"merchant_outlet_id"`
 	MerchantAcceptancePointID *model.MerchantAcceptancePointID `db:"merchant_acceptance_point_id"`
 	PointActivationRevision   *int64                           `db:"point_activation_revision"`
+	PointPlanID               *model.FinancingPlanID           `db:"point_plan_id"`
+	PointPlanVersionID        *model.FinancingPlanVersionID    `db:"point_plan_version_id"`
 	ExternalMerchantID        model.ExternalMerchantID         `db:"external_merchant_id"`
 	ExternalOutletID          *model.ExternalOutletID          `db:"external_outlet_id"`
 	PurchaseChannel           model.PurchaseChannel            `db:"purchase_channel"`
@@ -47,10 +51,15 @@ type managedPaymentLinkRow struct {
 }
 
 func (r managedPaymentLinkRow) managed() model.ManagedMerchantPaymentLink {
+	var selection model.PointActivationPlanSelection
+	if r.PointPlanID != nil && r.PointPlanVersionID != nil {
+		selection = model.PointActivationPlanSelection{PlanID: *r.PointPlanID, PlanVersionID: *r.PointPlanVersionID}
+	}
+
 	return model.ManagedMerchantPaymentLink{
 		ID: r.ID, RootLinkID: r.RootLinkID, PreviousLinkID: r.PreviousLinkID,
 		MerchantProfileID: r.MerchantProfileID, MerchantOutletID: r.MerchantOutletID,
-		MerchantAcceptancePointID: r.MerchantAcceptancePointID, PointActivationRevision: r.PointActivationRevision,
+		MerchantAcceptancePointID: r.MerchantAcceptancePointID, PointActivationRevision: r.PointActivationRevision, PointPlan: selection,
 		ExternalMerchantID: r.ExternalMerchantID, ExternalOutletID: r.ExternalOutletID,
 		PurchaseChannel: r.PurchaseChannel, Version: r.Version, Status: r.Status,
 		ValidFrom: r.ValidFrom, ValidUntil: r.ValidUntil, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,

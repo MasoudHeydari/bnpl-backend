@@ -60,16 +60,23 @@ func TestAcceptancePointActivationUsesExactEvidence(t *testing.T) {
 	channel.ReferenceVersion = "2"
 	channel.ObservedAt = now.Add(-time.Second)
 	evidence := PointActivationEvidence{
-		Master: doc(strings.Repeat("a", 64)), Annex: doc(strings.Repeat("b", 64)),
-		MasterConsentCommandID: uuid.New(), AnnexConsentCommandID: uuid.New(),
-		PlanVersionID: FinancingPlanVersionID(uuid.New()), ApprovalRevision: 1,
+		Master:                   doc(strings.Repeat("a", 64)),
+		MasterConsentCommandID:   uuid.New(),
 		MerchantReferenceVersion: 2, MerchantObservedAt: now.Add(-time.Second), Channel: channel,
 		SettlementDestination: SettlementDestinationReference{
 			ID: ExternalSettlementDestinationID(uuid.New()), Version: 2, ObservedAt: now.Add(-time.Second),
 		},
-		CommissionPolicy: AgreementPolicyRef{ID: "point-commission", Version: "3"},
-		SettlementPolicy: AgreementPolicyRef{ID: "point-settlement", Version: "4"},
 	}
+	limits := PointPurchaseLimits{
+		Currency: "IRR", MaxPurchaseAmountMinor: 10000, MaxRepaymentTenureMonths: 3,
+		EnableInstallments: true, ProvisioningPolicy: AgreementPolicyRef{ID: "provisioning", Version: "1"},
+	}
+	evidence.Plans = []PointActivationPlanEvidence{{
+		PointActivationPlanSelection: PointActivationPlanSelection{PlanID: FinancingPlanID{1}, PlanVersionID: FinancingPlanVersionID(uuid.New())},
+		Annex:                        doc(strings.Repeat("b", 64)), AnnexConsentCommandID: uuid.New(),
+		ApprovalRevision: 1, CommissionPolicy: AgreementPolicyRef{ID: "point-commission", Version: "3"}, SettlementPolicy: AgreementPolicyRef{ID: "point-settlement", Version: "4"},
+		AcceptedPurchaseLimits: limits, CurrentPurchaseLimits: limits,
+	}}
 	actor := SubjectID(uuid.New())
 	command := uuid.New()
 
@@ -86,20 +93,21 @@ func TestAcceptancePointActivationUsesExactEvidence(t *testing.T) {
 	require.ErrorIs(t, err, ErrInvalidAcceptancePointTransition)
 
 	for name, modify := range map[string]func(*PointActivationEvidence){
-		"missing consent":                 func(e *PointActivationEvidence) { e.AnnexConsentCommandID = uuid.Nil },
-		"duplicate consent":               func(e *PointActivationEvidence) { e.AnnexConsentCommandID = e.MasterConsentCommandID },
+		"missing consent":                 func(e *PointActivationEvidence) { e.Plans[0].AnnexConsentCommandID = uuid.Nil },
+		"duplicate consent":               func(e *PointActivationEvidence) { e.Plans[0].AnnexConsentCommandID = e.MasterConsentCommandID },
 		"missing document digest":         func(e *PointActivationEvidence) { e.Master.DocumentSHA256 = "" },
-		"missing plan version":            func(e *PointActivationEvidence) { e.PlanVersionID = FinancingPlanVersionID{} },
-		"missing approval":                func(e *PointActivationEvidence) { e.ApprovalRevision = 0 },
+		"missing plan version":            func(e *PointActivationEvidence) { e.Plans[0].PlanVersionID = FinancingPlanVersionID{} },
+		"missing approval":                func(e *PointActivationEvidence) { e.Plans[0].ApprovalRevision = 0 },
 		"missing merchant revision":       func(e *PointActivationEvidence) { e.MerchantReferenceVersion = 0 },
 		"wrong merchant":                  func(e *PointActivationEvidence) { e.Channel.ExternalMerchantID = ExternalMerchantID(uuid.New()) },
 		"changed destination":             func(e *PointActivationEvidence) { e.Channel.DestinationRevision = "new" },
 		"future FC observation":           func(e *PointActivationEvidence) { e.SettlementDestination.ObservedAt = now.Add(time.Second) },
 		"missing FC destination version":  func(e *PointActivationEvidence) { e.SettlementDestination.Version = 0 },
-		"missing point settlement policy": func(e *PointActivationEvidence) { e.SettlementPolicy.Version = "" },
+		"missing point settlement policy": func(e *PointActivationEvidence) { e.Plans[0].SettlementPolicy.Version = "" },
 	} {
 		t.Run(name, func(t *testing.T) {
 			changed := evidence
+			changed.Plans = append([]PointActivationPlanEvidence(nil), evidence.Plans...)
 			modify(&changed)
 			_, err := point.NewActivation(changed, actor, command, now)
 			require.ErrorIs(t, err, ErrInvalidAcceptancePointTransition)

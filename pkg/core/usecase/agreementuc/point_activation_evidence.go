@@ -14,15 +14,17 @@ import (
 // point activation command must fence. It is not approval to sell: workspace,
 // current provider evidence and the local lifecycle write are separate.
 type PointActivationEvidence struct {
-	Point             model.MerchantAcceptancePoint
-	Master            model.PointOfferAgreementFreeze
-	Annex             model.PointOfferAgreementFreeze
-	Legal             PointCheckoutLegalEvidence
-	PlanVersionID     model.FinancingPlanVersionID
-	ApprovalRevision  int64
-	CommissionPolicy  model.AgreementPolicyRef
-	SettlementPolicy  model.AgreementPolicyRef
-	FinancialPolicies []policymanagementuc.EvidenceInput
+	Point                  model.MerchantAcceptancePoint
+	Master                 model.PointOfferAgreementFreeze
+	Annex                  model.PointOfferAgreementFreeze
+	Legal                  PointCheckoutLegalEvidence
+	PlanVersionID          model.FinancingPlanVersionID
+	ApprovalRevision       int64
+	CommissionPolicy       model.AgreementPolicyRef
+	SettlementPolicy       model.AgreementPolicyRef
+	FinancialPolicies      []policymanagementuc.EvidenceInput
+	AcceptedPurchaseLimits model.PointPurchaseLimits
+	CurrentPurchaseLimits  model.PointPurchaseLimits
 }
 
 // LockPointActivationEvidence proves the local legal and commercial conditions
@@ -33,8 +35,9 @@ func (uc *UseCase) LockPointActivationEvidence(
 	tx repo.Tx,
 	sources PointAnnexDraftSources,
 	scope model.MerchantPointPaymentLinkScope,
+	selection model.PointActivationPlanSelection,
 ) (PointActivationEvidence, error) {
-	return uc.lockPointLocalEvidence(ctx, tx, sources, scope, model.PendingReadinessAcceptancePointStatus)
+	return uc.lockPointLocalEvidence(ctx, tx, sources, scope, model.PendingReadinessAcceptancePointStatus, selection)
 }
 
 // lockPointLocalEvidence shares exact local approval and receipt checks. The
@@ -45,11 +48,16 @@ func (uc *UseCase) lockPointLocalEvidence(
 	sources PointAnnexDraftSources,
 	scope model.MerchantPointPaymentLinkScope,
 	requiredStatus model.MerchantAcceptancePointStatus,
+	selection model.PointActivationPlanSelection,
 ) (PointActivationEvidence, error) {
 	const op = "agreementuc.UseCase.lockPointLocalEvidence"
 
 	if tx == nil || sources.Points == nil || sources.Plans == nil || sources.Policies == nil {
 		return PointActivationEvidence{}, cerr.InternalError(fmt.Errorf("%s: point activation evidence sources are required", op))
+	}
+
+	if !selection.IsValid() {
+		return PointActivationEvidence{}, model.ErrPointTermsNotCovered
 	}
 
 	if scope.MerchantProfileID.IsZero() || scope.ExternalMerchantID.IsZero() || scope.AcceptancePointID.IsZero() {
@@ -71,7 +79,7 @@ func (uc *UseCase) lockPointLocalEvidence(
 		return PointActivationEvidence{}, cerr.Conflict(fmt.Errorf("%s: merchant cannot activate the point", op))
 	}
 
-	terms, err := uc.lockPointCommercialInputs(ctx, tx, sources, profile.ID, scope.AcceptancePointID)
+	terms, err := uc.lockPointCommercialInputs(ctx, tx, sources, profile.ID, scope.AcceptancePointID, selection)
 	if err != nil {
 		return PointActivationEvidence{}, err
 	}
@@ -82,8 +90,13 @@ func (uc *UseCase) lockPointLocalEvidence(
 		return PointActivationEvidence{}, cerr.Conflict(fmt.Errorf("%s: point lifecycle does not allow this command", op))
 	}
 
-	if _, err := terms.annex.RequirePointCommercialTerms(terms.check); err != nil {
+	accepted, err := terms.annex.RequirePointCommercialTerms(terms.check)
+	if err != nil {
 		return PointActivationEvidence{}, err
+	}
+
+	if accepted.PointLimits == nil || !accepted.PointLimits.Valid() || !terms.check.Current.PurchaseLimits.Valid() {
+		return PointActivationEvidence{}, model.ErrPointTermsNotCovered
 	}
 
 	master := freezeActivationDocument(terms.check.Master)
@@ -96,6 +109,7 @@ func (uc *UseCase) lockPointLocalEvidence(
 	return PointActivationEvidence{
 		Point: point, Master: master, Annex: annex, Legal: legal,
 		PlanVersionID: terms.check.Plan.ID, ApprovalRevision: terms.approvalRevision, FinancialPolicies: terms.policies,
+		AcceptedPurchaseLimits: *accepted.PointLimits, CurrentPurchaseLimits: terms.check.Current.PurchaseLimits,
 		CommissionPolicy: terms.check.Current.CommissionPolicy, SettlementPolicy: terms.check.Current.SettlementPolicy,
 	}, nil
 }

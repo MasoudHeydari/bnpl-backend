@@ -429,3 +429,8 @@ error.default.unsupported_media_type: "نوع محتوای درخواست پشت
 
 success.policy_retrieved: "اطلاعات سیاست دریافت شد."
 success.policy_configured: "تنظیمات سیاست ثبت شد."
+
+success.merchant_point_lifecycle_updated: "چرخهٔ عمر نقطهٔ پذیرش تغییر کرد."
+success.merchant_onboarding_advanced: "پیشرفت ثبت‌نام ارزیابی شد."
+success.merchant_onboarding_reviewed: "تصمیم بررسی وضعیت استثنایی ثبت شد."
+success.merchant_onboarding_plans_selected: "انتخاب طرح‌های ثبت‌نام ثبت شد."

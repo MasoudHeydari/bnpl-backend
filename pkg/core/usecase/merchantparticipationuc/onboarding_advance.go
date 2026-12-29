@@ -18,6 +18,7 @@ import (
 // OnboardingAdvanceSources invokes the actual application commands. No source
 // can supply a simulated acknowledgment or override a financial prerequisite.
 type OnboardingAdvanceSources struct {
+	SelectPlans    func(context.Context, model.MerchantOnboardingDraftID, uuid.UUID, []model.FinancingPlanVersionID) (OnboardingPlanSelectionOutput, error)
 	EnsureMaster   func(context.Context, agreementuc.EnsureOnboardingMasterInput) (agreementuc.Output, error)
 	ActivateMaster func(context.Context, model.ExternalMerchantID, model.AgreementID) (agreementuc.Output, error)
 	BindPoint      func(context.Context, model.MerchantOnboardingDraftID, int64) (model.MerchantAcceptancePoint, error)
@@ -31,6 +32,7 @@ type OnboardingAdvanceOutput struct {
 	Wizard          OnboardingWizardStatus
 	PerformedStages []string
 	WaitingFor      string
+	AvailablePlans  []OnboardingPlanOption
 }
 
 // AdvanceApplication resumes an exact sealed application through supported
@@ -50,7 +52,7 @@ func (u *OnboardingWizardReader) AdvanceApplication(ctx context.Context, sources
 	if draftID.IsZero() {
 		return OnboardingAdvanceOutput{}, cerr.InvalidArgument(model.ErrInvalidOnboardingDraft)
 	}
-	if sources.EnsureMaster == nil || sources.ActivateMaster == nil || sources.BindPoint == nil || sources.EnsureAnnex == nil || sources.ActivateAnnex == nil || sources.ActivatePoint == nil || sources.RecordOutcome == nil {
+	if sources.SelectPlans == nil || sources.EnsureMaster == nil || sources.ActivateMaster == nil || sources.BindPoint == nil || sources.EnsureAnnex == nil || sources.ActivateAnnex == nil || sources.ActivatePoint == nil || sources.RecordOutcome == nil {
 		return OnboardingAdvanceOutput{}, cerr.ServiceUnavailable(fmt.Errorf("%s: required application steps are unavailable", op))
 	}
 	out := OnboardingAdvanceOutput{PerformedStages: []string{}}
@@ -58,7 +60,7 @@ func (u *OnboardingWizardReader) AdvanceApplication(ctx context.Context, sources
 	attempt := uuid.New()
 	// There are six autonomous stages. One additional iteration reads the
 	// resulting durable state, even if all six could advance without a pause.
-	for range 8 {
+	for range 10 {
 		at := u.clk.Now().UTC()
 		facts, err := u.readApplication(ctx, owner, draftID, at)
 		if err != nil {
@@ -84,7 +86,17 @@ func (u *OnboardingWizardReader) AdvanceApplication(ctx context.Context, sources
 		if previous == status.CurrentStage {
 			return out, cerr.Conflict(fmt.Errorf("%s: stage did not advance", op))
 		}
-		wait, err := runOnboardingStage(ctx, sources, owner, auth, status)
+		var wait string
+		if status.CurrentStage == "eligibility_pending" {
+			var selection OnboardingPlanSelectionOutput
+			selection, err = sources.SelectPlans(ctx, draftID, attempt, nil)
+			out.AvailablePlans = selection.Available
+			if err == nil && len(selection.Selected) == 0 {
+				wait = "plan_selection"
+			}
+		} else {
+			wait, err = runOnboardingStage(ctx, sources, owner, auth, status)
+		}
 		if err != nil {
 			auditCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 3*time.Second)
 			auditErr := sources.RecordOutcome(auditCtx, attempt, draftID, status.CurrentStage, err)
@@ -142,12 +154,30 @@ func runOnboardingStage(ctx context.Context, sources OnboardingAdvanceSources, o
 			return "", cerr.Conflict(model.ErrPointTermsNotCovered)
 		}
 		grants := currentOnboardingGrants(point)
-		if len(grants) != 1 {
-			return "plan_selection", nil
+		if len(grants) == 0 {
+			return "", cerr.Conflict(model.ErrPointTermsNotCovered)
 		}
-		grant := grants[0]
-		_, err := sources.EnsureAnnex(ctx, agreementuc.EnsureOnboardingAnnexInput{MerchantID: owner, Scope: model.PointEligibilityScope{MerchantProfileID: status.Profile.ID, AcceptancePointID: point.ID, PlanID: grant.PlanID, PlanVersionID: grant.PlanVersionID}, MasterID: status.Master.ID, ApprovalRevision: grant.Revision})
-		return "", err
+
+		for _, grant := range grants {
+			issued := false
+			for _, annex := range point.Annexes {
+				if onboardingAnnexMatches(annex, status.Master.ID, grant) && (annex.Effective || annex.Acknowledged || annex.Status == model.PendingAcceptanceAgreementStatus && annex.Digest != "") {
+					issued = true
+					break
+				}
+			}
+
+			if issued {
+				continue
+			}
+
+			_, err := sources.EnsureAnnex(ctx, agreementuc.EnsureOnboardingAnnexInput{MerchantID: owner, Scope: model.PointEligibilityScope{MerchantProfileID: status.Profile.ID, AcceptancePointID: point.ID, PlanID: grant.PlanID, PlanVersionID: grant.PlanVersionID}, MasterID: status.Master.ID, ApprovalRevision: grant.Revision})
+			if err != nil {
+				return "", err
+			}
+		}
+
+		return "", nil
 	case "annex_acceptance":
 		return "annex_consent", nil
 	case "annex_activation_pending":
@@ -155,32 +185,50 @@ func runOnboardingStage(ctx context.Context, sources OnboardingAdvanceSources, o
 		if !found || status.Master == nil {
 			return "", cerr.Conflict(model.ErrPointTermsNotCovered)
 		}
-		grantByVersion := map[model.FinancingPlanVersionID]int64{}
+		activated := 0
 		for _, grant := range currentOnboardingGrants(point) {
-			grantByVersion[grant.PlanVersionID] = grant.Revision
-		}
-		var annexID model.AgreementID
-		for _, annex := range point.Annexes {
-			if annex.MasterID == nil || *annex.MasterID != status.Master.ID || annex.PlanVersionID == nil || annex.ApprovalRevision < 1 || grantByVersion[*annex.PlanVersionID] != annex.ApprovalRevision || !annex.Acknowledged || annex.Effective || annex.Status != model.PendingAcceptanceAgreementStatus {
+			var pending model.AgreementID
+			for _, annex := range point.Annexes {
+				if !onboardingAnnexMatches(annex, status.Master.ID, grant) || !annex.Acknowledged || annex.Effective || annex.Status != model.PendingAcceptanceAgreementStatus {
+					continue
+				}
+
+				if !pending.IsZero() {
+					return "", cerr.Conflict(model.ErrPointTermsNotCovered)
+				}
+
+				pending = annex.ID
+			}
+
+			if pending.IsZero() {
 				continue
 			}
-			if !annexID.IsZero() {
-				return "plan_selection", nil
+
+			_, err := sources.ActivateAnnex(ctx, owner, pending)
+			if err != nil {
+				return "", err
 			}
-			annexID = annex.ID
+
+			activated++
 		}
-		if annexID.IsZero() {
+
+		if activated == 0 {
 			return "", cerr.Conflict(model.ErrPointTermsNotCovered)
 		}
-		_, err := sources.ActivateAnnex(ctx, owner, annexID)
-		return "", err
+
+		return "", nil
 	case "point_activation_pending":
 		point, found := selectedOnboardingPoint(status)
 		if !found {
 			return "", cerr.Conflict(model.ErrInvalidAcceptancePointTransition)
 		}
 		id := uuid.NewSHA1(point.ID.UUID(), []byte(fmt.Sprintf("bnpl:onboarding:point:activate:v1:%d:%s:%s:%s", point.LifecycleRevision, auth.SubjectID, auth.TenantID, auth.ContextID)))
-		_, err := sources.ActivatePoint(ctx, AutoActivatePointInput{CommandID: id, PointID: point.ID, ExpectedRevision: point.LifecycleRevision, Auth: auth})
+		selected := []model.PointActivationPlanSelection{}
+		for _, grant := range currentOnboardingGrants(point) {
+			selected = append(selected, model.PointActivationPlanSelection{PlanID: grant.PlanID, PlanVersionID: grant.PlanVersionID})
+		}
+
+		_, err := sources.ActivatePoint(ctx, AutoActivatePointInput{CommandID: id, PointID: point.ID, ExpectedRevision: point.LifecycleRevision, Auth: auth, SelectedPlans: selected})
 		return "", err
 	case "payment_link_pending":
 		return "payment_link_publication", nil
@@ -212,4 +260,10 @@ func currentOnboardingGrants(point OnboardingWizardPoint) []repo.OnboardingWizar
 		}
 	}
 	return out
+}
+
+// onboardingAnnexMatches compares exact plan, approval, and Master scope.
+func onboardingAnnexMatches(annex OnboardingWizardDocument, master model.AgreementID, grant repo.OnboardingWizardEligibility) bool {
+	return annex.MasterID != nil && *annex.MasterID == master && annex.PlanVersionID != nil && *annex.PlanVersionID == grant.PlanVersionID &&
+		annex.ApprovalRevision > 0 && annex.ApprovalRevision == grant.Revision
 }
