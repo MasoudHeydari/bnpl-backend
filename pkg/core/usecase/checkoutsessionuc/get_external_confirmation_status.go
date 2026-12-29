@@ -332,7 +332,7 @@ func (uc *UseCase) projectOpenConfirmation(
 	if attempt != nil &&
 		(attempt.State == model.CreatedPaymentAttemptState ||
 			attempt.State == model.SubmittedPaymentAttemptState) {
-		return projectPaymentContinuation(contract, *attempt, now), nil
+		return uc.projectCheckoutPaymentContinuation(ctx, contract, *attempt, now)
 	}
 
 	return waitProjection(ConfirmationStatusProcessing), nil
@@ -391,10 +391,26 @@ func (uc *UseCase) projectProcessingConfirmation(
 		return waitProjection(ConfirmationStatusPaymentProcessing), nil
 
 	case model.CreatedPaymentAttemptState, model.SubmittedPaymentAttemptState:
-		return projectPaymentContinuation(contract, *attempt, now), nil
+		return uc.projectCheckoutPaymentContinuation(ctx, contract, *attempt, now)
 	}
 
 	return waitProjection(ConfirmationStatusProcessing), nil
+}
+
+func (uc *UseCase) projectCheckoutPaymentContinuation(ctx context.Context, contract model.Contract, attempt model.PaymentAttempt, now time.Time) (confirmationStatusProjection, error) {
+	if model.CheckoutSEPAdmissionMayExist(attempt) {
+		if attempt.ClosedBySepAdmissionCommandID != nil {
+			return waitProjection(ConfirmationStatusPaymentProcessing), nil
+		}
+		blocked, err := uc.contractUC.CheckoutSepActionBlocked(ctx, nil, attempt.ID)
+		if err != nil {
+			return confirmationStatusProjection{}, err
+		}
+		if blocked {
+			return waitProjection(ConfirmationStatusPaymentProcessing), nil
+		}
+	}
+	return projectPaymentContinuation(contract, attempt, now), nil
 }
 
 func projectPaymentContinuation(
@@ -433,7 +449,7 @@ func classifyPaymentContinuation(
 	attempt model.PaymentAttempt,
 	now time.Time,
 ) paymentContinuationClass {
-	if !contract.Status.AllowsCustomerPaymentContinuation() {
+	if attempt.ClosedBySepAdmissionCommandID != nil || !contract.Status.AllowsCustomerPaymentContinuation() {
 		return paymentContinuationIneligible
 	}
 

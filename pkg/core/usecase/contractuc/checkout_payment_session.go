@@ -538,6 +538,16 @@ func (uc *UseCase) ensureCheckoutPaymentSession(
 		return model.Contract{}, model.PaymentAttempt{}, CheckoutPaymentOutput{}, cerr.Conflict(fmt.Errorf("%s: predecessor customer action was closed by SEP admission", op))
 	}
 
+	if model.CheckoutSEPAdmissionMayExist(attempt) {
+		blocked, err := uc.CheckoutSepActionBlocked(ctx, nil, attempt.ID)
+		if err != nil {
+			return model.Contract{}, model.PaymentAttempt{}, CheckoutPaymentOutput{}, err
+		}
+		if blocked {
+			return model.Contract{}, model.PaymentAttempt{}, CheckoutPaymentOutput{}, financialCoreCheckoutPaymentUnavailableError(fmt.Errorf("%s: SEP admission outcome requires reconciliation", op))
+		}
+	}
+
 	if attempt.ReplacementSepAdmissionCommandID != nil {
 		result, err := uc.recoverCheckoutSepReplacement(ctx, contractRow, attempt)
 		return result.Contract, result.PaymentAttempt, result.Payment, err

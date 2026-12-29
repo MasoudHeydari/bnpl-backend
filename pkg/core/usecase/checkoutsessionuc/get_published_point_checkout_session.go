@@ -34,6 +34,16 @@ func (uc *UseCase) GetPublishedPointCheckoutSession(
 			CurrentAttemptID: stored.CurrentPaymentAttemptID,
 		},
 	}
+	if out.PaymentActionAttemptID != nil {
+		blocked, err := uc.contractUC.CheckoutSepActionBlocked(ctx, nil, *out.PaymentActionAttemptID)
+		if err != nil {
+			return GetPaymentLinkSessionOutput{}, err
+		}
+		if blocked {
+			out.PaymentActionAttemptID = nil
+		}
+	}
+
 	sourceOpen := stored.Session.Status == model.OpenCheckoutSessionStatus
 	financialConfigured := sources.RequireNewConfirmation != nil && sources.RequireNewConfirmation() == nil
 	out.NewCommitmentAllowed = sourceOpen && !stored.FinancialClaim && stored.Session.ContractID == nil && stored.SourceUsable && financialConfigured

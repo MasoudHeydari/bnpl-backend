@@ -1460,6 +1460,16 @@ func (uc *UseCase) projectSubmittedCheckout(ctx context.Context, session model.C
 				return nil
 			}
 
+			if model.CheckoutSEPAdmissionMayExist(*exact) {
+				blocked, err := uc.contractUC.CheckoutSepActionBlocked(ctx, tx, exact.ID)
+				if err != nil {
+					return err
+				}
+				if blocked {
+					return nil
+				}
+			}
+
 			if locked.Status == model.OpenCheckoutSessionStatus {
 				row, err := sessionQ.UpdateStatus(ctx, locked.ID, model.ProcessingCheckoutSessionStatus, now)
 				if err != nil {

@@ -123,3 +123,30 @@ func CheckoutSEPPredecessorHasUnresolvedEvidence(attempt PaymentAttempt) bool {
 		return false
 	}
 }
+
+// CheckoutSEPAdmissionMayExist restricts journal projection work to checkout
+// payments with the durable original Create command or a replacement lineage.
+func CheckoutSEPAdmissionMayExist(attempt PaymentAttempt) bool {
+	return attempt.Purpose == CheckoutFirstInstallmentFinancialCorePaymentPurpose &&
+		(attempt.ClosedBySepAdmissionCommandID != nil || attempt.ReplacementSepAdmissionCommandID != nil ||
+			(len(attempt.FinancialSessionCreateRequest) != 0 && attempt.FinancialPaymentIntentID != nil && attempt.FinancialPaymentAttemptID != nil))
+}
+
+// CheckoutSEPHistoryBlocksLocalTermination protects the old financial exposure
+// after an admitted successor has become the selected attempt. Closure of
+// customer action is not financial clearance of the historical payment.
+func CheckoutSEPHistoryBlocksLocalTermination(current PaymentAttempt, attempts []PaymentAttempt) bool {
+	if current.ReplacementSepAdmissionCommandID == nil {
+		return false
+	}
+	for _, attempt := range attempts {
+		if attempt.ID == current.ID {
+			continue
+		}
+		if attempt.Purpose == CheckoutFirstInstallmentFinancialCorePaymentPurpose &&
+			(!attempt.FinancialOutcomeResolved || attempt.FinancialPaidAt != nil || attempt.AppliedAt != nil || attempt.State == SucceededPaymentAttemptState) {
+			return true
+		}
+	}
+	return false
+}

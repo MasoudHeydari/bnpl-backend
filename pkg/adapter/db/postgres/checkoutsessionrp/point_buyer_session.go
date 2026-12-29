@@ -92,6 +92,7 @@ SELECT s.id, s.customer_id, s.evaluation_generation, s.merchant_profile_id,
                AND (paid.state='succeeded' OR paid.financial_paid_at IS NOT NULL OR paid.applied_at IS NOT NULL))
            THEN (SELECT pa.id FROM payment_attempts pa WHERE pa.contract_id=k.id
                AND pa.purpose='checkout_first_installment' AND pa.state='submitted'
+               AND pa.closed_by_sep_admission_command_id IS NULL
                AND NOT pa.financial_outcome_resolved
                AND pa.financial_payment_intent_id=k.financial_payment_intent_id
                AND pa.financial_payment_session_id=k.financial_payment_session_id

@@ -7,6 +7,8 @@ package checkoutsessionucmock
 import (
 	"context"
 
+	"github.com/parstis/bnpl-backend/pkg/core/model"
+	"github.com/parstis/bnpl-backend/pkg/core/repo"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/contractuc"
 	mock "github.com/stretchr/testify/mock"
 )
@@ -36,6 +38,78 @@ type ContractCreator_Expecter struct {
 
 func (_m *ContractCreator) EXPECT() *ContractCreator_Expecter {
 	return &ContractCreator_Expecter{mock: &_m.Mock}
+}
+
+// CheckoutSepActionBlocked provides a mock function for the type ContractCreator
+func (_mock *ContractCreator) CheckoutSepActionBlocked(ctx context.Context, tx repo.Tx, attemptID model.PaymentAttemptID) (bool, error) {
+	ret := _mock.Called(ctx, tx, attemptID)
+
+	if len(ret) == 0 {
+		panic("no return value specified for CheckoutSepActionBlocked")
+	}
+
+	var r0 bool
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, repo.Tx, model.PaymentAttemptID) (bool, error)); ok {
+		return returnFunc(ctx, tx, attemptID)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, repo.Tx, model.PaymentAttemptID) bool); ok {
+		r0 = returnFunc(ctx, tx, attemptID)
+	} else {
+		r0 = ret.Get(0).(bool)
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, repo.Tx, model.PaymentAttemptID) error); ok {
+		r1 = returnFunc(ctx, tx, attemptID)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// ContractCreator_CheckoutSepActionBlocked_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'CheckoutSepActionBlocked'
+type ContractCreator_CheckoutSepActionBlocked_Call struct {
+	*mock.Call
+}
+
+// CheckoutSepActionBlocked is a helper method to define mock.On call
+//   - ctx context.Context
+//   - tx repo.Tx
+//   - attemptID model.PaymentAttemptID
+func (_e *ContractCreator_Expecter) CheckoutSepActionBlocked(ctx any, tx any, attemptID any) *ContractCreator_CheckoutSepActionBlocked_Call {
+	return &ContractCreator_CheckoutSepActionBlocked_Call{Call: _e.mock.On("CheckoutSepActionBlocked", ctx, tx, attemptID)}
+}
+
+func (_c *ContractCreator_CheckoutSepActionBlocked_Call) Run(run func(ctx context.Context, tx repo.Tx, attemptID model.PaymentAttemptID)) *ContractCreator_CheckoutSepActionBlocked_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 repo.Tx
+		if args[1] != nil {
+			arg1 = args[1].(repo.Tx)
+		}
+		var arg2 model.PaymentAttemptID
+		if args[2] != nil {
+			arg2 = args[2].(model.PaymentAttemptID)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+		)
+	})
+	return _c
+}
+
+func (_c *ContractCreator_CheckoutSepActionBlocked_Call) Return(b bool, err error) *ContractCreator_CheckoutSepActionBlocked_Call {
+	_c.Call.Return(b, err)
+	return _c
+}
+
+func (_c *ContractCreator_CheckoutSepActionBlocked_Call) RunAndReturn(run func(ctx context.Context, tx repo.Tx, attemptID model.PaymentAttemptID) (bool, error)) *ContractCreator_CheckoutSepActionBlocked_Call {
+	_c.Call.Return(run)
+	return _c
 }
 
 // PrepareCheckoutContract provides a mock function for the type ContractCreator

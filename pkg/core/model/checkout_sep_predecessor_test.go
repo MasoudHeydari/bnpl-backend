@@ -4,6 +4,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 )
 
@@ -43,4 +44,18 @@ func TestCheckoutSEPUnresolvedEvidenceNeverTreatsIntegrityConflictAsRetry(t *tes
 			require.Equal(t, tc.allowed, CheckoutSEPPredecessorHasUnresolvedEvidence(changed))
 		})
 	}
+}
+
+func TestCheckoutSEPHistoryBlocksLocalTerminationUntilEveryPriorOutcomeResolved(t *testing.T) {
+	t.Parallel()
+	admission := uuid.New()
+	old := PaymentAttempt{ID: PaymentAttemptID(uuid.New()), Purpose: CheckoutFirstInstallmentFinancialCorePaymentPurpose, State: SubmittedPaymentAttemptState, ClosedBySepAdmissionCommandID: &admission}
+	current := PaymentAttempt{ID: PaymentAttemptID(uuid.New()), Purpose: CheckoutFirstInstallmentFinancialCorePaymentPurpose, State: FailedPaymentAttemptState, FinancialOutcomeResolved: true, ReplacementSepAdmissionCommandID: &admission}
+	require.True(t, CheckoutSEPHistoryBlocksLocalTermination(current, []PaymentAttempt{old, current}))
+	old.State = FailedPaymentAttemptState
+	old.FinancialOutcomeResolved = true
+	require.False(t, CheckoutSEPHistoryBlocksLocalTermination(current, []PaymentAttempt{old, current}))
+	now := time.Now()
+	old.FinancialPaidAt = &now
+	require.True(t, CheckoutSEPHistoryBlocksLocalTermination(current, []PaymentAttempt{old, current}))
 }

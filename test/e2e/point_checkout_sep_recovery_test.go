@@ -34,11 +34,12 @@ import (
 type sepAdmissionBarrierFC struct {
 	extcheckoutpayment.Client
 	extmerchantsettlement.BusinessSettlementClient
-	admissions   atomic.Int32
-	replacements atomic.Int32
-	pauseAt      int32
-	entered      chan struct{}
-	release      chan struct{}
+	admissions        atomic.Int32
+	replacements      atomic.Int32
+	pauseAt           int32
+	entered           chan struct{}
+	release           chan struct{}
+	beforeReplacement func(context.Context, extcheckoutpayment.CreateSepReplacementCheckoutInput) error
 }
 
 func (c *sepAdmissionBarrierFC) AdmitSepRetry(ctx context.Context, input extcheckoutpayment.AdmitSepRetryInput) (model.SepRetryAdmission, error) {
@@ -55,6 +56,11 @@ func (c *sepAdmissionBarrierFC) AdmitSepRetry(ctx context.Context, input extchec
 
 func (c *sepAdmissionBarrierFC) CreateSepReplacementCheckout(ctx context.Context, input extcheckoutpayment.CreateSepReplacementCheckoutInput) (extcheckoutpayment.CreateCheckoutPaymentResult, error) {
 	c.replacements.Add(1)
+	if c.beforeReplacement != nil {
+		if err := c.beforeReplacement(ctx, input); err != nil {
+			return extcheckoutpayment.CreateCheckoutPaymentResult{}, err
+		}
+	}
 	return c.Client.CreateSepReplacementCheckout(ctx, input)
 }
 
@@ -97,6 +103,7 @@ func TestE2E_PointSEPUnknownWindowCompetingCommandsAndLostACK(t *testing.T) {
 	selected := callPaymentLinkAcceptance(t, engine, paymentLinkAcceptanceRequest{method: http.MethodPut, path: path + "/selection", auth: auth, status: http.StatusOK, body: fmt.Sprintf(`{"plan_version_id":%q,"expected_evaluation_generation":%d}`, fx.planVersion.String(), created.EvaluationGeneration)})
 	require.EqualValues(t, "approved", selected.Offer.Outcome)
 	auth[header.IdempotencyKey] = uuid.NewString()
+	originalKey := auth[header.IdempotencyKey]
 	initial := callPaymentLinkAcceptance(t, engine, paymentLinkAcceptanceRequest{method: http.MethodPost, path: path + "/confirm", auth: auth, status: http.StatusOK, body: fmt.Sprintf(`{"evaluation_generation":%d}`, selected.EvaluationGeneration)})
 	require.True(t, initial.PaymentRequired)
 	var contract model.ContractID
@@ -149,6 +156,9 @@ func TestE2E_PointSEPUnknownWindowCompetingCommandsAndLostACK(t *testing.T) {
 	// Different tabs cannot send two FC admissions even during an unanswered RPC.
 	confirm(uuid.NewString(), unknownBody, http.StatusConflict)
 	require.EqualValues(t, 4, fc.admissions.Load())
+	// An ordinary replay cannot expose the predecessor URL after an admission
+	// dispatch has become uncertain, even before FC's grant is received.
+	confirm(originalKey, fmt.Sprintf(`{"evaluation_generation":%d}`, prev.generation), http.StatusServiceUnavailable)
 	close(fc.release)
 	released = true
 	select {
@@ -186,4 +196,62 @@ FROM bnpl.financial_command_executions WHERE immutable_input->>'PredecessorID'=$
 	require.Equal(t, 1, admitted)
 	require.Equal(t, 3, refused)
 	require.Equal(t, 1, replaced)
+}
+
+func TestE2E_PointSEPConsumptionRefusalRetainsUnresolvedHistory(t *testing.T) {
+	fx := activatePublishedPointLinkFixtureConfigured(t, 0, func(cfg *config.Config) { cfg.External.FinancialCore.CheckoutPaymentProviderCode = "sep" }, "pay_in_4_upfront")
+	ctx := fakeProviderCheckoutContext(t)
+	customer := prepareFakeProviderCheckoutCredit(ctx, t, fx.app, fx.db, fx.profile)
+	fc := &sepAdmissionBarrierFC{Client: fx.app.External.CheckoutPaymentClient, BusinessSettlementClient: fx.fc}
+	fx.app.External.CheckoutPaymentClient = fc
+	var err error
+	fx.app.UseCases, err = fx.app.NewUseCases()
+	require.NoError(t, err)
+	engine := newFakeProviderEngine(t, fx.app)
+	auth := authHeaders(customer.subjectID, permission.CheckoutSessionsReadSelf.Code, permission.CheckoutSessionsStartSelf.Code)
+	auth[header.IdempotencyKey] = uuid.NewString()
+	base := "/api/v1/payment/links/"
+	created := callPaymentLinkAcceptance(t, engine, paymentLinkAcceptanceRequest{method: http.MethodPost, path: base + fx.publicToken + "/checkout/sessions", auth: auth, status: http.StatusCreated, body: `{"requested_amount_minor":10000000,"currency":"IRR"}`})
+	path := base + "checkout/sessions/" + created.Token
+	selected := callPaymentLinkAcceptance(t, engine, paymentLinkAcceptanceRequest{method: http.MethodPut, path: path + "/selection", auth: auth, status: http.StatusOK, body: fmt.Sprintf(`{"plan_version_id":%q,"expected_evaluation_generation":%d}`, fx.planVersion.String(), created.EvaluationGeneration)})
+	require.EqualValues(t, "approved", selected.Offer.Outcome)
+	auth[header.IdempotencyKey] = uuid.NewString()
+	initial := callPaymentLinkAcceptance(t, engine, paymentLinkAcceptanceRequest{method: http.MethodPost, path: path + "/confirm", auth: auth, status: http.StatusOK, body: fmt.Sprintf(`{"evaluation_generation":%d}`, selected.EvaluationGeneration)})
+	require.True(t, initial.PaymentRequired)
+	var contract model.ContractID
+	require.NoError(t, fx.db.QueryRow(ctx, `SELECT contract_id FROM bnpl.checkout_sessions WHERE public_token=$1`, created.Token).Scan(&contract))
+	prev := readSEPRetryPredecessor(t, ctx, fx.db, contract)
+	require.NoError(t, fx.fc.SetCheckoutSEPVerifyEvidence(prev.intent, prev.remoteAttempt, financialcorefake.SEPVerifyEvidence{NeverDispatched: true}))
+	// The real FC simulator observes a positive receipt after granting admission
+	// but before consuming it. No local success/financial result is injected.
+	fc.beforeReplacement = func(_ context.Context, _ extcheckoutpayment.CreateSepReplacementCheckoutInput) error {
+		return fx.fc.SetCheckoutSEPVerifyEvidence(prev.intent, prev.remoteAttempt, financialcorefake.SEPVerifyEvidence{NeverDispatched: true, PositiveRecorded: true})
+	}
+	body := sepCommandJSON(t, prev.commandBody(model.SepRetryNeverDispatched))
+	auth[header.IdempotencyKey] = uuid.NewString()
+	for i := 0; i < 2; i++ {
+		callPaymentLinkAcceptance(t, engine, paymentLinkAcceptanceRequest{method: http.MethodPost, path: path + "/confirm", auth: auth, status: http.StatusConflict, body: body})
+	}
+	require.EqualValues(t, 1, fc.admissions.Load())
+	require.EqualValues(t, 1, fc.replacements.Load(), "definitively refused consumption does not send again")
+	var oldUnresolved, successorUnresolved, contractPending bool
+	var attemptCount, remoteSuccessorCount, refusalCount int
+	require.NoError(t, fx.db.QueryRow(ctx, `
+SELECT NOT old.financial_outcome_resolved AND old.state='submitted' AND old.closed_by_sep_admission_command_id IS NOT NULL,
+       NOT successor.financial_outcome_resolved AND successor.state='created' AND successor.financial_payment_intent_id IS NULL,
+       c.status='payment_pending' AND c.financial_merchant_entitlement_id IS NULL,
+       (SELECT count(*) FROM bnpl.payment_attempts p WHERE p.contract_id=c.id),
+       (SELECT count(*) FROM bnpl.payment_attempts p WHERE p.contract_id=c.id AND p.id<>old.id AND p.financial_payment_intent_id IS NOT NULL),
+       (SELECT count(*) FROM bnpl.financial_command_executions e WHERE e.operation='checkout.sep_retry.replace' AND e.immutable_input->>'PredecessorID'=old.id::text AND e.result IS NULL AND e.evidence ? 'sep_dispatch_rejection_1')
+FROM bnpl.contracts c JOIN bnpl.payment_attempts old ON old.contract_id=c.id JOIN bnpl.payment_attempts successor ON successor.retry_of_attempt_id=old.id WHERE c.id=$1`, contract).Scan(&oldUnresolved, &successorUnresolved, &contractPending, &attemptCount, &remoteSuccessorCount, &refusalCount))
+	require.True(t, oldUnresolved)
+	require.True(t, successorUnresolved)
+	require.True(t, contractPending)
+	require.Equal(t, 2, attemptCount)
+	require.Zero(t, remoteSuccessorCount)
+	require.Equal(t, 1, refusalCount)
+	auth[header.IdempotencyKey] = uuid.NewString()
+	callPaymentLinkAcceptance(t, engine, paymentLinkAcceptanceRequest{method: http.MethodPost, path: path + "/confirm", auth: auth, status: http.StatusConflict, body: body})
+	require.EqualValues(t, 1, fc.admissions.Load())
+	require.EqualValues(t, 1, fc.replacements.Load())
 }

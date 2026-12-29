@@ -324,6 +324,16 @@ func (uc *UseCase) paymentPendingContractSafeToExpire(
 		return false, err
 	}
 
+	if attempt.ReplacementSepAdmissionCommandID != nil {
+		all, err := paymentAttemptQ.LockAllByContractID(ctx, contractRow.ID)
+		if err != nil {
+			return false, err
+		}
+		if model.CheckoutSEPHistoryBlocksLocalTermination(attempt, all) {
+			return false, nil
+		}
+	}
+
 	switch attempt.State {
 	case model.FailedPaymentAttemptState,
 		model.CanceledPaymentAttemptState:

@@ -260,6 +260,31 @@ func (uc *UseCase) executeCheckoutSepRetry(
 ) (CreateContractOutput, error) {
 	const op = "contractuc.UseCase.executeCheckoutSepRetry"
 
+	// The grant closes the previous customer action. Prove that the exact
+	// immutable replacement body is recoverable before requesting that grant,
+	// including when the previous attempt was itself a replacement.
+	var contract model.Contract
+	var predecessor model.PaymentAttempt
+	err := uc.pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
+		return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
+			contractQ := uc.contract.Tx(tx)
+			var err error
+			contract, err = contractQ.GetByID(ctx, intent.ContractID)
+			if err != nil {
+				return err
+			}
+			attemptQ := uc.paymentAttempt.Tx(tx)
+			predecessor, err = attemptQ.GetByIDWithItems(ctx, intent.PredecessorID)
+			return err
+		})
+	})
+	if err != nil {
+		return CreateContractOutput{}, err
+	}
+	if _, err := uc.checkoutSepPredecessorCommand(ctx, contract, predecessor); err != nil {
+		return CreateContractOutput{}, err
+	}
+
 	admission, err := uc.admitCheckoutSepRetry(ctx, intent, gate)
 	if err != nil {
 		return CreateContractOutput{}, err

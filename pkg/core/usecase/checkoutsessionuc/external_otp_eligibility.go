@@ -145,6 +145,16 @@ func (uc *UseCase) lockOTPContinuationDepsInTx(
 		return deps, nil
 	}
 
+	if model.CheckoutSEPAdmissionMayExist(lockedAttempt) {
+		blocked, err := uc.contractUC.CheckoutSepActionBlocked(ctx, tx, lockedAttempt.ID)
+		if err != nil {
+			return otpContinuationDeps{}, err
+		}
+		if blocked || lockedAttempt.ClosedBySepAdmissionCommandID != nil {
+			return otpContinuationDeps{}, checkoutOTPIssuanceNotAllowedError(fmt.Errorf("%s: SEP admission requires exact continuation", op))
+		}
+	}
+
 	// OPEN with a linked contract is the retry path, not initial issuance.
 	// A local cancellation or unknown outcome cannot authorize a replacement.
 	if peeked.Status == model.OpenCheckoutSessionStatus && !resolvedCheckoutPaymentFailure(lockedAttempt) {
@@ -362,6 +372,16 @@ func (uc *UseCase) evaluateOTPIssuanceBlockersOutsideTx(
 			// Past BNPL EffectivePaymentDeadline: block OTP even when FC metadata
 			// is incomplete or a terminal attempt would otherwise invite retry.
 			return true, nil
+		}
+
+		if model.CheckoutSEPAdmissionMayExist(*attempt) {
+			blocked, err := uc.contractUC.CheckoutSepActionBlocked(ctx, nil, attempt.ID)
+			if err != nil {
+				return true, err
+			}
+			if blocked || attempt.ClosedBySepAdmissionCommandID != nil {
+				return true, nil
+			}
 		}
 
 		if status == model.OpenCheckoutSessionStatus && !resolvedCheckoutPaymentFailure(*attempt) {

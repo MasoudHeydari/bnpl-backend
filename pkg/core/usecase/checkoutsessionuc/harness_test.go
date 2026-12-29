@@ -86,11 +86,16 @@ var errFinancialCoreDown = errors.New("financial core down")
 // fakeContractCreator records CreateContract calls so tests can prove a Contract
 // was or was not created.
 type fakeContractCreator struct {
-	calls     []contractuc.CreateContractInput
-	output    contractuc.CreateContractOutput
-	submitted *contractuc.CreateContractOutput
-	submitErr error
-	err       error
+	calls      []contractuc.CreateContractInput
+	output     contractuc.CreateContractOutput
+	submitted  *contractuc.CreateContractOutput
+	submitErr  error
+	err        error
+	sepBlocked map[model.PaymentAttemptID]bool
+}
+
+func (f *fakeContractCreator) CheckoutSepActionBlocked(_ context.Context, _ repo.Tx, id model.PaymentAttemptID) (bool, error) {
+	return f.sepBlocked[id], nil
 }
 
 func (f *fakeContractCreator) CreateContract(

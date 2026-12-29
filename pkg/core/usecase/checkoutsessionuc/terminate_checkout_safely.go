@@ -409,6 +409,16 @@ func (uc *UseCase) evaluateSafeTerminationEvidence(
 		return safeTerminationEvidence{}, err
 	}
 
+	if attempt.ReplacementSepAdmissionCommandID != nil {
+		all, err := paymentAttemptQ.LockAllByContractID(ctx, contractRow.ID)
+		if err != nil {
+			return safeTerminationEvidence{}, err
+		}
+		if model.CheckoutSEPHistoryBlocksLocalTermination(attempt, all) {
+			return safeTerminationEvidence{BlockReason: "historical SEP payment outcome is unresolved"}, nil
+		}
+	}
+
 	switch attempt.State {
 	case model.FailedPaymentAttemptState, model.CanceledPaymentAttemptState:
 		if !attempt.FinancialOutcomeResolved || (hasCheckoutSessionIdentity(contractRow) && !matchesTerminalCheckoutIdentity(contractRow, attempt)) {
@@ -427,7 +437,7 @@ func (uc *UseCase) evaluateSafeTerminationEvidence(
 
 		// A create reservation (attempt_count > 0) or active lease means the
 		// CreateCheckoutPayment RPC may have been sent. Treat as unknown.
-		if attempt.FinancialSessionCreateAttemptCount > 0 {
+		if attempt.FinancialSessionCreateAttemptCount > 0 || attempt.ReplacementSepAdmissionCommandID != nil {
 			return safeTerminationEvidence{
 				Safe:        false,
 				BlockReason: "payment session create may have been dispatched",
