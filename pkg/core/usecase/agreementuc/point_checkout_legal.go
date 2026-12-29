@@ -57,15 +57,27 @@ func (uc *UseCase) lockPointLegalEvidence(
 	masterDocument model.PointOfferAgreementFreeze,
 	annexDocument model.PointOfferAgreementFreeze,
 ) (PointCheckoutLegalEvidence, error) {
-	const op = "agreementuc.UseCase.lockPointLegalEvidence"
+	q := uc.agreements.Tx(tx)
+	return uc.readPointLegalEvidence(ctx, profileID, pointID, masterDocument, annexDocument, q.LockByID, q.GetMerchantOnboardingConsent)
+}
+
+func (uc *UseCase) readPointLegalEvidence(
+	ctx context.Context,
+	profileID model.MerchantProfileID,
+	pointID model.MerchantAcceptancePointID,
+	masterDocument model.PointOfferAgreementFreeze,
+	annexDocument model.PointOfferAgreementFreeze,
+	readAgreement func(context.Context, model.AgreementID) (model.Agreement, error),
+	readConsent func(context.Context, model.AgreementID) (model.MerchantOnboardingConsent, error),
+) (PointCheckoutLegalEvidence, error) {
+	const op = "agreementuc.UseCase.readPointLegalEvidence"
 
 	if profileID.IsZero() || pointID.IsZero() || masterDocument.ID.IsZero() ||
 		annexDocument.ID.IsZero() || masterDocument.ID == annexDocument.ID {
 		return PointCheckoutLegalEvidence{}, ErrPointCheckoutLegalEvidenceRequired
 	}
 
-	agreementsQ := uc.agreements.Tx(tx)
-	master, err := agreementsQ.LockByID(ctx, masterDocument.ID)
+	master, err := readAgreement(ctx, masterDocument.ID)
 	if err != nil {
 		return PointCheckoutLegalEvidence{}, pointLegalReadError(op, "lock exact master", err)
 	}
@@ -75,7 +87,7 @@ func (uc *UseCase) lockPointLegalEvidence(
 		return PointCheckoutLegalEvidence{}, ErrPointCheckoutLegalEvidenceRequired
 	}
 
-	annex, err := agreementsQ.LockByID(ctx, annexDocument.ID)
+	annex, err := readAgreement(ctx, annexDocument.ID)
 	if err != nil {
 		return PointCheckoutLegalEvidence{}, pointLegalReadError(op, "lock exact annex", err)
 	}
@@ -92,12 +104,12 @@ func (uc *UseCase) lockPointLegalEvidence(
 		return PointCheckoutLegalEvidence{}, ErrPointCheckoutLegalEvidenceRequired
 	}
 
-	masterID, err := exactPointConsent(ctx, agreementsQ, master, masterDocument, model.MerchantAcceptancePointID{}, model.AgreementID{})
+	masterID, err := exactPointConsent(ctx, readConsent, master, masterDocument, model.MerchantAcceptancePointID{}, model.AgreementID{})
 	if err != nil {
 		return PointCheckoutLegalEvidence{}, fmt.Errorf("%s: check master consent: %w", op, err)
 	}
 
-	annexID, err := exactPointConsent(ctx, agreementsQ, annex, annexDocument, pointID, master.ID)
+	annexID, err := exactPointConsent(ctx, readConsent, annex, annexDocument, pointID, master.ID)
 	if err != nil {
 		return PointCheckoutLegalEvidence{}, fmt.Errorf("%s: check annex consent: %w", op, err)
 	}
@@ -136,14 +148,14 @@ func matchesPointLegalDocument(
 
 func exactPointConsent(
 	ctx context.Context,
-	agreementsQ repo.AgreementTxQueryer,
+	readConsent func(context.Context, model.AgreementID) (model.MerchantOnboardingConsent, error),
 	agreement model.Agreement,
 	frozen model.PointOfferAgreementFreeze,
 	point model.MerchantAcceptancePointID,
 	master model.AgreementID,
 ) (uuid.UUID, error) {
 	const op = "agreementuc.exactPointConsent"
-	consent, err := agreementsQ.GetMerchantOnboardingConsent(ctx, agreement.ID)
+	consent, err := readConsent(ctx, agreement.ID)
 	if err != nil {
 		return uuid.Nil, pointLegalReadError(op, "read immutable agreement consent", err)
 	}

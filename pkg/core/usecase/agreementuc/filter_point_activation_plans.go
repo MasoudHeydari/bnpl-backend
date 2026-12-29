@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 
+	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
@@ -21,15 +22,35 @@ func FilterPointActivationPlans(ctx context.Context, tx repo.Tx, sources PointAn
 		return nil, err
 	}
 	q := sources.Plans.Tx(tx)
+	planIDs := make([]model.FinancingPlanID, 0, len(ordered))
+	versionIDs := make([]model.FinancingPlanVersionID, 0, len(ordered))
+	for _, choice := range ordered {
+		planIDs = append(planIDs, choice.PlanID)
+		versionIDs = append(versionIDs, choice.PlanVersionID)
+	}
+	plans, err := q.LockByIDs(ctx, planIDs)
+	if err != nil {
+		return nil, err
+	}
+	versions, err := q.GetVersionsByIDs(ctx, versionIDs)
+	if err != nil {
+		return nil, err
+	}
+	byPlan := make(map[model.FinancingPlanID]model.FinancingPlan, len(plans))
+	for _, plan := range plans {
+		byPlan[plan.ID] = plan
+	}
+	byVersion := make(map[model.FinancingPlanVersionID]model.FinancingPlanVersion, len(versions))
+	for _, version := range versions {
+		byVersion[version.ID] = version
+	}
+
 	out := make([]model.PointActivationPlanSelection, 0, len(ordered))
 	for _, choice := range ordered {
-		plan, err := q.LockByID(ctx, choice.PlanID)
-		if err != nil {
-			return nil, err
-		}
-		version, err := q.GetVersion(ctx, choice.PlanID, choice.PlanVersionID)
-		if err != nil {
-			return nil, err
+		plan, ok := byPlan[choice.PlanID]
+		version, versionOK := byVersion[choice.PlanVersionID]
+		if !ok || !versionOK || version.PlanID != plan.ID {
+			return nil, cerr.ResourceNotFound(model.ErrPointTermsNotCovered)
 		}
 		if plan.Status != model.ActiveFinancingPlanStatus || plan.CurrentVersion != version.Version || !version.IsPublished() {
 			continue

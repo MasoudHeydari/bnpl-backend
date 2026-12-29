@@ -506,6 +506,86 @@ func (_c *AgreementTxQueryer_FindGoverningHead_Call) RunAndReturn(run func(ctx c
 	return _c
 }
 
+// FindGoverningPointAnnexHeads provides a mock function for the type AgreementTxQueryer
+func (_mock *AgreementTxQueryer) FindGoverningPointAnnexHeads(context1 context.Context, merchantProfileID model.MerchantProfileID, merchantAcceptancePointID model.MerchantAcceptancePointID, financingPlanIDs []model.FinancingPlanID) ([]model.Agreement, error) {
+	ret := _mock.Called(context1, merchantProfileID, merchantAcceptancePointID, financingPlanIDs)
+
+	if len(ret) == 0 {
+		panic("no return value specified for FindGoverningPointAnnexHeads")
+	}
+
+	var r0 []model.Agreement
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, model.MerchantProfileID, model.MerchantAcceptancePointID, []model.FinancingPlanID) ([]model.Agreement, error)); ok {
+		return returnFunc(context1, merchantProfileID, merchantAcceptancePointID, financingPlanIDs)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, model.MerchantProfileID, model.MerchantAcceptancePointID, []model.FinancingPlanID) []model.Agreement); ok {
+		r0 = returnFunc(context1, merchantProfileID, merchantAcceptancePointID, financingPlanIDs)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).([]model.Agreement)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, model.MerchantProfileID, model.MerchantAcceptancePointID, []model.FinancingPlanID) error); ok {
+		r1 = returnFunc(context1, merchantProfileID, merchantAcceptancePointID, financingPlanIDs)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// AgreementTxQueryer_FindGoverningPointAnnexHeads_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'FindGoverningPointAnnexHeads'
+type AgreementTxQueryer_FindGoverningPointAnnexHeads_Call struct {
+	*mock.Call
+}
+
+// FindGoverningPointAnnexHeads is a helper method to define mock.On call
+//   - context1 context.Context
+//   - merchantProfileID model.MerchantProfileID
+//   - merchantAcceptancePointID model.MerchantAcceptancePointID
+//   - financingPlanIDs []model.FinancingPlanID
+func (_e *AgreementTxQueryer_Expecter) FindGoverningPointAnnexHeads(context1 any, merchantProfileID any, merchantAcceptancePointID any, financingPlanIDs any) *AgreementTxQueryer_FindGoverningPointAnnexHeads_Call {
+	return &AgreementTxQueryer_FindGoverningPointAnnexHeads_Call{Call: _e.mock.On("FindGoverningPointAnnexHeads", context1, merchantProfileID, merchantAcceptancePointID, financingPlanIDs)}
+}
+
+func (_c *AgreementTxQueryer_FindGoverningPointAnnexHeads_Call) Run(run func(context1 context.Context, merchantProfileID model.MerchantProfileID, merchantAcceptancePointID model.MerchantAcceptancePointID, financingPlanIDs []model.FinancingPlanID)) *AgreementTxQueryer_FindGoverningPointAnnexHeads_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 model.MerchantProfileID
+		if args[1] != nil {
+			arg1 = args[1].(model.MerchantProfileID)
+		}
+		var arg2 model.MerchantAcceptancePointID
+		if args[2] != nil {
+			arg2 = args[2].(model.MerchantAcceptancePointID)
+		}
+		var arg3 []model.FinancingPlanID
+		if args[3] != nil {
+			arg3 = args[3].([]model.FinancingPlanID)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+			arg3,
+		)
+	})
+	return _c
+}
+
+func (_c *AgreementTxQueryer_FindGoverningPointAnnexHeads_Call) Return(agreements []model.Agreement, err error) *AgreementTxQueryer_FindGoverningPointAnnexHeads_Call {
+	_c.Call.Return(agreements, err)
+	return _c
+}
+
+func (_c *AgreementTxQueryer_FindGoverningPointAnnexHeads_Call) RunAndReturn(run func(context1 context.Context, merchantProfileID model.MerchantProfileID, merchantAcceptancePointID model.MerchantAcceptancePointID, financingPlanIDs []model.FinancingPlanID) ([]model.Agreement, error)) *AgreementTxQueryer_FindGoverningPointAnnexHeads_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // GetByID provides a mock function for the type AgreementTxQueryer
 func (_mock *AgreementTxQueryer) GetByID(ctx context.Context, id model.AgreementID) (model.Agreement, error) {
 	ret := _mock.Called(ctx, id)
@@ -700,6 +780,74 @@ func (_c *AgreementTxQueryer_GetMerchantOnboardingConsent_Call) Return(merchantO
 }
 
 func (_c *AgreementTxQueryer_GetMerchantOnboardingConsent_Call) RunAndReturn(run func(context1 context.Context, agreementID model.AgreementID) (model.MerchantOnboardingConsent, error)) *AgreementTxQueryer_GetMerchantOnboardingConsent_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// GetMerchantOnboardingConsentsByIDs provides a mock function for the type AgreementTxQueryer
+func (_mock *AgreementTxQueryer) GetMerchantOnboardingConsentsByIDs(context1 context.Context, agreementIDs []model.AgreementID) ([]model.MerchantOnboardingConsent, error) {
+	ret := _mock.Called(context1, agreementIDs)
+
+	if len(ret) == 0 {
+		panic("no return value specified for GetMerchantOnboardingConsentsByIDs")
+	}
+
+	var r0 []model.MerchantOnboardingConsent
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, []model.AgreementID) ([]model.MerchantOnboardingConsent, error)); ok {
+		return returnFunc(context1, agreementIDs)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, []model.AgreementID) []model.MerchantOnboardingConsent); ok {
+		r0 = returnFunc(context1, agreementIDs)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).([]model.MerchantOnboardingConsent)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, []model.AgreementID) error); ok {
+		r1 = returnFunc(context1, agreementIDs)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// AgreementTxQueryer_GetMerchantOnboardingConsentsByIDs_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'GetMerchantOnboardingConsentsByIDs'
+type AgreementTxQueryer_GetMerchantOnboardingConsentsByIDs_Call struct {
+	*mock.Call
+}
+
+// GetMerchantOnboardingConsentsByIDs is a helper method to define mock.On call
+//   - context1 context.Context
+//   - agreementIDs []model.AgreementID
+func (_e *AgreementTxQueryer_Expecter) GetMerchantOnboardingConsentsByIDs(context1 any, agreementIDs any) *AgreementTxQueryer_GetMerchantOnboardingConsentsByIDs_Call {
+	return &AgreementTxQueryer_GetMerchantOnboardingConsentsByIDs_Call{Call: _e.mock.On("GetMerchantOnboardingConsentsByIDs", context1, agreementIDs)}
+}
+
+func (_c *AgreementTxQueryer_GetMerchantOnboardingConsentsByIDs_Call) Run(run func(context1 context.Context, agreementIDs []model.AgreementID)) *AgreementTxQueryer_GetMerchantOnboardingConsentsByIDs_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 []model.AgreementID
+		if args[1] != nil {
+			arg1 = args[1].([]model.AgreementID)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *AgreementTxQueryer_GetMerchantOnboardingConsentsByIDs_Call) Return(merchantOnboardingConsents []model.MerchantOnboardingConsent, err error) *AgreementTxQueryer_GetMerchantOnboardingConsentsByIDs_Call {
+	_c.Call.Return(merchantOnboardingConsents, err)
+	return _c
+}
+
+func (_c *AgreementTxQueryer_GetMerchantOnboardingConsentsByIDs_Call) RunAndReturn(run func(context1 context.Context, agreementIDs []model.AgreementID) ([]model.MerchantOnboardingConsent, error)) *AgreementTxQueryer_GetMerchantOnboardingConsentsByIDs_Call {
 	_c.Call.Return(run)
 	return _c
 }
@@ -1322,6 +1470,74 @@ func (_c *AgreementTxQueryer_LockByID_Call) Return(agreement model.Agreement, er
 }
 
 func (_c *AgreementTxQueryer_LockByID_Call) RunAndReturn(run func(ctx context.Context, id model.AgreementID) (model.Agreement, error)) *AgreementTxQueryer_LockByID_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// LockByIDs provides a mock function for the type AgreementTxQueryer
+func (_mock *AgreementTxQueryer) LockByIDs(context1 context.Context, agreementIDs []model.AgreementID) ([]model.Agreement, error) {
+	ret := _mock.Called(context1, agreementIDs)
+
+	if len(ret) == 0 {
+		panic("no return value specified for LockByIDs")
+	}
+
+	var r0 []model.Agreement
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, []model.AgreementID) ([]model.Agreement, error)); ok {
+		return returnFunc(context1, agreementIDs)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, []model.AgreementID) []model.Agreement); ok {
+		r0 = returnFunc(context1, agreementIDs)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).([]model.Agreement)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, []model.AgreementID) error); ok {
+		r1 = returnFunc(context1, agreementIDs)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// AgreementTxQueryer_LockByIDs_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'LockByIDs'
+type AgreementTxQueryer_LockByIDs_Call struct {
+	*mock.Call
+}
+
+// LockByIDs is a helper method to define mock.On call
+//   - context1 context.Context
+//   - agreementIDs []model.AgreementID
+func (_e *AgreementTxQueryer_Expecter) LockByIDs(context1 any, agreementIDs any) *AgreementTxQueryer_LockByIDs_Call {
+	return &AgreementTxQueryer_LockByIDs_Call{Call: _e.mock.On("LockByIDs", context1, agreementIDs)}
+}
+
+func (_c *AgreementTxQueryer_LockByIDs_Call) Run(run func(context1 context.Context, agreementIDs []model.AgreementID)) *AgreementTxQueryer_LockByIDs_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 []model.AgreementID
+		if args[1] != nil {
+			arg1 = args[1].([]model.AgreementID)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *AgreementTxQueryer_LockByIDs_Call) Return(agreements []model.Agreement, err error) *AgreementTxQueryer_LockByIDs_Call {
+	_c.Call.Return(agreements, err)
+	return _c
+}
+
+func (_c *AgreementTxQueryer_LockByIDs_Call) RunAndReturn(run func(context1 context.Context, agreementIDs []model.AgreementID) ([]model.Agreement, error)) *AgreementTxQueryer_LockByIDs_Call {
 	_c.Call.Return(run)
 	return _c
 }

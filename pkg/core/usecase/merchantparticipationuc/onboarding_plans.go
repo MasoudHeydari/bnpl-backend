@@ -292,23 +292,38 @@ func pointPlanCandidates(ctx context.Context, tx repo.Tx, sources OnboardingPlan
 		return nil, fmt.Errorf("%s: read complete catalog: %w", op, err)
 	}
 
-	// Match the canonical selection lock order used during activation.
-	slices.SortFunc(plans, func(a, b model.FinancingPlan) int { return strings.Compare(a.ID.String(), b.ID.String()) })
+	// Lock the catalog in the same canonical ID order as activation, then
+	// read all current immutable versions while those locks are still held.
+	ids := make([]model.FinancingPlanID, 0, len(plans))
+	for _, plan := range plans {
+		ids = append(ids, plan.ID)
+	}
+	locked, err := planQ.LockByIDs(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	if len(locked) != len(ids) {
+		return nil, cerr.ResourceNotFound(model.ErrPointTermsNotCovered)
+	}
+	current, err := planQ.GetCurrentVersionsByPlanIDs(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	byPlan := make(map[model.FinancingPlanID]model.FinancingPlanVersion, len(current))
+	for _, version := range current {
+		byPlan[version.PlanID] = version
+	}
+
 	out := []onboardingPlanCandidate{}
 	policies := sources.Policies.ForPointRead(tx)
-	for _, entry := range plans {
-		plan, err := planQ.LockByID(ctx, entry.ID)
-		if err != nil {
-			return nil, err
-		}
-
+	for _, plan := range locked {
 		if plan.Status != model.ActiveFinancingPlanStatus || !plan.CatalogVisible || !plan.CatalogRequestable || !plan.CreditKind.IsEnabled() {
 			continue
 		}
 
-		version, err := planQ.GetVersionByNumber(ctx, plan.ID, plan.CurrentVersion)
-		if err != nil {
-			return nil, err
+		version, ok := byPlan[plan.ID]
+		if !ok || version.PlanID != plan.ID || version.Version != plan.CurrentVersion {
+			return nil, cerr.ResourceNotFound(model.ErrPointTermsNotCovered)
 		}
 
 		if !model.CatalogRuleForFinancingPlan(plan, version).Requestable {

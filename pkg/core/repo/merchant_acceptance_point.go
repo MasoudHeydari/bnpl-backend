@@ -28,9 +28,19 @@ type MerchantAcceptancePointQueryer interface {
 	LifecycleCommand(ctx context.Context, profileID model.MerchantProfileID, pointID model.MerchantAcceptancePointID, revision int64) (uuid.UUID, error)
 }
 
+// PointPlanControlRecord identifies the independent control axes of a stable plan.
+type PointPlanControlRecord struct {
+	PlanID model.FinancingPlanID
+	State  model.PointPlanControlState
+}
+
 // MerchantAcceptancePointTxQueryer adds durable initial binding to reads.
 type MerchantAcceptancePointTxQueryer interface {
 	MerchantAcceptancePointQueryer
+	// LatestEligibilities reads the last revision for every exact plan/version.
+	LatestEligibilities(context.Context, model.MerchantProfileID, model.MerchantAcceptancePointID, []model.PointActivationPlanSelection) ([]model.PointEligibilityEvent, error)
+	// PlanControls reads both control axes for the requested stable plans.
+	PlanControls(context.Context, model.MerchantProfileID, model.MerchantAcceptancePointID, []model.FinancingPlanID) ([]PointPlanControlRecord, error)
 	GetByChannel(ctx context.Context, profileID model.MerchantProfileID, channel model.ExternalSalesChannelID, destinationRevision string) (model.MerchantAcceptancePoint, error)
 	Insert(ctx context.Context, point model.MerchantAcceptancePoint) (model.MerchantAcceptancePoint, error)
 	RecordTransition(ctx context.Context, event model.MerchantAcceptancePointTransition) error

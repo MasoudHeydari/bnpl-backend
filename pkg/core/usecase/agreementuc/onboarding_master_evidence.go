@@ -39,7 +39,7 @@ func (uc *UseCase) RequireGoverningOnboardingMaster(ctx context.Context, tx repo
 		return cerr.Conflict(model.ErrPointTermsConsentRequired)
 	}
 
-	_, err = exactPointConsent(ctx, q, master, frozen, model.MerchantAcceptancePointID{}, model.AgreementID{})
+	_, err = exactPointConsent(ctx, q.GetMerchantOnboardingConsent, master, frozen, model.MerchantAcceptancePointID{}, model.AgreementID{})
 	if errors.Is(err, ErrPointCheckoutLegalEvidenceRequired) {
 		return cerr.Conflict(model.ErrPointTermsConsentRequired)
 	}

@@ -72,21 +72,37 @@ func (a *MerchantAccess) onboardingAnnexGenerationForLockedPoint(
 	point model.MerchantAcceptancePoint,
 	master model.Agreement,
 ) (onboardingAnnexGeneration, error) {
-	var out onboardingAnnexGeneration
 	q := a.uc.agreements.Tx(tx)
 	pointQ := sources.Points.Tx(tx)
+	readers := pointAnnexPlanReaders(tx, sources)
+	readers.head = q.FindGoverningHead
+	readers.eligibility = pointQ.LatestEligibility
+	return a.readOnboardingAnnexGeneration(ctx, tx, sources, in, profileID, point, master, readers)
+}
+
+func (a *MerchantAccess) readOnboardingAnnexGeneration(
+	ctx context.Context,
+	tx repo.Tx,
+	sources PointAnnexDraftSources,
+	in EnsureOnboardingAnnexInput,
+	profileID model.MerchantProfileID,
+	point model.MerchantAcceptancePoint,
+	master model.Agreement,
+	readers pointCommercialEvidenceReaders,
+) (onboardingAnnexGeneration, error) {
+	var out onboardingAnnexGeneration
 	draft := model.Agreement{
 		AgreementType: model.AcceptancePointCommercialAnnexAgreementType, PartyType: model.MerchantAgreementPartyType,
 		MerchantProfileID: &profileID, AcceptancePointID: &point.ID, MasterAgreementID: &master.ID,
 		AnnexPlanID: &in.Scope.PlanID, AnnexPlanVersionID: &in.Scope.PlanVersionID,
 		Status: model.DraftAgreementStatus, ChangeKind: model.InitialAgreementChange,
 	}
-	head, err := q.FindGoverningHead(ctx, draft)
+	head, err := readers.head(ctx, draft)
 	if err != nil && !cerr.IsCode(err, cerr.CodeResourceNotFound) {
 		return out, err
 	}
 	out.HeadID = head.ID
-	out.Terms, err = pointAnnexDraftTerms(ctx, tx, sources, pointQ, ReservePointAnnexDraftInput{Scope: in.Scope, ExpectedApproval: in.ApprovalRevision}, draft, point, master, a.uc.clock.Now().UTC())
+	out.Terms, err = pointAnnexDraftTermsWithReaders(ctx, tx, sources, ReservePointAnnexDraftInput{Scope: in.Scope, ExpectedApproval: in.ApprovalRevision}, draft, point, master, a.uc.clock.Now().UTC(), readers)
 	return out, err
 }
 

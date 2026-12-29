@@ -406,3 +406,15 @@ func (s cfgStubAgreement) GetGenerationByCommandID(context.Context, uuid.UUID) (
 func (s cfgStubAgreement) GetMerchantOnboardingConsent(context.Context, model.AgreementID) (model.MerchantOnboardingConsent, error) {
 	return model.MerchantOnboardingConsent{}, nil
 }
+
+func (s *cfgStubFinancingPlan) LockByIDs(context.Context, []model.FinancingPlanID) ([]model.FinancingPlan, error) {
+	return nil, fmt.Errorf("stub: batch financing plan lock not supported")
+}
+
+func (s *cfgStubFinancingPlan) GetVersionsByIDs(context.Context, []model.FinancingPlanVersionID) ([]model.FinancingPlanVersion, error) {
+	return nil, fmt.Errorf("stub: batch exact financing versions not supported")
+}
+
+func (s *cfgStubFinancingPlan) GetCurrentVersionsByPlanIDs(context.Context, []model.FinancingPlanID) ([]model.FinancingPlanVersion, error) {
+	return nil, fmt.Errorf("stub: batch current financing versions not supported")
+}

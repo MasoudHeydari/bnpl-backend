@@ -988,3 +988,15 @@ func mustJSON(t *testing.T, v any) []byte {
 
 	return data
 }
+
+func (q agreementQ) FindGoverningPointAnnexHeads(context.Context, model.MerchantProfileID, model.MerchantAcceptancePointID, []model.FinancingPlanID) ([]model.Agreement, error) {
+	return nil, errors.New("stub: batch Point Annex heads not supported")
+}
+
+func (q agreementQ) LockByIDs(context.Context, []model.AgreementID) ([]model.Agreement, error) {
+	return nil, errors.New("stub: batch agreement locks not supported")
+}
+
+func (q agreementQ) GetMerchantOnboardingConsentsByIDs(context.Context, []model.AgreementID) ([]model.MerchantOnboardingConsent, error) {
+	return nil, errors.New("stub: batch consent read not supported")
+}

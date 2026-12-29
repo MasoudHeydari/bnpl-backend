@@ -67,6 +67,11 @@ func (uc *UseCase) lockPointLinkPublicationEvidence(
 		return PointLinkPublicationEvidence{}, err
 	}
 
+	return pointLinkPublicationEvidence(local, activation)
+}
+
+func pointLinkPublicationEvidence(local PointActivationEvidence, activation model.PointActivationEvidence) (PointLinkPublicationEvidence, error) {
+	const op = "agreementuc.pointLinkPublicationEvidence"
 	if local.Point.LifecycleRevision <= 0 || !activation.SettlementDestination.IsValid() ||
 		activation.Master != local.Master || activation.MasterConsentCommandID != local.Legal.MasterConsentCommandID ||
 		local.Point.ValidateCurrentSalesChannel(activation.Channel) != nil {

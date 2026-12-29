@@ -421,3 +421,15 @@ func (s stubAgreement) GetGenerationByCommandID(context.Context, uuid.UUID) (mod
 func (s stubAgreement) GetMerchantOnboardingConsent(context.Context, model.AgreementID) (model.MerchantOnboardingConsent, error) {
 	return model.MerchantOnboardingConsent{}, nil
 }
+
+func (s *stubFinancingPlanCatalog) LockByIDs(context.Context, []model.FinancingPlanID) ([]model.FinancingPlan, error) {
+	return nil, fmt.Errorf("stub: batch financing plan lock not supported")
+}
+
+func (s *stubFinancingPlanCatalog) GetVersionsByIDs(context.Context, []model.FinancingPlanVersionID) ([]model.FinancingPlanVersion, error) {
+	return nil, fmt.Errorf("stub: batch exact financing versions not supported")
+}
+
+func (s *stubFinancingPlanCatalog) GetCurrentVersionsByPlanIDs(context.Context, []model.FinancingPlanID) ([]model.FinancingPlanVersion, error) {
+	return nil, fmt.Errorf("stub: batch current financing versions not supported")
+}

@@ -306,6 +306,12 @@ type AgreementTxQueryer interface {
 	// AppendMerchantOnboardingConsent records immutable V1 acknowledgment evidence.
 	// The caller must fence the Merchant and agreement in this transaction.
 	AppendMerchantOnboardingConsent(context.Context, model.MerchantOnboardingConsent) error
+	// FindGoverningPointAnnexHeads reads the exact unsuperseded governing Annexes.
+	FindGoverningPointAnnexHeads(context.Context, model.MerchantProfileID, model.MerchantAcceptancePointID, []model.FinancingPlanID) ([]model.Agreement, error)
+	// LockByIDs locks exact documents in canonical ID order.
+	LockByIDs(context.Context, []model.AgreementID) ([]model.Agreement, error)
+	// GetMerchantOnboardingConsentsByIDs reads only the requested immutable receipts.
+	GetMerchantOnboardingConsentsByIDs(context.Context, []model.AgreementID) ([]model.MerchantOnboardingConsent, error)
 	// GetMerchantOnboardingConsent returns the single verified V1 consent for the agreement.
 	GetMerchantOnboardingConsent(context.Context, model.AgreementID) (model.MerchantOnboardingConsent, error)
 

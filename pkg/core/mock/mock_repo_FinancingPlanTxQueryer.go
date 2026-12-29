@@ -365,6 +365,74 @@ func (_c *FinancingPlanTxQueryer_GetByID_Call) RunAndReturn(run func(ctx context
 	return _c
 }
 
+// GetCurrentVersionsByPlanIDs provides a mock function for the type FinancingPlanTxQueryer
+func (_mock *FinancingPlanTxQueryer) GetCurrentVersionsByPlanIDs(ctx context.Context, ids []model.FinancingPlanID) ([]model.FinancingPlanVersion, error) {
+	ret := _mock.Called(ctx, ids)
+
+	if len(ret) == 0 {
+		panic("no return value specified for GetCurrentVersionsByPlanIDs")
+	}
+
+	var r0 []model.FinancingPlanVersion
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, []model.FinancingPlanID) ([]model.FinancingPlanVersion, error)); ok {
+		return returnFunc(ctx, ids)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, []model.FinancingPlanID) []model.FinancingPlanVersion); ok {
+		r0 = returnFunc(ctx, ids)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).([]model.FinancingPlanVersion)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, []model.FinancingPlanID) error); ok {
+		r1 = returnFunc(ctx, ids)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// FinancingPlanTxQueryer_GetCurrentVersionsByPlanIDs_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'GetCurrentVersionsByPlanIDs'
+type FinancingPlanTxQueryer_GetCurrentVersionsByPlanIDs_Call struct {
+	*mock.Call
+}
+
+// GetCurrentVersionsByPlanIDs is a helper method to define mock.On call
+//   - ctx context.Context
+//   - ids []model.FinancingPlanID
+func (_e *FinancingPlanTxQueryer_Expecter) GetCurrentVersionsByPlanIDs(ctx any, ids any) *FinancingPlanTxQueryer_GetCurrentVersionsByPlanIDs_Call {
+	return &FinancingPlanTxQueryer_GetCurrentVersionsByPlanIDs_Call{Call: _e.mock.On("GetCurrentVersionsByPlanIDs", ctx, ids)}
+}
+
+func (_c *FinancingPlanTxQueryer_GetCurrentVersionsByPlanIDs_Call) Run(run func(ctx context.Context, ids []model.FinancingPlanID)) *FinancingPlanTxQueryer_GetCurrentVersionsByPlanIDs_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 []model.FinancingPlanID
+		if args[1] != nil {
+			arg1 = args[1].([]model.FinancingPlanID)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *FinancingPlanTxQueryer_GetCurrentVersionsByPlanIDs_Call) Return(financingPlanVersions []model.FinancingPlanVersion, err error) *FinancingPlanTxQueryer_GetCurrentVersionsByPlanIDs_Call {
+	_c.Call.Return(financingPlanVersions, err)
+	return _c
+}
+
+func (_c *FinancingPlanTxQueryer_GetCurrentVersionsByPlanIDs_Call) RunAndReturn(run func(ctx context.Context, ids []model.FinancingPlanID) ([]model.FinancingPlanVersion, error)) *FinancingPlanTxQueryer_GetCurrentVersionsByPlanIDs_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // GetVersion provides a mock function for the type FinancingPlanTxQueryer
 func (_mock *FinancingPlanTxQueryer) GetVersion(ctx context.Context, planID model.FinancingPlanID, versionID model.FinancingPlanVersionID) (model.FinancingPlanVersion, error) {
 	ret := _mock.Called(ctx, planID, versionID)
@@ -505,6 +573,74 @@ func (_c *FinancingPlanTxQueryer_GetVersionByNumber_Call) Return(financingPlanVe
 }
 
 func (_c *FinancingPlanTxQueryer_GetVersionByNumber_Call) RunAndReturn(run func(ctx context.Context, planID model.FinancingPlanID, version int) (model.FinancingPlanVersion, error)) *FinancingPlanTxQueryer_GetVersionByNumber_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// GetVersionsByIDs provides a mock function for the type FinancingPlanTxQueryer
+func (_mock *FinancingPlanTxQueryer) GetVersionsByIDs(ctx context.Context, ids []model.FinancingPlanVersionID) ([]model.FinancingPlanVersion, error) {
+	ret := _mock.Called(ctx, ids)
+
+	if len(ret) == 0 {
+		panic("no return value specified for GetVersionsByIDs")
+	}
+
+	var r0 []model.FinancingPlanVersion
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, []model.FinancingPlanVersionID) ([]model.FinancingPlanVersion, error)); ok {
+		return returnFunc(ctx, ids)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, []model.FinancingPlanVersionID) []model.FinancingPlanVersion); ok {
+		r0 = returnFunc(ctx, ids)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).([]model.FinancingPlanVersion)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, []model.FinancingPlanVersionID) error); ok {
+		r1 = returnFunc(ctx, ids)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// FinancingPlanTxQueryer_GetVersionsByIDs_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'GetVersionsByIDs'
+type FinancingPlanTxQueryer_GetVersionsByIDs_Call struct {
+	*mock.Call
+}
+
+// GetVersionsByIDs is a helper method to define mock.On call
+//   - ctx context.Context
+//   - ids []model.FinancingPlanVersionID
+func (_e *FinancingPlanTxQueryer_Expecter) GetVersionsByIDs(ctx any, ids any) *FinancingPlanTxQueryer_GetVersionsByIDs_Call {
+	return &FinancingPlanTxQueryer_GetVersionsByIDs_Call{Call: _e.mock.On("GetVersionsByIDs", ctx, ids)}
+}
+
+func (_c *FinancingPlanTxQueryer_GetVersionsByIDs_Call) Run(run func(ctx context.Context, ids []model.FinancingPlanVersionID)) *FinancingPlanTxQueryer_GetVersionsByIDs_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 []model.FinancingPlanVersionID
+		if args[1] != nil {
+			arg1 = args[1].([]model.FinancingPlanVersionID)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *FinancingPlanTxQueryer_GetVersionsByIDs_Call) Return(financingPlanVersions []model.FinancingPlanVersion, err error) *FinancingPlanTxQueryer_GetVersionsByIDs_Call {
+	_c.Call.Return(financingPlanVersions, err)
+	return _c
+}
+
+func (_c *FinancingPlanTxQueryer_GetVersionsByIDs_Call) RunAndReturn(run func(ctx context.Context, ids []model.FinancingPlanVersionID) ([]model.FinancingPlanVersion, error)) *FinancingPlanTxQueryer_GetVersionsByIDs_Call {
 	_c.Call.Return(run)
 	return _c
 }
@@ -707,6 +843,74 @@ func (_c *FinancingPlanTxQueryer_LockByID_Call) Return(financingPlan model.Finan
 }
 
 func (_c *FinancingPlanTxQueryer_LockByID_Call) RunAndReturn(run func(ctx context.Context, id model.FinancingPlanID) (model.FinancingPlan, error)) *FinancingPlanTxQueryer_LockByID_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// LockByIDs provides a mock function for the type FinancingPlanTxQueryer
+func (_mock *FinancingPlanTxQueryer) LockByIDs(ctx context.Context, ids []model.FinancingPlanID) ([]model.FinancingPlan, error) {
+	ret := _mock.Called(ctx, ids)
+
+	if len(ret) == 0 {
+		panic("no return value specified for LockByIDs")
+	}
+
+	var r0 []model.FinancingPlan
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, []model.FinancingPlanID) ([]model.FinancingPlan, error)); ok {
+		return returnFunc(ctx, ids)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, []model.FinancingPlanID) []model.FinancingPlan); ok {
+		r0 = returnFunc(ctx, ids)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).([]model.FinancingPlan)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, []model.FinancingPlanID) error); ok {
+		r1 = returnFunc(ctx, ids)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// FinancingPlanTxQueryer_LockByIDs_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'LockByIDs'
+type FinancingPlanTxQueryer_LockByIDs_Call struct {
+	*mock.Call
+}
+
+// LockByIDs is a helper method to define mock.On call
+//   - ctx context.Context
+//   - ids []model.FinancingPlanID
+func (_e *FinancingPlanTxQueryer_Expecter) LockByIDs(ctx any, ids any) *FinancingPlanTxQueryer_LockByIDs_Call {
+	return &FinancingPlanTxQueryer_LockByIDs_Call{Call: _e.mock.On("LockByIDs", ctx, ids)}
+}
+
+func (_c *FinancingPlanTxQueryer_LockByIDs_Call) Run(run func(ctx context.Context, ids []model.FinancingPlanID)) *FinancingPlanTxQueryer_LockByIDs_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 []model.FinancingPlanID
+		if args[1] != nil {
+			arg1 = args[1].([]model.FinancingPlanID)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *FinancingPlanTxQueryer_LockByIDs_Call) Return(financingPlans []model.FinancingPlan, err error) *FinancingPlanTxQueryer_LockByIDs_Call {
+	_c.Call.Return(financingPlans, err)
+	return _c
+}
+
+func (_c *FinancingPlanTxQueryer_LockByIDs_Call) RunAndReturn(run func(ctx context.Context, ids []model.FinancingPlanID) ([]model.FinancingPlan, error)) *FinancingPlanTxQueryer_LockByIDs_Call {
 	_c.Call.Return(run)
 	return _c
 }

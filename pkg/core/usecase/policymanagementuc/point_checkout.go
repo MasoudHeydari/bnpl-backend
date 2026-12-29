@@ -3,11 +3,13 @@ package policymanagementuc
 import (
 	"context"
 	"fmt"
+	"maps"
 	"slices"
 
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/checkout"
 	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/checkout/businessrule"
+	configured "github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/checkout/configured"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 )
 
@@ -23,16 +25,8 @@ func (r *Runtime) CurrentPointCheckoutWithPlan(
 	amount uint64,
 	offer model.PointCheckoutOfferFreeze,
 ) (checkout.Policy, CheckoutFinancingPlanResolution, error) {
-	const op = "policymanagementuc.Runtime.CurrentPointCheckoutWithPlan"
-
-	if owner.IsZero() || !kind.IsValid() || amount == 0 || !offer.Currency.IsValid() ||
-		offer.Source.MerchantProfileID.IsZero() || offer.Source.AcceptancePointID.IsZero() ||
-		offer.PlanID.IsZero() || offer.PlanVersionID.IsZero() {
-		return nil, CheckoutFinancingPlanResolution{}, fmt.Errorf("%s: exact point policy input is required", op)
-	}
-
-	if !offer.AllowsPurchase(amount, kind) {
-		return nil, CheckoutFinancingPlanResolution{}, ErrNoEligibleCheckoutFinancingPlan
+	if err := validatePointCheckoutPolicyInput(owner, kind, amount, offer); err != nil {
+		return nil, CheckoutFinancingPlanResolution{}, err
 	}
 
 	evaluator, _, evidence, err := r.currentCheckoutWithEvidence(
@@ -57,9 +51,7 @@ func (r *Runtime) CurrentPointCheckoutWithPlan(
 		return nil, CheckoutFinancingPlanResolution{}, err
 	}
 
-	if plan.ID != offer.PlanID || plan.Status != model.ActiveFinancingPlanStatus ||
-		model.EffectiveCreditKind(plan.CreditKind) != kind || plan.Code != offer.PlanCode ||
-		plan.CurrentVersion != offer.PlanVersion {
+	if !pointCheckoutPlanMatches(plan, kind, offer) {
 		return nil, CheckoutFinancingPlanResolution{}, ErrNoEligibleCheckoutFinancingPlan
 	}
 
@@ -68,13 +60,50 @@ func (r *Runtime) CurrentPointCheckoutWithPlan(
 		return nil, CheckoutFinancingPlanResolution{}, err
 	}
 
+	return bindPointCheckoutPolicy(evaluator, evidence, kind, offer, plan, version)
+}
+
+func validatePointCheckoutPolicyInput(owner model.CreditOwnerID, kind model.CreditKind, amount uint64, offer model.PointCheckoutOfferFreeze) error {
+	const op = "policymanagementuc.Runtime.CurrentPointCheckoutWithPlan"
+
+	if owner.IsZero() || !kind.IsValid() || amount == 0 || !offer.Currency.IsValid() ||
+		offer.Source.MerchantProfileID.IsZero() || offer.Source.AcceptancePointID.IsZero() ||
+		offer.PlanID.IsZero() || offer.PlanVersionID.IsZero() {
+		return fmt.Errorf("%s: exact point policy input is required", op)
+	}
+
+	if !offer.AllowsPurchase(amount, kind) {
+		return ErrNoEligibleCheckoutFinancingPlan
+	}
+
+	return nil
+}
+
+func pointCheckoutPlanMatches(plan model.FinancingPlan, kind model.CreditKind, offer model.PointCheckoutOfferFreeze) bool {
+	return plan.ID == offer.PlanID && plan.Status == model.ActiveFinancingPlanStatus &&
+		model.EffectiveCreditKind(plan.CreditKind) == kind && plan.Code == offer.PlanCode &&
+		plan.CurrentVersion == offer.PlanVersion
+}
+
+func bindPointCheckoutPolicy(
+	evaluator configured.Evaluator,
+	evidence EvidenceInput,
+	kind model.CreditKind,
+	offer model.PointCheckoutOfferFreeze,
+	plan model.FinancingPlan,
+	version model.FinancingPlanVersion,
+) (checkout.Policy, CheckoutFinancingPlanResolution, error) {
+	if !slices.Contains(evaluator.Configuration().FinancingPlanCodes, offer.PlanCode) || !pointCheckoutPlanMatches(plan, kind, offer) {
+		return nil, CheckoutFinancingPlanResolution{}, ErrNoEligibleCheckoutFinancingPlan
+	}
+
 	if !version.IsPublished() || version.ID != offer.PlanVersionID || version.PlanID != plan.ID ||
 		version.Version != offer.PlanVersion || version.InstallmentCount != offer.InstallmentCount ||
 		version.InitialPaymentRequired != offer.InitialPaymentRequired {
 		return nil, CheckoutFinancingPlanResolution{}, ErrNoEligibleCheckoutFinancingPlan
 	}
 
-	err = version.ValidateExecutableCheckoutSchedule(plan.CreditKind)
+	err := version.ValidateExecutableCheckoutSchedule(plan.CreditKind)
 	if err != nil {
 		return nil, CheckoutFinancingPlanResolution{}, err
 	}
@@ -93,6 +122,7 @@ func (r *Runtime) CurrentPointCheckoutWithPlan(
 		return nil, CheckoutFinancingPlanResolution{}, err
 	}
 
+	evidence.Facts = maps.Clone(evidence.Facts)
 	evidence.Facts["acceptance_point_id"] = offer.Source.AcceptancePointID.String()
 	evidence.Facts["payment_link_version_id"] = offer.Source.PaymentLinkVersionID.String()
 

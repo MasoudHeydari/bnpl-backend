@@ -99,6 +99,13 @@ type FinancingPlanTxQueryer interface {
 		id model.FinancingPlanID,
 	) (model.FinancingPlan, error)
 
+	// LockByIDs locks the exact plans in canonical ID order. Missing rows
+	// are omitted; callers compare the requested identities.
+	LockByIDs(ctx context.Context, ids []model.FinancingPlanID) ([]model.FinancingPlan, error)
+	// GetVersionsByIDs returns immutable exact versions in one set-based read.
+	GetVersionsByIDs(ctx context.Context, ids []model.FinancingPlanVersionID) ([]model.FinancingPlanVersion, error)
+	// GetCurrentVersionsByPlanIDs reads the current versions of already locked plans.
+	GetCurrentVersionsByPlanIDs(ctx context.Context, ids []model.FinancingPlanID) ([]model.FinancingPlanVersion, error)
 	// UpdateLifecycle changes status and current version and returns the updated row.
 	UpdateLifecycle(
 		ctx context.Context,

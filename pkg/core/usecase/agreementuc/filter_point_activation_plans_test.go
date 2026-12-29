@@ -48,14 +48,18 @@ func TestFilterPointActivationPlansDoesNotChooseOrHideBrokenPolicy(t *testing.T)
 			now := time.Now().UTC()
 			schedule, err := json.Marshal(model.FinancingSchedule{Installments: []model.FinancingScheduleEntry{{Sequence: 1, DueKind: model.AtPurchaseFinancingDue}, {Sequence: 2, DueKind: model.MonthsAfterPurchaseFinancingDue, Months: 1}}})
 			require.NoError(t, err)
+			var locked []model.FinancingPlan
+			var versions []model.FinancingPlanVersion
 			for i, choice := range []model.PointActivationPlanSelection{first, second} {
 				code := "healthy"
 				if i == 1 {
 					code = "unavailable"
 				}
-				q.EXPECT().LockByID(ctx, choice.PlanID).Return(model.FinancingPlan{ID: choice.PlanID, Code: code, CreditKind: model.PayInInstallmentsCreditKind, Status: model.ActiveFinancingPlanStatus, CurrentVersion: 1}, nil).Once()
-				q.EXPECT().GetVersion(ctx, choice.PlanID, choice.PlanVersionID).Return(model.FinancingPlanVersion{ID: choice.PlanVersionID, PlanID: choice.PlanID, Version: 1, InstallmentCount: 2, InitialPaymentRequired: true, ScheduleJSON: schedule, PublishedAt: &now}, nil).Once()
+				locked = append(locked, model.FinancingPlan{ID: choice.PlanID, Code: code, CreditKind: model.PayInInstallmentsCreditKind, Status: model.ActiveFinancingPlanStatus, CurrentVersion: 1})
+				versions = append(versions, model.FinancingPlanVersion{ID: choice.PlanVersionID, PlanID: choice.PlanID, Version: 1, InstallmentCount: 2, InitialPaymentRequired: true, ScheduleJSON: schedule, PublishedAt: &now})
 			}
+			q.EXPECT().LockByIDs(ctx, []model.FinancingPlanID{first.PlanID, second.PlanID}).Return(locked, nil).Once()
+			q.EXPECT().GetVersionsByIDs(ctx, []model.FinancingPlanVersionID{first.PlanVersionID, second.PlanVersionID}).Return(versions, nil).Once()
 			terms := model.PointFinancialTerms{AcceptancePointID: point.ID, Currency: model.IRRCurrency, PurchaseLimits: model.PointPurchaseLimits{Currency: model.IRRCurrency, MaxPurchaseAmountMinor: 100000, MaxRepaymentTenureMonths: 12, EnableInstallments: true, ProvisioningPolicy: model.AgreementPolicyRef{ID: "provisioning", Version: "1"}}}
 			out, err := FilterPointActivationPlans(ctx, tx, PointAnnexDraftSources{Plans: plans, Policies: activationTermsByPlan{unavailable: tc.unavailable, terms: terms}}, point, []model.PointActivationPlanSelection{second, first})
 			if tc.wantError {

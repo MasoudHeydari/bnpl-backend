@@ -73,7 +73,12 @@ func (a *MerchantAccess) ReadOnboardingAnnexReusability(ctx context.Context, sou
 				break
 			}
 		}
+		var read pointCommercialRead
 		if shared {
+			read, err = a.uc.loadPointCommercialRead(ctx, tx, sources, profile.ID, point.ID, selected)
+			if err != nil {
+				return err
+			}
 			sources.Policies = sources.Policies.ForPointRead(tx)
 		}
 		usable, err := FilterPointActivationPlans(ctx, tx, sources, point, selected)
@@ -118,7 +123,7 @@ func (a *MerchantAccess) ReadOnboardingAnnexReusability(ctx context.Context, sou
 					return cerr.Conflict(model.ErrPointTermsNotCovered)
 				}
 
-				generation, err = a.onboardingAnnexGenerationForLockedPoint(
+				generation, err = a.readOnboardingAnnexGeneration(
 					ctx,
 					tx,
 					sources,
@@ -126,6 +131,7 @@ func (a *MerchantAccess) ReadOnboardingAnnexReusability(ctx context.Context, sou
 					profile.ID,
 					point,
 					master,
+					read.readers(),
 				)
 			} else {
 				generation, err = a.lockOnboardingAnnexGeneration(ctx, tx, sources, in, profile.ID)

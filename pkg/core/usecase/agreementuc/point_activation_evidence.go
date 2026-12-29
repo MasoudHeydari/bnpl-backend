@@ -70,13 +70,8 @@ func (uc *UseCase) lockPointLocalEvidence(
 		return PointActivationEvidence{}, fmt.Errorf("%s: lock merchant scope: %w", op, err)
 	}
 
-	if profile.ID != scope.MerchantProfileID || profile.ExternalMerchantID != scope.ExternalMerchantID {
-		return PointActivationEvidence{}, cerr.ResourceNotFound(fmt.Errorf("%s: point owner does not match", op))
-	}
-
-	if !profile.Status.IsValid() || profile.Status.IsTerminal() || profile.Status == model.SuspendedMerchantStatus ||
-		profile.Status == model.DeactivatedMerchantStatus {
-		return PointActivationEvidence{}, cerr.Conflict(fmt.Errorf("%s: merchant cannot activate the point", op))
+	if err := requirePointLocalProfile(profile, scope); err != nil {
+		return PointActivationEvidence{}, err
 	}
 
 	terms, err := uc.lockPointCommercialInputs(ctx, tx, sources, profile.ID, scope.AcceptancePointID, selection)
@@ -84,6 +79,31 @@ func (uc *UseCase) lockPointLocalEvidence(
 		return PointActivationEvidence{}, err
 	}
 
+	return uc.pointLocalEvidenceFromTerms(ctx, scope, requiredStatus, terms, func(ctx context.Context, master, annex model.PointOfferAgreementFreeze) (PointCheckoutLegalEvidence, error) {
+		return uc.lockPointLegalEvidence(ctx, tx, profile.ID, scope.AcceptancePointID, master, annex)
+	})
+}
+
+func requirePointLocalProfile(profile model.MerchantProfile, scope model.MerchantPointPaymentLinkScope) error {
+	const op = "agreementuc.requirePointLocalProfile"
+	if profile.ID != scope.MerchantProfileID || profile.ExternalMerchantID != scope.ExternalMerchantID {
+		return cerr.ResourceNotFound(fmt.Errorf("%s: point owner does not match", op))
+	}
+	if !profile.Status.IsValid() || profile.Status.IsTerminal() || profile.Status == model.SuspendedMerchantStatus ||
+		profile.Status == model.DeactivatedMerchantStatus {
+		return cerr.Conflict(fmt.Errorf("%s: merchant cannot activate the point", op))
+	}
+	return nil
+}
+
+func (uc *UseCase) pointLocalEvidenceFromTerms(
+	ctx context.Context,
+	scope model.MerchantPointPaymentLinkScope,
+	requiredStatus model.MerchantAcceptancePointStatus,
+	terms pointCommercialInputs,
+	readLegal func(context.Context, model.PointOfferAgreementFreeze, model.PointOfferAgreementFreeze) (PointCheckoutLegalEvidence, error),
+) (PointActivationEvidence, error) {
+	const op = "agreementuc.UseCase.pointLocalEvidenceFromTerms"
 	point := terms.check.Point
 	if point.Status != requiredStatus ||
 		point.SalesChannel.ValidateBinding(scope.ExternalMerchantID, point.SalesChannel.ID) != nil {
@@ -101,7 +121,7 @@ func (uc *UseCase) lockPointLocalEvidence(
 
 	master := freezeActivationDocument(terms.check.Master)
 	annex := freezeActivationDocument(terms.annex)
-	legal, err := uc.lockPointLegalEvidence(ctx, tx, profile.ID, point.ID, master, annex)
+	legal, err := readLegal(ctx, master, annex)
 	if err != nil {
 		return PointActivationEvidence{}, err
 	}

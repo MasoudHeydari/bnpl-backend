@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	extcustomer "github.com/parstis/bnpl-backend/pkg/core/external/customer"
@@ -163,14 +164,23 @@ func (uc *UseCase) lockVerifiedPointBuyer(
 	return buyer, nil
 }
 
-// pointOptionFacts is confined to one read-only options transaction. The
-// source lock holds the Merchant fence and the Point binding is immutable;
-// lifecycle changes take that same fence. Time-dependent checkout terms,
-// legal/policy evidence and credit checks are still evaluated per plan.
+// pointOptionFacts shares the owner-fenced, read-only credit observation
+// for a single source. Product-specific eligibility is still evaluated using
+// its own exact legal terms, credit kind and financing schedule.
 type pointOptionFacts struct {
-	merchant model.MerchantProfile
-	point    model.MerchantAcceptancePoint
-	loaded   bool
+	at             time.Time
+	accounts       map[model.CreditKind]pointCreditAccountObservation
+	gateRead       bool
+	gateErr        error
+	monthlyRead    bool
+	monthlyBlocked bool
+	monthlyErr     error
+}
+
+type pointCreditAccountObservation struct {
+	account model.CreditAccount
+	found   bool
+	err     error
 }
 
 type pointDecisionEvaluationState struct {
@@ -213,29 +223,16 @@ func (uc *UseCase) evaluateLockedPointCheckout(
 		return PointEvaluation{}, model.ErrPointTermsNotCovered
 	}
 
-	var point model.MerchantAcceptancePoint
-	var merchant model.MerchantProfile
-	if state.optionFacts != nil && state.optionFacts.loaded {
-		point = state.optionFacts.point
-		merchant = state.optionFacts.merchant
-	} else {
-		pointsQ := sources.Annex.Points.Tx(tx)
-		point, err = pointsQ.GetByID(ctx, input.Source.MerchantProfileID, input.Source.AcceptancePointID)
-		if err != nil {
-			return PointEvaluation{}, err
-		}
+	pointsQ := sources.Annex.Points.Tx(tx)
+	point, err := pointsQ.GetByID(ctx, input.Source.MerchantProfileID, input.Source.AcceptancePointID)
+	if err != nil {
+		return PointEvaluation{}, err
+	}
 
-		merchantQ := uc.merchantProfile.Tx(tx)
-		merchant, err = merchantQ.GetByID(ctx, input.Source.MerchantProfileID)
-		if err != nil {
-			return PointEvaluation{}, err
-		}
-
-		if state.optionFacts != nil {
-			state.optionFacts.point = point
-			state.optionFacts.merchant = merchant
-			state.optionFacts.loaded = true
-		}
+	merchantQ := uc.merchantProfile.Tx(tx)
+	merchant, err := merchantQ.GetByID(ctx, input.Source.MerchantProfileID)
+	if err != nil {
+		return PointEvaluation{}, err
 	}
 
 	err = uc.jurisdictions.RequireOriginationEnabled(merchant.Jurisdiction)
@@ -290,36 +287,41 @@ func (uc *UseCase) assessPointCredit(
 	state *pointDecisionEvaluationState,
 ) (PointEvaluation, error) {
 	now := uc.clock.Now().UTC()
+	shared := state.optionFacts
+	if shared != nil {
+		if shared.at.IsZero() {
+			shared.at = now
+			shared.accounts = make(map[model.CreditKind]pointCreditAccountObservation)
+		}
+		now = shared.at
+	}
 	accountsQ := uc.creditAccount.Tx(tx)
-	credit, hasCredit, err := loadCurrentCreditAccount(
-		ctx,
-		accountsQ,
-		buyer.ID,
-		terms.Currency,
-		now,
-		kind,
-	)
-	if err != nil {
-		return PointEvaluation{}, err
+	var observed pointCreditAccountObservation
+	var loaded bool
+	if shared != nil {
+		observed, loaded = shared.accounts[kind]
+	}
+	if !loaded {
+		observed.account, observed.found, observed.err = loadCurrentCreditAccount(ctx, accountsQ, buyer.ID, terms.Currency, now, kind)
+		if shared != nil {
+			shared.accounts[kind] = observed
+		}
+	}
+	if observed.err != nil {
+		return PointEvaluation{}, observed.err
 	}
 
 	var reason string
+	var err error
 	if state.recordDecision {
-		err = uc.newCreditUsageGuard.AssertNewCreditAllowed(
-			ctx,
-			tx,
-			buyer.ID,
-			terms.Currency,
-			now,
-		)
+		err = uc.newCreditUsageGuard.AssertNewCreditAllowed(ctx, tx, buyer.ID, terms.Currency, now)
+	} else if shared != nil && shared.gateRead {
+		err = shared.gateErr
 	} else {
-		err = uc.AssessCheckoutCreditUse(
-			ctx,
-			tx,
-			buyer,
-			terms.Currency,
-			now,
-		)
+		err = uc.AssessCheckoutCreditUse(ctx, tx, buyer, terms.Currency, now)
+		if shared != nil {
+			shared.gateRead, shared.gateErr = true, err
+		}
 	}
 
 	if err != nil {
@@ -335,7 +337,16 @@ func (uc *UseCase) assessPointCredit(
 	}
 
 	if reason == "" && kind == model.PayNextMonthCreditKind {
-		blocked, err := previousMonthlyCycleUnpaid(ctx, accountsQ, buyer.ID, terms.Currency, now)
+		var blocked bool
+		var err error
+		if shared != nil && shared.monthlyRead {
+			blocked, err = shared.monthlyBlocked, shared.monthlyErr
+		} else {
+			blocked, err = previousMonthlyCycleUnpaid(ctx, accountsQ, buyer.ID, terms.Currency, now)
+			if shared != nil {
+				shared.monthlyRead, shared.monthlyBlocked, shared.monthlyErr = true, blocked, err
+			}
+		}
 		if err != nil {
 			return PointEvaluation{}, err
 		}
@@ -360,7 +371,7 @@ func (uc *UseCase) assessPointCredit(
 		PointMaxPurchaseAmountMinor:      min(state.Legal.Offer.AcceptedPurchaseLimits.MaxPurchaseAmountMinor, state.Legal.Offer.CurrentPurchaseLimits.MaxPurchaseAmountMinor),
 		PointMaxRepaymentTenureMonths:    min(state.Legal.Offer.AcceptedPurchaseLimits.MaxRepaymentTenureMonths, state.Legal.Offer.CurrentPurchaseLimits.MaxRepaymentTenureMonths),
 		PublishedPointActivationRevision: terms.PublishedActivationRevision,
-		CreditAccount:                    credit, HasCreditAccount: hasCredit,
+		CreditAccount:                    observed.account, HasCreditAccount: observed.found,
 	})
 
 	return PointEvaluation{Policy: p.Ref(), Plan: freeze, Eligibility: eligibility, Financing: financing}, nil

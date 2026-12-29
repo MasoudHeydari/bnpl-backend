@@ -9,6 +9,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
+	"github.com/parstis/bnpl-backend/pkg/core/repo"
 	mock "github.com/stretchr/testify/mock"
 )
 
@@ -333,6 +334,86 @@ func (_c *MerchantAcceptancePointTxQueryer_Insert_Call) RunAndReturn(run func(ct
 	return _c
 }
 
+// LatestEligibilities provides a mock function for the type MerchantAcceptancePointTxQueryer
+func (_mock *MerchantAcceptancePointTxQueryer) LatestEligibilities(context1 context.Context, merchantProfileID model.MerchantProfileID, merchantAcceptancePointID model.MerchantAcceptancePointID, pointActivationPlanSelections []model.PointActivationPlanSelection) ([]model.PointEligibilityEvent, error) {
+	ret := _mock.Called(context1, merchantProfileID, merchantAcceptancePointID, pointActivationPlanSelections)
+
+	if len(ret) == 0 {
+		panic("no return value specified for LatestEligibilities")
+	}
+
+	var r0 []model.PointEligibilityEvent
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, model.MerchantProfileID, model.MerchantAcceptancePointID, []model.PointActivationPlanSelection) ([]model.PointEligibilityEvent, error)); ok {
+		return returnFunc(context1, merchantProfileID, merchantAcceptancePointID, pointActivationPlanSelections)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, model.MerchantProfileID, model.MerchantAcceptancePointID, []model.PointActivationPlanSelection) []model.PointEligibilityEvent); ok {
+		r0 = returnFunc(context1, merchantProfileID, merchantAcceptancePointID, pointActivationPlanSelections)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).([]model.PointEligibilityEvent)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, model.MerchantProfileID, model.MerchantAcceptancePointID, []model.PointActivationPlanSelection) error); ok {
+		r1 = returnFunc(context1, merchantProfileID, merchantAcceptancePointID, pointActivationPlanSelections)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MerchantAcceptancePointTxQueryer_LatestEligibilities_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'LatestEligibilities'
+type MerchantAcceptancePointTxQueryer_LatestEligibilities_Call struct {
+	*mock.Call
+}
+
+// LatestEligibilities is a helper method to define mock.On call
+//   - context1 context.Context
+//   - merchantProfileID model.MerchantProfileID
+//   - merchantAcceptancePointID model.MerchantAcceptancePointID
+//   - pointActivationPlanSelections []model.PointActivationPlanSelection
+func (_e *MerchantAcceptancePointTxQueryer_Expecter) LatestEligibilities(context1 any, merchantProfileID any, merchantAcceptancePointID any, pointActivationPlanSelections any) *MerchantAcceptancePointTxQueryer_LatestEligibilities_Call {
+	return &MerchantAcceptancePointTxQueryer_LatestEligibilities_Call{Call: _e.mock.On("LatestEligibilities", context1, merchantProfileID, merchantAcceptancePointID, pointActivationPlanSelections)}
+}
+
+func (_c *MerchantAcceptancePointTxQueryer_LatestEligibilities_Call) Run(run func(context1 context.Context, merchantProfileID model.MerchantProfileID, merchantAcceptancePointID model.MerchantAcceptancePointID, pointActivationPlanSelections []model.PointActivationPlanSelection)) *MerchantAcceptancePointTxQueryer_LatestEligibilities_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 model.MerchantProfileID
+		if args[1] != nil {
+			arg1 = args[1].(model.MerchantProfileID)
+		}
+		var arg2 model.MerchantAcceptancePointID
+		if args[2] != nil {
+			arg2 = args[2].(model.MerchantAcceptancePointID)
+		}
+		var arg3 []model.PointActivationPlanSelection
+		if args[3] != nil {
+			arg3 = args[3].([]model.PointActivationPlanSelection)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+			arg3,
+		)
+	})
+	return _c
+}
+
+func (_c *MerchantAcceptancePointTxQueryer_LatestEligibilities_Call) Return(pointEligibilityEvents []model.PointEligibilityEvent, err error) *MerchantAcceptancePointTxQueryer_LatestEligibilities_Call {
+	_c.Call.Return(pointEligibilityEvents, err)
+	return _c
+}
+
+func (_c *MerchantAcceptancePointTxQueryer_LatestEligibilities_Call) RunAndReturn(run func(context1 context.Context, merchantProfileID model.MerchantProfileID, merchantAcceptancePointID model.MerchantAcceptancePointID, pointActivationPlanSelections []model.PointActivationPlanSelection) ([]model.PointEligibilityEvent, error)) *MerchantAcceptancePointTxQueryer_LatestEligibilities_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // LatestEligibility provides a mock function for the type MerchantAcceptancePointTxQueryer
 func (_mock *MerchantAcceptancePointTxQueryer) LatestEligibility(ctx context.Context, scope model.PointEligibilityScope) (model.PointEligibilityEvent, error) {
 	ret := _mock.Called(ctx, scope)
@@ -553,6 +634,86 @@ func (_c *MerchantAcceptancePointTxQueryer_PlanControl_Call) Return(pointPlanCon
 }
 
 func (_c *MerchantAcceptancePointTxQueryer_PlanControl_Call) RunAndReturn(run func(ctx context.Context, profileID model.MerchantProfileID, pointID model.MerchantAcceptancePointID, planID model.FinancingPlanID) (model.PointPlanControlState, error)) *MerchantAcceptancePointTxQueryer_PlanControl_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// PlanControls provides a mock function for the type MerchantAcceptancePointTxQueryer
+func (_mock *MerchantAcceptancePointTxQueryer) PlanControls(context1 context.Context, merchantProfileID model.MerchantProfileID, merchantAcceptancePointID model.MerchantAcceptancePointID, financingPlanIDs []model.FinancingPlanID) ([]repo.PointPlanControlRecord, error) {
+	ret := _mock.Called(context1, merchantProfileID, merchantAcceptancePointID, financingPlanIDs)
+
+	if len(ret) == 0 {
+		panic("no return value specified for PlanControls")
+	}
+
+	var r0 []repo.PointPlanControlRecord
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, model.MerchantProfileID, model.MerchantAcceptancePointID, []model.FinancingPlanID) ([]repo.PointPlanControlRecord, error)); ok {
+		return returnFunc(context1, merchantProfileID, merchantAcceptancePointID, financingPlanIDs)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, model.MerchantProfileID, model.MerchantAcceptancePointID, []model.FinancingPlanID) []repo.PointPlanControlRecord); ok {
+		r0 = returnFunc(context1, merchantProfileID, merchantAcceptancePointID, financingPlanIDs)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).([]repo.PointPlanControlRecord)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, model.MerchantProfileID, model.MerchantAcceptancePointID, []model.FinancingPlanID) error); ok {
+		r1 = returnFunc(context1, merchantProfileID, merchantAcceptancePointID, financingPlanIDs)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MerchantAcceptancePointTxQueryer_PlanControls_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'PlanControls'
+type MerchantAcceptancePointTxQueryer_PlanControls_Call struct {
+	*mock.Call
+}
+
+// PlanControls is a helper method to define mock.On call
+//   - context1 context.Context
+//   - merchantProfileID model.MerchantProfileID
+//   - merchantAcceptancePointID model.MerchantAcceptancePointID
+//   - financingPlanIDs []model.FinancingPlanID
+func (_e *MerchantAcceptancePointTxQueryer_Expecter) PlanControls(context1 any, merchantProfileID any, merchantAcceptancePointID any, financingPlanIDs any) *MerchantAcceptancePointTxQueryer_PlanControls_Call {
+	return &MerchantAcceptancePointTxQueryer_PlanControls_Call{Call: _e.mock.On("PlanControls", context1, merchantProfileID, merchantAcceptancePointID, financingPlanIDs)}
+}
+
+func (_c *MerchantAcceptancePointTxQueryer_PlanControls_Call) Run(run func(context1 context.Context, merchantProfileID model.MerchantProfileID, merchantAcceptancePointID model.MerchantAcceptancePointID, financingPlanIDs []model.FinancingPlanID)) *MerchantAcceptancePointTxQueryer_PlanControls_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 model.MerchantProfileID
+		if args[1] != nil {
+			arg1 = args[1].(model.MerchantProfileID)
+		}
+		var arg2 model.MerchantAcceptancePointID
+		if args[2] != nil {
+			arg2 = args[2].(model.MerchantAcceptancePointID)
+		}
+		var arg3 []model.FinancingPlanID
+		if args[3] != nil {
+			arg3 = args[3].([]model.FinancingPlanID)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+			arg3,
+		)
+	})
+	return _c
+}
+
+func (_c *MerchantAcceptancePointTxQueryer_PlanControls_Call) Return(pointPlanControlRecords []repo.PointPlanControlRecord, err error) *MerchantAcceptancePointTxQueryer_PlanControls_Call {
+	_c.Call.Return(pointPlanControlRecords, err)
+	return _c
+}
+
+func (_c *MerchantAcceptancePointTxQueryer_PlanControls_Call) RunAndReturn(run func(context1 context.Context, merchantProfileID model.MerchantProfileID, merchantAcceptancePointID model.MerchantAcceptancePointID, financingPlanIDs []model.FinancingPlanID) ([]repo.PointPlanControlRecord, error)) *MerchantAcceptancePointTxQueryer_PlanControls_Call {
 	_c.Call.Return(run)
 	return _c
 }

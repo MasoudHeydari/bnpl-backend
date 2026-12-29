@@ -52,9 +52,29 @@ func (uc *UseCase) LockPointLinkPublicationPlans(
 		return nil, fmt.Errorf("%s: load active lifecycle: %w", op, err)
 	}
 
+	snapshot, err := uc.loadPointCommercialRead(ctx, tx, sources, scope.MerchantProfileID, scope.AcceptancePointID, ordered)
+	if err != nil {
+		return nil, err
+	}
+	if err := requirePointLocalProfile(snapshot.profile, scope); err != nil {
+		return nil, err
+	}
+
 	sources.Policies = sources.Policies.ForPointRead(tx)
+	readers := snapshot.readers()
 	for _, selection := range ordered {
-		evidence, err := uc.lockPointLinkPublicationEvidence(ctx, tx, sources, scope, selection, activation)
+		terms, err := uc.readPointCommercialInputs(ctx, tx, sources, scope.MerchantProfileID, scope.AcceptancePointID, selection, readers)
+		var evidence PointLinkPublicationEvidence
+		if err == nil {
+			var local PointActivationEvidence
+			local, err = uc.pointLocalEvidenceFromTerms(ctx, scope, model.ActiveAcceptancePointStatus, terms, func(ctx context.Context, master, annex model.PointOfferAgreementFreeze) (PointCheckoutLegalEvidence, error) {
+				return uc.readPointLegalEvidence(ctx, scope.MerchantProfileID, scope.AcceptancePointID, master, annex, snapshot.readAgreement, snapshot.readConsent)
+			})
+			if err == nil {
+				evidence, err = pointLinkPublicationEvidence(local, activation)
+			}
+		}
+
 		if err != nil && !pointPublicationPlanRejected(err) {
 			return nil, err
 		}

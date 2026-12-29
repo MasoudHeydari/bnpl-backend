@@ -633,3 +633,15 @@ func TestDurableLifecycleCommandsReplayOriginalResults(t *testing.T) {
 	_, err = h.uc.RetirePlan(ctx, RetirePlanInput{CommandID: activate.CommandID, PlanID: plan.ID, Actor: h.actor})
 	require.True(t, cerr.IsCode(err, cerr.CodeIdempotencyConflict))
 }
+
+func (s fakeQueryer) LockByIDs(context.Context, []model.FinancingPlanID) ([]model.FinancingPlan, error) {
+	return nil, errors.New("stub: batch financing plan lock not supported")
+}
+
+func (s fakeQueryer) GetVersionsByIDs(context.Context, []model.FinancingPlanVersionID) ([]model.FinancingPlanVersion, error) {
+	return nil, errors.New("stub: batch exact financing versions not supported")
+}
+
+func (s fakeQueryer) GetCurrentVersionsByPlanIDs(context.Context, []model.FinancingPlanID) ([]model.FinancingPlanVersion, error) {
+	return nil, errors.New("stub: batch current financing versions not supported")
+}

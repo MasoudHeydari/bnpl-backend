@@ -240,7 +240,23 @@ func pointAnnexDraftTerms(
 	now time.Time,
 ) (pointAnnexDraftSnapshot, error) {
 
-	grant, err := points.LatestEligibility(ctx, in.Scope)
+	readers := pointAnnexPlanReaders(tx, sources)
+	readers.eligibility = points.LatestEligibility
+	return pointAnnexDraftTermsWithReaders(ctx, tx, sources, in, draft, point, master, now, readers)
+}
+
+func pointAnnexDraftTermsWithReaders(
+	ctx context.Context,
+	tx repo.Tx,
+	sources PointAnnexDraftSources,
+	in ReservePointAnnexDraftInput,
+	draft model.Agreement,
+	point model.MerchantAcceptancePoint,
+	master model.Agreement,
+	now time.Time,
+	readers pointCommercialEvidenceReaders,
+) (pointAnnexDraftSnapshot, error) {
+	grant, err := readers.eligibility(ctx, in.Scope)
 	if cerr.IsCode(err, cerr.CodeResourceNotFound) {
 		return pointAnnexDraftSnapshot{}, cerr.Conflict(model.ErrPointTermsNotCovered)
 	}
@@ -253,13 +269,12 @@ func pointAnnexDraftTerms(
 		return pointAnnexDraftSnapshot{}, cerr.Conflict(model.ErrPointTermsNotCovered)
 	}
 
-	planQ := sources.Plans.Tx(tx)
-	plan, err := planQ.LockByID(ctx, in.Scope.PlanID)
+	plan, err := readers.plan(ctx, in.Scope.PlanID)
 	if err != nil {
 		return pointAnnexDraftSnapshot{}, err
 	}
 
-	version, err := planQ.GetVersion(ctx, in.Scope.PlanID, in.Scope.PlanVersionID)
+	version, err := readers.version(ctx, in.Scope.PlanID, in.Scope.PlanVersionID)
 	if err != nil {
 		return pointAnnexDraftSnapshot{}, err
 	}
