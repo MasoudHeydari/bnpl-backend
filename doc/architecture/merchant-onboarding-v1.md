@@ -32,6 +32,18 @@ below. Those assessments describe historical revisions, not the current contract
   eligibility, applicable policy and Annex version determine live availability.
   New eligible and consented plans can become available on a published Point
   without changing its whole-Point revision or issuing a new link.
+- Wizard publication counts distinguish historical published roots
+  (`published_count`), current time-valid publication roots independent of
+  plan availability (`valid_published_count`), and those with at least one
+  live plan (`usable_published_count`). A paused or temporarily ineligible
+  plan never creates a missing-link action when a valid publication remains.
+  `onboarding_complete` is historical; operational readiness is current.
+  The public eligibility `terms_available` and Annex `terms_current` fields
+  are optional booleans: true and false are evaluated facts; omission means
+  unknown/unassessed. `can_select` in the catalog describes eligibility to
+  select contractual terms under governing and administrator grant rules,
+  not immediate permission to sell a paused or suspended plan. The controls
+  and publication-ready plans report that independent operational state.
 - Merchant creates the shared link with only `point_id` and
   `expected_activation_revision`. The public link does not contain a selected
   plan. Availability is the set of currently usable eligible plans. All plans
