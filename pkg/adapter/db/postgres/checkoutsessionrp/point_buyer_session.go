@@ -111,7 +111,7 @@ SELECT s.id, s.customer_id, s.evaluation_generation, s.merchant_profile_id,
            AND k.successful_financial_payment_attempt_id IS NULL
            AND EXISTS (SELECT 1 FROM payment_attempts pa WHERE pa.contract_id=k.id AND pa.purpose='checkout_first_installment'
                AND pa.state IN ('failed','canceled') AND pa.financial_outcome_resolved
-               AND pa.financial_paid_at IS NULL AND pa.applied_at IS NULL)
+               AND pa.financial_positive_observed_at IS NULL AND pa.financial_paid_at IS NULL AND pa.applied_at IS NULL)
            AND NOT EXISTS (SELECT 1 FROM payment_attempts pa WHERE pa.contract_id=k.id
                AND (pa.state NOT IN ('failed','canceled') OR NOT pa.financial_outcome_resolved
                    OR pa.financial_paid_at IS NOT NULL OR pa.applied_at IS NOT NULL)), false) AS retry_payment_available,

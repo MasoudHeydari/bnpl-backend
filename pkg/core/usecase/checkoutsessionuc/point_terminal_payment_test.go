@@ -35,6 +35,10 @@ func TestRequireResolvedUnsuccessfulPointUpfront(t *testing.T) {
 	collected.FinancialPaidAt = &paidAt
 	require.True(t, cerr.IsCode(requireResolvedUnsuccessfulPointUpfront([]model.PaymentAttempt{collected}), cerr.CodeConflict))
 
+	positive := checkoutFailed
+	positive.FinancialPositiveObservedAt = &paidAt
+	require.True(t, cerr.IsCode(requireResolvedUnsuccessfulPointUpfront([]model.PaymentAttempt{positive}), cerr.CodeConflict))
+
 	submitted := checkoutFailed
 	submitted.State = model.SubmittedPaymentAttemptState
 	require.True(t, cerr.IsCode(requireResolvedUnsuccessfulPointUpfront([]model.PaymentAttempt{submitted}), cerr.CodeConflict))

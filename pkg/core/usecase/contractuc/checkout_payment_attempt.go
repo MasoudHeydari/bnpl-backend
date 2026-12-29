@@ -252,7 +252,7 @@ func (uc *UseCase) resolveBuyerCheckoutPaymentCommand(ctx context.Context, prepa
 
 	if command.Original || (command.ExpectedPredecessor != nil && *command.ExpectedPredecessor != latest.ID) ||
 		!latest.FinancialOutcomeResolved || (latest.State != model.FailedPaymentAttemptState && latest.State != model.CanceledPaymentAttemptState) ||
-		latest.FinancialPaidAt != nil || latest.AppliedAt != nil {
+		latest.FinancialPositiveObservedAt != nil || latest.FinancialPaidAt != nil || latest.AppliedAt != nil {
 		return model.PaymentAttempt{}, cerr.Conflict(fmt.Errorf("%s: explicit retry of the current resolved failed payment is required", op))
 	}
 

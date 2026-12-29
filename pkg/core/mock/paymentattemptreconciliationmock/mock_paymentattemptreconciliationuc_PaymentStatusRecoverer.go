@@ -103,3 +103,60 @@ func (_c *PaymentStatusRecoverer_RecoverByGetPaymentStatus_Call) RunAndReturn(ru
 	_c.Call.Return(run)
 	return _c
 }
+
+// RecoverCheckoutSepCommands provides a mock function for the type PaymentStatusRecoverer
+func (_mock *PaymentStatusRecoverer) RecoverCheckoutSepCommands(ctx context.Context, limit int) error {
+	ret := _mock.Called(ctx, limit)
+
+	if len(ret) == 0 {
+		panic("no return value specified for RecoverCheckoutSepCommands")
+	}
+
+	var r0 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, int) error); ok {
+		r0 = returnFunc(ctx, limit)
+	} else {
+		r0 = ret.Error(0)
+	}
+	return r0
+}
+
+// PaymentStatusRecoverer_RecoverCheckoutSepCommands_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'RecoverCheckoutSepCommands'
+type PaymentStatusRecoverer_RecoverCheckoutSepCommands_Call struct {
+	*mock.Call
+}
+
+// RecoverCheckoutSepCommands is a helper method to define mock.On call
+//   - ctx context.Context
+//   - limit int
+func (_e *PaymentStatusRecoverer_Expecter) RecoverCheckoutSepCommands(ctx any, limit any) *PaymentStatusRecoverer_RecoverCheckoutSepCommands_Call {
+	return &PaymentStatusRecoverer_RecoverCheckoutSepCommands_Call{Call: _e.mock.On("RecoverCheckoutSepCommands", ctx, limit)}
+}
+
+func (_c *PaymentStatusRecoverer_RecoverCheckoutSepCommands_Call) Run(run func(ctx context.Context, limit int)) *PaymentStatusRecoverer_RecoverCheckoutSepCommands_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 int
+		if args[1] != nil {
+			arg1 = args[1].(int)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *PaymentStatusRecoverer_RecoverCheckoutSepCommands_Call) Return(err error) *PaymentStatusRecoverer_RecoverCheckoutSepCommands_Call {
+	_c.Call.Return(err)
+	return _c
+}
+
+func (_c *PaymentStatusRecoverer_RecoverCheckoutSepCommands_Call) RunAndReturn(run func(ctx context.Context, limit int) error) *PaymentStatusRecoverer_RecoverCheckoutSepCommands_Call {
+	_c.Call.Return(run)
+	return _c
+}

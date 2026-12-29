@@ -26,6 +26,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/permission"
 	configuredcheckout "github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/checkout/configured"
+	"github.com/parstis/bnpl-backend/pkg/core/usecase/financialcorepaymentresultuc"
 )
 
 // Observe the real Development FC state machine while pausing one RPC at its
@@ -65,6 +66,19 @@ func (c *sepAdmissionBarrierFC) CreateSepReplacementCheckout(ctx context.Context
 }
 
 func TestE2E_PointSEPUnknownWindowCompetingCommandsAndLostACK(t *testing.T) {
+	runPointSEPUnknownWindowCompetingCommandsAndLostACK(t, false, false)
+}
+
+func TestE2E_PointSEPWorkerRecoversOnlyDispatchedCommands(t *testing.T) {
+	runPointSEPUnknownWindowCompetingCommandsAndLostACK(t, true, false)
+}
+
+func TestE2E_PointSEPWorkerRecoversHistoricalHandlesAfterDeadline(t *testing.T) {
+	runPointSEPUnknownWindowCompetingCommandsAndLostACK(t, true, true)
+}
+
+func runPointSEPUnknownWindowCompetingCommandsAndLostACK(t *testing.T, worker, afterDeadline bool) {
+	t.Helper()
 	root, err := repositoryRoot()
 	require.NoError(t, err)
 	original, err := os.ReadFile(filepath.Join(root, "configs/fakes/financial-core.yaml"))
@@ -171,6 +185,19 @@ func TestE2E_PointSEPUnknownWindowCompetingCommandsAndLostACK(t *testing.T) {
 	// still forbidden; exactly the original command can recover the grant.
 	confirm(uuid.NewString(), unknownBody, http.StatusConflict)
 	require.EqualValues(t, 4, fc.admissions.Load())
+	if worker {
+		// A scheduled run may recover the already dispatched admission.
+		// It must not consume the grant or authorize an additional payment.
+		require.NoError(t, fx.app.UseCases.PaymentAttemptReconciliation.ProcessDue(ctx))
+		require.EqualValues(t, 5, fc.admissions.Load())
+		require.Zero(t, fc.replacements.Load())
+		var closed bool
+		require.NoError(t, fx.db.QueryRow(ctx, `SELECT closed_by_sep_admission_command_id IS NOT NULL FROM bnpl.payment_attempts WHERE id=$1`, prev.previous).Scan(&closed))
+		require.True(t, closed)
+		require.NoError(t, fx.app.UseCases.PaymentAttemptReconciliation.ProcessDue(ctx))
+		require.Zero(t, fc.replacements.Load())
+		require.EqualValues(t, 5, fc.admissions.Load())
+	}
 	confirm(key, unknownBody, http.StatusServiceUnavailable)
 	require.EqualValues(t, 5, fc.admissions.Load())
 	require.EqualValues(t, 1, fc.replacements.Load())
@@ -179,6 +206,63 @@ func TestE2E_PointSEPUnknownWindowCompetingCommandsAndLostACK(t *testing.T) {
 	require.Equal(t, 1, reserved)
 	// The replacement itself also committed on FC with a lost ACK. Exact
 	// replay recovers the same technical successor and immutable money.
+	if worker {
+		if afterDeadline {
+			clk.Time = expires.Add(time.Second)
+			// Recovery retains handles but cannot recreate or expose an
+			// expired customer action. Invoke the command-recovery part of
+			// the same worker to isolate it from subsequent status polls.
+			require.NoError(t, fx.app.UseCases.FinancialCorePaymentResult.RecoverCheckoutSepCommands(ctx, 10))
+			require.EqualValues(t, 2, fc.replacements.Load())
+			var successor model.PaymentAttemptID
+			var handle, providerAttempt, session *string
+			var resolved bool
+			var state string
+			require.NoError(t, fx.db.QueryRow(ctx, `SELECT id,financial_payment_intent_id,financial_payment_attempt_id,financial_payment_session_id,financial_outcome_resolved,state FROM bnpl.payment_attempts WHERE retry_of_attempt_id=$1`, prev.previous).Scan(&successor, &handle, &providerAttempt, &session, &resolved, &state))
+			require.NotNil(t, handle)
+			require.NotNil(t, providerAttempt)
+			require.NotNil(t, session)
+			require.Equal(t, "reconciliation_required", state)
+			require.False(t, resolved)
+			require.NoError(t, fx.app.UseCases.FinancialCorePaymentResult.RecoverCheckoutSepCommands(ctx, 10))
+			require.EqualValues(t, 2, fc.replacements.Load())
+
+			// An authoritative receipt reported after the frozen purchase
+			// deadline is still retained on A. The existing business deadline
+			// and exposure guard remain intact: no fabricated timely bank
+			// payment, contract activation or merchant recognition.
+			evidence.PositiveRecorded = true
+			require.NoError(t, fx.fc.SetCheckoutSEPVerifyEvidence(prev.intent, prev.remoteAttempt, evidence))
+			accounting, err := fx.fc.RecordCheckoutSEPAccounting(prev.intent, prev.remoteAttempt)
+			require.NoError(t, err)
+			out, err := fx.app.UseCases.FinancialCorePaymentResult.RecoverByGetPaymentStatus(ctx,
+				financialcorepaymentresultuc.RecoverByGetPaymentStatusInput{PaymentAttemptID: successor, Generation: 2})
+			require.NoError(t, err)
+			require.Equal(t, financialcorepaymentresultuc.ProcessResultReconciliationRequired, out.Result)
+			var proofID *uuid.UUID
+			var appliedAt *time.Time
+			require.NoError(t, fx.db.QueryRow(ctx, `SELECT financial_accounting_receipt_id,applied_at FROM bnpl.payment_attempts WHERE id=$1`, prev.previous).Scan(&proofID, &appliedAt))
+			require.NotNil(t, proofID)
+			require.Equal(t, accounting.ReceiptID, proofID.String())
+			require.Nil(t, appliedAt)
+			var contractStatus model.ContractStatus
+			var entitlement *string
+			require.NoError(t, fx.db.QueryRow(ctx, `SELECT status,financial_merchant_entitlement_id FROM bnpl.contracts WHERE id=$1`, contract).Scan(&contractStatus, &entitlement))
+			require.Equal(t, model.PaymentPendingContractStatus, contractStatus)
+			require.Nil(t, entitlement)
+			callPaymentLinkAcceptance(t, engine, paymentLinkAcceptanceRequest{method: http.MethodPost, path: path + "/cancel", auth: auth, status: http.StatusConflict, body: `{}`})
+			clk.Time = expires.Add(24 * time.Hour)
+			_, err = fx.app.UseCases.Contract.ExpireDuePaymentPendingContracts(ctx)
+			require.NoError(t, err)
+			require.NoError(t, fx.db.QueryRow(ctx, `SELECT status FROM bnpl.contracts WHERE id=$1`, contract).Scan(&contractStatus))
+			require.Equal(t, model.PaymentPendingContractStatus, contractStatus, "positive receipt must prevent local exposure release")
+			return
+		}
+		require.NoError(t, fx.app.UseCases.PaymentAttemptReconciliation.ProcessDue(ctx))
+		require.EqualValues(t, 2, fc.replacements.Load())
+		require.NoError(t, fx.app.UseCases.PaymentAttemptReconciliation.ProcessDue(ctx))
+		require.EqualValues(t, 2, fc.replacements.Load())
+	}
 	replacement := confirm(key, unknownBody, http.StatusOK)
 	require.True(t, replacement.PaymentRequired)
 	require.NotEqual(t, initial.RedirectURL, replacement.RedirectURL)

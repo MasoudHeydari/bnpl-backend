@@ -446,7 +446,7 @@ func requirePointRetryableContract(contract model.Contract, requiresPayment bool
 	for _, attempt := range attempts {
 		if attempt.Purpose != model.CheckoutFirstInstallmentFinancialCorePaymentPurpose || attempt.ContractID != contract.ID ||
 			(attempt.State != model.FailedPaymentAttemptState && attempt.State != model.CanceledPaymentAttemptState) ||
-			!attempt.FinancialOutcomeResolved || attempt.FinancialPaidAt != nil || attempt.AppliedAt != nil {
+			!attempt.FinancialOutcomeResolved || attempt.FinancialPositiveObservedAt != nil || attempt.FinancialPaidAt != nil || attempt.AppliedAt != nil {
 			return cerr.Conflict(fmt.Errorf("%s: original payment outcome is unresolved or successful", op))
 		}
 	}

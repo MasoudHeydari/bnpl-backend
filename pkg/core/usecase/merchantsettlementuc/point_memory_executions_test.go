@@ -57,6 +57,10 @@ func (m *MemoryExecutions) Lock(_ context.Context, _ repo.Tx, id uuid.UUID) (rep
 	return cloneExecution(stored), nil
 }
 
+func (m *MemoryExecutions) ListRecoverableCheckoutSepExecutions(context.Context, repo.Tx, time.Time, int, int) ([]repo.FinancialCommandExecution, error) {
+	return nil, fmt.Errorf("checkout command recovery requires the PostgreSQL attempt-attachment fixture")
+}
+
 func (m *MemoryExecutions) ListCheckoutSepAdmissionExecutions(_ context.Context, _ repo.Tx, predecessor model.PaymentAttemptID) ([]repo.FinancialCommandExecution, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()

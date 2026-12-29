@@ -38,7 +38,8 @@ const pointPreConfirmationExpiryPredicate = `
                           AND p.reconciliation_attempt_count = 0
                           AND num_nonnulls(
                               p.financial_session_create_lease_until, p.financial_session_create_lease_token,
-                              p.submitted_at, p.financial_paid_at, p.applied_at, p.financial_collection_obligation_id,
+                              p.submitted_at, p.financial_positive_observed_at, p.financial_accounting_receipt_id,
+                              p.financial_paid_at, p.applied_at, p.financial_collection_obligation_id,
                               p.financial_payment_intent_id, p.financial_payment_attempt_id, p.financial_payment_session_id,
                               p.financial_payment_expires_at, p.payment_url, p.reconciliation_reason,
                               p.reconciliation_requested_at, p.next_reconciliation_at, p.reconciliation_resolved_at,
@@ -46,7 +47,7 @@ const pointPreConfirmationExpiryPredicate = `
                           ) = 0
                       )
                       OR (p.state IN ('failed', 'canceled') AND p.financial_outcome_resolved
-                          AND p.financial_paid_at IS NULL AND p.applied_at IS NULL)
+                          AND p.financial_positive_observed_at IS NULL AND p.financial_paid_at IS NULL AND p.applied_at IS NULL)
                   )
               )
         )

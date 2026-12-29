@@ -99,3 +99,50 @@ the subsequent integration phases. This is not a claim that the complete
 runtime is ready. No static success is accepted for those financial commands.
 Both development and production focused generated-client/adapter/config tests
 and the explicit Proto presence regression pass.
+
+## Checkout receipt-first application and recovery (phases 9–11)
+
+- Each admitted SEP replacement retains the stable contract source, original
+  collection obligation, amount/currency and immutable attempt lineage. The
+  selected historical intent/attempt status is not the accounting result.
+- A positive-but-unaccounted FC observation is retained as
+  `financial_positive_observed_at` (BNPL observation time, not bank debit time).
+  It fences new admission, consumption, customer action and local exposure
+  release for that debt, without posting payment, recognition or settlement.
+- The independent `receipt_first_accounting` proof identifies its actual
+  applied intent/attempt and authoritative accounted amount/time. BNPL checks
+  the original source, installment, collection obligation, chain of admitted
+  predecessors, amount and currency under the existing customer/contract
+  transaction locks. The original invoice can be shared across **linked SEP
+  replacements only**, as required by the published replacement contract.
+  A missing applied locator is retryable; the latest attempt is not a fallback.
+- The exact primary receipt ID and accounting time are immutable on its actual
+  PaymentAttempt; the database separately enforces one primary receipt and
+  one successful application per installment. The normal activation,
+  installment, credit, entitlement and outbox mechanisms are reused. Other
+  historical attempts remain independently unresolved until FC evidence says
+  otherwise. A conflicting receipt preserves the authoritative evidence and
+  enters reconciliation; it never overwrites the first application.
+- A receipt may be reported on either historical intent after the original
+  Kafka wake-up. The Inbox preserves the original hint and authoritative
+  receipt; financial application is idempotent by the actual receipt and stable
+  debt. The existing checkout/allocation deadlines remain unchanged;
+  out-of-window accounting evidence is retained for reconciliation, not used
+  to fabricate a bank debit timestamp or release exposure.
+- The existing payment-attempt reconciliation worker recovers only already
+  dispatched ambiguous SEP commands and successful receipts needing local
+  attachment. It reuses the exact journal command, payload and idempotency
+  identity under the existing dispatch lease and attempt budget. A recovered
+  unconsumed admission closes its predecessor but never automatically
+  authorizes replacement. An expired or superseded replacement response may
+  bind its exact historical handles for Get recovery, without exposing a
+  customer-action URL or changing another attempt's outcome. No timer
+  authorizes a new payment.
+- Development-only fixture state distinguishes positive provider evidence from
+  the single committed primary accounting receipt and keeps separate historical
+  status for each intent. Additional bank-positive attempts do not generate
+  another primary allocation. Treasury restitution of excess funds belongs
+  to FC and is not simulated as BNPL money movement.
+
+These local implementations and test fixtures are not evidence of live FC
+candidate deployment, actual funds, or LAN interoperability.

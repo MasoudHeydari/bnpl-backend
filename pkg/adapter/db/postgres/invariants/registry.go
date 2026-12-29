@@ -7,7 +7,7 @@ const Migration = "000_schema.sql"
 const policyRevisionTrigger = "bump_managed_policy_assignment_revision"
 
 // MigrationSHA256 fingerprints the reviewed baseline schema SQL.
-const MigrationSHA256 = "sha256:75a6810e6fb515e177ed0a4f217efcb02cfac95b07846731f60936409f4c5c66"
+const MigrationSHA256 = "sha256:0d0e97592017b252bcfda8c97f4b333cbb23120cd40ea852d4f3b0307e579dae"
 
 var managed = []Invariant{
 	{
@@ -22,7 +22,7 @@ var managed = []Invariant{
 		Name: "credit_owner_checkout_claims_immutable", Description: "Claim ownership and release evidence are durable.",
 		Owner: "Checkout", Schema: "bnpl", Table: "credit_owner_checkout_claims", Trigger: "credit_owner_checkout_claims_immutable", Function: "guard_checkout_claim_history", Migration: Migration,
 		Code: "pkg/adapter/db/postgres/checkoutsessionrp", EnabledState: "O", TriggerType: 31, Deferred: false,
-		FunctionSHA256: "3ab7860818c981c3425f873c9fd9662b9531d7b3be71bc7b8f9a955244112b67", Guidance: "Restore reviewed financial checkout admission and release enforcement.",
+		FunctionSHA256: "53f447c815e6c23636cab571ce3f8e5c6d8d969d9e664727c3bb0d5534c7fda3", Guidance: "Restore reviewed financial checkout admission and release enforcement.",
 	},
 	{
 		Name: "checkout_sessions_person_claim", Description: "Financial admission is exclusive per Credit Owner.",

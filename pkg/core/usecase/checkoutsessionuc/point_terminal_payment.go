@@ -314,7 +314,7 @@ func requireResolvedUnsuccessfulPointUpfront(attempts []model.PaymentAttempt) er
 
 		switch attempt.State {
 		case model.FailedPaymentAttemptState, model.CanceledPaymentAttemptState:
-			if !attempt.FinancialOutcomeResolved || attempt.FinancialPaidAt != nil || attempt.AppliedAt != nil {
+			if !attempt.FinancialOutcomeResolved || attempt.FinancialPositiveObservedAt != nil || attempt.FinancialPaidAt != nil || attempt.AppliedAt != nil {
 				return cerr.Conflict(fmt.Errorf("%s: payment attempt %s is not a resolved unsuccessful outcome", op, attempt.ID))
 			}
 

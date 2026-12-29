@@ -283,6 +283,92 @@ func (_c *FinancialCommandExecutions_ListCheckoutSepAdmissionExecutions_Call) Ru
 	return _c
 }
 
+// ListRecoverableCheckoutSepExecutions provides a mock function for the type FinancialCommandExecutions
+func (_mock *FinancialCommandExecutions) ListRecoverableCheckoutSepExecutions(context1 context.Context, tx repo.Tx, time1 time.Time, n int, n1 int) ([]repo.FinancialCommandExecution, error) {
+	ret := _mock.Called(context1, tx, time1, n, n1)
+
+	if len(ret) == 0 {
+		panic("no return value specified for ListRecoverableCheckoutSepExecutions")
+	}
+
+	var r0 []repo.FinancialCommandExecution
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, repo.Tx, time.Time, int, int) ([]repo.FinancialCommandExecution, error)); ok {
+		return returnFunc(context1, tx, time1, n, n1)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, repo.Tx, time.Time, int, int) []repo.FinancialCommandExecution); ok {
+		r0 = returnFunc(context1, tx, time1, n, n1)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).([]repo.FinancialCommandExecution)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, repo.Tx, time.Time, int, int) error); ok {
+		r1 = returnFunc(context1, tx, time1, n, n1)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// FinancialCommandExecutions_ListRecoverableCheckoutSepExecutions_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ListRecoverableCheckoutSepExecutions'
+type FinancialCommandExecutions_ListRecoverableCheckoutSepExecutions_Call struct {
+	*mock.Call
+}
+
+// ListRecoverableCheckoutSepExecutions is a helper method to define mock.On call
+//   - context1 context.Context
+//   - tx repo.Tx
+//   - time1 time.Time
+//   - n int
+//   - n1 int
+func (_e *FinancialCommandExecutions_Expecter) ListRecoverableCheckoutSepExecutions(context1 any, tx any, time1 any, n any, n1 any) *FinancialCommandExecutions_ListRecoverableCheckoutSepExecutions_Call {
+	return &FinancialCommandExecutions_ListRecoverableCheckoutSepExecutions_Call{Call: _e.mock.On("ListRecoverableCheckoutSepExecutions", context1, tx, time1, n, n1)}
+}
+
+func (_c *FinancialCommandExecutions_ListRecoverableCheckoutSepExecutions_Call) Run(run func(context1 context.Context, tx repo.Tx, time1 time.Time, n int, n1 int)) *FinancialCommandExecutions_ListRecoverableCheckoutSepExecutions_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 repo.Tx
+		if args[1] != nil {
+			arg1 = args[1].(repo.Tx)
+		}
+		var arg2 time.Time
+		if args[2] != nil {
+			arg2 = args[2].(time.Time)
+		}
+		var arg3 int
+		if args[3] != nil {
+			arg3 = args[3].(int)
+		}
+		var arg4 int
+		if args[4] != nil {
+			arg4 = args[4].(int)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+			arg3,
+			arg4,
+		)
+	})
+	return _c
+}
+
+func (_c *FinancialCommandExecutions_ListRecoverableCheckoutSepExecutions_Call) Return(financialCommandExecutions []repo.FinancialCommandExecution, err error) *FinancialCommandExecutions_ListRecoverableCheckoutSepExecutions_Call {
+	_c.Call.Return(financialCommandExecutions, err)
+	return _c
+}
+
+func (_c *FinancialCommandExecutions_ListRecoverableCheckoutSepExecutions_Call) RunAndReturn(run func(context1 context.Context, tx repo.Tx, time1 time.Time, n int, n1 int) ([]repo.FinancialCommandExecution, error)) *FinancialCommandExecutions_ListRecoverableCheckoutSepExecutions_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // Lock provides a mock function for the type FinancialCommandExecutions
 func (_mock *FinancialCommandExecutions) Lock(context1 context.Context, tx repo.Tx, uUID uuid.UUID) (repo.FinancialCommandExecution, error) {
 	ret := _mock.Called(context1, tx, uUID)

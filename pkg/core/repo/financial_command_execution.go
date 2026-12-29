@@ -53,6 +53,10 @@ type FinancialCommandExecutions interface {
 	// history under a caller-owned checkout predecessor fence. It does not
 	// lock journal rows in the opposite order from RunExclusive.
 	ListCheckoutSepAdmissionExecutions(context.Context, Tx, model.PaymentAttemptID) ([]FinancialCommandExecution, error)
+	// ListRecoverableCheckoutSepExecutions selects only already-dispatched
+	// commands or committed receipts that still need local handle attachment.
+	// Claim/RunExclusive owns the actual dispatch lease.
+	ListRecoverableCheckoutSepExecutions(context.Context, Tx, time.Time, int, int) ([]FinancialCommandExecution, error)
 	Claim(context.Context, Tx, uuid.UUID, uuid.UUID, time.Time, time.Duration) (FinancialCommandExecution, bool, error)
 	MarkDispatching(context.Context, Tx, uuid.UUID, int64, uuid.UUID, time.Time) error
 	// ReconcileAuthoritativeResult validates the dispatched identity and records

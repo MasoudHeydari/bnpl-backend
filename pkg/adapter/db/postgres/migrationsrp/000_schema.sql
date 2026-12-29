@@ -856,6 +856,10 @@ CREATE INDEX IF NOT EXISTS idx_financial_command_checkout_sep_predecessor
 ON financial_command_executions ((immutable_input ->> 'PredecessorID'))
 WHERE operation = 'checkout.sep_retry.admit';
 
+CREATE INDEX IF NOT EXISTS idx_financial_command_checkout_sep_recovery
+ON financial_command_executions (updated_at, command_id)
+WHERE operation IN ('checkout.sep_retry.admit', 'checkout.sep_retry.replace') AND conflict_evidence IS NULL;
+
 CREATE OR REPLACE FUNCTION bnpl.guard_financial_command_execution() RETURNS trigger
 LANGUAGE plpgsql
 SET search_path = pg_catalog, bnpl
@@ -4901,7 +4905,7 @@ BEGIN
                            AND pa.financial_outcome_resolved AND pa.state IN ('failed','canceled')))
                    AND NOT EXISTS (SELECT 1 FROM bnpl.payment_attempts pa WHERE pa.contract_id=c.id
                        AND (pa.state NOT IN ('failed', 'canceled') OR NOT pa.financial_outcome_resolved
-                           OR pa.financial_paid_at IS NOT NULL OR pa.applied_at IS NOT NULL)))
+                           OR pa.financial_positive_observed_at IS NOT NULL OR pa.financial_paid_at IS NOT NULL OR pa.applied_at IS NOT NULL)))
                OR (c.status IN ('active', 'defaulted', 'completed', 'canceling')
                    AND c.credit_owner_id = NEW.credit_owner_id AND c.activated_at IS NOT NULL
                    AND c.financial_merchant_entitlement_id IS NOT NULL

@@ -30,6 +30,7 @@ AND EXISTS (
       AND p.purpose = 'checkout_first_installment'
       AND p.state IN ('failed', 'canceled')
       AND p.financial_outcome_resolved
+      AND p.financial_positive_observed_at IS NULL
       AND p.financial_paid_at IS NULL
       AND p.applied_at IS NULL
 )
@@ -39,7 +40,8 @@ AND NOT EXISTS (
       AND NOT (
           p.state IN ('failed', 'canceled')
           AND p.financial_outcome_resolved
-          AND p.financial_paid_at IS NULL
+          AND p.financial_positive_observed_at IS NULL
+      AND p.financial_paid_at IS NULL
           AND p.applied_at IS NULL
       )
 )`

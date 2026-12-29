@@ -134,6 +134,11 @@ func (uc *UseCase) ResolveOperationalReview(
 				}
 			}
 
+			if input.Finding.AllowsSafeTermination() &&
+				(attempt.FinancialPositiveObservedAt != nil || attempt.FinancialAccountingReceiptID != nil || attempt.FinancialPaidAt != nil) {
+				return cerr.Conflict(fmt.Errorf("%s: confirmed positive evidence cannot be closed as no financial effect", op))
+			}
+
 			if envelope.Resolution != nil &&
 				envelope.Resolution.ResolutionKey == resolutionKey {
 				output = ResolveOperationalReviewOutput{

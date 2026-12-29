@@ -296,37 +296,7 @@ func (uc *UseCase) executeCheckoutSepRetry(
 		return CreateContractOutput{}, cerr.Conflict(fmt.Errorf("%s: admission already consumed; recover its existing command", op))
 	}
 
-	var bound checkoutSepRetryContext
-	err = uc.pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
-		return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
-			prerequisite := commandreceipt.CheckoutSepRetryPrerequisite(intent, admission.ID)
-			row, err := commandreceipt.SuccessfulFinancialExecutionTx(ctx, tx, uc.financialExecutions, prerequisite.CommandID, prerequisite.Operation)
-			if err != nil {
-				return err
-			}
-
-			if err := prerequisite.Validate(row); err != nil {
-				return err
-			}
-
-			bound, err = uc.lockCheckoutSepRetryContext(ctx, tx, intent)
-			if err != nil {
-				return err
-			}
-
-			if bound.predecessor.ClosedBySepAdmissionCommandID != nil {
-				if *bound.predecessor.ClosedBySepAdmissionCommandID != prerequisite.CommandID {
-					return cerr.Conflict(fmt.Errorf("%s: predecessor belongs to another admission", op))
-				}
-
-				return nil
-			}
-
-			attemptQ := uc.paymentAttempt.Tx(tx)
-			bound.predecessor, err = attemptQ.CloseCheckoutSepPredecessor(ctx, intent.PredecessorID, prerequisite.CommandID, uc.clock.Now().UTC())
-			return err
-		})
-	})
+	bound, err := uc.bindCheckoutSepPredecessor(ctx, intent, admission)
 	if err != nil {
 		return CreateContractOutput{}, err
 	}
@@ -623,4 +593,47 @@ func (uc *UseCase) recoverCheckoutSepReplacement(ctx context.Context, contract m
 	return uc.submitCheckoutSepReplacement(ctx, intent, admission, replacement, func(context.Context, repo.Tx, model.Contract, model.PaymentAttempt, model.CustomerProfile) error {
 		return cerr.Conflict(fmt.Errorf("SEP replacement recovery cannot authorize a new operation"))
 	})
+}
+
+// bindCheckoutSepPredecessor attaches a genuine admission receipt without
+// authorizing a replacement. Both buyer flow and background recovery share
+// the same exact prerequisite and domain lock ordering.
+func (uc *UseCase) bindCheckoutSepPredecessor(
+	ctx context.Context,
+	intent commandreceipt.CheckoutSepRetryIntent,
+	admission model.SepRetryAdmission,
+) (checkoutSepRetryContext, error) {
+	const op = "contractuc.UseCase.bindCheckoutSepPredecessor"
+	var bound checkoutSepRetryContext
+	err := uc.pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
+		return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
+			prerequisite := commandreceipt.CheckoutSepRetryPrerequisite(intent, admission.ID)
+			row, err := commandreceipt.SuccessfulFinancialExecutionTx(ctx, tx, uc.financialExecutions, prerequisite.CommandID, prerequisite.Operation)
+			if err != nil {
+				return err
+			}
+
+			if err := prerequisite.Validate(row); err != nil {
+				return err
+			}
+
+			bound, err = uc.lockCheckoutSepRetryContext(ctx, tx, intent)
+			if err != nil {
+				return err
+			}
+
+			if bound.predecessor.ClosedBySepAdmissionCommandID != nil {
+				if *bound.predecessor.ClosedBySepAdmissionCommandID != prerequisite.CommandID {
+					return cerr.Conflict(fmt.Errorf("%s: predecessor belongs to another admission", op))
+				}
+
+				return nil
+			}
+
+			attemptQ := uc.paymentAttempt.Tx(tx)
+			bound.predecessor, err = attemptQ.CloseCheckoutSepPredecessor(ctx, intent.PredecessorID, prerequisite.CommandID, uc.clock.Now().UTC())
+			return err
+		})
+	})
+	return bound, err
 }
