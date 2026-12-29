@@ -572,11 +572,11 @@ type delayedPointClassifier struct {
 	result   chan error
 }
 
-func (d delayedPointClassifier) Get(
+func (d delayedPointClassifier) Inspect(
 	ctx context.Context,
 	in paymentlinkrs.PointBuyerSession,
 ) (checkoutsessionuc.GetPaymentLinkSessionOutput, error) {
-	out, err := d.checkout.GetPublishedPointCheckoutSession(ctx, d.sources, checkoutsessionuc.PublishedPointCheckoutSessionInput{
+	out, err := d.checkout.InspectPublishedPointCheckoutSession(ctx, checkoutsessionuc.PublishedPointCheckoutSessionInput{
 		Token: in.Token, Subject: in.Subject, LinkToken: in.LinkToken,
 	})
 	if err != nil {

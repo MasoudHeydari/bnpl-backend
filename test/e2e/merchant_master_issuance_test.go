@@ -983,7 +983,15 @@ func assertPointDecisionAndContractSource(
 	)
 	require.NoError(t, err)
 	_, err = db.Exec(ctx, "UPDATE bnpl.checkout_sessions SET decision_id=$1 WHERE id=$2", decision, other.SessionID)
+	require.ErrorContains(t, err, "chk_checkout_sessions_point_decision_selection")
+	// Supplying the complete selection satisfies the selection shape check,
+	// but the original decision still belongs to another checkout.
+	_, err = db.Exec(ctx, "UPDATE bnpl.checkout_sessions SET decision_id=$1, selected_point_plan_id=$2, selected_point_plan_version_id=$3, selected_credit_kind=$4 WHERE id=$5",
+		decision, offer.PlanID, offer.PlanVersionID, model.PayInInstallmentsCreditKind, other.SessionID)
 	require.ErrorContains(t, err, "fk_checkout_point_bound_decision")
+	var stillUnbound bool
+	require.NoError(t, db.QueryRow(ctx, "SELECT decision_id IS NULL AND selected_point_plan_version_id IS NULL FROM bnpl.checkout_sessions WHERE id=$1", other.SessionID).Scan(&stillUnbound))
+	require.True(t, stillUnbound)
 
 	var checkoutStatus string
 	err = db.QueryRow(ctx, "SELECT status FROM bnpl.checkout_sessions WHERE id=$1 AND contract_id=$2 AND confirmation_attempt_id IS NULL",
