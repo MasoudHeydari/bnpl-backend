@@ -29,6 +29,13 @@ import (
 // primary accounting receipt is delivered through B, applied to A, replayed
 // through both wake-up paths, and recovered after rebuilding real use cases.
 func TestE2E_PointSEPReceiptFirstAppliesActualHistoricalAttempt(t *testing.T) {
+	t.Run("predecessor_accounts_first", func(t *testing.T) { exercisePointSEPAccountingReceipt(t, "predecessor") })
+	t.Run("successor_accounts_while_predecessor_unresolved", func(t *testing.T) { exercisePointSEPAccountingReceipt(t, "successor") })
+	t.Run("predecessor_accounts_before_admission", func(t *testing.T) { exercisePointSEPAccountingReceipt(t, "before_admission") })
+}
+
+func exercisePointSEPAccountingReceipt(t *testing.T, order string) {
+	t.Helper()
 	clk := adapterclock.NewFixed(time.Now().UTC(), time.UTC)
 	fx := activatePublishedPointLinkFixtureWithClock(t, 0, &clk, func(cfg *config.Config) {
 		cfg.External.FinancialCore.CheckoutPaymentProviderCode = "sep"
@@ -55,6 +62,25 @@ func TestE2E_PointSEPReceiptFirstAppliesActualHistoricalAttempt(t *testing.T) {
 	evidence := financialcorefake.SEPVerifyEvidence{VerifyStartedAt: &started, RiskPolicyEnabled: true}
 	require.NoError(t, fx.fc.SetCheckoutSEPVerifyEvidence(prev.intent, prev.remoteAttempt, evidence))
 	clk.Time = started.Add(30 * time.Minute)
+	if order == "before_admission" {
+		evidence.PositiveRecorded = true
+		require.NoError(t, fx.fc.SetCheckoutSEPVerifyEvidence(prev.intent, prev.remoteAttempt, evidence))
+		receipt, err := fx.fc.RecordCheckoutSEPAccounting(prev.intent, prev.remoteAttempt)
+		require.NoError(t, err)
+		_, err = fx.app.UseCases.FinancialCorePaymentResult.RecoverByGetPaymentStatus(ctx,
+			financialcorepaymentresultuc.RecoverByGetPaymentStatusInput{PaymentAttemptID: prev.previous})
+		require.NoError(t, err)
+		auth[header.IdempotencyKey] = uuid.NewString()
+		callPaymentLinkAcceptance(t, fx.engine, paymentLinkAcceptanceRequest{method: http.MethodPost, path: path + "/confirm", auth: auth, status: http.StatusConflict, body: sepCommandJSON(t, prev.commandBody(model.SepRetryUnresolvedAfterWindow))})
+		var attempts, admissions, active int
+		require.NoError(t, fx.db.QueryRow(ctx, `SELECT count(*) FROM bnpl.payment_attempts WHERE contract_id=$1`, contract).Scan(&attempts))
+		require.Equal(t, 1, attempts)
+		require.NoError(t, fx.db.QueryRow(ctx, `SELECT count(*) FROM bnpl.financial_command_executions WHERE operation='checkout.sep_retry.admit' AND immutable_input->>'PredecessorID'=$1`, prev.previous.String()).Scan(&admissions))
+		require.Zero(t, admissions)
+		require.NoError(t, fx.db.QueryRow(ctx, `SELECT count(*) FROM bnpl.contracts c JOIN bnpl.payment_attempts p ON p.id=c.payment_id WHERE c.id=$1 AND c.status='active' AND p.financial_accounting_receipt_id=$2`, contract, receipt.ReceiptID).Scan(&active))
+		require.Equal(t, 1, active)
+		return
+	}
 	auth[header.IdempotencyKey] = uuid.NewString()
 	replace := callPaymentLinkAcceptance(t, fx.engine, paymentLinkAcceptanceRequest{method: http.MethodPost, path: path + "/confirm", auth: auth, status: http.StatusOK, body: sepCommandJSON(t, prev.commandBody(model.SepRetryUnresolvedAfterWindow))})
 	require.True(t, replace.PaymentRequired)
@@ -66,6 +92,11 @@ func TestE2E_PointSEPReceiptFirstAppliesActualHistoricalAttempt(t *testing.T) {
 	require.NoError(t, fx.db.QueryRow(ctx, `SELECT id,financial_payment_intent_id,financial_payment_attempt_id FROM bnpl.payment_attempts WHERE retry_of_attempt_id=$1`, prev.previous).Scan(&successor, &bIntent, &bAttempt))
 	bStarted := clk.Now().UTC()
 	require.NoError(t, fx.fc.SetCheckoutSEPVerifyEvidence(bIntent, bAttempt, financialcorefake.SEPVerifyEvidence{VerifyStartedAt: &bStarted, RiskPolicyEnabled: true}))
+
+	if order == "successor" {
+		verifyPointSEPSuccessorAccountsFirst(t, fx, ctx, &clk, prev, successor, bIntent, bAttempt, bStarted, evidence)
+		return
+	}
 
 	// A is bank-positive but not yet accounted. Neither this nor B's status
 	// may activate the contract or recognize the merchant's cash leg.
@@ -182,6 +213,63 @@ FROM bnpl.payment_attempts a JOIN bnpl.payment_attempts b ON b.retry_of_attempt_
 	require.Equal(t, proof.ReceiptID, aReceipt.String())
 	finished := callPaymentLinkAcceptance(t, fx.engine, paymentLinkAcceptanceRequest{method: http.MethodGet, path: path, auth: auth, status: http.StatusOK})
 	require.Equal(t, model.CompletedCheckoutSessionStatus, finished.Status)
+}
+
+// The second possible accounting order keeps the old attempt unresolved and
+// applies the FC primary receipt to its exact successor, even when recovery
+// was triggered by the historical predecessor's locator.
+func verifyPointSEPSuccessorAccountsFirst(t *testing.T, fx publishedPointLinkFixture, ctx context.Context, clk *adapterclock.Fixed,
+	prev sepLinkedCheckoutEvidence, successor model.PaymentAttemptID, bIntent, bAttempt string, bStarted time.Time, predecessorEvidence financialcorefake.SEPVerifyEvidence) {
+	t.Helper()
+	require.NoError(t, fx.fc.SetCheckoutSEPVerifyEvidence(bIntent, bAttempt, financialcorefake.SEPVerifyEvidence{
+		VerifyStartedAt: &bStarted, RiskPolicyEnabled: true, PositiveRecorded: true,
+	}))
+	clk.Time = clk.Now().Add(time.Minute)
+	receipt, err := fx.fc.RecordCheckoutSEPAccounting(bIntent, bAttempt)
+	require.NoError(t, err)
+	require.Equal(t, bIntent, receipt.AppliedPaymentIntentID)
+	require.Equal(t, bAttempt, receipt.AppliedPaymentAttemptID)
+
+	_, err = fx.app.UseCases.FinancialCorePaymentResult.RecoverByGetPaymentStatus(ctx,
+		financialcorepaymentresultuc.RecoverByGetPaymentStatusInput{PaymentAttemptID: prev.previous})
+	require.NoError(t, err)
+	var aUnresolved, bApplied bool
+	var receiptID, recognized, successfulIntent, successfulAttempt string
+	var local model.PaymentAttemptID
+	require.NoError(t, fx.db.QueryRow(ctx, `
+SELECT NOT a.financial_outcome_resolved AND a.financial_accounting_receipt_id IS NULL AND a.applied_at IS NULL,
+       b.state='succeeded' AND b.applied_at IS NOT NULL, b.financial_accounting_receipt_id::text,
+       c.financial_merchant_entitlement_id::text,c.financial_payment_intent_id,c.successful_financial_payment_attempt_id,c.payment_id
+FROM bnpl.payment_attempts a JOIN bnpl.payment_attempts b ON b.retry_of_attempt_id=a.id JOIN bnpl.contracts c ON c.id=a.contract_id
+WHERE a.id=$1 AND c.status='active'`, prev.previous).Scan(&aUnresolved, &bApplied, &receiptID, &recognized, &successfulIntent, &successfulAttempt, &local))
+	require.True(t, aUnresolved)
+	require.True(t, bApplied)
+	require.Equal(t, receipt.ReceiptID, receiptID)
+	require.NotEmpty(t, recognized)
+	require.Equal(t, bIntent, successfulIntent)
+	require.Equal(t, bAttempt, successfulAttempt)
+	require.Equal(t, successor, local)
+
+	predecessorEvidence.PositiveRecorded = true
+	require.NoError(t, fx.fc.SetCheckoutSEPVerifyEvidence(prev.intent, prev.remoteAttempt, predecessorEvidence))
+	second, err := fx.fc.RecordCheckoutSEPAccounting(prev.intent, prev.remoteAttempt)
+	require.NoError(t, err)
+	require.Equal(t, receipt, second)
+	_, err = fx.app.UseCases.FinancialCorePaymentResult.RecoverByGetPaymentStatus(ctx,
+		financialcorepaymentresultuc.RecoverByGetPaymentStatusInput{PaymentAttemptID: prev.previous, Generation: 2})
+	require.NoError(t, err)
+	var applied, receipts, activations int
+	require.NoError(t, fx.db.QueryRow(ctx, `
+SELECT count(*) FILTER (WHERE applied_at IS NOT NULL),count(*) FILTER (WHERE financial_accounting_receipt_id IS NOT NULL)
+FROM bnpl.payment_attempts WHERE contract_id=$1`, prev.contract).Scan(&applied, &receipts))
+	require.Equal(t, 1, applied)
+	require.Equal(t, 1, receipts)
+	require.NoError(t, fx.db.QueryRow(ctx, `
+SELECT count(*) FROM bnpl.credit_transactions WHERE reference_type='contract' AND reference_id=$1 AND reason_code='contract_activated'`, prev.contract).Scan(&activations))
+	require.Equal(t, 1, activations)
+	var after string
+	require.NoError(t, fx.db.QueryRow(ctx, `SELECT financial_merchant_entitlement_id FROM bnpl.contracts WHERE id=$1`, prev.contract).Scan(&after))
+	require.Equal(t, recognized, after)
 }
 
 // conflictingCheckoutAccountingFC changes only the returned receipt identity

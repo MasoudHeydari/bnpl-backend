@@ -834,13 +834,30 @@ func (c cancellationClient) ApplyFinancingCancellation(_ context.Context, cmd ca
 }
 
 func TestPostgreSQLCollections_AuthoritativeCancellationSaga(t *testing.T) {
-	for _, accepted := range []bool{false, true} {
-		t.Run(fmt.Sprint("FC accepted=", accepted), func(t *testing.T) {
+	for _, test := range []struct {
+		name     string
+		accepted bool
+		claim    bool
+		partial  bool
+	}{
+		{name: "ambiguous_provider"},
+		{name: "committed_receipt", accepted: true},
+		{name: "repayment_claim_won_before_cancel", accepted: true, claim: true},
+		{name: "partially_reduced_principal_cannot_full_cancel", accepted: true, partial: true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			accepted := test.accepted && !test.claim && !test.partial
 			f := newCollectionsFixture(t)
 			customer, installment := f.seed(t)
 			_, e := f.uc.AssessCustomer(f.ctx, customer)
 			require.NoError(t, e)
 			f.exec(t, `UPDATE credit_accounts SET exposure_amount_minor=200 WHERE customer_id=$1`, customer)
+			if test.claim {
+				batch := uuid.New()
+				f.exec(t, `INSERT INTO repayment_batches(id,customer_id,external_customer_id,idempotency_key,snapshot,currency,total_amount_minor,status,created_at,updated_at)
+SELECT $1,id,external_customer_id,'repayment-wins','{}','IRR',100,'created',$2,$2 FROM customer_profiles WHERE id=$3`, batch, f.now, customer)
+				f.exec(t, `INSERT INTO repayment_batch_installment_claims(installment_id,batch_id,created_at) VALUES($1,$2,$3)`, installment, batch, f.now)
+			}
 			f.exec(t, `UPDATE contracts SET requested_amount_minor=200,approved_financed_amount_minor=200,remaining_principal_amount_minor=200,status='canceling',cancellation_idempotency_key='test',cancellation_reason='customer_requested',cancellation_request_fingerprint=$2,cancellation_requested_at=$3,cancellation_financial_core_idempotency_key='test',cancellation_tenant_id=$4,cancellation_context_id=$5 WHERE customer_id=$1`, customer, "sha256:"+fmt.Sprintf("%064x", 1), f.now, uuid.New(), uuid.New())
 			var contract model.ContractID
 			require.NoError(t, f.pool.Pool.QueryRow(f.ctx, `SELECT contract_id FROM installments WHERE id=$1`, installment).Scan(&contract))
@@ -863,11 +880,18 @@ SELECT id,merchant_profile_id,purchase_channel,financing_plan_code,requested_amo
 			require.NoError(t, err)
 			f.exec(t, `INSERT INTO financial_command_executions(command_id,operation,fingerprint,immutable_input,status,generation,result,created_at,updated_at) VALUES($1,$2,$3,$4::jsonb,'succeeded',1,$5::jsonb,$6,$6)`, commandreceipt.MerchantEntitlementCommandID(contract), commandreceipt.MerchantEntitlementOperation, fingerprint, string(inputJSON), string(evidenceJSON), f.now)
 
+			if test.partial {
+				// Fixture represents a prior authoritative reduction of 50; the
+				// original entitlement receipt still records the original 200.
+				f.exec(t, `UPDATE contracts SET remaining_principal_amount_minor=150 WHERE id=$1`, contract)
+				f.exec(t, `UPDATE credit_accounts SET exposure_amount_minor=150 WHERE customer_id=$1`, customer)
+			}
+
 			definition, e := contractuc.NewCancellationSagaDefinition(
 				f.pool,
 				contractrp.New(),
 				creditaccountrp.New(),
-				cancellationClient{accepted},
+				cancellationClient{test.accepted},
 				f.clk,
 				time.Second,
 				time.Minute,
@@ -905,7 +929,21 @@ SELECT id,merchant_profile_id,purchase_channel,financing_plan_code,requested_amo
 				require.Zero(t, f.scalar(t, `SELECT exposure_amount_minor FROM credit_accounts WHERE customer_id=$1`, customer))
 			} else {
 				require.Equal(t, AssessTransitionBlocked, after.Transition)
-				require.Equal(t, 200, f.scalar(t, `SELECT exposure_amount_minor FROM credit_accounts WHERE customer_id=$1`, customer))
+				expected := 200
+				if test.partial {
+					expected = 150
+				}
+				require.Equal(t, expected, f.scalar(t, `SELECT exposure_amount_minor FROM credit_accounts WHERE customer_id=$1`, customer))
+				if test.claim || test.partial {
+					require.Zero(t, f.scalar(t, `SELECT count(*) FROM financial_command_executions WHERE operation='financing_cancellation_apply'`))
+					require.NotNil(t, external.Reason)
+					if test.claim {
+						require.Contains(t, *external.Reason, "unreleased repayment batch claims")
+						require.Equal(t, 1, f.scalar(t, `SELECT count(*) FROM repayment_batch_installment_claims WHERE installment_id=$1 AND released_at IS NULL`, installment))
+					} else {
+						require.Contains(t, *external.Reason, "original entitlement economics")
+					}
+				}
 			}
 		})
 	}
