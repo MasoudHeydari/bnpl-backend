@@ -269,7 +269,7 @@ func pointAnnexDraftTerms(
 	}
 
 	check := model.PointCommercialCheck{
-		Point: point, Master: master, Plan: version, Current: current, At: now,
+		Point: point, Master: master, Plan: version, CreditKind: plan.CreditKind, Current: current, At: now,
 		PlanGrant: model.PointPlanEligibility{
 			MerchantProfileID: point.MerchantProfileID, AcceptancePointID: point.ID, PlanVersionID: grant.Scope.PlanVersionID, Status: grant.Status,
 		},

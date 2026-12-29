@@ -38,18 +38,28 @@ func (p policyV2) EvaluateEligibility(input checkout.EligibilityInput) checkout.
 		return denyEligibility(result, model.CurrencyNotSupportedDecisionReason)
 	}
 
-	maxTenureMonths := input.MerchantProfile.MaxTenureMonths
-	if maxTenureMonths > 0 && p.Terms().ExceedsMerchantTenure(maxTenureMonths) {
-		return denyEligibility(result, model.InstallmentCountNotSupportedDecisionReason)
-	}
+	if input.AcceptancePoint != nil {
+		if input.PointMaxPurchaseAmountMinor == 0 || input.RequestedAmountMinor > input.PointMaxPurchaseAmountMinor {
+			return denyEligibility(result, model.RequestedAmountExceedsMerchantLimitDecisionReason)
+		}
 
-	if reasonCode, ok := checkMerchantMaxAmount(
-		input.MerchantProfile.MaxAmountMinor,
-		input.MerchantProfile.Currency,
-		input.Currency,
-		input.RequestedAmountMinor,
-	); !ok {
-		return denyEligibility(result, reasonCode)
+		if input.PointMaxRepaymentTenureMonths == 0 || p.Terms().ExceedsMerchantTenure(input.PointMaxRepaymentTenureMonths) {
+			return denyEligibility(result, model.InstallmentCountNotSupportedDecisionReason)
+		}
+	} else {
+		maxTenureMonths := input.MerchantProfile.MaxTenureMonths
+		if maxTenureMonths > 0 && p.Terms().ExceedsMerchantTenure(maxTenureMonths) {
+			return denyEligibility(result, model.InstallmentCountNotSupportedDecisionReason)
+		}
+
+		if reasonCode, ok := checkMerchantMaxAmount(
+			input.MerchantProfile.MaxAmountMinor,
+			input.MerchantProfile.Currency,
+			input.Currency,
+			input.RequestedAmountMinor,
+		); !ok {
+			return denyEligibility(result, reasonCode)
+		}
 	}
 
 	if !input.HasCreditAccount {

@@ -48,3 +48,16 @@ func (p policyV1) Evaluate(declaration model.MerchantSelfDeclaration) (merchantp
 		CreditKinds:      kinds,
 	}, nil
 }
+
+// PointLimits exposes the same published ceilings and enabled products
+// independently of the Merchant SelfDeclaration path.
+func (p policyV1) PointLimits() model.PointPurchaseLimits {
+	return model.PointPurchaseLimits{
+		Currency:                 model.IRRCurrency,
+		MaxPurchaseAmountMinor:   p.config.MaxAmountMinor,
+		MaxRepaymentTenureMonths: p.config.MaxTenureMonths,
+		EnableInstallments:       p.config.EnableInstallments,
+		EnableMonthly:            p.config.EnableMonthly,
+		ProvisioningPolicy:       model.AgreementPolicyRef{ID: p.ref.ID, Version: p.ref.Version},
+	}
+}

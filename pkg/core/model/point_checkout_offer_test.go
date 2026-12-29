@@ -31,6 +31,17 @@ func verifyPointOfferFreeze(t *testing.T, annex Agreement, check PointCommercial
 	require.Equal(t, check.Current.CommissionBPS, frozen.CommissionBPS)
 	require.Equal(t, check.Plan.ID, frozen.PlanVersionID)
 	require.True(t, frozen.SameEvidenceAs(frozen))
+	require.True(t, frozen.AllowsPurchase(5000, PayInInstallmentsCreditKind))
+	require.False(t, frozen.AllowsPurchase(5001, PayInInstallmentsCreditKind))
+	higher := frozen
+	higher.CurrentPurchaseLimits.MaxPurchaseAmountMinor = 6000
+	require.False(t, higher.AllowsPurchase(5001, PayInInstallmentsCreditKind))
+	lower := frozen
+	lower.CurrentPurchaseLimits.MaxPurchaseAmountMinor = 4000
+	require.True(t, lower.AllowsPurchase(4000, PayInInstallmentsCreditKind))
+	require.False(t, lower.AllowsPurchase(4001, PayInInstallmentsCreditKind))
+	require.False(t, frozen.AllowsPurchase(1000, PayNextMonthCreditKind))
+	require.False(t, frozen.SameEvidenceAs(lower))
 	require.False(t, PointCheckoutOfferFreeze{}.SameEvidenceAs(PointCheckoutOfferFreeze{}))
 
 	for name, change := range map[string]func(*PointCheckoutOfferFreeze){

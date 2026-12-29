@@ -37,7 +37,7 @@ func TestCheckoutPoliciesEvaluateExactAcceptancePoint(t *testing.T) {
 			input := checkout.EligibilityInput{
 				Now: now, RequestedAmountMinor: 1000, Currency: "IRR",
 				CustomerProfile: model.CustomerProfile{Status: model.ActiveCustomerStatus, Jurisdiction: model.IRJurisdiction},
-				MerchantProfile: merchant, AcceptancePoint: &point, AcceptedPointCurrency: "IRR",
+				MerchantProfile: merchant, AcceptancePoint: &point, AcceptedPointCurrency: "IRR", PointMaxPurchaseAmountMinor: 5000, PointMaxRepaymentTenureMonths: 12,
 				HasCreditAccount: true,
 				CreditAccount:    model.CreditAccount{Status: model.ActiveCreditAccountStatus, Currency: "IRR", LimitAmountMinor: 5000},
 			}
@@ -71,6 +71,15 @@ func TestCheckoutPoliciesEvaluateExactAcceptancePoint(t *testing.T) {
 			require.Equal(t, model.ApprovedDecisionOutcome, policy.EvaluateEligibility(outletCurrency).Outcome)
 			outletCurrency.MerchantProfile.Currencies = nil
 			require.Equal(t, []string{model.CurrencyNotSupportedDecisionReason}, policy.EvaluateEligibility(outletCurrency).ReasonCodes)
+			pointLimit := live
+			pointLimit.MerchantProfile.MaxAmountMinor = 1
+			pointLimit.MerchantProfile.MaxTenureMonths = 1
+			require.Equal(t, model.ApprovedDecisionOutcome, policy.EvaluateEligibility(pointLimit).Outcome)
+			pointLimit.PointMaxPurchaseAmountMinor = 999
+			require.Equal(t, []string{model.RequestedAmountExceedsMerchantLimitDecisionReason}, policy.EvaluateEligibility(pointLimit).ReasonCodes)
+			pointLimit.PointMaxPurchaseAmountMinor = 5000
+			pointLimit.PointMaxRepaymentTenureMonths = 0
+			require.Equal(t, []string{model.InstallmentCountNotSupportedDecisionReason}, policy.EvaluateEligibility(pointLimit).ReasonCodes)
 			stale := live
 			stale.PublishedPointActivationRevision = 1
 			require.Equal(t, model.DeniedDecisionOutcome, policy.EvaluateEligibility(stale).Outcome)

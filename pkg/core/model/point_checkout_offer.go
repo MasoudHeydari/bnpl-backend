@@ -45,6 +45,8 @@ type PointCheckoutOfferFreeze struct {
 	Master                 PointOfferAgreementFreeze
 	Annex                  PointOfferAgreementFreeze
 	Currency               Currency
+	AcceptedPurchaseLimits PointPurchaseLimits
+	CurrentPurchaseLimits  PointPurchaseLimits
 	PlanID                 FinancingPlanID
 	PlanVersionID          FinancingPlanVersionID
 	PlanVersion            int
@@ -84,7 +86,7 @@ func (a Agreement) PreparePointCheckoutOffer(
 
 	return PointCheckoutOfferFreeze{
 		Source: source, Master: master, Annex: annex,
-		Currency: check.Current.Currency, PlanID: terms.PlanID, PlanVersionID: terms.PlanVersionID,
+		Currency: check.Current.Currency, AcceptedPurchaseLimits: *terms.PointLimits, CurrentPurchaseLimits: check.Current.PurchaseLimits, PlanID: terms.PlanID, PlanVersionID: terms.PlanVersionID,
 		PlanVersion: terms.PlanVersion, PlanCode: terms.PlanCode, InstallmentCount: terms.InstallmentCount,
 		InitialPaymentRequired: terms.InitialPaymentRequired, CommissionBPS: check.Current.CommissionBPS,
 		CommissionUsedDefault: check.Current.CommissionUsedDefault,
@@ -98,7 +100,8 @@ func (a Agreement) PreparePointCheckoutOffer(
 func (f PointCheckoutOfferFreeze) SameEvidenceAs(other PointCheckoutOfferFreeze) bool {
 	return f.Source.valid() && f.Master.valid() && f.Annex.valid() &&
 		f.Source == other.Source && f.Master == other.Master && f.Annex == other.Annex &&
-		f.Currency == other.Currency && f.PlanID == other.PlanID && f.PlanVersionID == other.PlanVersionID &&
+		f.Currency == other.Currency && f.AcceptedPurchaseLimits == other.AcceptedPurchaseLimits &&
+		f.CurrentPurchaseLimits == other.CurrentPurchaseLimits && f.PlanID == other.PlanID && f.PlanVersionID == other.PlanVersionID &&
 		f.PlanVersion == other.PlanVersion && f.PlanCode == other.PlanCode && f.InstallmentCount == other.InstallmentCount &&
 		f.InitialPaymentRequired == other.InitialPaymentRequired && f.CommissionBPS == other.CommissionBPS &&
 		f.CommissionUsedDefault == other.CommissionUsedDefault &&
@@ -120,4 +123,15 @@ func freezePointOfferAgreement(a Agreement) PointOfferAgreementFreeze {
 func (f PointOfferAgreementFreeze) valid() bool {
 	return !f.ID.IsZero() && !f.TemplateID.IsZero() && f.TemplateVersion > 0 &&
 		agreementSHA256Pattern.MatchString(f.DocumentSHA256)
+}
+
+// AllowsPurchase checks both signed authority and the current policy. Raising
+// the policy ceiling cannot expand the signed Annex; reducing it is effective
+// immediately for new admissions. Historical servicing does not call this.
+func (f PointCheckoutOfferFreeze) AllowsPurchase(amount uint64, kind CreditKind) bool {
+	accepted, current := f.AcceptedPurchaseLimits, f.CurrentPurchaseLimits
+	return amount > 0 && accepted.Valid() && current.Valid() &&
+		accepted.Currency == f.Currency && current.Currency == f.Currency &&
+		accepted.AllowsCreditKind(kind) && current.AllowsCreditKind(kind) &&
+		amount <= min(accepted.MaxPurchaseAmountMinor, current.MaxPurchaseAmountMinor)
 }

@@ -258,6 +258,7 @@ func TestE2E_FreshMerchantMasterIssuanceUsesSealedApplication(t *testing.T) {
 	_, err = app.UseCases.MerchantAgreement.EnsureOnboardingAnnex(merchantCtx, sources, annexInput(firstPoint))
 	require.True(t, cerr.IsCode(err, cerr.CodeConflict), "%v", err)
 	grant := localFakeProviderActor(permission.MerchantFinancingEligibilitiesManageAny, permission.MerchantPurchaseChannelEligibilitiesManageAny)
+	seedAnnexProvisioningPolicy(t, base, app)
 	for i, point := range []model.MerchantAcceptancePoint{firstPoint, secondPoint} {
 		client.post("/admin/merchant/onboarding-points/eligibility", onboardingCommand(grant), map[string]any{"merchant_id": merchant, "point_id": point.ID, "plan_id": plan, "plan_version_id": planVersion, "status": "approved"}, http.StatusOK)
 		seedAnnexPointPolicy(t, base, app, point.ID, merchantcommission.FamilyCode, fmt.Sprintf(`{"default_rate_bps":%d,"channel_rates":{},"currency":"IRR"}`, 123+i*20))

@@ -9,6 +9,8 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy"
 	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/condition"
 	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/merchantcommission"
+	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/merchantprovisioning"
+	merchantprovisioningv1 "github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/merchantprovisioning/v1"
 	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/merchantsettlement"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 )
@@ -26,6 +28,23 @@ func (r *Runtime) CurrentPointFinancialTerms(
 	const op = "policymanagementuc.Runtime.CurrentPointFinancialTerms"
 	if point.ID.IsZero() || point.MerchantProfileID.IsZero() || model.ValidateFinancingPlanCode(planCode) != nil {
 		return model.PointFinancialTerms{}, nil, cerr.InvalidArgument(fmt.Errorf("%s: a scoped point and plan are required", op))
+	}
+
+	// This family is global, not a merchant declaration. Missing or
+	// ambiguous applicable policy is a failure, never an unlimited ceiling.
+	provisioningCandidate, provisioningEvidence, err := r.selectForEvidence(ctx, tx, merchantprovisioningv1.FamilyCode, nil)
+	if err != nil {
+		return model.PointFinancialTerms{}, nil, fmt.Errorf("%s: select point purchase ceilings: %w", op, err)
+	}
+
+	provisioning, err := dynamicpolicy.BuildCandidate[merchantprovisioning.Policy](r.registry, provisioningCandidate, nil)
+	if err != nil {
+		return model.PointFinancialTerms{}, nil, fmt.Errorf("%s: bind point purchase ceilings: %w", op, err)
+	}
+
+	limits := provisioning.PointLimits()
+	if !limits.Valid() {
+		return model.PointFinancialTerms{}, nil, cerr.ServiceUnavailable(dynamicpolicy.ErrNotConfigured)
 	}
 
 	const channel = model.PaymentLinkPurchaseChannel
@@ -76,13 +95,14 @@ func (r *Runtime) CurrentPointFinancialTerms(
 
 	return model.PointFinancialTerms{
 		AcceptancePointID:     point.ID,
+		PurchaseLimits:        limits,
 		Currency:              rate.Currency,
 		CommissionBPS:         rate.RateBPS,
 		CommissionUsedDefault: rate.UsedDefault,
 		CommissionPolicy:      model.AgreementPolicyRef{ID: commissionCandidate.PolicyID, Version: commissionCandidate.Version},
 		SettlementPolicy:      model.AgreementPolicyRef{ID: settlementCandidate.PolicyID, Version: settlementCandidate.Version},
 		SettlementSchedule:    SettlementAgreementTerms(schedule),
-	}, []EvidenceInput{commissionEvidence, settlementEvidence}, nil
+	}, []EvidenceInput{provisioningEvidence, commissionEvidence, settlementEvidence}, nil
 }
 
 func (r *Runtime) exactPointSelection(

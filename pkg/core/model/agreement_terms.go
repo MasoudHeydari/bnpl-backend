@@ -146,6 +146,7 @@ type MerchantAgreementCommercialRow struct {
 	CommissionPolicy       AgreementPolicyRef        `json:"commission_policy"`
 	SettlementPolicy       AgreementPolicyRef        `json:"settlement_policy"`
 	SettlementSchedule     []AgreementSettlementTerm `json:"settlement_schedule"`
+	PointLimits            *PointPurchaseLimits      `json:"point_purchase_limits,omitempty"`
 }
 
 // AllowsFinancialTerms permits policy changes only within signed constraints.
@@ -167,6 +168,10 @@ func (r MerchantAgreementCommercialRow) Validate() error {
 		r.CommissionAtIssueBPS > r.CommissionMaxBPS || r.CommissionPolicy.ID == "" || r.CommissionPolicy.Version == "" ||
 		r.SettlementPolicy.ID == "" || r.SettlementPolicy.Version == "" || len(r.SettlementSchedule) == 0 {
 		return errors.New("invalid merchant agreement financial constraints")
+	}
+
+	if r.PointLimits != nil && (!r.PointLimits.Valid() || max(r.Schedule.RepaymentTenureMonths(), 1) > r.PointLimits.MaxRepaymentTenureMonths) {
+		return errors.New("invalid acceptance point purchase limits")
 	}
 
 	shares := make([]RateBPS, 0, len(r.SettlementSchedule))

@@ -95,8 +95,10 @@ func TestPointReadinessRetainsUnverifiedGatesWithCoveredTerms(t *testing.T) {
 	settlement := []model.AgreementSettlementTerm{{MonthOffset: 1, DayOfMonth: 5, ShareBPS: 10000}}
 	commissionPolicy := model.AgreementPolicyRef{ID: "commission", Version: "1"}
 	settlementPolicy := model.AgreementPolicyRef{ID: "settlement", Version: "1"}
+	limits := model.PointPurchaseLimits{Currency: model.IRRCurrency, MaxPurchaseAmountMinor: 5000, MaxRepaymentTenureMonths: 12, EnableInstallments: true, ProvisioningPolicy: model.AgreementPolicyRef{ID: "provisioning", Version: "1"}}
 	row := model.MerchantAgreementCommercialRow{
-		PlanID: plan.PlanID, PlanVersionID: plan.ID, PlanVersion: plan.Version, PlanCode: "test_plan",
+		PointLimits: &limits,
+		PlanID:      plan.PlanID, PlanVersionID: plan.ID, PlanVersion: plan.Version, PlanCode: "test_plan",
 		InstallmentCount: 2, InitialPaymentRequired: true, Schedule: schedule,
 		Channel: model.PaymentLinkPurchaseChannel, CommissionAtIssueBPS: 200, CommissionMinBPS: 100, CommissionMaxBPS: 300,
 		CommissionPolicy: commissionPolicy, SettlementPolicy: settlementPolicy, SettlementSchedule: settlement,
@@ -121,6 +123,7 @@ func TestPointReadinessRetainsUnverifiedGatesWithCoveredTerms(t *testing.T) {
 			Status: model.ApprovedEligibilityStatus,
 		},
 		Current: model.PointFinancialTerms{
+			PurchaseLimits:    limits,
 			AcceptancePointID: point.ID, Currency: model.IRRCurrency, CommissionBPS: 200,
 			CommissionPolicy: commissionPolicy, SettlementPolicy: settlementPolicy, SettlementSchedule: settlement,
 		},

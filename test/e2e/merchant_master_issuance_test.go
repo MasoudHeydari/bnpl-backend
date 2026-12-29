@@ -388,6 +388,7 @@ func verifyDevelopmentAnnexHTTP(
 		"merchant_id": merchant, "point_id": point, "plan_id": plan, "plan_version_id": version, "status": "approved",
 	}, http.StatusOK)
 
+	seedAnnexProvisioningPolicy(t, ctx, app)
 	seedAnnexPointPolicy(t, ctx, app, point, merchantcommission.FamilyCode, `{"default_rate_bps":123,"channel_rates":{},"currency":"IRR"}`)
 	seedAnnexPointPolicy(t, ctx, app, point, merchantsettlement.FamilyCode,
 		`{"installments":[{"month_offset":1,"day_of_month":5,"share_bps":10000}],"business_day_adjustment":"none"}`,
@@ -1017,6 +1018,17 @@ func seedAnnexPointPolicy(
 ) {
 	t.Helper()
 
+	seedAnnexPolicy(t, ctx, app, dynamicpolicy.AcceptancePointScope, point.String(), family, configuration)
+}
+
+func seedAnnexProvisioningPolicy(t *testing.T, ctx context.Context, app *bootstrap.App) {
+	t.Helper()
+	seedAnnexPolicy(t, ctx, app, "global", "*", "merchant_provisioning", `{"max_amount_minor":5000000000,"max_tenure_months":12,"enable_installments":true,"enable_monthly":true}`)
+}
+
+func seedAnnexPolicy(t *testing.T, ctx context.Context, app *bootstrap.App, scope, subject, family, configuration string) {
+	t.Helper()
+
 	policies := app.UseCases.PolicyManagement
 	definition, version := uuid.New(), uuid.New()
 	maker, checker := uuid.New(), uuid.New()
@@ -1033,7 +1045,7 @@ func seedAnnexPointPolicy(
 	}, checker)
 	require.NoError(t, err)
 	_, err = policies.Activate(ctx, policymanagementuc.AssignmentInput{
-		ID: uuid.New(), Scope: dynamicpolicy.AcceptancePointScope, SubjectID: point.String(), VersionID: version,
+		ID: uuid.New(), Scope: scope, SubjectID: subject, VersionID: version,
 		Priority: 1, ValidFrom: app.Infrastructure.Clock.Now(), Reason: "Isolated Annex E2E",
 	}, checker)
 	require.NoError(t, err)

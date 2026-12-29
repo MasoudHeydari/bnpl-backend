@@ -81,6 +81,7 @@ func TestReservePointAnnexDraftFreezesApprovedScope(t *testing.T) {
 	}
 	bindPlan()
 	policies.terms = model.PointFinancialTerms{
+		PurchaseLimits:    model.PointPurchaseLimits{Currency: model.IRRCurrency, MaxPurchaseAmountMinor: 5_000_000_000, MaxRepaymentTenureMonths: 12, EnableInstallments: true, ProvisioningPolicy: model.AgreementPolicyRef{ID: "provisioning", Version: "1"}},
 		AcceptancePointID: point.ID, Currency: model.IRRCurrency, CommissionBPS: 200,
 		CommissionPolicy:   model.AgreementPolicyRef{ID: "point-commission", Version: "1"},
 		SettlementPolicy:   model.AgreementPolicyRef{ID: "point-settlement", Version: "1"},

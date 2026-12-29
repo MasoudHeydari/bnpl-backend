@@ -32,8 +32,10 @@ func TestPointCommercialTermsAreExactAndBounded(t *testing.T) {
 		InstallmentCount: 2, InitialPaymentRequired: true, ScheduleJSON: rawSchedule, PublishedAt: &now,
 	}
 	settlement := []AgreementSettlementTerm{{MonthOffset: 1, DayOfMonth: 5, ShareBPS: 10000}}
+	limits := PointPurchaseLimits{Currency: IRRCurrency, MaxPurchaseAmountMinor: 5000, MaxRepaymentTenureMonths: 12, EnableInstallments: true, ProvisioningPolicy: AgreementPolicyRef{ID: "provisioning", Version: "1"}}
 	row := MerchantAgreementCommercialRow{
-		PlanID: plan.PlanID, PlanVersionID: plan.ID, PlanVersion: plan.Version, PlanCode: "test_plan",
+		PointLimits: &limits,
+		PlanID:      plan.PlanID, PlanVersionID: plan.ID, PlanVersion: plan.Version, PlanCode: "test_plan",
 		InstallmentCount: 2, InitialPaymentRequired: true, Schedule: schedule,
 		Channel: PaymentLinkPurchaseChannel, CommissionAtIssueBPS: 200, CommissionMinBPS: 100, CommissionMaxBPS: 300,
 		CommissionPolicy: AgreementPolicyRef{ID: "commission", Version: "v1"},
@@ -54,6 +56,7 @@ func TestPointCommercialTermsAreExactAndBounded(t *testing.T) {
 			MerchantProfileID: profile, AcceptancePointID: point.ID, Channel: PaymentLinkPurchaseChannel, Status: ApprovedEligibilityStatus,
 		},
 		Current: PointFinancialTerms{
+			PurchaseLimits:    limits,
 			AcceptancePointID: point.ID, Currency: IRRCurrency, CommissionBPS: 300,
 			CommissionPolicy: AgreementPolicyRef{ID: "commission", Version: "v2"},
 			SettlementPolicy: AgreementPolicyRef{ID: "settlement", Version: "v2"}, SettlementSchedule: settlement,
@@ -78,7 +81,8 @@ func TestPointCommercialTermsAreExactAndBounded(t *testing.T) {
 		"other settlement": func(c *PointCommercialCheck) {
 			c.Current.SettlementSchedule = []AgreementSettlementTerm{{MonthOffset: 2, DayOfMonth: 5, ShareBPS: 10000}}
 		},
-		"inactive master": func(c *PointCommercialCheck) { c.Master.Status = SuspendedAgreementStatus },
+		"no current provisioning": func(c *PointCommercialCheck) { c.Current.PurchaseLimits = PointPurchaseLimits{} },
+		"inactive master":         func(c *PointCommercialCheck) { c.Master.Status = SuspendedAgreementStatus },
 	} {
 		t.Run(name, func(t *testing.T) {
 			candidate := check
@@ -104,6 +108,7 @@ func TestPointCommercialTermsAreExactAndBounded(t *testing.T) {
 		require.Equal(t, input.Current.CommissionBPS, frozen.Rows[0].CommissionMinBPS)
 		require.Equal(t, input.Current.CommissionBPS, frozen.Rows[0].CommissionMaxBPS)
 		require.Equal(t, input.Current.SettlementPolicy, frozen.Rows[0].SettlementPolicy)
+		require.Equal(t, input.Current.PurchaseLimits, *frozen.Rows[0].PointLimits)
 		input.Current.SettlementSchedule[0].DayOfMonth++
 		require.Equal(t, settlement, frozen.Rows[0].SettlementSchedule)
 		_, err = draft.RequirePointCommercialTerms(input)

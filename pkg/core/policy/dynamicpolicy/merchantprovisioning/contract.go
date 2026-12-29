@@ -23,15 +23,17 @@ func (e *DeclarationError) Unwrap() error { return ErrInvalidDeclaration }
 type Policy interface {
 	Ref() policy.Ref
 	Evaluate(model.MerchantSelfDeclaration) (Terms, error)
+	// PointLimits returns the published platform ceilings without a merchant declaration.
+	PointLimits() model.PointPurchaseLimits
 }
 
 // Terms are the accepted declared limits and the initial BNPL-owned account settings.
 type Terms struct {
-	Limits             model.MerchantSelfDeclaration
-	FundingModels      []model.FundingModel
-	SettlementModels   []model.SettlementModel
-	Currencies         []model.Currency
-	RiskTier           model.RiskTier
-	Jurisdiction       model.Jurisdiction
-	CreditKinds        []model.CreditKind
+	Limits           model.MerchantSelfDeclaration
+	FundingModels    []model.FundingModel
+	SettlementModels []model.SettlementModel
+	Currencies       []model.Currency
+	RiskTier         model.RiskTier
+	Jurisdiction     model.Jurisdiction
+	CreditKinds      []model.CreditKind
 }

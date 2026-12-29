@@ -323,6 +323,8 @@ func (uc *UseCase) assessPointCredit(
 		Now: now, RequestedAmountMinor: terms.AmountMinor, Currency: terms.Currency,
 		CustomerProfile: buyer, MerchantProfile: merchant, AcceptancePoint: &point,
 		AcceptedPointCurrency:            state.Legal.Offer.Currency,
+		PointMaxPurchaseAmountMinor:      min(state.Legal.Offer.AcceptedPurchaseLimits.MaxPurchaseAmountMinor, state.Legal.Offer.CurrentPurchaseLimits.MaxPurchaseAmountMinor),
+		PointMaxRepaymentTenureMonths:    min(state.Legal.Offer.AcceptedPurchaseLimits.MaxRepaymentTenureMonths, state.Legal.Offer.CurrentPurchaseLimits.MaxRepaymentTenureMonths),
 		PublishedPointActivationRevision: terms.PublishedActivationRevision,
 		CreditAccount:                    credit, HasCreditAccount: hasCredit,
 	})

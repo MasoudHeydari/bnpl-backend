@@ -31,6 +31,10 @@ func (r *Runtime) CurrentPointCheckoutWithPlan(
 		return nil, CheckoutFinancingPlanResolution{}, fmt.Errorf("%s: exact point policy input is required", op)
 	}
 
+	if !offer.AllowsPurchase(amount, kind) {
+		return nil, CheckoutFinancingPlanResolution{}, ErrNoEligibleCheckoutFinancingPlan
+	}
+
 	evaluator, _, evidence, err := r.currentCheckoutWithEvidence(
 		ctx,
 		tx,

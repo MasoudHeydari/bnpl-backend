@@ -415,6 +415,7 @@ func activatePublishedPointLinkFixture(t *testing.T, planCodes ...string) publis
 	client.post("/admin/merchant/onboarding-points/eligibility", onboardingCommand(grant), map[string]any{
 		"merchant_id": merchant, "point_id": point, "plan_id": plan, "plan_version_id": planVersion, "status": "approved",
 	}, http.StatusOK)
+	seedAnnexProvisioningPolicy(t, ctx, app)
 	seedAnnexPointPolicy(t, ctx, app, point, merchantcommission.FamilyCode, `{"default_rate_bps":123,"channel_rates":{},"currency":"IRR"}`)
 	seedAnnexPointPolicy(t, ctx, app, point, merchantsettlement.FamilyCode,
 		`{"installments":[{"month_offset":1,"day_of_month":5,"share_bps":10000}],"business_day_adjustment":"none"}`,

@@ -40,6 +40,7 @@ const legalAnnexHTML = `<section dir="rtl" lang="fa" style="page-break-before:al
 <h3>طرح {{.PlanCode}}، نسخهٔ {{.PlanVersion}}، کانال {{.Channel}}</h3>
 <p>تعداد اقساط {{.InstallmentCount}}، پیش&#8204;پرداخت {{if .InitialPaymentRequired}}الزامی{{else}}غیرالزامی{{end}}.</p>
 <ul>{{range .Schedule.Installments}}<li>قسط {{.Sequence}}: {{.DueKind}}؛ فاصلهٔ ماهانه {{.Months}}</li>{{end}}</ul>
+{{with .PointLimits}}<p>سقف مبلغ هر خرید: {{.MaxPurchaseAmountMinor}} واحد خرد {{.Currency}}؛ حداکثر مدت بازپرداخت: {{.MaxRepaymentTenureMonths}} ماه. مرجع سیاست: {{.ProvisioningPolicy.ID}} / {{.ProvisioningPolicy.Version}}.</p>{{end}}
 <p>کارمزد: {{.CommissionAtIssueBPS}} واحد پایه در زمان صدور، در دامنهٔ الزام&#8204;آور {{.CommissionMinBPS}} تا {{.CommissionMaxBPS}} واحد پایه.</p>
 <ul>{{range .SettlementSchedule}}<li>سهم تسویه {{.ShareBPS}} واحد پایه، روز {{.DayOfMonth}} از ماه جلالی با فاصلهٔ {{.MonthOffset}} ماه.</li>{{end}}</ul>
 {{end}}

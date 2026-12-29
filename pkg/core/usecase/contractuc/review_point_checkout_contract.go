@@ -326,6 +326,7 @@ func matchesPointContractTerms(
 		allocation.FinancingPlanID == offer.PlanID && allocation.FinancingPlanVersionID == offer.PlanVersionID &&
 		allocation.FinancingPlanCode == offer.PlanCode && allocation.InstallmentCount == offer.InstallmentCount &&
 		allocation.InitialPaymentRequired == offer.InitialPaymentRequired && allocation.Currency == offer.Currency &&
+		offer.AllowsPurchase(allocation.RequestedAmountMinor, allocation.CreditKind) &&
 		allocation.AgreementID == offer.Annex.ID && allocation.AgreementTemplateID == offer.Annex.TemplateID &&
 		allocation.AgreementTemplateVersion == offer.Annex.TemplateVersion
 }

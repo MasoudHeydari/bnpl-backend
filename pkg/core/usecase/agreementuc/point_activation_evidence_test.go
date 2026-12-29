@@ -56,6 +56,7 @@ func TestLockPointActivationEvidenceDoesNotRequireCheckout(t *testing.T) {
 			rawSchedule, err := json.Marshal(schedule)
 			require.NoError(t, err)
 			policies.terms = model.PointFinancialTerms{
+				PurchaseLimits:    model.PointPurchaseLimits{Currency: model.IRRCurrency, MaxPurchaseAmountMinor: 5_000_000_000, MaxRepaymentTenureMonths: 12, EnableInstallments: true, ProvisioningPolicy: model.AgreementPolicyRef{ID: "provisioning", Version: "1"}},
 				AcceptancePointID: pointID, Currency: model.IRRCurrency, CommissionBPS: 200,
 				CommissionPolicy:   model.AgreementPolicyRef{ID: "point-commission", Version: "1"},
 				SettlementPolicy:   model.AgreementPolicyRef{ID: "point-settlement", Version: "1"},
@@ -67,6 +68,7 @@ func TestLockPointActivationEvidenceDoesNotRequireCheckout(t *testing.T) {
 					Schema: model.AgreementSnapshotVersion, Currency: model.IRRCurrency,
 					Rows: []model.MerchantAgreementCommercialRow{{
 						PlanID: planID, PlanVersionID: versionID, PlanVersion: 1, PlanCode: "test_plan",
+						PointLimits:      &policies.terms.PurchaseLimits,
 						InstallmentCount: 2, InitialPaymentRequired: true, Schedule: schedule,
 						Channel: model.PaymentLinkPurchaseChannel, CommissionAtIssueBPS: 200, CommissionMinBPS: 200, CommissionMaxBPS: 200,
 						CommissionPolicy: policies.terms.CommissionPolicy, SettlementPolicy: policies.terms.SettlementPolicy,

@@ -154,7 +154,7 @@ func (uc *UseCase) lockPointCommercialInputs(
 	}
 
 	check := model.PointCommercialCheck{
-		Point: point, Master: master, Plan: version, Current: current, At: uc.clock.Now().UTC(),
+		Point: point, Master: master, Plan: version, CreditKind: plan.CreditKind, Current: current, At: uc.clock.Now().UTC(),
 		PlanGrant: model.PointPlanEligibility{
 			MerchantProfileID: eligibility.MerchantProfileID, AcceptancePointID: eligibility.AcceptancePointID,
 			PlanVersionID: eligibility.PlanVersionID, Status: grant.Status,

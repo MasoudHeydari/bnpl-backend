@@ -31,10 +31,47 @@ type PointChannelEligibility struct {
 	Status            EligibilityStatus
 }
 
+// PointPurchaseLimits are platform-owned ceilings frozen in a Point Annex.
+// They are distinct from the financed principal and buyer credit limits.
+type PointPurchaseLimits struct {
+	Currency                 Currency           `json:"currency"`
+	MaxPurchaseAmountMinor   uint64             `json:"max_purchase_amount_minor"`
+	MaxRepaymentTenureMonths uint               `json:"max_repayment_tenure_months"`
+	EnableInstallments       bool               `json:"enable_installments"`
+	EnableMonthly            bool               `json:"enable_monthly"`
+	ProvisioningPolicy       AgreementPolicyRef `json:"provisioning_policy"`
+}
+
+// Valid checks the immutable governing policy provenance and explicit limits.
+func (l PointPurchaseLimits) Valid() bool {
+	return l.Currency.IsValid() && l.MaxPurchaseAmountMinor > 0 &&
+		l.MaxRepaymentTenureMonths > 0 && (l.EnableInstallments || l.EnableMonthly) &&
+		l.ProvisioningPolicy.ID != "" && l.ProvisioningPolicy.Version != ""
+}
+
+// AllowsPlan checks the actual repayment duration, not installment count.
+func (l PointPurchaseLimits) AllowsPlan(kind CreditKind, schedule FinancingSchedule) bool {
+	return l.Valid() && l.AllowsCreditKind(kind) &&
+		max(schedule.RepaymentTenureMonths(), 1) <= l.MaxRepaymentTenureMonths
+}
+
+// AllowsCreditKind verifies the credit product enabled by the platform.
+func (l PointPurchaseLimits) AllowsCreditKind(kind CreditKind) bool {
+	switch EffectiveCreditKind(kind) {
+	case PayInInstallmentsCreditKind:
+		return l.EnableInstallments
+	case PayNextMonthCreditKind:
+		return l.EnableMonthly
+	default:
+		return false
+	}
+}
+
 // PointFinancialTerms is the evaluation of the exact point-scoped policies
 // whose immutable refs will be retained by the future origination writer.
 type PointFinancialTerms struct {
 	AcceptancePointID     MerchantAcceptancePointID
+	PurchaseLimits        PointPurchaseLimits
 	Currency              Currency
 	CommissionBPS         RateBPS
 	CommissionUsedDefault bool
@@ -49,6 +86,7 @@ type PointCommercialCheck struct {
 	Point        MerchantAcceptancePoint
 	Master       Agreement
 	Plan         FinancingPlanVersion
+	CreditKind   CreditKind
 	PlanGrant    PointPlanEligibility
 	ChannelGrant PointChannelEligibility
 	Current      PointFinancialTerms
@@ -98,6 +136,8 @@ func (a Agreement) RequirePointCommercialTerms(check PointCommercialCheck) (Merc
 			row.PlanVersion == check.Plan.Version && row.InstallmentCount == check.Plan.InstallmentCount &&
 			row.InitialPaymentRequired == check.Plan.InitialPaymentRequired &&
 			reflect.DeepEqual(row.Schedule, schedule) &&
+			row.PointLimits != nil && row.PointLimits.Currency == accepted.Currency &&
+			row.PointLimits.AllowsPlan(check.CreditKind, schedule) && current.PurchaseLimits.AllowsPlan(check.CreditKind, schedule) &&
 			row.AllowsFinancialTerms(current.CommissionBPS, current.SettlementSchedule) {
 			return row, nil
 		}
@@ -133,12 +173,17 @@ func (a Agreement) FreezePointAnnexTerms(
 	}
 
 	current := check.Current
+	if !current.PurchaseLimits.AllowsPlan(plan.CreditKind, schedule) {
+		return MerchantAgreementTerms{}, ErrPointTermsNotCovered
+	}
+
+	limits := current.PurchaseLimits
 	terms := MerchantAgreementTerms{
 		Schema: AgreementSnapshotVersion, Currency: current.Currency,
 		Rows: []MerchantAgreementCommercialRow{{
 			PlanID: plan.ID, PlanVersionID: check.Plan.ID, PlanVersion: check.Plan.Version, PlanCode: plan.Code,
 			InstallmentCount: check.Plan.InstallmentCount, InitialPaymentRequired: check.Plan.InitialPaymentRequired,
-			Schedule: schedule, Channel: PaymentLinkPurchaseChannel,
+			Schedule: schedule, Channel: PaymentLinkPurchaseChannel, PointLimits: &limits,
 			CommissionAtIssueBPS: current.CommissionBPS,
 			CommissionMinBPS:     current.CommissionBPS, CommissionMaxBPS: current.CommissionBPS,
 			CommissionPolicy: current.CommissionPolicy, SettlementPolicy: current.SettlementPolicy,
@@ -160,6 +205,7 @@ func (check PointCommercialCheck) hasExactPointTerms() bool {
 		current.AcceptancePointID == p.ID && plan.Status.IsApproved() && channel.Status.IsApproved() &&
 		check.Plan.IsPublished() && !plan.PlanVersionID.IsZero() && plan.PlanVersionID == check.Plan.ID &&
 		channel.Channel == PaymentLinkPurchaseChannel &&
+		current.PurchaseLimits.Valid() && current.PurchaseLimits.Currency == current.Currency &&
 		current.CommissionPolicy.ID != "" && current.CommissionPolicy.Version != "" &&
 		current.SettlementPolicy.ID != "" && current.SettlementPolicy.Version != ""
 }

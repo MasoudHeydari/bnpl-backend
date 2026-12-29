@@ -159,6 +159,9 @@ type EligibilityInput struct {
 	AcceptancePoint *model.MerchantAcceptancePoint
 	// AcceptedPointCurrency is the currency of the locked, accepted Annex for the exact Point and plan.
 	AcceptedPointCurrency model.Currency
+	// PointMaxPurchaseAmountMinor and PointMaxRepaymentTenureMonths are the intersection of accepted and current limits.
+	PointMaxPurchaseAmountMinor   uint64
+	PointMaxRepaymentTenureMonths uint
 	// PublishedPointActivationRevision is the exact current revision of the locked published link; zero is internal preparation.
 	PublishedPointActivationRevision int64
 	// CreditAccount is the customer's current BNPL credit-capacity snapshot.

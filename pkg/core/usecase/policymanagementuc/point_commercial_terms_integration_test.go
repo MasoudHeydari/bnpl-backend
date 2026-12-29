@@ -13,6 +13,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy"
 	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/merchantcommission"
+	merchantprovisioningv1 "github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/merchantprovisioning/v1"
 	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/merchantsettlement"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/policymanagementuc"
@@ -48,6 +49,8 @@ func TestExactPointPolicySelectionPostgres(t *testing.T) {
 		return model.MerchantAcceptancePoint{ID: id, MerchantProfileID: profile}
 	}
 	a, b := addPoint(), addPoint()
+	provisioningID, provisioning := f.newPublished(t, merchantprovisioningv1.FamilyCode, `{"max_amount_minor":5000000,"max_tenure_months":12,"enable_installments":true,"enable_monthly":false}`)
+	f.mustActivate(t, provisioning, "global", "*", 1)
 	_, standard := f.newPublished(t, merchantcommission.FamilyCode, `{"default_rate_bps":99,"channel_rates":{},"currency":"IRR"}`)
 	commissionID, special := f.newPublished(t, merchantcommission.FamilyCode, `{"default_rate_bps":123,"channel_rates":{},"currency":"IRR"}`)
 	settlementID, settlement := f.newPublished(t, merchantsettlement.FamilyCode,
@@ -65,8 +68,9 @@ func TestExactPointPolicySelectionPostgres(t *testing.T) {
 					return err
 				}
 
-				require.Len(t, evidence, 2)
-				for _, selection := range evidence {
+				require.Len(t, evidence, 3)
+				require.Equal(t, "global", evidence[0].Selection.Selected[0].Scope)
+				for _, selection := range evidence[1:] {
 					require.Len(t, selection.Selection.Selected, 1)
 					require.Equal(t, point.ID.String(), selection.Selection.Selected[0].SubjectID)
 				}
@@ -78,6 +82,9 @@ func TestExactPointPolicySelectionPostgres(t *testing.T) {
 
 	terms, err := read(a)
 	require.NoError(t, err)
+	require.EqualValues(t, 5000000, terms.PurchaseLimits.MaxPurchaseAmountMinor)
+	require.EqualValues(t, 12, terms.PurchaseLimits.MaxRepaymentTenureMonths)
+	require.Equal(t, provisioningID.String(), terms.PurchaseLimits.ProvisioningPolicy.ID)
 	require.Equal(t, model.RateBPS(123), terms.CommissionBPS)
 	require.Equal(t, commissionID.String(), terms.CommissionPolicy.ID)
 	require.Equal(t, settlementID.String(), terms.SettlementPolicy.ID)

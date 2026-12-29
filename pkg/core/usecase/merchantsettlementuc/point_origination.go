@@ -67,6 +67,7 @@ func (uc *UseCase) FreezePointOriginationTx(
 		offer.PlanCode != contract.FinancingPlanCode || offer.Currency != contract.Currency ||
 		offer.Annex.ID != contract.AgreementID || offer.Annex.TemplateID != contract.AgreementTemplateID ||
 		offer.Annex.TemplateVersion != contract.AgreementTemplateVersion ||
+		!offer.AllowsPurchase(contract.RequestedAmountMinor, contract.CreditKind) ||
 		evidence.Legal.MasterConsentCommandID != binding.MasterConsentCommandID ||
 		evidence.Legal.AnnexConsentCommandID != binding.AnnexConsentCommandID {
 		return cerr.Conflict(fmt.Errorf("%s: contract differs from exact plan or accepted point agreements", op))
