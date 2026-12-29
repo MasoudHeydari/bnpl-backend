@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/parstis/bnpl-backend/internal/buildprofile"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantacceptancepointrp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantonboardingdraftrp"
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
@@ -22,7 +21,7 @@ func (a *App) AutoActivateMerchantPoint(
 ) (merchantparticipationuc.AutoActivatePointOutput, error) {
 	const op = "bootstrap.App.AutoActivateMerchantPoint"
 
-	if !buildprofile.IsDevelopment() || a.UseCases.DevelopmentOnboardingDrafts == nil {
+	if a.UseCases.DevelopmentOnboardingDrafts == nil {
 		return merchantparticipationuc.AutoActivatePointOutput{}, cerr.ResourceNotFound(fmt.Errorf("%s: point onboarding is unavailable", op))
 	}
 

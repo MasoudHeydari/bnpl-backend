@@ -562,16 +562,16 @@ func TestConfig_Validate_PaymentReturnURLRequired(t *testing.T) {
 	require.Contains(t, err.Error(), "external.financial_core.payment_return_url")
 }
 
-func TestConfig_Validate_ProductionSwaggerForbidden(t *testing.T) {
+func TestConfig_Validate_SwaggerConfigurableInBothProfiles(t *testing.T) {
 	t.Parallel()
 
-	cfg := validConfig()
-	cfg.Runtime.Environment = "production"
-	cfg.Gin.Swagger.Enabled = true
-
-	err := cfg.Validate()
-	require.Error(t, err)
-	require.Contains(t, err.Error(), "gin.swagger.enabled must be false in production")
+	for _, environment := range []string{"development", "production"} {
+		for _, enabled := range []bool{false, true} {
+			cfg := validConfig()
+			cfg.Gin.Swagger.Enabled = enabled
+			require.NoError(t, cfg.Gin.validate(environment))
+		}
+	}
 }
 
 func TestConfig_Validate_ProductionCircuitBreakerNoopForbidden(t *testing.T) {

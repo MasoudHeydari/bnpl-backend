@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/parstis/bnpl-backend/internal/buildprofile"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantacceptancepointrp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantonboardingdraftrp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin"
@@ -48,16 +47,13 @@ func (a *App) RegisterRoutes(e *gin.Engine) error {
 	var developmentMasterDrafts repo.MerchantOnboardingDraft
 	var developmentPoints merchantparticipationrs.DevelopmentPointRepositories
 	var wizardStatus *merchantparticipationuc.OnboardingWizardReader
-	if buildprofile.IsDevelopment() {
+	if a.UseCases.DevelopmentOnboardingDrafts != nil {
 		developmentMasterDrafts = merchantonboardingdraftrp.New()
 		developmentPoints = merchantparticipationrs.DevelopmentPointRepositories{
 			Profiles: a.Repos.MerchantProfile,
 			Points:   merchantacceptancepointrp.New(),
 			Plans:    a.Repos.FinancingPlan,
 		}
-	}
-
-	if buildprofile.IsDevelopment() && a.UseCases.DevelopmentOnboardingDrafts != nil {
 		var err error
 		wizardStatus, err = merchantparticipationuc.NewOnboardingWizardReader(
 			a.Pool, a.Infrastructure.Clock, merchantonboardingdraftrp.ReadWizardSnapshot,

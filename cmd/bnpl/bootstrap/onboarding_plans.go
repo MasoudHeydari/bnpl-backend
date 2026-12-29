@@ -6,7 +6,6 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/parstis/bnpl-backend/internal/buildprofile"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantacceptancepointrp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantonboardingdraftrp"
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
@@ -27,7 +26,7 @@ func (a *App) SelectMerchantOnboardingPlans(ctx context.Context, draftID model.M
 func (a *App) selectMerchantOnboardingPlans(ctx context.Context, draftID model.MerchantOnboardingDraftID, commandID uuid.UUID, versions []model.FinancingPlanVersionID) (merchantparticipationuc.OnboardingPlanSelectionOutput, error) {
 	const op = "bootstrap.App.selectMerchantOnboardingPlans"
 	drafts := a.UseCases.DevelopmentOnboardingDrafts
-	if !buildprofile.IsDevelopment() || drafts == nil || a.UseCases.Agreement == nil {
+	if drafts == nil || a.UseCases.Agreement == nil {
 		return merchantparticipationuc.OnboardingPlanSelectionOutput{}, cerr.ResourceNotFound(fmt.Errorf("%s: point onboarding is unavailable", op))
 	}
 

@@ -5,7 +5,6 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
-	"github.com/parstis/bnpl-backend/internal/buildprofile"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/middleware"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/permission"
@@ -18,7 +17,7 @@ const onboardingDraftPath = "/merchant/onboarding-draft"
 // RegisterDevelopmentOnboarding exposes only private draft progress; it
 // grants no participation, contractual or checkout authority.
 func RegisterDevelopmentOnboarding(router *gin.RouterGroup, drafts *merchantparticipationuc.OnboardingDrafts) {
-	if !buildprofile.IsDevelopment() || drafts == nil {
+	if drafts == nil {
 		return
 	}
 
@@ -46,11 +45,11 @@ type DevelopmentPointRepositories struct {
 	Plans    repo.FinancingPlan
 }
 
-// RegisterDevelopmentPointBinding exposes the administrative binding command in Development only.
+// RegisterDevelopmentPointBinding exposes the administrative binding command under the existing permission checks.
 func RegisterDevelopmentPointBinding(
 	router *gin.RouterGroup, drafts *merchantparticipationuc.OnboardingDrafts, repositories DevelopmentPointRepositories,
 ) {
-	if !buildprofile.IsDevelopment() || drafts == nil || repositories.Profiles == nil || repositories.Points == nil {
+	if drafts == nil || repositories.Profiles == nil || repositories.Points == nil {
 		return
 	}
 
@@ -74,10 +73,10 @@ type developmentPointResource struct {
 // AutoPointActivation is the internal, merchant-scoped progression command.
 type AutoPointActivation func(context.Context, merchantparticipationuc.AutoActivatePointInput) (merchantparticipationuc.AutoActivatePointOutput, error)
 
-// RegisterDevelopmentPointActivation exposes automatic point activation only
-// in the same Development profile as the onboarding Wizard.
+// RegisterDevelopmentPointActivation exposes automatic point activation under
+// the same workspace and permission checks as the onboarding Wizard.
 func RegisterDevelopmentPointActivation(router *gin.RouterGroup, activate AutoPointActivation) {
-	if !buildprofile.IsDevelopment() || activate == nil {
+	if activate == nil {
 		return
 	}
 
@@ -134,9 +133,9 @@ func Register(router *gin.RouterGroup, uc *merchantparticipationuc.UseCase) {
 }
 
 // RegisterOnboardingWizardStatus exposes only the scoped status projection in
-// the same build profile as the point-based onboarding commands.
+// both application profiles alongside the point-based onboarding commands.
 func RegisterOnboardingWizardStatus(router *gin.RouterGroup, reader *merchantparticipationuc.OnboardingWizardReader) {
-	if !buildprofile.IsDevelopment() || reader == nil {
+	if reader == nil {
 		return
 	}
 
@@ -179,10 +178,10 @@ type ReviewOnboardingApplication func(context.Context, merchantparticipationuc.R
 type ListOnboardingApplications func(context.Context, permission.AuthContext, merchantparticipationuc.AdminListOnboardingInput) (merchantparticipationuc.AdminListOnboardingOutput, error)
 
 // RegisterPointLifecycle exposes the exact independent merchant and admin
-// lifecycle commands under the current onboarding build boundary. No direct
+// lifecycle commands within the existing authenticated onboarding resource. No direct
 // activation or broader workspace access is introduced.
 func RegisterPointLifecycle(router *gin.RouterGroup, drafts *merchantparticipationuc.OnboardingDrafts, repositories DevelopmentPointRepositories) {
-	if !buildprofile.IsDevelopment() || drafts == nil || repositories.Profiles == nil || repositories.Points == nil {
+	if drafts == nil || repositories.Profiles == nil || repositories.Points == nil {
 		return
 	}
 
@@ -221,7 +220,7 @@ func RegisterApplicationCommands(
 	reader *merchantparticipationuc.OnboardingWizardReader,
 	opts ApplicationCommandOptions,
 ) {
-	if !buildprofile.IsDevelopment() || drafts == nil || reader == nil || opts.Advance == nil || opts.Review == nil || opts.List == nil || opts.SelectPlans == nil {
+	if drafts == nil || reader == nil || opts.Advance == nil || opts.Review == nil || opts.List == nil || opts.SelectPlans == nil {
 		return
 	}
 

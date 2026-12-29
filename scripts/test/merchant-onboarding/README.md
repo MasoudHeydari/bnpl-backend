@@ -134,7 +134,9 @@ The first activation revision is 1; the initial pending lifecycle revision is
 0. Obtain both from the actual wizard, not guessed constants. Publication is an
 explicit operation, and its token is not emitted to shared state or printed by
 this CLI. Supply a new private `--token-output` file only if you need the token.
-The onboarding transport is currently registered in the Development build only.
+The authenticated onboarding transport is registered in both application build profiles.
+The development simulator and fake providers remain separate and development-only;
+run this manual flow only against the isolated test environment described above.
 The CLI does not silently execute admin review, eligibility approval, or acceptance
 on behalf of the signer. For a real exception, use the authorized admin actor
 with participation read/manage permissions:

@@ -33,6 +33,8 @@ func TestNewUseCases_NoopConfig(t *testing.T) {
 	require.NotNil(t, usecases.CheckoutSession)
 	require.NotNil(t, usecases.Collections)
 	require.NotNil(t, usecases.MerchantParticipation)
+	require.NotNil(t, usecases.DevelopmentOnboardingDrafts)
+	require.NotNil(t, usecases.DevelopmentPointAnnexPolicies)
 	require.NotNil(t, usecases.MerchantSettlement)
 	require.NotNil(t, usecases.PolicyManagement)
 	require.NotNil(t, usecases.RepaymentReminder)

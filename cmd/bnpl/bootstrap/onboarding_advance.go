@@ -5,7 +5,6 @@ import (
 	"fmt"
 
 	"github.com/google/uuid"
-	"github.com/parstis/bnpl-backend/internal/buildprofile"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantacceptancepointrp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantonboardingdraftrp"
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
@@ -22,7 +21,7 @@ import (
 func (a *App) AdvanceMerchantOnboardingApplication(ctx context.Context, draftID model.MerchantOnboardingDraftID) (merchantparticipationuc.OnboardingAdvanceOutput, error) {
 	const op = "bootstrap.App.AdvanceMerchantOnboardingApplication"
 	drafts := a.UseCases.DevelopmentOnboardingDrafts
-	if !buildprofile.IsDevelopment() || drafts == nil || a.UseCases.MerchantAgreement == nil || a.UseCases.Agreement == nil {
+	if drafts == nil || a.UseCases.MerchantAgreement == nil || a.UseCases.Agreement == nil {
 		return merchantparticipationuc.OnboardingAdvanceOutput{}, cerr.ResourceNotFound(fmt.Errorf("%s: point onboarding is unavailable", op))
 	}
 	reader, err := merchantparticipationuc.NewOnboardingWizardReader(a.Pool, a.Infrastructure.Clock, merchantonboardingdraftrp.ReadWizardSnapshot)
@@ -79,7 +78,7 @@ func (a *App) AdvanceMerchantOnboardingApplication(ctx context.Context, draftID 
 func (a *App) ReviewMerchantOnboardingApplication(ctx context.Context, in merchantparticipationuc.ReviewOnboardingApplicationInput) (model.OnboardingApplicationReview, error) {
 	const op = "bootstrap.App.ReviewMerchantOnboardingApplication"
 	drafts := a.UseCases.DevelopmentOnboardingDrafts
-	if !buildprofile.IsDevelopment() || drafts == nil {
+	if drafts == nil {
 		return model.OnboardingApplicationReview{}, cerr.ResourceNotFound(fmt.Errorf("%s: point onboarding is unavailable", op))
 	}
 	return drafts.ReviewApplication(ctx, merchantparticipationuc.OnboardingReviewSources{Profiles: a.Repos.MerchantProfile, ReadSnapshot: merchantonboardingdraftrp.ReadWizardSnapshotTx}, in)

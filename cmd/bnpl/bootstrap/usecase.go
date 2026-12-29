@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/parstis/bnpl-backend/internal/buildprofile"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/commandreceiptrp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/creditaccountrp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/financialcommandexecutionrp"
@@ -158,7 +157,7 @@ type UseCases struct {
 	// MerchantParticipation runs the merchant participation request lifecycle.
 	MerchantParticipation *merchantparticipationuc.UseCase
 
-	// DevelopmentOnboardingDrafts drives private V1 progress in Development.
+	// DevelopmentOnboardingDrafts drives private V1 progress in both application build profiles.
 	DevelopmentOnboardingDrafts   *merchantparticipationuc.OnboardingDrafts
 	DevelopmentPointAnnexPolicies agreementuc.PointAnnexPolicies
 
@@ -1235,24 +1234,21 @@ func (a *App) NewUseCases() (UseCases, error) {
 		return UseCases{}, fmt.Errorf("%s: construct merchant commercial terms use case: %w", op, err)
 	}
 
-	var onboardingDrafts *merchantparticipationuc.OnboardingDrafts
-	if buildprofile.IsDevelopment() {
-		reference, ok := a.External.MerchantReferenceClient.(merchantparticipationuc.OnboardingReference)
-		if !ok {
-			return UseCases{}, fmt.Errorf("%s: Merchant adapter lacks the onboarding reference contract", op)
-		}
+	reference, ok := a.External.MerchantReferenceClient.(merchantparticipationuc.OnboardingReference)
+	if !ok {
+		return UseCases{}, fmt.Errorf("%s: Merchant adapter lacks the onboarding reference contract", op)
+	}
 
-		onboardingDrafts, err = merchantparticipationuc.NewOnboardingDrafts(
-			a.Pool,
-			merchantonboardingdraftrp.New(),
-			merchantprofilerp.New(),
-			commandreceiptrp.New(),
-			a.Infrastructure.Clock,
-			reference,
-		)
-		if err != nil {
-			return UseCases{}, fmt.Errorf("%s: construct development onboarding drafts: %w", op, err)
-		}
+	onboardingDrafts, err := merchantparticipationuc.NewOnboardingDrafts(
+		a.Pool,
+		merchantonboardingdraftrp.New(),
+		merchantprofilerp.New(),
+		commandreceiptrp.New(),
+		a.Infrastructure.Clock,
+		reference,
+	)
+	if err != nil {
+		return UseCases{}, fmt.Errorf("%s: construct onboarding drafts: %w", op, err)
 	}
 
 	return UseCases{

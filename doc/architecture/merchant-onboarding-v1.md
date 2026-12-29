@@ -76,12 +76,18 @@ and definitive checkout failure/retry with both unchanged and terminated Annexes
 External Merchant, Customer and FC operations use the configured test providers;
 no working database, live payment, entitlement or payout has been changed.
 
-**Remaining gate:** Production business-route, dependency and Swagger parity is
-not yet changed. Development registrations and both Gateway configurations are
-covered by focused route tests; actual external integration and deployment are
-not established by these isolated checks. Keep Production profile restrictions,
-JWT and permissions in place until the outstanding profile change is explicitly
-approved and verified. Do not equate an accepted payment, local test entitlement,
+**Build-profile parity:** the authenticated business and operational API routes,
+application dependencies, onboarding, point agreement, and Point payment-link
+composition are shared by Development and Production builds. The committed Swagger
+contract contains 183 operations across 165 paths. Swagger is enabled only by
+`gin.swagger.enabled` in either profile; disabling it registers no UI or document
+route. No deployed configuration was enabled or changed. The Fake Simulator's
+independent listener, fake provider adapters and HTTP debug restrictions remain
+profile/environment guarded. JWT, permissions, workspace ownership, legal consent,
+financial readiness and other business guards remain unchanged.
+
+**Remaining gate:** actual external integration and deployment are not established
+by the isolated checks. Do not equate an accepted payment, local test entitlement,
 or read-only FC readiness with successful settlement or live provider conformance.
 
 ## Historical implementation assessment (28 December 2026)

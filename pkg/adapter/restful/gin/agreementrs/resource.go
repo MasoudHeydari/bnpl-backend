@@ -2,7 +2,6 @@ package agreementrs
 
 import (
 	"github.com/gin-gonic/gin"
-	"github.com/parstis/bnpl-backend/internal/buildprofile"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/middleware"
 	"github.com/parstis/bnpl-backend/pkg/core/permission"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
@@ -10,14 +9,14 @@ import (
 )
 
 // RegisterDevelopmentMaster connects the V1 workflow without altering the
-// existing formal acceptance routes. Production does not mount these routes.
+// existing formal acceptance routes. Both application build profiles mount these routes when dependencies are available.
 func RegisterDevelopmentMaster(
 	router *gin.RouterGroup,
 	uc *agreementuc.UseCase,
 	merchant *agreementuc.MerchantAccess,
 	drafts repo.MerchantOnboardingDraft,
 ) {
-	if !buildprofile.IsDevelopment() || uc == nil || merchant == nil || drafts == nil {
+	if uc == nil || merchant == nil || drafts == nil {
 		return
 	}
 
@@ -46,7 +45,7 @@ func RegisterDevelopmentPointAnnex(
 	merchant *agreementuc.MerchantAccess,
 	sources agreementuc.PointAnnexDraftSources,
 ) {
-	if !buildprofile.IsDevelopment() || uc == nil || merchant == nil ||
+	if uc == nil || merchant == nil ||
 		sources.Points == nil || sources.Plans == nil || sources.Policies == nil {
 		return
 	}

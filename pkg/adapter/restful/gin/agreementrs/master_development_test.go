@@ -6,23 +6,17 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/require"
 
-	"github.com/parstis/bnpl-backend/internal/buildprofile"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/agreementuc"
 )
 
 type testDevelopmentDrafts struct{ repo.MerchantOnboardingDraft }
 
-func TestMasterRoutesOnlyInDevelopment(t *testing.T) {
+func TestMasterRoutesInBothBuildProfiles(t *testing.T) {
 	engine := gin.New()
 	RegisterDevelopmentMaster(
 		engine.Group("/api/v1"), &agreementuc.UseCase{}, &agreementuc.MerchantAccess{}, testDevelopmentDrafts{},
 	)
-
-	if !buildprofile.IsDevelopment() {
-		require.Empty(t, engine.Routes())
-		return
-	}
 
 	paths := make([]string, 0, len(engine.Routes()))
 	for _, route := range engine.Routes() {

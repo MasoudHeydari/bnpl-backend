@@ -289,10 +289,6 @@ func (g Gin) validate(environment string) error {
 	// gates reject HTTPDebugLogger so a Development binary pointed at a
 	// production environment cannot enable unredacted exchange logging.
 	if isProductionMode(env) {
-		if g.Swagger.Enabled {
-			return fmt.Errorf("%s: gin.swagger.enabled must be false in production", op)
-		}
-
 		if g.HTTPDebugLogger.Enabled {
 			return fmt.Errorf("%s: gin.http_debug_logger.enabled must be false in production", op)
 		}

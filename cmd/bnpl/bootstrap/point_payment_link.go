@@ -3,7 +3,6 @@ package bootstrap
 import (
 	"context"
 
-	"github.com/parstis/bnpl-backend/internal/buildprofile"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantacceptancepointrp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantpaymentlinkrp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/merchantpaymentlinkrs"
@@ -17,7 +16,7 @@ import (
 // pointPaymentLinkOptions binds informational publication without making FC
 // availability a prerequisite. Financial confirmation has its own gate.
 func (a *App) pointPaymentLinkOptions() merchantpaymentlinkrs.RegisterOptions {
-	if !buildprofile.IsDevelopment() || a.UseCases.MerchantPaymentLink == nil ||
+	if a.UseCases.MerchantPaymentLink == nil ||
 		a.UseCases.Agreement == nil || a.Repos.FinancingPlan == nil || a.UseCases.DevelopmentPointAnnexPolicies == nil ||
 		a.External.MerchantReferenceClient == nil || a.External.MerchantSalesChannels == nil || a.Infrastructure.Clock == nil {
 		return merchantpaymentlinkrs.RegisterOptions{}

@@ -10,7 +10,6 @@ import (
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 
-	"github.com/parstis/bnpl-backend/internal/buildprofile"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/checkoutsessionrs"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/middleware"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/header"
@@ -20,31 +19,6 @@ import (
 )
 
 const partnerRoutePrefix = "/api/v1/partner/"
-
-func developmentOnlyMerchantOnboardingPath(path string) bool {
-	switch path {
-	case "/api/v1/admin/agreements/point-annexes", "/api/v1/admin/agreements/point-annexes/{id}/issue",
-		"/api/v1/admin/agreements/point-annexes/{id}/activate", "/api/v1/merchant/point-annexes/{id}/accept",
-		"/api/v1/merchant/onboarding-draft", "/api/v1/merchant/onboarding-draft/channel",
-		"/api/v1/merchant/onboarding-draft/seal", "/api/v1/admin/merchant/onboarding-points/bind",
-		"/api/v1/admin/merchant/onboarding-points/eligibility", "/api/v1/admin/agreements/merchant-master/{id}/activate",
-		"/api/v1/admin/agreements/merchant-master/issue", "/api/v1/merchant/master-agreements",
-		"/api/v1/merchant/master-agreements/{id}/accept", "/api/v1/merchant/onboarding/status",
-		"/api/v1/merchant/onboarding/points/{point_id}/activate",
-		"/api/v1/merchant/onboarding/points/{point_id}/lifecycle",
-		"/api/v1/admin/merchant/onboarding-points/{point_id}/lifecycle",
-		"/api/v1/merchant/onboarding/applications/{draft_id}/advance",
-		"/api/v1/merchant/onboarding/applications/{draft_id}/plans",
-		"/api/v1/admin/merchant/onboarding-applications",
-		"/api/v1/admin/merchant/onboarding-applications/{draft_id}",
-		"/api/v1/admin/merchant/onboarding-applications/{draft_id}/review",
-		"/api/v1/admin/merchant/onboarding-applications/{draft_id}/reviews":
-		return true
-
-	default:
-		return false
-	}
-}
 
 type protectedRoutePermission struct {
 	Method            string
@@ -1157,11 +1131,6 @@ func TestRegisterRoutes_RequiresExactEndpointPermission(t *testing.T) {
 			recorder := httptest.NewRecorder()
 			engine.ServeHTTP(recorder, req)
 
-			if buildprofile.IsProduction() && developmentOnlyMerchantOnboardingPath(route.SwaggerPath) {
-				require.Equal(t, http.StatusNotFound, recorder.Code)
-				return
-			}
-
 			require.Equalf(
 				t,
 				http.StatusForbidden,
@@ -1312,10 +1281,6 @@ func TestMerchantPanelRequiresResolvedWorkspace(t *testing.T) {
 			req.Header.Set(header.AuthPermissions, route.Permission.Code)
 			recorder := httptest.NewRecorder()
 			engine.ServeHTTP(recorder, req)
-			if buildprofile.IsProduction() && developmentOnlyMerchantOnboardingPath(route.SwaggerPath) {
-				require.Equal(t, http.StatusNotFound, recorder.Code)
-				return
-			}
 
 			require.Equal(t, http.StatusUnauthorized, recorder.Code)
 
@@ -1335,10 +1300,6 @@ func TestMerchantPanelRequiresResolvedWorkspace(t *testing.T) {
 // TestOnboardingAdvanceRequiresBothMerchantPermissions independently checks
 // the second mandatory permission after verified workspace extraction.
 func TestOnboardingAdvanceRequiresBothMerchantPermissions(t *testing.T) {
-	if buildprofile.IsProduction() {
-		t.Skip("current onboarding routes are restricted to Development")
-	}
-
 	cfg := noopTestConfig()
 	app := testAppWithInfrastructure(t, cfg)
 	usecases, err := app.NewUseCases()
