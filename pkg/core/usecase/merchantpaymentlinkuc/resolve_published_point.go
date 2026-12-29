@@ -2,6 +2,7 @@ package merchantpaymentlinkuc
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
@@ -78,6 +79,9 @@ func (uc *UseCase) resolvePublishedPointAfterClientLimit(
 		return nil
 	})
 	if err != nil {
+		if errors.Is(err, model.ErrPointTermsNotCovered) {
+			return PublishedPointResolution{}, conflictError("POINT_NO_ELIGIBLE_PLAN", "error.payment_link_not_usable", err)
+		}
 		return PublishedPointResolution{}, fmt.Errorf("%s: resolve point publication: %w", op, err)
 	}
 

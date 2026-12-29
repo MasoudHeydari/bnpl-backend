@@ -11,16 +11,16 @@ import (
 var _ repo.PointCheckoutPlanTxQueryer = txQueryer{}
 
 type pointCheckoutPlanRow struct {
-	PlanID    *model.FinancingPlanID        `db:"point_plan_id"`
-	VersionID *model.FinancingPlanVersionID `db:"point_plan_version_id"`
+	PlanID    *model.FinancingPlanID        `db:"selected_point_plan_id"`
+	VersionID *model.FinancingPlanVersionID `db:"selected_point_plan_version_id"`
 }
 
-// ReadPointCheckoutPlan reads only the immutable plan stored on the exact link.
-// A prepared unpublishable shadow link has no public plan selection.
+// ReadPointCheckoutPlan reads only the explicit buyer plan stored on the exact session.
+// An unselected session has no plan; no implicit link default is supplied.
 func (q txQueryer) ReadPointCheckoutPlan(ctx context.Context, source model.PointCheckoutSource) (model.PointActivationPlanSelection, error) {
 	const op = "checkoutsessionrp.txQueryer.ReadPointCheckoutPlan"
 	const statement = `
-SELECT l.point_plan_id, l.point_plan_version_id
+SELECT s.selected_point_plan_id, s.selected_point_plan_version_id
 FROM checkout_sessions s JOIN merchant_payment_links l ON l.id=s.merchant_payment_link_id
 AND l.merchant_profile_id=s.merchant_profile_id AND l.merchant_acceptance_point_id=s.merchant_acceptance_point_id
 WHERE s.id=$1 AND s.customer_id=$2 AND s.evaluation_generation=$3

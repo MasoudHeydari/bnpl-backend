@@ -101,7 +101,7 @@ WHERE l.id = $1 AND p.id = $2 AND p.merchant_profile_id = $3
 	AND (
 		(l.point_activation_revision IS NULL AND COALESCE(lifecycle.to_status, p.status) = 'pending_readiness')
 		OR (l.point_activation_revision = lifecycle.revision AND lifecycle.to_status = 'active'
-            AND NOT bnpl.point_plan_blocked(p.id, l.point_plan_id))
+            AND EXISTS (SELECT 1 FROM bnpl.point_live_plan_evidence(p.id,lifecycle.revision,clock_timestamp())))
 	)
 FOR UPDATE OF l`
 	const usableQuery = `

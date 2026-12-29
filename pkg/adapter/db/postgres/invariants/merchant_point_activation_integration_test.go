@@ -14,6 +14,7 @@ import (
 
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/agreementrp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantacceptancepointrp"
+	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantpaymentlinkrp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantprofilerp"
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
@@ -210,6 +211,24 @@ func TestPointActivationPersistsExactApprovedEvidence(t *testing.T) {
 		return count
 	}
 	require.Equal(t, 1, liveCount())
+	links := merchantpaymentlinkrp.New()
+	linkID, token := model.MerchantPaymentLinkID(uuid.New()), uuid.NewString()
+	var publication model.PublishedMerchantPointPaymentLink
+	err = withTx(func(ctx context.Context, tx repo.Tx) error {
+		var err error
+		publication, err = links.CreatePublishedPointRoot(ctx, tx, scope, active.LifecycleRevision, linkID, token, time.Now().UTC())
+		return err
+	})
+	require.NoError(t, err)
+	readLink := func() (model.PublishedMerchantPointPaymentLink, error) {
+		var result model.PublishedMerchantPointPaymentLink
+		err := f.runtime.Conn(f.ctx, func(ctx context.Context, conn repo.Conn) error {
+			var err error
+			result, err = links.GetPublishedPointLinkByToken(ctx, conn, token, time.Now().UTC())
+			return err
+		})
+		return result, err
+	}
 	require.NoError(t, addGrant(3, "approved"))
 	require.Equal(t, 1, liveCount(), "unsigned additional plan is not live")
 	var nextAnnex model.AgreementID
@@ -246,6 +265,30 @@ func TestPointActivationPersistsExactApprovedEvidence(t *testing.T) {
 		FROM d WHERE agreements.id=$1`, nextAnnex)
 	require.NoError(t, err)
 	require.Equal(t, 2, liveCount())
+	resolved, err := readLink()
+	require.NoError(t, err)
+	require.Equal(t, publication.Link.ID, resolved.Link.ID, "the new plan is available on the original link")
+	control := func(plan model.FinancingPlanID, revision int, blocked bool) {
+		_, err := f.runtime.Pool.Exec(f.ctx, `
+		INSERT INTO merchant_point_plan_controls(merchant_profile_id,acceptance_point_id,financing_plan_id,
+		 revision,axis,blocked,actor_subject_id,actor_tenant_id,actor_context_id,reason,command_id,occurred_at)
+		 VALUES ($1,$2,$3,$4,'merchant',$5,$6,gen_random_uuid(),gen_random_uuid(),'test plan pause',gen_random_uuid(),now())`, owner.ID, pointID, plan, revision, blocked, signer)
+		require.NoError(t, err)
+	}
+	control(selectedPlan.PlanID, 1, true)
+	require.Equal(t, 1, liveCount())
+	resolved, err = readLink()
+	require.NoError(t, err)
+	require.Equal(t, linkID, resolved.Link.ID, "pausing the original plan does not invalidate the shared link")
+	control(additionalPlan, 1, true)
+	require.Zero(t, liveCount())
+	_, err = readLink()
+	require.True(t, cerr.IsCode(err, cerr.CodeConflict), "%v", err)
+	require.ErrorIs(t, err, model.ErrPointTermsNotCovered)
+	control(additionalPlan, 2, false)
+	resolved, err = readLink()
+	require.NoError(t, err)
+	require.Equal(t, linkID, resolved.Link.ID, "resuming a valid plan restores the same root without rotation")
 	err = withTx(func(ctx context.Context, tx repo.Tx) error {
 		current, err := store.ReadCurrentActivation(ctx, tx, scope)
 		if err == nil {

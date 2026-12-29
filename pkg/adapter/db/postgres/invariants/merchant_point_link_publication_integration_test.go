@@ -119,7 +119,7 @@ func TestPointPaymentLinkPublicationRequiresExactCurrentActivation(t *testing.T)
 				tx,
 				nextScope,
 				revision,
-				proof.Plans[0].PointActivationPlanSelection,
+
 				id,
 				token,
 				now,
@@ -521,7 +521,7 @@ func verifyConcurrentPublishedPointRotateAndRevoke(
 			tx,
 			scope,
 			revision,
-			selection,
+
 			rootID,
 			rootToken,
 			time.Now().UTC(),

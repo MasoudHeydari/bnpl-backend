@@ -19,7 +19,6 @@ func TestIssuePointLinkFailsClosedWithoutScopeOrLiveCheckout(t *testing.T) {
 	})
 	input := IssuePointLinkInput{
 		Auth: actor, PointID: model.MerchantAcceptancePointID{5}, ExpectedActivationRevision: 1, IdempotencyKey: "new-publication",
-		Selection: model.PointActivationPlanSelection{PlanID: model.FinancingPlanID{1}, PlanVersionID: model.FinancingPlanVersionID{1}},
 	}
 	uc := &UseCase{}
 	out, err := uc.IssuePointLink(ctx, PointLinkIssuanceSources{}, input)
@@ -41,19 +40,10 @@ func TestPointPublicationFingerprintBindsExactActivation(t *testing.T) {
 		MerchantProfileID: model.MerchantProfileID{1}, ExternalMerchantID: model.ExternalMerchantID{2},
 		AcceptancePointID: model.MerchantAcceptancePointID{3},
 	}
-	selection := model.PointActivationPlanSelection{PlanID: model.FinancingPlanID{1}, PlanVersionID: model.FinancingPlanVersionID{2}}
-	old := pointPublicationFingerprint(scope, 2, selection)
-	require.Equal(t, old, pointPublicationFingerprint(scope, 2, selection))
-	require.NotEqual(t, old, pointPublicationFingerprint(scope, 5, selection))
+	old := pointPublicationFingerprint(scope, 2)
+	require.Equal(t, old, pointPublicationFingerprint(scope, 2))
+	require.NotEqual(t, old, pointPublicationFingerprint(scope, 5))
 	require.Contains(t, old, "|public-point|")
-
-	changedPlan := selection
-	changedPlan.PlanID = model.FinancingPlanID{3}
-	require.NotEqual(t, old, pointPublicationFingerprint(scope, 2, changedPlan))
-	changedVersion := selection
-	changedVersion.PlanVersionID = model.FinancingPlanVersionID{4}
-	require.NotEqual(t, old, pointPublicationFingerprint(scope, 2, changedVersion))
-
 	scope.AcceptancePointID = model.MerchantAcceptancePointID{4}
-	require.NotEqual(t, old, pointPublicationFingerprint(scope, 2, selection))
+	require.NotEqual(t, old, pointPublicationFingerprint(scope, 2))
 }

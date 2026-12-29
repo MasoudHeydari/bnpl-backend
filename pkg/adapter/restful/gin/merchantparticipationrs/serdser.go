@@ -815,18 +815,16 @@ func toOnboardingWizardEligibilityResponse(in repo.OnboardingWizardEligibility) 
 }
 
 type onboardingWizardPaymentLinksResponse struct {
-	PreparedCount               int64                          `json:"prepared_count"`
-	PublishedCount              int64                          `json:"published_count"`
-	UsablePublishedCount        int64                          `json:"usable_published_count"`
-	UsablePublishedPlanVersions []model.FinancingPlanVersionID `json:"usable_published_plan_versions" swaggertype:"array,string" format:"uuid"`
+	PreparedCount        int64 `json:"prepared_count"`
+	PublishedCount       int64 `json:"published_count"`
+	UsablePublishedCount int64 `json:"usable_published_count"`
 } // @name repo.OnboardingWizardPaymentLinks
 
 func toOnboardingWizardPaymentLinksResponse(in repo.OnboardingWizardPaymentLinks) onboardingWizardPaymentLinksResponse {
 	return onboardingWizardPaymentLinksResponse{
-		PreparedCount:               in.PreparedCount,
-		PublishedCount:              in.PublishedCount,
-		UsablePublishedCount:        in.UsablePublishedCount,
-		UsablePublishedPlanVersions: in.UsablePublishedPlanVersions,
+		PreparedCount:        in.PreparedCount,
+		PublishedCount:       in.PublishedCount,
+		UsablePublishedCount: in.UsablePublishedCount,
 	}
 }
 

@@ -153,13 +153,12 @@ point_facts AS (
     ) l ON true
 ),
 point_link_facts AS (
-    SELECT p.id AS point_id, l.root_link_id, l.point_activation_revision, l.point_plan_version_id,
+    SELECT p.id AS point_id, l.root_link_id, l.point_activation_revision,
         p.current_status = 'active' AND l.point_activation_revision = p.lifecycle_revision
           AND l.valid_from <= (SELECT at FROM input)
           AND (l.status = 'active' OR (l.status = 'retiring' AND l.valid_until > (SELECT at FROM input)))
           AND EXISTS (
             SELECT 1 FROM bnpl.point_live_plan_evidence(p.id, l.point_activation_revision, (SELECT at FROM input)) plan
-            WHERE plan.plan_id=l.point_plan_id AND plan.plan_version_id=l.point_plan_version_id
           ) AS usable
     FROM point_facts p
     JOIN merchant_payment_links l ON l.external_merchant_id = p.external_merchant_id
@@ -169,9 +168,7 @@ point_links AS (
     SELECT point_id,
         count(DISTINCT root_link_id) FILTER (WHERE point_activation_revision IS NULL) AS prepared_count,
         count(DISTINCT root_link_id) FILTER (WHERE point_activation_revision IS NOT NULL) AS published_count,
-        count(DISTINCT root_link_id) FILTER (WHERE usable) AS usable_published_count,
-        jsonb_agg(DISTINCT point_plan_version_id ORDER BY point_plan_version_id)
-            FILTER (WHERE usable) AS usable_published_plan_versions
+        count(DISTINCT root_link_id) FILTER (WHERE usable) AS usable_published_count
     FROM point_link_facts
     GROUP BY point_id
 ),
@@ -186,8 +183,7 @@ owned_points AS (
         'payment_links', jsonb_build_object(
             'prepared_count', COALESCE(links.prepared_count, 0),
             'published_count', COALESCE(links.published_count, 0),
-            'usable_published_count', COALESCE(links.usable_published_count, 0),
-            'usable_published_plan_versions', COALESCE(links.usable_published_plan_versions, '[]'::jsonb)
+            'usable_published_count', COALESCE(links.usable_published_count, 0)
         ),
         'selected', COALESCE(d.sealed_at IS NOT NULL AND d.selected_channel_id = p.external_sales_channel_id
           AND d.submission_snapshot #>> '{Channel,DestinationRevision}' = p.destination_revision, false),

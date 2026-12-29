@@ -30,6 +30,9 @@ func (a *App) pointPaymentLinkOptions() merchantpaymentlinkrs.RegisterOptions {
 	}
 	sources := merchantpaymentlinkuc.PointLinkIssuanceSources{
 		LockEvidence: func(ctx context.Context, tx repo.Tx, scope model.MerchantPointPaymentLinkScope, selection model.PointActivationPlanSelection) (agreementuc.PointLinkPublicationEvidence, error) {
+			if selection == (model.PointActivationPlanSelection{}) {
+				return agreements.LockSharedPointPublicationEvidence(ctx, tx, annex, scope, points.ReadCurrentActivation, points.ReadLivePlanSelections)
+			}
 			return agreements.LockPointLinkPublicationEvidence(ctx, tx, annex, scope, points.ReadCurrentActivation, selection)
 		},
 		ObserveProviders: func(

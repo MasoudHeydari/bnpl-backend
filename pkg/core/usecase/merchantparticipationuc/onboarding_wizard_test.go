@@ -293,7 +293,7 @@ func TestOnboardingWizardPublicationCapabilityUsesIssuancePolicy(t *testing.T) {
 	pinned := model.SettlementDestinationReference{ID: model.ExternalSettlementDestinationID{1}, Version: 2, ObservedAt: now.Add(-time.Minute)}
 	facts.Points[0].EverActivated = true
 	facts.Points[0].Destination = &pinned
-	facts.Points[0].PaymentLinks = repo.OnboardingWizardPaymentLinks{PreparedCount: 1, PublishedCount: 2, UsablePublishedCount: 1, UsablePublishedPlanVersions: []model.FinancingPlanVersionID{planVersion}}
+	facts.Points[0].PaymentLinks = repo.OnboardingWizardPaymentLinks{PreparedCount: 1, PublishedCount: 2, UsablePublishedCount: 1}
 	facts.Points[1].PaymentLinks = repo.OnboardingWizardPaymentLinks{PreparedCount: 3}
 	facts.Points[1].Destination = &model.SettlementDestinationReference{ID: model.ExternalSettlementDestinationID{9}, Version: 9, ObservedAt: now}
 	for _, tc := range []struct {
@@ -500,7 +500,6 @@ func TestOnboardingWizardRequiresEverySelectedPlanAnnex(t *testing.T) {
 	facts.Points[0].LifecycleRevision = 1
 	facts.Points[0].PaymentLinks.PublishedCount = 1
 	facts.Points[0].PaymentLinks.UsablePublishedCount = 1
-	facts.Points[0].PaymentLinks.UsablePublishedPlanVersions = []model.FinancingPlanVersionID{first}
 	facts.Points[0].Eligibility[0].PlanID = model.FinancingPlanID{1}
 	facts.Points[0].Eligibility[1].PlanID = model.FinancingPlanID{2}
 	valid, invalid := true, false

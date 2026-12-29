@@ -48300,14 +48300,6 @@ const docTemplate = `{
                     "format": "uuid",
                     "example": "8e1a2b3c-4d5e-4f6a-8b7c-9d0e1f2a3b4c"
                 },
-                "plan_id": {
-                    "type": "string",
-                    "format": "uuid"
-                },
-                "plan_version_id": {
-                    "type": "string",
-                    "format": "uuid"
-                },
                 "point_id": {
                     "type": "string",
                     "format": "uuid"
@@ -48336,14 +48328,6 @@ const docTemplate = `{
                     "type": "string",
                     "format": "uuid",
                     "example": "7f3d9a10-2b4c-4e5f-9a6b-1c2d3e4f5a6b"
-                },
-                "plan_id": {
-                    "type": "string",
-                    "format": "uuid"
-                },
-                "plan_version_id": {
-                    "type": "string",
-                    "format": "uuid"
                 },
                 "point_id": {
                     "type": "string",
@@ -48462,14 +48446,6 @@ const docTemplate = `{
                 "lifecycle_usable": {
                     "type": "boolean",
                     "example": true
-                },
-                "plan_id": {
-                    "type": "string",
-                    "format": "uuid"
-                },
-                "plan_version_id": {
-                    "type": "string",
-                    "format": "uuid"
                 },
                 "point_id": {
                     "type": "string",
@@ -48590,14 +48566,6 @@ const docTemplate = `{
                     "type": "string",
                     "format": "uuid",
                     "example": "7f3d9a10-2b4c-4e5f-9a6b-1c2d3e4f5a6b"
-                },
-                "plan_id": {
-                    "type": "string",
-                    "format": "uuid"
-                },
-                "plan_version_id": {
-                    "type": "string",
-                    "format": "uuid"
                 },
                 "point_id": {
                     "type": "string",
@@ -51422,13 +51390,6 @@ const docTemplate = `{
                 },
                 "usable_published_count": {
                     "type": "integer"
-                },
-                "usable_published_plan_versions": {
-                    "type": "array",
-                    "items": {
-                        "type": "string",
-                        "format": "uuid"
-                    }
                 }
             }
         },

@@ -61,8 +61,8 @@ SELECT s.id, s.customer_id, s.evaluation_generation, s.merchant_profile_id,
        s.status, s.completed_at, s.completion_method, s.return_url,
        s.decision_id, s.contract_id, l.point_activation_revision AS activation_revision,
        COALESCE(a.credit_kind, '') AS selected_kind, COALESCE(k.status, '') AS contract_status,
-       p.credit_kind AS plan_kind, p.code AS plan_code, v.version AS plan_version,
-       v.installment_count AS plan_installments, v.initial_payment_required AS plan_initial_payment,
+       COALESCE(p.credit_kind,'') AS plan_kind, COALESCE(p.code,'') AS plan_code, COALESCE(v.version,0) AS plan_version,
+       COALESCE(v.installment_count,0) AS plan_installments, COALESCE(v.initial_payment_required,false) AS plan_initial_payment,
        f.checkout_session_id IS NOT NULL AS financial_claim,
        CASE WHEN f.checkout_session_id IS NOT NULL AND s.status IN ('open','confirming','processing')
            AND k.status='payment_pending'
@@ -96,7 +96,8 @@ SELECT s.id, s.customer_id, s.evaluation_generation, s.merchant_profile_id,
                AND (pa.state NOT IN ('failed','canceled') OR NOT pa.financial_outcome_resolved
                    OR pa.financial_paid_at IS NOT NULL OR pa.applied_at IS NOT NULL)), false) AS retry_payment_available,
        COALESCE(e.to_status='active' AND e.revision=l.point_activation_revision
-           AND NOT bnpl.point_plan_blocked(s.merchant_acceptance_point_id, l.point_plan_id)
+           AND EXISTS (SELECT 1 FROM bnpl.point_live_plan_evidence(s.merchant_acceptance_point_id,e.revision,$5) live
+               WHERE s.selected_point_plan_version_id IS NULL OR live.plan_version_id=s.selected_point_plan_version_id)
            AND m.status IN ('active', 'pending_review') AND m.commercial_status IN ('', 'ACTIVE')
            AND l.valid_from <= $5
            AND (l.status='active' OR (l.status='retiring' AND l.valid_until > $5)), false) AS source_usable
@@ -108,8 +109,8 @@ JOIN merchant_profiles m ON m.id=s.merchant_profile_id AND m.external_merchant_i
 JOIN merchant_acceptance_point_lifecycle authorized ON authorized.acceptance_point_id=s.merchant_acceptance_point_id
     AND authorized.merchant_profile_id=s.merchant_profile_id AND authorized.revision=l.point_activation_revision
     AND authorized.to_status='active'
-JOIN financing_plan_versions v ON v.id=l.point_plan_version_id AND v.plan_id=l.point_plan_id
-JOIN financing_plans p ON p.id=v.plan_id
+LEFT JOIN financing_plan_versions v ON v.id=s.selected_point_plan_version_id AND v.plan_id=s.selected_point_plan_id
+LEFT JOIN financing_plans p ON p.id=v.plan_id
 LEFT JOIN LATERAL (
     SELECT revision, to_status FROM merchant_acceptance_point_lifecycle
     WHERE acceptance_point_id=s.merchant_acceptance_point_id AND merchant_profile_id=s.merchant_profile_id

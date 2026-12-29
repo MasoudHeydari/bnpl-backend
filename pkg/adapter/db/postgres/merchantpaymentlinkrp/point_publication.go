@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres"
+	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 )
@@ -20,12 +21,11 @@ type publishedPointLinkRow struct {
 	ExternalMerchantID model.ExternalMerchantID        `db:"external_merchant_id"`
 	PointID            model.MerchantAcceptancePointID `db:"merchant_acceptance_point_id"`
 	ActivationRevision int64                           `db:"point_activation_revision"`
-	PlanID             model.FinancingPlanID           `db:"point_plan_id"`
-	PlanVersionID      model.FinancingPlanVersionID    `db:"point_plan_version_id"`
+	HasAvailablePlans  bool                            `db:"has_available_plans"`
 }
 
 const publishedPointLinkColumns = `id, root_link_id, version, status, valid_from, valid_until,
-	merchant_profile_id, external_merchant_id, merchant_acceptance_point_id, point_activation_revision, point_plan_id, point_plan_version_id`
+	merchant_profile_id, external_merchant_id, merchant_acceptance_point_id, point_activation_revision`
 
 func (r publishedPointLinkRow) publication() model.PublishedMerchantPointPaymentLink {
 	return model.PublishedMerchantPointPaymentLink{
@@ -39,7 +39,6 @@ func (r publishedPointLinkRow) publication() model.PublishedMerchantPointPayment
 			Status: r.Status, ValidUntil: r.ValidUntil,
 		},
 		ActivationRevision: r.ActivationRevision,
-		Plan:               model.PointActivationPlanSelection{PlanID: r.PlanID, PlanVersionID: r.PlanVersionID},
 		ValidFrom:          r.ValidFrom,
 	}
 }
@@ -51,7 +50,6 @@ func (*Repo) CreatePublishedPointRoot(
 	tx repo.Tx,
 	scope model.MerchantPointPaymentLinkScope,
 	revision int64,
-	plan model.PointActivationPlanSelection,
 	id model.MerchantPaymentLinkID,
 	token string,
 	now time.Time,
@@ -60,10 +58,10 @@ func (*Repo) CreatePublishedPointRoot(
 	const statement = `
 INSERT INTO merchant_payment_links (
 	id, root_link_id, version, merchant_profile_id, external_merchant_id,
-	merchant_acceptance_point_id, point_activation_revision, point_plan_id, point_plan_version_id, public_token,
+	merchant_acceptance_point_id, point_activation_revision, public_token,
 	status, valid_from, created_at, updated_at
-) VALUES ($1, $1, 1, $2, $3, $4, $5, $6, $7, $8, 'active', $9, $9, $9)
-RETURNING ` + publishedPointLinkColumns
+) VALUES ($1, $1, 1, $2, $3, $4, $5, $6, 'active', $7, $7, $7)
+RETURNING ` + publishedPointLinkColumns + `, true AS has_available_plans`
 
 	row, err := postgres.QueryOne[publishedPointLinkRow](
 		ctx,
@@ -75,8 +73,6 @@ RETURNING ` + publishedPointLinkColumns
 		scope.ExternalMerchantID,
 		scope.AcceptancePointID,
 		revision,
-		plan.PlanID,
-		plan.PlanVersionID,
 		token,
 		now.UTC(),
 	)
@@ -103,10 +99,10 @@ func (*Repo) CreatePublishedPointSuccessor(
 	const statement = `
 INSERT INTO merchant_payment_links (
 	id, root_link_id, previous_link_id, version, merchant_profile_id, external_merchant_id,
-	merchant_acceptance_point_id, point_activation_revision, point_plan_id, point_plan_version_id, public_token,
+	merchant_acceptance_point_id, point_activation_revision, public_token,
 	status, valid_from, created_at, updated_at
-) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, 'active', $12, $12, $12)
-RETURNING ` + publishedPointLinkColumns
+) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'active', $10, $10, $10)
+RETURNING ` + publishedPointLinkColumns + `, true AS has_available_plans`
 
 	row, err := postgres.QueryOne[publishedPointLinkRow](
 		ctx,
@@ -121,8 +117,6 @@ RETURNING ` + publishedPointLinkColumns
 		scope.ExternalMerchantID,
 		scope.AcceptancePointID,
 		revision,
-		previous.Plan.PlanID,
-		previous.Plan.PlanVersionID,
 		token,
 		now.UTC(),
 	)
@@ -199,8 +193,20 @@ WHERE l.merchant_profile_id = $1 AND l.external_merchant_id = $2
 }
 
 const usablePointPublication = `l.point_activation_revision IS NOT NULL AND EXISTS (
-	SELECT 1 FROM bnpl.point_live_plan_evidence(l.merchant_acceptance_point_id, l.point_activation_revision, observed.at) plan
-	WHERE plan.plan_id=l.point_plan_id AND plan.plan_version_id=l.point_plan_version_id
+	SELECT 1 FROM bnpl.point_live_plan_evidence(l.merchant_acceptance_point_id, l.point_activation_revision, observed.at)
+)`
+
+// Point security/lifecycle is separate from temporary plan availability.
+const currentPointPublication = `l.point_activation_revision IS NOT NULL AND EXISTS (
+    SELECT 1 FROM merchant_acceptance_points p
+    JOIN merchant_profiles m ON m.id=p.merchant_profile_id AND m.external_merchant_id=p.external_merchant_id
+    JOIN LATERAL (
+        SELECT e.revision,e.to_status FROM merchant_acceptance_point_lifecycle e
+        WHERE e.acceptance_point_id=p.id ORDER BY e.revision DESC LIMIT 1
+    ) latest ON latest.to_status='active' AND latest.revision=l.point_activation_revision
+    WHERE p.id=l.merchant_acceptance_point_id AND p.merchant_profile_id=l.merchant_profile_id
+      AND p.external_merchant_id=l.external_merchant_id AND p.sales_channel_status='active'
+      AND m.status IN ('active','pending_review') AND m.commercial_status IN ('','ACTIVE')
 )`
 
 func getPublishedPointLinkByToken[Q postgres.Queryer](
@@ -211,10 +217,10 @@ func getPublishedPointLinkByToken[Q postgres.Queryer](
 ) (model.PublishedMerchantPointPaymentLink, error) {
 	const op = "merchantpaymentlinkrp.GetPublishedPointLinkByToken"
 	const statement = `
-SELECT ` + publishedPointLinkColumns + `
+SELECT ` + publishedPointLinkColumns + `, (` + usablePointPublication + `) AS has_available_plans
 FROM merchant_payment_links l
 CROSS JOIN (SELECT $2::timestamptz AS at) observed
-WHERE l.public_token = $1 AND ` + usablePointPublication + ` AND l.valid_from <= $2
+WHERE l.public_token = $1 AND ` + currentPointPublication + ` AND l.valid_from <= $2
 	AND (l.status = 'active' OR (l.status = 'retiring' AND l.valid_until > $2))`
 
 	row, err := postgres.QueryOne[publishedPointLinkRow](
@@ -227,6 +233,10 @@ WHERE l.public_token = $1 AND ` + usablePointPublication + ` AND l.valid_from <=
 	)
 	if err != nil {
 		return model.PublishedMerchantPointPaymentLink{}, err
+	}
+
+	if !row.HasAvailablePlans {
+		return model.PublishedMerchantPointPaymentLink{}, cerr.Conflict(model.ErrPointTermsNotCovered)
 	}
 
 	return row.publication(), nil

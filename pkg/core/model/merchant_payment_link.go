@@ -158,16 +158,16 @@ type ManagedMerchantPaymentLink struct {
 	MerchantOutletID          *MerchantOutletID
 	MerchantAcceptancePointID *MerchantAcceptancePointID
 	PointActivationRevision   *int64
-	PointPlan                 PointActivationPlanSelection
-	ExternalMerchantID        ExternalMerchantID
-	ExternalOutletID          *ExternalOutletID
-	PurchaseChannel           PurchaseChannel
-	Version                   int64
-	Status                    MerchantPaymentLinkStatus
-	ValidFrom                 time.Time
-	ValidUntil                *time.Time
-	CreatedAt                 time.Time
-	UpdatedAt                 time.Time
+
+	ExternalMerchantID ExternalMerchantID
+	ExternalOutletID   *ExternalOutletID
+	PurchaseChannel    PurchaseChannel
+	Version            int64
+	Status             MerchantPaymentLinkStatus
+	ValidFrom          time.Time
+	ValidUntil         *time.Time
+	CreatedAt          time.Time
+	UpdatedAt          time.Time
 }
 
 // IsPoint reports whether the version is bound to an Acceptance Point.

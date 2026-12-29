@@ -30,7 +30,7 @@ func (uc *UseCase) EvaluatePointPreviewIssuance(
 	}
 
 	workspace, err := pointLinkIssuanceWorkspace(ctx, IssuePointLinkInput{
-		Auth: auth, PointID: pointID, ExpectedActivationRevision: expectedRevision, IdempotencyKey: "preview-eval", Selection: selection,
+		Auth: auth, PointID: pointID, ExpectedActivationRevision: expectedRevision, IdempotencyKey: "preview-eval",
 	})
 	if err != nil {
 		return err

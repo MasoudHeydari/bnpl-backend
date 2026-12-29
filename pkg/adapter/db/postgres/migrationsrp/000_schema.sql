@@ -4516,6 +4516,9 @@ CREATE TABLE IF NOT EXISTS checkout_sessions (
     -- decision_id and bumps evaluation_generation on genuine replacement).
     -- No Decision or Offer exists before this is set.
     selected_credit_kind text NULL,
+    -- Exact buyer choice; never inherited from the public link.
+    selected_point_plan_id uuid NULL,
+    selected_point_plan_version_id uuid NULL,
     -- Increments when a new Decision evaluation is required (e.g. expired offer).
     evaluation_generation integer NOT NULL DEFAULT 1,
     CONSTRAINT fk_checkout_sessions_merchant_profile FOREIGN KEY (merchant_profile_id) REFERENCES merchant_profiles (
@@ -4609,6 +4612,13 @@ CREATE TABLE IF NOT EXISTS checkout_sessions (
     ),
     CONSTRAINT fk_checkout_sessions_selected_credit_kind FOREIGN KEY (selected_credit_kind) REFERENCES credit_kinds (
         code
+    ),
+    CONSTRAINT fk_checkout_sessions_selected_point_plan FOREIGN KEY (selected_point_plan_version_id, selected_point_plan_id)
+    REFERENCES financing_plan_versions (id, plan_id),
+    CONSTRAINT chk_checkout_sessions_selected_point_plan CHECK (
+        (selected_point_plan_id IS NULL AND selected_point_plan_version_id IS NULL)
+        OR (selected_point_plan_id IS NOT NULL AND selected_point_plan_version_id IS NOT NULL
+            AND merchant_acceptance_point_id IS NOT NULL AND purchase_channel = 'payment_link' AND origin = 'internal')
     ),
     CONSTRAINT chk_checkout_sessions_evaluation_generation CHECK (evaluation_generation >= 1),
     CONSTRAINT chk_checkout_sessions_contract_link CHECK (
@@ -5259,8 +5269,6 @@ CREATE TABLE IF NOT EXISTS merchant_payment_links (
     merchant_acceptance_point_id uuid NULL,
     -- Publication is explicit and immutable; prepared links carry no activation revision.
     point_activation_revision bigint NULL,
-    point_plan_id uuid NULL,
-    point_plan_version_id uuid NULL,
     point_activation_status text GENERATED ALWAYS AS ('active') STORED,
     external_merchant_id uuid NOT NULL,
     external_outlet_id uuid NULL,
@@ -5309,13 +5317,10 @@ CREATE TABLE IF NOT EXISTS merchant_payment_links (
         (merchant_outlet_id IS NOT NULL AND external_outlet_id IS NOT NULL AND merchant_acceptance_point_id IS NULL)
         OR (merchant_outlet_id IS NULL AND external_outlet_id IS NULL AND merchant_acceptance_point_id IS NOT NULL)
     ),
-    CONSTRAINT fk_payment_links_point_plan_version FOREIGN KEY (point_plan_version_id, point_plan_id)
-    REFERENCES financing_plan_versions (id, plan_id),
     CONSTRAINT chk_payment_links_point_publication CHECK (
-        (point_activation_revision IS NULL AND point_plan_id IS NULL AND point_plan_version_id IS NULL)
+        point_activation_revision IS NULL
         OR (
             merchant_acceptance_point_id IS NOT NULL AND point_activation_revision > 0 AND version >= 1
-            AND point_plan_id IS NOT NULL AND point_plan_version_id IS NOT NULL
         )
     ),
     CONSTRAINT chk_merchant_payment_links_version CHECK (version > 0),
@@ -5376,7 +5381,6 @@ BEGIN
                     AND NEW.valid_from >= latest.occurred_at
                     AND EXISTS (
                         SELECT 1 FROM bnpl.point_live_plan_evidence(point.id, NEW.point_activation_revision, NEW.valid_from) plan
-                        WHERE plan.plan_id = NEW.point_plan_id AND plan.plan_version_id = NEW.point_plan_version_id
                     )
             ) THEN
                 RAISE EXCEPTION 'point payment link requires the current active revision'
@@ -5388,8 +5392,6 @@ BEGIN
                 WHERE root.id = NEW.root_link_id
                     AND root.merchant_acceptance_point_id = NEW.merchant_acceptance_point_id
                     AND root.point_activation_revision = NEW.point_activation_revision
-                    AND root.point_plan_id = NEW.point_plan_id
-                    AND root.point_plan_version_id = NEW.point_plan_version_id
             ) THEN
                 RAISE EXCEPTION 'published link successor must keep the original point and activation revision'
                     USING ERRCODE = '23514', CONSTRAINT = 'guard_point_payment_link_publication';
@@ -5406,10 +5408,10 @@ BEGIN
     END IF;
 
     IF ROW (NEW.id, NEW.root_link_id, NEW.previous_link_id, NEW.version, NEW.merchant_profile_id,
-        NEW.merchant_outlet_id, NEW.merchant_acceptance_point_id, NEW.point_activation_revision, NEW.point_plan_id, NEW.point_plan_version_id, NEW.external_merchant_id, NEW.external_outlet_id,
+        NEW.merchant_outlet_id, NEW.merchant_acceptance_point_id, NEW.point_activation_revision, NEW.external_merchant_id, NEW.external_outlet_id,
         NEW.purchase_channel, NEW.public_token, NEW.valid_from, NEW.created_at)
         IS DISTINCT FROM ROW (OLD.id, OLD.root_link_id, OLD.previous_link_id, OLD.version, OLD.merchant_profile_id,
-        OLD.merchant_outlet_id, OLD.merchant_acceptance_point_id, OLD.point_activation_revision, OLD.point_plan_id, OLD.point_plan_version_id, OLD.external_merchant_id, OLD.external_outlet_id,
+        OLD.merchant_outlet_id, OLD.merchant_acceptance_point_id, OLD.point_activation_revision, OLD.external_merchant_id, OLD.external_outlet_id,
         OLD.purchase_channel, OLD.public_token, OLD.valid_from, OLD.created_at) THEN
         RAISE EXCEPTION 'payment link version identity is immutable' USING ERRCODE = '23514';
     END IF;
@@ -5738,11 +5740,11 @@ BEGIN
             AND source.checkout_session_id = s.id AND source.evaluation_generation = s.evaluation_generation
             AND source.customer_id = buyer.id AND source.merchant_profile_id = s.merchant_profile_id
             AND source.acceptance_point_id = s.merchant_acceptance_point_id AND source.payment_link_version_id = l.id
-            AND source.financing_plan_version_id = l.point_plan_version_id
-            AND NOT bnpl.point_plan_blocked(l.merchant_acceptance_point_id, l.point_plan_id)
+            AND source.financing_plan_version_id = s.selected_point_plan_version_id
+            AND NOT bnpl.point_plan_blocked(l.merchant_acceptance_point_id, s.selected_point_plan_id)
             AND EXISTS (
                 SELECT 1 FROM bnpl.point_live_plan_evidence(l.merchant_acceptance_point_id, NEW.activation_revision, NEW.claimed_at) plan
-                WHERE plan.plan_id = l.point_plan_id AND plan.plan_version_id = l.point_plan_version_id
+                WHERE plan.plan_id = s.selected_point_plan_id AND plan.plan_version_id = s.selected_point_plan_version_id
                   AND plan.annex_consent_command_id = source.annex_consent_command_id
                   AND plan.master_consent_command_id = source.master_consent_command_id
             )

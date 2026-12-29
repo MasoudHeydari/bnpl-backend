@@ -19,7 +19,7 @@ import (
 
 func TestMerchantPointLinkCreateAndReplay(t *testing.T) {
 	t.Parallel()
-	const body = `{"point_id":"01000000-0000-0000-0000-000000000000","expected_activation_revision":2,"plan_id":"10000000-0000-0000-0000-000000000001","plan_version_id":"10000000-0000-0000-0000-000000000002","external_merchant_id":"request cannot override workspace"}`
+	const body = `{"point_id":"01000000-0000-0000-0000-000000000000","expected_activation_revision":2,"external_merchant_id":"request cannot override workspace"}`
 	ctx, workspace, auth := pointIssueRequestContext(t)
 	now := time.Unix(1000, 0).UTC()
 	point := model.MerchantAcceptancePointID{1}
@@ -33,8 +33,7 @@ func TestMerchantPointLinkCreateAndReplay(t *testing.T) {
 		require.Equal(t, point, input.PointID)
 		require.EqualValues(t, 2, input.ExpectedActivationRevision)
 		require.Equal(t, "same-command", input.IdempotencyKey)
-		require.Equal(t, "10000000-0000-0000-0000-000000000001", input.Selection.PlanID.String())
-		require.Equal(t, "10000000-0000-0000-0000-000000000002", input.Selection.PlanVersionID.String())
+
 		return merchantpaymentlinkuc.IssuePointLinkOutput{
 			Publication: model.PublishedMerchantPointPaymentLink{
 				Scope: model.MerchantPointPaymentLinkScope{ExternalMerchantID: scoped.MerchantID, AcceptancePointID: point},
@@ -42,7 +41,7 @@ func TestMerchantPointLinkCreateAndReplay(t *testing.T) {
 					ID: model.MerchantPaymentLinkID{1}, RootLinkID: model.MerchantPaymentLinkID{1},
 					Version: 1, Status: model.ActiveMerchantPaymentLinkStatus,
 				},
-				ActivationRevision: 2, ValidFrom: now, Plan: input.Selection,
+				ActivationRevision: 2, ValidFrom: now,
 			},
 			PublicToken: "test-point-token", TokenReplayableUntil: now.Add(time.Hour), Replayed: calls > 1,
 		}, nil
@@ -61,8 +60,8 @@ func TestMerchantPointLinkCreateAndReplay(t *testing.T) {
 		var result struct{ Data map[string]any }
 		require.NoError(t, json.Unmarshal(w.Body.Bytes(), &result))
 		require.Equal(t, point.String(), result.Data["point_id"])
-		require.Equal(t, "10000000-0000-0000-0000-000000000001", result.Data["plan_id"])
-		require.Equal(t, "10000000-0000-0000-0000-000000000002", result.Data["plan_version_id"])
+		require.NotContains(t, result.Data, "plan_id")
+		require.NotContains(t, result.Data, "plan_version_id")
 		require.Equal(t, float64(2), result.Data["activation_revision"])
 		require.Equal(t, workspace.MerchantID.String(), result.Data["external_merchant_id"])
 		require.Equal(t, "test-point-token", result.Data["public_token"])
@@ -77,7 +76,7 @@ func TestMerchantPointLinkCreateAndReplay(t *testing.T) {
 func TestMerchantPointLinkRejectsAmbiguousAndUnauthorizedInputs(t *testing.T) {
 	const point = "01000000-0000-0000-0000-000000000000"
 	const outlet = "02000000-0000-0000-0000-000000000000"
-	const validBody = `{"point_id":"` + point + `","expected_activation_revision":1,"plan_id":"10000000-0000-0000-0000-000000000001","plan_version_id":"10000000-0000-0000-0000-000000000002"}`
+	const validBody = `{"point_id":"` + point + `","expected_activation_revision":1}`
 	authorized, workspace, auth := pointIssueRequestContext(t)
 	limited := workspace
 	limited.Scope.Kind = model.SelectedMerchantOutlets
@@ -96,13 +95,13 @@ func TestMerchantPointLinkRejectsAmbiguousAndUnauthorizedInputs(t *testing.T) {
 		want         int
 	}{
 		{name: "both bindings", ctx: authorized, key: "key", available: true, want: http.StatusUnprocessableEntity,
-			body: `{"external_outlet_id":"` + outlet + `","point_id":"` + point + `","expected_activation_revision":1,"plan_id":"10000000-0000-0000-0000-000000000001","plan_version_id":"10000000-0000-0000-0000-000000000002"}`},
+			body: `{"external_outlet_id":"` + outlet + `","point_id":"` + point + `","expected_activation_revision":1}`},
 		{name: "revision missing", ctx: authorized, key: "key", available: true, want: http.StatusUnprocessableEntity,
 			body: `{"point_id":"` + point + `"}`},
 		{name: "revision not positive", ctx: authorized, key: "key", available: true, want: http.StatusUnprocessableEntity,
 			body: `{"point_id":"` + point + `","expected_activation_revision":0}`},
 		{name: "only revision", ctx: authorized, key: "key", available: true, want: http.StatusUnprocessableEntity,
-			body: `{"external_outlet_id":"` + outlet + `","expected_activation_revision":1,"plan_id":"10000000-0000-0000-0000-000000000001","plan_version_id":"10000000-0000-0000-0000-000000000002"}`},
+			body: `{"external_outlet_id":"` + outlet + `","expected_activation_revision":1}`},
 		{name: "missing idempotency key", body: validBody, ctx: authorized, available: true, want: http.StatusUnprocessableEntity},
 		{name: "duplicate idempotency key", body: validBody, ctx: authorized, key: "key", duplicateKey: true, available: true, want: http.StatusUnprocessableEntity},
 		{name: "selected outlets cannot publish Point", body: validBody, ctx: limitedContext, key: "key", available: true, want: http.StatusForbidden},

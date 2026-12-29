@@ -33,7 +33,6 @@ func toManagedLinkView(link model.ManagedMerchantPaymentLink, now time.Time) Lin
 
 	if link.PointActivationRevision != nil {
 		view.ActivationRevision = *link.PointActivationRevision
-		view.PointPlan = link.PointPlan
 	}
 
 	return view

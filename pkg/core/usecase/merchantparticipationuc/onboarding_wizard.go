@@ -538,7 +538,7 @@ func (u *OnboardingWizardReader) applyPublicationCapability(
 		}
 
 		out.PublicationReadyPlans = append(out.PublicationReadyPlans, plan)
-		if selected.PaymentLinks.UsablePublishedCount > 0 && slices.Contains(selected.PaymentLinks.UsablePublishedPlanVersions, plan.PlanVersionID) {
+		if selected.PaymentLinks.UsablePublishedCount > 0 {
 			usableLink = true
 		}
 	}

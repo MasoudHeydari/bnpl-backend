@@ -302,7 +302,7 @@ func newPointTerminalRecoveryFixtureWithPlan(t *testing.T, batchSize int, upfron
 			tx,
 			scope,
 			revision,
-			proof.Plans[0].PointActivationPlanSelection,
+
 			linkID,
 			uuid.NewString(),
 			time.Now().UTC(),
