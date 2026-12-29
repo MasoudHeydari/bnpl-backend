@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 
 	adapterclock "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/clock"
@@ -102,6 +103,44 @@ func TestActivePointLegalRefreshUsesExactPublicationLifecycle(t *testing.T) {
 	proof, err = h.uc.RefreshActivePointLegal(ctx, scope, active)
 	require.ErrorIs(t, err, probe.refreshErr)
 	require.Zero(t, proof.MerchantVersion())
+}
+
+func TestActivePointLegalPlansShareOnlyIdenticalPartiesAndKeepExactProofs(t *testing.T) {
+	h, scope, pending, probe := newPointActivationLegalFixture(t)
+	ctx := t.Context()
+	first := PointLinkPublicationEvidence{Local: pending}
+	first.Local.Point.Status = model.ActiveAcceptancePointStatus
+	first.Local.Point.LifecycleRevision = 3
+	first.Activation.MerchantReferenceVersion = 11
+
+	second := first
+	second.Local.PlanVersionID = model.FinancingPlanVersionID{2}
+	second.Local.Annex.ID = model.AgreementID{8}
+	second.Local.Legal.AnnexConsentCommandID = uuid.New()
+	secondAnnex := h.agreements.agreements[first.Local.Annex.ID]
+	secondAnnex.ID = second.Local.Annex.ID
+	h.agreements.agreements[secondAnnex.ID] = secondAnnex
+
+	invalid := second
+	invalid.Local.Annex.ID = model.AgreementID{9}
+	invalidAnnex := secondAnnex
+	invalidAnnex.ID = invalid.Local.Annex.ID
+	h.agreements.agreements[invalidAnnex.ID] = invalidAnnex
+	changePointActivationParty(t, h, invalidAnnex.ID, func(p *model.AgreementPartySnapshot) {
+		p.Counterparty.MerchantLegal.LegalDataVersion = "changed"
+	})
+
+	results, err := h.uc.RefreshActivePointLegalPlans(ctx, scope, []PointLinkPublicationEvidence{first, invalid, second})
+	require.NoError(t, err)
+	require.Len(t, results, 3)
+	require.NoError(t, results[0].Err)
+	require.True(t, cerr.IsCode(results[1].Err, cerr.CodeConflict))
+	require.NoError(t, results[2].Err)
+	require.Equal(t, 1, probe.refreshCalls, "only identical frozen parties share the provider read")
+	require.NoError(t, h.uc.RequireCurrentActivePointLegal(ctx, fakeTx{}, scope, first, results[0].Proof))
+	require.NoError(t, h.uc.RequireCurrentActivePointLegal(ctx, fakeTx{}, scope, second, results[2].Proof))
+	require.True(t, cerr.IsCode(h.uc.RequireCurrentActivePointLegal(ctx, fakeTx{}, scope, second, results[0].Proof), cerr.CodeConflict), "same party must not permit proof replay for another Annex")
+	require.Equal(t, 2, probe.fenceCalls)
 }
 
 func TestPointActivationLegalDeniesMixedMissingAndStaleAuthority(t *testing.T) {

@@ -21,7 +21,7 @@ func (uc *UseCase) EvaluatePointPreviewIssuance(
 ) error {
 	const op = "merchantpaymentlinkuc.UseCase.EvaluatePointPreviewIssuance"
 
-	if !uc.pointIssuance.configured() {
+	if !uc.pointIssuance.configured() || uc.pointIssuance.LockEvidenceForPlans == nil || uc.pointIssuance.RefreshLegalForPlans == nil {
 		return cerr.ServiceUnavailable(fmt.Errorf("%s: preview issuance is not configured", op))
 	}
 
@@ -36,12 +36,10 @@ func (uc *UseCase) EvaluatePointPreviewIssuance(
 		return err
 	}
 
-	return uc.evaluatePointPublicationCommercial(
-		ctx,
-		workspace,
-		pointID,
-		expectedRevision,
-		selection,
-		&pointPublicationObservation{},
-	)
+	results, err := uc.evaluatePointPublicationPlans(ctx, workspace, pointID, expectedRevision, []model.PointActivationPlanSelection{selection})
+	if err != nil {
+		return err
+	}
+
+	return results[0]
 }

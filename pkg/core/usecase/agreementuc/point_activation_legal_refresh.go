@@ -210,9 +210,18 @@ func loadPointActivationParty(
 	fence pointActivationLegalFence,
 	at time.Time,
 ) (model.AgreementPartySnapshot, error) {
+	return loadPointActivationPartyWithReader(ctx, agreements.GetByID, fence, at)
+}
+
+func loadPointActivationPartyWithReader(
+	ctx context.Context,
+	read func(context.Context, model.AgreementID) (model.Agreement, error),
+	fence pointActivationLegalFence,
+	at time.Time,
+) (model.AgreementPartySnapshot, error) {
 	const op = "agreementuc.loadPointActivationParty"
 
-	master, err := agreements.GetByID(ctx, fence.master.ID)
+	master, err := read(ctx, fence.master.ID)
 	if err != nil {
 		return model.AgreementPartySnapshot{}, activationLegalReadError(op, "load master", err)
 	}
@@ -222,7 +231,7 @@ func loadPointActivationParty(
 		return model.AgreementPartySnapshot{}, cerr.Conflict(ErrPointCheckoutLegalEvidenceRequired)
 	}
 
-	annex, err := agreements.GetByID(ctx, fence.annex.ID)
+	annex, err := read(ctx, fence.annex.ID)
 	if err != nil {
 		return model.AgreementPartySnapshot{}, activationLegalReadError(op, "load annex", err)
 	}

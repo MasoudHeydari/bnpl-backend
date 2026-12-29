@@ -49,12 +49,16 @@ func (a *App) pointPaymentLinkOptions() merchantpaymentlinkrs.RegisterOptions {
 				a.Infrastructure.Clock.Now,
 			)
 		},
-		RefreshLegal:      agreements.RefreshActivePointLegal,
-		RequireLegal:      agreements.RequireCurrentActivePointLegal,
-		CreateRoot:        links.CreatePublishedPointRoot,
-		CreateSuccessor:   links.CreatePublishedPointSuccessor,
-		ReadDeliveryToken: links.ReadPublishedPointTokenForDelivery,
-		ReadPublication:   links.GetPublishedPointLinkByTokenTx,
+		LockEvidenceForPlans: func(ctx context.Context, tx repo.Tx, scope model.MerchantPointPaymentLinkScope, selections []model.PointActivationPlanSelection) ([]agreementuc.PointLinkPublicationPlanEvidence, error) {
+			return agreements.LockPointLinkPublicationPlans(ctx, tx, annex, scope, points.ReadCurrentActivation, selections)
+		},
+		RefreshLegalForPlans: agreements.RefreshActivePointLegalPlans,
+		RefreshLegal:         agreements.RefreshActivePointLegal,
+		RequireLegal:         agreements.RequireCurrentActivePointLegal,
+		CreateRoot:           links.CreatePublishedPointRoot,
+		CreateSuccessor:      links.CreatePublishedPointSuccessor,
+		ReadDeliveryToken:    links.ReadPublishedPointTokenForDelivery,
+		ReadPublication:      links.GetPublishedPointLinkByTokenTx,
 	}
 
 	a.UseCases.MerchantPaymentLink.UsePointIssuanceSources(sources)

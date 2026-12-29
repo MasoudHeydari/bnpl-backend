@@ -39,6 +39,18 @@ func (uc *UseCase) LockPointLinkPublicationEvidence(
 		return PointLinkPublicationEvidence{}, fmt.Errorf("%s: load exact active lifecycle record: %w", op, err)
 	}
 
+	return uc.lockPointLinkPublicationEvidence(ctx, tx, sources, scope, selection, activation)
+}
+
+func (uc *UseCase) lockPointLinkPublicationEvidence(
+	ctx context.Context,
+	tx repo.Tx,
+	sources PointAnnexDraftSources,
+	scope model.MerchantPointPaymentLinkScope,
+	selection model.PointActivationPlanSelection,
+	activation model.PointActivationEvidence,
+) (PointLinkPublicationEvidence, error) {
+	const op = "agreementuc.UseCase.lockPointLinkPublicationEvidence"
 	if !selection.IsValid() {
 		return PointLinkPublicationEvidence{}, cerr.Conflict(fmt.Errorf("%s: exact publication plan is required", op))
 	}

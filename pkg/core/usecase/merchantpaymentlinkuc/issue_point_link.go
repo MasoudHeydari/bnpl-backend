@@ -32,12 +32,14 @@ type IssuePointLinkOutput struct {
 // PointLinkIssuanceSources verifies authorizations and Merchant facts for an
 // informational link. Financial readiness is checked only before confirmation.
 type PointLinkIssuanceSources struct {
-	LockEvidence     func(context.Context, repo.Tx, model.MerchantPointPaymentLinkScope, model.PointActivationPlanSelection) (agreementuc.PointLinkPublicationEvidence, error)
-	ObserveProviders func(context.Context, model.MerchantPointPaymentLinkScope, model.MerchantAcceptancePoint) (merchantadmission.PointActivationObservation, error)
-	RefreshLegal     func(context.Context, model.MerchantPointPaymentLinkScope, agreementuc.PointLinkPublicationEvidence) (agreementuc.PointActivationLegalObservation, error)
-	RequireLegal     func(context.Context, repo.Tx, model.MerchantPointPaymentLinkScope, agreementuc.PointLinkPublicationEvidence, agreementuc.PointActivationLegalObservation) error
-	CreateRoot       func(context.Context, repo.Tx, model.MerchantPointPaymentLinkScope, int64, model.MerchantPaymentLinkID, string, time.Time) (model.PublishedMerchantPointPaymentLink, error)
-	CreateSuccessor  func(
+	LockEvidence         func(context.Context, repo.Tx, model.MerchantPointPaymentLinkScope, model.PointActivationPlanSelection) (agreementuc.PointLinkPublicationEvidence, error)
+	ObserveProviders     func(context.Context, model.MerchantPointPaymentLinkScope, model.MerchantAcceptancePoint) (merchantadmission.PointActivationObservation, error)
+	RefreshLegal         func(context.Context, model.MerchantPointPaymentLinkScope, agreementuc.PointLinkPublicationEvidence) (agreementuc.PointActivationLegalObservation, error)
+	RequireLegal         func(context.Context, repo.Tx, model.MerchantPointPaymentLinkScope, agreementuc.PointLinkPublicationEvidence, agreementuc.PointActivationLegalObservation) error
+	LockEvidenceForPlans func(context.Context, repo.Tx, model.MerchantPointPaymentLinkScope, []model.PointActivationPlanSelection) ([]agreementuc.PointLinkPublicationPlanEvidence, error)
+	RefreshLegalForPlans func(context.Context, model.MerchantPointPaymentLinkScope, []agreementuc.PointLinkPublicationEvidence) ([]agreementuc.PointActivationLegalPlanObservation, error)
+	CreateRoot           func(context.Context, repo.Tx, model.MerchantPointPaymentLinkScope, int64, model.MerchantPaymentLinkID, string, time.Time) (model.PublishedMerchantPointPaymentLink, error)
+	CreateSuccessor      func(
 		context.Context,
 		repo.Tx,
 		model.MerchantPointPaymentLinkScope,

@@ -38,22 +38,9 @@ func (uc *UseCase) EvaluatePointPublicationCommercial(
 		return nil, cerr.InvalidArgument(fmt.Errorf("%s: point and active lifecycle revision are required", op))
 	}
 
-	if !uc.pointIssuance.configured() {
+	if !uc.pointIssuance.configured() || uc.pointIssuance.LockEvidenceForPlans == nil || uc.pointIssuance.RefreshLegalForPlans == nil {
 		return nil, cerr.ServiceUnavailable(fmt.Errorf("%s: point publication policy is not configured", op))
 	}
 
-	results := make([]error, len(selections))
-	common := &pointPublicationObservation{}
-	for i, selection := range selections {
-		results[i] = uc.evaluatePointPublicationCommercial(
-			ctx,
-			workspace,
-			pointID,
-			expectedRevision,
-			selection,
-			common,
-		)
-	}
-
-	return results, nil
+	return uc.evaluatePointPublicationPlans(ctx, workspace, pointID, expectedRevision, selections)
 }

@@ -5,110 +5,168 @@ import (
 	"fmt"
 	"reflect"
 
-	"github.com/parstis/bnpl-backend/pkg/core/merchantadmission"
-
+	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/permission"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/agreementuc"
 )
 
-// pointPublicationObservation shares only an external Point observation within
-// one Wizard read. Each plan still obtains and revalidates its own legal proof,
-// consent, policies and current activation under the original short locks.
-type pointPublicationObservation struct {
-	scope    model.MerchantPointPaymentLinkScope
-	point    model.MerchantAcceptancePoint
-	observed merchantadmission.PointActivationObservation
-	ready    bool
-}
-
-func (uc *UseCase) evaluatePointPublicationCommercial(
+// evaluatePointPublicationPlans performs two short local transactions around
+// the shared remote observations. It never carries issuance authority into a
+// command: every plan is checked against its own exact current legal proof.
+func (uc *UseCase) evaluatePointPublicationPlans(
 	ctx context.Context,
 	workspace permission.MerchantWorkspace,
 	pointID model.MerchantAcceptancePointID,
 	expectedRevision int64,
-	selection model.PointActivationPlanSelection,
-	common *pointPublicationObservation,
-) error {
-	const op = "merchantpaymentlinkuc.UseCase.evaluatePointPublicationCommercial"
+	selections []model.PointActivationPlanSelection,
+) ([]error, error) {
+	const op = "merchantpaymentlinkuc.UseCase.evaluatePointPublicationPlans"
+	results := make([]error, len(selections))
+	if len(selections) == 0 {
+		return results, nil
+	}
 
 	var scope model.MerchantPointPaymentLinkScope
-	var local agreementuc.PointLinkPublicationEvidence
+	var local []agreementuc.PointLinkPublicationPlanEvidence
 	err := uc.pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
 		return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
-			profilesQ := uc.merchantProfile.Tx(tx)
-			profile, lockErr := profilesQ.LockByMerchantID(ctx, workspace.MerchantID)
-			if lockErr != nil {
-				return lockErr
-			}
-
-			scope = model.MerchantPointPaymentLinkScope{
-				MerchantProfileID: profile.ID, ExternalMerchantID: workspace.MerchantID, AcceptancePointID: pointID,
-			}
-			current, evidenceErr := lockPointIssuanceEvidence(ctx, tx, uc.pointIssuance, scope, expectedRevision, selection)
-			if evidenceErr != nil {
-				return evidenceErr
-			}
-
-			local = current
-			return nil
+			var err error
+			scope, local, err = uc.lockReadPointPublicationPlans(ctx, tx, workspace.MerchantID, pointID, expectedRevision, selections)
+			return err
 		})
 	})
 	if err != nil {
-		return fmt.Errorf("%s: inspect current readiness: %w", op, err)
+		return nil, fmt.Errorf("%s: inspect current readiness: %w", op, err)
 	}
 
-	if !common.ready || common.scope != scope || !reflect.DeepEqual(common.point, local.Local.Point) {
-		common.ready = false
-		observed, err := uc.pointIssuance.ObserveProviders(ctx, scope, local.Local.Point)
-		if err != nil {
-			return fmt.Errorf("%s: refresh point provider facts: %w", op, err)
+	readPlans := make([]agreementuc.PointLinkPublicationEvidence, 0, len(selections))
+	readIndices := make([]int, 0, len(selections))
+	for i, plan := range local {
+		results[i] = plan.Err
+		if plan.Err != nil {
+			continue
+		}
+		if len(readPlans) > 0 && !reflect.DeepEqual(readPlans[0].Local.Point, plan.Evidence.Local.Point) {
+			results[i] = paymentLinkCreateNotAllowedError(fmt.Errorf("%s: point evidence changed", op))
+			continue
+		}
+		readPlans = append(readPlans, plan.Evidence)
+		readIndices = append(readIndices, i)
+	}
+	if len(readPlans) == 0 {
+		return results, nil
+	}
+
+	observed, err := uc.pointIssuance.ObserveProviders(ctx, scope, readPlans[0].Local.Point)
+	if err != nil {
+		return nil, fmt.Errorf("%s: refresh point provider facts: %w", op, err)
+	}
+
+	proofs, err := uc.pointIssuance.RefreshLegalForPlans(ctx, scope, readPlans)
+	if err != nil {
+		return nil, fmt.Errorf("%s: refresh point contracting parties: %w", op, err)
+	}
+	if len(proofs) != len(readPlans) {
+		return nil, cerr.InternalError(fmt.Errorf("%s: missing scoped legal observation", op))
+	}
+
+	valid := make([]model.PointActivationPlanSelection, 0, len(readPlans))
+	validIndices := make([]int, 0, len(readPlans))
+	validProofs := make([]agreementuc.PointActivationLegalObservation, 0, len(readPlans))
+	version, _ := observed.MerchantRevision()
+	for i, proof := range proofs {
+		index := readIndices[i]
+		if proof.Err != nil {
+			results[index] = proof.Err
+			continue
 		}
 
-		common.scope = scope
-		common.point = local.Local.Point
-		common.observed = observed
-		common.ready = true
+		if version <= 0 || version != proof.Proof.MerchantVersion() || observed.ContractingSubject().IsZero() ||
+			observed.ContractingSubject() != proof.Proof.ContractingSubject() {
+			results[index] = paymentLinkCreateNotAllowedError(fmt.Errorf("%s: merchant or contracting party changed", op))
+			continue
+		}
+		valid = append(valid, selections[index])
+		validIndices = append(validIndices, index)
+		validProofs = append(validProofs, proof.Proof)
 	}
-
-	observed := common.observed
-	legal, err := uc.pointIssuance.RefreshLegal(ctx, scope, local)
-	if err != nil {
-		// Do not share a possibly stale observation after a failed legal refresh.
-		common.ready = false
-		return fmt.Errorf("%s: refresh point contracting party: %w", op, err)
-	}
-
-	version, _ := observed.MerchantRevision()
-	if version <= 0 || version != legal.MerchantVersion() || observed.ContractingSubject().IsZero() ||
-		observed.ContractingSubject() != legal.ContractingSubject() {
-		common.ready = false
-		return paymentLinkCreateNotAllowedError(fmt.Errorf("%s: merchant or contracting party changed between checks", op))
+	if len(valid) == 0 {
+		return results, nil
 	}
 
 	err = uc.pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
 		return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
-			current, lockErr := lockPointIssuanceEvidence(ctx, tx, uc.pointIssuance, scope, expectedRevision, selection)
-			if lockErr != nil {
-				return lockErr
+			currentScope, current, err := uc.lockReadPointPublicationPlans(ctx, tx, workspace.MerchantID, pointID, expectedRevision, valid)
+			if err != nil {
+				return err
+			}
+			if scope != currentScope {
+				return paymentLinkCreateNotAllowedError(fmt.Errorf("%s: point owner changed", op))
 			}
 
-			if !reflect.DeepEqual(current.Activation, local.Activation) {
-				return paymentLinkCreateNotAllowedError(fmt.Errorf("%s: activation evidence changed", op))
-			}
+			for i, plan := range current {
+				index := validIndices[i]
+				if plan.Err != nil {
+					results[index] = plan.Err
+					continue
+				}
+				if !reflect.DeepEqual(plan.Evidence.Activation, local[index].Evidence.Activation) {
+					results[index] = paymentLinkCreateNotAllowedError(fmt.Errorf("%s: activation evidence changed", op))
+					continue
+				}
 
-			if requireErr := uc.pointIssuance.RequireLegal(ctx, tx, scope, current, legal); requireErr != nil {
-				return requireErr
-			}
+				if err := uc.pointIssuance.RequireLegal(ctx, tx, scope, plan.Evidence, validProofs[i]); err != nil {
+					if !cerr.IsCode(err, cerr.CodeConflict) && !cerr.IsCode(err, cerr.CodeForbidden) {
+						return err
+					}
+					results[index] = err
+					continue
+				}
 
-			now := uc.clock.Now().UTC()
-			return observed.ValidateCommercialPublicationFor(scope, current.Local.Point, current.Activation, now)
+				results[index] = observed.ValidateCommercialPublicationFor(scope, plan.Evidence.Local.Point, plan.Evidence.Activation, uc.clock.Now().UTC())
+			}
+			return nil
 		})
 	})
 	if err != nil {
-		common.ready = false
+		return nil, err
 	}
 
-	return err
+	return results, nil
+}
+
+func (uc *UseCase) lockReadPointPublicationPlans(
+	ctx context.Context,
+	tx repo.Tx,
+	merchant model.ExternalMerchantID,
+	pointID model.MerchantAcceptancePointID,
+	expectedRevision int64,
+	selections []model.PointActivationPlanSelection,
+) (model.MerchantPointPaymentLinkScope, []agreementuc.PointLinkPublicationPlanEvidence, error) {
+	profilesQ := uc.merchantProfile.Tx(tx)
+	profile, err := profilesQ.LockByMerchantID(ctx, merchant)
+	if err != nil {
+		return model.MerchantPointPaymentLinkScope{}, nil, err
+	}
+
+	scope := model.MerchantPointPaymentLinkScope{
+		MerchantProfileID: profile.ID, ExternalMerchantID: merchant, AcceptancePointID: pointID,
+	}
+	plans, err := uc.pointIssuance.LockEvidenceForPlans(ctx, tx, scope, selections)
+	if err != nil {
+		return model.MerchantPointPaymentLinkScope{}, nil, err
+	}
+	if len(plans) != len(selections) {
+		return model.MerchantPointPaymentLinkScope{}, nil, cerr.InternalError(fmt.Errorf("missing exact plan publication evidence"))
+	}
+
+	for i := range plans {
+		if plans[i].Err == nil && plans[i].Evidence.Local.Point.LifecycleRevision != expectedRevision {
+			plans[i].Err = paymentLinkCreateNotAllowedError(fmt.Errorf("active point revision changed"))
+		}
+	}
+
+	return scope, plans, nil
 }
