@@ -59,8 +59,8 @@ func (q txQueryer) ReleaseClaims(ctx context.Context, id uuid.UUID, at time.Time
 	return ReleaseClaims(ctx, q.Tx, id, at)
 }
 
-func (q txQueryer) BindStart(ctx context.Context, id uuid.UUID, key, fingerprint string, at time.Time) (repo.RepaymentBatchRow, error) {
-	return BindStart(ctx, q.Tx, id, key, fingerprint, at)
+func (q txQueryer) BindStart(ctx context.Context, id uuid.UUID, key, fingerprint string, request []byte, at time.Time) (repo.RepaymentBatchRow, error) {
+	return BindStart(ctx, q.Tx, id, key, fingerprint, request, at)
 }
 
 func (q txQueryer) RecordSettlement(
@@ -99,4 +99,11 @@ func (q txQueryer) RecordSettlement(
 		createdAt,
 		wire,
 	)
+}
+
+func (q txQueryer) BindAcceptance(ctx context.Context, id uuid.UUID, version int64, financialID string, revision int64, fingerprint string, acceptedAt, expiresAt, at time.Time) (repo.RepaymentBatchRow, error) {
+	return BindAcceptance(ctx, q.Tx, id, version, financialID, revision, fingerprint, acceptedAt, expiresAt, at)
+}
+func (q txQueryer) RecordRelease(ctx context.Context, id uuid.UUID, version int64, financialID string, revision int64, releasedAt, at time.Time) (repo.RepaymentBatchRow, error) {
+	return RecordRelease(ctx, q.Tx, id, version, financialID, revision, releasedAt, at)
 }

@@ -2,13 +2,28 @@ package grpc
 
 import (
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
+	"google.golang.org/protobuf/types/known/timestamppb"
 
 	collectionpb "github.com/parstis/bnpl-backend/gen/proto/financial/collectionpayment/v1"
 	commonpb "github.com/parstis/bnpl-backend/gen/proto/financial/common/v1"
 )
+
+func completeSnapshot(s *collectionpb.CollectionPaymentSnapshot) {
+	now := time.Now().UTC()
+	version := int64(1)
+	s.Source.Version = &version
+	s.Description = "repayment"
+	s.PayerCustomerId = uuid.NewString()
+	s.ObligorCustomerId = s.PayerCustomerId
+	s.PaymentAmount = &commonpb.Money{Currency: "IRR", AmountMinor: 1}
+	s.Items = []*collectionpb.CollectionItem{{ItemId: uuid.NewString()}}
+	s.AcceptedAt = timestamppb.New(now)
+	s.ExpiresAt = timestamppb.New(now.Add(10 * time.Minute))
+}
 
 func TestCollectionStatusKeepsSnapshotAndTechnicalIdentitiesSeparate(t *testing.T) {
 	t.Parallel()
@@ -27,6 +42,7 @@ func TestCollectionStatusKeepsSnapshotAndTechnicalIdentitiesSeparate(t *testing.
 		PaymentIntentId: &intent, PaymentAttemptId: &attempt, PaymentSessionId: &session,
 		AggregateRevision: 23,
 	}
+	completeSnapshot(wire.Snapshot)
 	result, err := parseResult(wire)
 	require.NoError(t, err)
 	require.Equal(t, root, result.SourceID)

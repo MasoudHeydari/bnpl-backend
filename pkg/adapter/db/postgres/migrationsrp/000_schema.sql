@@ -5951,11 +5951,16 @@ CREATE TABLE IF NOT EXISTS repayment_batches (
     status text NOT NULL DEFAULT 'created',
     financial_collection_payment_id text NULL,
     snapshot_revision bigint NOT NULL DEFAULT 0,
+    snapshot_fingerprint text NULL,
+    snapshot_accepted_at timestamptz NULL,
+    snapshot_expires_at timestamptz NULL,
+    released_at timestamptz NULL,
     next_reconciliation_at timestamptz NULL,
     last_reason_code text NULL,
     -- First StartCollectionPayment parameters are immutable across retries.
     start_idempotency_key text NULL,
     start_fingerprint text NULL,
+    start_request jsonb NULL,
     version bigint NOT NULL DEFAULT 1,
     created_at timestamptz NOT NULL,
     updated_at timestamptz NOT NULL,
@@ -5964,17 +5969,24 @@ CREATE TABLE IF NOT EXISTS repayment_batches (
     CONSTRAINT chk_repayment_batches_total CHECK (total_amount_minor > 0),
     CONSTRAINT chk_repayment_batches_revision CHECK (snapshot_revision >= 0 AND version > 0),
     CONSTRAINT chk_repayment_batches_snapshot_binding CHECK (
-        (financial_collection_payment_id IS NULL AND snapshot_revision = 0)
-        OR (financial_collection_payment_id IS NOT NULL AND snapshot_revision > 0)
+        (financial_collection_payment_id IS NULL AND snapshot_revision = 0
+            AND snapshot_fingerprint IS NULL AND snapshot_accepted_at IS NULL AND snapshot_expires_at IS NULL)
+        OR (financial_collection_payment_id IS NOT NULL AND snapshot_revision > 0
+            AND snapshot_fingerprint IS NOT NULL AND snapshot_fingerprint ~ '^[0-9a-f]{64}$'
+            AND snapshot_accepted_at IS NOT NULL AND snapshot_expires_at IS NOT NULL
+            AND snapshot_expires_at = snapshot_accepted_at + interval '10 minutes')
     ),
     CONSTRAINT chk_repayment_batches_currency CHECK (currency IN ('IRR', 'EUR', 'USD')),
     CONSTRAINT chk_repayment_batches_status CHECK (status IN (
         'created', 'prepared', 'starting', 'requires_action', 'reconciling',
-        'accounting_pending', 'posted', 'failed', 'expired', 'manual_review'
+        'accounting_pending', 'posted', 'failed', 'expired', 'released', 'manual_review'
     )),
     CONSTRAINT chk_batch_start_pair CHECK (
         (start_idempotency_key IS NULL) = (start_fingerprint IS NULL)
-    )
+        AND (start_idempotency_key IS NULL) = (start_request IS NULL)
+        AND (start_request IS NULL OR jsonb_typeof(start_request) = 'object')
+    ),
+    CONSTRAINT chk_batch_release_receipt CHECK ((status = 'released') = (released_at IS NOT NULL))
 );
 
 -- After first FC acceptance the snapshot identity and first Start identity
@@ -5988,6 +6000,9 @@ BEGIN
     IF OLD.financial_collection_payment_id IS NOT NULL AND (
         NEW.financial_collection_payment_id IS DISTINCT FROM OLD.financial_collection_payment_id
         OR NEW.snapshot_revision IS DISTINCT FROM OLD.snapshot_revision
+        OR NEW.snapshot_fingerprint IS DISTINCT FROM OLD.snapshot_fingerprint
+        OR NEW.snapshot_accepted_at IS DISTINCT FROM OLD.snapshot_accepted_at
+        OR NEW.snapshot_expires_at IS DISTINCT FROM OLD.snapshot_expires_at
     ) THEN
         RAISE EXCEPTION
             USING ERRCODE = 'BN004', CONSTRAINT = 'repayment_batch_snapshot_immutable', MESSAGE = 'Accepted collection snapshot identity cannot change';
@@ -5995,9 +6010,13 @@ BEGIN
     IF OLD.start_idempotency_key IS NOT NULL AND (
         NEW.start_idempotency_key IS DISTINCT FROM OLD.start_idempotency_key
         OR NEW.start_fingerprint IS DISTINCT FROM OLD.start_fingerprint
+        OR NEW.start_request IS DISTINCT FROM OLD.start_request
     ) THEN
         RAISE EXCEPTION
             USING ERRCODE = 'BN004', CONSTRAINT = 'repayment_batch_start_immutable', MESSAGE = 'First collection start identity cannot change';
+    END IF;
+    IF OLD.released_at IS NOT NULL AND NEW.released_at IS DISTINCT FROM OLD.released_at THEN
+        RAISE EXCEPTION USING ERRCODE = 'BN004', CONSTRAINT = 'repayment_batch_release_immutable', MESSAGE = 'Collection release receipt cannot change';
     END IF;
     RETURN NEW;
 END
@@ -8858,9 +8877,14 @@ GRANT UPDATE (
     financial_collection_payment_id,
     last_reason_code,
     next_reconciliation_at,
+    released_at,
+    snapshot_accepted_at,
+    snapshot_expires_at,
+    snapshot_fingerprint,
     snapshot_revision,
     start_fingerprint,
     start_idempotency_key,
+    start_request,
     status,
     updated_at,
     version

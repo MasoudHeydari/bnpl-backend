@@ -37,3 +37,7 @@ func (c *Client) AdmitCollectionSepRetry(context.Context, external.AdmitSepRetry
 func (c *Client) StartCollectionSepReplacement(context.Context, external.StartSepReplacementInput) (external.ReplacementReceipt, error) {
 	return external.ReplacementReceipt{}, fmt.Errorf("Financial Core CollectionPayment v1 is disabled")
 }
+
+func (c *Client) ExpectedSnapshotFingerprint(collectionpayment.Plan) (string, error) {
+	return "", fmt.Errorf("Financial Core CollectionPayment v1 is disabled")
+}

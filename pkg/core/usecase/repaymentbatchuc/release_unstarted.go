@@ -1,0 +1,69 @@
+package repaymentbatchuc
+
+import (
+	"context"
+	"fmt"
+	"time"
+
+	"github.com/parstis/bnpl-backend/pkg/core/cerr"
+	extcollection "github.com/parstis/bnpl-backend/pkg/core/external/collectionpayment"
+	"github.com/parstis/bnpl-backend/pkg/core/model"
+	"github.com/parstis/bnpl-backend/pkg/core/repo"
+)
+
+func collectionNeverBound(result extcollection.Result) bool {
+	return result.ProviderOutcome == extcollection.ProviderNotStarted &&
+		result.PostingOutcome == extcollection.NotPosted &&
+		result.PaymentIntentID == "" && result.PaymentAttemptID == "" && result.PaymentSessionID == "" &&
+		result.ReceiptFirstAccounting == nil && result.SepRetryLineage == nil &&
+		result.ProviderPaidAt == nil && result.PostedAt == nil && len(result.PostedAllocations) == 0
+}
+
+func (uc *UseCase) releaseUnstarted(ctx context.Context, row repo.RepaymentBatchRow, result extcollection.Result) (extcollection.Result, error) {
+	if !collectionNeverBound(result) {
+		return extcollection.Result{}, cerr.Conflict(fmt.Errorf("collection already bound to provider or accounting"))
+	}
+	input := extcollection.ReleaseInput{CollectionPaymentID: result.CollectionPaymentID, SnapshotRevision: result.SnapshotRevision}
+	receipt, err := uc.financial.ReleaseUnstarted(ctx, input)
+	if err != nil {
+		uc.scheduleReconciliation(ctx, row, row.FinancialCollectionPaymentID, row.SnapshotRevision, nil)
+		return extcollection.Result{}, err
+	}
+	if err := receipt.Validate(input); err != nil {
+		return extcollection.Result{}, err
+	}
+	result.Status = extcollection.Released
+	result.ReservationReleasedAt = &receipt.ReleasedAt
+	return result, uc.recordReleased(ctx, row, result)
+}
+
+func (uc *UseCase) recordReleased(ctx context.Context, row repo.RepaymentBatchRow, result extcollection.Result) error {
+	if result.Status != extcollection.Released || !collectionNeverBound(result) ||
+		result.ReservationReleasedAt == nil || result.ReservationReleasedAt.IsZero() ||
+		row.SnapshotAcceptedAt == nil || result.ReservationReleasedAt.Before(*row.SnapshotAcceptedAt) {
+		return fmt.Errorf("FC collection release evidence is incomplete or inconsistent")
+	}
+	return uc.pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
+		return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
+			q := uc.batches.Tx(tx)
+			current, err := q.GetByID(ctx, row.ID)
+			if err != nil {
+				return err
+			}
+			if err := validateCollectionSnapshotIdentity(current, result); err != nil {
+				return err
+			}
+			if current.Status == model.ReleasedRepaymentBatchStatus {
+				if current.ReleasedAt == nil || !current.ReleasedAt.Equal(result.ReservationReleasedAt.Truncate(time.Microsecond)) {
+					return cerr.Conflict(fmt.Errorf("collection release receipt changed"))
+				}
+				return nil
+			}
+			if _, err := q.RecordRelease(ctx, current.ID, current.Version, result.CollectionPaymentID,
+				result.SnapshotRevision, result.ReservationReleasedAt.UTC().Truncate(time.Microsecond), uc.now()); err != nil {
+				return err
+			}
+			return q.ReleaseClaims(ctx, current.ID, uc.now())
+		})
+	})
+}

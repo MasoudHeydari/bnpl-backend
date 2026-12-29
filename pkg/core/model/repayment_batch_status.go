@@ -14,6 +14,7 @@ const (
 	PostedRepaymentBatchStatus            RepaymentBatchStatus = "posted"
 	FailedRepaymentBatchStatus            RepaymentBatchStatus = "failed"
 	ExpiredRepaymentBatchStatus           RepaymentBatchStatus = "expired"
+	ReleasedRepaymentBatchStatus          RepaymentBatchStatus = "released"
 	ManualReviewRepaymentBatchStatus      RepaymentBatchStatus = "manual_review"
 )
 
@@ -21,7 +22,7 @@ func (s RepaymentBatchStatus) IsValid() bool {
 	switch s {
 	case CreatedRepaymentBatchStatus, PreparedRepaymentBatchStatus, StartingRepaymentBatchStatus,
 		RequiresActionRepaymentBatchStatus, ReconcilingRepaymentBatchStatus, AccountingPendingRepaymentBatchStatus,
-		PostedRepaymentBatchStatus, FailedRepaymentBatchStatus, ExpiredRepaymentBatchStatus,
+		PostedRepaymentBatchStatus, FailedRepaymentBatchStatus, ExpiredRepaymentBatchStatus, ReleasedRepaymentBatchStatus,
 		ManualReviewRepaymentBatchStatus:
 		return true
 	default:
@@ -31,7 +32,7 @@ func (s RepaymentBatchStatus) IsValid() bool {
 
 func (s RepaymentBatchStatus) IsTerminal() bool {
 	switch s {
-	case PostedRepaymentBatchStatus, FailedRepaymentBatchStatus, ExpiredRepaymentBatchStatus:
+	case PostedRepaymentBatchStatus, FailedRepaymentBatchStatus, ExpiredRepaymentBatchStatus, ReleasedRepaymentBatchStatus:
 		return true
 	default:
 		return false

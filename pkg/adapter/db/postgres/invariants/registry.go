@@ -7,7 +7,7 @@ const Migration = "000_schema.sql"
 const policyRevisionTrigger = "bump_managed_policy_assignment_revision"
 
 // MigrationSHA256 fingerprints the reviewed baseline schema SQL.
-const MigrationSHA256 = "sha256:0d0e97592017b252bcfda8c97f4b333cbb23120cd40ea852d4f3b0307e579dae"
+const MigrationSHA256 = "sha256:efb93935fcf372d91c7d379dd73510f2607e219ede734a8346a05aa21dfc402b"
 
 var managed = []Invariant{
 	{
@@ -679,7 +679,7 @@ var managed = []Invariant{
 		Trigger: "guard_repayment_batch_snapshot", Function: "guard_repayment_batch_snapshot", Migration: Migration,
 		Guidance: "Inspect immutable collection source and first Start identity; restore through a reviewed migration.",
 		Code:     "pkg/adapter/db/postgres/repaymentbatchrp", EnabledState: "O", TriggerType: 19,
-		FunctionSHA256: "160ae5406200efd5ee2e7bf3cae6042e2953ab4ff42ad2f31c41bc0077a94f67",
+		FunctionSHA256: "89ec53f7831e7cf88802ac079d2d8b48d5950a7537dffa338b10b6f8a758fc85",
 	},
 	{
 		Name: "payment_attempt_sep_retry_lineage", Description: "Immutable checkout SEP admission and technical predecessor lineage.",

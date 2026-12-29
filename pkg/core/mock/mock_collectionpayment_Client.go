@@ -106,6 +106,66 @@ func (_c *CollectionPaymentClient_AdmitCollectionSepRetry_Call) RunAndReturn(run
 	return _c
 }
 
+// ExpectedSnapshotFingerprint provides a mock function for the type CollectionPaymentClient
+func (_mock *CollectionPaymentClient) ExpectedSnapshotFingerprint(plan collectionpayment0.Plan) (string, error) {
+	ret := _mock.Called(plan)
+
+	if len(ret) == 0 {
+		panic("no return value specified for ExpectedSnapshotFingerprint")
+	}
+
+	var r0 string
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(collectionpayment0.Plan) (string, error)); ok {
+		return returnFunc(plan)
+	}
+	if returnFunc, ok := ret.Get(0).(func(collectionpayment0.Plan) string); ok {
+		r0 = returnFunc(plan)
+	} else {
+		r0 = ret.Get(0).(string)
+	}
+	if returnFunc, ok := ret.Get(1).(func(collectionpayment0.Plan) error); ok {
+		r1 = returnFunc(plan)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// CollectionPaymentClient_ExpectedSnapshotFingerprint_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ExpectedSnapshotFingerprint'
+type CollectionPaymentClient_ExpectedSnapshotFingerprint_Call struct {
+	*mock.Call
+}
+
+// ExpectedSnapshotFingerprint is a helper method to define mock.On call
+//   - plan collectionpayment0.Plan
+func (_e *CollectionPaymentClient_Expecter) ExpectedSnapshotFingerprint(plan any) *CollectionPaymentClient_ExpectedSnapshotFingerprint_Call {
+	return &CollectionPaymentClient_ExpectedSnapshotFingerprint_Call{Call: _e.mock.On("ExpectedSnapshotFingerprint", plan)}
+}
+
+func (_c *CollectionPaymentClient_ExpectedSnapshotFingerprint_Call) Run(run func(plan collectionpayment0.Plan)) *CollectionPaymentClient_ExpectedSnapshotFingerprint_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 collectionpayment0.Plan
+		if args[0] != nil {
+			arg0 = args[0].(collectionpayment0.Plan)
+		}
+		run(
+			arg0,
+		)
+	})
+	return _c
+}
+
+func (_c *CollectionPaymentClient_ExpectedSnapshotFingerprint_Call) Return(s string, err error) *CollectionPaymentClient_ExpectedSnapshotFingerprint_Call {
+	_c.Call.Return(s, err)
+	return _c
+}
+
+func (_c *CollectionPaymentClient_ExpectedSnapshotFingerprint_Call) RunAndReturn(run func(plan collectionpayment0.Plan) (string, error)) *CollectionPaymentClient_ExpectedSnapshotFingerprint_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // GetByID provides a mock function for the type CollectionPaymentClient
 func (_mock *CollectionPaymentClient) GetByID(ctx context.Context, collectionPaymentID string) (collectionpayment.Result, error) {
 	ret := _mock.Called(ctx, collectionPaymentID)

@@ -46,8 +46,32 @@ func (uc *UseCase) Reconcile(ctx context.Context, id uuid.UUID) (extcollection.R
 		return extcollection.Result{}, err
 	}
 
-	if err := validateCollectionSnapshotIdentity(row, result); err != nil {
+	row, err = uc.validateAndBindSnapshot(ctx, row, result)
+	if err != nil {
 		return extcollection.Result{}, err
+	}
+
+	if result.Status == extcollection.Released {
+		return result, uc.recordReleased(ctx, row, result)
+	}
+	if collectionNeverBound(result) && row.SnapshotExpiresAt != nil && !uc.now().Before(*row.SnapshotExpiresAt) {
+		return uc.releaseUnstarted(ctx, row, result)
+	}
+	if result.Status == extcollection.Prepared && row.StartIdempotencyKey != nil && collectionNeverBound(result) {
+		// An exact previously authorized Start may be replayed, but never
+		// after the immutable acceptance expiry.
+		command, err := startCommandFromRow(row)
+		if err != nil {
+			return extcollection.Result{}, err
+		}
+		result, err = uc.financial.Start(ctx, command.CollectionID, command.Key, command.Provider, command.URLs, command.Revision)
+		if err != nil {
+			uc.scheduleReconciliation(ctx, row, row.FinancialCollectionPaymentID, row.SnapshotRevision, nil)
+			return extcollection.Result{}, err
+		}
+		if _, err := uc.validateAndBindSnapshot(ctx, row, result); err != nil {
+			return extcollection.Result{}, err
+		}
 	}
 
 	if result.Status == extcollection.Prepared && row.StartIdempotencyKey == nil {
@@ -55,7 +79,7 @@ func (uc *UseCase) Reconcile(ctx context.Context, id uuid.UUID) (extcollection.R
 		// scheduled reconciliation. No customer Start intent exists; bind
 		// FC's accepted identity and let the user proceed without recharging.
 		err = uc.persistTransition(ctx, row, model.PreparedRepaymentBatchStatus,
-			&result.CollectionPaymentID, result.SnapshotRevision, nil, nil)
+			&result.CollectionPaymentID, result.SnapshotRevision, row.SnapshotExpiresAt, nil)
 		return result, err
 	}
 
@@ -70,12 +94,23 @@ func (uc *UseCase) Reconcile(ctx context.Context, id uuid.UUID) (extcollection.R
 	}
 
 	if result.Status == extcollection.Failed || result.Status == extcollection.Expired {
+		// A failed SEP predecessor may still be eligible for recovery or
+		// explicit replacement; never release an unresolved technical claim.
+		if row.StartIdempotencyKey != nil {
+			command, err := startCommandFromRow(row)
+			if err != nil {
+				return extcollection.Result{}, err
+			}
+			if command.Provider == "sep" {
+				uc.scheduleReconciliation(ctx, row, row.FinancialCollectionPaymentID, row.SnapshotRevision, nil)
+				return result, nil
+			}
+		}
 		// Only a conclusive provider non-payment AND FC NOT_POSTED releases
 		// claims. Expiry with an unknown provider attempt is not final.
 		// A processor timeout must never authorize recharging this customer.
 		if result.PostingOutcome != extcollection.NotPosted ||
-			(result.ProviderOutcome != extcollection.ProviderFailed &&
-				result.ProviderOutcome != extcollection.ProviderNotStarted) {
+			result.ProviderOutcome != extcollection.ProviderFailed {
 			uc.scheduleReconciliation(ctx, row, &result.CollectionPaymentID, result.SnapshotRevision, nil)
 			return extcollection.Result{}, fmt.Errorf("FC terminal payment is not conclusively unposted")
 		}

@@ -4,6 +4,7 @@ package invariants
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 
@@ -40,7 +41,19 @@ func TestRepaymentBatchAcceptedSnapshotIdentity(t *testing.T) {
 		return row, err
 	}
 
-	prepared, err := advance(1, 1, &financialID, model.PreparedRepaymentBatchStatus)
+	now = now.Truncate(time.Microsecond)
+	var bound repo.RepaymentBatchRow
+	err := f.pool.Conn(f.ctx, func(ctx context.Context, conn repo.Conn) error {
+		return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
+			var err error
+			bound, err = batches.Tx(tx).BindAcceptance(ctx, batchID, 1, financialID, 1, strings.Repeat("a", 64), now, now.Add(10*time.Minute), now)
+			return err
+		})
+	})
+	require.NoError(t, err)
+	require.Equal(t, strings.Repeat("a", 64), *bound.SnapshotFingerprint)
+	require.True(t, bound.SnapshotExpiresAt.Equal(now.Add(10*time.Minute)))
+	prepared, err := advance(bound.Version, 1, &financialID, model.PreparedRepaymentBatchStatus)
 	require.NoError(t, err)
 	require.EqualValues(t, 1, prepared.SnapshotRevision)
 	require.Equal(t, financialID, *prepared.FinancialCollectionPaymentID)
@@ -61,6 +74,9 @@ func TestRepaymentBatchAcceptedSnapshotIdentity(t *testing.T) {
 
 	for _, statement := range []string{
 		"UPDATE repayment_batches SET snapshot_revision=2 WHERE id=$1",
+		"UPDATE repayment_batches SET snapshot_fingerprint=repeat('b',64) WHERE id=$1",
+		"UPDATE repayment_batches SET snapshot_accepted_at=snapshot_accepted_at+interval '1 second' WHERE id=$1",
+		"UPDATE repayment_batches SET snapshot_expires_at=snapshot_expires_at+interval '1 second' WHERE id=$1",
 		"UPDATE repayment_batches SET financial_collection_payment_id=NULL,snapshot_revision=0 WHERE id=$1",
 		"UPDATE repayment_batches SET financial_collection_payment_id=gen_random_uuid()::text WHERE id=$1",
 	} {
@@ -68,10 +84,12 @@ func TestRepaymentBatchAcceptedSnapshotIdentity(t *testing.T) {
 		assertViolation(t, err, "BN004")
 	}
 
-	f.exec(t, "UPDATE repayment_batches SET start_idempotency_key='first',start_fingerprint='original' WHERE id=$1", batchID)
+	f.exec(t, "UPDATE repayment_batches SET start_idempotency_key='first',start_fingerprint='original',start_request='{}'::jsonb WHERE id=$1", batchID)
 	_, err = f.pool.Pool.Exec(f.ctx, "UPDATE repayment_batches SET start_idempotency_key='second' WHERE id=$1", batchID)
 	assertViolation(t, err, "BN004")
 	_, err = f.pool.Pool.Exec(f.ctx, "UPDATE repayment_batches SET start_fingerprint='changed' WHERE id=$1", batchID)
+	assertViolation(t, err, "BN004")
+	_, err = f.pool.Pool.Exec(f.ctx, "UPDATE repayment_batches SET start_request='{\"changed\":true}'::jsonb WHERE id=$1", batchID)
 	assertViolation(t, err, "BN004")
 
 	var storedRevision int64

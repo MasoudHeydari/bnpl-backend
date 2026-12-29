@@ -32,6 +32,63 @@ func validateCollectionSnapshotIdentity(row repo.RepaymentBatchRow, result extco
 	return nil
 }
 
+// validateAndBindSnapshot accepts only FC evidence that matches the locally
+// frozen economic plan. The lifecycle revision cannot change this acceptance.
+func (uc *UseCase) validateAndBindSnapshot(ctx context.Context, row repo.RepaymentBatchRow, result extcollection.Result) (repo.RepaymentBatchRow, error) {
+	if err := validateCollectionSnapshotIdentity(row, result); err != nil {
+		return row, err
+	}
+	plan, err := planFromRow(row)
+	if err != nil {
+		return row, err
+	}
+	fingerprint, err := uc.financial.ExpectedSnapshotFingerprint(plan)
+	if err != nil {
+		return row, err
+	}
+	proof := result.AcceptedSnapshot
+	if proof == nil || proof.Validate() != nil || proof.Fingerprint != fingerprint ||
+		proof.AmountMinor != plan.TotalMinor || proof.Currency != plan.Currency {
+		return row, fmt.Errorf("FC acceptance does not match immutable collection economics")
+	}
+
+	// PostgreSQL timestamptz has microsecond precision. Normalize both
+	// observations consistently before comparing persisted timestamps.
+	acceptedAt := proof.AcceptedAt.UTC().Truncate(time.Microsecond)
+	expiresAt := proof.ExpiresAt.UTC().Truncate(time.Microsecond)
+	compare := func(current repo.RepaymentBatchRow) error {
+		if err := validateCollectionSnapshotIdentity(current, result); err != nil {
+			return err
+		}
+		if current.SnapshotFingerprint == nil || *current.SnapshotFingerprint != proof.Fingerprint ||
+			current.SnapshotAcceptedAt == nil || !current.SnapshotAcceptedAt.Equal(acceptedAt) ||
+			current.SnapshotExpiresAt == nil || !current.SnapshotExpiresAt.Equal(expiresAt) {
+			return fmt.Errorf("FC accepted snapshot evidence changed")
+		}
+		return nil
+	}
+	if row.FinancialCollectionPaymentID != nil {
+		return row, compare(row)
+	}
+	err = uc.pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
+		return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
+			q := uc.batches.Tx(tx)
+			current, err := q.GetByID(ctx, row.ID)
+			if err != nil {
+				return err
+			}
+			if current.FinancialCollectionPaymentID != nil {
+				row = current
+				return compare(current)
+			}
+			row, err = q.BindAcceptance(ctx, current.ID, current.Version,
+				result.CollectionPaymentID, result.SnapshotRevision, proof.Fingerprint, acceptedAt, expiresAt, uc.now())
+			return err
+		})
+	})
+	return row, err
+}
+
 func planFromRow(row repo.RepaymentBatchRow) (collectionpayment.Plan, error) {
 	var plan collectionpayment.Plan
 	if err := json.Unmarshal(row.Snapshot, &plan); err != nil {

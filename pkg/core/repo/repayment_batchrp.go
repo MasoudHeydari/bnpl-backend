@@ -20,6 +20,11 @@ type RepaymentBatchRow struct {
 	TotalAmountMinor             uint64                     `db:"total_amount_minor"`
 	Status                       model.RepaymentBatchStatus `db:"status"`
 	FinancialCollectionPaymentID *string                    `db:"financial_collection_payment_id"`
+	SnapshotFingerprint          *string                    `db:"snapshot_fingerprint"`
+	SnapshotAcceptedAt           *time.Time                 `db:"snapshot_accepted_at"`
+	SnapshotExpiresAt            *time.Time                 `db:"snapshot_expires_at"`
+	ReleasedAt                   *time.Time                 `db:"released_at"`
+	StartRequest                 []byte                     `db:"start_request"`
 	SnapshotRevision             int64                      `db:"snapshot_revision"`
 	NextReconciliationAt         *time.Time                 `db:"next_reconciliation_at"`
 	LastReasonCode               *string                    `db:"last_reason_code"`
@@ -48,7 +53,9 @@ type RepaymentBatchTxQueryer interface {
 		financialID *string, revision int64, nextPoll *time.Time, reason *string, at time.Time) (RepaymentBatchRow, error)
 	// BindStart writes the first immutable Start intent and transitions the
 	// local row to starting atomically; only identical retries can proceed.
-	BindStart(ctx context.Context, id uuid.UUID, key, fingerprint string, at time.Time) (RepaymentBatchRow, error)
+	BindAcceptance(ctx context.Context, id uuid.UUID, expectedVersion int64, financialID string, revision int64, fingerprint string, acceptedAt, expiresAt, at time.Time) (RepaymentBatchRow, error)
+	RecordRelease(ctx context.Context, id uuid.UUID, expectedVersion int64, financialID string, revision int64, releasedAt, at time.Time) (RepaymentBatchRow, error)
+	BindStart(ctx context.Context, id uuid.UUID, key, fingerprint string, request []byte, at time.Time) (RepaymentBatchRow, error)
 	// ReleaseClaims logically releases active installment claims for a terminal
 	// batch. Runtime never deletes claim history.
 	ReleaseClaims(ctx context.Context, id uuid.UUID, at time.Time) error

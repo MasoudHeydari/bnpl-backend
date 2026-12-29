@@ -29,6 +29,7 @@ func TestCollectionV10StatusEvidenceKeepsAccountingAndHistoryIndependent(t *test
 		AggregateRevision: 19,
 		PaymentIntentId:   &newIntent, PaymentAttemptId: &newAttempt, PaymentSessionId: &newSession,
 	}
+	completeSnapshot(wire.Snapshot)
 	absent, err := parseResult(wire)
 	require.NoError(t, err)
 	require.Nil(t, absent.SepRetryLineage)
@@ -93,6 +94,7 @@ func TestCollectionReleasedRequiresDefinitiveUnstartedEvidence(t *testing.T) {
 		PostingOutcome:        collectionpb.CollectionPostingOutcome_COLLECTION_POSTING_OUTCOME_NOT_POSTED,
 		ReservationReleasedAt: timestamppb.New(at), AggregateRevision: 2,
 	}
+	completeSnapshot(wire.Snapshot)
 	result, err := parseResult(wire)
 	require.NoError(t, err)
 	require.Equal(t, external.Released, result.Status)

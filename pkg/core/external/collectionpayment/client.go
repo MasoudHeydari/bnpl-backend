@@ -70,6 +70,7 @@ type Result struct {
 	// AggregateRevision advances with provider/accounting lifecycle observations.
 	// It must never replace the expected snapshot revision of a command.
 	AggregateRevision int64
+	AcceptedSnapshot  *AcceptedSnapshot
 	Status            CollectionStatus
 	ProviderOutcome   ProviderOutcome
 	PostingOutcome    PostingOutcome
@@ -112,6 +113,8 @@ func (u ReturnURLs) IsComplete() bool {
 // when Prepare succeeded remotely but BNPL lost the response. Replaying Start
 // must never create a second provider charge.
 type Client interface {
+	// ExpectedSnapshotFingerprint is a pure adapter encoding of the exact accepted plan.
+	ExpectedSnapshotFingerprint(plan collectionpayment.Plan) (string, error)
 	Prepare(ctx context.Context, plan collectionpayment.Plan, idempotencyKey string) (Result, error)
 	Start(ctx context.Context, collectionPaymentID, idempotencyKey, providerCode string, urls ReturnURLs, revision int64) (Result, error)
 	ReleaseUnstarted(ctx context.Context, input ReleaseInput) (ReleaseReceipt, error)

@@ -43,6 +43,10 @@ type collection struct {
 	sepHistory    map[string]string
 }
 
+func (c *Client) ExpectedSnapshotFingerprint(plan collectionpayment.Plan) (string, error) {
+	return collectiongrpc.ExpectedSnapshotFingerprint(plan)
+}
+
 // Prepare records the validated immutable plan and its posting identity.
 func (c *Client) Prepare(ctx context.Context, plan collectionpayment.Plan, key string) (external.Result, error) {
 	const op = "financialcorefake.Client.Prepare"
@@ -103,15 +107,21 @@ func (c *Client) Prepare(ctx context.Context, plan collectionpayment.Plan, key s
 		}
 	}
 
+	expected, err := c.ExpectedSnapshotFingerprint(plan)
+	if err != nil {
+		return external.Result{}, err
+	}
+	now := c.clock.Now().UTC()
 	entry := &collection{
 		prepareDigest: digest,
 		debits:        make(map[*entitlement]int64),
-		expiresAt:     c.clock.Now().UTC().Add(collectionSnapshotTTL),
+		expiresAt:     now.Add(collectionSnapshotTTL),
 		snapshot: external.Result{
 			CollectionPaymentID: externalID(),
 			SourceID:            plan.ID,
 			SnapshotRevision:    1,
 			AggregateRevision:   1,
+			AcceptedSnapshot:    &external.AcceptedSnapshot{Fingerprint: expected, AcceptedAt: now, ExpiresAt: now.Add(collectionSnapshotTTL), AmountMinor: plan.TotalMinor, Currency: plan.Currency},
 			Status:              external.Prepared,
 			ProviderOutcome:     external.ProviderNotStarted,
 			PostingOutcome:      external.NotPosted,
@@ -480,6 +490,10 @@ func (c *Client) setCollectionOutcome(entry *collection, status external.Collect
 }
 
 func copySnapshot(result external.Result) external.Result {
+	if result.AcceptedSnapshot != nil {
+		x := *result.AcceptedSnapshot
+		result.AcceptedSnapshot = &x
+	}
 	if result.ReservationReleasedAt != nil {
 		x := *result.ReservationReleasedAt
 		result.ReservationReleasedAt = &x

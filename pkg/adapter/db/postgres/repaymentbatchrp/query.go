@@ -22,7 +22,7 @@ const columns = `
 	id, customer_id, external_customer_id, idempotency_key, snapshot, currency,
 	total_amount_minor, status, financial_collection_payment_id, snapshot_revision,
 next_reconciliation_at, last_reason_code, version, created_at, updated_at,
-	start_idempotency_key, start_fingerprint
+	start_idempotency_key, start_fingerprint, start_request, snapshot_fingerprint, snapshot_accepted_at, snapshot_expires_at, released_at
 `
 
 // GetByID loads the durable snapshot without advancing its lifecycle.
@@ -259,16 +259,13 @@ func Advance[Q postgres.Queryer](
 	const query = `
 	UPDATE repayment_batches SET
 		status=$3,
-		financial_collection_payment_id=COALESCE(financial_collection_payment_id,$4),
-		snapshot_revision=CASE WHEN snapshot_revision=0 THEN $5 ELSE snapshot_revision END,
 		next_reconciliation_at=$6,
 		last_reason_code=$7,
 		version=version+1,
 		updated_at=$8
 	WHERE id=$1 AND version=$2
-	  AND ($4::text IS NULL OR financial_collection_payment_id IS NULL
-	       OR financial_collection_payment_id=$4)
-	  AND ($5=0 OR snapshot_revision=0 OR snapshot_revision=$5)
+	  AND ($4::text IS NULL OR financial_collection_payment_id=$4)
+	  AND ($5=0 OR snapshot_revision=$5)
 	RETURNING` + columns
 	row, err := postgres.QueryOne[repo.RepaymentBatchRow](
 		ctx, q, "advance repayment batch", query, id, expectedVersion, status, financialID,
@@ -296,7 +293,7 @@ func ReleaseClaims[Q postgres.Queryer](ctx context.Context, q Q, id uuid.UUID, a
 	  AND released_at IS NULL
 	  AND EXISTS (
 		SELECT 1 FROM repayment_batches WHERE id=$1
-		AND status IN ('posted','failed','expired')
+		AND status IN ('posted','failed','expired','released')
 	  )`
 	_, err := q.Exec(ctx, query, id, at.UTC())
 	if err != nil {
@@ -405,9 +402,9 @@ INSERT INTO repayment_batch_settlement_allocations(
 // BindStart is the durable compare-and-set fence before any external Start
 // RPC. Another idempotency key/provider/return URL fingerprint is a conflict.
 func BindStart[Q postgres.Queryer](
-	ctx context.Context, q Q, id uuid.UUID, key, fingerprint string, at time.Time,
+	ctx context.Context, q Q, id uuid.UUID, key, fingerprint string, request []byte, at time.Time,
 ) (repo.RepaymentBatchRow, error) {
-	if id == uuid.Nil || key == "" || fingerprint == "" || at.IsZero() {
+	if id == uuid.Nil || key == "" || fingerprint == "" || len(request) == 0 || at.IsZero() {
 		return repo.RepaymentBatchRow{}, cerr.InvalidArgument(fmt.Errorf("invalid initial collection Start intent"))
 	}
 
@@ -416,18 +413,48 @@ UPDATE repayment_batches SET
 	status='starting',
 	start_idempotency_key=COALESCE(start_idempotency_key,$2),
 	start_fingerprint=COALESCE(start_fingerprint,$3),
+	start_request=COALESCE(start_request,$5::jsonb),
 	next_reconciliation_at=$4,
 	version=version+1,
 	updated_at=$4
-WHERE id=$1
+WHERE id=$1 AND snapshot_expires_at > $4
  AND ((status='prepared' AND start_idempotency_key IS NULL)
-  OR (status='starting' AND start_idempotency_key=$2 AND start_fingerprint=$3))
+  OR (status='starting' AND start_idempotency_key=$2 AND start_fingerprint=$3 AND start_request=$5::jsonb))
 RETURNING` + columns
 	row, err := postgres.QueryOne[repo.RepaymentBatchRow](ctx, q,
-		"bind FC collection start intent", query, id, key, fingerprint, at)
+		"bind FC collection start intent", query, id, key, fingerprint, at, string(request))
 	if cerr.IsCode(err, cerr.CodeResourceNotFound) {
 		return repo.RepaymentBatchRow{}, cerr.Conflict(fmt.Errorf("collection Start intent conflicts with existing operation"))
 	}
 
+	return row, err
+}
+
+// BindAcceptance persists the immutable first FC snapshot before any local
+// lifecycle transition. All later Advance calls can reference it only.
+func BindAcceptance[Q postgres.Queryer](ctx context.Context, q Q, id uuid.UUID, version int64, financialID string, revision int64, fingerprint string, acceptedAt, expiresAt, at time.Time) (repo.RepaymentBatchRow, error) {
+	const query = `
+ UPDATE repayment_batches SET financial_collection_payment_id=$3,snapshot_revision=$4,
+ snapshot_fingerprint=$5,snapshot_accepted_at=$6,snapshot_expires_at=$7,version=version+1,updated_at=$8
+ WHERE id=$1 AND version=$2 AND financial_collection_payment_id IS NULL AND status IN ('created','reconciling')
+ RETURNING` + columns
+	row, err := postgres.QueryOne[repo.RepaymentBatchRow](ctx, q, "bind FC collection acceptance", query, id, version, financialID, revision, fingerprint, acceptedAt.UTC(), expiresAt.UTC(), at.UTC())
+	if cerr.IsCode(err, cerr.CodeResourceNotFound) {
+		return row, cerr.Conflict(fmt.Errorf("collection acceptance already changed"))
+	}
+	return row, err
+}
+
+// RecordRelease binds the FC release receipt before releasing the local claim.
+func RecordRelease[Q postgres.Queryer](ctx context.Context, q Q, id uuid.UUID, version int64, financialID string, revision int64, releasedAt, at time.Time) (repo.RepaymentBatchRow, error) {
+	const query = `
+ UPDATE repayment_batches SET status='released',released_at=$5,next_reconciliation_at=NULL,version=version+1,updated_at=$6
+ WHERE id=$1 AND version=$2 AND financial_collection_payment_id=$3 AND snapshot_revision=$4
+ AND status IN ('created','prepared','starting','reconciling','requires_action')
+ AND released_at IS NULL RETURNING` + columns
+	row, err := postgres.QueryOne[repo.RepaymentBatchRow](ctx, q, "record FC collection release", query, id, version, financialID, revision, releasedAt.UTC(), at.UTC())
+	if cerr.IsCode(err, cerr.CodeResourceNotFound) {
+		return row, cerr.Conflict(fmt.Errorf("collection release conflicts with local state"))
+	}
 	return row, err
 }

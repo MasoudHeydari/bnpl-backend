@@ -5,8 +5,10 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	pb "github.com/parstis/bnpl-backend/gen/proto/financial/collectionpayment/v1"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"github.com/parstis/bnpl-backend/pkg/core/collectionpayment"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
@@ -71,6 +73,28 @@ func TestWirePlanSeparatesRootItemAndEconomicDebt(t *testing.T) {
 	}
 	oldWire, err := WirePlan(first, "first-root")
 	require.NoError(t, err)
+	expected, err := ExpectedSnapshotFingerprint(first)
+	require.NoError(t, err)
+	now := time.Now().UTC()
+	snapshot := &pb.CollectionPaymentSnapshot{CollectionPaymentId: uuid.NewString(), Source: oldWire.Source, Items: oldWire.Items, PaymentAmount: oldWire.PaymentAmount, Description: oldWire.Description, PayerCustomerId: oldWire.PayerCustomerId, ObligorCustomerId: oldWire.ObligorCustomerId, Revision: 1, AcceptedAt: timestamppb.New(now), ExpiresAt: timestamppb.New(now.Add(10 * time.Minute))}
+	proof, err := snapshotEvidence(snapshot)
+	require.NoError(t, err)
+	require.Equal(t, expected, proof.Fingerprint)
+	for _, change := range []func(*pb.CollectionPaymentSnapshot){
+		func(s *pb.CollectionPaymentSnapshot) { s.PaymentAmount.AmountMinor++ },
+		func(s *pb.CollectionPaymentSnapshot) { s.Items[0].Components[0].Assessment.PolicyVersion = "different" },
+		func(s *pb.CollectionPaymentSnapshot) {
+			s.Items[0].Components[0].Allocations[0].DistributionRuleReference = "changed"
+		},
+		func(s *pb.CollectionPaymentSnapshot) { s.Items[0].FundingShares[0].FinancialRelationshipId = "changed" },
+		func(s *pb.CollectionPaymentSnapshot) { s.PayerCustomerId = uuid.NewString() },
+	} {
+		mismatch := proto.Clone(snapshot).(*pb.CollectionPaymentSnapshot)
+		change(mismatch)
+		proof, err := snapshotEvidence(mismatch)
+		require.NoError(t, err)
+		require.NotEqual(t, expected, proof.Fingerprint)
+	}
 
 	// A new snapshot root and a new technical item handle must not mint a
 	// different economic debt identifier for the same installment.

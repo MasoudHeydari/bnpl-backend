@@ -2,8 +2,6 @@ package repaymentbatchuc
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"fmt"
 
 	"github.com/google/uuid"
@@ -34,22 +32,39 @@ func (uc *UseCase) StartPayment(ctx context.Context, id uuid.UUID, key, provider
 		return extcollection.Result{}, cerr.Conflict(fmt.Errorf("repayment batch must be prepared in FC first"))
 	}
 
-	// Include ALL FC first-start bound settings in this durable fingerprint.
-	// A different key cannot buy a second provider attempt after an unknown
-	// outcome or a lost response.
-	digest := sha256.Sum256([]byte(fmt.Sprintf("%s|%s|%s|%s|%s|%d|%s",
-		key, providerCode, urls.Success, urls.Failure, urls.Cancel,
-		row.SnapshotRevision, *row.FinancialCollectionPaymentID)))
-	fingerprint := "sha256:" + hex.EncodeToString(digest[:])
+	command := startCommand{
+		CollectionID: *row.FinancialCollectionPaymentID, Revision: row.SnapshotRevision,
+		Key: key, Provider: providerCode, URLs: urls,
+	}
+	payload, fingerprint, err := command.encode()
+	if err != nil {
+		return extcollection.Result{}, cerr.InvalidArgument(err)
+	}
 
-	if row.Status != model.PreparedRepaymentBatchStatus && row.Status != model.StartingRepaymentBatchStatus {
+	// Reject different requests even in reconciliation, not only STARTING.
+	if row.StartIdempotencyKey != nil {
+		prior, err := startCommandFromRow(row)
+		if err != nil || prior != command {
+			return extcollection.Result{}, cerr.Conflict(fmt.Errorf("collection Start conflicts with previously authorized command"))
+		}
+	}
+
+	if row.SnapshotExpiresAt == nil {
+		return extcollection.Result{}, cerr.Conflict(fmt.Errorf("collection snapshot acceptance missing"))
+	}
+	expired := !uc.now().Before(*row.SnapshotExpiresAt)
+	if expired && row.StartIdempotencyKey == nil {
+		return extcollection.Result{}, cerr.Conflict(fmt.Errorf("collection snapshot expired"))
+	}
+
+	if expired || (row.Status != model.PreparedRepaymentBatchStatus && row.Status != model.StartingRepaymentBatchStatus) {
 		// Query an existing in-flight attempt; never issue a new START.
 		result, err := uc.financial.GetByID(ctx, *row.FinancialCollectionPaymentID)
 		if err != nil {
 			return extcollection.Result{}, err
 		}
 
-		if err := validateCollectionSnapshotIdentity(row, result); err != nil {
+		if _, err := uc.validateAndBindSnapshot(ctx, row, result); err != nil {
 			return extcollection.Result{}, err
 		}
 
@@ -62,7 +77,7 @@ func (uc *UseCase) StartPayment(ctx context.Context, id uuid.UUID, key, provider
 		return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
 			batchesQ := uc.batches.Tx(tx)
 			var bindErr error
-			row, bindErr = batchesQ.BindStart(ctx, id, key, fingerprint, uc.now())
+			row, bindErr = batchesQ.BindStart(ctx, id, key, fingerprint, payload, uc.now())
 			return bindErr
 		})
 	})
@@ -76,7 +91,7 @@ func (uc *UseCase) StartPayment(ctx context.Context, id uuid.UUID, key, provider
 		return extcollection.Result{}, err
 	}
 
-	if err := validateCollectionSnapshotIdentity(row, result); err != nil {
+	if _, err := uc.validateAndBindSnapshot(ctx, row, result); err != nil {
 		uc.scheduleReconciliation(ctx, row, row.FinancialCollectionPaymentID, row.SnapshotRevision, nil)
 		return extcollection.Result{}, err
 	}

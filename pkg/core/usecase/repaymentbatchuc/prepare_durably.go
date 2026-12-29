@@ -86,7 +86,7 @@ func (uc *UseCase) PrepareDurably(ctx context.Context, plan collectionpayment.Pl
 			return extcollection.Result{}, err
 		}
 
-		if err := validateCollectionSnapshotIdentity(row, result); err != nil {
+		if _, err := uc.validateAndBindSnapshot(ctx, row, result); err != nil {
 			return extcollection.Result{}, err
 		}
 
@@ -101,7 +101,7 @@ func (uc *UseCase) PrepareDurably(ctx context.Context, plan collectionpayment.Pl
 		return extcollection.Result{}, err
 	}
 
-	if err := validateCollectionSnapshotIdentity(row, result); err != nil {
+	if _, err := uc.validateAndBindSnapshot(ctx, row, result); err != nil {
 		uc.scheduleReconciliation(ctx, row, nil, 0, nil)
 		return extcollection.Result{}, err
 	}
@@ -114,12 +114,16 @@ func (uc *UseCase) PrepareDurably(ctx context.Context, plan collectionpayment.Pl
 		return extcollection.Result{}, err
 	}
 
-	if latest.StartIdempotencyKey != nil {
+	if latest.StartIdempotencyKey != nil || latest.Status.IsTerminal() {
 		return extcollection.Result{}, cerr.Conflict(fmt.Errorf("collection Start was already recorded while Prepare was in flight"))
 	}
 
+	if latest.Status == model.PreparedRepaymentBatchStatus {
+		return result, nil
+	}
+
 	if err := uc.persistTransition(ctx, latest, model.PreparedRepaymentBatchStatus,
-		&result.CollectionPaymentID, result.SnapshotRevision, nil, nil); err != nil {
+		&result.CollectionPaymentID, result.SnapshotRevision, latest.SnapshotExpiresAt, nil); err != nil {
 		return extcollection.Result{}, err
 	}
 	return result, nil

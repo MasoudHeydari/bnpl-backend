@@ -428,6 +428,11 @@ func parseResult(s *collectionpb.CollectionPaymentStatusResponse) (external.Resu
 	}
 
 	r := resultFromSnapshot(s.GetSnapshot())
+	proof, err := snapshotEvidence(s.GetSnapshot())
+	if err != nil {
+		return external.Result{}, err
+	}
+	r.AcceptedSnapshot = &proof
 	r.Status = parseStatus(s.GetStatus())
 	r.ProviderOutcome = parseProvider(s.GetProviderOutcome())
 	r.PostingOutcome = parsePosting(s.GetPostingOutcome())
@@ -499,6 +504,15 @@ func (c *Client) Prepare(ctx context.Context, plan collectionpayment.Plan, key s
 	}
 
 	r := resultFromSnapshot(s)
+	proof, err := snapshotEvidence(s)
+	if err != nil {
+		return external.Result{}, err
+	}
+	expected, err := c.ExpectedSnapshotFingerprint(plan)
+	if err != nil || proof.Fingerprint != expected {
+		return external.Result{}, fmt.Errorf("FC accepted different collection economics")
+	}
+	r.AcceptedSnapshot = &proof
 	if r.CollectionPaymentID == "" || r.SourceID != plan.ID || r.SnapshotRevision < 1 {
 		return external.Result{}, fmt.Errorf("FC Prepare did not return matching durable snapshot")
 	}
@@ -522,7 +536,14 @@ func (c *Client) Start(ctx context.Context, id, key, provider string, urls exter
 		return external.Result{}, fmt.Errorf("start FC collection: %w", err)
 	}
 
-	return parseResult(res)
+	r, err := parseResult(res)
+	if err != nil {
+		return external.Result{}, err
+	}
+	if r.CollectionPaymentID != id || r.SnapshotRevision != revision {
+		return external.Result{}, fmt.Errorf("FC Start returned another snapshot")
+	}
+	return r, nil
 }
 func (c *Client) GetByID(ctx context.Context, id string) (external.Result, error) {
 	if id == "" {
@@ -540,7 +561,14 @@ func (c *Client) GetByID(ctx context.Context, id string) (external.Result, error
 		return external.Result{}, fmt.Errorf("get FC collection by ID: %w", err)
 	}
 
-	return parseResult(res)
+	r, err := parseResult(res)
+	if err != nil {
+		return external.Result{}, err
+	}
+	if r.CollectionPaymentID != id {
+		return external.Result{}, fmt.Errorf("FC Get returned another collection")
+	}
+	return r, nil
 }
 func (c *Client) GetBySource(ctx context.Context, id uuid.UUID) (external.Result, error) {
 	if id == uuid.Nil {
@@ -563,7 +591,14 @@ func (c *Client) GetBySource(ctx context.Context, id uuid.UUID) (external.Result
 		return external.Result{}, fmt.Errorf("get FC collection by source: %w", err)
 	}
 
-	return parseResult(res)
+	r, err := parseResult(res)
+	if err != nil {
+		return external.Result{}, err
+	}
+	if r.SourceID != id {
+		return external.Result{}, fmt.Errorf("FC Get returned another source")
+	}
+	return r, nil
 }
 
 // StartRequest encodes the payment start request.
