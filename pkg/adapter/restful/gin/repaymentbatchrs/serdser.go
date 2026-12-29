@@ -135,6 +135,20 @@ func toCreateParams(c *gin.Context) (model.ExternalSubjectID, []model.Installmen
 	return auth.SubjectID.AsExternalSubjectID(), ids, key, true
 }
 
+// toSepRetrySelection binds the transport DTO and maps only explicit buyer
+// consent. Financial Core admission remains exclusively a UseCase decision.
+func toSepRetrySelection(c *gin.Context) (repaymentbatchuc.SepRetrySelection, bool) {
+	var request retryRequest
+	if !serdser.Bind(c, &request, binding.JSON) {
+		return repaymentbatchuc.SepRetrySelection{}, false
+	}
+
+	return repaymentbatchuc.SepRetrySelection{
+		SelectionID: request.SelectionID, Mode: request.Mode,
+		DisclosureVersion: request.DisclosureVersion, Confirmed: request.Confirmed,
+	}, true
+}
+
 func repaymentKey(c *gin.Context) (string, bool) {
 	key := c.GetHeader(header.IdempotencyKey)
 	if key == "" || len(key) > 256 {

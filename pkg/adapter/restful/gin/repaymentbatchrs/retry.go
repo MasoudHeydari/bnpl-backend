@@ -4,9 +4,7 @@ import (
 	"net/http"
 
 	"github.com/gin-gonic/gin"
-	"github.com/gin-gonic/gin/binding"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
-	"github.com/parstis/bnpl-backend/pkg/core/usecase/repaymentbatchuc"
 )
 
 // @Summary		Retry SEP collection
@@ -63,15 +61,12 @@ func (rs *resource) Retry(c *gin.Context) {
 	if !ok {
 		return
 	}
-	var request retryRequest
-	if !serdser.Bind(c, &request, binding.JSON) {
+	selection, ok := toSepRetrySelection(c)
+	if !ok {
 		return
 	}
 	result, err := rs.uc.RetryForCustomer(c.Request.Context(), auth.SubjectID.AsExternalSubjectID(),
-		id, key, repaymentbatchuc.SepRetrySelection{
-			SelectionID: request.SelectionID, Mode: request.Mode,
-			DisclosureVersion: request.DisclosureVersion, Confirmed: request.Confirmed,
-		}, rs.urls)
+		id, key, selection, rs.urls)
 	if err != nil {
 		serdser.SerErr(c, err)
 		return
