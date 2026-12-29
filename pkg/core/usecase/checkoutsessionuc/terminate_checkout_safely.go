@@ -409,6 +409,10 @@ func (uc *UseCase) evaluateSafeTerminationEvidence(
 		return safeTerminationEvidence{}, err
 	}
 
+	if attempt.FinancialPositiveObservedAt != nil || attempt.FinancialAccountingReceiptID != nil {
+		return safeTerminationEvidence{BlockReason: "positive provider or accounting evidence requires reconciliation"}, nil
+	}
+
 	if attempt.ReplacementSepAdmissionCommandID != nil {
 		all, err := paymentAttemptQ.LockAllByContractID(ctx, contractRow.ID)
 		if err != nil {

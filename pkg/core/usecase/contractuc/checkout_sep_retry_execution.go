@@ -112,7 +112,7 @@ func requireCheckoutSepNoPositiveOrOtherAction(state checkoutSepRetryContext) er
 
 	for _, attempt := range state.attempts {
 		if attempt.Purpose != model.CheckoutFirstInstallmentFinancialCorePaymentPurpose ||
-			attempt.FinancialPaidAt != nil || attempt.AppliedAt != nil || attempt.State == model.SucceededPaymentAttemptState {
+			attempt.FinancialPaidAt != nil || attempt.FinancialPositiveObservedAt != nil || attempt.AppliedAt != nil || attempt.State == model.SucceededPaymentAttemptState {
 			return cerr.Conflict(fmt.Errorf("%s: recorded positive or unrelated financial evidence", op))
 		}
 
@@ -512,6 +512,14 @@ func (uc *UseCase) submitCheckoutSepReplacement(
 	if saved.Status != model.PaymentPendingContractStatus || attempt.State != model.SubmittedPaymentAttemptState ||
 		attempt.FinancialPaidAt != nil || attempt.AppliedAt != nil || contractHasFinancialRecognition(saved) ||
 		!model.CheckoutPaymentSessionUsableAt(saved, attempt, uc.clock.Now().UTC()) {
+		return withoutPointPaymentAction(output), nil
+	}
+
+	blocked, err := uc.CheckoutSepActionBlocked(ctx, nil, attempt.ID)
+	if err != nil {
+		return CreateContractOutput{}, err
+	}
+	if blocked {
 		return withoutPointPaymentAction(output), nil
 	}
 

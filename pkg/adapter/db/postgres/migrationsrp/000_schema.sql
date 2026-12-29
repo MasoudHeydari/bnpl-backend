@@ -4013,6 +4013,10 @@ CREATE TABLE IF NOT EXISTS payment_attempts (
     -- Customer-action lineage is distinct from financial outcome resolution.
     closed_by_sep_admission_command_id uuid NULL REFERENCES financial_command_executions (command_id),
     replacement_sep_admission_command_id uuid NULL REFERENCES financial_command_executions (command_id),
+    -- The primary committed accounting receipt belongs to its actual technical attempt.
+    financial_accounting_receipt_id uuid NULL,
+    financial_accounted_at timestamptz NULL,
+    financial_positive_observed_at timestamptz NULL,
     financial_collection_obligation_id text NULL,
     financial_payment_intent_id text NULL,
     financial_payment_attempt_id text NULL,
@@ -4128,6 +4132,25 @@ CREATE TABLE IF NOT EXISTS payment_attempts (
     CONSTRAINT uq_payment_attempts_retry_of UNIQUE (retry_of_attempt_id),
     CONSTRAINT uq_payment_attempts_closed_sep_admission UNIQUE (closed_by_sep_admission_command_id),
     CONSTRAINT uq_payment_attempts_replacement_sep_admission UNIQUE (replacement_sep_admission_command_id),
+    CONSTRAINT uq_payment_attempts_accounting_receipt UNIQUE (financial_accounting_receipt_id),
+    CONSTRAINT chk_payment_attempts_positive_observation CHECK (
+        financial_positive_observed_at IS NULL
+        OR (purpose = 'checkout_first_installment' AND financial_payment_intent_id IS NOT NULL)
+    ),
+    CONSTRAINT chk_payment_attempts_accounting_receipt CHECK (
+        (financial_accounting_receipt_id IS NULL AND financial_accounted_at IS NULL)
+        OR (
+            financial_accounting_receipt_id IS NOT NULL
+            AND financial_accounting_receipt_id <> '00000000-0000-0000-0000-000000000000'::uuid
+            AND financial_accounted_at IS NOT NULL
+            AND purpose = 'checkout_first_installment'
+            AND financial_payment_intent_id IS NOT NULL
+            AND financial_payment_attempt_id IS NOT NULL
+            AND financial_collection_obligation_id IS NOT NULL
+            AND financial_paid_at IS NOT NULL
+            AND financial_paid_at = financial_accounted_at
+        )
+    ),
     CONSTRAINT chk_payment_attempts_sep_lineage CHECK (
         (closed_by_sep_admission_command_id IS NULL OR purpose = 'checkout_first_installment')
         AND (replacement_sep_admission_command_id IS NULL OR retry_of_attempt_id IS NOT NULL)
@@ -4149,6 +4172,11 @@ CREATE UNIQUE INDEX IF NOT EXISTS uq_payment_attempts_financial_payment_attempt_
 )
 WHERE
 financial_payment_attempt_id IS NOT NULL;
+
+-- Even an unapplied accounting receipt fences additional economic effects.
+CREATE UNIQUE INDEX IF NOT EXISTS uq_payment_attempts_accounted_installment ON payment_attempts (installment_id)
+WHERE
+financial_accounting_receipt_id IS NOT NULL;
 
 CREATE UNIQUE INDEX IF NOT EXISTS uq_payment_attempts_succeeded_installment ON payment_attempts (installment_id)
 WHERE
@@ -7549,7 +7577,7 @@ BEGIN
             bnpl.payment_attempts p
             JOIN bnpl.payment_attempt_items x ON x.payment_attempt_id = p.id
         WHERE
-            p.installment_id = parent.id AND p.state IN ('created', 'submitted', 'reconciliation_required', 'manual_review_required', 'succeeded') AND x.item_type = 'charge' AND x.source_id = OLD.id AND x.amount_minor = OLD.amount_minor AND x.effect = CASE WHEN OLD.charge_type IN ('discount', 'waiver') THEN
+            p.installment_id = parent.id AND (p.state IN ('created', 'submitted', 'reconciliation_required', 'manual_review_required', 'succeeded') OR (p.financial_accounting_receipt_id IS NOT NULL AND NOT p.financial_outcome_resolved)) AND x.item_type = 'charge' AND x.source_id = OLD.id AND x.amount_minor = OLD.amount_minor AND x.effect = CASE WHEN OLD.charge_type IN ('discount', 'waiver') THEN
                 'credit'
             ELSE
                 'debit'
@@ -7643,7 +7671,7 @@ WHERE
             bnpl.payment_attempts p
             JOIN bnpl.payment_attempt_items x ON x.payment_attempt_id = p.id
         WHERE
-            p.installment_id = NEW.id AND p.amount_minor = NEW.paid_amount_minor AND p.currency = NEW.currency AND p.contract_id IS NOT DISTINCT FROM NEW.contract_id AND p.state IN ('created', 'submitted', 'reconciliation_required', 'manual_review_required', 'succeeded') AND x.item_type = 'principal' AND x.source_id = NEW.id AND x.amount_minor = NEW.principal_amount_minor AND x.effect = 'debit')
+            p.installment_id = NEW.id AND p.amount_minor = NEW.paid_amount_minor AND p.currency = NEW.currency AND p.contract_id IS NOT DISTINCT FROM NEW.contract_id AND (p.state IN ('created', 'submitted', 'reconciliation_required', 'manual_review_required', 'succeeded') OR (p.financial_accounting_receipt_id IS NOT NULL AND NOT p.financial_outcome_resolved)) AND x.item_type = 'principal' AND x.source_id = NEW.id AND x.amount_minor = NEW.principal_amount_minor AND x.effect = 'debit')
         AND NOT EXISTS (
         SELECT
             1
@@ -7756,6 +7784,7 @@ BEGIN
             AND previous.installment_id = NEW.installment_id
             AND previous.purpose = NEW.purpose
             AND previous.financial_paid_at IS NULL
+            AND previous.financial_positive_observed_at IS NULL
             AND previous.applied_at IS NULL
             AND (
                 (NEW.replacement_sep_admission_command_id IS NULL AND previous.closed_by_sep_admission_command_id IS NULL
@@ -7796,6 +7825,7 @@ OLD.applied_at))) THEN
                     p.installment_id = NEW.installment_id
                     AND (
                         p.state = 'succeeded'
+                        OR p.financial_positive_observed_at IS NOT NULL
                         OR (NEW.replacement_sep_admission_command_id IS NOT NULL AND (p.financial_paid_at IS NOT NULL OR p.applied_at IS NOT NULL))
                         OR (
                             (p.state IN ('created', 'submitted', 'reconciliation_required', 'manual_review_required')
@@ -7843,6 +7873,10 @@ SET search_path = pg_catalog, bnpl
 AS $body$
 BEGIN
     IF TG_OP = 'INSERT' THEN
+        IF NEW.financial_accounting_receipt_id IS NOT NULL OR NEW.financial_accounted_at IS NOT NULL OR NEW.financial_positive_observed_at IS NOT NULL THEN
+            RAISE EXCEPTION
+                USING ERRCODE = 'BN004', CONSTRAINT = 'checkout_accounting_receipt_immutable', MESSAGE = 'New payment cannot contain accounting evidence';
+        END IF;
         IF NEW.closed_by_sep_admission_command_id IS NOT NULL THEN
             RAISE EXCEPTION
                 USING ERRCODE = 'BN004', CONSTRAINT = 'checkout_sep_admission_immutable', MESSAGE = 'New payment cannot start as a superseded predecessor';
@@ -7868,6 +7902,20 @@ BEGIN
         END IF;
         RETURN NEW;
     END IF;
+    IF OLD.financial_positive_observed_at IS NOT NULL
+        AND NEW.financial_positive_observed_at IS DISTINCT FROM OLD.financial_positive_observed_at THEN
+        RAISE EXCEPTION
+            USING ERRCODE = 'BN004', CONSTRAINT = 'checkout_accounting_receipt_immutable', MESSAGE = 'Positive financial observation cannot change';
+    END IF;
+    IF OLD.financial_accounting_receipt_id IS NOT NULL AND (
+        NEW.financial_accounting_receipt_id IS DISTINCT FROM OLD.financial_accounting_receipt_id
+        OR NEW.financial_accounted_at IS DISTINCT FROM OLD.financial_accounted_at
+        OR NEW.financial_paid_at IS DISTINCT FROM OLD.financial_paid_at
+        OR NEW.financial_payment_attempt_id IS DISTINCT FROM OLD.financial_payment_attempt_id
+    ) THEN
+        RAISE EXCEPTION
+            USING ERRCODE = 'BN004', CONSTRAINT = 'checkout_accounting_receipt_immutable', MESSAGE = 'Primary accounting evidence cannot change';
+    END IF;
     IF NEW.replacement_sep_admission_command_id IS DISTINCT FROM OLD.replacement_sep_admission_command_id
         OR (OLD.closed_by_sep_admission_command_id IS NOT NULL AND NEW.closed_by_sep_admission_command_id IS DISTINCT FROM OLD.closed_by_sep_admission_command_id) THEN
         RAISE EXCEPTION
@@ -7882,7 +7930,7 @@ BEGIN
             USING ERRCODE = 'BN004', CONSTRAINT = 'checkout_sep_admission_immutable', MESSAGE = 'Admitted predecessor handles cannot change';
     END IF;
     IF OLD.closed_by_sep_admission_command_id IS NULL AND NEW.closed_by_sep_admission_command_id IS NOT NULL THEN
-        IF OLD.purpose <> 'checkout_first_installment' OR OLD.financial_paid_at IS NOT NULL OR OLD.applied_at IS NOT NULL OR OLD.state = 'succeeded'
+        IF OLD.purpose <> 'checkout_first_installment' OR OLD.financial_positive_observed_at IS NOT NULL OR OLD.financial_paid_at IS NOT NULL OR OLD.applied_at IS NOT NULL OR OLD.state = 'succeeded'
             OR NEW.state IS DISTINCT FROM OLD.state
             OR NEW.financial_outcome_resolved IS DISTINCT FROM OLD.financial_outcome_resolved
             OR NEW.financial_paid_at IS DISTINCT FROM OLD.financial_paid_at
@@ -8649,6 +8697,8 @@ GRANT UPDATE (
     failed_at,
     failure_code,
     failure_return_url,
+    financial_accounted_at,
+    financial_accounting_receipt_id,
     financial_collection_obligation_id,
     financial_outcome_resolved,
     financial_paid_at,
@@ -8656,6 +8706,7 @@ GRANT UPDATE (
     financial_payment_expires_at,
     financial_payment_intent_id,
     financial_payment_session_id,
+    financial_positive_observed_at,
     financial_session_create_attempt_count,
     financial_session_create_lease_token,
     financial_session_create_lease_until,

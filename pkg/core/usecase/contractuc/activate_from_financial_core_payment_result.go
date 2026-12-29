@@ -68,7 +68,7 @@ func (uc *UseCase) ActivateFromFinancialCorePaymentResult(
 
 					if output.Result == ActivateResultActivated {
 						q := uc.paymentAttempt.Tx(tx)
-						attempt, e := q.GetByContractIDAndPurposeWithItems(ctx, contractID, model.CheckoutFirstInstallmentFinancialCorePaymentPurpose)
+						attempt, e := uc.activationCheckoutAttempt(ctx, q, contractRow, input)
 						if e != nil {
 							return e
 						}
@@ -122,11 +122,7 @@ func (uc *UseCase) activateFromFinancialCorePaymentResultInTx(
 	creditAccountQ := uc.creditAccount.Tx(tx)
 
 	paymentAttemptQ := uc.paymentAttempt.Tx(tx)
-	checkoutAttempt, attemptErr := paymentAttemptQ.GetByContractIDAndPurposeWithItems(
-		ctx,
-		contractRow.ID,
-		model.CheckoutFirstInstallmentFinancialCorePaymentPurpose,
-	)
+	checkoutAttempt, attemptErr := uc.activationCheckoutAttempt(ctx, paymentAttemptQ, contractRow, input)
 	if attemptErr != nil {
 		if cerr.IsCode(attemptErr, cerr.CodeResourceNotFound) {
 			return ActivateOutput{}, newReconciliationError(

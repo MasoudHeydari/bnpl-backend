@@ -73,7 +73,7 @@ func CheckoutContractSessionMatchesAttempt(contractRow Contract, attempt Payment
 // PaymentSession expiry when present). An FC link that outlives the BNPL
 // contract deadline is not customer-actionable.
 func CheckoutPaymentSessionUsableAt(contractRow Contract, attempt PaymentAttempt, now time.Time) bool {
-	if attempt.ClosedBySepAdmissionCommandID != nil || !CheckoutContractSessionMatchesAttempt(contractRow, attempt) {
+	if attempt.ClosedBySepAdmissionCommandID != nil || attempt.FinancialPositiveObservedAt != nil || attempt.FinancialAccountingReceiptID != nil || !CheckoutContractSessionMatchesAttempt(contractRow, attempt) {
 		return false
 	}
 
@@ -97,7 +97,7 @@ func (c Contract) AllowsCheckoutPaymentInitiationAt(now time.Time) bool {
 // conflict. It never establishes FC retry eligibility or bank finality.
 func CheckoutSEPPredecessorHasUnresolvedEvidence(attempt PaymentAttempt) bool {
 	if attempt.Purpose != CheckoutFirstInstallmentFinancialCorePaymentPurpose || attempt.FinancialOutcomeResolved ||
-		attempt.FinancialPaidAt != nil || attempt.AppliedAt != nil || attempt.FinancialPaymentIntentID == nil ||
+		attempt.FinancialPositiveObservedAt != nil || attempt.FinancialPaidAt != nil || attempt.AppliedAt != nil || attempt.FinancialPaymentIntentID == nil ||
 		strings.TrimSpace(*attempt.FinancialPaymentIntentID) == "" || attempt.FinancialPaymentAttemptID == nil ||
 		strings.TrimSpace(*attempt.FinancialPaymentAttemptID) == "" || attempt.FinancialCollectionObligationID == nil ||
 		strings.TrimSpace(*attempt.FinancialCollectionObligationID) == "" {
@@ -136,6 +136,9 @@ func CheckoutSEPAdmissionMayExist(attempt PaymentAttempt) bool {
 // after an admitted successor has become the selected attempt. Closure of
 // customer action is not financial clearance of the historical payment.
 func CheckoutSEPHistoryBlocksLocalTermination(current PaymentAttempt, attempts []PaymentAttempt) bool {
+	if current.FinancialPositiveObservedAt != nil || current.FinancialAccountingReceiptID != nil {
+		return true
+	}
 	if current.ReplacementSepAdmissionCommandID == nil {
 		return false
 	}
@@ -144,7 +147,7 @@ func CheckoutSEPHistoryBlocksLocalTermination(current PaymentAttempt, attempts [
 			continue
 		}
 		if attempt.Purpose == CheckoutFirstInstallmentFinancialCorePaymentPurpose &&
-			(!attempt.FinancialOutcomeResolved || attempt.FinancialPaidAt != nil || attempt.AppliedAt != nil || attempt.State == SucceededPaymentAttemptState) {
+			(!attempt.FinancialOutcomeResolved || attempt.FinancialPositiveObservedAt != nil || attempt.FinancialPaidAt != nil || attempt.AppliedAt != nil || attempt.State == SucceededPaymentAttemptState) {
 			return true
 		}
 	}

@@ -537,6 +537,16 @@ type PaymentAttempt struct {
 	// by this technical successor; it is immutable and unique.
 	ReplacementSepAdmissionCommandID *uuid.UUID `db:"replacement_sep_admission_command_id" json:"-"`
 
+	// FinancialPositiveObservedAt is the first trusted observation of positive
+	// provider evidence on the stable checkout debt, not an accounting time or
+	// proof of a successful economic application.
+	FinancialPositiveObservedAt *time.Time `db:"financial_positive_observed_at" json:"-"`
+
+	// FinancialAccountingReceiptID and FinancialAccountedAt identify the immutable
+	// primary FC accounting receipt on the exact applied checkout attempt.
+	FinancialAccountingReceiptID *uuid.UUID `db:"financial_accounting_receipt_id" json:"-"`
+	FinancialAccountedAt         *time.Time `db:"financial_accounted_at" json:"-"`
+
 	// FinancialCollectionObligationID is the Financial Core collection obligation prepared before checkout.
 	FinancialCollectionObligationID *string `db:"financial_collection_obligation_id" json:"financial_collection_obligation_id,omitempty"`
 

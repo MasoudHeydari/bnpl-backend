@@ -324,6 +324,10 @@ func (uc *UseCase) paymentPendingContractSafeToExpire(
 		return false, err
 	}
 
+	if attempt.FinancialPositiveObservedAt != nil || attempt.FinancialAccountingReceiptID != nil {
+		return false, nil
+	}
+
 	if attempt.ReplacementSepAdmissionCommandID != nil {
 		all, err := paymentAttemptQ.LockAllByContractID(ctx, contractRow.ID)
 		if err != nil {

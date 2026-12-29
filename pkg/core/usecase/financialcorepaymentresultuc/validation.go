@@ -127,7 +127,9 @@ func validatePaymentResultTemporalInput(input ProcessInput, now time.Time) error
 			return paidAtTooFarInFutureError()
 		}
 
-		if input.PaidAt.After(input.EventOccurredAt.Add(paymentResultClockSkew)) {
+		// Kafka is only a wake-up hint: primary accounting can commit after the
+		// original event. Validate FC accounting time against our trusted clock.
+		if input.checkoutAccounting == nil && input.PaidAt.After(input.EventOccurredAt.Add(paymentResultClockSkew)) {
 			return paidAtAfterEventError()
 		}
 

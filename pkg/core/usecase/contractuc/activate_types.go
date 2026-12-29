@@ -3,6 +3,8 @@ package contractuc
 import (
 	"time"
 
+	"github.com/google/uuid"
+
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 )
 
@@ -20,6 +22,10 @@ type ActivateFromFinancialCorePaymentResultInput struct {
 	FinancialPaymentAttemptID *string
 	// PaymentSessionID identifies the Financial Core payment session.
 	PaymentSessionID string
+
+	// AccountingReceiptID selects the already persisted, exact primary FC
+	// receipt on a historical checkout attempt; ordinary results omit it.
+	AccountingReceiptID *uuid.UUID
 
 	// PaidAmountMinor is the paid amount in minor currency units.
 	PaidAmountMinor uint64

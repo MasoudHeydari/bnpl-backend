@@ -11,25 +11,26 @@ import (
 const financialCorePaymentResultFingerprintVersion = "financial-core-payment-result:v1:"
 
 type canonicalPaymentResultFingerprint struct {
-	SourceService             string `json:"source_service"`
-	EventID                   string `json:"event_id"`
-	EventType                 string `json:"event_type"`
-	EventVersion              string `json:"event_version"`
-	PaymentPurpose            string `json:"payment_purpose"`
-	SourceType                string `json:"source_type,omitempty"`
-	SourceID                  string `json:"source_id,omitempty"`
-	InvoiceID                 string `json:"invoice_id,omitempty"`
-	FinancialPaymentIntentID  string `json:"financial_payment_intent_id"`
-	FinancialPaymentAttemptID string `json:"financial_payment_attempt_id"`
-	PaymentSessionID          string `json:"payment_session_id,omitempty"`
-	ContractID                string `json:"contract_id,omitempty"`
-	InstallmentID             string `json:"installment_id,omitempty"`
-	Status                    string `json:"status"`
-	AmountMinor               uint64 `json:"amount_minor"`
-	Currency                  string `json:"currency"`
-	PaidAt                    string `json:"paid_at,omitempty"`
-	EventOccurredAt           string `json:"event_occurred_at,omitempty"`
-	FailureCode               string `json:"failure_code,omitempty"`
+	SourceService             string                         `json:"source_service"`
+	EventID                   string                         `json:"event_id"`
+	EventType                 string                         `json:"event_type"`
+	EventVersion              string                         `json:"event_version"`
+	PaymentPurpose            string                         `json:"payment_purpose"`
+	SourceType                string                         `json:"source_type,omitempty"`
+	SourceID                  string                         `json:"source_id,omitempty"`
+	InvoiceID                 string                         `json:"invoice_id,omitempty"`
+	FinancialPaymentIntentID  string                         `json:"financial_payment_intent_id"`
+	FinancialPaymentAttemptID string                         `json:"financial_payment_attempt_id"`
+	PaymentSessionID          string                         `json:"payment_session_id,omitempty"`
+	ContractID                string                         `json:"contract_id,omitempty"`
+	InstallmentID             string                         `json:"installment_id,omitempty"`
+	Status                    string                         `json:"status"`
+	AmountMinor               uint64                         `json:"amount_minor"`
+	Currency                  string                         `json:"currency"`
+	PaidAt                    string                         `json:"paid_at,omitempty"`
+	EventOccurredAt           string                         `json:"event_occurred_at,omitempty"`
+	FailureCode               string                         `json:"failure_code,omitempty"`
+	CheckoutAccounting        *checkoutAccountingObservation `json:"checkout_accounting,omitempty"`
 }
 
 type checkoutReportedMoney struct {
@@ -70,6 +71,7 @@ func (uc *UseCase) paymentResultFingerprint(
 		Status:                    status,
 		AmountMinor:               input.PaidAmountMinor,
 		Currency:                  input.Currency.String(),
+		CheckoutAccounting:        input.checkoutAccounting,
 	}
 
 	if !input.ContractID.IsZero() {

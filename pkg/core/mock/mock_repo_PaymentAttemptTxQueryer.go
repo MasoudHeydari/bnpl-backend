@@ -42,6 +42,90 @@ func (_m *PaymentAttemptTxQueryer) EXPECT() *PaymentAttemptTxQueryer_Expecter {
 	return &PaymentAttemptTxQueryer_Expecter{mock: &_m.Mock}
 }
 
+// BindCheckoutAccountingReceipt provides a mock function for the type PaymentAttemptTxQueryer
+func (_mock *PaymentAttemptTxQueryer) BindCheckoutAccountingReceipt(ctx context.Context, id model.PaymentAttemptID, receiptID uuid.UUID, accountedAt time.Time, updatedAt time.Time) (model.PaymentAttempt, error) {
+	ret := _mock.Called(ctx, id, receiptID, accountedAt, updatedAt)
+
+	if len(ret) == 0 {
+		panic("no return value specified for BindCheckoutAccountingReceipt")
+	}
+
+	var r0 model.PaymentAttempt
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, model.PaymentAttemptID, uuid.UUID, time.Time, time.Time) (model.PaymentAttempt, error)); ok {
+		return returnFunc(ctx, id, receiptID, accountedAt, updatedAt)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, model.PaymentAttemptID, uuid.UUID, time.Time, time.Time) model.PaymentAttempt); ok {
+		r0 = returnFunc(ctx, id, receiptID, accountedAt, updatedAt)
+	} else {
+		r0 = ret.Get(0).(model.PaymentAttempt)
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, model.PaymentAttemptID, uuid.UUID, time.Time, time.Time) error); ok {
+		r1 = returnFunc(ctx, id, receiptID, accountedAt, updatedAt)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// PaymentAttemptTxQueryer_BindCheckoutAccountingReceipt_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'BindCheckoutAccountingReceipt'
+type PaymentAttemptTxQueryer_BindCheckoutAccountingReceipt_Call struct {
+	*mock.Call
+}
+
+// BindCheckoutAccountingReceipt is a helper method to define mock.On call
+//   - ctx context.Context
+//   - id model.PaymentAttemptID
+//   - receiptID uuid.UUID
+//   - accountedAt time.Time
+//   - updatedAt time.Time
+func (_e *PaymentAttemptTxQueryer_Expecter) BindCheckoutAccountingReceipt(ctx any, id any, receiptID any, accountedAt any, updatedAt any) *PaymentAttemptTxQueryer_BindCheckoutAccountingReceipt_Call {
+	return &PaymentAttemptTxQueryer_BindCheckoutAccountingReceipt_Call{Call: _e.mock.On("BindCheckoutAccountingReceipt", ctx, id, receiptID, accountedAt, updatedAt)}
+}
+
+func (_c *PaymentAttemptTxQueryer_BindCheckoutAccountingReceipt_Call) Run(run func(ctx context.Context, id model.PaymentAttemptID, receiptID uuid.UUID, accountedAt time.Time, updatedAt time.Time)) *PaymentAttemptTxQueryer_BindCheckoutAccountingReceipt_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 model.PaymentAttemptID
+		if args[1] != nil {
+			arg1 = args[1].(model.PaymentAttemptID)
+		}
+		var arg2 uuid.UUID
+		if args[2] != nil {
+			arg2 = args[2].(uuid.UUID)
+		}
+		var arg3 time.Time
+		if args[3] != nil {
+			arg3 = args[3].(time.Time)
+		}
+		var arg4 time.Time
+		if args[4] != nil {
+			arg4 = args[4].(time.Time)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+			arg3,
+			arg4,
+		)
+	})
+	return _c
+}
+
+func (_c *PaymentAttemptTxQueryer_BindCheckoutAccountingReceipt_Call) Return(paymentAttempt model.PaymentAttempt, err error) *PaymentAttemptTxQueryer_BindCheckoutAccountingReceipt_Call {
+	_c.Call.Return(paymentAttempt, err)
+	return _c
+}
+
+func (_c *PaymentAttemptTxQueryer_BindCheckoutAccountingReceipt_Call) RunAndReturn(run func(ctx context.Context, id model.PaymentAttemptID, receiptID uuid.UUID, accountedAt time.Time, updatedAt time.Time) (model.PaymentAttempt, error)) *PaymentAttemptTxQueryer_BindCheckoutAccountingReceipt_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // BindCollectionObligationIfAbsent provides a mock function for the type PaymentAttemptTxQueryer
 func (_mock *PaymentAttemptTxQueryer) BindCollectionObligationIfAbsent(ctx context.Context, id model.PaymentAttemptID, collectionObligationID string, updatedAt time.Time) (model.PaymentAttempt, error) {
 	ret := _mock.Called(ctx, id, collectionObligationID, updatedAt)
@@ -1974,6 +2058,72 @@ func (_c *PaymentAttemptTxQueryer_HasBlockingAttemptForContract_Call) RunAndRetu
 	return _c
 }
 
+// HasCheckoutPositiveEvidence provides a mock function for the type PaymentAttemptTxQueryer
+func (_mock *PaymentAttemptTxQueryer) HasCheckoutPositiveEvidence(ctx context.Context, id model.PaymentAttemptID) (bool, error) {
+	ret := _mock.Called(ctx, id)
+
+	if len(ret) == 0 {
+		panic("no return value specified for HasCheckoutPositiveEvidence")
+	}
+
+	var r0 bool
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, model.PaymentAttemptID) (bool, error)); ok {
+		return returnFunc(ctx, id)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, model.PaymentAttemptID) bool); ok {
+		r0 = returnFunc(ctx, id)
+	} else {
+		r0 = ret.Get(0).(bool)
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, model.PaymentAttemptID) error); ok {
+		r1 = returnFunc(ctx, id)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// PaymentAttemptTxQueryer_HasCheckoutPositiveEvidence_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'HasCheckoutPositiveEvidence'
+type PaymentAttemptTxQueryer_HasCheckoutPositiveEvidence_Call struct {
+	*mock.Call
+}
+
+// HasCheckoutPositiveEvidence is a helper method to define mock.On call
+//   - ctx context.Context
+//   - id model.PaymentAttemptID
+func (_e *PaymentAttemptTxQueryer_Expecter) HasCheckoutPositiveEvidence(ctx any, id any) *PaymentAttemptTxQueryer_HasCheckoutPositiveEvidence_Call {
+	return &PaymentAttemptTxQueryer_HasCheckoutPositiveEvidence_Call{Call: _e.mock.On("HasCheckoutPositiveEvidence", ctx, id)}
+}
+
+func (_c *PaymentAttemptTxQueryer_HasCheckoutPositiveEvidence_Call) Run(run func(ctx context.Context, id model.PaymentAttemptID)) *PaymentAttemptTxQueryer_HasCheckoutPositiveEvidence_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 model.PaymentAttemptID
+		if args[1] != nil {
+			arg1 = args[1].(model.PaymentAttemptID)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *PaymentAttemptTxQueryer_HasCheckoutPositiveEvidence_Call) Return(b bool, err error) *PaymentAttemptTxQueryer_HasCheckoutPositiveEvidence_Call {
+	_c.Call.Return(b, err)
+	return _c
+}
+
+func (_c *PaymentAttemptTxQueryer_HasCheckoutPositiveEvidence_Call) RunAndReturn(run func(ctx context.Context, id model.PaymentAttemptID) (bool, error)) *PaymentAttemptTxQueryer_HasCheckoutPositiveEvidence_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // IncrementFinancialSessionCreateAttemptCount provides a mock function for the type PaymentAttemptTxQueryer
 func (_mock *PaymentAttemptTxQueryer) IncrementFinancialSessionCreateAttemptCount(ctx context.Context, id model.PaymentAttemptID, maxAttempts int, updatedAt time.Time) (model.PaymentAttempt, error) {
 	ret := _mock.Called(ctx, id, maxAttempts, updatedAt)
@@ -3584,6 +3734,69 @@ func (_c *PaymentAttemptTxQueryer_MarkSucceededFromReconciliationRequired_Call) 
 }
 
 func (_c *PaymentAttemptTxQueryer_MarkSucceededFromReconciliationRequired_Call) RunAndReturn(run func(ctx context.Context, id model.PaymentAttemptID, financialPaymentAttemptID *string, financialPaidAt time.Time, appliedAt time.Time, resolvedAt time.Time, updatedAt time.Time) (model.PaymentAttempt, error)) *PaymentAttemptTxQueryer_MarkSucceededFromReconciliationRequired_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// RecordCheckoutPositiveEvidence provides a mock function for the type PaymentAttemptTxQueryer
+func (_mock *PaymentAttemptTxQueryer) RecordCheckoutPositiveEvidence(ctx context.Context, id model.PaymentAttemptID, observedAt time.Time) error {
+	ret := _mock.Called(ctx, id, observedAt)
+
+	if len(ret) == 0 {
+		panic("no return value specified for RecordCheckoutPositiveEvidence")
+	}
+
+	var r0 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, model.PaymentAttemptID, time.Time) error); ok {
+		r0 = returnFunc(ctx, id, observedAt)
+	} else {
+		r0 = ret.Error(0)
+	}
+	return r0
+}
+
+// PaymentAttemptTxQueryer_RecordCheckoutPositiveEvidence_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'RecordCheckoutPositiveEvidence'
+type PaymentAttemptTxQueryer_RecordCheckoutPositiveEvidence_Call struct {
+	*mock.Call
+}
+
+// RecordCheckoutPositiveEvidence is a helper method to define mock.On call
+//   - ctx context.Context
+//   - id model.PaymentAttemptID
+//   - observedAt time.Time
+func (_e *PaymentAttemptTxQueryer_Expecter) RecordCheckoutPositiveEvidence(ctx any, id any, observedAt any) *PaymentAttemptTxQueryer_RecordCheckoutPositiveEvidence_Call {
+	return &PaymentAttemptTxQueryer_RecordCheckoutPositiveEvidence_Call{Call: _e.mock.On("RecordCheckoutPositiveEvidence", ctx, id, observedAt)}
+}
+
+func (_c *PaymentAttemptTxQueryer_RecordCheckoutPositiveEvidence_Call) Run(run func(ctx context.Context, id model.PaymentAttemptID, observedAt time.Time)) *PaymentAttemptTxQueryer_RecordCheckoutPositiveEvidence_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 model.PaymentAttemptID
+		if args[1] != nil {
+			arg1 = args[1].(model.PaymentAttemptID)
+		}
+		var arg2 time.Time
+		if args[2] != nil {
+			arg2 = args[2].(time.Time)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+		)
+	})
+	return _c
+}
+
+func (_c *PaymentAttemptTxQueryer_RecordCheckoutPositiveEvidence_Call) Return(err error) *PaymentAttemptTxQueryer_RecordCheckoutPositiveEvidence_Call {
+	_c.Call.Return(err)
+	return _c
+}
+
+func (_c *PaymentAttemptTxQueryer_RecordCheckoutPositiveEvidence_Call) RunAndReturn(run func(ctx context.Context, id model.PaymentAttemptID, observedAt time.Time) error) *PaymentAttemptTxQueryer_RecordCheckoutPositiveEvidence_Call {
 	_c.Call.Return(run)
 	return _c
 }

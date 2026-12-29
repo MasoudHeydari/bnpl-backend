@@ -89,6 +89,16 @@ func (c *Client) paymentResult(intentID string) (paymentresult.FinancialCorePaym
 		return paymentresult.FinancialCorePaymentResultMessage{}, precondition(op, "unsupported payment result source")
 	}
 
+	if proof := c.checkoutPrimaryAccounting(entry); proof != nil && entry.status == checkoutpayment.ProcessingPaymentStatus {
+		// Receipt availability may wake the consumer through either intent;
+		// the notification does not mark this selected intent successful.
+		msg.OccurredAt = proof.AccountedAt
+		msg.Status = paymentresult.SucceededStatus
+		msg.PaidAmountMinor = uint64(proof.AmountMinor)
+		msg.PaidAt = proof.AccountedAt
+		return msg, nil
+	}
+
 	switch entry.status {
 	case checkoutpayment.SucceededPaymentStatus:
 		amount := entry.result.AmountMinor

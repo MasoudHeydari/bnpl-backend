@@ -220,4 +220,57 @@ VALUES($1,'principal',$2,100,'debit')`, id, itemSource)
 FROM payment_attempts WHERE installment_id=$1`, f.installment).Scan(&unresolvedCount, &customerActionCount))
 	require.Equal(t, 2, unresolvedCount)
 	require.Equal(t, 1, customerActionCount)
+
+	// Positive provider evidence is a durable debt fence, not a paid attempt.
+	require.NoError(t, f.pool.Conn(f.ctx, func(ctx context.Context, conn repo.Conn) error {
+		return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
+			attemptsQ := attempts.Tx(tx)
+			if err := attemptsQ.RecordCheckoutPositiveEvidence(ctx, attemptID, now); err != nil {
+				return err
+			}
+			blocked, err := attemptsQ.HasCheckoutPositiveEvidence(ctx, successorID)
+			require.True(t, blocked)
+			return err
+		})
+	}))
+	var resolvedObservation bool
+	require.NoError(t, f.pool.Pool.QueryRow(f.ctx, `SELECT financial_paid_at IS NULL AND NOT financial_outcome_resolved AND state='submitted' FROM payment_attempts WHERE id=$1`, attemptID).Scan(&resolvedObservation))
+	require.True(t, resolvedObservation)
+	_, err = f.pool.Pool.Exec(f.ctx, "UPDATE payment_attempts SET financial_positive_observed_at=NULL WHERE id=$1", attemptID)
+	assertViolation(t, err, "BN004")
+
+	// Bind primary accounting to the actual predecessor, independently from
+	// the successor. Replaying the same receipt is idempotent.
+	primaryReceipt := uuid.New()
+	bind := func(id model.PaymentAttemptID, receipt uuid.UUID, at time.Time) error {
+		return f.pool.Conn(f.ctx, func(ctx context.Context, conn repo.Conn) error {
+			return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
+				attemptsQ := attempts.Tx(tx)
+				_, err := attemptsQ.BindCheckoutAccountingReceipt(ctx, id, receipt, at, now)
+				return err
+			})
+		})
+	}
+	require.NoError(t, bind(attemptID, primaryReceipt, now))
+	require.NoError(t, bind(attemptID, primaryReceipt, now))
+	require.True(t, cerr.IsCode(bind(attemptID, uuid.New(), now), cerr.CodeConflict))
+	require.True(t, cerr.IsCode(bind(attemptID, primaryReceipt, now.Add(time.Second)), cerr.CodeConflict))
+	_, err = f.pool.Pool.Exec(f.ctx, "UPDATE payment_attempts SET financial_accounting_receipt_id=$2 WHERE id=$1", attemptID, uuid.New())
+	assertViolation(t, err, "BN004")
+	_, err = f.pool.Pool.Exec(f.ctx, "UPDATE payment_attempts SET financial_accounted_at=NULL WHERE id=$1", attemptID)
+	assertViolation(t, err, "BN004")
+	// Simulate a persisted response for the already-authorized successor only
+	// in this isolated invariant test. It cannot own another primary receipt.
+	_, err = f.pool.Pool.Exec(f.ctx, `UPDATE payment_attempts SET
+      financial_payment_intent_id=$2,financial_payment_attempt_id=$3,financial_payment_session_id=$4,
+      state='submitted',submitted_at=now() WHERE id=$1`,
+		successorID, uuid.NewString(), uuid.NewString(), uuid.NewString())
+	require.NoError(t, err)
+	require.True(t, cerr.IsCode(bind(successorID, uuid.New(), now), cerr.CodeConflict))
+	require.True(t, cerr.IsCode(bind(successorID, primaryReceipt, now), cerr.CodeConflict))
+	var receipts, applied int
+	require.NoError(t, f.pool.Pool.QueryRow(f.ctx, `SELECT count(*) FILTER (WHERE financial_accounting_receipt_id IS NOT NULL),
+      count(*) FILTER (WHERE applied_at IS NOT NULL OR state='succeeded') FROM payment_attempts WHERE installment_id=$1`, f.installment).Scan(&receipts, &applied))
+	require.Equal(t, 1, receipts)
+	require.Zero(t, applied, "receipt binding is not itself BNPL application")
 }

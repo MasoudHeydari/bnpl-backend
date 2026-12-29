@@ -79,6 +79,7 @@ type ProcessInput struct {
 	// Non-success raw money hints are evidence for legacy Inbox identity
 	// only. They are never used as Financial Core payment evidence.
 	checkoutReportedMoney *checkoutReportedMoney
+	checkoutAccounting    *checkoutAccountingObservation
 }
 
 // Process applies a Financial Core payment result durably.

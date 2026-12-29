@@ -258,6 +258,18 @@ type PaymentAttemptTxQueryer interface {
 		updatedAt time.Time,
 	) (model.PaymentAttempt, error)
 
+	// RecordCheckoutPositiveEvidence retains a trusted positive observation
+	// without marking money accounted or any technical attempt resolved.
+	RecordCheckoutPositiveEvidence(ctx context.Context, id model.PaymentAttemptID, observedAt time.Time) error
+
+	// HasCheckoutPositiveEvidence reports whether any attempt on the exact
+	// stable checkout debt has positive or committed accounting evidence.
+	HasCheckoutPositiveEvidence(ctx context.Context, id model.PaymentAttemptID) (bool, error)
+
+	// BindCheckoutAccountingReceipt records primary committed FC evidence on
+	// the actual attempt without yet declaring an economic application.
+	BindCheckoutAccountingReceipt(ctx context.Context, id model.PaymentAttemptID, receiptID uuid.UUID, accountedAt, updatedAt time.Time) (model.PaymentAttempt, error)
+
 	// RecordTerminalCheckoutSuccessEvidence preserves the first authoritative paid
 	// timestamp on an unsuccessful terminal checkout attempt for reconciliation.
 	// It must never reopen the attempt or mark a payment as locally applied.

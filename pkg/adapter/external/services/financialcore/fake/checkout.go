@@ -42,17 +42,18 @@ type entitlement struct {
 
 type checkout struct {
 	receipt[checkoutpayment.CreateCheckoutPaymentResult]
-	source           source
-	obligationID     string
-	receivable       *entitlement
-	createdAt        time.Time
-	completedAt      time.Time
-	status           checkoutpayment.PaymentStatus
-	outcome          string
-	wire             *paymentv1.CreateCheckoutPaymentRequest
-	sepEvidence      *SEPVerifyEvidence
-	sepAdmission     *checkoutSepAdmission
-	sepReplacementOf *checkout
+	source            source
+	obligationID      string
+	receivable        *entitlement
+	createdAt         time.Time
+	completedAt       time.Time
+	status            checkoutpayment.PaymentStatus
+	outcome           string
+	wire              *paymentv1.CreateCheckoutPaymentRequest
+	sepEvidence       *SEPVerifyEvidence
+	sepAdmission      *checkoutSepAdmission
+	sepReplacementOf  *checkout
+	accountingReceipt *checkoutpayment.ReceiptFirstAccounting
 }
 
 // PrepareCollectionObligation creates or recovers one collection obligation for the exact source.
@@ -321,6 +322,10 @@ func (c *Client) GetPaymentStatus(ctx context.Context, input checkoutpayment.Get
 		CompletedAt:      entry.completedAt,
 	}
 	c.observeSEPStatus(entry, &result)
+	if proof := c.checkoutPrimaryAccounting(entry); proof != nil {
+		copy := *proof
+		result.ReceiptFirstAccounting = &copy
+	}
 	return result, nil
 }
 
@@ -412,6 +417,11 @@ func (c *Client) expireCheckouts(now time.Time) {
 }
 
 func (c *Client) finishCheckout(entry *checkout, status checkoutpayment.PaymentStatus, at time.Time) {
+	if status == checkoutpayment.SucceededPaymentStatus && (entry.sepAdmission != nil || entry.sepReplacementOf != nil) {
+		// A linked SEP success owns only one committed primary receipt for
+		// the stable debt. Other bank outcomes remain historical.
+		c.recordCheckoutPrimaryAccounting(entry, at)
+	}
 	entry.status = status
 	entry.completedAt = at
 	if entry.receivable != nil {
@@ -503,7 +513,7 @@ func (c *Client) RecordMerchantEntitlement(
 
 	if input.CollectedCashAmountMinor > 0 {
 		payment, ok := c.checkoutsByIntent[input.CollectedCashPaymentIntentID]
-		if !ok || payment.source != key || payment.status != checkoutpayment.SucceededPaymentStatus ||
+		if !ok || payment.source != key || !c.checkoutCashLegAccounted(payment) ||
 			payment.result.AmountMinor != input.CollectedCashAmountMinor || payment.result.Currency != input.Currency {
 			return checkoutpayment.RecordMerchantEntitlementResult{}, precondition(op, "cash leg requires matching confirmed payment")
 		}

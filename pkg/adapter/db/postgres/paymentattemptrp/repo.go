@@ -441,6 +441,18 @@ func (q txQueryer) MarkReconciliationRequired(
 	)
 }
 
+func (q txQueryer) RecordCheckoutPositiveEvidence(ctx context.Context, id model.PaymentAttemptID, observedAt time.Time) error {
+	return RecordCheckoutPositiveEvidence(ctx, q.Tx, id, observedAt)
+}
+
+func (q txQueryer) HasCheckoutPositiveEvidence(ctx context.Context, id model.PaymentAttemptID) (bool, error) {
+	return HasCheckoutPositiveEvidence(ctx, q.Tx, id)
+}
+
+func (q txQueryer) BindCheckoutAccountingReceipt(ctx context.Context, id model.PaymentAttemptID, receiptID uuid.UUID, accountedAt, updatedAt time.Time) (model.PaymentAttempt, error) {
+	return BindCheckoutAccountingReceipt(ctx, q.Tx, id, receiptID, accountedAt, updatedAt)
+}
+
 func (q txQueryer) RecordTerminalCheckoutSuccessEvidence(
 	ctx context.Context,
 	id model.PaymentAttemptID,

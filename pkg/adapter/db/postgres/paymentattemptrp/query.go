@@ -33,6 +33,9 @@ const paymentAttemptColumns = `
 	retry_of_attempt_id,
 	closed_by_sep_admission_command_id,
 	replacement_sep_admission_command_id,
+	financial_accounting_receipt_id,
+	financial_accounted_at,
+    financial_positive_observed_at,
 	financial_collection_obligation_id,
 	financial_payment_intent_id,
 	financial_payment_attempt_id,
@@ -84,6 +87,9 @@ const paymentAttemptColumnsP = `
 	p.retry_of_attempt_id,
 	p.closed_by_sep_admission_command_id,
 	p.replacement_sep_admission_command_id,
+	p.financial_accounting_receipt_id,
+	p.financial_accounted_at,
+    p.financial_positive_observed_at,
 	p.financial_collection_obligation_id,
 	p.financial_payment_intent_id,
 	p.financial_payment_attempt_id,
@@ -731,7 +737,11 @@ SET
 	END,
 	updated_at = $6
 WHERE id = $1
-  AND state IN ($7, $8, $9, 'manual_review_required', 'expired')
+  AND (
+      state IN ($7, $8, $9, 'manual_review_required', 'expired')
+      OR (state IN ('failed', 'canceled') AND NOT financial_outcome_resolved
+          AND financial_accounting_receipt_id IS NOT NULL AND financial_accounted_at = $4)
+  )
 RETURNING` + paymentAttemptColumns
 	const op = "paymentattemptrp.MarkSucceeded"
 

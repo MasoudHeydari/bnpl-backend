@@ -7,7 +7,7 @@ const Migration = "000_schema.sql"
 const policyRevisionTrigger = "bump_managed_policy_assignment_revision"
 
 // MigrationSHA256 fingerprints the reviewed baseline schema SQL.
-const MigrationSHA256 = "sha256:9db87fd604e669ee2a832f8699013f202e83fba27a24659d2188db1f4dfb97d1"
+const MigrationSHA256 = "sha256:75a6810e6fb515e177ed0a4f217efcb02cfac95b07846731f60936409f4c5c66"
 
 var managed = []Invariant{
 	{
@@ -575,7 +575,7 @@ var managed = []Invariant{
 		EnabledState:   "O",
 		TriggerType:    31,
 		Deferred:       false,
-		FunctionSHA256: "eb5a50bb5615df04cdfd95e0f0788bafaaca3fe0515c4b7e677c171a683db77f",
+		FunctionSHA256: "b5f00662168ba88ad055890f6fce93e12b73c18d7ddcaf10ae8824097bfce7b5",
 	},
 	{
 		Name:           "installment_complete_settlement",
@@ -591,7 +591,7 @@ var managed = []Invariant{
 		EnabledState:   "O",
 		TriggerType:    31,
 		Deferred:       false,
-		FunctionSHA256: "c834de3011c458dc1e1735b88728606a9908a865b61aa6e160af42c16b83a130",
+		FunctionSHA256: "769238b83aa564c4d5a856859ba61130da43f8c7e4171038d9bc9ea4d71064d8",
 	},
 	{
 		Name:           "installment_payment_freeze",
@@ -607,7 +607,7 @@ var managed = []Invariant{
 		EnabledState:   "O",
 		TriggerType:    31,
 		Deferred:       false,
-		FunctionSHA256: "c91785205fbe84a4975ebf9d5bf2fd91292c9a0ec09c8eccee483aac6199d7c3",
+		FunctionSHA256: "b470098bdcbca04c736b2c44ec3dc3de80555b8352c1bf93783518d081595f8d",
 	},
 	{
 		Name:           "installment_payment_freeze",
@@ -686,7 +686,7 @@ var managed = []Invariant{
 		Owner: "Checkout", Schema: "bnpl", Table: "payment_attempts", Trigger: "payment_attempt_sep_retry_lineage",
 		Function: "guard_checkout_sep_retry_lineage", Migration: Migration, EnabledState: "O", TriggerType: 23,
 		Code: "pkg/adapter/db/postgres/paymentattemptrp", Guidance: "Verify the authoritative command journal and restore the reviewed checkout lineage guard.",
-		FunctionSHA256: "8b3560767bf7fd9eac49fb3eb25af3d7fd7b4ee30c1072ad18f1adbbead9e980",
+		FunctionSHA256: "cd7df22432801c5937cd14bc7d15df5a26dca0692aa24b6617cd2922dc8003c9",
 	},
 	{
 		Name:           "repayment_batch_claim_guard",

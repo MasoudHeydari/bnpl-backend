@@ -109,6 +109,25 @@ func (uc *UseCase) resolveAuthoritativeCheckoutResult(
 		)
 	}
 
+	if status.ReceiptFirstAccounting != nil {
+		return checkoutAccountingInput(input, attempt, status)
+	}
+
+	if checkoutPositiveWithoutAccounting(status) {
+		if status.PaymentAttemptID != nil && *status.PaymentAttemptID != storedPaymentIdentifier(attempt.FinancialPaymentAttemptID) {
+			return ProcessInput{}, cerr.Conflict(fmt.Errorf("%s: selected positive attempt conflicts", op))
+		}
+		if err := uc.recordCheckoutPositiveEvidence(ctx, attempt); err != nil {
+			return ProcessInput{}, err
+		}
+		return ProcessInput{}, fmt.Errorf("%s: %w (positive evidence awaiting accounting)", op, ErrPaymentStillInFlight)
+	}
+
+	if attempt.FinancialAccountingReceiptID != nil || (attempt.FinancialPositiveObservedAt != nil && status.Status != extcheckoutpayment.SucceededPaymentStatus) {
+		// Absence of a previously committed receipt is not proof of failure.
+		return ProcessInput{}, fmt.Errorf("%s: %w (recorded accounting evidence omitted)", op, ErrPaymentStillInFlight)
+	}
+
 	if err := validateCheckoutAttemptObservation(attempt, status); err != nil {
 		return ProcessInput{}, err
 	}

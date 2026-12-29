@@ -22,6 +22,14 @@ func (uc *UseCase) CheckoutSepActionBlocked(ctx context.Context, tx repo.Tx, att
 	}
 
 	read := func(ctx context.Context, tx repo.Tx) (bool, error) {
+		if uc.paymentAttempt == nil {
+			return true, cerr.ServiceUnavailable(fmt.Errorf("%s: checkout attempt repository required", op))
+		}
+		paymentAttemptQ := uc.paymentAttempt.Tx(tx)
+		positive, err := paymentAttemptQ.HasCheckoutPositiveEvidence(ctx, attemptID)
+		if err != nil || positive {
+			return true, err
+		}
 		rows, err := uc.financialExecutions.ListCheckoutSepAdmissionExecutions(ctx, tx, attemptID)
 		if err != nil {
 			return true, err
