@@ -10,7 +10,7 @@ import (
 // Confirm handles POST .../checkout/sessions/{session_token}/confirm.
 //
 //	@Summary		Confirm payment-link checkout
-//	@Description	JWT customer confirms the selected evaluation generation without OTP. Point checkout requests also require a stable Idempotency-Key. Reconfirmation returns the updated Offer and no payment continuation.
+//	@Description	JWT customer confirms the selected evaluation generation without OTP. A Point confirmation is bound to the exact previously selected plan version and frozen terms. Point checkout requests also require a stable Idempotency-Key. Reconfirmation returns the updated Offer and no payment continuation.
 //	@Tags			Payment Links
 //	@Accept			json
 //	@Produce		json

@@ -10,7 +10,7 @@ import (
 // Rotate handles POST /api/v1/merchant/payment/links/{id}/rotate.
 //
 //	@Summary		Rotate merchant payment link token
-//	@Description	Issues a new public_token version of the authorized Outlet or published Point link; previous active version becomes retiring for the grace window. Point requires ALL_OUTLETS scope and inherits the exact activation revision and plan_id/plan_version_id of the existing chain. Current publication prerequisites are rechecked; no replacement plan can be supplied.
+//	@Description	Issues a new public_token version of the authorized Outlet or published Point link; previous active version becomes retiring for the grace window. Point requires ALL_OUTLETS scope and inherits the exact activation revision of the existing chain. Current publication prerequisites are rechecked; no plan is supplied or bound.
 //	@Description	Show-once public_token. Idempotent per logical link and Idempotency-Key; grace mismatch on same key is 409.
 //	@Description	Requires bnpl:merchantpaymentlinks:manage:merchant.
 //	@Tags			Merchant Payment Links

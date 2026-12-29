@@ -52,7 +52,7 @@ currency and optional `description` (512 characters, no control characters).
 The authenticated GET returns each valid exact plan version and preview,
 without creating a Decision or Contract. Selection PUT for Point uses
 `plan_version_id` and `expected_evaluation_generation`; two plans of the same
-credit kind are distinct. Before commitment, reselecting a valid plan replaces
+credit kind are distinct. Every explicit Point choice consumes the observed generation. Before commitment, reselecting a valid plan replaces
 the uncommitted Decision and fences its generation. An initiated commitment,
 its selected version, accepted Annex, commission and settlement quote are
 immutable for retry and recovery. Legacy Outlet credit-kind selection remains.

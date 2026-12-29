@@ -10,7 +10,7 @@ import (
 // GetCheckoutSession handles GET .../checkout/sessions/{session_token}.
 //
 //	@Summary		Get payment-link checkout session
-//	@Description	JWT customer loads their checkout, credit options and any frozen Offer terms. No OTP.
+//	@Description	JWT customer loads their checkout, exact available Point plan versions and any frozen Offer terms. A completed automatic Point purchase includes the matching receipt. No OTP.
 //	@Tags			Payment Links
 //	@Produce		json
 //	@Param			token					path		string							true	"Public payment-link token"

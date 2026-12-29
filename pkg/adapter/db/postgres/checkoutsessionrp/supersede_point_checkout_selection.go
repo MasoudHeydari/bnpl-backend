@@ -16,7 +16,7 @@ func (q txQueryer) SupersedePointCheckoutSelection(ctx context.Context, s model.
         selected_point_plan_id=NULL,selected_point_plan_version_id=NULL,evaluation_generation=evaluation_generation+1,updated_at=clock_timestamp()
     ` + exactPointSession + `
     AND status='open' AND expires_at>clock_timestamp() AND contract_id IS NULL AND confirmation_attempt_id IS NULL
-    AND decision_id IS NOT NULL AND selected_point_plan_version_id IS NOT NULL AND selected_point_plan_version_id<>$7
+    AND (decision_id IS NULL OR (selected_point_plan_version_id IS NOT NULL AND selected_point_plan_version_id<>$7))
     AND NOT EXISTS (SELECT 1 FROM point_checkout_financial_confirmations f WHERE f.checkout_session_id=$1)
     RETURNING evaluation_generation`
 	type row struct {

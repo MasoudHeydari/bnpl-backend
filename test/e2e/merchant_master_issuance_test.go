@@ -1028,6 +1028,11 @@ func seedAnnexProvisioningPolicy(t *testing.T, ctx context.Context, app *bootstr
 
 func seedAnnexPolicy(t *testing.T, ctx context.Context, app *bootstrap.App, scope, subject, family, configuration string) {
 	t.Helper()
+	seedAnnexPolicyWithCondition(t, ctx, app, scope, subject, family, configuration, nil, 1)
+}
+
+func seedAnnexPolicyWithCondition(t *testing.T, ctx context.Context, app *bootstrap.App, scope, subject, family, configuration string, conditions json.RawMessage, priority int) {
+	t.Helper()
 
 	policies := app.UseCases.PolicyManagement
 	definition, version := uuid.New(), uuid.New()
@@ -1037,7 +1042,7 @@ func seedAnnexPolicy(t *testing.T, ctx context.Context, app *bootstrap.App, scop
 	}, maker)
 	require.NoError(t, err)
 	v, err := policies.CreateVersion(ctx, definition, policymanagementuc.VersionInput{
-		ID: version, Version: 1, Configuration: json.RawMessage(configuration),
+		ID: version, Version: 1, Configuration: json.RawMessage(configuration), Conditions: conditions,
 	}, maker)
 	require.NoError(t, err)
 	_, err = policies.Publish(ctx, definition, version, policymanagementuc.PublishInput{
@@ -1046,7 +1051,7 @@ func seedAnnexPolicy(t *testing.T, ctx context.Context, app *bootstrap.App, scop
 	require.NoError(t, err)
 	_, err = policies.Activate(ctx, policymanagementuc.AssignmentInput{
 		ID: uuid.New(), Scope: scope, SubjectID: subject, VersionID: version,
-		Priority: 1, ValidFrom: app.Infrastructure.Clock.Now(), Reason: "Isolated Annex E2E",
+		Priority: priority, ValidFrom: app.Infrastructure.Clock.Now(), Reason: "Isolated Annex E2E",
 	}, checker)
 	require.NoError(t, err)
 }

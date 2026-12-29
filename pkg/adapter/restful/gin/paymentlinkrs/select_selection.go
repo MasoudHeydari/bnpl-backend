@@ -10,7 +10,7 @@ import (
 // SelectSelection handles PUT .../checkout/sessions/{session_token}/selection.
 //
 //	@Summary		Select payment-link credit kind
-//	@Description	JWT customer selects a credit kind and receives the actual approved Offer or safe denial. No OTP.
+//	@Description	JWT customer selects an exact eligible plan_version_id for a Point link, or a credit_kind for an Outlet link, and receives an approved Offer or safe denial. Point choices consume the expected evaluation generation; identical replay returns the same decision. No OTP.
 //	@Tags			Payment Links
 //	@Accept			json
 //	@Produce		json

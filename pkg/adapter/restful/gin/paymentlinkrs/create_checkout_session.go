@@ -12,7 +12,7 @@ import (
 // CreateCheckoutSession handles POST /api/v1/payment/links/{token}/checkout/sessions.
 //
 //	@Summary		Create payment-link checkout session
-//	@Description	Authenticated customer creates a Checkout Session bound to themselves.
+//	@Description	Authenticated customer creates a Checkout Session bound to themselves. A Point link accepts an optional purchase description (maximum 512 characters); no plan is chosen during creation.
 //	@Description	purchase_channel is frozen as payment_link. Customer identity is resolved from the verified subject; no mobile claim or checkout OTP.
 //	@Tags			Payment Links
 //	@Accept			json

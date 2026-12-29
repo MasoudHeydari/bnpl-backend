@@ -35717,7 +35717,7 @@ const docTemplate = `{
                         "PermissionAuth": []
                     }
                 ],
-                "description": "Creates a payment link for either an authorized Outlet, or an exact active Acceptance Point when outlet-free checkout is available.\nMerchant and ownership come from the trusted workspace, not the actor subject or request body. For a Point all four fields point_id, expected_activation_revision, plan_id, and plan_version_id are required; omit external_outlet_id. Point requires ALL_OUTLETS scope and the exact approved plan/version pair. For an Outlet supply external_outlet_id only and omit all four Point fields. A published Point link is not a preview; financial confirmation separately checks current eligibility and readiness.\nRequires bnpl:merchantpaymentlinks:manage:merchant. No terminal/API key; public_token is show-once.\nIdempotent per merchant and Idempotency-Key within the replay window; authorization and readiness are rechecked. Published Point links use the same List, Get, Rotate, Revoke and History routes with ALL_OUTLETS scope. Rotation inherits the exact published Point activation revision and plan pair and revalidates readiness.",
+                "description": "Creates a payment link for either an authorized Outlet, or an exact active Acceptance Point when outlet-free checkout is available.\nMerchant and ownership come from the trusted workspace, not the actor subject or request body. For a Point supply point_id and expected_activation_revision only; omit external_outlet_id and plan identifiers. Point requires ALL_OUTLETS scope and at least one valid current governed plan. For an Outlet supply external_outlet_id only and omit both Point fields. A published Point link is not a preview; financial confirmation separately checks current eligibility and readiness.\nRequires bnpl:merchantpaymentlinks:manage:merchant. No terminal/API key; public_token is show-once.\nIdempotent per merchant and Idempotency-Key within the replay window; authorization and readiness are rechecked. Published Point links use the same List, Get, Rotate, Revoke and History routes with ALL_OUTLETS scope. Rotation inherits the exact published Point activation revision and revalidates readiness; it never binds a plan.",
                 "consumes": [
                     "application/json"
                 ],
@@ -35787,7 +35787,7 @@ const docTemplate = `{
                         "in": "header"
                     },
                     {
-                        "description": "Exactly one binding: external_outlet_id, or all four required Point fields point_id, expected_activation_revision, plan_id and plan_version_id",
+                        "description": "Exactly one binding: external_outlet_id, or point_id and expected_activation_revision",
                         "name": "body",
                         "in": "body",
                         "required": true,
@@ -36544,7 +36544,7 @@ const docTemplate = `{
                         "PermissionAuth": []
                     }
                 ],
-                "description": "Issues a new public_token version of the authorized Outlet or published Point link; previous active version becomes retiring for the grace window. Point requires ALL_OUTLETS scope and inherits the exact activation revision and plan_id/plan_version_id of the existing chain. Current publication prerequisites are rechecked; no replacement plan can be supplied.\nShow-once public_token. Idempotent per logical link and Idempotency-Key; grace mismatch on same key is 409.\nRequires bnpl:merchantpaymentlinks:manage:merchant.",
+                "description": "Issues a new public_token version of the authorized Outlet or published Point link; previous active version becomes retiring for the grace window. Point requires ALL_OUTLETS scope and inherits the exact activation revision of the existing chain. Current publication prerequisites are rechecked; no plan is supplied or bound.\nShow-once public_token. Idempotent per logical link and Idempotency-Key; grace mismatch on same key is 409.\nRequires bnpl:merchantpaymentlinks:manage:merchant.",
                 "consumes": [
                     "application/json"
                 ],
@@ -39824,7 +39824,7 @@ const docTemplate = `{
                         "PermissionAuth": []
                     }
                 ],
-                "description": "Authenticated customer creates a Checkout Session bound to themselves.\npurchase_channel is frozen as payment_link. Customer identity is resolved from the verified subject; no mobile claim or checkout OTP.",
+                "description": "Authenticated customer creates a Checkout Session bound to themselves. A Point link accepts an optional purchase description (maximum 512 characters); no plan is chosen during creation.\npurchase_channel is frozen as payment_link. Customer identity is resolved from the verified subject; no mobile claim or checkout OTP.",
                 "consumes": [
                     "application/json"
                 ],
@@ -40101,7 +40101,7 @@ const docTemplate = `{
                         "PermissionAuth": []
                     }
                 ],
-                "description": "JWT customer loads their checkout, credit options and any frozen Offer terms. No OTP.",
+                "description": "JWT customer loads their checkout, exact available Point plan versions and any frozen Offer terms. A completed automatic Point purchase includes the matching receipt. No OTP.",
                 "produces": [
                     "application/json"
                 ],
@@ -40513,7 +40513,7 @@ const docTemplate = `{
                         "PermissionAuth": []
                     }
                 ],
-                "description": "JWT customer confirms the selected evaluation generation without OTP. Point checkout requests also require a stable Idempotency-Key. Reconfirmation returns the updated Offer and no payment continuation.",
+                "description": "JWT customer confirms the selected evaluation generation without OTP. A Point confirmation is bound to the exact previously selected plan version and frozen terms. Point checkout requests also require a stable Idempotency-Key. Reconfirmation returns the updated Offer and no payment continuation.",
                 "consumes": [
                     "application/json"
                 ],
@@ -40757,7 +40757,7 @@ const docTemplate = `{
                         "PermissionAuth": []
                     }
                 ],
-                "description": "JWT customer selects a credit kind and receives the actual approved Offer or safe denial. No OTP.",
+                "description": "JWT customer selects an exact eligible plan_version_id for a Point link, or a credit_kind for an Outlet link, and receives an approved Offer or safe denial. Point choices consume the expected evaluation generation; identical replay returns the same decision. No OTP.",
                 "consumes": [
                     "application/json"
                 ],
@@ -50321,16 +50321,16 @@ const docTemplate = `{
         "model.MerchantAcceptancePointStatus": {
             "type": "string",
             "enum": [
-                "pending_readiness",
                 "active",
                 "suspended",
-                "terminated"
+                "terminated",
+                "pending_readiness"
             ],
             "x-enum-varnames": [
-                "PendingReadinessAcceptancePointStatus",
                 "ActiveAcceptancePointStatus",
                 "SuspendedAcceptancePointStatus",
-                "TerminatedAcceptancePointStatus"
+                "TerminatedAcceptancePointStatus",
+                "PendingReadinessAcceptancePointStatus"
             ]
         },
         "model.MerchantCommercialStatus": {

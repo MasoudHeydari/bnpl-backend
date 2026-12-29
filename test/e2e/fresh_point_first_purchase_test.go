@@ -9,7 +9,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/google/uuid"
@@ -95,6 +97,9 @@ func TestE2E_FreshPointFirstPurchaseWithMultiplePlans(t *testing.T) {
 	// Platform defaults are established before any Merchant draft exists.
 	seedAnnexPolicy(t, ctx, app, "global", "*", merchantcommission.FamilyCode, `{"default_rate_bps":123,"channel_rates":{},"currency":"IRR"}`)
 	seedAnnexPolicy(t, ctx, app, "global", "*", merchantsettlement.FamilyCode, `{"installments":[{"month_offset":1,"day_of_month":5,"share_bps":10000}],"business_day_adjustment":"none"}`)
+	alternateCondition := json.RawMessage(`{"field":"financing_plan_code","operator":"eq","value":"fresh_purchase_alternate"}`)
+	seedAnnexPolicyWithCondition(t, ctx, app, "global", "*", merchantcommission.FamilyCode, `{"default_rate_bps":251,"channel_rates":{},"currency":"IRR"}`, alternateCondition, 10)
+	seedAnnexPolicyWithCondition(t, ctx, app, "global", "*", merchantsettlement.FamilyCode, `{"installments":[{"month_offset":1,"day_of_month":7,"share_bps":5000},{"month_offset":2,"day_of_month":7,"share_bps":5000}],"business_day_adjustment":"none"}`, alternateCondition, 10)
 	seedAnnexPolicy(t, ctx, app, "global", "*", configuredcheckout.FamilyCode, strings.Replace(fakeProviderCheckoutPolicyJSON, `["pay_in_4_upfront"]`, `["pay_in_4_upfront","fresh_purchase_alternate"]`, 1))
 	// Distinct priorities and the family's implicit credit_kind predicate allow both
 	// policies to coexist without conflicts. The monthly catalog entry is added later.
@@ -272,6 +277,38 @@ func TestE2E_FreshPointFirstPurchaseWithMultiplePlans(t *testing.T) {
 	created := callPaymentLinkAcceptance(t, router, paymentLinkAcceptanceRequest{method: http.MethodPost, path: base + link.Data.PublicToken + "/checkout/sessions", auth: auth, status: http.StatusCreated, body: `{"requested_amount_minor":10000000,"currency":"IRR","description":"سفارش آزمایشی اول"}`})
 	require.NotEmpty(t, created.Token)
 	require.Equal(t, "سفارش آزمایشی اول", created.Description)
+	// Independent HTTP requests race two different exact choices at one
+	// generation. The lock must admit one choice, not two successful choices
+	// based on the same observation. Neither request creates a Contract.
+	raceAuth := withNewCommand(auth)
+	raceSession := callPaymentLinkAcceptance(t, router, paymentLinkAcceptanceRequest{method: http.MethodPost, path: base + link.Data.PublicToken + "/checkout/sessions", auth: raceAuth, status: http.StatusCreated, body: `{"requested_amount_minor":10000000,"currency":"IRR"}`})
+	racePath := base + "checkout/sessions/" + raceSession.Token
+	begin := make(chan struct{})
+	var wg sync.WaitGroup
+	responses := make([]*httptest.ResponseRecorder, 2)
+	for i, planVersion := range []model.FinancingPlanVersionID{primary.PlanVersionID, extraVersion.Data.ID} {
+		wg.Go(func() {
+			<-begin
+			request := httptest.NewRequest(http.MethodPut, racePath+"/selection", strings.NewReader(fmt.Sprintf(`{"plan_version_id":%q,"expected_evaluation_generation":%d}`, planVersion.String(), raceSession.EvaluationGeneration)))
+			request.Header.Set("Content-Type", "application/json")
+			for name, value := range raceAuth {
+				request.Header.Set(name, value)
+			}
+			response := httptest.NewRecorder()
+			router.ServeHTTP(response, request)
+			responses[i] = response
+		})
+	}
+	close(begin)
+	wg.Wait()
+	require.ElementsMatch(t, []int{http.StatusOK, http.StatusConflict}, []int{responses[0].Code, responses[1].Code}, "first selection consumes the observed generation")
+	var boundGeneration, decisions int
+	var hasContract bool
+	require.NoError(t, db.QueryRow(ctx, `SELECT s.evaluation_generation, (SELECT count(*) FROM bnpl.checkout_point_decision_sources d WHERE d.checkout_session_id=s.id),s.contract_id IS NOT NULL FROM bnpl.checkout_sessions s WHERE s.public_token=$1`, raceSession.Token).Scan(&boundGeneration, &decisions, &hasContract))
+	require.Equal(t, raceSession.EvaluationGeneration+1, boundGeneration)
+	require.Equal(t, 1, decisions)
+	require.False(t, hasContract)
+
 	path := base + "checkout/sessions/" + created.Token
 	preview := callPaymentLinkAcceptance(t, router, paymentLinkAcceptanceRequest{method: http.MethodGet, path: path, auth: auth, status: http.StatusOK})
 	require.Len(t, preview.CreditOptions, 2)
@@ -363,6 +400,8 @@ WHERE c.id=$1 AND policy->>'family'='merchant_provisioning' AND jsonb_array_leng
 	otherSession := callPaymentLinkAcceptance(t, router, paymentLinkAcceptanceRequest{method: http.MethodPost, path: base + link.Data.PublicToken + "/checkout/sessions", auth: otherAuth, status: http.StatusCreated, body: `{"requested_amount_minor":10000000,"currency":"IRR","description":"سفارش دوم"}`})
 	require.NotEmpty(t, otherSession.Token)
 	require.NotEqual(t, created.Token, otherSession.Token)
+	// The other customer cannot consume or read the first buyer's checkout.
+	callPaymentLinkAcceptance(t, router, paymentLinkAcceptanceRequest{method: http.MethodGet, path: path, auth: otherAuth, status: http.StatusNotFound})
 	otherPath := base + "checkout/sessions/" + otherSession.Token
 	firstChoice := callPaymentLinkAcceptance(t, router, paymentLinkAcceptanceRequest{method: http.MethodPut, path: otherPath + "/selection", auth: otherAuth, status: http.StatusOK, body: fmt.Sprintf(`{"plan_version_id":%q,"expected_evaluation_generation":%d}`, primary.PlanVersionID.String(), otherSession.EvaluationGeneration)})
 	otherOffer := callPaymentLinkAcceptance(t, router, paymentLinkAcceptanceRequest{method: http.MethodPut, path: otherPath + "/selection", auth: otherAuth, status: http.StatusOK, body: fmt.Sprintf(`{"plan_version_id":%q,"expected_evaluation_generation":%d}`, extraVersion.Data.ID.String(), firstChoice.EvaluationGeneration)})
@@ -375,6 +414,39 @@ WHERE c.id=$1 AND policy->>'family'='merchant_provisioning' AND jsonb_array_leng
 	require.NoError(t, db.QueryRow(ctx, `SELECT a.financing_plan_version_id,a.agreement_id FROM bnpl.checkout_sessions s JOIN bnpl.checkout_decision_allocations a ON a.decision_id=s.decision_id WHERE s.public_token=$1`, otherSession.Token).Scan(&otherPlan, &otherAnnex))
 	require.Equal(t, extraVersion.Data.ID, otherPlan)
 	require.NotEqual(t, actualAnnex, otherAnnex)
+	// A fresh command pauses only the first stable plan. The selected alternate
+	// remains available through the same link and retains its signed terms.
+	planControlPath := "/merchant/onboarding/points/" + point.String() + "/plans/" + primary.PlanID.String() + "/lifecycle"
+	client.post(planControlPath, withNewCommand(merchantHeaders), map[string]any{"expected_revision": 0, "blocked": true, "reason": "Synthetic independent pause"}, http.StatusOK)
+	offerReplay := callPaymentLinkAcceptance(t, router, paymentLinkAcceptanceRequest{method: http.MethodPut, path: otherPath + "/selection", auth: otherAuth, status: http.StatusOK, body: fmt.Sprintf(`{"plan_version_id":%q,"expected_evaluation_generation":%d}`, extraVersion.Data.ID.String(), firstChoice.EvaluationGeneration)})
+	require.Equal(t, otherOffer.EvaluationGeneration, offerReplay.EvaluationGeneration)
+	otherAuth[header.IdempotencyKey] = uuid.NewString()
+	alternateConfirmed := confirmFakeProviderCheckout(t, router, db, otherAuth, otherSession.Token, otherPath, otherOffer.EvaluationGeneration)
+	require.True(t, alternateConfirmed.PaymentRequired)
+	var alternateContract model.ContractID
+	var alternateIntent string
+	require.NoError(t, db.QueryRow(ctx, `SELECT c.id,p.financial_payment_intent_id FROM bnpl.checkout_sessions s JOIN bnpl.contracts c ON c.id=s.contract_id JOIN bnpl.payment_attempts p ON p.contract_id=c.id WHERE s.public_token=$1`, otherSession.Token).Scan(&alternateContract, &alternateIntent))
+	require.NoError(t, fc.SetCheckoutOutcome(alternateIntent, checkoutpayment.SucceededPaymentStatus))
+	require.NoError(t, fc.PublishPaymentResult(ctx, publisher, topic, alternateIntent))
+	alternateFinished := callPaymentLinkAcceptance(t, router, paymentLinkAcceptanceRequest{method: http.MethodGet, path: otherPath, auth: otherAuth, status: http.StatusOK})
+	require.Equal(t, model.CompletedCheckoutSessionStatus, alternateFinished.Status)
+	require.NotNil(t, alternateFinished.Receipt)
+	require.Equal(t, alternateContract, alternateFinished.Receipt.ID)
+	require.Equal(t, extraVersion.Data.ID, alternateFinished.Receipt.PlanVersionID)
+	for _, evidence := range []struct {
+		contract     model.ContractID
+		rate, shares int
+	}{{contract, 123, 1}, {alternateContract, 251, 2}} {
+		var rate, shares int
+		var entitlement *string
+		require.NoError(t, db.QueryRow(ctx, `SELECT q.commission_rate_bps,jsonb_array_length(q.relative_schedule),c.financial_merchant_entitlement_id FROM bnpl.merchant_commission_quotes q JOIN bnpl.contracts c ON c.id=q.contract_id WHERE c.id=$1`, evidence.contract).Scan(&rate, &shares, &entitlement))
+		require.Equal(t, evidence.rate, rate)
+		require.Equal(t, evidence.shares, shares)
+		require.NotNil(t, entitlement)
+		require.NotEmpty(t, *entitlement)
+	}
+	// Clearing the merchant axis restores the first approved plan on this link.
+	client.post(planControlPath, withNewCommand(merchantHeaders), map[string]any{"expected_revision": 1, "blocked": false, "reason": "Synthetic plan resume"}, http.StatusOK)
 
 	// Add a Pay Next Month product to the active Point through the merchant
 	// workflow, without creating another link or rewriting the Point revision.
@@ -404,17 +476,21 @@ WHERE c.id=$1 AND policy->>'family'='merchant_provisioning' AND jsonb_array_leng
 	monthlyReady := advance()
 	require.Equal(t, revision, monthlyReady.Wizard.Points[0].LifecycleRevision)
 	allocateSecondBuyerMonthlyCredit(t, ctx, app, otherBuyer, "1000000028")
-	// The existing, still-uncommitted session can choose the newly accepted
-	// version from the same shared token. No new link or payment is required.
-	monthlyOffer := callPaymentLinkAcceptance(t, router, paymentLinkAcceptanceRequest{method: http.MethodPut, path: otherPath + "/selection", auth: otherAuth, status: http.StatusOK, body: fmt.Sprintf(`{"plan_version_id":%q,"expected_evaluation_generation":%d}`, monthlyID.String(), otherOffer.EvaluationGeneration)})
+	// A new independent checkout of the same second buyer uses the same public
+	// token, choosing the newly accepted monthly version and separate credit.
+	otherAuth[header.IdempotencyKey] = uuid.NewString()
+	monthlySession := callPaymentLinkAcceptance(t, router, paymentLinkAcceptanceRequest{method: http.MethodPost, path: base + link.Data.PublicToken + "/checkout/sessions", auth: otherAuth, status: http.StatusCreated, body: `{"requested_amount_minor":10000000,"currency":"IRR","description":"سفارش ماهانه"}`})
+	require.NotEqual(t, otherSession.Token, monthlySession.Token)
+	monthlySessionPath := base + "checkout/sessions/" + monthlySession.Token
+	monthlyOffer := callPaymentLinkAcceptance(t, router, paymentLinkAcceptanceRequest{method: http.MethodPut, path: monthlySessionPath + "/selection", auth: otherAuth, status: http.StatusOK, body: fmt.Sprintf(`{"plan_version_id":%q,"expected_evaluation_generation":%d}`, monthlyID.String(), monthlySession.EvaluationGeneration)})
 	require.NotNil(t, monthlyOffer.Offer)
 	require.Equal(t, "approved", string(monthlyOffer.Offer.Outcome))
 	require.Equal(t, model.PayNextMonthCreditKind, monthlyOffer.Offer.CreditKind)
 	otherAuth[header.IdempotencyKey] = uuid.NewString()
-	monthlyConfirmed := callPaymentLinkAcceptance(t, router, paymentLinkAcceptanceRequest{method: http.MethodPost, path: otherPath + "/confirm", auth: otherAuth, status: http.StatusOK, body: fmt.Sprintf(`{"evaluation_generation":%d}`, monthlyOffer.EvaluationGeneration)})
+	monthlyConfirmed := callPaymentLinkAcceptance(t, router, paymentLinkAcceptanceRequest{method: http.MethodPost, path: monthlySessionPath + "/confirm", auth: otherAuth, status: http.StatusOK, body: fmt.Sprintf(`{"evaluation_generation":%d}`, monthlyOffer.EvaluationGeneration)})
 	require.False(t, monthlyConfirmed.PaymentRequired)
 	require.Empty(t, monthlyConfirmed.RedirectURL)
-	monthlyResult := callPaymentLinkAcceptance(t, router, paymentLinkAcceptanceRequest{method: http.MethodGet, path: otherPath, auth: otherAuth, status: http.StatusOK})
+	monthlyResult := callPaymentLinkAcceptance(t, router, paymentLinkAcceptanceRequest{method: http.MethodGet, path: monthlySessionPath, auth: otherAuth, status: http.StatusOK})
 	require.Equal(t, model.CompletedCheckoutSessionStatus, monthlyResult.Status)
 	require.NotNil(t, monthlyResult.Receipt)
 	require.Equal(t, monthlyID, monthlyResult.Receipt.PlanVersionID)
@@ -422,7 +498,7 @@ WHERE c.id=$1 AND policy->>'family'='merchant_provisioning' AND jsonb_array_leng
 	require.Zero(t, *monthlyResult.Receipt.UpfrontReceivedMinor)
 	require.NotEqual(t, finished.Receipt.ID, monthlyResult.Receipt.ID)
 	// A merchant matches both receipts via the existing protected sales API.
-	for _, receipt := range []*model.PointPurchaseReceipt{finished.Receipt, monthlyResult.Receipt} {
+	for _, receipt := range []*model.PointPurchaseReceipt{finished.Receipt, alternateFinished.Receipt, monthlyResult.Receipt} {
 		var sales struct {
 			Data []struct {
 				ID                   model.ContractID `json:"id"`
@@ -460,7 +536,7 @@ WHERE c.id=$1 AND policy->>'family'='merchant_provisioning' AND jsonb_array_leng
 
 	var actualMonthlyVersion model.FinancingPlanVersionID
 	var monthlyAttempts int
-	require.NoError(t, db.QueryRow(ctx, `SELECT c.financing_plan_version_id,(SELECT count(*) FROM bnpl.payment_attempts pa WHERE pa.contract_id=c.id) FROM bnpl.checkout_sessions s JOIN bnpl.contracts c ON c.id=s.contract_id WHERE s.public_token=$1`, otherSession.Token).Scan(&actualMonthlyVersion, &monthlyAttempts))
+	require.NoError(t, db.QueryRow(ctx, `SELECT c.financing_plan_version_id,(SELECT count(*) FROM bnpl.payment_attempts pa WHERE pa.contract_id=c.id) FROM bnpl.checkout_sessions s JOIN bnpl.contracts c ON c.id=s.contract_id WHERE s.public_token=$1`, monthlySession.Token).Scan(&actualMonthlyVersion, &monthlyAttempts))
 	require.Equal(t, monthlyID, actualMonthlyVersion)
 	require.Zero(t, monthlyAttempts, "no-upfront purchase must not create a Payment Attempt")
 	// Suspending the shared point cannot cancel already recognized financing.

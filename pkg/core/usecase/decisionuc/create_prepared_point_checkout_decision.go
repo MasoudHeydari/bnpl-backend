@@ -84,12 +84,19 @@ func (uc *UseCase) createPointDecisionTx(
 		return CreateOutput{}, err
 	}
 
-	if !id.IsZero() && input.Selection.IsValid() {
-		bound, err := pointQ.GetPointCheckoutDecisionSource(ctx, id)
-		if err != nil {
-			return CreateOutput{}, err
+	// Every explicit public choice consumes its observed generation, including
+	// the first selection. A second concurrent different choice with the same
+	// client generation cannot supersede the first without seeing its result.
+	if input.Selection.IsValid() {
+		change := id.IsZero()
+		if !id.IsZero() {
+			bound, err := pointQ.GetPointCheckoutDecisionSource(ctx, id)
+			if err != nil {
+				return CreateOutput{}, err
+			}
+			change = bound.PlanVersionID != input.Selection.PlanVersionID
 		}
-		if bound.PlanVersionID != input.Selection.PlanVersionID {
+		if change {
 			selector, ok := pointQ.(repo.PointCheckoutPlanSelectionTxQueryer)
 			if !ok {
 				return CreateOutput{}, cerr.ServiceUnavailable(fmt.Errorf("point selection storage unavailable"))
