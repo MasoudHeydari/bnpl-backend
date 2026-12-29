@@ -210,8 +210,6 @@ func TestE2E_FreshPointFirstPurchaseWithMultiplePlans(t *testing.T) {
 	client.decode(selectionResponse, &firstSelection)
 	client.decode(replay, &replayed)
 	require.JSONEq(t, string(firstSelection.Data), string(replayed.Data))
-	client.post(applicationPath+"/plans", withNewCommand(merchantHeaders), map[string]any{"plan_version_ids": []model.FinancingPlanVersionID{extraVersion.Data.ID}}, http.StatusConflict)
-
 	issued := advance()
 	require.Equal(t, "annex_consent", issued.WaitingFor)
 	require.Len(t, issued.Wizard.Points[0].Annexes, 2)
@@ -221,6 +219,9 @@ func TestE2E_FreshPointFirstPurchaseWithMultiplePlans(t *testing.T) {
 	require.NotNil(t, documents[1].PlanVersionID)
 	require.NotEqual(t, *documents[0].PlanVersionID, *documents[1].PlanVersionID)
 	accept("/merchant/point-annexes/", documents[0])
+	// An unsigned governed choice may be withdrawn before consent. After
+	// acceptance, omitting that signed plan must conflict without withdrawal.
+	client.post(applicationPath+"/plans", withNewCommand(merchantHeaders), map[string]any{"plan_version_ids": []model.FinancingPlanVersionID{*documents[1].PlanVersionID}}, http.StatusConflict)
 	partial := advance()
 	require.Equal(t, "annex_consent", partial.WaitingFor)
 	require.Equal(t, model.PendingReadinessAcceptancePointStatus, partial.Wizard.Points[0].Status)
@@ -418,6 +419,56 @@ WHERE c.id=$1 AND policy->>'family'='merchant_provisioning' AND jsonb_array_leng
 	// remains available through the same link and retains its signed terms.
 	planControlPath := "/merchant/onboarding/points/" + point.String() + "/plans/" + primary.PlanID.String() + "/lifecycle"
 	client.post(planControlPath, withNewCommand(merchantHeaders), map[string]any{"expected_revision": 0, "blocked": true, "reason": "Synthetic independent pause"}, http.StatusOK)
+	readWizard := func() merchantparticipationuc.OnboardingWizardStatus {
+		t.Helper()
+		var response struct {
+			Data merchantparticipationuc.OnboardingWizardStatus `json:"data"`
+		}
+		client.decode(callFakePartnerCheckout(t, router, fakePartnerRequest{
+			method: http.MethodGet, path: "/api/v1/merchant/onboarding/status", headers: merchantHeaders, status: http.StatusOK,
+		}), &response)
+		return response.Data
+	}
+	oneLive := readWizard()
+	require.True(t, oneLive.PurchaseAvailable, "a paused sibling must not disable the other plan")
+	require.Len(t, oneLive.PublicationReadyPlans, 1)
+	require.Equal(t, extraVersion.Data.ID, oneLive.PublicationReadyPlans[0].PlanVersionID)
+
+	alternateControlPath := "/merchant/onboarding/points/" + point.String() + "/plans/" + extraPlan.Data.ID.String() + "/lifecycle"
+	client.post(alternateControlPath, withNewCommand(merchantHeaders), map[string]any{"expected_revision": 0, "blocked": true, "reason": "Pause all plans"}, http.StatusOK)
+	assertValidButUnavailable := func() {
+		t.Helper()
+		state := readWizard()
+		require.True(t, state.OnboardingComplete)
+		require.EqualValues(t, 1, state.Points[0].PaymentLinks.ValidPublishedCount)
+		require.Zero(t, state.Points[0].PaymentLinks.UsablePublishedCount)
+		require.False(t, state.PurchaseAvailable)
+		require.False(t, state.NewCommitmentAllowed)
+		require.NotContains(t, state.NextActions, "issue_payment_link")
+		require.NotContains(t, state.Blockers, merchantparticipationuc.StatusBlocker{Code: "POINT_PAYMENT_LINK_REQUIRED"})
+		callPaymentLinkAcceptance(t, router, paymentLinkAcceptanceRequest{method: http.MethodGet, path: base + link.Data.PublicToken, status: http.StatusConflict})
+	}
+	assertValidButUnavailable()
+	callPaymentLinkAcceptance(t, router, paymentLinkAcceptanceRequest{method: http.MethodPost, path: base + link.Data.PublicToken + "/checkout/sessions", auth: withNewCommand(otherAuth), status: http.StatusConflict, body: `{"requested_amount_minor":10000000,"currency":"IRR"}`})
+	callPaymentLinkAcceptance(t, router, paymentLinkAcceptanceRequest{method: http.MethodPost, path: otherPath + "/confirm", auth: withNewCommand(otherAuth), status: http.StatusForbidden, body: fmt.Sprintf(`{"evaluation_generation":%d}`, otherOffer.EvaluationGeneration)})
+	var blockedContract bool
+	require.NoError(t, db.QueryRow(ctx, `SELECT contract_id IS NOT NULL FROM bnpl.checkout_sessions WHERE public_token=$1`, otherSession.Token).Scan(&blockedContract))
+	require.False(t, blockedContract, "unavailable plans cannot create a new contract")
+
+	adminControlPath := "/admin/merchant/onboarding-points/" + point.String() + "/plans/" + extraPlan.Data.ID.String() + "/lifecycle"
+	controlAdmin := onboardingCommand(localFakeProviderActor(permission.MerchantParticipationsManageAny))
+	client.post(adminControlPath, withNewCommand(controlAdmin), map[string]any{"external_merchant_id": merchant, "expected_revision": 1, "blocked": true, "reason": "Independent admin suspension"}, http.StatusOK)
+	client.post(alternateControlPath, withNewCommand(merchantHeaders), map[string]any{"expected_revision": 2, "blocked": false, "reason": "Merchant resumes only its own axis"}, http.StatusOK)
+	assertValidButUnavailable()
+	client.post(adminControlPath, withNewCommand(controlAdmin), map[string]any{"external_merchant_id": merchant, "expected_revision": 3, "blocked": false, "reason": "Admin clears only its own axis"}, http.StatusOK)
+	resumed := readWizard()
+	require.True(t, resumed.PurchaseAvailable)
+	require.EqualValues(t, 1, resumed.Points[0].PaymentLinks.ValidPublishedCount)
+	require.EqualValues(t, 1, resumed.Points[0].PaymentLinks.UsablePublishedCount)
+	var unchangedLinks int
+	require.NoError(t, db.QueryRow(ctx, `SELECT count(*) FROM bnpl.merchant_payment_links WHERE merchant_acceptance_point_id=$1 AND id=$2 AND public_token=$3`, point, link.Data.LinkID, link.Data.PublicToken).Scan(&unchangedLinks))
+	require.Equal(t, 1, unchangedLinks, "the same link and public token survive both control axes")
+	callPaymentLinkAcceptance(t, router, paymentLinkAcceptanceRequest{method: http.MethodGet, path: base + link.Data.PublicToken, status: http.StatusOK})
 	offerReplay := callPaymentLinkAcceptance(t, router, paymentLinkAcceptanceRequest{method: http.MethodPut, path: otherPath + "/selection", auth: otherAuth, status: http.StatusOK, body: fmt.Sprintf(`{"plan_version_id":%q,"expected_evaluation_generation":%d}`, extraVersion.Data.ID.String(), firstChoice.EvaluationGeneration)})
 	require.Equal(t, otherOffer.EvaluationGeneration, offerReplay.EvaluationGeneration)
 	otherAuth[header.IdempotencyKey] = uuid.NewString()
