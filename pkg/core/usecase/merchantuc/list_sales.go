@@ -62,6 +62,7 @@ func (uc *UseCase) listSalesKeyset(ctx context.Context, input ListSalesInput) (L
 			merchantProfileID,
 			input.OutletScope,
 			input.PurchaseChannel,
+			input.ReceiptID,
 			page,
 		)
 	})
@@ -125,6 +126,7 @@ func (uc *UseCase) listSalesPage(ctx context.Context, input ListSalesInput) (Lis
 				profile.ID,
 				input.OutletScope,
 				input.PurchaseChannel,
+				input.ReceiptID,
 			)
 			if countErr != nil {
 				return countErr
@@ -137,6 +139,7 @@ func (uc *UseCase) listSalesPage(ctx context.Context, input ListSalesInput) (Lis
 				profile.ID,
 				input.OutletScope,
 				input.PurchaseChannel,
+				input.ReceiptID,
 				page,
 			)
 			if listErr != nil {
@@ -210,6 +213,8 @@ type ListSalesInput struct {
 	// PurchaseChannel optionally filters sales to one trusted channel
 	// (for example payment_link). Empty means all channels.
 	PurchaseChannel model.PurchaseChannel
+	// ReceiptID optionally matches the durable purchase reference.
+	ReceiptID *model.ContractID
 	// Mode selects the pagination mode.
 	Mode PaginationMode
 	// Keyset carries keyset pagination parameters or results.

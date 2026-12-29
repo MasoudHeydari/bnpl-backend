@@ -116,6 +116,32 @@ func TestPostgreSQLPointCompletedPurchaseAppearsInMerchantSales(t *testing.T) {
 				assert.Equal(t, model.PaymentLinkPurchaseChannel, sale.PurchaseChannel)
 				assert.Equal(t, model.AutomaticCheckoutCompletionMethod, sale.CompletionMethod)
 				assert.EqualValues(t, 5_000_000, sale.RequestedAmountMinor)
+				require.NotNil(t, sale.PointID)
+				require.NotNil(t, sale.PointPlanID)
+				require.NotNil(t, sale.PointPlanVersionID)
+				require.NotNil(t, sale.PointFinancedAmountMinor)
+				require.NotNil(t, sale.PointUpfrontReceivedMinor)
+				if initialPayment {
+					require.Positive(t, *sale.PointUpfrontReceivedMinor)
+				} else {
+					require.Zero(t, *sale.PointUpfrontReceivedMinor)
+				}
+				lookup, err := uc.ListSales(fx.f.ctx, merchantuc.ListSalesInput{
+					ExternalMerchantID: fx.scope.ExternalMerchantID, OutletScope: all,
+					ReceiptID: &sale.ID, Mode: merchantuc.PaginationModePage,
+					Offset: pagination.OffsetRequest{Limit: 1},
+				})
+				require.NoError(t, err)
+				require.Equal(t, page, lookup)
+				missing := model.ContractID(uuid.New())
+				notFound, err := uc.ListSales(fx.f.ctx, merchantuc.ListSalesInput{
+					ExternalMerchantID: fx.scope.ExternalMerchantID, OutletScope: all,
+					ReceiptID: &missing, Mode: merchantuc.PaginationModePage,
+					Offset: pagination.OffsetRequest{Limit: 1},
+				})
+				require.NoError(t, err)
+				require.Empty(t, notFound.Sales)
+				require.Zero(t, notFound.Page.Total)
 				if completedAt != nil {
 					assert.Equal(t, completedAt.UTC(), sale.CheckoutCompletedAt.UTC())
 				}

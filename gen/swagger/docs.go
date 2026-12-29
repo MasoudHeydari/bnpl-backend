@@ -37572,6 +37572,13 @@ const docTemplate = `{
                         "in": "query"
                     },
                     {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Exact purchase receipt reference",
+                        "name": "receipt_id",
+                        "in": "query"
+                    },
+                    {
                         "enum": [
                             "online",
                             "pos",
@@ -48877,6 +48884,9 @@ const docTemplate = `{
                     "type": "string",
                     "format": "uuid"
                 },
+                "point_purchase": {
+                    "$ref": "#/definitions/merchantrs.pointSaleResponse"
+                },
                 "purchase_channel": {
                     "enum": [
                         "online",
@@ -48926,6 +48936,85 @@ const docTemplate = `{
                 },
                 "meta": {
                     "$ref": "#/definitions/serdser.SuccessMeta"
+                }
+            }
+        },
+        "merchantrs.pointSaleResponse": {
+            "type": "object",
+            "properties": {
+                "credit_kind": {
+                    "$ref": "#/definitions/model.CreditKind"
+                },
+                "description": {
+                    "type": "string"
+                },
+                "financed_amount_minor": {
+                    "type": "integer"
+                },
+                "merchant_display_name": {
+                    "type": "string"
+                },
+                "payout_observations": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/merchantrs.salePayoutObservationResponse"
+                    }
+                },
+                "plan_code": {
+                    "type": "string"
+                },
+                "plan_id": {
+                    "type": "string",
+                    "format": "uuid"
+                },
+                "plan_version_id": {
+                    "type": "string",
+                    "format": "uuid"
+                },
+                "point_id": {
+                    "type": "string",
+                    "format": "uuid"
+                },
+                "receipt_id": {
+                    "type": "string",
+                    "format": "uuid"
+                },
+                "settlement_payable_minor": {
+                    "type": "integer"
+                },
+                "settlement_plan_status": {
+                    "description": "Plan status is not payout status; see settlement details for actual payout evidence.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/model.MerchantSettlementPlanStatus"
+                        }
+                    ]
+                },
+                "upfront_received_minor": {
+                    "type": "integer"
+                }
+            }
+        },
+        "merchantrs.salePayoutObservationResponse": {
+            "type": "object",
+            "properties": {
+                "amount_minor": {
+                    "type": "integer"
+                },
+                "evidence_conflict": {
+                    "type": "boolean"
+                },
+                "observed_at": {
+                    "type": "string"
+                },
+                "observed_payout_status": {
+                    "type": "string"
+                },
+                "schedule_status": {
+                    "$ref": "#/definitions/model.MerchantSettlementInstallmentStatus"
+                },
+                "sequence": {
+                    "type": "integer"
                 }
             }
         },
@@ -50232,16 +50321,16 @@ const docTemplate = `{
         "model.MerchantAcceptancePointStatus": {
             "type": "string",
             "enum": [
+                "pending_readiness",
                 "active",
                 "suspended",
-                "terminated",
-                "pending_readiness"
+                "terminated"
             ],
             "x-enum-varnames": [
+                "PendingReadinessAcceptancePointStatus",
                 "ActiveAcceptancePointStatus",
                 "SuspendedAcceptancePointStatus",
-                "TerminatedAcceptancePointStatus",
-                "PendingReadinessAcceptancePointStatus"
+                "TerminatedAcceptancePointStatus"
             ]
         },
         "model.MerchantCommercialStatus": {
@@ -50884,6 +50973,9 @@ const docTemplate = `{
                         }
                     ]
                 },
+                "receipt": {
+                    "$ref": "#/definitions/paymentlinkrs.pointPurchaseReceiptResponse"
+                },
                 "requested_amount_minor": {
                     "type": "integer"
                 },
@@ -50903,6 +50995,70 @@ const docTemplate = `{
                 },
                 "status": {
                     "$ref": "#/definitions/model.CheckoutSessionStatus"
+                }
+            }
+        },
+        "paymentlinkrs.pointPurchaseReceiptResponse": {
+            "type": "object",
+            "properties": {
+                "buyer_reference": {
+                    "type": "string",
+                    "format": "uuid"
+                },
+                "completed_at": {
+                    "type": "string"
+                },
+                "contract_status": {
+                    "$ref": "#/definitions/model.ContractStatus"
+                },
+                "credit_kind": {
+                    "$ref": "#/definitions/model.CreditKind"
+                },
+                "currency": {
+                    "$ref": "#/definitions/model.Currency"
+                },
+                "description": {
+                    "type": "string"
+                },
+                "financed_amount_minor": {
+                    "type": "integer"
+                },
+                "installment_count": {
+                    "type": "integer"
+                },
+                "merchant_display_name": {
+                    "type": "string"
+                },
+                "plan_code": {
+                    "type": "string"
+                },
+                "plan_id": {
+                    "type": "string",
+                    "format": "uuid"
+                },
+                "plan_version_id": {
+                    "type": "string",
+                    "format": "uuid"
+                },
+                "purchase_channel": {
+                    "$ref": "#/definitions/model.PurchaseChannel"
+                },
+                "purchase_status": {
+                    "$ref": "#/definitions/model.CheckoutSessionStatus"
+                },
+                "purchased_at": {
+                    "type": "string"
+                },
+                "receipt_id": {
+                    "type": "string",
+                    "format": "uuid"
+                },
+                "requested_amount_minor": {
+                    "type": "integer"
+                },
+                "upfront_received_minor": {
+                    "description": "Nil expresses an unresolved/missing local payment observation, not zero received.",
+                    "type": "integer"
                 }
             }
         },

@@ -17,6 +17,7 @@ type GetPaymentLinkSessionInput struct {
 
 // GetPaymentLinkSessionOutput is the customer projection for a payment-link checkout.
 type GetPaymentLinkSessionOutput struct {
+	Receipt       *model.PointPurchaseReceipt
 	PointPlan     model.PointActivationPlanSelection
 	Session       model.CheckoutSession
 	CreditOptions []CreditOption

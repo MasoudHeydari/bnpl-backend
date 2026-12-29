@@ -73,6 +73,7 @@ func (q connQueryer) ListSalesByMerchantProfileID(
 	merchantProfileID model.MerchantProfileID,
 	scope model.MerchantOutletScope,
 	purchaseChannel model.PurchaseChannel,
+	receiptID *model.ContractID,
 	page pagination.KeysetRequest,
 ) ([]model.MerchantSale, error) {
 	return ListSalesByMerchantProfileID(
@@ -81,6 +82,7 @@ func (q connQueryer) ListSalesByMerchantProfileID(
 		merchantProfileID,
 		scope,
 		purchaseChannel,
+		receiptID,
 		page,
 	)
 }
@@ -90,6 +92,7 @@ func (q connQueryer) ListSalesByMerchantProfileIDOffset(
 	merchantProfileID model.MerchantProfileID,
 	scope model.MerchantOutletScope,
 	purchaseChannel model.PurchaseChannel,
+	receiptID *model.ContractID,
 	page pagination.OffsetRequest,
 ) ([]model.MerchantSale, error) {
 	return ListSalesByMerchantProfileIDOffset(
@@ -98,6 +101,7 @@ func (q connQueryer) ListSalesByMerchantProfileIDOffset(
 		merchantProfileID,
 		scope,
 		purchaseChannel,
+		receiptID,
 		page,
 	)
 }
@@ -107,6 +111,7 @@ func (q connQueryer) CountSalesByMerchantProfileID(
 	merchantProfileID model.MerchantProfileID,
 	scope model.MerchantOutletScope,
 	purchaseChannel model.PurchaseChannel,
+	receiptID *model.ContractID,
 ) (int64, error) {
 	return CountSalesByMerchantProfileID(
 		ctx,
@@ -114,6 +119,7 @@ func (q connQueryer) CountSalesByMerchantProfileID(
 		merchantProfileID,
 		scope,
 		purchaseChannel,
+		receiptID,
 	)
 }
 
@@ -160,6 +166,7 @@ func (q txQueryer) ListSalesByMerchantProfileID(
 	merchantProfileID model.MerchantProfileID,
 	scope model.MerchantOutletScope,
 	purchaseChannel model.PurchaseChannel,
+	receiptID *model.ContractID,
 	page pagination.KeysetRequest,
 ) ([]model.MerchantSale, error) {
 	return ListSalesByMerchantProfileID(
@@ -168,6 +175,7 @@ func (q txQueryer) ListSalesByMerchantProfileID(
 		merchantProfileID,
 		scope,
 		purchaseChannel,
+		receiptID,
 		page,
 	)
 }
@@ -177,6 +185,7 @@ func (q txQueryer) ListSalesByMerchantProfileIDOffset(
 	merchantProfileID model.MerchantProfileID,
 	scope model.MerchantOutletScope,
 	purchaseChannel model.PurchaseChannel,
+	receiptID *model.ContractID,
 	page pagination.OffsetRequest,
 ) ([]model.MerchantSale, error) {
 	return ListSalesByMerchantProfileIDOffset(
@@ -185,6 +194,7 @@ func (q txQueryer) ListSalesByMerchantProfileIDOffset(
 		merchantProfileID,
 		scope,
 		purchaseChannel,
+		receiptID,
 		page,
 	)
 }
@@ -194,6 +204,7 @@ func (q txQueryer) CountSalesByMerchantProfileID(
 	merchantProfileID model.MerchantProfileID,
 	scope model.MerchantOutletScope,
 	purchaseChannel model.PurchaseChannel,
+	receiptID *model.ContractID,
 ) (int64, error) {
 	return CountSalesByMerchantProfileID(
 		ctx,
@@ -201,6 +212,7 @@ func (q txQueryer) CountSalesByMerchantProfileID(
 		merchantProfileID,
 		scope,
 		purchaseChannel,
+		receiptID,
 	)
 }
 

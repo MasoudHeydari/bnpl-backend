@@ -116,6 +116,7 @@ func TestListSales_Keyset_ReturnsHistoricalSales(t *testing.T) {
 			profileID,
 			model.MerchantOutletScope{Kind: model.AllMerchantOutlets},
 			model.PurchaseChannel(""),
+			(*model.ContractID)(nil),
 			testifymock.MatchedBy(func(page pagination.KeysetRequest) bool {
 				return page.Limit == 20 && page.Order == pagination.OrderDesc
 			}),
@@ -181,6 +182,7 @@ func TestListSales_Page_ReturnsTotals(t *testing.T) {
 			profileID,
 			model.MerchantOutletScope{Kind: model.AllMerchantOutlets},
 			model.PurchaseChannel(""),
+			(*model.ContractID)(nil),
 		).
 		Return(int64(2), nil)
 	contractQ.EXPECT().
@@ -189,6 +191,7 @@ func TestListSales_Page_ReturnsTotals(t *testing.T) {
 			profileID,
 			model.MerchantOutletScope{Kind: model.AllMerchantOutlets},
 			model.PurchaseChannel(""),
+			(*model.ContractID)(nil),
 			testifymock.MatchedBy(func(page pagination.OffsetRequest) bool {
 				return page.Page == 1 && page.Limit == 20 && page.Order == pagination.OrderDesc
 			}),

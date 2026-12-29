@@ -31,6 +31,7 @@ type publishedPointBuyerSessionRow struct {
 	Description             string                          `db:"point_purchase_description"`
 	SelectedPlanID          *model.FinancingPlanID          `db:"selected_point_plan_id"`
 	SelectedPlanVersionID   *model.FinancingPlanVersionID   `db:"selected_point_plan_version_id"`
+	ReceiptJSON             json.RawMessage                 `db:"receipt"`
 	PlansJSON               json.RawMessage                 `db:"plans"`
 	SelectedPlanUsable      bool                            `db:"selected_plan_usable"`
 	PlanKind                model.CreditKind                `db:"plan_kind"`
@@ -60,7 +61,7 @@ func (*Repo) ReadPublishedPointBuyerSession(
 		return repo.PublishedPointBuyerSession{}, cerr.InvalidArgument(fmt.Errorf("%s: exact session and buyer scope are required", op))
 	}
 
-	const statement = `
+	statement := `
 SELECT s.id, s.customer_id, s.evaluation_generation, s.merchant_profile_id,
        s.merchant_acceptance_point_id, s.merchant_payment_link_id, s.public_token,
        s.origin, s.purchase_channel, s.requested_amount_minor, s.currency, s.point_purchase_description, s.expires_at,
@@ -68,6 +69,16 @@ SELECT s.id, s.customer_id, s.evaluation_generation, s.merchant_profile_id,
        s.decision_id, s.contract_id, l.point_activation_revision AS activation_revision,
        COALESCE(a.credit_kind, '') AS selected_kind, COALESCE(k.status, '') AS contract_status,
        s.selected_point_plan_id, s.selected_point_plan_version_id, candidates.plans,
+       CASE WHEN s.status='completed' AND s.completion_method='automatic' AND k.activated_at IS NOT NULL
+         AND k.financial_merchant_entitlement_id IS NOT NULL AND k.point_checkout_session_id=s.id THEN
+         jsonb_build_object('receipt_id',k.id,'buyer_reference',k.customer_id,'merchant_display_name',m.display_name,
+           'purchase_channel',k.purchase_channel,'plan_id',s.selected_point_plan_id,'plan_version_id',k.financing_plan_version_id,
+           'plan_code',k.financing_plan_code,'credit_kind',k.credit_kind,'installment_count',k.installment_count,
+           'requested_amount_minor',k.requested_amount_minor,'upfront_received_minor',` + postgres.PointUpfrontReceivedSQL("k") + `,
+           'financed_amount_minor',k.approved_financed_amount_minor,'currency',k.currency,
+           'purchased_at',k.activated_at,'completed_at',s.completed_at,'purchase_status',s.status,
+           'contract_status',k.status,'description',s.point_purchase_description)
+         ELSE 'null'::jsonb END AS receipt,
        candidates.selected_plan_usable,
        COALESCE(p.credit_kind,'') AS plan_kind, COALESCE(p.code,'') AS plan_code, COALESCE(v.version,0) AS plan_version,
        COALESCE(v.installment_count,0) AS plan_installments, COALESCE(v.initial_payment_required,false) AS plan_initial_payment,
@@ -172,6 +183,10 @@ WHERE c.external_subject_id=$1
 		return repo.PublishedPointBuyerSession{}, cerr.InternalError(fmt.Errorf("%s: invalid published decision or financial binding", op))
 	}
 
+	var receipt *model.PointPurchaseReceipt
+	if err := json.Unmarshal(row.ReceiptJSON, &receipt); err != nil {
+		return repo.PublishedPointBuyerSession{}, fmt.Errorf("%s: decode completed purchase receipt: %w", op, err)
+	}
 	var plans []repo.PointBuyerPlan
 	if err := json.Unmarshal(row.PlansJSON, &plans); err != nil {
 		return repo.PublishedPointBuyerSession{}, fmt.Errorf("%s: decode current plans: %w", op, err)
@@ -195,7 +210,7 @@ WHERE c.external_subject_id=$1
 			Code: row.PlanCode, Version: row.PlanVersion, InstallmentCount: row.PlanInstallments,
 			InitialPaymentRequired: row.PlanInitialPayment,
 		},
-		SelectedPlan: selected, Plans: plans, SelectedPlanUsable: row.SelectedPlanUsable,
+		Receipt: receipt, SelectedPlan: selected, Plans: plans, SelectedPlanUsable: row.SelectedPlanUsable,
 		SourceUsable: row.SourceUsable, FinancialClaim: row.FinancialClaim, ContractStatus: row.ContractStatus, RetryPaymentAvailable: row.RetryPaymentAvailable,
 		PaymentActionAttemptID: row.PaymentActionAttemptID, CurrentPaymentAttemptID: row.CurrentPaymentAttemptID,
 	}, nil

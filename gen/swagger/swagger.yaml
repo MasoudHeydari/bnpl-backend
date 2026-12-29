@@ -4687,6 +4687,8 @@ definitions:
       merchant_outlet_id:
         format: uuid
         type: string
+      point_purchase:
+        $ref: '#/definitions/merchantrs.pointSaleResponse'
       purchase_channel:
         allOf:
         - $ref: '#/definitions/model.PurchaseChannel'
@@ -4720,6 +4722,59 @@ definitions:
         type: array
       meta:
         $ref: '#/definitions/serdser.SuccessMeta'
+    type: object
+  merchantrs.pointSaleResponse:
+    properties:
+      credit_kind:
+        $ref: '#/definitions/model.CreditKind'
+      description:
+        type: string
+      financed_amount_minor:
+        type: integer
+      merchant_display_name:
+        type: string
+      payout_observations:
+        items:
+          $ref: '#/definitions/merchantrs.salePayoutObservationResponse'
+        type: array
+      plan_code:
+        type: string
+      plan_id:
+        format: uuid
+        type: string
+      plan_version_id:
+        format: uuid
+        type: string
+      point_id:
+        format: uuid
+        type: string
+      receipt_id:
+        format: uuid
+        type: string
+      settlement_payable_minor:
+        type: integer
+      settlement_plan_status:
+        allOf:
+        - $ref: '#/definitions/model.MerchantSettlementPlanStatus'
+        description: Plan status is not payout status; see settlement details for
+          actual payout evidence.
+      upfront_received_minor:
+        type: integer
+    type: object
+  merchantrs.salePayoutObservationResponse:
+    properties:
+      amount_minor:
+        type: integer
+      evidence_conflict:
+        type: boolean
+      observed_at:
+        type: string
+      observed_payout_status:
+        type: string
+      schedule_status:
+        $ref: '#/definitions/model.MerchantSettlementInstallmentStatus'
+      sequence:
+        type: integer
     type: object
   merchantsettlementrs.AdminCommissionSchema:
     properties:
@@ -5640,16 +5695,16 @@ definitions:
     - IRJurisdiction
   model.MerchantAcceptancePointStatus:
     enum:
+    - pending_readiness
     - active
     - suspended
     - terminated
-    - pending_readiness
     type: string
     x-enum-varnames:
+    - PendingReadinessAcceptancePointStatus
     - ActiveAcceptancePointStatus
     - SuspendedAcceptancePointStatus
     - TerminatedAcceptancePointStatus
-    - PendingReadinessAcceptancePointStatus
   model.MerchantCommercialStatus:
     enum:
     - ""
@@ -6124,6 +6179,8 @@ definitions:
         - $ref: '#/definitions/model.PurchaseChannel'
         enum:
         - payment_link
+      receipt:
+        $ref: '#/definitions/paymentlinkrs.pointPurchaseReceiptResponse'
       requested_amount_minor:
         type: integer
       retry_payment_available:
@@ -6138,6 +6195,51 @@ definitions:
         type: string
       status:
         $ref: '#/definitions/model.CheckoutSessionStatus'
+    type: object
+  paymentlinkrs.pointPurchaseReceiptResponse:
+    properties:
+      buyer_reference:
+        format: uuid
+        type: string
+      completed_at:
+        type: string
+      contract_status:
+        $ref: '#/definitions/model.ContractStatus'
+      credit_kind:
+        $ref: '#/definitions/model.CreditKind'
+      currency:
+        $ref: '#/definitions/model.Currency'
+      description:
+        type: string
+      financed_amount_minor:
+        type: integer
+      installment_count:
+        type: integer
+      merchant_display_name:
+        type: string
+      plan_code:
+        type: string
+      plan_id:
+        format: uuid
+        type: string
+      plan_version_id:
+        format: uuid
+        type: string
+      purchase_channel:
+        $ref: '#/definitions/model.PurchaseChannel'
+      purchase_status:
+        $ref: '#/definitions/model.CheckoutSessionStatus'
+      purchased_at:
+        type: string
+      receipt_id:
+        format: uuid
+        type: string
+      requested_amount_minor:
+        type: integer
+      upfront_received_minor:
+        description: Nil expresses an unresolved/missing local payment observation,
+          not zero received.
+        type: integer
     type: object
   paymentlinkrs.resolvePublicResponse:
     properties:
@@ -33259,6 +33361,11 @@ paths:
         - page
         in: query
         name: pagination
+        type: string
+      - description: Exact purchase receipt reference
+        format: uuid
+        in: query
+        name: receipt_id
         type: string
       - description: Optional purchase-channel filter (e.g. payment_link)
         enum:

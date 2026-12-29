@@ -24,6 +24,7 @@ func (uc *UseCase) GetPublishedPointCheckoutSession(
 
 	out := GetPaymentLinkSessionOutput{
 		Session:                stored.Session,
+		Receipt:                stored.Receipt,
 		PointPlan:              stored.SelectedPlan,
 		CreditOptions:          []CreditOption{},
 		PaymentActionAttemptID: stored.PaymentActionAttemptID,

@@ -53,6 +53,7 @@ type ContractQueryer interface {
 		merchantProfileID model.MerchantProfileID,
 		scope model.MerchantOutletScope,
 		purchaseChannel model.PurchaseChannel,
+		receiptID *model.ContractID,
 		page pagination.KeysetRequest,
 	) ([]model.MerchantSale, error)
 
@@ -67,6 +68,7 @@ type ContractQueryer interface {
 		merchantProfileID model.MerchantProfileID,
 		scope model.MerchantOutletScope,
 		purchaseChannel model.PurchaseChannel,
+		receiptID *model.ContractID,
 		page pagination.OffsetRequest,
 	) ([]model.MerchantSale, error)
 
@@ -79,6 +81,7 @@ type ContractQueryer interface {
 		merchantProfileID model.MerchantProfileID,
 		scope model.MerchantOutletScope,
 		purchaseChannel model.PurchaseChannel,
+		receiptID *model.ContractID,
 	) (int64, error)
 }
 

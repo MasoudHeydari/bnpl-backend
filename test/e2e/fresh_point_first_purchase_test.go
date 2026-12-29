@@ -48,7 +48,7 @@ func TestE2E_FreshPointFirstPurchaseWithMultiplePlans(t *testing.T) {
 	merchant, err := model.ParseExternalMerchantID("8ae8a0b4-377f-4731-9c25-a44a3afaf201")
 	require.NoError(t, err)
 
-	manager := localFakeProviderActor(permission.MerchantParticipationsSubmitMerchant, permission.MerchantParticipationsReadMerchant, permission.AgreementsReadMerchant, permission.MerchantPaymentLinksManageMerchant)
+	manager := localFakeProviderActor(permission.MerchantParticipationsSubmitMerchant, permission.MerchantParticipationsReadMerchant, permission.AgreementsReadMerchant, permission.MerchantPaymentLinksManageMerchant, permission.ContractsReadMerchant)
 	scope := model.MerchantOutletScope{Kind: model.AllMerchantOutlets}
 	merchantHeaders := onboardingWorkspaceHeaders(manager, merchant, scope)
 	admin := localFakeProviderActor(permission.AgreementsManageAny, permission.FinancingPlansManageAny)
@@ -92,6 +92,19 @@ func TestE2E_FreshPointFirstPurchaseWithMultiplePlans(t *testing.T) {
 	client.post(versionPath+"/activate", withNewCommand(adminHeaders), nil, http.StatusOK)
 
 	seedAnnexProvisioningPolicy(t, ctx, app)
+	// Platform defaults are established before any Merchant draft exists.
+	seedAnnexPolicy(t, ctx, app, "global", "*", merchantcommission.FamilyCode, `{"default_rate_bps":123,"channel_rates":{},"currency":"IRR"}`)
+	seedAnnexPolicy(t, ctx, app, "global", "*", merchantsettlement.FamilyCode, `{"installments":[{"month_offset":1,"day_of_month":5,"share_bps":10000}],"business_day_adjustment":"none"}`)
+	seedAnnexPolicy(t, ctx, app, "global", "*", configuredcheckout.FamilyCode, strings.Replace(fakeProviderCheckoutPolicyJSON, `["pay_in_4_upfront"]`, `["pay_in_4_upfront","fresh_purchase_alternate"]`, 1))
+	// Distinct priorities and the family's implicit credit_kind predicate allow both
+	// policies to coexist without conflicts. The monthly catalog entry is added later.
+	makeFakeProviderPolicy(t, app, localFakeProviderActor(), localFakeProviderActor(), configuredcheckout.FamilyCode, "global", "*", commercialCheckoutPolicyJSON(t, model.PayNextMonthCreditKind, []string{"fresh_purchase_monthly"}))
+	var existingProfiles, existingPoints int
+	require.NoError(t, db.QueryRow(ctx, `SELECT
+ (SELECT count(*) FROM bnpl.merchant_profiles WHERE external_merchant_id=$1),
+ (SELECT count(*) FROM bnpl.merchant_acceptance_points WHERE external_merchant_id=$1)`, merchant).Scan(&existingProfiles, &existingPoints))
+	require.Zero(t, existingProfiles)
+	require.Zero(t, existingPoints)
 
 	const draftPath = "/merchant/onboarding-draft"
 	var draft struct {
@@ -145,23 +158,14 @@ func TestE2E_FreshPointFirstPurchaseWithMultiplePlans(t *testing.T) {
 	}
 	accept("/merchant/master-agreements/", *initial.Wizard.Master)
 
-	// No applicable governed policy is a recoverable business wait, not a
-	// fabricated default or a per-Merchant exception. Install platform-wide
-	// policies once; the fresh Merchant need not have an UUID-specific rule.
-	missing := advance()
-	require.Equal(t, "no_eligible_plan", missing.WaitingFor)
-	require.Len(t, missing.Wizard.Points, 1)
-	point := missing.Wizard.Points[0].ID
-	require.Equal(t, model.PendingReadinessAcceptancePointStatus, missing.Wizard.Points[0].Status)
-	require.Empty(t, missing.Wizard.Points[0].Eligibility)
-	require.NotNil(t, missing.Wizard.Profile)
-	profile := missing.Wizard.Profile.ID
-	seedAnnexPolicy(t, ctx, app, "global", "*", merchantcommission.FamilyCode, `{"default_rate_bps":123,"channel_rates":{},"currency":"IRR"}`)
-	seedAnnexPolicy(t, ctx, app, "global", "*", merchantsettlement.FamilyCode, `{"installments":[{"month_offset":1,"day_of_month":5,"share_bps":10000}],"business_day_adjustment":"none"}`)
-
 	pick := advance()
 	require.Equal(t, "plan_selection", pick.WaitingFor)
 	require.Len(t, pick.AvailablePlans, 2)
+	require.Len(t, pick.Wizard.Points, 1)
+	point := pick.Wizard.Points[0].ID
+	require.Equal(t, model.PendingReadinessAcceptancePointStatus, pick.Wizard.Points[0].Status)
+	require.NotNil(t, pick.Wizard.Profile)
+	profile := pick.Wizard.Profile.ID
 	require.Empty(t, pick.Wizard.Points[0].Eligibility)
 	var primary availablePlan
 	for _, p := range pick.AvailablePlans {
@@ -260,7 +264,6 @@ func TestE2E_FreshPointFirstPurchaseWithMultiplePlans(t *testing.T) {
 
 	// Governed buyer credit, not SQL-preactivated capacity; explicit checkout
 	// policy names both same-kind products; one shared link offers both.
-	makeFakeProviderPolicy(t, app, localFakeProviderActor(), localFakeProviderActor(), configuredcheckout.FamilyCode, "merchant_profile", profile.String(), strings.Replace(fakeProviderCheckoutPolicyJSON, `["pay_in_4_upfront"]`, `["pay_in_4_upfront","fresh_purchase_alternate"]`, 1))
 	customer := prepareFakeProviderCheckoutCreditWithPolicy(ctx, t, app, db, profile, false)
 	auth := authHeaders(customer.subjectID, permission.CheckoutSessionsReadSelf.Code, permission.CheckoutSessionsStartSelf.Code)
 	creationKey := uuid.NewString()
@@ -337,6 +340,12 @@ WHERE c.id=$1 AND policy->>'family'='merchant_provisioning' AND jsonb_array_leng
 	require.NoError(t, fc.PublishPaymentResult(ctx, publisher, topic, paymentIntent))
 	finished := callPaymentLinkAcceptance(t, router, paymentLinkAcceptanceRequest{method: http.MethodGet, path: path, auth: auth, status: http.StatusOK})
 	require.Equal(t, model.CompletedCheckoutSessionStatus, finished.Status)
+	require.NotNil(t, finished.Receipt)
+	require.Equal(t, contract, finished.Receipt.ID)
+	require.Equal(t, primary.PlanVersionID, finished.Receipt.PlanVersionID)
+	require.NotNil(t, finished.Receipt.UpfrontReceivedMinor)
+	require.Positive(t, *finished.Receipt.UpfrontReceivedMinor)
+
 	var contractStatus model.ContractStatus
 	var entitlement *string
 	var attemptCount int
@@ -394,7 +403,6 @@ WHERE c.id=$1 AND policy->>'family'='merchant_provisioning' AND jsonb_array_leng
 	accept("/merchant/point-annexes/", monthlyDocument)
 	monthlyReady := advance()
 	require.Equal(t, revision, monthlyReady.Wizard.Points[0].LifecycleRevision)
-	makeFakeProviderPolicy(t, app, localFakeProviderActor(), localFakeProviderActor(), configuredcheckout.FamilyCode, "merchant_profile", profile.String(), commercialCheckoutPolicyJSON(t, model.PayNextMonthCreditKind, []string{"fresh_purchase_monthly"}))
 	allocateSecondBuyerMonthlyCredit(t, ctx, app, otherBuyer, "1000000028")
 	// The existing, still-uncommitted session can choose the newly accepted
 	// version from the same shared token. No new link or payment is required.
@@ -408,6 +416,48 @@ WHERE c.id=$1 AND policy->>'family'='merchant_provisioning' AND jsonb_array_leng
 	require.Empty(t, monthlyConfirmed.RedirectURL)
 	monthlyResult := callPaymentLinkAcceptance(t, router, paymentLinkAcceptanceRequest{method: http.MethodGet, path: otherPath, auth: otherAuth, status: http.StatusOK})
 	require.Equal(t, model.CompletedCheckoutSessionStatus, monthlyResult.Status)
+	require.NotNil(t, monthlyResult.Receipt)
+	require.Equal(t, monthlyID, monthlyResult.Receipt.PlanVersionID)
+	require.NotNil(t, monthlyResult.Receipt.UpfrontReceivedMinor)
+	require.Zero(t, *monthlyResult.Receipt.UpfrontReceivedMinor)
+	require.NotEqual(t, finished.Receipt.ID, monthlyResult.Receipt.ID)
+	// A merchant matches both receipts via the existing protected sales API.
+	for _, receipt := range []*model.PointPurchaseReceipt{finished.Receipt, monthlyResult.Receipt} {
+		var sales struct {
+			Data []struct {
+				ID                   model.ContractID `json:"id"`
+				CustomerID           model.CustomerID `json:"customer_id"`
+				RequestedAmountMinor uint64           `json:"requested_amount_minor"`
+				PointPurchase        struct {
+					ReceiptID              model.ContractID             `json:"receipt_id"`
+					PlanVersionID          model.FinancingPlanVersionID `json:"plan_version_id"`
+					UpfrontReceivedMinor   *uint64                      `json:"upfront_received_minor"`
+					FinancedAmountMinor    *uint64                      `json:"financed_amount_minor"`
+					SettlementPayableMinor *uint64                      `json:"settlement_payable_minor"`
+					SettlementPlanStatus   *string                      `json:"settlement_plan_status"`
+				} `json:"point_purchase"`
+			} `json:"data"`
+		}
+		response := callFakePartnerCheckout(t, router, fakePartnerRequest{
+			method: http.MethodGet, path: "/api/v1/merchant/sales?receipt_id=" + receipt.ID.String(),
+			headers: merchantHeaders, status: http.StatusOK,
+		})
+		client.decode(response, &sales)
+		require.Len(t, sales.Data, 1)
+		sale := sales.Data[0]
+		require.Equal(t, receipt.ID, sale.ID)
+		require.Equal(t, receipt.BuyerReference, sale.CustomerID)
+		require.Equal(t, receipt.RequestedAmountMinor, sale.RequestedAmountMinor)
+		require.Equal(t, receipt.ID, sale.PointPurchase.ReceiptID)
+		require.Equal(t, receipt.PlanVersionID, sale.PointPurchase.PlanVersionID)
+		require.Equal(t, receipt.UpfrontReceivedMinor, sale.PointPurchase.UpfrontReceivedMinor)
+		require.NotNil(t, sale.PointPurchase.FinancedAmountMinor)
+		require.Equal(t, receipt.FinancedAmountMinor, *sale.PointPurchase.FinancedAmountMinor)
+		require.NotNil(t, sale.PointPurchase.SettlementPayableMinor)
+		require.NotNil(t, sale.PointPurchase.SettlementPlanStatus)
+		require.NotEqual(t, "completed", *sale.PointPurchase.SettlementPlanStatus, "recognized sale does not imply payout")
+	}
+
 	var actualMonthlyVersion model.FinancingPlanVersionID
 	var monthlyAttempts int
 	require.NoError(t, db.QueryRow(ctx, `SELECT c.financing_plan_version_id,(SELECT count(*) FROM bnpl.payment_attempts pa WHERE pa.contract_id=c.id) FROM bnpl.checkout_sessions s JOIN bnpl.contracts c ON c.id=s.contract_id WHERE s.public_token=$1`, otherSession.Token).Scan(&actualMonthlyVersion, &monthlyAttempts))

@@ -65,7 +65,38 @@ type confirmRequest struct {
 	EvaluationGeneration int `json:"evaluation_generation" binding:"required,min=1"`
 }
 
+type pointPurchaseReceiptResponse struct {
+	ID                   model.ContractID             `json:"receipt_id" swaggertype:"string" format:"uuid"`
+	BuyerReference       model.CustomerID             `json:"buyer_reference" swaggertype:"string" format:"uuid"`
+	MerchantDisplayName  string                       `json:"merchant_display_name"`
+	PurchaseChannel      model.PurchaseChannel        `json:"purchase_channel"`
+	PlanID               model.FinancingPlanID        `json:"plan_id" swaggertype:"string" format:"uuid"`
+	PlanVersionID        model.FinancingPlanVersionID `json:"plan_version_id" swaggertype:"string" format:"uuid"`
+	PlanCode             string                       `json:"plan_code"`
+	CreditKind           model.CreditKind             `json:"credit_kind"`
+	InstallmentCount     int                          `json:"installment_count"`
+	RequestedAmountMinor uint64                       `json:"requested_amount_minor"`
+	// Nil expresses an unresolved/missing local payment observation, not zero received.
+	UpfrontReceivedMinor *uint64                     `json:"upfront_received_minor"`
+	FinancedAmountMinor  uint64                      `json:"financed_amount_minor"`
+	Currency             model.Currency              `json:"currency"`
+	PurchasedAt          time.Time                   `json:"purchased_at"`
+	CompletedAt          time.Time                   `json:"completed_at"`
+	PurchaseStatus       model.CheckoutSessionStatus `json:"purchase_status"`
+	ContractStatus       model.ContractStatus        `json:"contract_status"`
+	Description          string                      `json:"description,omitempty"`
+}
+
+func toPointPurchaseReceipt(receipt *model.PointPurchaseReceipt) *pointPurchaseReceiptResponse {
+	if receipt == nil {
+		return nil
+	}
+	out := pointPurchaseReceiptResponse(*receipt)
+	return &out
+}
+
 type getCheckoutSessionResponse struct {
+	Receipt               *pointPurchaseReceiptResponse                 `json:"receipt,omitempty"`
 	SelectedPlanID        *model.FinancingPlanID                        `json:"selected_plan_id,omitempty" swaggertype:"string" format:"uuid"`
 	SelectedPlanVersionID *model.FinancingPlanVersionID                 `json:"selected_plan_version_id,omitempty" swaggertype:"string" format:"uuid"`
 	Description           string                                        `json:"description,omitempty"`
@@ -194,6 +225,7 @@ func toGetCheckoutSessionResponse(
 	}
 
 	resp := getCheckoutSessionResponse{
+		Receipt:               toPointPurchaseReceipt(output.Receipt),
 		Description:           output.Session.PointPurchaseDescription,
 		RetryPaymentAvailable: output.RetryPaymentAvailable,
 		NextAction:            nextAction,

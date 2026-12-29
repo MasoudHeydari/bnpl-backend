@@ -35,6 +35,7 @@ func (p PointBuyerPlan) Presentation() model.FinancingPlanPresentation {
 }
 
 type PublishedPointBuyerSession struct {
+	Receipt               *model.PointPurchaseReceipt
 	Session               model.CheckoutSession
 	Source                model.PointCheckoutSource
 	ActivationRevision    int64

@@ -205,7 +205,18 @@ func toListSalesInput(c *gin.Context) (merchantuc.ListSalesInput, bool) {
 		}
 	}
 
+	var receiptID *model.ContractID
+	if raw := strings.TrimSpace(c.Query("receipt_id")); raw != "" {
+		id, err := model.ParseContractID(raw)
+		if err != nil || id.IsZero() {
+			serdser.SerValidationErr(c, "receipt_id", "validation.contract_id_invalid")
+			return merchantuc.ListSalesInput{}, false
+		}
+		receiptID = &id
+	}
+
 	input := merchantuc.ListSalesInput{
+		ReceiptID:          receiptID,
 		ExternalMerchantID: workspace.MerchantID,
 		OutletScope:        workspace.Scope,
 		PurchaseChannel:    purchaseChannel,
@@ -236,7 +247,52 @@ func toListSalesInput(c *gin.Context) (merchantuc.ListSalesInput, bool) {
 	return input, true
 }
 
+type salePayoutObservationResponse struct {
+	Sequence             int                                       `json:"sequence"`
+	AmountMinor          uint64                                    `json:"amount_minor"`
+	ScheduleStatus       model.MerchantSettlementInstallmentStatus `json:"schedule_status"`
+	ObservedPayoutStatus *string                                   `json:"observed_payout_status"`
+	ObservedAt           *time.Time                                `json:"observed_at"`
+	EvidenceConflict     bool                                      `json:"evidence_conflict"`
+}
+
+type pointSaleResponse struct {
+	PayoutObservations     []salePayoutObservationResponse  `json:"payout_observations"`
+	ReceiptID              model.ContractID                 `json:"receipt_id" swaggertype:"string" format:"uuid"`
+	PointID                *model.MerchantAcceptancePointID `json:"point_id" swaggertype:"string" format:"uuid"`
+	PlanID                 *model.FinancingPlanID           `json:"plan_id" swaggertype:"string" format:"uuid"`
+	PlanVersionID          *model.FinancingPlanVersionID    `json:"plan_version_id" swaggertype:"string" format:"uuid"`
+	PlanCode               *string                          `json:"plan_code"`
+	CreditKind             *model.CreditKind                `json:"credit_kind"`
+	MerchantDisplayName    *string                          `json:"merchant_display_name"`
+	Description            *string                          `json:"description,omitempty"`
+	UpfrontReceivedMinor   *uint64                          `json:"upfront_received_minor"`
+	FinancedAmountMinor    *uint64                          `json:"financed_amount_minor"`
+	SettlementPayableMinor *uint64                          `json:"settlement_payable_minor"`
+	// Plan status is not payout status; see settlement details for actual payout evidence.
+	SettlementPlanStatus *model.MerchantSettlementPlanStatus `json:"settlement_plan_status"`
+}
+
+func toPointSaleResponse(item merchantuc.Sale) *pointSaleResponse {
+	if item.PointID == nil {
+		return nil
+	}
+	observations := make([]salePayoutObservationResponse, 0, len(item.PointPayoutObservations))
+	for _, row := range item.PointPayoutObservations {
+		observations = append(observations, salePayoutObservationResponse(row))
+	}
+	return &pointSaleResponse{
+		PayoutObservations: observations,
+		ReceiptID:          item.ID, PointID: item.PointID, PlanID: item.PointPlanID,
+		PlanVersionID: item.PointPlanVersionID, PlanCode: item.PointPlanCode, CreditKind: item.PointCreditKind,
+		MerchantDisplayName: item.PointMerchantDisplayName, Description: item.PointDescription,
+		UpfrontReceivedMinor: item.PointUpfrontReceivedMinor, FinancedAmountMinor: item.PointFinancedAmountMinor,
+		SettlementPayableMinor: item.PointSettlementPayableMinor, SettlementPlanStatus: item.PointSettlementPlanStatus,
+	}
+}
+
 type saleResponse struct {
+	PointPurchase                 *pointSaleResponse             `json:"point_purchase,omitempty"`
 	ID                            uuid.UUID                      `json:"id" example:"3fa85f64-5717-4562-b3fc-2c963f66afa6" format:"uuid"`
 	CustomerID                    model.CustomerID               `json:"customer_id" example:"7c9e6679-7425-40de-944b-e07fc1f90ae7" format:"uuid"`
 	MerchantOutletID              *model.MerchantOutletID        `json:"merchant_outlet_id,omitempty" format:"uuid"`
@@ -256,6 +312,7 @@ func toSaleResponses(output merchantuc.ListSalesOutput) []saleResponse {
 	items := make([]saleResponse, 0, len(output.Sales))
 	for _, item := range output.Sales {
 		items = append(items, saleResponse{
+			PointPurchase:                 toPointSaleResponse(item),
 			ID:                            item.ID.UUID(),
 			CustomerID:                    item.CustomerID,
 			MerchantOutletID:              item.MerchantOutletID,

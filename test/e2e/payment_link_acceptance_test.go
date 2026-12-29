@@ -49,6 +49,7 @@ type paymentLinkAcceptanceRequest struct {
 }
 
 type paymentLinkAcceptanceData struct {
+	Receipt               *model.PointPurchaseReceipt                   `json:"receipt"`
 	Description           string                                        `json:"description"`
 	CreditOptions         []checkoutprojection.HostedCreditOptionSchema `json:"credit_options"`
 	Token                 string                                        `json:"checkout_session_token"`
