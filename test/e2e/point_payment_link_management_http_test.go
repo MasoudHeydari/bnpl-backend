@@ -261,12 +261,13 @@ func activatePublishedPointLinkFixture(t *testing.T, planCodes ...string) publis
 
 	now := app.Infrastructure.Clock.Now().UTC()
 	createdAt, selectedAt := now.Add(-2*time.Minute), now.Add(-time.Minute)
-	app.External.MerchantReferenceClient = pointLinkMerchantReferenceFixture{
-		ReferenceClient: app.External.MerchantReferenceClient,
-	}
 	app.External.MerchantSalesChannels = pointCheckoutMerchantFixture{
 		SalesChannelReferenceClient: app.External.MerchantSalesChannels,
 		reference:                   testPointCheckoutChannel(merchant, app.Infrastructure.Clock.Now().UTC()),
+	}
+	app.External.MerchantReferenceClient = pointLinkMerchantReferenceFixture{
+		ReferenceClient:             app.External.MerchantReferenceClient,
+		SalesChannelReferenceClient: app.External.MerchantSalesChannels,
 	}
 	fc, ok := app.External.CheckoutPaymentClient.(*financialcorefake.Client)
 	require.True(t, ok)
@@ -529,6 +530,7 @@ func activatePublishedPointLinkFixture(t *testing.T, planCodes ...string) publis
 // Point activation requires. The shared fake merchant payload omits them.
 type pointLinkMerchantReferenceFixture struct {
 	extmerchant.ReferenceClient
+	extmerchant.SalesChannelReferenceClient
 }
 
 func (f pointLinkMerchantReferenceFixture) GetMerchant(

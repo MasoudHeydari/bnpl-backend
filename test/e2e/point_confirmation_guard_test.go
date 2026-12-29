@@ -22,6 +22,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/external/checkoutpayment"
 	settlement "github.com/parstis/bnpl-backend/pkg/core/external/merchantsettlement"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
+	"github.com/parstis/bnpl-backend/pkg/core/permission"
 )
 
 // pointConfirmationRPCObserver forwards every call to the configured fake FC
@@ -149,12 +150,12 @@ func assertPointConfirmationBlocked(
 	}
 	res := httptest.NewRecorder()
 	engine.ServeHTTP(res, req)
+	require.Equal(t, before, observePointConfirmationEffects(t, ctx, db), "rejected confirmation must create no financial state")
+	require.Equal(t, beforeWrites, fc.writes.Load(), "rejected confirmation must send no financial write RPC")
 	require.Equal(t, status, res.Code, res.Body.String())
 	var body serdser.ErrorResponse
 	require.NoError(t, json.Unmarshal(res.Body.Bytes(), &body))
 	require.EqualValues(t, code, body.Code)
-	require.Equal(t, before, observePointConfirmationEffects(t, ctx, db), "rejected confirmation must create no financial state")
-	require.Equal(t, beforeWrites, fc.writes.Load(), "rejected confirmation must send no financial write RPC")
 }
 
 // startPointConfirmationAtObservation controls the order of two real HTTP
@@ -204,4 +205,54 @@ func finishPointConfirmationRace(t *testing.T, ctx context.Context, release func
 		t.Fatal("confirmation race timed out")
 	}
 	return nil
+}
+
+// TestE2E_PointConfirmationRejectsSupersededPlan uses the existing published
+// Point fixture, then obtains a real approved offer. The conflicting change
+// is the ordinary publish/activate API, not a direct SQL status update.
+func TestE2E_PointConfirmationRejectsSupersededPlan(t *testing.T) {
+	fx := activatePublishedPointLinkFixture(t, "pay_in_4_upfront")
+	ctx := fakeProviderCheckoutContext(t)
+	buyer := prepareFakeProviderCheckoutCredit(ctx, t, fx.app, fx.db, fx.profile)
+	fc := &pointConfirmationRPCObserver{Client: fx.app.External.CheckoutPaymentClient, BusinessSettlementClient: fx.fc}
+	fx.app.External.CheckoutPaymentClient = fc
+	var err error
+	fx.app.UseCases, err = fx.app.NewUseCases()
+	require.NoError(t, err)
+	router := newFakeProviderEngine(t, fx.app)
+	client := onboardingHTTP{t: t, router: router}
+	auth := authHeaders(buyer.subjectID, permission.CheckoutSessionsReadSelf.Code, permission.CheckoutSessionsStartSelf.Code)
+	base := "/api/v1/payment/links/"
+	session := callPaymentLinkAcceptance(t, router, paymentLinkAcceptanceRequest{method: http.MethodPost, path: base + fx.publicToken + "/checkout/sessions", auth: withNewCommand(auth), status: http.StatusCreated, body: `{"requested_amount_minor":10000000,"currency":"IRR"}`})
+	path := base + "checkout/sessions/" + session.Token
+	offer := callPaymentLinkAcceptance(t, router, paymentLinkAcceptanceRequest{method: http.MethodPut, path: path + "/selection", auth: withNewCommand(auth), status: http.StatusOK, body: fmt.Sprintf(`{"plan_version_id":%q,"expected_evaluation_generation":%d}`, fx.planVersion.String(), session.EvaluationGeneration)})
+	require.NotNil(t, offer.Offer)
+	require.Equal(t, "approved", string(offer.Offer.Outcome))
+	var decision model.DecisionID
+	require.NoError(t, fx.db.QueryRow(ctx, `SELECT decision_id FROM bnpl.checkout_sessions WHERE public_token=$1`, session.Token).Scan(&decision))
+
+	admin := onboardingCommand(localFakeProviderActor(permission.FinancingPlansManageAny))
+	planPath := "/admin/financing/plans/" + fx.plan.String()
+	var newVersion struct {
+		Data struct {
+			ID model.FinancingPlanVersionID `json:"id"`
+		} `json:"data"`
+	}
+	client.decode(client.post(planPath+"/versions", withNewCommand(admin), map[string]any{"installment_count": 4, "initial_payment_required": true}, http.StatusCreated), &newVersion)
+	require.NotEqual(t, fx.planVersion, newVersion.Data.ID)
+	versionPath := planPath + "/versions/" + newVersion.Data.ID.String()
+	client.post(versionPath+"/publish", withNewCommand(admin), nil, http.StatusOK)
+	client.post(versionPath+"/activate", withNewCommand(admin), nil, http.StatusOK)
+	var current model.FinancingPlanVersionID
+	require.NoError(t, fx.db.QueryRow(ctx, `SELECT v.id FROM bnpl.financing_plans p JOIN bnpl.financing_plan_versions v ON v.plan_id=p.id AND v.version=p.current_version WHERE p.id=$1`, fx.plan).Scan(&current))
+	require.Equal(t, newVersion.Data.ID, current)
+
+	read := callPaymentLinkAcceptance(t, router, paymentLinkAcceptanceRequest{method: http.MethodGet, path: path, auth: auth, status: http.StatusOK})
+	require.False(t, read.NewCommitmentAllowed)
+	require.NotNil(t, read.Offer)
+	require.Equal(t, "approved", string(read.Offer.Outcome))
+	assertPointConfirmationBlocked(t, ctx, router, fx.db, fc, auth, path, offer.EvaluationGeneration, http.StatusForbidden, cerr.CodeForbidden)
+	var retained model.DecisionID
+	require.NoError(t, fx.db.QueryRow(ctx, `SELECT decision_id FROM bnpl.checkout_sessions WHERE public_token=$1`, session.Token).Scan(&retained))
+	require.Equal(t, decision, retained)
 }
