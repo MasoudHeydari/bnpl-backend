@@ -215,6 +215,15 @@ func (c *Client) GetPaymentStatus(
 		result.CompletedAt = v.AsTime().UTC()
 	}
 
+	if err := mapV10PaymentStatusEvidence(response, &result); err != nil {
+		return extcheckoutpayment.GetPaymentStatusResult{}, err
+	}
+
+	if input.PaymentAttemptID != nil && result.PaymentAttemptID != nil &&
+		*input.PaymentAttemptID != *result.PaymentAttemptID {
+		return extcheckoutpayment.GetPaymentStatusResult{}, fmt.Errorf("%s: Financial Core returned a different payment attempt", op)
+	}
+
 	return result, nil
 }
 
@@ -739,7 +748,8 @@ func PaymentStatusRequest(input extcheckoutpayment.GetPaymentStatusInput) *payme
 			Id:      input.SourceID,
 			Version: sourceVersion,
 		},
-		PaymentIntentId: input.PaymentIntentID,
+		PaymentIntentId:  input.PaymentIntentID,
+		PaymentAttemptId: input.PaymentAttemptID,
 	}
 	return request
 }

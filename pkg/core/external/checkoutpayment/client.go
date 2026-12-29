@@ -146,6 +146,8 @@ type GetPaymentStatusInput struct {
 	SourceID        string
 	SourceVersion   *int64
 	PaymentIntentID string
+	// PaymentAttemptID selects an exact historical attempt when present.
+	PaymentAttemptID *string
 }
 
 // GetPaymentStatusResult carries transport-neutral GetPaymentStatus outputs.
@@ -163,6 +165,16 @@ type GetPaymentStatusResult struct {
 	CreatedAt       time.Time
 	ExpiresAt       time.Time
 	CompletedAt     time.Time
+
+	// Optional V10 evidence must distinguish absence from an explicit value.
+	PaymentAttemptID       *string
+	AttemptFinality        *AttemptFinality
+	RetryAllowed           *bool
+	AttemptStatus          *AttemptStatus
+	AttemptCompletedAt     *time.Time
+	SuccessfulAttemptID    *string
+	SepRetryAdmission      *model.SepRetryAdmission
+	ReceiptFirstAccounting *ReceiptFirstAccounting
 }
 
 // CollectionApplication identifies how Financial Core must apply collected cash.
