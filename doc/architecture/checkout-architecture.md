@@ -12,6 +12,19 @@ Delivery report: [`../delivery/phase-5-checkout.md`](../delivery/phase-5-checkou
 
 Partner integration: [`../integration/partner-checkout.en.md`](../integration/partner-checkout.en.md).
 
+## Shared Point Checkout
+
+A reusable Point link is not a financing plan. On authenticated creation the
+source version, customer, amount, currency and optional description are fixed.
+The read projection assesses available exact plan versions without allocating
+credit or creating decisions. Selection fences the chosen version and evaluation
+generation; a replacement is allowed only before commitment. Confirm and
+recovery preserve the exact decision, contract, Annex and quote for that version.
+A later Point-plan pause does not cancel previous commitment evidence. Completed
+automatic sessions return a receipt matching the existing merchant Sales ID.
+See [Payment Link architecture](payment-link.md).
+
+
 ## Locked decisions (Q1–Q4)
 
 | # | Decision | Locked answer |

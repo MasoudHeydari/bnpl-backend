@@ -6,7 +6,65 @@ The scope is initial onboarding for a registered natural-person merchant
 without a physical outlet and with a valid website or social channel.
 Adding a physical outlet later must not revoke the existing online path.
 
-## Current implementation and acceptance gates (29 December 2026)
+## Current shared-link and plan lifecycle contract (29 December 2026, 86057020)
+
+This section supersedes the earlier December 29 and December 28 assessments
+below. Those assessments describe historical revisions, not the current contract.
+
+- Merchant owns the Point; the Point may have multiple independent stable
+  financing plans and multiple links. The current published plan version,
+  approval revision, governing Annex, contracting-party consent and governed
+  Point quote must agree for each plan individually.
+- Commission and settlement use the existing managed-policy families with
+  precedence Point > merchant profile > sales channel type > global. Applicable
+  `financing_plan_code` conditions differentiate plans; missing, conflicting,
+  expired or unavailable terms do not grant that plan authority. The global
+  provisioning policy remains the purchase/product/tenure ceiling. No new
+  policy engine or UUID-specific mandatory default is needed.
+- A fresh sealed Merchant application and effective Master lead to paginated
+  catalog evaluation and selection. No fabricated outlet or Merchant-wide
+  currency is required. Unavailable plans do not block other valid choices.
+  Each selected plan needs its own actual governed Annex and consent. An
+  unchanged sibling Annex does not need replacement for a different plan.
+- The Point revision fences the channel and whole-Point security lifecycle.
+  Independent merchant pause and administrator suspension are stable-plan
+  controls; clearing one does not clear the other. The relevant plan control,
+  eligibility, applicable policy and Annex version determine live availability.
+  New eligible and consented plans can become available on a published Point
+  without changing its whole-Point revision or issuing a new link.
+- Merchant creates the shared link with only `point_id` and
+  `expected_activation_revision`. The public link does not contain a selected
+  plan. Availability is the set of currently usable eligible plans. All plans
+  unavailable means a temporary unavailable source; revocation, expiry and
+  rotation instead follow their existing version rules. A Point security
+  revision change still fences old publications.
+- Public Resolve reveals safe merchant/channel display information. An
+  authenticated customer creates an independent checkout with amount, currency
+  and optional description (at most 512 characters, no control characters).
+  GET options do not authorize finance. PUT selection binds the exact published
+  `plan_version_id`; before financial commitment the customer can select another
+  eligible version, replacing only the uncommitted decision and generation.
+  Same-credit-kind plans are distinct. Confirm and durable recovery use the
+  exact selected version, accepted terms and existing financial evidence.
+- Merchant and administrator plan controls are respectively
+  `POST /api/v1/merchant/onboarding/points/{point_id}/plans/{plan_id}/lifecycle`
+  (merchant participation-submit, workspace and all-outlets) and
+  `POST /api/v1/admin/merchant/onboarding-points/{point_id}/plans/{plan_id}/lifecycle`
+  (participation-manage-any), with a stable command ID, expected control
+  revision, blocked state and reason. Both are registered in both build profiles.
+  Existing Point-wide controls remain independent.
+- A completed automatic Point purchase has a buyer receipt and the same
+  contract identifier in protected Merchant Sales. See [payment link](payment-link.md)
+  and [financial separation](fees-and-settlement.md). No purchase receipt is
+  fabricated for pending, rejected or ambiguous finance.
+
+Development and Production share the business routes and registration.
+The two Gateway renderers use the canonical route definitions; public resolve
+only is anonymous, buyer session/selection/confirm/cancel require authenticated
+ownership. Live external providers are not established by local compilation.
+Final regression, PostgreSQL, E2E and performance evidence are reported separately.
+
+## Historical implementation and acceptance gates (earlier 29 December 2026)
 
 The pre-release implementation through `ce006047` covers initial Point onboarding
 and checkout in the Development build. The following updates supersede the
@@ -678,7 +736,7 @@ or metric labels. Do not add document content, legal identifiers, account
 details, JWTs, link tokens or financial instruction IDs to dashboard labels.
 
 
-### Current Wizard projection (Development only)
+### Historical Wizard projection (earlier development revision)
 
 `GET /api/v1/merchant/onboarding/status` is restricted to an authenticated
 `ALL_OUTLETS` merchant with the participation-read grant. It returns historical

@@ -9,6 +9,11 @@ Audit: [`checkout-phase5-audit.fa.md`](checkout-phase5-audit.fa.md).
 گزارش تحویل: [`../delivery/phase-5-checkout.fa.md`](../delivery/phase-5-checkout.fa.md).  
 یکپارچه‌سازی پذیرنده: [`../integration/partner-checkout.md`](../integration/partner-checkout.md).
 
+## Checkout لینک مشترک Point
+
+لینک قابل استفاده برای چند طرح مستقل است. پس از ورود مشتری، Session مستقل به نسخهٔ لینک، مشتری، مبلغ، ارز و توضیح اختیاری محدود می‌شود. مشاهدهٔ گزینه‌ها Decision یا Contract نمی‌سازد. انتخاب با شناسهٔ نسخهٔ دقیق طرح و نسل ارزیابی تثبیت و فقط قبل از تعهد جایگزین می‌شود. Confirm و Recovery همان Decision، Contract، Annex و شرایط مالی را حفظ می‌کنند؛ توقف بعدی طرح شواهد تعهد قبلی را لغو نمی‌کند. رسید تکمیل خودکار با شناسهٔ فروش پذیرنده تطبیق دارد. [معماری لینک پرداخت](payment-link.fa.md).
+
+
 ## تصمیم‌های قفل‌شده (Q1–Q4)
 
 | # | موضوع | پاسخ قفل |

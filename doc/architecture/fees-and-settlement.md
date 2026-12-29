@@ -8,6 +8,21 @@ English architecture. Persian summary:
 Phase brief: `tmp/05_PHASE_4_FEES_AND_SETTLEMENT.fa.md`. Cross-cutting:
 `tmp/08_CROSS_CUTTING_RULES.fa.md`.
 
+## Governed Point-plan selection
+
+For outletless Points, merchant commission and settlement policy selection use
+Point > merchant profile > channel type > global; the exact financing plan code
+participates in existing policy predicates. The governed global provisioning
+limits cap buyer offers and agreement terms. Annex consent freezes each plan's
+commercial terms independently. A changed policy or plan contract requires new
+valid commercial/legal authority for that plan; siblings remain available.
+The selected version and quote are pinned before FC commitment; historical
+recovery and payout execution do not reprice from today's policies.
+The sales report distinguishes original purchase and actual applied upfront,
+financed amount, revised contractual net and observed payout evidence.
+No new FC contract, arithmetic, or settlement dispatch semantics are implied.
+
+
 ## Independence
 
 | Concern | Payer | Base | Policy family |
