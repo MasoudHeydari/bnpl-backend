@@ -48,7 +48,7 @@ func TestPostgreSQLPointRetrySourceFenceAndReplacementIdentity(t *testing.T) {
 	tryLock := func(claim model.PointCheckoutFinancialConfirmation) error {
 		return fx.withTx(func(ctx context.Context, tx repo.Tx) error {
 			q := checkoutsessionrp.New().Tx(tx).(repo.PointCheckoutRetryTxQueryer)
-			return q.LockPointRetrySource(ctx, claim)
+			return q.LockPointRetrySource(ctx, claim, false)
 		})
 	}
 	require.NoError(t, tryLock(first.claim), "the original checkout TTL no longer governs an existing contract")
@@ -92,7 +92,7 @@ func TestPostgreSQLPointRetrySourceFenceAndReplacementIdentity(t *testing.T) {
 		require.True(t, contract.AllowsCheckoutPaymentInitiationAt(time.Now().UTC()))
 		sessionQ := checkoutsessionrp.New().Tx(tx)
 		retryQ := sessionQ.(repo.PointCheckoutRetryTxQueryer)
-		require.NoError(t, retryQ.LockPointRetrySource(ctx, first.claim))
+		require.NoError(t, retryQ.LockPointRetrySource(ctx, first.claim, false))
 		attemptQ := paymentattemptrp.New().Tx(tx)
 		previous, err := attemptQ.LockByIDWithItems(ctx, first.attemptID)
 		require.NoError(t, err)
@@ -140,6 +140,13 @@ func TestPostgreSQLPointRetrySourceFenceAndReplacementIdentity(t *testing.T) {
 		return nil
 	}))
 	require.True(t, cerr.IsCode(tryLock(first.claim), cerr.CodeResourceNotFound), "processing source cannot authorize a different fresh retry")
+	// SEP's explicit FC admission mode can fence the same source while the
+	// previous attempt is still unsettled. The repository fence itself never
+	// authorizes the financial command; the owning UseCase checks lineage.
+	require.NoError(t, fx.withTx(func(ctx context.Context, tx repo.Tx) error {
+		q := checkoutsessionrp.New().Tx(tx).(repo.PointCheckoutRetryTxQueryer)
+		return q.LockPointRetrySource(ctx, first.claim, true)
+	}))
 
 	// The second, otherwise eligible source is then revoked using the real
 	// Point link lifecycle writer; the historical claim remains immutable.
@@ -150,6 +157,11 @@ func TestPostgreSQLPointRetrySourceFenceAndReplacementIdentity(t *testing.T) {
 		return err
 	}))
 	require.True(t, cerr.IsCode(tryLock(second.claim), cerr.CodeResourceNotFound), "revoked source cannot authorize another attempt")
+	err = fx.withTx(func(ctx context.Context, tx repo.Tx) error {
+		q := checkoutsessionrp.New().Tx(tx).(repo.PointCheckoutRetryTxQueryer)
+		return q.LockPointRetrySource(ctx, first.claim, true)
+	})
+	require.True(t, cerr.IsCode(err, cerr.CodeResourceNotFound), "SEP mode must not bypass revocation")
 	require.NoError(t, fx.withTx(func(ctx context.Context, tx repo.Tx) error {
 		q := checkoutsessionrp.New().Tx(tx).(repo.CheckoutSessionPointTxQueryer)
 		claim, err := q.ReadPointFinancialConfirmationByContract(ctx, second.claim.ContractID)

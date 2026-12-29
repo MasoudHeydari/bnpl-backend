@@ -261,10 +261,18 @@ func activatePublishedPointLinkFixture(t *testing.T, planCodes ...string) publis
 func activatePublishedPointLinkFixtureWithValidity(t *testing.T, validity time.Duration, planCodes ...string) publishedPointLinkFixture {
 	t.Helper()
 
+	return activatePublishedPointLinkFixtureConfigured(t, validity, nil, planCodes...)
+}
+
+func activatePublishedPointLinkFixtureConfigured(t *testing.T, validity time.Duration, option func(*config.Config), planCodes ...string) publishedPointLinkFixture {
+	t.Helper()
 	db := newMerchantFreeDevelopmentDatabase(t)
 	base := fakeProviderCheckoutContext(t)
 	app := newFakeProviderApp(t, true, func(cfg *config.Config) {
 		cfg.Usecases.MerchantSettlement.FinancialCoreFeeEnabled = true
+		if option != nil {
+			option(cfg)
+		}
 	})
 	if validity > 0 {
 		app.Repos.Agreement = expiringAnnexFixtureRepository{Agreement: app.Repos.Agreement, validity: validity}

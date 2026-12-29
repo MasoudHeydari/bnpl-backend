@@ -102,7 +102,7 @@ func (rs *resource) tryConfirmPointCheckout(c *gin.Context) bool {
 		return handled
 	}
 
-	generation, command, ok := pointConfirmRequest(c, input)
+	generation, command, ok := pointConfirmRequest(c, &input)
 	if !ok {
 		return true
 	}

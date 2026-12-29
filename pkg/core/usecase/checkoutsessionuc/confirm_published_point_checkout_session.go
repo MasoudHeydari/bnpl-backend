@@ -68,5 +68,6 @@ func (uc *UseCase) ConfirmPublishedPointCheckoutSession(
 		ActivationRevision: stored.ActivationRevision, CommandID: command,
 		expectedPredecessor: expectedPredecessor,
 		initialOnly:         !observation.FinancialClaim,
+		sepRetry:            in.SepRetry,
 	})
 }

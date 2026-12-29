@@ -26,6 +26,7 @@ type PointConfirmationInput struct {
 	CommandID           uuid.UUID
 	expectedPredecessor *model.PaymentAttemptID
 	initialOnly         bool
+	sepRetry            *commandreceipt.CheckoutSepRetrySelection
 }
 
 type PointConfirmationOutput struct {
@@ -66,6 +67,10 @@ func (uc *UseCase) ConfirmPublishedPointCheckout(
 
 	if claim != nil && input.initialOnly && claim.CommandID != input.CommandID {
 		return PointConfirmationOutput{}, cerr.Conflict(fmt.Errorf("%s: initial confirmation has a different command", op))
+	}
+
+	if input.sepRetry != nil && (claim == nil || claim.CommandID == input.CommandID || input.initialOnly) {
+		return PointConfirmationOutput{}, cerr.Conflict(fmt.Errorf("%s: SEP requires an existing checkout and a distinct instruction", op))
 	}
 
 	if claim == nil {
@@ -141,7 +146,9 @@ func (uc *UseCase) ConfirmPublishedPointCheckout(
 	}
 
 	var fulfilled contractuc.CreateContractOutput
-	if matchesPointConfirmationReplay(*claim, input, progress) {
+	if input.sepRetry != nil {
+		fulfilled, err = sources.Contracts.RetryPointCheckoutSEP(ctx, sources.Preparation, *claim, input.CommandID, *input.sepRetry, sources.RequireNewConfirmation)
+	} else if matchesPointConfirmationReplay(*claim, input, progress) {
 		fulfilled, err = sources.Contracts.SubmitPointCheckoutConfirmation(ctx, *claim)
 	} else {
 		fulfilled, err = sources.Contracts.RetryPointCheckoutConfirmation(

@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
+	"github.com/parstis/bnpl-backend/pkg/core/commandreceipt"
 	"github.com/parstis/bnpl-backend/pkg/core/merchantpaymentlink"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
@@ -25,6 +26,7 @@ type PublishedPointCheckoutSessionInput struct {
 	// ConfirmationObservation is populated only from the server's earlier
 	// classification read in the same Confirm request.
 	ConfirmationObservation *PointConfirmationObservation
+	SepRetry                *commandreceipt.CheckoutSepRetrySelection
 }
 
 // PointConfirmationObservation is the internal predecessor fence captured by

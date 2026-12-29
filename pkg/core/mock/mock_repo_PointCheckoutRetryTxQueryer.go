@@ -39,16 +39,16 @@ func (_m *PointCheckoutRetryTxQueryer) EXPECT() *PointCheckoutRetryTxQueryer_Exp
 }
 
 // LockPointRetrySource provides a mock function for the type PointCheckoutRetryTxQueryer
-func (_mock *PointCheckoutRetryTxQueryer) LockPointRetrySource(context1 context.Context, pointCheckoutFinancialConfirmation model.PointCheckoutFinancialConfirmation) error {
-	ret := _mock.Called(context1, pointCheckoutFinancialConfirmation)
+func (_mock *PointCheckoutRetryTxQueryer) LockPointRetrySource(context1 context.Context, pointCheckoutFinancialConfirmation model.PointCheckoutFinancialConfirmation, b bool) error {
+	ret := _mock.Called(context1, pointCheckoutFinancialConfirmation, b)
 
 	if len(ret) == 0 {
 		panic("no return value specified for LockPointRetrySource")
 	}
 
 	var r0 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, model.PointCheckoutFinancialConfirmation) error); ok {
-		r0 = returnFunc(context1, pointCheckoutFinancialConfirmation)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, model.PointCheckoutFinancialConfirmation, bool) error); ok {
+		r0 = returnFunc(context1, pointCheckoutFinancialConfirmation, b)
 	} else {
 		r0 = ret.Error(0)
 	}
@@ -63,11 +63,12 @@ type PointCheckoutRetryTxQueryer_LockPointRetrySource_Call struct {
 // LockPointRetrySource is a helper method to define mock.On call
 //   - context1 context.Context
 //   - pointCheckoutFinancialConfirmation model.PointCheckoutFinancialConfirmation
-func (_e *PointCheckoutRetryTxQueryer_Expecter) LockPointRetrySource(context1 any, pointCheckoutFinancialConfirmation any) *PointCheckoutRetryTxQueryer_LockPointRetrySource_Call {
-	return &PointCheckoutRetryTxQueryer_LockPointRetrySource_Call{Call: _e.mock.On("LockPointRetrySource", context1, pointCheckoutFinancialConfirmation)}
+//   - b bool
+func (_e *PointCheckoutRetryTxQueryer_Expecter) LockPointRetrySource(context1 any, pointCheckoutFinancialConfirmation any, b any) *PointCheckoutRetryTxQueryer_LockPointRetrySource_Call {
+	return &PointCheckoutRetryTxQueryer_LockPointRetrySource_Call{Call: _e.mock.On("LockPointRetrySource", context1, pointCheckoutFinancialConfirmation, b)}
 }
 
-func (_c *PointCheckoutRetryTxQueryer_LockPointRetrySource_Call) Run(run func(context1 context.Context, pointCheckoutFinancialConfirmation model.PointCheckoutFinancialConfirmation)) *PointCheckoutRetryTxQueryer_LockPointRetrySource_Call {
+func (_c *PointCheckoutRetryTxQueryer_LockPointRetrySource_Call) Run(run func(context1 context.Context, pointCheckoutFinancialConfirmation model.PointCheckoutFinancialConfirmation, b bool)) *PointCheckoutRetryTxQueryer_LockPointRetrySource_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
@@ -77,9 +78,14 @@ func (_c *PointCheckoutRetryTxQueryer_LockPointRetrySource_Call) Run(run func(co
 		if args[1] != nil {
 			arg1 = args[1].(model.PointCheckoutFinancialConfirmation)
 		}
+		var arg2 bool
+		if args[2] != nil {
+			arg2 = args[2].(bool)
+		}
 		run(
 			arg0,
 			arg1,
+			arg2,
 		)
 	})
 	return _c
@@ -90,7 +96,7 @@ func (_c *PointCheckoutRetryTxQueryer_LockPointRetrySource_Call) Return(err erro
 	return _c
 }
 
-func (_c *PointCheckoutRetryTxQueryer_LockPointRetrySource_Call) RunAndReturn(run func(context1 context.Context, pointCheckoutFinancialConfirmation model.PointCheckoutFinancialConfirmation) error) *PointCheckoutRetryTxQueryer_LockPointRetrySource_Call {
+func (_c *PointCheckoutRetryTxQueryer_LockPointRetrySource_Call) RunAndReturn(run func(context1 context.Context, pointCheckoutFinancialConfirmation model.PointCheckoutFinancialConfirmation, b bool) error) *PointCheckoutRetryTxQueryer_LockPointRetrySource_Call {
 	_c.Call.Return(run)
 	return _c
 }

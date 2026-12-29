@@ -10,6 +10,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
+	"github.com/parstis/bnpl-backend/pkg/core/commandreceipt"
 	extcustomer "github.com/parstis/bnpl-backend/pkg/core/external/customer"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
@@ -39,6 +40,10 @@ func (uc *UseCase) RetryPointCheckoutConfirmation(
 	}
 
 	if found {
+		if prepared.PaymentAttempt.ReplacementSepAdmissionCommandID != nil {
+			return CreateContractOutput{}, cerr.Conflict(fmt.Errorf("%s: explicit SEP consent required for this command", op))
+		}
+
 		return uc.submitPointRetry(ctx, prepared)
 	}
 
@@ -48,39 +53,9 @@ func (uc *UseCase) RetryPointCheckoutConfirmation(
 		}
 	}
 
-	if requireNew == nil || sources.Review.Agreements == nil || sources.Review.Annex.Points == nil ||
-		sources.Review.ReadChannel == nil || sources.ReadSettlementDestination == nil {
-		return CreateContractOutput{}, pointCheckoutFinancialAdmissionUnavailable()
-	}
-
-	if err := requireNew(); err != nil {
-		return CreateContractOutput{}, err
-	}
-
-	input := PointContractReviewInput{Checkout: claim.Source, Subject: claim.BuyerSubjectID, DecisionID: claim.DecisionID}
-	buyer, point, err := uc.pointContractReviewParties(ctx, sources.Review.Annex.Points, input)
+	admission, err := uc.preparePointRetryAdmission(ctx, sources, claim, requireNew)
 	if err != nil {
 		return CreateContractOutput{}, err
-	}
-
-	channel, err := uc.PreflightNewPointCommitment(ctx, sources.Review.ReadChannel, claim.Source, buyer, point)
-	if err != nil {
-		return CreateContractOutput{}, err
-	}
-
-	scope := model.MerchantPointPaymentLinkScope{MerchantProfileID: claim.Source.MerchantProfileID, ExternalMerchantID: channel.ExternalMerchantID, AcceptancePointID: claim.Source.AcceptancePointID}
-	legal, err := uc.refreshFirstPointConfirmationLegal(ctx, sources.Review, scope, claim.ActivationRevision, claim.Source)
-	if err != nil {
-		return CreateContractOutput{}, pointLegalAdmissionError(err)
-	}
-
-	observed, err := sources.ReadSettlementDestination(ctx, channel.ExternalMerchantID)
-	if err != nil {
-		return CreateContractOutput{}, err
-	}
-
-	if !observed.IsValid() || observed.ID != claim.Destination.ID || observed.Version != claim.Destination.Version || observed.ObservedAt.After(uc.clock.Now().UTC()) {
-		return CreateContractOutput{}, cerr.Conflict(fmt.Errorf("%s: original settlement destination no longer ready", op))
 	}
 
 	created := false
@@ -100,7 +75,7 @@ func (uc *UseCase) RetryPointCheckoutConfirmation(
 				return err
 			}
 
-			if !currentBuyer.IsActive() || currentBuyer.ExternalSubjectID != claim.BuyerSubjectID || currentBuyer.ExternalCustomerID != buyer.ExternalCustomerID || currentBuyer.CreditOwnerID != buyer.CreditOwnerID {
+			if !currentBuyer.IsActive() || currentBuyer.ExternalSubjectID != claim.BuyerSubjectID || currentBuyer.ExternalCustomerID != admission.buyer.ExternalCustomerID || currentBuyer.CreditOwnerID != admission.buyer.CreditOwnerID {
 				return extcustomer.VerifiedEvidenceRequired()
 			}
 
@@ -152,77 +127,13 @@ func (uc *UseCase) RetryPointCheckoutConfirmation(
 				return err
 			}
 
-			sessionsQ := uc.checkoutSession.Tx(tx)
-			lock, ok := sessionsQ.(repo.PointCheckoutRetryTxQueryer)
-			if !ok {
-				return pointCheckoutFinancialAdmissionUnavailable()
-			}
-
-			if err := lock.LockPointRetrySource(ctx, claim); err != nil {
+			if err := uc.validatePointRetryAdmission(ctx, tx, sources, claim, contract, admission, false); err != nil {
 				return err
-			}
-
-			planReader, ok := sessionsQ.(repo.PointCheckoutPlanTxQueryer)
-			if !ok {
-				return pointCheckoutFinancialAdmissionUnavailable()
-			}
-
-			selected, err := planReader.ReadPointCheckoutPlan(ctx, claim.Source)
-			if err != nil {
-				return err
-			}
-
-			active, err := sources.Review.Agreements.LockPointLinkPublicationEvidence(
-				ctx,
-				tx,
-				sources.Review.Annex,
-				scope,
-				sources.Review.ReadActivation,
-				selected,
-			)
-			if err != nil {
-				return pointLegalAdmissionError(err)
-			}
-
-			if active.Local.Point.LifecycleRevision != claim.ActivationRevision || active.Local.Point.ValidateCurrentSalesChannel(channel) != nil || active.Activation.SettlementDestination.ID != observed.ID || active.Activation.SettlementDestination.Version != observed.Version {
-				return pointCheckoutFinancialAdmissionUnavailable()
-			}
-
-			if err := sources.Review.Agreements.RequireCurrentActivePointLegal(ctx, tx, scope, active, legal); err != nil {
-				return pointLegalAdmissionError(err)
-			}
-
-			now := uc.clock.Now().UTC()
-			if err := uc.newCreditUsageGuard.AssertNewCreditAllowed(ctx, tx, contract.CustomerID, contract.Currency, now); err != nil {
-				return err
-			}
-
-			guarantee, err := uc.newCreditUsageGuard.ResolveGuaranteeForCheckout(ctx, tx, contract.CustomerID, contract.Currency, now)
-			if err != nil {
-				return err
-			}
-
-			if !model.SameOptionalAgreementID(contract.GuaranteeAgreementID, guarantee) {
-				return cerr.Conflict(fmt.Errorf("%s: sponsor agreement changed", op))
-			}
-
-			accountsQ := uc.creditAccount.Tx(tx)
-			account, err := lockCheckoutCreditAccount(ctx, accountsQ, contract.CustomerID, contract.Currency, contract.CreditKind)
-			if err != nil {
-				return err
-			}
-
-			if !account.IsUsableAt(now) || account.ID != contract.CreditAccountID {
-				return creditAccountNotUsableForContractError()
-			}
-
-			if account.AvailableAmountMinor() < contract.ApprovedFinancedAmountMinor {
-				return insufficientCreditForContractError(account.AvailableAmountMinor(), contract.ApprovedFinancedAmountMinor)
 			}
 
 			// Check deadline after all potentially blocking locks, and copy the
 			// immutable current attempt snapshot rather than recomputing amounts.
-			now = uc.clock.Now().UTC()
+			now := uc.clock.Now().UTC()
 			if err := requirePointRetryableContract(contract, requiresPayment, all, now); err != nil {
 				return err
 			}
@@ -241,6 +152,7 @@ func (uc *UseCase) RetryPointCheckoutConfirmation(
 				return err
 			}
 
+			sessionsQ := uc.checkoutSession.Tx(tx)
 			if _, err = sessionsQ.UpdateStatus(ctx, claim.Source.SessionID, model.ProcessingCheckoutSessionStatus, now); err != nil {
 				return err
 			}
@@ -259,6 +171,198 @@ func (uc *UseCase) RetryPointCheckoutConfirmation(
 	}
 
 	return uc.submitPointRetry(ctx, prepared)
+}
+
+// RetryPointCheckoutSEP binds the buyer's affirmative disclosure to the exact
+// persisted predecessor. The authenticated subject comes from the existing
+// Point confirmation, not the transport payload.
+func (uc *UseCase) RetryPointCheckoutSEP(ctx context.Context, sources PointContractPreparationSources, claim model.PointCheckoutFinancialConfirmation, command uuid.UUID, selection commandreceipt.CheckoutSepRetrySelection, requireNew func() error) (CreateContractOutput, error) {
+	const op = "contractuc.UseCase.RetryPointCheckoutSEP"
+	if command == uuid.Nil || command == claim.CommandID || selection.PreviousAttemptID.IsZero() {
+		return CreateContractOutput{}, cerr.InvalidArgument(fmt.Errorf("%s: distinct explicit SEP retry command required", op))
+	}
+
+	var buyer model.CustomerProfile
+	var predecessor model.PaymentAttempt
+	err := uc.pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
+		return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
+			customerQ := uc.customerProfile.Tx(tx)
+			var err error
+			buyer, err = customerQ.GetByExternalSubjectID(ctx, claim.BuyerSubjectID)
+			if err != nil {
+				return err
+			}
+			if buyer.ID != claim.Source.CustomerID {
+				return extcustomer.VerifiedEvidenceRequired()
+			}
+			attemptQ := uc.paymentAttempt.Tx(tx)
+			predecessor, err = attemptQ.GetByIDWithItems(ctx, selection.PreviousAttemptID)
+			if err != nil {
+				return err
+			}
+			if predecessor.ContractID != claim.ContractID {
+				return cerr.Conflict(fmt.Errorf("%s: attempt belongs to another contract", op))
+			}
+			return nil
+		})
+	})
+	if err != nil {
+		return CreateContractOutput{}, err
+	}
+
+	intent, err := commandreceipt.BuildCheckoutSepRetryIntent(buyer, claim.BuyerSubjectID, predecessor, command, selection)
+	if err != nil {
+		return CreateContractOutput{}, err
+	}
+
+	// Fresh reads happen outside the write transaction. A transient dependency
+	// failure only denies a new command; it cannot invalidate an exact prior
+	// dispatch. The locked gate reuses all existing Point retry checks.
+	admission, admissionErr := uc.preparePointRetryAdmission(ctx, sources, claim, requireNew)
+	gate := func(ctx context.Context, tx repo.Tx, contract model.Contract, _ model.PaymentAttempt, currentBuyer model.CustomerProfile) error {
+		if admissionErr != nil {
+			return admissionErr
+		}
+		if !currentBuyer.IsActive() || currentBuyer.ExternalSubjectID != claim.BuyerSubjectID || currentBuyer.ExternalCustomerID != admission.buyer.ExternalCustomerID || currentBuyer.CreditOwnerID != admission.buyer.CreditOwnerID {
+			return extcustomer.VerifiedEvidenceRequired()
+		}
+		if !pointConfirmationMatchesContract(claim, contract) || currentBuyer.CreditOwnerID != contract.CreditOwnerID {
+			return pointCheckoutFinancialAdmissionUnavailable()
+		}
+		decisionQ := uc.decision.Tx(tx)
+		required, err := uc.contractRequiresInitialPaymentInTx(ctx, decisionQ, contract, tx)
+		if err != nil {
+			return err
+		}
+		if !required {
+			return pointCheckoutFinancialAdmissionUnavailable()
+		}
+		return uc.validatePointRetryAdmission(ctx, tx, sources, claim, contract, admission, true)
+	}
+	return uc.executeCheckoutSepRetry(ctx, intent, gate)
+}
+
+// pointRetryAdmission retains the same fresh merchant, legal, customer and
+// settlement observations for ordinary and explicitly admitted SEP retry.
+type pointRetryAdmission struct {
+	buyer    model.CustomerProfile
+	channel  model.SalesChannelSnapshot
+	scope    model.MerchantPointPaymentLinkScope
+	legal    agreementuc.PointActivationLegalObservation
+	observed model.SettlementDestinationReference
+}
+
+func (uc *UseCase) preparePointRetryAdmission(ctx context.Context, sources PointContractPreparationSources, claim model.PointCheckoutFinancialConfirmation, requireNew func() error) (pointRetryAdmission, error) {
+	const op = "contractuc.UseCase.preparePointRetryAdmission"
+	if requireNew == nil || sources.Review.Agreements == nil || sources.Review.Annex.Points == nil ||
+		sources.Review.ReadChannel == nil || sources.ReadSettlementDestination == nil {
+		return pointRetryAdmission{}, pointCheckoutFinancialAdmissionUnavailable()
+	}
+
+	if err := requireNew(); err != nil {
+		return pointRetryAdmission{}, err
+	}
+
+	input := PointContractReviewInput{Checkout: claim.Source, Subject: claim.BuyerSubjectID, DecisionID: claim.DecisionID}
+	buyer, point, err := uc.pointContractReviewParties(ctx, sources.Review.Annex.Points, input)
+	if err != nil {
+		return pointRetryAdmission{}, err
+	}
+
+	channel, err := uc.PreflightNewPointCommitment(ctx, sources.Review.ReadChannel, claim.Source, buyer, point)
+	if err != nil {
+		return pointRetryAdmission{}, err
+	}
+
+	scope := model.MerchantPointPaymentLinkScope{MerchantProfileID: claim.Source.MerchantProfileID, ExternalMerchantID: channel.ExternalMerchantID, AcceptancePointID: claim.Source.AcceptancePointID}
+	legal, err := uc.refreshFirstPointConfirmationLegal(ctx, sources.Review, scope, claim.ActivationRevision, claim.Source)
+	if err != nil {
+		return pointRetryAdmission{}, pointLegalAdmissionError(err)
+	}
+
+	observed, err := sources.ReadSettlementDestination(ctx, channel.ExternalMerchantID)
+	if err != nil {
+		return pointRetryAdmission{}, err
+	}
+
+	if !observed.IsValid() || observed.ID != claim.Destination.ID || observed.Version != claim.Destination.Version || observed.ObservedAt.After(uc.clock.Now().UTC()) {
+		return pointRetryAdmission{}, cerr.Conflict(fmt.Errorf("%s: original settlement destination no longer ready", op))
+	}
+
+	return pointRetryAdmission{buyer: buyer, channel: channel, scope: scope, legal: legal, observed: observed}, nil
+}
+
+func (uc *UseCase) validatePointRetryAdmission(ctx context.Context, tx repo.Tx, sources PointContractPreparationSources, claim model.PointCheckoutFinancialConfirmation, contract model.Contract, admission pointRetryAdmission, allowProcessing bool) error {
+	const op = "contractuc.UseCase.validatePointRetryAdmission"
+	sessionsQ := uc.checkoutSession.Tx(tx)
+	lock, ok := sessionsQ.(repo.PointCheckoutRetryTxQueryer)
+	if !ok {
+		return pointCheckoutFinancialAdmissionUnavailable()
+	}
+
+	if err := lock.LockPointRetrySource(ctx, claim, allowProcessing); err != nil {
+		return err
+	}
+
+	planReader, ok := sessionsQ.(repo.PointCheckoutPlanTxQueryer)
+	if !ok {
+		return pointCheckoutFinancialAdmissionUnavailable()
+	}
+
+	selected, err := planReader.ReadPointCheckoutPlan(ctx, claim.Source)
+	if err != nil {
+		return err
+	}
+
+	active, err := sources.Review.Agreements.LockPointLinkPublicationEvidence(
+		ctx,
+		tx,
+		sources.Review.Annex,
+		admission.scope,
+		sources.Review.ReadActivation,
+		selected,
+	)
+	if err != nil {
+		return pointLegalAdmissionError(err)
+	}
+
+	if active.Local.Point.LifecycleRevision != claim.ActivationRevision || active.Local.Point.ValidateCurrentSalesChannel(admission.channel) != nil || active.Activation.SettlementDestination.ID != admission.observed.ID || active.Activation.SettlementDestination.Version != admission.observed.Version {
+		return pointCheckoutFinancialAdmissionUnavailable()
+	}
+
+	if err := sources.Review.Agreements.RequireCurrentActivePointLegal(ctx, tx, admission.scope, active, admission.legal); err != nil {
+		return pointLegalAdmissionError(err)
+	}
+
+	now := uc.clock.Now().UTC()
+	if err := uc.newCreditUsageGuard.AssertNewCreditAllowed(ctx, tx, contract.CustomerID, contract.Currency, now); err != nil {
+		return err
+	}
+
+	guarantee, err := uc.newCreditUsageGuard.ResolveGuaranteeForCheckout(ctx, tx, contract.CustomerID, contract.Currency, now)
+	if err != nil {
+		return err
+	}
+
+	if !model.SameOptionalAgreementID(contract.GuaranteeAgreementID, guarantee) {
+		return cerr.Conflict(fmt.Errorf("%s: sponsor agreement changed", op))
+	}
+
+	accountsQ := uc.creditAccount.Tx(tx)
+	account, err := lockCheckoutCreditAccount(ctx, accountsQ, contract.CustomerID, contract.Currency, contract.CreditKind)
+	if err != nil {
+		return err
+	}
+
+	if !account.IsUsableAt(now) || account.ID != contract.CreditAccountID {
+		return creditAccountNotUsableForContractError()
+	}
+
+	if account.AvailableAmountMinor() < contract.ApprovedFinancedAmountMinor {
+		return insufficientCreditForContractError(account.AvailableAmountMinor(), contract.ApprovedFinancedAmountMinor)
+	}
+
+	return nil
 }
 
 // A known, changed governing agreement is an admission conflict, not a

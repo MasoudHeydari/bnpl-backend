@@ -46,6 +46,7 @@ func pointBuyerSessionInput(input paymentlinkrs.PointBuyerSession) checkoutsessi
 	return checkoutsessionuc.PublishedPointCheckoutSessionInput{
 		Token: input.Token, Subject: input.Subject, LinkToken: input.LinkToken,
 		ConfirmationObservation: input.ConfirmationObservation,
+		SepRetry:                input.SepRetry,
 	}
 }
 

@@ -1,0 +1,105 @@
+//go:build development && e2e
+
+package e2e_test
+
+import (
+	"fmt"
+	"net/http"
+	"testing"
+
+	"github.com/google/uuid"
+	"github.com/stretchr/testify/require"
+
+	"github.com/parstis/bnpl-backend/pkg/adapter/config"
+	financialcorefake "github.com/parstis/bnpl-backend/pkg/adapter/external/services/financialcore/fake"
+	"github.com/parstis/bnpl-backend/pkg/adapter/restful/header"
+	"github.com/parstis/bnpl-backend/pkg/core/model"
+	"github.com/parstis/bnpl-backend/pkg/core/permission"
+)
+
+// This test uses the real HTTP handlers, auth, legal gates, PostgreSQL
+// command journal and payment-attempt repositories. Only external services
+// are Development providers; no fake database success is injected.
+func TestE2E_PointSEPAdmissionReplacement(t *testing.T) {
+	fx := activatePublishedPointLinkFixtureConfigured(t, 0, func(cfg *config.Config) {
+		cfg.External.FinancialCore.CheckoutPaymentProviderCode = "sep"
+	}, "pay_in_4_upfront")
+	ctx := fakeProviderCheckoutContext(t)
+	customer := prepareFakeProviderCheckoutCredit(ctx, t, fx.app, fx.db, fx.profile)
+	auth := authHeaders(customer.subjectID, permission.CheckoutSessionsReadSelf.Code, permission.CheckoutSessionsStartSelf.Code)
+	auth[header.IdempotencyKey] = uuid.NewString()
+	base := "/api/v1/payment/links/"
+	created := callPaymentLinkAcceptance(t, fx.engine, paymentLinkAcceptanceRequest{
+		method: http.MethodPost, path: base + fx.publicToken + "/checkout/sessions", auth: auth,
+		status: http.StatusCreated, body: `{"requested_amount_minor":10000000,"currency":"IRR"}`,
+	})
+	path := base + "checkout/sessions/" + created.Token
+	selected := callPaymentLinkAcceptance(t, fx.engine, paymentLinkAcceptanceRequest{
+		method: http.MethodPut, path: path + "/selection", auth: auth, status: http.StatusOK,
+		body: fmt.Sprintf(`{"plan_version_id":%q,"expected_evaluation_generation":%d}`, fx.planVersion.String(), created.EvaluationGeneration),
+	})
+	require.NotNil(t, selected.Offer)
+	require.Equal(t, "approved", string(selected.Offer.Outcome))
+	firstKey := uuid.NewString()
+	body := fmt.Sprintf(`{"evaluation_generation":%d}`, selected.EvaluationGeneration)
+	auth[header.IdempotencyKey] = firstKey
+	initial := callPaymentLinkAcceptance(t, fx.engine, paymentLinkAcceptanceRequest{
+		method: http.MethodPost, path: path + "/confirm", auth: auth, status: http.StatusOK, body: body,
+	})
+	require.True(t, initial.PaymentRequired)
+	require.NotEmpty(t, initial.RedirectURL)
+	var contract model.ContractID
+	var predecessor model.PaymentAttemptID
+	var intent, attempt, obligation string
+	var amount uint64
+	require.NoError(t, fx.db.QueryRow(ctx, `
+SELECT c.id, p.id, p.financial_payment_intent_id, p.financial_payment_attempt_id,
+       p.financial_collection_obligation_id, p.amount_minor
+FROM bnpl.checkout_sessions s JOIN bnpl.contracts c ON c.id=s.contract_id
+JOIN bnpl.payment_attempts p ON p.contract_id=c.id WHERE s.public_token=$1`, created.Token).Scan(&contract, &predecessor, &intent, &attempt, &obligation, &amount))
+	require.NoError(t, fx.fc.SetCheckoutSEPVerifyEvidence(intent, attempt, financialcorefake.SEPVerifyEvidence{NeverDispatched: true}))
+	mode := model.SepRetryNeverDispatched
+	retryBody := fmt.Sprintf(`{"evaluation_generation":%d,"sep_retry":{"previous_attempt_id":%q,"mode":%q,"disclosure_version":%q,"confirmed":true}}`, selected.EvaluationGeneration, predecessor.String(), mode, mode.DisclosureVersion())
+	retryKey := uuid.NewString()
+	auth[header.IdempotencyKey] = retryKey
+	replacement := callPaymentLinkAcceptance(t, fx.engine, paymentLinkAcceptanceRequest{
+		method: http.MethodPost, path: path + "/confirm", auth: auth, status: http.StatusOK, body: retryBody,
+	})
+	require.True(t, replacement.PaymentRequired)
+	require.NotEmpty(t, replacement.RedirectURL)
+	require.NotEqual(t, initial.RedirectURL, replacement.RedirectURL)
+	var successor model.PaymentAttemptID
+	var successorIntent, successorAttempt, successorObligation, predecessorState string
+	var successorAmount uint64
+	var resolved bool
+	var closed, granted uuid.UUID
+	require.NoError(t, fx.db.QueryRow(ctx, `
+SELECT p.id,p.financial_payment_intent_id,p.financial_payment_attempt_id,p.financial_collection_obligation_id,p.amount_minor,
+       old.state,old.financial_outcome_resolved,old.closed_by_sep_admission_command_id,p.replacement_sep_admission_command_id
+FROM bnpl.payment_attempts p JOIN bnpl.payment_attempts old ON p.retry_of_attempt_id=old.id WHERE p.contract_id=$1`, contract).Scan(&successor, &successorIntent, &successorAttempt, &successorObligation, &successorAmount, &predecessorState, &resolved, &closed, &granted))
+	require.NotEqual(t, predecessor, successor)
+	require.NotEqual(t, intent, successorIntent)
+	require.NotEqual(t, attempt, successorAttempt)
+	require.Equal(t, obligation, successorObligation)
+	require.Equal(t, amount, successorAmount)
+	require.Equal(t, "submitted", predecessorState)
+	require.False(t, resolved, "closure is not accounting resolution")
+	require.NotEqual(t, uuid.Nil, closed)
+	require.Equal(t, closed, granted)
+	replay := callPaymentLinkAcceptance(t, fx.engine, paymentLinkAcceptanceRequest{
+		method: http.MethodPost, path: path + "/confirm", auth: auth, status: http.StatusOK, body: retryBody,
+	})
+	require.Equal(t, replacement.RedirectURL, replay.RedirectURL)
+	var count, receipts int
+	require.NoError(t, fx.db.QueryRow(ctx, `SELECT count(*) FROM bnpl.payment_attempts WHERE contract_id=$1`, contract).Scan(&count))
+	require.Equal(t, 2, count)
+	require.NoError(t, fx.db.QueryRow(ctx, `SELECT count(*) FROM bnpl.financial_command_executions WHERE operation IN ('checkout.sep_retry.admit','checkout.sep_retry.replace') AND status='succeeded' AND (immutable_input->>'ContractID'=$1 OR immutable_input->>'PredecessorID'=$2)`, contract.String(), predecessor.String()).Scan(&receipts))
+	require.Equal(t, 2, receipts)
+	// A different command cannot reuse this admission or create a fresh payment.
+	auth[header.IdempotencyKey] = uuid.NewString()
+	callPaymentLinkAcceptance(t, fx.engine, paymentLinkAcceptanceRequest{
+		method: http.MethodPost, path: path + "/confirm", auth: auth, status: http.StatusConflict, body: retryBody,
+	})
+	require.NoError(t, fx.db.QueryRow(ctx, `SELECT count(*) FROM bnpl.payment_attempts WHERE contract_id=$1`, contract).Scan(&count))
+	require.Equal(t, 2, count)
+}

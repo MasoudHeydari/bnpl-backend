@@ -93,7 +93,7 @@ func (i CheckoutSepRetryIntent) ValidateConsentEvidence(buyer model.CustomerProf
 		return err
 	}
 
-	if !buyer.IsActive() || i.BuyerSubjectID.IsZero() || i.BuyerSubjectID != buyer.ExternalSubjectID ||
+	if i.BuyerSubjectID.IsZero() || i.BuyerSubjectID != buyer.ExternalSubjectID ||
 		i.ExternalCustomerID.IsZero() || i.ExternalCustomerID != buyer.ExternalCustomerID ||
 		i.ClientCommandID == uuid.Nil || i.DisclosureText == "" || i.DisclosureText != CheckoutSepRetryDisclosure(i.Consent.Mode) {
 		return cerr.Conflict(fmt.Errorf("%s: buyer or original disclosure evidence differs", op))

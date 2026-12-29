@@ -534,6 +534,15 @@ func (uc *UseCase) ensureCheckoutPaymentSession(
 ) (model.Contract, model.PaymentAttempt, CheckoutPaymentOutput, error) {
 	const op = "contractuc.UseCase.ensureCheckoutPaymentSession"
 
+	if attempt.ClosedBySepAdmissionCommandID != nil {
+		return model.Contract{}, model.PaymentAttempt{}, CheckoutPaymentOutput{}, cerr.Conflict(fmt.Errorf("%s: predecessor customer action was closed by SEP admission", op))
+	}
+
+	if attempt.ReplacementSepAdmissionCommandID != nil {
+		result, err := uc.recoverCheckoutSepReplacement(ctx, contractRow, attempt)
+		return result.Contract, result.PaymentAttempt, result.Payment, err
+	}
+
 	// Local preparation alone cannot authorize a Point payment. Existing
 	// financial work stays on its recovery path; before new dispatch, read the
 	// historical confirmation from the committed checkout.
