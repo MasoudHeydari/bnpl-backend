@@ -36,9 +36,9 @@ func (uc *UseCase) GetPublishedPointCheckoutSession(
 	}
 	sourceOpen := stored.Session.Status == model.OpenCheckoutSessionStatus
 	financialConfigured := sources.RequireNewConfirmation != nil && sources.RequireNewConfirmation() == nil
-	out.NewCommitmentAllowed = sourceOpen && !stored.FinancialClaim && stored.SourceUsable && financialConfigured
+	out.NewCommitmentAllowed = sourceOpen && !stored.FinancialClaim && stored.Session.ContractID == nil && stored.SourceUsable && financialConfigured
 	out.RetryPaymentAvailable = stored.RetryPaymentAvailable && stored.SourceUsable && stored.SelectedPlanUsable && financialConfigured
-	canSelect := out.NewCommitmentAllowed && stored.Session.ContractID == nil
+	canSelect := out.NewCommitmentAllowed
 	if stored.Session.DecisionID != nil {
 		offer, err := uc.publicPointBuyerOffer(ctx, stored.Session)
 		if err != nil {
@@ -50,9 +50,9 @@ func (uc *UseCase) GetPublishedPointCheckoutSession(
 			(offer.OfferExpiresAt == nil || uc.clock.Now().UTC().Before(*offer.OfferExpiresAt))
 	}
 	if !sourceOpen || stored.FinancialClaim || stored.Session.ContractID != nil || sources.Preparation.Review.Agreements == nil {
-		if stored.Session.DecisionID == nil {
-			out.NewCommitmentAllowed = false
-		}
+		// Without a current review, no new commitment is authorized. Historical
+		// Offer, payment action and recovery observations remain available.
+		out.NewCommitmentAllowed = false
 		return out, nil
 	}
 	review := sources.Preparation.Review
@@ -65,6 +65,7 @@ func (uc *UseCase) GetPublishedPointCheckoutSession(
 		byPlan[assessment.Plan.PlanVersionID] = assessment
 	}
 	availableCount := 0
+	selectedAvailable := false
 	for _, plan := range stored.Plans {
 		assessment, ok := byPlan[plan.PlanVersionID]
 		if !ok || assessment.Plan != plan.PointActivationPlanSelection {
@@ -76,6 +77,10 @@ func (uc *UseCase) GetPublishedPointCheckoutSession(
 			option.Reason = checkoutPreviewDenial(assessment.Evaluation.Financing.ReasonCodes)
 		} else {
 			availableCount++
+			if plan.PointActivationPlanSelection == stored.SelectedPlan {
+				selectedAvailable = true
+			}
+
 			financed, upfront := assessment.Evaluation.Financing.FinancedAmountMinor, assessment.Evaluation.Financing.UpfrontAmountMinor
 			option.PreviewFinancedAmountMinor = &financed
 			option.PreviewDownPaymentAmountMinor = &upfront
@@ -84,6 +89,12 @@ func (uc *UseCase) GetPublishedPointCheckoutSession(
 	}
 	if stored.Session.DecisionID == nil {
 		out.NewCommitmentAllowed = out.NewCommitmentAllowed && availableCount > 0
+	} else {
+		// An offer is immutable history, not authority to commit against a
+		// currently denied or unavailable exact plan. A healthy sibling may
+		// still be selected, but it cannot authorize this stored decision.
+		out.NewCommitmentAllowed = out.NewCommitmentAllowed && selectedAvailable
 	}
+
 	return out, nil
 }

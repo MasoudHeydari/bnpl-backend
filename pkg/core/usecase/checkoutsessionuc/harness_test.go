@@ -131,6 +131,7 @@ type fakeDecisionCreator struct {
 	preview          func(decisionuc.CheckoutFinancingPreviewInput) (checkout.Policy, error)
 	previewCreditErr error
 	previewFeeErr    error
+	pointOptions     func([]decisionuc.PointEvaluationInput) ([]decisionuc.PointCheckoutOptionAssessment, error)
 }
 
 func (f *fakeDecisionCreator) AssessCheckoutCreditUse(
@@ -195,7 +196,11 @@ func (f *fakeDecisionCreator) EvaluatePreparedPointCheckout(
 	return decisionuc.PointEvaluation{}, errors.New("unexpected prepared point checkout evaluation")
 }
 
-func (f *fakeDecisionCreator) EvaluatePointCheckoutOptions(context.Context, decisionuc.PointEvaluationSources, []decisionuc.PointEvaluationInput) ([]decisionuc.PointCheckoutOptionAssessment, error) {
+func (f *fakeDecisionCreator) EvaluatePointCheckoutOptions(_ context.Context, _ decisionuc.PointEvaluationSources, inputs []decisionuc.PointEvaluationInput) ([]decisionuc.PointCheckoutOptionAssessment, error) {
+	if f.pointOptions != nil {
+		return f.pointOptions(inputs)
+	}
+
 	return nil, errors.New("unexpected point checkout option evaluation")
 }
 
