@@ -18,6 +18,16 @@ type CheckoutSepRetrySelection struct {
 	Confirmed         bool
 }
 
+// Validate checks the explicit buyer instruction before any financial dispatch.
+// It does not establish consent identity or FC eligibility.
+func (s CheckoutSepRetrySelection) Validate() error {
+	if s.PreviousAttemptID.IsZero() || !s.Confirmed || s.Mode.DisclosureVersion() == "" || s.DisclosureVersion != s.Mode.DisclosureVersion() {
+		return cerr.InvalidArgument(fmt.Errorf("exact predecessor and affirmative versioned disclosure required"))
+	}
+
+	return nil
+}
+
 // CheckoutSepRetryDisclosure returns the server-owned versioned text. The
 // warnings intentionally promise neither bank finality nor a refund SLA.
 func CheckoutSepRetryDisclosure(mode model.SepRetryMode) string {
@@ -46,10 +56,12 @@ func BuildCheckoutSepRetryIntent(
 ) (CheckoutSepRetryIntent, error) {
 	const op = "commandreceipt.BuildCheckoutSepRetryIntent"
 
+	if err := selection.Validate(); err != nil {
+		return CheckoutSepRetryIntent{}, err
+	}
+
 	if !buyer.IsActive() || buyer.ID.IsZero() || subject.IsZero() || buyer.ExternalSubjectID != subject ||
-		buyer.ExternalCustomerID.IsZero() || clientCommandID == uuid.Nil || selection.PreviousAttemptID != attempt.ID ||
-		!selection.Confirmed || selection.Mode.DisclosureVersion() == "" ||
-		selection.DisclosureVersion != selection.Mode.DisclosureVersion() {
+		buyer.ExternalCustomerID.IsZero() || clientCommandID == uuid.Nil || selection.PreviousAttemptID != attempt.ID {
 		return CheckoutSepRetryIntent{}, cerr.InvalidArgument(fmt.Errorf("%s: authenticated buyer, exact predecessor and affirmative disclosure required", op))
 	}
 

@@ -312,6 +312,14 @@ func (i ConfirmInput) validate() error {
 		)
 	}
 
+	if i.SepRetry != nil {
+		if i.IdempotencyKey == "" {
+			return validationError("REQUIRED", "idempotency_key", "validation.required")
+		}
+
+		return i.SepRetry.Validate()
+	}
+
 	return nil
 }
 
@@ -373,6 +381,13 @@ func (i ConfirmExternalInput) validate() error {
 			"evaluation_generation",
 			"error.evaluation_generation_required",
 		)
+	}
+
+	if i.SepRetry != nil {
+		if i.IdempotencyKey == "" {
+			return validationError("REQUIRED", "idempotency_key", "validation.required")
+		}
+		return i.SepRetry.Validate()
 	}
 
 	return nil

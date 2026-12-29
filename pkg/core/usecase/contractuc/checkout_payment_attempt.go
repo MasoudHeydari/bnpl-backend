@@ -239,7 +239,7 @@ func (uc *UseCase) resolveBuyerCheckoutPaymentCommand(ctx context.Context, prepa
 		})
 	})
 	if err == nil {
-		if !buyerCommandKindMatches(known, command.Original) {
+		if !buyerCommandKindMatches(known, command.Original) || known.ReplacementSepAdmissionCommandID != nil {
 			return model.PaymentAttempt{}, cerr.Conflict(fmt.Errorf("%s: command kind differs", op))
 		}
 
@@ -352,7 +352,7 @@ func (uc *UseCase) replaceTerminalCheckoutPaymentAttempt(
 			key := checkoutPaymentIdempotencyKey(contractRow.ID, command.ID)
 			known, knownErr := readPointCommandAttempt(ctx, attemptQ, lockedContract.ID, key)
 			if knownErr == nil {
-				if !buyerCommandKindMatches(known, command.Original) {
+				if !buyerCommandKindMatches(known, command.Original) || known.ReplacementSepAdmissionCommandID != nil {
 					return cerr.Conflict(fmt.Errorf("%s: command kind differs", op))
 				}
 

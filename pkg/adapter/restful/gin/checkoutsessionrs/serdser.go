@@ -94,7 +94,8 @@ type hostedExternalConfirmRequest struct {
 	EvaluationGeneration int `json:"evaluation_generation" binding:"required,min=1" example:"1"`
 
 	// OTP is the six-digit code delivered by SMS. Format is enforced by the use case.
-	OTP string `json:"otp" binding:"required" example:"123456"`
+	OTP      string                              `json:"otp" binding:"required" example:"123456"`
+	SepRetry *checkoutprojection.SepRetryRequest `json:"sep_retry,omitempty"`
 }
 
 // hostedExternalConfirmResponse mirrors confirmResponse but addresses the
@@ -170,7 +171,8 @@ func toHostedExternalConfirmResponse(output checkoutsessionuc.ConfirmOutput) hos
 }
 
 type hostedExternalOTPRequest struct {
-	EvaluationGeneration int `json:"evaluation_generation" binding:"required,min=1" example:"1"`
+	EvaluationGeneration int                                 `json:"evaluation_generation" binding:"required,min=1" example:"1"`
+	SepRetry             *checkoutprojection.SepRetryRequest `json:"sep_retry,omitempty"`
 }
 
 // hostedExternalOTPResponse is the privacy-safe OTP issuance result.
@@ -724,8 +726,15 @@ func toConfirmHostedExternalInput(c *gin.Context) (checkoutsessionuc.ConfirmExte
 		return checkoutsessionuc.ConfirmExternalInput{}, false
 	}
 
+	selection, err := req.SepRetry.Selection()
+	if err != nil {
+		serdser.SerErr(c, err)
+		return checkoutsessionuc.ConfirmExternalInput{}, false
+	}
+
 	return checkoutsessionuc.ConfirmExternalInput{
 		IdempotencyKey:       key,
+		SepRetry:             selection,
 		Token:                token,
 		OTP:                  strings.TrimSpace(req.OTP),
 		EvaluationGeneration: req.EvaluationGeneration,
@@ -779,8 +788,25 @@ func toRequestHostedExternalOTPInput(c *gin.Context) (checkoutsessionuc.RequestE
 		return checkoutsessionuc.RequestExternalOTPInput{}, false
 	}
 
+	selection, err := req.SepRetry.Selection()
+	if err != nil {
+		serdser.SerErr(c, err)
+		return checkoutsessionuc.RequestExternalOTPInput{}, false
+	}
+
+	var key string
+	if selection != nil {
+		var valid bool
+		key, valid = header.CheckoutIdempotencyKey(c.Request.Header)
+		if !valid {
+			serdser.SerErr(c, cerr.InvalidArgument(fmt.Errorf("SEP retry OTP requires Idempotency-Key")))
+			return checkoutsessionuc.RequestExternalOTPInput{}, false
+		}
+	}
+
 	return checkoutsessionuc.RequestExternalOTPInput{
-		Token:                token,
+		Token:    token,
+		SepRetry: selection, IdempotencyKey: key,
 		EvaluationGeneration: req.EvaluationGeneration,
 	}, true
 }

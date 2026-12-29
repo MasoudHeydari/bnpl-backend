@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 
+	"github.com/parstis/bnpl-backend/pkg/core/commandreceipt"
 	"github.com/parstis/bnpl-backend/pkg/core/merchantadmission"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 )
@@ -17,6 +18,7 @@ type ConfirmPaymentLinkInput struct {
 	TenantID             model.TenantID
 	ContextID            model.ContextID
 	IdempotencyKey       string
+	SepRetry             *commandreceipt.CheckoutSepRetrySelection
 }
 
 // ConfirmPaymentLink confirms financing for a payment-link session using the
@@ -55,6 +57,7 @@ func (uc *UseCase) ConfirmPaymentLink(
 		ContextID:            input.ContextID,
 		EvaluationGeneration: input.EvaluationGeneration,
 		IdempotencyKey:       input.IdempotencyKey,
+		SepRetry:             input.SepRetry,
 		initialOnly:          session.ContractID == nil,
 	})
 }

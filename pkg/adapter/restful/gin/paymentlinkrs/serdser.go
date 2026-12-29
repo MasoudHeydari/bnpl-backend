@@ -65,19 +65,8 @@ type selectSelectionRequest struct {
 }
 
 type confirmRequest struct {
-	EvaluationGeneration int `json:"evaluation_generation" binding:"required,min=1"`
-}
-
-type pointConfirmPaymentRequest struct {
-	EvaluationGeneration int                   `json:"evaluation_generation" binding:"required,min=1"`
-	SepRetry             *pointSepRetryRequest `json:"sep_retry,omitempty"`
-}
-
-type pointSepRetryRequest struct {
-	PreviousAttemptID model.PaymentAttemptID `json:"previous_attempt_id" swaggertype:"string" format:"uuid" binding:"required"`
-	Mode              model.SepRetryMode     `json:"mode" binding:"required" enums:"never_dispatched,unresolved_after_window"`
-	DisclosureVersion string                 `json:"disclosure_version" binding:"required"`
-	Confirmed         bool                   `json:"confirmed" binding:"required"`
+	EvaluationGeneration int                                 `json:"evaluation_generation" binding:"required,min=1"`
+	SepRetry             *checkoutprojection.SepRetryRequest `json:"sep_retry,omitempty"`
 }
 
 type pointPurchaseReceiptResponse struct {
@@ -395,8 +384,15 @@ func toConfirmInput(
 		return checkoutsessionuc.ConfirmPaymentLinkInput{}, false
 	}
 
+	selection, err := req.SepRetry.Selection()
+	if err != nil {
+		serdser.SerErr(c, err)
+		return checkoutsessionuc.ConfirmPaymentLinkInput{}, false
+	}
+
 	return checkoutsessionuc.ConfirmPaymentLinkInput{
 		IdempotencyKey:       key,
+		SepRetry:             selection,
 		Token:                sessionToken,
 		ExternalCustomerID:   externalCustomerID,
 		PaymentLinkID:        link.ID,
@@ -497,7 +493,7 @@ func pointSelectionRequest(c *gin.Context) (pointSelectSelectionRequest, bool) {
 
 func pointConfirmRequest(c *gin.Context, input *PointBuyerSession) (int, uuid.UUID, bool) {
 	const op = "paymentlinkrs.resource.tryConfirmPointCheckout"
-	var req pointConfirmPaymentRequest
+	var req confirmRequest
 	if !serdser.Bind(c, &req, binding.JSON) {
 		return 0, uuid.Nil, false
 	}
@@ -506,13 +502,12 @@ func pointConfirmRequest(c *gin.Context, input *PointBuyerSession) (int, uuid.UU
 		serdser.SerErr(c, cerr.InvalidArgument(fmt.Errorf("%s: a 1 to 256 byte Idempotency-Key is required", op)))
 		return 0, uuid.Nil, false
 	}
-	if req.SepRetry != nil {
-		selection := req.SepRetry
-		if selection.PreviousAttemptID.IsZero() || selection.Mode.DisclosureVersion() == "" || selection.DisclosureVersion != selection.Mode.DisclosureVersion() || !selection.Confirmed {
-			serdser.SerErr(c, cerr.InvalidArgument(fmt.Errorf("%s: exact predecessor and affirmative versioned disclosure required", op)))
-			return 0, uuid.Nil, false
-		}
-		input.SepRetry = &commandreceipt.CheckoutSepRetrySelection{PreviousAttemptID: selection.PreviousAttemptID, Mode: selection.Mode, DisclosureVersion: selection.DisclosureVersion, Confirmed: selection.Confirmed}
+	selection, err := req.SepRetry.Selection()
+	if err != nil {
+		serdser.SerErr(c, err)
+		return 0, uuid.Nil, false
 	}
+
+	input.SepRetry = selection
 	return req.EvaluationGeneration, checkoutCommand("bnpl:point-checkout:confirm:"+input.Token.String(), key), true
 }

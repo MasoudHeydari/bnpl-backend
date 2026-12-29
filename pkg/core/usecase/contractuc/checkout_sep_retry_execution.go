@@ -99,7 +99,7 @@ func requireNewCheckoutSepAuthority(state checkoutSepRetryContext, now time.Time
 	contract, predecessor := state.contract, state.predecessor
 	if !state.buyer.IsActive() || !contract.AllowsCheckoutPaymentInitiationAt(now) || contract.PayableNowAmountMinor == 0 ||
 		contractHasFinancialRecognition(contract) || strings.TrimSpace(optionalStringValue(contract.SuccessfulFinancialPaymentAttemptID)) != "" ||
-		predecessor.FinancialOutcomeResolved || predecessor.ClosedBySepAdmissionCommandID != nil {
+		!model.CheckoutSEPPredecessorHasUnresolvedEvidence(predecessor) || predecessor.ClosedBySepAdmissionCommandID != nil {
 		return cerr.Conflict(fmt.Errorf("%s: checkout is not eligible for a new admission", op))
 	}
 
@@ -355,6 +355,7 @@ func (uc *UseCase) submitCheckoutSepReplacement(
 
 			if !state.buyer.IsActive() || !state.contract.AllowsCheckoutPaymentInitiationAt(uc.clock.Now().UTC()) ||
 				contractHasFinancialRecognition(state.contract) || strings.TrimSpace(optionalStringValue(state.contract.SuccessfulFinancialPaymentAttemptID)) != "" ||
+				!model.CheckoutSEPPredecessorHasUnresolvedEvidence(state.predecessor) ||
 				state.predecessor.ClosedBySepAdmissionCommandID == nil ||
 				*state.predecessor.ClosedBySepAdmissionCommandID != replacement.AdmissionCommandID {
 				return cerr.Conflict(fmt.Errorf("%s: checkout replacement no longer eligible", op))

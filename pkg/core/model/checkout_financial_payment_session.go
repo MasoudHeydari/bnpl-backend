@@ -91,3 +91,35 @@ func (c Contract) AllowsCheckoutPaymentInitiationAt(now time.Time) bool {
 
 	return c.EffectivePaymentDeadline().After(now.UTC())
 }
+
+// CheckoutSEPPredecessorHasUnresolvedEvidence permits requesting authoritative
+// admission only for a known checkout payment with no local positive or integrity
+// conflict. It never establishes FC retry eligibility or bank finality.
+func CheckoutSEPPredecessorHasUnresolvedEvidence(attempt PaymentAttempt) bool {
+	if attempt.Purpose != CheckoutFirstInstallmentFinancialCorePaymentPurpose || attempt.FinancialOutcomeResolved ||
+		attempt.FinancialPaidAt != nil || attempt.AppliedAt != nil || attempt.FinancialPaymentIntentID == nil ||
+		strings.TrimSpace(*attempt.FinancialPaymentIntentID) == "" || attempt.FinancialPaymentAttemptID == nil ||
+		strings.TrimSpace(*attempt.FinancialPaymentAttemptID) == "" || attempt.FinancialCollectionObligationID == nil ||
+		strings.TrimSpace(*attempt.FinancialCollectionObligationID) == "" {
+		return false
+	}
+
+	if attempt.State == ReconciliationRequiredPaymentAttemptState && attempt.ReconciliationReason == nil {
+		return false
+	}
+
+	if attempt.ReconciliationReason != nil {
+		switch *attempt.ReconciliationReason {
+		case PaymentResultTimeoutPaymentReconciliationReason, FinancialCoreStatusStillUnknownPaymentReconciliationReason, PaymentSessionCreationTimeoutPaymentReconciliationReason:
+		default:
+			return false
+		}
+	}
+
+	switch attempt.State {
+	case SubmittedPaymentAttemptState, ReconciliationRequiredPaymentAttemptState, FailedPaymentAttemptState, CanceledPaymentAttemptState:
+		return true
+	default:
+		return false
+	}
+}

@@ -35,6 +35,7 @@ func (uc *UseCase) lockOTPContinuationDepsInTx(
 	ctx context.Context,
 	tx repo.Tx,
 	peeked model.CheckoutSession,
+	sep *otpSepRetryInstruction,
 ) (otpContinuationDeps, error) {
 	const op = "checkoutsessionuc.UseCase.lockOTPContinuationDepsInTx"
 
@@ -129,6 +130,19 @@ func (uc *UseCase) lockOTPContinuationDepsInTx(
 	lockedAttempt, lockErr := attemptQ.LockByIDWithItems(ctx, attempt.ID)
 	if lockErr != nil {
 		return otpContinuationDeps{}, lockErr
+	}
+
+	if sep != nil {
+		if err := checkOTPSepRetryInstruction(ctx, attemptQ, peeked, lockedAttempt, sep); err != nil {
+			return otpContinuationDeps{}, err
+		}
+
+		if !contract.AllowsCheckoutPaymentInitiationAt(uc.clock.Now().UTC()) {
+			return otpContinuationDeps{}, checkoutOTPIssuanceNotAllowedError(fmt.Errorf("%s: checkout payment deadline has passed", op))
+		}
+
+		deps.attempt = lockedAttempt
+		return deps, nil
 	}
 
 	// OPEN with a linked contract is the retry path, not initial issuance.

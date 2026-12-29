@@ -3,10 +3,10 @@ package checkoutsessionuc
 import (
 	"context"
 	"fmt"
-	"strconv"
 
 	"github.com/google/uuid"
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
+	"github.com/parstis/bnpl-backend/pkg/core/commandreceipt"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/contractuc"
@@ -89,6 +89,7 @@ func (uc *UseCase) ConfirmExternal(
 		ExternalCustomerID:   verified.externalCustomerID,
 		EvaluationGeneration: input.EvaluationGeneration,
 		IdempotencyKey:       input.IdempotencyKey,
+		SepRetry:             input.SepRetry,
 		expectedPredecessor:  verified.expectedPredecessor,
 		initialOnly:          verified.expectedPredecessor == nil,
 	})
@@ -144,6 +145,11 @@ func (uc *UseCase) verifyExternalOTP(
 						return checkoutSessionNotContinuableError(
 							fmt.Errorf("%s: checkout session status is %q", op, peeked.Status),
 						)
+					}
+
+					sep := newOTPSepRetryInstruction(peeked.ID, expected.ExternalCustomerID, input.IdempotencyKey, input.SepRetry)
+					if sep != nil && peeked.ContractID == nil {
+						return checkoutOTPIssuanceNotAllowedError(fmt.Errorf("%s: SEP retry requires linked checkout", op))
 					}
 
 					var (
@@ -203,7 +209,7 @@ func (uc *UseCase) verifyExternalOTP(
 						if peeked.ContractID != nil && !peeked.ContractID.IsZero() {
 							// Assert eligibility under Saga→Contract→PA BEFORE
 							// consume so manual_review cannot burn the OTP.
-							deps, err := uc.lockOTPContinuationDepsInTx(ctx, tx, peeked)
+							deps, err := uc.lockOTPContinuationDepsInTx(ctx, tx, peeked, sep)
 							if err != nil {
 								return err
 							}
@@ -228,11 +234,15 @@ func (uc *UseCase) verifyExternalOTP(
 							}
 
 							expectedPredecessor = &deps.attempt.ID
+							if sep != nil {
+								expectedPredecessor = &sep.Selection.PreviousAttemptID
+							}
 
 							consumeAuthorizer = &continuationOTPConsumeAuthorizer{
 								uc:      uc,
 								session: locked,
 								command: ConfirmInput{CheckoutSessionID: locked.ID, ExternalCustomerID: expected.ExternalCustomerID, IdempotencyKey: input.IdempotencyKey}.commandIdentity(),
+								sep:     sep,
 							}
 						} else {
 							locked, err = uc.lockExternalSession(ctx, tx, input.Token)
@@ -272,7 +282,7 @@ func (uc *UseCase) verifyExternalOTP(
 						)
 					}
 
-					rejection, err = uc.consumeOTP(ctx, tx, locked, input, consumeAuthorizer)
+					rejection, err = uc.consumeOTP(ctx, tx, locked, input, consumeAuthorizer, sep)
 					if err != nil {
 						return err
 					}
@@ -341,6 +351,7 @@ type continuationOTPConsumeAuthorizer struct {
 	uc      *UseCase
 	session model.CheckoutSession
 	command uuid.UUID
+	sep     *otpSepRetryInstruction
 }
 
 func (a *continuationOTPConsumeAuthorizer) AuthorizeConsume(
@@ -351,7 +362,7 @@ func (a *continuationOTPConsumeAuthorizer) AuthorizeConsume(
 
 	// Re-run the same Saga → Contract → PA lock+validate path. Locks are already
 	// held by verifyExternalOTP in canonical order; LockByID waits are no-ops.
-	deps, err := a.uc.lockOTPContinuationDepsInTx(ctx, tx, a.session)
+	deps, err := a.uc.lockOTPContinuationDepsInTx(ctx, tx, a.session, a.sep)
 	if err != nil || a.command == uuid.Nil {
 		return err
 	}
@@ -365,6 +376,14 @@ func (a *continuationOTPConsumeAuthorizer) AuthorizeConsume(
 		contractuc.CheckoutBuyerPaymentCommand{ID: a.command, Original: original},
 	)
 	if err == nil {
+		if a.sep != nil {
+			return checkOTPSepRetryInstruction(ctx, attemptQ, a.session, deps.attempt, a.sep)
+		}
+
+		if known.ReplacementSepAdmissionCommandID != nil {
+			return checkoutOTPIssuanceNotAllowedError(fmt.Errorf("%s: explicit SEP disclosure required for this command", op))
+		}
+
 		if known.State == model.FailedPaymentAttemptState || known.State == model.CanceledPaymentAttemptState {
 			return checkoutOTPIssuanceNotAllowedError(fmt.Errorf("%s: command already failed; use a new command", op))
 		}
@@ -376,7 +395,7 @@ func (a *continuationOTPConsumeAuthorizer) AuthorizeConsume(
 		return err
 	}
 
-	if original || !resolvedCheckoutPaymentFailure(deps.attempt) {
+	if original || (a.sep == nil && !resolvedCheckoutPaymentFailure(deps.attempt)) {
 		return checkoutOTPIssuanceNotAllowedError(fmt.Errorf("%s: command cannot initiate a replacement", op))
 	}
 
@@ -407,19 +426,18 @@ func (a *continuationOTPConsumeAuthorizer) AuthorizeConsume(
 //
 // The returned rejection is a business outcome that must still commit (the
 // failed attempt is persisted); err aborts and rolls the transaction back.
-func (uc *UseCase) consumeOTP(
-	ctx context.Context,
-	tx repo.Tx,
-	locked model.CheckoutSession,
-	input ConfirmExternalInput,
-	consumeAuthorizer otp.ConsumeAuthorizer,
-) (rejection error, err error) {
+func (uc *UseCase) consumeOTP(ctx context.Context, tx repo.Tx, locked model.CheckoutSession, input ConfirmExternalInput, consumeAuthorizer otp.ConsumeAuthorizer, sep *otpSepRetryInstruction) (rejection error, err error) {
 	const op = "checkoutsessionuc.UseCase.consumeOTP"
+
+	contextVersion, err := checkoutOTPContextVersion(input.EvaluationGeneration, sep)
+	if err != nil {
+		return nil, err
+	}
 
 	_, rejection, err = uc.otp.VerifyAndConsumeInTx(ctx, tx, otp.VerifyInput{
 		Purpose:           model.OTPPurposeHostedCheckoutConfirm,
 		SubjectKey:        locked.ID.String(),
-		ContextVersion:    strconv.Itoa(input.EvaluationGeneration),
+		ContextVersion:    contextVersion,
 		Binding:           input.Token.String(),
 		Code:              input.OTP,
 		ConsumeAuthorizer: consumeAuthorizer,
@@ -453,4 +471,5 @@ type ConfirmExternalInput struct {
 	// EvaluationGeneration is the offer version presented to the customer.
 	EvaluationGeneration int
 	IdempotencyKey       string
+	SepRetry             *commandreceipt.CheckoutSepRetrySelection
 }

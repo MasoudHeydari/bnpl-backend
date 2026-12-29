@@ -20,6 +20,7 @@ import (
 
 	"github.com/parstis/bnpl-backend/cmd/bnpl/bootstrap"
 	"github.com/parstis/bnpl-backend/pkg/adapter/config"
+	adapterclock "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/clock"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/checkoutsessionrs"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/merchantterminalrs"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/header"
@@ -66,6 +67,11 @@ func TestE2E_FakeProviderPartnerCheckoutRequiresCommercialTerms(t *testing.T) {
 
 func prepareFakePartnerMerchant(t *testing.T, options ...func(*config.Config)) fakePartnerMerchantFixture {
 	t.Helper()
+	return prepareFakePartnerMerchantWithClock(t, nil, options...)
+}
+
+func prepareFakePartnerMerchantWithClock(t *testing.T, clk *adapterclock.Fixed, options ...func(*config.Config)) fakePartnerMerchantFixture {
+	t.Helper()
 
 	// Start from the official merchant-free Development catalog, then make
 	// the target's absence explicit before provisioning it.
@@ -88,6 +94,9 @@ func prepareFakePartnerMerchant(t *testing.T, options ...func(*config.Config)) f
 	)
 
 	app := newFakeProviderApp(t, true, options...)
+	if clk != nil {
+		useFakeProviderTestClock(t, app, clk)
+	}
 	reference, err := app.External.MerchantReferenceClient.GetMerchant(ctx, target)
 	require.NoError(t, err)
 	legal, err := app.External.MerchantLegalReferenceClient.GetMerchantLegalReference(ctx, target, reference.ContractingSubjectID)

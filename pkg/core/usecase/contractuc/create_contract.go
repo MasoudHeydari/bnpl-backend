@@ -8,6 +8,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
+	"github.com/parstis/bnpl-backend/pkg/core/commandreceipt"
 	extmerchant "github.com/parstis/bnpl-backend/pkg/core/external/merchant"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/checkout"
@@ -74,11 +75,13 @@ type CreateContractOutput struct {
 // CheckoutBuyerPaymentCommand identifies the exact client instruction and
 // the observed terminal predecessor; it is not a Financial Core retry key.
 type CheckoutBuyerPaymentCommand struct {
-	ID                   uuid.UUID
-	Original             bool
-	ExpectedPredecessor  *model.PaymentAttemptID
-	SessionID            model.CheckoutSessionID
-	EvaluationGeneration int
+	ID                      uuid.UUID
+	Original                bool
+	ExpectedPredecessor     *model.PaymentAttemptID
+	SessionID               model.CheckoutSessionID
+	EvaluationGeneration    int
+	SepRetry                *commandreceipt.CheckoutSepRetrySelection
+	AuthenticatedCustomerID model.ExternalCustomerID
 }
 
 // CreateContract creates a contract according to the exact checkout policy
@@ -129,6 +132,14 @@ func (uc *UseCase) SubmitPreparedCheckoutFulfillment(ctx context.Context, prepar
 			prepared.PaymentRequired,
 			mode,
 		))
+	}
+
+	if prepared.BuyerPaymentCommand.SepRetry != nil {
+		if !policyRequiresPayment {
+			return CreateContractOutput{}, cerr.Conflict(fmt.Errorf("%s: SEP retry requires customer payment", op))
+		}
+
+		return uc.retryLinkedCheckoutSEP(ctx, prepared.Contract, prepared.BuyerPaymentCommand)
 	}
 
 	switch mode {

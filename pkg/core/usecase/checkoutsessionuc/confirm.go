@@ -8,6 +8,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
+	"github.com/parstis/bnpl-backend/pkg/core/commandreceipt"
 	"github.com/parstis/bnpl-backend/pkg/core/event/checkoutlifecycle"
 	extmerchant "github.com/parstis/bnpl-backend/pkg/core/external/merchant"
 	"github.com/parstis/bnpl-backend/pkg/core/merchantadmission"
@@ -169,6 +170,10 @@ func (uc *UseCase) beginConfirm(
 
 					if bindingErr := assertBoundCustomer(locked, profile.ID); bindingErr != nil {
 						return bindingErr
+					}
+
+					if input.SepRetry != nil && (locked.ContractID == nil || input.initialOnly) {
+						return checkoutSessionNotContinuableError(fmt.Errorf("%s: SEP retry requires a prior linked checkout", op))
 					}
 
 					if locked.ContractID != nil && input.IdempotencyKey != "" && locked.EvaluationGeneration != input.EvaluationGeneration {
@@ -940,6 +945,10 @@ func (uc *UseCase) replayConfirm(
 		return ConfirmOutput{}, modeErr
 	}
 
+	if input.SepRetry != nil && !paymentRequired {
+		return ConfirmOutput{}, checkoutSessionNotContinuableError(fmt.Errorf("%s: SEP retry requires initial payment", op))
+	}
+
 	// An already-active initial-payment contract has finished customer payment.
 	// Do not re-enter payment submission or mistake it for merchant funding.
 	if paymentRequired && contract.Status == model.ActiveContractStatus {
@@ -979,6 +988,10 @@ func (uc *UseCase) replayConfirm(
 			prepared.BuyerPaymentCommand = contractuc.CheckoutBuyerPaymentCommand{
 				ID: commandID, Original: original, ExpectedPredecessor: input.expectedPredecessor,
 				SessionID: session.ID, EvaluationGeneration: input.EvaluationGeneration,
+				SepRetry: input.SepRetry,
+			}
+			if input.SepRetry != nil {
+				prepared.BuyerPaymentCommand.AuthenticatedCustomerID = input.ExternalCustomerID
 			}
 		}
 	}
@@ -1533,6 +1546,7 @@ type ConfirmInput struct {
 	EvaluationGeneration int
 	// IdempotencyKey identifies the buyer command across transport retries.
 	IdempotencyKey string
+	SepRetry       *commandreceipt.CheckoutSepRetrySelection
 	// expectedPredecessor fences the attempt observed under OTP continuation locks.
 	expectedPredecessor *model.PaymentAttemptID
 	initialOnly         bool

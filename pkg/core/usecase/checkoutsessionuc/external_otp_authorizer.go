@@ -3,7 +3,6 @@ package checkoutsessionuc
 import (
 	"context"
 	"fmt"
-	"strconv"
 
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/otpcode"
@@ -39,6 +38,7 @@ type hostedCheckoutOTPAuthorizer struct {
 	templateID         string
 	expectedCustomerID model.CustomerID
 	expectedPhone      string
+	sep                *otpSepRetryInstruction
 }
 
 func (a *hostedCheckoutOTPAuthorizer) AuthorizeIssuance(
@@ -57,6 +57,10 @@ func (a *hostedCheckoutOTPAuthorizer) AuthorizeIssuance(
 
 	switch {
 	case peeked.Status == model.OpenCheckoutSessionStatus && peeked.ContractID == nil:
+		if a.sep != nil {
+			return otp.AuthorizedIssuance{}, checkoutOTPIssuanceNotAllowedError(fmt.Errorf("%s: SEP retry requires linked checkout", op))
+		}
+
 		var expired bool
 		locked, expired, err = a.uc.lockExternalOpenForOTPIssuance(ctx, tx, a.token)
 		if err != nil {
@@ -73,7 +77,7 @@ func (a *hostedCheckoutOTPAuthorizer) AuthorizeIssuance(
 
 	case allowsExternalConfirmWithOTP(peeked.Status) && peeked.ContractID != nil:
 		// Canonical order: Saga → Contract → PA before CheckoutSession.
-		deps, err := a.uc.lockOTPContinuationDepsInTx(ctx, tx, peeked)
+		deps, err := a.uc.lockOTPContinuationDepsInTx(ctx, tx, peeked, a.sep)
 		if err != nil {
 			return otp.AuthorizedIssuance{}, err
 		}
@@ -131,7 +135,10 @@ func (a *hostedCheckoutOTPAuthorizer) AuthorizeIssuance(
 	}
 
 	terms := a.uc.otp.Terms()
-	contextVersion := strconv.Itoa(locked.EvaluationGeneration)
+	contextVersion, err := checkoutOTPContextVersion(locked.EvaluationGeneration, a.sep)
+	if err != nil {
+		return otp.AuthorizedIssuance{}, err
+	}
 
 	return otp.AuthorizedIssuance{
 		Purpose:        model.OTPPurposeHostedCheckoutConfirm,

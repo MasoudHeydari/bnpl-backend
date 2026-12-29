@@ -81,11 +81,11 @@ type fakeProviderCheckoutFixture struct {
 	customerID      model.CustomerID
 }
 
-func confirmOnboardedFakeProviderCheckout(t *testing.T) fakeProviderCheckoutFixture {
+func confirmOnboardedFakeProviderCheckout(t *testing.T, options ...func(*config.Config)) fakeProviderCheckoutFixture {
 	t.Helper()
 
 	db := newMerchantFreeDevelopmentDatabase(t)
-	app := newFakeProviderApp(t, true)
+	app := newFakeProviderApp(t, true, options...)
 	engine := newFakeProviderEngine(t, app)
 	ctx := fakeProviderCheckoutContext(t)
 	merchantID, err := model.ParseExternalMerchantID("11111111-1111-4111-8111-111111111111")
