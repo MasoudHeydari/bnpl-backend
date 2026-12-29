@@ -256,3 +256,34 @@ func TestE2E_PointConfirmationRejectsSupersededPlan(t *testing.T) {
 	require.NoError(t, fx.db.QueryRow(ctx, `SELECT decision_id FROM bnpl.checkout_sessions WHERE public_token=$1`, session.Token).Scan(&retained))
 	require.Equal(t, decision, retained)
 }
+
+// TestE2E_PointConfirmationRejectsExpiredAgreement gives an unsigned
+// fixture draft a real validity window before issuing and acknowledging it.
+// Expiry occurs by the actual clock; no signed row or evidence is mutated.
+func TestE2E_PointConfirmationRejectsExpiredAgreement(t *testing.T) {
+	fx := activatePublishedPointLinkFixtureWithValidity(t, 15*time.Second, "pay_in_4_upfront")
+	require.NotNil(t, fx.annexValidTo)
+	ctx := fakeProviderCheckoutContext(t)
+	buyer := prepareFakeProviderCheckoutCredit(ctx, t, fx.app, fx.db, fx.profile)
+	fc := &pointConfirmationRPCObserver{Client: fx.app.External.CheckoutPaymentClient, BusinessSettlementClient: fx.fc}
+	fx.app.External.CheckoutPaymentClient = fc
+	var err error
+	fx.app.UseCases, err = fx.app.NewUseCases()
+	require.NoError(t, err)
+	router := newFakeProviderEngine(t, fx.app)
+	auth := authHeaders(buyer.subjectID, permission.CheckoutSessionsReadSelf.Code, permission.CheckoutSessionsStartSelf.Code)
+	base := "/api/v1/payment/links/"
+	require.True(t, fx.app.Infrastructure.Clock.Now().UTC().Before(*fx.annexValidTo), "must obtain the offer before expiry")
+	session := callPaymentLinkAcceptance(t, router, paymentLinkAcceptanceRequest{method: http.MethodPost, path: base + fx.publicToken + "/checkout/sessions", auth: withNewCommand(auth), status: http.StatusCreated, body: `{"requested_amount_minor":10000000,"currency":"IRR"}`})
+	path := base + "checkout/sessions/" + session.Token
+	offer := callPaymentLinkAcceptance(t, router, paymentLinkAcceptanceRequest{method: http.MethodPut, path: path + "/selection", auth: withNewCommand(auth), status: http.StatusOK, body: fmt.Sprintf(`{"plan_version_id":%q,"expected_evaluation_generation":%d}`, fx.planVersion.String(), session.EvaluationGeneration)})
+	require.NotNil(t, offer.Offer)
+	require.Equal(t, "approved", string(offer.Offer.Outcome))
+	require.True(t, fx.app.Infrastructure.Clock.Now().UTC().Before(*fx.annexValidTo))
+	require.Eventually(t, func() bool { return !fx.app.Infrastructure.Clock.Now().UTC().Before(*fx.annexValidTo) }, 20*time.Second, 100*time.Millisecond)
+	state := callPaymentLinkAcceptance(t, router, paymentLinkAcceptanceRequest{method: http.MethodGet, path: path, auth: auth, status: http.StatusOK})
+	require.False(t, state.NewCommitmentAllowed)
+	require.NotNil(t, state.Offer)
+	require.Equal(t, "approved", string(state.Offer.Outcome))
+	assertPointConfirmationBlocked(t, ctx, router, fx.db, fc, auth, path, offer.EvaluationGeneration, http.StatusForbidden, cerr.CodeForbidden)
+}

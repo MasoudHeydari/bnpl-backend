@@ -216,6 +216,7 @@ type publishedPointLinkFixture struct {
 	planVersion   model.FinancingPlanVersionID
 	linkID        model.MerchantPaymentLinkID
 	annexID       model.AgreementID
+	annexValidTo  *time.Time
 	publicToken   string
 	revision      int64
 	manager       permission.AuthContext
@@ -250,12 +251,27 @@ func (fx publishedPointLinkFixture) postJSON(
 
 func activatePublishedPointLinkFixture(t *testing.T, planCodes ...string) publishedPointLinkFixture {
 	t.Helper()
+	return activatePublishedPointLinkFixtureWithValidity(t, 0, planCodes...)
+}
+
+// The dedicated Annex draft API does not currently accept a validity window.
+// An expiry fixture supplies the initial repository Create parameter before
+// insertion. The actual database prohibits changing that legal material even
+// on a persisted draft. Issue/accept/activate remain real application commands.
+func activatePublishedPointLinkFixtureWithValidity(t *testing.T, validity time.Duration, planCodes ...string) publishedPointLinkFixture {
+	t.Helper()
 
 	db := newMerchantFreeDevelopmentDatabase(t)
 	base := fakeProviderCheckoutContext(t)
 	app := newFakeProviderApp(t, true, func(cfg *config.Config) {
 		cfg.Usecases.MerchantSettlement.FinancialCoreFeeEnabled = true
 	})
+	if validity > 0 {
+		app.Repos.Agreement = expiringAnnexFixtureRepository{Agreement: app.Repos.Agreement, validity: validity}
+		var err error
+		app.UseCases, err = app.NewUseCases()
+		require.NoError(t, err)
+	}
 	merchant, err := model.ParseExternalMerchantID("11111111-1111-4111-8111-111111111111")
 	require.NoError(t, err)
 
@@ -455,6 +471,11 @@ func activatePublishedPointLinkFixture(t *testing.T, planCodes ...string) publis
 		"merchant_profile_id": profileID, "point_id": point, "master_id": issued.Data.ID,
 		"plan_id": plan, "plan_version_id": planVersion, "expected_approval_revision": 1, "template_code": annexTemplate.Code,
 	}, http.StatusOK), &annex)
+	var annexValidTo *time.Time
+	if validity > 0 {
+		require.NoError(t, db.QueryRow(ctx, `SELECT valid_to FROM bnpl.agreements WHERE id=$1 AND status='draft'`, annex.Data.ID).Scan(&annexValidTo))
+		require.NotNil(t, annexValidTo, "the original draft must have an immutable validity window")
+	}
 	client.decode(client.post("/admin/agreements/point-annexes/"+annex.Data.ID.String()+"/issue", onboardingCommand(admin), nil, http.StatusOK), &annex)
 	annexConsent := uuid.New()
 	client.post(
@@ -518,12 +539,38 @@ func activatePublishedPointLinkFixture(t *testing.T, planCodes ...string) publis
 		planVersion:   planVersion,
 		linkID:        issuedLink.Data.LinkID,
 		annexID:       annex.Data.ID,
+		annexValidTo:  annexValidTo,
 		publicToken:   issuedLink.Data.PublicToken,
 		revision:      activated.Data.Revision,
 		manager:       manager,
 		manageHeaders: manageHeaders,
 		readHeaders:   onboardingWorkspaceHeaders(reader, merchant, scope),
 	}
+}
+
+// expiringAnnexFixtureRepository only supplies fixture data on initial Create.
+// It delegates every write, query, validation, receipt and lock to the real
+// PostgreSQL repository. It does not change a signed document or status.
+type expiringAnnexFixtureRepository struct {
+	repo.Agreement
+	validity time.Duration
+}
+
+func (r expiringAnnexFixtureRepository) Tx(tx repo.Tx) repo.AgreementTxQueryer {
+	return expiringAnnexFixtureQueryer{AgreementTxQueryer: r.Agreement.Tx(tx), validity: r.validity}
+}
+
+type expiringAnnexFixtureQueryer struct {
+	repo.AgreementTxQueryer
+	validity time.Duration
+}
+
+func (q expiringAnnexFixtureQueryer) Create(ctx context.Context, params repo.CreateAgreementParams) (model.Agreement, error) {
+	if params.AgreementType == model.AcceptancePointCommercialAnnexAgreementType && params.Status == model.DraftAgreementStatus && params.ValidTo == nil {
+		deadline := params.CreatedAt.Add(q.validity)
+		params.ValidTo = &deadline
+	}
+	return q.AgreementTxQueryer.Create(ctx, params)
 }
 
 // pointLinkMerchantReferenceFixture supplies the commercial registration facts
