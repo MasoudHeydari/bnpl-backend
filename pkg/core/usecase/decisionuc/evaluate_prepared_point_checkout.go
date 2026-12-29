@@ -160,8 +160,19 @@ func (uc *UseCase) lockVerifiedPointBuyer(
 	return buyer, nil
 }
 
+// pointOptionFacts is confined to one read-only options transaction. The
+// source lock holds the Merchant fence and the Point binding is immutable;
+// lifecycle changes take that same fence. Time-dependent checkout terms,
+// legal/policy evidence and credit checks are still evaluated per plan.
+type pointOptionFacts struct {
+	merchant model.MerchantProfile
+	point    model.MerchantAcceptancePoint
+	loaded   bool
+}
+
 type pointDecisionEvaluationState struct {
 	recordDecision bool
+	optionFacts    *pointOptionFacts
 	CreditHistory  policymanagementuc.HistoricalEvidence
 	Terms          repo.PointCheckoutTerms
 	Merchant       model.MerchantProfile
@@ -199,16 +210,29 @@ func (uc *UseCase) evaluateLockedPointCheckout(
 		return PointEvaluation{}, model.ErrPointTermsNotCovered
 	}
 
-	pointsQ := sources.Annex.Points.Tx(tx)
-	point, err := pointsQ.GetByID(ctx, input.Source.MerchantProfileID, input.Source.AcceptancePointID)
-	if err != nil {
-		return PointEvaluation{}, err
-	}
+	var point model.MerchantAcceptancePoint
+	var merchant model.MerchantProfile
+	if state.optionFacts != nil && state.optionFacts.loaded {
+		point = state.optionFacts.point
+		merchant = state.optionFacts.merchant
+	} else {
+		pointsQ := sources.Annex.Points.Tx(tx)
+		point, err = pointsQ.GetByID(ctx, input.Source.MerchantProfileID, input.Source.AcceptancePointID)
+		if err != nil {
+			return PointEvaluation{}, err
+		}
 
-	merchantQ := uc.merchantProfile.Tx(tx)
-	merchant, err := merchantQ.GetByID(ctx, input.Source.MerchantProfileID)
-	if err != nil {
-		return PointEvaluation{}, err
+		merchantQ := uc.merchantProfile.Tx(tx)
+		merchant, err = merchantQ.GetByID(ctx, input.Source.MerchantProfileID)
+		if err != nil {
+			return PointEvaluation{}, err
+		}
+
+		if state.optionFacts != nil {
+			state.optionFacts.point = point
+			state.optionFacts.merchant = merchant
+			state.optionFacts.loaded = true
+		}
 	}
 
 	err = uc.jurisdictions.RequireOriginationEnabled(merchant.Jurisdiction)

@@ -47,8 +47,9 @@ func (uc *UseCase) EvaluatePointCheckoutOptions(ctx context.Context, sources Poi
 			if !ok {
 				return fmt.Errorf("%s: point offer storage unavailable", op)
 			}
+			common := &pointOptionFacts{}
 			for _, input := range inputs {
-				var state pointDecisionEvaluationState
+				state := pointDecisionEvaluationState{optionFacts: common}
 				evaluation, err := uc.evaluateLockedPointCheckout(ctx, tx, sources, input, buyer, pointQ, &state)
 				if err != nil {
 					if errors.Is(err, model.ErrPointTermsNotCovered) || errors.Is(err, agreementuc.ErrPointCheckoutLegalEvidenceRequired) || errors.Is(err, dynamicpolicy.ErrNotConfigured) || errors.Is(err, policymanagementuc.ErrNoEligibleCheckoutFinancingPlan) {

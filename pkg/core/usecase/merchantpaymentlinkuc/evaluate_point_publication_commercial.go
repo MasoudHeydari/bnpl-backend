@@ -45,7 +45,14 @@ func (uc *UseCase) EvaluatePointPublicationCommercial(
 	results := make([]error, len(selections))
 	common := &pointPublicationObservation{}
 	for i, selection := range selections {
-		results[i] = uc.evaluatePointPublicationCommercial(ctx, workspace, pointID, expectedRevision, selection, common)
+		results[i] = uc.evaluatePointPublicationCommercial(
+			ctx,
+			workspace,
+			pointID,
+			expectedRevision,
+			selection,
+			common,
+		)
 	}
 
 	return results, nil
