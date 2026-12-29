@@ -78,11 +78,15 @@ func (tr *sharedPointPerfTrace) begin() {
 	tr.mu.Unlock()
 	tr.active.Store(true)
 }
-func (tr *sharedPointPerfTrace) end() []sharedPointPerfSQL {
-	tr.active.Store(false)
+func (tr *sharedPointPerfTrace) snapshot() []sharedPointPerfSQL {
 	tr.mu.Lock()
 	defer tr.mu.Unlock()
 	return append([]sharedPointPerfSQL(nil), tr.statements...)
+}
+
+func (tr *sharedPointPerfTrace) end() []sharedPointPerfSQL {
+	tr.active.Store(false)
+	return tr.snapshot()
 }
 
 type sharedPointPerfCustomer struct {
@@ -150,12 +154,17 @@ func (c sharedPointPerfLegal) GetMerchantLegalReference(ctx context.Context, id 
 type sharedPointPerfFC struct {
 	checkoutpayment.Client
 	settlement.BusinessSettlementClient
-	calls *atomic.Int64
+	calls             *atomic.Int64
+	onDestinationRead func()
 }
 
 func (c sharedPointPerfFC) ReadSettlementDestination(ctx context.Context, id model.ExternalMerchantID) (model.SettlementDestinationReference, error) {
 	c.calls.Add(1)
-	return c.Client.ReadSettlementDestination(ctx, id)
+	result, err := c.Client.ReadSettlementDestination(ctx, id)
+	if c.onDestinationRead != nil {
+		c.onDestinationRead()
+	}
+	return result, err
 }
 func (c sharedPointPerfFC) PrepareCollectionObligation(ctx context.Context, in checkoutpayment.PrepareCollectionObligationInput) (checkoutpayment.PrepareCollectionObligationResult, error) {
 	c.calls.Add(1)
@@ -200,12 +209,17 @@ func TestE2E_SharedPointReadPerformanceMatrix(t *testing.T) {
 		normal.Close()
 	})
 	var customerRPC, merchantRPC, channelRPC, legalRPC, financialRPC atomic.Int64
+	var preflightObservation func()
 	app.Pool = &postgres.Pool{Pool: normal}
 	app.External.CustomerResolver = sharedPointPerfCustomer{app.External.CustomerResolver, &customerRPC}
 	app.External.MerchantReferenceClient = sharedPointPerfMerchant{ReferenceClient: app.External.MerchantReferenceClient, SalesChannelReferenceClient: app.External.MerchantSalesChannels, calls: &merchantRPC}
 	app.External.MerchantSalesChannels = sharedPointPerfChannels{app.External.MerchantSalesChannels, &channelRPC}
 	app.External.MerchantLegalReferenceClient = sharedPointPerfLegal{app.External.MerchantLegalReferenceClient, &legalRPC}
-	app.External.CheckoutPaymentClient = sharedPointPerfFC{Client: app.External.CheckoutPaymentClient, BusinessSettlementClient: fx.fc, calls: &financialRPC}
+	app.External.CheckoutPaymentClient = sharedPointPerfFC{Client: app.External.CheckoutPaymentClient, BusinessSettlementClient: fx.fc, calls: &financialRPC, onDestinationRead: func() {
+		if preflightObservation != nil {
+			preflightObservation()
+		}
+	}}
 	app.UseCases, err = app.NewUseCases()
 	require.NoError(t, err)
 	router := newFakeProviderEngine(t, app)
@@ -234,17 +248,15 @@ func TestE2E_SharedPointReadPerformanceMatrix(t *testing.T) {
 	base := "/api/v1/payment/links/"
 	activeCount := 1
 	var receipt model.ContractID
-	measure := func(catalog, active, sample int, label string, fn func()) []sharedPointPerfSQL {
+	type measurement struct {
+		statements []sharedPointPerfSQL
+		elapsed    time.Duration
+		poolAfter  *pgxpool.Stat
+		counts     [5]int64
+	}
+	report := func(catalog, active, sample int, label string, poolBefore *pgxpool.Stat, measured measurement) {
 		t.Helper()
-		for _, calls := range []*atomic.Int64{&customerRPC, &merchantRPC, &channelRPC, &legalRPC, &financialRPC} {
-			calls.Store(0)
-		}
-		poolBefore := normal.Stat()
-		tr.begin()
-		started := time.Now()
-		fn()
-		elapsed := time.Since(started)
-		statements := tr.end()
+		statements, elapsed, poolAfter, counts := measured.statements, measured.elapsed, measured.poolAfter, measured.counts
 		begin, commit, rollback, locks, sqlCount := 0, 0, 0, 0, 0
 		var sqlTime time.Duration
 		var returnedRows int64
@@ -271,9 +283,32 @@ func TestE2E_SharedPointReadPerformanceMatrix(t *testing.T) {
 			sqlTime += q.Elapsed
 		}
 		require.NotEmpty(t, statements, label)
-		poolAfter := normal.Stat()
-		totalRPC := customerRPC.Load() + merchantRPC.Load() + channelRPC.Load() + legalRPC.Load() + financialRPC.Load()
-		t.Logf("POINT_PERF catalog=%d active=%d sample=%d op=%q sql=%d begin=%d commit=%d rollback=%d lock_statements=%d select_command_rows=%d rpc=%d customer_rpc=%d merchant_rpc=%d channel_rpc=%d legal_rpc=%d financial_rpc=%d elapsed_ms=%.3f sum_sql_ms=%.3f acquire_count=%d acquire_ms=%.3f empty_acquire_wait_ms=%.3f", catalog, active, sample, label, sqlCount, begin, commit, rollback, locks, returnedRows, totalRPC, customerRPC.Load(), merchantRPC.Load(), channelRPC.Load(), legalRPC.Load(), financialRPC.Load(), float64(elapsed)/float64(time.Millisecond), float64(sqlTime)/float64(time.Millisecond), poolAfter.AcquireCount()-poolBefore.AcquireCount(), float64(poolAfter.AcquireDuration()-poolBefore.AcquireDuration())/float64(time.Millisecond), float64(poolAfter.EmptyAcquireWaitTime()-poolBefore.EmptyAcquireWaitTime())/float64(time.Millisecond))
+		totalRPC := counts[0] + counts[1] + counts[2] + counts[3] + counts[4]
+		t.Logf("POINT_PERF catalog=%d active=%d sample=%d op=%q sql=%d begin=%d commit=%d rollback=%d lock_statements=%d select_command_rows=%d rpc=%d customer_rpc=%d merchant_rpc=%d channel_rpc=%d legal_rpc=%d financial_rpc=%d elapsed_ms=%.3f sum_sql_ms=%.3f acquire_count=%d acquire_ms=%.3f empty_acquire_wait_ms=%.3f", catalog, active, sample, label, sqlCount, begin, commit, rollback, locks, returnedRows, totalRPC, counts[0], counts[1], counts[2], counts[3], counts[4], float64(elapsed)/float64(time.Millisecond), float64(sqlTime)/float64(time.Millisecond), poolAfter.AcquireCount()-poolBefore.AcquireCount(), float64(poolAfter.AcquireDuration()-poolBefore.AcquireDuration())/float64(time.Millisecond), float64(poolAfter.EmptyAcquireWaitTime()-poolBefore.EmptyAcquireWaitTime())/float64(time.Millisecond))
+		// Bound query and provider fanout independently of catalog cardinality.
+		// Timing is recorded, not asserted, because host scheduling varies.
+		type budget struct {
+			sql, transactions, locks int
+			rpc                      int64
+		}
+		limits := map[string]budget{
+			"selectable_catalog":    {36, 1, 4, 0},
+			"wizard":                {100, 5, 22, 5},
+			"public_resolve":        {4, 0, 0, 0},
+			"checkout_create":       {12, 1, 4, 1},
+			"checkout_get_before":   {66, 1, 14, 1},
+			"checkout_select":       {120, 1, 20, 1},
+			"checkout_get_after":    {72, 1, 14, 1},
+			"confirm_preflight":     {66, 5, 16, 6},
+			"confirm":               {265, 12, 64, 8},
+			"merchant_sale_receipt": {3, 0, 0, 0},
+		}
+		limit, exists := limits[label]
+		require.True(t, exists, "missing performance budget for %s", label)
+		require.LessOrEqual(t, sqlCount, limit.sql, "%s SQL budget", label)
+		require.LessOrEqual(t, begin, limit.transactions, "%s transaction budget", label)
+		require.LessOrEqual(t, locks, limit.locks, "%s lock statement budget", label)
+		require.LessOrEqual(t, totalRPC, limit.rpc, "%s provider RPC budget", label)
 		// Report repeated statement templates without parameter values. The
 		// measured pgx command rows are not PostgreSQL planner rows scanned.
 		if sample == 0 {
@@ -291,7 +326,40 @@ func TestE2E_SharedPointReadPerformanceMatrix(t *testing.T) {
 				t.Logf("POINT_PERF_HOT catalog=%d active=%d op=%q count=%d sql_template=%q", catalog, active, label, frequencies[query], query)
 			}
 		}
-		return statements
+	}
+	measure := func(catalog, active, sample int, label string, fn func()) []sharedPointPerfSQL {
+		t.Helper()
+		for _, calls := range []*atomic.Int64{&customerRPC, &merchantRPC, &channelRPC, &legalRPC, &financialRPC} {
+			calls.Store(0)
+		}
+		poolBefore := normal.Stat()
+		tr.begin()
+		started := time.Now()
+		capture := func(statements []sharedPointPerfSQL) measurement {
+			return measurement{statements: statements, elapsed: time.Since(started), poolAfter: normal.Stat(),
+				counts: [5]int64{customerRPC.Load(), merchantRPC.Load(), channelRPC.Load(), legalRPC.Load(), financialRPC.Load()}}
+		}
+		var preflight *measurement
+		if label == "confirm" {
+			// First successful readiness observation is the explicit boundary
+			// before the final local admission transaction. No sleeps or
+			// alternate implementation change the real request.
+			preflightObservation = func() {
+				if preflight == nil {
+					observed := capture(tr.snapshot())
+					preflight = &observed
+				}
+			}
+		}
+		fn()
+		finished := capture(tr.end())
+		preflightObservation = nil
+		if label == "confirm" {
+			require.NotNil(t, preflight, "Confirm must reach the real FC destination observation")
+			report(catalog, active, sample, "confirm_preflight", poolBefore, *preflight)
+		}
+		report(catalog, active, sample, label, poolBefore, finished)
+		return finished.statements
 	}
 	catalogCount := func() int {
 		var n int
@@ -418,9 +486,11 @@ func TestE2E_SharedPointReadPerformanceMatrix(t *testing.T) {
 				out := callPaymentLinkAcceptance(t, router, paymentLinkAcceptanceRequest{method: http.MethodGet, path: path, auth: auth, status: http.StatusOK})
 				require.NotNil(t, out.Offer)
 			})
-			if receipt.IsZero() {
-				confirmed := confirmFakeProviderCheckout(t, router, db, withNewCommand(auth), session.Token, path, selected.EvaluationGeneration)
-				require.True(t, confirmed.PaymentRequired)
+			if sample == 0 {
+				measure(n, live, sample, "confirm", func() {
+					confirmed := confirmFakeProviderCheckout(t, router, db, withNewCommand(auth), session.Token, path, selected.EvaluationGeneration)
+					require.True(t, confirmed.PaymentRequired)
+				})
 				var intent string
 				require.NoError(t, db.QueryRow(ctx, `SELECT p.financial_payment_intent_id FROM bnpl.checkout_sessions s JOIN bnpl.payment_attempts p ON p.contract_id=s.contract_id WHERE s.public_token=$1`, session.Token).Scan(&intent))
 				require.NoError(t, fx.fc.SetCheckoutOutcome(intent, checkoutpayment.SucceededPaymentStatus))
