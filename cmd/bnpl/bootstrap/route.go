@@ -16,6 +16,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/routes"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/shortlinkrs"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/swaggerrs"
+	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/permission"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/agreementuc"
@@ -63,6 +64,12 @@ func (a *App) RegisterRoutes(e *gin.Engine) error {
 		}
 
 		_ = a.pointPaymentLinkOptions()
+		if a.UseCases.MerchantAgreement != nil {
+			annex := agreementuc.PointAnnexDraftSources{Points: merchantacceptancepointrp.New(), Plans: a.Repos.FinancingPlan, Policies: a.UseCases.DevelopmentPointAnnexPolicies}
+			wizardStatus.UseAnnexTermsEvaluator(func(ctx context.Context, inputs []agreementuc.EnsureOnboardingAnnexInput) (map[model.AgreementID]bool, map[model.FinancingPlanVersionID]bool, error) {
+				return a.UseCases.MerchantAgreement.ReadOnboardingAnnexReusability(ctx, annex, inputs)
+			})
+		}
 		if a.UseCases.MerchantPaymentLink != nil {
 			wizardStatus.UsePublicationEvaluator(a.UseCases.MerchantPaymentLink.EvaluatePointPublicationCommercial)
 		}

@@ -63,6 +63,7 @@ type OnboardingWizardEligibility struct {
 	AdminSuspended  bool                         `json:"admin_suspended"`
 	Revision        int64                        `json:"revision"`
 	Current         bool                         `json:"current"`
+	TermsAvailable  *bool                        `json:"terms_available,omitempty"`
 }
 
 type OnboardingWizardDocument struct {
@@ -79,6 +80,7 @@ type OnboardingWizardDocument struct {
 	SupersededAt     *time.Time                    `json:"superseded_at"`
 	ValidFrom        *time.Time                    `json:"valid_from"`
 	ValidTo          *time.Time                    `json:"valid_to"`
+	TermsCurrent     *bool                         `json:"terms_current,omitempty"`
 }
 
 // OnboardingWizardListCandidate is one exact application and its scoped snapshot.

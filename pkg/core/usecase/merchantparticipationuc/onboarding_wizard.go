@@ -14,6 +14,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/permission"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
+	"github.com/parstis/bnpl-backend/pkg/core/usecase/agreementuc"
 )
 
 // OnboardingWizardReader is the single read model for resumable point-based
@@ -24,6 +25,7 @@ type OnboardingWizardReader struct {
 	read        func(context.Context, repo.Conn, model.ExternalMerchantID, time.Time, model.MerchantOnboardingDraftID) (repo.OnboardingWizardSnapshot, error)
 	commercial  func(context.Context, permission.AuthContext, model.MerchantAcceptancePointID, int64, model.PointActivationPlanSelection) error
 	destination func(context.Context, model.ExternalMerchantID) (model.SettlementDestinationReference, error)
+	annexTerms  func(context.Context, []agreementuc.EnsureOnboardingAnnexInput) (map[model.AgreementID]bool, map[model.FinancingPlanVersionID]bool, error)
 }
 
 // UsePublicationEvaluator binds the same commercial policy used by Point
@@ -33,6 +35,11 @@ func (u *OnboardingWizardReader) UsePublicationEvaluator(
 	commercial func(context.Context, permission.AuthContext, model.MerchantAcceptancePointID, int64, model.PointActivationPlanSelection) error,
 ) {
 	u.commercial = commercial
+}
+
+// UseAnnexTermsEvaluator binds current governed legal terms to wizard status.
+func (u *OnboardingWizardReader) UseAnnexTermsEvaluator(evaluate func(context.Context, []agreementuc.EnsureOnboardingAnnexInput) (map[model.AgreementID]bool, map[model.FinancingPlanVersionID]bool, error)) {
+	u.annexTerms = evaluate
 }
 
 // UseSettlementReadinessEvaluator is configured only with the existing shared
@@ -100,6 +107,7 @@ type OnboardingWizardDocument struct {
 	MasterID         *model.AgreementID            `json:"master_id,omitempty"`
 	PlanVersionID    *model.FinancingPlanVersionID `json:"plan_version_id,omitempty"`
 	ApprovalRevision int64                         `json:"approval_revision,omitempty"`
+	TermsCurrent     *bool                         `json:"terms_current,omitempty"`
 }
 
 type OnboardingWizardPoint struct {
@@ -138,6 +146,9 @@ func (u *OnboardingWizardReader) Get(ctx context.Context, auth permission.AuthCo
 		return OnboardingWizardStatus{}, err
 	}
 
+	if err := u.applyAnnexTerms(ctx, owner, &facts, at); err != nil {
+		return OnboardingWizardStatus{}, err
+	}
 	out := projectOnboardingWizard(facts, at)
 	u.applyPublicationCapability(
 		ctx,
@@ -284,7 +295,7 @@ func wizardDocument(raw repo.OnboardingWizardDocument, at time.Time) OnboardingW
 		ID: raw.ID, Status: raw.Status, TemplateID: raw.TemplateID,
 		TemplateVersion: raw.TemplateVersion, Digest: raw.Digest, Acknowledged: raw.Acknowledged,
 		Effective: raw.Acknowledged && raw.Digest != "" && raw.GoverningSince != nil && agreement.IsEffectiveAt(at),
-		MasterID:  raw.MasterID, PlanVersionID: raw.PlanVersionID, ApprovalRevision: raw.ApprovalRevision,
+		MasterID:  raw.MasterID, PlanVersionID: raw.PlanVersionID, ApprovalRevision: raw.ApprovalRevision, TermsCurrent: raw.TermsCurrent,
 	}
 }
 
@@ -356,7 +367,7 @@ func deriveWizardStage(out *OnboardingWizardStatus, selected int) {
 
 	current := map[model.FinancingPlanVersionID]int64{}
 	for _, entry := range point.Eligibility {
-		if entry.Current && entry.Status == model.ApprovedEligibilityStatus {
+		if entry.Current && entry.Status == model.ApprovedEligibilityStatus && (entry.TermsAvailable == nil || *entry.TermsAvailable) {
 			current[entry.PlanVersionID] = entry.Revision
 		}
 	}
@@ -374,7 +385,7 @@ func deriveWizardStage(out *OnboardingWizardStatus, selected int) {
 		planProgress := 0
 		for _, a := range point.Annexes {
 			if a.MasterID == nil || *a.MasterID != out.Master.ID || a.PlanVersionID == nil || *a.PlanVersionID != version ||
-				a.ApprovalRevision <= 0 || revision != a.ApprovalRevision {
+				a.ApprovalRevision <= 0 || revision != a.ApprovalRevision || (a.TermsCurrent != nil && !*a.TermsCurrent) {
 				continue
 			}
 
@@ -483,7 +494,7 @@ func (u *OnboardingWizardReader) applyPublicationCapability(
 	facts repo.OnboardingWizardSnapshot,
 	out *OnboardingWizardStatus,
 ) {
-	if out.CurrentStage != "payment_link_pending" && out.CurrentStage != "onboarding_complete" {
+	if out.Master == nil || !out.Master.Effective {
 		return
 	}
 
@@ -542,7 +553,9 @@ func (u *OnboardingWizardReader) applyPublicationCapability(
 	// A published link is usable only for a currently valid exact plan.
 	if !usableLink {
 		if canManage {
-			out.NextActions = []string{"issue_payment_link"}
+			if !slices.Contains(out.NextActions, "issue_payment_link") {
+				out.NextActions = append(out.NextActions, "issue_payment_link")
+			}
 		}
 
 		return
@@ -600,4 +613,47 @@ func (u *OnboardingWizardReader) observeSettlementReadiness(
 	out.Readiness.OperationalReady = true
 	out.PurchaseAvailable = true
 	out.NewCommitmentAllowed = true
+}
+
+func (u *OnboardingWizardReader) applyAnnexTerms(ctx context.Context, owner model.ExternalMerchantID, facts *repo.OnboardingWizardSnapshot, at time.Time) error {
+	if u.annexTerms == nil || facts.Profile == nil || facts.Master == nil || !wizardDocument(*facts.Master, at).Effective || (facts.Review != nil && facts.Review.Status.BlocksAdvance()) {
+		return nil
+	}
+	for i := range facts.Points {
+		point := &facts.Points[i]
+		if !point.Selected || (point.Status != model.ActiveAcceptancePointStatus && point.Status != model.PendingReadinessAcceptancePointStatus) {
+			continue
+		}
+		inputs := []agreementuc.EnsureOnboardingAnnexInput{}
+		for _, grant := range point.Eligibility {
+			if grant.Current && grant.Status.IsApproved() && grant.Revision > 0 {
+				inputs = append(inputs, agreementuc.EnsureOnboardingAnnexInput{
+					MerchantID: owner, Scope: model.PointEligibilityScope{MerchantProfileID: facts.Profile.ID, AcceptancePointID: point.ID, PlanID: grant.PlanID, PlanVersionID: grant.PlanVersionID},
+					MasterID: facts.Master.ID, ApprovalRevision: grant.Revision,
+				})
+			}
+		}
+		if len(inputs) == 0 {
+			continue
+		}
+		documents, available, err := u.annexTerms(ctx, inputs)
+		if err != nil {
+			return err
+		}
+		for j := range point.Eligibility {
+			if yes, ok := available[point.Eligibility[j].PlanVersionID]; ok {
+				point.Eligibility[j].TermsAvailable = &yes
+			}
+		}
+		for j := range point.Annexes {
+			doc := &point.Annexes[j]
+			if doc.PlanVersionID != nil {
+				if _, ok := available[*doc.PlanVersionID]; ok {
+					yes := documents[doc.ID]
+					doc.TermsCurrent = &yes
+				}
+			}
+		}
+	}
+	return nil
 }

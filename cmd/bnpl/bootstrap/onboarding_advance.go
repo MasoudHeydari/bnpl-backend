@@ -37,6 +37,9 @@ func (a *App) AdvanceMerchantOnboardingApplication(ctx context.Context, draftID 
 	pointRepo := merchantacceptancepointrp.New()
 	agreements := a.UseCases.MerchantAgreement
 	annex := agreementuc.PointAnnexDraftSources{Points: pointRepo, Plans: a.Repos.FinancingPlan, Policies: a.UseCases.DevelopmentPointAnnexPolicies}
+	reader.UseAnnexTermsEvaluator(func(ctx context.Context, inputs []agreementuc.EnsureOnboardingAnnexInput) (map[model.AgreementID]bool, map[model.FinancingPlanVersionID]bool, error) {
+		return agreements.ReadOnboardingAnnexReusability(ctx, annex, inputs)
+	})
 	workspace, _ := permission.MerchantWorkspaceFromContext(ctx)
 	fence := func(ctx context.Context, tx repo.Tx) error {
 		return drafts.RequireApplicationAdvance(ctx, tx, workspace.MerchantID, draftID)

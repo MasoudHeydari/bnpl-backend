@@ -2,7 +2,9 @@ package agreementuc
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
+	"reflect"
 	"strings"
 
 	"github.com/google/uuid"
@@ -51,44 +53,49 @@ func (a *MerchantAccess) EnsureOnboardingAnnex(ctx context.Context, sources Poin
 	if !found || profileID != in.Scope.MerchantProfileID {
 		return Output{}, cerr.ResourceNotFound(model.ErrPointTermsNotCovered)
 	}
-	commandID := uuid.NewSHA1(in.Scope.AcceptancePointID.UUID(), []byte(fmt.Sprintf("bnpl:onboarding:annex:reserve:v1:%s:%s:%s:%d:%s:%s:%s", in.MasterID, in.Scope.PlanID, in.Scope.PlanVersionID, in.ApprovalRevision, auth.SubjectID, auth.TenantID, auth.ContextID)))
+	// Compute the identity from authoritative terms and current lineage, not
+	// merely the eligibility revision. A policy update can require new consent
+	// for the same plan version while other accepted plans remain usable.
+	var generation onboardingAnnexGeneration
+	err = a.uc.inTx(ctx, func(ctx context.Context, tx repo.Tx) error {
+		var err error
+		generation, err = a.lockOnboardingAnnexGeneration(ctx, tx, sources, in, profileID)
+		return err
+	})
+	if err != nil {
+		return Output{}, err
+	}
+	fingerprint, err := commandreceipt.Fingerprint(generation)
+	if err != nil {
+		return Output{}, err
+	}
+	commandID := uuid.NewSHA1(in.Scope.AcceptancePointID.UUID(), []byte(fmt.Sprintf("bnpl:onboarding:annex:reserve:v2:%s:%s:%s:%d:%s:%s:%s:%s", in.MasterID, in.Scope.PlanID, in.Scope.PlanVersionID, in.ApprovalRevision, auth.SubjectID, auth.TenantID, auth.ContextID, fingerprint)))
 	intent := struct {
-		Input   EnsureOnboardingAnnexInput
-		Actor   model.SubjectID
-		Tenant  model.TenantID
-		Context model.ContextID
-	}{in, auth.SubjectID, auth.TenantID, auth.ContextID}
+		Input       EnsureOnboardingAnnexInput
+		Actor       model.SubjectID
+		Tenant      model.TenantID
+		Context     model.ContextID
+		Fingerprint string
+	}{in, auth.SubjectID, auth.TenantID, auth.ContextID, fingerprint}
 	reserved, _, err := commandreceipt.RunInPool(ctx, a.pool, a.uc.commandReceipts, commandID, automaticAnnexDraftOperation, intent, func(ctx context.Context, tx repo.Tx) (ReservePointAnnexDraftOutput, error) {
-		profilesQ := a.uc.merchantProfiles.Tx(tx)
-		profile, err := profilesQ.LockByMerchantID(ctx, in.MerchantID)
+		current, err := a.lockOnboardingAnnexGeneration(ctx, tx, sources, in, profileID)
 		if err != nil {
 			return ReservePointAnnexDraftOutput{}, err
 		}
-		if profile.ID != profileID || profile.ExternalMerchantID != in.MerchantID {
-			return ReservePointAnnexDraftOutput{}, cerr.ResourceNotFound(model.ErrPointTermsNotCovered)
-		}
-		if in.Fence != nil {
-			if err := in.Fence(ctx, tx); err != nil {
-				return ReservePointAnnexDraftOutput{}, err
-			}
-		}
-		if err := a.uc.RequireGoverningOnboardingMaster(ctx, tx, profileID); err != nil {
-			return ReservePointAnnexDraftOutput{}, err
-		}
-		q := a.uc.agreements.Tx(tx)
-		head, err := q.FindGoverningHead(ctx, model.Agreement{AgreementType: model.MerchantMasterAgreementType, MerchantProfileID: &profileID})
-		if err != nil {
-			return ReservePointAnnexDraftOutput{}, err
-		}
-		if head.ID != in.MasterID {
+		if !reflect.DeepEqual(generation, current) {
 			return ReservePointAnnexDraftOutput{}, cerr.Conflict(model.ErrPointTermsNotCovered)
 		}
+		q := a.uc.agreements.Tx(tx)
 		agreements, err := q.List(ctx, repo.AgreementListFilter{AgreementType: model.AcceptancePointCommercialAnnexAgreementType, MerchantProfileID: &profileID})
 		if err != nil {
 			return ReservePointAnnexDraftOutput{}, err
 		}
 		var existing *model.Agreement
 		var predecessorID *model.AgreementID
+		if !current.HeadID.IsZero() {
+			id := current.HeadID
+			predecessorID = &id
+		}
 		for _, agreement := range agreements {
 			if agreement.AcceptancePointID == nil || *agreement.AcceptancePointID != in.Scope.AcceptancePointID || agreement.SupersededAt != nil {
 				continue
@@ -103,16 +110,15 @@ func (a *MerchantAccess) EnsureOnboardingAnnex(ctx context.Context, sources Poin
 			if err != nil || evidence.MasterID != in.MasterID {
 				return ReservePointAnnexDraftOutput{}, cerr.Conflict(fmt.Errorf("%s: existing Annex requires explicit legal review", op))
 			}
-			if agreement.GoverningSince != nil {
-				if predecessorID != nil {
-					return ReservePointAnnexDraftOutput{}, cerr.Conflict(model.ErrPointTermsNotCovered)
-				}
-				id := agreement.ID
-				predecessorID = &id
+			if agreement.GoverningSince != nil && agreement.ID != current.HeadID {
+				return ReservePointAnnexDraftOutput{}, cerr.Conflict(model.ErrPointTermsNotCovered)
 			}
 			if evidence.Scope != in.Scope || evidence.ApprovalRevision != in.ApprovalRevision {
 				// Superseded eligibility cannot authorize new consent. Keep the
 				// old document and use its governing head as the replacement lineage.
+				continue
+			}
+			if !reusableOnboardingAnnex(agreement, current, a.uc.clock.Now().UTC()) {
 				continue
 			}
 			if existing != nil {
@@ -139,6 +145,10 @@ func (a *MerchantAccess) EnsureOnboardingAnnex(ctx context.Context, sources Poin
 		draft, err := a.uc.reservePointAnnexDraft(ctx, tx, sources, ReservePointAnnexDraftInput{CommandID: commandID, Scope: in.Scope, MasterID: in.MasterID, ExpectedApproval: in.ApprovalRevision, TemplateCode: templates[0].Code, PredecessorID: predecessorID}, auth.SubjectID)
 		if err != nil {
 			return ReservePointAnnexDraftOutput{}, err
+		}
+		var frozen pointAnnexDraftSnapshot
+		if json.Unmarshal(draft.TermsSnapshot, &frozen) != nil || !reflect.DeepEqual(frozen, current.Terms) {
+			return ReservePointAnnexDraftOutput{}, cerr.Conflict(model.ErrPointTermsNotCovered)
 		}
 		if err := a.uc.saveAutomaticAnnexReservation(ctx, tx, draft); err != nil {
 			return ReservePointAnnexDraftOutput{}, err

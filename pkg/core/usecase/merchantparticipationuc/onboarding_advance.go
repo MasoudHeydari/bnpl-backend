@@ -66,6 +66,9 @@ func (u *OnboardingWizardReader) AdvanceApplication(ctx context.Context, sources
 		if err != nil {
 			return out, err
 		}
+		if err := u.applyAnnexTerms(ctx, owner, &facts, at); err != nil {
+			return out, err
+		}
 		status := projectOnboardingWizard(facts, at)
 		if facts.Review != nil && (facts.Review.Status == model.RetryableOnboardingReviewStatus || facts.Review.Status == model.ApprovedRetryOnboardingReviewStatus) && facts.Review.Stage != status.CurrentStage {
 			if err := sources.RecordOutcome(ctx, attempt, draftID, facts.Review.Stage, nil); err != nil {
@@ -259,7 +262,7 @@ func selectedOnboardingPoint(status OnboardingWizardStatus) (OnboardingWizardPoi
 func currentOnboardingGrants(point OnboardingWizardPoint) []repo.OnboardingWizardEligibility {
 	out := []repo.OnboardingWizardEligibility{}
 	for _, grant := range point.Eligibility {
-		if grant.Current && grant.Status == model.ApprovedEligibilityStatus && grant.Revision > 0 {
+		if grant.Current && grant.Status == model.ApprovedEligibilityStatus && grant.Revision > 0 && (grant.TermsAvailable == nil || *grant.TermsAvailable) {
 			out = append(out, grant)
 		}
 	}
@@ -268,7 +271,7 @@ func currentOnboardingGrants(point OnboardingWizardPoint) []repo.OnboardingWizar
 
 // onboardingAnnexMatches compares exact plan, approval, and Master scope.
 func onboardingAnnexMatches(annex OnboardingWizardDocument, master model.AgreementID, grant repo.OnboardingWizardEligibility) bool {
-	return annex.MasterID != nil && *annex.MasterID == master && annex.PlanVersionID != nil && *annex.PlanVersionID == grant.PlanVersionID &&
+	return (annex.TermsCurrent == nil || *annex.TermsCurrent) && annex.MasterID != nil && *annex.MasterID == master && annex.PlanVersionID != nil && *annex.PlanVersionID == grant.PlanVersionID &&
 		annex.ApprovalRevision > 0 && annex.ApprovalRevision == grant.Revision
 }
 

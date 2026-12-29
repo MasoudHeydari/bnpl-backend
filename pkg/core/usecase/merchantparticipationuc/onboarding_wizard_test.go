@@ -15,6 +15,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/permission"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
+	"github.com/parstis/bnpl-backend/pkg/core/usecase/agreementuc"
 )
 
 func TestOnboardingWizardOnlyReadsTrustedWorkspace(t *testing.T) {
@@ -491,4 +492,31 @@ func TestOnboardingWizardRequiresEverySelectedPlanAnnex(t *testing.T) {
 	facts.Points[0].Annexes[1].Status = model.ActiveAgreementStatus
 	facts.Points[0].Annexes[1].GoverningSince = &governing
 	require.Equal(t, "point_activation_pending", projectOnboardingWizard(facts, now).CurrentStage)
+
+	// Later material changes on an already active Point retain its historical
+	// onboarding and the sibling's authority, while only the affected Annex
+	// enters a fresh issuance/consent workflow.
+	facts.Points[0].Status = model.ActiveAcceptancePointStatus
+	facts.Points[0].LifecycleRevision = 1
+	facts.Points[0].PaymentLinks.PublishedCount = 1
+	facts.Points[0].PaymentLinks.UsablePublishedCount = 1
+	facts.Points[0].PaymentLinks.UsablePublishedPlanVersions = []model.FinancingPlanVersionID{first}
+	facts.Points[0].Eligibility[0].PlanID = model.FinancingPlanID{1}
+	facts.Points[0].Eligibility[1].PlanID = model.FinancingPlanID{2}
+	valid, invalid := true, false
+	facts.Points[0].Annexes[0].TermsCurrent = &valid
+	facts.Points[0].Annexes[1].TermsCurrent = &invalid
+	status := projectOnboardingWizard(facts, now)
+	require.True(t, status.OnboardingComplete)
+	require.Equal(t, "annex_issuance_pending", status.CurrentStage)
+	calls := 0
+	_, err := runOnboardingStage(t.Context(), OnboardingAdvanceSources{EnsureAnnex: func(_ context.Context, in agreementuc.EnsureOnboardingAnnexInput) (agreementuc.Output, error) {
+		calls++
+		require.Equal(t, second, in.Scope.PlanVersionID)
+		return agreementuc.Output{}, nil
+	}}, model.ExternalMerchantID{1}, permission.AuthContext{}, status)
+	require.NoError(t, err)
+	require.Equal(t, 1, calls)
+	facts.Points[0].Eligibility[1].TermsAvailable = &invalid
+	require.Equal(t, "onboarding_complete", projectOnboardingWizard(facts, now).CurrentStage, "missing policy for a sibling does not block an accepted plan")
 }
