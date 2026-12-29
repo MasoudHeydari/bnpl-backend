@@ -40,6 +40,72 @@ func (_m *CollectionPaymentClient) EXPECT() *CollectionPaymentClient_Expecter {
 	return &CollectionPaymentClient_Expecter{mock: &_m.Mock}
 }
 
+// AdmitCollectionSepRetry provides a mock function for the type CollectionPaymentClient
+func (_mock *CollectionPaymentClient) AdmitCollectionSepRetry(ctx context.Context, input collectionpayment.AdmitSepRetryInput) (collectionpayment.SepRetryAdmission, error) {
+	ret := _mock.Called(ctx, input)
+
+	if len(ret) == 0 {
+		panic("no return value specified for AdmitCollectionSepRetry")
+	}
+
+	var r0 collectionpayment.SepRetryAdmission
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, collectionpayment.AdmitSepRetryInput) (collectionpayment.SepRetryAdmission, error)); ok {
+		return returnFunc(ctx, input)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, collectionpayment.AdmitSepRetryInput) collectionpayment.SepRetryAdmission); ok {
+		r0 = returnFunc(ctx, input)
+	} else {
+		r0 = ret.Get(0).(collectionpayment.SepRetryAdmission)
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, collectionpayment.AdmitSepRetryInput) error); ok {
+		r1 = returnFunc(ctx, input)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// CollectionPaymentClient_AdmitCollectionSepRetry_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'AdmitCollectionSepRetry'
+type CollectionPaymentClient_AdmitCollectionSepRetry_Call struct {
+	*mock.Call
+}
+
+// AdmitCollectionSepRetry is a helper method to define mock.On call
+//   - ctx context.Context
+//   - input collectionpayment.AdmitSepRetryInput
+func (_e *CollectionPaymentClient_Expecter) AdmitCollectionSepRetry(ctx any, input any) *CollectionPaymentClient_AdmitCollectionSepRetry_Call {
+	return &CollectionPaymentClient_AdmitCollectionSepRetry_Call{Call: _e.mock.On("AdmitCollectionSepRetry", ctx, input)}
+}
+
+func (_c *CollectionPaymentClient_AdmitCollectionSepRetry_Call) Run(run func(ctx context.Context, input collectionpayment.AdmitSepRetryInput)) *CollectionPaymentClient_AdmitCollectionSepRetry_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 collectionpayment.AdmitSepRetryInput
+		if args[1] != nil {
+			arg1 = args[1].(collectionpayment.AdmitSepRetryInput)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *CollectionPaymentClient_AdmitCollectionSepRetry_Call) Return(sepRetryAdmission collectionpayment.SepRetryAdmission, err error) *CollectionPaymentClient_AdmitCollectionSepRetry_Call {
+	_c.Call.Return(sepRetryAdmission, err)
+	return _c
+}
+
+func (_c *CollectionPaymentClient_AdmitCollectionSepRetry_Call) RunAndReturn(run func(ctx context.Context, input collectionpayment.AdmitSepRetryInput) (collectionpayment.SepRetryAdmission, error)) *CollectionPaymentClient_AdmitCollectionSepRetry_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // GetByID provides a mock function for the type CollectionPaymentClient
 func (_mock *CollectionPaymentClient) GetByID(ctx context.Context, collectionPaymentID string) (collectionpayment.Result, error) {
 	ret := _mock.Called(ctx, collectionPaymentID)
@@ -244,6 +310,72 @@ func (_c *CollectionPaymentClient_Prepare_Call) RunAndReturn(run func(ctx contex
 	return _c
 }
 
+// ReleaseUnstarted provides a mock function for the type CollectionPaymentClient
+func (_mock *CollectionPaymentClient) ReleaseUnstarted(ctx context.Context, input collectionpayment.ReleaseInput) (collectionpayment.ReleaseReceipt, error) {
+	ret := _mock.Called(ctx, input)
+
+	if len(ret) == 0 {
+		panic("no return value specified for ReleaseUnstarted")
+	}
+
+	var r0 collectionpayment.ReleaseReceipt
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, collectionpayment.ReleaseInput) (collectionpayment.ReleaseReceipt, error)); ok {
+		return returnFunc(ctx, input)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, collectionpayment.ReleaseInput) collectionpayment.ReleaseReceipt); ok {
+		r0 = returnFunc(ctx, input)
+	} else {
+		r0 = ret.Get(0).(collectionpayment.ReleaseReceipt)
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, collectionpayment.ReleaseInput) error); ok {
+		r1 = returnFunc(ctx, input)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// CollectionPaymentClient_ReleaseUnstarted_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ReleaseUnstarted'
+type CollectionPaymentClient_ReleaseUnstarted_Call struct {
+	*mock.Call
+}
+
+// ReleaseUnstarted is a helper method to define mock.On call
+//   - ctx context.Context
+//   - input collectionpayment.ReleaseInput
+func (_e *CollectionPaymentClient_Expecter) ReleaseUnstarted(ctx any, input any) *CollectionPaymentClient_ReleaseUnstarted_Call {
+	return &CollectionPaymentClient_ReleaseUnstarted_Call{Call: _e.mock.On("ReleaseUnstarted", ctx, input)}
+}
+
+func (_c *CollectionPaymentClient_ReleaseUnstarted_Call) Run(run func(ctx context.Context, input collectionpayment.ReleaseInput)) *CollectionPaymentClient_ReleaseUnstarted_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 collectionpayment.ReleaseInput
+		if args[1] != nil {
+			arg1 = args[1].(collectionpayment.ReleaseInput)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *CollectionPaymentClient_ReleaseUnstarted_Call) Return(releaseReceipt collectionpayment.ReleaseReceipt, err error) *CollectionPaymentClient_ReleaseUnstarted_Call {
+	_c.Call.Return(releaseReceipt, err)
+	return _c
+}
+
+func (_c *CollectionPaymentClient_ReleaseUnstarted_Call) RunAndReturn(run func(ctx context.Context, input collectionpayment.ReleaseInput) (collectionpayment.ReleaseReceipt, error)) *CollectionPaymentClient_ReleaseUnstarted_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // Start provides a mock function for the type CollectionPaymentClient
 func (_mock *CollectionPaymentClient) Start(ctx context.Context, collectionPaymentID string, idempotencyKey string, providerCode string, urls collectionpayment.ReturnURLs, revision int64) (collectionpayment.Result, error) {
 	ret := _mock.Called(ctx, collectionPaymentID, idempotencyKey, providerCode, urls, revision)
@@ -330,6 +462,72 @@ func (_c *CollectionPaymentClient_Start_Call) Return(result collectionpayment.Re
 }
 
 func (_c *CollectionPaymentClient_Start_Call) RunAndReturn(run func(ctx context.Context, collectionPaymentID string, idempotencyKey string, providerCode string, urls collectionpayment.ReturnURLs, revision int64) (collectionpayment.Result, error)) *CollectionPaymentClient_Start_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// StartCollectionSepReplacement provides a mock function for the type CollectionPaymentClient
+func (_mock *CollectionPaymentClient) StartCollectionSepReplacement(ctx context.Context, input collectionpayment.StartSepReplacementInput) (collectionpayment.ReplacementReceipt, error) {
+	ret := _mock.Called(ctx, input)
+
+	if len(ret) == 0 {
+		panic("no return value specified for StartCollectionSepReplacement")
+	}
+
+	var r0 collectionpayment.ReplacementReceipt
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, collectionpayment.StartSepReplacementInput) (collectionpayment.ReplacementReceipt, error)); ok {
+		return returnFunc(ctx, input)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, collectionpayment.StartSepReplacementInput) collectionpayment.ReplacementReceipt); ok {
+		r0 = returnFunc(ctx, input)
+	} else {
+		r0 = ret.Get(0).(collectionpayment.ReplacementReceipt)
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, collectionpayment.StartSepReplacementInput) error); ok {
+		r1 = returnFunc(ctx, input)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// CollectionPaymentClient_StartCollectionSepReplacement_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'StartCollectionSepReplacement'
+type CollectionPaymentClient_StartCollectionSepReplacement_Call struct {
+	*mock.Call
+}
+
+// StartCollectionSepReplacement is a helper method to define mock.On call
+//   - ctx context.Context
+//   - input collectionpayment.StartSepReplacementInput
+func (_e *CollectionPaymentClient_Expecter) StartCollectionSepReplacement(ctx any, input any) *CollectionPaymentClient_StartCollectionSepReplacement_Call {
+	return &CollectionPaymentClient_StartCollectionSepReplacement_Call{Call: _e.mock.On("StartCollectionSepReplacement", ctx, input)}
+}
+
+func (_c *CollectionPaymentClient_StartCollectionSepReplacement_Call) Run(run func(ctx context.Context, input collectionpayment.StartSepReplacementInput)) *CollectionPaymentClient_StartCollectionSepReplacement_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 collectionpayment.StartSepReplacementInput
+		if args[1] != nil {
+			arg1 = args[1].(collectionpayment.StartSepReplacementInput)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *CollectionPaymentClient_StartCollectionSepReplacement_Call) Return(replacementReceipt collectionpayment.ReplacementReceipt, err error) *CollectionPaymentClient_StartCollectionSepReplacement_Call {
+	_c.Call.Return(replacementReceipt, err)
+	return _c
+}
+
+func (_c *CollectionPaymentClient_StartCollectionSepReplacement_Call) RunAndReturn(run func(ctx context.Context, input collectionpayment.StartSepReplacementInput) (collectionpayment.ReplacementReceipt, error)) *CollectionPaymentClient_StartCollectionSepReplacement_Call {
 	_c.Call.Return(run)
 	return _c
 }

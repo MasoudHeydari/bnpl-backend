@@ -76,6 +76,8 @@ type Client struct {
 	collectionPrepareKeys      map[string]*collection
 	collectionStartKeys        map[string]*collection
 	collectionClaims           map[model.InstallmentID]*collection
+	collectionAdmissions       map[string]*collectionSepAdmission
+	collectionReplacementKeys  map[string]bool
 	installments               map[string]receipt[installmentpayment.CreateInstallmentPaymentResult]
 	cancellations              map[string]receipt[contractcancellation.RequestCancellationResult]
 	settlementPositions        map[fixtureSettlementScope]merchantsettlement.SettlementPosition
@@ -170,6 +172,8 @@ func New(config Config, clk clock.Clock) (*Client, error) {
 		collectionPrepareKeys:      make(map[string]*collection),
 		collectionStartKeys:        make(map[string]*collection),
 		collectionClaims:           make(map[model.InstallmentID]*collection),
+		collectionAdmissions:       make(map[string]*collectionSepAdmission),
+		collectionReplacementKeys:  make(map[string]bool),
 		installments:               make(map[string]receipt[installmentpayment.CreateInstallmentPaymentResult]),
 		cancellations:              make(map[string]receipt[contractcancellation.RequestCancellationResult]),
 		settlementPositions:        make(map[fixtureSettlementScope]merchantsettlement.SettlementPosition),

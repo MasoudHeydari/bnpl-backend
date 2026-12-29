@@ -114,6 +114,9 @@ func (u ReturnURLs) IsComplete() bool {
 type Client interface {
 	Prepare(ctx context.Context, plan collectionpayment.Plan, idempotencyKey string) (Result, error)
 	Start(ctx context.Context, collectionPaymentID, idempotencyKey, providerCode string, urls ReturnURLs, revision int64) (Result, error)
+	ReleaseUnstarted(ctx context.Context, input ReleaseInput) (ReleaseReceipt, error)
+	AdmitCollectionSepRetry(ctx context.Context, input AdmitSepRetryInput) (SepRetryAdmission, error)
+	StartCollectionSepReplacement(ctx context.Context, input StartSepReplacementInput) (ReplacementReceipt, error)
 	GetByID(ctx context.Context, collectionPaymentID string) (Result, error)
 	GetBySource(ctx context.Context, sourceID uuid.UUID) (Result, error)
 }

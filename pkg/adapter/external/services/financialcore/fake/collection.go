@@ -36,6 +36,11 @@ type collection struct {
 	startDigest   [32]byte
 	postings      []external.PostedAllocation
 	outcome       string
+	startSettings collectionStart
+	startedAt     time.Time
+	sepEvidence   *SEPVerifyEvidence
+	sepAdmission  *collectionSepAdmission
+	sepHistory    map[string]string
 }
 
 // Prepare records the validated immutable plan and its posting identity.
@@ -154,6 +159,15 @@ func (c *Client) Prepare(ctx context.Context, plan collectionpayment.Plan, key s
 		}
 	}
 
+	for _, id := range entry.installments {
+		if existing := c.collectionClaims[id]; existing != nil {
+			return external.Result{}, precondition(op, "installment already belongs to an unreleased or posted collection")
+		}
+	}
+	for _, id := range entry.installments {
+		c.collectionClaims[id] = entry
+	}
+
 	c.collections[plan.ID] = entry
 	c.collectionsByID[entry.snapshot.CollectionPaymentID] = entry
 	c.collectionPrepareKeys[key] = entry
@@ -223,7 +237,7 @@ func (c *Client) Start(
 	}
 
 	for _, id := range entry.installments {
-		if existing, claimed := c.collectionClaims[id]; claimed {
+		if existing, claimed := c.collectionClaims[id]; claimed && existing != entry {
 			c.advanceCollection(existing)
 			if c.collectionClaims[id] != nil {
 				return external.Result{}, precondition(op, "installment already belongs to an unresolved or posted collection")
@@ -250,6 +264,8 @@ func (c *Client) Start(
 		c.collectionClaims[id] = entry
 	}
 
+	entry.startSettings = collectionStart{id, provider, urls, revision}
+	entry.startedAt = c.clock.Now().UTC()
 	entry.startDigest = digest
 	entry.startKey = key
 	entry.outcome = outcome
@@ -354,8 +370,19 @@ func (c *Client) expireCollection(entry *collection) {
 	}
 
 	switch entry.snapshot.Status {
-	case external.Prepared, external.RequiresCustomerAction:
-		c.setCollectionOutcome(entry, external.Expired)
+	case external.Prepared:
+		entry.snapshot.Status = external.Expired
+		entry.snapshot.AggregateRevision++
+		entry.snapshot.ProviderOutcome = external.ProviderNotStarted
+	case external.RequiresCustomerAction:
+		if entry.startSettings.Provider == "sep" {
+			entry.snapshot.Status = external.ReconciliationRequired
+			entry.snapshot.ProviderOutcome = external.ProviderUnknown
+			entry.snapshot.PaymentLink = ""
+			entry.snapshot.AggregateRevision++
+		} else {
+			c.setCollectionOutcome(entry, external.Expired)
+		}
 
 	default:
 		// Confirmed provider success awaiting accounting is still payable.
@@ -402,6 +429,7 @@ func (c *Client) SetCollectionOutcome(id string, status external.CollectionStatu
 func (c *Client) setCollectionOutcome(entry *collection, status external.CollectionStatus) {
 	now := c.clock.Now().UTC()
 	entry.snapshot.Status = status
+	entry.snapshot.PaymentLink = ""
 	entry.snapshot.AggregateRevision++
 	switch status {
 	case external.AccountingPending:
@@ -423,6 +451,9 @@ func (c *Client) setCollectionOutcome(entry *collection, status external.Collect
 
 		entry.snapshot.PostedAt = &now
 		entry.snapshot.PostedAllocations = slices.Clone(entry.postings)
+		if entry.startSettings.Provider == "sep" && entry.snapshot.ReceiptFirstAccounting == nil {
+			entry.snapshot.ReceiptFirstAccounting = &external.ReceiptFirstAccounting{ReceiptID: externalID(), AppliedPaymentIntentID: entry.snapshot.PaymentIntentID, AppliedPaymentAttemptID: entry.snapshot.PaymentAttemptID, AccountedAt: now, HistoricalIntentStatus: external.HistoricalIntentSucceeded, HistoricalAttemptStatus: external.HistoricalAttemptSucceeded}
+		}
 
 	case external.Failed:
 		entry.snapshot.ProviderOutcome = external.ProviderFailed
@@ -449,6 +480,21 @@ func (c *Client) setCollectionOutcome(entry *collection, status external.Collect
 }
 
 func copySnapshot(result external.Result) external.Result {
+	if result.ReservationReleasedAt != nil {
+		x := *result.ReservationReleasedAt
+		result.ReservationReleasedAt = &x
+	}
+	if result.SepRetryLineage != nil {
+		x := *result.SepRetryLineage
+		x.ReplacementPaymentIntentID = copyCollectionString(x.ReplacementPaymentIntentID)
+		x.ReplacementPaymentAttemptID = copyCollectionString(x.ReplacementPaymentAttemptID)
+		x.ReplacementPaymentSessionID = copyCollectionString(x.ReplacementPaymentSessionID)
+		result.SepRetryLineage = &x
+	}
+	if result.ReceiptFirstAccounting != nil {
+		x := *result.ReceiptFirstAccounting
+		result.ReceiptFirstAccounting = &x
+	}
 	if result.ProviderPaidAt != nil {
 		paidAt := *result.ProviderPaidAt
 		result.ProviderPaidAt = &paidAt
