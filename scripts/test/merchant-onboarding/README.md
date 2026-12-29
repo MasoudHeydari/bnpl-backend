@@ -103,9 +103,6 @@ $P select --draft-id "$DRAFT_ID" --revision 1 --channel-id "$SALES_CHANNEL_ID" \
 $P seal --draft-id "$DRAFT_ID" --revision "$DRAFT_REVISION" --state-file "$S" --confirm-write
 $P status --draft-id "$DRAFT_ID" --state-file "$S"
 $P advance --draft-id "$DRAFT_ID" --state-file "$S" --confirm-write
-# When advance returns available_plans, select the exact offered versions.
-$P plans --draft-id "$DRAFT_ID" --plan-version-id "$PLAN_VERSION_ID" \
-  --state-file "$S" --confirm-write
 $P document --agreement-id "$AGREEMENT_ID" --output scripts/test/.local/point-agreement.pdf
 ```
 
@@ -119,7 +116,11 @@ It does not fabricate consent.
 $P accept-master --agreement-id "$AGREEMENT_ID" --template-id "$TEMPLATE_ID" \
   --template-version "$TEMPLATE_VERSION" --document-sha256 "$PDF_SHA256" \
   --reviewed-pdf scripts/test/.local/point-agreement.pdf --state-file "$S" --confirm-write
-# Resume ordinary checks and review each selected plan's separate Annex.
+# After Master acceptance, resume and choose one or more exact offered versions.
+$P advance --draft-id "$DRAFT_ID" --state-file "$S" --confirm-write
+$P plans --draft-id "$DRAFT_ID" --plan-version-id "$PLAN_VERSION_ID" \
+  --state-file "$S" --confirm-write
+# Repeat --plan-version-id for additional eligible plans; never use guessed IDs.
 $P advance --draft-id "$DRAFT_ID" --state-file "$S" --confirm-write
 # Use accept-annex for every separately reviewed Annex, with its own exact PDF/metadata.
 $P activate-point --point-id "$POINT_ID" --revision "$POINT_REVISION" \
