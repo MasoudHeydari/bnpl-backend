@@ -140,26 +140,44 @@ func (r *Runtime) Resolve(ctx context.Context, tx repo.Tx, family string, facts 
 // callers must use this instead of Resolve. Scope order from the caller only
 // identifies applicable partitions; Family.ScopePrecedence ranks them.
 func (r *Runtime) Select(ctx context.Context, tx repo.Tx, family string, facts map[string]condition.Value, scopes ...dynamicpolicy.Scope) (dynamicpolicy.Selection, error) {
+	snapshot, err := r.loadSelectionSnapshot(ctx, tx, family, scopes...)
+	if err != nil {
+		return dynamicpolicy.Selection{}, err
+	}
+
+	return snapshot.selectAt(facts, snapshot.loadedAt)
+}
+
+// policySelectionSnapshot contains compiled candidates, not an authorization
+// result. Its caller holds the durable family fence in the current transaction.
+type policySelectionSnapshot struct {
+	family     dynamicpolicy.Family
+	scopes     []dynamicpolicy.Scope
+	candidates *dynamicpolicy.Snapshot
+	loadedAt   time.Time
+}
+
+func (r *Runtime) loadSelectionSnapshot(ctx context.Context, tx repo.Tx, family string, scopes ...dynamicpolicy.Scope) (policySelectionSnapshot, error) {
 	familyDef, ok := r.registry.Family(family)
 	if !ok {
-		return dynamicpolicy.Selection{}, cerr.ServiceUnavailable(fmt.Errorf("unknown policy family %s", family))
+		return policySelectionSnapshot{}, cerr.ServiceUnavailable(fmt.Errorf("unknown policy family %s", family))
 	}
 
 	applicable := []dynamicpolicy.Scope{{Type: "global", ID: "*"}}
 	applicable = append(applicable, scopes...)
 	if err := dynamicpolicy.ValidateUnambiguousScopes(applicable); err != nil {
-		return dynamicpolicy.Selection{}, cerr.InvalidArgument(err)
+		return policySelectionSnapshot{}, cerr.InvalidArgument(err)
 	}
 
 	q := r.store.Tx(tx)
 	if err := q.LockFamily(ctx, family, false); err != nil {
-		return dynamicpolicy.Selection{}, err
+		return policySelectionSnapshot{}, err
 	}
 
 	now := r.clock.Now()
 	revision, err := q.RuntimeRevision(ctx, family)
 	if err != nil {
-		return dynamicpolicy.Selection{}, err
+		return policySelectionSnapshot{}, err
 	}
 
 	r.mu.RLock()
@@ -168,12 +186,12 @@ func (r *Runtime) Select(ctx context.Context, tx repo.Tx, family string, facts m
 	if !ok || cached.revision != revision || now.Before(cached.loadedAt) {
 		rows, e := q.RuntimeCandidates(ctx, family, "global", "*", now)
 		if e != nil {
-			return dynamicpolicy.Selection{}, e
+			return policySelectionSnapshot{}, e
 		}
 
 		snapshot, e := compileRows(r.registry, rows)
 		if e != nil {
-			return dynamicpolicy.Selection{}, e
+			return policySelectionSnapshot{}, e
 		}
 
 		cached = runtimeSnapshot{revision: revision, loadedAt: now, snapshot: snapshot}
@@ -197,18 +215,22 @@ func (r *Runtime) Select(ctx context.Context, tx repo.Tx, family string, facts m
 		seen[scope] = true
 		rows, e := q.RuntimeCandidates(ctx, family, scope.Type, scope.ID, now)
 		if e != nil {
-			return dynamicpolicy.Selection{}, e
+			return policySelectionSnapshot{}, e
 		}
 
 		snapshot, e := compileRows(r.registry, rows)
 		if e != nil {
-			return dynamicpolicy.Selection{}, e
+			return policySelectionSnapshot{}, e
 		}
 
 		snapshots = append(snapshots, snapshot)
 	}
 
-	selection, err := dynamicpolicy.Combine(snapshots...).Select(familyDef, applicable, facts, now)
+	return policySelectionSnapshot{family: familyDef, scopes: applicable, candidates: dynamicpolicy.Combine(snapshots...), loadedAt: now}, nil
+}
+
+func (s policySelectionSnapshot) selectAt(facts map[string]condition.Value, at time.Time) (dynamicpolicy.Selection, error) {
+	selection, err := s.candidates.Select(s.family, s.scopes, facts, at)
 	if err != nil {
 		if errors.Is(err, dynamicpolicy.ErrDenied) {
 			return selection, err

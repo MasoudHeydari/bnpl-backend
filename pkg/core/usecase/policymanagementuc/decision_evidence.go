@@ -59,13 +59,11 @@ type decisionEvidence struct {
 }
 
 func (r *Runtime) selectForEvidence(ctx context.Context, tx repo.Tx, family string, facts map[string]condition.Value, scopes ...dynamicpolicy.Scope) (dynamicpolicy.Candidate, EvidenceInput, error) {
-	selection, err := r.Select(
-		ctx,
-		tx,
-		family,
-		facts,
-		scopes...,
-	)
+	selection, err := r.Select(ctx, tx, family, facts, scopes...)
+	return evidenceFromSelection(family, selection, err)
+}
+
+func evidenceFromSelection(family string, selection dynamicpolicy.Selection, err error) (dynamicpolicy.Candidate, EvidenceInput, error) {
 	if err != nil {
 		return dynamicpolicy.Candidate{}, EvidenceInput{}, err
 	}

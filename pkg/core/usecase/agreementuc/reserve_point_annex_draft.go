@@ -27,7 +27,7 @@ type pointAnnexDraftSnapshot struct {
 // PointAnnexPolicies evaluates only the exact point-scoped commercial policies
 // and holds their revision fences until the transaction finishes.
 type PointAnnexPolicies interface {
-	CurrentPointFinancialTerms(context.Context, repo.Tx, model.MerchantAcceptancePoint, string) (model.PointFinancialTerms, []policymanagementuc.EvidenceInput, error)
+	policymanagementuc.PointCommercialPolicies
 }
 
 type PointAnnexDraftSources struct {

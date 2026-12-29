@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
@@ -156,6 +157,57 @@ func TestGovernedPointPolicyPrecedencePostgres(t *testing.T) {
 	require.Equal(t, model.RateBPS(123), first.CommissionBPS)
 	require.Equal(t, model.RateBPS(234), second.CommissionBPS)
 	require.NotEqual(t, first.SettlementSchedule, second.SettlementSchedule)
+	// Both plans are independently selected from the same transaction-local
+	// candidate partitions. Evidence must identify the exact plan facts, not
+	// merely reuse the first evaluation result.
+	err = f.pool.Conn(f.ctx, func(ctx context.Context, conn repo.Conn) error {
+		return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
+			reader := f.runtime.ForPointRead(tx)
+			for _, item := range []struct {
+				code string
+				want model.PointFinancialTerms
+			}{{"test_plan", first}, {"second_plan", second}, {"test_plan", first}} {
+				actual, evidence, err := reader.CurrentPointFinancialTerms(ctx, tx, a, item.code)
+				require.NoError(t, err)
+				require.Equal(t, item.want, actual)
+				require.Len(t, evidence, 3)
+				require.Equal(t, item.code, evidence[1].Facts["financing_plan_code"])
+				require.Equal(t, item.code, evidence[2].Facts["financing_plan_code"])
+			}
+			_, _, err := reader.CurrentPointFinancialTerms(ctx, tx, b, "test_plan")
+			require.True(t, cerr.IsCode(err, cerr.CodeInvalidArgument), "%v", err)
+			return nil
+		})
+	})
+	require.NoError(t, err)
+	// A future candidate is loaded with the partition. Crossing its inclusive
+	// start and exclusive end must change the selected rule without a new DB
+	// round trip or carrying a stale financial authorization across requests.
+	future := publishConditional(merchantcommission.FamilyCode, `{"default_rate_bps":345,"channel_rates":{},"currency":"IRR"}`)
+	start := f.clock.Now().Add(time.Second)
+	end := start.Add(time.Second)
+	_, err = f.uc.Activate(f.ctx, policymanagementuc.AssignmentInput{
+		ID: uuid.New(), Scope: dynamicpolicy.AcceptancePointScope,
+		SubjectID: a.ID.String(), VersionID: future, Priority: 3,
+		ValidFrom: start, ValidUntil: &end, Reason: "test exact policy validity boundary",
+	}, uuid.New())
+	require.NoError(t, err)
+	err = f.pool.Conn(f.ctx, func(ctx context.Context, conn repo.Conn) error {
+		return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
+			reader := f.runtime.ForPointRead(tx)
+			for i, want := range []model.RateBPS{234, 345, 234} {
+				if i > 0 {
+					f.clock.Advance(time.Second)
+				}
+				actual, evidence, err := reader.CurrentPointFinancialTerms(ctx, tx, a, "second_plan")
+				require.NoError(t, err)
+				require.Equal(t, want, actual.CommissionBPS)
+				require.Equal(t, f.clock.Now(), evidence[1].Selection.EvaluatedAt)
+			}
+			return nil
+		})
+	})
+	require.NoError(t, err)
 	terms, err = read(b, "second_plan", "merchant_profile", "global")
 	require.NoError(t, err)
 	require.Equal(t, model.RateBPS(120), terms.CommissionBPS)

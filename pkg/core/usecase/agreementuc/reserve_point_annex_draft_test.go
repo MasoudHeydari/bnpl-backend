@@ -164,3 +164,7 @@ func (p *pointAnnexPoliciesFixture) CurrentPointFinancialTerms(
 	p.calls++
 	return p.terms, nil, nil
 }
+
+func (p *pointAnnexPoliciesFixture) ForPointRead(repo.Tx) policymanagementuc.PointCommercialPolicies {
+	return p
+}

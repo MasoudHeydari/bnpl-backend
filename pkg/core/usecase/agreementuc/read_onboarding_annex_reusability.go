@@ -62,20 +62,23 @@ func (a *MerchantAccess) ReadOnboardingAnnexReusability(ctx context.Context, sou
 		for _, in := range inputs {
 			selected = append(selected, model.PointActivationPlanSelection{PlanID: in.Scope.PlanID, PlanVersionID: in.Scope.PlanVersionID})
 		}
-		usable, err := FilterPointActivationPlans(ctx, tx, sources, point, selected)
-		if err != nil {
-			return err
-		}
 		// A Wizard read has no mutation fence callback. Its common Merchant,
-		// Master and Point remain locked for this transaction, while plan-specific
-		// policy and times are still evaluated independently. An arbitrary
-		// caller-supplied fence retains the existing full per-plan path.
+		// Master and Point remain locked for this transaction. All plans share
+		// compiled candidates but still evaluate current policy and exact facts.
+		// An arbitrary caller-supplied fence retains the original command path.
 		shared := true
 		for _, in := range inputs {
 			if in.Fence != nil {
 				shared = false
 				break
 			}
+		}
+		if shared {
+			sources.Policies = sources.Policies.ForPointRead(tx)
+		}
+		usable, err := FilterPointActivationPlans(ctx, tx, sources, point, selected)
+		if err != nil {
+			return err
 		}
 		var master model.Agreement
 		if shared && len(usable) > 0 {

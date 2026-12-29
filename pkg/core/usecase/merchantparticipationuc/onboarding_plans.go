@@ -295,6 +295,7 @@ func pointPlanCandidates(ctx context.Context, tx repo.Tx, sources OnboardingPlan
 	// Match the canonical selection lock order used during activation.
 	slices.SortFunc(plans, func(a, b model.FinancingPlan) int { return strings.Compare(a.ID.String(), b.ID.String()) })
 	out := []onboardingPlanCandidate{}
+	policies := sources.Policies.ForPointRead(tx)
 	for _, entry := range plans {
 		plan, err := planQ.LockByID(ctx, entry.ID)
 		if err != nil {
@@ -323,7 +324,7 @@ func pointPlanCandidates(ctx context.Context, tx repo.Tx, sources OnboardingPlan
 			return nil, err
 		}
 
-		terms, selection, err := sources.Policies.CurrentPointFinancialTerms(ctx, tx, point, plan.Code)
+		terms, selection, err := policies.CurrentPointFinancialTerms(ctx, tx, point, plan.Code)
 		if errors.Is(err, dynamicpolicy.ErrNotConfigured) {
 			// A missing matching policy is an unavailable product, not a
 			// platform failure. Conflicts and infrastructure errors still

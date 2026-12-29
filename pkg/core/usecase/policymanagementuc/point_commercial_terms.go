@@ -25,6 +25,18 @@ func (r *Runtime) CurrentPointFinancialTerms(
 	point model.MerchantAcceptancePoint,
 	planCode string,
 ) (model.PointFinancialTerms, []EvidenceInput, error) {
+	return r.currentPointFinancialTerms(ctx, tx, point, planCode, r.selectForEvidence)
+}
+
+type pointEvidenceSelector func(context.Context, repo.Tx, string, map[string]condition.Value, ...dynamicpolicy.Scope) (dynamicpolicy.Candidate, EvidenceInput, error)
+
+func (r *Runtime) currentPointFinancialTerms(
+	ctx context.Context,
+	tx repo.Tx,
+	point model.MerchantAcceptancePoint,
+	planCode string,
+	selectEvidence pointEvidenceSelector,
+) (model.PointFinancialTerms, []EvidenceInput, error) {
 	const op = "policymanagementuc.Runtime.CurrentPointFinancialTerms"
 	if point.ID.IsZero() || point.MerchantProfileID.IsZero() || !point.SalesChannel.Kind.IsOnline() || model.ValidateFinancingPlanCode(planCode) != nil {
 		return model.PointFinancialTerms{}, nil, cerr.InvalidArgument(fmt.Errorf("%s: a scoped point and plan are required", op))
@@ -32,7 +44,7 @@ func (r *Runtime) CurrentPointFinancialTerms(
 
 	// This family is global, not a merchant declaration. Missing or
 	// ambiguous applicable policy is a failure, never an unlimited ceiling.
-	provisioningCandidate, provisioningEvidence, err := r.selectForEvidence(ctx, tx, merchantprovisioningv1.FamilyCode, nil)
+	provisioningCandidate, provisioningEvidence, err := selectEvidence(ctx, tx, merchantprovisioningv1.FamilyCode, nil)
 	if err != nil {
 		return model.PointFinancialTerms{}, nil, fmt.Errorf("%s: select point purchase ceilings: %w", op, err)
 	}
@@ -56,6 +68,7 @@ func (r *Runtime) CurrentPointFinancialTerms(
 		planCode,
 		merchantcommission.FamilyCode,
 		commissionFacts,
+		selectEvidence,
 	)
 	if err != nil {
 		return model.PointFinancialTerms{}, nil, fmt.Errorf("%s: select commission: %w", op, err)
@@ -80,6 +93,7 @@ func (r *Runtime) CurrentPointFinancialTerms(
 		planCode,
 		merchantsettlement.FamilyCode,
 		settlementFacts,
+		selectEvidence,
 	)
 	if err != nil {
 		return model.PointFinancialTerms{}, nil, fmt.Errorf("%s: select settlement: %w", op, err)
@@ -114,6 +128,7 @@ func (r *Runtime) pointCommercialSelection(
 	planCode string,
 	family string,
 	facts map[string]condition.Value,
+	selectEvidence pointEvidenceSelector,
 ) (dynamicpolicy.Candidate, EvidenceInput, error) {
 	const op = "policymanagementuc.Runtime.pointCommercialSelection"
 	scopes := []dynamicpolicy.Scope{
@@ -121,7 +136,7 @@ func (r *Runtime) pointCommercialSelection(
 		{Type: "merchant_profile", ID: point.MerchantProfileID.String()},
 		{Type: dynamicpolicy.SalesChannelTypeScope, ID: string(point.SalesChannel.Kind)},
 	}
-	candidate, evidence, err := r.selectForEvidence(
+	candidate, evidence, err := selectEvidence(
 		ctx,
 		tx,
 		family,

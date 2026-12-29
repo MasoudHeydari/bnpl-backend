@@ -68,3 +68,7 @@ func TestFilterPointActivationPlansDoesNotChooseOrHideBrokenPolicy(t *testing.T)
 		})
 	}
 }
+
+func (s activationTermsByPlan) ForPointRead(repo.Tx) policymanagementuc.PointCommercialPolicies {
+	return s
+}

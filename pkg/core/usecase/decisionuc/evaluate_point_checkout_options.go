@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
@@ -25,6 +26,9 @@ func (uc *UseCase) EvaluatePointCheckoutOptions(ctx context.Context, sources Poi
 	const op = "decisionuc.UseCase.EvaluatePointCheckoutOptions"
 	if len(inputs) == 0 {
 		return []PointCheckoutOptionAssessment{}, nil
+	}
+	if sources.Annex.Policies == nil {
+		return nil, cerr.InternalError(fmt.Errorf("%s: point policy reader is required", op))
 	}
 	first := inputs[0]
 	for _, input := range inputs {
@@ -47,10 +51,12 @@ func (uc *UseCase) EvaluatePointCheckoutOptions(ctx context.Context, sources Poi
 			if !ok {
 				return fmt.Errorf("%s: point offer storage unavailable", op)
 			}
+			scoped := sources
+			scoped.Annex.Policies = sources.Annex.Policies.ForPointRead(tx)
 			common := &pointOptionFacts{}
 			for _, input := range inputs {
 				state := pointDecisionEvaluationState{optionFacts: common}
-				evaluation, err := uc.evaluateLockedPointCheckout(ctx, tx, sources, input, buyer, pointQ, &state)
+				evaluation, err := uc.evaluateLockedPointCheckout(ctx, tx, scoped, input, buyer, pointQ, &state)
 				if err != nil {
 					if errors.Is(err, model.ErrPointTermsNotCovered) || errors.Is(err, agreementuc.ErrPointCheckoutLegalEvidenceRequired) || errors.Is(err, dynamicpolicy.ErrNotConfigured) || errors.Is(err, policymanagementuc.ErrNoEligibleCheckoutFinancingPlan) {
 						out = append(out, PointCheckoutOptionAssessment{Plan: input.Selection, TermsUnavailable: true})

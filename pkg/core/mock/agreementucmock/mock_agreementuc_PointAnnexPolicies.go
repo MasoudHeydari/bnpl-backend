@@ -125,3 +125,56 @@ func (_c *PointAnnexPolicies_CurrentPointFinancialTerms_Call) RunAndReturn(run f
 	_c.Call.Return(run)
 	return _c
 }
+
+// ForPointRead provides a mock function for the type PointAnnexPolicies
+func (_mock *PointAnnexPolicies) ForPointRead(tx repo.Tx) policymanagementuc.PointCommercialPolicies {
+	ret := _mock.Called(tx)
+
+	if len(ret) == 0 {
+		panic("no return value specified for ForPointRead")
+	}
+
+	var r0 policymanagementuc.PointCommercialPolicies
+	if returnFunc, ok := ret.Get(0).(func(repo.Tx) policymanagementuc.PointCommercialPolicies); ok {
+		r0 = returnFunc(tx)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(policymanagementuc.PointCommercialPolicies)
+		}
+	}
+	return r0
+}
+
+// PointAnnexPolicies_ForPointRead_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ForPointRead'
+type PointAnnexPolicies_ForPointRead_Call struct {
+	*mock.Call
+}
+
+// ForPointRead is a helper method to define mock.On call
+//   - tx repo.Tx
+func (_e *PointAnnexPolicies_Expecter) ForPointRead(tx any) *PointAnnexPolicies_ForPointRead_Call {
+	return &PointAnnexPolicies_ForPointRead_Call{Call: _e.mock.On("ForPointRead", tx)}
+}
+
+func (_c *PointAnnexPolicies_ForPointRead_Call) Run(run func(tx repo.Tx)) *PointAnnexPolicies_ForPointRead_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 repo.Tx
+		if args[0] != nil {
+			arg0 = args[0].(repo.Tx)
+		}
+		run(
+			arg0,
+		)
+	})
+	return _c
+}
+
+func (_c *PointAnnexPolicies_ForPointRead_Call) Return(pointCommercialPolicies policymanagementuc.PointCommercialPolicies) *PointAnnexPolicies_ForPointRead_Call {
+	_c.Call.Return(pointCommercialPolicies)
+	return _c
+}
+
+func (_c *PointAnnexPolicies_ForPointRead_Call) RunAndReturn(run func(tx repo.Tx) policymanagementuc.PointCommercialPolicies) *PointAnnexPolicies_ForPointRead_Call {
+	_c.Call.Return(run)
+	return _c
+}
