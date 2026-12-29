@@ -206,6 +206,12 @@ func TestPointSelectionRequiresExactPlanVersion(t *testing.T) {
 		status int
 	}{
 		{`{"credit_kind":"pay_in_installments","expected_evaluation_generation":3}`, http.StatusUnprocessableEntity},
+		{`{"plan_version_id":"` + version.String() + `","credit_kind":"pay_next_month","expected_evaluation_generation":3}`, http.StatusUnprocessableEntity},
+		{`{"plan_version_id":"not-a-uuid","expected_evaluation_generation":3}`, http.StatusBadRequest},
+		{`{"plan_version_id":"` + version.String() + `","expected_evaluation_generation":0}`, http.StatusUnprocessableEntity},
+		{`{"plan_version_id":"` + version.String() + `","expected_evaluation_generation":3,"unknown":true}`, http.StatusBadRequest},
+		{`{"plan_version_id":"` + version.String() + `","expected_evaluation_generation":3}{}`, http.StatusBadRequest},
+
 		{`{"plan_version_id":"` + version.String() + `","expected_evaluation_generation":3}`, http.StatusOK},
 	} {
 		req := httptest.NewRequest(http.MethodPut, path, strings.NewReader(tc.body))

@@ -56,9 +56,11 @@ type createCheckoutSessionResponse struct {
 }
 
 type selectSelectionRequest struct {
-	PlanVersionID                *model.FinancingPlanVersionID `json:"plan_version_id,omitempty" swaggertype:"string" format:"uuid"`
-	CreditKind                   model.CreditKind              `json:"credit_kind,omitempty" binding:"omitempty" enums:"pay_in_installments,pay_next_month"`
-	ExpectedEvaluationGeneration int                           `json:"expected_evaluation_generation" binding:"required,min=1"`
+	// Point: provide only the exact eligible plan version. Outlet: omit it.
+	PlanVersionID *model.FinancingPlanVersionID `json:"plan_version_id,omitempty" swaggertype:"string" format:"uuid"`
+	// Outlet: provide only the credit kind. Point: omit it.
+	CreditKind                   *model.CreditKind `json:"credit_kind,omitempty" binding:"omitempty" enums:"pay_in_installments,pay_next_month"`
+	ExpectedEvaluationGeneration int               `json:"expected_evaluation_generation" binding:"required,min=1"`
 }
 
 type confirmRequest struct {
@@ -342,11 +344,11 @@ func toGetCheckoutSessionInput(link model.MerchantPaymentLink, externalCustomerI
 
 func toSelectSelectionInput(c *gin.Context, link model.MerchantPaymentLink, externalCustomerID model.ExternalCustomerID, sessionToken model.CheckoutSessionToken) (checkoutsessionuc.SelectPaymentLinkSelectionInput, bool) {
 	var req selectSelectionRequest
-	if !serdser.Bind(c, &req, binding.JSON) {
+	if !serdser.Bind(c, &req, selectionCommandJSON{}) {
 		return checkoutsessionuc.SelectPaymentLinkSelectionInput{}, false
 	}
 
-	if req.PlanVersionID != nil || !req.CreditKind.IsValid() {
+	if req.PlanVersionID != nil || req.CreditKind == nil || !req.CreditKind.IsValid() {
 		serdser.SerValidationErr(c, "credit_kind", "validation.request_payload_invalid")
 		return checkoutsessionuc.SelectPaymentLinkSelectionInput{}, false
 	}
@@ -355,7 +357,7 @@ func toSelectSelectionInput(c *gin.Context, link model.MerchantPaymentLink, exte
 		Token:                        sessionToken,
 		ExternalCustomerID:           externalCustomerID,
 		PaymentLinkID:                link.ID,
-		CreditKind:                   req.CreditKind,
+		CreditKind:                   *req.CreditKind,
 		ExpectedEvaluationGeneration: req.ExpectedEvaluationGeneration,
 	}, true
 }
@@ -438,16 +440,45 @@ type pointSelectSelectionRequest struct {
 	ExpectedEvaluationGeneration int                          `json:"expected_evaluation_generation" binding:"required,min=1"`
 }
 
+// selectionCommandJSON retains the normal validator and error mapping, while
+// rejecting unknown fields and trailing documents rather than silently choosing
+// one of two ambiguous instructions.
+type selectionCommandJSON struct{}
+
+func (selectionCommandJSON) Name() string { return "json" }
+
+func (selectionCommandJSON) Bind(request *http.Request, input any) error {
+	const op = "paymentlinkrs.selectionCommandJSON.Bind"
+
+	trailing, err := serdser.DecodeStrictJSON(request.Body, input)
+	if err != nil {
+		return fmt.Errorf("%s: decode one selection document: %w", op, err)
+	}
+
+	if trailing {
+		return fmt.Errorf("%s: multiple selection documents are not allowed", op)
+	}
+
+	return binding.Validator.ValidateStruct(input)
+}
+
 func pointSelectionRequest(c *gin.Context) (pointSelectSelectionRequest, bool) {
-	var req pointSelectSelectionRequest
-	if !serdser.Bind(c, &req, binding.JSON) {
+	var req selectSelectionRequest
+	if !serdser.Bind(c, &req, selectionCommandJSON{}) {
 		return pointSelectSelectionRequest{}, false
 	}
-	if req.PlanVersionID.IsZero() {
+
+	if req.PlanVersionID == nil || req.PlanVersionID.IsZero() {
 		serdser.SerValidationErr(c, "plan_version_id", "validation.required")
 		return pointSelectSelectionRequest{}, false
 	}
-	return req, true
+
+	if req.CreditKind != nil {
+		serdser.SerValidationErr(c, "credit_kind", "validation.request_payload_invalid")
+		return pointSelectSelectionRequest{}, false
+	}
+
+	return pointSelectSelectionRequest{PlanVersionID: *req.PlanVersionID, ExpectedEvaluationGeneration: req.ExpectedEvaluationGeneration}, true
 }
 
 func pointConfirmRequest(c *gin.Context, input PointBuyerSession) (int, uuid.UUID, bool) {

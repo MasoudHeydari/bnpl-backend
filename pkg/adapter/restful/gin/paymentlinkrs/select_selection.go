@@ -9,8 +9,8 @@ import (
 
 // SelectSelection handles PUT .../checkout/sessions/{session_token}/selection.
 //
-//	@Summary		Select payment-link credit kind
-//	@Description	JWT customer selects an exact eligible plan_version_id for a Point link, or a credit_kind for an Outlet link, and receives an approved Offer or safe denial. Point choices consume the expected evaluation generation; identical replay returns the same decision. No OTP.
+//	@Summary		Select payment-link financing
+//	@Description	Authenticated Point: send only plan_version_id (exact current eligible UUID); Outlet: send only credit_kind (pay_in_installments or pay_next_month). Both require expected_evaluation_generation from the latest session response. A success returns an Offer or safe denial; Point selection consumes the generation and exact replay returns the same Decision. A stale generation or unavailable plan conflicts (409); ambiguous or incomplete selection fails validation (422). Unknown fields or malformed JSON fail (400). No OTP.
 //	@Tags			Payment Links
 //	@Accept			json
 //	@Produce		json
@@ -23,12 +23,13 @@ import (
 //	@Param			X-Trace-Id				header		string						false	"Optional; reused when present otherwise generated. Always returned."
 //	@Param			X-Request-Id			header		string						false	"Optional; reused when present otherwise generated. Always returned."
 //	@Param			X-Correlation-Id		header		string						false	"Optional; reused when present otherwise generated. Always returned."
-//	@Param			body					body		selectSelectionRequest		true	"Credit-kind selection"
+//	@Param			body					body		selectSelectionRequest		true	"Point: plan_version_id only; Outlet: credit_kind only; expected_evaluation_generation required"
 //	@Success		200						{object}	SelectSelectionSuccessSchema	"Selection updated"
 //	@Failure		400						{object}	serdser.ErrorResponse
 //	@Failure		401						{object}	serdser.ErrorResponse
 //	@Failure		403						{object}	serdser.ErrorResponse
 //	@Failure		404						{object}	serdser.ErrorResponse
+//	@Failure		409						{object}	serdser.ErrorResponse
 //	@Failure		422						{object}	serdser.ErrorResponse
 //	@Failure		500						{object}	serdser.ErrorResponse
 //	@Header			200						{string}	X-Trace-Id			"Always set: reuse inbound value or generate"
@@ -46,6 +47,9 @@ import (
 //	@Header			404						{string}	X-Trace-Id			"Always set: reuse inbound value or generate"
 //	@Header			404						{string}	X-Request-Id		"Always set: reuse inbound value or generate"
 //	@Header			404						{string}	X-Correlation-Id	"Always set: reuse inbound value or generate"
+//	@Header			409						{string}	X-Trace-Id			"Always set: reuse inbound value or generate"
+//	@Header			409						{string}	X-Request-Id		"Always set: reuse inbound value or generate"
+//	@Header			409						{string}	X-Correlation-Id	"Always set: reuse inbound value or generate"
 //	@Header			422						{string}	X-Trace-Id			"Always set: reuse inbound value or generate"
 //	@Header			422						{string}	X-Request-Id		"Always set: reuse inbound value or generate"
 //	@Header			422						{string}	X-Correlation-Id	"Always set: reuse inbound value or generate"
