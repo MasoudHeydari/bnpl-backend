@@ -68,3 +68,19 @@ func (input EligibilityInput) SellingPointDenialReason() string {
 
 	return ""
 }
+
+// SupportsSellingPointCurrency uses accepted Point terms rather than legacy
+// merchant-wide provisioning for Point sales. Outlet behavior is unchanged.
+func (input EligibilityInput) SupportsSellingPointCurrency() bool {
+	if input.AcceptancePoint != nil {
+		return input.AcceptedPointCurrency != "" && input.AcceptedPointCurrency == input.Currency
+	}
+
+	for _, supported := range input.MerchantProfile.Currencies {
+		if supported == input.Currency {
+			return true
+		}
+	}
+
+	return false
+}

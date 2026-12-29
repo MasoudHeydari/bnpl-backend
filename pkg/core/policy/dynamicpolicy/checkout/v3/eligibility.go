@@ -34,7 +34,7 @@ func (p policyV3) EvaluateEligibility(input checkout.EligibilityInput) checkout.
 		return denyEligibility(result, model.JurisdictionMismatchDecisionReason)
 	}
 
-	if !supportsCurrency(input.MerchantProfile.Currencies, input.Currency) {
+	if !input.SupportsSellingPointCurrency() {
 		return denyEligibility(result, model.CurrencyNotSupportedDecisionReason)
 	}
 
@@ -99,14 +99,4 @@ func checkMerchantMaxAmount(
 	}
 
 	return "", true
-}
-
-func supportsCurrency(currencies []model.Currency, currency model.Currency) bool {
-	for _, supported := range currencies {
-		if supported == currency {
-			return true
-		}
-	}
-
-	return false
 }

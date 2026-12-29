@@ -37,7 +37,7 @@ func TestCheckoutPoliciesEvaluateExactAcceptancePoint(t *testing.T) {
 			input := checkout.EligibilityInput{
 				Now: now, RequestedAmountMinor: 1000, Currency: "IRR",
 				CustomerProfile: model.CustomerProfile{Status: model.ActiveCustomerStatus, Jurisdiction: model.IRJurisdiction},
-				MerchantProfile: merchant, AcceptancePoint: &point,
+				MerchantProfile: merchant, AcceptancePoint: &point, AcceptedPointCurrency: "IRR",
 				HasCreditAccount: true,
 				CreditAccount:    model.CreditAccount{Status: model.ActiveCreditAccountStatus, Currency: "IRR", LimitAmountMinor: 5000},
 			}
@@ -54,7 +54,23 @@ func TestCheckoutPoliciesEvaluateExactAcceptancePoint(t *testing.T) {
 			live.MerchantProfile.Status = model.PendingReviewMerchantStatus
 			live.AcceptancePoint = &published
 			live.PublishedPointActivationRevision = 2
+			live.MerchantProfile.Currencies = nil
+			live.MerchantProfile.Currency = ""
+			live.MerchantProfile.MaxAmountMinor = 0
 			require.Equal(t, model.ApprovedDecisionOutcome, policy.EvaluateEligibility(live).Outcome)
+			missingCurrency := live
+			missingCurrency.AcceptedPointCurrency = ""
+			missingCurrency.MerchantProfile.Currencies = []model.Currency{"IRR"}
+			require.Equal(t, []string{model.CurrencyNotSupportedDecisionReason}, policy.EvaluateEligibility(missingCurrency).ReasonCodes)
+			wrongCurrency := missingCurrency
+			wrongCurrency.AcceptedPointCurrency = "USD"
+			require.Equal(t, []string{model.CurrencyNotSupportedDecisionReason}, policy.EvaluateEligibility(wrongCurrency).ReasonCodes)
+			outletCurrency := input
+			outletCurrency.AcceptancePoint = nil
+			outletCurrency.MerchantOutlet = &model.MerchantOutlet{ExternalMerchantID: merchant.ExternalMerchantID, Status: model.ActiveOutletStatus}
+			require.Equal(t, model.ApprovedDecisionOutcome, policy.EvaluateEligibility(outletCurrency).Outcome)
+			outletCurrency.MerchantProfile.Currencies = nil
+			require.Equal(t, []string{model.CurrencyNotSupportedDecisionReason}, policy.EvaluateEligibility(outletCurrency).ReasonCodes)
 			stale := live
 			stale.PublishedPointActivationRevision = 1
 			require.Equal(t, model.DeniedDecisionOutcome, policy.EvaluateEligibility(stale).Outcome)

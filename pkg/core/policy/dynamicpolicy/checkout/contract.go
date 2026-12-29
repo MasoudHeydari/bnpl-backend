@@ -157,6 +157,8 @@ type EligibilityInput struct {
 	// evaluation must supply AcceptancePoint instead, never both.
 	MerchantOutlet  *model.MerchantOutlet
 	AcceptancePoint *model.MerchantAcceptancePoint
+	// AcceptedPointCurrency is the currency of the locked, accepted Annex for the exact Point and plan.
+	AcceptedPointCurrency model.Currency
 	// PublishedPointActivationRevision is the exact current revision of the locked published link; zero is internal preparation.
 	PublishedPointActivationRevision int64
 	// CreditAccount is the customer's current BNPL credit-capacity snapshot.
