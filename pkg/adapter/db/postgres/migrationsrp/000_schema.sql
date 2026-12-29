@@ -5977,12 +5977,16 @@ CREATE TABLE IF NOT EXISTS repayment_batches (
     CONSTRAINT chk_repayment_batches_total CHECK (total_amount_minor > 0),
     CONSTRAINT chk_repayment_batches_revision CHECK (snapshot_revision >= 0 AND version > 0),
     CONSTRAINT chk_repayment_batches_snapshot_binding CHECK (
-        (financial_collection_payment_id IS NULL AND snapshot_revision = 0
-            AND snapshot_fingerprint IS NULL AND snapshot_accepted_at IS NULL AND snapshot_expires_at IS NULL)
-        OR (financial_collection_payment_id IS NOT NULL AND snapshot_revision > 0
+        (
+            financial_collection_payment_id IS NULL AND snapshot_revision = 0
+            AND snapshot_fingerprint IS NULL AND snapshot_accepted_at IS NULL AND snapshot_expires_at IS NULL
+        )
+        OR (
+            financial_collection_payment_id IS NOT NULL AND snapshot_revision > 0
             AND snapshot_fingerprint IS NOT NULL AND snapshot_fingerprint ~ '^[0-9a-f]{64}$'
             AND snapshot_accepted_at IS NOT NULL AND snapshot_expires_at IS NOT NULL
-            AND snapshot_expires_at = snapshot_accepted_at + interval '10 minutes')
+            AND snapshot_expires_at = snapshot_accepted_at + interval '10 minutes'
+        )
     ),
     CONSTRAINT chk_repayment_batches_currency CHECK (currency IN ('IRR', 'EUR', 'USD')),
     CONSTRAINT chk_repayment_batches_status CHECK (status IN (
