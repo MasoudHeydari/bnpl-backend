@@ -160,7 +160,11 @@ func TestCollectionDoesNotReportProviderSuccessAsPosted(t *testing.T) {
 	started, err := client.GetBySource(ctx, plan.ID)
 	require.NoError(t, err)
 	require.Equal(t, external.RequiresCustomerAction, started.Status)
-	require.EqualValues(t, 2, started.SnapshotRevision)
+	require.EqualValues(t, 1, started.SnapshotRevision)
+	require.EqualValues(t, 2, started.AggregateRevision)
+	require.NotEmpty(t, started.PaymentAttemptID)
+	require.NotEqual(t, started.PaymentIntentID, started.PaymentAttemptID)
+	require.NotEqual(t, started.PaymentSessionID, started.PaymentAttemptID)
 
 	replayed, err := client.Start(
 		ctx,
@@ -187,7 +191,8 @@ func TestCollectionDoesNotReportProviderSuccessAsPosted(t *testing.T) {
 	require.NoError(t, err)
 	pending, err := client.GetByID(ctx, prepared.CollectionPaymentID)
 	require.NoError(t, err)
-	require.EqualValues(t, 3, pending.SnapshotRevision)
+	require.EqualValues(t, 1, pending.SnapshotRevision)
+	require.EqualValues(t, 3, pending.AggregateRevision)
 	require.Equal(t, external.ProviderSucceeded, pending.ProviderOutcome)
 	require.False(t, pending.IsAuthoritativelySettled())
 	require.Empty(t, pending.PostedAllocations)
@@ -196,7 +201,11 @@ func TestCollectionDoesNotReportProviderSuccessAsPosted(t *testing.T) {
 	require.NoError(t, err)
 	posted, err := client.GetByID(ctx, prepared.CollectionPaymentID)
 	require.NoError(t, err)
-	require.EqualValues(t, 4, posted.SnapshotRevision)
+	require.EqualValues(t, 1, posted.SnapshotRevision)
+	require.EqualValues(t, 4, posted.AggregateRevision)
+	require.Equal(t, started.PaymentAttemptID, posted.PaymentAttemptID)
+	require.Equal(t, started.PaymentIntentID, posted.PaymentIntentID)
+	require.Equal(t, started.PaymentSessionID, posted.PaymentSessionID)
 	require.True(t, posted.IsAuthoritativelySettled())
 	require.NoError(t, external.VerifyPostedAllocations(plan, posted))
 

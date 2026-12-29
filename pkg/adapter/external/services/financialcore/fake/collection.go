@@ -106,6 +106,7 @@ func (c *Client) Prepare(ctx context.Context, plan collectionpayment.Plan, key s
 			CollectionPaymentID: externalID(),
 			SourceID:            plan.ID,
 			SnapshotRevision:    1,
+			AggregateRevision:   1,
 			Status:              external.Prepared,
 			ProviderOutcome:     external.ProviderNotStarted,
 			PostingOutcome:      external.NotPosted,
@@ -252,10 +253,11 @@ func (c *Client) Start(
 	entry.startDigest = digest
 	entry.startKey = key
 	entry.outcome = outcome
-	entry.snapshot.SnapshotRevision++
+	entry.snapshot.AggregateRevision++
 	entry.snapshot.Status = external.RequiresCustomerAction
 	entry.snapshot.ProviderOutcome = external.ProviderPending
 	entry.snapshot.PaymentIntentID = externalID()
+	entry.snapshot.PaymentAttemptID = externalID()
 	entry.snapshot.PaymentSessionID = externalID()
 	entry.snapshot.PaymentLink = c.paymentURL(entry.snapshot.PaymentSessionID)
 	c.collectionStartKeys[key] = entry
@@ -400,7 +402,7 @@ func (c *Client) SetCollectionOutcome(id string, status external.CollectionStatu
 func (c *Client) setCollectionOutcome(entry *collection, status external.CollectionStatus) {
 	now := c.clock.Now().UTC()
 	entry.snapshot.Status = status
-	entry.snapshot.SnapshotRevision++
+	entry.snapshot.AggregateRevision++
 	switch status {
 	case external.AccountingPending:
 		entry.snapshot.ProviderOutcome = external.ProviderSucceeded

@@ -9,9 +9,28 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/parstis/bnpl-backend/pkg/core/collectionpayment"
+	extcollection "github.com/parstis/bnpl-backend/pkg/core/external/collectionpayment"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 )
+
+// validateCollectionSnapshotIdentity runs before a status observation is exposed
+// to the customer or applied economically. Only the first FC acceptance can
+// bind a new collection identity; later aggregate revisions do not replace it.
+func validateCollectionSnapshotIdentity(row repo.RepaymentBatchRow, result extcollection.Result) error {
+	const op = "repaymentbatchuc.validateCollectionSnapshotIdentity"
+
+	if result.SourceID != row.ID || result.CollectionPaymentID == "" || result.SnapshotRevision < 1 {
+		return fmt.Errorf("%s: missing or mismatched collection source", op)
+	}
+
+	if row.FinancialCollectionPaymentID != nil &&
+		(*row.FinancialCollectionPaymentID != result.CollectionPaymentID || row.SnapshotRevision != result.SnapshotRevision) {
+		return fmt.Errorf("%s: accepted collection snapshot identity changed", op)
+	}
+
+	return nil
+}
 
 func planFromRow(row repo.RepaymentBatchRow) (collectionpayment.Plan, error) {
 	var plan collectionpayment.Plan

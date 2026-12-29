@@ -44,7 +44,16 @@ func (uc *UseCase) StartPayment(ctx context.Context, id uuid.UUID, key, provider
 
 	if row.Status != model.PreparedRepaymentBatchStatus && row.Status != model.StartingRepaymentBatchStatus {
 		// Query an existing in-flight attempt; never issue a new START.
-		return uc.financial.GetByID(ctx, *row.FinancialCollectionPaymentID)
+		result, err := uc.financial.GetByID(ctx, *row.FinancialCollectionPaymentID)
+		if err != nil {
+			return extcollection.Result{}, err
+		}
+
+		if err := validateCollectionSnapshotIdentity(row, result); err != nil {
+			return extcollection.Result{}, err
+		}
+
+		return result, nil
 	}
 
 	// Record the immutable Start parameters BEFORE crossing the network.
@@ -67,9 +76,9 @@ func (uc *UseCase) StartPayment(ctx context.Context, id uuid.UUID, key, provider
 		return extcollection.Result{}, err
 	}
 
-	if result.CollectionPaymentID != *row.FinancialCollectionPaymentID || result.SourceID != row.ID {
+	if err := validateCollectionSnapshotIdentity(row, result); err != nil {
 		uc.scheduleReconciliation(ctx, row, row.FinancialCollectionPaymentID, row.SnapshotRevision, nil)
-		return extcollection.Result{}, fmt.Errorf("FC Start response changed collection identity")
+		return extcollection.Result{}, err
 	}
 
 	uc.scheduleReconciliation(ctx, row, row.FinancialCollectionPaymentID, row.SnapshotRevision, nil)

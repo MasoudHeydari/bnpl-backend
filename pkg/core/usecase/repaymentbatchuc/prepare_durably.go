@@ -81,7 +81,16 @@ func (uc *UseCase) PrepareDurably(ctx context.Context, plan collectionpayment.Pl
 	// logical batch. The original source identity is immutable.
 	if row.FinancialCollectionPaymentID != nil &&
 		*row.FinancialCollectionPaymentID != "" {
-		return uc.financial.GetByID(ctx, *row.FinancialCollectionPaymentID)
+		result, err := uc.financial.GetByID(ctx, *row.FinancialCollectionPaymentID)
+		if err != nil {
+			return extcollection.Result{}, err
+		}
+
+		if err := validateCollectionSnapshotIdentity(row, result); err != nil {
+			return extcollection.Result{}, err
+		}
+
+		return result, nil
 	}
 
 	// Prepare itself is FC-idempotent for the immutable source and key. Calling
@@ -92,9 +101,9 @@ func (uc *UseCase) PrepareDurably(ctx context.Context, plan collectionpayment.Pl
 		return extcollection.Result{}, err
 	}
 
-	if result.SourceID != plan.ID || result.CollectionPaymentID == "" || result.SnapshotRevision < 1 {
+	if err := validateCollectionSnapshotIdentity(row, result); err != nil {
 		uc.scheduleReconciliation(ctx, row, nil, 0, nil)
-		return extcollection.Result{}, fmt.Errorf("FC returned a mismatched/incomplete prepared collection")
+		return extcollection.Result{}, err
 	}
 
 	// Preparing may race an earlier error path that scheduled reconciliation.

@@ -247,7 +247,7 @@ func Create[Q postgres.Queryer](
 }
 
 // Advance commits a single local orchestration step with optimistic fencing.
-// A stale worker never overwrites a newer revision or a different FC identity.
+// A stale worker never overwrites local state or the accepted FC snapshot.
 func Advance[Q postgres.Queryer](
 	ctx context.Context, q Q, id uuid.UUID, expectedVersion int64, status model.RepaymentBatchStatus,
 	financialID *string, revision int64, nextPoll *time.Time, reason *string, at time.Time,
@@ -260,7 +260,7 @@ func Advance[Q postgres.Queryer](
 	UPDATE repayment_batches SET
 		status=$3,
 		financial_collection_payment_id=COALESCE(financial_collection_payment_id,$4),
-		snapshot_revision=GREATEST(snapshot_revision,$5),
+		snapshot_revision=CASE WHEN snapshot_revision=0 THEN $5 ELSE snapshot_revision END,
 		next_reconciliation_at=$6,
 		last_reason_code=$7,
 		version=version+1,
@@ -268,7 +268,7 @@ func Advance[Q postgres.Queryer](
 	WHERE id=$1 AND version=$2
 	  AND ($4::text IS NULL OR financial_collection_payment_id IS NULL
 	       OR financial_collection_payment_id=$4)
-	  AND ($5=0 OR snapshot_revision<=$5)
+	  AND ($5=0 OR snapshot_revision=0 OR snapshot_revision=$5)
 	RETURNING` + columns
 	row, err := postgres.QueryOne[repo.RepaymentBatchRow](
 		ctx, q, "advance repayment batch", query, id, expectedVersion, status, financialID,

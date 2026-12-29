@@ -7,7 +7,7 @@ const Migration = "000_schema.sql"
 const policyRevisionTrigger = "bump_managed_policy_assignment_revision"
 
 // MigrationSHA256 fingerprints the reviewed baseline schema SQL.
-const MigrationSHA256 = "sha256:59b382a8159defe064b610a6456cdc333e7d220b60c67f18652caeb000e592a2"
+const MigrationSHA256 = "sha256:249cb87fe63a4a61f5fc2c18355ebee323304c3069b1740b6f01e6b9674d1695"
 
 var managed = []Invariant{
 	{
@@ -672,6 +672,14 @@ var managed = []Invariant{
 		TriggerType:    17,
 		Deferred:       true,
 		FunctionSHA256: "68ef13ed1a3a83a9bf995d0a2bc3fc5f47286566c5d629097cd6762ab732e395",
+	},
+	{
+		Name: "guard_repayment_batch_snapshot", Description: "An accepted collection snapshot and first Start command cannot change.",
+		Owner: "RepaymentBatch", Schema: "bnpl", Table: "repayment_batches",
+		Trigger: "guard_repayment_batch_snapshot", Function: "guard_repayment_batch_snapshot", Migration: Migration,
+		Guidance: "Inspect immutable collection source and first Start identity; restore through a reviewed migration.",
+		Code:     "pkg/adapter/db/postgres/repaymentbatchrp", EnabledState: "O", TriggerType: 19,
+		FunctionSHA256: "160ae5406200efd5ee2e7bf3cae6042e2953ab4ff42ad2f31c41bc0077a94f67",
 	},
 	{
 		Name:           "repayment_batch_claim_guard",

@@ -64,17 +64,22 @@ type PostedAllocation struct {
 type Result struct {
 	CollectionPaymentID string
 	SourceID            uuid.UUID
-	SnapshotRevision    int64
-	Status              CollectionStatus
-	ProviderOutcome     ProviderOutcome
-	PostingOutcome      PostingOutcome
-	PaymentIntentID     string
-	PaymentSessionID    string
-	PaymentLink         string
-	ProviderPaidAt      *time.Time
-	PostedAt            *time.Time
-	PostedAllocations   []PostedAllocation
-	ReasonCode          string
+	// SnapshotRevision identifies the immutable accepted debt snapshot.
+	SnapshotRevision int64
+	// AggregateRevision advances with provider/accounting lifecycle observations.
+	// It must never replace the expected snapshot revision of a command.
+	AggregateRevision int64
+	Status            CollectionStatus
+	ProviderOutcome   ProviderOutcome
+	PostingOutcome    PostingOutcome
+	PaymentIntentID   string
+	PaymentAttemptID  string
+	PaymentSessionID  string
+	PaymentLink       string
+	ProviderPaidAt    *time.Time
+	PostedAt          *time.Time
+	PostedAllocations []PostedAllocation
+	ReasonCode        string
 }
 
 // IsAuthoritativelySettled requires both successful collection and completed

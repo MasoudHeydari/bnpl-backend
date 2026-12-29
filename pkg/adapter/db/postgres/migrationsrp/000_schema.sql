@@ -5907,6 +5907,10 @@ CREATE TABLE IF NOT EXISTS repayment_batches (
     CONSTRAINT uq_repayment_batches_financial_id UNIQUE (financial_collection_payment_id),
     CONSTRAINT chk_repayment_batches_total CHECK (total_amount_minor > 0),
     CONSTRAINT chk_repayment_batches_revision CHECK (snapshot_revision >= 0 AND version > 0),
+    CONSTRAINT chk_repayment_batches_snapshot_binding CHECK (
+        (financial_collection_payment_id IS NULL AND snapshot_revision = 0)
+        OR (financial_collection_payment_id IS NOT NULL AND snapshot_revision > 0)
+    ),
     CONSTRAINT chk_repayment_batches_currency CHECK (currency IN ('IRR', 'EUR', 'USD')),
     CONSTRAINT chk_repayment_batches_status CHECK (status IN (
         'created', 'prepared', 'starting', 'requires_action', 'reconciling',
@@ -5916,6 +5920,37 @@ CREATE TABLE IF NOT EXISTS repayment_batches (
         (start_idempotency_key IS NULL) = (start_fingerprint IS NULL)
     )
 );
+
+-- After first FC acceptance the snapshot identity and first Start identity
+-- are immutable. Aggregate/provider observations do not revise the debt.
+CREATE FUNCTION bnpl.guard_repayment_batch_snapshot()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SET search_path = pg_catalog, bnpl
+AS $body$
+BEGIN
+    IF OLD.financial_collection_payment_id IS NOT NULL AND (
+        NEW.financial_collection_payment_id IS DISTINCT FROM OLD.financial_collection_payment_id
+        OR NEW.snapshot_revision IS DISTINCT FROM OLD.snapshot_revision
+    ) THEN
+        RAISE EXCEPTION
+            USING ERRCODE = 'BN004', CONSTRAINT = 'repayment_batch_snapshot_immutable', MESSAGE = 'Accepted collection snapshot identity cannot change';
+    END IF;
+    IF OLD.start_idempotency_key IS NOT NULL AND (
+        NEW.start_idempotency_key IS DISTINCT FROM OLD.start_idempotency_key
+        OR NEW.start_fingerprint IS DISTINCT FROM OLD.start_fingerprint
+    ) THEN
+        RAISE EXCEPTION
+            USING ERRCODE = 'BN004', CONSTRAINT = 'repayment_batch_start_immutable', MESSAGE = 'First collection start identity cannot change';
+    END IF;
+    RETURN NEW;
+END
+$body$;
+
+CREATE TRIGGER guard_repayment_batch_snapshot
+BEFORE UPDATE ON repayment_batches
+FOR EACH ROW
+EXECUTE FUNCTION bnpl.guard_repayment_batch_snapshot();
 
 CREATE INDEX IF NOT EXISTS idx_repayment_batches_reconcile_due
 ON repayment_batches (next_reconciliation_at, created_at)
@@ -8528,6 +8563,7 @@ GRANT SELECT, INSERT ON bnpl.collections_cases TO bnpl;
 GRANT SELECT, INSERT ON bnpl.collections_case_events TO bnpl;
 
 GRANT SELECT, INSERT ON bnpl.repayment_batches TO bnpl;
+GRANT EXECUTE ON FUNCTION bnpl.guard_repayment_batch_snapshot() TO bnpl;
 
 GRANT UPDATE (
     financial_collection_payment_id,

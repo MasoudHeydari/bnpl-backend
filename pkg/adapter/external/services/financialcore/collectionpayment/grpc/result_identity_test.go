@@ -1,0 +1,40 @@
+package grpc
+
+import (
+	"testing"
+
+	"github.com/google/uuid"
+	"github.com/stretchr/testify/require"
+
+	collectionpb "github.com/parstis/bnpl-backend/gen/proto/financial/collectionpayment/v1"
+	commonpb "github.com/parstis/bnpl-backend/gen/proto/financial/common/v1"
+)
+
+func TestCollectionStatusKeepsSnapshotAndTechnicalIdentitiesSeparate(t *testing.T) {
+	t.Parallel()
+
+	root, collectionID := uuid.New(), uuid.NewString()
+	intent, attempt, session := uuid.NewString(), uuid.NewString(), uuid.NewString()
+	wire := &collectionpb.CollectionPaymentStatusResponse{
+		Snapshot: &collectionpb.CollectionPaymentSnapshot{
+			CollectionPaymentId: collectionID,
+			Source:              &commonpb.BusinessSourceReference{Type: "bnpl_repayment_batch", Id: root.String()},
+			Revision:            1,
+		},
+		Status:          collectionpb.CollectionPaymentStatus_COLLECTION_PAYMENT_STATUS_REQUIRES_CUSTOMER_ACTION,
+		ProviderOutcome: collectionpb.CollectionProviderOutcome_COLLECTION_PROVIDER_OUTCOME_PENDING,
+		PostingOutcome:  collectionpb.CollectionPostingOutcome_COLLECTION_POSTING_OUTCOME_NOT_POSTED,
+		PaymentIntentId: &intent, PaymentAttemptId: &attempt, PaymentSessionId: &session,
+		AggregateRevision: 23,
+	}
+	result, err := parseResult(wire)
+	require.NoError(t, err)
+	require.Equal(t, root, result.SourceID)
+	require.Equal(t, collectionID, result.CollectionPaymentID)
+	require.Equal(t, intent, result.PaymentIntentID)
+	require.Equal(t, attempt, result.PaymentAttemptID)
+	require.Equal(t, session, result.PaymentSessionID)
+	require.EqualValues(t, 1, result.SnapshotRevision)
+	require.EqualValues(t, 23, result.AggregateRevision)
+	require.False(t, result.IsAuthoritativelySettled())
+}

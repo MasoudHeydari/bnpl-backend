@@ -46,12 +46,8 @@ func (uc *UseCase) Reconcile(ctx context.Context, id uuid.UUID) (extcollection.R
 		return extcollection.Result{}, err
 	}
 
-	if result.SourceID != row.ID || result.CollectionPaymentID == "" {
-		return extcollection.Result{}, fmt.Errorf("FC collection identity mismatch")
-	}
-
-	if row.FinancialCollectionPaymentID != nil && *row.FinancialCollectionPaymentID != result.CollectionPaymentID {
-		return extcollection.Result{}, fmt.Errorf("FC collection ID changed")
+	if err := validateCollectionSnapshotIdentity(row, result); err != nil {
+		return extcollection.Result{}, err
 	}
 
 	if result.Status == extcollection.Prepared && row.StartIdempotencyKey == nil {
