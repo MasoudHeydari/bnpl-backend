@@ -178,7 +178,11 @@ WHERE c.external_subject_id=$1
 		return repo.PublishedPointBuyerSession{}, err
 	}
 
-	if !row.PlanKind.IsValid() || (row.DecisionID != nil && row.SelectedKind != row.PlanKind) ||
+	hasSelection := row.SelectedPlanID != nil && row.SelectedPlanVersionID != nil
+	if (row.SelectedPlanID == nil) != (row.SelectedPlanVersionID == nil) ||
+		(row.DecisionID != nil) != hasSelection ||
+		(hasSelection && (!row.PlanKind.IsValid() || row.SelectedKind != row.PlanKind)) ||
+		(!hasSelection && (row.PlanKind != "" || row.SelectedKind != "" || row.ContractID != nil)) ||
 		(row.ContractID != nil && row.ContractStatus == "") {
 		return repo.PublishedPointBuyerSession{}, cerr.InternalError(fmt.Errorf("%s: invalid published decision or financial binding", op))
 	}

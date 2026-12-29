@@ -710,6 +710,11 @@ func verifyPublishedPointCheckoutPreparation(
 	require.Equal(t, publication.ActivationRevision, read.ActivationRevision)
 	require.True(t, read.SourceUsable)
 	require.False(t, read.FinancialClaim)
+	require.Nil(t, read.Session.DecisionID, "a newly prepared shared-link session must not invent a decision")
+	require.Nil(t, read.Session.ContractID)
+	require.False(t, read.SelectedPlan.IsValid())
+	require.Empty(t, read.PlanKind)
+	require.NotEmpty(t, read.Plans, "eligible plans remain visible before selection")
 
 	wrongBuyer := owned
 	wrongBuyer.Subject = model.ExternalSubjectID(uuid.New())

@@ -712,6 +712,7 @@ var mutableE2ETables = []string{
 	"integration_inbox_conflicts",
 	"integration_outbox",
 	"merchant_point_eligibility_history",
+	"merchant_point_plan_controls",
 	"merchant_acceptance_point_lifecycle",
 	"merchant_acceptance_points",
 	"merchant_commission_quotes",
