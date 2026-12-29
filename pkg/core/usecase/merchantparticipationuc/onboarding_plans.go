@@ -15,6 +15,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/commandreceipt"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/permission"
+	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/agreementuc"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/policymanagementuc"
@@ -23,6 +24,7 @@ import (
 const (
 	onboardingPlanSelectionOperation = "merchant.onboarding.select_point_plans.v1"
 	maxOnboardingPlanOptions         = 100
+	onboardingPlanCatalogPageSize    = 100
 )
 
 // OnboardingPlanOption is a policy-owned offer, not an accepted Annex.
@@ -204,7 +206,11 @@ func (u *OnboardingDrafts) selectPointPlans(ctx context.Context, tx repo.Tx, sou
 	}
 
 	if len(candidates) == 0 {
-		return result, cerr.Conflict(fmt.Errorf("%s: no eligible published plan for this Point", op))
+		if len(versions) == 0 {
+			return result, nil
+		}
+
+		return result, cerr.Conflict(model.ErrPointTermsNotCovered)
 	}
 
 	if len(versions) == 0 {
@@ -242,13 +248,9 @@ func (u *OnboardingDrafts) selectPointPlans(ctx context.Context, tx repo.Tx, sou
 func pointPlanCandidates(ctx context.Context, tx repo.Tx, sources OnboardingPlanSources, point model.MerchantAcceptancePoint) ([]onboardingPlanCandidate, error) {
 	const op = "merchantparticipationuc.pointPlanCandidates"
 	planQ := sources.Plans.Tx(tx)
-	plans, err := planQ.List(ctx, repo.FinancingPlanListFilter{Status: model.ActiveFinancingPlanStatus, CatalogVisibleOnly: true, Limit: maxOnboardingPlanOptions + 1})
+	plans, err := onboardingPlanCatalog(ctx, planQ)
 	if err != nil {
-		return nil, err
-	}
-
-	if len(plans) > maxOnboardingPlanOptions {
-		return nil, cerr.ServiceUnavailable(fmt.Errorf("%s: complete plan catalog exceeds supported bound", op))
+		return nil, fmt.Errorf("%s: read complete catalog: %w", op, err)
 	}
 
 	// Match the canonical selection lock order used during activation.
@@ -283,6 +285,13 @@ func pointPlanCandidates(ctx context.Context, tx repo.Tx, sources OnboardingPlan
 		}
 
 		terms, selection, err := sources.Policies.CurrentPointFinancialTerms(ctx, tx, point, plan.Code)
+		if errors.Is(err, dynamicpolicy.ErrNotConfigured) {
+			// A missing matching policy is an unavailable product, not a
+			// platform failure. Conflicts and infrastructure errors still
+			// fail closed instead of being silently skipped.
+			continue
+		}
+
 		if err != nil {
 			return nil, err
 		}
@@ -308,4 +317,33 @@ func pointPlanCandidates(ctx context.Context, tx repo.Tx, sources OnboardingPlan
 	}
 
 	return out, nil
+}
+
+// onboardingPlanCatalog consumes the existing exclusive code cursor in full.
+// Catalog discovery is not limited by the independent per-command selection cap.
+func onboardingPlanCatalog(ctx context.Context, plans repo.FinancingPlanTxQueryer) ([]model.FinancingPlan, error) {
+	const op = "merchantparticipationuc.onboardingPlanCatalog"
+	filter := repo.FinancingPlanListFilter{
+		Status: model.ActiveFinancingPlanStatus, CatalogVisibleOnly: true, Limit: onboardingPlanCatalogPageSize,
+	}
+	out := []model.FinancingPlan{}
+	for {
+		page, err := plans.List(ctx, filter)
+		if err != nil {
+			return nil, err
+		}
+
+		for _, entry := range page {
+			if entry.Code <= filter.AfterCode {
+				return nil, fmt.Errorf("%s: non-increasing catalog cursor", op)
+			}
+
+			filter.AfterCode = entry.Code
+			out = append(out, entry)
+		}
+
+		if len(page) < filter.Limit {
+			return out, nil
+		}
+	}
 }

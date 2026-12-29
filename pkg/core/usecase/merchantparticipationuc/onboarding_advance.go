@@ -91,8 +91,8 @@ func (u *OnboardingWizardReader) AdvanceApplication(ctx context.Context, sources
 			var selection OnboardingPlanSelectionOutput
 			selection, err = sources.SelectPlans(ctx, draftID, attempt, nil)
 			out.AvailablePlans = selection.Available
-			if err == nil && len(selection.Selected) == 0 {
-				wait = "plan_selection"
+			if err == nil {
+				wait = onboardingPlanWait(selection)
 			}
 		} else {
 			wait, err = runOnboardingStage(ctx, sources, owner, auth, status)
@@ -113,6 +113,10 @@ func (u *OnboardingWizardReader) AdvanceApplication(ctx context.Context, sources
 			// No arbitrary plan selection when several current grants exist.
 			if wait == "plan_selection" {
 				out.Wizard.addBlocker("POINT_PLAN_SELECTION_REQUIRED")
+			}
+
+			if wait == "no_eligible_plan" {
+				out.Wizard.addBlocker("POINT_NO_ELIGIBLE_PLAN")
 			}
 			return out, nil
 		}
@@ -266,4 +270,16 @@ func currentOnboardingGrants(point OnboardingWizardPoint) []repo.OnboardingWizar
 func onboardingAnnexMatches(annex OnboardingWizardDocument, master model.AgreementID, grant repo.OnboardingWizardEligibility) bool {
 	return annex.MasterID != nil && *annex.MasterID == master && annex.PlanVersionID != nil && *annex.PlanVersionID == grant.PlanVersionID &&
 		annex.ApprovalRevision > 0 && annex.ApprovalRevision == grant.Revision
+}
+
+func onboardingPlanWait(selection OnboardingPlanSelectionOutput) string {
+	if len(selection.Selected) != 0 {
+		return ""
+	}
+
+	if len(selection.Available) == 0 {
+		return "no_eligible_plan"
+	}
+
+	return "plan_selection"
 }

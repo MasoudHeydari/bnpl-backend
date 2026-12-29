@@ -44,7 +44,7 @@ func (r *Runtime) CurrentPointFinancialTerms(
 
 	limits := provisioning.PointLimits()
 	if !limits.Valid() {
-		return model.PointFinancialTerms{}, nil, cerr.ServiceUnavailable(dynamicpolicy.ErrNotConfigured)
+		return model.PointFinancialTerms{}, nil, cerr.ServiceUnavailable(fmt.Errorf("%s: invalid governed point purchase limits", op))
 	}
 
 	const channel = model.PaymentLinkPurchaseChannel
@@ -115,6 +115,7 @@ func (r *Runtime) pointCommercialSelection(
 	family string,
 	facts map[string]condition.Value,
 ) (dynamicpolicy.Candidate, EvidenceInput, error) {
+	const op = "policymanagementuc.Runtime.pointCommercialSelection"
 	scopes := []dynamicpolicy.Scope{
 		{Type: dynamicpolicy.AcceptancePointScope, ID: point.ID.String()},
 		{Type: "merchant_profile", ID: point.MerchantProfileID.String()},
@@ -132,7 +133,7 @@ func (r *Runtime) pointCommercialSelection(
 	}
 
 	if !pointCommercialCandidateMatches(point, candidate) || candidate.PolicyID == "" || candidate.Version == "" {
-		return dynamicpolicy.Candidate{}, EvidenceInput{}, cerr.ServiceUnavailable(dynamicpolicy.ErrNotConfigured)
+		return dynamicpolicy.Candidate{}, EvidenceInput{}, cerr.ServiceUnavailable(fmt.Errorf("%s: selected policy provenance does not match the point", op))
 	}
 
 	// Keep the precise trusted facts used for the plan and scope resolution,
