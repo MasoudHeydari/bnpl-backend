@@ -372,6 +372,9 @@ func parseStatus(s collectionpb.CollectionPaymentStatus) external.CollectionStat
 
 	case collectionpb.CollectionPaymentStatus_COLLECTION_PAYMENT_STATUS_BANK_REVERSED:
 		return external.BankReversed
+
+	case collectionpb.CollectionPaymentStatus_COLLECTION_PAYMENT_STATUS_RELEASED:
+		return external.Released
 	}
 
 	return ""
@@ -472,6 +475,9 @@ func parseResult(s *collectionpb.CollectionPaymentStatusResponse) (external.Resu
 			ItemID: item, ComponentID: component, AllocationID: allocation,
 			AmountMinor: uint64(p.GetAmount().GetAmountMinor()), PostingReference: p.GetPostingReference(),
 		})
+	}
+	if err := parseCollectionV10Evidence(s, &r); err != nil {
+		return external.Result{}, err
 	}
 	return r, nil
 }

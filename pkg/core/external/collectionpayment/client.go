@@ -23,6 +23,7 @@ const (
 	Failed                 CollectionStatus = "failed"
 	Expired                CollectionStatus = "expired"
 	BankReversed           CollectionStatus = "bank_reversed"
+	Released               CollectionStatus = "released"
 )
 
 // ProviderOutcome separates authoritative provider evidence from accounting.
@@ -80,6 +81,11 @@ type Result struct {
 	PostedAt          *time.Time
 	PostedAllocations []PostedAllocation
 	ReasonCode        string
+	// Candidate V10 evidence retains independent payment history; absence
+	// does not authorize replacement or release.
+	ReservationReleasedAt  *time.Time
+	SepRetryLineage        *SepRetryLineage
+	ReceiptFirstAccounting *ReceiptFirstAccounting
 }
 
 // IsAuthoritativelySettled requires both successful collection and completed
