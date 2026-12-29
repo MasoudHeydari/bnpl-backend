@@ -26,6 +26,8 @@ type GetPaymentLinkSessionOutput struct {
 	NewCommitmentAllowed bool
 	// RetryPaymentAvailable refers only to the same linked contract and a resolved terminal payment.
 	RetryPaymentAvailable bool
+	SepRetryPredecessor   *model.PaymentAttemptID
+	ReplacementCreated    bool
 	// PaymentActionAttemptID is internal; it fences a Point Confirm response against current state.
 	PaymentActionAttemptID *model.PaymentAttemptID
 	// PointConfirmationObservation carries the first server observation during
@@ -79,13 +81,29 @@ func (uc *UseCase) GetPaymentLinkSession(
 		}
 	}
 
-	if output.Session.Status == model.OpenCheckoutSessionStatus && session.ContractID != nil {
+	if (output.Session.Status == model.OpenCheckoutSessionStatus || output.Session.Status == model.ProcessingCheckoutSessionStatus) && session.ContractID != nil {
 		contract, attempt, paymentRequired, loadErr := uc.loadCheckoutPaymentContext(ctx, session)
 		if loadErr != nil {
 			return GetPaymentLinkSessionOutput{}, loadErr
 		}
 
-		if paymentRequired && attempt != nil && resolvedCheckoutPaymentFailure(*attempt) && contract.AllowsCheckoutPaymentInitiationAt(now) {
+		if paymentRequired && attempt != nil {
+			output.ReplacementCreated = checkoutSepReplacementCreated(*attempt)
+			if model.CheckoutSEPPredecessorHasUnresolvedEvidence(*attempt) {
+				sourceErr := uc.checkPaymentLinkSnapshot(ctx, session)
+				if sourceErr != nil && !errors.Is(sourceErr, merchantadmission.ErrDenied) {
+					return GetPaymentLinkSessionOutput{}, sourceErr
+				}
+				if sourceErr == nil {
+					output.SepRetryPredecessor, err = uc.checkoutSepDisclosureCandidate(ctx, contract, *attempt, now)
+					if err != nil {
+						return GetPaymentLinkSessionOutput{}, err
+					}
+				}
+			}
+		}
+
+		if output.Session.Status == model.OpenCheckoutSessionStatus && paymentRequired && attempt != nil && resolvedCheckoutPaymentFailure(*attempt) && contract.AllowsCheckoutPaymentInitiationAt(now) {
 			sourceErr := uc.checkPaymentLinkSnapshot(ctx, session)
 			if sourceErr != nil && !errors.Is(sourceErr, merchantadmission.ErrDenied) {
 				return GetPaymentLinkSessionOutput{}, sourceErr

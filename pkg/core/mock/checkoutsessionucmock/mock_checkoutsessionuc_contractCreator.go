@@ -112,6 +112,78 @@ func (_c *ContractCreator_CheckoutSepActionBlocked_Call) RunAndReturn(run func(c
 	return _c
 }
 
+// CheckoutSepPredecessorIsSEP provides a mock function for the type ContractCreator
+func (_mock *ContractCreator) CheckoutSepPredecessorIsSEP(ctx context.Context, contract model.Contract, attempt model.PaymentAttempt) (bool, error) {
+	ret := _mock.Called(ctx, contract, attempt)
+
+	if len(ret) == 0 {
+		panic("no return value specified for CheckoutSepPredecessorIsSEP")
+	}
+
+	var r0 bool
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, model.Contract, model.PaymentAttempt) (bool, error)); ok {
+		return returnFunc(ctx, contract, attempt)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, model.Contract, model.PaymentAttempt) bool); ok {
+		r0 = returnFunc(ctx, contract, attempt)
+	} else {
+		r0 = ret.Get(0).(bool)
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, model.Contract, model.PaymentAttempt) error); ok {
+		r1 = returnFunc(ctx, contract, attempt)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// ContractCreator_CheckoutSepPredecessorIsSEP_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'CheckoutSepPredecessorIsSEP'
+type ContractCreator_CheckoutSepPredecessorIsSEP_Call struct {
+	*mock.Call
+}
+
+// CheckoutSepPredecessorIsSEP is a helper method to define mock.On call
+//   - ctx context.Context
+//   - contract model.Contract
+//   - attempt model.PaymentAttempt
+func (_e *ContractCreator_Expecter) CheckoutSepPredecessorIsSEP(ctx any, contract any, attempt any) *ContractCreator_CheckoutSepPredecessorIsSEP_Call {
+	return &ContractCreator_CheckoutSepPredecessorIsSEP_Call{Call: _e.mock.On("CheckoutSepPredecessorIsSEP", ctx, contract, attempt)}
+}
+
+func (_c *ContractCreator_CheckoutSepPredecessorIsSEP_Call) Run(run func(ctx context.Context, contract model.Contract, attempt model.PaymentAttempt)) *ContractCreator_CheckoutSepPredecessorIsSEP_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 model.Contract
+		if args[1] != nil {
+			arg1 = args[1].(model.Contract)
+		}
+		var arg2 model.PaymentAttempt
+		if args[2] != nil {
+			arg2 = args[2].(model.PaymentAttempt)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+		)
+	})
+	return _c
+}
+
+func (_c *ContractCreator_CheckoutSepPredecessorIsSEP_Call) Return(b bool, err error) *ContractCreator_CheckoutSepPredecessorIsSEP_Call {
+	_c.Call.Return(b, err)
+	return _c
+}
+
+func (_c *ContractCreator_CheckoutSepPredecessorIsSEP_Call) RunAndReturn(run func(ctx context.Context, contract model.Contract, attempt model.PaymentAttempt) (bool, error)) *ContractCreator_CheckoutSepPredecessorIsSEP_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // PrepareCheckoutContract provides a mock function for the type ContractCreator
 func (_mock *ContractCreator) PrepareCheckoutContract(ctx context.Context, input contractuc.CreateContractInput) (contractuc.CreateContractOutput, error) {
 	ret := _mock.Called(ctx, input)

@@ -1082,6 +1082,35 @@ definitions:
     - credit_owner_id
     - eligibility_decision_id
     type: object
+  checkoutprojection.SepRetryCandidateSchema:
+    properties:
+      admission_required:
+        type: boolean
+      customer_consent_required:
+        type: boolean
+      disclosures:
+        items:
+          $ref: '#/definitions/checkoutprojection.SepRetryDisclosureSchema'
+        type: array
+      previous_attempt_id:
+        format: uuid
+        type: string
+    type: object
+  checkoutprojection.SepRetryDisclosureSchema:
+    properties:
+      disclosure:
+        type: string
+      disclosure_version:
+        type: string
+      message:
+        type: string
+      mode:
+        allOf:
+        - $ref: '#/definitions/model.SepRetryMode'
+        enum:
+        - never_dispatched
+        - unresolved_after_window
+    type: object
   checkoutprojection.SepRetryRequest:
     properties:
       confirmed:
@@ -1269,11 +1298,15 @@ definitions:
       otp_next_issue_at:
         example: "2026-10-18T12:02:00Z"
         type: string
+      replacement_created:
+        type: boolean
       retry_after_seconds:
         example: 3
         type: integer
       retry_payment_available:
         type: boolean
+      sep_retry:
+        $ref: '#/definitions/checkoutprojection.SepRetryCandidateSchema'
       status:
         example: processing
         type: string
@@ -5724,16 +5757,16 @@ definitions:
     - IRJurisdiction
   model.MerchantAcceptancePointStatus:
     enum:
-    - pending_readiness
     - active
     - suspended
     - terminated
+    - pending_readiness
     type: string
     x-enum-varnames:
-    - PendingReadinessAcceptancePointStatus
     - ActiveAcceptancePointStatus
     - SuspendedAcceptancePointStatus
     - TerminatedAcceptancePointStatus
+    - PendingReadinessAcceptancePointStatus
   model.MerchantCommercialStatus:
     enum:
     - ""
@@ -6220,6 +6253,8 @@ definitions:
         - payment_link
       receipt:
         $ref: '#/definitions/paymentlinkrs.pointPurchaseReceiptResponse'
+      replacement_created:
+        type: boolean
       requested_amount_minor:
         type: integer
       retry_payment_available:
@@ -6232,6 +6267,8 @@ definitions:
       selected_plan_version_id:
         format: uuid
         type: string
+      sep_retry:
+        $ref: '#/definitions/checkoutprojection.SepRetryCandidateSchema'
       status:
         $ref: '#/definitions/model.CheckoutSessionStatus'
     type: object
@@ -6557,8 +6594,27 @@ definitions:
         type: string
       id:
         type: string
+      posting_outcome:
+        enum:
+        - not_posted
+        - pending
+        - posted
+        - reversal_pending
+        - reversed
+        type: string
+      provider_outcome:
+        enum:
+        - not_started
+        - pending
+        - unknown
+        - succeeded
+        - failed
+        - reversed
+        type: string
       redirect_url:
         type: string
+      replacement_created:
+        type: boolean
       sep_retry:
         $ref: '#/definitions/repaymentbatchrs.sepRetrySelectionResponse'
       status:
@@ -6616,20 +6672,17 @@ definitions:
       meta:
         $ref: '#/definitions/serdser.SuccessMeta'
     type: object
-  repaymentbatchrs.sepDisclosureResponse:
-    properties:
-      disclosure:
-        type: string
-      disclosure_version:
-        type: string
-      mode:
-        $ref: '#/definitions/model.SepRetryMode'
-    type: object
   repaymentbatchrs.sepRetrySelectionResponse:
     properties:
+      admission_required:
+        description: FC admission and explicit customer consent are required, not
+          inferred from selection.
+        type: boolean
+      customer_consent_required:
+        type: boolean
       disclosures:
         items:
-          $ref: '#/definitions/repaymentbatchrs.sepDisclosureResponse'
+          $ref: '#/definitions/checkoutprojection.SepRetryDisclosureSchema'
         type: array
       selection_id:
         type: string

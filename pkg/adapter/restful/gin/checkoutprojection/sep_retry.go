@@ -1,6 +1,8 @@
 package checkoutprojection
 
 import (
+	"context"
+	resti18n "github.com/parstis/bnpl-backend/pkg/adapter/restful/i18n"
 	"github.com/parstis/bnpl-backend/pkg/core/commandreceipt"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 )
@@ -26,4 +28,40 @@ func (r *SepRetryRequest) Selection() (*commandreceipt.CheckoutSepRetrySelection
 	}
 
 	return &selection, nil
+}
+
+// SepRetryDisclosureSchema is the versioned instruction the buyer must see
+// before requesting FC admission. It is not a financial grant.
+type SepRetryDisclosureSchema struct {
+	Mode    model.SepRetryMode `json:"mode" enums:"never_dispatched,unresolved_after_window"`
+	Version string             `json:"disclosure_version"`
+	Text    string             `json:"disclosure"`
+	Message string             `json:"message,omitempty" i18n:"localized"`
+}
+
+type SepRetryCandidateSchema struct {
+	PreviousAttemptID       model.PaymentAttemptID     `json:"previous_attempt_id" swaggertype:"string" format:"uuid"`
+	AdmissionRequired       bool                       `json:"admission_required"`
+	CustomerConsentRequired bool                       `json:"customer_consent_required"`
+	Disclosures             []SepRetryDisclosureSchema `json:"disclosures"`
+}
+
+func ProjectSepRetryCandidate(ctx context.Context, id *model.PaymentAttemptID) *SepRetryCandidateSchema {
+	if id == nil || id.IsZero() {
+		return nil
+	}
+	out := &SepRetryCandidateSchema{PreviousAttemptID: *id, AdmissionRequired: true, CustomerConsentRequired: true}
+	out.Disclosures = ProjectSepRetryDisclosures(ctx)
+	return out
+}
+
+// ProjectSepRetryDisclosures keeps the canonical consent text unchanged and
+// adds a localized explanation for the user's selected language.
+func ProjectSepRetryDisclosures(ctx context.Context) []SepRetryDisclosureSchema {
+	var out []SepRetryDisclosureSchema
+	for _, mode := range []model.SepRetryMode{model.SepRetryNeverDispatched, model.SepRetryUnresolvedAfterWindow} {
+		message, _ := resti18n.Localize(ctx, "checkout.sep_retry_disclosure", nil)
+		out = append(out, SepRetryDisclosureSchema{Mode: mode, Version: mode.DisclosureVersion(), Text: commandreceipt.CheckoutSepRetryDisclosure(mode), Message: message})
+	}
+	return out
 }

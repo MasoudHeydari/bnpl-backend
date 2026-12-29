@@ -571,3 +571,9 @@ Merchant Service است. شناسه یا نوع مستقل Presence از کار�
 
 
 برای جریان رضایت صریح SEP و آزادسازی Snapshot شروع‌نشده، [راهنمای بازپرداخت](repayment-short-link-redirect.fa.md) را ببینید.
+
+### وضعیت جداگانه درخواست جایگزینی پرداخت (FC V10)
+
+در polling تأیید Hosted و GET Checkout لینک، وجود `sep_retry` فقط امکان ارائهٔ درخواست رضایت برای تلاش مشخص BNPL است، نه مجوز پرداخت تکراری. مقدار `previous_attempt_id` را از پاسخ همان Checkout بردارید؛ همراه mode، disclosure_version و تأیید صریح مشتری و کلید ثابت همان فرمان بفرستید. کد OTP Hosted نیز به همان فرمان مقید است. `admission_required` و `customer_consent_required` مانع تفسیر این داده به‌عنوان تأیید مالی هستند. متن `disclosure` نسخه‌دار و canonical است و `message` توضیح i18n درخواست است. مقدار `replacement_created=true` فقط ثبت تلاش جایگزین با هر دو مرجع مالی را نشان می‌دهد، نه پرداخت موفق؛ نبود این فیلد به معنی شکست قطعی نیست. `retry_payment_available` همچنان فقط مربوط به Retry معمولی با نتیجهٔ قطعی قبلی است.
+
+در GET Batch، `provider_outcome` و `posting_outcome` مشاهدهٔ جداگانهٔ معتبر هستند؛ فقط `status=posted` تسویهٔ ماندگار BNPL را نشان می‌دهد. `replacement_created` در صورت وجود شواهد lineage صرفاً ساخت تلاش جایگزین را نشان می‌دهد، نه موفقیت آن. نبود فیلد اختیاری مساوی شکست یا مجوز پرداخت مجدد نیست. پس از انقضای Snapshot، مشاهدهٔ خواندنی همچنان ممکن است اما URL یا درخواست رضایت جدید اعلام نمی‌شود. هیچ شناسهٔ FC در این projection منتشر نمی‌شود.

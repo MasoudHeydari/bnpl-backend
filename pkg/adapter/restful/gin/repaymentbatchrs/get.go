@@ -71,6 +71,6 @@ func (rs *resource) Get(c *gin.Context) {
 		http.StatusOK,
 		"REPAYMENT_BATCH_RETRIEVED",
 		serdser.SuccessMessageRepaymentBatchRetrieved,
-		toCustomerPaymentResponse(view),
+		toCustomerPaymentResponse(c.Request.Context(), view),
 	)
 }

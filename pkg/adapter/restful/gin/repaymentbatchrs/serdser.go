@@ -1,15 +1,16 @@
 package repaymentbatchrs
 
 import (
+	"context"
 	"fmt"
 
 	"github.com/gin-gonic/gin"
 	"github.com/gin-gonic/gin/binding"
 	"github.com/google/uuid"
+	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/checkoutprojection"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/header"
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
-	"github.com/parstis/bnpl-backend/pkg/core/commandreceipt"
 	extcollection "github.com/parstis/bnpl-backend/pkg/core/external/collectionpayment"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/permission"
@@ -18,23 +19,23 @@ import (
 )
 
 type statusResponse struct {
-	ID               uuid.UUID                  `json:"id"`
-	Status           string                     `json:"status"`
-	TotalAmountMinor uint64                     `json:"total_amount_minor"`
-	Currency         string                     `json:"currency"`
-	RedirectURL      string                     `json:"redirect_url,omitempty"`
-	SepRetry         *sepRetrySelectionResponse `json:"sep_retry,omitempty"`
+	ID                 uuid.UUID                     `json:"id"`
+	Status             string                        `json:"status"`
+	TotalAmountMinor   uint64                        `json:"total_amount_minor"`
+	Currency           string                        `json:"currency"`
+	RedirectURL        string                        `json:"redirect_url,omitempty"`
+	SepRetry           *sepRetrySelectionResponse    `json:"sep_retry,omitempty"`
+	ProviderOutcome    extcollection.ProviderOutcome `json:"provider_outcome,omitempty" swaggertype:"string" enums:"not_started,pending,unknown,succeeded,failed,reversed"`
+	PostingOutcome     extcollection.PostingOutcome  `json:"posting_outcome,omitempty" swaggertype:"string" enums:"not_posted,pending,posted,reversal_pending,reversed"`
+	ReplacementCreated *bool                         `json:"replacement_created,omitempty"`
 }
 
 type sepRetrySelectionResponse struct {
-	SelectionID uuid.UUID               `json:"selection_id"`
-	Disclosures []sepDisclosureResponse `json:"disclosures"`
-}
-
-type sepDisclosureResponse struct {
-	Mode    model.SepRetryMode `json:"mode"`
-	Version string             `json:"disclosure_version"`
-	Text    string             `json:"disclosure"`
+	SelectionID uuid.UUID                                     `json:"selection_id"`
+	Disclosures []checkoutprojection.SepRetryDisclosureSchema `json:"disclosures"`
+	// FC admission and explicit customer consent are required, not inferred from selection.
+	AdmissionRequired       bool `json:"admission_required"`
+	CustomerConsentRequired bool `json:"customer_consent_required"`
 }
 
 type retryRequest struct {
@@ -44,16 +45,15 @@ type retryRequest struct {
 	Confirmed         bool               `json:"customer_confirmed_retry" binding:"required"`
 }
 
-func toCustomerPaymentResponse(view repaymentbatchuc.CustomerPaymentObservation) statusResponse {
+func toCustomerPaymentResponse(ctx context.Context, view repaymentbatchuc.CustomerPaymentObservation) statusResponse {
 	out := toStatusResponse(view.Batch)
 	out.RedirectURL = view.RedirectURL
+	out.ProviderOutcome = view.ProviderOutcome
+	out.PostingOutcome = view.PostingOutcome
+	out.ReplacementCreated = view.ReplacementCreated
 	if view.SelectionID != uuid.Nil {
-		out.SepRetry = &sepRetrySelectionResponse{SelectionID: view.SelectionID}
-		for _, mode := range []model.SepRetryMode{model.SepRetryNeverDispatched, model.SepRetryUnresolvedAfterWindow} {
-			out.SepRetry.Disclosures = append(out.SepRetry.Disclosures, sepDisclosureResponse{
-				Mode: mode, Version: mode.DisclosureVersion(), Text: commandreceipt.CheckoutSepRetryDisclosure(mode),
-			})
-		}
+		out.SepRetry = &sepRetrySelectionResponse{SelectionID: view.SelectionID, AdmissionRequired: true, CustomerConsentRequired: true}
+		out.SepRetry.Disclosures = checkoutprojection.ProjectSepRetryDisclosures(ctx)
 	}
 	return out
 }

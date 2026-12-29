@@ -50,7 +50,7 @@ func TestGetHostedConfirmationStatus_HTTPEnvelope(t *testing.T) {
 			http.StatusOK,
 			serdser.SuccessCodeCheckoutConfirmationStatusRetrieved,
 			serdser.SuccessMessageCheckoutConfirmationStatusRetrieved,
-			toHostedConfirmationStatusResponse(output),
+			toHostedConfirmationStatusResponse(c.Request.Context(), output),
 		)
 	})
 

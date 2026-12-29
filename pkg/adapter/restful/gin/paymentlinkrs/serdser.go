@@ -113,11 +113,13 @@ type getCheckoutSessionResponse struct {
 	Currency              model.Currency                                `json:"currency"`
 	CreditOptions         []checkoutprojection.HostedCreditOptionSchema `json:"credit_options"`
 	// NewCommitmentAllowed reflects current source-link admission, not an acceptance guarantee.
-	NewCommitmentAllowed  bool                                  `json:"new_commitment_allowed"`
-	RetryPaymentAvailable bool                                  `json:"retry_payment_available"`
-	NextAction            string                                `json:"next_action,omitempty"`
-	Offer                 *checkoutprojection.HostedOfferSchema `json:"offer,omitempty"`
-	ExpiresAt             time.Time                             `json:"expires_at"`
+	NewCommitmentAllowed  bool                                        `json:"new_commitment_allowed"`
+	RetryPaymentAvailable bool                                        `json:"retry_payment_available"`
+	SepRetry              *checkoutprojection.SepRetryCandidateSchema `json:"sep_retry,omitempty"`
+	ReplacementCreated    bool                                        `json:"replacement_created,omitempty"`
+	NextAction            string                                      `json:"next_action,omitempty"`
+	Offer                 *checkoutprojection.HostedOfferSchema       `json:"offer,omitempty"`
+	ExpiresAt             time.Time                                   `json:"expires_at"`
 }
 
 type selectSelectionResponse struct {
@@ -232,6 +234,8 @@ func toGetCheckoutSessionResponse(
 		Receipt:               toPointPurchaseReceipt(output.Receipt),
 		Description:           output.Session.PointPurchaseDescription,
 		RetryPaymentAvailable: output.RetryPaymentAvailable,
+		SepRetry:              checkoutprojection.ProjectSepRetryCandidate(ctx, output.SepRetryPredecessor),
+		ReplacementCreated:    output.ReplacementCreated,
 		NextAction:            nextAction,
 		CheckoutSessionToken:  output.Session.PublicToken.String(),
 		Status:                output.Session.Status,

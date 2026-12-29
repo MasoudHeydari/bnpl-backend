@@ -98,6 +98,11 @@ func (f *fakeContractCreator) StartVerificationTimeoutCancellation(context.Conte
 	return false, errors.New("unexpected verification timeout cancellation in confirmation fixture")
 }
 
+// The fixture supplies the already verified command-provider observation.
+func (f *fakeContractCreator) CheckoutSepPredecessorIsSEP(_ context.Context, _ model.Contract, attempt model.PaymentAttempt) (bool, error) {
+	return attempt.ProviderCode != nil && *attempt.ProviderCode == "sep", nil
+}
+
 func (f *fakeContractCreator) CheckoutSepActionBlocked(_ context.Context, _ repo.Tx, id model.PaymentAttemptID) (bool, error) {
 	return f.sepBlocked[id], nil
 }

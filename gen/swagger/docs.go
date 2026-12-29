@@ -44108,6 +44108,52 @@ const docTemplate = `{
                 }
             }
         },
+        "checkoutprojection.SepRetryCandidateSchema": {
+            "type": "object",
+            "properties": {
+                "admission_required": {
+                    "type": "boolean"
+                },
+                "customer_consent_required": {
+                    "type": "boolean"
+                },
+                "disclosures": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/checkoutprojection.SepRetryDisclosureSchema"
+                    }
+                },
+                "previous_attempt_id": {
+                    "type": "string",
+                    "format": "uuid"
+                }
+            }
+        },
+        "checkoutprojection.SepRetryDisclosureSchema": {
+            "type": "object",
+            "properties": {
+                "disclosure": {
+                    "type": "string"
+                },
+                "disclosure_version": {
+                    "type": "string"
+                },
+                "message": {
+                    "type": "string"
+                },
+                "mode": {
+                    "enum": [
+                        "never_dispatched",
+                        "unresolved_after_window"
+                    ],
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/model.SepRetryMode"
+                        }
+                    ]
+                }
+            }
+        },
         "checkoutprojection.SepRetryRequest": {
             "type": "object",
             "required": [
@@ -44350,12 +44396,18 @@ const docTemplate = `{
                     "type": "string",
                     "example": "2026-10-18T12:02:00Z"
                 },
+                "replacement_created": {
+                    "type": "boolean"
+                },
                 "retry_after_seconds": {
                     "type": "integer",
                     "example": 3
                 },
                 "retry_payment_available": {
                     "type": "boolean"
+                },
+                "sep_retry": {
+                    "$ref": "#/definitions/checkoutprojection.SepRetryCandidateSchema"
                 },
                 "status": {
                     "type": "string",
@@ -50863,16 +50915,16 @@ const docTemplate = `{
         "model.MerchantAcceptancePointStatus": {
             "type": "string",
             "enum": [
-                "pending_readiness",
                 "active",
                 "suspended",
-                "terminated"
+                "terminated",
+                "pending_readiness"
             ],
             "x-enum-varnames": [
-                "PendingReadinessAcceptancePointStatus",
                 "ActiveAcceptancePointStatus",
                 "SuspendedAcceptancePointStatus",
-                "TerminatedAcceptancePointStatus"
+                "TerminatedAcceptancePointStatus",
+                "PendingReadinessAcceptancePointStatus"
             ]
         },
         "model.MerchantCommercialStatus": {
@@ -51532,6 +51584,9 @@ const docTemplate = `{
                 "receipt": {
                     "$ref": "#/definitions/paymentlinkrs.pointPurchaseReceiptResponse"
                 },
+                "replacement_created": {
+                    "type": "boolean"
+                },
                 "requested_amount_minor": {
                     "type": "integer"
                 },
@@ -51548,6 +51603,9 @@ const docTemplate = `{
                 "selected_plan_version_id": {
                     "type": "string",
                     "format": "uuid"
+                },
+                "sep_retry": {
+                    "$ref": "#/definitions/checkoutprojection.SepRetryCandidateSchema"
                 },
                 "status": {
                     "$ref": "#/definitions/model.CheckoutSessionStatus"
@@ -52038,8 +52096,32 @@ const docTemplate = `{
                 "id": {
                     "type": "string"
                 },
+                "posting_outcome": {
+                    "type": "string",
+                    "enum": [
+                        "not_posted",
+                        "pending",
+                        "posted",
+                        "reversal_pending",
+                        "reversed"
+                    ]
+                },
+                "provider_outcome": {
+                    "type": "string",
+                    "enum": [
+                        "not_started",
+                        "pending",
+                        "unknown",
+                        "succeeded",
+                        "failed",
+                        "reversed"
+                    ]
+                },
                 "redirect_url": {
                     "type": "string"
+                },
+                "replacement_created": {
+                    "type": "boolean"
                 },
                 "sep_retry": {
                     "$ref": "#/definitions/repaymentbatchrs.sepRetrySelectionResponse"
@@ -52127,27 +52209,20 @@ const docTemplate = `{
                 }
             }
         },
-        "repaymentbatchrs.sepDisclosureResponse": {
-            "type": "object",
-            "properties": {
-                "disclosure": {
-                    "type": "string"
-                },
-                "disclosure_version": {
-                    "type": "string"
-                },
-                "mode": {
-                    "$ref": "#/definitions/model.SepRetryMode"
-                }
-            }
-        },
         "repaymentbatchrs.sepRetrySelectionResponse": {
             "type": "object",
             "properties": {
+                "admission_required": {
+                    "description": "FC admission and explicit customer consent are required, not inferred from selection.",
+                    "type": "boolean"
+                },
+                "customer_consent_required": {
+                    "type": "boolean"
+                },
                 "disclosures": {
                     "type": "array",
                     "items": {
-                        "$ref": "#/definitions/repaymentbatchrs.sepDisclosureResponse"
+                        "$ref": "#/definitions/checkoutprojection.SepRetryDisclosureSchema"
                     }
                 },
                 "selection_id": {

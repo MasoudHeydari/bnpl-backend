@@ -13,11 +13,15 @@ import (
 )
 
 // CustomerPaymentObservation is a read-only view of a durable batch and its
-// current permitted customer action. No provider call is made by this read.
+// current customer action. The optional observation comes from a read-only
+// FC query and never replaces the durable BNPL accounting status.
 type CustomerPaymentObservation struct {
-	Batch       repo.RepaymentBatchRow
-	RedirectURL string
-	SelectionID uuid.UUID
+	Batch              repo.RepaymentBatchRow
+	RedirectURL        string
+	SelectionID        uuid.UUID
+	ProviderOutcome    extcollection.ProviderOutcome
+	PostingOutcome     extcollection.PostingOutcome
+	ReplacementCreated *bool
 }
 
 func (uc *UseCase) GetForCustomer(ctx context.Context, subject model.ExternalSubjectID, id uuid.UUID) (CustomerPaymentObservation, error) {
@@ -27,7 +31,7 @@ func (uc *UseCase) GetForCustomer(ctx context.Context, subject model.ExternalSub
 	}
 	out := CustomerPaymentObservation{Batch: row}
 	if row.Status.IsTerminal() || row.FinancialCollectionPaymentID == nil ||
-		row.SnapshotExpiresAt == nil || !uc.now().Before(*row.SnapshotExpiresAt) {
+		row.SnapshotExpiresAt == nil {
 		return out, nil
 	}
 	result, err := uc.financial.GetByID(ctx, *row.FinancialCollectionPaymentID)
@@ -37,6 +41,17 @@ func (uc *UseCase) GetForCustomer(ctx context.Context, subject model.ExternalSub
 		return out, nil
 	}
 	if _, err := uc.validateAndBindSnapshot(ctx, row, result); err != nil {
+		return out, nil
+	}
+	out.ProviderOutcome = result.ProviderOutcome
+	out.PostingOutcome = result.PostingOutcome
+	if result.SepRetryLineage != nil {
+		created := result.SepRetryLineage.ReplacementPaymentIntentID != nil &&
+			result.SepRetryLineage.ReplacementPaymentAttemptID != nil
+		out.ReplacementCreated = &created
+	}
+	// Expiry suppresses customer actions, not read-only reconciliation evidence.
+	if !uc.now().Before(*row.SnapshotExpiresAt) {
 		return out, nil
 	}
 	if result.Status == extcollection.RequiresCustomerAction && !collectionPositiveEvidence(result) {

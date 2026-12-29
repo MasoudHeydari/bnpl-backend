@@ -818,3 +818,22 @@ presence type. The selected Workspace and outlet scope govern authorization.
 
 
 For explicit collection SEP retry, immutable disclosure consent, and unstarted release see [Repayment flow](repayment-short-link-redirect.en.md#collection-sep-retry-and-unstarted-snapshot-release).
+
+### Payment replacement observations (FC V10)
+
+Hosted confirmation polling and Checkout via Payment Link may return a
+`sep_retry` disclosure candidate. Use the exact BNPL `previous_attempt_id`
+from that checkout with the selected mode, disclosure version, explicit
+confirmation and stable command idempotency key; Hosted OTP is bound to the
+same command. `admission_required` and `customer_consent_required` do not
+authorize a financial action. `disclosure` is the canonical versioned
+consent text; `message` is the localized explanation. `replacement_created=true` indicates that a successor with both provider handles was recorded for this checkout, not that the provider has paid it. Its absence is not proof of failure. Ordinary
+`retry_payment_available` still refers only to a definitively resolved
+previous payment, not SEP admission.
+
+Batch GET may expose independent `provider_outcome` and `posting_outcome`
+observations; only durable BNPL `status=posted` confirms applied accounting.
+`replacement_created` reports creation evidence, not financial success.
+Missing optional evidence is neither definitive failure nor retry permission.
+Snapshot expiry suppresses customer action, not authoritative read-only
+observation. FC technical handles remain private.

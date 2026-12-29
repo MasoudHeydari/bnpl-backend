@@ -48,6 +48,22 @@ func (uc *UseCase) GetPublishedPointCheckoutSession(
 	financialConfigured := sources.RequireNewConfirmation != nil && sources.RequireNewConfirmation() == nil
 	out.NewCommitmentAllowed = sourceOpen && !stored.FinancialClaim && stored.Session.ContractID == nil && stored.SourceUsable && financialConfigured
 	out.RetryPaymentAvailable = stored.RetryPaymentAvailable && stored.SourceUsable && stored.SelectedPlanUsable && financialConfigured
+	if stored.Session.ContractID != nil && stored.CurrentPaymentAttemptID != nil &&
+		(stored.Session.Status == model.OpenCheckoutSessionStatus || stored.Session.Status == model.ProcessingCheckoutSessionStatus) {
+		contract, attempt, required, err := uc.loadCheckoutPaymentContext(ctx, stored.Session)
+		if err != nil {
+			return GetPaymentLinkSessionOutput{}, err
+		}
+		if required && attempt != nil && attempt.ID == *stored.CurrentPaymentAttemptID {
+			out.ReplacementCreated = checkoutSepReplacementCreated(*attempt)
+			if stored.SourceUsable && stored.SelectedPlanUsable && financialConfigured {
+				out.SepRetryPredecessor, err = uc.checkoutSepDisclosureCandidate(ctx, contract, *attempt, uc.clock.Now().UTC())
+				if err != nil {
+					return GetPaymentLinkSessionOutput{}, err
+				}
+			}
+		}
+	}
 	canSelect := out.NewCommitmentAllowed
 	if stored.Session.DecisionID != nil {
 		offer, err := uc.publicPointBuyerOffer(ctx, stored.Session)

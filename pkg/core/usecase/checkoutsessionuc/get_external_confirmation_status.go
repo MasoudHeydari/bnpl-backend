@@ -80,13 +80,15 @@ func (i GetExternalConfirmationStatusInput) validate() error {
 // identifiers, payment redirect URLs, customer ids, phones, or raw FC errors.
 // OTP countdown fields are informational; Backend enforces issuance independently.
 type GetExternalConfirmationStatusOutput struct {
-	Token              model.CheckoutSessionToken
-	Status             model.CheckoutSessionStatus
-	ConfirmationStatus string
-	NextAction         string
-	RetryAfterSeconds  *int
-	OTPNextIssueAt     *time.Time
-	OTPAvailability    string
+	Token               model.CheckoutSessionToken
+	Status              model.CheckoutSessionStatus
+	ConfirmationStatus  string
+	NextAction          string
+	RetryAfterSeconds   *int
+	OTPNextIssueAt      *time.Time
+	OTPAvailability     string
+	SepRetryPredecessor *model.PaymentAttemptID
+	ReplacementCreated  bool
 }
 
 // GetExternalConfirmationStatus projects durable checkout confirmation state for
@@ -166,22 +168,26 @@ func (uc *UseCase) GetExternalConfirmationStatus(
 	}
 
 	output = GetExternalConfirmationStatusOutput{
-		Token:              session.PublicToken,
-		Status:             status,
-		ConfirmationStatus: projection.confirmationStatus,
-		NextAction:         projection.nextAction,
-		RetryAfterSeconds:  projection.retryAfterSeconds,
-		OTPNextIssueAt:     otpOut.OTPNextIssueAt,
-		OTPAvailability:    otpOut.Availability,
+		Token:               session.PublicToken,
+		Status:              status,
+		ConfirmationStatus:  projection.confirmationStatus,
+		NextAction:          projection.nextAction,
+		RetryAfterSeconds:   projection.retryAfterSeconds,
+		OTPNextIssueAt:      otpOut.OTPNextIssueAt,
+		OTPAvailability:     otpOut.Availability,
+		SepRetryPredecessor: projection.sepRetryPredecessor,
+		ReplacementCreated:  projection.replacementCreated,
 	}
 
 	return output, nil
 }
 
 type confirmationStatusProjection struct {
-	confirmationStatus string
-	nextAction         string
-	retryAfterSeconds  *int
+	confirmationStatus  string
+	nextAction          string
+	retryAfterSeconds   *int
+	sepRetryPredecessor *model.PaymentAttemptID
+	replacementCreated  bool
 }
 
 func (uc *UseCase) projectConfirmationStatus(
@@ -274,7 +280,7 @@ func (uc *UseCase) projectOpenConfirmation(
 	ctx context.Context,
 	session model.CheckoutSession,
 	now time.Time,
-) (confirmationStatusProjection, error) {
+) (projection confirmationStatusProjection, err error) {
 	if session.ContractID == nil || session.ContractID.IsZero() {
 		// Durable reconfirm signal after compensation / generation invalidation:
 		// ReopenConfirmingToOpen clears confirmation_attempt_id and decision_id
@@ -299,6 +305,15 @@ func (uc *UseCase) projectOpenConfirmation(
 		return confirmationStatusProjection{}, loadErr
 	}
 
+	// This is a disclosure candidate only. The payment action and all existing
+	// financial/OTP admission decisions remain unchanged.
+	defer func() {
+		if err != nil || !paymentRequired || attempt == nil {
+			return
+		}
+		projection.replacementCreated = checkoutSepReplacementCreated(*attempt)
+		projection.sepRetryPredecessor, err = uc.checkoutSepDisclosureCandidate(ctx, contract, *attempt, now)
+	}()
 	if !paymentRequired {
 		// Merchant-funding (and similar) completion is authoritative only when
 		// CheckoutSession itself is completed. An active Contract alone is not
@@ -342,7 +357,7 @@ func (uc *UseCase) projectProcessingConfirmation(
 	ctx context.Context,
 	session model.CheckoutSession,
 	now time.Time,
-) (confirmationStatusProjection, error) {
+) (projection confirmationStatusProjection, err error) {
 	if session.ContractID == nil || session.ContractID.IsZero() {
 		return waitProjection(ConfirmationStatusProcessing), nil
 	}
@@ -352,6 +367,15 @@ func (uc *UseCase) projectProcessingConfirmation(
 		return confirmationStatusProjection{}, loadErr
 	}
 
+	// This is a disclosure candidate only. The payment action and all existing
+	// financial/OTP admission decisions remain unchanged.
+	defer func() {
+		if err != nil || !paymentRequired || attempt == nil {
+			return
+		}
+		projection.replacementCreated = checkoutSepReplacementCreated(*attempt)
+		projection.sepRetryPredecessor, err = uc.checkoutSepDisclosureCandidate(ctx, contract, *attempt, now)
+	}()
 	if !paymentRequired {
 		// Do not project completed from Contract activation alone. Checkout
 		// completion remains the authoritative customer-facing success.

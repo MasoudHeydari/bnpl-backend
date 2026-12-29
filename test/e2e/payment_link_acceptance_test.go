@@ -61,6 +61,8 @@ type paymentLinkAcceptanceData struct {
 	PaymentRequired       bool                                          `json:"payment_required"`
 	RedirectURL           string                                        `json:"redirect_url"`
 	RetryPaymentAvailable bool                                          `json:"retry_payment_available"`
+	SepRetry              *checkoutprojection.SepRetryCandidateSchema   `json:"sep_retry,omitempty"`
+	ReplacementCreated    bool                                          `json:"replacement_created"`
 	Offer                 *checkoutprojection.HostedOfferSchema         `json:"offer"`
 }
 

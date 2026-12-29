@@ -128,6 +128,16 @@ func TestE2E_HostedSEPAdmissionRequiresCommandBoundOTP(t *testing.T) {
 	fc, ok := merchant.app.External.CheckoutPaymentClient.(*financialcorefake.Client)
 	require.True(t, ok)
 	require.NoError(t, fc.SetCheckoutSEPVerifyEvidence(prev.intent, prev.remoteAttempt, financialcorefake.SEPVerifyEvidence{NeverDispatched: true}))
+	poll := callFakePartnerCheckout(t, merchant.engine, fakePartnerRequest{method: http.MethodGet, path: hosted.path + "/confirmation-status", status: http.StatusOK})
+	var observed checkoutsessionrs.HostedConfirmationStatusSuccessSchema
+	require.NoError(t, json.Unmarshal(poll.Body.Bytes(), &observed))
+	require.NotNil(t, observed.Data.SepRetry)
+	require.Equal(t, prev.previous, observed.Data.SepRetry.PreviousAttemptID)
+	require.True(t, observed.Data.SepRetry.AdmissionRequired)
+	require.True(t, observed.Data.SepRetry.CustomerConsentRequired)
+	require.False(t, observed.Data.RetryPaymentAvailable)
+	require.NotContains(t, poll.Body.String(), prev.intent)
+	require.NotContains(t, poll.Body.String(), prev.remoteAttempt)
 	notification, ok := merchant.app.External.NotificationSubmitter.(*notificationfake.Client)
 	require.True(t, ok)
 	// Move the exact test clock beyond the persisted OTP reissue window.
@@ -160,6 +170,13 @@ func TestE2E_HostedSEPAdmissionRequiresCommandBoundOTP(t *testing.T) {
 	require.NotEmpty(t, replacement.Data.RedirectURL)
 	require.NotEqual(t, initial.RedirectURL, replacement.Data.RedirectURL)
 	requireSEPLinkedReplacement(t, merchant.ctx, merchant.db, prev)
+	afterPoll := callFakePartnerCheckout(t, merchant.engine, fakePartnerRequest{method: http.MethodGet, path: hosted.path + "/confirmation-status", status: http.StatusOK})
+	var after checkoutsessionrs.HostedConfirmationStatusSuccessSchema
+	require.NoError(t, json.Unmarshal(afterPoll.Body.Bytes(), &after))
+	require.True(t, after.Data.ReplacementCreated)
+	if after.Data.SepRetry != nil {
+		require.NotEqual(t, prev.previous, after.Data.SepRetry.PreviousAttemptID)
+	}
 	// A consumed OTP is never authentication for a later operation.
 	callFakePartnerCheckout(t, merchant.engine, fakePartnerRequest{method: http.MethodPost, path: hosted.path + "/confirm", headers: headers, status: http.StatusConflict, body: sepCommandJSON(t, body)})
 	requireSEPLinkedReplacement(t, merchant.ctx, merchant.db, prev)

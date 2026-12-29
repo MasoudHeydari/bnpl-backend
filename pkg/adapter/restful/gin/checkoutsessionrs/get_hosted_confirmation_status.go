@@ -51,6 +51,6 @@ func (rs *resource) GetHostedConfirmationStatus(c *gin.Context) {
 		http.StatusOK,
 		serdser.SuccessCodeCheckoutConfirmationStatusRetrieved,
 		serdser.SuccessMessageCheckoutConfirmationStatusRetrieved,
-		toHostedConfirmationStatusResponse(output),
+		toHostedConfirmationStatusResponse(c.Request.Context(), output),
 	)
 }

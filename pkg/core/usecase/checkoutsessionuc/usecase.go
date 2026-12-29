@@ -58,6 +58,7 @@ type contractCreator interface {
 	PrepareCheckoutContract(ctx context.Context, input contractuc.CreateContractInput) (contractuc.CreateContractOutput, error)
 	SubmitPreparedCheckoutFulfillment(ctx context.Context, prepared contractuc.CreateContractOutput) (contractuc.CreateContractOutput, error)
 	CheckoutSepActionBlocked(ctx context.Context, tx repo.Tx, attemptID model.PaymentAttemptID) (bool, error)
+	CheckoutSepPredecessorIsSEP(ctx context.Context, contract model.Contract, attempt model.PaymentAttempt) (bool, error)
 }
 
 // UseCase orchestrates merchant checkout handoffs, customer identity

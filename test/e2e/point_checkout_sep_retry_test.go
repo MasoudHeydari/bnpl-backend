@@ -58,6 +58,15 @@ SELECT c.id, p.id, p.financial_payment_intent_id, p.financial_payment_attempt_id
 FROM bnpl.checkout_sessions s JOIN bnpl.contracts c ON c.id=s.contract_id
 JOIN bnpl.payment_attempts p ON p.contract_id=c.id WHERE s.public_token=$1`, created.Token).Scan(&contract, &predecessor, &intent, &attempt, &obligation, &amount))
 	require.NoError(t, fx.fc.SetCheckoutSEPVerifyEvidence(intent, attempt, financialcorefake.SEPVerifyEvidence{NeverDispatched: true}))
+	view := callPaymentLinkAcceptance(t, fx.engine, paymentLinkAcceptanceRequest{
+		method: http.MethodGet, path: path, auth: auth, status: http.StatusOK,
+	})
+	require.NotNil(t, view.SepRetry)
+	require.Equal(t, predecessor, view.SepRetry.PreviousAttemptID)
+	require.True(t, view.SepRetry.AdmissionRequired)
+	require.True(t, view.SepRetry.CustomerConsentRequired)
+	require.Len(t, view.SepRetry.Disclosures, 2)
+	require.False(t, view.RetryPaymentAvailable, "ordinary retry is not SEP admission")
 	mode := model.SepRetryNeverDispatched
 	retryBody := fmt.Sprintf(`{"evaluation_generation":%d,"sep_retry":{"previous_attempt_id":%q,"mode":%q,"disclosure_version":%q,"confirmed":true}}`, selected.EvaluationGeneration, predecessor.String(), mode, mode.DisclosureVersion())
 	retryKey := uuid.NewString()
@@ -86,6 +95,13 @@ FROM bnpl.payment_attempts p JOIN bnpl.payment_attempts old ON p.retry_of_attemp
 	require.False(t, resolved, "closure is not accounting resolution")
 	require.NotEqual(t, uuid.Nil, closed)
 	require.Equal(t, closed, granted)
+	after := callPaymentLinkAcceptance(t, fx.engine, paymentLinkAcceptanceRequest{
+		method: http.MethodGet, path: path, auth: auth, status: http.StatusOK,
+	})
+	require.True(t, after.ReplacementCreated)
+	if after.SepRetry != nil {
+		require.NotEqual(t, predecessor, after.SepRetry.PreviousAttemptID)
+	}
 	replay := callPaymentLinkAcceptance(t, fx.engine, paymentLinkAcceptanceRequest{
 		method: http.MethodPost, path: path + "/confirm", auth: auth, status: http.StatusOK, body: retryBody,
 	})
