@@ -373,6 +373,22 @@ func prepareFakeProviderCheckoutBuyer(ctx context.Context, t *testing.T, app *bo
 	return fakeProviderCheckoutCustomer{id: customerID, externalID: externalCustomer, subjectID: customerAuth.SubjectID}
 }
 
+// Allocate the second customer's independent monthly account using the same
+// governed individual eligibility already established by the test setup.
+func allocateSecondBuyerMonthlyCredit(t *testing.T, ctx context.Context, app *bootstrap.App, buyer fakeProviderCheckoutCustomer, nationalCode string) {
+	t.Helper()
+	admin := localFakeProviderActor()
+	entries, err := app.UseCases.CreditAllocation.PutEligibility(ctx, uuid.New(), creditallocationuc.EligibilityInput{NationalCode: nationalCode}, admin.SubjectID.String())
+	require.NoError(t, err)
+	require.Len(t, entries, 1)
+	id := entries[0].ID
+	_, err = app.UseCases.CreditAllocation.PutRule(ctx, creditallocationuc.RuleInput{Scope: model.IndividualCreditAllocationScope, EligibilityID: &id, Currency: model.IRRCurrency, CreditKind: model.PayNextMonthCreditKind, Strategy: model.FixedLimitCreditAllocationStrategy, FixedAmountMinor: 90_000_000}, admin.SubjectID.String())
+	require.NoError(t, err)
+	out, err := app.UseCases.CustomerCredit.AssignInitialLimit(ctx, customercredituc.AssignInitialLimitInput{SubjectID: buyer.subjectID, CreditKind: model.PayNextMonthCreditKind})
+	require.NoError(t, err)
+	require.NotNil(t, out.CreditLimit)
+}
+
 func TestE2E_FakeProviderCheckoutAndAuthoritativeActivation(t *testing.T) {
 	fixture := confirmOnboardedFakeProviderCheckout(t)
 	ctx, app, db := fixture.ctx, fixture.app, fixture.db

@@ -69,6 +69,9 @@ func (uc *UseCase) ConfirmPublishedPointCheckout(
 	}
 
 	if claim == nil {
+		if !input.Commitment.Selection.IsValid() {
+			return PointConfirmationOutput{}, checkoutOfferNotReadyError(fmt.Errorf("%s: exact selected plan is required", op))
+		}
 		if sources.RequireNewConfirmation == nil {
 			return PointConfirmationOutput{}, pointCheckoutNotReadyError(fmt.Errorf("%s: financial confirmation gate is not configured", op))
 		}
@@ -90,6 +93,7 @@ func (uc *UseCase) ConfirmPublishedPointCheckout(
 			input.Commitment.Checkout,
 			input.Commitment.Subject,
 			input.Commitment.Kind,
+			input.Commitment.Selection,
 		)
 		var prepareErr error
 

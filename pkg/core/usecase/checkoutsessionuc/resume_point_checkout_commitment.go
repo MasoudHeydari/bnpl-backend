@@ -134,8 +134,8 @@ func (uc *UseCase) readPointCommitmentProgressTx(
 		return PointCommitmentProgress{}, err
 	}
 
-	if allocation.CreditKind != input.Kind {
-		return PointCommitmentProgress{}, paymentLinkCheckoutConflictError(fmt.Errorf("%s: credit kind differs from recorded checkout", op))
+	if allocation.CreditKind != input.Kind || (input.Selection.IsValid() && allocation.FinancingPlanVersionID != input.Selection.PlanVersionID) {
+		return PointCommitmentProgress{}, paymentLinkCheckoutConflictError(fmt.Errorf("%s: credit kind or exact plan differs from recorded checkout", op))
 	}
 
 	decisionsQ := uc.decisionRepo.Tx(tx)
@@ -159,6 +159,7 @@ func (uc *UseCase) readPointCommitmentProgressTx(
 		contract.DecisionID != *binding.DecisionID || contract.CustomerID != buyer.ID ||
 		contract.MerchantProfileID != input.Checkout.MerchantProfileID || contract.MerchantOutletID != nil ||
 		contract.PurchaseChannel != model.PaymentLinkPurchaseChannel || contract.CreditKind != input.Kind ||
+		contract.FinancingPlanVersionID != allocation.FinancingPlanVersionID ||
 		(decision.Outcome != model.ApprovedDecisionOutcome && decision.Outcome != model.ConditionalDecisionOutcome) {
 		return PointCommitmentProgress{}, cerr.InternalError(fmt.Errorf("%s: inconsistent durable point checkout commitment", op))
 	}

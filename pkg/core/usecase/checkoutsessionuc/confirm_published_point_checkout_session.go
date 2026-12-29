@@ -64,7 +64,7 @@ func (uc *UseCase) ConfirmPublishedPointCheckoutSession(
 	}
 
 	return uc.ConfirmPublishedPointCheckout(ctx, sources, PointConfirmationInput{
-		Commitment:         PointCommitmentInput{Checkout: stored.Source, Subject: in.Subject, Kind: selected},
+		Commitment:         PointCommitmentInput{Checkout: stored.Source, Subject: in.Subject, Kind: selected, Selection: stored.SelectedPlan},
 		ActivationRevision: stored.ActivationRevision, CommandID: command,
 		expectedPredecessor: expectedPredecessor,
 		initialOnly:         !observation.FinancialClaim,

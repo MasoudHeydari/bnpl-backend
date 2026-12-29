@@ -20,9 +20,10 @@ type PointCommitmentSources struct {
 }
 
 type PointCommitmentInput struct {
-	Checkout model.PointCheckoutSource
-	Subject  model.ExternalSubjectID
-	Kind     model.CreditKind
+	Checkout  model.PointCheckoutSource
+	Subject   model.ExternalSubjectID
+	Kind      model.CreditKind
+	Selection model.PointActivationPlanSelection
 }
 
 type PointCommitmentOutput struct {
@@ -58,6 +59,7 @@ func (uc *UseCase) PreparePointCheckoutCommitment(
 		input.Checkout,
 		input.Subject,
 		input.Kind,
+		input.Selection,
 	)
 	if err != nil {
 		return PointCommitmentOutput{}, fmt.Errorf("%s: resolve checkout decision: %w", op, err)

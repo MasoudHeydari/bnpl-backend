@@ -145,25 +145,19 @@ func TestE2E_FreshPointFirstPurchaseWithMultiplePlans(t *testing.T) {
 	}
 	accept("/merchant/master-agreements/", *initial.Wizard.Master)
 
-	// Missing Point-specific financial policies must be visible as an
-	// exception, never an arbitrary grant. After the policy governance step
-	// the same application resumes without changing the Merchant's profile.
-	client.post(applicationPath+"/advance", merchantHeaders, nil, http.StatusServiceUnavailable)
-	stateResponse := callFakePartnerCheckout(t, router, fakePartnerRequest{method: http.MethodGet, path: "/api/v1/merchant/onboarding/status?draft_id=" + draft.Data.ID.String(), headers: merchantHeaders, status: http.StatusOK})
-	var state struct {
-		Data merchantparticipationuc.OnboardingWizardStatus `json:"data"`
-	}
-	client.decode(stateResponse, &state)
-	require.NotNil(t, state.Data.Review)
-	require.Equal(t, "eligibility_pending", state.Data.Review.Stage)
-	require.Len(t, state.Data.Points, 1)
-	point := state.Data.Points[0].ID
-	require.Equal(t, model.PendingReadinessAcceptancePointStatus, state.Data.Points[0].Status)
-	require.Empty(t, state.Data.Points[0].Eligibility)
-	require.NotNil(t, state.Data.Profile)
-	profile := state.Data.Profile.ID
-	seedAnnexPointPolicy(t, ctx, app, point, merchantcommission.FamilyCode, `{"default_rate_bps":123,"channel_rates":{},"currency":"IRR"}`)
-	seedAnnexPointPolicy(t, ctx, app, point, merchantsettlement.FamilyCode, `{"installments":[{"month_offset":1,"day_of_month":5,"share_bps":10000}],"business_day_adjustment":"none"}`)
+	// No applicable governed policy is a recoverable business wait, not a
+	// fabricated default or a per-Merchant exception. Install platform-wide
+	// policies once; the fresh Merchant need not have an UUID-specific rule.
+	missing := advance()
+	require.Equal(t, "no_eligible_plan", missing.WaitingFor)
+	require.Len(t, missing.Wizard.Points, 1)
+	point := missing.Wizard.Points[0].ID
+	require.Equal(t, model.PendingReadinessAcceptancePointStatus, missing.Wizard.Points[0].Status)
+	require.Empty(t, missing.Wizard.Points[0].Eligibility)
+	require.NotNil(t, missing.Wizard.Profile)
+	profile := missing.Wizard.Profile.ID
+	seedAnnexPolicy(t, ctx, app, "global", "*", merchantcommission.FamilyCode, `{"default_rate_bps":123,"channel_rates":{},"currency":"IRR"}`)
+	seedAnnexPolicy(t, ctx, app, "global", "*", merchantsettlement.FamilyCode, `{"installments":[{"month_offset":1,"day_of_month":5,"share_bps":10000}],"business_day_adjustment":"none"}`)
 
 	pick := advance()
 	require.Equal(t, "plan_selection", pick.WaitingFor)
@@ -372,6 +366,53 @@ WHERE c.id=$1 AND policy->>'family'='merchant_provisioning' AND jsonb_array_leng
 	require.NoError(t, db.QueryRow(ctx, `SELECT a.financing_plan_version_id,a.agreement_id FROM bnpl.checkout_sessions s JOIN bnpl.checkout_decision_allocations a ON a.decision_id=s.decision_id WHERE s.public_token=$1`, otherSession.Token).Scan(&otherPlan, &otherAnnex))
 	require.Equal(t, extraVersion.Data.ID, otherPlan)
 	require.NotEqual(t, actualAnnex, otherAnnex)
+
+	// Add a Pay Next Month product to the active Point through the merchant
+	// workflow, without creating another link or rewriting the Point revision.
+	var monthlyPlan, monthlyVersion struct {
+		Data struct {
+			ID uuid.UUID `json:"id"`
+		} `json:"data"`
+	}
+	client.decode(client.post("/admin/financing/plans", withNewCommand(adminHeaders), map[string]any{"code": "fresh_purchase_monthly", "name": "Monthly synthetic plan", "credit_kind": model.PayNextMonthCreditKind, "catalog_visible": true, "catalog_requestable": true}, http.StatusCreated), &monthlyPlan)
+	monthlyPath := "/admin/financing/plans/" + monthlyPlan.Data.ID.String()
+	client.decode(client.post(monthlyPath+"/versions", withNewCommand(adminHeaders), map[string]any{"installment_count": 1, "initial_payment_required": false}, http.StatusCreated), &monthlyVersion)
+	monthlyVersionPath := monthlyPath + "/versions/" + monthlyVersion.Data.ID.String()
+	client.post(monthlyVersionPath+"/publish", withNewCommand(adminHeaders), nil, http.StatusOK)
+	client.post(monthlyVersionPath+"/activate", withNewCommand(adminHeaders), nil, http.StatusOK)
+	monthlyID := model.FinancingPlanVersionID(monthlyVersion.Data.ID)
+	client.post(applicationPath+"/plans", withNewCommand(merchantHeaders), map[string]any{"plan_version_ids": []model.FinancingPlanVersionID{monthlyID}}, http.StatusOK)
+	monthlyIssued := advance()
+	require.Equal(t, "annex_consent", monthlyIssued.WaitingFor)
+	var monthlyDocument merchantparticipationuc.OnboardingWizardDocument
+	for _, doc := range monthlyIssued.Wizard.Points[0].Annexes {
+		if doc.PlanVersionID != nil && *doc.PlanVersionID == monthlyID {
+			monthlyDocument = doc
+		}
+	}
+	require.False(t, monthlyDocument.ID.IsZero())
+	accept("/merchant/point-annexes/", monthlyDocument)
+	monthlyReady := advance()
+	require.Equal(t, revision, monthlyReady.Wizard.Points[0].LifecycleRevision)
+	makeFakeProviderPolicy(t, app, localFakeProviderActor(), localFakeProviderActor(), configuredcheckout.FamilyCode, "merchant_profile", profile.String(), commercialCheckoutPolicyJSON(t, model.PayNextMonthCreditKind, []string{"fresh_purchase_monthly"}))
+	allocateSecondBuyerMonthlyCredit(t, ctx, app, otherBuyer, "1000000028")
+	// The existing, still-uncommitted session can choose the newly accepted
+	// version from the same shared token. No new link or payment is required.
+	monthlyOffer := callPaymentLinkAcceptance(t, router, paymentLinkAcceptanceRequest{method: http.MethodPut, path: otherPath + "/selection", auth: otherAuth, status: http.StatusOK, body: fmt.Sprintf(`{"plan_version_id":%q,"expected_evaluation_generation":%d}`, monthlyID.String(), otherOffer.EvaluationGeneration)})
+	require.NotNil(t, monthlyOffer.Offer)
+	require.Equal(t, "approved", string(monthlyOffer.Offer.Outcome))
+	require.Equal(t, model.PayNextMonthCreditKind, monthlyOffer.Offer.CreditKind)
+	otherAuth[header.IdempotencyKey] = uuid.NewString()
+	monthlyConfirmed := callPaymentLinkAcceptance(t, router, paymentLinkAcceptanceRequest{method: http.MethodPost, path: otherPath + "/confirm", auth: otherAuth, status: http.StatusOK, body: fmt.Sprintf(`{"evaluation_generation":%d}`, monthlyOffer.EvaluationGeneration)})
+	require.False(t, monthlyConfirmed.PaymentRequired)
+	require.Empty(t, monthlyConfirmed.RedirectURL)
+	monthlyResult := callPaymentLinkAcceptance(t, router, paymentLinkAcceptanceRequest{method: http.MethodGet, path: otherPath, auth: otherAuth, status: http.StatusOK})
+	require.Equal(t, model.CompletedCheckoutSessionStatus, monthlyResult.Status)
+	var actualMonthlyVersion model.FinancingPlanVersionID
+	var monthlyAttempts int
+	require.NoError(t, db.QueryRow(ctx, `SELECT c.financing_plan_version_id,(SELECT count(*) FROM bnpl.payment_attempts pa WHERE pa.contract_id=c.id) FROM bnpl.checkout_sessions s JOIN bnpl.contracts c ON c.id=s.contract_id WHERE s.public_token=$1`, otherSession.Token).Scan(&actualMonthlyVersion, &monthlyAttempts))
+	require.Equal(t, monthlyID, actualMonthlyVersion)
+	require.Zero(t, monthlyAttempts, "no-upfront purchase must not create a Payment Attempt")
 	// Suspending the shared point cannot cancel already recognized financing.
 	client.post("/merchant/onboarding/points/"+point.String()+"/lifecycle", withNewCommand(merchantHeaders), map[string]any{"expected_revision": revision, "status": "suspended", "reason": "Synthetic post-purchase lifecycle check"}, http.StatusOK)
 	var afterStatus model.ContractStatus
