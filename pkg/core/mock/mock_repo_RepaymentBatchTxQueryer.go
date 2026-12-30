@@ -42,8 +42,8 @@ func (_m *RepaymentBatchTxQueryer) EXPECT() *RepaymentBatchTxQueryer_Expecter {
 }
 
 // Advance provides a mock function for the type RepaymentBatchTxQueryer
-func (_mock *RepaymentBatchTxQueryer) Advance(ctx context.Context, id uuid.UUID, expectedVersion int64, status model.RepaymentBatchStatus, financialID *string, revision int64, nextPoll *time.Time, reason *string, at time.Time) (repo.RepaymentBatchRow, error) {
-	ret := _mock.Called(ctx, id, expectedVersion, status, financialID, revision, nextPoll, reason, at)
+func (_mock *RepaymentBatchTxQueryer) Advance(ctx context.Context, id uuid.UUID, expectedVersion int64, status model.RepaymentBatchStatus, financialID *string, revision int64, nextPoll *time.Time, reason *string, at time.Time, resetReconciliation bool) (repo.RepaymentBatchRow, error) {
+	ret := _mock.Called(ctx, id, expectedVersion, status, financialID, revision, nextPoll, reason, at, resetReconciliation)
 
 	if len(ret) == 0 {
 		panic("no return value specified for Advance")
@@ -51,16 +51,16 @@ func (_mock *RepaymentBatchTxQueryer) Advance(ctx context.Context, id uuid.UUID,
 
 	var r0 repo.RepaymentBatchRow
 	var r1 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, uuid.UUID, int64, model.RepaymentBatchStatus, *string, int64, *time.Time, *string, time.Time) (repo.RepaymentBatchRow, error)); ok {
-		return returnFunc(ctx, id, expectedVersion, status, financialID, revision, nextPoll, reason, at)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, uuid.UUID, int64, model.RepaymentBatchStatus, *string, int64, *time.Time, *string, time.Time, bool) (repo.RepaymentBatchRow, error)); ok {
+		return returnFunc(ctx, id, expectedVersion, status, financialID, revision, nextPoll, reason, at, resetReconciliation)
 	}
-	if returnFunc, ok := ret.Get(0).(func(context.Context, uuid.UUID, int64, model.RepaymentBatchStatus, *string, int64, *time.Time, *string, time.Time) repo.RepaymentBatchRow); ok {
-		r0 = returnFunc(ctx, id, expectedVersion, status, financialID, revision, nextPoll, reason, at)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, uuid.UUID, int64, model.RepaymentBatchStatus, *string, int64, *time.Time, *string, time.Time, bool) repo.RepaymentBatchRow); ok {
+		r0 = returnFunc(ctx, id, expectedVersion, status, financialID, revision, nextPoll, reason, at, resetReconciliation)
 	} else {
 		r0 = ret.Get(0).(repo.RepaymentBatchRow)
 	}
-	if returnFunc, ok := ret.Get(1).(func(context.Context, uuid.UUID, int64, model.RepaymentBatchStatus, *string, int64, *time.Time, *string, time.Time) error); ok {
-		r1 = returnFunc(ctx, id, expectedVersion, status, financialID, revision, nextPoll, reason, at)
+	if returnFunc, ok := ret.Get(1).(func(context.Context, uuid.UUID, int64, model.RepaymentBatchStatus, *string, int64, *time.Time, *string, time.Time, bool) error); ok {
+		r1 = returnFunc(ctx, id, expectedVersion, status, financialID, revision, nextPoll, reason, at, resetReconciliation)
 	} else {
 		r1 = ret.Error(1)
 	}
@@ -82,11 +82,12 @@ type RepaymentBatchTxQueryer_Advance_Call struct {
 //   - nextPoll *time.Time
 //   - reason *string
 //   - at time.Time
-func (_e *RepaymentBatchTxQueryer_Expecter) Advance(ctx any, id any, expectedVersion any, status any, financialID any, revision any, nextPoll any, reason any, at any) *RepaymentBatchTxQueryer_Advance_Call {
-	return &RepaymentBatchTxQueryer_Advance_Call{Call: _e.mock.On("Advance", ctx, id, expectedVersion, status, financialID, revision, nextPoll, reason, at)}
+//   - resetReconciliation bool
+func (_e *RepaymentBatchTxQueryer_Expecter) Advance(ctx any, id any, expectedVersion any, status any, financialID any, revision any, nextPoll any, reason any, at any, resetReconciliation any) *RepaymentBatchTxQueryer_Advance_Call {
+	return &RepaymentBatchTxQueryer_Advance_Call{Call: _e.mock.On("Advance", ctx, id, expectedVersion, status, financialID, revision, nextPoll, reason, at, resetReconciliation)}
 }
 
-func (_c *RepaymentBatchTxQueryer_Advance_Call) Run(run func(ctx context.Context, id uuid.UUID, expectedVersion int64, status model.RepaymentBatchStatus, financialID *string, revision int64, nextPoll *time.Time, reason *string, at time.Time)) *RepaymentBatchTxQueryer_Advance_Call {
+func (_c *RepaymentBatchTxQueryer_Advance_Call) Run(run func(ctx context.Context, id uuid.UUID, expectedVersion int64, status model.RepaymentBatchStatus, financialID *string, revision int64, nextPoll *time.Time, reason *string, at time.Time, resetReconciliation bool)) *RepaymentBatchTxQueryer_Advance_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
@@ -124,6 +125,10 @@ func (_c *RepaymentBatchTxQueryer_Advance_Call) Run(run func(ctx context.Context
 		if args[8] != nil {
 			arg8 = args[8].(time.Time)
 		}
+		var arg9 bool
+		if args[9] != nil {
+			arg9 = args[9].(bool)
+		}
 		run(
 			arg0,
 			arg1,
@@ -134,6 +139,7 @@ func (_c *RepaymentBatchTxQueryer_Advance_Call) Run(run func(ctx context.Context
 			arg6,
 			arg7,
 			arg8,
+			arg9,
 		)
 	})
 	return _c
@@ -144,7 +150,7 @@ func (_c *RepaymentBatchTxQueryer_Advance_Call) Return(repaymentBatchRow repo.Re
 	return _c
 }
 
-func (_c *RepaymentBatchTxQueryer_Advance_Call) RunAndReturn(run func(ctx context.Context, id uuid.UUID, expectedVersion int64, status model.RepaymentBatchStatus, financialID *string, revision int64, nextPoll *time.Time, reason *string, at time.Time) (repo.RepaymentBatchRow, error)) *RepaymentBatchTxQueryer_Advance_Call {
+func (_c *RepaymentBatchTxQueryer_Advance_Call) RunAndReturn(run func(ctx context.Context, id uuid.UUID, expectedVersion int64, status model.RepaymentBatchStatus, financialID *string, revision int64, nextPoll *time.Time, reason *string, at time.Time, resetReconciliation bool) (repo.RepaymentBatchRow, error)) *RepaymentBatchTxQueryer_Advance_Call {
 	_c.Call.Return(run)
 	return _c
 }
@@ -258,8 +264,8 @@ func (_c *RepaymentBatchTxQueryer_BindAcceptance_Call) RunAndReturn(run func(ctx
 }
 
 // BindStart provides a mock function for the type RepaymentBatchTxQueryer
-func (_mock *RepaymentBatchTxQueryer) BindStart(ctx context.Context, id uuid.UUID, key string, fingerprint string, request []byte, at time.Time) (repo.RepaymentBatchRow, error) {
-	ret := _mock.Called(ctx, id, key, fingerprint, request, at)
+func (_mock *RepaymentBatchTxQueryer) BindStart(ctx context.Context, id uuid.UUID, key string, fingerprint string, request []byte, at time.Time, pollAt time.Time) (repo.RepaymentBatchRow, error) {
+	ret := _mock.Called(ctx, id, key, fingerprint, request, at, pollAt)
 
 	if len(ret) == 0 {
 		panic("no return value specified for BindStart")
@@ -267,16 +273,16 @@ func (_mock *RepaymentBatchTxQueryer) BindStart(ctx context.Context, id uuid.UUI
 
 	var r0 repo.RepaymentBatchRow
 	var r1 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, uuid.UUID, string, string, []byte, time.Time) (repo.RepaymentBatchRow, error)); ok {
-		return returnFunc(ctx, id, key, fingerprint, request, at)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, uuid.UUID, string, string, []byte, time.Time, time.Time) (repo.RepaymentBatchRow, error)); ok {
+		return returnFunc(ctx, id, key, fingerprint, request, at, pollAt)
 	}
-	if returnFunc, ok := ret.Get(0).(func(context.Context, uuid.UUID, string, string, []byte, time.Time) repo.RepaymentBatchRow); ok {
-		r0 = returnFunc(ctx, id, key, fingerprint, request, at)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, uuid.UUID, string, string, []byte, time.Time, time.Time) repo.RepaymentBatchRow); ok {
+		r0 = returnFunc(ctx, id, key, fingerprint, request, at, pollAt)
 	} else {
 		r0 = ret.Get(0).(repo.RepaymentBatchRow)
 	}
-	if returnFunc, ok := ret.Get(1).(func(context.Context, uuid.UUID, string, string, []byte, time.Time) error); ok {
-		r1 = returnFunc(ctx, id, key, fingerprint, request, at)
+	if returnFunc, ok := ret.Get(1).(func(context.Context, uuid.UUID, string, string, []byte, time.Time, time.Time) error); ok {
+		r1 = returnFunc(ctx, id, key, fingerprint, request, at, pollAt)
 	} else {
 		r1 = ret.Error(1)
 	}
@@ -295,11 +301,12 @@ type RepaymentBatchTxQueryer_BindStart_Call struct {
 //   - fingerprint string
 //   - request []byte
 //   - at time.Time
-func (_e *RepaymentBatchTxQueryer_Expecter) BindStart(ctx any, id any, key any, fingerprint any, request any, at any) *RepaymentBatchTxQueryer_BindStart_Call {
-	return &RepaymentBatchTxQueryer_BindStart_Call{Call: _e.mock.On("BindStart", ctx, id, key, fingerprint, request, at)}
+//   - pollAt time.Time
+func (_e *RepaymentBatchTxQueryer_Expecter) BindStart(ctx any, id any, key any, fingerprint any, request any, at any, pollAt any) *RepaymentBatchTxQueryer_BindStart_Call {
+	return &RepaymentBatchTxQueryer_BindStart_Call{Call: _e.mock.On("BindStart", ctx, id, key, fingerprint, request, at, pollAt)}
 }
 
-func (_c *RepaymentBatchTxQueryer_BindStart_Call) Run(run func(ctx context.Context, id uuid.UUID, key string, fingerprint string, request []byte, at time.Time)) *RepaymentBatchTxQueryer_BindStart_Call {
+func (_c *RepaymentBatchTxQueryer_BindStart_Call) Run(run func(ctx context.Context, id uuid.UUID, key string, fingerprint string, request []byte, at time.Time, pollAt time.Time)) *RepaymentBatchTxQueryer_BindStart_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
@@ -325,6 +332,10 @@ func (_c *RepaymentBatchTxQueryer_BindStart_Call) Run(run func(ctx context.Conte
 		if args[5] != nil {
 			arg5 = args[5].(time.Time)
 		}
+		var arg6 time.Time
+		if args[6] != nil {
+			arg6 = args[6].(time.Time)
+		}
 		run(
 			arg0,
 			arg1,
@@ -332,6 +343,7 @@ func (_c *RepaymentBatchTxQueryer_BindStart_Call) Run(run func(ctx context.Conte
 			arg3,
 			arg4,
 			arg5,
+			arg6,
 		)
 	})
 	return _c
@@ -342,7 +354,7 @@ func (_c *RepaymentBatchTxQueryer_BindStart_Call) Return(repaymentBatchRow repo.
 	return _c
 }
 
-func (_c *RepaymentBatchTxQueryer_BindStart_Call) RunAndReturn(run func(ctx context.Context, id uuid.UUID, key string, fingerprint string, request []byte, at time.Time) (repo.RepaymentBatchRow, error)) *RepaymentBatchTxQueryer_BindStart_Call {
+func (_c *RepaymentBatchTxQueryer_BindStart_Call) RunAndReturn(run func(ctx context.Context, id uuid.UUID, key string, fingerprint string, request []byte, at time.Time, pollAt time.Time) (repo.RepaymentBatchRow, error)) *RepaymentBatchTxQueryer_BindStart_Call {
 	_c.Call.Return(run)
 	return _c
 }
@@ -1058,20 +1070,29 @@ func (_c *RepaymentBatchTxQueryer_ReleaseClaims_Call) RunAndReturn(run func(ctx 
 }
 
 // ScheduleReconciliationClaim provides a mock function for the type RepaymentBatchTxQueryer
-func (_mock *RepaymentBatchTxQueryer) ScheduleReconciliationClaim(ctx context.Context, claim repo.CollectionReconciliationClaim, retryAt time.Time, reason string) error {
+func (_mock *RepaymentBatchTxQueryer) ScheduleReconciliationClaim(ctx context.Context, claim repo.CollectionReconciliationClaim, retryAt time.Time, reason string) (bool, error) {
 	ret := _mock.Called(ctx, claim, retryAt, reason)
 
 	if len(ret) == 0 {
 		panic("no return value specified for ScheduleReconciliationClaim")
 	}
 
-	var r0 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, repo.CollectionReconciliationClaim, time.Time, string) error); ok {
+	var r0 bool
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, repo.CollectionReconciliationClaim, time.Time, string) (bool, error)); ok {
+		return returnFunc(ctx, claim, retryAt, reason)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, repo.CollectionReconciliationClaim, time.Time, string) bool); ok {
 		r0 = returnFunc(ctx, claim, retryAt, reason)
 	} else {
-		r0 = ret.Error(0)
+		r0 = ret.Get(0).(bool)
 	}
-	return r0
+	if returnFunc, ok := ret.Get(1).(func(context.Context, repo.CollectionReconciliationClaim, time.Time, string) error); ok {
+		r1 = returnFunc(ctx, claim, retryAt, reason)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
 }
 
 // RepaymentBatchTxQueryer_ScheduleReconciliationClaim_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ScheduleReconciliationClaim'
@@ -1116,12 +1137,12 @@ func (_c *RepaymentBatchTxQueryer_ScheduleReconciliationClaim_Call) Run(run func
 	return _c
 }
 
-func (_c *RepaymentBatchTxQueryer_ScheduleReconciliationClaim_Call) Return(err error) *RepaymentBatchTxQueryer_ScheduleReconciliationClaim_Call {
-	_c.Call.Return(err)
+func (_c *RepaymentBatchTxQueryer_ScheduleReconciliationClaim_Call) Return(applied bool, err error) *RepaymentBatchTxQueryer_ScheduleReconciliationClaim_Call {
+	_c.Call.Return(applied, err)
 	return _c
 }
 
-func (_c *RepaymentBatchTxQueryer_ScheduleReconciliationClaim_Call) RunAndReturn(run func(ctx context.Context, claim repo.CollectionReconciliationClaim, retryAt time.Time, reason string) error) *RepaymentBatchTxQueryer_ScheduleReconciliationClaim_Call {
+func (_c *RepaymentBatchTxQueryer_ScheduleReconciliationClaim_Call) RunAndReturn(run func(ctx context.Context, claim repo.CollectionReconciliationClaim, retryAt time.Time, reason string) (bool, error)) *RepaymentBatchTxQueryer_ScheduleReconciliationClaim_Call {
 	_c.Call.Return(run)
 	return _c
 }
