@@ -547,7 +547,7 @@ func TestOnboardingWizardRequiresEverySelectedPlanAnnex(t *testing.T) {
 		calls++
 		require.Equal(t, second, in.Scope.PlanVersionID)
 		return agreementuc.Output{}, nil
-	}}, model.ExternalMerchantID{1}, permission.AuthContext{}, status)
+	}}, model.ExternalMerchantID{1}, onboardingCommandActor{}, nil, status)
 	require.NoError(t, err)
 	require.Equal(t, 1, calls)
 	facts.Points[0].Eligibility[1].TermsAvailable = &invalid

@@ -7,7 +7,6 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/parstis/bnpl-backend/pkg/core/model"
-	"github.com/parstis/bnpl-backend/pkg/core/permission"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/agreementuc"
 )
@@ -26,7 +25,7 @@ func TestAdvanceApplicationStopsWithoutConsentAndDoesNotInventPlan(t *testing.T)
 	facts := OnboardingWizardStatus{Draft: &repo.OnboardingWizardDraft{ID: model.MerchantOnboardingDraftID{1}, Sealed: true}, Profile: &repo.OnboardingWizardProfile{ID: profile}, Master: &OnboardingWizardDocument{ID: master}, Points: []OnboardingWizardPoint{{ID: point, Selected: true, Eligibility: []repo.OnboardingWizardEligibility{grant, {PlanID: model.FinancingPlanID{2}, PlanVersionID: model.FinancingPlanVersionID{2}, Current: true, Status: model.ApprovedEligibilityStatus, Revision: 1}}}}}
 	for stage, want := range map[string]string{"master_acceptance": "master_consent", "annex_acceptance": "annex_consent", "eligibility_pending": "eligibility_approval"} {
 		facts.CurrentStage = stage
-		wait, err := runOnboardingStage(t.Context(), source, owner, permission.AuthContext{}, facts)
+		wait, err := runOnboardingStage(t.Context(), source, owner, onboardingCommandActor{}, nil, facts)
 		require.NoError(t, err)
 		require.Equal(t, want, wait)
 	}
@@ -40,7 +39,7 @@ func TestAdvanceApplicationStopsWithoutConsentAndDoesNotInventPlan(t *testing.T)
 		require.Equal(t, point, in.Scope.AcceptancePointID)
 		return agreementuc.Output{}, nil
 	}
-	wait, err := runOnboardingStage(t.Context(), source, owner, permission.AuthContext{}, facts)
+	wait, err := runOnboardingStage(t.Context(), source, owner, onboardingCommandActor{}, nil, facts)
 	require.NoError(t, err)
 	require.Empty(t, wait)
 	require.Equal(t, map[model.FinancingPlanVersionID]int{grant.PlanVersionID: 1, {2}: 1}, calls)
@@ -51,7 +50,7 @@ func TestAdvanceApplicationStopsWithoutConsentAndDoesNotInventPlan(t *testing.T)
 		ApprovalRevision: grant.Revision, Status: model.PendingAcceptanceAgreementStatus, Digest: "issued",
 	}}
 	calls = map[model.FinancingPlanVersionID]int{}
-	wait, err = runOnboardingStage(t.Context(), source, owner, permission.AuthContext{}, facts)
+	wait, err = runOnboardingStage(t.Context(), source, owner, onboardingCommandActor{}, nil, facts)
 	require.NoError(t, err)
 	require.Empty(t, wait)
 	require.Equal(t, map[model.FinancingPlanVersionID]int{{2}: 1}, calls)

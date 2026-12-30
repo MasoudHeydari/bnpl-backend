@@ -40,6 +40,27 @@ func (a *MerchantAccess) EnsureOnboardingAnnex(ctx context.Context, sources Poin
 	if auth.TenantID.IsZero() || auth.ContextID.IsZero() {
 		return Output{}, cerr.Forbidden(fmt.Errorf("%s: verified tenant and context are required", op))
 	}
+	return a.ensureOnboardingAnnex(ctx, sources, in, agreementActorFromAuth(auth))
+}
+
+// ResumeOnboardingAnnexIssuance issues only an exact selected plan Annex,
+// after a committed Master consent and the same governing Master/policy fence.
+func (a *MerchantAccess) ResumeOnboardingAnnexIssuance(
+	ctx context.Context, sources PointAnnexDraftSources, in EnsureOnboardingAnnexInput, consent model.MerchantOnboardingConsent,
+) (Output, error) {
+	actor := agreementActorFromConsent(consent)
+	if in.Fence == nil || consent.CommandID == uuid.Nil || !actor.valid() ||
+		consent.Agreement.ID != in.MasterID || consent.MerchantProfileID != in.Scope.MerchantProfileID {
+		return Output{}, cerr.Conflict(model.ErrPointTermsConsentRequired)
+	}
+
+	return a.ensureOnboardingAnnex(ctx, sources, in, actor)
+}
+
+func (a *MerchantAccess) ensureOnboardingAnnex(
+	ctx context.Context, sources PointAnnexDraftSources, in EnsureOnboardingAnnexInput, auth agreementCommandActor,
+) (Output, error) {
+	const op = "agreementuc.MerchantAccess.ensureOnboardingAnnex"
 	if in.MerchantID.IsZero() || in.Scope.MerchantProfileID.IsZero() || in.Scope.AcceptancePointID.IsZero() || in.Scope.PlanID.IsZero() || in.Scope.PlanVersionID.IsZero() || in.MasterID.IsZero() || in.ApprovalRevision < 1 {
 		return Output{}, cerr.InvalidArgument(model.ErrPointTermsNotCovered)
 	}

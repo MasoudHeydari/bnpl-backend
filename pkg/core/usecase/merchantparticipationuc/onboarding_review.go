@@ -138,6 +138,30 @@ func (u *OnboardingDrafts) RecordAdvanceOutcome(ctx context.Context, sources Onb
 	if auth.TenantID.IsZero() || auth.ContextID.IsZero() {
 		return cerr.Forbidden(fmt.Errorf("%s: scoped identity required", op))
 	}
+	return u.recordAdvanceOutcome(ctx, sources, attempt, id, stage, cause, owner,
+		onboardingCommandActor{SubjectID: auth.SubjectID, Tenant: auth.TenantID, Context: auth.ContextID}, nil)
+}
+
+// RecordContinuationOutcome records a system attempt without a synthetic
+// user context, using the durable consent actor and a current worker fence.
+func (u *OnboardingDrafts) RecordContinuationOutcome(
+	ctx context.Context, sources OnboardingReviewSources, attempt uuid.UUID, id model.MerchantOnboardingDraftID,
+	stage string, cause error, owner model.ExternalMerchantID, consent model.MerchantOnboardingConsent, fence repo.OnboardingApplicationFence,
+) error {
+	if fence == nil || owner.IsZero() || consent.CommandID == uuid.Nil || consent.Actor.IsZero() ||
+		consent.Tenant.IsZero() || consent.Context.IsZero() {
+		return cerr.Conflict(model.ErrPointTermsConsentRequired)
+	}
+
+	return u.recordAdvanceOutcome(ctx, sources, attempt, id, stage, cause, owner,
+		onboardingCommandActor{SubjectID: consent.Actor, Tenant: consent.Tenant, Context: consent.Context}, fence)
+}
+
+func (u *OnboardingDrafts) recordAdvanceOutcome(
+	ctx context.Context, sources OnboardingReviewSources, attempt uuid.UUID, id model.MerchantOnboardingDraftID,
+	stage string, cause error, owner model.ExternalMerchantID, auth onboardingCommandActor, fence repo.OnboardingApplicationFence,
+) error {
+	const op = "merchantparticipationuc.OnboardingDrafts.recordAdvanceOutcome"
 	if attempt == uuid.Nil || id.IsZero() || stage == "" || !validOnboardingStageFilter(stage) {
 		return cerr.InvalidArgument(model.ErrInvalidOnboardingReview)
 	}
@@ -155,12 +179,18 @@ func (u *OnboardingDrafts) RecordAdvanceOutcome(ctx context.Context, sources Onb
 		Actor   model.SubjectID
 		Tenant  model.TenantID
 		Context model.ContextID
-	}{owner, id, stage, to, code, auth.SubjectID, auth.TenantID, auth.ContextID}
-	_, _, err = commandreceipt.RunInPool(ctx, u.pool, u.receipts, commandID, onboardingReviewOutcomeOperation, intent, func(ctx context.Context, tx repo.Tx) (onboardingOutcomeReceipt, error) {
+	}{owner, id, stage, to, code, auth.SubjectID, auth.Tenant, auth.Context}
+	_, _, err := commandreceipt.RunInPool(ctx, u.pool, u.receipts, commandID, onboardingReviewOutcomeOperation, intent, func(ctx context.Context, tx repo.Tx) (onboardingOutcomeReceipt, error) {
 		facts, prior, err := u.lockApplicationReview(ctx, tx, sources, owner, id)
 		if err != nil {
 			return onboardingOutcomeReceipt{}, err
 		}
+		if fence != nil {
+			if err := fence(ctx, tx); err != nil {
+				return onboardingOutcomeReceipt{}, err
+			}
+		}
+
 		current := projectOnboardingWizard(facts, u.clock.Now().UTC())
 		if !prior.Status.AllowsTransition(to, model.SystemDecisionActorType) {
 			return onboardingOutcomeReceipt{}, nil
@@ -172,7 +202,7 @@ func (u *OnboardingDrafts) RecordAdvanceOutcome(ctx context.Context, sources Onb
 		} else if current.CurrentStage != stage {
 			return onboardingOutcomeReceipt{}, nil
 		}
-		event := model.OnboardingApplicationReview{DraftID: id, MerchantID: owner, Revision: prior.Revision + 1, Stage: stage, Status: to, ReasonCode: code, ActorType: model.SystemDecisionActorType, Actor: auth.SubjectID, Tenant: auth.TenantID, Context: auth.ContextID, CommandID: commandID, OccurredAt: u.clock.Now().UTC().Truncate(time.Microsecond)}
+		event := model.OnboardingApplicationReview{DraftID: id, MerchantID: owner, Revision: prior.Revision + 1, Stage: stage, Status: to, ReasonCode: code, ActorType: model.SystemDecisionActorType, Actor: auth.SubjectID, Tenant: auth.Tenant, Context: auth.Context, CommandID: commandID, OccurredAt: u.clock.Now().UTC().Truncate(time.Microsecond)}
 		draftsQ := u.drafts.Tx(tx)
 		if err := draftsQ.AppendReview(ctx, event); err != nil {
 			return onboardingOutcomeReceipt{}, err
@@ -220,7 +250,7 @@ func onboardingOutcomeClassification(cause error) (model.OnboardingReviewStatus,
 	var appErr *cerr.Error
 	if errors.As(cause, &appErr) {
 		switch appErr.Code {
-		case cerr.CodeServiceUnavailable, cerr.CodeExternalServiceUnavailable, cerr.CodePDFRendererUnavailable, cerr.CodeIdempotencyConflict, cerr.CodeTooManyRequests:
+		case cerr.CodeServiceUnavailable, cerr.CodeExternalServiceUnavailable, cerr.CodePDFRendererUnavailable, cerr.CodeIdempotencyConflict, cerr.CodeTooManyRequests, cerr.CodeInternalError:
 			return model.RetryableOnboardingReviewStatus, string(appErr.Code)
 		case cerr.CodeUnauthorized, cerr.CodeForbidden:
 			return model.RequiredOnboardingReviewStatus, string(appErr.Code)

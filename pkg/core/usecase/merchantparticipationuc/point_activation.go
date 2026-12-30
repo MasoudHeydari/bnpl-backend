@@ -66,16 +66,16 @@ func (u *OnboardingDrafts) AutoActivatePoint(
 		return AutoActivatePointOutput{}, cerr.Forbidden(fmt.Errorf("%s: scoped merchant authentication is required", op))
 	}
 
-	return u.activatePoint(ctx, sources, in, owner, pointActivationActor{
-		Subject: in.Auth.SubjectID, Tenant: in.Auth.TenantID, Context: in.Auth.ContextID,
+	return u.activatePoint(ctx, sources, in, owner, onboardingCommandActor{
+		SubjectID: in.Auth.SubjectID, Tenant: in.Auth.TenantID, Context: in.Auth.ContextID,
 	}, nil)
 }
 
-// pointActivationActor is audit provenance only. It carries no permissions.
-type pointActivationActor struct {
-	Subject model.SubjectID
-	Tenant  model.TenantID
-	Context model.ContextID
+// onboardingCommandActor is audit provenance only. It carries no permissions.
+type onboardingCommandActor struct {
+	SubjectID model.SubjectID
+	Tenant    model.TenantID
+	Context   model.ContextID
 }
 
 // ResumeAcceptedPoint is internal continuation of the exact application.
@@ -94,8 +94,8 @@ func (u *OnboardingDrafts) ResumeAcceptedPoint(
 		return AutoActivatePointOutput{}, cerr.Conflict(model.ErrPointTermsConsentRequired)
 	}
 
-	return u.activatePoint(ctx, sources, in, owner, pointActivationActor{
-		Subject: consent.Actor, Tenant: consent.Tenant, Context: consent.Context,
+	return u.activatePoint(ctx, sources, in, owner, onboardingCommandActor{
+		SubjectID: consent.Actor, Tenant: consent.Tenant, Context: consent.Context,
 	}, &consent)
 }
 
@@ -104,7 +104,7 @@ func (u *OnboardingDrafts) activatePoint(
 	sources AutoActivatePointSources,
 	in AutoActivatePointInput,
 	owner model.ExternalMerchantID,
-	actor pointActivationActor,
+	actor onboardingCommandActor,
 	consent *model.MerchantOnboardingConsent,
 ) (AutoActivatePointOutput, error) {
 	const op = "merchantparticipationuc.OnboardingDrafts.activatePoint"
@@ -137,7 +137,7 @@ func (u *OnboardingDrafts) activatePoint(
 		Tenant           model.TenantID
 		Context          model.ContextID
 		Plans            []model.PointActivationPlanSelection
-	}{owner, in.PointID, in.ExpectedRevision, actor.Subject, actor.Tenant, actor.Context, selections}
+	}{owner, in.PointID, in.ExpectedRevision, actor.SubjectID, actor.Tenant, actor.Context, selections}
 	prior, found, err := commandreceipt.Read[AutoActivatePointOutput](
 		ctx, u.pool, u.receipts, in.CommandID, autoActivatePointOperation, intent,
 	)
@@ -247,7 +247,7 @@ func (u *OnboardingDrafts) activatePoint(
 
 				Channel: observed.Channel(), SettlementDestination: observed.Destination(),
 				MerchantReferenceVersion: merchantVersion, MerchantObservedAt: merchantObservedAt,
-			}, actor.Subject, in.CommandID, now)
+			}, actor.SubjectID, in.CommandID, now)
 			if err != nil {
 				return AutoActivatePointOutput{}, cerr.Conflict(err)
 			}

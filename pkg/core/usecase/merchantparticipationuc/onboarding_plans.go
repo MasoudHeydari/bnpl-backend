@@ -56,6 +56,7 @@ type OnboardingPlanSources struct {
 	Policies      agreementuc.PointAnnexPolicies
 	RequireMaster func(context.Context, repo.Tx, model.MerchantProfileID) error
 	ReadSnapshot  func(context.Context, repo.Tx, model.ExternalMerchantID, time.Time, model.MerchantOnboardingDraftID) (repo.OnboardingWizardSnapshot, error)
+	Fence         repo.OnboardingApplicationFence
 }
 
 type onboardingPlanCandidate struct {
@@ -87,6 +88,32 @@ func (u *OnboardingDrafts) SelectOnboardingPlans(ctx context.Context, sources On
 		return out, cerr.Forbidden(fmt.Errorf("%s: scoped application read and submit permissions required", op))
 	}
 
+	return u.selectOnboardingPlans(ctx, sources, draftID, commandID, versions, owner,
+		onboardingCommandActor{SubjectID: auth.SubjectID, Tenant: auth.TenantID, Context: auth.ContextID})
+}
+
+// ResumeSingletonOnboardingPlan runs only the existing policy-based
+// singleton selection. Explicit multi-plan choice remains a user operation.
+func (u *OnboardingDrafts) ResumeSingletonOnboardingPlan(
+	ctx context.Context, sources OnboardingPlanSources, draftID model.MerchantOnboardingDraftID,
+	owner model.ExternalMerchantID, consent model.MerchantOnboardingConsent, commandID uuid.UUID,
+) (OnboardingPlanSelectionOutput, error) {
+	if sources.Fence == nil || owner.IsZero() || consent.CommandID == uuid.Nil || consent.Actor.IsZero() ||
+		consent.Tenant.IsZero() || consent.Context.IsZero() {
+		return OnboardingPlanSelectionOutput{}, cerr.Conflict(model.ErrPointTermsConsentRequired)
+	}
+
+	return u.selectOnboardingPlans(ctx, sources, draftID, commandID, nil, owner,
+		onboardingCommandActor{SubjectID: consent.Actor, Tenant: consent.Tenant, Context: consent.Context})
+}
+
+func (u *OnboardingDrafts) selectOnboardingPlans(
+	ctx context.Context, sources OnboardingPlanSources, draftID model.MerchantOnboardingDraftID,
+	commandID uuid.UUID, versions []model.FinancingPlanVersionID, owner model.ExternalMerchantID, auth onboardingCommandActor,
+) (OnboardingPlanSelectionOutput, error) {
+	const op = "merchantparticipationuc.OnboardingDrafts.selectOnboardingPlans"
+	var out OnboardingPlanSelectionOutput
+
 	if commandID == uuid.Nil || draftID.IsZero() || len(versions) > maxOnboardingPlanOptions {
 		return out, cerr.InvalidArgument(model.ErrInvalidOnboardingDraft)
 	}
@@ -110,7 +137,7 @@ func (u *OnboardingDrafts) SelectOnboardingPlans(ctx context.Context, sources On
 		Actor    model.SubjectID
 		Tenant   model.TenantID
 		Context  model.ContextID
-	}{draftID, owner, versions, auth.SubjectID, auth.TenantID, auth.ContextID}
+	}{draftID, owner, versions, auth.SubjectID, auth.Tenant, auth.Context}
 	receipt, _, err := commandreceipt.RunInPool(ctx, u.pool, u.receipts, commandID, onboardingPlanSelectionOperation, intent, func(ctx context.Context, tx repo.Tx) (onboardingPlanSelectionReceipt, error) {
 		return u.selectPointPlans(ctx, tx, sources, owner, draftID, commandID, auth.SubjectID, versions)
 	})
@@ -141,6 +168,12 @@ func (u *OnboardingDrafts) selectPointPlans(ctx context.Context, tx repo.Tx, sou
 	err = u.RequireApplicationAdvance(ctx, tx, owner, draftID)
 	if err != nil {
 		return result, err
+	}
+
+	if sources.Fence != nil {
+		if err := sources.Fence(ctx, tx); err != nil {
+			return result, err
+		}
 	}
 
 	err = sources.RequireMaster(ctx, tx, profile.ID)

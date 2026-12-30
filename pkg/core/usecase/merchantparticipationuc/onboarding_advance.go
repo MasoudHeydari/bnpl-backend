@@ -98,7 +98,7 @@ func (u *OnboardingWizardReader) AdvanceApplication(ctx context.Context, sources
 				wait = onboardingPlanWait(selection)
 			}
 		} else {
-			wait, err = runOnboardingStage(ctx, sources, owner, auth, status)
+			wait, err = runOnboardingStage(ctx, sources, owner, onboardingCommandActor{SubjectID: auth.SubjectID, Tenant: auth.TenantID, Context: auth.ContextID}, &auth, status)
 		}
 		if err != nil {
 			auditCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 3*time.Second)
@@ -134,7 +134,10 @@ func (u *OnboardingWizardReader) AdvanceApplication(ctx context.Context, sources
 	return out, cerr.InternalError(fmt.Errorf("%s: application stage limit exceeded", op))
 }
 
-func runOnboardingStage(ctx context.Context, sources OnboardingAdvanceSources, owner model.ExternalMerchantID, auth permission.AuthContext, status OnboardingWizardStatus) (string, error) {
+func runOnboardingStage(
+	ctx context.Context, sources OnboardingAdvanceSources, owner model.ExternalMerchantID,
+	actor onboardingCommandActor, auth *permission.AuthContext, status OnboardingWizardStatus,
+) (string, error) {
 	if status.Draft == nil || !status.Draft.Sealed {
 		return "draft_submission", nil
 	}
@@ -229,13 +232,17 @@ func runOnboardingStage(ctx context.Context, sources OnboardingAdvanceSources, o
 		if !found {
 			return "", cerr.Conflict(model.ErrInvalidAcceptancePointTransition)
 		}
-		id := uuid.NewSHA1(point.ID.UUID(), []byte(fmt.Sprintf("bnpl:onboarding:point:activate:v1:%d:%s:%s:%s", point.LifecycleRevision, auth.SubjectID, auth.TenantID, auth.ContextID)))
+		id := uuid.NewSHA1(point.ID.UUID(), []byte(fmt.Sprintf("bnpl:onboarding:point:activate:v1:%d:%s:%s:%s", point.LifecycleRevision, actor.SubjectID, actor.Tenant, actor.Context)))
 		selected := []model.PointActivationPlanSelection{}
 		for _, grant := range currentOnboardingGrants(point) {
 			selected = append(selected, model.PointActivationPlanSelection{PlanID: grant.PlanID, PlanVersionID: grant.PlanVersionID})
 		}
 
-		_, err := sources.ActivatePoint(ctx, AutoActivatePointInput{CommandID: id, PointID: point.ID, ExpectedRevision: point.LifecycleRevision, Auth: auth, SelectedPlans: selected})
+		input := AutoActivatePointInput{CommandID: id, PointID: point.ID, ExpectedRevision: point.LifecycleRevision, SelectedPlans: selected}
+		if auth != nil {
+			input.Auth = *auth
+		}
+		_, err := sources.ActivatePoint(ctx, input)
 		return "", err
 	case "onboarding_complete":
 		return "complete", nil
