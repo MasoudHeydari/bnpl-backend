@@ -2804,6 +2804,19 @@ CREATE TABLE merchant_onboarding_consents (
     FOREIGN KEY (template_id, template_version) REFERENCES agreement_template_versions (template_id, version)
 );
 
+-- Durable continuation is scheduling metadata, not consent or authorization.
+-- Every row references one immutable consent and is independently leased.
+CREATE TABLE merchant_onboarding_continuations (
+    consent_command_id uuid PRIMARY KEY REFERENCES merchant_onboarding_consents (command_id),
+    next_attempt_at timestamptz NOT NULL,
+    generation bigint NOT NULL DEFAULT 0 CHECK (generation >= 0),
+    completed_at timestamptz
+);
+
+CREATE INDEX idx_merchant_onboarding_continuations_due
+ON merchant_onboarding_continuations (next_attempt_at, consent_command_id)
+WHERE completed_at IS NULL;
+
 CREATE OR REPLACE FUNCTION bnpl.guard_merchant_onboarding_consent() RETURNS trigger
 LANGUAGE plpgsql SET search_path = pg_catalog, bnpl AS $body$
 DECLARE
@@ -8664,6 +8677,8 @@ GRANT UPDATE (
 
 GRANT SELECT, INSERT ON bnpl.agreement_acceptances TO bnpl;
 GRANT SELECT, INSERT ON bnpl.merchant_onboarding_consents TO bnpl;
+GRANT SELECT, INSERT ON bnpl.merchant_onboarding_continuations TO bnpl;
+GRANT UPDATE (next_attempt_at, generation, completed_at) ON bnpl.merchant_onboarding_continuations TO bnpl;
 
 GRANT EXECUTE ON FUNCTION bnpl.guard_agreement_legal_record(),
 bnpl.guard_agreement_acceptance_insert(),

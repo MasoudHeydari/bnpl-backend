@@ -179,6 +179,12 @@ var privileges = []TablePrivilegePolicy{
 		UpdateColumns: []string{},
 	},
 	{
+		Schema: "bnpl", Table: "merchant_onboarding_continuations", Migration: PrivilegeMigration,
+		Description:   "Consent-owned durable onboarding continuation schedule and claim generation.",
+		Operations:    []Operation{SelectOperation, InsertOperation},
+		UpdateColumns: []string{"next_attempt_at", "generation", "completed_at"},
+	},
+	{
 		Schema:        "bnpl",
 		Table:         "agreement_acceptances",
 		Migration:     PrivilegeMigration,
@@ -374,12 +380,12 @@ var privileges = []TablePrivilegePolicy{
 }
 
 // PrivilegeMigrationSHA256 fingerprints the reviewed baseline privilege grants.
-const PrivilegeMigrationSHA256 = "sha256:0bf73961e7008d6e96cfc706e1a319de1df5c4ed4d0b44737bcc797195262b42"
+const PrivilegeMigrationSHA256 = "sha256:26205e468ec58fb4a1922a87227d5433595d8e221a268589fb64668b6f2c5595"
 
 const PermissionHistoryMigration = "000_schema.sql"
 
 // PermissionHistoryMigrationSHA256 pins the canonical baseline and grant definitions.
-const PermissionHistoryMigrationSHA256 = "sha256:0bf73961e7008d6e96cfc706e1a319de1df5c4ed4d0b44737bcc797195262b42"
+const PermissionHistoryMigrationSHA256 = "sha256:26205e468ec58fb4a1922a87227d5433595d8e221a268589fb64668b6f2c5595"
 
 // RuntimeReadFunction identifies a reviewed, unprivileged SQL projection
 // whose execution is required by the Runtime query path. All other non-trigger
