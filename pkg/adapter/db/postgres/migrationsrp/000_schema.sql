@@ -6096,7 +6096,7 @@ FOR EACH ROW
 EXECUTE FUNCTION bnpl.guard_repayment_batch_snapshot();
 
 CREATE INDEX IF NOT EXISTS idx_repayment_batches_reconcile_due
-ON repayment_batches (next_reconciliation_at, created_at)
+ON repayment_batches (next_reconciliation_at, id)
 WHERE
 status IN ('created', 'prepared', 'starting', 'requires_action', 'reconciling', 'accounting_pending');
 
