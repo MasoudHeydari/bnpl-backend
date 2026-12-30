@@ -15,6 +15,12 @@ Legal Reference, Workspace and Participation are unchanged.
   destinations must match the channel type. Platform codes are Merchant-owned
   strings. Pagination preserves the provider's opaque cursor, order and each
   known channel status, including retired records; an empty page is valid.
+- Agreed 2026-12-30 additive v1 field: `SocialAccountSalesChannel.platform_label`
+  (string, field 3). The provider selects its display translation using the
+  request `accept-language` gRPC metadata for both sales-channel RPCs, with
+  English as the default. BNPL projects the label into REST and falls back to
+  `platform_code` for older providers; it is excluded from destination identity.
+  Historical source packages remain unchanged; live rollout requires verification.
 - The channel version is independent of Merchant record version. New Merchant
   readiness facts do not change the legacy version fingerprint. Observation
   time is not a freshness guarantee. Replacing a destination requires a new

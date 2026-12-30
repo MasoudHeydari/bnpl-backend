@@ -8,11 +8,13 @@ import (
 	"strings"
 
 	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	pb "github.com/parstis/bnpl-backend/gen/proto/merchant/reference/v1"
 	"github.com/parstis/bnpl-backend/pkg/core/external/merchant"
+	"github.com/parstis/bnpl-backend/pkg/core/language"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 )
 
@@ -125,7 +127,13 @@ func toSalesChannelRef(
 		}
 
 		ref.Kind = model.SocialMediaSalesChannel
-		ref.Social = &merchant.SocialDestination{PlatformCode: social.GetPlatformCode(), AccountHandle: social.GetAccountHandle()}
+		label := social.GetPlatformLabel()
+		if strings.TrimSpace(label) == "" {
+			// Compatibility with the previous v1 provider; never change the stable code.
+			label = social.GetPlatformCode()
+		}
+
+		ref.Social = &merchant.SocialDestination{PlatformCode: social.GetPlatformCode(), AccountHandle: social.GetAccountHandle(), PlatformLabel: label}
 
 	default:
 		return merchant.SalesChannelReference{}, fmt.Errorf("%s: missing or unknown channel type: %w", op, merchant.ErrReferenceFactsUnknown)
@@ -242,6 +250,10 @@ func (c *ReferenceClient) ListSalesChannels(
 // A server that has not implemented the new method must not open the circuit
 // shared with legacy operations. No fallback fabricates a successful result.
 func (c *ReferenceClient) executeSalesChannel(ctx context.Context, op string, call func(context.Context) error) error {
+	if preference := language.AcceptLanguage(ctx); preference != "" {
+		ctx = metadata.AppendToOutgoingContext(ctx, "accept-language", preference)
+	}
+
 	var outcome error
 	err := executeReference(
 		ctx,

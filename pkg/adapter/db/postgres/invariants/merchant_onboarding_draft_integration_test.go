@@ -38,7 +38,7 @@ func TestMerchantOnboardingDraftResumeScopeAndRevision(t *testing.T) {
 		channel: merchant.SalesChannelReference{
 			ID: "test-social", MerchantID: owner, Kind: model.SocialMediaSalesChannel,
 			Status: model.ActiveSalesChannel, Version: 1, ObservedAt: now,
-			Social: &merchant.SocialDestination{PlatformCode: "test-network", AccountHandle: "same-account"},
+			Social: &merchant.SocialDestination{PlatformCode: "test-network", PlatformLabel: "شبکه آزمایشی", AccountHandle: "same-account"},
 		},
 	}
 	uc, err := merchantparticipationuc.NewOnboardingDrafts(

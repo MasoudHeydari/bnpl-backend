@@ -232,6 +232,7 @@ services:
                 channel_version: 2
                 social_account:
                   platform_code: synthetic-network
+                  platform_label: شبکه آزمایشی
                   account_handle: test-shop
               observed_at: '2026-01-01T10:00:00Z'
         otherwise:
@@ -258,6 +259,7 @@ services:
                   channel_version: 2
                   social_account:
                     platform_code: synthetic-network
+                    platform_label: شبکه آزمایشی
                     account_handle: test-shop
                 - merchant_id: 8ae8a0b4-377f-4731-9c25-a44a3afaf201
                   sales_channel_id: synthetic-website-channel
@@ -280,6 +282,7 @@ services:
                   channel_version: 2
                   social_account:
                     platform_code: synthetic-network
+                    platform_label: شبکه آزمایشی
                     account_handle: test-shop
               next_page_token: second:synthetic
               observed_at: '2026-01-01T10:00:00Z'

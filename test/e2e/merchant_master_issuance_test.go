@@ -1069,7 +1069,7 @@ func testPointCheckoutChannel(merchant model.ExternalMerchantID, observedAt time
 	return extmerchant.SalesChannelReference{
 		ID: "synthetic-annex-channel", MerchantID: merchant, Kind: model.SocialMediaSalesChannel,
 		Status: model.ActiveSalesChannel, Version: 1, ObservedAt: observedAt,
-		Social: &extmerchant.SocialDestination{PlatformCode: "instagram", AccountHandle: "bnpl-e2e"},
+		Social: &extmerchant.SocialDestination{PlatformCode: "instagram", PlatformLabel: "اینستاگرام", AccountHandle: "bnpl-e2e"},
 	}
 }
 

@@ -48297,6 +48297,9 @@ const docTemplate = `{
                 "platform_code": {
                     "type": "string"
                 },
+                "platform_label": {
+                    "type": "string"
+                },
                 "public_url": {
                     "type": "string"
                 },
@@ -51186,16 +51189,16 @@ const docTemplate = `{
         "model.MerchantAcceptancePointStatus": {
             "type": "string",
             "enum": [
+                "pending_readiness",
                 "active",
                 "suspended",
-                "terminated",
-                "pending_readiness"
+                "terminated"
             ],
             "x-enum-varnames": [
+                "PendingReadinessAcceptancePointStatus",
                 "ActiveAcceptancePointStatus",
                 "SuspendedAcceptancePointStatus",
-                "TerminatedAcceptancePointStatus",
-                "PendingReadinessAcceptancePointStatus"
+                "TerminatedAcceptancePointStatus"
             ]
         },
         "model.MerchantCommercialStatus": {

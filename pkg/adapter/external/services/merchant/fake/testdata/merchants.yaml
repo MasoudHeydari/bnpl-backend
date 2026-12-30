@@ -258,6 +258,7 @@ services:
                 channel_version: 2
                 social_account:
                   platform_code: synthetic-network
+                  platform_label: شبکه آزمایشی
                   account_handle: test-shop
               observed_at: '2026-01-01T10:00:00Z'
         otherwise:
@@ -283,6 +284,7 @@ services:
                   channel_version: 2
                   social_account:
                     platform_code: synthetic-network
+                    platform_label: شبکه آزمایشی
                     account_handle: test-shop
               next_page_token: second:synthetic
               observed_at: '2026-01-01T10:00:00Z'

@@ -192,4 +192,7 @@ message SocialAccountSalesChannel {
   // Stable Merchant catalog slug; not an assertion of verified ownership.
   string platform_code = 1;
   string account_handle = 2;
+  // Localized catalog display label selected by accept-language gRPC metadata.
+  // New providers supply a non-empty label; legacy clients may fall back to the code.
+  string platform_label = 3;
 }

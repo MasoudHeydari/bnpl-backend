@@ -479,7 +479,7 @@ type WizardStatus = {
 {"id":"11111111-1111-4111-8111-111111111111","revision":2,"sales_channel_id":"social-channel-123","sealed":false}
 ```
 
-کانال را از پاسخ API خواندنی BNPL یعنی `GET /api/v1/merchant/onboarding/sales-channels` انتخاب کنید. BNPL از RPC رسمی `ListSalesChannels` استفاده می‌کند. این API به P-READ و Workspace سراسری نیاز دارد و merchant_id را از هویت معتبر دریافت می‌کند؛ پارامتر merchant_id یا Idempotency-Key لازم نیست. پارامترهای اختیاری `page_size` (پیش‌فرض ۵۰، حداکثر ۱۰۰) و `page_token` برای صفحه‌بندی هستند. `data.items` شامل `sales_channel_id`، `kind`، `status`، `display_name` (nullable)، `channel_version` و حسب نوع `platform_code` / `account_handle` یا `public_url` است. `data.next_page_token` در صورت وجود صفحهٔ بعد و `data.observed_at` زمان مشاهده است. فقط کانال فعال قابل انتخاب است؛ اگر inactive/retired را نمایش می‌دهید، disabled باشند. صفحهٔ اول لزوماً تمام گزینه‌ها نیست؛ `next_page_token` را تا نبود آن دنبال کنید. لیست خالی ۲۰۰ با items خالی و نبود توکن ادامه است؛ خطای سرویس Merchant با لیست خالی جایگزین نمی‌شود. آدرس سایت، handle، platform، نوع یا وضعیت را به این بدنه اضافه نکنید. Backend تعلق، فعالیت و نسخهٔ مشاهده‌شده را اعتبارسنجی می‌کند.
+کانال را از پاسخ API خواندنی BNPL یعنی `GET /api/v1/merchant/onboarding/sales-channels` انتخاب کنید. BNPL از RPC رسمی `ListSalesChannels` استفاده می‌کند. این API به P-READ و Workspace سراسری نیاز دارد و merchant_id را از هویت معتبر دریافت می‌کند؛ پارامتر merchant_id یا Idempotency-Key لازم نیست. پارامترهای اختیاری `page_size` (پیش‌فرض ۵۰، حداکثر ۱۰۰) و `page_token` برای صفحه‌بندی هستند. `data.items` شامل `sales_channel_id`، `kind`، `status`، `display_name` (nullable)، `channel_version` و حسب نوع `platform_code` / `platform_label` (الزامی برای کانال اجتماعی) / `account_handle` یا `public_url` است. `platform_label` نام نمایشی ترجمه‌شده از کاتالوگ Merchant است (مثلاً «اینستاگرام» یا «بله» برای `Accept-Language: fa-IR`). BNPL همین هدر را برای RPCهای `ListSalesChannels` و `GetSalesChannel` به metadata با کلید `accept-language` منتقل می‌کند. در نبود هدر، Merchant زبان انگلیسی را انتخاب می‌کند؛ اگر نسخه قدیمی Merchant برچسب ندهد، BNPL خود `platform_code` را به‌عنوان label بازمی‌گرداند. کد پایدار `platform_code` و نام مستقل `display_name` را تغییر ندهید. `data.next_page_token` در صورت وجود صفحهٔ بعد و `data.observed_at` زمان مشاهده است. فقط کانال فعال قابل انتخاب است؛ اگر inactive/retired را نمایش می‌دهید، disabled باشند. صفحهٔ اول لزوماً تمام گزینه‌ها نیست؛ `next_page_token` را تا نبود آن دنبال کنید. لیست خالی ۲۰۰ با items خالی و نبود توکن ادامه است؛ خطای سرویس Merchant با لیست خالی جایگزین نمی‌شود. آدرس سایت، handle، platform، نوع یا وضعیت را به این بدنه اضافه نکنید. Backend تعلق، فعالیت و نسخهٔ مشاهده‌شده را اعتبارسنجی می‌کند.
 
 نمونهٔ `data` از GET فهرست (شناسه/نام/زمان نمونه، نه داده واقعی):
 
@@ -493,6 +493,7 @@ type WizardStatus = {
       "display_name": "فروشگاه نمونه",
       "channel_version": 1,
       "platform_code": "instagram",
+      "platform_label": "اینستاگرام",
       "account_handle": "sample_shop"
     }
   ],

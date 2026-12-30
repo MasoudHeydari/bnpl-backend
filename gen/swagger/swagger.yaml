@@ -3786,6 +3786,8 @@ definitions:
         - social_media
       platform_code:
         type: string
+      platform_label:
+        type: string
       public_url:
         type: string
       sales_channel_id:
@@ -5787,16 +5789,16 @@ definitions:
     - IRJurisdiction
   model.MerchantAcceptancePointStatus:
     enum:
+    - pending_readiness
     - active
     - suspended
     - terminated
-    - pending_readiness
     type: string
     x-enum-varnames:
+    - PendingReadinessAcceptancePointStatus
     - ActiveAcceptancePointStatus
     - SuspendedAcceptancePointStatus
     - TerminatedAcceptancePointStatus
-    - PendingReadinessAcceptancePointStatus
   model.MerchantCommercialStatus:
     enum:
     - ""

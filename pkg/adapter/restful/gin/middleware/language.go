@@ -5,6 +5,7 @@ import (
 
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/header"
 	resti18n "github.com/parstis/bnpl-backend/pkg/adapter/restful/i18n"
+	"github.com/parstis/bnpl-backend/pkg/core/language"
 )
 
 // Language resolves the request locale and attaches localization state to the
@@ -21,6 +22,7 @@ func Language(localizer resti18n.Localizer, defaultLocale resti18n.Locale) gin.H
 		)
 
 		ctx := resti18n.WithRequestState(c.Request.Context(), locale, localizer)
+		ctx = language.WithAcceptLanguage(ctx, c.GetHeader(header.AcceptLanguage))
 		c.Request = c.Request.WithContext(ctx)
 
 		c.Header(header.ContentLanguage, locale.String())

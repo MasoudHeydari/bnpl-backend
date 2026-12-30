@@ -49,6 +49,7 @@ type WebsiteDestination struct{ PublicURL string }
 type SocialDestination struct {
 	PlatformCode  string
 	AccountHandle string
+	PlatformLabel string // Merchant catalog display label; not destination identity.
 }
 
 // BindingSnapshot keeps an internal, opaque identity check for a destination,

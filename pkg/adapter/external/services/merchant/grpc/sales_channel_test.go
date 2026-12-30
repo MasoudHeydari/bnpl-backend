@@ -95,6 +95,32 @@ func TestSalesChannelMappingAndScopes(t *testing.T) {
 	_, err = toSalesChannelRef(record, owner, "channel-x", now)
 	require.ErrorIs(t, err, merchant.ErrReferenceFactsUnknown)
 
+	// Older v1 providers may omit the display label: use the stable code.
+	// A translated label must not change the stable destination binding.
+	record.Status = pb.SalesChannelStatus_SALES_CHANNEL_STATUS_ACTIVE
+	social := &pb.SocialAccountSalesChannel{PlatformCode: "instagram", AccountHandle: "shop"}
+	record.Destination = &pb.SalesChannelReference_SocialAccount{SocialAccount: social}
+	legacy, err := toSalesChannelRef(record, owner, "channel-x", now)
+	require.NoError(t, err)
+	require.Equal(t, "instagram", legacy.Social.PlatformLabel)
+	social.PlatformLabel = "  "
+	legacy, err = toSalesChannelRef(record, owner, "channel-x", now)
+	require.NoError(t, err)
+	require.Equal(t, "instagram", legacy.Social.PlatformLabel)
+	social.PlatformLabel = "اینستاگرام"
+	old, err := toSalesChannelRef(record, owner, "channel-x", now)
+	require.NoError(t, err)
+	label := "اینستاگرام فارسی"
+	social.PlatformLabel = label
+	translated, err := toSalesChannelRef(record, owner, "channel-x", now)
+	require.NoError(t, err)
+	require.Equal(t, label, translated.Social.PlatformLabel)
+	oldBinding, err := old.BindingSnapshot()
+	require.NoError(t, err)
+	newBinding, err := translated.BindingSnapshot()
+	require.NoError(t, err)
+	require.Equal(t, oldBinding, newBinding)
+
 	page, err := toListSalesChannelsResult(&pb.ListSalesChannelsResponse{ObservedAt: now}, owner, 0, "")
 	require.NoError(t, err)
 	require.NotNil(t, page.Channels)

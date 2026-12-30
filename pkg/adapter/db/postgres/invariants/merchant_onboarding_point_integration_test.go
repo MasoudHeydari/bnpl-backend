@@ -35,7 +35,7 @@ func TestBindOnboardingPointRequiresExactSealAndStaysPending(t *testing.T) {
 		},
 		channel: merchant.SalesChannelReference{
 			MerchantID: owner, ID: "test-social", Kind: model.SocialMediaSalesChannel, Status: model.ActiveSalesChannel,
-			Version: 1, ObservedAt: now, Social: &merchant.SocialDestination{PlatformCode: "network", AccountHandle: "shop"},
+			Version: 1, ObservedAt: now, Social: &merchant.SocialDestination{PlatformCode: "network", PlatformLabel: "شبکه آزمایشی", AccountHandle: "shop"},
 		},
 	}
 	uc, err := merchantparticipationuc.NewOnboardingDrafts(

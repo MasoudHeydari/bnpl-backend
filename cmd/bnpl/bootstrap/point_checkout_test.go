@@ -55,7 +55,7 @@ func TestPointCheckoutUsesConfiguredExternalReaders(t *testing.T) {
 	reference := extmerchant.SalesChannelReference{
 		ID: channel, MerchantID: merchant, Kind: model.SocialMediaSalesChannel,
 		Version: 1, ObservedAt: now,
-		Social: &extmerchant.SocialDestination{PlatformCode: "instagram", AccountHandle: "test"},
+		Social: &extmerchant.SocialDestination{PlatformCode: "instagram", PlatformLabel: "اینستاگرام", AccountHandle: "test"},
 	}
 	var queriedFCMerchant, queriedMerchant model.ExternalMerchantID
 	var queriedChannel model.ExternalSalesChannelID

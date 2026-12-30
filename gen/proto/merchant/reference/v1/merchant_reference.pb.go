@@ -1379,6 +1379,9 @@ type SocialAccountSalesChannel struct {
 	// Stable Merchant catalog slug; not an assertion of verified ownership.
 	PlatformCode  string `protobuf:"bytes,1,opt,name=platform_code,json=platformCode,proto3" json:"platform_code,omitempty"`
 	AccountHandle string `protobuf:"bytes,2,opt,name=account_handle,json=accountHandle,proto3" json:"account_handle,omitempty"`
+	// Localized catalog display label selected by accept-language gRPC metadata.
+	// New providers supply a non-empty label; legacy clients may fall back to the code.
+	PlatformLabel string `protobuf:"bytes,3,opt,name=platform_label,json=platformLabel,proto3" json:"platform_label,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1423,6 +1426,13 @@ func (x *SocialAccountSalesChannel) GetPlatformCode() string {
 func (x *SocialAccountSalesChannel) GetAccountHandle() string {
 	if x != nil {
 		return x.AccountHandle
+	}
+	return ""
+}
+
+func (x *SocialAccountSalesChannel) GetPlatformLabel() string {
+	if x != nil {
+		return x.PlatformLabel
 	}
 	return ""
 }
@@ -1516,10 +1526,11 @@ const file_merchant_reference_v1_merchant_reference_proto_rawDesc = "" +
 	"\r_display_name\"4\n" +
 	"\x13WebsiteSalesChannel\x12\x1d\n" +
 	"\n" +
-	"public_url\x18\x01 \x01(\tR\tpublicUrl\"g\n" +
+	"public_url\x18\x01 \x01(\tR\tpublicUrl\"\x8e\x01\n" +
 	"\x19SocialAccountSalesChannel\x12#\n" +
 	"\rplatform_code\x18\x01 \x01(\tR\fplatformCode\x12%\n" +
-	"\x0eaccount_handle\x18\x02 \x01(\tR\raccountHandle*\xed\x01\n" +
+	"\x0eaccount_handle\x18\x02 \x01(\tR\raccountHandle\x12%\n" +
+	"\x0eplatform_label\x18\x03 \x01(\tR\rplatformLabel*\xed\x01\n" +
 	"\x19MerchantOperationalStatus\x12+\n" +
 	"'MERCHANT_OPERATIONAL_STATUS_UNSPECIFIED\x10\x00\x12(\n" +
 	"$MERCHANT_OPERATIONAL_STATUS_INACTIVE\x10\x01\x12&\n" +
