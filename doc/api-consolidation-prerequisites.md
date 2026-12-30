@@ -12,7 +12,7 @@ new names.
 | --- | --- | --- |
 | `POST /api/v1/checkout-decisions` | Direct Decision accepts POS purchase context; Checkout Session currently evaluates only the online channel. | An agreed, authenticated physical Checkout Session flow with validated device-to-outlet mapping. |
 | `POST /api/v1/checkout-decisions/{decision_id}/contracts` | The direct POS Decision flow still requires a way to complete contract origination. | Physical Checkout Session confirmation must prepare and submit the Contract through the existing Saga. |
-| `POST /api/v1/contracts/{contract_id}/installments/{installment_id}/pay` | New Repayment Batch creation fails closed without an authoritative FC financial-instructions resolver. | Authoritative FC provisioning contract, adapter and wiring; verified batch creation, start and settlement for one or more eligible installments. |
+| `POST /api/v1/contracts/{contract_id}/installments/{installment_id}/pay` | Single endpoint retained as thin Collection adapter; no legacy initiation. | Same durable Collection ownership, preparation, start, status and posting; FC candidate Start readiness remains a deployment blocker. |
 
 The three routes, their exclusive permissions, Swagger definitions and live
 integration examples must remain until the respective removal gates are met.
@@ -37,25 +37,14 @@ part of this cleanup.
 
 ## Repayment
 
-`cmd/bnpl/bootstrap/usecase.go` intentionally leaves
-`FinancialInstructionsResolver` unset. The current FC entitlement reference
-alone does not establish funding shares, financial relationship, recognition
-reference or distribution-rule reference/version for CollectionPayment.
-`pkg/core/usecase/repaymentbatchuc/create_for_customer.go` fails with `ServiceUnavailable`
-for a valid new batch before reserving installments or preparing a payment.
-Existing exact batch replay is evaluated before that guard.
-
-Financial Core must provide an authoritative provisioning contract. Do not
-fabricate financial identifiers, fall back to unverified allocation data, or
-weaken the resolver guard. Confirm single-item batch support, all-overdue
-selection across products, consecutive unpaid installments, ownership,
-idempotency, concurrent claims, posted settlement and reconciliation. Also
-resolve the transport limit of 50 installment IDs versus the Core requirement
-that all overdue installments be included; no limit change is made here.
-
-The current single-payment path and historical payment-result/reconciliation
-handlers stay intact. `bnpl:payments:start:self` is shared with Batch Create
-and Start, so it must not be removed when the single-payment route is removed.
+The FC V10 agreement permits recognized principal based on the persisted
+Merchant Entitlement with no funding share. Bootstrap now binds the production
+resolver; unsupported economic components fail closed. The single repayment
+route preserves the global next-payable policy and delegates to Collection;
+batch preserves its all-overdue/consecutive policy. Both contend on the same
+durable installment claim. Historical payment attempts and recovery remain
+readable. The FC candidate's new Start readiness/accounting authority is not
+yet operational; no legacy fallback is permitted.
 
 ## Routing and verification
 

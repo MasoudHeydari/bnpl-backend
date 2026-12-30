@@ -193,37 +193,33 @@ Accept-Language: fa-IR
 
 Permission: `bnpl:payments:start:self`. `Idempotency-Key` is **required** (max 256 chars); reuse the same key when retrying the same user intention.
 
-Response: `202 Accepted` for a newly queued attempt, `200 OK` for an idempotent replay.
+Response: `202 Accepted` returns the durable BNPL Collection (including exact replay). No legacy payment attempt is created.
 
 ~~~json
 {
   "data": {
-    "result": "queued",
-    "payment_attempt": {
-      "id": "3fa85f64-5717-4562-b3fc-2c963f66afa6",
-      "installment_id": "0a1b2c3d-4e5f-6789-abcd-ef0123456789",
-      "amount_minor": 25000000,
-      "currency": "IRR",
-      "state": "created",
-      "channel": "gateway",
-      "redirect_url": "https://pay.example/session/abc",
-      "expires_at": "2026-09-09T12:30:00Z"
-    }
+    "collection_id": "3fa85f64-5717-4562-b3fc-2c963f66afa6",
+    "installment_id": "0a1b2c3d-4e5f-6789-abcd-ef0123456789",
+    "amount_minor": 25000000,
+    "currency": "IRR",
+    "status": "reconciling",
+    "channel": "gateway",
+    "redirect_url": "https://pay.example/session/abc"
   },
-  "meta": { "status": "success", "code": "PAYMENT_INTENT_CREATED", "status_code": 202 }
+  "meta": { "status": "success", "code": "REPAYMENT_COLLECTION_ACCEPTED", "status_code": 202 }
 }
 ~~~
 
 Rules:
 
-- `redirect_url` and `expires_at` are optional. If `redirect_url` is absent, do **not** navigate — show a pending state and re-read the installments endpoint.
-- Only the server's **globally selected priority installment** may be paid: that is exactly `data.repayment.next_payable`. Per-contract sequence is enforced too. Any other installment is rejected with `409` (`error.installment_is_not_the_current_priority_repayment_target` or `error.installment_is_not_the_next_payable_installment_in_sequence`). `error.installment_already_has_an_active_payment_attempt` means an attempt or an active batch claim already exists — re-read instead of retrying.
+- `redirect_url` is optional and represents only a current authorized customer action. If absent, do **not** navigate. Poll `GET /api/v1/repayment-batches/{collection_id}`. Only `posted` means settled.
+- Only the server's **globally selected priority installment** may be paid: that is exactly `data.repayment.next_payable`. Per-contract sequence is enforced too. Any other installment is rejected with `409`; ownership, sequence, and active Collection claim conflicts are rejected. Re-read instead of retrying through another path.
 - `channel` must be one of `gateway`, `bank_transfer`, `wallet`.
 - Do not retry financial `POST`s blindly; reuse the `Idempotency-Key`, and after an ambiguous result re-read the installments endpoint.
 
 ### 4.3 Settle several installments at once (repayment batch)
 
-This is the intended repayment flow for one or more eligible installments. **Current availability:** BNPL does not yet have the authoritative Financial Core financial-instructions resolver. A valid new batch request returns `503` without creating a batch or claiming installments. Keep single-installment payment available until that dependency is delivered. Do not retry through a different payment path after an ambiguous financial result.
+This is the intended repayment flow for one or more eligible installments. **Current availability:** BNPL now resolves recognized principal under the approved FC V10 contract without a funding share, for both single and batch repayment. Unsupported charges fail closed. The candidate FC runtime still rejects new Start calls until accounting authority/readiness is available; neither route falls back to legacy. Do not retry through a different payment path after an ambiguous financial result.
 
 ~~~http
 POST /api/v1/repayment-batches HTTP/1.1

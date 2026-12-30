@@ -35,7 +35,6 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/customercredituc"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/decisionuc"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/healthcheckuc"
-	"github.com/parstis/bnpl-backend/pkg/core/usecase/installmentrepaymentuc"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/merchantpaymentlinkuc"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/merchantterminaluc"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/merchantuc"
@@ -72,7 +71,6 @@ func Register(
 	healthUseCase *healthcheckuc.UseCase,
 	checkoutSessionUseCase *checkoutsessionuc.UseCase,
 	decisionUseCase *decisionuc.UseCase,
-	installmentRepaymentUseCase *installmentrepaymentuc.UseCase,
 	contractUseCase *contractuc.UseCase,
 	merchantUseCase *merchantuc.UseCase,
 	customerAccountUseCase *customeraccountuc.UseCase,
@@ -80,7 +78,7 @@ func Register(
 	merchantTerminalUseCase *merchantterminaluc.UseCase,
 	merchantPaymentLinkUseCase *merchantpaymentlinkuc.UseCase,
 	opts RegisterOptions,
-	repaymentBatch ...*repaymentbatchuc.UseCase,
+	repaymentBatch *repaymentbatchuc.UseCase,
 ) error {
 	const op = "routes.Register"
 
@@ -92,6 +90,9 @@ func Register(
 		return fmt.Errorf("%s: merchant payment link use case is required", op)
 	}
 
+	if repaymentBatch == nil {
+		return fmt.Errorf("%s: repayment collection use case is required", op)
+	}
 	healthrs.Register(router, healthUseCase, opts.Health)
 	swaggerrs.Register(router, opts.Swagger)
 
@@ -112,13 +113,12 @@ func Register(
 	decisionrs.Register(v1, decisionUseCase, opts.Decision)
 	contractrs.Register(v1, contractUseCase, opts.Contract)
 	merchantrs.Register(v1, merchantUseCase, opts.Merchant)
-	installmentpaymentrs.Register(v1, installmentRepaymentUseCase, opts.InstallmentPayment)
-	if len(repaymentBatch) > 0 && repaymentBatch[0] != nil {
-		repaymentbatchrs.Register(v1, repaymentBatch[0], repaymentbatchrs.RegisterOptions{
-			ProviderCode: opts.RepaymentBatchProviderCode,
-			ReturnURL:    opts.RepaymentBatchReturnURL,
-		})
-	}
+	installmentpaymentrs.Register(v1, repaymentBatch, installmentpaymentrs.RegisterOptions{
+		ProviderCode: opts.RepaymentBatchProviderCode, ReturnURL: opts.RepaymentBatchReturnURL,
+	})
+	repaymentbatchrs.Register(v1, repaymentBatch, repaymentbatchrs.RegisterOptions{
+		ProviderCode: opts.RepaymentBatchProviderCode, ReturnURL: opts.RepaymentBatchReturnURL,
+	})
 
 	customerrs.Register(v1, customerAccountUseCase, opts.Customer)
 	customercreditrs.Register(v1, customerCreditUseCase, opts.CustomerCredit)

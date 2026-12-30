@@ -28005,7 +28005,7 @@ const docTemplate = `{
                         "PermissionAuth": []
                     }
                 ],
-                "description": "Queues an installment repayment attempt. When browser action is required, the BNPL payment attempt projection includes redirect_url and expires_at.\nx-auth-subject-id is the stable Identity Service subject ID (customer_profiles.external_subject_id). Do not send customer_id or payment provider selection in the body.\nInstallments must be paid in sequence: only the earliest unpaid schedule installment for the contract may be paid.\nPayment success is determined by authoritative backend processing, never by browser redirect alone. Requires Idempotency-Key.\nReturns 202 when newly queued and 200 on idempotent replay.\nPublic response never includes Financial Core payment identifiers.",
+                "description": "Creates or replays a durable BNPL Collection for one installment. The optional redirect_url is only an observed current customer action; poll GET /api/v1/repayment-batches/{collection_id} for accounting state.\nx-auth-subject-id is the stable Identity Service subject ID (customer_profiles.external_subject_id). Do not send customer_id or payment provider selection in the body.\nInstallments must be paid in sequence: only the earliest unpaid schedule installment for the contract may be paid.\nPayment success is determined by authoritative backend processing, never by browser redirect alone. Requires Idempotency-Key.\nReturns 202 for a durable Collection, including idempotent replay; payment is not confirmed by this response.\nPublic response never includes Financial Core payment identifiers.",
                 "consumes": [
                     "application/json"
                 ],
@@ -28015,7 +28015,7 @@ const docTemplate = `{
                 "tags": [
                     "Payments"
                 ],
-                "summary": "Create installment payment attempt",
+                "summary": "Pay one installment by Collection",
                 "parameters": [
                     {
                         "type": "string",
@@ -28091,7 +28091,7 @@ const docTemplate = `{
                         "required": true
                     },
                     {
-                        "description": "Payment attempt request",
+                        "description": "Installment payment request",
                         "name": "body",
                         "in": "body",
                         "required": true,
@@ -28101,30 +28101,10 @@ const docTemplate = `{
                     }
                 ],
                 "responses": {
-                    "200": {
-                        "description": "Idempotent replay of an existing payment attempt",
-                        "schema": {
-                            "$ref": "#/definitions/installmentpaymentrs.CreatePaymentAttemptSuccessSchema"
-                        },
-                        "headers": {
-                            "X-Correlation-Id": {
-                                "type": "string",
-                                "description": "Always set: reuse inbound value or generate"
-                            },
-                            "X-Request-Id": {
-                                "type": "string",
-                                "description": "Always set: reuse inbound value or generate"
-                            },
-                            "X-Trace-Id": {
-                                "type": "string",
-                                "description": "Always set: reuse inbound value or generate"
-                            }
-                        }
-                    },
                     "202": {
-                        "description": "Payment attempt queued",
+                        "description": "Collection accepted",
                         "schema": {
-                            "$ref": "#/definitions/installmentpaymentrs.CreatePaymentAttemptSuccessSchema"
+                            "$ref": "#/definitions/installmentpaymentrs.SingleCollectionSuccessSchema"
                         },
                         "headers": {
                             "X-Correlation-Id": {
@@ -28279,6 +28259,12 @@ const docTemplate = `{
                                 "type": "string",
                                 "description": "Always set: reuse inbound value or generate"
                             }
+                        }
+                    },
+                    "503": {
+                        "description": "Service Unavailable",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
                         }
                     }
                 }
@@ -46708,94 +46694,44 @@ const docTemplate = `{
                 }
             }
         },
-        "installmentpaymentrs.CreatePaymentAttemptResponseSchema": {
-            "type": "object",
-            "properties": {
-                "payment_attempt": {
-                    "$ref": "#/definitions/installmentpaymentrs.paymentAttemptResponse"
-                },
-                "result": {
-                    "allOf": [
-                        {
-                            "$ref": "#/definitions/installmentrepaymentuc.CreatePaymentAttemptResult"
-                        }
-                    ],
-                    "example": "queued"
-                }
-            }
-        },
-        "installmentpaymentrs.CreatePaymentAttemptSuccessSchema": {
+        "installmentpaymentrs.SingleCollectionSuccessSchema": {
             "type": "object",
             "properties": {
                 "data": {
-                    "$ref": "#/definitions/installmentpaymentrs.CreatePaymentAttemptResponseSchema"
+                    "$ref": "#/definitions/installmentpaymentrs.collectionResponse"
                 },
                 "meta": {
                     "$ref": "#/definitions/serdser.SuccessMetaNoPagination"
                 }
             }
         },
-        "installmentpaymentrs.paymentAttemptResponse": {
+        "installmentpaymentrs.collectionResponse": {
             "type": "object",
             "properties": {
                 "amount_minor": {
-                    "type": "integer",
-                    "example": 25000000
+                    "type": "integer"
                 },
                 "channel": {
-                    "allOf": [
-                        {
-                            "$ref": "#/definitions/model.PaymentChannel"
-                        }
-                    ],
-                    "example": "gateway"
+                    "$ref": "#/definitions/model.PaymentChannel"
+                },
+                "collection_id": {
+                    "type": "string",
+                    "format": "uuid"
                 },
                 "currency": {
-                    "allOf": [
-                        {
-                            "$ref": "#/definitions/model.Currency"
-                        }
-                    ],
-                    "example": "IRR"
-                },
-                "expires_at": {
-                    "type": "string",
-                    "example": "2026-08-09T12:30:00Z"
-                },
-                "id": {
-                    "type": "string",
-                    "format": "uuid",
-                    "example": "3fa85f64-5717-4562-b3fc-2c963f66afa6"
+                    "$ref": "#/definitions/model.Currency"
                 },
                 "installment_id": {
                     "type": "string",
-                    "format": "uuid",
-                    "example": "0a1b2c3d-4e5f-6789-abcd-ef0123456789"
+                    "format": "uuid"
                 },
                 "redirect_url": {
-                    "type": "string",
-                    "example": "https://pay.example/session/abc"
+                    "type": "string"
                 },
-                "state": {
-                    "allOf": [
-                        {
-                            "$ref": "#/definitions/model.PaymentAttemptState"
-                        }
-                    ],
-                    "example": "created"
+                "status": {
+                    "$ref": "#/definitions/model.RepaymentBatchStatus"
                 }
             }
-        },
-        "installmentrepaymentuc.CreatePaymentAttemptResult": {
-            "type": "string",
-            "enum": [
-                "queued",
-                "already_exists"
-            ],
-            "x-enum-varnames": [
-                "CreatePaymentAttemptResultQueued",
-                "CreatePaymentAttemptResultAlreadyExists"
-            ]
         },
         "merchantcommercialtermsrs.SuccessSchema": {
             "type": "object",
@@ -51135,29 +51071,6 @@ const docTemplate = `{
                 "TerminatedOutletStatus"
             ]
         },
-        "model.PaymentAttemptState": {
-            "type": "string",
-            "enum": [
-                "created",
-                "submitted",
-                "succeeded",
-                "failed",
-                "canceled",
-                "reconciliation_required",
-                "manual_review_required",
-                "expired"
-            ],
-            "x-enum-varnames": [
-                "CreatedPaymentAttemptState",
-                "SubmittedPaymentAttemptState",
-                "SucceededPaymentAttemptState",
-                "FailedPaymentAttemptState",
-                "CanceledPaymentAttemptState",
-                "ReconciliationRequiredPaymentAttemptState",
-                "ManualReviewRequiredPaymentAttemptState",
-                "ExpiredPaymentAttemptState"
-            ]
-        },
         "model.PaymentChannel": {
             "type": "string",
             "enum": [
@@ -51204,6 +51117,35 @@ const docTemplate = `{
             ],
             "x-enum-varnames": [
                 "MaxRateBPS"
+            ]
+        },
+        "model.RepaymentBatchStatus": {
+            "type": "string",
+            "enum": [
+                "created",
+                "prepared",
+                "starting",
+                "requires_action",
+                "reconciling",
+                "accounting_pending",
+                "posted",
+                "failed",
+                "expired",
+                "released",
+                "manual_review"
+            ],
+            "x-enum-varnames": [
+                "CreatedRepaymentBatchStatus",
+                "PreparedRepaymentBatchStatus",
+                "StartingRepaymentBatchStatus",
+                "RequiresActionRepaymentBatchStatus",
+                "ReconcilingRepaymentBatchStatus",
+                "AccountingPendingRepaymentBatchStatus",
+                "PostedRepaymentBatchStatus",
+                "FailedRepaymentBatchStatus",
+                "ExpiredRepaymentBatchStatus",
+                "ReleasedRepaymentBatchStatus",
+                "ManualReviewRepaymentBatchStatus"
             ]
         },
         "model.RiskTier": {

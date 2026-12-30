@@ -2836,62 +2836,32 @@ definitions:
     required:
     - channel
     type: object
-  installmentpaymentrs.CreatePaymentAttemptResponseSchema:
-    properties:
-      payment_attempt:
-        $ref: '#/definitions/installmentpaymentrs.paymentAttemptResponse'
-      result:
-        allOf:
-        - $ref: '#/definitions/installmentrepaymentuc.CreatePaymentAttemptResult'
-        example: queued
-    type: object
-  installmentpaymentrs.CreatePaymentAttemptSuccessSchema:
+  installmentpaymentrs.SingleCollectionSuccessSchema:
     properties:
       data:
-        $ref: '#/definitions/installmentpaymentrs.CreatePaymentAttemptResponseSchema'
+        $ref: '#/definitions/installmentpaymentrs.collectionResponse'
       meta:
         $ref: '#/definitions/serdser.SuccessMetaNoPagination'
     type: object
-  installmentpaymentrs.paymentAttemptResponse:
+  installmentpaymentrs.collectionResponse:
     properties:
       amount_minor:
-        example: 25000000
         type: integer
       channel:
-        allOf:
-        - $ref: '#/definitions/model.PaymentChannel'
-        example: gateway
-      currency:
-        allOf:
-        - $ref: '#/definitions/model.Currency'
-        example: IRR
-      expires_at:
-        example: "2026-08-09T12:30:00Z"
-        type: string
-      id:
-        example: 3fa85f64-5717-4562-b3fc-2c963f66afa6
+        $ref: '#/definitions/model.PaymentChannel'
+      collection_id:
         format: uuid
         type: string
+      currency:
+        $ref: '#/definitions/model.Currency'
       installment_id:
-        example: 0a1b2c3d-4e5f-6789-abcd-ef0123456789
         format: uuid
         type: string
       redirect_url:
-        example: https://pay.example/session/abc
         type: string
-      state:
-        allOf:
-        - $ref: '#/definitions/model.PaymentAttemptState'
-        example: created
+      status:
+        $ref: '#/definitions/model.RepaymentBatchStatus'
     type: object
-  installmentrepaymentuc.CreatePaymentAttemptResult:
-    enum:
-    - queued
-    - already_exists
-    type: string
-    x-enum-varnames:
-    - CreatePaymentAttemptResultQueued
-    - CreatePaymentAttemptResultAlreadyExists
   merchantcommercialtermsrs.SuccessSchema:
     properties:
       data:
@@ -5930,26 +5900,6 @@ definitions:
     - DeactivatedOutletStatus
     - SuspendedOutletStatus
     - TerminatedOutletStatus
-  model.PaymentAttemptState:
-    enum:
-    - created
-    - submitted
-    - succeeded
-    - failed
-    - canceled
-    - reconciliation_required
-    - manual_review_required
-    - expired
-    type: string
-    x-enum-varnames:
-    - CreatedPaymentAttemptState
-    - SubmittedPaymentAttemptState
-    - SucceededPaymentAttemptState
-    - FailedPaymentAttemptState
-    - CanceledPaymentAttemptState
-    - ReconciliationRequiredPaymentAttemptState
-    - ManualReviewRequiredPaymentAttemptState
-    - ExpiredPaymentAttemptState
   model.PaymentChannel:
     enum:
     - gateway
@@ -5986,6 +5936,32 @@ definitions:
     type: integer
     x-enum-varnames:
     - MaxRateBPS
+  model.RepaymentBatchStatus:
+    enum:
+    - created
+    - prepared
+    - starting
+    - requires_action
+    - reconciling
+    - accounting_pending
+    - posted
+    - failed
+    - expired
+    - released
+    - manual_review
+    type: string
+    x-enum-varnames:
+    - CreatedRepaymentBatchStatus
+    - PreparedRepaymentBatchStatus
+    - StartingRepaymentBatchStatus
+    - RequiresActionRepaymentBatchStatus
+    - ReconcilingRepaymentBatchStatus
+    - AccountingPendingRepaymentBatchStatus
+    - PostedRepaymentBatchStatus
+    - FailedRepaymentBatchStatus
+    - ExpiredRepaymentBatchStatus
+    - ReleasedRepaymentBatchStatus
+    - ManualReviewRepaymentBatchStatus
   model.RiskTier:
     enum:
     - low
@@ -26677,11 +26653,11 @@ paths:
       consumes:
       - application/json
       description: |-
-        Queues an installment repayment attempt. When browser action is required, the BNPL payment attempt projection includes redirect_url and expires_at.
+        Creates or replays a durable BNPL Collection for one installment. The optional redirect_url is only an observed current customer action; poll GET /api/v1/repayment-batches/{collection_id} for accounting state.
         x-auth-subject-id is the stable Identity Service subject ID (customer_profiles.external_subject_id). Do not send customer_id or payment provider selection in the body.
         Installments must be paid in sequence: only the earliest unpaid schedule installment for the contract may be paid.
         Payment success is determined by authoritative backend processing, never by browser redirect alone. Requires Idempotency-Key.
-        Returns 202 when newly queued and 200 on idempotent replay.
+        Returns 202 for a durable Collection, including idempotent replay; payment is not confirmed by this response.
         Public response never includes Financial Core payment identifiers.
       parameters:
       - description: Stable authenticated subject identifier issued by Identity Service
@@ -26738,7 +26714,7 @@ paths:
         name: installment_id
         required: true
         type: string
-      - description: Payment attempt request
+      - description: Installment payment request
         in: body
         name: body
         required: true
@@ -26747,22 +26723,8 @@ paths:
       produces:
       - application/json
       responses:
-        "200":
-          description: Idempotent replay of an existing payment attempt
-          headers:
-            X-Correlation-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Request-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Trace-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-          schema:
-            $ref: '#/definitions/installmentpaymentrs.CreatePaymentAttemptSuccessSchema'
         "202":
-          description: Payment attempt queued
+          description: Collection accepted
           headers:
             X-Correlation-Id:
               description: 'Always set: reuse inbound value or generate'
@@ -26774,7 +26736,7 @@ paths:
               description: 'Always set: reuse inbound value or generate'
               type: string
           schema:
-            $ref: '#/definitions/installmentpaymentrs.CreatePaymentAttemptSuccessSchema'
+            $ref: '#/definitions/installmentpaymentrs.SingleCollectionSuccessSchema'
         "400":
           description: Bad Request
           headers:
@@ -26873,9 +26835,13 @@ paths:
               type: string
           schema:
             $ref: '#/definitions/serdser.ErrorResponse'
+        "503":
+          description: Service Unavailable
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
       security:
       - PermissionAuth: []
-      summary: Create installment payment attempt
+      summary: Pay one installment by Collection
       tags:
       - Payments
   /api/v1/customer-credit:

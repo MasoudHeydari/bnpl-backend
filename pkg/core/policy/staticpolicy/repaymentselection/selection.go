@@ -6,9 +6,10 @@ import (
 
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
+	repaymentpriorityv1 "github.com/parstis/bnpl-backend/pkg/core/policy/staticpolicy/repaymentpriority/v1"
 )
 
-// requireAllOverdueInstallments enforces the customer's single-payment
+// RequireAllOverdueInstallments enforces the customer's single-payment
 // obligation across BOTH credit products and ALL merchants. A scheduled due
 // installment is optional until it becomes contractually overdue.
 func RequireAllOverdueInstallments(
@@ -30,7 +31,7 @@ func RequireAllOverdueInstallments(
 	return nil
 }
 
-// requireConsecutiveInstallments prevents skipping an earlier unpaid
+// RequireConsecutiveInstallments prevents skipping an earlier unpaid
 // installment in a four-installment contract. Paid installments do not need
 // to be selected again. A monthly contract has one installment and passes.
 func RequireConsecutiveInstallments(
@@ -53,6 +54,29 @@ func RequireConsecutiveInstallments(
 
 		if !chosen {
 			unselectedEarlier = true
+		}
+	}
+
+	return nil
+}
+
+// RequireSinglePriorityInstallment applies the existing single-payment policy
+// to the next payable installment of each active contract. A more junior
+// obligation cannot be paid ahead of the selected priority, even in Collection.
+func RequireSinglePriorityInstallment(selected map[model.InstallmentID]struct{}, nextPerContract []model.Installment, at time.Time) error {
+	if len(selected) != 1 {
+		return cerr.InvalidArgument(fmt.Errorf("single repayment requires exactly one installment"))
+	}
+
+	candidates := make([]repaymentpriorityv1.Candidate, 0, len(nextPerContract))
+	for _, installment := range nextPerContract {
+		candidates = append(candidates, repaymentpriorityv1.Candidate{Installment: installment})
+	}
+
+	priority := repaymentpriorityv1.New().Select(candidates, at)
+	for id := range selected {
+		if !priority.IsSelected(id) {
+			return cerr.Conflict(fmt.Errorf("installment is not the current priority repayment"))
 		}
 	}
 

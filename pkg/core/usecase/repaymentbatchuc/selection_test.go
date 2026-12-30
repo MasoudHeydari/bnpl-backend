@@ -5,7 +5,11 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/stretchr/testify/require"
+
+	"github.com/parstis/bnpl-backend/pkg/core/collectionpayment"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
+	"github.com/parstis/bnpl-backend/pkg/core/policy/staticpolicy/repaymentselection"
 )
 
 func monthlyTestInstallment(order int, status model.InstallmentStatus, due time.Time) model.Installment {
@@ -79,4 +83,40 @@ func TestRepaymentSelectionAllowsOneEligibleInstallment(t *testing.T) {
 	if err := requireConsecutiveInstallments(selected, []model.Installment{paid, overdue, future}); err != nil {
 		t.Fatal(err)
 	}
+}
+
+func TestSingleCollectionPreservesPriorityInsteadOfBatchOverdueSweep(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, 12, 30, 10, 0, 0, 0, time.UTC)
+	firstContract, secondContract := model.ContractID(uuid.New()), model.ContractID(uuid.New())
+	first := monthlyTestInstallment(1, model.OverdueInstallmentStatus, now.Add(-48*time.Hour))
+	first.ContractID = &firstContract
+	second := monthlyTestInstallment(1, model.OverdueInstallmentStatus, now.Add(-24*time.Hour))
+	second.ContractID = &secondContract
+	candidates := []model.Installment{second, first}
+	chosen := map[model.InstallmentID]struct{}{first.ID: {}}
+
+	require.NoError(t, repaymentselection.RequireSinglePriorityInstallment(chosen, candidates, now))
+	require.Error(t, requireAllOverdueInstallments(chosen, candidates, now, time.UTC))
+	require.Error(t, repaymentselection.RequireSinglePriorityInstallment(map[model.InstallmentID]struct{}{second.ID: {}}, candidates, now))
+	chosen[second.ID] = struct{}{}
+	require.NoError(t, requireAllOverdueInstallments(chosen, candidates, now, time.UTC))
+	require.Error(t, repaymentselection.RequireSinglePriorityInstallment(chosen, candidates, now))
+}
+
+func TestSingleCollectionReplayBindsContractChannelAndMode(t *testing.T) {
+	t.Parallel()
+
+	contract, installment := model.ContractID(uuid.New()), model.InstallmentID(uuid.New())
+	selection := []model.InstallmentID{installment}
+	channel := model.GatewayPaymentChannel
+	plan := collectionpayment.Plan{SinglePaymentChannel: &channel, Items: []collectionpayment.Item{{ContractID: contract, InstallmentID: installment}}}
+	require.True(t, sameCollectionRequest(plan, selection, &singlePaymentSelection{contractID: contract, channel: channel}))
+	require.False(t, sameCollectionRequest(plan, selection, nil))
+	require.False(t, sameCollectionRequest(plan, selection, &singlePaymentSelection{contractID: model.ContractID(uuid.New()), channel: channel}))
+	require.False(t, sameCollectionRequest(plan, selection, &singlePaymentSelection{contractID: contract, channel: model.WalletPaymentChannel}))
+	plan.SinglePaymentChannel = nil
+	require.True(t, sameCollectionRequest(plan, selection, nil))
+	require.False(t, sameCollectionRequest(plan, selection, &singlePaymentSelection{contractID: contract, channel: channel}))
 }

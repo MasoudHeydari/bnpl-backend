@@ -27,21 +27,7 @@ import (
 // posting paths are used; only the external FC and other external providers
 // are the configured Development simulation. No test resolver is injected.
 func TestE2E_CollectionPrincipalProductionWiring(t *testing.T) {
-	fx := confirmOnboardedFakeProviderCheckout(t, func(cfg *config.Config) {
-		// Collection Start requires an explicit provider and trusted return URL.
-		// This fixture selects the existing Development sandbox, not a live bank.
-		cfg.External.FinancialCore.CheckoutPaymentProviderCode = "sandbox_payment"
-	})
-	require.NoError(t, fx.fc.SetCheckoutOutcome(fx.paymentIntentID, extcheckout.SucceededPaymentStatus))
-	registry, err := fx.app.RegisterConsumers()
-	require.NoError(t, err)
-	topic := fx.app.Config.PaymentResultsTopic()
-	publisher := fakeProviderPaymentPublisher(func(ctx context.Context, destination string, msg messaging.Message) error {
-		require.Equal(t, topic, destination)
-		return registry.Handle(ctx, msg)
-	})
-	require.NoError(t, fx.fc.PublishPaymentResult(fx.ctx, publisher, topic, fx.paymentIntentID))
-
+	fx := activateCollectionPurchase(t)
 	var status model.ContractStatus
 	var entitlement model.ExternalMerchantEntitlementID
 	require.NoError(t, fx.db.QueryRow(fx.ctx, "SELECT status,financial_merchant_entitlement_id FROM bnpl.contracts WHERE id=$1", fx.contractID).Scan(&status, &entitlement))
@@ -97,7 +83,7 @@ func TestE2E_CollectionPrincipalProductionWiring(t *testing.T) {
 	started := callFakePartnerCheckout(t, fx.engine, fakePartnerRequest{method: http.MethodPost, path: path + "/start", headers: auth, status: http.StatusAccepted})
 	require.Contains(t, started.Body.String(), "redirect_url")
 	require.NoError(t, fx.fc.SetCollectionOutcome(remoteID, extcollection.AccountingPending))
-	_, err = fx.app.UseCases.RepaymentBatch.Reconcile(fx.ctx, created.Data.ID)
+	_, err := fx.app.UseCases.RepaymentBatch.Reconcile(fx.ctx, created.Data.ID)
 	require.NoError(t, err)
 	var installmentStatus model.InstallmentStatus
 	require.NoError(t, fx.db.QueryRow(fx.ctx, "SELECT status FROM bnpl.installments WHERE id=$1", installment).Scan(&installmentStatus))
@@ -110,4 +96,96 @@ func TestE2E_CollectionPrincipalProductionWiring(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, fx.db.QueryRow(fx.ctx, "SELECT status FROM bnpl.installments WHERE id=$1", installment).Scan(&installmentStatus))
 	require.Equal(t, model.PaidInstallmentStatus, installmentStatus)
+}
+
+func activateCollectionPurchase(t *testing.T) fakeProviderCheckoutFixture {
+	t.Helper()
+	fx := confirmOnboardedFakeProviderCheckout(t, func(cfg *config.Config) {
+		// Collection Start requires an explicit provider and trusted return URL.
+		// This fixture selects the existing Development sandbox, not a live bank.
+		cfg.External.FinancialCore.CheckoutPaymentProviderCode = "sandbox_payment"
+	})
+	require.NoError(t, fx.fc.SetCheckoutOutcome(fx.paymentIntentID, extcheckout.SucceededPaymentStatus))
+	registry, err := fx.app.RegisterConsumers()
+	require.NoError(t, err)
+	topic := fx.app.Config.PaymentResultsTopic()
+	publisher := fakeProviderPaymentPublisher(func(ctx context.Context, destination string, msg messaging.Message) error {
+		require.Equal(t, topic, destination)
+		return registry.Handle(ctx, msg)
+	})
+	require.NoError(t, fx.fc.PublishPaymentResult(fx.ctx, publisher, topic, fx.paymentIntentID))
+
+	return fx
+}
+
+// Single-item browser API must create the same collection root/claim as Batch,
+// never a legacy CheckoutPayment repayment attempt.
+func TestE2E_SingleInstallmentUsesCollection(t *testing.T) {
+	fx := activateCollectionPurchase(t)
+	var installment model.InstallmentID
+	var principal uint64
+	require.NoError(t, fx.db.QueryRow(fx.ctx, `SELECT id,principal_amount_minor FROM bnpl.installments WHERE contract_id=$1 AND status IN ('scheduled','due','overdue') ORDER BY installment_order LIMIT 1`, fx.contractID).Scan(&installment, &principal))
+	auth := withHeader(fx.auth, header.AuthPermissions, strings.Join([]string{permission.PaymentsStartSelf.Code, permission.PaymentsReadSelf.Code}, ","))
+	auth[header.IdempotencyKey] = uuid.NewString()
+	path := fmt.Sprintf("/api/v1/contracts/%s/installments/%s/pay", fx.contractID.String(), installment.String())
+	body := `{"channel":"gateway"}`
+	response := callFakePartnerCheckout(t, fx.engine, fakePartnerRequest{method: http.MethodPost, path: path, headers: auth, body: body, status: http.StatusAccepted})
+	var decoded struct {
+		Data struct {
+			CollectionID  uuid.UUID           `json:"collection_id"`
+			InstallmentID model.InstallmentID `json:"installment_id"`
+			RedirectURL   string              `json:"redirect_url"`
+		} `json:"data"`
+	}
+	require.NoError(t, json.Unmarshal(response.Body.Bytes(), &decoded))
+	require.NotEqual(t, uuid.Nil, decoded.Data.CollectionID, "single repayment must return the durable Collection identity")
+	require.Equal(t, installment, decoded.Data.InstallmentID)
+	require.NotEmpty(t, decoded.Data.RedirectURL)
+
+	var attempts, claims int
+	require.NoError(t, fx.db.QueryRow(fx.ctx, `SELECT count(*) FROM bnpl.payment_attempts WHERE installment_id=$1 AND purpose='installment_repayment'`, installment).Scan(&attempts))
+	require.Zero(t, attempts, "no parallel legacy payment attempt")
+	require.NoError(t, fx.db.QueryRow(fx.ctx, `SELECT count(*) FROM bnpl.repayment_batch_installment_claims WHERE installment_id=$1 AND batch_id=$2 AND released_at IS NULL`, installment, decoded.Data.CollectionID).Scan(&claims))
+	require.Equal(t, 1, claims)
+	var snapshot []byte
+	require.NoError(t, fx.db.QueryRow(fx.ctx, "SELECT snapshot FROM bnpl.repayment_batches WHERE id=$1", decoded.Data.CollectionID).Scan(&snapshot))
+	var plan collectionpayment.Plan
+	require.NoError(t, json.Unmarshal(snapshot, &plan))
+	require.Equal(t, principal, plan.TotalMinor)
+	require.Len(t, plan.Items, 1)
+	require.Equal(t, installment, plan.Items[0].InstallmentID)
+	require.NotNil(t, plan.SinglePaymentChannel)
+	require.Equal(t, model.GatewayPaymentChannel, *plan.SinglePaymentChannel)
+	replayed := callFakePartnerCheckout(t, fx.engine, fakePartnerRequest{method: http.MethodPost, path: path, headers: auth, body: body, status: http.StatusAccepted})
+	require.Contains(t, replayed.Body.String(), decoded.Data.CollectionID.String())
+	// The same key does not authorize a different payment channel or contract.
+	callFakePartnerCheckout(t, fx.engine, fakePartnerRequest{method: http.MethodPost, path: path, headers: auth, body: `{"channel":"wallet"}`, status: http.StatusConflict})
+	other := fmt.Sprintf("/api/v1/contracts/%s/installments/%s/pay", uuid.NewString(), installment.String())
+	callFakePartnerCheckout(t, fx.engine, fakePartnerRequest{method: http.MethodPost, path: other, headers: auth, body: body, status: http.StatusConflict})
+	// The shared database claim prevents the batch entrypoint from collecting
+	// this exact already-reserved debt with a different idempotency key.
+	batchAuth := withHeader(auth, header.IdempotencyKey, uuid.NewString())
+	callFakePartnerCheckout(t, fx.engine, fakePartnerRequest{method: http.MethodPost, path: "/api/v1/repayment-batches", headers: batchAuth, body: fmt.Sprintf(`{"installment_ids":[%q]}`, installment.String()), status: http.StatusConflict})
+
+	var remoteID string
+	require.NoError(t, fx.db.QueryRow(fx.ctx, "SELECT financial_collection_payment_id FROM bnpl.repayment_batches WHERE id=$1", decoded.Data.CollectionID).Scan(&remoteID))
+	require.NoError(t, fx.fc.SetCollectionOutcome(remoteID, extcollection.AccountingPending))
+	_, err := fx.app.UseCases.RepaymentBatch.Reconcile(fx.ctx, decoded.Data.CollectionID)
+	require.NoError(t, err)
+	var installmentStatus model.InstallmentStatus
+	require.NoError(t, fx.db.QueryRow(fx.ctx, "SELECT status FROM bnpl.installments WHERE id=$1", installment).Scan(&installmentStatus))
+	require.NotEqual(t, model.PaidInstallmentStatus, installmentStatus)
+	require.NoError(t, fx.fc.SetCollectionOutcome(remoteID, extcollection.Succeeded))
+	_, err = fx.app.UseCases.RepaymentBatch.Reconcile(fx.ctx, decoded.Data.CollectionID)
+	require.NoError(t, err)
+	_, err = fx.app.UseCases.RepaymentBatch.Reconcile(fx.ctx, decoded.Data.CollectionID)
+	require.NoError(t, err)
+	require.NoError(t, fx.db.QueryRow(fx.ctx, "SELECT status FROM bnpl.installments WHERE id=$1", installment).Scan(&installmentStatus))
+	require.Equal(t, model.PaidInstallmentStatus, installmentStatus)
+	require.NoError(t, fx.db.QueryRow(fx.ctx, "SELECT count(*) FROM bnpl.repayment_batch_settlements WHERE batch_id=$1", decoded.Data.CollectionID).Scan(&claims))
+	require.Equal(t, 1, claims)
+	terminal := callFakePartnerCheckout(t, fx.engine, fakePartnerRequest{method: http.MethodPost, path: path, headers: auth, body: body, status: http.StatusAccepted})
+	require.Contains(t, terminal.Body.String(), decoded.Data.CollectionID.String())
+	require.Contains(t, terminal.Body.String(), "posted")
+	require.NotContains(t, terminal.Body.String(), "redirect_url")
 }

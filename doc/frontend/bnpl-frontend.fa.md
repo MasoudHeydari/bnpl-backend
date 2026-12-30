@@ -143,7 +143,7 @@ Accept-Language: fa-IR
 | `GET` | `/api/v1/contracts` | `bnpl:contracts:read:self` | `200` |
 | `GET` | `/api/v1/contracts/{contract_id}/installments` | `bnpl:installments:read:self` | `200` |
 | `GET` | `/api/v1/installments` | `bnpl:installments:read:self` | `200` |
-| `POST` | `/api/v1/contracts/{contract_id}/installments/{installment_id}/pay` | `bnpl:payments:start:self` | `202` / `200` |
+| `POST` | `/api/v1/contracts/{contract_id}/installments/{installment_id}/pay` | `bnpl:payments:start:self` | `202` |
 | `POST` | `/api/v1/repayment-batches` | `bnpl:payments:start:self` | `202` |
 | `POST` | `/api/v1/repayment-batches/{id}/start` | `bnpl:payments:start:self` | `202` |
 | `GET` | `/api/v1/repayment-batches/{id}` | `bnpl:payments:read:self` | `200` |
@@ -266,11 +266,11 @@ online هر دو از **Partner Checkout Session** + **Hosted Checkout** است�
 
 ### پرداخت تک‌قسط
 
-`POST /api/v1/contracts/{contract_id}/installments/{installment_id}/pay` با `Idempotency-Key` و `{"channel":"gateway"|"bank_transfer"|"wallet"}`. ترتیب اقساط را سرور enforce می‌کند. Redirect ≠ تسویه.
+`POST /api/v1/contracts/{contract_id}/installments/{installment_id}/pay` با `Idempotency-Key` و `{"channel":"gateway"|"bank_transfer"|"wallet"}`. ترتیب اقساط را سرور enforce می‌کند. پاسخ `202` شامل `data.collection_id`، `installment_id`، `amount_minor`، `currency`، `status` BNPL، `channel` و `redirect_url?` است؛ DTO قدیمی PaymentAttempt حذف شده است. وضعیت را از `GET /api/v1/repayment-batches/{collection_id}` بخوانید؛ فقط posted یعنی تسویه.
 
 ### Repayment Batch (یک یا چند قسط)
 
-**محدودیت فعلی:** در Bootstrap سرویس BNPL، resolver معتبر دستورهای مالی Financial Core هنوز متصل نشده است. ایجاد Batch جدید با `503` رد می‌شود و قسطی رزرو نمی‌شود. تا تکمیل این قرارداد، مسیر فعلی پرداخت تک‌قسط را حفظ کنید. پس از آماده‌شدن زیرساخت مالی، Batch می‌تواند شامل یک یا چند قسط مجاز باشد؛ قواعد انتخاب زیر همچنان برقرارند.
+**محدودیت فعلی:** Resolver معتبر اصل بدهی مطابق FC V10 برای تک‌قسط و Batch متصل است. هزینهٔ فاقد مرجع معتبر رد می‌شود. در Runtime کاندیدای FC، Start جدید تا تکمیل readiness و اختیار حسابداری رد می‌شود؛ مسیر Legacy جایگزین نداریم. Batch می‌تواند شامل یک یا چند قسط مجاز باشد؛ قواعد انتخاب زیر برقرارند.
 
 قوانین انتخاب سرور:
 

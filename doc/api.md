@@ -68,8 +68,8 @@ Entry: `cmd/bnpl/command/root.go` → `bootstrap.Boot`.
 | `/api/v1/merchant` | `GET` | `merchantuc.Get` | Authenticated merchant profile |
 | `/api/v1/merchant/branches` | `GET` | `merchantuc.ListOutlets` | Merchant branches |
 | `/api/v1/merchant/sales` | `GET` | `merchantuc.ListSales` | Merchant sales |
-| `/api/v1/contracts/:contract_id/installments/:installment_id/pay` | `POST` | `installmentrepaymentuc.CreatePaymentAttempt` | Creates a payment attempt for the next payable scheduled installment; requires `Idempotency-Key` |
-| `/api/v1/repayment-batches` | `POST` | `repaymentbatchuc.CreateForCustomer` | Creates a batch for one or more eligible installments; requires `Idempotency-Key` and authoritative FC provisioning (currently unavailable for new batches) |
+| `/api/v1/contracts/:contract_id/installments/:installment_id/pay` | `POST` | `repaymentbatchuc.PaySingleForCustomer` | Creates/starts the same durable Collection for the globally prioritized installment; `202` with local `collection_id`; requires `Idempotency-Key` |
+| `/api/v1/repayment-batches` | `POST` | `repaymentbatchuc.CreateForCustomer` | Creates a batch for one or more eligible installments; requires `Idempotency-Key` and recognized-principal authority under FC V10; unsupported charges fail closed; candidate runtime Start readiness is unresolved |
 | `/api/v1/repayment-batches/:id/start` | `POST` | `repaymentbatchuc.StartForCustomer` | Starts a previously prepared customer batch; requires `Idempotency-Key` |
 | `/api/v1/repayment-batches/:id` | `GET` | `repaymentbatchuc.GetForCustomer` | Reads the authenticated customer's durable batch state and optional current FC action/disclosures |
 | `/api/v1/repayment-batches/:id/retry` | `POST` | `repaymentbatchuc.RetryForCustomer` | Explicit versioned customer consent, stable Idempotency-Key, FC admission and exact replacement |

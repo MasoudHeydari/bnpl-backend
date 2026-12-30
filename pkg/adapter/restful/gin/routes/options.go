@@ -8,7 +8,6 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/customerrs"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/decisionrs"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/healthrs"
-	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/installmentpaymentrs"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/merchantparticipationrs"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/merchantpaymentlinkrs"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/merchantrs"
@@ -102,9 +101,6 @@ type RegisterOptions struct {
 
 	// Contract configures registration of checkout contract resources.
 	Contract contractrs.RegisterOptions
-
-	// InstallmentPayment configures registration of installment payment resources.
-	InstallmentPayment installmentpaymentrs.RegisterOptions
 
 	// Merchant configures registration of merchant resources.
 	Merchant merchantrs.RegisterOptions

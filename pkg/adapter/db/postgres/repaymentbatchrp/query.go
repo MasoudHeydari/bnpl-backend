@@ -172,15 +172,24 @@ func Create[Q postgres.Queryer](
 		return repo.RepaymentBatchRow{}, fmt.Errorf("load repayment business location: %w", err)
 	}
 
-	due, err := installmentrp.ListDueUnpaidByCustomerID(ctx, q, row.CustomerID, row.CreatedAt)
-	if err != nil {
-		return repo.RepaymentBatchRow{}, err
-	}
+	if plan.SinglePaymentChannel != nil {
+		next, err := installmentrp.ListNextPayablePerContractByCustomerID(ctx, q, row.CustomerID)
+		if err != nil {
+			return repo.RepaymentBatchRow{}, err
+		}
 
-	if err := repaymentselection.RequireAllOverdueInstallments(
-		seen, due, row.CreatedAt, location,
-	); err != nil {
-		return repo.RepaymentBatchRow{}, err
+		if err := repaymentselection.RequireSinglePriorityInstallment(seen, next, row.CreatedAt); err != nil {
+			return repo.RepaymentBatchRow{}, err
+		}
+	} else {
+		due, err := installmentrp.ListDueUnpaidByCustomerID(ctx, q, row.CustomerID, row.CreatedAt)
+		if err != nil {
+			return repo.RepaymentBatchRow{}, err
+		}
+
+		if err := repaymentselection.RequireAllOverdueInstallments(seen, due, row.CreatedAt, location); err != nil {
+			return repo.RepaymentBatchRow{}, err
+		}
 	}
 
 	// Validate every selected contract's entire installment sequence, not
@@ -286,6 +295,9 @@ func Create[Q postgres.Queryer](
 		}
 
 		if _, err := q.Exec(ctx, claim, id, stored.ID, row.CreatedAt); err != nil {
+			if postgres.IsUniqueViolation(err, "uq_repayment_batch_claims_active_installment") {
+				return repo.RepaymentBatchRow{}, cerr.Conflict(fmt.Errorf("an unresolved collection already owns installment"))
+			}
 			return repo.RepaymentBatchRow{}, fmt.Errorf("reserve installment for batch: %w", postgres.MapError(err))
 		}
 	}

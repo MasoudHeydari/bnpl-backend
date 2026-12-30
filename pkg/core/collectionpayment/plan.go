@@ -165,11 +165,16 @@ type Plan struct {
 	CustomerID         model.CustomerID
 	// Payer optionally identifies who funds the collection. Nil means the
 	// debtor customer (CustomerID) pays for themselves.
-	Payer       *model.PayerRef
-	Currency    model.Currency
-	Items       []Item
-	TotalMinor  uint64
-	Description string
+	Payer *model.PayerRef
+	// SinglePaymentChannel selects the existing single-installment priority
+	// policy and preserves the original request channel. Nil selects the
+	// batch overdue-sweep policy. It is local admission evidence, not a new
+	// economic debt source or a Financial Core payment attempt identity.
+	SinglePaymentChannel *model.PaymentChannel `json:"SinglePaymentChannel,omitempty"`
+	Currency             model.Currency
+	Items                []Item
+	TotalMinor           uint64
+	Description          string
 }
 
 // CanonicalSnapshot normalizes absent and empty repeated funding shares for
@@ -202,6 +207,10 @@ func (p Plan) Validate() error {
 
 	if len(p.Items) == 0 || strings.TrimSpace(p.Description) == "" {
 		return fmt.Errorf("%s: items and description are required", op)
+	}
+
+	if p.SinglePaymentChannel != nil && (!p.SinglePaymentChannel.IsValid() || len(p.Items) != 1) {
+		return fmt.Errorf("%s: single repayment requires one installment and a valid channel", op)
 	}
 
 	seen := make(map[uuid.UUID]struct{})

@@ -154,7 +154,7 @@ Every route below uses the gateway identity context and the listed backend permi
 | `GET` | `/api/v1/contracts` | `bnpl:contracts:read:self` | `200` |
 | `GET` | `/api/v1/contracts/{contract_id}/installments` | `bnpl:installments:read:self` | `200` |
 | `GET` | `/api/v1/installments` | `bnpl:installments:read:self` | `200` |
-| `POST` | `/api/v1/contracts/{contract_id}/installments/{installment_id}/pay` | `bnpl:payments:start:self` | `202` new; `200` replay |
+| `POST` | `/api/v1/contracts/{contract_id}/installments/{installment_id}/pay` | `bnpl:payments:start:self` | `202` (new/replay) |
 | `POST` | `/api/v1/repayment-batches` | `bnpl:payments:start:self` | `202` |
 | `POST` | `/api/v1/repayment-batches/{id}/start` | `bnpl:payments:start:self` | `202` |
 | `GET` | `/api/v1/repayment-batches/{id}` | `bnpl:payments:read:self` | `200` |
@@ -409,13 +409,13 @@ Content-Type: application/json
 {"channel":"gateway"}
 ~~~
 
-`channel` must be one of `gateway`, `bank_transfer` or `wallet`; availability is subject to backend policy. The backend enforces earliest-payable order within a contract.
+`channel` must be one of `gateway`, `bank_transfer` or `wallet`; availability is subject to backend policy. The backend enforces the globally prioritized installment and the earliest-payable order within its contract.
 
-`202` for a new attempt and `200` for replay. If `redirect_url` is returned, navigate to it. Final settlement is asynchronous — redirect ≠ paid.
+`202` for both new and exact replay, with `data.collection_id`, `installment_id`, `amount_minor`, `currency`, BNPL `status`, `channel` and optional `redirect_url`. The old payment-attempt projection is removed. Poll `GET /api/v1/repayment-batches/{collection_id}`; only `posted` means settled.
 
 ### Repayment batches (one or more installments)
 
-**Availability:** the current BNPL bootstrap has no authoritative Financial Core financial-instructions resolver. New batch creation fails closed with `503`; do not switch the production repayment UI to batches until that integration is available. Keep the existing single-installment payment flow in the meantime. The eventual batch flow accepts a single eligible installment or several installments, subject to the same selection rules. Selection is validated server-side:
+**Availability:** BNPL has the approved FC V10 recognized-principal resolver for both repayment entrypoints. Unsupported charges fail closed. The candidate FC runtime still rejects new Start calls until readiness/accounting authority is available; no legacy fallback. Batch accepts one or several eligible installments, subject to the existing batch selection rules. Selection is validated server-side:
 
 1. **All overdue** installments across **both credit products and all merchants** must be included.
 2. Within a multi-installment contract, earlier unpaid installments cannot be skipped.

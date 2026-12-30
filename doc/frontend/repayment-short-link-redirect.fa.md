@@ -193,37 +193,33 @@ Accept-Language: fa-IR
 
 مجوز: `bnpl:payments:start:self`. هدر `Idempotency-Key` **الزامی** است (حداکثر ۲۵۶ کاراکتر)؛ برای retry همان قصد کاربر، همان key را دوباره بفرستید.
 
-پاسخ: `202 Accepted` برای تلاش تازه و `200 OK` برای replay idempotent.
+پاسخ: `202 Accepted` شامل شناسهٔ ماندگار Collection خود BNPL است (در replay دقیق نیز همان شناسه). تلاش پرداخت Legacy ایجاد نمی‌شود.
 
 ~~~json
 {
   "data": {
-    "result": "queued",
-    "payment_attempt": {
-      "id": "3fa85f64-5717-4562-b3fc-2c963f66afa6",
-      "installment_id": "0a1b2c3d-4e5f-6789-abcd-ef0123456789",
-      "amount_minor": 25000000,
-      "currency": "IRR",
-      "state": "created",
-      "channel": "gateway",
-      "redirect_url": "https://pay.example/session/abc",
-      "expires_at": "2026-09-09T12:30:00Z"
-    }
+    "collection_id": "3fa85f64-5717-4562-b3fc-2c963f66afa6",
+    "installment_id": "0a1b2c3d-4e5f-6789-abcd-ef0123456789",
+    "amount_minor": 25000000,
+    "currency": "IRR",
+    "status": "reconciling",
+    "channel": "gateway",
+    "redirect_url": "https://pay.example/session/abc"
   },
-  "meta": { "status": "success", "code": "PAYMENT_INTENT_CREATED", "status_code": 202 }
+  "meta": { "status": "success", "code": "REPAYMENT_COLLECTION_ACCEPTED", "status_code": 202 }
 }
 ~~~
 
 قواعد:
 
-- `redirect_url` و `expires_at` اختیاری‌اند. اگر `redirect_url` نبود، ناوبری **نکنید** — حالت «در انتظار» نشان دهید و دوباره اقساط را بخوانید.
-- فقط **قسطِ دارای اولویت سراسریِ انتخاب‌شده توسط سرور** قابل پرداخت است: همان `data.repayment.next_payable`. ترتیب داخل قرارداد هم اعمال می‌شود. پرداخت هر قسط دیگر با `409` رد می‌شود (`error.installment_is_not_the_current_priority_repayment_target` یا `error.installment_is_not_the_next_payable_installment_in_sequence`). `error.installment_already_has_an_active_payment_attempt` یعنی یک تلاش پرداخت یا claim یک batch فعال از قبل وجود دارد — به‌جای retry، وضعیت را دوباره بخوانید.
+- `redirect_url` اختیاری و صرفاً برای اقدام فعلی مجاز است. اگر وجود نداشت ناوبری **نکنید**؛ وضعیت را از `GET /api/v1/repayment-batches/{collection_id}` بخوانید. فقط `posted` به معنای تسویه است.
+- فقط **قسطِ دارای اولویت سراسریِ انتخاب‌شده توسط سرور** قابل پرداخت است: همان `data.repayment.next_payable`. ترتیب داخل قرارداد هم اعمال می‌شود. پرداخت هر قسط دیگر با `409` رد می‌شود؛ مالکیت، ترتیب و تداخل claim فعال نیز بررسی می‌شوند. وضعیت را دوباره بخوانید، از مسیر دیگری retry نکنید.
 - `channel` یکی از `gateway`، `bank_transfer` یا `wallet` است.
 - `POST`های مالی را کورکورانه retry نکنید؛ همان `Idempotency-Key` را دوباره بفرستید و بعد از نتیجهٔ مبهم، read endpoint را دوباره بخوانید.
 
 ### ۴.۳ تسویهٔ چند قسط با هم (repayment batch)
 
-این مسیر برای پرداخت یک یا چند قسط مجاز طراحی شده است. **محدودیت فعلی:** resolver معتبر دستورهای مالی Financial Core هنوز در BNPL متصل نشده است؛ ایجاد Batch جدید با `503` و بدون رزرو اقساط رد می‌شود. تا تکمیل این وابستگی، مسیر پرداخت تک‌قسط را حفظ کنید. در صورت نتیجهٔ نامشخص مالی، پرداخت را از مسیر دیگری تکرار نکنید.
+این مسیر برای پرداخت یک یا چند قسط مجاز طراحی شده است. **محدودیت فعلی:** Resolver واقعی اصل بدهی مطابق قرارداد FC V10 بدون Funding Share در هر دو مسیر فعال است. هزینه‌های فاقد مرجع معتبر رد می‌شوند. Runtime کاندیدای FC هنوز Start جدید را تا تکمیل readiness/اختیار حسابداری رد می‌کند؛ هیچ مسیر Legacy جایگزین نیست. در صورت نتیجهٔ مبهم، از مسیر دیگری اقدام نکنید.
 
 ~~~http
 POST /api/v1/repayment-batches HTTP/1.1

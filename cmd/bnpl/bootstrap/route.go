@@ -84,7 +84,6 @@ func (a *App) RegisterRoutes(e *gin.Engine) error {
 		a.UseCases.Health,
 		a.UseCases.CheckoutSession,
 		a.UseCases.Decision,
-		a.UseCases.InstallmentRepayment,
 		a.UseCases.Contract,
 		a.UseCases.Merchant,
 		a.UseCases.CustomerAccount,

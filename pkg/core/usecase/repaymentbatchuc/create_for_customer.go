@@ -10,6 +10,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/collectionpayment"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
+	"github.com/parstis/bnpl-backend/pkg/core/policy/staticpolicy/repaymentselection"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 )
 
@@ -81,7 +82,34 @@ func (uc *UseCase) CreateForCustomer(
 	selected []model.InstallmentID,
 	key string,
 ) (repo.RepaymentBatchRow, error) {
-	const op = "repaymentbatchuc.UseCase.CreateForCustomer"
+	return uc.createForCustomer(ctx, subject, selected, key, nil)
+}
+
+type singlePaymentSelection struct {
+	contractID model.ContractID
+	channel    model.PaymentChannel
+}
+
+func sameCollectionRequest(plan collectionpayment.Plan, selected []model.InstallmentID, single *singlePaymentSelection) bool {
+	if !sameInstallmentSelection(plan, selected) {
+		return false
+	}
+	if single == nil {
+		return plan.SinglePaymentChannel == nil
+	}
+
+	return plan.SinglePaymentChannel != nil && *plan.SinglePaymentChannel == single.channel &&
+		len(plan.Items) == 1 && plan.Items[0].ContractID == single.contractID
+}
+
+func (uc *UseCase) createForCustomer(
+	ctx context.Context,
+	subject model.ExternalSubjectID,
+	selected []model.InstallmentID,
+	key string,
+	single *singlePaymentSelection,
+) (repo.RepaymentBatchRow, error) {
+	const op = "repaymentbatchuc.UseCase.createForCustomer"
 	// No artificial upper bound: a customer must be able to settle every overdue
 	// obligation in one accepted snapshot. Collections policy must prevent
 	// extreme overdue accumulation upstream; repayment itself must not omit debt.
@@ -133,7 +161,7 @@ func (uc *UseCase) CreateForCustomer(
 				return decodeErr
 			}
 
-			if !sameInstallmentSelection(plan, selected) {
+			if !sameCollectionRequest(plan, selected, single) {
 				return cerr.Conflict(fmt.Errorf("%s: idempotency key already used for another installment selection", op))
 			}
 
@@ -148,17 +176,23 @@ func (uc *UseCase) CreateForCustomer(
 		// Selection is customer-wide, not product-scoped: overdue debt from
 		// either credit product must be part of the same atomic payment.
 		now := uc.clock.Now()
-		due, dueErr := installmentsQ.ListDueUnpaidByCustomerID(
-			ctx, profile.ID, now,
-		)
-		if dueErr != nil {
-			return dueErr
-		}
+		if single != nil {
+			next, err := installmentsQ.ListNextPayablePerContractByCustomerID(ctx, profile.ID)
+			if err != nil {
+				return err
+			}
+			if err := repaymentselection.RequireSinglePriorityInstallment(unique, next, now); err != nil {
+				return err
+			}
+		} else {
+			due, err := installmentsQ.ListDueUnpaidByCustomerID(ctx, profile.ID, now)
+			if err != nil {
+				return err
+			}
 
-		if err := requireAllOverdueInstallments(
-			unique, due, now, uc.clock.BusinessLocation(),
-		); err != nil {
-			return err
+			if err := requireAllOverdueInstallments(unique, due, now, uc.clock.BusinessLocation()); err != nil {
+				return err
+			}
 		}
 
 		obligations = make([]Obligation, 0, len(selected))
@@ -172,6 +206,9 @@ func (uc *UseCase) CreateForCustomer(
 			if !installment.Status.IsActive() || installment.ContractID == nil ||
 				installment.CustomerID != profile.ID {
 				return cerr.Conflict(fmt.Errorf("%s: selected installment is not payable by customer", op))
+			}
+			if single != nil && *installment.ContractID != single.contractID {
+				return cerr.Conflict(fmt.Errorf("%s: installment does not belong to the requested contract", op))
 			}
 			contract, getErr := contractsQ.GetByID(ctx, *installment.ContractID)
 			if getErr != nil {
@@ -277,6 +314,11 @@ func (uc *UseCase) CreateForCustomer(
 		Currency:           obligations[0].Installment.Currency,
 		Description:        "BNPL installment repayment",
 	}
+	if single != nil {
+		channel := single.channel
+		plan.SinglePaymentChannel = &channel
+	}
+
 	for i, obligation := range obligations {
 		inst := obligation.Installment
 		if inst.Currency != plan.Currency {
@@ -361,7 +403,7 @@ func (uc *UseCase) CreateForCustomer(
 				return repo.RepaymentBatchRow{}, err
 			}
 
-			if !sameInstallmentSelection(winnerPlan, selected) {
+			if !sameCollectionRequest(winnerPlan, selected, single) {
 				return repo.RepaymentBatchRow{}, cerr.Conflict(fmt.Errorf("%s: idempotency key reused for another installment selection", op))
 			}
 
