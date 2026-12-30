@@ -2655,7 +2655,7 @@ CREATE TABLE agreements (
                                             = ''
                                     WHEN 'company'
                                         THEN
-                                            agreement_type = 'merchant_cooperation'
+                                            agreement_type IN ('merchant_cooperation', 'merchant_master')
                                             AND COALESCE(
                                                 party_snapshot #>> '{counterparty,merchant_legal,national_identifier}',
                                                 ''
