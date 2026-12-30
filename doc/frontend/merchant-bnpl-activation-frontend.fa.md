@@ -4,8 +4,10 @@
 - شاخه: `feat/person-shared-credit-v1-20261124`
 - مبنای بررسی کد: [`4974193f`](https://github.com/parstis/bnpl-backend/commit/4974193fd5fbfbd6b1d1fb082803cde4d6d8e685)، ۳۰ دسامبر ۲۰۲۶
 - مرجع قرارداد: Router، handler، DTO، UseCase، wiring، مدل و تست‌های همین نسخه؛ این سند طرح API جدید نیست.
-- دامنه: فعال‌سازی فروش اقساطی برای پذیرندهٔ حقیقی که ثبت‌نام پایهٔ Merchant Service را تکمیل کرده و در زمان ثبت درخواست اولیه شعبهٔ فیزیکی ندارد. این سند جایگزین راهنمای قبلی همین مسیر Point است، نه مسیر Participation مبتنی بر Outlet.
+- دامنه: فعال‌سازی فروش اقساطی برای پذیرندهٔ حقیقی یا حقوقی با ثبت‌نام پایهٔ کامل در Merchant Service، با یا بدون شعبهٔ فیزیکی. این سند جایگزین راهنمای قبلی همین مسیر Point است، نه مسیر Participation مبتنی بر Outlet.
 - وضعیت انتشار: **پیش‌انتشار؛ همهٔ APIهای تجاری این سند در هر دو Build توسعه و تولید ثبت شده‌اند** و مسیرهای جدید در Envoy محلی و Hamravesh تعریف شده‌اند. یکسان‌بودن route به معنی آماده‌بودن محیط، داده، permission یا سرویس بیرونی نیست. بخش ۱۰ پیش‌نیازهای عملیاتی را مشخص می‌کند.
+
+> **تصمیم جدید (۳۰ دسامبر):** Onboarding با فعال شدن Point منتخب تکمیل می‌شود؛ ساخت Payment Link اجباری نیست. پذیرنده حقیقی و حقوقی با یا بدون شعبه می‌تواند درخواست ثبت کند. اگر شرکت به اختیار امضای معتبر نیاز دارد، blocker صریح را نمایش دهید و از فرض نمایندگی اپراتور پنل خودداری کنید. پس از پذیرش معتبر Master یا Annex، Worker سمت سرور پیشروی را ادامه می‌دهد؛ فرانت لازم نیست باز بماند. وضعیت فعلی را پس از بازگشت از GET بخوانید، برای انتظار یا خطای موقت «در حال بررسی/قابل ادامه» نمایش دهید، نه نیاز به تأیید دستی خودکار. کاربر فقط انتخاب طرح‌های متعدد، رضایت به سند دقیق یا ساخت لینک اختیاری را صریح انجام می‌دهد.
 
 ## ۱. مرز محصول و مفاهیم
 
@@ -83,7 +85,7 @@
 | ۲. قرارداد اصلی | `profile_pending`، `merchant_profile_blocked`، `master_issuance_pending`، `master_acceptance`، `master_activation_pending` | `completed_stages` شامل `master_effective`؛ در صورت دسترسی، `master_agreement.effective=true`. Acknowledgment به‌تنهایی کافی نیست. |
 | ۳. انتخاب طرح و ابزار پذیرش | `acceptance_point_pending`، `acceptance_point_blocked`، `eligibility_pending`؛ `waiting_for=plan_selection` یا `no_eligible_plan` | `financing_eligibility_approved` و grantهای جاری approved متعلق به Point با `selected=true`؛ اگر یک طرح خودکار اعطا شد، قدم بدون کلیک اضافه کامل می‌شود. |
 | ۴. پیوست شرایط تجاری | `annex_issuance_pending`، `annex_acceptance`، `annex_activation_pending` | `annex_effective` برای تمام grantهای منتخب؛ نه صرف صدور PDF یا پذیرش یکی از چند سند. |
-| ۵. فعال‌سازی و دریافت لینک | `point_activation_pending`، `payment_link_pending`، `onboarding_complete` | `onboarding_complete=true` و Point منتخب دارای سابقهٔ انتشار (`payment_link_published`). آمادگی جاری فروش جدا نمایش داده شود. |
+| ۵. فعال‌سازی | `point_activation_pending`، `onboarding_complete` | `onboarding_complete=true` و سابقهٔ فعال‌سازی Point منتخب (`point_activated`). ساخت لینک بعد از اتمام اختیاری است؛ آمادگی جاری فروش جدا نمایش داده شود. |
 
 جدول بالا برای فرایند **اولیه** است (`onboarding_complete=false`). اگر سرور `onboarding_complete=true` برای همان Point منتخب را بازگرداند، Stepper تاریخی پنج قدم انجام‌شده دارد حتی اگر `current_stage` به‌علت تعلیق یا تغییر شرایط حقوقی به مرحلهٔ قبلی برگشته باشد. در این حالت، مرحلهٔ نیازمند اقدام و وضعیت فعلی را در بخش جداگانهٔ «وضعیت فروش و اقدامات لازم» نشان دهید؛ تیک تاریخی را معادل اعتبار جاری قرارداد/طرح یا اجازهٔ فروش ندانید.
 
@@ -120,7 +122,7 @@
 
 **قدم ۵ | فعال‌سازی و دریافت لینک**
 
-- عنوان: «آماده‌سازی فروش اقساطی». بعد از مؤثرشدن پیوست‌ها `advance` Point را اعتبارسنجی/فعال می‌کند (فرمان مستقل activate فقط طبق §۸). در حین بررسی، نمایش چهار وضعیت ساده: قراردادها، شرایط فروش، مقصد تسویه و ابزار فروش؛ اگر FC آماده نیست، پیام «آمادگی تسویه هنوز تأیید نشده؛ بعداً دوباره بررسی کنید» و CTA بررسی مجددِ مجاز، نه فرم شبا یا پیام موفقیت ساختگی.
+- عنوان: «آماده‌سازی فروش اقساطی». بعد از آخرین رضایت معتبر، Worker پایدار حتی پس از بسته شدن مرورگر Point را اعتبارسنجی/فعال می‌کند؛ `advance` همچنان راه Resume مجاز است (فرمان مستقل activate فقط طبق §۸). در حین بررسی، نمایش چهار وضعیت ساده: قراردادها، شرایط فروش، مقصد تسویه و ابزار فروش؛ اگر FC آماده نیست، پیام «آمادگی تسویه هنوز تأیید نشده؛ بعداً دوباره بررسی کنید» و CTA بررسی مجددِ مجاز، نه فرم شبا یا پیام موفقیت ساختگی.
 - `can_issue_payment_link=true` + action `issue_payment_link` و مجوز L-MANAGE + `publication_ready_plans` معتبر: انتخاب طرح دقیق و CTA «ساخت لینک پرداخت». `POST /api/v1/merchant/payment/links` با Key و `point_id`, `expected_activation_revision`, `plan_id`, `plan_version_id` واقعی (§۸). اگر چند طرح مجاز، به‌ازای هر طرح امکان ساخت لینک مستقل؛ انتشار خودکار/از طرف کاربر ممنوع. دریافت توکن فقط از پاسخ ساخت/Rotate؛ URL عمومی خریدار باید از تنظیمات واقعی Frontend باشد. CTA «کپی لینک» و «اشتراک‌گذاری» و «مدیریت لینک‌ها»، پس از refresh status و list با `point_id`. هیچ لینک جعلی یا توکن از GET تولید نکنید.
 - صفحه نتیجه: اگر `onboarding_complete=true`، Stepper همهٔ پنج قدم انجام‌شده و عنوان «فعال‌سازی تکمیل شده». کنار آن وضعیت عملیاتی جاری جدا نمایش داده شود: وقتی `purchase_available` و `new_commitment_allowed` برقرارند «آماده فروش اقساطی»؛ در غیر این صورت «فروش فعلاً در دسترس نیست» با دلیل قابل‌فهم. تکمیل تاریخی را با آمادگی مالی فعلی یکسان نگیرید. حتی وقتی یک لینک آماده است، CTA ساخت لینک دیگر فقط برای زوج‌های آمادهٔ فعلی. اگر همهٔ گزینه‌ها از نظر انتشار مسدودند، CTA حذف و مانع نمایش داده شود.
 - پس از اتمام، کاربر به مدیریت کانال انتخابی و لینک‌ها هدایت شود (§۹)؛ جریان Merchant Onboarding تکرار نشود. «افزودن کانال دیگر» فقط به‌صورت درخواست صریح `start_new=true` بعد از sealed قبلی؛ Stepper بر اساس Draft جدید محاسبه شود، فعالیت کانال قبلی دست‌نخورده بماند. گزینهٔ «برگشت» مرور UI است، نه undo یا mutation قدم‌های تکمیل‌شده. API فهرست همه درخواست‌ها وجود ندارد؛ از لیست ساختگی محلی استفاده نکنید.
@@ -143,13 +145,14 @@ flowchart TD
     E --> F["POST applications/draft_id/advance"]
     F --> G{"waiting_for"}
     G -->|master_consent| H["GET PDF; پذیرش Master"]
-    H --> F
+    H --> W["Worker پایدار؛ GET status برای مشاهده"]
+    W --> G
     G -->|plan_selection| I["انتخاب از available_plans; POST plans"]
     I --> F
     G -->|annex_consent| K["GET PDF هر Annex; پذیرش مستقل"]
-    K --> F
-    G -->|payment_link_publication| M["GET status; انتخاب publication_ready_plans"]
-    M --> N["POST payment/links"]
+    K --> W
+    G -->|complete| M["GET status; ساخت اختیاری لینک در صورت مجاز بودن"]
+    M -->|در صورت درخواست صریح| N["POST payment/links"]
     N --> O["GET status; مدیریت لینک و readiness"]
     G -->|complete| O
     G -->|draft_submission| D
@@ -157,7 +160,7 @@ flowchart TD
     F -->|خطا یا نتیجه نامعلوم| Q["GET status; retry کنترل‌شده"]
 ```
 
-`GET status` صرفاً read/projection است و جای فرمان پیشبرد را نمی‌گیرد. پس از Seal، پذیرش Master، انتخاب طرح، پذیرش Annexها و resume به readiness، در صورت امکان ادامهٔ همان درخواست، `advance` را فراخوانی کنید. این فرمان تا رسیدن به مانع/مرحلهٔ انسانی پیش می‌رود؛ رضایت یا انتشار لینک را به‌جای کاربر انجام نمی‌دهد. فراخوانی کور یا loop سریع ممنوع؛ پس از timeout ابتدا وضعیت همان draft را بازیابی کنید.
+`GET status` صرفاً read/projection است و جای فرمان پیشبرد را نمی‌گیرد. پس از Seal یا انتخاب صریح طرح، `advance` را فراخوانی کنید. پس از پذیرش Master یا Annex، Worker پایدار ادامه را مستقل از مرورگر انجام می‌دهد؛ GET وضعیت را نشان می‌دهد و `advance` برای Resume مجاز باقی می‌ماند. این فرمان تا رسیدن به مانع/مرحلهٔ انسانی پیش می‌رود؛ رضایت یا انتشار لینک را به‌جای کاربر انجام نمی‌دهد. فراخوانی کور یا loop سریع ممنوع؛ پس از timeout ابتدا وضعیت همان draft را بازیابی کنید.
 
 ## ۳. قرارداد HTTP مشترک
 
@@ -416,7 +419,6 @@ type WizardStatus = {
 | `annex_acceptance` | `review_annex_for_acceptance` | PDF و تأیید مستقل هر Annex موردنیاز |
 | `annex_activation_pending` | — | advance برای مؤثرشدن پیوست‌ها |
 | `point_activation_pending` | `activate_point` | advance یا فرمان مستقل با revision فعلی؛ FC ممکن است آماده نباشد |
-| `payment_link_pending` | `issue_payment_link` در صورت فراهم بودن publication | صدور اولین لینک |
 | `onboarding_complete` | `issue_payment_link` در صورت نیاز و مجاز بودن | تکمیل تاریخی؛ مدیریت ابزار و readiness فعلی |
 
 `completed_stages`: مقادیر موجود در کد عبارت‌اند از `draft_opened`، `sales_channel_selected`، `draft_sealed`، `profile_created`، `master_issued`، `master_acknowledged`، `master_effective`، `acceptance_point_bound`، `financing_eligibility_approved`، `annex_issued`، `annex_acknowledged`، `annex_effective`، `point_activated`، `payment_link_published`. این لیست را به مدل اجباری frontend تبدیل نکنید؛ stage/action ناشناخته باید به نمایش وضعیت و refresh امن منجر شود، نه ارسال command ناشناخته.
@@ -435,7 +437,7 @@ type WizardStatus = {
 | `POINT_SETTLEMENT_READINESS_UNCONFIRMED`، `POINT_SETTLEMENT_NOT_READY`، `POINT_SETTLEMENT_PROVIDER_NOT_CONFIGURED`، `POINT_SETTLEMENT_DESTINATION_CHANGED` | آمادگی تسویه هنوز تأیید نشده؛ اطلاعات بانکی را در BNPL دوباره نگیرید |
 | `SALES_CHANNEL_REFERENCE_UNCONFIRMED`، `POINT_TERMS_NOT_COVERED`، `POINT_PUBLICATION_READINESS_UNCONFIRMED` | شواهد کانال/تجاری آماده نیست؛ امکان انتشار قطعی نیست |
 | `AGREEMENT_READ_PERMISSION_REQUIRED`، `POINT_ACTIVATION_PERMISSION_REQUIRED`، `PAYMENT_LINK_MANAGE_PERMISSION_REQUIRED` | نقش مجاز لازم است |
-| `POINT_PAYMENT_LINK_REQUIRED` | در صورت action مجاز، لینک بسازید |
+| `MERCHANT_SIGNING_AUTHORITY_REQUIRED` | پذیرنده حقوقی؛ اختیار امضای معتبر هنوز قابل اثبات نیست. وضعیت را نشان دهید و اجازه پذیرش ساختگی ندهید. |
 | `ONBOARDING_APPLICATION_REVIEW_REQUIRED`، `ONBOARDING_APPLICATION_REJECTED` | ادامه خودکار متوقف؛ درخواست نیازمند بررسی یا رد شده |
 
 در `application_review` فقط revision، stage، status و reason_code مشتری‌پسند ارائه می‌شود (نه یادداشت/هویت اپراتور). `review_required` و `rejected` مسدودکننده‌اند؛ `retryable` اختلال قابل تلاش مجدد است و `retry_approved` اجازهٔ بازآزمایی پیش‌شرط‌ها، نه تصویب تجاری؛ `resolved` یعنی مورد بررسی رفع شده است. `POINT_PLAN_SELECTION_REQUIRED` در `advance.wizard.blockers` وقتی `waiting_for=plan_selection` تولید می‌شود؛ GET عادی الزاماً آن را یا کاتالوگ `available_plans` برنمی‌گرداند. برای بازیابی مرحلهٔ انتخاب پس از refresh، advance را برای draft دقیق فراخوانی کنید.
@@ -444,7 +446,7 @@ type WizardStatus = {
 
 ### جداسازی موفقیت تاریخی از آمادگی فعلی
 
-- `onboarding_complete`: Point منتخب سابقهٔ فعال‌سازی و انتشار لینک دارد، نه کل Merchant؛ حتی پس از ابطال/انقضای لینک یا قطعی موقت سرویس ممکن است true بماند.
+- `onboarding_complete`: Point منتخب سابقهٔ فعال‌سازی دارد، مستقل از انتشار لینک، نه کل Merchant؛ حتی پس از ابطال/انقضای لینک یا قطعی موقت سرویس ممکن است true بماند.
 - `ever_activated`: سابقهٔ Point؛ Status جاری جداست. وضعیت Point شامل `pending_readiness`، `active`، `suspended`، `terminated` است.
 - `payment_links`: شمار ریشه‌های منطقی؛ نسخه‌های rotate دوباره شمرده نمی‌شوند. لینک داخلی آماده‌شده انتشار واقعی نیست.
 - `publication_ready_plans`: زوج‌های دقیق طرح/نسخهٔ مجاز برای انتشار از Point منتخب؛ `payment_links.usable_published_plan_versions` نسخه‌های دارای لینک قابل استفاده از نظر lifecycle است. هر لینک به یک زوج دقیق تعلق دارد.
@@ -515,9 +517,9 @@ type WizardStatus = {
 {"id":"11111111-1111-4111-8111-111111111111","revision":2,"sales_channel_id":"social-channel-123","sealed":true}
 ```
 
-مقدار revision را از پاسخ واقعی بگیرید، افزایش آن را حدس نزنید. Seal شواهد immutable ثبت اولیه (حقیقی، ثبت پایه کامل، وضعیت ACTIVE مرجع، بدون شعبه و کانال معتبر) را ذخیره می‌کند؛ در صورت نبود، پروفایل `pending_review` ایجاد می‌کند و پروفایل موجود را حفظ می‌کند. قرارداد، Point، صلاحیت طرح یا مجوز فروش صادر نمی‌کند. پس از Seal امکان تغییر کانال در همان Draft نیست. اگر اطلاعات مرجع تغییر کند، خطای واقعی را نمایش دهید و دوباره وضعیت/کانال را بخوانید؛ ثبت مجدد اطلاعات پایه در BNPL راه‌حل نیست.
+مقدار revision را از پاسخ واقعی بگیرید، افزایش آن را حدس نزنید. Seal شواهد immutable ثبت اولیه (نوع حقیقی یا حقوقی معتبر، ثبت پایه کامل، وضعیت ACTIVE مرجع و کانال معتبر) را ذخیره می‌کند؛ در صورت نبود، پروفایل `pending_review` ایجاد می‌کند و پروفایل موجود را حفظ می‌کند. قرارداد، Point، صلاحیت طرح یا مجوز فروش صادر نمی‌کند. پس از Seal امکان تغییر کانال در همان Draft نیست. اگر اطلاعات مرجع تغییر کند، خطای واقعی را نمایش دهید و دوباره وضعیت/کانال را بخوانید؛ ثبت مجدد اطلاعات پایه در BNPL راه‌حل نیست.
 
-پس از Seal موفق، `POST /api/v1/merchant/onboarding/applications/{draft_id}/advance` را فراخوانی کنید. برای درخواست جدید، کانال جدید و `start_new=true`؛ Master معتبر مشترک می‌ماند. افزودن شعبه در آینده نباید به‌خودی‌خود Point قبلاً فعال را نامعتبر کند؛ محدودیت ورود درخواست اولیهٔ بدون شعبه با اعتبار جاری Point فرق دارد.
+پس از Seal موفق، `POST /api/v1/merchant/onboarding/applications/{draft_id}/advance` را فراخوانی کنید. برای درخواست جدید، کانال جدید و `start_new=true`؛ Master معتبر مشترک می‌ماند. افزودن شعبه در آینده نباید به‌خودی‌خود Point قبلاً فعال را نامعتبر کند؛ وجود شعبه در زمان Seal یا افزودن آن بعد از Seal و Activation مانع اعتبار Point آنلاین نیست.
 
 ### ۶.۴. پیشبرد درخواست — POST /api/v1/merchant/onboarding/applications/{draft_id}/advance
 
@@ -551,7 +553,6 @@ type AdvanceResult = {
 | `no_eligible_plan` | پاسخ عادی 200 با مانع `POINT_NO_ELIGIBLE_PLAN`؛ بدون گزینهٔ ساختگی یا پیشبرد مکرر، وضعیت/پیگیری را نمایش دهید |
 | `eligibility_approval` | اگر مشاهده شد، وضعیت/انتظار و بازخوانی امن؛ API ادمین از پنل Merchant ممنوع |
 | `annex_consent` | نمایش و پذیرش همهٔ پیوست‌های لازم به‌صورت مستقل؛ سپس advance |
-| `payment_link_publication` | هنوز لینک اول منتشر نشده؛ status و publication_ready_plans را بخوانید و با اقدام صریح لینک بسازید |
 | `complete` | تکمیل تاریخی؛ readiness جاری را جداگانه نمایش دهید |
 | `review_required` / `rejected` | وضعیت و مانع را نمایش دهید؛ پیشبرد مکرر خودکار نکنید |
 
@@ -684,7 +685,7 @@ async function getReviewedPdf(base: string, token: string, doc: WizardAgreement)
 }
 ```
 
-مقادیر بالا نمونه‌اند؛ ID/نسخه/digest واقعی باید دقیقاً از سند بررسی‌شده بیایند. `accepted: true` فقط در اثر اقدام صریح کاربر پس از نمایش موفق سند؛ پیش‌فرض checkbox false. سمت سرور اختیار شخص حقیقی طرف قرارداد و تطبیق سند بررسی می‌شود؛ A-ACCEPT به‌تنهایی اثبات signer بودن نیست. Generic `/merchant/agreements/{id}/accept` را برای این دو نوع جایگزین نکنید.
+مقادیر بالا نمونه‌اند؛ ID/نسخه/digest واقعی باید دقیقاً از سند بررسی‌شده بیایند. `accepted: true` فقط در اثر اقدام صریح کاربر پس از نمایش موفق سند؛ پیش‌فرض checkbox false. سمت سرور اختیار شخص حقیقی طرف قرارداد و تطبیق سند بررسی می‌شود. پذیرنده حقوقی می‌تواند درخواست ثبت کند و اطلاعات سند از مرجع حقوقی معتبر خوانده می‌شود؛ تا ارائه قرارداد معتبر اختیار امضای نماینده، سرور پذیرش شرکت را مجاز نمی‌کند؛ A-ACCEPT به‌تنهایی اثبات signer بودن نیست. Generic `/merchant/agreements/{id}/accept` را برای این دو نوع جایگزین نکنید.
 
 پاسخ 200، `meta.code=AGREEMENT_ACCEPTED`:
 ```json

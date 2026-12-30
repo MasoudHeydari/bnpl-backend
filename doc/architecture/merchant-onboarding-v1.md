@@ -3,7 +3,7 @@
 This is the new target for natural-person onboarding, not a description of
 the currently deployed outlet-backed path. Baseline reviewed: `19018a70`.
 The scope is initial onboarding for a registered natural-person merchant
-without a physical outlet and with a valid website or social channel.
+with a valid website or social channel, independent of physical outlets. Both supported individual and legal-entity merchant types may submit a completed, active base registration.
 Adding a physical outlet later must not revoke the existing online path.
 
 ## Current shared-link and plan lifecycle contract (29 December 2026, 86057020)
@@ -160,6 +160,37 @@ financial readiness and other business guards remain unchanged.
 by the isolated checks. Do not equate an accepted payment, local test entitlement,
 or read-only FC readiness with successful settlement or live provider conformance.
 
+## Current onboarding decision and durable continuation (30 December 2026)
+
+Both individual and legal entity applicants may seal an online Sales Channel
+application, with, without, or with unknown physical outlet presence. The
+external type and completed registration are explicit canonical facts; the
+legal party variant must match that type. A company identity is not a person's
+identity and panel access is not signing authority. Existing Master/Annex
+templates can render verified company identifiers in the authoritative
+appendix; no new legal text or inferred corporate signer is authorized. The
+current Merchant legal contract contains no representative authority or joint
+signature semantics; in this state the corporate acknowledgment remains
+fail-closed with MERCHANT_SIGNING_AUTHORITY_REQUIRED at the Wizard. Existing
+formal SigningScope does not cover these V1 types. Legal authority and the
+newly requested corporate consent/activation are not claimed verified.
+
+The existing consent transaction also inserts a durable continuation row.
+The scheduler claims it in a short PostgreSQL transaction, moves the due time
+before external work, uses a bounded generation/lease fence and capped retry
+backoff, and shares the governed stage commands with the authenticated
+Advance route. The system actor's audit identity comes from the committed
+consent, not a stored access token or a manufactured AuthContext. Each write
+rechecks the selected sealed application and current claim under the
+Merchant fence. Human choices and acknowledgments are never manufactured;
+automatic singleton selection uses the existing current policy only.
+
+A selected valid Point's first successful activation completes that
+Application. Publication is optional and never triggered by the worker.
+Historical completion survives later readiness failures, link revocation and
+expiry. Current financial, legal and point-specific controls remain separate.
+Older descriptions below are historical and superseded wherever inconsistent.
+
 ## Historical implementation assessment (28 December 2026)
 
 The implementation is still pre-release. The earlier phase descriptions below
@@ -167,7 +198,7 @@ record the initial architecture review and intermediate limitations; this sectio
 records the current verified behavior. In particular, a valid consented Master
 and Annex can now be issued and made effective without impersonating an admin.
 
-1. `SealInitial` checks completed individual registration, ACTIVE operational
+1. `SealInitial` checks supported individual or legal-entity type, completed registration, ACTIVE operational
    status and the exact Merchant-owned active channel. It creates a pending BNPL
    profile without inventing Merchant-wide commercial terms. Several immutable
    sealed applications can coexist; at most one editable slot exists per Merchant.
@@ -194,7 +225,7 @@ and Annex can now be issued and made effective without impersonating an admin.
 5. The internal `AdvanceMerchantOnboardingApplication` composes those commands
    and `AutoActivateMerchantPoint`. It reads the exact durable wizard stage before
    each progression. It stops for actual consent, unresolved eligibility or
-   ambiguous plan selection, explicit link publication, error review or completion.
+   ambiguous plan selection, error review or completion. Publication is a separate optional operation after activation.
    Provider reads and rendering happen outside database transactions. Commands
    retain their own idempotency receipts and locks rather than storing ephemeral
    success in the Orchestrator. Actual local restart tests retain the same PG and
@@ -623,13 +654,12 @@ revision or ownership mismatch is rejected by the write path.
 
 This is saved progress, not a submitted participation request. It does not
 create a profile or point, issue or accept an agreement, fetch an external
-provider inside the transaction, or allow new credit. The internal seal requires explicit individual and complete registration facts,
-explicitly no physical outlet, and the same active channel and material
-destination as the exact selected draft revision. An unknown fact is not
-eligible. A display-only version change does not replace the destination.
+provider inside the transaction, or allow new credit. The internal seal requires explicit supported merchant type and complete registration facts,
+independent of physical outlet presence, and the same active channel and material
+destination as the exact selected draft revision. Missing/unknown merchant type or registration remains ineligible; unknown outlet presence is not an eligibility failure. A display-only version change does not replace the destination.
 The sealed snapshot and revision are immutable under the Runtime role. This
 seal preserves the submission evidence; it does not enter the legacy Outlet
-review flow. Production does not expose this workflow.
+review flow. The earlier Development-only restriction described here was superseded by route parity in both build profiles.
 
 Development uses the verified merchant-wide workspace and
 `bnpl:merchant:participations:submit:merchant` for these operations:
@@ -752,7 +782,7 @@ details, JWTs, link tokens or financial instruction IDs to dashboard labels.
 
 `GET /api/v1/merchant/onboarding/status` is restricted to an authenticated
 `ALL_OUTLETS` merchant with the participation-read grant. It returns historical
-activation/publication progress, including `onboarding_complete`, separately
+activation and publication progress, including `onboarding_complete` independent of publication, separately
 from each Point's current lifecycle and publication counts. `payment_links`
 counts distinct root IDs: prepared/internal, ever published, and currently
 usable publications. Usability requires the same current active lifecycle
