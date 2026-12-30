@@ -307,6 +307,21 @@ Implementation sites: [`ExpirePendingMerchantVerifications`](../../pkg/core/usec
 [`cancellation Noop`](../../pkg/adapter/external/services/financialcore/contractcancellation/noop/client.go).
 Operational tracking: [BNPL-OPS-004](../coordination/bnpl-operations/README.md#bnpl-ops-004).
 
+The timeout worker claims eligible sessions in a separately committed
+generation-fenced queue lease, skipping already claimed rows and ordering by
+retry eligibility. It persists safe failure categories, bounded backoff and
+slow integrity review without treating a database/FC error as evidence of
+absence. A failure on one row cannot monopolize the queue. Only the
+authoritative cancellation receipt permits local economic finalization.
+
+SEP admission is a new consent-bound request to FC within the **original
+Contract.ExpiresAt**, not an automatic extension based on the old bank session.
+Ordinary payment initiation and display of customer action still require the
+effective deadline (the earlier applicable contract and FC session expiry).
+Exactly at the deadline is excluded. Recovery of already-dispatched commands
+and authoritative late success retain their separate evidence path; neither
+the 30-minute discussion nor bank-session expiry alone authorizes replacement.
+
 ### Financial Core contract and rollout boundary
 
 The FC V10 candidate publishes `parstis.financial.financingcancellation.v1`,
