@@ -33,7 +33,7 @@ import (
 // Exercises the actual BNPL usecase, journal, repository and posted applier
 // against isolated PostgreSQL and the FC in-process simulator. No live funds.
 func TestCollectionSepLifecycleHistoricalReceiptAppliesOnce(t *testing.T) {
-	for _, loss := range []string{"none", "admission", "replacement", "penalty-waiver", "batch", "monthly", "prepare", "start", "overlap-single-batch", "overlap-batch-batch", "allocation-mismatch"} {
+	for _, loss := range []string{"none", "admission", "replacement", "penalty-waiver", "batch", "monthly", "prepare", "start", "overlap-single-batch", "overlap-batch-batch", "allocation-mismatch", "stale-entitlement", "stale-customer", "stale-currency", "stale-charge"} {
 		t.Run(loss, func(t *testing.T) { exerciseCollectionSepLifecycle(t, loss) })
 	}
 }
@@ -118,13 +118,21 @@ func exerciseCollectionSepLifecycle(t *testing.T, loss string) {
 	require.NoError(t, f.pool.Pool.QueryRow(ctx, `SELECT p.external_customer_id,p.external_subject_id,m.external_merchant_id,c.credit_account_id
 FROM contracts c JOIN customer_profiles p ON p.id=c.customer_id JOIN merchant_profiles m ON m.id=c.merchant_profile_id WHERE c.id=$1`, f.contract).Scan(&externalCustomer, &subject, &merchant, &account))
 	f.exec(t, "UPDATE credit_accounts SET limit_amount_minor=$2,exposure_amount_minor=$2 WHERE id=$1", account, principal)
+	// The existing invariant fixture quote uses a 300 bps commission. Carry
+	// the same authorized fixture economics into simulated FC recognition.
+	commission := (principal*300 + 5000) / 10000
+	f.exec(t, insertPayoutQuoteSQL, f.contract, commission)
 	fc, err := financialcorefake.New(financialcorefake.Config{}, clk)
 	require.NoError(t, err)
 	entitlement, err := fc.RecordMerchantEntitlement(ctx, extcheckout.RecordMerchantEntitlementInput{
 		SourceType: "bnpl_contract", SourceID: f.contract.String(), ExternalMerchantID: merchant.String(),
 		ExternalCustomerID: externalCustomer.String(), Currency: "IRR", ReceivableAmountMinor: int64(principal), MerchantPayableAmountMinor: int64(principal),
+		MerchantTransactionFeeAmountMinor: int64(commission),
 	})
 	require.NoError(t, err)
+	// The isolated contract must carry the actual recorded fixture entitlement,
+	// as it does following genuine checkout activation.
+	f.exec(t, "UPDATE contracts SET financial_merchant_entitlement_id=$2 WHERE id=$1", f.contract, entitlement.MerchantEntitlementID)
 	recognition, err := fc.RecognizedReceivableReference(entitlement.MerchantEntitlementID.String())
 	require.NoError(t, err)
 	share := uuid.New()
@@ -203,6 +211,43 @@ VALUES($1,$2,$3,'applied',$4,'IRR','customer','platform','collection-policy','1'
 		installmentrp.New(), contractrp.New(), creditaccountrp.New(), merchantprofilerp.New(), installmentchargerp.New(),
 		ids, applier, clk, func(context.Context, model.CustomerID) error { reassessments++; return nil })
 	require.NoError(t, err)
+	if strings.HasPrefix(loss, "stale-") {
+		// A stale (internally self-consistent) accepted-plan candidate must be
+		// rejected under the database lock, before reserving or contacting FC.
+		item := &plan.Items[0]
+		switch loss {
+		case "stale-entitlement":
+			item.MerchantEntitlementID = model.ExternalMerchantEntitlementID(uuid.New())
+		case "stale-customer":
+			plan.ExternalCustomerID = model.ExternalCustomerID(uuid.New())
+		case "stale-currency":
+			plan.Currency = model.USDCurrency
+		case "stale-charge":
+			// A real customer-payable charge appeared after the principal
+			// snapshot was prepared. It must not be silently omitted.
+			f.exec(t, `INSERT INTO installment_charges(id,installment_id,charge_type,charge_status,amount_minor,currency,payer_type,recipient_type,policy_id,policy_version,assessed_at,metadata)
+VALUES($1,$2,'late_fee','applied',20,'IRR','customer','platform','collection-policy','1',$3,'{}')`, uuid.New(), f.installment, now)
+		}
+		item.FundingShares = nil
+		component := &item.Components[0]
+		component.FinancialClaimID = item.MerchantEntitlementID.String()
+		allocation := &component.Allocations[0]
+		allocation.FundingShareID = nil
+		allocation.BeneficiaryType, allocation.BeneficiaryID = "platform", ""
+		allocation.EntitlementReference = item.MerchantEntitlementID.String()
+		allocation.RecognitionReference = item.MerchantEntitlementID.String()
+		require.NoError(t, plan.Validate())
+		_, err := uc.PrepareDurably(ctx, plan, loss)
+		require.Error(t, err)
+		var batches, claims int
+		require.NoError(t, f.pool.Pool.QueryRow(ctx, "SELECT count(*) FROM repayment_batches WHERE id=$1", plan.ID).Scan(&batches))
+		require.NoError(t, f.pool.Pool.QueryRow(ctx, "SELECT count(*) FROM repayment_batch_installment_claims WHERE batch_id=$1", plan.ID).Scan(&claims))
+		require.Zero(t, batches, "stale financial facts must fail before durable batch creation")
+		require.Zero(t, claims, "stale financial facts must not reserve an installment")
+		_, getErr := fc.GetBySource(ctx, plan.ID)
+		require.Error(t, getErr, "no collection may be created at FC")
+		return
+	}
 	if strings.HasPrefix(loss, "overlap-") {
 		verifyOverlappingCollectionPlans(t, f, uc, fc, plan, model.ExternalSubjectID(subject), loss == "overlap-single-batch")
 		return

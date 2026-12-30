@@ -10,6 +10,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres"
+	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/installmentchargerp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/installmentrp"
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/collectionpayment"
@@ -76,13 +77,19 @@ func Create[Q postgres.Queryer](
 	// snapshot claim validation against other customer-scoped BNPL commands,
 	// and ensures the final overdue sweep is checked under the same lock.
 	type customerLock struct {
-		ID model.CustomerID `db:"id"`
+		ID                 model.CustomerID         `db:"id"`
+		ExternalCustomerID model.ExternalCustomerID `db:"external_customer_id"`
 	}
-	const lockCustomer = `SELECT id FROM customer_profiles WHERE id=$1 FOR UPDATE`
-	if _, err := postgres.QueryOne[customerLock](
+	const lockCustomer = `SELECT id,external_customer_id FROM customer_profiles WHERE id=$1 FOR UPDATE`
+	customer, err := postgres.QueryOne[customerLock](
 		ctx, q, "lock repayment customer", lockCustomer, row.CustomerID,
-	); err != nil {
+	)
+	if err != nil {
 		return repo.RepaymentBatchRow{}, err
+	}
+
+	if customer.ExternalCustomerID != row.ExternalCustomerID {
+		return repo.RepaymentBatchRow{}, cerr.Conflict(fmt.Errorf("batch customer financial identity changed"))
 	}
 
 	const query = `
@@ -112,26 +119,32 @@ func Create[Q postgres.Queryer](
 		return repo.RepaymentBatchRow{}, err
 	}
 
-	if plan.ID != row.ID || plan.CustomerID != row.CustomerID || plan.TotalMinor != row.TotalAmountMinor ||
+	if plan.ID != row.ID || plan.CustomerID != row.CustomerID || plan.ExternalCustomerID != row.ExternalCustomerID || plan.TotalMinor != row.TotalAmountMinor ||
 		plan.Currency != row.Currency || len(plan.Items) != len(installments) {
 		return repo.RepaymentBatchRow{}, cerr.InvalidArgument(fmt.Errorf("batch snapshot identity or total mismatch"))
 	}
 	type lockedInstallment struct {
-		ID                   model.InstallmentID      `db:"id"`
-		PrincipalAmountMinor uint64                   `db:"principal_amount_minor"`
-		ContractID           model.ContractID         `db:"contract_id"`
-		CreditAccountID      model.CreditAccountID    `db:"credit_account_id"`
-		CustomerID           model.CustomerID         `db:"customer_id"`
-		ExternalMerchantID   model.ExternalMerchantID `db:"external_merchant_id"`
-		CreditKind           model.CreditKind         `db:"credit_kind"`
+		ID                   model.InstallmentID                  `db:"id"`
+		PrincipalAmountMinor uint64                               `db:"principal_amount_minor"`
+		UpfrontAmountMinor   uint64                               `db:"upfront_amount_minor"`
+		PaidAmountMinor      uint64                               `db:"paid_amount_minor"`
+		Currency             model.Currency                       `db:"currency"`
+		EntitlementID        *model.ExternalMerchantEntitlementID `db:"financial_merchant_entitlement_id"`
+		ContractID           model.ContractID                     `db:"contract_id"`
+		CreditAccountID      model.CreditAccountID                `db:"credit_account_id"`
+		CustomerID           model.CustomerID                     `db:"customer_id"`
+		ExternalMerchantID   model.ExternalMerchantID             `db:"external_merchant_id"`
+		CreditKind           model.CreditKind                     `db:"credit_kind"`
 	}
-	const lock = `SELECT i.id,i.principal_amount_minor,i.contract_id,
-	       c.credit_account_id,c.customer_id,m.external_merchant_id,a.credit_kind
+	const lock = `SELECT i.id,i.principal_amount_minor,i.upfront_amount_minor,i.paid_amount_minor,i.currency,i.contract_id,
+	       c.credit_account_id,c.customer_id,m.external_merchant_id,a.credit_kind,c.financial_merchant_entitlement_id
 	FROM installments i
 	JOIN contracts c ON c.id=i.contract_id
 	JOIN merchant_profiles m ON m.id=c.merchant_profile_id
 	JOIN credit_accounts a ON a.id=c.credit_account_id
 	WHERE i.id=$1 AND i.status IN ('scheduled','due','overdue') AND c.status='active'
+	AND i.customer_id=c.customer_id AND i.merchant_profile_id=c.merchant_profile_id
+	AND i.currency=c.currency AND c.currency=a.currency
 	FOR UPDATE OF i,c,a`
 	type blockingRow struct {
 		Blocked bool `db:"blocked"`
@@ -219,13 +232,16 @@ func Create[Q postgres.Queryer](
 
 		if actual.CustomerID != plan.CustomerID || actual.ContractID != item.ContractID ||
 			actual.CreditAccountID != item.CreditAccountID || actual.CreditKind != item.CreditKind ||
-			actual.ExternalMerchantID != item.MerchantID {
+			actual.ExternalMerchantID != item.MerchantID || actual.Currency != plan.Currency ||
+			actual.EntitlementID == nil || *actual.EntitlementID != item.MerchantEntitlementID ||
+			actual.PaidAmountMinor != 0 {
 			return repo.RepaymentBatchRow{}, cerr.Conflict(fmt.Errorf("batch item does not match an active customer obligation"))
 		}
 		// A principal component must match the installment's recognized
 		// principal in full; no user-selected partial or invented principal.
-		var principal uint64
+		var principal, net uint64
 		for _, component := range item.Components {
+			net += component.NetMinor
 			if component.Kind == collectionpayment.PrincipalComponent {
 				principal += component.GrossMinor
 			}
@@ -233,6 +249,31 @@ func Create[Q postgres.Queryer](
 
 		if principal != actual.PrincipalAmountMinor {
 			return repo.RepaymentBatchRow{}, cerr.Conflict(fmt.Errorf("batch principal differs from installment"))
+		}
+
+		// The installment lock serializes charge changes. Re-read the governed
+		// charge rows in the claim transaction, not the earlier API projection.
+		chargeRows, err := installmentchargerp.LockByInstallmentIDs(ctx, q, []model.InstallmentID{id})
+		if err != nil {
+			return repo.RepaymentBatchRow{}, err
+		}
+		if len(item.FundingShares) == 0 {
+			for _, charge := range chargeRows {
+				if model.IsCustomerPayableCharge(charge) {
+					return repo.RepaymentBatchRow{}, cerr.Conflict(fmt.Errorf("principal-only batch requires separate charge allocation authority"))
+				}
+			}
+		}
+
+		payable, ok, err := model.CustomerPayableAmount(model.Installment{
+			ID: id, PrincipalAmountMinor: actual.PrincipalAmountMinor,
+			UpfrontAmountMinor: actual.UpfrontAmountMinor,
+		}, chargeRows)
+		if err != nil {
+			return repo.RepaymentBatchRow{}, err
+		}
+		if !ok || payable != net {
+			return repo.RepaymentBatchRow{}, cerr.Conflict(fmt.Errorf("batch payable amount changed before claim"))
 		}
 
 		blocked, err := postgres.QueryOne[blockingRow](ctx, q, "check active installment payment", blocking, id)
