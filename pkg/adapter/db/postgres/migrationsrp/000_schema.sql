@@ -2813,7 +2813,16 @@ CREATE TABLE merchant_onboarding_continuations (
     generation bigint NOT NULL DEFAULT 0 CHECK (generation >= 0),
     completed_at timestamptz,
     disposition text NOT NULL DEFAULT 'ready' CHECK (
-        disposition IN ('ready', 'waiting_consent', 'waiting_plan_selection', 'waiting_prerequisites', 'waiting_review', 'completed', 'rejected', 'stale')
+        disposition IN (
+            'ready',
+            'waiting_consent',
+            'waiting_plan_selection',
+            'waiting_prerequisites',
+            'waiting_review',
+            'completed',
+            'rejected',
+            'stale'
+        )
     ),
     PRIMARY KEY (consent_command_id, draft_id)
 );
