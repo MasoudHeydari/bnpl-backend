@@ -46,6 +46,7 @@ func TestE2E_FreshPointFirstPurchaseWithMultiplePlans(t *testing.T) {
 	ctx := fakeProviderCheckoutContext(t)
 	app := newFakeProviderApp(t, true, func(cfg *config.Config) {
 		cfg.Usecases.MerchantSettlement.FinancialCoreFeeEnabled = true
+		cfg.External.FinancialCore.CheckoutPaymentProviderCode = "sandbox_payment"
 	})
 	fc, ok := app.External.CheckoutPaymentClient.(*financialcorefake.Client)
 	require.True(t, ok)
@@ -1139,4 +1140,11 @@ WHERE c.id=$1 AND policy->>'family'='merchant_provisioning' AND jsonb_array_leng
 	var recoveredAttempts int
 	require.NoError(t, db.QueryRow(ctx, `SELECT count(*) FROM bnpl.payment_attempts WHERE contract_id=$1`, recoveringContract).Scan(&recoveredAttempts))
 	require.Equal(t, 1, recoveredAttempts, "recovery must not originate a new attempt")
+
+	// Collect the actual no-prepayment monthly debt through the same
+	// production resolver and REST API after all purchase assertions.
+	collectRecognizedInstallments(t, fakeProviderCheckoutFixture{
+		ctx: ctx, app: app, db: db, fc: fc, engine: router, auth: otherAuth,
+		contractID: monthlyResult.Receipt.ID,
+	}, model.PayNextMonthCreditKind, 1)
 }

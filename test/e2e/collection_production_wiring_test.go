@@ -249,3 +249,109 @@ func TestE2E_SingleInstallmentUsesCollection(t *testing.T) {
 	require.Contains(t, terminal.Body.String(), "posted")
 	require.NotContains(t, terminal.Body.String(), "redirect_url")
 }
+
+// Exercise multiple actual installments selected by the customer after normal
+// onboarding and purchase, using the production resolver and persisted result.
+func TestE2E_MultiInstallmentCollectionProductionWiring(t *testing.T) {
+	fx := activateCollectionPurchase(t)
+	collectRecognizedInstallments(t, fx, model.PayInInstallmentsCreditKind, 3)
+}
+
+func collectRecognizedInstallments(t *testing.T, fx fakeProviderCheckoutFixture, kind model.CreditKind, count int) {
+	t.Helper()
+	var entitlement model.ExternalMerchantEntitlementID
+	var actualKind model.CreditKind
+	var account model.CreditAccountID
+	require.NoError(t, fx.db.QueryRow(fx.ctx, "SELECT financial_merchant_entitlement_id,credit_kind,credit_account_id FROM bnpl.contracts WHERE id=$1 AND status='active'", fx.contractID).Scan(&entitlement, &actualKind, &account))
+	require.Equal(t, kind, actualKind)
+	require.False(t, entitlement.IsZero())
+
+	rows, err := fx.db.Query(fx.ctx, `SELECT id,principal_amount_minor FROM bnpl.installments WHERE contract_id=$1 AND status IN ('scheduled','due','overdue') ORDER BY installment_order LIMIT $2`, fx.contractID, count)
+	require.NoError(t, err)
+	defer rows.Close()
+	var selected []string
+	var total uint64
+	for rows.Next() {
+		var installment model.InstallmentID
+		var principal uint64
+		require.NoError(t, rows.Scan(&installment, &principal))
+		require.Positive(t, principal)
+		selected = append(selected, installment.String())
+		total += principal
+	}
+	require.NoError(t, rows.Err())
+	rows.Close()
+	require.Len(t, selected, count)
+	var before uint64
+	require.NoError(t, fx.db.QueryRow(fx.ctx, "SELECT exposure_amount_minor FROM bnpl.credit_accounts WHERE id=$1", account).Scan(&before))
+	require.GreaterOrEqual(t, before, total)
+	auth := withHeader(fx.auth, header.AuthPermissions, strings.Join([]string{permission.PaymentsStartSelf.Code, permission.PaymentsReadSelf.Code, permission.InstallmentsReadSelf.Code}, ","))
+	auth[header.IdempotencyKey] = uuid.NewString()
+	encoded, err := json.Marshal(map[string][]string{"installment_ids": selected})
+	require.NoError(t, err)
+	const base = "/api/v1/repayment-batches"
+	res := callFakePartnerCheckout(t, fx.engine, fakePartnerRequest{method: http.MethodPost, path: base, body: string(encoded), headers: auth, status: http.StatusAccepted})
+	var created struct {
+		Data struct {
+			ID    uuid.UUID `json:"id"`
+			Total uint64    `json:"total_amount_minor"`
+		} `json:"data"`
+	}
+	require.NoError(t, json.Unmarshal(res.Body.Bytes(), &created))
+	require.NotEqual(t, uuid.Nil, created.Data.ID)
+	require.Equal(t, total, created.Data.Total)
+
+	var snapshot []byte
+	var remoteID, fingerprint string
+	require.NoError(t, fx.db.QueryRow(fx.ctx, "SELECT snapshot,financial_collection_payment_id,snapshot_fingerprint FROM bnpl.repayment_batches WHERE id=$1", created.Data.ID).Scan(&snapshot, &remoteID, &fingerprint))
+	var plan collectionpayment.Plan
+	require.NoError(t, json.Unmarshal(snapshot, &plan))
+	require.NoError(t, plan.Validate())
+	require.Len(t, plan.Items, count)
+	for _, item := range plan.Items {
+		require.Equal(t, kind, item.CreditKind)
+		require.Equal(t, entitlement, item.MerchantEntitlementID)
+		require.Empty(t, item.FundingShares)
+		require.Len(t, item.Components, 1)
+		component := item.Components[0]
+		require.Equal(t, entitlement.String(), component.FinancialClaimID)
+		require.Len(t, component.Allocations, 1)
+		allocation := component.Allocations[0]
+		require.Nil(t, allocation.FundingShareID)
+		require.Equal(t, entitlement.String(), allocation.RecognitionReference)
+		require.Equal(t, "bnpl.principal.receivable_recovery", allocation.RuleReference)
+		require.Equal(t, "1", allocation.RuleVersion)
+	}
+	observation, err := fx.fc.GetBySource(fx.ctx, created.Data.ID)
+	require.NoError(t, err)
+	require.Equal(t, remoteID, observation.CollectionPaymentID)
+	require.NotNil(t, observation.AcceptedSnapshot)
+	require.Equal(t, fingerprint, observation.AcceptedSnapshot.Fingerprint)
+	require.Equal(t, total, observation.AcceptedSnapshot.AmountMinor)
+
+	auth[header.IdempotencyKey] = uuid.NewString()
+	path := base + "/" + created.Data.ID.String()
+	response := callFakePartnerCheckout(t, fx.engine, fakePartnerRequest{method: http.MethodPost, path: path + "/start", headers: auth, status: http.StatusAccepted})
+	require.Contains(t, response.Body.String(), "redirect_url")
+	require.NoError(t, fx.fc.SetCollectionOutcome(remoteID, extcollection.AccountingPending))
+	_, err = fx.app.UseCases.RepaymentBatch.Reconcile(fx.ctx, created.Data.ID)
+	require.NoError(t, err)
+	var outstanding uint64
+	require.NoError(t, fx.db.QueryRow(fx.ctx, "SELECT exposure_amount_minor FROM bnpl.credit_accounts WHERE id=$1", account).Scan(&outstanding))
+	require.Equal(t, before, outstanding, "provider/accounting pending must not release exposure")
+
+	require.NoError(t, fx.fc.SetCollectionOutcome(remoteID, extcollection.Succeeded))
+	for i := 0; i < 2; i++ {
+		_, err = fx.app.UseCases.RepaymentBatch.Reconcile(fx.ctx, created.Data.ID)
+		require.NoError(t, err)
+	}
+	var settlements, paidAllocations, activeClaims int
+	require.NoError(t, fx.db.QueryRow(fx.ctx, "SELECT count(*) FROM bnpl.repayment_batch_settlements WHERE batch_id=$1", created.Data.ID).Scan(&settlements))
+	require.NoError(t, fx.db.QueryRow(fx.ctx, `SELECT count(*) FROM bnpl.repayment_batch_settlement_allocations a JOIN bnpl.repayment_batch_settlements s ON s.id=a.settlement_id JOIN bnpl.installments i ON a.installment_id=i.id WHERE s.batch_id=$1 AND i.status='paid'`, created.Data.ID).Scan(&paidAllocations))
+	require.NoError(t, fx.db.QueryRow(fx.ctx, "SELECT count(*) FROM bnpl.repayment_batch_installment_claims WHERE batch_id=$1 AND released_at IS NULL", created.Data.ID).Scan(&activeClaims))
+	require.NoError(t, fx.db.QueryRow(fx.ctx, "SELECT exposure_amount_minor FROM bnpl.credit_accounts WHERE id=$1", account).Scan(&outstanding))
+	require.Equal(t, 1, settlements)
+	require.Equal(t, count, paidAllocations)
+	require.Zero(t, activeClaims)
+	require.Equal(t, before-total, outstanding)
+}
