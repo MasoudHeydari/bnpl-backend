@@ -196,7 +196,9 @@ func (uc *UseCase) createForCustomer(
 		}
 
 		obligations = make([]Obligation, 0, len(selected))
-		contractSchedules := make(map[model.ContractID][]model.Installment)
+		contractsByID := make(map[model.ContractID]model.Contract)
+		accountsByID := make(map[model.CreditAccountID]model.CreditAccount)
+		merchantsByID := make(map[model.MerchantProfileID]model.MerchantProfile)
 		for _, id := range selected {
 			installment, getErr := installmentsQ.GetByID(ctx, id)
 			if getErr != nil {
@@ -210,57 +212,50 @@ func (uc *UseCase) createForCustomer(
 			if single != nil && *installment.ContractID != single.contractID {
 				return cerr.Conflict(fmt.Errorf("%s: installment does not belong to the requested contract", op))
 			}
-			contract, getErr := contractsQ.GetByID(ctx, *installment.ContractID)
-			if getErr != nil {
-				return getErr
+			contract, loaded := contractsByID[*installment.ContractID]
+			if !loaded {
+				contract, getErr = contractsQ.GetByID(ctx, *installment.ContractID)
+				if getErr != nil {
+					return getErr
+				}
 			}
 
 			if contract.CustomerID != profile.ID || contract.Status != model.ActiveContractStatus ||
 				contract.Currency != installment.Currency {
 				return cerr.Conflict(fmt.Errorf("%s: contract is not a payable customer obligation", op))
 			}
-			// The selected installments must start with the earliest unpaid
-			// installment of their contract, without gaps or partial items.
-			schedule, loaded := contractSchedules[contract.ID]
 			if !loaded {
-				schedule, getErr = installmentsQ.ListByContractID(ctx, contract.ID)
+				// Check the immutable selection independently for each contract.
+				schedule, err := installmentsQ.ListByContractID(ctx, contract.ID)
+				if err != nil {
+					return err
+				}
+				if err := requireConsecutiveInstallments(unique, schedule); err != nil {
+					return err
+				}
+				contractsByID[contract.ID] = contract
+			}
+
+			account, loaded := accountsByID[contract.CreditAccountID]
+			if !loaded {
+				account, getErr = accountsQ.GetByID(ctx, contract.CreditAccountID)
 				if getErr != nil {
 					return getErr
 				}
-
-				contractSchedules[contract.ID] = schedule
-			}
-
-			if err := requireConsecutiveInstallments(unique, schedule); err != nil {
-				return err
-			}
-
-			account, getErr := accountsQ.GetByID(ctx, contract.CreditAccountID)
-			if getErr != nil {
-				return getErr
+				accountsByID[account.ID] = account
 			}
 
 			if !model.CreditBelongsToCustomer(account, profile, installment.Currency) {
 				return cerr.Conflict(fmt.Errorf("%s: credit account/contract identity mismatch", op))
 			}
 
-			merchant, getErr := merchantsQ.GetByID(ctx, contract.MerchantProfileID)
-			if getErr != nil {
-				return getErr
-			}
-
-			chargeRows, getErr := chargesQ.ListByInstallmentIDs(ctx, []model.InstallmentID{id})
-			if getErr != nil {
-				return getErr
-			}
-
-			payable, ok, getErr := model.CustomerPayableAmount(installment, chargeRows)
-			if getErr != nil {
-				return getErr
-			}
-
-			if !ok || payable == 0 {
-				return cerr.Conflict(fmt.Errorf("%s: installment has no payable amount", op))
+			merchant, loaded := merchantsByID[contract.MerchantProfileID]
+			if !loaded {
+				merchant, getErr = merchantsQ.GetByID(ctx, contract.MerchantProfileID)
+				if getErr != nil {
+					return getErr
+				}
+				merchantsByID[merchant.ID] = merchant
 			}
 
 			if contract.FinancialMerchantEntitlementID == nil ||
@@ -273,9 +268,30 @@ func (uc *UseCase) createForCustomer(
 				Contract:      contract,
 				CreditAccount: account,
 				Merchant:      merchant,
-				Charges:       chargeRows,
-				PayableMinor:  payable,
 			})
+		}
+		// Read authorized installments' charges in one query, only after all
+		// selected installment and contract ownership checks have succeeded.
+		// The claim transaction still locks and revalidates each economic row.
+		chargeRows, err := chargesQ.ListByInstallmentIDs(ctx, selected)
+		if err != nil {
+			return err
+		}
+		chargesByInstallment := make(map[model.InstallmentID][]model.InstallmentCharge, len(selected))
+		for _, charge := range chargeRows {
+			chargesByInstallment[charge.InstallmentID] = append(chargesByInstallment[charge.InstallmentID], charge)
+		}
+		for i := range obligations {
+			obligation := &obligations[i]
+			obligation.Charges = chargesByInstallment[obligation.Installment.ID]
+			payable, ok, err := model.CustomerPayableAmount(obligation.Installment, obligation.Charges)
+			if err != nil {
+				return err
+			}
+			if !ok || payable == 0 {
+				return cerr.Conflict(fmt.Errorf("%s: installment has no payable amount", op))
+			}
+			obligation.PayableMinor = payable
 		}
 		return nil
 	})
