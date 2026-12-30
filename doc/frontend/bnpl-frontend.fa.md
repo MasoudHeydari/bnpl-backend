@@ -282,7 +282,7 @@ online هر دو از **Partner Checkout Session** + **Hosted Checkout** است�
 
 `POST /api/v1/repayment-batches/{id}/start` — `Idempotency-Key` اجباری، **`202`** با `{id,status,redirect_url?}`. provider/return URL فقط سمت سرور است. **توجه:** `status` در Start واژگان **FC collection** است (مثلاً `requires_customer_action`، `succeeded`)، نه لزوماً همان enum BNPL در Create/Get.
 
-`GET /api/v1/repayment-batches/{id}` — وضعیت durable با واژگان **BNPL**: `created`, `prepared`, `starting`, `requires_action`, `reconciling`, `accounting_pending`, `posted`, `failed`, `expired`, `released`, `manual_review`. تکمیل UX فقط وقتی Get برابر **`posted`** است (یا وضعیت اقساط authoritative را دوباره بخوانید). `202`/redirect/`requires_action`/FC `succeeded` به‌تنهایی تسویه قطعی نیست.
+`GET /api/v1/repayment-batches/{id}` — وضعیت durable با واژگان **BNPL**: `created`, `prepared`, `starting`, `requires_action`, `reconciling`, `accounting_pending`, `posted`, `failed`, `expired`, `released`, `manual_review`. تکمیل UX فقط وقتی Get برابر **`posted`** است (یا وضعیت اقساط authoritative را دوباره بخوانید). `202`/redirect/`requires_action`/FC `succeeded` به‌تنهایی تسویه قطعی نیست. نبودن `redirect_url` در صورت نامعتبر شدن اقدام پرداخت عمدی است؛ لینک قبلی را کنار بگذارید و همان Collection را دوباره بخوانید. صرف timeout یا تأخیر اعلان مجوز ایجاد بازپرداخت جدید نیست. Claim فعال تا تسویه یا آزادسازی معتبر باقی می‌ماند.
 
 ### لغو Contract
 

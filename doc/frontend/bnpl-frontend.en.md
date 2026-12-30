@@ -458,7 +458,7 @@ Authorization: Bearer <access-token>
 
 Returns `{ "id", "status", "total_amount_minor", "currency" }` with the **BNPL** status set above. Background reconciliation refreshes this projection. Treat **`posted`** as the durable settled BNPL projection for UX completion.
 
-**Never** treat HTTP `202`, a redirect, Start's FC `succeeded`, or BNPL `requires_action` alone as installment settlement until Get reports `posted` (or you re-read authoritative installment state). On BNPL `manual_review` / `failed` / `expired`, show support/recovery UX.
+**Never** treat HTTP `202`, a redirect, Start's FC `succeeded`, or BNPL `requires_action` alone as installment settlement until Get reports `posted` (or you re-read authoritative installment state). On BNPL `manual_review` / `failed` / `expired`, show support/recovery UX. A missing `redirect_url` is intentional when the current payment action is no longer valid; discard cached URLs and re-read the same Collection. Do not create a new repayment solely because a timeout or notification delayed the result. Pending claims remain visible until authoritative settlement or release.
 
 ### Cancel a contract (separate from checkout cancellation)
 
