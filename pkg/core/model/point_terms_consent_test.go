@@ -43,6 +43,21 @@ func TestPointTermsConsentBindsExplicitAcknowledgmentToIssuedDocument(t *testing
 	require.Equal(t, profile, draft.MerchantProfileID)
 	require.True(t, draft.AcceptancePointID.IsZero())
 
+	// A corporate contracting subject matching the session is not proof of
+	// signing power. Both it and an unrelated panel operator are refused.
+	var corporateParty AgreementPartySnapshot
+	require.NoError(t, json.Unmarshal(party, &corporateParty))
+	corporateParty.Counterparty.MerchantLegal.Kind = "company"
+	corporateParty.Counterparty.MerchantLegal.NationalCode = ""
+	corporateParty.Counterparty.MerchantLegal.NationalIdentifier = "01234567890"
+	corporate := master
+	corporate.PartySnapshot, err = json.Marshal(corporateParty)
+	require.NoError(t, err)
+	for _, signer := range []SubjectID{actor, {9}} {
+		_, err = corporate.PreparePointTermsConsent(masterAck, profile, signer, now, nil, nil)
+		require.ErrorIs(t, err, ErrCorporateSigningAuthorityRequired)
+	}
+
 	_, err = master.PreparePointTermsConsent(masterAck, profile, SubjectID{9}, now, nil, nil)
 	require.ErrorIs(t, err, ErrPointConsentActorMismatch)
 	withoutVerifiedParty := master

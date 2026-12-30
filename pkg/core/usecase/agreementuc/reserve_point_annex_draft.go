@@ -167,7 +167,7 @@ func (uc *UseCase) reservePointAnnexDraft(
 	}
 
 	legal := parties.Counterparty.MerchantLegal
-	if legal == nil || legal.Kind != "individual" || legal.MerchantID != profile.ExternalMerchantID ||
+	if legal == nil || legal.MerchantID != profile.ExternalMerchantID ||
 		legal.VerifiedAt.After(now) || (legal.ValidUntil != nil && !now.Before(*legal.ValidUntil)) {
 		return model.Agreement{}, cerr.Conflict(model.ErrPointTermsConsentRequired)
 	}

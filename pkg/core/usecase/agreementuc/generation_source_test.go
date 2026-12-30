@@ -109,10 +109,13 @@ func TestMerchantLegalEvidenceRevalidationUsesIndependentOpaqueRevision(t *testi
 	profiles.EXPECT().Conn(fakeConn{}).Return(query)
 	query.EXPECT().GetByID(ctx, profileID).Return(model.MerchantProfile{ExternalMerchantID: merchantID}, nil)
 	commercial := mock.NewMerchantReferenceClient(t)
-	commercial.EXPECT().GetMerchant(ctx, merchantID).Return(merchant.MerchantRef{
+	commercialRef := merchant.MerchantRef{
 		MerchantID: merchantID, ContractingSubjectID: subject, AggregateVersion: 7,
 		TradeName: "Not the legal name", CommercialStatus: merchant.OperationalStatusActive,
-	}, nil)
+	}
+	commercial.EXPECT().GetMerchant(ctx, merchantID).RunAndReturn(func(context.Context, model.ExternalMerchantID) (merchant.MerchantRef, error) {
+		return commercialRef, nil
+	})
 	evidence := merchant.LegalReference{
 		MerchantID: merchantID, ContractingSubjectID: subject,
 		LegalDataVersion: "rev-z", EvidenceReference: "evidence-1",
@@ -165,4 +168,19 @@ func TestMerchantLegalEvidenceRevalidationUsesIndependentOpaqueRevision(t *testi
 	require.Equal(t, "نام ثبتی شرکت", company.Name)
 	require.Equal(t, "00123456789", company.Counterparty.MerchantLegal.NationalIdentifier)
 	require.Nil(t, company.Counterparty.MerchantLegal.CompanyRegistrationNumber)
+
+	input.AgreementType = model.MerchantMasterAgreementType
+	individual, corporate, registration := model.IndividualMerchantType, model.LegalEntityMerchantType, model.CompletedBaseRegistration
+	commercialRef.MerchantType, commercialRef.BaseRegistration = &individual, &registration
+	_, err = source.ResolveParties(ctx, input)
+	require.True(t, cerr.IsCode(err, cerr.CodeConflict), "company evidence must not be treated as an individual: %v", err)
+
+	commercialRef.MerchantType = &corporate
+	company, err = source.ResolveParties(ctx, input)
+	require.NoError(t, err)
+	require.Equal(t, "00123456789", company.Counterparty.MerchantLegal.NationalIdentifier)
+
+	commercialRef.MerchantType = nil
+	_, err = source.ResolveParties(ctx, input)
+	require.True(t, cerr.IsCode(err, cerr.CodeConflict), "unknown registration type must not be inferred: %v", err)
 }

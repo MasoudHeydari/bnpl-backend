@@ -134,10 +134,10 @@ func (m masterIssuance) snapshotJSON(
 	}
 
 	legal := facts.Counterparty.MerchantLegal
-	if legal == nil || legal.MerchantID != draft.ExternalMerchant || legal.Kind != "individual" ||
+	if legal == nil || legal.MerchantID != draft.ExternalMerchant ||
 		legal.VerifiedAt.After(at) || (legal.ValidUntil != nil && !at.Before(*legal.ValidUntil)) ||
 		facts.Counterparty.MerchantVersion < submission.MerchantVersion {
-		return nil, nil, cerr.Conflict(fmt.Errorf("%s: verified contracting person does not match the sealed source", op))
+		return nil, nil, cerr.Conflict(fmt.Errorf("%s: verified contracting party does not match the sealed source", op))
 	}
 
 	party, err := json.Marshal(facts)

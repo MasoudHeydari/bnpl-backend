@@ -99,6 +99,14 @@ func TestOnboardingWizardProjectsExactCurrentPointAndDocument(t *testing.T) {
 	require.Equal(t, []string{"review_master_for_acceptance"}, out.NextActions)
 	require.Equal(t, facts.Points[0].Annexes[0].ID, out.Points[0].Annexes[0].ID)
 
+	facts.Master.CorporateSigningRequired = true
+	out = projectOnboardingWizard(facts, now)
+	require.Equal(t, "master_acceptance", out.CurrentStage)
+	require.Contains(t, out.Blockers, StatusBlocker{Code: "MERCHANT_SIGNING_AUTHORITY_REQUIRED"})
+	require.Empty(t, out.NextActions)
+	require.False(t, out.OnboardingComplete)
+	facts.Master.CorporateSigningRequired = false
+
 	facts.Master.Acknowledged = true
 	out = projectOnboardingWizard(facts, now)
 	require.Equal(t, "master_activation_pending", out.CurrentStage)

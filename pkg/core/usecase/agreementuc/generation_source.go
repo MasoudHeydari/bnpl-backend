@@ -156,7 +156,7 @@ func (s *AuthoritativeGenerationSource) ResolveParties(ctx context.Context, in G
 
 	var facts model.AgreementPartyFacts
 	if in.AgreementType.PartyType() == model.MerchantAgreementPartyType {
-		facts, err = s.resolveMerchantLegalParty(ctx, merchantID)
+		facts, err = s.resolveMerchantLegalParty(ctx, merchantID, in.AgreementType.IsMerchantOnboardingV1())
 		if err != nil {
 			return model.AgreementPartySnapshot{}, err
 		}
@@ -194,6 +194,7 @@ func (s *AuthoritativeGenerationSource) ResolveParties(ctx context.Context, in G
 func (s *AuthoritativeGenerationSource) resolveMerchantLegalParty(
 	ctx context.Context,
 	merchantID model.ExternalMerchantID,
+	onboarding bool,
 ) (model.AgreementPartyFacts, error) {
 	const op = "agreementuc.AuthoritativeGenerationSource.resolveMerchantLegalParty"
 
@@ -204,6 +205,11 @@ func (s *AuthoritativeGenerationSource) resolveMerchantLegalParty(
 
 	if commercial.MerchantID != merchantID || commercial.ContractingSubjectID.IsZero() || commercial.AggregateVersion <= 0 {
 		return model.AgreementPartyFacts{}, cerr.Conflict(errors.New("merchant contracting party is unconfirmed"))
+	}
+
+	if onboarding && (commercial.CommercialStatus != merchant.OperationalStatusActive ||
+		model.ValidateOnboardingRegistration(commercial.MerchantType, commercial.BaseRegistration) != nil) {
+		return model.AgreementPartyFacts{}, cerr.Conflict(model.ErrOnboardingRegistrationIneligible)
 	}
 
 	legal, err := s.legal.GetMerchantLegalReference(ctx, merchantID, commercial.ContractingSubjectID)
@@ -250,6 +256,10 @@ func (s *AuthoritativeGenerationSource) resolveMerchantLegalParty(
 
 	default:
 		return model.AgreementPartyFacts{}, cerr.ServiceUnavailable(errors.New("merchant legal counterparty is incomplete"))
+	}
+
+	if onboarding && !evidence.MatchesMerchantType(*commercial.MerchantType) {
+		return model.AgreementPartyFacts{}, cerr.Conflict(errors.New("merchant type does not match verified legal party"))
 	}
 
 	return facts, nil

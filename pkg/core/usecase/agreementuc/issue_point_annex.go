@@ -91,7 +91,7 @@ func (uc *UseCase) issuePointAnnex(ctx context.Context, sources PointAnnexDraftS
 
 	var frozen model.AgreementPartySnapshot
 	if json.Unmarshal(reservation.draft.PartySnapshot, &frozen) != nil || frozen.Validate() != nil ||
-		frozen.Counterparty.MerchantLegal == nil || frozen.Counterparty.MerchantLegal.Kind != "individual" {
+		frozen.Counterparty.MerchantLegal == nil {
 		return Output{}, cerr.Conflict(model.ErrPointTermsConsentRequired)
 	}
 

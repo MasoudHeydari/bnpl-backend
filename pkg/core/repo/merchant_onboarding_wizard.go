@@ -69,20 +69,21 @@ type OnboardingWizardEligibility struct {
 }
 
 type OnboardingWizardDocument struct {
-	ID               model.AgreementID             `json:"id"`
-	Status           model.AgreementStatus         `json:"status"`
-	TemplateID       model.AgreementTemplateID     `json:"template_id"`
-	TemplateVersion  int                           `json:"template_version"`
-	Digest           string                        `json:"document_sha256"`
-	Acknowledged     bool                          `json:"acknowledged"`
-	MasterID         *model.AgreementID            `json:"master_id"`
-	PlanVersionID    *model.FinancingPlanVersionID `json:"plan_version_id"`
-	ApprovalRevision int64                         `json:"approval_revision"`
-	GoverningSince   *time.Time                    `json:"governing_since"`
-	SupersededAt     *time.Time                    `json:"superseded_at"`
-	ValidFrom        *time.Time                    `json:"valid_from"`
-	ValidTo          *time.Time                    `json:"valid_to"`
-	TermsCurrent     *bool                         `json:"terms_current,omitempty"`
+	ID                       model.AgreementID             `json:"id"`
+	Status                   model.AgreementStatus         `json:"status"`
+	TemplateID               model.AgreementTemplateID     `json:"template_id"`
+	TemplateVersion          int                           `json:"template_version"`
+	Digest                   string                        `json:"document_sha256"`
+	Acknowledged             bool                          `json:"acknowledged"`
+	CorporateSigningRequired bool                          `json:"corporate_signing_required"`
+	MasterID                 *model.AgreementID            `json:"master_id"`
+	PlanVersionID            *model.FinancingPlanVersionID `json:"plan_version_id"`
+	ApprovalRevision         int64                         `json:"approval_revision"`
+	GoverningSince           *time.Time                    `json:"governing_since"`
+	SupersededAt             *time.Time                    `json:"superseded_at"`
+	ValidFrom                *time.Time                    `json:"valid_from"`
+	ValidTo                  *time.Time                    `json:"valid_to"`
+	TermsCurrent             *bool                         `json:"terms_current,omitempty"`
 }
 
 // OnboardingWizardListCandidate is one exact application and its scoped snapshot.

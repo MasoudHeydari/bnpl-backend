@@ -97,17 +97,18 @@ type OnboardingReviewSummary struct {
 }
 
 type OnboardingWizardDocument struct {
-	ID               model.AgreementID             `json:"id"`
-	Status           model.AgreementStatus         `json:"status"`
-	TemplateID       model.AgreementTemplateID     `json:"template_id"`
-	TemplateVersion  int                           `json:"template_version"`
-	Digest           string                        `json:"document_sha256,omitempty"`
-	Acknowledged     bool                          `json:"acknowledged"`
-	Effective        bool                          `json:"effective"`
-	MasterID         *model.AgreementID            `json:"master_id,omitempty"`
-	PlanVersionID    *model.FinancingPlanVersionID `json:"plan_version_id,omitempty"`
-	ApprovalRevision int64                         `json:"approval_revision,omitempty"`
-	TermsCurrent     *bool                         `json:"terms_current,omitempty"`
+	ID                       model.AgreementID             `json:"id"`
+	Status                   model.AgreementStatus         `json:"status"`
+	TemplateID               model.AgreementTemplateID     `json:"template_id"`
+	TemplateVersion          int                           `json:"template_version"`
+	Digest                   string                        `json:"document_sha256,omitempty"`
+	Acknowledged             bool                          `json:"acknowledged"`
+	Effective                bool                          `json:"effective"`
+	MasterID                 *model.AgreementID            `json:"master_id,omitempty"`
+	PlanVersionID            *model.FinancingPlanVersionID `json:"plan_version_id,omitempty"`
+	ApprovalRevision         int64                         `json:"approval_revision,omitempty"`
+	TermsCurrent             *bool                         `json:"terms_current,omitempty"`
+	corporateSigningRequired bool
 }
 
 type OnboardingWizardPoint struct {
@@ -294,8 +295,9 @@ func wizardDocument(raw repo.OnboardingWizardDocument, at time.Time) OnboardingW
 	return OnboardingWizardDocument{
 		ID: raw.ID, Status: raw.Status, TemplateID: raw.TemplateID,
 		TemplateVersion: raw.TemplateVersion, Digest: raw.Digest, Acknowledged: raw.Acknowledged,
-		Effective: raw.Acknowledged && raw.Digest != "" && raw.GoverningSince != nil && agreement.IsEffectiveAt(at),
-		MasterID:  raw.MasterID, PlanVersionID: raw.PlanVersionID, ApprovalRevision: raw.ApprovalRevision, TermsCurrent: raw.TermsCurrent,
+		corporateSigningRequired: raw.CorporateSigningRequired,
+		Effective:                raw.Acknowledged && raw.Digest != "" && raw.GoverningSince != nil && agreement.IsEffectiveAt(at),
+		MasterID:                 raw.MasterID, PlanVersionID: raw.PlanVersionID, ApprovalRevision: raw.ApprovalRevision, TermsCurrent: raw.TermsCurrent,
 	}
 }
 
@@ -337,6 +339,11 @@ func deriveWizardStage(out *OnboardingWizardStatus, selected int) {
 
 	out.complete("master_issued")
 	if !out.Master.Acknowledged {
+		if out.Master.corporateSigningRequired {
+			out.stopAt("master_acceptance", "MERCHANT_SIGNING_AUTHORITY_REQUIRED", "")
+			return
+		}
+
 		action := ""
 		if out.Master.Status == model.PendingAcceptanceAgreementStatus {
 			action = "review_master_for_acceptance"

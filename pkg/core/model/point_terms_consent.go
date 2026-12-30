@@ -15,15 +15,22 @@ var ErrPointTermsConsentRequired = errors.New("explicit consent to the exact poi
 // authorized to acknowledge documents for the individual contracting party.
 var ErrPointConsentActorMismatch = errors.New("only the verified contracting party can acknowledge this agreement")
 
+// ErrCorporateSigningAuthorityRequired means the legal party is known, but
+// this onboarding acknowledgment cannot prove the representative's signing power.
+var ErrCorporateSigningAuthorityRequired = errors.New("verified corporate signing authority is required")
+
 // PointContractingParty returns the frozen legal snapshot only to the exact
 // individual contracting subject. Callers must also verify current provider
 // evidence before writing a new acknowledgment.
 func (a Agreement) PointContractingParty(actor SubjectID) (AgreementPartySnapshot, error) {
 	var party AgreementPartySnapshot
 	if !a.AgreementType.IsMerchantOnboardingV1() || json.Unmarshal(a.PartySnapshot, &party) != nil ||
-		party.Validate() != nil || party.Counterparty.MerchantLegal == nil ||
-		party.Counterparty.MerchantLegal.Kind != "individual" {
+		party.Validate() != nil || party.Counterparty.MerchantLegal == nil {
 		return AgreementPartySnapshot{}, ErrPointTermsConsentRequired
+	}
+
+	if party.Counterparty.MerchantLegal.Kind == "company" {
+		return AgreementPartySnapshot{}, ErrCorporateSigningAuthorityRequired
 	}
 
 	if actor.IsZero() || party.Counterparty.MerchantLegal.SubjectID != actor.AsExternalSubjectID() {

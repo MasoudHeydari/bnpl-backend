@@ -99,6 +99,7 @@ documents AS (
         'template_version', a.template_version,
         'document_sha256', CASE WHEN a.document_storage_key <> '' THEN a.document_sha256 ELSE '' END,
         'acknowledged', a.acknowledged,
+        'corporate_signing_required', COALESCE(a.party_snapshot #>> '{counterparty,merchant_legal,kind}' = 'company', false),
         'master_id', a.master_agreement_id,
         'plan_version_id', a.terms_snapshot #>> '{merchant_terms,0,plan_version_id}',
         'approval_revision', CASE WHEN a.terms_snapshot->>'point_approval_revision' ~ '^[1-9][0-9]{0,17}$'

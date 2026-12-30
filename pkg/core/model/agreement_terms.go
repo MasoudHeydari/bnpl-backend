@@ -107,6 +107,19 @@ func agreementIdentityDigits(value string, length int) bool {
 	return true
 }
 
+// MatchesMerchantType compares the independently observed registration category
+// to the legally verified counterparty, without treating a company as a person.
+func (e MerchantAgreementLegalFacts) MatchesMerchantType(kind MerchantType) bool {
+	switch kind {
+	case IndividualMerchantType:
+		return e.Kind == "individual"
+	case LegalEntityMerchantType:
+		return e.Kind == "company"
+	default:
+		return false
+	}
+}
+
 // Validate checks both legal parties and the schema.
 func (p AgreementPartySnapshot) Validate() error {
 	if p.Schema != AgreementSnapshotVersion || p.Name != p.Counterparty.LegalName {
