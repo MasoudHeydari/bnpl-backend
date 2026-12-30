@@ -372,6 +372,33 @@ type SettlementAllocation struct {
 	PostingReference string
 }
 
+// VerifySettlementEvidence compares the immutable accounting locators and
+// allocations. Historical technical statuses may continue to evolve; they
+// are retained in the first observation but are not economic identity.
+func VerifySettlementEvidence[Q postgres.Queryer](ctx context.Context, q Q, batchID uuid.UUID, financialID string, revision int64,
+	currency model.Currency, amount uint64, postedAt time.Time, evidence repo.RepaymentBatchSettlementEvidence) error {
+	const op = "repaymentbatchrp.VerifySettlementEvidence"
+	if batchID == uuid.Nil || strings.TrimSpace(financialID) == "" || revision < 1 || !currency.IsValid() || amount == 0 || postedAt.IsZero() || !json.Valid(evidence.Payload) {
+		return cerr.InvalidArgument(fmt.Errorf("%s: incomplete settlement evidence", op))
+	}
+	existing, err := postgres.QueryOne[struct {
+		Matches bool `db:"matches"`
+	}](ctx, q, "verify existing batch settlement",
+		`SELECT financial_collection_payment_id=$2 AND snapshot_revision=$3 AND currency=$4
+		    AND total_amount_minor=$5 AND posted_at=$6 AND primary_receipt_id IS NOT DISTINCT FROM $7::text
+		    AND (posting_evidence #- '{receipt_first_accounting,HistoricalIntentStatus}' #- '{receipt_first_accounting,HistoricalAttemptStatus}')
+		        = ($8::jsonb #- '{receipt_first_accounting,HistoricalIntentStatus}' #- '{receipt_first_accounting,HistoricalAttemptStatus}') AS matches
+		 FROM repayment_batch_settlements WHERE batch_id=$1`, batchID, financialID,
+		revision, currency, amount, postedAt.UTC(), evidence.ReceiptID, string(evidence.Payload))
+	if err != nil {
+		return err
+	}
+	if !existing.Matches {
+		return cerr.Conflict(fmt.Errorf("%s: authoritative settlement evidence changed", op))
+	}
+	return nil
+}
+
 // RecordSettlement inserts immutable batch settlement evidence before local
 // installment MarkPaid. Replaying the same FC posting for an already-recorded
 // batch is a no-op so posted application stays idempotent.
@@ -397,23 +424,10 @@ func RecordSettlement[Q postgres.Queryer](
 		return cerr.InvalidArgument(fmt.Errorf("%s: incomplete settlement evidence", op))
 	}
 
-	// Exact replays are harmless, but a changed receipt or posting proof is
-	// never silently accepted as the previously applied financial evidence.
-	existing, err := postgres.QueryOne[struct {
-		Matches bool `db:"matches"`
-	}](ctx, q, "load existing batch settlement",
-		`SELECT financial_collection_payment_id=$2 AND snapshot_revision=$3 AND currency=$4
-		    AND total_amount_minor=$5 AND posted_at=$6 AND primary_receipt_id IS NOT DISTINCT FROM $7::text
-		    AND posting_evidence=$8::jsonb AS matches
-		 FROM repayment_batch_settlements WHERE batch_id=$1`, batchID, financialCollectionPaymentID,
-		snapshotRevision, currency, totalAmountMinor, postedAt.UTC(), evidence.ReceiptID, string(evidence.Payload))
+	err := VerifySettlementEvidence(ctx, q, batchID, financialCollectionPaymentID, snapshotRevision, currency, totalAmountMinor, postedAt, evidence)
 	if err == nil {
-		if !existing.Matches {
-			return cerr.Conflict(fmt.Errorf("%s: authoritative settlement evidence changed", op))
-		}
 		return nil
 	}
-
 	if !cerr.IsCode(err, cerr.CodeResourceNotFound) {
 		return err
 	}

@@ -15,17 +15,38 @@ func (uc *UseCase) applyPostedInTransaction(
 	ctx context.Context, row repo.RepaymentBatchRow, plan collectionpayment.Plan, result extcollection.Result,
 ) error {
 	const op = "repaymentbatchuc.UseCase.applyPostedInTransaction"
+	var conflict error
+	var newlyApplied bool
 
 	err := uc.pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
 		return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
 			q := uc.batches.Tx(tx)
-			current, err := q.GetByID(ctx, row.ID)
+			current, err := q.LockByID(ctx, row.ID)
 			if err != nil {
 				return err
 			}
 
 			if current.Status == model.PostedRepaymentBatchStatus {
-				return nil
+				if err := extcollection.VerifyPostedAllocations(plan, result); err != nil {
+					conflict = cerr.Conflict(fmt.Errorf("%s: %w", op, err))
+				} else {
+					evidence, evidenceErr := collectionSettlementEvidence(result)
+					if evidenceErr != nil {
+						return evidenceErr
+					}
+					conflict = q.VerifySettlementEvidence(ctx, current.ID, result.CollectionPaymentID, result.SnapshotRevision, plan.Currency, plan.TotalMinor, *result.PostedAt, evidence)
+				}
+				if conflict == nil {
+					return nil
+				}
+				if !cerr.IsCode(conflict, cerr.CodeConflict) && !cerr.IsCode(conflict, cerr.CodeResourceNotFound) {
+					return conflict
+				}
+				// Keep the prior accounting and exposure effect intact. The
+				// conflicting observation is persisted as an operational incident.
+				reason := "financial_evidence_conflict"
+				_, err = q.Advance(ctx, current.ID, current.Version, current.Status, current.FinancialCollectionPaymentID, current.SnapshotRevision, nil, &reason, uc.now())
+				return err
 			}
 
 			if current.Status.IsTerminal() {
@@ -44,11 +65,21 @@ func (uc *UseCase) applyPostedInTransaction(
 				return err
 			}
 
-			return q.ReleaseClaims(ctx, current.ID, uc.now())
+			if err := q.ReleaseClaims(ctx, current.ID, uc.now()); err != nil {
+				return err
+			}
+			newlyApplied = true
+			return nil
 		})
 	})
 	if err != nil {
 		return err
+	}
+	if conflict != nil {
+		return conflict
+	}
+	if !newlyApplied {
+		return nil
 	}
 
 	// Collections recovery must run after the monetary TX commits so a failed

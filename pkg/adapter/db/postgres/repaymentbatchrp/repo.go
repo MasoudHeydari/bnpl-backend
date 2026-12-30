@@ -66,6 +66,11 @@ func (q txQueryer) BindStart(ctx context.Context, id uuid.UUID, key, fingerprint
 	return BindStart(ctx, q.Tx, id, key, fingerprint, request, at)
 }
 
+func (q txQueryer) VerifySettlementEvidence(ctx context.Context, batchID uuid.UUID, financialID string, revision int64,
+	currency model.Currency, amount uint64, postedAt time.Time, evidence repo.RepaymentBatchSettlementEvidence) error {
+	return VerifySettlementEvidence(ctx, q.Tx, batchID, financialID, revision, currency, amount, postedAt, evidence)
+}
+
 func (q txQueryer) RecordSettlement(
 	ctx context.Context,
 	settlementID uuid.UUID,

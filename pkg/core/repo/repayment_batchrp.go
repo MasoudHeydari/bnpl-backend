@@ -60,6 +60,10 @@ type RepaymentBatchTxQueryer interface {
 	// ReleaseClaims logically releases active installment claims for a terminal
 	// batch. Runtime never deletes claim history.
 	ReleaseClaims(ctx context.Context, id uuid.UUID, at time.Time) error
+	// VerifySettlementEvidence compares an observation with the existing
+	// immutable posting without inserting or changing a settlement.
+	VerifySettlementEvidence(ctx context.Context, batchID uuid.UUID, financialID string, revision int64,
+		currency model.Currency, amount uint64, postedAt time.Time, evidence RepaymentBatchSettlementEvidence) error
 	// RecordSettlement persists immutable FC posting evidence before local
 	// installment MarkPaid. Replays of an already-recorded batch are no-ops.
 	RecordSettlement(

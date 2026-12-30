@@ -966,3 +966,96 @@ func (_c *RepaymentBatchTxQueryer_ReleaseClaims_Call) RunAndReturn(run func(ctx 
 	_c.Call.Return(run)
 	return _c
 }
+
+// VerifySettlementEvidence provides a mock function for the type RepaymentBatchTxQueryer
+func (_mock *RepaymentBatchTxQueryer) VerifySettlementEvidence(ctx context.Context, batchID uuid.UUID, financialID string, revision int64, currency model.Currency, amount uint64, postedAt time.Time, evidence repo.RepaymentBatchSettlementEvidence) error {
+	ret := _mock.Called(ctx, batchID, financialID, revision, currency, amount, postedAt, evidence)
+
+	if len(ret) == 0 {
+		panic("no return value specified for VerifySettlementEvidence")
+	}
+
+	var r0 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, uuid.UUID, string, int64, model.Currency, uint64, time.Time, repo.RepaymentBatchSettlementEvidence) error); ok {
+		r0 = returnFunc(ctx, batchID, financialID, revision, currency, amount, postedAt, evidence)
+	} else {
+		r0 = ret.Error(0)
+	}
+	return r0
+}
+
+// RepaymentBatchTxQueryer_VerifySettlementEvidence_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'VerifySettlementEvidence'
+type RepaymentBatchTxQueryer_VerifySettlementEvidence_Call struct {
+	*mock.Call
+}
+
+// VerifySettlementEvidence is a helper method to define mock.On call
+//   - ctx context.Context
+//   - batchID uuid.UUID
+//   - financialID string
+//   - revision int64
+//   - currency model.Currency
+//   - amount uint64
+//   - postedAt time.Time
+//   - evidence repo.RepaymentBatchSettlementEvidence
+func (_e *RepaymentBatchTxQueryer_Expecter) VerifySettlementEvidence(ctx any, batchID any, financialID any, revision any, currency any, amount any, postedAt any, evidence any) *RepaymentBatchTxQueryer_VerifySettlementEvidence_Call {
+	return &RepaymentBatchTxQueryer_VerifySettlementEvidence_Call{Call: _e.mock.On("VerifySettlementEvidence", ctx, batchID, financialID, revision, currency, amount, postedAt, evidence)}
+}
+
+func (_c *RepaymentBatchTxQueryer_VerifySettlementEvidence_Call) Run(run func(ctx context.Context, batchID uuid.UUID, financialID string, revision int64, currency model.Currency, amount uint64, postedAt time.Time, evidence repo.RepaymentBatchSettlementEvidence)) *RepaymentBatchTxQueryer_VerifySettlementEvidence_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 uuid.UUID
+		if args[1] != nil {
+			arg1 = args[1].(uuid.UUID)
+		}
+		var arg2 string
+		if args[2] != nil {
+			arg2 = args[2].(string)
+		}
+		var arg3 int64
+		if args[3] != nil {
+			arg3 = args[3].(int64)
+		}
+		var arg4 model.Currency
+		if args[4] != nil {
+			arg4 = args[4].(model.Currency)
+		}
+		var arg5 uint64
+		if args[5] != nil {
+			arg5 = args[5].(uint64)
+		}
+		var arg6 time.Time
+		if args[6] != nil {
+			arg6 = args[6].(time.Time)
+		}
+		var arg7 repo.RepaymentBatchSettlementEvidence
+		if args[7] != nil {
+			arg7 = args[7].(repo.RepaymentBatchSettlementEvidence)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+			arg3,
+			arg4,
+			arg5,
+			arg6,
+			arg7,
+		)
+	})
+	return _c
+}
+
+func (_c *RepaymentBatchTxQueryer_VerifySettlementEvidence_Call) Return(err error) *RepaymentBatchTxQueryer_VerifySettlementEvidence_Call {
+	_c.Call.Return(err)
+	return _c
+}
+
+func (_c *RepaymentBatchTxQueryer_VerifySettlementEvidence_Call) RunAndReturn(run func(ctx context.Context, batchID uuid.UUID, financialID string, revision int64, currency model.Currency, amount uint64, postedAt time.Time, evidence repo.RepaymentBatchSettlementEvidence) error) *RepaymentBatchTxQueryer_VerifySettlementEvidence_Call {
+	_c.Call.Return(run)
+	return _c
+}

@@ -33,7 +33,7 @@ import (
 // Exercises the actual BNPL usecase, journal, repository and posted applier
 // against isolated PostgreSQL and the FC in-process simulator. No live funds.
 func TestCollectionSepLifecycleHistoricalReceiptAppliesOnce(t *testing.T) {
-	for _, loss := range []string{"none", "admission", "replacement", "penalty-waiver", "batch", "monthly", "prepare", "start", "overlap-single-batch", "overlap-batch-batch", "allocation-mismatch", "stale-entitlement", "stale-customer", "stale-currency", "stale-charge", "start-denied", "start-unavailable-no-intent"} {
+	for _, loss := range []string{"none", "admission", "replacement", "penalty-waiver", "batch", "monthly", "prepare", "start", "overlap-single-batch", "overlap-batch-batch", "allocation-mismatch", "stale-entitlement", "stale-customer", "stale-currency", "stale-charge", "start-denied", "start-unavailable-no-intent", "receipt-conflict"} {
 		t.Run(loss, func(t *testing.T) { exerciseCollectionSepLifecycle(t, loss) })
 	}
 }
@@ -67,6 +67,17 @@ func (c *lostCollectionCommand) GetByID(ctx context.Context, id string) (extcoll
 		result.PostedAllocations[0].AllocationID = uuid.New()
 	case "reference":
 		result.PostedAllocations[0].PostingReference = ""
+	case "receipt", "history":
+		if result.ReceiptFirstAccounting != nil {
+			copy := *result.ReceiptFirstAccounting
+			if c.corruptPosting == "receipt" {
+				copy.ReceiptID = uuid.NewString()
+			} else {
+				copy.HistoricalIntentStatus = extcollection.HistoricalIntentProcessing
+				copy.HistoricalAttemptStatus = extcollection.HistoricalAttemptStarted
+			}
+			result.ReceiptFirstAccounting = &copy
+		}
 	}
 	return result, nil
 }
@@ -426,6 +437,27 @@ JOIN repayment_batch_settlements s ON s.batch_id=b.id WHERE b.id=$1`, plan.ID).S
 	var claims int
 	require.NoError(t, f.pool.Pool.QueryRow(ctx, "SELECT count(*) FROM repayment_batch_installment_claims WHERE batch_id=$1 AND released_at IS NULL", plan.ID).Scan(&claims))
 	require.Zero(t, claims)
+	if loss == "receipt-conflict" {
+		client.corruptPosting = "history"
+		_, err = uc.Reconcile(ctx, plan.ID)
+		require.NoError(t, err, "historical attempt state is not the economic receipt identity")
+		require.Equal(t, 1, reassessments)
+		client.corruptPosting = "receipt"
+		_, err = uc.Reconcile(ctx, plan.ID)
+		require.Error(t, err, "contradictory definitive FC receipt must not be treated as an exact replay")
+		var conflict, originalReceipt string
+		var applied int
+		require.NoError(t, f.pool.Pool.QueryRow(ctx, `SELECT status, COALESCE(last_reason_code,'') FROM repayment_batches WHERE id=$1`, plan.ID).Scan(&status, &conflict))
+		require.Equal(t, "posted", status, "known economic effect is retained, not reversed")
+		require.Equal(t, "financial_evidence_conflict", conflict)
+		require.NoError(t, f.pool.Pool.QueryRow(ctx, `SELECT primary_receipt_id FROM repayment_batch_settlements WHERE batch_id=$1`, plan.ID).Scan(&originalReceipt))
+		require.Equal(t, receiptID, originalReceipt)
+		require.NoError(t, f.pool.Pool.QueryRow(ctx, `SELECT count(*) FROM repayment_batch_settlements WHERE batch_id=$1`, plan.ID).Scan(&applied))
+		require.Equal(t, 1, applied)
+		require.NoError(t, f.pool.Pool.QueryRow(ctx, `SELECT exposure_amount_minor FROM credit_accounts WHERE id=$1`, account).Scan(&exposure))
+		require.Zero(t, exposure)
+		require.Equal(t, 1, reassessments)
+	}
 	if loss == "batch" {
 		var paid int
 		require.NoError(t, f.pool.Pool.QueryRow(ctx, "SELECT count(*) FROM installments WHERE contract_id=$1 AND status='paid'", f.contract).Scan(&paid))

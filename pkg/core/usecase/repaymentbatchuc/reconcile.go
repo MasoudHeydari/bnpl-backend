@@ -18,7 +18,7 @@ func (uc *UseCase) Reconcile(ctx context.Context, id uuid.UUID) (extcollection.R
 		return extcollection.Result{}, err
 	}
 
-	if row.Status.IsTerminal() {
+	if row.Status.IsTerminal() && row.Status != model.PostedRepaymentBatchStatus {
 		return extcollection.Result{}, nil
 	}
 
@@ -42,13 +42,25 @@ func (uc *UseCase) Reconcile(ctx context.Context, id uuid.UUID) (extcollection.R
 	}
 
 	if err != nil {
-		uc.scheduleReconciliation(ctx, row, row.FinancialCollectionPaymentID, row.SnapshotRevision, nil)
+		if row.Status != model.PostedRepaymentBatchStatus {
+			uc.scheduleReconciliation(ctx, row, row.FinancialCollectionPaymentID, row.SnapshotRevision, nil)
+		}
 		return extcollection.Result{}, err
 	}
 
 	row, err = uc.validateAndBindSnapshot(ctx, row, result)
 	if err != nil {
 		return extcollection.Result{}, err
+	}
+
+	// An explicit observation of a posted collection checks the immutable
+	// accounting evidence, not another money movement. A non-definitive
+	// observation does not erase prior posting or release exposure again.
+	if row.Status == model.PostedRepaymentBatchStatus {
+		if result.IsAuthoritativelySettled() {
+			return result, uc.applyPostedInTransaction(ctx, row, plan, result)
+		}
+		return result, nil
 	}
 
 	if result.Status == extcollection.Released {
