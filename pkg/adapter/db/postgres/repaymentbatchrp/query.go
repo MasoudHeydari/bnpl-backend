@@ -481,12 +481,13 @@ UPDATE repayment_batches SET
 	start_idempotency_key=COALESCE(start_idempotency_key,$2),
 	start_fingerprint=COALESCE(start_fingerprint,$3),
 	start_request=COALESCE(start_request,$5::jsonb),
+	last_reason_code=NULL,
 	next_reconciliation_at=$4,
 	version=version+1,
 	updated_at=$4
 WHERE id=$1 AND snapshot_expires_at > $4
  AND ((status='prepared' AND start_idempotency_key IS NULL)
-  OR (status='starting' AND start_idempotency_key=$2 AND start_fingerprint=$3 AND start_request=$5::jsonb))
+  OR (status IN ('starting','reconciling') AND start_idempotency_key=$2 AND start_fingerprint=$3 AND start_request=$5::jsonb))
 RETURNING` + columns
 	row, err := postgres.QueryOne[repo.RepaymentBatchRow](ctx, q,
 		"bind FC collection start intent", query, id, key, fingerprint, at, string(request))

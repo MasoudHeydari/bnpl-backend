@@ -14,7 +14,7 @@ import (
 func collectionNeverBound(result extcollection.Result) bool {
 	return result.ProviderOutcome == extcollection.ProviderNotStarted &&
 		result.PostingOutcome == extcollection.NotPosted &&
-		result.PaymentIntentID == "" && result.PaymentAttemptID == "" && result.PaymentSessionID == "" &&
+		result.PaymentIntentID == "" && result.PaymentAttemptID == "" && result.PaymentSessionID == "" && result.PaymentLink == "" &&
 		result.ReceiptFirstAccounting == nil && result.SepRetryLineage == nil &&
 		result.ProviderPaidAt == nil && result.PostedAt == nil && len(result.PostedAllocations) == 0
 }

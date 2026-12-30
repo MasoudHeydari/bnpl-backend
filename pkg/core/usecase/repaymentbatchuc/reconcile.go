@@ -58,6 +58,13 @@ func (uc *UseCase) Reconcile(ctx context.Context, id uuid.UUID) (extcollection.R
 		return uc.releaseUnstarted(ctx, row, result)
 	}
 	if result.Status == extcollection.Prepared && row.StartIdempotencyKey != nil && collectionNeverBound(result) {
+		// The remote snapshot is still readable, but a definitive dependency
+		// refusal requires operational repair and explicit same-key retry.
+		// Retain the claim and continue observation; do not loop Start RPCs.
+		if startNeedsExplicitRetry(row.LastReasonCode) {
+			uc.scheduleReconciliation(ctx, row, row.FinancialCollectionPaymentID, row.SnapshotRevision, row.LastReasonCode)
+			return result, nil
+		}
 		// An exact previously authorized Start may be replayed, but never
 		// after the immutable acceptance expiry.
 		command, err := startCommandFromRow(row)
@@ -66,7 +73,7 @@ func (uc *UseCase) Reconcile(ctx context.Context, id uuid.UUID) (extcollection.R
 		}
 		result, err = uc.financial.Start(ctx, command.CollectionID, command.Key, command.Provider, command.URLs, command.Revision)
 		if err != nil {
-			uc.scheduleReconciliation(ctx, row, row.FinancialCollectionPaymentID, row.SnapshotRevision, nil)
+			uc.scheduleReconciliation(ctx, row, row.FinancialCollectionPaymentID, row.SnapshotRevision, startFailureReason(err))
 			return extcollection.Result{}, err
 		}
 		if _, err := uc.validateAndBindSnapshot(ctx, row, result); err != nil {

@@ -4,8 +4,11 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"strings"
 
+	extcheckout "github.com/parstis/bnpl-backend/pkg/core/external/checkoutpayment"
 	extcollection "github.com/parstis/bnpl-backend/pkg/core/external/collectionpayment"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 )
@@ -45,4 +48,24 @@ func startCommandFromRow(row repo.RepaymentBatchRow) (startCommand, error) {
 		return command, fmt.Errorf("persisted collection start identity mismatch")
 	}
 	return command, nil
+}
+
+// startFailureReason records the adapter's transport-neutral classification,
+// never its diagnostic text. Even definite rejection is not proof that a
+// previously dispatched command left no remote intent.
+func startFailureReason(err error) *string {
+	class := extcheckout.FailureClassAmbiguous
+	var classified *extcheckout.ClassifiedFailure
+	if errors.As(err, &classified) {
+		class = classified.Class
+	}
+	reason := "start_" + string(class)
+	return &reason
+}
+
+func startNeedsExplicitRetry(reason *string) bool {
+	if reason == nil || !strings.HasPrefix(*reason, "start_") {
+		return false
+	}
+	return extcheckout.FailureClass(strings.TrimPrefix(*reason, "start_")).RequiresOperationalIntervention()
 }

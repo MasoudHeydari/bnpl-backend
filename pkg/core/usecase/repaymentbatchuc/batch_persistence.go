@@ -133,6 +133,9 @@ func (uc *UseCase) persistTransition(ctx context.Context, row repo.RepaymentBatc
 func (uc *UseCase) scheduleReconciliation(ctx context.Context, row repo.RepaymentBatchRow,
 	financialID *string, revision int64, reason *string) {
 	poll := uc.now().Add(defaultReconciliationInterval)
+	if reason == nil {
+		reason = row.LastReasonCode
+	}
 	// Best effort on error paths. Persisted STARTING or CREATED still permits
 	// operator recovery; successful remote effects must never be assumed failed.
 	_ = uc.persistTransition(ctx, row, model.ReconcilingRepaymentBatchStatus,

@@ -58,7 +58,7 @@ func (uc *UseCase) StartPayment(ctx context.Context, id uuid.UUID, key, provider
 	}
 
 	if expired || (row.Status != model.PreparedRepaymentBatchStatus && row.Status != model.StartingRepaymentBatchStatus) {
-		// Query an existing in-flight attempt; never issue a new START.
+		// Query the existing command before considering any exact explicit retry.
 		result, err := uc.financial.GetByID(ctx, *row.FinancialCollectionPaymentID)
 		if err != nil {
 			return extcollection.Result{}, err
@@ -68,7 +68,13 @@ func (uc *UseCase) StartPayment(ctx context.Context, id uuid.UUID, key, provider
 			return extcollection.Result{}, err
 		}
 
-		return result, nil
+		// Only an explicit exact replay after a confirmed never-bound
+		// observation may resume a definitively rejected Start. An expired
+		// snapshot or existing provider/accounting evidence is read-only.
+		if expired || row.StartIdempotencyKey == nil || !startNeedsExplicitRetry(row.LastReasonCode) ||
+			result.Status != extcollection.Prepared || !collectionNeverBound(result) {
+			return result, nil
+		}
 	}
 
 	// Record the immutable Start parameters BEFORE crossing the network.
@@ -87,12 +93,12 @@ func (uc *UseCase) StartPayment(ctx context.Context, id uuid.UUID, key, provider
 
 	result, err := uc.financial.Start(ctx, *row.FinancialCollectionPaymentID, key, providerCode, urls, row.SnapshotRevision)
 	if err != nil {
-		uc.scheduleReconciliation(ctx, row, row.FinancialCollectionPaymentID, row.SnapshotRevision, nil)
+		uc.scheduleReconciliation(ctx, row, row.FinancialCollectionPaymentID, row.SnapshotRevision, startFailureReason(err))
 		return extcollection.Result{}, err
 	}
 
 	if _, err := uc.validateAndBindSnapshot(ctx, row, result); err != nil {
-		uc.scheduleReconciliation(ctx, row, row.FinancialCollectionPaymentID, row.SnapshotRevision, nil)
+		uc.scheduleReconciliation(ctx, row, row.FinancialCollectionPaymentID, row.SnapshotRevision, startFailureReason(err))
 		return extcollection.Result{}, err
 	}
 

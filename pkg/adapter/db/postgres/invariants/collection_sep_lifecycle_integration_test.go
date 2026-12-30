@@ -33,7 +33,7 @@ import (
 // Exercises the actual BNPL usecase, journal, repository and posted applier
 // against isolated PostgreSQL and the FC in-process simulator. No live funds.
 func TestCollectionSepLifecycleHistoricalReceiptAppliesOnce(t *testing.T) {
-	for _, loss := range []string{"none", "admission", "replacement", "penalty-waiver", "batch", "monthly", "prepare", "start", "overlap-single-batch", "overlap-batch-batch", "allocation-mismatch", "stale-entitlement", "stale-customer", "stale-currency", "stale-charge"} {
+	for _, loss := range []string{"none", "admission", "replacement", "penalty-waiver", "batch", "monthly", "prepare", "start", "overlap-single-batch", "overlap-batch-batch", "allocation-mismatch", "stale-entitlement", "stale-customer", "stale-currency", "stale-charge", "start-denied", "start-unavailable-no-intent"} {
 		t.Run(loss, func(t *testing.T) { exerciseCollectionSepLifecycle(t, loss) })
 	}
 }
@@ -45,9 +45,15 @@ type lostCollectionCommand struct {
 	loseAdmission   bool
 	loseReplacement bool
 	corruptPosting  string
+	startError      error
+	startCalls      int
+	failGet         bool
 }
 
 func (c *lostCollectionCommand) GetByID(ctx context.Context, id string) (extcollection.Result, error) {
+	if c.failGet {
+		return extcollection.Result{}, context.DeadlineExceeded
+	}
 	result, err := c.Client.GetByID(ctx, id)
 	if err != nil || len(result.PostedAllocations) == 0 {
 		return result, err
@@ -75,6 +81,10 @@ func (c *lostCollectionCommand) Prepare(ctx context.Context, plan collectionpaym
 }
 
 func (c *lostCollectionCommand) Start(ctx context.Context, id, key, provider string, urls extcollection.ReturnURLs, revision int64) (extcollection.Result, error) {
+	c.startCalls++
+	if c.startError != nil {
+		return extcollection.Result{}, c.startError
+	}
 	result, err := c.Client.Start(ctx, id, key, provider, urls, revision)
 	if err == nil && c.loseStart {
 		c.loseStart = false
@@ -271,6 +281,61 @@ VALUES($1,$2,'late_fee','applied',20,'IRR','customer','platform','collection-pol
 	}
 	urls := extcollection.ReturnURLs{Success: "https://local.test/success", Failure: "https://local.test/failure", Cancel: "https://local.test/cancel"}
 	owner := model.ExternalSubjectID(subject)
+	if loss == "start-denied" || loss == "start-unavailable-no-intent" {
+		class := extcheckout.FailureClassPermanentFailedPrecondition
+		if loss == "start-unavailable-no-intent" {
+			class = extcheckout.FailureClassAmbiguous
+		}
+		client.startError = extcheckout.NewFailure(class, context.DeadlineExceeded)
+		_, err := uc.StartForCustomer(ctx, owner, plan.ID, "start-operation", "sep", urls)
+		require.Error(t, err)
+		var reason, status string
+		var claims, settlements, exposure int
+		require.NoError(t, f.pool.Pool.QueryRow(ctx, `SELECT status,COALESCE(last_reason_code,'') FROM repayment_batches WHERE id=$1`, plan.ID).Scan(&status, &reason))
+		require.Equal(t, "reconciling", status)
+		require.Equal(t, "start_"+string(class), reason)
+		require.NoError(t, f.pool.Pool.QueryRow(ctx, `SELECT count(*) FROM repayment_batch_installment_claims WHERE batch_id=$1 AND released_at IS NULL`, plan.ID).Scan(&claims))
+		require.Equal(t, 1, claims)
+		require.NoError(t, f.pool.Pool.QueryRow(ctx, `SELECT count(*) FROM repayment_batch_settlements WHERE batch_id=$1`, plan.ID).Scan(&settlements))
+		require.Zero(t, settlements)
+		require.NoError(t, f.pool.Pool.QueryRow(ctx, `SELECT exposure_amount_minor FROM credit_accounts WHERE id=$1`, account).Scan(&exposure))
+		require.Equal(t, principal, exposure)
+		observed, observedErr := fc.GetByID(ctx, prepared.CollectionPaymentID)
+		require.NoError(t, observedErr)
+		require.Empty(t, observed.PaymentIntentID)
+		if loss == "start-denied" {
+			_, err = uc.Reconcile(ctx, plan.ID)
+			require.NoError(t, err)
+			require.Equal(t, 1, client.startCalls, "permanent dependency rejection must not automatically send another Start")
+			// Explicit same-key retry after correcting runtime readiness is allowed;
+			// a different identity is not.
+			client.startError = nil
+			_, err = uc.StartForCustomer(ctx, owner, plan.ID, "other-key", "sep", urls)
+			require.Error(t, err)
+			result, err := uc.StartForCustomer(ctx, owner, plan.ID, "start-operation", "sep", urls)
+			require.NoError(t, err)
+			require.NotEmpty(t, result.PaymentIntentID)
+			require.Equal(t, 2, client.startCalls)
+			_, err = uc.ReleaseForCustomer(ctx, owner, plan.ID)
+			require.Error(t, err)
+		} else {
+			// A timeout alone cannot release; a separate authoritative Get and
+			// successful atomic Release of a never-bound snapshot can.
+			client.startError = nil
+			client.failGet = true
+			_, err := uc.ReleaseForCustomer(ctx, owner, plan.ID)
+			require.Error(t, err)
+			require.NoError(t, f.pool.Pool.QueryRow(ctx, `SELECT count(*) FROM repayment_batch_installment_claims WHERE batch_id=$1 AND released_at IS NULL`, plan.ID).Scan(&claims))
+			require.Equal(t, 1, claims, "timeout does not establish absence of an FC intent")
+			client.failGet = false
+			released, err := uc.ReleaseForCustomer(ctx, owner, plan.ID)
+			require.NoError(t, err)
+			require.Equal(t, model.ReleasedRepaymentBatchStatus, released.Status)
+			require.NoError(t, f.pool.Pool.QueryRow(ctx, `SELECT count(*) FROM repayment_batch_installment_claims WHERE batch_id=$1 AND released_at IS NULL`, plan.ID).Scan(&claims))
+			require.Zero(t, claims)
+		}
+		return
+	}
 	var startedEvidence extcollection.Result
 	if loss == "start" {
 		_, err := uc.StartForCustomer(ctx, owner, plan.ID, "start-operation", "sep", urls)
