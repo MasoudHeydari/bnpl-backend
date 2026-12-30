@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -42,9 +43,34 @@ import (
 // fixtures execute governed commands; SQL is used only to read assertions.
 // Merchant/FC/notification are the configured external fake providers.
 func TestE2E_FreshPointFirstPurchaseWithMultiplePlans(t *testing.T) {
+	freshPointFirstPurchaseWithMultiplePlans(t, false, false)
+}
+
+func TestE2E_FreshMixedMerchantTwoSocialPoints(t *testing.T) {
+	freshPointFirstPurchaseWithMultiplePlans(t, true, false)
+}
+
+func TestE2E_OnboardingAcceptedAnnexScheduledReadinessGRPC(t *testing.T) {
+	freshPointFirstPurchaseWithMultiplePlans(t, false, true)
+}
+
+func freshPointFirstPurchaseWithMultiplePlans(t *testing.T, mixed, scheduledReadiness bool) {
+	t.Helper()
+	root, err := repositoryRoot()
+	require.NoError(t, err)
 	db := newMerchantFreeDevelopmentDatabase(t)
 	ctx := fakeProviderCheckoutContext(t)
 	app := newFakeProviderApp(t, true, func(cfg *config.Config) {
+		if mixed {
+			cfg.External.Merchant.Fake.FixturesFile = filepath.Join(
+				root,
+				"test",
+				"e2e",
+				"testdata",
+				"fake_providers",
+				"merchants-mixed.yaml",
+			)
+		}
 		cfg.Usecases.MerchantSettlement.FinancialCoreFeeEnabled = true
 		cfg.External.FinancialCore.CheckoutPaymentProviderCode = "sandbox_payment"
 	})
@@ -52,7 +78,6 @@ func TestE2E_FreshPointFirstPurchaseWithMultiplePlans(t *testing.T) {
 	require.True(t, ok)
 	financialObserver := &pointConfirmationRPCObserver{Client: fc, BusinessSettlementClient: fc}
 	app.External.CheckoutPaymentClient = financialObserver
-	var err error
 	app.UseCases, err = app.NewUseCases()
 	require.NoError(t, err)
 	router := newFakeProviderEngine(t, app)
@@ -120,6 +145,17 @@ func TestE2E_FreshPointFirstPurchaseWithMultiplePlans(t *testing.T) {
  (SELECT count(*) FROM bnpl.merchant_acceptance_points WHERE external_merchant_id=$1)`, merchant).Scan(&existingProfiles, &existingPoints))
 	require.Zero(t, existingProfiles)
 	require.Zero(t, existingPoints)
+
+	if mixed {
+		references, refErr := app.External.MerchantReferenceClient.ListMerchantOutlets(ctx, merchant, 0, "")
+		require.NoError(t, refErr)
+		require.Len(t, references.Outlets, 3)
+		for _, outlet := range references.Outlets {
+			observed, refErr := app.External.MerchantReferenceClient.GetOutlet(ctx, merchant, outlet.OutletID)
+			require.NoError(t, refErr)
+			require.Equal(t, outlet, observed)
+		}
+	}
 
 	const draftPath = "/merchant/onboarding-draft"
 	var draft struct {
@@ -239,6 +275,19 @@ func TestE2E_FreshPointFirstPurchaseWithMultiplePlans(t *testing.T) {
 	require.Equal(t, "annex_consent", partial.WaitingFor)
 	require.Equal(t, model.PendingReadinessAcceptancePointStatus, partial.Wizard.Points[0].Status)
 	accept("/merchant/point-annexes/", documents[1])
+	if scheduledReadiness {
+		assertScheduledOnboardingReadiness(
+			t,
+			ctx,
+			app,
+			db,
+			financialObserver,
+			merchant,
+			point,
+			documents[1].ID,
+		)
+		return
+	}
 	// Simulate closing the browser immediately. Use the actual registered job
 	// entrypoint without authentication or any further Advance request.
 	require.NoError(t, app.ProcessMerchantOnboardingContinuations(ctx))
@@ -1080,6 +1129,81 @@ WHERE c.id=$1 AND policy->>'family'='merchant_provisioning' AND jsonb_array_leng
 	require.NoError(t, db.QueryRow(ctx, `SELECT c.financing_plan_version_id,(SELECT count(*) FROM bnpl.payment_attempts pa WHERE pa.contract_id=c.id) FROM bnpl.checkout_sessions s JOIN bnpl.contracts c ON c.id=s.contract_id WHERE s.public_token=$1`, monthlySession.Token).Scan(&actualMonthlyVersion, &monthlyAttempts))
 	require.Equal(t, monthlyID, actualMonthlyVersion)
 	require.Zero(t, monthlyAttempts, "no-upfront purchase must not create a Payment Attempt")
+	if mixed {
+		// Start an independent application on a second social account only after a
+		// successful sale and sales report on the first Point. No direct DB edits.
+		var firstBefore string
+		require.NoError(t, db.QueryRow(ctx, `SELECT jsonb_build_object(
+          'point', (SELECT to_jsonb(p) FROM bnpl.merchant_acceptance_points p WHERE id=$1),
+          'lifecycle', (SELECT jsonb_agg(to_jsonb(l) ORDER BY revision) FROM bnpl.merchant_acceptance_point_lifecycle l WHERE acceptance_point_id=$1),
+          'annexes', (SELECT jsonb_agg(to_jsonb(a) ORDER BY id) FROM bnpl.agreements a WHERE acceptance_point_id=$1),
+          'links', (SELECT jsonb_agg(to_jsonb(pl) ORDER BY id) FROM bnpl.merchant_payment_links pl WHERE merchant_acceptance_point_id=$1)
+        )::text`, point).Scan(&firstBefore))
+		savedApplicationPath := applicationPath
+		client.decode(client.post(draftPath+"?start_new=true", withNewCommand(merchantHeaders), nil, http.StatusOK), &draft)
+		require.False(t, draft.Data.Sealed)
+		selection, err := json.Marshal(map[string]any{"draft_id": draft.Data.ID, "expected_revision": draft.Data.Revision, "sales_channel_id": "synthetic-social-channel-second"})
+		require.NoError(t, err)
+		client.decode(callFakePartnerCheckout(t, router, fakePartnerRequest{method: http.MethodPut, path: "/api/v1" + draftPath + "/channel", headers: withNewCommand(merchantHeaders), body: string(selection), status: http.StatusOK}), &draft)
+		client.decode(client.post(draftPath+"/seal", withNewCommand(merchantHeaders), map[string]any{"draft_id": draft.Data.ID, "expected_revision": draft.Data.Revision}, http.StatusOK), &draft)
+		require.True(t, draft.Data.Sealed)
+		applicationPath = "/merchant/onboarding/applications/" + draft.Data.ID.String()
+		second := advance()
+		require.NotNil(t, second.Wizard.Master)
+		require.Equal(t, activated.Wizard.Master.ID, second.Wizard.Master.ID)
+		require.Equal(t, "plan_selection", second.WaitingFor)
+		client.post(applicationPath+"/plans", withNewCommand(merchantHeaders), map[string]any{"plan_version_ids": []model.FinancingPlanVersionID{primary.PlanVersionID}}, http.StatusOK)
+		second = advance()
+		require.Equal(t, "annex_consent", second.WaitingFor)
+		var secondPoint merchantparticipationuc.OnboardingWizardPoint
+		for _, candidate := range second.Wizard.Points {
+			if candidate.Selected {
+				secondPoint = candidate
+			}
+		}
+		require.False(t, secondPoint.ID.IsZero())
+		require.NotEqual(t, point, secondPoint.ID)
+		require.Len(t, secondPoint.Annexes, 1)
+		require.Equal(t, primary.PlanVersionID, *secondPoint.Annexes[0].PlanVersionID)
+		accept("/merchant/point-annexes/", secondPoint.Annexes[0])
+		require.NoError(t, app.ProcessMerchantOnboardingContinuations(ctx))
+		var actualStatus model.MerchantAcceptancePointStatus
+		require.NoError(t, db.QueryRow(ctx, "SELECT to_status FROM bnpl.merchant_acceptance_point_lifecycle WHERE acceptance_point_id=$1 ORDER BY revision DESC LIMIT 1", secondPoint.ID).Scan(&actualStatus))
+		require.Equal(t, model.ActiveAcceptancePointStatus, actualStatus)
+		var firstAfter string
+		require.NoError(t, db.QueryRow(ctx, `SELECT jsonb_build_object(
+          'point', (SELECT to_jsonb(p) FROM bnpl.merchant_acceptance_points p WHERE id=$1),
+          'lifecycle', (SELECT jsonb_agg(to_jsonb(l) ORDER BY revision) FROM bnpl.merchant_acceptance_point_lifecycle l WHERE acceptance_point_id=$1),
+          'annexes', (SELECT jsonb_agg(to_jsonb(a) ORDER BY id) FROM bnpl.agreements a WHERE acceptance_point_id=$1),
+          'links', (SELECT jsonb_agg(to_jsonb(pl) ORDER BY id) FROM bnpl.merchant_payment_links pl WHERE merchant_acceptance_point_id=$1)
+        )::text`, point).Scan(&firstAfter))
+		require.JSONEq(t, firstBefore, firstAfter)
+		var masters, points, secondLinks, localOutlets, terminals int
+		require.NoError(t, db.QueryRow(
+			ctx,
+			`SELECT
+          (SELECT count(*) FROM bnpl.agreements WHERE agreement_type='merchant_master' AND merchant_profile_id=$1),
+          (SELECT count(*) FROM bnpl.merchant_acceptance_points WHERE merchant_profile_id=$1),
+          (SELECT count(*) FROM bnpl.merchant_payment_links WHERE merchant_acceptance_point_id=$2),
+          (SELECT count(*) FROM bnpl.merchant_outlets WHERE merchant_profile_id=$1),
+          (SELECT count(*) FROM bnpl.merchant_terminals WHERE external_merchant_id=$3)`,
+			profile,
+			secondPoint.ID,
+			merchant,
+		).Scan(
+			&masters,
+			&points,
+			&secondLinks,
+			&localOutlets,
+			&terminals,
+		))
+		require.Equal(t, 1, masters)
+		require.Equal(t, 2, points)
+		require.Zero(t, secondLinks+localOutlets+terminals)
+		applicationPath = savedApplicationPath
+		// The following first-Point checkout calls prove the prior link still works.
+	}
+
 	// Revoke an actual exact eligibility and terminate an unrelated governing
 	// Annex after the customer obtained Offers. Neither action may create a
 	// new financial record or invalidate the healthy primary plan.
