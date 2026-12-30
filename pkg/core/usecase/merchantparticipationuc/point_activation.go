@@ -22,12 +22,13 @@ const autoActivatePointOperation = "merchant.onboarding.auto_activate_point.v1"
 // AutoActivatePointInput is scoped by the caller's verified Merchant workspace,
 // not a merchant ID in a request body. Revision zero is an untransitioned point.
 type AutoActivatePointInput struct {
-	CommandID        uuid.UUID
-	PointID          model.MerchantAcceptancePointID
-	ExpectedRevision int64
-	Auth             permission.AuthContext
-	ApplicationFence repo.OnboardingApplicationFence
-	SelectedPlans    []model.PointActivationPlanSelection
+	CommandID          uuid.UUID
+	PointID            model.MerchantAcceptancePointID
+	ExpectedRevision   int64
+	Auth               permission.AuthContext
+	ApplicationFence   repo.OnboardingApplicationFence
+	ApplicationDraftID model.MerchantOnboardingDraftID
+	SelectedPlans      []model.PointActivationPlanSelection
 }
 
 type AutoActivatePointOutput struct {
@@ -88,7 +89,7 @@ func (u *OnboardingDrafts) ResumeAcceptedPoint(
 	owner model.ExternalMerchantID,
 	consent model.MerchantOnboardingConsent,
 ) (AutoActivatePointOutput, error) {
-	if owner.IsZero() || in.ApplicationFence == nil || sources.ReadMasterConsent == nil ||
+	if owner.IsZero() || in.ApplicationFence == nil || in.ApplicationDraftID.IsZero() || sources.ReadMasterConsent == nil ||
 		consent.CommandID == uuid.Nil || consent.Actor.IsZero() || consent.Tenant.IsZero() || consent.Context.IsZero() ||
 		consent.MerchantProfileID.IsZero() || !consent.AcceptancePointID.IsZero() || !consent.MasterAgreementID.IsZero() {
 		return AutoActivatePointOutput{}, cerr.Conflict(model.ErrPointTermsConsentRequired)
@@ -113,6 +114,10 @@ func (u *OnboardingDrafts) activatePoint(
 		return AutoActivatePointOutput{}, cerr.InvalidArgument(fmt.Errorf("%s: command, point and current lifecycle revision are required", op))
 	}
 
+	if (in.ApplicationFence == nil) != in.ApplicationDraftID.IsZero() {
+		return AutoActivatePointOutput{}, cerr.Conflict(model.ErrOnboardingDraftChanged)
+	}
+
 	if sources.Profiles == nil || sources.Points == nil || sources.LockEvidence == nil || sources.ReadSelectedPlans == nil ||
 		sources.RefreshLegal == nil || sources.RequireLegal == nil || sources.ObserveProviders == nil {
 		return AutoActivatePointOutput{}, cerr.ServiceUnavailable(fmt.Errorf("%s: incomplete point activation components", op))
@@ -130,14 +135,15 @@ func (u *OnboardingDrafts) activatePoint(
 	}
 
 	intent := struct {
-		Merchant         model.ExternalMerchantID
-		PointID          model.MerchantAcceptancePointID
-		ExpectedRevision int64
-		Subject          model.SubjectID
-		Tenant           model.TenantID
-		Context          model.ContextID
-		Plans            []model.PointActivationPlanSelection
-	}{owner, in.PointID, in.ExpectedRevision, actor.SubjectID, actor.Tenant, actor.Context, selections}
+		Merchant           model.ExternalMerchantID
+		PointID            model.MerchantAcceptancePointID
+		ExpectedRevision   int64
+		Subject            model.SubjectID
+		Tenant             model.TenantID
+		Context            model.ContextID
+		Plans              []model.PointActivationPlanSelection
+		ApplicationDraftID model.MerchantOnboardingDraftID
+	}{owner, in.PointID, in.ExpectedRevision, actor.SubjectID, actor.Tenant, actor.Context, selections, in.ApplicationDraftID}
 	prior, found, err := commandreceipt.Read[AutoActivatePointOutput](
 		ctx, u.pool, u.receipts, in.CommandID, autoActivatePointOperation, intent,
 	)
@@ -323,12 +329,12 @@ func (u *OnboardingDrafts) lockAutomaticPointBundle(
 	}
 
 	draftsQ := u.drafts.Tx(tx)
-	draft, err := draftsQ.GetSealedByChannel(
-		ctx,
-		scope.ExternalMerchantID,
-		point.SalesChannel.ID,
-		point.SalesChannel.DestinationRevision,
-	)
+	var draft model.MerchantOnboardingDraft
+	if in.ApplicationDraftID.IsZero() {
+		draft, err = draftsQ.GetSealedByChannel(ctx, scope.ExternalMerchantID, point.SalesChannel.ID, point.SalesChannel.DestinationRevision)
+	} else {
+		draft, err = draftsQ.GetByID(ctx, scope.ExternalMerchantID, in.ApplicationDraftID)
+	}
 	if err != nil {
 		return nil, nil, err
 	}
@@ -352,6 +358,7 @@ func (u *OnboardingDrafts) lockAutomaticPointBundle(
 			scope,
 			in.ExpectedRevision,
 			in.ApplicationFence == nil,
+			draft,
 			selection,
 		)
 		if err != nil {
@@ -377,6 +384,7 @@ func (u *OnboardingDrafts) lockAutomaticPointEvidence(
 	scope model.MerchantPointPaymentLinkScope,
 	expectedRevision int64,
 	checkBoundReview bool,
+	draft model.MerchantOnboardingDraft,
 	selection model.PointActivationPlanSelection,
 ) (agreementuc.PointActivationEvidence, error) {
 	pointsQ := sources.Points.Tx(tx)
@@ -397,17 +405,6 @@ func (u *OnboardingDrafts) lockAutomaticPointEvidence(
 		return agreementuc.PointActivationEvidence{}, cerr.Conflict(model.ErrInvalidAcceptancePointTransition)
 	}
 
-	draftsQ := u.drafts.Tx(tx)
-	draft, err := draftsQ.GetSealedByChannel(
-		ctx,
-		scope.ExternalMerchantID,
-		local.Point.SalesChannel.ID,
-		local.Point.SalesChannel.DestinationRevision,
-	)
-	if err != nil {
-		return agreementuc.PointActivationEvidence{}, err
-	}
-
 	attached := draft.Submission
 	point := local.Point
 	if draft.ExternalMerchant != scope.ExternalMerchantID || draft.SealedAt == nil || attached == nil ||
@@ -421,6 +418,7 @@ func (u *OnboardingDrafts) lockAutomaticPointEvidence(
 	// exact current sealed channel binding as its review scope. An orchestrated
 	// request supplies its explicit application fence instead.
 	if checkBoundReview {
+		draftsQ := u.drafts.Tx(tx)
 		review, err := draftsQ.LatestReview(ctx, scope.ExternalMerchantID, draft.ID)
 		if err != nil && !cerr.IsCode(err, cerr.CodeResourceNotFound) {
 			return agreementuc.PointActivationEvidence{}, err

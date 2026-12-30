@@ -2,7 +2,6 @@ package bootstrap
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"time"
@@ -58,12 +57,13 @@ func (a *App) ProcessMerchantOnboardingContinuations(ctx context.Context) error 
 		}
 
 		claim := claims[0]
-		_, runErr := a.resumeOnboardingContinuation(ctx, claim)
+		wait, runErr := a.resumeOnboardingContinuation(ctx, claim)
+		disposition := onboardingContinuationDisposition(wait, runErr)
 		now = a.Infrastructure.Clock.Now().UTC()
 		retry := now.Add(onboardingContinuationBackoff(claim.Generation))
 		finishErr := a.Pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
 			return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
-				return merchantonboardingdraftrp.FinishContinuation(ctx, tx, claim, now, retry, runErr == nil)
+				return merchantonboardingdraftrp.FinishContinuationDisposition(ctx, tx, claim, now, retry, disposition)
 			})
 		})
 		if runErr != nil || finishErr != nil {
@@ -72,6 +72,35 @@ func (a *App) ProcessMerchantOnboardingContinuations(ctx context.Context) error 
 	}
 
 	return failures
+}
+
+func onboardingContinuationDisposition(wait string, runErr error) repo.OnboardingContinuationDisposition {
+	switch wait {
+	case "review_required":
+		return repo.OnboardingContinuationWaitingReview
+	case "rejected":
+		return repo.OnboardingContinuationRejected
+	case "new_master_consent", "stale":
+		return repo.OnboardingContinuationStale
+	}
+
+	if runErr != nil {
+		return repo.OnboardingContinuationReady
+	}
+
+	switch wait {
+	case "complete":
+		return repo.OnboardingContinuationCompleted
+	case "master_consent", "annex_consent", "draft_submission":
+		return repo.OnboardingContinuationWaitingConsent
+	case "plan_selection":
+		return repo.OnboardingContinuationWaitingPlanSelection
+	case "no_eligible_plan", "eligibility_approval", "prerequisites":
+		return repo.OnboardingContinuationWaitingPrerequisites
+	default:
+		// Unknown outputs are never treated as successful completion.
+		return repo.OnboardingContinuationReady
+	}
 }
 
 func onboardingContinuationBackoff(generation int64) time.Duration {
@@ -117,25 +146,19 @@ func (a *App) resolveOnboardingContinuation(ctx context.Context, claim repo.Onbo
 
 			out.Owner = profile.ExternalMerchantID
 			draftsQ := merchantonboardingdraftrp.New().Tx(tx)
+			draft, err := draftsQ.GetByID(ctx, out.Owner, claim.DraftID)
+			if err != nil {
+				return err
+			}
+
+			if draft.SealedAt == nil || draft.Submission == nil || draft.ID != claim.DraftID ||
+				draft.Submission.DraftID != draft.ID || draft.Submission.Revision != draft.Revision {
+				return cerr.Conflict(model.ErrOnboardingDraftChanged)
+			}
+
+			out.Draft = draft.ID
 			if agreement.AgreementType == model.MerchantMasterAgreementType {
-				var terms struct {
-					Draft    model.MerchantOnboardingDraftID `json:"onboarding_draft_id"`
-					Revision int64                           `json:"onboarding_draft_revision"`
-				}
-				if json.Unmarshal(agreement.TermsSnapshot, &terms) != nil || terms.Draft.IsZero() || terms.Revision < 1 {
-					return cerr.Conflict(model.ErrOnboardingDraftChanged)
-				}
-
-				draft, err := draftsQ.GetByID(ctx, out.Owner, terms.Draft)
-				if err != nil {
-					return err
-				}
-
-				if draft.SealedAt == nil || draft.Revision != terms.Revision {
-					return cerr.Conflict(model.ErrOnboardingDraftChanged)
-				}
-
-				out.Draft, out.Master = draft.ID, consent
+				out.Master = consent
 				return nil
 			}
 
@@ -149,14 +172,12 @@ func (a *App) resolveOnboardingContinuation(ctx context.Context, claim repo.Onbo
 				return err
 			}
 
-			draft, err := draftsQ.GetSealedByChannel(
-				ctx, out.Owner, point.SalesChannel.ID, point.SalesChannel.DestinationRevision,
-			)
-			if err != nil {
-				return err
+			if draft.Submission.Channel.ID != point.SalesChannel.ID ||
+				draft.Submission.Channel.DestinationRevision != point.SalesChannel.DestinationRevision ||
+				draft.Submission.Channel.Kind != point.SalesChannel.Kind {
+				return cerr.Conflict(model.ErrOnboardingDraftChanged)
 			}
 
-			out.Draft = draft.ID
 			out.Master, err = agreementQ.GetMerchantOnboardingConsent(ctx, *agreement.MasterAgreementID)
 			return err
 		})
@@ -175,6 +196,9 @@ func (a *App) resumeOnboardingContinuation(ctx context.Context, claim repo.Onboa
 
 	scope, err := a.resolveOnboardingContinuation(ctx, claim)
 	if err != nil {
+		if cerr.IsCode(err, cerr.CodeConflict) || cerr.IsCode(err, cerr.CodeResourceNotFound) {
+			return "stale", err
+		}
 		return "", err
 	}
 
@@ -235,6 +259,6 @@ func (a *App) resumeOnboardingContinuation(ctx context.Context, claim repo.Onboa
 		},
 	}
 
-	attempt := uuid.NewSHA1(claim.ConsentCommandID, []byte(fmt.Sprintf("bnpl:onboarding:continue:%d", claim.Generation)))
+	attempt := uuid.NewSHA1(claim.ConsentCommandID, []byte(fmt.Sprintf("bnpl:onboarding:continue:%s:%d", claim.DraftID, claim.Generation)))
 	return reader.ResumeAfterConsent(ctx, sources, scope.Owner, scope.Draft, scope.Master, attempt)
 }

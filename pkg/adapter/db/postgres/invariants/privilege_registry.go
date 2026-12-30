@@ -182,7 +182,7 @@ var privileges = []TablePrivilegePolicy{
 		Schema: "bnpl", Table: "merchant_onboarding_continuations", Migration: PrivilegeMigration,
 		Description:   "Consent-owned durable onboarding continuation schedule and claim generation.",
 		Operations:    []Operation{SelectOperation, InsertOperation},
-		UpdateColumns: []string{"next_attempt_at", "generation", "completed_at"},
+		UpdateColumns: []string{"next_attempt_at", "generation", "completed_at", "disposition"},
 	},
 	{
 		Schema:        "bnpl",

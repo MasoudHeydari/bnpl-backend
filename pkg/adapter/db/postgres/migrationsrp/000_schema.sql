@@ -2805,17 +2805,22 @@ CREATE TABLE merchant_onboarding_consents (
 );
 
 -- Durable continuation is scheduling metadata, not consent or authorization.
--- Every row references one immutable consent and is independently leased.
+-- Every row references one immutable consent and exact application, and is independently leased.
 CREATE TABLE merchant_onboarding_continuations (
-    consent_command_id uuid PRIMARY KEY REFERENCES merchant_onboarding_consents (command_id),
+    consent_command_id uuid NOT NULL REFERENCES merchant_onboarding_consents (command_id),
+    draft_id uuid NOT NULL REFERENCES merchant_onboarding_drafts (id),
     next_attempt_at timestamptz NOT NULL,
     generation bigint NOT NULL DEFAULT 0 CHECK (generation >= 0),
-    completed_at timestamptz
+    completed_at timestamptz,
+    disposition text NOT NULL DEFAULT 'ready' CHECK (
+        disposition IN ('ready', 'waiting_consent', 'waiting_plan_selection', 'waiting_prerequisites', 'waiting_review', 'completed', 'rejected', 'stale')
+    ),
+    PRIMARY KEY (consent_command_id, draft_id)
 );
 
 CREATE INDEX idx_merchant_onboarding_continuations_due
-ON merchant_onboarding_continuations (next_attempt_at, consent_command_id)
-WHERE completed_at IS NULL;
+ON merchant_onboarding_continuations (next_attempt_at, consent_command_id, draft_id)
+WHERE completed_at IS NULL AND disposition IN ('ready', 'waiting_prerequisites');
 
 CREATE OR REPLACE FUNCTION bnpl.guard_merchant_onboarding_consent() RETURNS trigger
 LANGUAGE plpgsql SET search_path = pg_catalog, bnpl AS $body$
@@ -8678,7 +8683,7 @@ GRANT UPDATE (
 GRANT SELECT, INSERT ON bnpl.agreement_acceptances TO bnpl;
 GRANT SELECT, INSERT ON bnpl.merchant_onboarding_consents TO bnpl;
 GRANT SELECT, INSERT ON bnpl.merchant_onboarding_continuations TO bnpl;
-GRANT UPDATE (next_attempt_at, generation, completed_at) ON bnpl.merchant_onboarding_continuations TO bnpl;
+GRANT UPDATE (next_attempt_at, generation, completed_at, disposition) ON bnpl.merchant_onboarding_continuations TO bnpl;
 
 GRANT EXECUTE ON FUNCTION bnpl.guard_agreement_legal_record(),
 bnpl.guard_agreement_acceptance_insert(),

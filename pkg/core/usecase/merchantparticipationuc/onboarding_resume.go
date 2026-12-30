@@ -53,12 +53,17 @@ func (u *OnboardingWizardReader) ResumeAfterConsent(
 			return "new_master_consent", nil
 		}
 
-		if err := u.applyAnnexTerms(ctx, owner, &facts, at); err != nil {
-			return "", err
+		if facts.Review != nil {
+			if facts.Review.Status == model.RejectedOnboardingReviewStatus {
+				return "rejected", nil
+			}
+			if facts.Review.Status.BlocksAdvance() {
+				return "review_required", nil
+			}
 		}
 
-		if facts.Review != nil && facts.Review.Status.BlocksAdvance() {
-			return "review_required", nil
+		if err := u.applyAnnexTerms(ctx, owner, &facts, at); err != nil {
+			return "", err
 		}
 
 		status := projectOnboardingWizard(facts, at)
@@ -89,10 +94,27 @@ func (u *OnboardingWizardReader) ResumeAfterConsent(
 
 		if err != nil {
 			auditErr := sources.RecordOutcome(ctx, attempt, draftID, status.CurrentStage, err)
+			if state, _ := onboardingOutcomeClassification(err); auditErr == nil && state == model.RequiredOnboardingReviewStatus {
+				current, readErr := u.readApplication(ctx, owner, draftID, u.clk.Now().UTC())
+				if readErr != nil {
+					return status.CurrentStage, errors.Join(err, readErr)
+				}
+				if current.Review != nil {
+					if current.Review.Status == model.RejectedOnboardingReviewStatus {
+						return "rejected", err
+					}
+					if current.Review.Status == model.RequiredOnboardingReviewStatus {
+						return "review_required", err
+					}
+				}
+			}
 			return status.CurrentStage, errors.Join(err, auditErr)
 		}
 
 		if wait != "" {
+			if wait == "review_required" {
+				return "prerequisites", nil
+			}
 			return wait, nil
 		}
 

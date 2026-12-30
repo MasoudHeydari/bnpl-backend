@@ -25,8 +25,9 @@ const (
 // OnboardingReviewSources uses the same durable wizard projection under the
 // Merchant lock. Neither review nor error recording calls a remote provider.
 type OnboardingReviewSources struct {
-	Profiles     repo.MerchantProfile
-	ReadSnapshot func(context.Context, repo.Tx, model.ExternalMerchantID, time.Time, model.MerchantOnboardingDraftID) (repo.OnboardingWizardSnapshot, error)
+	Profiles         repo.MerchantProfile
+	ReadSnapshot     func(context.Context, repo.Tx, model.ExternalMerchantID, time.Time, model.MerchantOnboardingDraftID) (repo.OnboardingWizardSnapshot, error)
+	ScheduleDecision func(context.Context, repo.Tx, model.OnboardingApplicationReview, repo.OnboardingWizardSnapshot) error
 }
 
 type ReviewOnboardingApplicationInput struct {
@@ -55,7 +56,7 @@ func (u *OnboardingDrafts) ReviewApplication(ctx context.Context, sources Onboar
 	if in.CommandID == uuid.Nil || in.MerchantID.IsZero() || in.DraftID.IsZero() || in.ExpectedRevision < 1 || in.Reason == "" || utf8.RuneCountInString(in.Reason) > 500 {
 		return model.OnboardingApplicationReview{}, cerr.InvalidArgument(model.ErrInvalidOnboardingReview)
 	}
-	if sources.Profiles == nil || sources.ReadSnapshot == nil {
+	if sources.Profiles == nil || sources.ReadSnapshot == nil || sources.ScheduleDecision == nil {
 		return model.OnboardingApplicationReview{}, cerr.ServiceUnavailable(fmt.Errorf("%s: review sources are unavailable", op))
 	}
 	to := model.ApprovedRetryOnboardingReviewStatus
@@ -88,6 +89,9 @@ func (u *OnboardingDrafts) ReviewApplication(ctx context.Context, sources Onboar
 		event := model.OnboardingApplicationReview{DraftID: in.DraftID, MerchantID: in.MerchantID, Revision: prior.Revision + 1, Stage: prior.Stage, Status: to, ReasonCode: code, Reason: in.Reason, ActorType: model.AdminDecisionActorType, Actor: auth.SubjectID, Tenant: auth.TenantID, Context: auth.ContextID, CommandID: in.CommandID, OccurredAt: u.clock.Now().UTC().Truncate(time.Microsecond)}
 		draftsQ := u.drafts.Tx(tx)
 		if err := draftsQ.AppendReview(ctx, event); err != nil {
+			return model.OnboardingApplicationReview{}, err
+		}
+		if err := sources.ScheduleDecision(ctx, tx, event, facts); err != nil {
 			return model.OnboardingApplicationReview{}, err
 		}
 		return event, nil

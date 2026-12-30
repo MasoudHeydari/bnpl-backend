@@ -84,5 +84,8 @@ func (a *App) ReviewMerchantOnboardingApplication(ctx context.Context, in mercha
 	if drafts == nil {
 		return model.OnboardingApplicationReview{}, cerr.ResourceNotFound(fmt.Errorf("%s: point onboarding is unavailable", op))
 	}
-	return drafts.ReviewApplication(ctx, merchantparticipationuc.OnboardingReviewSources{Profiles: a.Repos.MerchantProfile, ReadSnapshot: merchantonboardingdraftrp.ReadWizardSnapshotTx}, in)
+	return drafts.ReviewApplication(ctx, merchantparticipationuc.OnboardingReviewSources{
+		Profiles: a.Repos.MerchantProfile, ReadSnapshot: merchantonboardingdraftrp.ReadWizardSnapshotTx,
+		ScheduleDecision: merchantonboardingdraftrp.ScheduleReviewContinuation,
+	}, in)
 }
