@@ -37,7 +37,7 @@ import (
 // Exercises the actual BNPL usecase, journal, repository and posted applier
 // against isolated PostgreSQL and the FC in-process simulator. No live funds.
 func TestCollectionSepLifecycleHistoricalReceiptAppliesOnce(t *testing.T) {
-	for _, loss := range []string{"none", "admission", "replacement", "penalty-waiver", "batch", "monthly", "prepare", "start", "prepare-denied", "expired-action-replay", "overlap-single-batch", "overlap-batch-batch", "release-start-race", "allocation-mismatch", "stale-entitlement", "stale-customer", "stale-currency", "stale-charge", "post-prepare-charge", "start-denied", "start-unavailable-no-intent", "receipt-conflict", "aggregate-stale", "receipt-race-exact", "receipt-race-conflict", "legacy-block-canceled", "legacy-block-failed", "legacy-abandoned-cancel"} {
+	for _, loss := range []string{"none", "admission", "replacement", "penalty-waiver", "batch", "monthly", "prepare", "start", "prepare-denied", "expired-action-replay", "overlap-single-batch", "overlap-batch-batch", "release-start-race", "allocation-mismatch", "stale-entitlement", "stale-customer", "stale-currency", "stale-charge", "post-prepare-charge", "post-prepare-customer", "post-prepare-principal", "post-prepare-installment-status", "post-prepare-invariants", "start-denied", "start-unavailable-no-intent", "receipt-conflict", "aggregate-stale", "receipt-race-exact", "receipt-race-conflict", "legacy-block-canceled", "legacy-block-failed", "legacy-abandoned-cancel"} {
 		t.Run(loss, func(t *testing.T) { exerciseCollectionSepLifecycle(t, loss) })
 	}
 }
@@ -435,11 +435,22 @@ VALUES($1,$2,'late_fee','applied',20,'IRR','customer','platform','collection-pol
 	}
 	urls := extcollection.ReturnURLs{Success: "https://local.test/success", Failure: "https://local.test/failure", Cancel: "https://local.test/cancel"}
 	owner := model.ExternalSubjectID(subject)
-	if loss == "post-prepare-charge" {
-		f.exec(t, `INSERT INTO installment_charges(id,installment_id,charge_type,charge_status,amount_minor,currency,payer_type,recipient_type,policy_id,policy_version,assessed_at,metadata)
+	if strings.HasPrefix(loss, "post-prepare-") && loss != "post-prepare-invariants" {
+		switch loss {
+		case "post-prepare-charge":
+			f.exec(t, `INSERT INTO installment_charges(id,installment_id,charge_type,charge_status,amount_minor,currency,payer_type,recipient_type,policy_id,policy_version,assessed_at,metadata)
 VALUES($1,$2,'late_fee','applied',20,'IRR','customer','platform','collection-policy','1',$3,'{}')`, uuid.New(), f.installment, now)
+		case "post-prepare-customer":
+			f.exec(t, `UPDATE customer_profiles SET status='deactivated' WHERE id=$1`, f.customer)
+		case "post-prepare-principal":
+			f.exec(t, `UPDATE installments SET principal_amount_minor=principal_amount_minor+1,total_amount_minor=total_amount_minor+1 WHERE id=$1`, f.installment)
+		case "post-prepare-installment-status":
+			f.exec(t, `UPDATE installments SET status='canceled' WHERE id=$1`, f.installment)
+		default:
+			t.Fatal("unrecognized post-Prepare mutation")
+		}
 		result, startErr := uc.StartForCustomer(ctx, owner, plan.ID, "first-start", "sep", urls)
-		assert.Error(t, startErr, "a changed payable must not authorize first Start")
+		assert.Error(t, startErr, "changed financial or eligibility facts must not authorize first Start")
 		assert.Empty(t, result.PaymentLink)
 		assert.Zero(t, client.startCalls, "no financial Start dispatch on stale facts")
 		var key *string
@@ -448,6 +459,30 @@ VALUES($1,$2,'late_fee','applied',20,'IRR','customer','platform','collection-pol
 		require.Nil(t, key, "must not persist dispatch authority for stale debt")
 		require.NoError(t, f.pool.Pool.QueryRow(ctx, "SELECT count(*) FROM repayment_batch_installment_claims WHERE batch_id=$1 AND released_at IS NULL", plan.ID).Scan(&active))
 		require.Equal(t, 1, active, "no local release without FC proof")
+		return
+	}
+	if loss == "post-prepare-invariants" {
+		// Existing schema guards forbid changing these authoritative facts;
+		// no trigger or privilege is disabled to simulate an impossible state.
+		for _, statement := range []struct {
+			sql  string
+			args []any
+		}{
+			{`UPDATE customer_profiles SET external_customer_id=$2 WHERE id=$1`, []any{f.customer, uuid.New()}},
+			{`UPDATE contracts SET currency='EUR' WHERE id=$1`, []any{f.contract}},
+			{`UPDATE contracts SET financial_merchant_entitlement_id=$2 WHERE id=$1`, []any{f.contract, uuid.New()}},
+			{`UPDATE repayment_batches SET snapshot_revision=snapshot_revision+1 WHERE id=$1`, []any{plan.ID}},
+		} {
+			_, mutationErr := f.pool.Pool.Exec(ctx, statement.sql, statement.args...)
+			require.Error(t, mutationErr, statement.sql)
+		}
+		// Nonfinancial presentation changes remain permitted. The accepted
+		// amount, identity and eligibility have not changed.
+		f.exec(t, `UPDATE merchant_profiles SET display_name='updated presentation' WHERE external_merchant_id=$1`, merchant)
+		result, err := uc.StartForCustomer(ctx, owner, plan.ID, "first-start", "sep", urls)
+		require.NoError(t, err)
+		require.NotEmpty(t, result.PaymentLink)
+		require.Equal(t, 1, client.startCalls)
 		return
 	}
 	if loss == "expired-action-replay" {
