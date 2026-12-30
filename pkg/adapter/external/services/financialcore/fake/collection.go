@@ -4,6 +4,7 @@ package fake
 
 import (
 	"context"
+	"crypto/sha256"
 	"fmt"
 	"math"
 	"slices"
@@ -67,10 +68,11 @@ func (c *Client) Prepare(ctx context.Context, plan collectionpayment.Plan, key s
 		return external.Result{}, err
 	}
 
-	digest, err := fingerprint(plan)
+	payload, err := plan.CanonicalSnapshot()
 	if err != nil {
 		return external.Result{}, err
 	}
+	digest := sha256.Sum256(payload)
 
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -140,9 +142,16 @@ func (c *Client) Prepare(ctx context.Context, plan collectionpayment.Plan, key s
 			for _, allocation := range component.Allocations {
 				if allocation.Purpose == collectionpayment.ReceivableRecoveryPurpose {
 					amount := allocation.AmountMinor
+					recognition := ent.recognitionID
+					// FC V10 treats the recognized entitlement as an opaque
+					// recognition reference for principal-only recovery. The
+					// simulated ledger must still hold the actual recognition.
+					if len(item.FundingShares) == 0 {
+						recognition = item.MerchantEntitlementID.String()
+					}
 					if amount > math.MaxInt64 || allocation.EntitlementReference != item.MerchantEntitlementID.String() ||
 						component.FinancialClaimID != item.MerchantEntitlementID.String() ||
-						ent.recognitionID == "" || allocation.RecognitionReference != ent.recognitionID {
+						ent.recognitionID == "" || allocation.RecognitionReference != recognition {
 						return external.Result{}, precondition(op, "allocation requires matching recognized receivable")
 					}
 

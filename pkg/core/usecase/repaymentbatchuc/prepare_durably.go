@@ -3,7 +3,6 @@ package repaymentbatchuc
 import (
 	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 
@@ -34,7 +33,7 @@ func (uc *UseCase) PrepareDurably(ctx context.Context, plan collectionpayment.Pl
 		return extcollection.Result{}, cerr.InvalidArgument(fmt.Errorf("invalid repayment idempotency key"))
 	}
 
-	payload, err := json.Marshal(plan)
+	payload, err := plan.CanonicalSnapshot()
 	if err != nil {
 		return extcollection.Result{}, err
 	}
@@ -60,7 +59,7 @@ func (uc *UseCase) PrepareDurably(ctx context.Context, plan collectionpayment.Pl
 				if decodeErr != nil {
 					return decodeErr
 				}
-				canonical, encodeErr := json.Marshal(prior)
+				canonical, encodeErr := prior.CanonicalSnapshot()
 				if encodeErr != nil {
 					return encodeErr
 				}

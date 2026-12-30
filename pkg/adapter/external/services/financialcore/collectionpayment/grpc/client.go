@@ -292,10 +292,11 @@ func WirePlan(plan collectionpayment.Plan, key string) (*collectionpb.PrepareCol
 					AllocationId: alloc.ID.String(), Purpose: p, Beneficiary: beneficiary, Amount: m,
 					DistributionRuleReference: alloc.RuleReference, DistributionRuleVersion: alloc.RuleVersion,
 				}
-				// Entitlement is NOT a recognition reference. Only the
-				// authoritative FC-resolved recognition ID may be sent.
+				// FC V10 explicitly permits the recognized entitlement as the
+				// opaque recognition reference for the principal-only rule.
+				// Never invent or silently substitute a missing reference.
 				if alloc.Purpose == collectionpayment.ReceivableRecoveryPurpose && alloc.RecognitionReference == "" {
-					return nil, fmt.Errorf("receivable recovery requires FC-resolved recognition reference (entitlement %q)", alloc.EntitlementReference)
+					return nil, fmt.Errorf("receivable recovery requires a valid recognition reference (entitlement %q)", alloc.EntitlementReference)
 				}
 
 				if alloc.RecognitionReference != "" {
