@@ -7,9 +7,11 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
@@ -135,4 +137,118 @@ func TestE2E_CollectionTransportFaultRecovery(t *testing.T) {
 	require.NoError(t, fx.db.QueryRow(fx.ctx, "SELECT count(*) FROM bnpl.repayment_batch_settlements WHERE batch_id=$1", created.Data.ID).Scan(&settlements))
 	require.Equal(t, 1, roots)
 	require.Equal(t, 1, settlements)
+}
+
+// Hold an actual successful remote Start response at the transport boundary.
+// A second worker can recover the already accepted command while the original
+// requester is still waiting. No production financial or database path is mocked.
+type collectionDelayedStart struct {
+	extcollection.Client
+	ready  chan extcollection.Result
+	resume chan struct{}
+	calls  atomic.Int32
+}
+
+func (f *collectionDelayedStart) Start(ctx context.Context, id, key, provider string, urls extcollection.ReturnURLs, revision int64) (extcollection.Result, error) {
+	result, err := f.Client.Start(ctx, id, key, provider, urls, revision)
+	if err != nil || f.calls.Add(1) != 1 {
+		return result, err
+	}
+	select {
+	case f.ready <- result:
+	case <-ctx.Done():
+		return extcollection.Result{}, ctx.Err()
+	}
+	select {
+	case <-f.resume:
+		return result, nil
+	case <-ctx.Done():
+		return extcollection.Result{}, ctx.Err()
+	}
+}
+
+func TestE2E_CollectionLateStartAfterRecovery(t *testing.T) {
+	fx := activateCollectionPurchase(t)
+	transport := &collectionDelayedStart{Client: fx.app.External.CollectionPaymentClient, ready: make(chan extcollection.Result, 1), resume: make(chan struct{})}
+	fx.app.External.CollectionPaymentClient = transport
+	var err error
+	fx.app.UseCases, err = fx.app.NewUseCases()
+	require.NoError(t, err)
+	fx.engine = newFakeProviderEngine(t, fx.app)
+
+	var installment model.InstallmentID
+	var principal, before uint64
+	var account model.CreditAccountID
+	require.NoError(t, fx.db.QueryRow(fx.ctx, `SELECT i.id,i.principal_amount_minor,c.credit_account_id,a.exposure_amount_minor FROM bnpl.installments i JOIN bnpl.contracts c ON c.id=i.contract_id JOIN bnpl.credit_accounts a ON a.id=c.credit_account_id WHERE i.contract_id=$1 AND i.status IN ('scheduled','due','overdue') ORDER BY i.installment_order LIMIT 1`, fx.contractID).Scan(&installment, &principal, &account, &before))
+	auth := withHeader(fx.auth, header.AuthPermissions, strings.Join([]string{permission.PaymentsStartSelf.Code, permission.PaymentsReadSelf.Code}, ","))
+	auth[header.IdempotencyKey] = uuid.NewString()
+	const base = "/api/v1/repayment-batches"
+	response := callFakePartnerCheckout(t, fx.engine, fakePartnerRequest{method: http.MethodPost, path: base, headers: auth, body: fmt.Sprintf(`{"installment_ids":[%q]}`, installment.String()), status: http.StatusAccepted})
+	var created struct {
+		Data struct {
+			ID uuid.UUID `json:"id"`
+		} `json:"data"`
+	}
+	require.NoError(t, json.Unmarshal(response.Body.Bytes(), &created))
+	require.NotEqual(t, uuid.Nil, created.Data.ID)
+	auth[header.IdempotencyKey] = uuid.NewString()
+	ctx, cancel := context.WithTimeout(fx.ctx, 25*time.Second)
+	defer cancel()
+	request := httptest.NewRequest(http.MethodPost, base+"/"+created.Data.ID.String()+"/start", nil).WithContext(ctx)
+	for key, value := range auth {
+		request.Header.Set(key, value)
+	}
+	late := make(chan *httptest.ResponseRecorder, 1)
+	go func() {
+		rec := httptest.NewRecorder()
+		fx.engine.ServeHTTP(rec, request)
+		late <- rec
+	}()
+	var accepted extcollection.Result
+	select {
+	case accepted = <-transport.ready:
+	case <-ctx.Done():
+		t.Fatal("Start did not reach the deterministic response barrier")
+	}
+	require.NotEmpty(t, accepted.PaymentIntentID)
+	// A remote response is still held. Recovery on a separate connection must
+	// complete, which also proves the outgoing RPC did not hold the local claim lock.
+	_, err = fx.app.UseCases.RepaymentBatch.Reconcile(ctx, created.Data.ID)
+	require.NoError(t, err)
+	require.NoError(t, fx.fc.SetCollectionOutcome(accepted.CollectionPaymentID, extcollection.Succeeded))
+	_, err = fx.app.UseCases.RepaymentBatch.Reconcile(ctx, created.Data.ID)
+	require.NoError(t, err)
+	type state struct {
+		status              model.RepaymentBatchStatus
+		aggregate, version  int64
+		generation          int64
+		reason              *string
+		exposure            uint64
+		settlements, claims int
+	}
+	read := func() state {
+		t.Helper()
+		var s state
+		require.NoError(t, fx.db.QueryRow(fx.ctx, `SELECT status,last_aggregate_revision,version,reconciliation_generation,last_reason_code FROM bnpl.repayment_batches WHERE id=$1`, created.Data.ID).Scan(&s.status, &s.aggregate, &s.version, &s.generation, &s.reason))
+		require.NoError(t, fx.db.QueryRow(fx.ctx, `SELECT exposure_amount_minor FROM bnpl.credit_accounts WHERE id=$1`, account).Scan(&s.exposure))
+		require.NoError(t, fx.db.QueryRow(fx.ctx, `SELECT count(*) FROM bnpl.repayment_batch_settlements WHERE batch_id=$1`, created.Data.ID).Scan(&s.settlements))
+		require.NoError(t, fx.db.QueryRow(fx.ctx, `SELECT count(*) FROM bnpl.repayment_batch_installment_claims WHERE batch_id=$1 AND released_at IS NULL`, created.Data.ID).Scan(&s.claims))
+		return s
+	}
+	posted := read()
+	require.Equal(t, model.PostedRepaymentBatchStatus, posted.status)
+	require.Greater(t, posted.aggregate, accepted.AggregateRevision)
+	require.Equal(t, before-principal, posted.exposure)
+	require.Equal(t, 1, posted.settlements)
+	require.Zero(t, posted.claims)
+	close(transport.resume)
+	select {
+	case result := <-late:
+		require.NotContains(t, result.Body.String(), "redirect_url")
+		require.Contains(t, []int{http.StatusAccepted, http.StatusConflict, http.StatusInternalServerError}, result.Code, result.Body.String())
+	case <-ctx.Done():
+		t.Fatal("late response did not finish")
+	}
+	require.Equal(t, posted, read(), "late response cannot overwrite a newer authoritative commit or retry fence")
+	require.EqualValues(t, 1, transport.calls.Load())
 }
