@@ -252,3 +252,146 @@ func TestE2E_CollectionLateStartAfterRecovery(t *testing.T) {
 	require.Equal(t, posted, read(), "late response cannot overwrite a newer authoritative commit or retry fence")
 	require.EqualValues(t, 1, transport.calls.Load())
 }
+
+// Hold the first Start's definitive rejection until the due worker has committed
+// its short reservation. The worker's first Get is held before returning the
+// authoritative never-bound observation, so the exact interleaving is explicit.
+type collectionStartClaimRace struct {
+	extcollection.Client
+	startEntered chan struct{}
+	rejectStart  chan struct{}
+	getEntered   chan struct{}
+	resumeGet    chan struct{}
+	startCalls   atomic.Int32
+	getCalls     atomic.Int32
+}
+
+func (f *collectionStartClaimRace) Start(ctx context.Context, id, key, provider string, urls extcollection.ReturnURLs, revision int64) (extcollection.Result, error) {
+	if f.startCalls.Add(1) != 1 {
+		return f.Client.Start(ctx, id, key, provider, urls, revision)
+	}
+
+	close(f.startEntered)
+	select {
+	case <-f.rejectStart:
+		return extcollection.Result{}, collectiongrpc.MapCollectionCommandError(nil, "test.start", status.Error(codes.FailedPrecondition, "synthetic definitive refusal"))
+	case <-ctx.Done():
+		return extcollection.Result{}, ctx.Err()
+	}
+}
+
+func (f *collectionStartClaimRace) GetByID(ctx context.Context, id string) (extcollection.Result, error) {
+	result, err := f.Client.GetByID(ctx, id)
+	if err != nil {
+		return result, err
+	}
+
+	if f.startCalls.Load() == 0 || f.getCalls.Add(1) != 1 {
+		return result, nil
+	}
+
+	close(f.getEntered)
+	select {
+	case <-f.resumeGet:
+		return result, nil
+	case <-ctx.Done():
+		return extcollection.Result{}, ctx.Err()
+	}
+}
+
+func TestE2E_CollectionStartDefinitiveRejectionAfterWorkerClaim(t *testing.T) {
+	fx := activateCollectionPurchase(t)
+	fault := &collectionStartClaimRace{
+		Client:       fx.app.External.CollectionPaymentClient,
+		startEntered: make(chan struct{}),
+		rejectStart:  make(chan struct{}),
+		getEntered:   make(chan struct{}),
+		resumeGet:    make(chan struct{}),
+	}
+	fx.app.External.CollectionPaymentClient = fault
+	var err error
+	fx.app.UseCases, err = fx.app.NewUseCases()
+	require.NoError(t, err)
+	fx.engine = newFakeProviderEngine(t, fx.app)
+	var installment model.InstallmentID
+	require.NoError(t, fx.db.QueryRow(fx.ctx, `SELECT id FROM bnpl.installments WHERE contract_id=$1 AND status IN ('scheduled','due','overdue') ORDER BY installment_order LIMIT 1`, fx.contractID).Scan(&installment))
+	auth := withHeader(fx.auth, header.AuthPermissions, strings.Join([]string{permission.PaymentsStartSelf.Code, permission.PaymentsReadSelf.Code}, ","))
+	auth[header.IdempotencyKey] = uuid.NewString()
+	const base = "/api/v1/repayment-batches"
+	response := callFakePartnerCheckout(t, fx.engine, fakePartnerRequest{method: http.MethodPost, path: base, headers: auth, body: fmt.Sprintf(`{"installment_ids":[%q]}`, installment.String()), status: http.StatusAccepted})
+	var created struct {
+		Data struct {
+			ID uuid.UUID `json:"id"`
+		} `json:"data"`
+	}
+	require.NoError(t, json.Unmarshal(response.Body.Bytes(), &created))
+	require.NotEqual(t, uuid.Nil, created.Data.ID)
+
+	ctx, cancel := context.WithTimeout(fx.ctx, 25*time.Second)
+	defer cancel()
+	auth[header.IdempotencyKey] = uuid.NewString()
+	request := httptest.NewRequest(http.MethodPost, base+"/"+created.Data.ID.String()+"/start", nil).WithContext(ctx)
+	for key, value := range auth {
+		request.Header.Set(key, value)
+	}
+	apiDone := make(chan *httptest.ResponseRecorder, 1)
+	go func() {
+		rec := httptest.NewRecorder()
+		fx.engine.ServeHTTP(rec, request)
+		apiDone <- rec
+	}()
+	select {
+	case <-fault.startEntered:
+	case <-ctx.Done():
+		t.Fatal("first Start did not reach the transport barrier")
+	}
+
+	var startingVersion, startingGeneration int64
+	require.NoError(t, fx.db.QueryRow(ctx, `SELECT version,reconciliation_generation FROM bnpl.repayment_batches WHERE id=$1`, created.Data.ID).Scan(&startingVersion, &startingGeneration))
+	workerDone := make(chan error, 1)
+	go func() {
+		workerDone <- fx.app.UseCases.RepaymentBatch.ReconcileDue(ctx, 10)
+	}()
+	// A corrected scheduler may reserve the in-flight command and keep the
+	// worker from claiming it. Otherwise the worker must reach Get first.
+	workerFinished := false
+	select {
+	case <-fault.getEntered:
+		var claimedVersion, claimedGeneration int64
+		require.NoError(t, fx.db.QueryRow(ctx, `SELECT version,reconciliation_generation FROM bnpl.repayment_batches WHERE id=$1`, created.Data.ID).Scan(&claimedVersion, &claimedGeneration))
+		require.Greater(t, claimedGeneration, startingGeneration)
+		require.GreaterOrEqual(t, claimedVersion, startingVersion)
+	case err := <-workerDone:
+		require.NoError(t, err)
+		workerFinished = true
+	case <-ctx.Done():
+		t.Fatal("worker did not complete or reach the Get barrier")
+	}
+
+	close(fault.rejectStart)
+	select {
+	case rec := <-apiDone:
+		require.Equal(t, http.StatusConflict, rec.Code, rec.Body.String())
+	case <-ctx.Done():
+		t.Fatal("first Start rejection did not complete")
+	}
+	var reason *string
+	require.NoError(t, fx.db.QueryRow(ctx, `SELECT last_reason_code FROM bnpl.repayment_batches WHERE id=$1`, created.Data.ID).Scan(&reason))
+	close(fault.resumeGet)
+	if !workerFinished {
+		select {
+		case <-workerDone:
+		case <-ctx.Done():
+			t.Fatal("worker did not complete")
+		}
+	}
+	if reason == nil || *reason != "start_permanent_failed_precondition" || fault.startCalls.Load() != 1 {
+		t.Errorf("definitive rejection lost or Start replayed: reason=%v start_calls=%d", reason, fault.startCalls.Load())
+	}
+	remote, err := fx.fc.GetBySource(ctx, created.Data.ID)
+	require.NoError(t, err)
+	require.Empty(t, remote.PaymentIntentID)
+	var claims int
+	require.NoError(t, fx.db.QueryRow(ctx, `SELECT count(*) FROM bnpl.repayment_batch_installment_claims WHERE batch_id=$1 AND released_at IS NULL`, created.Data.ID).Scan(&claims))
+	require.Equal(t, 1, claims)
+}

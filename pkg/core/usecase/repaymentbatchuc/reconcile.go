@@ -7,6 +7,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
+	"github.com/parstis/bnpl-backend/pkg/core/commandreceipt"
 	extcheckout "github.com/parstis/bnpl-backend/pkg/core/external/checkoutpayment"
 	extcollection "github.com/parstis/bnpl-backend/pkg/core/external/collectionpayment"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
@@ -103,10 +104,18 @@ func (uc *UseCase) Reconcile(ctx context.Context, id uuid.UUID) (extcollection.R
 		if err != nil {
 			return extcollection.Result{}, err
 		}
-		result, err = uc.financial.Start(ctx, command.CollectionID, command.Key, command.Provider, command.URLs, command.Revision)
+		started, err := uc.executeStart(ctx, row, command, false)
 		if err != nil {
-			return extcollection.Result{}, errors.Join(err, uc.scheduleReconciliation(ctx, row, row.FinancialCollectionPaymentID, row.SnapshotRevision, startFailureReason(err)))
+			if errors.Is(err, commandreceipt.ErrExecutionInProgress) || errors.Is(err, errStartRequiresExplicitRetry) {
+				// The current dispatch or its definitive rejection owns the
+				// durable schedule. This read-only worker must not overwrite it.
+				return result, nil
+			}
+
+			return extcollection.Result{}, err
 		}
+
+		result = started
 		row, err = uc.observeStatus(ctx, row, result)
 		if err != nil {
 			return extcollection.Result{}, err

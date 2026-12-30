@@ -2,14 +2,12 @@ package repaymentbatchuc
 
 import (
 	"context"
-	"errors"
 	"fmt"
 
 	"github.com/google/uuid"
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	extcollection "github.com/parstis/bnpl-backend/pkg/core/external/collectionpayment"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
-	"github.com/parstis/bnpl-backend/pkg/core/repo"
 )
 
 // StartPayment saves STARTING before the remote call. It may be retried only
@@ -37,7 +35,7 @@ func (uc *UseCase) StartPayment(ctx context.Context, id uuid.UUID, key, provider
 		CollectionID: *row.FinancialCollectionPaymentID, Revision: row.SnapshotRevision,
 		Key: key, Provider: providerCode, URLs: urls,
 	}
-	payload, fingerprint, err := command.encode()
+	_, _, err = command.encode()
 	if err != nil {
 		return extcollection.Result{}, cerr.InvalidArgument(err)
 	}
@@ -58,7 +56,8 @@ func (uc *UseCase) StartPayment(ctx context.Context, id uuid.UUID, key, provider
 		return extcollection.Result{}, cerr.Conflict(fmt.Errorf("collection snapshot expired"))
 	}
 
-	if expired || (row.Status != model.PreparedRepaymentBatchStatus && row.Status != model.StartingRepaymentBatchStatus) {
+	explicitRetry := false
+	if expired || startNeedsExplicitRetry(row.LastReasonCode) || (row.Status != model.PreparedRepaymentBatchStatus && row.Status != model.StartingRepaymentBatchStatus) {
 		// Query the existing command before considering any exact explicit retry.
 		result, err := uc.financial.GetByID(ctx, *row.FinancialCollectionPaymentID)
 		if err != nil {
@@ -81,30 +80,18 @@ func (uc *UseCase) StartPayment(ctx context.Context, id uuid.UUID, key, provider
 			result.Status != extcollection.Prepared || !collectionNeverBound(result) {
 			return uc.customerActionResult(ctx, id, result)
 		}
+		explicitRetry = true
 	}
 
-	// Record the immutable Start parameters BEFORE crossing the network.
-	// Locking and CAS also serialize two concurrent API Start commands.
-	err = uc.pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
-		return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
-			batchesQ := uc.batches.Tx(tx)
-			var bindErr error
-			row, bindErr = batchesQ.BindStart(ctx, id, key, fingerprint, payload, uc.now())
-			return bindErr
-		})
-	})
+	// API and automatic recovery share the same durable command execution.
+	result, err := uc.executeStart(ctx, row, command, explicitRetry)
 	if err != nil {
 		return extcollection.Result{}, err
 	}
 
-	result, err := uc.financial.Start(ctx, *row.FinancialCollectionPaymentID, key, providerCode, urls, row.SnapshotRevision)
-	if err != nil {
-		return extcollection.Result{}, errors.Join(err, uc.scheduleReconciliation(ctx, row, row.FinancialCollectionPaymentID, row.SnapshotRevision, startFailureReason(err)))
-	}
-
 	row, err = uc.observeStatus(ctx, row, result)
 	if err != nil {
-		return extcollection.Result{}, errors.Join(err, uc.scheduleReconciliation(ctx, row, row.FinancialCollectionPaymentID, row.SnapshotRevision, startFailureReason(err)))
+		return extcollection.Result{}, err
 	}
 
 	if row.Status.IsTerminal() || row.Status == model.ManualReviewRepaymentBatchStatus {
