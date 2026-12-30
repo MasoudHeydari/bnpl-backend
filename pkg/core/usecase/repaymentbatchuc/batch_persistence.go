@@ -211,6 +211,50 @@ func (uc *UseCase) scheduleReconciliationObservation(
 	)
 }
 
+// scheduleAcceptedStart owns only the first Start response's local poll. A
+// queue reservation or another authoritative observation may have superseded
+// that response since observeStatus committed; this must not turn a valid FC
+// acknowledgement into an HTTP conflict or overwrite the newer poll.
+func (uc *UseCase) scheduleAcceptedStart(ctx context.Context, row repo.RepaymentBatchRow) error {
+	return uc.pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
+		return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
+			batchesQ := uc.batches.Tx(tx)
+			current, err := batchesQ.LockByID(ctx, row.ID)
+			if err != nil {
+				return err
+			}
+
+			if current.Version != row.Version || current.Status.IsTerminal() ||
+				current.Status == model.ManualReviewRepaymentBatchStatus ||
+				current.Status == model.AccountingPendingRepaymentBatchStatus {
+				// The newer row's reconciliation deadline or terminal evidence
+				// wins. customerActionResult re-reads it before exposing a URL.
+				return nil
+			}
+
+			delay := defaultReconciliationInterval
+			if startNeedsExplicitRetry(current.LastReasonCode) {
+				delay = maxReconciliationBackoff
+			}
+			now := uc.now()
+			poll := now.Add(delay)
+			_, err = batchesQ.Advance(
+				ctx,
+				current.ID,
+				current.Version,
+				model.ReconcilingRepaymentBatchStatus,
+				current.FinancialCollectionPaymentID,
+				current.SnapshotRevision,
+				&poll,
+				current.LastReasonCode,
+				now,
+				true,
+			)
+			return err
+		})
+	})
+}
+
 // validateAggregateObservation distinguishes the mutable FC lifecycle revision
 // from the immutable accepted snapshot revision. Prepare has no lifecycle
 // revision on the wire and is never passed through this status-only check.

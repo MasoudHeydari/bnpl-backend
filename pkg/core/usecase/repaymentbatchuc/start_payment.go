@@ -98,7 +98,7 @@ func (uc *UseCase) StartPayment(ctx context.Context, id uuid.UUID, key, provider
 		result.PaymentLink = ""
 		return result, nil
 	}
-	if err := uc.scheduleReconciliationObservation(ctx, row, row.LastReasonCode, nil); err != nil {
+	if err := uc.scheduleAcceptedStart(ctx, row); err != nil {
 		result.PaymentLink = ""
 		return result, err
 	}
