@@ -39,6 +39,78 @@ func (_m *PaymentAttemptQueryer) EXPECT() *PaymentAttemptQueryer_Expecter {
 	return &PaymentAttemptQueryer_Expecter{mock: &_m.Mock}
 }
 
+// GetByContractIDAndPurposeWithItems provides a mock function for the type PaymentAttemptQueryer
+func (_mock *PaymentAttemptQueryer) GetByContractIDAndPurposeWithItems(ctx context.Context, contractID model.ContractID, purpose model.FinancialCorePaymentPurpose) (model.PaymentAttempt, error) {
+	ret := _mock.Called(ctx, contractID, purpose)
+
+	if len(ret) == 0 {
+		panic("no return value specified for GetByContractIDAndPurposeWithItems")
+	}
+
+	var r0 model.PaymentAttempt
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, model.ContractID, model.FinancialCorePaymentPurpose) (model.PaymentAttempt, error)); ok {
+		return returnFunc(ctx, contractID, purpose)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, model.ContractID, model.FinancialCorePaymentPurpose) model.PaymentAttempt); ok {
+		r0 = returnFunc(ctx, contractID, purpose)
+	} else {
+		r0 = ret.Get(0).(model.PaymentAttempt)
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, model.ContractID, model.FinancialCorePaymentPurpose) error); ok {
+		r1 = returnFunc(ctx, contractID, purpose)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// PaymentAttemptQueryer_GetByContractIDAndPurposeWithItems_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'GetByContractIDAndPurposeWithItems'
+type PaymentAttemptQueryer_GetByContractIDAndPurposeWithItems_Call struct {
+	*mock.Call
+}
+
+// GetByContractIDAndPurposeWithItems is a helper method to define mock.On call
+//   - ctx context.Context
+//   - contractID model.ContractID
+//   - purpose model.FinancialCorePaymentPurpose
+func (_e *PaymentAttemptQueryer_Expecter) GetByContractIDAndPurposeWithItems(ctx any, contractID any, purpose any) *PaymentAttemptQueryer_GetByContractIDAndPurposeWithItems_Call {
+	return &PaymentAttemptQueryer_GetByContractIDAndPurposeWithItems_Call{Call: _e.mock.On("GetByContractIDAndPurposeWithItems", ctx, contractID, purpose)}
+}
+
+func (_c *PaymentAttemptQueryer_GetByContractIDAndPurposeWithItems_Call) Run(run func(ctx context.Context, contractID model.ContractID, purpose model.FinancialCorePaymentPurpose)) *PaymentAttemptQueryer_GetByContractIDAndPurposeWithItems_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 model.ContractID
+		if args[1] != nil {
+			arg1 = args[1].(model.ContractID)
+		}
+		var arg2 model.FinancialCorePaymentPurpose
+		if args[2] != nil {
+			arg2 = args[2].(model.FinancialCorePaymentPurpose)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+		)
+	})
+	return _c
+}
+
+func (_c *PaymentAttemptQueryer_GetByContractIDAndPurposeWithItems_Call) Return(paymentAttempt model.PaymentAttempt, err error) *PaymentAttemptQueryer_GetByContractIDAndPurposeWithItems_Call {
+	_c.Call.Return(paymentAttempt, err)
+	return _c
+}
+
+func (_c *PaymentAttemptQueryer_GetByContractIDAndPurposeWithItems_Call) RunAndReturn(run func(ctx context.Context, contractID model.ContractID, purpose model.FinancialCorePaymentPurpose) (model.PaymentAttempt, error)) *PaymentAttemptQueryer_GetByContractIDAndPurposeWithItems_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // GetByFinancialPaymentIntentID provides a mock function for the type PaymentAttemptQueryer
 func (_mock *PaymentAttemptQueryer) GetByFinancialPaymentIntentID(ctx context.Context, financialPaymentIntentID string) (model.PaymentAttempt, error) {
 	ret := _mock.Called(ctx, financialPaymentIntentID)
@@ -173,6 +245,72 @@ func (_c *PaymentAttemptQueryer_GetByInstallmentIDAndIdempotencyKey_Call) Return
 }
 
 func (_c *PaymentAttemptQueryer_GetByInstallmentIDAndIdempotencyKey_Call) RunAndReturn(run func(ctx context.Context, installmentID model.InstallmentID, idempotencyKey string) (model.PaymentAttempt, error)) *PaymentAttemptQueryer_GetByInstallmentIDAndIdempotencyKey_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// HasCheckoutPositiveEvidence provides a mock function for the type PaymentAttemptQueryer
+func (_mock *PaymentAttemptQueryer) HasCheckoutPositiveEvidence(ctx context.Context, id model.PaymentAttemptID) (bool, error) {
+	ret := _mock.Called(ctx, id)
+
+	if len(ret) == 0 {
+		panic("no return value specified for HasCheckoutPositiveEvidence")
+	}
+
+	var r0 bool
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, model.PaymentAttemptID) (bool, error)); ok {
+		return returnFunc(ctx, id)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, model.PaymentAttemptID) bool); ok {
+		r0 = returnFunc(ctx, id)
+	} else {
+		r0 = ret.Get(0).(bool)
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, model.PaymentAttemptID) error); ok {
+		r1 = returnFunc(ctx, id)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// PaymentAttemptQueryer_HasCheckoutPositiveEvidence_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'HasCheckoutPositiveEvidence'
+type PaymentAttemptQueryer_HasCheckoutPositiveEvidence_Call struct {
+	*mock.Call
+}
+
+// HasCheckoutPositiveEvidence is a helper method to define mock.On call
+//   - ctx context.Context
+//   - id model.PaymentAttemptID
+func (_e *PaymentAttemptQueryer_Expecter) HasCheckoutPositiveEvidence(ctx any, id any) *PaymentAttemptQueryer_HasCheckoutPositiveEvidence_Call {
+	return &PaymentAttemptQueryer_HasCheckoutPositiveEvidence_Call{Call: _e.mock.On("HasCheckoutPositiveEvidence", ctx, id)}
+}
+
+func (_c *PaymentAttemptQueryer_HasCheckoutPositiveEvidence_Call) Run(run func(ctx context.Context, id model.PaymentAttemptID)) *PaymentAttemptQueryer_HasCheckoutPositiveEvidence_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 model.PaymentAttemptID
+		if args[1] != nil {
+			arg1 = args[1].(model.PaymentAttemptID)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *PaymentAttemptQueryer_HasCheckoutPositiveEvidence_Call) Return(b bool, err error) *PaymentAttemptQueryer_HasCheckoutPositiveEvidence_Call {
+	_c.Call.Return(b, err)
+	return _c
+}
+
+func (_c *PaymentAttemptQueryer_HasCheckoutPositiveEvidence_Call) RunAndReturn(run func(ctx context.Context, id model.PaymentAttemptID) (bool, error)) *PaymentAttemptQueryer_HasCheckoutPositiveEvidence_Call {
 	_c.Call.Return(run)
 	return _c
 }

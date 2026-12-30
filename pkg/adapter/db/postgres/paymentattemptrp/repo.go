@@ -39,6 +39,18 @@ type connQueryer struct {
 
 var _ repo.PaymentAttemptConnQueryer = (*connQueryer)(nil)
 
+func (q connQueryer) GetByContractIDAndPurposeWithItems(
+	ctx context.Context,
+	contractID model.ContractID,
+	purpose model.FinancialCorePaymentPurpose,
+) (model.PaymentAttempt, error) {
+	return GetByContractIDAndPurposeWithItems(ctx, q.Conn, contractID, purpose)
+}
+
+func (q connQueryer) HasCheckoutPositiveEvidence(ctx context.Context, id model.PaymentAttemptID) (bool, error) {
+	return HasCheckoutPositiveEvidence(ctx, q.Conn, id)
+}
+
 func (q connQueryer) GetByInstallmentIDAndIdempotencyKey(
 	ctx context.Context,
 	installmentID model.InstallmentID,

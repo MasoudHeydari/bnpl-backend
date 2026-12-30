@@ -995,7 +995,7 @@ func (h *harness) expectCheckoutPaymentAttemptLoad(paymentRequired bool) {
 		return
 	}
 
-	h.attemptTx.EXPECT().GetByContractIDAndPurposeWithItems(
+	h.attemptCQ.EXPECT().GetByContractIDAndPurposeWithItems(
 		h.ctx,
 		h.contractID,
 		model.CheckoutFirstInstallmentFinancialCorePaymentPurpose,

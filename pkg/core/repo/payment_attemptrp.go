@@ -13,6 +13,17 @@ import (
 
 // PaymentAttemptQueryer defines read-only payment attempt operations.
 type PaymentAttemptQueryer interface {
+	// GetByContractIDAndPurposeWithItems returns the payment attempt for a contract purpose.
+	GetByContractIDAndPurposeWithItems(
+		ctx context.Context,
+		contractID model.ContractID,
+		purpose model.FinancialCorePaymentPurpose,
+	) (model.PaymentAttempt, error)
+
+	// HasCheckoutPositiveEvidence reports whether any attempt on the exact
+	// stable checkout debt has positive or committed accounting evidence.
+	HasCheckoutPositiveEvidence(ctx context.Context, id model.PaymentAttemptID) (bool, error)
+
 	// GetByInstallmentIDAndIdempotencyKey returns a payment attempt by installment and key.
 	GetByInstallmentIDAndIdempotencyKey(
 		ctx context.Context,
@@ -84,13 +95,6 @@ type PaymentAttemptTxQueryer interface {
 		ctx context.Context,
 		installmentID model.InstallmentID,
 		idempotencyKey string,
-	) (model.PaymentAttempt, error)
-
-	// GetByContractIDAndPurposeWithItems returns the payment attempt for a contract purpose.
-	GetByContractIDAndPurposeWithItems(
-		ctx context.Context,
-		contractID model.ContractID,
-		purpose model.FinancialCorePaymentPurpose,
 	) (model.PaymentAttempt, error)
 
 	// Create stores a payment attempt row inside the current transaction.
@@ -261,10 +265,6 @@ type PaymentAttemptTxQueryer interface {
 	// RecordCheckoutPositiveEvidence retains a trusted positive observation
 	// without marking money accounted or any technical attempt resolved.
 	RecordCheckoutPositiveEvidence(ctx context.Context, id model.PaymentAttemptID, observedAt time.Time) error
-
-	// HasCheckoutPositiveEvidence reports whether any attempt on the exact
-	// stable checkout debt has positive or committed accounting evidence.
-	HasCheckoutPositiveEvidence(ctx context.Context, id model.PaymentAttemptID) (bool, error)
 
 	// BindCheckoutAccountingReceipt records primary committed FC evidence on
 	// the actual attempt without yet declaring an economic application.

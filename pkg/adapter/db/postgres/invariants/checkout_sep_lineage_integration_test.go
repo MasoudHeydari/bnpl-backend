@@ -233,6 +233,12 @@ FROM payment_attempts WHERE installment_id=$1`, f.installment).Scan(&unresolvedC
 			return err
 		})
 	}))
+	require.NoError(t, f.pool.Conn(f.ctx, func(ctx context.Context, conn repo.Conn) error {
+		attemptsQ := attempts.Conn(conn)
+		blocked, err := attemptsQ.HasCheckoutPositiveEvidence(ctx, successorID)
+		require.True(t, blocked)
+		return err
+	}))
 	var resolvedObservation bool
 	require.NoError(t, f.pool.Pool.QueryRow(f.ctx, `SELECT financial_paid_at IS NULL AND NOT financial_outcome_resolved AND state='submitted' FROM payment_attempts WHERE id=$1`, attemptID).Scan(&resolvedObservation))
 	require.True(t, resolvedObservation)

@@ -763,6 +763,80 @@ func (_c *FinancialCommandExecutions_MarkUnresolved_Call) RunAndReturn(run func(
 	return _c
 }
 
+// ReadCheckoutSepAdmissionExecutions provides a mock function for the type FinancialCommandExecutions
+func (_mock *FinancialCommandExecutions) ReadCheckoutSepAdmissionExecutions(context1 context.Context, conn repo.Conn, paymentAttemptID model.PaymentAttemptID) ([]repo.FinancialCommandExecution, error) {
+	ret := _mock.Called(context1, conn, paymentAttemptID)
+
+	if len(ret) == 0 {
+		panic("no return value specified for ReadCheckoutSepAdmissionExecutions")
+	}
+
+	var r0 []repo.FinancialCommandExecution
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, repo.Conn, model.PaymentAttemptID) ([]repo.FinancialCommandExecution, error)); ok {
+		return returnFunc(context1, conn, paymentAttemptID)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, repo.Conn, model.PaymentAttemptID) []repo.FinancialCommandExecution); ok {
+		r0 = returnFunc(context1, conn, paymentAttemptID)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).([]repo.FinancialCommandExecution)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, repo.Conn, model.PaymentAttemptID) error); ok {
+		r1 = returnFunc(context1, conn, paymentAttemptID)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// FinancialCommandExecutions_ReadCheckoutSepAdmissionExecutions_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ReadCheckoutSepAdmissionExecutions'
+type FinancialCommandExecutions_ReadCheckoutSepAdmissionExecutions_Call struct {
+	*mock.Call
+}
+
+// ReadCheckoutSepAdmissionExecutions is a helper method to define mock.On call
+//   - context1 context.Context
+//   - conn repo.Conn
+//   - paymentAttemptID model.PaymentAttemptID
+func (_e *FinancialCommandExecutions_Expecter) ReadCheckoutSepAdmissionExecutions(context1 any, conn any, paymentAttemptID any) *FinancialCommandExecutions_ReadCheckoutSepAdmissionExecutions_Call {
+	return &FinancialCommandExecutions_ReadCheckoutSepAdmissionExecutions_Call{Call: _e.mock.On("ReadCheckoutSepAdmissionExecutions", context1, conn, paymentAttemptID)}
+}
+
+func (_c *FinancialCommandExecutions_ReadCheckoutSepAdmissionExecutions_Call) Run(run func(context1 context.Context, conn repo.Conn, paymentAttemptID model.PaymentAttemptID)) *FinancialCommandExecutions_ReadCheckoutSepAdmissionExecutions_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 repo.Conn
+		if args[1] != nil {
+			arg1 = args[1].(repo.Conn)
+		}
+		var arg2 model.PaymentAttemptID
+		if args[2] != nil {
+			arg2 = args[2].(model.PaymentAttemptID)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+		)
+	})
+	return _c
+}
+
+func (_c *FinancialCommandExecutions_ReadCheckoutSepAdmissionExecutions_Call) Return(financialCommandExecutions []repo.FinancialCommandExecution, err error) *FinancialCommandExecutions_ReadCheckoutSepAdmissionExecutions_Call {
+	_c.Call.Return(financialCommandExecutions, err)
+	return _c
+}
+
+func (_c *FinancialCommandExecutions_ReadCheckoutSepAdmissionExecutions_Call) RunAndReturn(run func(context1 context.Context, conn repo.Conn, paymentAttemptID model.PaymentAttemptID) ([]repo.FinancialCommandExecution, error)) *FinancialCommandExecutions_ReadCheckoutSepAdmissionExecutions_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // ReconcileAuthoritativeResult provides a mock function for the type FinancialCommandExecutions
 func (_mock *FinancialCommandExecutions) ReconcileAuthoritativeResult(context1 context.Context, tx repo.Tx, financialCommandObservation repo.FinancialCommandObservation, time1 time.Time) (bool, error) {
 	ret := _mock.Called(context1, tx, financialCommandObservation, time1)

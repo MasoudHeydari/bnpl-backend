@@ -161,7 +161,7 @@ func TestPaymentLinkLinkedRetryProjection_SurvivesSessionTTLAndRespectsSource(t 
 			attempt := created.PaymentAttempt
 			attempt.State = model.FailedPaymentAttemptState
 			attempt.FinancialOutcomeResolved = true
-			h.attemptTx.EXPECT().GetByContractIDAndPurposeWithItems(h.ctx, h.contractID, model.CheckoutFirstInstallmentFinancialCorePaymentPurpose).Return(attempt, nil).Once()
+			h.attemptCQ.EXPECT().GetByContractIDAndPurposeWithItems(h.ctx, h.contractID, model.CheckoutFirstInstallmentFinancialCorePaymentPurpose).Return(attempt, nil).Once()
 			merchant := model.MerchantProfile{ID: h.merchantPID, ExternalMerchantID: h.merchantID, Status: model.ActiveMerchantStatus}
 			outlet := model.MerchantOutlet{ID: h.branchID, MerchantProfileID: h.merchantPID, ExternalMerchantID: h.merchantID, ExternalOutletID: h.storeID, Status: model.ActiveOutletStatus, Presences: []model.OutletPresence{model.OutletPresenceVirtual}}
 			h.merchantCQ.EXPECT().GetByID(h.ctx, h.merchantPID).Return(merchant, nil).Once()

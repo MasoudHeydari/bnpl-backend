@@ -90,6 +90,18 @@ func TestCheckoutSepRetryDurableAdmissionPostgreSQL(t *testing.T) {
 	require.ErrorIs(t, err, commandreceipt.ErrExecutionInProgress)
 	require.Error(t, commandreceipt.RequireFinancialPrerequisites(ctx, observer, store, []commandreceipt.ExecutionPrerequisite{guard}))
 
+	require.NoError(t, observer.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
+		rows, err := store.ReadCheckoutSepAdmissionExecutions(ctx, conn, predecessor)
+		if err != nil {
+			return err
+		}
+		require.Len(t, rows, 1)
+		allowed, err := commandreceipt.CheckoutSepAdmissionAllowsAnotherExplicitCommand(rows[0])
+		require.False(t, allowed)
+		require.NoError(t, err)
+		return nil
+	}))
+
 	close(release)
 	released = true
 	require.NoError(t, <-done)
@@ -113,4 +125,18 @@ func TestCheckoutSepRetryDurableAdmissionPostgreSQL(t *testing.T) {
 	stored := loadExecution(t, ctx, observer, store, intent.Consent.OperationID)
 	require.Equal(t, repo.FinancialCommandSucceeded, stored.Status)
 	require.EqualValues(t, 1, stored.Generation)
+
+	require.NoError(t, observer.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
+		rows, err := store.ReadCheckoutSepAdmissionExecutions(ctx, conn, predecessor)
+		if err != nil {
+			return err
+		}
+		require.Len(t, rows, 1)
+		require.Equal(t, stored.CommandID, rows[0].CommandID)
+		require.Equal(t, stored.Status, rows[0].Status)
+		require.Equal(t, stored.Result, rows[0].Result)
+		allowed, err := commandreceipt.CheckoutSepAdmissionAllowsAnotherExplicitCommand(rows[0])
+		require.False(t, allowed)
+		return err
+	}))
 }

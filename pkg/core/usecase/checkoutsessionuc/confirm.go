@@ -1200,26 +1200,17 @@ func (uc *UseCase) loadCheckoutPaymentAttempt(
 
 	var attempt model.PaymentAttempt
 
-	err := uc.pool.Conn(
-		ctx,
-		func(ctx context.Context, conn repo.Conn) error {
-			return conn.Tx(
-				ctx,
-				func(ctx context.Context, tx repo.Tx) error {
-					paymentAttemptQ := uc.paymentAttempt.Tx(tx)
-
-					var loadErr error
-					attempt, loadErr = paymentAttemptQ.GetByContractIDAndPurposeWithItems(
-						ctx,
-						contractID,
-						model.CheckoutFirstInstallmentFinancialCorePaymentPurpose,
-					)
-
-					return loadErr
-				},
-			)
-		},
-	)
+	// The attempt and its immutable items are only observed here. Mutation
+	// and dispatch acquire the authoritative locks separately; no row lock
+	// or repeatable-read guarantee existed in this read-committed lookup.
+	err := uc.pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
+		paymentAttemptQ := uc.paymentAttempt.Conn(conn)
+		var loadErr error
+		attempt, loadErr = paymentAttemptQ.GetByContractIDAndPurposeWithItems(
+			ctx, contractID, model.CheckoutFirstInstallmentFinancialCorePaymentPurpose,
+		)
+		return loadErr
+	})
 	if err != nil {
 		return model.PaymentAttempt{}, fmt.Errorf("%s: load checkout payment attempt: %w", op, err)
 	}

@@ -31,6 +31,9 @@ SWAG_VERSION ?= v1.16.6
 GOTESTSUM_VERSION ?= v1.13.0
 GOTESTSUM ?= gotestsum
 GOTESTSUM_FORMAT ?= pkgname
+# The full serial E2E suite includes real isolated DB/container startup and
+# cleanup. Retain a hard timeout, with enough time for the expanded suite.
+GO_E2E_TIMEOUT ?= 30m
 REVIVE_VERSION ?= v1.17.1
 GOIMPORTS_VERSION ?= v0.44.0
 SQLFLUFF_VERSION ?= 4.5.0
@@ -137,7 +140,7 @@ test-all:
 .PHONY: test-e2e
 test-e2e:
 	@$(GOTESTSUM) --format $(GOTESTSUM_FORMAT) -- \
-		-tags="$(DEVELOPMENT_BUILD_TAGS) e2e" -count=1 -timeout=15m -p 1 ./test/e2e
+		-tags="$(DEVELOPMENT_BUILD_TAGS) e2e" -count=1 -timeout=$(GO_E2E_TIMEOUT) -p 1 ./test/e2e
 
 .PHONY: test-coverage
 test-coverage:

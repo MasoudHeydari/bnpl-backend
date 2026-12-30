@@ -21,41 +21,48 @@ func (uc *UseCase) CheckoutSepActionBlocked(ctx context.Context, tx repo.Tx, att
 		return true, cerr.ServiceUnavailable(fmt.Errorf("%s: exact journal identity required", op))
 	}
 
-	read := func(ctx context.Context, tx repo.Tx) (bool, error) {
-		if uc.paymentAttempt == nil {
-			return true, cerr.ServiceUnavailable(fmt.Errorf("%s: checkout attempt repository required", op))
-		}
+	if uc.paymentAttempt == nil {
+		return true, cerr.ServiceUnavailable(fmt.Errorf("%s: checkout attempt repository required", op))
+	}
+
+	if tx != nil {
 		paymentAttemptQ := uc.paymentAttempt.Tx(tx)
 		positive, err := paymentAttemptQ.HasCheckoutPositiveEvidence(ctx, attemptID)
 		if err != nil || positive {
 			return true, err
 		}
 		rows, err := uc.financialExecutions.ListCheckoutSepAdmissionExecutions(ctx, tx, attemptID)
-		if err != nil {
-			return true, err
-		}
-		for _, row := range rows {
-			allowed, err := commandreceipt.CheckoutSepAdmissionAllowsAnotherExplicitCommand(row)
-			if err != nil {
-				return true, err
-			}
-			if !allowed {
-				return true, nil
-			}
-		}
-		return false, nil
-	}
-	if tx != nil {
-		return read(ctx, tx)
+		return checkoutSepJournalBlocksAction(rows, err)
 	}
 
+	// This is an observation, not a dispatch authorization. The previous
+	// read-committed transaction did not lock either row and each statement
+	// observed committed state independently. Keep both evidence reads on
+	// the same connection without BEGIN/COMMIT. Mutating paths still hold
+	// the caller's exact attempt fence and repeat the authoritative checks.
 	blocked := true
 	err := uc.pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
-		return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
-			var err error
-			blocked, err = read(ctx, tx)
+		paymentAttemptQ := uc.paymentAttempt.Conn(conn)
+		positive, err := paymentAttemptQ.HasCheckoutPositiveEvidence(ctx, attemptID)
+		if err != nil || positive {
 			return err
-		})
+		}
+		rows, err := uc.financialExecutions.ReadCheckoutSepAdmissionExecutions(ctx, conn, attemptID)
+		blocked, err = checkoutSepJournalBlocksAction(rows, err)
+		return err
 	})
 	return blocked, err
+}
+
+func checkoutSepJournalBlocksAction(rows []repo.FinancialCommandExecution, err error) (bool, error) {
+	if err != nil {
+		return true, err
+	}
+	for _, row := range rows {
+		allowed, err := commandreceipt.CheckoutSepAdmissionAllowsAnotherExplicitCommand(row)
+		if err != nil || !allowed {
+			return true, err
+		}
+	}
+	return false, nil
 }
