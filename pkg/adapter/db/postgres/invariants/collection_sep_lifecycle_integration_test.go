@@ -301,6 +301,14 @@ VALUES($1,$2,$3,'applied',$4,'IRR','customer','platform','collection-policy','1'
 		installmentrp.New(), contractrp.New(), creditaccountrp.New(), merchantprofilerp.New(), installmentchargerp.New(),
 		ids, applier, clk, func(context.Context, model.CustomerID) error { reassessments++; return nil })
 	require.NoError(t, err)
+	restart := func() *repaymentbatchuc.UseCase {
+		t.Helper()
+		restarted, restartErr := repaymentbatchuc.New(f.pool, repaymentbatchrp.New(), client, financialcommandexecutionrp.New(),
+			customerprofilerp.New(), installmentrp.New(), contractrp.New(), creditaccountrp.New(), merchantprofilerp.New(), installmentchargerp.New(),
+			ids, applier, clk, func(context.Context, model.CustomerID) error { reassessments++; return nil })
+		require.NoError(t, restartErr)
+		return restarted
+	}
 	if strings.HasPrefix(loss, "legacy-") {
 		attempt := f.attempt(t)
 		switch loss {
@@ -379,6 +387,10 @@ VALUES($1,$2,'late_fee','applied',20,'IRR','customer','platform','collection-pol
 		preparedEvidence, err = fc.GetBySource(ctx, plan.ID)
 		require.NoError(t, err)
 		require.NotEmpty(t, preparedEvidence.CollectionPaymentID)
+		uc = restart()
+		recovered, err := uc.Reconcile(ctx, plan.ID)
+		require.NoError(t, err)
+		require.Equal(t, preparedEvidence.CollectionPaymentID, recovered.CollectionPaymentID)
 	}
 	prepared, err := uc.PrepareDurably(ctx, plan, "prepare-operation")
 	require.NoError(t, err)
@@ -499,6 +511,11 @@ VALUES($1,$2,'late_fee','applied',20,'IRR','customer','platform','collection-pol
 		startedEvidence, err = fc.GetBySource(ctx, plan.ID)
 		require.NoError(t, err)
 		require.NotEmpty(t, startedEvidence.PaymentIntentID)
+		uc = restart()
+		recovered, err := uc.Reconcile(ctx, plan.ID)
+		require.NoError(t, err)
+		require.Equal(t, startedEvidence.PaymentIntentID, recovered.PaymentIntentID)
+		require.Equal(t, startedEvidence.PaymentAttemptID, recovered.PaymentAttemptID)
 	}
 	original, err := uc.StartForCustomer(ctx, owner, plan.ID, "start-operation", "sep", urls)
 	require.NoError(t, err)
