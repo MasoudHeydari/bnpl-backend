@@ -395,7 +395,9 @@ func (s *cancellationExternalRequestStep) Execute(
 		reason := boundedCancellationSagaReason(err.Error())
 		return saga.StepResult{Outcome: saga.StepOutcomeReconcile, Reason: &reason}, nil
 	}
-	if strings.TrimSpace(trace.CorrelationID(ctx)) == "" {
+	// Preserve the durable cancellation correlation across scheduled retries.
+	// A caller's existing correlation still takes precedence over this fallback.
+	if strings.TrimSpace(trace.CorrelationID(ctx)) == "" || trace.IsWorkerGeneratedCorrelationID(ctx) {
 		correlation := financingCancellationCommandID(contractRow).String()
 		if instance.CorrelationID != nil && strings.TrimSpace(*instance.CorrelationID) != "" {
 			correlation = *instance.CorrelationID

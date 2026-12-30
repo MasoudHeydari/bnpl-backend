@@ -79,9 +79,10 @@ func New(cfg Config, logger log.Logger) (*Runtime, error) {
 	const op = "temporal.New"
 
 	clientOptions := client.Options{
-		HostPort:  cfg.Address,
-		Namespace: cfg.Namespace,
-		Logger:    newSDKLogger(logger),
+		HostPort:           cfg.Address,
+		Namespace:          cfg.Namespace,
+		Logger:             newSDKLogger(logger),
+		ContextPropagators: []workflow.ContextPropagator{taskTracePropagator{}},
 	}
 
 	if cfg.TLS.Enabled {

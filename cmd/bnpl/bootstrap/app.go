@@ -15,6 +15,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/log"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 	coretask "github.com/parstis/bnpl-backend/pkg/core/task"
+	"github.com/parstis/bnpl-backend/pkg/core/trace"
 )
 
 // App is the composition root for one BNPL process: configuration, shared
@@ -184,6 +185,7 @@ func (a *App) RegisterTasks() error {
 		WithMerchantPaymentLink(a.UseCases.MerchantPaymentLink).
 		WithMerchantOnboardingContinuation(a.ProcessMerchantOnboardingContinuations)
 
+	traceProvider := a.Infrastructure.Trace
 	for _, entry := range taskDefinitions {
 		newTask := coretask.Task{
 			Name:          entry.Name,
@@ -203,8 +205,17 @@ func (a *App) RegisterTasks() error {
 				return fmt.Errorf("%s: resolve job for task %q: %w", op, entry.Name, err)
 			}
 
+			if traceProvider == nil {
+				return fmt.Errorf("%s: trace provider is required for task %q", op, entry.Name)
+			}
+
 			newTask.Trigger = trigger
-			newTask.Job = job
+			// Register the same execution boundary for in-process dispatch,
+			// scheduled runs and Temporal activities. Generate identifiers at
+			// execution time rather than reusing a bootstrap-time context.
+			newTask.Job = func(ctx context.Context) error {
+				return job(trace.EnsureWorkerIdentifiers(ctx, traceProvider))
+			}
 		}
 
 		// Disabled definitions are intentionally newTask as metadata too.
