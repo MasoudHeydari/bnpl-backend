@@ -8,12 +8,15 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 
 	financialcorefake "github.com/parstis/bnpl-backend/pkg/adapter/external/services/financialcore/fake"
+	"github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/messaging/consumers/collectionaccounted"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/header"
+	"github.com/parstis/bnpl-backend/pkg/core/messaging"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/permission"
 )
@@ -67,7 +70,53 @@ func TestE2E_CollectionReceiptFirstThroughHTTP(t *testing.T) {
 	var exposure uint64
 	require.NoError(t, fx.db.QueryRow(fx.ctx, "SELECT exposure_amount_minor FROM bnpl.credit_accounts WHERE id=$1", account).Scan(&exposure))
 	require.Equal(t, before, exposure)
+	broker := startEarlyPaymentBroker(t)
+	fx.app.Config.Infrastructure.Messaging.Kafka.Topics.FinancialEvents = broker.inputTopic
+	fx.app.Config.Infrastructure.Messaging.Kafka.Consumer.FinancialEventsTopic = broker.inputTopic
+	registry, err := fx.app.RegisterConsumers()
+	require.NoError(t, err)
+	deliveries, stop := broker.subscribe(t, registry.Handle)
+	defer stop()
+	notify := func(intentID, attemptID string) messaging.Message {
+		t.Helper()
+		payload, err := json.Marshal(map[string]any{"snapshot_id": original.CollectionPaymentID, "snapshot_revision": original.SnapshotRevision, "payment_intent_id": intentID, "payment_attempt_id": attemptID, "journal_entry_id": uuid.NewString(), "amount_minor": principal, "currency": "IRR"})
+		require.NoError(t, err)
+		return messaging.Message{Value: payload, Headers: map[string][]byte{"x-event-id": []byte(uuid.NewString()), "x-event-type": []byte(collectionaccounted.EventType)}}
+	}
+	// Positive historical receipt from the actual simulator, not its current
+	// replacement, is the authoritative accounting notification.
+	// Genuine simulation of a dispatched Verify with uncertain outcome on the
+	// replacement. An early notification and polling must neither acknowledge
+	// success nor automatically create another payment operation.
+	verifyAt := fx.app.Infrastructure.Clock.Now().UTC()
+	require.NoError(t, fx.fc.SetCollectionSEPVerifyEvidence(replacement.CollectionPaymentID, replacement.PaymentIntentID, replacement.PaymentAttemptID, financialcorefake.SEPVerifyEvidence{VerifyStartedAt: &verifyAt}))
+	firstEvent := notify(original.PaymentIntentID, original.PaymentAttemptID)
+	require.NoError(t, broker.producer.Publish(fx.ctx, broker.inputTopic, firstEvent))
+	early := awaitEarlyPaymentDelivery(t, deliveries).err
+	require.Error(t, early)
+	require.False(t, messaging.IsNonRetryable(early))
+	_, err = fx.app.UseCases.RepaymentBatch.Reconcile(fx.ctx, created.Data.ID)
+	require.NoError(t, err)
+	unknown, err := fx.fc.GetBySource(fx.ctx, created.Data.ID)
+	require.NoError(t, err)
+	require.Equal(t, replacement.PaymentAttemptID, unknown.PaymentAttemptID)
+	require.Equal(t, replacement.PaymentIntentID, unknown.PaymentIntentID)
+	var active, premature int
+	require.NoError(t, fx.db.QueryRow(fx.ctx, "SELECT count(*) FROM bnpl.repayment_batch_installment_claims WHERE batch_id=$1 AND released_at IS NULL", created.Data.ID).Scan(&active))
+	require.Equal(t, 1, active)
+	require.NoError(t, fx.db.QueryRow(fx.ctx, "SELECT count(*) FROM bnpl.repayment_batch_settlements WHERE batch_id=$1", created.Data.ID).Scan(&premature))
+	require.Zero(t, premature)
+	require.NoError(t, fx.db.QueryRow(fx.ctx, "SELECT exposure_amount_minor FROM bnpl.credit_accounts WHERE id=$1", account).Scan(&exposure))
+	require.Equal(t, before, exposure)
 	require.NoError(t, fx.fc.RecordCollectionSEPAccounting(original.CollectionPaymentID, original.PaymentIntentID, original.PaymentAttemptID))
+	for i := 0; i < 20; i++ {
+		if delivery := awaitEarlyPaymentDelivery(t, deliveries); delivery.err == nil {
+			break
+		} else if i == 19 {
+			t.Fatalf("historical primary receipt did not recover: %v", delivery.err)
+		}
+	}
+	require.Eventually(t, func() bool { return broker.committedOffset(t) >= 1 }, 10*time.Second, 100*time.Millisecond)
 	for i := 0; i < 2; i++ {
 		_, err = fx.app.UseCases.RepaymentBatch.Reconcile(fx.ctx, created.Data.ID)
 		require.NoError(t, err)
@@ -89,4 +138,22 @@ func TestE2E_CollectionReceiptFirstThroughHTTP(t *testing.T) {
 	require.NoError(t, fx.db.QueryRow(fx.ctx, "SELECT count(*) FROM bnpl.payment_attempts WHERE installment_id=$1 AND purpose='installment_repayment'", installment).Scan(&attempts))
 	require.Equal(t, 1, settlements)
 	require.Zero(t, attempts)
+	// The contract simulator rejects accounting a second receipt for an
+	// already settled Collection. Do not invent an excess-payment reversal.
+	// A notification falsely claiming the replacement is the primary posting
+	// must be quarantined with durable error and leave the prior receipt intact.
+	require.Error(t, fx.fc.RecordCollectionSEPAccounting(original.CollectionPaymentID, replacement.PaymentIntentID, replacement.PaymentAttemptID))
+	conflicting := notify(replacement.PaymentIntentID, replacement.PaymentAttemptID)
+	require.NoError(t, broker.producer.Publish(fx.ctx, broker.inputTopic, conflicting))
+	require.True(t, messaging.IsNonRetryable(awaitEarlyPaymentDelivery(t, deliveries).err))
+	require.Eventually(t, func() bool { return broker.committedOffset(t) >= 2 }, 10*time.Second, 100*time.Millisecond)
+	var failed string
+	require.NoError(t, fx.db.QueryRow(fx.ctx, `SELECT status FROM bnpl.integration_inbox WHERE source_service='financial-core' AND event_id=$1`, string(conflicting.Headers["x-event-id"])).Scan(&failed))
+	require.Equal(t, "failed", failed)
+	var sameReceipt, sameEvidence string
+	require.NoError(t, fx.db.QueryRow(fx.ctx, "SELECT primary_receipt_id,posting_evidence::text FROM bnpl.repayment_batch_settlements WHERE batch_id=$1", created.Data.ID).Scan(&sameReceipt, &sameEvidence))
+	require.Equal(t, receipt, sameReceipt)
+	require.Equal(t, evidence, sameEvidence)
+	require.NoError(t, fx.db.QueryRow(fx.ctx, "SELECT exposure_amount_minor FROM bnpl.credit_accounts WHERE id=$1", account).Scan(&exposure))
+	require.Equal(t, before-principal, exposure)
 }
