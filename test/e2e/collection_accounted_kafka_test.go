@@ -3,6 +3,7 @@
 package e2e_test
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -168,6 +169,90 @@ func TestE2E_CollectionAccountedKafkaAndPolling(t *testing.T) {
 	require.Equal(t, 1, settlements)
 	require.NoError(t, fx.db.QueryRow(fx.ctx, `SELECT count(*) FROM bnpl.repayment_batch_installment_claims WHERE batch_id=$1 AND released_at IS NULL`, created.Data.ID).Scan(&claims))
 	require.Zero(t, claims)
+	require.NoError(t, fx.db.QueryRow(fx.ctx, `SELECT exposure_amount_minor FROM bnpl.credit_accounts WHERE id=$1`, account).Scan(&exposure))
+	require.Equal(t, before-principal, exposure)
+	// A new event identity must still be compared with authoritative economics,
+	// not merely rejected because an earlier event used a different payload.
+	for _, tc := range []struct {
+		field       string
+		replacement any
+	}{
+		{"amount_minor", principal + 1},
+		{"currency", "EUR"},
+		{"snapshot_revision", result.SnapshotRevision + 1},
+		{"payment_intent_id", uuid.NewString()},
+		{"payment_attempt_id", uuid.NewString()},
+	} {
+		var fields map[string]json.RawMessage
+		require.NoError(t, json.Unmarshal(msg.Value, &fields))
+		fields[tc.field], err = json.Marshal(tc.replacement)
+		require.NoError(t, err)
+		data, err := json.Marshal(fields)
+		require.NoError(t, err)
+		eventID := uuid.NewString()
+		broken := messaging.Message{Value: data, Headers: map[string][]byte{"x-event-id": []byte(eventID), "x-event-type": []byte(collectionaccounted.EventType)}}
+		require.NoError(t, broker.producer.Publish(fx.ctx, broker.inputTopic, broken))
+		require.True(t, messaging.IsNonRetryable(awaitEarlyPaymentDelivery(t, deliveries).err), tc.field)
+		var failed string
+		require.NoError(t, fx.db.QueryRow(fx.ctx, `SELECT status FROM bnpl.integration_inbox WHERE source_service='financial-core' AND event_id=$1`, eventID).Scan(&failed))
+		require.Equal(t, "failed", failed)
+	}
+	require.Eventually(t, func() bool { return broker.committedOffset(t) >= 21 }, 10*time.Second, 100*time.Millisecond)
+	end, err = client.GetOffset(broker.quarantineTopic, 0, sarama.OffsetNewest)
+	require.NoError(t, err)
+	require.EqualValues(t, 16, end)
+
+	// True PostgreSQL contention: an independent transaction prevents the
+	// consumer from accessing Inbox. It must return retryable, leave the
+	// offset uncommitted, and recover after releasing the lock.
+	stop()
+	lock, err := fx.db.Begin(fx.ctx)
+	require.NoError(t, err)
+	defer lock.Rollback(fx.ctx)
+	_, err = lock.Exec(fx.ctx, `LOCK TABLE bnpl.integration_inbox IN ACCESS EXCLUSIVE MODE`)
+	require.NoError(t, err)
+	deliveries, stop = broker.subscribe(t, func(ctx context.Context, m messaging.Message) error {
+		bounded, cancel := context.WithTimeout(ctx, time.Second)
+		defer cancel()
+		return registry.Handle(bounded, m)
+	})
+	defer stop()
+	msg.Headers["x-event-id"] = []byte(uuid.NewString())
+	require.NoError(t, broker.producer.Publish(fx.ctx, broker.inputTopic, msg))
+	dbFailure := awaitEarlyPaymentDelivery(t, deliveries).err
+	require.Error(t, dbFailure)
+	require.False(t, messaging.IsNonRetryable(dbFailure))
+	require.EqualValues(t, 21, broker.committedOffset(t))
+	require.NoError(t, lock.Rollback(fx.ctx))
+	for i := 0; i < 20; i++ {
+		if delivery := awaitEarlyPaymentDelivery(t, deliveries); delivery.err == nil {
+			break
+		} else if i == 19 {
+			t.Fatalf("database contention did not recover: %v", delivery.err)
+		}
+	}
+	require.Eventually(t, func() bool { return broker.committedOffset(t) >= 22 }, 10*time.Second, 100*time.Millisecond)
+
+	// Unknown snapshot at the end of the partition: this may be an early
+	// visibility race, so no success/quarantine ACK and no financial effect.
+	var unknown map[string]json.RawMessage
+	require.NoError(t, json.Unmarshal(msg.Value, &unknown))
+	unknown["snapshot_id"], err = json.Marshal(uuid.NewString())
+	require.NoError(t, err)
+	unknownPayload, err := json.Marshal(unknown)
+	require.NoError(t, err)
+	unknownID := uuid.NewString()
+	require.NoError(t, broker.producer.Publish(fx.ctx, broker.inputTopic, messaging.Message{Value: unknownPayload, Headers: map[string][]byte{"x-event-id": []byte(unknownID), "x-event-type": []byte(collectionaccounted.EventType)}}))
+	unknownErr := awaitEarlyPaymentDelivery(t, deliveries).err
+	require.Error(t, unknownErr)
+	require.False(t, messaging.IsNonRetryable(unknownErr))
+	require.EqualValues(t, 22, broker.committedOffset(t))
+	var unknownStatus string
+	require.NoError(t, fx.db.QueryRow(fx.ctx, `SELECT status FROM bnpl.integration_inbox WHERE source_service='financial-core' AND event_id=$1`, unknownID).Scan(&unknownStatus))
+	require.Equal(t, "received", unknownStatus)
+	stop()
+	require.NoError(t, fx.db.QueryRow(fx.ctx, `SELECT count(*) FROM bnpl.repayment_batch_settlements WHERE batch_id=$1`, created.Data.ID).Scan(&settlements))
+	require.Equal(t, 1, settlements)
 	require.NoError(t, fx.db.QueryRow(fx.ctx, `SELECT exposure_amount_minor FROM bnpl.credit_accounts WHERE id=$1`, account).Scan(&exposure))
 	require.Equal(t, before-principal, exposure)
 	var status model.InstallmentStatus
