@@ -2,9 +2,7 @@ package merchantparticipationuc
 
 import (
 	"context"
-	"errors"
 	"fmt"
-	"time"
 
 	"github.com/google/uuid"
 
@@ -41,97 +39,50 @@ type OnboardingAdvanceOutput struct {
 // approval and explicit publication remain separate actor-controlled steps.
 func (u *OnboardingWizardReader) AdvanceApplication(ctx context.Context, sources OnboardingAdvanceSources, draftID model.MerchantOnboardingDraftID) (OnboardingAdvanceOutput, error) {
 	const op = "merchantparticipationuc.OnboardingWizardReader.AdvanceApplication"
+
 	auth, _ := permission.FromContext(ctx)
 	owner, err := wizardMerchantFromAuth(ctx, op, auth, permission.MerchantParticipationsSubmitMerchant)
 	if err != nil {
 		return OnboardingAdvanceOutput{}, err
 	}
+
 	if auth.TenantID.IsZero() || auth.ContextID.IsZero() || !auth.HasAnyPermission(permission.MerchantParticipationsReadMerchant) {
 		return OnboardingAdvanceOutput{}, cerr.Forbidden(fmt.Errorf("%s: scoped application read and submit permissions required", op))
 	}
+
 	if draftID.IsZero() {
 		return OnboardingAdvanceOutput{}, cerr.InvalidArgument(model.ErrInvalidOnboardingDraft)
 	}
-	if sources.SelectPlans == nil || sources.EnsureMaster == nil || sources.ActivateMaster == nil || sources.BindPoint == nil || sources.EnsureAnnex == nil || sources.ActivateAnnex == nil || sources.ActivatePoint == nil || sources.RecordOutcome == nil {
-		return OnboardingAdvanceOutput{}, cerr.ServiceUnavailable(fmt.Errorf("%s: required application steps are unavailable", op))
+
+	out, err := u.runApplication(
+		ctx,
+		sources,
+		onboardingApplicationRun{
+			owner: owner, draft: draftID, attempt: uuid.New(),
+			actor: onboardingCommandActor{SubjectID: auth.SubjectID, Tenant: auth.TenantID, Context: auth.ContextID},
+			auth:  &auth,
+		},
+	)
+	if err != nil {
+		return out, fmt.Errorf("%s: %w", op, err)
 	}
-	out := OnboardingAdvanceOutput{PerformedStages: []string{}}
-	previous := ""
-	attempt := uuid.New()
-	// There are six autonomous stages. One additional iteration reads the
-	// resulting durable state, even if all six could advance without a pause.
-	for range 10 {
-		at := u.clk.Now().UTC()
-		facts, err := u.readApplication(ctx, owner, draftID, at)
-		if err != nil {
-			return out, err
-		}
-		if err := u.applyAnnexTerms(ctx, owner, &facts, at); err != nil {
-			return out, err
-		}
-		status := projectOnboardingWizard(facts, at)
-		if facts.Review != nil && (facts.Review.Status == model.RetryableOnboardingReviewStatus || facts.Review.Status == model.ApprovedRetryOnboardingReviewStatus) && facts.Review.Stage != status.CurrentStage {
-			if err := sources.RecordOutcome(ctx, attempt, draftID, facts.Review.Stage, nil); err != nil {
-				return out, err
-			}
-			// Re-read the current exception state before issuing any command.
-			continue
-		}
-		if facts.Review != nil && facts.Review.Status.BlocksAdvance() {
-			out.WaitingFor = "review_required"
-			if facts.Review.Status == model.RejectedOnboardingReviewStatus {
-				out.WaitingFor = "rejected"
-			}
-			out.Wizard, err = u.Get(ctx, auth, draftID)
-			return out, err
-		}
 
-		if previous == status.CurrentStage {
-			return out, cerr.Conflict(fmt.Errorf("%s: stage did not advance", op))
-		}
-		var wait string
-		if status.CurrentStage == "eligibility_pending" {
-			var selection OnboardingPlanSelectionOutput
-			selection, err = sources.SelectPlans(ctx, draftID, attempt, nil)
-			out.AvailablePlans = selection.Available
-			if err == nil {
-				wait = onboardingPlanWait(selection)
-			}
-		} else {
-			wait, err = runOnboardingStage(ctx, sources, owner, onboardingCommandActor{SubjectID: auth.SubjectID, Tenant: auth.TenantID, Context: auth.ContextID}, &auth, status)
-		}
-		if err != nil {
-			auditCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 3*time.Second)
-			auditErr := sources.RecordOutcome(auditCtx, attempt, draftID, status.CurrentStage, err)
-			cancel()
-			return out, fmt.Errorf("%s: %s: %w", op, status.CurrentStage, errors.Join(err, auditErr))
-		}
-
-		if wait != "" {
-			out.WaitingFor = wait
-			out.Wizard, err = u.Get(ctx, auth, draftID)
-			if err != nil {
-				return out, err
-			}
-			// No arbitrary plan selection when several current grants exist.
-			if wait == "plan_selection" {
-				out.Wizard.addBlocker("POINT_PLAN_SELECTION_REQUIRED")
-			}
-
-			if wait == "no_eligible_plan" {
-				out.Wizard.addBlocker("POINT_NO_ELIGIBLE_PLAN")
-			}
-			return out, nil
-		}
-		if facts.Review != nil && facts.Review.Stage == status.CurrentStage && (facts.Review.Status == model.RetryableOnboardingReviewStatus || facts.Review.Status == model.ApprovedRetryOnboardingReviewStatus) {
-			if err := sources.RecordOutcome(ctx, attempt, draftID, status.CurrentStage, nil); err != nil {
-				return out, err
-			}
-		}
-		out.PerformedStages = append(out.PerformedStages, status.CurrentStage)
-		previous = status.CurrentStage
+	// Only the HTTP adapter's authenticated actor receives document and
+	// publication projections. The continuation has no request session.
+	out.Wizard, err = u.Get(ctx, auth, draftID)
+	if err != nil {
+		return out, err
 	}
-	return out, cerr.InternalError(fmt.Errorf("%s: application stage limit exceeded", op))
+
+	switch out.WaitingFor {
+	case "plan_selection":
+		out.Wizard.addBlocker("POINT_PLAN_SELECTION_REQUIRED")
+
+	case "no_eligible_plan":
+		out.Wizard.addBlocker("POINT_NO_ELIGIBLE_PLAN")
+	}
+
+	return out, nil
 }
 
 func runOnboardingStage(

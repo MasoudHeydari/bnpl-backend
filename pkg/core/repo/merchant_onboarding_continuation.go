@@ -1,12 +1,21 @@
 package repo
 
 import (
+	"context"
 	"time"
 
 	"github.com/google/uuid"
 
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 )
+
+// OnboardingContinuation manages the application-scoped durable consent queue.
+// All calls operate in the caller's transaction; they confer no new authority.
+type OnboardingContinuation interface {
+	ClaimContinuations(ctx context.Context, tx Tx, now, until time.Time, limit int) ([]OnboardingContinuationClaim, error)
+	RequireContinuationClaim(ctx context.Context, tx Tx, claim OnboardingContinuationClaim, now time.Time) error
+	FinishContinuationDisposition(ctx context.Context, tx Tx, claim OnboardingContinuationClaim, now, retryAt time.Time, disposition OnboardingContinuationDisposition) error
+}
 
 // OnboardingContinuationClaim is a lease of one already committed consent.
 // It grants no signing, acceptance, or finance permission of its own.

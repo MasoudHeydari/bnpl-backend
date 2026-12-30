@@ -13,6 +13,33 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 )
 
+var _ repo.OnboardingContinuation = (*Repo)(nil)
+
+func (*Repo) ClaimContinuations(ctx context.Context, tx repo.Tx, now, until time.Time, limit int) ([]repo.OnboardingContinuationClaim, error) {
+	return ClaimContinuations(
+		ctx,
+		tx,
+		now,
+		until,
+		limit,
+	)
+}
+
+func (*Repo) RequireContinuationClaim(ctx context.Context, tx repo.Tx, claim repo.OnboardingContinuationClaim, now time.Time) error {
+	return RequireContinuationClaim(ctx, tx, claim, now)
+}
+
+func (*Repo) FinishContinuationDisposition(ctx context.Context, tx repo.Tx, claim repo.OnboardingContinuationClaim, now, retryAt time.Time, disposition repo.OnboardingContinuationDisposition) error {
+	return FinishContinuationDisposition(
+		ctx,
+		tx,
+		claim,
+		now,
+		retryAt,
+		disposition,
+	)
+}
+
 // ClaimContinuations reserves a bounded ordered batch before external work.
 // Moving the due time on claim prevents failures from starving healthy consent.
 func ClaimContinuations(ctx context.Context, tx repo.Tx, now, until time.Time, limit int) ([]repo.OnboardingContinuationClaim, error) {
