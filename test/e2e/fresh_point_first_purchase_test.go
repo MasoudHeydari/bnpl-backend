@@ -173,6 +173,9 @@ func TestE2E_FreshPointFirstPurchaseWithMultiplePlans(t *testing.T) {
 	}
 	accept("/merchant/master-agreements/", *initial.Wizard.Master)
 
+	// The committed consent drives the real worker without a Merchant request.
+	require.NoError(t, app.ProcessMerchantOnboardingContinuations(ctx))
+
 	pick := advance()
 	require.Equal(t, "plan_selection", pick.WaitingFor)
 	require.Len(t, pick.AvailablePlans, 2)
@@ -236,6 +239,24 @@ func TestE2E_FreshPointFirstPurchaseWithMultiplePlans(t *testing.T) {
 	require.Equal(t, "annex_consent", partial.WaitingFor)
 	require.Equal(t, model.PendingReadinessAcceptancePointStatus, partial.Wizard.Points[0].Status)
 	accept("/merchant/point-annexes/", documents[1])
+	// Simulate closing the browser immediately. Use the actual registered job
+	// entrypoint without authentication or any further Advance request.
+	require.NoError(t, app.ProcessMerchantOnboardingContinuations(ctx))
+	// The base Point row is immutable; its current status is the latest
+	// append-only lifecycle event (the same authoritative projection as the API).
+	var durablePointStatus model.MerchantAcceptancePointStatus
+	require.NoError(t, db.QueryRow(ctx, `SELECT COALESCE(
+        (SELECT to_status FROM bnpl.merchant_acceptance_point_lifecycle
+         WHERE acceptance_point_id=$1 ORDER BY revision DESC LIMIT 1),
+        (SELECT status FROM bnpl.merchant_acceptance_points WHERE id=$1))`, point).Scan(&durablePointStatus))
+	require.Equal(t, model.ActiveAcceptancePointStatus, durablePointStatus)
+	var linksBeforePublication int
+	require.NoError(t, db.QueryRow(ctx, "SELECT count(*) FROM bnpl.merchant_payment_links WHERE merchant_acceptance_point_id=$1", point).Scan(&linksBeforePublication))
+	require.Zero(t, linksBeforePublication, "worker must not publish a payment link")
+	require.NoError(t, app.ProcessMerchantOnboardingContinuations(ctx), "replaying the worker is safe")
+	var activationEvents int
+	require.NoError(t, db.QueryRow(ctx, "SELECT count(*) FROM bnpl.merchant_acceptance_point_lifecycle WHERE acceptance_point_id=$1 AND to_status='active'", point).Scan(&activationEvents))
+	require.Equal(t, 1, activationEvents, "worker replay must not duplicate activation")
 	activated := advance()
 	require.Equal(t, "complete", activated.WaitingFor)
 	require.True(t, activated.Wizard.OnboardingComplete)

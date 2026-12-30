@@ -5,6 +5,7 @@ package invariants
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"strconv"
 	"strings"
 	"testing"
@@ -15,6 +16,7 @@ import (
 
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/agreementrp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantonboardingdraftrp"
+	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 	"github.com/parstis/bnpl-backend/test/support/merchanttermsfixture"
@@ -235,7 +237,76 @@ func TestMerchantMasterIssuanceOnlyForExactSealedDraft(t *testing.T) {
 	requireConstraint(t, insertConsent(another.ID, issued.DocumentSHA256, contractingSubject), "23514", "")
 	requireConstraint(t, insertConsent(owner.ID, strings.Repeat("b", 64), contractingSubject), "23514", "")
 	requireConstraint(t, insertConsent(owner.ID, issued.DocumentSHA256, model.SubjectID(uuid.New())), "23514", "")
-	require.NoError(t, insertConsent(owner.ID, issued.DocumentSHA256, contractingSubject))
+	// Use the production consent writer for a successful receipt. Its queue
+	// row is atomic with consent, including rollback after both inserts.
+	at := time.Now().UTC().Truncate(time.Microsecond)
+	accepted := model.MerchantOnboardingConsent{
+		CommandID: uuid.New(), Agreement: model.PointOfferAgreementFreeze{
+			ID: issued.ID, TemplateID: templateID, TemplateVersion: 1, DocumentSHA256: issued.DocumentSHA256,
+		},
+		MerchantProfileID: owner.ID, Actor: contractingSubject,
+		Tenant: model.TenantID(uuid.New()), Context: model.ContextID(uuid.New()), AcknowledgedAt: at,
+	}
+	rollback := errors.New("force consent rollback")
+	err = f.runtime.Conn(f.ctx, func(ctx context.Context, conn repo.Conn) error {
+		return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
+			agreementQ := agreementrp.New().Tx(tx)
+			if err := agreementQ.AppendMerchantOnboardingConsent(ctx, accepted); err != nil {
+				return err
+			}
+
+			return rollback
+		})
+	})
+	require.ErrorIs(t, err, rollback)
+	var rows int
+	require.NoError(t, f.runtime.Pool.QueryRow(f.ctx, "SELECT count(*) FROM merchant_onboarding_continuations WHERE consent_command_id=$1", accepted.CommandID).Scan(&rows))
+	require.Zero(t, rows)
+	require.NoError(t, f.runtime.Pool.QueryRow(f.ctx, "SELECT count(*) FROM merchant_onboarding_consents WHERE command_id=$1", accepted.CommandID).Scan(&rows))
+	require.Zero(t, rows)
+	require.NoError(t, f.runtime.Conn(f.ctx, func(ctx context.Context, conn repo.Conn) error {
+		return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
+			agreementQ := agreementrp.New().Tx(tx)
+			return agreementQ.AppendMerchantOnboardingConsent(ctx, accepted)
+		})
+	}))
+
+	// A crash leaves an expiring generation. A later claimant fences the
+	// first worker, which must neither finalize nor overwrite its successor.
+	claimAt := at.Add(time.Second)
+	claim := func(now time.Time) repo.OnboardingContinuationClaim {
+		t.Helper()
+		var claims []repo.OnboardingContinuationClaim
+		require.NoError(t, f.runtime.Conn(f.ctx, func(ctx context.Context, conn repo.Conn) error {
+			return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
+				var claimErr error
+				claims, claimErr = merchantonboardingdraftrp.ClaimContinuations(ctx, tx, now, now.Add(time.Minute), 1)
+				return claimErr
+			})
+		}))
+		require.Len(t, claims, 1)
+		require.Equal(t, accepted.CommandID, claims[0].ConsentCommandID)
+		return claims[0]
+	}
+	first := claim(claimAt)
+	secondAt := first.ClaimUntil.Add(time.Second)
+	successorClaim := claim(secondAt)
+	require.Equal(t, first.Generation+1, successorClaim.Generation)
+	err = f.runtime.Conn(f.ctx, func(ctx context.Context, conn repo.Conn) error {
+		return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
+			return merchantonboardingdraftrp.FinishContinuation(ctx, tx, first, secondAt, secondAt.Add(time.Minute), false)
+		})
+	})
+	require.True(t, cerr.IsCode(err, cerr.CodeConflict), "%v", err)
+	require.NoError(t, f.runtime.Conn(f.ctx, func(ctx context.Context, conn repo.Conn) error {
+		return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
+			if err := merchantonboardingdraftrp.RequireContinuationClaim(ctx, tx, successorClaim, secondAt); err != nil {
+				return err
+			}
+
+			return merchantonboardingdraftrp.FinishContinuation(ctx, tx, successorClaim, secondAt, secondAt, true)
+		})
+	}))
 	requireConstraint(t, insertConsent(owner.ID, issued.DocumentSHA256, contractingSubject), "23505", "merchant_onboarding_consents_agreement_id_key")
 
 	for _, statement := range []string{

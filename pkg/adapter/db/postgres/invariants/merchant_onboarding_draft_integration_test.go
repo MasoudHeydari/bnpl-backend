@@ -299,3 +299,66 @@ func (r *onboardingDraftReference) GetSalesChannel(_ context.Context, _ model.Ex
 func (r *onboardingDraftReference) ListSalesChannels(_ context.Context, _ model.ExternalMerchantID, _ uint32, _ string) (merchant.ListSalesChannelsResult, error) {
 	return merchant.ListSalesChannelsResult{Channels: []merchant.SalesChannelReference{r.channel}, ObservedAt: r.channel.ObservedAt}, r.failure
 }
+
+// TestMerchantOnboardingSealIndependentOfTypeAndOutlet exercises the real
+// transaction, write privilege, command receipt and profile repository.
+func TestMerchantOnboardingSealIndependentOfTypeAndOutlet(t *testing.T) {
+	f := newSecurityFixture(t)
+	f.init(t)
+	now := time.Unix(1780000000, 0).UTC()
+	registered := model.CompletedBaseRegistration
+	yes, no := true, false
+	for _, c := range []struct {
+		name   string
+		kind   model.MerchantType
+		outlet *bool
+	}{
+		{"individual_without_outlet", model.IndividualMerchantType, &no},
+		{"individual_with_outlet", model.IndividualMerchantType, &yes},
+		{"company_without_outlet", model.LegalEntityMerchantType, &no},
+		{"company_with_outlet", model.LegalEntityMerchantType, &yes},
+		{"company_unknown_outlet", model.LegalEntityMerchantType, nil},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			owner := model.ExternalMerchantID(uuid.New())
+			ref := &onboardingDraftReference{
+				merchant: merchant.MerchantRef{
+					MerchantID: owner, MerchantType: &c.kind, BaseRegistration: &registered,
+					HasPhysicalOutlet: c.outlet, CommercialStatus: merchant.OperationalStatusActive,
+					AggregateVersion: 1, ObservedAt: now, TradeName: "Test merchant",
+				},
+				channel: merchant.SalesChannelReference{
+					MerchantID: owner, ID: "selected-social", Kind: model.SocialMediaSalesChannel,
+					Status: model.ActiveSalesChannel, Version: 1, ObservedAt: now,
+					Social: &merchant.SocialDestination{PlatformCode: "network", AccountHandle: "test", PlatformLabel: "شبکه آزمایشی"},
+				},
+			}
+			uc, err := merchantparticipationuc.NewOnboardingDrafts(
+				f.runtime, merchantonboardingdraftrp.New(), merchantprofilerp.New(), commandreceiptrp.New(),
+				adapterclock.NewFixed(now, time.UTC), ref,
+			)
+			require.NoError(t, err)
+			auth := permission.AuthContext{SubjectID: model.SubjectID(uuid.New()), TenantID: model.TenantID(uuid.New()), ContextID: model.ContextID(uuid.New()), Permissions: []string{permission.MerchantParticipationsSubmitMerchant.Code}}
+			ctx := permission.WithMerchantWorkspace(f.ctx, permission.MerchantWorkspace{MerchantID: owner, Scope: model.MerchantOutletScope{Kind: model.AllMerchantOutlets}})
+			draft, err := uc.Open(ctx, auth, uuid.New(), false)
+			require.NoError(t, err)
+			selected, err := uc.SelectChannel(ctx, merchantparticipationuc.SelectOnboardingDraftChannel{
+				Auth: auth, CommandID: uuid.New(), DraftID: draft.ID, ExpectedRevision: draft.Revision, ChannelID: ref.channel.ID,
+			})
+			require.NoError(t, err)
+			input := merchantparticipationuc.SealOnboardingDraft{Auth: auth, CommandID: uuid.New(), DraftID: draft.ID, ExpectedRevision: selected.Revision}
+			sealed, err := uc.SealInitial(ctx, input)
+			require.NoError(t, err)
+			require.NotNil(t, sealed.Submission)
+			require.NotNil(t, sealed.SealedAt)
+			replay, err := uc.SealInitial(ctx, input)
+			require.NoError(t, err)
+			require.Equal(t, sealed, replay)
+			var profileCount, pointCount int
+			require.NoError(t, f.runtime.Pool.QueryRow(f.ctx, "SELECT count(*) FROM merchant_profiles WHERE external_merchant_id=$1", owner).Scan(&profileCount))
+			require.Equal(t, 1, profileCount)
+			require.NoError(t, f.runtime.Pool.QueryRow(f.ctx, "SELECT count(*) FROM merchant_acceptance_points WHERE external_merchant_id=$1", owner).Scan(&pointCount))
+			require.Zero(t, pointCount, "Seal cannot activate or create a point")
+		})
+	}
+}
