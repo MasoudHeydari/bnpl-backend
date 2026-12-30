@@ -17,14 +17,14 @@ import (
 // event's journal locator is validated but is never substituted for an FC
 // allocation posting reference or a local financial command identity.
 type CollectionAccountedNotification struct {
-	EventID          uuid.UUID
-	SnapshotID       uuid.UUID
-	SnapshotRevision int64
-	PaymentIntentID  uuid.UUID
-	PaymentAttemptID uuid.UUID
-	JournalEntryID   uuid.UUID
-	AmountMinor      uint64
-	Currency         model.Currency
+	EventID          uuid.UUID      `json:"event_id"`
+	SnapshotID       uuid.UUID      `json:"snapshot_id"`
+	SnapshotRevision int64          `json:"snapshot_revision"`
+	PaymentIntentID  uuid.UUID      `json:"payment_intent_id"`
+	PaymentAttemptID uuid.UUID      `json:"payment_attempt_id"`
+	JournalEntryID   uuid.UUID      `json:"journal_entry_id"`
+	AmountMinor      uint64         `json:"amount_minor"`
+	Currency         model.Currency `json:"currency"`
 }
 
 func (in CollectionAccountedNotification) Validate() error {

@@ -107,6 +107,7 @@ func TestE2E_CollectionAccountedKafkaAndPolling(t *testing.T) {
 		{name: "wrong intent", field: "payment_intent_id", replacement: uuid.NewString()},
 		{name: "wrong attempt", field: "payment_attempt_id", replacement: uuid.NewString()},
 		{name: "invalid journal locator", field: "journal_entry_id", replacement: uuid.Nil.String()},
+		{name: "same event with different valid journal locator", field: "journal_entry_id", replacement: uuid.NewString()},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			broken := messaging.Message{Headers: map[string][]byte{"x-event-id": msg.Headers["x-event-id"], "x-event-type": msg.Headers["x-event-type"]}, Value: msg.Value}
@@ -136,13 +137,24 @@ func TestE2E_CollectionAccountedKafkaAndPolling(t *testing.T) {
 	other := messaging.Message{Headers: map[string][]byte{"x-event-type": []byte("financial.unrelated.v1")}, Value: []byte("{}")}
 	require.NoError(t, broker.producer.Publish(fx.ctx, broker.inputTopic, other))
 	require.NoError(t, awaitEarlyPaymentDelivery(t, deliveries).err)
-	require.Eventually(t, func() bool { return broker.committedOffset(t) >= 14 }, 10*time.Second, 100*time.Millisecond)
+	require.Eventually(t, func() bool { return broker.committedOffset(t) >= 15 }, 10*time.Second, 100*time.Millisecond)
 	client, err := sarama.NewClient([]string{broker.addr}, sarama.NewConfig())
 	require.NoError(t, err)
 	defer func() { require.NoError(t, client.Close()) }()
 	end, err := client.GetOffset(broker.quarantineTopic, 0, sarama.OffsetNewest)
 	require.NoError(t, err)
-	require.EqualValues(t, 10, end, "all invalid messages must reach durable quarantine before acknowledgement")
+	require.EqualValues(t, 11, end, "all invalid messages must reach durable quarantine before acknowledgement")
+	var durableConflicts int
+	require.NoError(t, fx.db.QueryRow(fx.ctx, `SELECT count(*) FROM bnpl.integration_inbox_conflicts WHERE source_service='financial-core' AND event_id=$1 AND failure_code='event_identity_payload_mismatch' AND existing_payload_fingerprint<>incoming_payload_fingerprint`, string(msg.Headers["x-event-id"])).Scan(&durableConflicts))
+	require.GreaterOrEqual(t, durableConflicts, 5)
+	var storedJournal, receivedStatus string
+	require.NoError(t, fx.db.QueryRow(fx.ctx, `SELECT payload->>'journal_entry_id',status FROM bnpl.integration_inbox WHERE source_service='financial-core' AND event_id=$1`, string(msg.Headers["x-event-id"])).Scan(&storedJournal, &receivedStatus))
+	var original map[string]json.RawMessage
+	require.NoError(t, json.Unmarshal(msg.Value, &original))
+	var originalJournal string
+	require.NoError(t, json.Unmarshal(original["journal_entry_id"], &originalJournal))
+	require.Equal(t, originalJournal, storedJournal)
+	require.Equal(t, "processed", receivedStatus)
 
 	// A restarted consumer resumes the same group offset. New exact evidence
 	// still reconciles safely after both the quarantine and the restart.
@@ -151,7 +163,7 @@ func TestE2E_CollectionAccountedKafkaAndPolling(t *testing.T) {
 	defer stop()
 	require.NoError(t, broker.producer.Publish(fx.ctx, broker.inputTopic, msg))
 	require.NoError(t, awaitEarlyPaymentDelivery(t, deliveries).err)
-	require.Eventually(t, func() bool { return broker.committedOffset(t) >= 15 }, 10*time.Second, 100*time.Millisecond)
+	require.Eventually(t, func() bool { return broker.committedOffset(t) >= 16 }, 10*time.Second, 100*time.Millisecond)
 	require.NoError(t, fx.db.QueryRow(fx.ctx, `SELECT count(*) FROM bnpl.repayment_batch_settlements WHERE batch_id=$1`, created.Data.ID).Scan(&settlements))
 	require.Equal(t, 1, settlements)
 	require.NoError(t, fx.db.QueryRow(fx.ctx, `SELECT count(*) FROM bnpl.repayment_batch_installment_claims WHERE batch_id=$1 AND released_at IS NULL`, created.Data.ID).Scan(&claims))

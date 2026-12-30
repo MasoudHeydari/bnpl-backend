@@ -16,22 +16,22 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/repaymentbatchuc"
 )
 
-const EventType = "financial.collection-payment.accounted.v2"
+const EventType = repaymentbatchuc.CollectionAccountedEventType
 
 // Handler validates the event envelope and delegates to the existing
 // Collection reconciliation usecase. No accounting decision lives here.
 type Handler struct {
-	uc     *repaymentbatchuc.UseCase
-	logger log.Logger
+	processor *repaymentbatchuc.AccountedNotificationProcessor
+	logger    log.Logger
 }
 
-func New(uc *repaymentbatchuc.UseCase, logger log.Logger) (*Handler, error) {
+func New(processor *repaymentbatchuc.AccountedNotificationProcessor, logger log.Logger) (*Handler, error) {
 	const op = "collectionaccounted.New"
-	if uc == nil || logger == nil {
+	if processor == nil || logger == nil {
 		return nil, fmt.Errorf("%s: collection reconciliation and logger required", op)
 	}
 
-	return &Handler{uc: uc, logger: logger}, nil
+	return &Handler{processor: processor, logger: logger}, nil
 }
 
 type eventPayload struct {
@@ -90,7 +90,7 @@ func (h *Handler) Handle(ctx context.Context, msg messaging.Message) error {
 		ctx = trace.WithCorrelationID(ctx, in.EventID.String())
 	}
 
-	err = h.uc.ReconcileAccountedNotification(ctx, in)
+	err = h.processor.Process(ctx, in)
 	if err != nil {
 		if cerr.IsCode(err, cerr.CodeInvalidArgument) {
 			// Invalid evidence goes to the existing durable quarantine before

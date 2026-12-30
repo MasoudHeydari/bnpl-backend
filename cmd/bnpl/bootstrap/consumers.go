@@ -15,6 +15,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/messaging/consumers/merchantrefund"
 	"github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/messaging/consumers/paymentreconciliation"
 	"github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/messaging/consumers/paymentresult"
+	"github.com/parstis/bnpl-backend/pkg/core/usecase/repaymentbatchuc"
 )
 
 // RegisterConsumers registers startup-known Kafka message handlers.
@@ -103,7 +104,12 @@ func (a *App) RegisterConsumers() (*consumers.Registry, error) {
 	}
 
 	if topic := strings.TrimSpace(a.Config.Infrastructure.Messaging.Kafka.Topics.FinancialEvents); topic != "" {
-		handler, err := collectionaccounted.New(a.UseCases.RepaymentBatch, a.Infrastructure.Logger)
+		processor, err := repaymentbatchuc.NewAccountedNotificationProcessor(a.UseCases.RepaymentBatch, a.Repos.Inbox, a.Infrastructure.FingerprintHasher)
+		if err != nil {
+			return nil, fmt.Errorf("%s: create collection notification processor: %w", op, err)
+		}
+
+		handler, err := collectionaccounted.New(processor, a.Infrastructure.Logger)
 		if err != nil {
 			return nil, fmt.Errorf("%s: create collection accounted handler: %w", op, err)
 		}
