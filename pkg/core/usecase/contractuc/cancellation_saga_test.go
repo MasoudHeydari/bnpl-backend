@@ -1,11 +1,16 @@
 package contractuc
 
 import (
+	"context"
 	"testing"
 	"time"
 
+	"github.com/stretchr/testify/require"
+
+	"github.com/parstis/bnpl-backend/pkg/core/mock"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/saga"
+	"github.com/parstis/bnpl-backend/pkg/core/trace"
 )
 
 func TestCancellationSagaDefinitionForwardGraph(t *testing.T) {
@@ -98,4 +103,25 @@ func TestCancellationSagaRetryDelay(t *testing.T) {
 			t.Fatalf("attempt %d: got %s, want %s", tt.attempt, got, tt.want)
 		}
 	}
+}
+
+func TestCancellationCorrelationContextPreservesCallerAndDurableFallback(t *testing.T) {
+	persisted := "persisted-saga-correlation"
+	const fallback = "stable-cancellation-command-id"
+
+	provider := mock.NewProvider(t)
+	provider.EXPECT().NewTraceID().Return("worker-trace").Once()
+	provider.EXPECT().NewRequestID().Return("worker-request").Once()
+	provider.EXPECT().NewCorrelationID().Return("worker-correlation").Once()
+	ctx := trace.EnsureWorkerIdentifiers(context.Background(), provider)
+
+	durable := cancellationCorrelationContext(ctx, &persisted, fallback)
+	require.Equal(t, persisted, trace.CorrelationID(durable))
+	require.Equal(t, "worker-trace", trace.ID(durable))
+	require.Equal(t, "worker-request", trace.RequestID(durable))
+	require.False(t, trace.IsWorkerGeneratedCorrelationID(durable))
+	require.Equal(t, fallback, trace.CorrelationID(cancellationCorrelationContext(ctx, nil, fallback)))
+
+	caller := trace.WithCorrelationID(ctx, "caller-correlation")
+	require.Equal(t, "caller-correlation", trace.CorrelationID(cancellationCorrelationContext(caller, &persisted, fallback)))
 }

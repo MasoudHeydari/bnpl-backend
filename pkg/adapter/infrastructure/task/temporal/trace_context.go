@@ -2,6 +2,7 @@ package temporal
 
 import (
 	"context"
+	"fmt"
 	"strings"
 
 	"go.temporal.io/sdk/converter"
@@ -71,6 +72,8 @@ func (taskTracePropagator) ExtractToWorkflow(ctx workflow.Context, reader workfl
 }
 
 func writeTaskTrace(writer workflow.HeaderWriter, ids taskTraceIdentifiers) error {
+	const op = "temporal.writeTaskTrace"
+
 	if strings.TrimSpace(ids.Trace) == "" &&
 		strings.TrimSpace(ids.Request) == "" &&
 		strings.TrimSpace(ids.Correlation) == "" {
@@ -79,7 +82,7 @@ func writeTaskTrace(writer workflow.HeaderWriter, ids taskTraceIdentifiers) erro
 
 	payload, err := converter.GetDefaultDataConverter().ToPayload(ids)
 	if err != nil {
-		return err
+		return fmt.Errorf("%s: encode tracing header: %w", op, err)
 	}
 
 	writer.Set(taskTraceHeader, payload)
@@ -87,6 +90,8 @@ func writeTaskTrace(writer workflow.HeaderWriter, ids taskTraceIdentifiers) erro
 }
 
 func readTaskTrace(reader workflow.HeaderReader) (taskTraceIdentifiers, error) {
+	const op = "temporal.readTaskTrace"
+
 	payload, ok := reader.Get(taskTraceHeader)
 	if !ok {
 		return taskTraceIdentifiers{}, nil
@@ -94,7 +99,7 @@ func readTaskTrace(reader workflow.HeaderReader) (taskTraceIdentifiers, error) {
 
 	var ids taskTraceIdentifiers
 	if err := converter.GetDefaultDataConverter().FromPayload(payload, &ids); err != nil {
-		return taskTraceIdentifiers{}, err
+		return taskTraceIdentifiers{}, fmt.Errorf("%s: decode tracing header: %w", op, err)
 	}
 
 	return ids, nil

@@ -76,6 +76,7 @@ func TestEnsureWorkerIdentifiersMarksOnlyGeneratedCorrelation(t *testing.T) {
 	require.Equal(t, "req-gen", RequestID(ctx))
 	require.Equal(t, "corr-gen", CorrelationID(ctx))
 	require.True(t, IsWorkerGeneratedCorrelationID(ctx))
+	require.False(t, IsWorkerGeneratedCorrelationID(WithCorrelationID(ctx, CorrelationID(ctx))))
 
 	durable := WithCorrelationID(ctx, "persisted-cancellation-correlation")
 	require.Equal(t, "persisted-cancellation-correlation", CorrelationID(durable))

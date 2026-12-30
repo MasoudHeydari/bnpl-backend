@@ -395,15 +395,7 @@ func (s *cancellationExternalRequestStep) Execute(
 		reason := boundedCancellationSagaReason(err.Error())
 		return saga.StepResult{Outcome: saga.StepOutcomeReconcile, Reason: &reason}, nil
 	}
-	// Preserve the durable cancellation correlation across scheduled retries.
-	// A caller's existing correlation still takes precedence over this fallback.
-	if strings.TrimSpace(trace.CorrelationID(ctx)) == "" || trace.IsWorkerGeneratedCorrelationID(ctx) {
-		correlation := financingCancellationCommandID(contractRow).String()
-		if instance.CorrelationID != nil && strings.TrimSpace(*instance.CorrelationID) != "" {
-			correlation = *instance.CorrelationID
-		}
-		ctx = trace.WithCorrelationID(ctx, correlation)
-	}
+	ctx = cancellationCorrelationContext(ctx, instance.CorrelationID, financingCancellationCommandID(contractRow).String())
 	// Persist immutable operation before external dispatch, and always probe
 	// the exact receipt first. A missing receipt permits exact replay only.
 	_, err = commandreceipt.RunExclusive(ctx, s.pool, s.financialExecutions, commandreceipt.ExecutionRequest{
@@ -752,4 +744,18 @@ func lockCancellationCustomer(ctx context.Context, tx repo.Tx, profiles repo.Cus
 	_, err = profileQ.LockByID(ctx, contract.CustomerID)
 
 	return err
+}
+
+// cancellationCorrelationContext preserves the original durable cancellation
+// correlation unless a valid explicit caller correlation takes precedence.
+func cancellationCorrelationContext(ctx context.Context, persisted *string, fallback string) context.Context {
+	if strings.TrimSpace(trace.CorrelationID(ctx)) != "" && !trace.IsWorkerGeneratedCorrelationID(ctx) {
+		return ctx
+	}
+
+	if persisted != nil && strings.TrimSpace(*persisted) != "" {
+		return trace.WithCorrelationID(ctx, *persisted)
+	}
+
+	return trace.WithCorrelationID(ctx, fallback)
 }

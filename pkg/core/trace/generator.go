@@ -69,7 +69,14 @@ func RequestID(ctx context.Context) string {
 
 // WithCorrelationID returns a child context containing correlationID.
 func WithCorrelationID(ctx context.Context, correlationID string) context.Context {
-	return context.WithValue(ctx, correlationIDKey{}, correlationID)
+	ctx = context.WithValue(ctx, correlationIDKey{}, correlationID)
+	if ctx.Value(workerCorrelationIDKey{}) != nil {
+		// An explicit setter owns the resulting correlation even when it
+		// happens to reuse the generated fallback's string.
+		ctx = context.WithValue(ctx, workerCorrelationIDKey{}, "")
+	}
+
+	return ctx
 }
 
 // CorrelationID returns the correlation ID stored in ctx.
