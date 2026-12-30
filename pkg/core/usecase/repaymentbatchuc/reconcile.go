@@ -58,14 +58,17 @@ func (uc *UseCase) reconcile(ctx context.Context, id uuid.UUID, claim *repo.Coll
 			// before it could send Prepare. FC source lookup proved there is
 			// no accepted snapshot; replay the EXACT same source and key,
 			// never a new batch or a different payment.
-			result, err = uc.financial.Prepare(ctx, plan, row.IdempotencyKey)
+			result, err = uc.executePrepare(ctx, row, plan, claim)
+			if errors.Is(err, commandreceipt.ErrExecutionInProgress) || errors.Is(err, errReconciliationClaimSuperseded) {
+				return extcollection.Result{}, nil
+			}
 			fromPrepare = true
 		}
 	}
 
 	if err != nil {
 		if fromPrepare {
-			return extcollection.Result{}, errors.Join(err, uc.recordPrepareFailure(ctx, row, err, claim))
+			return extcollection.Result{}, err
 		}
 
 		if row.Status != model.PostedRepaymentBatchStatus {
