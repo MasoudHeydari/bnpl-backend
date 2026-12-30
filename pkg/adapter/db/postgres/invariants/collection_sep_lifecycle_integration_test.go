@@ -5,6 +5,7 @@ package invariants
 import (
 	"context"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -33,7 +34,7 @@ import (
 // Exercises the actual BNPL usecase, journal, repository and posted applier
 // against isolated PostgreSQL and the FC in-process simulator. No live funds.
 func TestCollectionSepLifecycleHistoricalReceiptAppliesOnce(t *testing.T) {
-	for _, loss := range []string{"none", "admission", "replacement", "penalty-waiver", "batch", "monthly", "prepare", "start", "overlap-single-batch", "overlap-batch-batch", "allocation-mismatch", "stale-entitlement", "stale-customer", "stale-currency", "stale-charge", "start-denied", "start-unavailable-no-intent", "receipt-conflict", "aggregate-stale"} {
+	for _, loss := range []string{"none", "admission", "replacement", "penalty-waiver", "batch", "monthly", "prepare", "start", "overlap-single-batch", "overlap-batch-batch", "allocation-mismatch", "stale-entitlement", "stale-customer", "stale-currency", "stale-charge", "start-denied", "start-unavailable-no-intent", "receipt-conflict", "aggregate-stale", "receipt-race-exact", "receipt-race-conflict"} {
 		t.Run(loss, func(t *testing.T) { exerciseCollectionSepLifecycle(t, loss) })
 	}
 }
@@ -123,6 +124,32 @@ func (c *lostCollectionCommand) StartCollectionSepReplacement(ctx context.Contex
 		return extcollection.ReplacementReceipt{}, context.DeadlineExceeded
 	}
 	return result, err
+}
+
+// Hold both independently loaded status observations at the network boundary
+// until both workers have entered Reconcile, then release them concurrently.
+type concurrentCollectionObservation struct {
+	extcollection.Client
+	ready   chan<- struct{}
+	proceed <-chan struct{}
+}
+
+func (c concurrentCollectionObservation) GetByID(ctx context.Context, id string) (extcollection.Result, error) {
+	result, err := c.Client.GetByID(ctx, id)
+	if err != nil {
+		return result, err
+	}
+	select {
+	case c.ready <- struct{}{}:
+	case <-ctx.Done():
+		return extcollection.Result{}, ctx.Err()
+	}
+	select {
+	case <-c.proceed:
+		return result, nil
+	case <-ctx.Done():
+		return extcollection.Result{}, ctx.Err()
+	}
 }
 
 func exerciseCollectionSepLifecycle(t *testing.T, loss string) {
@@ -429,6 +456,69 @@ VALUES($1,$2,'late_fee','applied',20,'IRR','customer','platform','collection-pol
 		client.aggregateOverride = 0
 	}
 	require.NoError(t, fc.RecordCollectionSEPAccounting(original.CollectionPaymentID, original.PaymentIntentID, original.PaymentAttemptID))
+	if strings.HasPrefix(loss, "receipt-race-") {
+		barrierCtx, cancel := context.WithTimeout(ctx, 20*time.Second)
+		defer cancel()
+		ready, proceed := make(chan struct{}, 2), make(chan struct{})
+		var reassessed atomic.Int32
+		errs := make(chan error, 2)
+		for i := 0; i < 2; i++ {
+			observation := &lostCollectionCommand{Client: fc}
+			if i == 1 && loss == "receipt-race-conflict" {
+				observation.corruptPosting = "receipt"
+			}
+			worker, err := repaymentbatchuc.New(f.pool, batches,
+				concurrentCollectionObservation{Client: observation, ready: ready, proceed: proceed},
+				financialcommandexecutionrp.New(), customerprofilerp.New(), installmentrp.New(), contractrp.New(), creditaccountrp.New(),
+				merchantprofilerp.New(), installmentchargerp.New(), ids, applier, clk,
+				func(context.Context, model.CustomerID) error { reassessed.Add(1); return nil })
+			require.NoError(t, err)
+			go func() {
+				_, err := worker.Reconcile(barrierCtx, plan.ID)
+				errs <- err
+			}()
+		}
+		for i := 0; i < 2; i++ {
+			select {
+			case <-ready:
+			case <-barrierCtx.Done():
+				t.Fatal("both independent workers must reach the status observation barrier")
+			}
+		}
+		close(proceed)
+		failures := 0
+		for i := 0; i < 2; i++ {
+			select {
+			case err := <-errs:
+				if err != nil {
+					failures++
+				}
+			case <-barrierCtx.Done():
+				t.Fatal("concurrent reconciliation did not finish")
+			}
+		}
+		var storedStatus, reason string
+		var settlements, activeClaims, paid int
+		require.NoError(t, f.pool.Pool.QueryRow(ctx, "SELECT status,COALESCE(last_reason_code,'') FROM repayment_batches WHERE id=$1", plan.ID).Scan(&storedStatus, &reason))
+		require.NoError(t, f.pool.Pool.QueryRow(ctx, "SELECT count(*) FROM repayment_batch_settlements WHERE batch_id=$1", plan.ID).Scan(&settlements))
+		require.NoError(t, f.pool.Pool.QueryRow(ctx, "SELECT count(*) FROM repayment_batch_installment_claims WHERE batch_id=$1 AND released_at IS NULL", plan.ID).Scan(&activeClaims))
+		require.NoError(t, f.pool.Pool.QueryRow(ctx, "SELECT count(*) FROM installments WHERE id=$1 AND status='paid'", f.installment).Scan(&paid))
+		require.NoError(t, f.pool.Pool.QueryRow(ctx, "SELECT exposure_amount_minor FROM credit_accounts WHERE id=$1", account).Scan(&exposure))
+		require.Equal(t, "posted", storedStatus)
+		require.Equal(t, 1, settlements)
+		require.Equal(t, 1, paid)
+		require.Zero(t, exposure)
+		require.Zero(t, activeClaims)
+		require.EqualValues(t, 1, reassessed.Load())
+		if loss == "receipt-race-conflict" {
+			require.Equal(t, 1, failures)
+			require.Equal(t, "financial_evidence_conflict", reason)
+		} else {
+			require.Zero(t, failures)
+			require.Empty(t, reason)
+		}
+		return
+	}
 	if loss == "allocation-mismatch" {
 		for _, mutation := range []string{"missing", "amount", "foreign", "reference"} {
 			client.corruptPosting = mutation
