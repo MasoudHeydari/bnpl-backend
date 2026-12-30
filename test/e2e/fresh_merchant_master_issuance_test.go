@@ -198,7 +198,11 @@ func TestE2E_FreshMerchantMasterIssuanceUsesSealedApplication(t *testing.T) {
 	require.NotNil(t, activated.Decision)
 	require.Equal(t, model.SystemDecisionActorType, activated.Decision.ActorType)
 	require.NotNil(t, activated.Decision.ActorID)
-	require.Equal(t, applicant.SubjectID.UUID(), *activated.Decision.ActorID)
+	var masterConsentActor uuid.UUID
+	require.NoError(t, db.QueryRow(t.Context(), `SELECT actor_subject_id FROM bnpl.merchant_onboarding_consents WHERE agreement_id=$1`, issued.Agreement.ID).Scan(&masterConsentActor))
+	require.Equal(t, signer.SubjectID.UUID(), masterConsentActor)
+	require.Equal(t, masterConsentActor, *activated.Decision.ActorID)
+	require.NotEqual(t, applicant.SubjectID.UUID(), *activated.Decision.ActorID)
 	resumed, err := app.UseCases.MerchantAgreement.ActivateOnboardingMaster(merchantCtx, merchant, issued.Agreement.ID, nil)
 	require.NoError(t, err)
 	require.True(t, resumed.Replayed)
@@ -343,7 +347,12 @@ func TestE2E_FreshMerchantMasterIssuanceUsesSealedApplication(t *testing.T) {
 	require.Equal(t, model.ActiveAgreementStatus, firstActive.Agreement.Status)
 	require.NotNil(t, firstActive.Decision)
 	require.Equal(t, model.SystemDecisionActorType, firstActive.Decision.ActorType)
-	require.Equal(t, applicant.SubjectID.UUID(), *firstActive.Decision.ActorID)
+	require.NotNil(t, firstActive.Decision.ActorID)
+	var annexConsentActor uuid.UUID
+	require.NoError(t, db.QueryRow(t.Context(), `SELECT actor_subject_id FROM bnpl.merchant_onboarding_consents WHERE agreement_id=$1`, firstAnnex.Agreement.ID).Scan(&annexConsentActor))
+	require.Equal(t, signer.SubjectID.UUID(), annexConsentActor)
+	require.Equal(t, annexConsentActor, *firstActive.Decision.ActorID)
+	require.NotEqual(t, applicant.SubjectID.UUID(), *firstActive.Decision.ActorID)
 	var sibling model.AgreementStatus
 	err = db.QueryRow(t.Context(), `SELECT status FROM bnpl.agreements WHERE id=$1`, secondAnnex.Agreement.ID).Scan(&sibling)
 	require.NoError(t, err)

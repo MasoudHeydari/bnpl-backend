@@ -27,6 +27,9 @@ services:
                 trade_name: Synthetic Shop
                 operational_status: MERCHANT_OPERATIONAL_STATUS_ACTIVE
                 merchant_version: 12
+                merchant_type: MERCHANT_TYPE_INDIVIDUAL
+                base_registration_status: BASE_REGISTRATION_STATUS_COMPLETED
+                has_physical_outlet: true
               observed_at: '2020-12-01T10:00:00Z'
         otherwise:
           error:
