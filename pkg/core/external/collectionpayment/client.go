@@ -93,7 +93,7 @@ type Result struct {
 // accounting. Provider success or a browser redirect alone never suffices.
 func (r Result) IsAuthoritativelySettled() bool {
 	if r.Status != Succeeded || r.PostingOutcome != Posted ||
-		r.CollectionPaymentID == "" || r.PostedAt == nil || r.PostedAt.IsZero() {
+		r.CollectionPaymentID == "" || r.AggregateRevision < 1 || r.PostedAt == nil || r.PostedAt.IsZero() {
 		return false
 	}
 	if r.ReceiptFirstAccounting != nil {

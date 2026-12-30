@@ -6,6 +6,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
+	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	collectionpb "github.com/parstis/bnpl-backend/gen/proto/financial/collectionpayment/v1"
@@ -53,4 +54,36 @@ func TestCollectionStatusKeepsSnapshotAndTechnicalIdentitiesSeparate(t *testing.
 	require.EqualValues(t, 1, result.SnapshotRevision)
 	require.EqualValues(t, 23, result.AggregateRevision)
 	require.False(t, result.IsAuthoritativelySettled())
+}
+
+func TestCollectionStatusRejectsMissingRevisionAndInvalidTimestamps(t *testing.T) {
+	t.Parallel()
+	wire := &collectionpb.CollectionPaymentStatusResponse{
+		Snapshot:          &collectionpb.CollectionPaymentSnapshot{CollectionPaymentId: uuid.NewString(), Source: &commonpb.BusinessSourceReference{Type: "bnpl_repayment_batch", Id: uuid.NewString()}, Revision: 1},
+		Status:            collectionpb.CollectionPaymentStatus_COLLECTION_PAYMENT_STATUS_ACCOUNTING_PENDING,
+		ProviderOutcome:   collectionpb.CollectionProviderOutcome_COLLECTION_PROVIDER_OUTCOME_SUCCEEDED,
+		PostingOutcome:    collectionpb.CollectionPostingOutcome_COLLECTION_POSTING_OUTCOME_PENDING,
+		AggregateRevision: 2,
+	}
+	completeSnapshot(wire.Snapshot)
+	for _, tc := range []struct {
+		name   string
+		mutate func(*collectionpb.CollectionPaymentStatusResponse)
+	}{
+		{"missing revision", func(v *collectionpb.CollectionPaymentStatusResponse) { v.AggregateRevision = 0 }},
+		{"negative revision", func(v *collectionpb.CollectionPaymentStatusResponse) { v.AggregateRevision = -1 }},
+		{"invalid provider paid time", func(v *collectionpb.CollectionPaymentStatusResponse) {
+			v.ProviderPaidAt = &timestamppb.Timestamp{Seconds: 1 << 60}
+		}},
+		{"invalid posted time", func(v *collectionpb.CollectionPaymentStatusResponse) {
+			v.PostedAt = &timestamppb.Timestamp{Nanos: 1_000_000_000}
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			input := proto.Clone(wire).(*collectionpb.CollectionPaymentStatusResponse)
+			tc.mutate(input)
+			_, err := parseResult(input)
+			require.Error(t, err)
+		})
+	}
 }

@@ -22,7 +22,7 @@ func TestCollectionSettlementUsesPrimaryReceiptNotSelectedAttempt(t *testing.T) 
 		HistoricalAttemptStatus: extcollection.HistoricalAttemptCanceled,
 	}
 	result := extcollection.Result{
-		CollectionPaymentID: uuid.NewString(), SourceID: uuid.New(), SnapshotRevision: 1,
+		CollectionPaymentID: uuid.NewString(), SourceID: uuid.New(), SnapshotRevision: 1, AggregateRevision: 2,
 		Status: extcollection.Succeeded, PostingOutcome: extcollection.Posted, ProviderOutcome: extcollection.ProviderUnknown,
 		PaymentIntentID: selectedIntent, PaymentAttemptID: selectedAttempt, PaymentLink: "https://example.test/sensitive",
 		PostedAt: &postedAt, ReceiptFirstAccounting: receipt,

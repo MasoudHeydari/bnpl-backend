@@ -438,6 +438,9 @@ func parseResult(s *collectionpb.CollectionPaymentStatusResponse) (external.Resu
 	r.ProviderOutcome = parseProvider(s.GetProviderOutcome())
 	r.PostingOutcome = parsePosting(s.GetPostingOutcome())
 	r.AggregateRevision = s.GetAggregateRevision()
+	if r.AggregateRevision < 1 {
+		return external.Result{}, fmt.Errorf("missing or invalid FC collection aggregate revision")
+	}
 	r.PaymentIntentID = s.GetPaymentIntentId()
 	r.PaymentAttemptID = s.GetPaymentAttemptId()
 	r.PaymentSessionID = s.GetPaymentSessionId()
@@ -448,11 +451,17 @@ func parseResult(s *collectionpb.CollectionPaymentStatusResponse) (external.Resu
 	}
 
 	if x := s.GetProviderPaidAt(); x != nil {
+		if err := x.CheckValid(); err != nil {
+			return external.Result{}, fmt.Errorf("invalid FC provider payment timestamp: %w", err)
+		}
 		t := x.AsTime()
 		r.ProviderPaidAt = &t
 	}
 
 	if x := s.GetPostedAt(); x != nil {
+		if err := x.CheckValid(); err != nil {
+			return external.Result{}, fmt.Errorf("invalid FC posting timestamp: %w", err)
+		}
 		t := x.AsTime()
 		r.PostedAt = &t
 	}
