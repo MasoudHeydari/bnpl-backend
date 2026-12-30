@@ -159,6 +159,18 @@ func (uc *UseCase) Cancel(
 							return lockInstallmentsErr
 						}
 
+						// The shared customer and installment locks also serialize Collection
+						// reservation. Do not mark the contract canceling while an already
+						// authorized repayment still needs its active obligation to settle.
+						activeClaims, claimErr := installmentQ.HasUnreleasedRepaymentClaims(ctx, contractRow.ID)
+						if claimErr != nil {
+							return claimErr
+						}
+
+						if activeClaims {
+							return contractCancellationBlockedByPaymentAttemptError()
+						}
+
 						var (
 							updated model.Contract
 							markErr error

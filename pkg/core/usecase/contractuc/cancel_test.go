@@ -364,6 +364,7 @@ func TestCancel_ActiveToCanceling(t *testing.T) {
 		Once()
 	deps.installment.EXPECT().Tx(deps.tx).Return(deps.installmentTx).Once()
 	deps.installmentTx.EXPECT().LockByContractID(ctx, contractID).Return(nil, nil).Once()
+	deps.installmentTx.EXPECT().HasUnreleasedRepaymentClaims(ctx, contractID).Return(false, nil).Once()
 
 	sagaID := model.SagaID(uuid.New())
 	deps.expectStartCancellationSaga(
@@ -488,6 +489,7 @@ func TestCancel_SagaExecuteByIDFailureReturnsUnavailable(t *testing.T) {
 		Once()
 	deps.installment.EXPECT().Tx(deps.tx).Return(deps.installmentTx).Once()
 	deps.installmentTx.EXPECT().LockByContractID(ctx, contractID).Return(nil, nil).Once()
+	deps.installmentTx.EXPECT().HasUnreleasedRepaymentClaims(ctx, contractID).Return(false, nil).Once()
 
 	sagaID := model.SagaID(uuid.New())
 	deps.expectStartCancellationSaga(
