@@ -816,6 +816,12 @@ func protectedRoutePermissions() []protectedRoutePermission {
 			Permission:  permission.MerchantParticipationsReadMerchant,
 		},
 		{
+			Method:      http.MethodGet,
+			GinPath:     "/api/v1/merchant/onboarding/sales-channels",
+			SwaggerPath: "/api/v1/merchant/onboarding/sales-channels",
+			Permission:  permission.MerchantParticipationsReadMerchant,
+		},
+		{
 			Method:      http.MethodPost,
 			GinPath:     "/api/v1/merchant/onboarding-draft/seal",
 			SwaggerPath: "/api/v1/merchant/onboarding-draft/seal",

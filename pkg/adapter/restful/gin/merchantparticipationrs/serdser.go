@@ -15,6 +15,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/pagination"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
+	"github.com/parstis/bnpl-backend/pkg/core/external/merchant"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/permission"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
@@ -1551,4 +1552,66 @@ func toPointPlanLifecycleInput(c *gin.Context, admin bool) (merchantparticipatio
 	}
 
 	return out, true
+}
+
+type onboardingSalesChannelsQuery struct {
+	PageSize  uint32 `form:"page_size" binding:"omitempty,min=1,max=100"`
+	PageToken string `form:"page_token"`
+}
+
+type onboardingSalesChannelResponse struct {
+	ID             model.ExternalSalesChannelID `json:"sales_channel_id" swaggertype:"string"`
+	Kind           model.SalesChannelKind       `json:"kind" enums:"website,social_media"`
+	Status         model.SalesChannelStatus     `json:"status" enums:"active,inactive,retired"`
+	DisplayName    *string                      `json:"display_name"`
+	ChannelVersion int64                        `json:"channel_version"`
+	PublicURL      *string                      `json:"public_url,omitempty"`
+	PlatformCode   *string                      `json:"platform_code,omitempty"`
+	AccountHandle  *string                      `json:"account_handle,omitempty"`
+}
+
+type onboardingSalesChannelsResponse struct {
+	Items         []onboardingSalesChannelResponse `json:"items"`
+	NextPageToken string                           `json:"next_page_token,omitempty"`
+	ObservedAt    time.Time                        `json:"observed_at"`
+}
+
+func toListOnboardingSalesChannelsInput(c *gin.Context) (merchantparticipationuc.ListOnboardingSalesChannelsInput, bool) {
+	auth, ok := authFromContext(c)
+	if !ok {
+		return merchantparticipationuc.ListOnboardingSalesChannelsInput{}, false
+	}
+
+	var query onboardingSalesChannelsQuery
+	if !serdser.Bind(c, &query, binding.Query) {
+		return merchantparticipationuc.ListOnboardingSalesChannelsInput{}, false
+	}
+
+	return merchantparticipationuc.ListOnboardingSalesChannelsInput{
+		Auth: auth, PageSize: query.PageSize, PageToken: query.PageToken,
+	}, true
+}
+
+func toOnboardingSalesChannelsResponse(page merchant.ListSalesChannelsResult) onboardingSalesChannelsResponse {
+	items := make([]onboardingSalesChannelResponse, 0, len(page.Channels))
+	for _, channel := range page.Channels {
+		item := onboardingSalesChannelResponse{
+			ID: channel.ID, Kind: channel.Kind, Status: channel.Status,
+			DisplayName: channel.DisplayName, ChannelVersion: channel.Version,
+		}
+		if channel.Website != nil {
+			item.PublicURL = &channel.Website.PublicURL
+		}
+
+		if channel.Social != nil {
+			item.PlatformCode = &channel.Social.PlatformCode
+			item.AccountHandle = &channel.Social.AccountHandle
+		}
+
+		items = append(items, item)
+	}
+
+	return onboardingSalesChannelsResponse{
+		Items: items, NextPageToken: page.NextPageToken, ObservedAt: page.ObservedAt,
+	}
 }

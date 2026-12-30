@@ -24,7 +24,7 @@ const (
 // OnboardingReference provides authoritative Merchant and sales channel facts.
 type OnboardingReference interface {
 	GetMerchant(context.Context, model.ExternalMerchantID) (merchant.MerchantRef, error)
-	GetSalesChannel(context.Context, model.ExternalMerchantID, model.ExternalSalesChannelID) (merchant.SalesChannelReference, error)
+	merchant.SalesChannelReferenceClient
 }
 
 // OnboardingDrafts handles private progress before Merchant participation submission.

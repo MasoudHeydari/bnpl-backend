@@ -122,3 +122,8 @@ type pointPlanLifecycleEnvelope struct {
 	Data pointPlanLifecycleResponse      `json:"data"`
 	Meta serdser.SuccessMetaNoPagination `json:"meta"`
 }
+
+type onboardingSalesChannelsEnvelope struct {
+	Data onboardingSalesChannelsResponse `json:"data"`
+	Meta serdser.SuccessMetaNoPagination `json:"meta"`
+}

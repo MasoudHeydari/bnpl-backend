@@ -37,6 +37,7 @@ const (
 	// SuccessCodeMerchantOnboardingDraft indicates private draft progress was returned.
 	SuccessCodeMerchantOnboardingDraft         SuccessCode = "MERCHANT_ONBOARDING_DRAFT_RETURNED"
 	SuccessCodeMerchantOnboardingStatus        SuccessCode = "MERCHANT_ONBOARDING_STATUS_RETURNED"
+	SuccessCodeMerchantOnboardingSalesChannels SuccessCode = "MERCHANT_ONBOARDING_SALES_CHANNELS_RETURNED"
 	SuccessCodeMerchantPointLifecycleUpdated   SuccessCode = "MERCHANT_POINT_LIFECYCLE_UPDATED"
 	SuccessCodeMerchantOnboardingAdvanced      SuccessCode = "MERCHANT_ONBOARDING_ADVANCED"
 	SuccessCodeMerchantOnboardingReviewed      SuccessCode = "MERCHANT_ONBOARDING_REVIEWED"
@@ -648,6 +649,7 @@ var (
 	SuccessMessageMerchantPointEligibilityDecided  = SuccessMessageKey{value: "success.merchant_point_eligibility_decided"}
 	SuccessMessageMerchantOnboardingDraft          = SuccessMessageKey{value: "success.merchant_onboarding_draft_returned"}
 	SuccessMessageMerchantOnboardingStatus         = SuccessMessageKey{value: "success.merchant_onboarding_status_returned"}
+	SuccessMessageMerchantOnboardingSalesChannels  = SuccessMessageKey{value: "success.merchant_onboarding_sales_channels_returned"}
 	SuccessMessageMerchantPointLifecycleUpdated    = SuccessMessageKey{value: "success.merchant_point_lifecycle_updated"}
 	SuccessMessageMerchantOnboardingAdvanced       = SuccessMessageKey{value: "success.merchant_onboarding_advanced"}
 	SuccessMessageMerchantOnboardingReviewed       = SuccessMessageKey{value: "success.merchant_onboarding_reviewed"}

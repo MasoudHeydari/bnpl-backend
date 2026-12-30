@@ -438,3 +438,5 @@ success.merchant_onboarding_reviewed: "تصمیم بررسی وضعیت استث
 success.merchant_onboarding_plans_selected: "انتخاب طرح‌های ثبت‌نام ثبت شد."
 
 checkout.sep_retry_disclosure: "پرداخت دوباره ممکن است باعث کسر موقت مجدد وجه شود. مجوز جایگزینی فقط با مرجع مالی است و وضعیت پرداخت قبلی همچنان باید بررسی شود."
+
+success.merchant_onboarding_sales_channels_returned: "کانال‌های فروش پذیرنده دریافت شدند."

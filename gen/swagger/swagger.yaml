@@ -3770,6 +3770,52 @@ definitions:
       share_bps:
         $ref: '#/definitions/model.RateBPS'
     type: object
+  merchantparticipationrs.onboardingSalesChannelResponse:
+    properties:
+      account_handle:
+        type: string
+      channel_version:
+        type: integer
+      display_name:
+        type: string
+      kind:
+        allOf:
+        - $ref: '#/definitions/model.SalesChannelKind'
+        enum:
+        - website
+        - social_media
+      platform_code:
+        type: string
+      public_url:
+        type: string
+      sales_channel_id:
+        type: string
+      status:
+        allOf:
+        - $ref: '#/definitions/model.SalesChannelStatus'
+        enum:
+        - active
+        - inactive
+        - retired
+    type: object
+  merchantparticipationrs.onboardingSalesChannelsEnvelope:
+    properties:
+      data:
+        $ref: '#/definitions/merchantparticipationrs.onboardingSalesChannelsResponse'
+      meta:
+        $ref: '#/definitions/serdser.SuccessMetaNoPagination'
+    type: object
+  merchantparticipationrs.onboardingSalesChannelsResponse:
+    properties:
+      items:
+        items:
+          $ref: '#/definitions/merchantparticipationrs.onboardingSalesChannelResponse'
+        type: array
+      next_page_token:
+        type: string
+      observed_at:
+        type: string
+    type: object
   merchantparticipationrs.onboardingWizardStatusEnvelope:
     properties:
       data:
@@ -5994,6 +6040,24 @@ definitions:
     - LowRiskTier
     - MediumRiskTier
     - HighRiskTier
+  model.SalesChannelKind:
+    enum:
+    - website
+    - social_media
+    type: string
+    x-enum-varnames:
+    - WebsiteSalesChannel
+    - SocialMediaSalesChannel
+  model.SalesChannelStatus:
+    enum:
+    - active
+    - inactive
+    - retired
+    type: string
+    x-enum-varnames:
+    - ActiveSalesChannel
+    - InactiveSalesChannel
+    - RetiredSalesChannel
   model.SepRetryMode:
     enum:
     - never_dispatched
@@ -30490,6 +30554,165 @@ paths:
       summary: Change one Point plan control
       tags:
       - Merchant Onboarding
+  /api/v1/merchant/onboarding/sales-channels:
+    get:
+      description: Requires bnpl:merchant:participations:read:merchant and a verified
+        ALL_OUTLETS workspace. Returns the current Merchant reference page including
+        inactive and retired channels; only active channels can be selected. Listing
+        does not authorize activation or purchase.
+      parameters:
+      - description: Trusted subject UUID
+        format: uuid
+        in: header
+        name: x-auth-subject-id
+        required: true
+        type: string
+      - description: Trusted tenant UUID
+        format: uuid
+        in: header
+        name: x-auth-tenant-id
+        required: true
+        type: string
+      - description: Trusted context UUID
+        format: uuid
+        in: header
+        name: x-auth-context-id
+        required: true
+        type: string
+      - description: Trusted permissions
+        example: bnpl:merchant:participations:read:merchant
+        in: header
+        name: x-auth-permissions
+        required: true
+        type: string
+      - description: Page size (default 50, maximum 100)
+        in: query
+        name: page_size
+        type: integer
+      - description: Opaque Merchant page token
+        in: query
+        name: page_token
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          headers:
+            X-Correlation-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Request-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Trace-Id:
+              description: Returned by the trace middleware
+              type: string
+          schema:
+            $ref: '#/definitions/merchantparticipationrs.onboardingSalesChannelsEnvelope'
+        "400":
+          description: Bad Request
+          headers:
+            X-Correlation-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Request-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Trace-Id:
+              description: Returned by the trace middleware
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "401":
+          description: Unauthorized
+          headers:
+            X-Correlation-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Request-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Trace-Id:
+              description: Returned by the trace middleware
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "403":
+          description: Forbidden
+          headers:
+            X-Correlation-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Request-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Trace-Id:
+              description: Returned by the trace middleware
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "404":
+          description: Not Found
+          headers:
+            X-Correlation-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Request-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Trace-Id:
+              description: Returned by the trace middleware
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "422":
+          description: Unprocessable Entity
+          headers:
+            X-Correlation-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Request-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Trace-Id:
+              description: Returned by the trace middleware
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          headers:
+            X-Correlation-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Request-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Trace-Id:
+              description: Returned by the trace middleware
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "503":
+          description: Service Unavailable
+          headers:
+            X-Correlation-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Request-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Trace-Id:
+              description: Returned by the trace middleware
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+      security:
+      - PermissionAuth: []
+      summary: List Merchant onboarding sales channels
+      tags:
+      - Merchant Onboarding Development
   /api/v1/merchant/onboarding/status:
     get:
       description: |-

@@ -144,6 +144,7 @@ func TestSwaggerDocumentsTraceHeadersAndRealisticFailures(t *testing.T) {
 
 		"/api/v1/admin/agreements/merchant-master/{id}/activate":      {},
 		"/api/v1/admin/merchant/onboarding-points/bind":               {},
+		"/api/v1/merchant/onboarding/sales-channels":                  {}, // authoritative Merchant reference may be unavailable
 		"/api/v1/merchant/onboarding-draft/channel":                   {},
 		"/api/v1/merchant/onboarding-draft/seal":                      {},
 		"/api/v1/admin/agreements/merchant-master/issue":              {},

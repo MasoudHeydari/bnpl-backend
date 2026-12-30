@@ -294,3 +294,7 @@ func (r *onboardingDraftReference) GetSalesChannel(_ context.Context, _ model.Ex
 	r.channelReads++
 	return r.channel, r.failure
 }
+
+func (r *onboardingDraftReference) ListSalesChannels(_ context.Context, _ model.ExternalMerchantID, _ uint32, _ string) (merchant.ListSalesChannelsResult, error) {
+	return merchant.ListSalesChannelsResult{Channels: []merchant.SalesChannelReference{r.channel}, ObservedAt: r.channel.ObservedAt}, r.failure
+}

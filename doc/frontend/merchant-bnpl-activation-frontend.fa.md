@@ -179,6 +179,7 @@ Base URL از تنظیمات محیط و Gateway تأمین شود؛ همهٔ م
 | GET | `/merchant/onboarding/status?draft_id={draft_id}` | P-READ | خیر | 200 |
 | POST | `/merchant/onboarding-draft?start_new=true` | P-SUBMIT | بله | 200 |
 | GET | `/merchant/onboarding-draft?draft_id={draft_id}` | P-SUBMIT | خیر | 200 |
+| GET | `/merchant/onboarding/sales-channels` | P-READ | خیر | 200 |
 | PUT | `/merchant/onboarding-draft/channel` | P-SUBMIT | بله | 200 |
 | POST | `/merchant/onboarding-draft/seal` | P-SUBMIT | بله | 200 |
 | POST | `/merchant/onboarding/applications/{draft_id}/advance` | P-READ + P-SUBMIT | خیر | 200 |
@@ -403,7 +404,7 @@ type WizardStatus = {
 {"id":"11111111-1111-4111-8111-111111111111","revision":2,"sales_channel_id":"social-channel-123","sealed":false}
 ```
 
-کانال را از اطلاعات Merchant Service انتخاب کنید. در BNPL REST فعلی endpoint فهرست Sales Channel متعلق به پذیرنده منتشر نشده؛ gRPC `ListSalesChannels` / `GetSalesChannel` بین‌سرویسی‌اند. از ID دریافتی Merchant panel استفاده کنید و قرارداد لیست خارجی را از تیم مالک بگیرید؛ endpoint فرضی مثل `/merchant/sales-channels` نسازید. آدرس سایت، handle، platform، نوع یا وضعیت را به این بدنه اضافه نکنید. Backend تعلق، فعالیت و نسخهٔ مشاهده‌شده را اعتبارسنجی می‌کند.
+کانال را از پاسخ API خواندنی BNPL یعنی `GET /api/v1/merchant/onboarding/sales-channels` انتخاب کنید. BNPL از RPC رسمی `ListSalesChannels` استفاده می‌کند. این API به P-READ و Workspace سراسری نیاز دارد و merchant_id را از هویت معتبر دریافت می‌کند؛ پارامتر merchant_id یا Idempotency-Key لازم نیست. پارامترهای اختیاری `page_size` (پیش‌فرض ۵۰، حداکثر ۱۰۰) و `page_token` برای صفحه‌بندی هستند. `data.items` شامل `sales_channel_id`، `kind`، `status`، `display_name` (nullable)، `channel_version` و حسب نوع `platform_code` / `account_handle` یا `public_url` است. `data.next_page_token` در صورت وجود صفحهٔ بعد و `data.observed_at` زمان مشاهده است. برای انتخاب فقط کانال فعال را نمایش دهید. لیست خالی ۲۰۰ با items خالی است، خطای سرویس Merchant با لیست خالی جایگزین نمی‌شود. آدرس سایت، handle، platform، نوع یا وضعیت را به این بدنه اضافه نکنید. Backend تعلق، فعالیت و نسخهٔ مشاهده‌شده را اعتبارسنجی می‌کند.
 
 ### ۶.۳. Seal — POST /api/v1/merchant/onboarding-draft/seal
 
@@ -818,7 +819,7 @@ type PointLifecycleResult = {
 | موضوع | کار Frontend / Backend |
 | --- | --- |
 | فهرست درخواست‌های Merchant | GET با draft_id درخواست دقیق را بازیابی می‌کند؛ API فهرست همهٔ Draftهای Merchant منتشر نشده. شناسهٔ انتخاب‌شده را در ناوبری scoped نگه دارید؛ فهرست محلی مرجع حقیقت نیست. |
-| Sales Channel | REST لیست کانال متعلق به Merchant باید از تیم Merchant تأمین شود؛ BNPL gRPC read دارد، رابط HTTP مصرف مرورگر ندارد. |
+| Sales Channel | فهرست خواندنی از BNPL: `GET /api/v1/merchant/onboarding/sales-channels`؛ داده‌ها از RPC رسمی Merchant و Workspace معتبر خوانده می‌شوند. |
 | Gateway Workspace | Envoy محلی و Hamravesh مسیرها و JWT و strip هدرهای Workspace دارند؛ Workspace Resolver مورد اعتماد وابستگی خارجی است. زیرساخت محیط باید resolution مجاز را فراهم کند؛ فرانت هدر trusted را spoof نکند. |
 | PDF و CORS | Gotenberg، Template و Private storage آماده باشند؛ digest DTO و بایت PDF را تطبیق دهید، expose header در صورت نیاز با زیرساخت هماهنگ شود. |
 | محیط مالی | readiness و حقیقت پول از FC؛ Fake Simulator مستقل فقط Dev و loopback، نه API مرورگر یا اثبات تسویهٔ واقعی. Swagger در هر دو Build تنها با gin.swagger.enabled فعال می‌شود. |

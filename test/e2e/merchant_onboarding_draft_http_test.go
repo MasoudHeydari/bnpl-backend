@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"testing"
 
+	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 
@@ -27,6 +28,7 @@ func TestE2E_DevelopmentMerchantOnboardingDraftUsesMerchantReference(t *testing.
 	wide := model.MerchantOutletScope{Kind: model.AllMerchantOutlets}
 	narrow := model.MerchantOutletScope{Kind: model.SelectedMerchantOutlets}
 	headers := onboardingWorkspaceHeaders(actor, social, wide)
+	verifyOnboardingSalesChannels(t, router, social, actor, wide, narrow)
 	const path = "/merchant/onboarding-draft"
 	client.post(path, withNewCommand(onboardingWorkspaceHeaders(actor, social, narrow)), nil, http.StatusForbidden)
 
@@ -244,4 +246,70 @@ func verifyDevelopmentPointEligibility(
 	client.decode(client.post(path, approve, body, http.StatusOK), &state)
 	require.Equal(t, "approved", state.Data.Status)
 	require.EqualValues(t, 1, state.Data.Revision, "the receipt replays without issuing another approval")
+}
+
+func verifyOnboardingSalesChannels(
+	t *testing.T,
+	router *gin.Engine,
+	merchant model.ExternalMerchantID,
+	submitter permission.AuthContext,
+	wide model.MerchantOutletScope,
+	narrow model.MerchantOutletScope,
+) {
+	t.Helper()
+	const path = "/api/v1/merchant/onboarding/sales-channels"
+
+	reader := localFakeProviderActor(permission.MerchantParticipationsReadMerchant)
+	readHeaders := onboardingWorkspaceHeaders(reader, merchant, wide)
+	callFakePartnerCheckout(t, router, fakePartnerRequest{
+		method: http.MethodGet, path: path,
+		headers: onboardingWorkspaceHeaders(submitter, merchant, wide), status: http.StatusForbidden,
+	})
+	callFakePartnerCheckout(t, router, fakePartnerRequest{
+		method: http.MethodGet, path: path,
+		headers: onboardingWorkspaceHeaders(reader, merchant, narrow), status: http.StatusForbidden,
+	})
+	callFakePartnerCheckout(t, router, fakePartnerRequest{
+		method: http.MethodGet, path: path + "?page_size=101", headers: readHeaders, status: http.StatusUnprocessableEntity,
+	})
+
+	callFakePartnerCheckout(t, router, fakePartnerRequest{
+		method: http.MethodGet, path: path + "?page_size=2", headers: readHeaders, status: http.StatusServiceUnavailable,
+	})
+	response := callFakePartnerCheckout(t, router, fakePartnerRequest{
+		method: http.MethodGet, path: path, headers: readHeaders, status: http.StatusOK,
+	})
+	require.Equal(t, "private, no-store", response.Header().Get("Cache-Control"))
+	var channels struct {
+		Data struct {
+			Items []struct {
+				ID            string  `json:"sales_channel_id"`
+				DisplayName   *string `json:"display_name"`
+				Status        string  `json:"status"`
+				AccountHandle string  `json:"account_handle"`
+				PublicURL     string  `json:"public_url"`
+			} `json:"items"`
+			Next string `json:"next_page_token"`
+		} `json:"data"`
+	}
+	require.NoError(t, json.Unmarshal(response.Body.Bytes(), &channels))
+	require.Len(t, channels.Data.Items, 3)
+	require.Equal(t, "synthetic-social-channel", channels.Data.Items[0].ID)
+	require.NotNil(t, channels.Data.Items[0].DisplayName)
+	require.Equal(t, "Synthetic social shop", *channels.Data.Items[0].DisplayName)
+	require.Equal(t, "test-shop", channels.Data.Items[0].AccountHandle)
+	require.Equal(t, "retired", channels.Data.Items[1].Status)
+	require.Equal(t, "https://second-shop.example.test", channels.Data.Items[2].PublicURL)
+
+	response = callFakePartnerCheckout(t, router, fakePartnerRequest{
+		method: http.MethodGet, path: path + "?page_size=1", headers: readHeaders, status: http.StatusOK,
+	})
+	require.NoError(t, json.Unmarshal(response.Body.Bytes(), &channels))
+	require.Len(t, channels.Data.Items, 1)
+	require.Equal(t, "second:synthetic", channels.Data.Next)
+
+	callFakePartnerCheckout(t, router, fakePartnerRequest{
+		method: http.MethodGet, path: path + "?merchant_id=" + merchant.String(),
+		headers: onboardingWorkspaceHeaders(reader, model.ExternalMerchantID(uuid.New()), wide), status: http.StatusNotFound,
+	})
 }

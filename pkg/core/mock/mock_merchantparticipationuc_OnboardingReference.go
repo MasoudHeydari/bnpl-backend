@@ -106,8 +106,8 @@ func (_c *OnboardingReference_GetMerchant_Call) RunAndReturn(run func(context1 c
 }
 
 // GetSalesChannel provides a mock function for the type OnboardingReference
-func (_mock *OnboardingReference) GetSalesChannel(context1 context.Context, externalMerchantID model.ExternalMerchantID, externalSalesChannelID model.ExternalSalesChannelID) (merchant.SalesChannelReference, error) {
-	ret := _mock.Called(context1, externalMerchantID, externalSalesChannelID)
+func (_mock *OnboardingReference) GetSalesChannel(ctx context.Context, merchantID model.ExternalMerchantID, channelID model.ExternalSalesChannelID) (merchant.SalesChannelReference, error) {
+	ret := _mock.Called(ctx, merchantID, channelID)
 
 	if len(ret) == 0 {
 		panic("no return value specified for GetSalesChannel")
@@ -116,15 +116,15 @@ func (_mock *OnboardingReference) GetSalesChannel(context1 context.Context, exte
 	var r0 merchant.SalesChannelReference
 	var r1 error
 	if returnFunc, ok := ret.Get(0).(func(context.Context, model.ExternalMerchantID, model.ExternalSalesChannelID) (merchant.SalesChannelReference, error)); ok {
-		return returnFunc(context1, externalMerchantID, externalSalesChannelID)
+		return returnFunc(ctx, merchantID, channelID)
 	}
 	if returnFunc, ok := ret.Get(0).(func(context.Context, model.ExternalMerchantID, model.ExternalSalesChannelID) merchant.SalesChannelReference); ok {
-		r0 = returnFunc(context1, externalMerchantID, externalSalesChannelID)
+		r0 = returnFunc(ctx, merchantID, channelID)
 	} else {
 		r0 = ret.Get(0).(merchant.SalesChannelReference)
 	}
 	if returnFunc, ok := ret.Get(1).(func(context.Context, model.ExternalMerchantID, model.ExternalSalesChannelID) error); ok {
-		r1 = returnFunc(context1, externalMerchantID, externalSalesChannelID)
+		r1 = returnFunc(ctx, merchantID, channelID)
 	} else {
 		r1 = ret.Error(1)
 	}
@@ -137,14 +137,14 @@ type OnboardingReference_GetSalesChannel_Call struct {
 }
 
 // GetSalesChannel is a helper method to define mock.On call
-//   - context1 context.Context
-//   - externalMerchantID model.ExternalMerchantID
-//   - externalSalesChannelID model.ExternalSalesChannelID
-func (_e *OnboardingReference_Expecter) GetSalesChannel(context1 any, externalMerchantID any, externalSalesChannelID any) *OnboardingReference_GetSalesChannel_Call {
-	return &OnboardingReference_GetSalesChannel_Call{Call: _e.mock.On("GetSalesChannel", context1, externalMerchantID, externalSalesChannelID)}
+//   - ctx context.Context
+//   - merchantID model.ExternalMerchantID
+//   - channelID model.ExternalSalesChannelID
+func (_e *OnboardingReference_Expecter) GetSalesChannel(ctx any, merchantID any, channelID any) *OnboardingReference_GetSalesChannel_Call {
+	return &OnboardingReference_GetSalesChannel_Call{Call: _e.mock.On("GetSalesChannel", ctx, merchantID, channelID)}
 }
 
-func (_c *OnboardingReference_GetSalesChannel_Call) Run(run func(context1 context.Context, externalMerchantID model.ExternalMerchantID, externalSalesChannelID model.ExternalSalesChannelID)) *OnboardingReference_GetSalesChannel_Call {
+func (_c *OnboardingReference_GetSalesChannel_Call) Run(run func(ctx context.Context, merchantID model.ExternalMerchantID, channelID model.ExternalSalesChannelID)) *OnboardingReference_GetSalesChannel_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
@@ -172,7 +172,85 @@ func (_c *OnboardingReference_GetSalesChannel_Call) Return(salesChannelReference
 	return _c
 }
 
-func (_c *OnboardingReference_GetSalesChannel_Call) RunAndReturn(run func(context1 context.Context, externalMerchantID model.ExternalMerchantID, externalSalesChannelID model.ExternalSalesChannelID) (merchant.SalesChannelReference, error)) *OnboardingReference_GetSalesChannel_Call {
+func (_c *OnboardingReference_GetSalesChannel_Call) RunAndReturn(run func(ctx context.Context, merchantID model.ExternalMerchantID, channelID model.ExternalSalesChannelID) (merchant.SalesChannelReference, error)) *OnboardingReference_GetSalesChannel_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// ListSalesChannels provides a mock function for the type OnboardingReference
+func (_mock *OnboardingReference) ListSalesChannels(ctx context.Context, merchantID model.ExternalMerchantID, pageSize uint32, pageToken string) (merchant.ListSalesChannelsResult, error) {
+	ret := _mock.Called(ctx, merchantID, pageSize, pageToken)
+
+	if len(ret) == 0 {
+		panic("no return value specified for ListSalesChannels")
+	}
+
+	var r0 merchant.ListSalesChannelsResult
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, model.ExternalMerchantID, uint32, string) (merchant.ListSalesChannelsResult, error)); ok {
+		return returnFunc(ctx, merchantID, pageSize, pageToken)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, model.ExternalMerchantID, uint32, string) merchant.ListSalesChannelsResult); ok {
+		r0 = returnFunc(ctx, merchantID, pageSize, pageToken)
+	} else {
+		r0 = ret.Get(0).(merchant.ListSalesChannelsResult)
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, model.ExternalMerchantID, uint32, string) error); ok {
+		r1 = returnFunc(ctx, merchantID, pageSize, pageToken)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// OnboardingReference_ListSalesChannels_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ListSalesChannels'
+type OnboardingReference_ListSalesChannels_Call struct {
+	*mock.Call
+}
+
+// ListSalesChannels is a helper method to define mock.On call
+//   - ctx context.Context
+//   - merchantID model.ExternalMerchantID
+//   - pageSize uint32
+//   - pageToken string
+func (_e *OnboardingReference_Expecter) ListSalesChannels(ctx any, merchantID any, pageSize any, pageToken any) *OnboardingReference_ListSalesChannels_Call {
+	return &OnboardingReference_ListSalesChannels_Call{Call: _e.mock.On("ListSalesChannels", ctx, merchantID, pageSize, pageToken)}
+}
+
+func (_c *OnboardingReference_ListSalesChannels_Call) Run(run func(ctx context.Context, merchantID model.ExternalMerchantID, pageSize uint32, pageToken string)) *OnboardingReference_ListSalesChannels_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 model.ExternalMerchantID
+		if args[1] != nil {
+			arg1 = args[1].(model.ExternalMerchantID)
+		}
+		var arg2 uint32
+		if args[2] != nil {
+			arg2 = args[2].(uint32)
+		}
+		var arg3 string
+		if args[3] != nil {
+			arg3 = args[3].(string)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+			arg3,
+		)
+	})
+	return _c
+}
+
+func (_c *OnboardingReference_ListSalesChannels_Call) Return(listSalesChannelsResult merchant.ListSalesChannelsResult, err error) *OnboardingReference_ListSalesChannels_Call {
+	_c.Call.Return(listSalesChannelsResult, err)
+	return _c
+}
+
+func (_c *OnboardingReference_ListSalesChannels_Call) RunAndReturn(run func(ctx context.Context, merchantID model.ExternalMerchantID, pageSize uint32, pageToken string) (merchant.ListSalesChannelsResult, error)) *OnboardingReference_ListSalesChannels_Call {
 	_c.Call.Return(run)
 	return _c
 }

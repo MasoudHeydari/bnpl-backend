@@ -511,6 +511,16 @@
   route:
     cluster: "bnpl_backend"
     timeout: 30s
+# Merchant onboarding channel discovery uses the same authenticated workspace.
+- match:
+    path: "/api/v1/merchant/onboarding/sales-channels"
+    headers:
+      - name: ":method"
+        string_match:
+          exact: "GET"
+  route:
+    cluster: "bnpl_backend"
+    timeout: 30s
 # Merchant onboarding: exact application and point operations. Gateway JWT
 # remains required for every operation; BNPL enforces workspace + permissions.
 # These mutation routes have no retry policy. Never publish simulator routes.

@@ -231,6 +231,43 @@ services:
         rules:
           - match:
               merchant_id: 8ae8a0b4-377f-4731-9c25-a44a3afaf201
+              page_size: 2
+              page_token: ''
+            error:
+              code: UNAVAILABLE
+              message: Synthetic reference temporarily unavailable
+          - match:
+              merchant_id: 8ae8a0b4-377f-4731-9c25-a44a3afaf201
+              page_size: 50
+              page_token: ''
+            response:
+              sales_channels:
+                - merchant_id: 8ae8a0b4-377f-4731-9c25-a44a3afaf201
+                  sales_channel_id: synthetic-social-channel
+                  type: SALES_CHANNEL_TYPE_SOCIAL_ACCOUNT
+                  status: SALES_CHANNEL_STATUS_ACTIVE
+                  display_name: Synthetic social shop
+                  channel_version: 2
+                  social_account:
+                    platform_code: synthetic-network
+                    account_handle: test-shop
+                - merchant_id: 8ae8a0b4-377f-4731-9c25-a44a3afaf201
+                  sales_channel_id: synthetic-website-channel
+                  type: SALES_CHANNEL_TYPE_WEBSITE
+                  status: SALES_CHANNEL_STATUS_RETIRED
+                  channel_version: 3
+                  website:
+                    public_url: https://synthetic.example.test
+                - merchant_id: 8ae8a0b4-377f-4731-9c25-a44a3afaf201
+                  sales_channel_id: synthetic-website-channel-active
+                  type: SALES_CHANNEL_TYPE_WEBSITE
+                  status: SALES_CHANNEL_STATUS_ACTIVE
+                  channel_version: 1
+                  website:
+                    public_url: https://second-shop.example.test
+              observed_at: '2026-01-01T10:00:00Z'
+          - match:
+              merchant_id: 8ae8a0b4-377f-4731-9c25-a44a3afaf201
               page_size: 1
               page_token: ''
             response:

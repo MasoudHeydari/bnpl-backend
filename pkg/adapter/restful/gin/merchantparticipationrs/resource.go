@@ -32,6 +32,13 @@ func RegisterDevelopmentOnboarding(router *gin.RouterGroup, drafts *merchantpart
 	group.GET("", rs.getOnboardingDraft)
 	group.PUT("/channel", rs.selectOnboardingChannel)
 	group.POST("/seal", rs.sealOnboardingDraft)
+	router.GET(
+		"/merchant/onboarding/sales-channels",
+		auth.RequireAny(permission.MerchantParticipationsReadMerchant),
+		auth.RequireMerchantWorkspace(),
+		auth.RequireAllMerchantOutlets(),
+		rs.listOnboardingSalesChannels,
+	)
 }
 
 type developmentOnboardingResource struct {
