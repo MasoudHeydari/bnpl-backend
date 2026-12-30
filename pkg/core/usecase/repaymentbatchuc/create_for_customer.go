@@ -14,8 +14,8 @@ import (
 )
 
 // Obligation is the BNPL-owned contractual snapshot used for building a
-// collection. No Financial Core claim/recognition reference is inferred from
-// MerchantEntitlementID, and no customer request contains allocation rules.
+// collection. The FC V10 principal-only rule may use the existing recognized
+// MerchantEntitlementID; no customer request contains allocation rules.
 type Obligation struct {
 	Installment   model.Installment
 	Contract      model.Contract
@@ -25,18 +25,17 @@ type Obligation struct {
 	PayableMinor  uint64
 }
 
-// FinancialInstructions contain FC-authorized economic references for an
-// existing BNPL obligation. The resolver must obtain the versioned relationship,
-// funding shares, recognition reference and distribution rules from a trusted
-// Financial provisioning integration, NEVER from the customer's HTTP payload.
+// FinancialInstructions contain authorized economic references for an
+// existing BNPL obligation. FC V10 permits principal-only instructions based
+// on recognized entitlement evidence and the BNPL allocation rule. Other
+// funding relationships require their own authority, never HTTP input.
 type FinancialInstructions struct {
 	FundingShares []collectionpayment.FundingShare
 	Components    []collectionpayment.Component
 }
 
-// FinancialInstructionsResolver supplies only financial terms; BNPL owns
-// customer, contract, installment, merchant and product identity. The FC CollectionPayment v1 (target draft)
-// handoff does not yet publish a concrete RPC for this provisioning step.
+// FinancialInstructionsResolver supplies only authorized financial terms;
+// BNPL owns customer, contract, installment, merchant and product identity.
 type FinancialInstructionsResolver interface {
 	Resolve(ctx context.Context, obligations []Obligation) ([]FinancialInstructions, error)
 }

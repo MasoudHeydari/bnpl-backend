@@ -1014,25 +1014,14 @@ func (a *App) NewUseCases() (UseCases, error) {
 		return UseCases{}, fmt.Errorf("%s: initialize repayment batch use case: %w", op, err)
 	}
 
-	// TODO(FC_REPAYMENT_BATCH): Wire the authoritative Financial Core financial instructions resolver.
-	// FinancialInstructionsResolver remains unset (fail-closed ServiceUnavailable).
-	//
-	// Evidence from FC CollectionPayment PrepareCollectionPaymentRequest:
-	// each item requires CollectionFundingShare (funding_share_id,
-	// financial_relationship_id, funder) and CollectionComponent allocations
-	// with distribution_rule_reference/version plus recognition_reference for
-	// RECEIVABLE_RECOVERY. BNPL durably stores only
-	// contracts.financial_merchant_entitlement_id (RecordMerchantEntitlement).
-	// Merchant entitlement RPCs do not return funding shares, recognition
-	// references, or distribution rules. Single-installment repayment uses
-	// PrepareCollectionObligation (ExistingReceivable + entitlement id) and
-	// does not supply those CollectionPayment fields either.
-	//
-	// Do not invent funding-share IDs, recognition references, or distribution
-	// rules from merchant entitlement presence alone. Wire
-	// WithFinancialInstructionsResolver only after FC publishes an
-	// authoritative BNPL-facing provisioning contract that returns those
-	// fields for an existing entitlement.
+	// FC V10 explicitly authorizes the persisted merchant entitlement for
+	// the principal-only allocation rule. Other economic components still
+	// require their own authoritative allocation contract.
+	principalInstructions, err := repaymentbatchuc.NewPrincipalFinancialInstructionsResolver(a.Infrastructure.DomainUUIDGenerator)
+	if err != nil {
+		return UseCases{}, fmt.Errorf("%s: initialize principal collection instructions: %w", op, err)
+	}
+	repaymentBatchUseCase.WithFinancialInstructionsResolver(principalInstructions)
 
 	financingPlanUseCase, err := financingplanuc.New(a.Pool, a.Repos.FinancingPlan, a.Infrastructure.Clock, commandreceiptrp.New())
 	if err != nil {

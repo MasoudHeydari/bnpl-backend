@@ -48,8 +48,7 @@ type UseCase struct {
 }
 
 // New requires all local lifecycle, ownership and plan creation dependencies.
-// Resolution of authoritative financial instructions remains a separate,
-// optional capability until the external provisioning contract is available.
+// The composition root supplies the authorized financial instructions resolver.
 func New(
 	pool repo.Pool,
 	batches repo.RepaymentBatch,
@@ -144,9 +143,8 @@ func New(
 
 func (uc *UseCase) now() time.Time { return uc.clock.Now().UTC() }
 
-// WithFinancialInstructionsResolver must be called only with a trusted adapter
-// whose data originates from authorized Financial provisioning. A missing
-// resolver always fails closed and does not reserve customer installments.
+// WithFinancialInstructionsResolver binds the authorized allocation rule.
+// A missing resolver always fails closed without reserving installments.
 func (uc *UseCase) WithFinancialInstructionsResolver(resolver FinancialInstructionsResolver) *UseCase {
 	uc.instructions = resolver
 	return uc
