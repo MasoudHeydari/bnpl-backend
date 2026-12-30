@@ -52,7 +52,18 @@ func (q collectionHealthyStartScheduleQueryer) Advance(ctx context.Context, id u
 		}
 	}
 
-	return q.RepaymentBatchTxQueryer.Advance(ctx, id, version, next, financialID, revision, poll, reason, at, healthy)
+	return q.RepaymentBatchTxQueryer.Advance(
+		ctx,
+		id,
+		version,
+		next,
+		financialID,
+		revision,
+		poll,
+		reason,
+		at,
+		healthy,
+	)
 }
 
 type collectionHealthyStartGetBarrier struct {
@@ -64,7 +75,14 @@ type collectionHealthyStartGetBarrier struct {
 }
 
 func (b *collectionHealthyStartGetBarrier) Start(ctx context.Context, id, key, provider string, urls extcollection.ReturnURLs, revision int64) (extcollection.Result, error) {
-	r, err := b.Client.Start(ctx, id, key, provider, urls, revision)
+	r, err := b.Client.Start(
+		ctx,
+		id,
+		key,
+		provider,
+		urls,
+		revision,
+	)
 	if err == nil {
 		b.started.Store(true)
 	}

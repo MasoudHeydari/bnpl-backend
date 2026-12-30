@@ -99,17 +99,39 @@ func (uc *UseCase) executeStart(
 					pollAt = claim.ClaimUntil
 				}
 
-				_, err = batchesQ.BindStart(ctx, current.ID, command.Key, fingerprint, payload, now, pollAt)
+				_, err = batchesQ.BindStart(
+					ctx,
+					current.ID,
+					command.Key,
+					fingerprint,
+					payload,
+					now,
+					pollAt,
+				)
 				return err
 			},
 			PersistDispatchFailure: func(ctx context.Context, tx repo.Tx, cause error) error {
-				return uc.recordStartFailure(ctx, tx, row, command, cause, claim != nil)
+				return uc.recordStartFailure(
+					ctx,
+					tx,
+					row,
+					command,
+					cause,
+					claim != nil,
+				)
 			},
 		},
 		func(ctx context.Context) (collectionStartAcknowledgement, error) {
 			dispatched = true
 			var err error
-			result, err = uc.financial.Start(ctx, command.CollectionID, command.Key, command.Provider, command.URLs, command.Revision)
+			result, err = uc.financial.Start(
+				ctx,
+				command.CollectionID,
+				command.Key,
+				command.Provider,
+				command.URLs,
+				command.Revision,
+			)
 			sendErr = err
 			if err != nil {
 				return collectionStartAcknowledgement{}, err
@@ -130,7 +152,14 @@ func (uc *UseCase) executeStart(
 			// A refusal may arrive after lease takeover. It is evidence about
 			// this immutable command, not authorization to erase the newer
 			// execution or its successful acknowledgement.
-			err = errors.Join(err, uc.recordLateStartRefusal(ctx, row, command, commandID, dispatchGeneration, sendErr))
+			err = errors.Join(err, uc.recordLateStartRefusal(
+				ctx,
+				row,
+				command,
+				commandID,
+				dispatchGeneration,
+				sendErr,
+			))
 		}
 
 		return extcollection.Result{}, err
@@ -173,7 +202,14 @@ func (uc *UseCase) recordLateStartRefusal(
 				return nil
 			}
 
-			return uc.recordStartFailure(ctx, tx, row, command, cause, true)
+			return uc.recordStartFailure(
+				ctx,
+				tx,
+				row,
+				command,
+				cause,
+				true,
+			)
 		})
 	})
 }

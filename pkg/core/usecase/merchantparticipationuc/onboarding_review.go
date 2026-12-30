@@ -77,25 +77,33 @@ func (u *OnboardingDrafts) ReviewApplication(ctx context.Context, sources Onboar
 		Tenant  model.TenantID
 		Context model.ContextID
 	}{in, auth.SubjectID, auth.TenantID, auth.ContextID}
-	out, _, err := commandreceipt.RunInPool(ctx, u.pool, u.receipts, in.CommandID, onboardingReviewDecisionOperation, intent, func(ctx context.Context, tx repo.Tx) (model.OnboardingApplicationReview, error) {
-		facts, prior, err := u.lockApplicationReview(ctx, tx, sources, in.MerchantID, in.DraftID)
-		if err != nil {
-			return model.OnboardingApplicationReview{}, err
-		}
-		local := projectOnboardingWizard(facts, u.clock.Now().UTC())
-		if prior.Revision != in.ExpectedRevision || (to == model.RejectedOnboardingReviewStatus && local.CurrentStage != prior.Stage) || local.OnboardingComplete || !prior.Status.AllowsTransition(to, model.AdminDecisionActorType) {
-			return model.OnboardingApplicationReview{}, cerr.Conflict(model.ErrInvalidOnboardingReview)
-		}
-		event := model.OnboardingApplicationReview{DraftID: in.DraftID, MerchantID: in.MerchantID, Revision: prior.Revision + 1, Stage: prior.Stage, Status: to, ReasonCode: code, Reason: in.Reason, ActorType: model.AdminDecisionActorType, Actor: auth.SubjectID, Tenant: auth.TenantID, Context: auth.ContextID, CommandID: in.CommandID, OccurredAt: u.clock.Now().UTC().Truncate(time.Microsecond)}
-		draftsQ := u.drafts.Tx(tx)
-		if err := draftsQ.AppendReview(ctx, event); err != nil {
-			return model.OnboardingApplicationReview{}, err
-		}
-		if err := sources.ScheduleDecision(ctx, tx, event, facts); err != nil {
-			return model.OnboardingApplicationReview{}, err
-		}
-		return event, nil
-	})
+	out, _, err := commandreceipt.RunInPool(
+		ctx,
+		u.pool,
+		u.receipts,
+		in.CommandID,
+		onboardingReviewDecisionOperation,
+		intent,
+		func(ctx context.Context, tx repo.Tx) (model.OnboardingApplicationReview, error) {
+			facts, prior, err := u.lockApplicationReview(ctx, tx, sources, in.MerchantID, in.DraftID)
+			if err != nil {
+				return model.OnboardingApplicationReview{}, err
+			}
+			local := projectOnboardingWizard(facts, u.clock.Now().UTC())
+			if prior.Revision != in.ExpectedRevision || (to == model.RejectedOnboardingReviewStatus && local.CurrentStage != prior.Stage) || local.OnboardingComplete || !prior.Status.AllowsTransition(to, model.AdminDecisionActorType) {
+				return model.OnboardingApplicationReview{}, cerr.Conflict(model.ErrInvalidOnboardingReview)
+			}
+			event := model.OnboardingApplicationReview{DraftID: in.DraftID, MerchantID: in.MerchantID, Revision: prior.Revision + 1, Stage: prior.Stage, Status: to, ReasonCode: code, Reason: in.Reason, ActorType: model.AdminDecisionActorType, Actor: auth.SubjectID, Tenant: auth.TenantID, Context: auth.ContextID, CommandID: in.CommandID, OccurredAt: u.clock.Now().UTC().Truncate(time.Microsecond)}
+			draftsQ := u.drafts.Tx(tx)
+			if err := draftsQ.AppendReview(ctx, event); err != nil {
+				return model.OnboardingApplicationReview{}, err
+			}
+			if err := sources.ScheduleDecision(ctx, tx, event, facts); err != nil {
+				return model.OnboardingApplicationReview{}, err
+			}
+			return event, nil
+		},
+	)
 	return out, err
 }
 

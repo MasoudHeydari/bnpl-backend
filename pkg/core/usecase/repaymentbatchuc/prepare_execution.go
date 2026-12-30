@@ -112,7 +112,13 @@ func (uc *UseCase) executePrepare(
 				return nil
 			},
 			PersistDispatchFailure: func(ctx context.Context, tx repo.Tx, cause error) error {
-				return uc.recordPrepareFailureInTx(ctx, tx, row, cause, claim != nil)
+				return uc.recordPrepareFailureInTx(
+					ctx,
+					tx,
+					row,
+					cause,
+					claim != nil,
+				)
 			},
 		},
 		func(ctx context.Context) (collectionPrepareAcknowledgement, error) {
@@ -138,7 +144,13 @@ func (uc *UseCase) executePrepare(
 
 	if err != nil {
 		if dispatched && sendErr != nil && prepareNeedsExplicitRetry(collectionCommandFailureReason("prepare_", sendErr)) {
-			err = errors.Join(err, uc.recordLatePrepareRefusal(ctx, row, commandID, dispatchGeneration, sendErr))
+			err = errors.Join(err, uc.recordLatePrepareRefusal(
+				ctx,
+				row,
+				commandID,
+				dispatchGeneration,
+				sendErr,
+			))
 		}
 
 		return extcollection.Result{}, err
@@ -182,7 +194,13 @@ func (uc *UseCase) recordLatePrepareRefusal(
 				return nil
 			}
 
-			return uc.recordPrepareFailureInTx(ctx, tx, row, cause, true)
+			return uc.recordPrepareFailureInTx(
+				ctx,
+				tx,
+				row,
+				cause,
+				true,
+			)
 		})
 	})
 }

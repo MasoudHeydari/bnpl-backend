@@ -77,7 +77,15 @@ func RequireContinuationClaim(ctx context.Context, tx repo.Tx, claim repo.Onboar
 	_, err := postgres.QueryOne[struct {
 		ID uuid.UUID `db:"consent_command_id"`
 	}](
-		ctx, postgres.MustTx(tx), op, query, claim.ConsentCommandID, claim.DraftID, claim.Generation, claim.ClaimUntil.UTC(), now.UTC(),
+		ctx,
+		postgres.MustTx(tx),
+		op,
+		query,
+		claim.ConsentCommandID,
+		claim.DraftID,
+		claim.Generation,
+		claim.ClaimUntil.UTC(),
+		now.UTC(),
 	)
 	if cerr.IsCode(err, cerr.CodeResourceNotFound) {
 		return cerr.Conflict(fmt.Errorf("%s: continuation lease is not current", op))
@@ -93,7 +101,14 @@ func FinishContinuation(ctx context.Context, tx repo.Tx, claim repo.OnboardingCo
 	if complete {
 		disposition = repo.OnboardingContinuationCompleted
 	}
-	return FinishContinuationDisposition(ctx, tx, claim, now, retryAt, disposition)
+	return FinishContinuationDisposition(
+		ctx,
+		tx,
+		claim,
+		now,
+		retryAt,
+		disposition,
+	)
 }
 
 func FinishContinuationDisposition(ctx context.Context, tx repo.Tx, claim repo.OnboardingContinuationClaim, now, retryAt time.Time, disposition repo.OnboardingContinuationDisposition) error {
@@ -111,8 +126,17 @@ func FinishContinuationDisposition(ctx context.Context, tx repo.Tx, claim repo.O
         AND next_attempt_at > $5 AND completed_at IS NULL AND disposition='ready'`
 	queryer := postgres.MustTx(tx)
 	affected, err := queryer.Exec(
-		ctx, query, claim.ConsentCommandID, claim.DraftID, claim.Generation, claim.ClaimUntil.UTC(),
-		now.UTC(), disposition.IsTerminal(), disposition.IsRunnable(), retryAt.UTC(), disposition,
+		ctx,
+		query,
+		claim.ConsentCommandID,
+		claim.DraftID,
+		claim.Generation,
+		claim.ClaimUntil.UTC(),
+		now.UTC(),
+		disposition.IsTerminal(),
+		disposition.IsRunnable(),
+		retryAt.UTC(),
+		disposition,
 	)
 	if err != nil {
 		return fmt.Errorf("%s: %w", op, postgres.MapError(err))
@@ -150,7 +174,13 @@ func ScheduleReviewContinuation(ctx context.Context, tx repo.Tx, event model.Onb
 	const fence = `UPDATE merchant_onboarding_continuations
         SET generation=generation+1, disposition=$2, completed_at=$3
         WHERE draft_id=$1 AND completed_at IS NULL`
-	if _, err := queryer.Exec(ctx, fence, event.DraftID, disposition, event.OccurredAt); err != nil {
+	if _, err := queryer.Exec(
+		ctx,
+		fence,
+		event.DraftID,
+		disposition,
+		event.OccurredAt,
+	); err != nil {
 		return fmt.Errorf("%s: fence previous work: %w", op, postgres.MapError(err))
 	}
 
@@ -173,7 +203,15 @@ func ScheduleReviewContinuation(ctx context.Context, tx repo.Tx, event model.Onb
         ON CONFLICT(consent_command_id,draft_id) DO UPDATE SET
             generation=merchant_onboarding_continuations.generation+1,
             next_attempt_at=EXCLUDED.next_attempt_at, completed_at=NULL, disposition='ready'`
-	affected, err := queryer.Exec(ctx, wake, facts.Master.ID, facts.Profile.ID, event.DraftID, event.OccurredAt, event.MerchantID)
+	affected, err := queryer.Exec(
+		ctx,
+		wake,
+		facts.Master.ID,
+		facts.Profile.ID,
+		event.DraftID,
+		event.OccurredAt,
+		event.MerchantID,
+	)
 	if err != nil {
 		return fmt.Errorf("%s: wake application: %w", op, postgres.MapError(err))
 	}

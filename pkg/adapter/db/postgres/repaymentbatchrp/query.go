@@ -91,7 +91,16 @@ reconciliation_consecutive_failures=reconciliation_consecutive_failures+1,versio
 WHERE id=$1 AND reconciliation_generation=$2 AND next_reconciliation_at=$3
 AND reconciliation_consecutive_failures=$6
 AND status IN ('created','prepared','starting','requires_action','reconciling','accounting_pending')`
-	affected, err := q.Exec(ctx, query, claim.BatchID, claim.Generation, claim.ClaimUntil.UTC(), retryAt.UTC(), reason, claim.ConsecutiveFailures)
+	affected, err := q.Exec(
+		ctx,
+		query,
+		claim.BatchID,
+		claim.Generation,
+		claim.ClaimUntil.UTC(),
+		retryAt.UTC(),
+		reason,
+		claim.ConsecutiveFailures,
+	)
 	if err != nil {
 		return false, err
 	}
@@ -400,8 +409,19 @@ func Advance[Q postgres.Queryer](
 	  AND ($5=0 OR snapshot_revision=$5)
 	RETURNING` + columns
 	row, err := postgres.QueryOne[repo.RepaymentBatchRow](
-		ctx, q, "advance repayment batch", query, id, expectedVersion, status, financialID,
-		revision, nextPoll, reason, at, resetReconciliation,
+		ctx,
+		q,
+		"advance repayment batch",
+		query,
+		id,
+		expectedVersion,
+		status,
+		financialID,
+		revision,
+		nextPoll,
+		reason,
+		at,
+		resetReconciliation,
 	)
 	if cerr.IsCode(err, cerr.CodeResourceNotFound) {
 		return repo.RepaymentBatchRow{}, cerr.Conflict(fmt.Errorf("repayment batch state or FC identity changed"))
@@ -622,8 +642,18 @@ WHERE id=$1 AND snapshot_expires_at > $4
  AND ((status='prepared' AND start_idempotency_key IS NULL)
   OR (status IN ('starting','reconciling') AND start_idempotency_key=$2 AND start_fingerprint=$3 AND start_request=$5::jsonb))
 RETURNING` + columns
-	row, err := postgres.QueryOne[repo.RepaymentBatchRow](ctx, q,
-		"bind FC collection start intent", query, id, key, fingerprint, at, string(request), pollAt)
+	row, err := postgres.QueryOne[repo.RepaymentBatchRow](
+		ctx,
+		q,
+		"bind FC collection start intent",
+		query,
+		id,
+		key,
+		fingerprint,
+		at,
+		string(request),
+		pollAt,
+	)
 	if cerr.IsCode(err, cerr.CodeResourceNotFound) {
 		return repo.RepaymentBatchRow{}, cerr.Conflict(fmt.Errorf("collection Start intent conflicts with existing operation"))
 	}

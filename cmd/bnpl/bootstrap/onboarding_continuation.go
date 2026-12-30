@@ -93,5 +93,12 @@ func (a *App) resumeOnboardingContinuation(ctx context.Context, scope merchantpa
 		},
 	}
 
-	return reader.ResumeAfterConsent(ctx, sources, scope.Owner, scope.Draft, scope.Master, scope.Attempt)
+	return reader.ResumeAfterConsent(
+		ctx,
+		sources,
+		scope.Owner,
+		scope.Draft,
+		scope.Master,
+		scope.Attempt,
+	)
 }

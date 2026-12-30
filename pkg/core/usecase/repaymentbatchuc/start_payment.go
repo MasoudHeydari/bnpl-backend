@@ -84,7 +84,13 @@ func (uc *UseCase) StartPayment(ctx context.Context, id uuid.UUID, key, provider
 	}
 
 	// API and automatic recovery share the same durable command execution.
-	result, err := uc.executeStart(ctx, row, command, explicitRetry, nil)
+	result, err := uc.executeStart(
+		ctx,
+		row,
+		command,
+		explicitRetry,
+		nil,
+	)
 	if err != nil {
 		return extcollection.Result{}, err
 	}

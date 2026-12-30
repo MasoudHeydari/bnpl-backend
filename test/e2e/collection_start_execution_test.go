@@ -34,7 +34,14 @@ type collectionConcurrentStart struct {
 
 func (f *collectionConcurrentStart) Start(ctx context.Context, id, key, provider string, urls extcollection.ReturnURLs, revision int64) (extcollection.Result, error) {
 	if f.calls.Add(1) != 1 {
-		return f.Client.Start(ctx, id, key, provider, urls, revision)
+		return f.Client.Start(
+			ctx,
+			id,
+			key,
+			provider,
+			urls,
+			revision,
+		)
 	}
 
 	close(f.entered)

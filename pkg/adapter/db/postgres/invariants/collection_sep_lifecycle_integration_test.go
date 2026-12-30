@@ -416,7 +416,13 @@ VALUES($1,$2,'late_fee','applied',20,'IRR','customer','platform','collection-pol
 		var retryReason *string
 		readSchedule := func() {
 			t.Helper()
-			require.NoError(t, f.pool.Pool.QueryRow(ctx, "SELECT next_reconciliation_at,reconciliation_generation,last_reason_code,reconciliation_consecutive_failures,reconciliation_retry_reason FROM repayment_batches WHERE id=$1", id).Scan(&due, &generation, &reason, &failureCount, &retryReason))
+			require.NoError(t, f.pool.Pool.QueryRow(ctx, "SELECT next_reconciliation_at,reconciliation_generation,last_reason_code,reconciliation_consecutive_failures,reconciliation_retry_reason FROM repayment_batches WHERE id=$1", id).Scan(
+				&due,
+				&generation,
+				&reason,
+				&failureCount,
+				&retryReason,
+			))
 		}
 		readSchedule()
 		require.Zero(t, generation)
@@ -543,7 +549,14 @@ VALUES($1,$2,'late_fee','applied',20,'IRR','customer','platform','collection-pol
 		return
 	}
 	if loss == "reconciliation-backoff" {
-		original, err := uc.StartForCustomer(ctx, owner, plan.ID, "backoff-start", "sep", urls)
+		original, err := uc.StartForCustomer(
+			ctx,
+			owner,
+			plan.ID,
+			"backoff-start",
+			"sep",
+			urls,
+		)
 		require.NoError(t, err)
 		require.NotEmpty(t, original.PaymentLink)
 		client.failGet = true
@@ -566,7 +579,14 @@ VALUES($1,$2,'late_fee','applied',20,'IRR','customer','platform','collection-pol
 			require.EqualValues(t, attempt+1, generation)
 			require.EqualValues(t, attempt+1, failureCount)
 			require.EqualValues(t, before+int32(attempt)+1, client.getCalls.Load())
-			assert.True(t, due.Equal(fixed.Time.Add(delay)), "attempt %d should schedule %s; actual %s", attempt+1, delay, due.Sub(fixed.Time))
+			assert.True(
+				t,
+				due.Equal(fixed.Time.Add(delay)),
+				"attempt %d should schedule %s; actual %s",
+				attempt+1,
+				delay,
+				due.Sub(fixed.Time),
+			)
 			if assert.NotNil(t, reason) {
 				assert.Equal(t, "reconciliation_failed", *reason)
 			}

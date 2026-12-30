@@ -21,16 +21,25 @@ func collectionNeverBound(result extcollection.Result) bool {
 }
 
 func (uc *UseCase) releaseUnstarted(ctx context.Context, row repo.RepaymentBatchRow, result extcollection.Result, claim *repo.CollectionReconciliationClaim) (extcollection.Result, error) {
+	const op = "repaymentbatchuc.UseCase.releaseUnstarted"
+
 	if !collectionNeverBound(result) {
-		return extcollection.Result{}, cerr.Conflict(fmt.Errorf("collection already bound to provider or accounting"))
+		return extcollection.Result{}, cerr.Conflict(fmt.Errorf("%s: collection already bound to provider or accounting", op))
 	}
 	input := extcollection.ReleaseInput{CollectionPaymentID: result.CollectionPaymentID, SnapshotRevision: result.SnapshotRevision}
 	receipt, err := uc.financial.ReleaseUnstarted(ctx, input)
 	if err != nil {
-		return extcollection.Result{}, errors.Join(err, uc.scheduleReconciliationFailure(ctx, row, row.FinancialCollectionPaymentID, row.SnapshotRevision, nil, claim))
+		return extcollection.Result{}, errors.Join(err, uc.scheduleReconciliationFailure(
+			ctx,
+			row,
+			row.FinancialCollectionPaymentID,
+			row.SnapshotRevision,
+			nil,
+			claim,
+		))
 	}
 	if err := receipt.Validate(input); err != nil {
-		return extcollection.Result{}, fmt.Errorf("%w: %w", errReconciliationEvidenceConflict, err)
+		return extcollection.Result{}, fmt.Errorf("%s: %w: %w", op, errReconciliationEvidenceConflict, err)
 	}
 	result.Status = extcollection.Released
 	result.ReservationReleasedAt = &receipt.ReleasedAt
@@ -38,10 +47,12 @@ func (uc *UseCase) releaseUnstarted(ctx context.Context, row repo.RepaymentBatch
 }
 
 func (uc *UseCase) recordReleased(ctx context.Context, row repo.RepaymentBatchRow, result extcollection.Result) error {
+	const op = "repaymentbatchuc.UseCase.recordReleased"
+
 	if result.Status != extcollection.Released || !collectionNeverBound(result) ||
 		result.ReservationReleasedAt == nil || result.ReservationReleasedAt.IsZero() ||
 		row.SnapshotAcceptedAt == nil || result.ReservationReleasedAt.Before(*row.SnapshotAcceptedAt) {
-		return fmt.Errorf("%w: FC collection release evidence is incomplete or inconsistent", errReconciliationEvidenceConflict)
+		return fmt.Errorf("%s: %w: FC collection release evidence is incomplete or inconsistent", op, errReconciliationEvidenceConflict)
 	}
 	return uc.pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
 		return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {

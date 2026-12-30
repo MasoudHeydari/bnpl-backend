@@ -189,6 +189,8 @@ func (u *OnboardingWizardReader) recordRunFailure(
 	stage string,
 	cause error,
 ) (OnboardingAdvanceOutput, error) {
+	const op = "merchantparticipationuc.OnboardingWizardReader.recordRunFailure"
+
 	if in.auth != nil {
 		// A cancelled HTTP response does not discard the attempt's audit.
 		auditCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 3*time.Second)
@@ -200,7 +202,7 @@ func (u *OnboardingWizardReader) recordRunFailure(
 			stage,
 			cause,
 		)
-		return out, fmt.Errorf("%s: %w", stage, errors.Join(cause, auditErr))
+		return out, fmt.Errorf("%s: %s: %w", op, stage, errors.Join(cause, auditErr))
 	}
 
 	// A worker outcome remains subject to its current lease and application

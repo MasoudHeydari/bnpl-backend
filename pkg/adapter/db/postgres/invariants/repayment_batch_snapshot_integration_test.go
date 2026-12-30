@@ -34,7 +34,18 @@ func TestRepaymentBatchAcceptedSnapshotIdentity(t *testing.T) {
 			return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
 				batchesQ := batches.Tx(tx)
 				var err error
-				row, err = batchesQ.Advance(ctx, batchID, version, status, id, revision, nil, nil, now, false)
+				row, err = batchesQ.Advance(
+					ctx,
+					batchID,
+					version,
+					status,
+					id,
+					revision,
+					nil,
+					nil,
+					now,
+					false,
+				)
 				return err
 			})
 		})

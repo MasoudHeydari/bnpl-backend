@@ -41,6 +41,8 @@ func validateCollectionSnapshotIdentity(row repo.RepaymentBatchRow, result extco
 // validateAndBindSnapshot accepts only FC evidence that matches the locally
 // frozen economic plan. The lifecycle revision cannot change this acceptance.
 func (uc *UseCase) validateAndBindSnapshot(ctx context.Context, row repo.RepaymentBatchRow, result extcollection.Result) (repo.RepaymentBatchRow, error) {
+	const op = "repaymentbatchuc.UseCase.validateAndBindSnapshot"
+
 	if err := validateCollectionSnapshotIdentity(row, result); err != nil {
 		return row, err
 	}
@@ -55,7 +57,7 @@ func (uc *UseCase) validateAndBindSnapshot(ctx context.Context, row repo.Repayme
 	proof := result.AcceptedSnapshot
 	if proof == nil || proof.Validate() != nil || proof.Fingerprint != fingerprint ||
 		proof.AmountMinor != plan.TotalMinor || proof.Currency != plan.Currency {
-		return row, fmt.Errorf("%w: FC acceptance does not match immutable collection economics", errReconciliationEvidenceConflict)
+		return row, fmt.Errorf("%s: %w: FC acceptance does not match immutable collection economics", op, errReconciliationEvidenceConflict)
 	}
 
 	// PostgreSQL timestamptz has microsecond precision. Normalize both
@@ -69,7 +71,7 @@ func (uc *UseCase) validateAndBindSnapshot(ctx context.Context, row repo.Repayme
 		if current.SnapshotFingerprint == nil || *current.SnapshotFingerprint != proof.Fingerprint ||
 			current.SnapshotAcceptedAt == nil || !current.SnapshotAcceptedAt.Equal(acceptedAt) ||
 			current.SnapshotExpiresAt == nil || !current.SnapshotExpiresAt.Equal(expiresAt) {
-			return fmt.Errorf("%w: FC accepted snapshot evidence changed", errReconciliationEvidenceConflict)
+			return fmt.Errorf("%s: %w: FC accepted snapshot evidence changed", op, errReconciliationEvidenceConflict)
 		}
 		return nil
 	}
@@ -151,7 +153,16 @@ func (uc *UseCase) persistReconciliationTransition(
 		return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
 			batchesQ := uc.batches.Tx(tx)
 			_, err := batchesQ.Advance(
-				ctx, row.ID, row.Version, next, financialID, revision, poll, reason, uc.now(), healthy,
+				ctx,
+				row.ID,
+				row.Version,
+				next,
+				financialID,
+				revision,
+				poll,
+				reason,
+				uc.now(),
+				healthy,
 			)
 			if claim != nil && cerr.IsCode(err, cerr.CodeConflict) {
 				current, lockErr := batchesQ.LockByID(ctx, row.ID)
@@ -173,7 +184,14 @@ func (uc *UseCase) persistReconciliationTransition(
 
 func (uc *UseCase) scheduleReconciliation(ctx context.Context, row repo.RepaymentBatchRow,
 	financialID *string, revision int64, reason *string) error {
-	return uc.scheduleReconciliationFailure(ctx, row, financialID, revision, reason, nil)
+	return uc.scheduleReconciliationFailure(
+		ctx,
+		row,
+		financialID,
+		revision,
+		reason,
+		nil,
+	)
 }
 
 func (uc *UseCase) scheduleReconciliationFailure(
@@ -190,7 +208,15 @@ func (uc *UseCase) scheduleReconciliationFailure(
 	}
 
 	return uc.persistReconciliationTransition(
-		ctx, row, model.ReconcilingRepaymentBatchStatus, financialID, revision, &poll, reason, claim, false,
+		ctx,
+		row,
+		model.ReconcilingRepaymentBatchStatus,
+		financialID,
+		revision,
+		&poll,
+		reason,
+		claim,
+		false,
 	)
 }
 
@@ -206,8 +232,15 @@ func (uc *UseCase) scheduleReconciliationObservation(
 	}
 	poll := uc.now().Add(delay)
 	return uc.persistReconciliationTransition(
-		ctx, row, model.ReconcilingRepaymentBatchStatus, row.FinancialCollectionPaymentID,
-		row.SnapshotRevision, &poll, reason, claim, true,
+		ctx,
+		row,
+		model.ReconcilingRepaymentBatchStatus,
+		row.FinancialCollectionPaymentID,
+		row.SnapshotRevision,
+		&poll,
+		reason,
+		claim,
+		true,
 	)
 }
 

@@ -15,7 +15,9 @@ import (
 func (q txQueryer) AppendMerchantOnboardingConsent(ctx context.Context, consent model.MerchantOnboardingConsent) error {
 	const op = "agreementrp.AppendMerchantOnboardingConsent"
 
-	affected, err := q.Exec(ctx, `
+	affected, err := q.Exec(
+		ctx,
+		`
 		WITH accepted AS (
             INSERT INTO merchant_onboarding_consents (
                 command_id, agreement_id, merchant_profile_id, template_id, template_version,
@@ -45,9 +47,16 @@ func (q txQueryer) AppendMerchantOnboardingConsent(ctx context.Context, consent 
         )
         INSERT INTO merchant_onboarding_continuations (consent_command_id, draft_id, next_attempt_at)
         SELECT command_id, draft_id, acknowledged_at FROM scoped`,
-		consent.CommandID, consent.Agreement.ID, consent.MerchantProfileID, consent.Agreement.TemplateID,
-		consent.Agreement.TemplateVersion, consent.Agreement.DocumentSHA256, consent.Actor, consent.Tenant,
-		consent.Context, consent.AcknowledgedAt,
+		consent.CommandID,
+		consent.Agreement.ID,
+		consent.MerchantProfileID,
+		consent.Agreement.TemplateID,
+		consent.Agreement.TemplateVersion,
+		consent.Agreement.DocumentSHA256,
+		consent.Actor,
+		consent.Tenant,
+		consent.Context,
+		consent.AcknowledgedAt,
 	)
 	if err != nil {
 		return fmt.Errorf("%s: %w", op, postgres.MapError(err))

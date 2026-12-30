@@ -100,12 +100,26 @@ func TestOnboardingRunChecksAuthorityBeforeExecutingStages(t *testing.T) {
 		MerchantProfileID: profile,
 		Agreement:         model.PointOfferAgreementFreeze{ID: model.AgreementID{9}},
 	}
-	wait, err := reader.ResumeAfterConsent(t.Context(), sources, owner, draft, consent, uuid.New())
+	wait, err := reader.ResumeAfterConsent(
+		t.Context(),
+		sources,
+		owner,
+		draft,
+		consent,
+		uuid.New(),
+	)
 	require.NoError(t, err)
 	require.Equal(t, "new_master_consent", wait)
 	consent.Agreement.ID = master
 	facts.Review = &model.OnboardingApplicationReview{Status: model.RejectedOnboardingReviewStatus}
-	wait, err = reader.ResumeAfterConsent(t.Context(), sources, owner, draft, consent, uuid.New())
+	wait, err = reader.ResumeAfterConsent(
+		t.Context(),
+		sources,
+		owner,
+		draft,
+		consent,
+		uuid.New(),
+	)
 	require.NoError(t, err)
 	require.Equal(t, "rejected", wait)
 }

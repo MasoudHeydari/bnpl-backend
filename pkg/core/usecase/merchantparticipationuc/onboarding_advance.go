@@ -183,7 +183,14 @@ func runOnboardingStage(
 		if !found {
 			return "", cerr.Conflict(model.ErrInvalidAcceptancePointTransition)
 		}
-		id := uuid.NewSHA1(point.ID.UUID(), []byte(fmt.Sprintf("bnpl:onboarding:point:activate:v1:%s:%d:%s:%s:%s", status.Draft.ID, point.LifecycleRevision, actor.SubjectID, actor.Tenant, actor.Context)))
+		id := uuid.NewSHA1(point.ID.UUID(), []byte(fmt.Sprintf(
+			"bnpl:onboarding:point:activate:v1:%s:%d:%s:%s:%s",
+			status.Draft.ID,
+			point.LifecycleRevision,
+			actor.SubjectID,
+			actor.Tenant,
+			actor.Context,
+		)))
 		selected := []model.PointActivationPlanSelection{}
 		for _, grant := range currentOnboardingGrants(point) {
 			selected = append(selected, model.PointActivationPlanSelection{PlanID: grant.PlanID, PlanVersionID: grant.PlanVersionID})

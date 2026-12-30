@@ -96,7 +96,8 @@ func TestSharedWorkerWriteBudgetAndLateAcceptancePostgreSQL(t *testing.T) {
 	for i := 0; i < 3; i++ {
 		worker, err := NewSettlementLifecycle(f.pool, commandreceiptrp.New(), financialcommandexecutionrp.New(), f.clock, peer, "confirmed-payout-provider")
 		require.NoError(t, err)
-		_, _ = uc.ProcessDue(f.ctx, worker)
+		_, err = uc.ProcessDue(f.ctx, worker)
+		require.NoError(t, err)
 		require.Len(t, peer.requests, 8)
 		row = f.installments(t, contractID)[0]
 		require.NotNil(t, row.NextReconcileAt)

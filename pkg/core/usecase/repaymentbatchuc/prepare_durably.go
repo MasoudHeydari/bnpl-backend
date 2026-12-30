@@ -133,8 +133,17 @@ func (uc *UseCase) PrepareDurably(ctx context.Context, plan collectionpayment.Pl
 		return result, nil
 	}
 
-	if err := uc.persistReconciliationTransition(ctx, latest, model.PreparedRepaymentBatchStatus,
-		&result.CollectionPaymentID, result.SnapshotRevision, latest.SnapshotExpiresAt, nil, nil, true); err != nil {
+	if err := uc.persistReconciliationTransition(
+		ctx,
+		latest,
+		model.PreparedRepaymentBatchStatus,
+		&result.CollectionPaymentID,
+		result.SnapshotRevision,
+		latest.SnapshotExpiresAt,
+		nil,
+		nil,
+		true,
+	); err != nil {
 		return extcollection.Result{}, err
 	}
 	return result, nil
@@ -161,7 +170,13 @@ func prepareNeedsExplicitRetry(reason *string) bool {
 func (uc *UseCase) recordPrepareFailure(ctx context.Context, row repo.RepaymentBatchRow, cause error, claim *repo.CollectionReconciliationClaim) error {
 	return uc.pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
 		return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
-			return uc.recordPrepareFailureInTx(ctx, tx, row, cause, claim != nil)
+			return uc.recordPrepareFailureInTx(
+				ctx,
+				tx,
+				row,
+				cause,
+				claim != nil,
+			)
 		})
 	})
 }
@@ -207,7 +222,16 @@ func (uc *UseCase) recordPrepareFailureInTx(
 	}
 
 	_, err = q.Advance(
-		ctx, current.ID, current.Version, model.ReconcilingRepaymentBatchStatus, nil, 0, nextPoll, reason, uc.now(), false,
+		ctx,
+		current.ID,
+		current.Version,
+		model.ReconcilingRepaymentBatchStatus,
+		nil,
+		0,
+		nextPoll,
+		reason,
+		uc.now(),
+		false,
 	)
 	return err
 }

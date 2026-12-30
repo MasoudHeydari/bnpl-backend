@@ -74,9 +74,33 @@ func verifyReviewDecisionContinuation(t *testing.T, action string) {
 
 	seedAnnexProvisioningPolicy(t, ctx, app)
 	// Platform defaults are established before any Merchant draft exists.
-	seedAnnexPolicy(t, ctx, app, "global", "*", merchantcommission.FamilyCode, `{"default_rate_bps":123,"channel_rates":{},"currency":"IRR"}`)
-	seedAnnexPolicy(t, ctx, app, "global", "*", merchantsettlement.FamilyCode, `{"installments":[{"month_offset":1,"day_of_month":5,"share_bps":10000}],"business_day_adjustment":"none"}`)
-	seedAnnexPolicy(t, ctx, app, "global", "*", configuredcheckout.FamilyCode, fakeProviderCheckoutPolicyJSON)
+	seedAnnexPolicy(
+		t,
+		ctx,
+		app,
+		"global",
+		"*",
+		merchantcommission.FamilyCode,
+		`{"default_rate_bps":123,"channel_rates":{},"currency":"IRR"}`,
+	)
+	seedAnnexPolicy(
+		t,
+		ctx,
+		app,
+		"global",
+		"*",
+		merchantsettlement.FamilyCode,
+		`{"installments":[{"month_offset":1,"day_of_month":5,"share_bps":10000}],"business_day_adjustment":"none"}`,
+	)
+	seedAnnexPolicy(
+		t,
+		ctx,
+		app,
+		"global",
+		"*",
+		configuredcheckout.FamilyCode,
+		fakeProviderCheckoutPolicyJSON,
+	)
 	var existingProfiles, existingPoints int
 	require.NoError(t, db.QueryRow(ctx, `SELECT
  (SELECT count(*) FROM bnpl.merchant_profiles WHERE external_merchant_id=$1),

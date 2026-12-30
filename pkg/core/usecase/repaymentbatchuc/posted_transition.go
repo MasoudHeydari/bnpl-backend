@@ -48,7 +48,18 @@ func (uc *UseCase) applyPostedInTransaction(
 				// Keep the prior accounting and exposure effect intact. The
 				// conflicting observation is persisted as an operational incident.
 				reason := "financial_evidence_conflict"
-				_, err = q.Advance(ctx, current.ID, current.Version, current.Status, current.FinancialCollectionPaymentID, current.SnapshotRevision, nil, &reason, uc.now(), true)
+				_, err = q.Advance(
+					ctx,
+					current.ID,
+					current.Version,
+					current.Status,
+					current.FinancialCollectionPaymentID,
+					current.SnapshotRevision,
+					nil,
+					&reason,
+					uc.now(),
+					true,
+				)
 				return err
 			}
 
@@ -58,8 +69,18 @@ func (uc *UseCase) applyPostedInTransaction(
 
 			// Persist local success and all installment/exposure effects inside
 			// one transaction. Any application error rolls back the state too.
-			_, err = q.Advance(ctx, current.ID, current.Version, model.PostedRepaymentBatchStatus,
-				&result.CollectionPaymentID, result.SnapshotRevision, nil, nil, uc.now(), true)
+			_, err = q.Advance(
+				ctx,
+				current.ID,
+				current.Version,
+				model.PostedRepaymentBatchStatus,
+				&result.CollectionPaymentID,
+				result.SnapshotRevision,
+				nil,
+				nil,
+				uc.now(),
+				true,
+			)
 			if err != nil {
 				return err
 			}
@@ -115,8 +136,18 @@ func (uc *UseCase) finishTerminal(ctx context.Context, row repo.RepaymentBatchRo
 				return nil
 			}
 
-			if _, err := q.Advance(ctx, current.ID, current.Version, next, &result.CollectionPaymentID,
-				result.SnapshotRevision, nil, nil, uc.now(), true); err != nil {
+			if _, err := q.Advance(
+				ctx,
+				current.ID,
+				current.Version,
+				next,
+				&result.CollectionPaymentID,
+				result.SnapshotRevision,
+				nil,
+				nil,
+				uc.now(),
+				true,
+			); err != nil {
 				return err
 			}
 
