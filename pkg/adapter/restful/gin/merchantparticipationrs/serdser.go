@@ -1567,7 +1567,7 @@ type onboardingSalesChannelResponse struct {
 	ChannelVersion int64                        `json:"channel_version"`
 	PublicURL      *string                      `json:"public_url,omitempty"`
 	PlatformCode   *string                      `json:"platform_code,omitempty"`
-	PlatformLabel  *string                      `json:"platform_label,omitempty"`
+	PlatformLabel  *string                      `json:"platform_label,omitempty" i18n:"localized"`
 	AccountHandle  *string                      `json:"account_handle,omitempty"`
 }
 
