@@ -1,8 +1,8 @@
 # راهنمای اتصال پنل پذیرنده به فرایند فعال‌سازی BNPL (V1)
 
-- مخاطب: تیم Frontend پنل Merchant
+- مخاطب: تیم Frontend و Agent پیاده‌ساز پنل Merchant؛ بخش ۲ دستور اجرایی طراحی UI و پیاده‌سازی گام‌به‌گام است، بخش‌های ۳ تا ۱۲ قرارداد فنی و معیار تحویل‌اند.
 - شاخه: `feat/person-shared-credit-v1-20261124`
-- مبنای بررسی کد: [`32d7515d`](https://github.com/parstis/bnpl-backend/commit/32d7515d9ac88d0bf0f0a84102e1e4278ce52100)، ۲۹ دسامبر ۲۰۲۶
+- مبنای بررسی کد: [`4974193f`](https://github.com/parstis/bnpl-backend/commit/4974193fd5fbfbd6b1d1fb082803cde4d6d8e685)، ۳۰ دسامبر ۲۰۲۶
 - مرجع قرارداد: Router، handler، DTO، UseCase، wiring، مدل و تست‌های همین نسخه؛ این سند طرح API جدید نیست.
 - دامنه: فعال‌سازی فروش اقساطی برای پذیرندهٔ حقیقی که ثبت‌نام پایهٔ Merchant Service را تکمیل کرده و در زمان ثبت درخواست اولیه شعبهٔ فیزیکی ندارد. این سند جایگزین راهنمای قبلی همین مسیر Point است، نه مسیر Participation مبتنی بر Outlet.
 - وضعیت انتشار: **پیش‌انتشار؛ همهٔ APIهای تجاری این سند در هر دو Build توسعه و تولید ثبت شده‌اند** و مسیرهای جدید در Envoy محلی و Hamravesh تعریف شده‌اند. یکسان‌بودن route به معنی آماده‌بودن محیط، داده، permission یا سرویس بیرونی نیست. بخش ۱۰ پیش‌نیازهای عملیاتی را مشخص می‌کند.
@@ -42,19 +42,94 @@
 | خرید خریدار | مسیر مستقل؛ طرح از لینک، ارز و حدود خرید از Annex معتبر و سیاست جاری |
 | قطعیت عملیاتی | تست محیط واقعی Merchant/Gateway/FC/Gotenberg لازم است؛ Fake جای تأیید محیط واقعی نیست |
 
-## ۲. تجربهٔ کاربری پیشنهادی (۵ مرحلهٔ نمایشی)
+## ۲. طراحی و پیاده‌سازی گام‌به‌گام Wizard در UI (الزام تحویل فرانت)
 
-این پنج مرحله برای UX هستند؛ مقدار `current_stage` سرور را با نام مرحله‌های بصری یکی فرض نکنید. Widget وضعیت، دکمه‌ها و انتظار از `next_actions`، `blockers`، نتیجهٔ `advance` و permission/session تغذیه شوند.
+هدف: پذیرنده بدون دانستن نام API، وضعیت حقوقی یا زیرساخت مالی، همیشه بداند **کدام قدم را طی کرده، الان کجای فرایند است، چه کاری باید انجام دهد و چه قدم‌هایی باقی مانده‌اند**. این بخش دستور مستقیم برای Agent پیاده‌ساز است؛ کل گردش را در UI بسازید، نه صرفاً یک صفحهٔ JSON status یا مجموعه‌ای از فرم‌های مستقل. قراردادهای HTTP بخش‌های بعدی بدون تغییر معتبرند.
 
-| مرحلهٔ نمایشی | رفتار واقعی |
-| --- | --- |
-| ۱. انتخاب کانال فروش | status، open/resume Draft، انتخاب یک کانال ثبت‌شده، Seal و advance |
-| ۲. قرارداد اصلی | advance قرارداد اصلی را صادر می‌کند؛ اگر معتبر و مؤثر نیست، PDF واقعی و رضایت صریح؛ دوباره advance |
-| ۳. طرح و ابزار پذیرش | پس از Master و binding Point؛ یک طرح واجد شرایط خودکار، در صورت چند طرح نمایش `available_plans` و انتخاب صریح؛ فقط payment_link |
-| ۴. پیوست تجاری | advance برای هر طرح منتخب Annex مستقل صادر می‌کند؛ مشاهده و پذیرش تک‌تک اسناد، سپس advance |
-| ۵. فعال‌سازی و ابزار فروش | advance تمام پیش‌شرط‌ها و FC را بررسی و Point را فعال می‌کند؛ انتشار صریح لینک برای طرح منتخب از `publication_ready_plans`؛ نمایش تکمیل تاریخی جدا از آمادگی جاری |
+### ۲.۱. الگوی بصری Stepper و صفحهٔ شروع
 
-ترتیب بالا تابع دادهٔ سرور است: Master مؤثر قبلی نیازمند رضایت مجدد نیست؛ مرحلهٔ انتخاب یک طرح خودکار ممکن است حذف شود. Wizard نباید کاربر را در مرحلهٔ بصری ثابت حبس کند.
+- در صفحهٔ ورودی BNPL، یک Stepper عمودی راست‌به‌چپ شبیه نمونهٔ موردنظر صاحب محصول بسازید: عنوان در بالا، آیکون دایره‌ای کنار هر عنوان در سمت راست، خط عمودی رابط (ترجیحاً خط‌چین)، ترتیب طبیعی از بالا به پایین و یک CTA اصلی عریض در پایین. از توکن‌های رنگ/فونت/کامپوننت‌های سیستم طراحی موجود استفاده کنید؛ ظاهر محصول بیرون از این گردش را تغییر ندهید.
+- **قدم انجام‌شده:** آبی، آیکون تیک و خط رابط آبی تا پایان آن قدم. **قدم جاری:** آبی پررنگ و آیکون متمایز از تیک (مثلاً حلقهٔ آبی یا آیکون مرحله) و عنوان مشخص. **قدم آینده:** خاکستری کم‌رنگ، آیکون و خط رابط کم‌رنگ، غیرقابل ورود مستقیم. برای قدم معلق/خطادار از توضیح و نشان جداگانه استفاده کنید؛ آبیِ تیک‌دار را به‌دروغ نمایش ندهید. با متن و آیکون نیز تفاوت را نشان دهید تا وابسته به رنگ تنها نباشد.
+- بالای Stepper عبارت «مرحلهٔ X از ۵» یا هنگام اتمام «۵ از ۵ مرحله تکمیل شد»؛ X از قدم جاری و تعداد اتمام از تطبیق شواهد سرور به دست می‌آید، نه از یک counter محلی. اگر کاربر بعداً برگردد، مرحلهٔ واقعی همان Draft را نشان دهید. در زمان loading، skeleton و «در حال دریافت وضعیت فعال‌سازی» را نمایش دهید، **نه وضعیت ساختگی صفر یا پیشرفت جدید**.
+- موبایل: چیدمان تک‌ستونه و RTL، همهٔ پنج عنوان قابل مشاهده، CTA اصلی عریض پایین viewport در حد فضای دستگاه (بدون پوشاندن محتوا). هنگام تکمیل، نمایش فرم/قرارداد مرحلهٔ جاری در صفحه یا بخش مجزای همان Wizard؛ Stepper کامل یا نمای خلاصهٔ بازشوندهٔ آن همواره قابل دسترسی باشد. دسکتاپ: Stepper ثابت در ستون سمت راست و محتوای مرحله در ستون اصلی. رندر responsive با keyboard/focus و `aria-current="step"` برای قدم جاری؛ وضعیت disabled با دسترسی‌پذیری واقعی. در صفحهٔ آغاز، دکمهٔ «شروع فعال‌سازی»؛ در ادامه «ادامه فعال‌سازی» و در قدم جاری CTA اختصاصی.
+- هیچ عنوانی از نمونهٔ بصری که بیرون از دامنه BNPL است کپی نکنید (تعریف کسب‌وکار، بارگذاری مجدد مدارک، شعبهٔ حضوری و مانند آن). تصویر فقط مرجع چیدمان و نمایش پیشرفت است. پنج قدم واقعی این محصول در جدول بعد آمده‌اند. اطلاعات پایه از Merchant Service گرفته شده و از کاربر تکرار نمی‌شود.
+
+نمونهٔ متنی ساختار (نمای حالتی که کانال ثبت و Seal شده، Master در انتظار پذیرش است؛ فونت و فاصله‌ها با طراحی موجود):
+
+```text
+              فعال‌سازی فروش اقساطی
+                 مرحله ۲ از ۵
+    ✓  انتخاب کانال فروش              [آبی / انجام‌شده]
+    │  خط رابط آبی
+    ●  قرارداد اصلی                   [آبی پررنگ / جاری]
+    ┊
+    ○  انتخاب طرح و ابزار پذیرش       [خاکستری / آینده]
+    ┊
+    ○  پیوست شرایط تجاری              [خاکستری / آینده]
+    ┊
+    ○  فعال‌سازی و دریافت لینک        [خاکستری / آینده]
+
+          قرارداد اصلی آماده مطالعه است
+          [مشاهده و پذیرش قرارداد]
+```
+
+### ۲.۲. پنج قدم و نگاشت دقیق پیشرفت به شواهد Backend
+
+`current_stage` و `waiting_for` مرحلهٔ جاری را تعیین می‌کنند؛ `completed_stages`، وضعیت اسناد، Point منتخب و flags شواهد اتمام‌اند. نگاشت زیر **قرارداد نمایشی** است و enum جدید Backend نیست. در هر refresh همین محاسبه را روی پاسخ تازه اجرا کنید. اگر مرحله‌ای از یک درخواست قبلی مؤثر است (مثلاً Master)، همان قدم را «انجام‌شده» نشان دهید و فرم تکراری نسازید. هرگاه اطلاعات برای اثبات اتمام کافی نیست، UI باید «در انتظار» یا «وضعیت نامشخص» باشد، نه موفقیت.
+
+| قدم و عنوان در UI | مرحله‌های سرور برای محتوای جاری | شواهد تکمیل و تیک آبی |
+| --- | --- | --- |
+| ۱. انتخاب کانال فروش | `open_draft`، `select_sales_channel`، `seal_draft` | `draft_sealed` و `draft.sealed=true` برای همان Draft؛ انتخاب کانال به‌تنهایی تکمیل قدم نیست. |
+| ۲. قرارداد اصلی | `profile_pending`، `merchant_profile_blocked`، `master_issuance_pending`، `master_acceptance`، `master_activation_pending` | `completed_stages` شامل `master_effective`؛ در صورت دسترسی، `master_agreement.effective=true`. Acknowledgment به‌تنهایی کافی نیست. |
+| ۳. انتخاب طرح و ابزار پذیرش | `acceptance_point_pending`، `acceptance_point_blocked`، `eligibility_pending`؛ `waiting_for=plan_selection` یا `no_eligible_plan` | `financing_eligibility_approved` و grantهای جاری approved متعلق به Point با `selected=true`؛ اگر یک طرح خودکار اعطا شد، قدم بدون کلیک اضافه کامل می‌شود. |
+| ۴. پیوست شرایط تجاری | `annex_issuance_pending`، `annex_acceptance`، `annex_activation_pending` | `annex_effective` برای تمام grantهای منتخب؛ نه صرف صدور PDF یا پذیرش یکی از چند سند. |
+| ۵. فعال‌سازی و دریافت لینک | `point_activation_pending`، `payment_link_pending`، `onboarding_complete` | `onboarding_complete=true` و Point منتخب دارای سابقهٔ انتشار (`payment_link_published`). آمادگی جاری فروش جدا نمایش داده شود. |
+
+جدول بالا برای فرایند **اولیه** است (`onboarding_complete=false`). اگر سرور `onboarding_complete=true` برای همان Point منتخب را بازگرداند، Stepper تاریخی پنج تیک آبی دارد حتی اگر `current_stage` به‌علت تعلیق یا تغییر شرایط حقوقی به مرحلهٔ قبلی برگشته باشد. در این حالت، مرحلهٔ نیازمند اقدام و وضعیت فعلی را در بخش جداگانهٔ «وضعیت فروش و اقدامات لازم» نشان دهید؛ تیک تاریخی را معادل اعتبار جاری قرارداد/طرح یا اجازهٔ فروش ندانید.
+
+اگر `application_review.status` مسدودکننده است، قدم فعلی را با وضعیت «نیازمند بررسی» / «درخواست رد شده» مشخص کنید؛ قدم‌های انجام‌شده باقی بمانند و CTA ادامه غیرمجاز حذف شود. اگر `agreement_documents_access=restricted` است، عدم نمایش متادیتا لزوماً به معنای صادر نشدن قرارداد نیست؛ برای پیشرفت از `completed_stages` قابل مشاهده استفاده کنید ولی امکان مطالعه/پذیرش را جعل نکنید.
+
+### ۲.۳. اجرای واقعی قدم‌ها (به ترتیب برای Agent فرانت)
+
+**ورود و ادامه بعد از خروج:**
+
+1. بعد از احراز هویت و انتخاب Workspace معتبر، `GET /api/v1/merchant/onboarding/status` (§۵) را اجرا کنید. اگر `draft_id` از URL همان درخواست دارید، در query بفرستید؛ در غیر این صورت پیش‌نویس باز یا آخرین Draft را از پاسخ بگیرید.
+2. Stepper و CTA را بر اساس جدول بالا رندر کنید. اگر Draft وجود ندارد و action `open_draft` و P-SUBMIT برقرار است، «شروع فعال‌سازی»؛ اگر وجود دارد و تکمیل تاریخی نشده، «ادامه فعال‌سازی» در صورت مجاز بودن؛ اگر تکمیل شده، «مدیریت فروش اقساطی». فقط به‌دنبال کلیک شروع و نیاز به Draft، `POST /api/v1/merchant/onboarding-draft` با Key اجرا شود. اگر draft موجود/sealed است تکرار open لازم نیست. `draft.id` را برای resume نگه دارید؛ نه شناسهٔ Point یا Merchant.
+3. پس از هر فرمان، پاسخ واقعی و `GET status?draft_id=...` را بخوانید. اگر draft sealed است و در مرحلهٔ خودکار یا offer طرح‌هاست، `advance` همان درخواست را یک‌بار اجرا کنید. `advance.wizard` و `waiting_for` را برای نمایش نقطه توقف انسانی حفظ کنید؛ GET به تنهایی کاتالوگ offer را نمی‌دهد. اگر پاسخ GET و advance متفاوت شدند، مرحله و شواهد جدید را دوباره ارزیابی کنید، تصمیم قدیمی را ارسال نکنید.
+
+**قدم ۱ | انتخاب کانال فروش**
+
+- عنوان: «از کجا به مشتریانتان می‌فروشید؟»؛ توضیح: «یکی از کانال‌های فروش ثبت‌شده را انتخاب کنید.» کارت‌ها نام کانال، نوع/نماد شبکه، handle یا آدرس وب‌سایت و وضعیت را نمایش دهند؛ `display_name` اگر null بود از handle/آدرس معتبر استفاده کنید، نه نام ساختگی. ID را به‌عنوان عنوان کاربر نشان ندهید. برای انتخاب فقط `status=active`؛ کارت‌های غیرفعال/retired در صورت نمایش disabled باشند.
+- `GET /api/v1/merchant/onboarding/sales-channels?page_size=50` (§۶.۲)، بدون body/Key. `data.next_page_token` را در صورت وجود با همان `page_size` دنبال کنید تا همه گزینه‌ها قابل مشاهده باشند؛ می‌توانید «نمایش بیشتر» داشته باشید. Search محلی فقط روی گزینه‌های بارگیری‌شده، نه ادعای جست‌وجوی کامل سمت سرور. انتخاب را با `sales_channel_id` پایدار نگه دارید. صفحهٔ خالی واقعی (`200`، `items=[]` و بدون cursor بعدی) / نبود گزینهٔ فعال: راهنمای ثبت یا فعال‌کردن کانال در Merchant Panel و «بررسی مجدد». `503` را لیست خالی معنا نکنید؛ دکمهٔ retry با حفظ Draft. اگر تنها یک کانال است نیز انتخاب/تأیید صریح کاربر لازم است.
+- CTA «تأیید کانال و ادامه» پس از انتخاب، action مجاز و P-SUBMIT؛ خلاصهٔ کانال و توضیح اینکه بعد از ارسال قابل تغییر نیست را در همان قدم نمایش دهید. `PUT /api/v1/merchant/onboarding-draft/channel` با `{draft_id, expected_revision, sales_channel_id}` و Key؛ پس از موفقیت، با revision پاسخ و Key مستقل فرمان `POST /api/v1/merchant/onboarding-draft/seal` با `{draft_id, expected_revision}` را اجرا کنید، صرفاً وقتی کاربر ارسال نهایی کانال را تأیید کرده و وضعیت اجازهٔ Seal می‌دهد (اگر confirmation در همان CTA کامل است، صفحهٔ اضافی نسازید). اگر کانال قبلاً ثبت شده و هنوز sealed نیست، انتخاب قبلی را نشان دهید و PUT تکراری لازم نیست. پس از Seal موفق مرحله ۱ تیک بخورد و `advance` با همان شناسه ادامه دهد. قبل از Seal کاربر می‌تواند انتخاب را تغییر دهد؛ بعد از آن نه. در 409 انتخاب/revision را refresh کنید.
+
+**قدم ۲ | قرارداد اصلی**
+
+- عنوان: «مطالعه و پذیرش قرارداد همکاری». در `master_issuance_pending`/`master_activation_pending`، پیام «در حال آماده‌سازی قرارداد» و وضعیت پیشرفت؛ از API ادمین یا PDF ساختگی استفاده نکنید. اگر Master مؤثر موجود است، Stepper قدم ۲ را تیک بزند و عبور خودکار کند؛ کاربر نباید دوباره رضایت بدهد.
+- در `waiting_for=master_consent` یا `master_acceptance` و action مجاز، اطلاعات سند را نشان دهید؛ فقط با A-READ PDF واقعی (`GET /api/v1/merchant/agreements/{id}/document`) و تطابق SHA-256 مطابق §۷.۳. «مشاهده قرارداد»، امکان دانلود و checkbox بدون انتخاب اولیه «قرارداد را مطالعه کردم و می‌پذیرم». CTA «پذیرش و ادامه» فقط پس از دریافت و تطبیق سند و رضایت صریح کاربر مجاز. `POST /api/v1/merchant/master-agreements/{id}/accept` با شناسه نسخه/digest همان PDF و Key؛ سپس status و advance. رسید پذیرش به‌تنهایی تیک نیست؛ تا `master_effective` صبر کنید. اگر اختیار پذیرش ندارند، متن «پذیرش قرارداد باید توسط شخص مجاز انجام شود»؛ از نوشتن هدر هویتی یا دورزدن دسترسی خودداری کنید.
+
+**قدم ۳ | انتخاب طرح و ابزار پذیرش**
+
+- عنوان: «طرح‌های فروش اقساطی». در `acceptance_point_pending`/`eligibility_pending` پیام «در حال آماده‌سازی گزینه‌های فروش». `advance` کار binding و بررسی گزینه‌ها را انجام می‌دهد. در `waiting_for=plan_selection`، کارت هر عضو `available_plans`: کد طرح (در صورت وجود عنوان قابل فهم در طراحی موجود)، نوع اعتبار، سقف خرید و حداکثر مدت/ارز اعلام‌شده از سرور؛ هیچ مبلغ یا تعداد اقساط فرضی. ابزار پذیرش این مسیر «لینک پرداخت» است؛ POS/QR/شعبه را گزینه‌ای از این Wizard نسازید.
+- در چند گزینه، checkbox هر طرح (بدون انتخاب اولیهٔ اجباری). CTA «تأیید طرح‌ها و ادامه» پس از انتخاب حداقل یک نسخهٔ مجاز. `POST /api/v1/merchant/onboarding/applications/{draft_id}/plans` با `plan_version_ids` انتخاب‌شده و Key؛ پس از پاسخ، status و advance. اگر فقط یک طرح به‌صورت خودکار ثبت شد، آن را در خلاصه نشان داده و قدم را تیک بزنید، درخواست POST اضافی/صفحهٔ تأیید نمایشی نخواهید. اگر `waiting_for=no_eligible_plan` یا `POINT_NO_ELIGIBLE_PLAN`، متن «فعلاً طرح قابل ارائه برای این کانال وجود ندارد» و مسیر بازبینی؛ نه انتخاب مصنوعی و نه spin نامحدود. طرح‌های قبلاً انتخاب‌شده را فقط طبق grantهای جاری نمایش دهید؛ تغییر ضمنی یا افزودن خودکار ممنوع.
+
+**قدم ۴ | پیوست شرایط تجاری**
+
+- عنوان: «شرایط فروش و تسویه». برای هر طرح جاری، یک کارت مجزا با وضعیت «در حال آماده‌سازی»، «نیازمند پذیرش»، «پذیرفته‌شده / در حال نهایی‌سازی» یا «مؤثر». خلاصهٔ سقف، مدت، ارز، کمیسیون و برنامه تسویه از `terms_snapshot` دقیق همان Annex (§۷.۱)، نه محاسبهٔ تجاری در UI. پیشرفت داخل قدم مثلاً «۱ از ۲ پیوست پذیرفته شده» فقط از acknowledged/effective معتبر همان grantها، جدا از تیک کلی قدم.
+- سند هر grant را با تطبیق `master_id`, `plan_version_id`, `approval_revision` شناسایی کنید؛ برای هر سند PDF/digest و رضایت مستقل، `POST /api/v1/merchant/point-annexes/{id}/accept` با Key خودش. بعد از هر تأیید status را بخوانید؛ advance می‌تواند تا توقف انسانی بعدی پیش برود. هنگام تغییر نسخه، رضایت محلی قبلی پاک شود. دکمهٔ «ادامه» پس از اتمام رضایت‌های لازم، نه پذیرش گروهی پنهانی. تیک مرحله تنها وقتی `annex_effective` همهٔ grantهای جاری در پاسخ سرور برقرار است.
+
+**قدم ۵ | فعال‌سازی و دریافت لینک**
+
+- عنوان: «آماده‌سازی فروش اقساطی». بعد از مؤثرشدن پیوست‌ها `advance` Point را اعتبارسنجی/فعال می‌کند (فرمان مستقل activate فقط طبق §۸). در حین بررسی، نمایش چهار وضعیت ساده: قراردادها، شرایط فروش، مقصد تسویه و ابزار فروش؛ اگر FC آماده نیست، پیام «آمادگی تسویه هنوز تأیید نشده؛ بعداً دوباره بررسی کنید» و CTA بررسی مجددِ مجاز، نه فرم شبا یا پیام موفقیت ساختگی.
+- `can_issue_payment_link=true` + action `issue_payment_link` و مجوز L-MANAGE + `publication_ready_plans` معتبر: انتخاب طرح دقیق و CTA «ساخت لینک پرداخت». `POST /api/v1/merchant/payment/links` با Key و `point_id`, `expected_activation_revision`, `plan_id`, `plan_version_id` واقعی (§۸). اگر چند طرح مجاز، به‌ازای هر طرح امکان ساخت لینک مستقل؛ انتشار خودکار/از طرف کاربر ممنوع. دریافت توکن فقط از پاسخ ساخت/Rotate؛ URL عمومی خریدار باید از تنظیمات واقعی Frontend باشد. CTA «کپی لینک» و «اشتراک‌گذاری» و «مدیریت لینک‌ها»، پس از refresh status و list با `point_id`. هیچ لینک جعلی یا توکن از GET تولید نکنید.
+- صفحه نتیجه: اگر `onboarding_complete=true`، Stepper همهٔ پنج قدم تیک آبی و عنوان «فعال‌سازی تکمیل شده». کنار آن وضعیت عملیاتی جاری جدا نمایش داده شود: وقتی `purchase_available` و `new_commitment_allowed` برقرارند «آماده فروش اقساطی»؛ در غیر این صورت «فروش فعلاً در دسترس نیست» با دلیل قابل‌فهم. تکمیل تاریخی را با آمادگی مالی فعلی یکسان نگیرید. حتی وقتی یک لینک آماده است، CTA ساخت لینک دیگر فقط برای زوج‌های آمادهٔ فعلی. اگر همهٔ گزینه‌ها از نظر انتشار مسدودند، CTA حذف و مانع نمایش داده شود.
+- پس از اتمام، کاربر به مدیریت کانال انتخابی و لینک‌ها هدایت شود (§۹)؛ جریان Merchant Onboarding تکرار نشود. «افزودن کانال دیگر» فقط به‌صورت درخواست صریح `start_new=true` بعد از sealed قبلی؛ Stepper بر اساس Draft جدید محاسبه شود، فعالیت کانال قبلی دست‌نخورده بماند. گزینهٔ «برگشت» مرور UI است، نه undo یا mutation قدم‌های تکمیل‌شده. API فهرست همه درخواست‌ها وجود ندارد؛ از لیست ساختگی محلی استفاده نکنید.
+
+### ۲.۴. رفتار مشترک UI در تمام قدم‌ها
+
+- نمایش حداقلی یک CTA اصلی و در صورت نیاز اقدام ثانویه «بعداً ادامه می‌دهم»/«بررسی مجدد». هنگام in-flight دوبار کلیک ممکن نباشد، ولی کل صفحه بی‌دلیل قفل نشود. عملیات نوشتنی با Key و intent ثابت طبق §۳؛ پیشرفت فقط بعد از تأیید سرور، نه optimistic update. هنگام پاسخ مبهم، وضعیت همان Draft refresh و در صورت نیاز همان فرمان بازپخش شود. اگر session/Workspace تغییر کرد درخواست/پاسخ قبلی را لغو یا بی‌اثر کنید.
+- Loading/Empty/Error/Forbidden/Review/Rejected را برای هر قدم به‌صورت مستقل طراحی و تست کنید. خطای فنی خام (Stacktrace، اسم RPC، secret، URL داخلی) به پذیرنده نمایش داده نشود؛ متن فارسی قابل فهم + اقدام بعدی. در 401 «ورود دوباره»، در 403 «دسترسی لازم را ندارید»، 409 «اطلاعات تغییر کرده؛ وضعیت جدید را بررسی کنید»، 503/timeout «در حال حاضر امکان ادامه نیست؛ دوباره بررسی کنید» با شناسهٔ پیگیری در بخش جزئیات. متن دقیق و وضعیت از پاسخ معتبر، نه فقط HTTP. در نتیجه نامعلوم، ادعای شکست یا تکمیل نکنید.
+- حالت انتظار خودکار: در زمان حضور کاربر در Wizard، یک `advance` در لحظه لازم و poll محدود GET status (Backoff مثال §۵)، سپس اقدام «بررسی مجدد». هنگامی‌که رضایت/انتخاب لازم است، review_required/rejected یا هیچ طرحی وجود ندارد، advance خودکار مکرر نزنید. به‌طور صریح حالت no_eligible_plan را از اختلال سرویس جدا کنید؛ unknown stage/action را fail-safe به وضعیت و refresh ببرید، نه ارسال فرمان جدید. تغییر صفحه یا logout، poll را متوقف کند.
 
 ### مسیر اجرایی (بدون فراخوانی API ادمین از مرورگر)
 
@@ -78,7 +153,7 @@ flowchart TD
     N --> O["GET status; مدیریت لینک و readiness"]
     G -->|complete| O
     G -->|draft_submission| D
-    G -->|review_required یا rejected| P["پیگیری / انتظار"]
+    G -->|no_eligible_plan یا review_required یا rejected| P["نمایش مانع / پیگیری"]
     F -->|خطا یا نتیجه نامعلوم| Q["GET status; retry کنترل‌شده"]
 ```
 
@@ -404,7 +479,29 @@ type WizardStatus = {
 {"id":"11111111-1111-4111-8111-111111111111","revision":2,"sales_channel_id":"social-channel-123","sealed":false}
 ```
 
-کانال را از پاسخ API خواندنی BNPL یعنی `GET /api/v1/merchant/onboarding/sales-channels` انتخاب کنید. BNPL از RPC رسمی `ListSalesChannels` استفاده می‌کند. این API به P-READ و Workspace سراسری نیاز دارد و merchant_id را از هویت معتبر دریافت می‌کند؛ پارامتر merchant_id یا Idempotency-Key لازم نیست. پارامترهای اختیاری `page_size` (پیش‌فرض ۵۰، حداکثر ۱۰۰) و `page_token` برای صفحه‌بندی هستند. `data.items` شامل `sales_channel_id`، `kind`، `status`، `display_name` (nullable)، `channel_version` و حسب نوع `platform_code` / `account_handle` یا `public_url` است. `data.next_page_token` در صورت وجود صفحهٔ بعد و `data.observed_at` زمان مشاهده است. برای انتخاب فقط کانال فعال را نمایش دهید. لیست خالی ۲۰۰ با items خالی است، خطای سرویس Merchant با لیست خالی جایگزین نمی‌شود. آدرس سایت، handle، platform، نوع یا وضعیت را به این بدنه اضافه نکنید. Backend تعلق، فعالیت و نسخهٔ مشاهده‌شده را اعتبارسنجی می‌کند.
+کانال را از پاسخ API خواندنی BNPL یعنی `GET /api/v1/merchant/onboarding/sales-channels` انتخاب کنید. BNPL از RPC رسمی `ListSalesChannels` استفاده می‌کند. این API به P-READ و Workspace سراسری نیاز دارد و merchant_id را از هویت معتبر دریافت می‌کند؛ پارامتر merchant_id یا Idempotency-Key لازم نیست. پارامترهای اختیاری `page_size` (پیش‌فرض ۵۰، حداکثر ۱۰۰) و `page_token` برای صفحه‌بندی هستند. `data.items` شامل `sales_channel_id`، `kind`، `status`، `display_name` (nullable)، `channel_version` و حسب نوع `platform_code` / `account_handle` یا `public_url` است. `data.next_page_token` در صورت وجود صفحهٔ بعد و `data.observed_at` زمان مشاهده است. فقط کانال فعال قابل انتخاب است؛ اگر inactive/retired را نمایش می‌دهید، disabled باشند. صفحهٔ اول لزوماً تمام گزینه‌ها نیست؛ `next_page_token` را تا نبود آن دنبال کنید. لیست خالی ۲۰۰ با items خالی و نبود توکن ادامه است؛ خطای سرویس Merchant با لیست خالی جایگزین نمی‌شود. آدرس سایت، handle، platform، نوع یا وضعیت را به این بدنه اضافه نکنید. Backend تعلق، فعالیت و نسخهٔ مشاهده‌شده را اعتبارسنجی می‌کند.
+
+نمونهٔ `data` از GET فهرست (شناسه/نام/زمان نمونه، نه داده واقعی):
+
+```json
+{
+  "items": [
+    {
+      "sales_channel_id": "social-channel-123",
+      "kind": "social_media",
+      "status": "active",
+      "display_name": "فروشگاه نمونه",
+      "channel_version": 1,
+      "platform_code": "instagram",
+      "account_handle": "sample_shop"
+    }
+  ],
+  "next_page_token": "opaque-token",
+  "observed_at": "2026-12-30T08:00:00Z"
+}
+```
+
+برای صفحه بعد `page_token` را دقیقاً از `next_page_token` (با URL encoding) بسازید. نام قابل نمایش ممکن است null باشد؛ `kind` یکی از `social_media` و `website`، و `status` یکی از `active`، `inactive` و `retired` است. `public_url` فقط برای کانال وب‌سایت، فیلدهای اجتماعی فقط برای کانال اجتماعی؛ `next_page_token` در پایان ممکن است اصلاً وجود نداشته باشد. `400` توکن نامعتبر، `422` اندازه صفحه نامعتبر، `404` مرجع ناموجود و `503` اختلال مرجع یا پاسخ ناسازگار است. `observed_at` زمان مشاهدهٔ کانال‌هاست، نه تأیید آمادگی تجاری یا مالی.
 
 ### ۶.۳. Seal — POST /api/v1/merchant/onboarding-draft/seal
 
@@ -450,6 +547,8 @@ type AdvanceResult = {
 | `draft_submission` | تکمیل Draft یا Seal طبق وضعیت |
 | `master_consent` | نمایش و پذیرش PDF Master؛ سپس advance |
 | `plan_selection` | نمایش گزینه‌های available_plans، انتخاب صریح و POST plans؛ سپس advance |
+| `no_eligible_plan` | پاسخ عادی 200 با مانع `POINT_NO_ELIGIBLE_PLAN`؛ بدون گزینهٔ ساختگی یا پیشبرد مکرر، وضعیت/پیگیری را نمایش دهید |
+| `eligibility_approval` | اگر مشاهده شد، وضعیت/انتظار و بازخوانی امن؛ API ادمین از پنل Merchant ممنوع |
 | `annex_consent` | نمایش و پذیرش همهٔ پیوست‌های لازم به‌صورت مستقل؛ سپس advance |
 | `payment_link_publication` | هنوز لینک اول منتشر نشده؛ status و publication_ready_plans را بخوانید و با اقدام صریح لینک بسازید |
 | `complete` | تکمیل تاریخی؛ readiness جاری را جداگانه نمایش دهید |
@@ -461,7 +560,7 @@ type AdvanceResult = {
 
 ### ۷.۱. انتخاب اولیهٔ طرح و نمایش شرایط
 
-اگر فقط یک طرح واجد شرایط باشد، advance صلاحیت آن را خودکار ثبت می‌کند. اگر چند گزینه وجود داشته باشد، هیچ نسخه‌ای خودسرانه انتخاب نمی‌شود؛ از `available_plans` پاسخ advance یک یا چند نسخهٔ دقیق انتخاب کنید. گزینه‌ها بر اساس کاتالوگ فعال/منتشرشده/قابل درخواست و سیاست تجاری معتبر محدود شده‌اند. در نبود گزینه/سیاست معتبر، پیشبرد خطا و پیگیری مناسب دارد، نه سقف نامحدود یا طرح ساختگی.
+اگر فقط یک طرح واجد شرایط باشد، advance صلاحیت آن را خودکار ثبت می‌کند. اگر چند گزینه وجود داشته باشد، هیچ نسخه‌ای خودسرانه انتخاب نمی‌شود؛ از `available_plans` پاسخ advance یک یا چند نسخهٔ دقیق انتخاب کنید. گزینه‌ها بر اساس کاتالوگ فعال/منتشرشده/قابل درخواست و سیاست تجاری معتبر محدود شده‌اند. اگر هیچ گزینهٔ واجد شرایط نباشد، advance می‌تواند `waiting_for=no_eligible_plan` و `POINT_NO_ELIGIBLE_PLAN` را در پاسخ 200 بدهد. خطای dependency/سیاست و نبود گزینه را جدا نمایش دهید؛ نه سقف نامحدود یا طرح ساختگی.
 
 `POST /api/v1/merchant/onboarding/applications/{draft_id}/plans` — P-READ + P-SUBMIT، Workspace سراسری، Idempotency-Key (UUID). درخواست:
 
@@ -870,6 +969,12 @@ lifecycle ادمین همان body/response بخش ۹ به‌علاوهٔ `exter
 | سناریو | معیار پذیرش |
 | --- | --- |
 | ورود پذیرندهٔ تازه | GET status، نبود Draft و شروع؛ بدون فرم هویت/شبا/شعبه |
+| Stepper در موبایل و دسکتاپ | پنج عنوان فارسی RTL، خط اتصال و آیکون: آبی و تیک برای تکمیل، آبی پررنگ برای جاری، خاکستری کم‌رنگ برای آینده؛ CTA پایین/در دسترس و عدم اتکا به رنگ تنها |
+| پیشرفت مرحله بعد از refresh/relogin | دادهٔ واقعی همان Draft تعیین‌کنندهٔ تیک و مرحلهٔ جاری است؛ کلیک یا پاسخ 200 به‌تنهایی تیک ایجاد نمی‌کند؛ Master مؤثر مشترک مرحله تکراری نمی‌سازد |
+| فهرست کانال‌ها با بیش از یک صفحه | GET با page_token تا انتها، نام nullable، فقط active قابل انتخاب؛ 200 empty با 503 متمایز، بدون Merchant API مستقیم |
+| هیچ طرح واجد شرایط | no_eligible_plan و blocker صریح 200 به پیام قابل‌فهم تبدیل شوند؛ بدون انتخاب یا retry خودکار |
+| رابط انتظار/خطا | Skeleton بدون پیشرفت ساختگی؛ CTA بعد از timeout فقط با بازخوانی وضعیت، عدم ارسال چندباره، نمایش پیام مناسب در 401/403/409/503 و review |
+| پایان تاریخی ولی فروش مسدود | هر پنج قدم تکمیل تاریخی و در کنار آن badge هشدار آمادگی جاری؛ خرید آماده نشان داده نشود |
 | انتخاب و Seal کانال اجتماعی یا وب‌سایت | فقط ID معتبر؛ revision جدید از سرور؛ بدون ثبت تکراری کانال |
 | خروج و بازگشت | بازیابی draft_id دقیق، همان سند و stage؛ بازکردن Draft جدید بدون قصد کاربر ممنوع |
 | دو تب هم‌زمان | stale revision / conflict → refresh؛ به‌صورت خام retry نکنید |
@@ -903,7 +1008,7 @@ lifecycle ادمین همان body/response بخش ۹ به‌علاوهٔ `exter
 - [Agreement routes](../../pkg/adapter/restful/gin/agreementrs/resource.go)، [Agreement DTOها و binary response](../../pkg/adapter/restful/gin/agreementrs/serdser.go)، [Master automatic issuance](../../pkg/core/usecase/agreementuc/ensure_onboarding_master.go)، [Annex automatic issuance](../../pkg/core/usecase/agreementuc/ensure_onboarding_annex.go)، [رندر و ذخیره](../../pkg/core/usecase/agreementuc/generation_document.go)، [Gotenberg adapter](../../pkg/adapter/infrastructure/pdf/gotenberg/renderer.go)، [Annex terms](../../pkg/core/model/agreement_terms.go)، [Point limits](../../pkg/core/model/acceptance_point_commercial_terms.go)
 - [Payment Link routes](../../pkg/adapter/restful/gin/merchantpaymentlinkrs/resource.go)، [Payment Link DTOها](../../pkg/adapter/restful/gin/merchantpaymentlinkrs/serdser.go)، [Point publication wiring](../../cmd/bnpl/bootstrap/point_payment_link.go)، [Buyer link routes](../../pkg/adapter/restful/gin/paymentlinkrs/resource.go)
 - [Success envelope](../../pkg/adapter/restful/gin/serdser/success_response.go)، [Error envelope](../../pkg/adapter/restful/gin/serdser/error_response.go)، [Permissions](../../pkg/core/permission/catalog_merchant_panel.go)، [Workspace middleware](../../pkg/adapter/restful/gin/middleware/merchant_workspace.go)
-- [Merchant reference](../../pkg/core/external/merchant/sales_channel_reference.go)، [Local Envoy](../../deploy/gateway/local/envoy/envoy.yaml)، [Hamravesh Envoy](../../deploy/gateway/hamravesh/envoy/envoy.yaml)
+- [Merchant reference](../../pkg/core/external/merchant/sales_channel_reference.go)، [Sales Channel list handler](../../pkg/adapter/restful/gin/merchantparticipationrs/list_onboarding_sales_channels.go)، [Sales Channel list UseCase](../../pkg/core/usecase/merchantparticipationuc/list_onboarding_sales_channels.go)، [Local Envoy](../../deploy/gateway/local/envoy/envoy.yaml)، [Hamravesh Envoy](../../deploy/gateway/hamravesh/envoy/envoy.yaml)
 - [HTTP Draft E2E](../../test/e2e/merchant_onboarding_draft_http_test.go)، [HTTP Status E2E](../../test/e2e/merchant_onboarding_status_http_test.go)، [Fresh Merchant / master / annex E2E](../../test/e2e/fresh_merchant_master_issuance_test.go)، [Point lifecycle E2E](../../test/e2e/fresh_point_lifecycle_test.go)، [Payment Link HTTP E2E](../../test/e2e/point_payment_link_management_http_test.go)، [First purchase / multiple plans E2E](../../test/e2e/fresh_point_first_purchase_test.go)، [Wizard publication E2E](../../test/e2e/onboarding_wizard_publication_http_test.go)، [اسکریپت آزمون پذیرنده](../../scripts/test/merchant-onboarding/README.md)
 - سند دامنه: [Merchant Onboarding V1](../architecture/merchant-onboarding-v1.md)؛ راهنمای lane قدیمی Outlet: [Merchant BNPL Enablement](merchant-bnpl-enablement.fa.md).
 
