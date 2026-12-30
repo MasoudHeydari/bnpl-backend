@@ -185,6 +185,30 @@ SELECT $1,$2,$3,customer_id,merchant_profile_id,installment_order,currency,princ
 					require.Error(t, err, "another key cannot reserve the same debt")
 					require.EqualValues(t, 1, port.calls.Load(), "rejected selections cannot reach FC")
 				})
+				t.Run("mixed-customer-selection", func(t *testing.T) {
+					foreignCustomer, foreignSubject, foreignExternal := uuid.New(), uuid.New(), uuid.New()
+					foreignAccount, foreignDecision, foreignContract, foreignInstallment := uuid.New(), uuid.New(), uuid.New(), uuid.New()
+					f.exec(t, `WITH owner AS (INSERT INTO credit_owners(national_code) VALUES (lpad((floor(random()*10000000000)::bigint)::text,10,'0')) RETURNING id)
+INSERT INTO customer_profiles(id,external_subject_id,external_customer_id,credit_owner_id,jurisdiction,status) SELECT $1,$2,$3,id,'IR','active' FROM owner`, foreignCustomer, foreignSubject, foreignExternal)
+					f.exec(t, `INSERT INTO credit_accounts(id,customer_id,currency,status,effective_from,credit_kind,limit_amount_minor,exposure_amount_minor) VALUES ($1,$2,'IRR','active',now(),'pay_next_month',100,100)`, foreignAccount, foreignCustomer)
+					f.exec(t, `INSERT INTO decisions(id,type,target_type,target_id,outcome,reason_codes,policy_id,policy_version,jurisdiction,actor_type,decided_at,idempotency_key,idempotency_fingerprint)
+SELECT $1,d.type,d.target_type,$2,d.outcome,d.reason_codes,d.policy_id,d.policy_version,d.jurisdiction,d.actor_type,d.decided_at,$3,d.idempotency_fingerprint FROM decisions d JOIN contracts c ON c.decision_id=d.id WHERE c.id=$4`, foreignDecision, foreignCustomer, uuid.NewString(), f.contract)
+					f.exec(t, `INSERT INTO contracts(id,decision_id,checkout_key,customer_id,credit_account_id,merchant_profile_id,purchase_channel,credit_kind,financing_plan_version_id,financing_plan_code,agreement_id,agreement_template_id,agreement_template_version,currency,requested_amount_minor,approved_financed_amount_minor,installment_count,payable_now_amount_minor,remaining_principal_amount_minor,status,expires_at,activated_at)
+SELECT $1,$2,$3,$4,$5,merchant_profile_id,purchase_channel,credit_kind,financing_plan_version_id,financing_plan_code,agreement_id,agreement_template_id,agreement_template_version,currency,requested_amount_minor,approved_financed_amount_minor,installment_count,payable_now_amount_minor,remaining_principal_amount_minor,status,expires_at,activated_at FROM contracts WHERE id=$6`, foreignContract, foreignDecision, uuid.NewString(), foreignCustomer, foreignAccount, f.contract)
+					f.exec(t, `INSERT INTO installments(id,decision_id,contract_id,customer_id,merchant_profile_id,installment_order,currency,principal_amount_minor,total_amount_minor,due_at,grace_period_days,collections_policy_id,collections_policy_version,collections_default_after_days,status)
+SELECT $1,$2,$3,$4,merchant_profile_id,installment_order,currency,principal_amount_minor,total_amount_minor,due_at,grace_period_days,collections_policy_id,collections_policy_version,collections_default_after_days,status FROM installments WHERE id=$5`, foreignInstallment, foreignDecision, foreignContract, foreignCustomer, f.installment)
+					f.exec(t, insertPayoutQuoteSQL, foreignContract, 3)
+					entitlement, err := fc.RecordMerchantEntitlement(ctx, extcheckout.RecordMerchantEntitlementInput{SourceType: "bnpl_contract", SourceID: foreignContract.String(), ExternalMerchantID: merchant.String(), ExternalCustomerID: foreignExternal.String(), Currency: "IRR", ReceivableAmountMinor: 100, MerchantPayableAmountMinor: 100, MerchantTransactionFeeAmountMinor: 3})
+					require.NoError(t, err)
+					f.exec(t, "UPDATE contracts SET financial_merchant_entitlement_id=$2 WHERE id=$1", foreignContract, entitlement.MerchantEntitlementID)
+					before := port.calls.Load()
+					_, err = uc.CreateForCustomer(ctx, model.ExternalSubjectID(subject), []model.InstallmentID{selected[0], model.InstallmentID(foreignInstallment)}, uuid.NewString())
+					require.Error(t, err, "two owners cannot share a customer collection")
+					require.Equal(t, before, port.calls.Load(), "mixed ownership must not reach FC")
+					var foreignClaims int
+					require.NoError(t, f.pool.Pool.QueryRow(ctx, "SELECT count(*) FROM repayment_batch_installment_claims WHERE installment_id=$1", foreignInstallment).Scan(&foreignClaims))
+					require.Zero(t, foreignClaims)
+				})
 			}
 			if n == 5 {
 				t.Run("overlap-and-disjoint", func(t *testing.T) {
