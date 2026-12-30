@@ -63,6 +63,9 @@ import (
 //	@Header			500					{string}	X-Trace-Id			"Always set: reuse inbound value or generate"
 //	@Header			500					{string}	X-Request-Id		"Always set: reuse inbound value or generate"
 //	@Header			500					{string}	X-Correlation-Id	"Always set: reuse inbound value or generate"
+//	@Header			503					{string}	X-Trace-Id			"Always set: reuse inbound value or generate"
+//	@Header			503					{string}	X-Request-Id		"Always set: reuse inbound value or generate"
+//	@Header			503					{string}	X-Correlation-Id	"Always set: reuse inbound value or generate"
 //	@Security		PermissionAuth
 //	@Router			/api/v1/contracts/{contract_id}/installments/{installment_id}/pay [post]
 func (rs *resource) PaySingle(c *gin.Context) {

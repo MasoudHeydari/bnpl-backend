@@ -26859,6 +26859,16 @@ paths:
             $ref: '#/definitions/serdser.ErrorResponse'
         "503":
           description: Service Unavailable
+          headers:
+            X-Correlation-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Request-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Trace-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
           schema:
             $ref: '#/definitions/serdser.ErrorResponse'
       security:
