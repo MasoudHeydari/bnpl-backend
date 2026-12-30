@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/contractrp"
@@ -28,13 +29,14 @@ import (
 	extcheckout "github.com/parstis/bnpl-backend/pkg/core/external/checkoutpayment"
 	extcollection "github.com/parstis/bnpl-backend/pkg/core/external/collectionpayment"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
+	"github.com/parstis/bnpl-backend/pkg/core/repo"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/repaymentbatchuc"
 )
 
 // Exercises the actual BNPL usecase, journal, repository and posted applier
 // against isolated PostgreSQL and the FC in-process simulator. No live funds.
 func TestCollectionSepLifecycleHistoricalReceiptAppliesOnce(t *testing.T) {
-	for _, loss := range []string{"none", "admission", "replacement", "penalty-waiver", "batch", "monthly", "prepare", "start", "overlap-single-batch", "overlap-batch-batch", "allocation-mismatch", "stale-entitlement", "stale-customer", "stale-currency", "stale-charge", "start-denied", "start-unavailable-no-intent", "receipt-conflict", "aggregate-stale", "receipt-race-exact", "receipt-race-conflict"} {
+	for _, loss := range []string{"none", "admission", "replacement", "penalty-waiver", "batch", "monthly", "prepare", "start", "overlap-single-batch", "overlap-batch-batch", "allocation-mismatch", "stale-entitlement", "stale-customer", "stale-currency", "stale-charge", "start-denied", "start-unavailable-no-intent", "receipt-conflict", "aggregate-stale", "receipt-race-exact", "receipt-race-conflict", "legacy-block-canceled", "legacy-block-failed", "legacy-abandoned-cancel"} {
 		t.Run(loss, func(t *testing.T) { exerciseCollectionSepLifecycle(t, loss) })
 	}
 }
@@ -263,6 +265,36 @@ VALUES($1,$2,$3,'applied',$4,'IRR','customer','platform','collection-policy','1'
 		installmentrp.New(), contractrp.New(), creditaccountrp.New(), merchantprofilerp.New(), installmentchargerp.New(),
 		ids, applier, clk, func(context.Context, model.CustomerID) error { reassessments++; return nil })
 	require.NoError(t, err)
+	if strings.HasPrefix(loss, "legacy-") {
+		attempt := f.attempt(t)
+		switch loss {
+		case "legacy-block-canceled":
+			f.exec(t, "UPDATE payment_attempts SET state='canceled',canceled_at=now(),failure_code=NULL,financial_outcome_resolved=false WHERE id=$1", attempt)
+		case "legacy-block-failed":
+			f.exec(t, "UPDATE payment_attempts SET state='failed',failed_at=now(),failure_code='provider_unknown',financial_outcome_resolved=false WHERE id=$1", attempt)
+		case "legacy-abandoned-cancel":
+			f.exec(t, "UPDATE payment_attempts SET state='canceled',canceled_at=now(),failure_code='session_creation_retry_exhausted',financial_outcome_resolved=false WHERE id=$1", attempt)
+		}
+		var pending []model.InstallmentID
+		require.NoError(t, f.pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
+			var err error
+			pending, err = paymentattemptrp.New().Conn(conn).ListInstallmentIDsWithUnresolvedRepayment(ctx, plan.CustomerID, []model.InstallmentID{model.InstallmentID(f.installment)})
+			return err
+		}))
+		if loss == "legacy-abandoned-cancel" {
+			require.Empty(t, pending)
+			_, err := uc.PrepareDurably(ctx, plan, "legacy-claim")
+			require.NoError(t, err, "the existing conclusive never-dispatched exception remains valid")
+		} else {
+			assert.Equal(t, []model.InstallmentID{model.InstallmentID(f.installment)}, pending)
+			_, err := uc.PrepareDurably(ctx, plan, "legacy-claim")
+			assert.Error(t, err, "unresolved legacy attempt must block new Collection")
+			var active int
+			require.NoError(t, f.pool.Pool.QueryRow(ctx, "SELECT count(*) FROM repayment_batch_installment_claims WHERE batch_id=$1 AND released_at IS NULL", plan.ID).Scan(&active))
+			assert.Zero(t, active)
+		}
+		return
+	}
 	if strings.HasPrefix(loss, "stale-") {
 		// A stale (internally self-consistent) accepted-plan candidate must be
 		// rejected under the database lock, before reserving or contacting FC.

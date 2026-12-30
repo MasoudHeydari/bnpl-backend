@@ -77,8 +77,8 @@ func (uc *UseCase) ListUnpaidInstallments(
 				}
 
 				pageCharges := map[model.InstallmentID][]model.InstallmentCharge{}
+				ids := make([]model.InstallmentID, 0, len(rows))
 				if len(rows) > 0 {
-					ids := make([]model.InstallmentID, 0, len(rows))
 					for _, r := range rows {
 						ids = append(ids, r.ID)
 					}
@@ -100,18 +100,22 @@ func (uc *UseCase) ListUnpaidInstallments(
 					installments = append(installments, item)
 				}
 
-				built, summaryErr := buildRepaymentSummary(
+				built, pendingByID, summaryErr := buildRepaymentSummary(
 					ctx,
 					installmentQ,
 					paymentAttemptQ,
 					installmentChargeQ,
 					profile.ID,
 					now,
+					ids,
 				)
 				if summaryErr != nil {
 					return summaryErr
 				}
 
+				for i := range installments {
+					installments[i].HasPendingPayment = pendingByID[installments[i].ID]
+				}
 				summary = built
 				return nil
 			})
@@ -164,20 +168,21 @@ func buildRepaymentSummary(
 	installmentChargeQ repo.InstallmentChargeQueryer,
 	customerID model.CustomerID,
 	now time.Time,
-) (RepaymentSummary, error) {
+	pageIDs []model.InstallmentID,
+) (RepaymentSummary, map[model.InstallmentID]bool, error) {
 	unpaidCount, countErr := installmentQ.CountUnpaidByCustomerID(ctx, customerID)
 	if countErr != nil {
-		return RepaymentSummary{}, countErr
+		return RepaymentSummary{}, nil, countErr
 	}
 
 	dueRows, dueErr := installmentQ.ListDueUnpaidByCustomerID(ctx, customerID, now)
 	if dueErr != nil {
-		return RepaymentSummary{}, dueErr
+		return RepaymentSummary{}, nil, dueErr
 	}
 
 	nextRows, nextErr := installmentQ.ListNextPayablePerContractByCustomerID(ctx, customerID)
 	if nextErr != nil {
-		return RepaymentSummary{}, nextErr
+		return RepaymentSummary{}, nil, nextErr
 	}
 
 	candidateIDs := make([]model.InstallmentID, 0, len(nextRows)+len(dueRows))
@@ -189,13 +194,13 @@ func buildRepaymentSummary(
 		candidateIDs = append(candidateIDs, row.ID)
 	}
 
-	pendingIDs, pendingErr := paymentAttemptQ.ListInstallmentIDsWithNonTerminalAttempts(
+	pendingIDs, pendingErr := paymentAttemptQ.ListInstallmentIDsWithUnresolvedRepayment(
 		ctx,
 		customerID,
-		uniqueInstallmentIDs(candidateIDs),
+		uniqueInstallmentIDs(append(append([]model.InstallmentID(nil), candidateIDs...), pageIDs...)),
 	)
 	if pendingErr != nil {
-		return RepaymentSummary{}, pendingErr
+		return RepaymentSummary{}, nil, pendingErr
 	}
 
 	pendingByID := make(map[model.InstallmentID]bool, len(pendingIDs))
@@ -216,7 +221,7 @@ func buildRepaymentSummary(
 	if ids := uniqueInstallmentIDs(candidateIDs); len(ids) > 0 {
 		all, e := installmentChargeQ.ListByInstallmentIDs(ctx, ids)
 		if e != nil {
-			return RepaymentSummary{}, e
+			return RepaymentSummary{}, nil, e
 		}
 		for _, c := range all {
 			candidateCharges[c.InstallmentID] = append(candidateCharges[c.InstallmentID], c)
@@ -251,7 +256,7 @@ func buildRepaymentSummary(
 	}
 
 	if selection.Selected == nil || selection.Selected.ContractID == nil {
-		return summary, nil
+		return summary, pendingByID, nil
 	}
 
 	selected := *selection.Selected
@@ -295,7 +300,7 @@ func buildRepaymentSummary(
 			summary.NextPayable.PaymentBlockReason = "financial_adjustment_required"
 		}
 	}
-	return summary, nil
+	return summary, pendingByID, nil
 }
 
 func uniqueInstallmentIDs(ids []model.InstallmentID) []model.InstallmentID {

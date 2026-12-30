@@ -253,7 +253,7 @@ Idempotency-Key: <stable-unique-key-for-this-start>
 
 دو نکتهٔ عملی:
 
-- یک batch در جریان، `has_pending_payment` را در `GET /api/v1/installments` روشن **نمی‌کند** (آن فلگ فقط payment attemptها را پوشش می‌دهد). شناسه و وضعیت batch را خودتان نگه دارید و تا terminal شدن آن، دکمه‌های پرداخت دیگر را غیرفعال کنید.
+- Claim فعال Collection در `GET /api/v1/installments` برای قسط رزروشده فلگ `has_pending_payment` را روشن می‌کند. شناسه و وضعیت batch را نیز دنبال کنید و تا زمان آزاد شدن Claim، پرداخت هم‌پوشان را آغاز نکنید.
 - در جهت عکس، وقتی batch روی قسطی claim دارد، single-pay برای همان قسط رد می‌شود (`409`/`422`)؛ پس همان قسط را از مسیر دیگر retry نکنید.
 
 ## ۵. پول، تاریخ و وضعیت‌ها

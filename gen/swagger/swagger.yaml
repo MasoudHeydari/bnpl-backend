@@ -2364,6 +2364,9 @@ definitions:
       amount_minor:
         example: 25000000
         type: integer
+      collection_id:
+        format: uuid
+        type: string
       completed_at:
         example: "2026-08-09T12:05:00Z"
         type: string
@@ -2393,6 +2396,15 @@ definitions:
         - first_installment
         - installment
         example: installment
+      receipt_id:
+        format: uuid
+        type: string
+      record_type:
+        allOf:
+        - $ref: '#/definitions/model.PaymentHistoryRecordType'
+        enum:
+        - payment_attempt
+        - collection_settlement
       status:
         allOf:
         - $ref: '#/definitions/customerrs.publicPaymentStatus'
@@ -2596,6 +2608,8 @@ definitions:
       grace_period_days:
         example: 4
         type: integer
+      has_pending_payment:
+        type: boolean
       id:
         example: 0a1b2c3d-4e5f-6789-abcd-ef0123456789
         format: uuid
@@ -5910,6 +5924,14 @@ definitions:
     - GatewayPaymentChannel
     - BankTransferPaymentChannel
     - WalletPaymentChannel
+  model.PaymentHistoryRecordType:
+    enum:
+    - payment_attempt
+    - collection_settlement
+    type: string
+    x-enum-varnames:
+    - PaymentAttemptHistoryRecordType
+    - CollectionSettlementHistoryRecordType
   model.PointEligibilitySource:
     enum:
     - administrator

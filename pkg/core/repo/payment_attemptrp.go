@@ -11,7 +11,24 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/pagination"
 )
 
-// PaymentAttemptQueryer defines read-only payment attempt operations.
+// InstallmentPaymentHistoryRow is a read projection, not a PaymentAttempt.
+// Collection IDs and settlement IDs refer only to durable local BNPL records.
+type InstallmentPaymentHistoryRow struct {
+	ID            uuid.UUID                         `db:"id"`
+	RecordType    model.PaymentHistoryRecordType    `db:"record_type"`
+	CollectionID  *uuid.UUID                        `db:"collection_id"`
+	ReceiptID     *uuid.UUID                        `db:"receipt_id"`
+	ContractID    model.ContractID                  `db:"contract_id"`
+	InstallmentID model.InstallmentID               `db:"installment_id"`
+	AmountMinor   uint64                            `db:"amount_minor"`
+	Currency      model.Currency                    `db:"currency"`
+	Purpose       model.FinancialCorePaymentPurpose `db:"purpose"`
+	State         model.PaymentAttemptState         `db:"state"`
+	CompletedAt   *time.Time                        `db:"completed_at"`
+	CreatedAt     time.Time                         `db:"created_at"`
+}
+
+// PaymentAttemptQueryer defines read-only payment attempt and history operations.
 type PaymentAttemptQueryer interface {
 	// GetByContractIDAndPurposeWithItems returns the payment attempt for a contract purpose.
 	GetByContractIDAndPurposeWithItems(
@@ -38,26 +55,23 @@ type PaymentAttemptQueryer interface {
 	) (model.PaymentAttempt, error)
 
 	// ListFinalizedInstallmentPaymentsByCustomerID returns finalized installment
-	// payment attempts owned by the customer, newest first (created_at DESC, id DESC).
-	//
-	// Only states succeeded, failed, and canceled are included, and only purposes
-	// checkout_first_installment and installment_repayment. Ownership is resolved by
-	// joining installments.customer_id.
+	// payment attempts and committed Collection allocations owned by the customer,
+	// newest first (created_at DESC, id DESC). Pending Collection claims never
+	// appear as successful history. No provider identifiers are exposed.
 	ListFinalizedInstallmentPaymentsByCustomerID(
 		ctx context.Context,
 		customerID model.CustomerID,
 		page pagination.KeysetRequest,
-	) ([]model.PaymentAttempt, error)
+	) ([]InstallmentPaymentHistoryRow, error)
 
-	// ListInstallmentIDsWithNonTerminalAttempts returns the subset of
-	// installmentIDs owned by customerID that currently have a non-terminal
-	// payment attempt (created, submitted, or reconciliation_required) for
-	// checkout_first_installment or installment_repayment purposes.
+	// ListInstallmentIDsWithUnresolvedRepayment returns the subset of
+	// installmentIDs owned by customerID that have an unresolved payment attempt
+	// or an active Collection claim. Definitive payment failures do not block.
 	//
 	// An empty installmentIDs input returns an empty result. Ownership is
 	// enforced by joining installments.customer_id so callers cannot observe
 	// another customer's pending state.
-	ListInstallmentIDsWithNonTerminalAttempts(
+	ListInstallmentIDsWithUnresolvedRepayment(
 		ctx context.Context,
 		customerID model.CustomerID,
 		installmentIDs []model.InstallmentID,

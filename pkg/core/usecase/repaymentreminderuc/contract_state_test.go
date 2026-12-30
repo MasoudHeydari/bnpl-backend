@@ -426,7 +426,7 @@ func dispatchOrdinaryReminder(
 			LockByID(testifymock.Anything, installmentID).
 			Return(installmentRow, nil)
 		paymentAttemptTxQ.EXPECT().
-			ListInstallmentIDsWithNonTerminalAttempts(testifymock.Anything, customerID, []model.InstallmentID{installmentID}).
+			ListInstallmentIDsWithUnresolvedRepayment(testifymock.Anything, customerID, []model.InstallmentID{installmentID}).
 			Return(nil, nil)
 		shortLinkTxQ.EXPECT().
 			Create(testifymock.Anything, testifymock.Anything, testifymock.Anything, testifymock.Anything, testifymock.Anything, testifymock.Anything, testifymock.Anything).

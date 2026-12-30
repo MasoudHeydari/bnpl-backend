@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/parstis/bnpl-backend/pkg/adapter/config"
@@ -125,7 +126,7 @@ func TestE2E_SingleInstallmentUsesCollection(t *testing.T) {
 	var installment model.InstallmentID
 	var principal uint64
 	require.NoError(t, fx.db.QueryRow(fx.ctx, `SELECT id,principal_amount_minor FROM bnpl.installments WHERE contract_id=$1 AND status IN ('scheduled','due','overdue') ORDER BY installment_order LIMIT 1`, fx.contractID).Scan(&installment, &principal))
-	auth := withHeader(fx.auth, header.AuthPermissions, strings.Join([]string{permission.PaymentsStartSelf.Code, permission.PaymentsReadSelf.Code}, ","))
+	auth := withHeader(fx.auth, header.AuthPermissions, strings.Join([]string{permission.PaymentsStartSelf.Code, permission.PaymentsReadSelf.Code, permission.InstallmentsReadSelf.Code}, ","))
 	auth[header.IdempotencyKey] = uuid.NewString()
 	path := fmt.Sprintf("/api/v1/contracts/%s/installments/%s/pay", fx.contractID.String(), installment.String())
 	body := `{"channel":"gateway"}`
@@ -147,6 +148,28 @@ func TestE2E_SingleInstallmentUsesCollection(t *testing.T) {
 	require.Zero(t, attempts, "no parallel legacy payment attempt")
 	require.NoError(t, fx.db.QueryRow(fx.ctx, `SELECT count(*) FROM bnpl.repayment_batch_installment_claims WHERE installment_id=$1 AND batch_id=$2 AND released_at IS NULL`, installment, decoded.Data.CollectionID).Scan(&claims))
 	require.Equal(t, 1, claims)
+	pending := callFakePartnerCheckout(t, fx.engine, fakePartnerRequest{method: http.MethodGet, path: "/api/v1/installments", headers: auth, status: http.StatusOK})
+	var overview struct {
+		Data struct {
+			Installments []struct {
+				ID                uuid.UUID `json:"id"`
+				HasPendingPayment bool      `json:"has_pending_payment"`
+			} `json:"installments"`
+			Repayment struct {
+				HasPendingPayment bool `json:"has_pending_payment"`
+			} `json:"repayment"`
+		} `json:"data"`
+	}
+	require.NoError(t, json.Unmarshal(pending.Body.Bytes(), &overview))
+	assert.True(t, overview.Data.Repayment.HasPendingPayment, "a reserved Collection must be visible as pending in the overview")
+	found := false
+	for _, item := range overview.Data.Installments {
+		if item.ID == installment.UUID() {
+			found = true
+			assert.True(t, item.HasPendingPayment, "a reserved Collection must be visible on its installment")
+		}
+	}
+	require.True(t, found)
 	var snapshot []byte
 	require.NoError(t, fx.db.QueryRow(fx.ctx, "SELECT snapshot FROM bnpl.repayment_batches WHERE id=$1", decoded.Data.CollectionID).Scan(&snapshot))
 	var plan collectionpayment.Plan
@@ -184,6 +207,43 @@ func TestE2E_SingleInstallmentUsesCollection(t *testing.T) {
 	require.Equal(t, model.PaidInstallmentStatus, installmentStatus)
 	require.NoError(t, fx.db.QueryRow(fx.ctx, "SELECT count(*) FROM bnpl.repayment_batch_settlements WHERE batch_id=$1", decoded.Data.CollectionID).Scan(&claims))
 	require.Equal(t, 1, claims)
+	var receiptID uuid.UUID
+	require.NoError(t, fx.db.QueryRow(fx.ctx, "SELECT id FROM bnpl.repayment_batch_settlements WHERE batch_id=$1", decoded.Data.CollectionID).Scan(&receiptID))
+	history := callFakePartnerCheckout(t, fx.engine, fakePartnerRequest{method: http.MethodGet, path: "/api/v1/payments", headers: auth, status: http.StatusOK})
+	var paymentHistory struct {
+		Data []struct {
+			ID            uuid.UUID  `json:"id"`
+			InstallmentID uuid.UUID  `json:"installment_id"`
+			CollectionID  *uuid.UUID `json:"collection_id"`
+			ReceiptID     *uuid.UUID `json:"receipt_id"`
+			AmountMinor   uint64     `json:"amount_minor"`
+			RecordType    string     `json:"record_type"`
+			Status        string     `json:"status"`
+		} `json:"data"`
+	}
+	require.NoError(t, json.Unmarshal(history.Body.Bytes(), &paymentHistory))
+	found = false
+	for _, item := range paymentHistory.Data {
+		if item.InstallmentID == installment.UUID() {
+			found = true
+			assert.Equal(t, "collection_settlement", item.RecordType)
+			assert.Equal(t, "succeeded", item.Status)
+			assert.Equal(t, principal, item.AmountMinor)
+			if assert.NotNil(t, item.CollectionID) {
+				assert.Equal(t, decoded.Data.CollectionID, *item.CollectionID)
+			}
+			if assert.NotNil(t, item.ReceiptID) {
+				assert.Equal(t, receiptID, *item.ReceiptID)
+			}
+			assert.NotEqual(t, uuid.Nil, item.ID)
+		}
+	}
+	assert.True(t, found, "the authoritative posted Collection must appear in customer payment history")
+	require.NotContains(t, history.Body.String(), remoteID, "history must not disclose FC technical identities")
+	foreign := withHeader(auth, header.AuthSubjectID, uuid.NewString())
+	foreignHistory := callFakePartnerCheckout(t, fx.engine, fakePartnerRequest{method: http.MethodGet, path: "/api/v1/payments", headers: foreign, status: http.StatusOK})
+	require.NotContains(t, foreignHistory.Body.String(), decoded.Data.CollectionID.String())
+	require.NotContains(t, foreignHistory.Body.String(), receiptID.String())
 	terminal := callFakePartnerCheckout(t, fx.engine, fakePartnerRequest{method: http.MethodPost, path: path, headers: auth, body: body, status: http.StatusAccepted})
 	require.Contains(t, terminal.Body.String(), decoded.Data.CollectionID.String())
 	require.Contains(t, terminal.Body.String(), "posted")

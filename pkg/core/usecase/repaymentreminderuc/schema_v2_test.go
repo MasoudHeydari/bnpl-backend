@@ -207,7 +207,7 @@ func dispatchAndCapturePayload(
 		Return(page[0].Installment, nil)
 
 	paymentAttemptTxQ.EXPECT().
-		ListInstallmentIDsWithNonTerminalAttempts(testifymock.Anything, testifymock.Anything, testifymock.Anything).
+		ListInstallmentIDsWithUnresolvedRepayment(testifymock.Anything, testifymock.Anything, testifymock.Anything).
 		Return(nil, nil)
 
 	reminderTxQ.EXPECT().

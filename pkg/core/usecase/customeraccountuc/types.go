@@ -3,6 +3,8 @@ package customeraccountuc
 import (
 	"time"
 
+	"github.com/google/uuid"
+
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 )
 
@@ -97,6 +99,8 @@ type UnpaidInstallment struct {
 	Status model.InstallmentStatus
 	// PaidAt is when payment occurred, if applicable.
 	PaidAt *time.Time
+	// HasPendingPayment is true when a payment attempt or Collection claim is unresolved.
+	HasPendingPayment bool
 }
 
 // RepaymentDueInstallment is one contractually due unpaid installment in the
@@ -118,7 +122,7 @@ type RepaymentDueInstallment struct {
 	DueAt time.Time
 	// Status is the current lifecycle status.
 	Status model.InstallmentStatus
-	// HasPendingPayment is true when a non-terminal payment attempt exists.
+	// HasPendingPayment is true when a payment attempt or Collection claim is unresolved.
 	HasPendingPayment bool
 }
 
@@ -140,7 +144,7 @@ type RepaymentNextPayable struct {
 	DueAt time.Time
 	// Status is the current lifecycle status.
 	Status model.InstallmentStatus
-	// HasPendingPayment is true when a non-terminal payment attempt exists.
+	// HasPendingPayment is true when a payment attempt or Collection claim is unresolved.
 	HasPendingPayment bool
 	// PayableAmountKnown is false when component arithmetic cannot produce a positive payment.
 	PayableAmountKnown bool
@@ -157,14 +161,19 @@ type RepaymentSummary struct {
 	UnpaidCount int
 	// NextPayable is the globally highest-priority payable installment when one exists.
 	NextPayable *RepaymentNextPayable
-	// HasPendingPayment is true when the next payable target has a non-terminal attempt.
+	// HasPendingPayment is true when the next payable target has an unresolved repayment.
 	HasPendingPayment bool
 }
 
-// Payment is an API-facing finalized installment payment attempt summary.
+// Payment is an API-facing finalized installment payment history summary.
 type Payment struct {
 	// ID uniquely identifies the record.
-	ID model.PaymentAttemptID
+	ID uuid.UUID
+	// RecordType distinguishes an actual attempt from a committed Collection allocation.
+	RecordType model.PaymentHistoryRecordType
+	// CollectionID and ReceiptID are local BNPL identities for Collection records.
+	CollectionID *uuid.UUID
+	ReceiptID    *uuid.UUID
 	// ContractID identifies the contract.
 	ContractID model.ContractID
 	// InstallmentID identifies the installment.

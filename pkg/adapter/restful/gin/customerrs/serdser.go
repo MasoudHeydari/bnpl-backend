@@ -107,15 +107,18 @@ func toListPaymentsInput(c *gin.Context) (customeraccountuc.ListPaymentsInput, b
 }
 
 type paymentResponse struct {
-	ID            uuid.UUID            `json:"id" example:"3fa85f64-5717-4562-b3fc-2c963f66afa6" format:"uuid"`
-	ContractID    model.ContractID     `json:"contract_id" example:"7c9e6679-7425-40de-944b-e07fc1f90ae7" format:"uuid"`
-	InstallmentID model.InstallmentID  `json:"installment_id" example:"0a1b2c3d-4e5f-6789-abcd-ef0123456789" format:"uuid"`
-	AmountMinor   uint64               `json:"amount_minor" example:"25000000"`
-	Currency      model.Currency       `json:"currency" example:"IRR"`
-	Status        publicPaymentStatus  `json:"status" example:"succeeded" enums:"succeeded,failed,canceled"`
-	Purpose       publicPaymentPurpose `json:"purpose" example:"installment" enums:"first_installment,installment"`
-	CreatedAt     time.Time            `json:"created_at" example:"2026-08-09T12:00:00Z"`
-	CompletedAt   *time.Time           `json:"completed_at,omitempty" example:"2026-08-09T12:05:00Z"`
+	RecordType    model.PaymentHistoryRecordType `json:"record_type" enums:"payment_attempt,collection_settlement"`
+	CollectionID  *uuid.UUID                     `json:"collection_id,omitempty" format:"uuid"`
+	ReceiptID     *uuid.UUID                     `json:"receipt_id,omitempty" format:"uuid"`
+	ID            uuid.UUID                      `json:"id" example:"3fa85f64-5717-4562-b3fc-2c963f66afa6" format:"uuid"`
+	ContractID    model.ContractID               `json:"contract_id" example:"7c9e6679-7425-40de-944b-e07fc1f90ae7" format:"uuid"`
+	InstallmentID model.InstallmentID            `json:"installment_id" example:"0a1b2c3d-4e5f-6789-abcd-ef0123456789" format:"uuid"`
+	AmountMinor   uint64                         `json:"amount_minor" example:"25000000"`
+	Currency      model.Currency                 `json:"currency" example:"IRR"`
+	Status        publicPaymentStatus            `json:"status" example:"succeeded" enums:"succeeded,failed,canceled"`
+	Purpose       publicPaymentPurpose           `json:"purpose" example:"installment" enums:"first_installment,installment"`
+	CreatedAt     time.Time                      `json:"created_at" example:"2026-08-09T12:00:00Z"`
+	CompletedAt   *time.Time                     `json:"completed_at,omitempty" example:"2026-08-09T12:05:00Z"`
 }
 
 func toPaymentsKeysetPage(
@@ -134,7 +137,10 @@ func toPaymentsKeysetPage(
 		}
 
 		items = append(items, paymentResponse{
-			ID:            item.ID.UUID(),
+			RecordType:    item.RecordType,
+			CollectionID:  item.CollectionID,
+			ReceiptID:     item.ReceiptID,
+			ID:            item.ID,
 			ContractID:    item.ContractID,
 			InstallmentID: item.InstallmentID,
 			AmountMinor:   item.AmountMinor,
@@ -229,6 +235,7 @@ type unpaidInstallmentResponse struct {
 	GracePeriodDays      uint                    `json:"grace_period_days" example:"4"`
 	Status               model.InstallmentStatus `json:"status" example:"due" enums:"scheduled,due,overdue"`
 	PaidAt               *time.Time              `json:"paid_at,omitempty"`
+	HasPendingPayment    bool                    `json:"has_pending_payment"`
 }
 
 type repaymentDueInstallmentResponse struct {
@@ -291,6 +298,7 @@ func toUnpaidInstallmentsListData(
 			GracePeriodDays:            item.GracePeriodDays,
 			Status:                     item.Status,
 			PaidAt:                     item.PaidAt,
+			HasPendingPayment:          item.HasPendingPayment,
 		})
 	}
 

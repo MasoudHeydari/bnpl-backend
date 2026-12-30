@@ -3,13 +3,13 @@ package paymentattemptrp
 import (
 	"context"
 	"fmt"
-	"strings"
 	"time"
 
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres"
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/pagination"
+	"github.com/parstis/bnpl-backend/pkg/core/repo"
 )
 
 const paymentAttemptColumns = `
@@ -118,128 +118,70 @@ const paymentAttemptColumnsP = `
 	p.updated_at
 `
 
-// paymentAttemptHistoryColumns selects only fields required by installment payment history.
-const paymentAttemptHistoryColumns = `
-	pa.id,
-	pa.contract_id,
-	pa.installment_id,
-	pa.amount_minor,
-	pa.currency,
-	pa.purpose,
-	pa.state,
-	pa.applied_at,
-	pa.failed_at,
-	pa.canceled_at,
-	pa.created_at
-`
-
-type finalizedInstallmentPaymentRow struct {
-	ID            model.PaymentAttemptID            `db:"id"`
-	ContractID    model.ContractID                  `db:"contract_id"`
-	InstallmentID model.InstallmentID               `db:"installment_id"`
-	AmountMinor   uint64                            `db:"amount_minor"`
-	Currency      model.Currency                    `db:"currency"`
-	Purpose       model.FinancialCorePaymentPurpose `db:"purpose"`
-	State         model.PaymentAttemptState         `db:"state"`
-	AppliedAt     *time.Time                        `db:"applied_at"`
-	FailedAt      *time.Time                        `db:"failed_at"`
-	CanceledAt    *time.Time                        `db:"canceled_at"`
-	CreatedAt     time.Time                         `db:"created_at"`
-}
-
-// ListFinalizedInstallmentPaymentsByCustomerID returns finalized installment
-// payment attempts for a customer using keyset pagination (created_at DESC, id DESC).
+// ListFinalizedInstallmentPaymentsByCustomerID returns both finalized legacy
+// attempts and actual committed Collection allocations using one keyset.
 func ListFinalizedInstallmentPaymentsByCustomerID[Q postgres.Queryer](
-	ctx context.Context,
-	q Q,
-	customerID model.CustomerID,
-	page pagination.KeysetRequest,
-) ([]model.PaymentAttempt, error) {
+	ctx context.Context, q Q, customerID model.CustomerID, page pagination.KeysetRequest,
+) ([]repo.InstallmentPaymentHistoryRow, error) {
 	page.Order = pagination.OrderDesc
 	page.Normalize()
 	if err := page.Validate(); err != nil {
 		return nil, cerr.InvalidArgument(err)
 	}
-
-	args := []any{
-		customerID,
-		model.SucceededPaymentAttemptState,
-		model.FailedPaymentAttemptState,
-		model.CanceledPaymentAttemptState,
-		model.CheckoutFirstInstallmentFinancialCorePaymentPurpose,
-		model.InstallmentRepaymentFinancialCorePaymentPurpose,
-	}
-	conditions := []string{
-		"i.customer_id = $1",
-		"pa.state IN ($2, $3, $4)",
-		"pa.purpose IN ($5, $6)",
-	}
-
-	keysetWhere, keysetArgs, err := postgres.KeysetWhere("pa.created_at", "pa.id", page, len(args)+1)
+	args := []any{customerID, model.SucceededPaymentAttemptState, model.FailedPaymentAttemptState,
+		model.CanceledPaymentAttemptState, model.CheckoutFirstInstallmentFinancialCorePaymentPurpose,
+		model.InstallmentRepaymentFinancialCorePaymentPurpose}
+	keysetWhere, keysetArgs, err := postgres.KeysetWhere("history.created_at", "history.id", page, len(args)+1)
 	if err != nil {
 		return nil, cerr.InvalidArgument(err)
 	}
-
+	args = append(args, keysetArgs...)
+	where := ""
 	if keysetWhere != "" {
-		conditions = append(conditions, keysetWhere)
-		args = append(args, keysetArgs...)
+		where = " WHERE " + keysetWhere
 	}
-
 	limitSQL, limitArgs := postgres.Limit(page.Limit, len(args)+1)
 	args = append(args, limitArgs...)
 
-	query := `SELECT` + paymentAttemptHistoryColumns + `
-FROM payment_attempts AS pa
-INNER JOIN installments AS i ON i.id = pa.installment_id
-WHERE ` + strings.Join(conditions, `
-  AND `) + `
-ORDER BY pa.created_at DESC, pa.id DESC
-` + limitSQL
-
-	rows, err := postgres.QueryAll[finalizedInstallmentPaymentRow](
-		ctx,
-		q,
-		"list finalized installment payments by customer profile id",
-		query,
-		args...,
-	)
-	if err != nil {
-		return nil, err
-	}
-
-	out := make([]model.PaymentAttempt, 0, len(rows))
-	for _, row := range rows {
-		out = append(out, model.PaymentAttempt{
-			ID:            row.ID,
-			ContractID:    row.ContractID,
-			InstallmentID: row.InstallmentID,
-			AmountMinor:   row.AmountMinor,
-			Currency:      row.Currency,
-			Purpose:       row.Purpose,
-			State:         row.State,
-			AppliedAt:     row.AppliedAt,
-			FailedAt:      row.FailedAt,
-			CanceledAt:    row.CanceledAt,
-			CreatedAt:     row.CreatedAt,
-		})
-	}
-
-	return out, nil
+	query := `SELECT history.id, history.record_type, history.collection_id, history.receipt_id,
+		history.contract_id, history.installment_id, history.amount_minor, history.currency,
+		history.purpose, history.state, history.completed_at, history.created_at
+	FROM (
+		SELECT pa.id, 'payment_attempt'::text AS record_type, NULL::uuid AS collection_id, NULL::uuid AS receipt_id,
+			pa.contract_id, pa.installment_id, pa.amount_minor, pa.currency, pa.purpose, pa.state,
+			CASE pa.state WHEN 'succeeded' THEN pa.applied_at WHEN 'failed' THEN pa.failed_at
+				WHEN 'canceled' THEN pa.canceled_at END AS completed_at, pa.created_at
+		FROM payment_attempts AS pa
+		INNER JOIN installments AS i ON i.id=pa.installment_id
+		WHERE i.customer_id=$1 AND pa.state IN ($2,$3,$4) AND pa.purpose IN ($5,$6)
+		UNION ALL
+		SELECT a.id, 'collection_settlement'::text, b.id, s.id,
+			i.contract_id, a.installment_id, a.amount_minor, a.currency, 'installment_repayment'::text,
+			'succeeded'::text, s.posted_at, s.created_at
+		FROM repayment_batch_settlement_allocations AS a
+		INNER JOIN repayment_batch_settlements AS s ON s.id=a.settlement_id
+		INNER JOIN repayment_batches AS b ON b.id=s.batch_id
+		INNER JOIN installments AS i ON i.id=a.installment_id
+		WHERE b.customer_id=$1 AND i.customer_id=$1 AND b.status='posted'
+	) AS history` + where + `
+	ORDER BY history.created_at DESC, history.id DESC
+	` + limitSQL
+	return postgres.QueryAll[repo.InstallmentPaymentHistoryRow](ctx, q, "list finalized installment payment history", query, args...)
 }
 
 type installmentIDRow struct {
 	InstallmentID model.InstallmentID `db:"installment_id"`
 }
 
-// ListInstallmentIDsWithNonTerminalAttempts returns installment IDs among the
-// given set that currently have a non-terminal payment attempt for the customer.
-func ListInstallmentIDsWithNonTerminalAttempts[Q postgres.Queryer](
+// ListInstallmentIDsWithUnresolvedRepayment returns installment IDs with an
+// unresolved legacy attempt or active Collection claim, scoped to the owner.
+func ListInstallmentIDsWithUnresolvedRepayment[Q postgres.Queryer](
 	ctx context.Context,
 	q Q,
 	customerID model.CustomerID,
 	installmentIDs []model.InstallmentID,
 ) ([]model.InstallmentID, error) {
-	const op = "paymentattemptrp.ListInstallmentIDsWithNonTerminalAttempts"
+	const op = "paymentattemptrp.ListInstallmentIDsWithUnresolvedRepayment"
 
 	if customerID.IsZero() {
 		return nil, cerr.InternalError(fmt.Errorf("%s: customer id is required", op))
@@ -256,17 +198,24 @@ INNER JOIN installments AS i ON i.id = pa.installment_id
 WHERE i.customer_id = $1
   AND pa.installment_id = ANY($2)
   AND (pa.state IN ($3, $4, $5, 'manual_review_required') OR (pa.state IN ('failed','canceled','expired') AND NOT pa.financial_outcome_resolved AND NOT (
-      (pa.state = 'canceled' AND pa.purpose = 'installment_repayment' AND pa.failure_code = 'session_creation_retry_exhausted' AND pa.submitted_at IS NULL AND (pa.payment_url IS NULL OR btrim(pa.payment_url) = ''))
+      (pa.state = 'canceled' AND pa.purpose = 'installment_repayment' AND COALESCE(pa.failure_code, '') = 'session_creation_retry_exhausted' AND pa.submitted_at IS NULL AND (pa.payment_url IS NULL OR btrim(pa.payment_url) = ''))
       OR (pa.state = 'expired' AND pa.purpose = 'installment_repayment' AND pa.submitted_at IS NULL AND (pa.payment_url IS NULL OR btrim(pa.payment_url) = '') AND (pa.financial_payment_session_id IS NULL OR btrim(pa.financial_payment_session_id) = ''))
     )))
   AND pa.purpose IN ($6, $7)
-ORDER BY pa.installment_id ASC
+UNION
+SELECT c.installment_id
+FROM repayment_batch_installment_claims AS c
+INNER JOIN repayment_batches AS b ON b.id=c.batch_id
+INNER JOIN installments AS i ON i.id=c.installment_id
+WHERE i.customer_id=$1 AND b.customer_id=$1
+  AND c.installment_id=ANY($2) AND c.released_at IS NULL
+ORDER BY installment_id ASC
 `
 
 	rows, err := postgres.QueryAll[installmentIDRow](
 		ctx,
 		q,
-		"list installment ids with non-terminal payment attempts",
+		"list installment ids with unresolved repayment",
 		query,
 		customerID,
 		installmentIDs,

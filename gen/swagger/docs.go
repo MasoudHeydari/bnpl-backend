@@ -46010,6 +46010,10 @@ const docTemplate = `{
                     "type": "integer",
                     "example": 25000000
                 },
+                "collection_id": {
+                    "type": "string",
+                    "format": "uuid"
+                },
                 "completed_at": {
                     "type": "string",
                     "example": "2026-08-09T12:05:00Z"
@@ -46052,6 +46056,21 @@ const docTemplate = `{
                         }
                     ],
                     "example": "installment"
+                },
+                "receipt_id": {
+                    "type": "string",
+                    "format": "uuid"
+                },
+                "record_type": {
+                    "enum": [
+                        "payment_attempt",
+                        "collection_settlement"
+                    ],
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/model.PaymentHistoryRecordType"
+                        }
+                    ]
                 },
                 "status": {
                     "enum": [
@@ -46357,6 +46376,9 @@ const docTemplate = `{
                 "grace_period_days": {
                     "type": "integer",
                     "example": 4
+                },
+                "has_pending_payment": {
+                    "type": "boolean"
                 },
                 "id": {
                     "type": "string",
@@ -51082,6 +51104,17 @@ const docTemplate = `{
                 "GatewayPaymentChannel",
                 "BankTransferPaymentChannel",
                 "WalletPaymentChannel"
+            ]
+        },
+        "model.PaymentHistoryRecordType": {
+            "type": "string",
+            "enum": [
+                "payment_attempt",
+                "collection_settlement"
+            ],
+            "x-enum-varnames": [
+                "PaymentAttemptHistoryRecordType",
+                "CollectionSettlementHistoryRecordType"
             ]
         },
         "model.PointEligibilitySource": {

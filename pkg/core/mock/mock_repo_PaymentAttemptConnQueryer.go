@@ -9,6 +9,7 @@ import (
 
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/pagination"
+	"github.com/parstis/bnpl-backend/pkg/core/repo"
 	mock "github.com/stretchr/testify/mock"
 )
 
@@ -316,23 +317,23 @@ func (_c *PaymentAttemptConnQueryer_HasCheckoutPositiveEvidence_Call) RunAndRetu
 }
 
 // ListFinalizedInstallmentPaymentsByCustomerID provides a mock function for the type PaymentAttemptConnQueryer
-func (_mock *PaymentAttemptConnQueryer) ListFinalizedInstallmentPaymentsByCustomerID(ctx context.Context, customerID model.CustomerID, page pagination.KeysetRequest) ([]model.PaymentAttempt, error) {
+func (_mock *PaymentAttemptConnQueryer) ListFinalizedInstallmentPaymentsByCustomerID(ctx context.Context, customerID model.CustomerID, page pagination.KeysetRequest) ([]repo.InstallmentPaymentHistoryRow, error) {
 	ret := _mock.Called(ctx, customerID, page)
 
 	if len(ret) == 0 {
 		panic("no return value specified for ListFinalizedInstallmentPaymentsByCustomerID")
 	}
 
-	var r0 []model.PaymentAttempt
+	var r0 []repo.InstallmentPaymentHistoryRow
 	var r1 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, model.CustomerID, pagination.KeysetRequest) ([]model.PaymentAttempt, error)); ok {
+	if returnFunc, ok := ret.Get(0).(func(context.Context, model.CustomerID, pagination.KeysetRequest) ([]repo.InstallmentPaymentHistoryRow, error)); ok {
 		return returnFunc(ctx, customerID, page)
 	}
-	if returnFunc, ok := ret.Get(0).(func(context.Context, model.CustomerID, pagination.KeysetRequest) []model.PaymentAttempt); ok {
+	if returnFunc, ok := ret.Get(0).(func(context.Context, model.CustomerID, pagination.KeysetRequest) []repo.InstallmentPaymentHistoryRow); ok {
 		r0 = returnFunc(ctx, customerID, page)
 	} else {
 		if ret.Get(0) != nil {
-			r0 = ret.Get(0).([]model.PaymentAttempt)
+			r0 = ret.Get(0).([]repo.InstallmentPaymentHistoryRow)
 		}
 	}
 	if returnFunc, ok := ret.Get(1).(func(context.Context, model.CustomerID, pagination.KeysetRequest) error); ok {
@@ -379,22 +380,22 @@ func (_c *PaymentAttemptConnQueryer_ListFinalizedInstallmentPaymentsByCustomerID
 	return _c
 }
 
-func (_c *PaymentAttemptConnQueryer_ListFinalizedInstallmentPaymentsByCustomerID_Call) Return(paymentAttempts []model.PaymentAttempt, err error) *PaymentAttemptConnQueryer_ListFinalizedInstallmentPaymentsByCustomerID_Call {
-	_c.Call.Return(paymentAttempts, err)
+func (_c *PaymentAttemptConnQueryer_ListFinalizedInstallmentPaymentsByCustomerID_Call) Return(installmentPaymentHistoryRows []repo.InstallmentPaymentHistoryRow, err error) *PaymentAttemptConnQueryer_ListFinalizedInstallmentPaymentsByCustomerID_Call {
+	_c.Call.Return(installmentPaymentHistoryRows, err)
 	return _c
 }
 
-func (_c *PaymentAttemptConnQueryer_ListFinalizedInstallmentPaymentsByCustomerID_Call) RunAndReturn(run func(ctx context.Context, customerID model.CustomerID, page pagination.KeysetRequest) ([]model.PaymentAttempt, error)) *PaymentAttemptConnQueryer_ListFinalizedInstallmentPaymentsByCustomerID_Call {
+func (_c *PaymentAttemptConnQueryer_ListFinalizedInstallmentPaymentsByCustomerID_Call) RunAndReturn(run func(ctx context.Context, customerID model.CustomerID, page pagination.KeysetRequest) ([]repo.InstallmentPaymentHistoryRow, error)) *PaymentAttemptConnQueryer_ListFinalizedInstallmentPaymentsByCustomerID_Call {
 	_c.Call.Return(run)
 	return _c
 }
 
-// ListInstallmentIDsWithNonTerminalAttempts provides a mock function for the type PaymentAttemptConnQueryer
-func (_mock *PaymentAttemptConnQueryer) ListInstallmentIDsWithNonTerminalAttempts(ctx context.Context, customerID model.CustomerID, installmentIDs []model.InstallmentID) ([]model.InstallmentID, error) {
+// ListInstallmentIDsWithUnresolvedRepayment provides a mock function for the type PaymentAttemptConnQueryer
+func (_mock *PaymentAttemptConnQueryer) ListInstallmentIDsWithUnresolvedRepayment(ctx context.Context, customerID model.CustomerID, installmentIDs []model.InstallmentID) ([]model.InstallmentID, error) {
 	ret := _mock.Called(ctx, customerID, installmentIDs)
 
 	if len(ret) == 0 {
-		panic("no return value specified for ListInstallmentIDsWithNonTerminalAttempts")
+		panic("no return value specified for ListInstallmentIDsWithUnresolvedRepayment")
 	}
 
 	var r0 []model.InstallmentID
@@ -417,20 +418,20 @@ func (_mock *PaymentAttemptConnQueryer) ListInstallmentIDsWithNonTerminalAttempt
 	return r0, r1
 }
 
-// PaymentAttemptConnQueryer_ListInstallmentIDsWithNonTerminalAttempts_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ListInstallmentIDsWithNonTerminalAttempts'
-type PaymentAttemptConnQueryer_ListInstallmentIDsWithNonTerminalAttempts_Call struct {
+// PaymentAttemptConnQueryer_ListInstallmentIDsWithUnresolvedRepayment_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ListInstallmentIDsWithUnresolvedRepayment'
+type PaymentAttemptConnQueryer_ListInstallmentIDsWithUnresolvedRepayment_Call struct {
 	*mock.Call
 }
 
-// ListInstallmentIDsWithNonTerminalAttempts is a helper method to define mock.On call
+// ListInstallmentIDsWithUnresolvedRepayment is a helper method to define mock.On call
 //   - ctx context.Context
 //   - customerID model.CustomerID
 //   - installmentIDs []model.InstallmentID
-func (_e *PaymentAttemptConnQueryer_Expecter) ListInstallmentIDsWithNonTerminalAttempts(ctx any, customerID any, installmentIDs any) *PaymentAttemptConnQueryer_ListInstallmentIDsWithNonTerminalAttempts_Call {
-	return &PaymentAttemptConnQueryer_ListInstallmentIDsWithNonTerminalAttempts_Call{Call: _e.mock.On("ListInstallmentIDsWithNonTerminalAttempts", ctx, customerID, installmentIDs)}
+func (_e *PaymentAttemptConnQueryer_Expecter) ListInstallmentIDsWithUnresolvedRepayment(ctx any, customerID any, installmentIDs any) *PaymentAttemptConnQueryer_ListInstallmentIDsWithUnresolvedRepayment_Call {
+	return &PaymentAttemptConnQueryer_ListInstallmentIDsWithUnresolvedRepayment_Call{Call: _e.mock.On("ListInstallmentIDsWithUnresolvedRepayment", ctx, customerID, installmentIDs)}
 }
 
-func (_c *PaymentAttemptConnQueryer_ListInstallmentIDsWithNonTerminalAttempts_Call) Run(run func(ctx context.Context, customerID model.CustomerID, installmentIDs []model.InstallmentID)) *PaymentAttemptConnQueryer_ListInstallmentIDsWithNonTerminalAttempts_Call {
+func (_c *PaymentAttemptConnQueryer_ListInstallmentIDsWithUnresolvedRepayment_Call) Run(run func(ctx context.Context, customerID model.CustomerID, installmentIDs []model.InstallmentID)) *PaymentAttemptConnQueryer_ListInstallmentIDsWithUnresolvedRepayment_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
@@ -453,12 +454,12 @@ func (_c *PaymentAttemptConnQueryer_ListInstallmentIDsWithNonTerminalAttempts_Ca
 	return _c
 }
 
-func (_c *PaymentAttemptConnQueryer_ListInstallmentIDsWithNonTerminalAttempts_Call) Return(installmentIDs1 []model.InstallmentID, err error) *PaymentAttemptConnQueryer_ListInstallmentIDsWithNonTerminalAttempts_Call {
+func (_c *PaymentAttemptConnQueryer_ListInstallmentIDsWithUnresolvedRepayment_Call) Return(installmentIDs1 []model.InstallmentID, err error) *PaymentAttemptConnQueryer_ListInstallmentIDsWithUnresolvedRepayment_Call {
 	_c.Call.Return(installmentIDs1, err)
 	return _c
 }
 
-func (_c *PaymentAttemptConnQueryer_ListInstallmentIDsWithNonTerminalAttempts_Call) RunAndReturn(run func(ctx context.Context, customerID model.CustomerID, installmentIDs []model.InstallmentID) ([]model.InstallmentID, error)) *PaymentAttemptConnQueryer_ListInstallmentIDsWithNonTerminalAttempts_Call {
+func (_c *PaymentAttemptConnQueryer_ListInstallmentIDsWithUnresolvedRepayment_Call) RunAndReturn(run func(ctx context.Context, customerID model.CustomerID, installmentIDs []model.InstallmentID) ([]model.InstallmentID, error)) *PaymentAttemptConnQueryer_ListInstallmentIDsWithUnresolvedRepayment_Call {
 	_c.Call.Return(run)
 	return _c
 }

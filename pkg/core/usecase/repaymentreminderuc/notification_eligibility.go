@@ -244,7 +244,7 @@ func (uc *UseCase) notificationStillEligible(
 	}
 
 	paymentAttemptQ := uc.paymentAttempt.Tx(tx)
-	pendingIDs, err := paymentAttemptQ.ListInstallmentIDsWithNonTerminalAttempts(
+	pendingIDs, err := paymentAttemptQ.ListInstallmentIDsWithUnresolvedRepayment(
 		ctx,
 		customerID,
 		[]model.InstallmentID{locked.ID},

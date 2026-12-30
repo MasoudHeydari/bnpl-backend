@@ -110,7 +110,7 @@ func TestDispatch_OrdinaryRevalidationEdgeCases(t *testing.T) {
 					LockByID(testifymock.Anything, h.installmentID).
 					Return(h.installmentRow, nil)
 				h.paymentAttemptTxQ.EXPECT().
-					ListInstallmentIDsWithNonTerminalAttempts(
+					ListInstallmentIDsWithUnresolvedRepayment(
 						testifymock.Anything,
 						h.customerID,
 						[]model.InstallmentID{h.installmentID},
@@ -136,7 +136,7 @@ func TestDispatch_OrdinaryRevalidationEdgeCases(t *testing.T) {
 					LockByID(testifymock.Anything, h.installmentID).
 					Return(locked, nil)
 				h.paymentAttemptTxQ.EXPECT().
-					ListInstallmentIDsWithNonTerminalAttempts(
+					ListInstallmentIDsWithUnresolvedRepayment(
 						testifymock.Anything,
 						h.customerID,
 						[]model.InstallmentID{h.installmentID},

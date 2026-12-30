@@ -260,7 +260,7 @@ online هر دو از **Partner Checkout Session** + **Hosted Checkout** است�
 - `GET /api/v1/contracts`: قراردادهای `active`/`canceling` با `credit_kind` و `financing_plan` ثابت و اختیاری.
 - `GET /api/v1/contracts/{id}/installments`: شامل `credit_kind`، `financing_plan?`، `installments[]`، `next_payable_installment?`. ماهانه یک قسط دارد.
 - `GET /api/v1/installments`: شیء با `installments[]` و `repayment` سراسری؛ فیلدهایی مانند `customer_payable_amount_minor` (nullable)، `principal_amount_minor`، `late_fee_amount_minor`، `grace_period_days`، `next_payable`، `payment_block_reason`، `has_pending_payment`.
-- `GET /api/v1/payments`: فقط attemptهای نهایی.
+- `GET /api/v1/payments`: پرداخت‌های نهایی قدیمی و تخصیص‌های ثبت‌شده Collection را یکجا برمی‌گرداند. `record_type` نوع رکورد (`payment_attempt` یا `collection_settlement`) را مشخص می‌کند. برای Collection فقط شناسه‌های داخلی BNPL یعنی `collection_id` و `receipt_id` (رکورد تسویه محلی)، مبلغ، ارز و زمان تکمیل نمایش داده می‌شود. این رکورد فقط پس از ثبت قطعی اثر مالی FC نمایش داده می‌شود؛ Claim فعال نیز در `has_pending_payment` لحاظ می‌شود.
 
 لیست خالی با `200` عادی است. جریمه و next-payable را سمت کلاینت حساب نکنید.
 

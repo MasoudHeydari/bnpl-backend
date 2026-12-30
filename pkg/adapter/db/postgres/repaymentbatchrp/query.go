@@ -153,10 +153,13 @@ func Create[Q postgres.Queryer](
 		SELECT 1 FROM payment_attempts
 		WHERE installment_id=$1 AND (
 			state IN ('created','submitted','reconciliation_required','manual_review_required','succeeded')
-			OR (state='expired' AND NOT financial_outcome_resolved
-				AND NOT (purpose='installment_repayment'
-				AND submitted_at IS NULL AND payment_url IS NULL
-				AND financial_payment_session_id IS NULL))
+			OR (state IN ('failed','canceled','expired') AND NOT financial_outcome_resolved AND NOT (
+				(state='canceled' AND purpose='installment_repayment' AND COALESCE(failure_code,'')='session_creation_retry_exhausted'
+					AND submitted_at IS NULL AND (payment_url IS NULL OR btrim(payment_url)=''))
+				OR (state='expired' AND purpose='installment_repayment' AND submitted_at IS NULL
+					AND (payment_url IS NULL OR btrim(payment_url)='')
+					AND (financial_payment_session_id IS NULL OR btrim(financial_payment_session_id)=''))
+			))
 		)
 	) AS blocked`
 

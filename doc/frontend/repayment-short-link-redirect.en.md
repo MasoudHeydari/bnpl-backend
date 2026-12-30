@@ -253,7 +253,7 @@ Poll `GET /api/v1/repayment-batches/{id}` for the durable BNPL status: `created`
 
 Two practical points:
 
-- A pending batch does **not** set `has_pending_payment` in `GET /api/v1/installments` (that flag reflects payment attempts only). Track the batch id and its status yourself, and disable other pay actions until the batch is terminal.
+- An active Collection claim sets `has_pending_payment` in `GET /api/v1/installments` for the reserved installment. Track the batch id and status as well; do not start overlapping payments while the claim remains active.
 - In the other direction, once a batch claims an installment, single-pay for it is rejected (`409`/`422`), so do not retry the same installment through the other path.
 
 ## 5. Money, dates, statuses

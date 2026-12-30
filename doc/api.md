@@ -64,7 +64,7 @@ Entry: `cmd/bnpl/command/root.go` → `bootstrap.Boot`.
 | `/api/v1/contracts` | `GET` | `customeraccountuc.ListActiveContracts` | List customer's active contracts |
 | `/api/v1/contracts/:contract_id/installments` | `GET` | `customeraccountuc.GetContractInstallments` | Customer contract schedule |
 | `/api/v1/installments` | `GET` | `customeraccountuc.ListUnpaidInstallments` | Customer unpaid installments |
-| `/api/v1/payments` | `GET` | `customeraccountuc.ListPayments` | Customer payment history |
+| `/api/v1/payments` | `GET` | `customeraccountuc.ListPayments` | Customer payment history: finalized attempts and posted Collection allocations |
 | `/api/v1/merchant` | `GET` | `merchantuc.Get` | Authenticated merchant profile |
 | `/api/v1/merchant/branches` | `GET` | `merchantuc.ListOutlets` | Merchant branches |
 | `/api/v1/merchant/sales` | `GET` | `merchantuc.ListSales` | Merchant sales |
