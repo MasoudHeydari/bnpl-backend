@@ -5,6 +5,7 @@ package invariants
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -32,6 +33,7 @@ import (
 	extcheckout "github.com/parstis/bnpl-backend/pkg/core/external/checkoutpayment"
 	extcollection "github.com/parstis/bnpl-backend/pkg/core/external/collectionpayment"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
+	"github.com/parstis/bnpl-backend/pkg/core/repo"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/repaymentbatchuc"
 )
 
@@ -130,7 +132,8 @@ SELECT $1,$2,$3,customer_id,merchant_profile_id,installment_order,currency,princ
 			trace.take()
 			waitBefore := pool.Stat().AcquireDuration()
 			start := time.Now()
-			row, err := uc.CreateForCustomer(ctx, model.ExternalSubjectID(subject), selected, uuid.NewString())
+			key := uuid.NewString()
+			row, err := uc.CreateForCustomer(ctx, model.ExternalSubjectID(subject), selected, key)
 			require.NoError(t, err)
 			require.Equal(t, model.PreparedRepaymentBatchStatus, row.Status)
 			require.EqualValues(t, 100*n, row.TotalAmountMinor)
@@ -164,6 +167,72 @@ SELECT $1,$2,$3,customer_id,merchant_profile_id,installment_order,currency,princ
 			var claimed int
 			require.NoError(t, f.pool.Pool.QueryRow(ctx, "SELECT count(*) FROM repayment_batch_installment_claims WHERE batch_id=$1 AND released_at IS NULL", row.ID).Scan(&claimed))
 			require.Equal(t, n, claimed)
+
+			if n == 3 {
+				t.Run("replay-selection", func(t *testing.T) {
+					reordered := slices.Clone(selected)
+					slices.Reverse(reordered)
+					replay, err := uc.CreateForCustomer(ctx, model.ExternalSubjectID(subject), reordered, key)
+					require.NoError(t, err)
+					require.Equal(t, row.ID, replay.ID)
+					require.Equal(t, row.FinancialCollectionPaymentID, replay.FinancialCollectionPaymentID)
+					require.EqualValues(t, 1, port.calls.Load(), "exact reordered replay must not prepare another collection")
+					_, err = uc.CreateForCustomer(ctx, model.ExternalSubjectID(subject), selected[:2], key)
+					require.Error(t, err, "changed item set cannot reuse a command key")
+					_, err = uc.CreateForCustomer(ctx, model.ExternalSubjectID(subject), []model.InstallmentID{selected[0], selected[0]}, uuid.NewString())
+					require.Error(t, err, "duplicate item cannot produce a collection")
+					_, err = uc.CreateForCustomer(ctx, model.ExternalSubjectID(subject), selected, uuid.NewString())
+					require.Error(t, err, "another key cannot reserve the same debt")
+					require.EqualValues(t, 1, port.calls.Load(), "rejected selections cannot reach FC")
+				})
+			}
+			if n == 5 {
+				t.Run("overlap-and-disjoint", func(t *testing.T) {
+					owner := model.ExternalSubjectID(subject)
+					_, err := uc.ReleaseForCustomer(ctx, owner, row.ID)
+					require.NoError(t, err)
+					type result struct {
+						row repo.RepaymentBatchRow
+						err error
+					}
+					race := func(a, b []model.InstallmentID) (result, result) {
+						start, done := make(chan struct{}), make(chan result, 2)
+						for _, selection := range [][]model.InstallmentID{a, b} {
+							selection := slices.Clone(selection)
+							go func() {
+								<-start
+								r, e := uc.CreateForCustomer(ctx, owner, selection, uuid.NewString())
+								done <- result{r, e}
+							}()
+						}
+						close(start)
+						return <-done, <-done
+					}
+					before := port.calls.Load()
+					a, b := race(selected[:2], selected[1:3])
+					if a.err != nil {
+						a, b = b, a
+					}
+					require.NoError(t, a.err)
+					require.Error(t, b.err)
+					require.EqualValues(t, 1, port.calls.Load()-before)
+					_, err = uc.ReleaseForCustomer(ctx, owner, a.row.ID)
+					require.NoError(t, err)
+					before = port.calls.Load()
+					c, d := race(selected[:2], selected[2:4])
+					require.NoError(t, c.err)
+					require.NoError(t, d.err)
+					require.NotEqual(t, c.row.ID, d.row.ID)
+					require.EqualValues(t, 2, port.calls.Load()-before)
+					var active int
+					require.NoError(t, f.pool.Pool.QueryRow(ctx, "SELECT count(*) FROM repayment_batch_installment_claims WHERE released_at IS NULL").Scan(&active))
+					require.Equal(t, 4, active, "disjoint obligations may be reserved independently")
+					_, err = uc.ReleaseForCustomer(ctx, owner, c.row.ID)
+					require.NoError(t, err)
+					_, err = uc.ReleaseForCustomer(ctx, owner, d.row.ID)
+					require.NoError(t, err)
+				})
+			}
 		})
 	}
 }
