@@ -20,17 +20,17 @@ func collectionNeverBound(result extcollection.Result) bool {
 		result.ProviderPaidAt == nil && result.PostedAt == nil && len(result.PostedAllocations) == 0
 }
 
-func (uc *UseCase) releaseUnstarted(ctx context.Context, row repo.RepaymentBatchRow, result extcollection.Result) (extcollection.Result, error) {
+func (uc *UseCase) releaseUnstarted(ctx context.Context, row repo.RepaymentBatchRow, result extcollection.Result, claim *repo.CollectionReconciliationClaim) (extcollection.Result, error) {
 	if !collectionNeverBound(result) {
 		return extcollection.Result{}, cerr.Conflict(fmt.Errorf("collection already bound to provider or accounting"))
 	}
 	input := extcollection.ReleaseInput{CollectionPaymentID: result.CollectionPaymentID, SnapshotRevision: result.SnapshotRevision}
 	receipt, err := uc.financial.ReleaseUnstarted(ctx, input)
 	if err != nil {
-		return extcollection.Result{}, errors.Join(err, uc.scheduleReconciliation(ctx, row, row.FinancialCollectionPaymentID, row.SnapshotRevision, nil))
+		return extcollection.Result{}, errors.Join(err, uc.scheduleReconciliationFailure(ctx, row, row.FinancialCollectionPaymentID, row.SnapshotRevision, nil, claim))
 	}
 	if err := receipt.Validate(input); err != nil {
-		return extcollection.Result{}, err
+		return extcollection.Result{}, fmt.Errorf("%w: %w", errReconciliationEvidenceConflict, err)
 	}
 	result.Status = extcollection.Released
 	result.ReservationReleasedAt = &receipt.ReleasedAt
@@ -41,7 +41,7 @@ func (uc *UseCase) recordReleased(ctx context.Context, row repo.RepaymentBatchRo
 	if result.Status != extcollection.Released || !collectionNeverBound(result) ||
 		result.ReservationReleasedAt == nil || result.ReservationReleasedAt.IsZero() ||
 		row.SnapshotAcceptedAt == nil || result.ReservationReleasedAt.Before(*row.SnapshotAcceptedAt) {
-		return fmt.Errorf("FC collection release evidence is incomplete or inconsistent")
+		return fmt.Errorf("%w: FC collection release evidence is incomplete or inconsistent", errReconciliationEvidenceConflict)
 	}
 	return uc.pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
 		return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {

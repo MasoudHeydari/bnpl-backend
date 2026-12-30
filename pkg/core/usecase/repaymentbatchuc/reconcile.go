@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/google/uuid"
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
@@ -11,14 +12,23 @@ import (
 	extcheckout "github.com/parstis/bnpl-backend/pkg/core/external/checkoutpayment"
 	extcollection "github.com/parstis/bnpl-backend/pkg/core/external/collectionpayment"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
+	"github.com/parstis/bnpl-backend/pkg/core/repo"
 )
 
 // Reconcile recovers from a lost Prepare/Start response and applies only FC's
 // posted result. It does not trust a browser callback or provider success.
 func (uc *UseCase) Reconcile(ctx context.Context, id uuid.UUID) (extcollection.Result, error) {
+	return uc.reconcile(ctx, id, nil)
+}
+
+func (uc *UseCase) reconcile(ctx context.Context, id uuid.UUID, claim *repo.CollectionReconciliationClaim) (extcollection.Result, error) {
 	row, err := uc.load(ctx, id)
 	if err != nil {
 		return extcollection.Result{}, err
+	}
+
+	if claim != nil && !claim.Matches(row) {
+		return extcollection.Result{}, nil
 	}
 
 	if row.Status.IsTerminal() && row.Status != model.PostedRepaymentBatchStatus {
@@ -38,7 +48,10 @@ func (uc *UseCase) Reconcile(ctx context.Context, id uuid.UUID) (extcollection.R
 		result, err = uc.financial.GetBySource(ctx, row.ID)
 		if cerr.IsCode(err, cerr.CodeResourceNotFound) {
 			if prepareNeedsExplicitRetry(row.LastReasonCode) {
-				return extcollection.Result{}, errors.Join(err, uc.recordPrepareFailure(ctx, row, prepareReviewError()))
+				review := extcheckout.NewFailure(
+					extcheckout.FailureClass(strings.TrimPrefix(*row.LastReasonCode, "prepare_")), prepareReviewError(),
+				)
+				return extcollection.Result{}, errors.Join(err, review, uc.recordPrepareFailure(ctx, row, review, claim))
 			}
 
 			// Crash-safe recovery when BNPL committed its immutable snapshot
@@ -52,24 +65,29 @@ func (uc *UseCase) Reconcile(ctx context.Context, id uuid.UUID) (extcollection.R
 
 	if err != nil {
 		if fromPrepare {
-			return extcollection.Result{}, errors.Join(err, uc.recordPrepareFailure(ctx, row, err))
+			return extcollection.Result{}, errors.Join(err, uc.recordPrepareFailure(ctx, row, err, claim))
 		}
 
 		if row.Status != model.PostedRepaymentBatchStatus {
-			err = errors.Join(err, uc.scheduleReconciliation(ctx, row, row.FinancialCollectionPaymentID, row.SnapshotRevision, nil))
+			err = errors.Join(err, uc.scheduleReconciliationFailure(ctx, row, row.FinancialCollectionPaymentID, row.SnapshotRevision, nil, claim))
 		}
 
 		return extcollection.Result{}, err
 	}
 
 	if fromPrepare {
-		row, err = uc.validateAndBindSnapshot(ctx, row, result)
+		accepted, bindErr := uc.validateAndBindSnapshot(ctx, row, result)
+		if bindErr == nil {
+			row = accepted
+		}
+		err = bindErr
 	} else {
 		row, err = uc.observeStatus(ctx, row, result)
 	}
 	if err != nil {
 		if fromPrepare {
-			return extcollection.Result{}, errors.Join(err, uc.recordPrepareFailure(ctx, row, extcheckout.NewFailure(extcheckout.FailureClassPermanentConflict, err)))
+			cause := prepareAcceptanceFailure(err)
+			return extcollection.Result{}, errors.Join(err, cause, uc.recordPrepareFailure(ctx, row, cause, claim))
 		}
 
 		return extcollection.Result{}, err
@@ -89,14 +107,14 @@ func (uc *UseCase) Reconcile(ctx context.Context, id uuid.UUID) (extcollection.R
 		return result, uc.recordReleased(ctx, row, result)
 	}
 	if collectionNeverBound(result) && row.SnapshotExpiresAt != nil && !uc.now().Before(*row.SnapshotExpiresAt) {
-		return uc.releaseUnstarted(ctx, row, result)
+		return uc.releaseUnstarted(ctx, row, result, claim)
 	}
 	if result.Status == extcollection.Prepared && row.StartIdempotencyKey != nil && collectionNeverBound(result) {
 		// The remote snapshot is still readable, but a definitive dependency
 		// refusal requires operational repair and explicit same-key retry.
 		// Retain the claim and continue observation; do not loop Start RPCs.
 		if startNeedsExplicitRetry(row.LastReasonCode) {
-			return result, uc.scheduleReconciliation(ctx, row, row.FinancialCollectionPaymentID, row.SnapshotRevision, row.LastReasonCode)
+			return result, uc.scheduleReconciliationObservation(ctx, row, row.LastReasonCode, claim)
 		}
 		// An exact previously authorized Start may be replayed, but never
 		// after the immutable acceptance expiry.
@@ -104,9 +122,9 @@ func (uc *UseCase) Reconcile(ctx context.Context, id uuid.UUID) (extcollection.R
 		if err != nil {
 			return extcollection.Result{}, err
 		}
-		started, err := uc.executeStart(ctx, row, command, false)
+		started, err := uc.executeStart(ctx, row, command, false, claim)
 		if err != nil {
-			if errors.Is(err, commandreceipt.ErrExecutionInProgress) || errors.Is(err, errStartRequiresExplicitRetry) {
+			if errors.Is(err, commandreceipt.ErrExecutionInProgress) || errors.Is(err, errStartRequiresExplicitRetry) || errors.Is(err, errReconciliationClaimSuperseded) {
 				// The current dispatch or its definitive rejection owns the
 				// durable schedule. This read-only worker must not overwrite it.
 				return result, nil
@@ -126,15 +144,15 @@ func (uc *UseCase) Reconcile(ctx context.Context, id uuid.UUID) (extcollection.R
 		// The initial response may have been lost before the error handler
 		// scheduled reconciliation. No customer Start intent exists; bind
 		// FC's accepted identity and let the user proceed without recharging.
-		err = uc.persistTransition(ctx, row, model.PreparedRepaymentBatchStatus,
-			&result.CollectionPaymentID, result.SnapshotRevision, row.SnapshotExpiresAt, nil)
+		err = uc.persistReconciliationTransition(ctx, row, model.PreparedRepaymentBatchStatus,
+			&result.CollectionPaymentID, result.SnapshotRevision, row.SnapshotExpiresAt, nil, claim, true)
 		return result, err
 	}
 
 	if result.IsAuthoritativelySettled() {
 		err = uc.reconcileAuthoritativePosting(ctx, row, plan, result)
 		if err != nil {
-			return extcollection.Result{}, errors.Join(err, uc.scheduleReconciliation(ctx, row, &result.CollectionPaymentID, result.SnapshotRevision, nil))
+			return extcollection.Result{}, errors.Join(err, uc.scheduleReconciliationFailure(ctx, row, &result.CollectionPaymentID, result.SnapshotRevision, nil, claim))
 		}
 
 		return result, nil
@@ -149,7 +167,7 @@ func (uc *UseCase) Reconcile(ctx context.Context, id uuid.UUID) (extcollection.R
 				return extcollection.Result{}, err
 			}
 			if command.Provider == "sep" {
-				return result, uc.scheduleReconciliation(ctx, row, row.FinancialCollectionPaymentID, row.SnapshotRevision, nil)
+				return result, uc.scheduleReconciliationObservation(ctx, row, row.LastReasonCode, claim)
 			}
 		}
 		// Only a conclusive provider non-payment AND FC NOT_POSTED releases
@@ -157,7 +175,7 @@ func (uc *UseCase) Reconcile(ctx context.Context, id uuid.UUID) (extcollection.R
 		// A processor timeout must never authorize recharging this customer.
 		if result.PostingOutcome != extcollection.NotPosted ||
 			result.ProviderOutcome != extcollection.ProviderFailed {
-			return extcollection.Result{}, errors.Join(fmt.Errorf("FC terminal payment is not conclusively unposted"), uc.scheduleReconciliation(ctx, row, &result.CollectionPaymentID, result.SnapshotRevision, nil))
+			return extcollection.Result{}, errors.Join(fmt.Errorf("FC terminal payment is not conclusively unposted"), uc.scheduleReconciliationFailure(ctx, row, &result.CollectionPaymentID, result.SnapshotRevision, nil, claim))
 		}
 		next := model.FailedRepaymentBatchStatus
 		if result.Status == extcollection.Expired {
@@ -175,8 +193,8 @@ func (uc *UseCase) Reconcile(ctx context.Context, id uuid.UUID) (extcollection.R
 	if result.Status == extcollection.BankReversed ||
 		result.ProviderOutcome == extcollection.ProviderReversed {
 		next := model.ManualReviewRepaymentBatchStatus
-		return result, uc.persistTransition(ctx, row, next,
-			&result.CollectionPaymentID, result.SnapshotRevision, nil, nil)
+		return result, uc.persistReconciliationTransition(ctx, row, next,
+			&result.CollectionPaymentID, result.SnapshotRevision, nil, nil, claim, true)
 	}
 
 	next := model.ReconcilingRepaymentBatchStatus
@@ -185,6 +203,6 @@ func (uc *UseCase) Reconcile(ctx context.Context, id uuid.UUID) (extcollection.R
 	}
 
 	poll := uc.now().Add(defaultReconciliationInterval)
-	err = uc.persistTransition(ctx, row, next, &result.CollectionPaymentID, result.SnapshotRevision, &poll, row.LastReasonCode)
+	err = uc.persistReconciliationTransition(ctx, row, next, &result.CollectionPaymentID, result.SnapshotRevision, &poll, row.LastReasonCode, claim, true)
 	return result, err
 }

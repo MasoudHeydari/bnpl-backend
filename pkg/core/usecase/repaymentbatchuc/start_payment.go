@@ -84,7 +84,7 @@ func (uc *UseCase) StartPayment(ctx context.Context, id uuid.UUID, key, provider
 	}
 
 	// API and automatic recovery share the same durable command execution.
-	result, err := uc.executeStart(ctx, row, command, explicitRetry)
+	result, err := uc.executeStart(ctx, row, command, explicitRetry, nil)
 	if err != nil {
 		return extcollection.Result{}, err
 	}
@@ -98,7 +98,7 @@ func (uc *UseCase) StartPayment(ctx context.Context, id uuid.UUID, key, provider
 		result.PaymentLink = ""
 		return result, nil
 	}
-	if err := uc.scheduleReconciliation(ctx, row, row.FinancialCollectionPaymentID, row.SnapshotRevision, nil); err != nil {
+	if err := uc.scheduleReconciliationObservation(ctx, row, row.LastReasonCode, nil); err != nil {
 		result.PaymentLink = ""
 		return result, err
 	}

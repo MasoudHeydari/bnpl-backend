@@ -44,10 +44,10 @@ func (uc *UseCase) ReconcileDue(ctx context.Context, limit int) error {
 			return errors.Join(failures, ctx.Err())
 		}
 
-		if _, err := uc.Reconcile(ctx, claim.BatchID); err != nil {
+		if _, err := uc.reconcile(ctx, claim.BatchID, &claim); err != nil {
 			failures = errors.Join(failures, fmt.Errorf("%s: reconcile batch %s: %w", op, claim.BatchID, err))
 			reason := reconciliationFailureReason(err)
-			delay, delayErr := installmentpaymentreconciliation.RetryDelay(defaultReconciliationInterval, maxReconciliationBackoff, int(min(claim.Generation, 16)))
+			delay, delayErr := installmentpaymentreconciliation.RetryDelay(defaultReconciliationInterval, maxReconciliationBackoff, int(min(claim.ConsecutiveFailures, 15)+1))
 			if delayErr != nil {
 				return errors.Join(failures, delayErr)
 			}
@@ -60,7 +60,18 @@ func (uc *UseCase) ReconcileDue(ctx context.Context, limit int) error {
 			scheduleErr := uc.pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
 				return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
 					batchesQ := uc.batches.Tx(tx)
-					return batchesQ.ScheduleReconciliationClaim(ctx, claim, retryAt, reason)
+					applied, err := batchesQ.ScheduleReconciliationClaim(ctx, claim, retryAt, reason)
+					if err != nil {
+						return err
+					}
+
+					if !applied {
+						// A newer worker or authoritative transition superseded
+						// this reservation. Its durable schedule wins.
+						return nil
+					}
+
+					return nil
 				})
 			})
 			if scheduleErr != nil {
@@ -73,6 +84,10 @@ func (uc *UseCase) ReconcileDue(ctx context.Context, limit int) error {
 }
 
 func reconciliationFailureReason(err error) string {
+	if errors.Is(err, errReconciliationEvidenceConflict) {
+		return "integrity_conflict"
+	}
+
 	var classified *extcheckout.ClassifiedFailure
 	if errors.As(err, &classified) && classified.Class.RequiresOperationalIntervention() {
 		return "operational_review"

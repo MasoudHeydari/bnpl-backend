@@ -22,6 +22,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/paymentattemptrp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/repaymentbatchrp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/identifier/uuidgen"
+	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/repaymentbatchuc"
@@ -61,9 +62,18 @@ func TestCollectionReconciliationQueueProgress(t *testing.T) {
 				f.exec(t, `INSERT INTO repayment_batches(id,customer_id,external_customer_id,idempotency_key,snapshot,currency,total_amount_minor,status,next_reconciliation_at,created_at,updated_at) VALUES ($1,$2,$3,$4,'{}','IRR',100,'created',$5,$5,$5)`, id, f.customer, seed.externalCustomer, uuid.NewString(), now.Add(time.Duration(i-10)*time.Minute))
 			}
 			clk.Time = now.Add(time.Minute)
+			failurePasses := 0
 			for range 8 {
-				_ = uc.ReconcileDue(ctx, limit)
+				if err := uc.ReconcileDue(ctx, limit); err != nil {
+					require.True(t, cerr.IsCode(err, cerr.CodeConflict), "expect only corrupt snapshot failures: %v", err)
+					failurePasses++
+				}
 			}
+			expectedFailurePasses := 1
+			if limit == 1 {
+				expectedFailurePasses = 2
+			}
+			require.Equal(t, expectedFailurePasses, failurePasses)
 			var bound int
 			require.NoError(t, f.pool.Pool.QueryRow(ctx, `SELECT count(*) FROM repayment_batches WHERE id=ANY($1) AND financial_collection_payment_id IS NOT NULL AND status='prepared'`, healthy).Scan(&bound))
 			assert.Equal(t, 3, bound, "healthy rows must progress despite oldest poison rows")
@@ -73,6 +83,16 @@ func TestCollectionReconciliationQueueProgress(t *testing.T) {
 			var stillDue int
 			require.NoError(t, f.pool.Pool.QueryRow(ctx, `SELECT count(*) FROM repayment_batches WHERE id=ANY($1) AND next_reconciliation_at <= $2`, poison, clk.Now()).Scan(&stillDue))
 			assert.Zero(t, stillDue, "poison retry must not remain continuously due")
+			for _, id := range poison {
+				var due time.Time
+				var generation int64
+				var reason string
+				require.NoError(t, f.pool.Pool.QueryRow(ctx, `SELECT next_reconciliation_at,reconciliation_generation,reconciliation_retry_reason
+FROM repayment_batches WHERE id=$1`, id).Scan(&due, &generation, &reason))
+				require.EqualValues(t, 1, generation)
+				require.Equal(t, "integrity_conflict", reason)
+				require.True(t, due.Equal(clk.Now().Add(5*time.Minute)))
+			}
 			require.EqualValues(t, 3, client.prepareCalls.Load(), "bound healthy preparations must recover by lookup, not new Prepare")
 		})
 	}
@@ -153,7 +173,9 @@ func TestCollectionReconciliationClaimFencing(t *testing.T) {
 	require.NoError(t, f.pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
 		return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
 			q := batchRepo.Tx(tx)
-			return q.ScheduleReconciliationClaim(ctx, first, later.Add(time.Hour), "stale_worker")
+			applied, err := q.ScheduleReconciliationClaim(ctx, first, later.Add(time.Hour), "stale_worker")
+			require.False(t, applied, "the exact stale reservation was superseded")
+			return err
 		})
 	}))
 	var actual time.Time
@@ -163,4 +185,39 @@ func TestCollectionReconciliationClaimFencing(t *testing.T) {
 	require.True(t, actual.Equal(later.Add(2*time.Minute)))
 	require.EqualValues(t, 2, generation)
 	require.Nil(t, reason)
+
+	// An exact completion can legitimately schedule its retry at the same
+	// instant as the claimed lease deadline. It still must not apply twice.
+	var fresh repo.CollectionReconciliationClaim
+	for _, candidate := range recovered {
+		if candidate.BatchID == first.BatchID {
+			fresh = candidate
+		}
+	}
+	require.Equal(t, first.BatchID, fresh.BatchID)
+	require.Zero(t, fresh.ConsecutiveFailures)
+	require.NoError(t, f.pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
+		return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
+			q := batchRepo.Tx(tx)
+			applied, err := q.ScheduleReconciliationClaim(ctx, fresh, fresh.ClaimUntil, "reconciliation_failed")
+			require.True(t, applied)
+			return err
+		})
+	}))
+	require.NoError(t, f.pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
+		return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
+			q := batchRepo.Tx(tx)
+			applied, err := q.ScheduleReconciliationClaim(ctx, fresh, fresh.ClaimUntil.Add(time.Hour), "duplicate")
+			require.False(t, applied)
+			return err
+		})
+	}))
+	var failures int64
+	require.NoError(t, f.pool.Pool.QueryRow(ctx, `SELECT next_reconciliation_at,reconciliation_generation,reconciliation_retry_reason,reconciliation_consecutive_failures
+FROM repayment_batches WHERE id=$1`, fresh.BatchID).Scan(&actual, &generation, &reason, &failures))
+	require.True(t, actual.Equal(fresh.ClaimUntil))
+	require.Equal(t, fresh.Generation, generation)
+	require.EqualValues(t, 1, failures)
+	require.NotNil(t, reason)
+	require.Equal(t, "reconciliation_failed", *reason)
 }

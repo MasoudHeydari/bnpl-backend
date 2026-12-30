@@ -111,7 +111,7 @@ func (uc *UseCase) reconcileAuthoritativePosting(ctx context.Context, row repo.R
 
 	if row.Status != model.PostedRepaymentBatchStatus {
 		if err := extcollection.VerifyPostedAllocations(plan, result); err != nil {
-			return fmt.Errorf("%s: FC posting mismatch: %w", op, err)
+			return fmt.Errorf("%s: %w: FC posting mismatch: %w", op, errReconciliationEvidenceConflict, err)
 		}
 	}
 

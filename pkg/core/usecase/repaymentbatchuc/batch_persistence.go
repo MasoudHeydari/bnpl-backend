@@ -3,6 +3,7 @@ package repaymentbatchuc
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"time"
 
@@ -15,6 +16,10 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 )
 
+// errReconciliationEvidenceConflict identifies deterministic evidence errors
+// without conflating them with a failed local database transaction.
+var errReconciliationEvidenceConflict = errors.New("collection reconciliation evidence conflict")
+
 // validateCollectionSnapshotIdentity runs before a status observation is exposed
 // to the customer or applied economically. Only the first FC acceptance can
 // bind a new collection identity; later aggregate revisions do not replace it.
@@ -22,12 +27,12 @@ func validateCollectionSnapshotIdentity(row repo.RepaymentBatchRow, result extco
 	const op = "repaymentbatchuc.validateCollectionSnapshotIdentity"
 
 	if result.SourceID != row.ID || result.CollectionPaymentID == "" || result.SnapshotRevision < 1 {
-		return fmt.Errorf("%s: missing or mismatched collection source", op)
+		return fmt.Errorf("%s: %w: missing or mismatched collection source", op, errReconciliationEvidenceConflict)
 	}
 
 	if row.FinancialCollectionPaymentID != nil &&
 		(*row.FinancialCollectionPaymentID != result.CollectionPaymentID || row.SnapshotRevision != result.SnapshotRevision) {
-		return fmt.Errorf("%s: accepted collection snapshot identity changed", op)
+		return fmt.Errorf("%s: %w: accepted collection snapshot identity changed", op, errReconciliationEvidenceConflict)
 	}
 
 	return nil
@@ -50,7 +55,7 @@ func (uc *UseCase) validateAndBindSnapshot(ctx context.Context, row repo.Repayme
 	proof := result.AcceptedSnapshot
 	if proof == nil || proof.Validate() != nil || proof.Fingerprint != fingerprint ||
 		proof.AmountMinor != plan.TotalMinor || proof.Currency != plan.Currency {
-		return row, fmt.Errorf("FC acceptance does not match immutable collection economics")
+		return row, fmt.Errorf("%w: FC acceptance does not match immutable collection economics", errReconciliationEvidenceConflict)
 	}
 
 	// PostgreSQL timestamptz has microsecond precision. Normalize both
@@ -64,7 +69,7 @@ func (uc *UseCase) validateAndBindSnapshot(ctx context.Context, row repo.Repayme
 		if current.SnapshotFingerprint == nil || *current.SnapshotFingerprint != proof.Fingerprint ||
 			current.SnapshotAcceptedAt == nil || !current.SnapshotAcceptedAt.Equal(acceptedAt) ||
 			current.SnapshotExpiresAt == nil || !current.SnapshotExpiresAt.Equal(expiresAt) {
-			return fmt.Errorf("FC accepted snapshot evidence changed")
+			return fmt.Errorf("%w: FC accepted snapshot evidence changed", errReconciliationEvidenceConflict)
 		}
 		return nil
 	}
@@ -119,13 +124,48 @@ func (uc *UseCase) load(ctx context.Context, id uuid.UUID) (repo.RepaymentBatchR
 	return row, err
 }
 
-func (uc *UseCase) persistTransition(ctx context.Context, row repo.RepaymentBatchRow, next model.RepaymentBatchStatus,
-	financialID *string, revision int64, poll *time.Time, reason *string) error {
+func (uc *UseCase) persistReconciliationTransition(
+	ctx context.Context,
+	row repo.RepaymentBatchRow,
+	next model.RepaymentBatchStatus,
+	financialID *string,
+	revision int64,
+	poll *time.Time,
+	reason *string,
+	claim *repo.CollectionReconciliationClaim,
+	healthy bool,
+) error {
+	if claim != nil {
+		if !claim.Matches(row) {
+			return nil
+		}
+
+		if !healthy {
+			// Persist orchestration metadata without consuming the worker's
+			// scheduling reservation; ReconcileDue owns the failure deadline.
+			poll = &claim.ClaimUntil
+		}
+	}
+
 	return uc.pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
 		return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
 			batchesQ := uc.batches.Tx(tx)
-			_, err := batchesQ.Advance(ctx, row.ID, row.Version, next,
-				financialID, revision, poll, reason, uc.now())
+			_, err := batchesQ.Advance(
+				ctx, row.ID, row.Version, next, financialID, revision, poll, reason, uc.now(), healthy,
+			)
+			if claim != nil && cerr.IsCode(err, cerr.CodeConflict) {
+				current, lockErr := batchesQ.LockByID(ctx, row.ID)
+				if lockErr != nil {
+					return errors.Join(err, lockErr)
+				}
+
+				if !claim.Matches(current) || current.Status.IsTerminal() || current.Status == model.ManualReviewRepaymentBatchStatus {
+					// A scheduling-only race or definitive success superseded
+					// our mutable observation. No newer state may be erased.
+					return nil
+				}
+			}
+
 			return err
 		})
 	})
@@ -133,14 +173,42 @@ func (uc *UseCase) persistTransition(ctx context.Context, row repo.RepaymentBatc
 
 func (uc *UseCase) scheduleReconciliation(ctx context.Context, row repo.RepaymentBatchRow,
 	financialID *string, revision int64, reason *string) error {
+	return uc.scheduleReconciliationFailure(ctx, row, financialID, revision, reason, nil)
+}
+
+func (uc *UseCase) scheduleReconciliationFailure(
+	ctx context.Context,
+	row repo.RepaymentBatchRow,
+	financialID *string,
+	revision int64,
+	reason *string,
+	claim *repo.CollectionReconciliationClaim,
+) error {
 	poll := uc.now().Add(defaultReconciliationInterval)
 	if reason == nil {
 		reason = row.LastReasonCode
 	}
-	// Return scheduling failures as well as the original operation failure.
-	// The prior durable reservation is still recoverable.
-	return uc.persistTransition(ctx, row, model.ReconcilingRepaymentBatchStatus,
-		financialID, revision, &poll, reason)
+
+	return uc.persistReconciliationTransition(
+		ctx, row, model.ReconcilingRepaymentBatchStatus, financialID, revision, &poll, reason, claim, false,
+	)
+}
+
+func (uc *UseCase) scheduleReconciliationObservation(
+	ctx context.Context,
+	row repo.RepaymentBatchRow,
+	reason *string,
+	claim *repo.CollectionReconciliationClaim,
+) error {
+	delay := defaultReconciliationInterval
+	if startNeedsExplicitRetry(reason) {
+		delay = maxReconciliationBackoff
+	}
+	poll := uc.now().Add(delay)
+	return uc.persistReconciliationTransition(
+		ctx, row, model.ReconcilingRepaymentBatchStatus, row.FinancialCollectionPaymentID,
+		row.SnapshotRevision, &poll, reason, claim, true,
+	)
 }
 
 // validateAggregateObservation distinguishes the mutable FC lifecycle revision

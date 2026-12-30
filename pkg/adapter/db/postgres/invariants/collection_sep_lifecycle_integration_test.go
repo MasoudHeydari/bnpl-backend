@@ -37,7 +37,7 @@ import (
 // Exercises the actual BNPL usecase, journal, repository and posted applier
 // against isolated PostgreSQL and the FC in-process simulator. No live funds.
 func TestCollectionSepLifecycleHistoricalReceiptAppliesOnce(t *testing.T) {
-	for _, loss := range []string{"none", "admission", "replacement", "penalty-waiver", "batch", "monthly", "prepare", "start", "prepare-denied", "expired-action-replay", "overlap-single-batch", "overlap-batch-batch", "release-start-race", "allocation-mismatch", "stale-entitlement", "stale-customer", "stale-currency", "stale-charge", "post-prepare-charge", "post-prepare-customer", "post-prepare-principal", "post-prepare-installment-status", "post-prepare-invariants", "start-denied", "start-unavailable-no-intent", "receipt-conflict", "aggregate-stale", "receipt-race-exact", "receipt-race-conflict", "legacy-block-canceled", "legacy-block-failed", "legacy-abandoned-cancel"} {
+	for _, loss := range []string{"none", "admission", "replacement", "penalty-waiver", "batch", "monthly", "prepare", "start", "prepare-denied", "reconciliation-backoff", "expired-action-replay", "overlap-single-batch", "overlap-batch-batch", "release-start-race", "allocation-mismatch", "stale-entitlement", "stale-customer", "stale-currency", "stale-charge", "post-prepare-charge", "post-prepare-customer", "post-prepare-principal", "post-prepare-installment-status", "post-prepare-invariants", "start-denied", "start-unavailable-no-intent", "receipt-conflict", "aggregate-stale", "receipt-race-exact", "receipt-race-conflict", "legacy-block-canceled", "legacy-block-failed", "legacy-abandoned-cancel"} {
 		t.Run(loss, func(t *testing.T) { exerciseCollectionSepLifecycle(t, loss) })
 	}
 }
@@ -46,6 +46,8 @@ type lostCollectionCommand struct {
 	extcollection.Client
 	prepareError      error
 	prepareCalls      atomic.Int32
+	sourceCalls       atomic.Int32
+	getCalls          atomic.Int32
 	lateAction        *extcollection.Result
 	losePrepare       bool
 	loseStart         bool
@@ -59,6 +61,7 @@ type lostCollectionCommand struct {
 }
 
 func (c *lostCollectionCommand) GetByID(ctx context.Context, id string) (extcollection.Result, error) {
+	c.getCalls.Add(1)
 	if c.lateAction != nil && c.lateAction.CollectionPaymentID == id {
 		return *c.lateAction, nil
 	}
@@ -95,6 +98,11 @@ func (c *lostCollectionCommand) GetByID(ctx context.Context, id string) (extcoll
 		}
 	}
 	return result, nil
+}
+
+func (c *lostCollectionCommand) GetBySource(ctx context.Context, id uuid.UUID) (extcollection.Result, error) {
+	c.sourceCalls.Add(1)
+	return c.Client.GetBySource(ctx, id)
 }
 
 func (c *lostCollectionCommand) Prepare(ctx context.Context, plan collectionpayment.Plan, key string) (extcollection.Result, error) {
@@ -402,14 +410,63 @@ VALUES($1,$2,'late_fee','applied',20,'IRR','customer','platform','collection-pol
 		assert.Error(t, createErr, "a deterministic invalid Prepare must not become an API success")
 		var id uuid.UUID
 		require.NoError(t, f.pool.Pool.QueryRow(ctx, "SELECT id FROM repayment_batches WHERE idempotency_key='denied-prepare'").Scan(&id))
-		for range 3 {
-			fixed.Time = fixed.Time.Add(time.Minute)
-			_ = uc.ReconcileDue(ctx, 2)
+		var due time.Time
+		var generation, failureCount int64
+		var reason string
+		var retryReason *string
+		readSchedule := func() {
+			t.Helper()
+			require.NoError(t, f.pool.Pool.QueryRow(ctx, "SELECT next_reconciliation_at,reconciliation_generation,last_reason_code,reconciliation_consecutive_failures,reconciliation_retry_reason FROM repayment_batches WHERE id=$1", id).Scan(&due, &generation, &reason, &failureCount, &retryReason))
 		}
-		assert.EqualValues(t, 1, client.prepareCalls.Load(), "a permanent rejection may be observed but not automatically dispatched again")
-		var claims int
-		require.NoError(t, f.pool.Pool.QueryRow(ctx, "SELECT count(*) FROM repayment_batch_installment_claims WHERE batch_id=$1 AND released_at IS NULL", id).Scan(&claims))
-		require.Equal(t, 1, claims, "no contract proof of absent financial effect means no claim release")
+		readSchedule()
+		require.Zero(t, generation)
+		require.Zero(t, failureCount)
+		require.Nil(t, retryReason)
+		require.Equal(t, "prepare_permanent_invalid_input", reason)
+		require.True(t, due.Equal(now.Add(5*time.Minute)))
+		sourceCalls := client.sourceCalls.Load()
+
+		assertUnresolved := func() {
+			t.Helper()
+			var claims, exposure, settlements int
+			var financialID *string
+			require.NoError(t, f.pool.Pool.QueryRow(ctx, "SELECT count(*) FROM repayment_batch_installment_claims WHERE batch_id=$1 AND released_at IS NULL", id).Scan(&claims))
+			require.NoError(t, f.pool.Pool.QueryRow(ctx, "SELECT exposure_amount_minor FROM credit_accounts WHERE id=$1", account).Scan(&exposure))
+			require.NoError(t, f.pool.Pool.QueryRow(ctx, "SELECT count(*) FROM repayment_batch_settlements WHERE batch_id=$1", id).Scan(&settlements))
+			require.NoError(t, f.pool.Pool.QueryRow(ctx, "SELECT financial_collection_payment_id FROM repayment_batches WHERE id=$1", id).Scan(&financialID))
+			require.Equal(t, 1, claims)
+			require.Equal(t, principal, exposure)
+			require.Zero(t, settlements)
+			require.Nil(t, financialID)
+			require.EqualValues(t, 1, client.prepareCalls.Load())
+			require.Equal(t, "prepare_permanent_invalid_input", reason)
+		}
+		assertUnresolved()
+		for attempt := int64(1); attempt <= 2; attempt++ {
+			// Observe the exact database timestamp, including its microsecond
+			// precision; the claim selector uses <= rather than <.
+			previousDue := due
+			fixed.Time = previousDue.Add(-time.Microsecond)
+			require.NoError(t, uc.ReconcileDue(ctx, 2))
+			readSchedule()
+			require.True(t, due.Equal(previousDue))
+			require.Equal(t, attempt-1, generation)
+			require.Equal(t, attempt-1, failureCount)
+			require.Equal(t, sourceCalls+int32(attempt)-1, client.sourceCalls.Load())
+
+			uc = restart()
+			fixed.Time = previousDue
+			err := uc.ReconcileDue(ctx, 2)
+			require.True(t, cerr.IsCode(err, cerr.CodeResourceNotFound), "expected source lookup to report NOT_FOUND: %v", err)
+			readSchedule()
+			require.Equal(t, attempt, generation)
+			require.Equal(t, attempt, failureCount)
+			require.NotNil(t, retryReason)
+			require.Equal(t, "operational_review", *retryReason)
+			require.Equal(t, sourceCalls+int32(attempt), client.sourceCalls.Load())
+			require.True(t, due.Equal(previousDue.Add(5*time.Minute)))
+			assertUnresolved()
+		}
 		return
 	}
 	var preparedEvidence extcollection.Result
@@ -483,6 +540,60 @@ VALUES($1,$2,'late_fee','applied',20,'IRR','customer','platform','collection-pol
 		require.NoError(t, err)
 		require.NotEmpty(t, result.PaymentLink)
 		require.Equal(t, 1, client.startCalls)
+		return
+	}
+	if loss == "reconciliation-backoff" {
+		original, err := uc.StartForCustomer(ctx, owner, plan.ID, "backoff-start", "sep", urls)
+		require.NoError(t, err)
+		require.NotEmpty(t, original.PaymentLink)
+		client.failGet = true
+		var due time.Time
+		var generation, failureCount int64
+		var reason *string
+		readSchedule := func() {
+			t.Helper()
+			require.NoError(t, f.pool.Pool.QueryRow(ctx, "SELECT next_reconciliation_at,reconciliation_generation,reconciliation_retry_reason,reconciliation_consecutive_failures FROM repayment_batches WHERE id=$1", plan.ID).Scan(&due, &generation, &reason, &failureCount))
+		}
+		readSchedule()
+		require.Zero(t, generation)
+		require.Zero(t, failureCount)
+		before := client.getCalls.Load()
+		for attempt, delay := range []time.Duration{30 * time.Second, time.Minute, 2 * time.Minute} {
+			fixed.Time = due
+			err := uc.ReconcileDue(ctx, 2)
+			require.ErrorIs(t, err, context.DeadlineExceeded)
+			readSchedule()
+			require.EqualValues(t, attempt+1, generation)
+			require.EqualValues(t, attempt+1, failureCount)
+			require.EqualValues(t, before+int32(attempt)+1, client.getCalls.Load())
+			assert.True(t, due.Equal(fixed.Time.Add(delay)), "attempt %d should schedule %s; actual %s", attempt+1, delay, due.Sub(fixed.Time))
+			if assert.NotNil(t, reason) {
+				assert.Equal(t, "reconciliation_failed", *reason)
+			}
+			var active, exposure int
+			require.NoError(t, f.pool.Pool.QueryRow(ctx, "SELECT count(*) FROM repayment_batch_installment_claims WHERE batch_id=$1 AND released_at IS NULL", plan.ID).Scan(&active))
+			require.NoError(t, f.pool.Pool.QueryRow(ctx, "SELECT exposure_amount_minor FROM credit_accounts WHERE id=$1", account).Scan(&exposure))
+			require.Equal(t, 1, active)
+			require.Equal(t, principal, exposure)
+		}
+		// Successful polling clears the consecutive failure streak. The lease
+		// generation remains monotonic; the next failure starts at base delay.
+		client.failGet = false
+		fixed.Time = due
+		require.NoError(t, uc.ReconcileDue(ctx, 2))
+		readSchedule()
+		require.EqualValues(t, 4, generation)
+		require.Zero(t, failureCount)
+		require.Nil(t, reason)
+		client.failGet = true
+		fixed.Time = due
+		require.ErrorIs(t, uc.ReconcileDue(ctx, 2), context.DeadlineExceeded)
+		readSchedule()
+		require.EqualValues(t, 5, generation)
+		require.EqualValues(t, 1, failureCount)
+		require.NotNil(t, reason)
+		require.Equal(t, "reconciliation_failed", *reason)
+		require.True(t, due.Equal(fixed.Time.Add(30*time.Second)))
 		return
 	}
 	if loss == "expired-action-replay" {

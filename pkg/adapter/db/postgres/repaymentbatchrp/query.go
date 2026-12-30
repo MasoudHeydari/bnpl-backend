@@ -23,7 +23,7 @@ import (
 const columns = `
 	id, customer_id, external_customer_id, idempotency_key, snapshot, currency,
 	total_amount_minor, status, financial_collection_payment_id, snapshot_revision, last_aggregate_revision,
-next_reconciliation_at, last_reason_code, version, created_at, updated_at,
+next_reconciliation_at, reconciliation_generation, reconciliation_consecutive_failures, last_reason_code, version, created_at, updated_at,
 	start_idempotency_key, start_fingerprint, start_request, snapshot_fingerprint, snapshot_accepted_at, snapshot_expires_at, released_at
 `
 
@@ -68,9 +68,10 @@ ORDER BY next_reconciliation_at,id LIMIT $3 FOR UPDATE SKIP LOCKED
 UPDATE repayment_batches b
 SET reconciliation_generation=b.reconciliation_generation+1,next_reconciliation_at=$2,version=b.version+1
 FROM candidates c WHERE b.id=c.id
-RETURNING b.id AS batch_id,b.reconciliation_generation AS generation,b.next_reconciliation_at AS claim_until
+RETURNING b.id AS batch_id,b.reconciliation_generation AS generation,b.next_reconciliation_at AS claim_until,
+ b.reconciliation_consecutive_failures AS consecutive_failures
 )
-SELECT batch_id,generation,claim_until FROM claimed`
+SELECT batch_id,generation,claim_until,consecutive_failures FROM claimed`
 	return postgres.QueryAll[repo.CollectionReconciliationClaim](ctx, q, "claim repayment batches due", query, now.UTC(), claimUntil.UTC(), limit)
 }
 
@@ -79,17 +80,40 @@ SELECT batch_id,generation,claim_until FROM claimed`
 // may have replaced the due time. Never overwrite their newer schedule.
 func ScheduleReconciliationClaim[Q postgres.Queryer](
 	ctx context.Context, q Q, claim repo.CollectionReconciliationClaim, retryAt time.Time, reason string,
-) error {
+) (bool, error) {
 	const op = "repaymentbatchrp.ScheduleReconciliationClaim"
-	if claim.BatchID == uuid.Nil || claim.Generation <= 0 || claim.ClaimUntil.IsZero() || retryAt.IsZero() || reason == "" {
-		return cerr.InvalidArgument(fmt.Errorf("%s: invalid reconciliation retry", op))
+	if claim.BatchID == uuid.Nil || claim.Generation <= 0 || claim.ConsecutiveFailures < 0 || claim.ClaimUntil.IsZero() || retryAt.IsZero() || reason == "" {
+		return false, cerr.InvalidArgument(fmt.Errorf("%s: invalid reconciliation retry", op))
 	}
 
-	const query = `UPDATE repayment_batches SET next_reconciliation_at=$4,reconciliation_retry_reason=$5,version=version+1
+	const query = `UPDATE repayment_batches SET next_reconciliation_at=$4,reconciliation_retry_reason=$5,
+reconciliation_consecutive_failures=reconciliation_consecutive_failures+1,version=version+1
 WHERE id=$1 AND reconciliation_generation=$2 AND next_reconciliation_at=$3
+AND reconciliation_consecutive_failures=$6
 AND status IN ('created','prepared','starting','requires_action','reconciling','accounting_pending')`
-	_, err := q.Exec(ctx, query, claim.BatchID, claim.Generation, claim.ClaimUntil.UTC(), retryAt.UTC(), reason)
-	return err
+	affected, err := q.Exec(ctx, query, claim.BatchID, claim.Generation, claim.ClaimUntil.UTC(), retryAt.UTC(), reason, claim.ConsecutiveFailures)
+	if err != nil {
+		return false, err
+	}
+
+	if affected == 1 {
+		return true, nil
+	}
+
+	if affected != 0 {
+		return false, fmt.Errorf("%s: unexpected affected row count: %d", op, affected)
+	}
+
+	current, err := LockByID(ctx, q, claim.BatchID)
+	if err != nil {
+		return false, err
+	}
+
+	if !claim.Matches(current) || current.Status.IsTerminal() || current.Status == model.ManualReviewRepaymentBatchStatus {
+		return false, nil
+	}
+
+	return false, cerr.Conflict(fmt.Errorf("%s: outstanding reconciliation claim was not scheduled", op))
 }
 
 // Create reserves all installment identities in the SAME local database tx
@@ -355,7 +379,7 @@ func validateCurrentObligation[Q postgres.Queryer](ctx context.Context, q Q, pla
 // A stale worker never overwrites local state or the accepted FC snapshot.
 func Advance[Q postgres.Queryer](
 	ctx context.Context, q Q, id uuid.UUID, expectedVersion int64, status model.RepaymentBatchStatus,
-	financialID *string, revision int64, nextPoll *time.Time, reason *string, at time.Time,
+	financialID *string, revision int64, nextPoll *time.Time, reason *string, at time.Time, resetReconciliation bool,
 ) (repo.RepaymentBatchRow, error) {
 	if !status.IsValid() || expectedVersion < 1 || revision < 0 || at.IsZero() {
 		return repo.RepaymentBatchRow{}, cerr.InvalidArgument(fmt.Errorf("invalid batch transition"))
@@ -366,6 +390,8 @@ func Advance[Q postgres.Queryer](
 		status=$3,
 		next_reconciliation_at=$6,
 		last_reason_code=$7,
+		reconciliation_consecutive_failures=CASE WHEN $9 THEN 0 ELSE reconciliation_consecutive_failures END,
+		reconciliation_retry_reason=CASE WHEN $9 THEN NULL ELSE reconciliation_retry_reason END,
 		version=version+1,
 		updated_at=$8
 	WHERE id=$1 AND version=$2
@@ -375,7 +401,7 @@ func Advance[Q postgres.Queryer](
 	RETURNING` + columns
 	row, err := postgres.QueryOne[repo.RepaymentBatchRow](
 		ctx, q, "advance repayment batch", query, id, expectedVersion, status, financialID,
-		revision, nextPoll, reason, at,
+		revision, nextPoll, reason, at, resetReconciliation,
 	)
 	if cerr.IsCode(err, cerr.CodeResourceNotFound) {
 		return repo.RepaymentBatchRow{}, cerr.Conflict(fmt.Errorf("repayment batch state or FC identity changed"))
@@ -531,9 +557,9 @@ INSERT INTO repayment_batch_settlement_allocations(
 // BindStart is the durable compare-and-set fence before any external Start
 // RPC. Another idempotency key/provider/return URL fingerprint is a conflict.
 func BindStart[Q postgres.Queryer](
-	ctx context.Context, q Q, id uuid.UUID, key, fingerprint string, request []byte, at time.Time,
+	ctx context.Context, q Q, id uuid.UUID, key, fingerprint string, request []byte, at, pollAt time.Time,
 ) (repo.RepaymentBatchRow, error) {
-	if id == uuid.Nil || key == "" || fingerprint == "" || len(request) == 0 || at.IsZero() {
+	if id == uuid.Nil || key == "" || fingerprint == "" || len(request) == 0 || at.IsZero() || pollAt.IsZero() {
 		return repo.RepaymentBatchRow{}, cerr.InvalidArgument(fmt.Errorf("invalid initial collection Start intent"))
 	}
 
@@ -589,7 +615,7 @@ UPDATE repayment_batches SET
 	start_fingerprint=COALESCE(start_fingerprint,$3),
 	start_request=COALESCE(start_request,$5::jsonb),
 	last_reason_code=NULL,
-	next_reconciliation_at=$4,
+	next_reconciliation_at=$6,
 	version=version+1,
 	updated_at=$4
 WHERE id=$1 AND snapshot_expires_at > $4
@@ -597,7 +623,7 @@ WHERE id=$1 AND snapshot_expires_at > $4
   OR (status IN ('starting','reconciling') AND start_idempotency_key=$2 AND start_fingerprint=$3 AND start_request=$5::jsonb))
 RETURNING` + columns
 	row, err := postgres.QueryOne[repo.RepaymentBatchRow](ctx, q,
-		"bind FC collection start intent", query, id, key, fingerprint, at, string(request))
+		"bind FC collection start intent", query, id, key, fingerprint, at, string(request), pollAt)
 	if cerr.IsCode(err, cerr.CodeResourceNotFound) {
 		return repo.RepaymentBatchRow{}, cerr.Conflict(fmt.Errorf("collection Start intent conflicts with existing operation"))
 	}
@@ -623,7 +649,7 @@ func BindAcceptance[Q postgres.Queryer](ctx context.Context, q Q, id uuid.UUID, 
 // RecordRelease binds the FC release receipt before releasing the local claim.
 func RecordRelease[Q postgres.Queryer](ctx context.Context, q Q, id uuid.UUID, version int64, financialID string, revision int64, releasedAt, at time.Time) (repo.RepaymentBatchRow, error) {
 	const query = `
- UPDATE repayment_batches SET status='released',released_at=$5,next_reconciliation_at=NULL,version=version+1,updated_at=$6
+ UPDATE repayment_batches SET status='released',released_at=$5,next_reconciliation_at=NULL,reconciliation_consecutive_failures=0,reconciliation_retry_reason=NULL,version=version+1,updated_at=$6
  WHERE id=$1 AND version=$2 AND financial_collection_payment_id=$3 AND snapshot_revision=$4
  AND status IN ('created','prepared','starting','reconciling','requires_action')
  AND released_at IS NULL RETURNING` + columns

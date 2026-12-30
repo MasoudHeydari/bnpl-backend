@@ -109,11 +109,12 @@ func (uc *UseCase) PrepareDurably(ctx context.Context, plan collectionpayment.Pl
 	// it again after an unknown outcome cannot create a second collection.
 	result, err := uc.financial.Prepare(ctx, plan, key)
 	if err != nil {
-		return extcollection.Result{}, errors.Join(err, uc.recordPrepareFailure(ctx, row, err))
+		return extcollection.Result{}, errors.Join(err, uc.recordPrepareFailure(ctx, row, err, nil))
 	}
 
 	if _, err := uc.validateAndBindSnapshot(ctx, row, result); err != nil {
-		return extcollection.Result{}, errors.Join(err, uc.recordPrepareFailure(ctx, row, extcheckout.NewFailure(extcheckout.FailureClassPermanentConflict, err)))
+		cause := prepareAcceptanceFailure(err)
+		return extcollection.Result{}, errors.Join(err, uc.recordPrepareFailure(ctx, row, cause, nil))
 	}
 
 	// Preparing may race an earlier error path that scheduled reconciliation.
@@ -132,11 +133,22 @@ func (uc *UseCase) PrepareDurably(ctx context.Context, plan collectionpayment.Pl
 		return result, nil
 	}
 
-	if err := uc.persistTransition(ctx, latest, model.PreparedRepaymentBatchStatus,
-		&result.CollectionPaymentID, result.SnapshotRevision, latest.SnapshotExpiresAt, nil); err != nil {
+	if err := uc.persistReconciliationTransition(ctx, latest, model.PreparedRepaymentBatchStatus,
+		&result.CollectionPaymentID, result.SnapshotRevision, latest.SnapshotExpiresAt, nil, nil, true); err != nil {
 		return extcollection.Result{}, err
 	}
 	return result, nil
+}
+
+// Only invalid immutable evidence proves a deterministic acceptance conflict.
+// A database timeout or transaction conflict after a remote response is an
+// ambiguous local persistence failure and must remain eligible for lookup.
+func prepareAcceptanceFailure(err error) error {
+	if errors.Is(err, errReconciliationEvidenceConflict) {
+		return extcheckout.NewFailure(extcheckout.FailureClassPermanentConflict, err)
+	}
+
+	return err
 }
 
 // A write rejection must be durable before a worker may consider resending the
@@ -146,7 +158,7 @@ func prepareNeedsExplicitRetry(reason *string) bool {
 	return collectionCommandNeedsExplicitRetry("prepare_", reason)
 }
 
-func (uc *UseCase) recordPrepareFailure(ctx context.Context, row repo.RepaymentBatchRow, cause error) error {
+func (uc *UseCase) recordPrepareFailure(ctx context.Context, row repo.RepaymentBatchRow, cause error, claim *repo.CollectionReconciliationClaim) error {
 	const op = "repaymentbatchuc.UseCase.recordPrepareFailure"
 	reason := collectionCommandFailureReason("prepare_", cause)
 	return uc.pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
@@ -175,7 +187,16 @@ func (uc *UseCase) recordPrepareFailure(ctx context.Context, row repo.RepaymentB
 				poll = uc.now().Add(maxReconciliationBackoff)
 			}
 
-			_, err = q.Advance(ctx, current.ID, current.Version, model.ReconcilingRepaymentBatchStatus, nil, 0, &poll, reason, uc.now())
+			nextPoll := &poll
+			if claim != nil {
+				// The refusal remains durable even if another worker took over,
+				// but that worker retains its current schedule.
+				nextPoll = current.NextReconciliationAt
+			}
+
+			_, err = q.Advance(
+				ctx, current.ID, current.Version, model.ReconcilingRepaymentBatchStatus, nil, 0, nextPoll, reason, uc.now(), false,
+			)
 			return err
 		})
 	})

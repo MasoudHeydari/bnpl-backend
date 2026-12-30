@@ -18,6 +18,7 @@ import (
 const collectionStartOperation = "collection.start"
 
 var errStartRequiresExplicitRetry = errors.New("collection Start requires explicit retry")
+var errReconciliationClaimSuperseded = errors.New("collection reconciliation claim superseded")
 
 // collectionStartAcknowledgement records immutable receipt identity only. A
 // provider redirect and the mutable lifecycle observation must be read afresh
@@ -35,6 +36,7 @@ func (uc *UseCase) executeStart(
 	row repo.RepaymentBatchRow,
 	command startCommand,
 	explicitRetry bool,
+	claim *repo.CollectionReconciliationClaim,
 ) (extcollection.Result, error) {
 	const op = "repaymentbatchuc.UseCase.executeStart"
 
@@ -88,11 +90,20 @@ func (uc *UseCase) executeStart(
 					}
 				}
 
-				_, err = batchesQ.BindStart(ctx, current.ID, command.Key, fingerprint, payload, uc.now())
+				now := uc.now()
+				pollAt := now
+				if claim != nil {
+					if !claim.Matches(current) {
+						return errReconciliationClaimSuperseded
+					}
+					pollAt = claim.ClaimUntil
+				}
+
+				_, err = batchesQ.BindStart(ctx, current.ID, command.Key, fingerprint, payload, now, pollAt)
 				return err
 			},
 			PersistDispatchFailure: func(ctx context.Context, tx repo.Tx, cause error) error {
-				return uc.recordStartFailure(ctx, tx, row, command, cause)
+				return uc.recordStartFailure(ctx, tx, row, command, cause, claim != nil)
 			},
 		},
 		func(ctx context.Context) (collectionStartAcknowledgement, error) {
@@ -162,7 +173,7 @@ func (uc *UseCase) recordLateStartRefusal(
 				return nil
 			}
 
-			return uc.recordStartFailure(ctx, tx, row, command, cause)
+			return uc.recordStartFailure(ctx, tx, row, command, cause, true)
 		})
 	})
 }
@@ -176,6 +187,7 @@ func (uc *UseCase) recordStartFailure(
 	row repo.RepaymentBatchRow,
 	command startCommand,
 	cause error,
+	preserveSchedule bool,
 ) error {
 	const op = "repaymentbatchuc.UseCase.recordStartFailure"
 
@@ -205,6 +217,11 @@ func (uc *UseCase) recordStartFailure(
 		poll = uc.now().Add(maxReconciliationBackoff)
 	}
 
+	nextPoll := &poll
+	if preserveSchedule {
+		nextPoll = current.NextReconciliationAt
+	}
+
 	_, err = batchesQ.Advance(
 		ctx,
 		current.ID,
@@ -212,9 +229,10 @@ func (uc *UseCase) recordStartFailure(
 		model.ReconcilingRepaymentBatchStatus,
 		current.FinancialCollectionPaymentID,
 		current.SnapshotRevision,
-		&poll,
+		nextPoll,
 		reason,
 		uc.now(),
+		false,
 	)
 	return err
 }

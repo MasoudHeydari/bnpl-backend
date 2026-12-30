@@ -49,7 +49,7 @@ func (q txQueryer) ClaimReconciliationDue(ctx context.Context, now, claimUntil t
 	return ClaimReconciliationDue(ctx, q.Tx, now, claimUntil, limit)
 }
 
-func (q txQueryer) ScheduleReconciliationClaim(ctx context.Context, claim repo.CollectionReconciliationClaim, retryAt time.Time, reason string) error {
+func (q txQueryer) ScheduleReconciliationClaim(ctx context.Context, claim repo.CollectionReconciliationClaim, retryAt time.Time, reason string) (bool, error) {
 	return ScheduleReconciliationClaim(ctx, q.Tx, claim, retryAt, reason)
 }
 
@@ -57,15 +57,15 @@ func (q txQueryer) Create(ctx context.Context, row repo.RepaymentBatchRow, ids [
 	return Create(ctx, q.Tx, row, ids)
 }
 func (q txQueryer) Advance(ctx context.Context, id uuid.UUID, version int64, status model.RepaymentBatchStatus,
-	financialID *string, revision int64, nextPoll *time.Time, reason *string, now time.Time) (repo.RepaymentBatchRow, error) {
-	return Advance(ctx, q.Tx, id, version, status, financialID, revision, nextPoll, reason, now)
+	financialID *string, revision int64, nextPoll *time.Time, reason *string, now time.Time, resetReconciliation bool) (repo.RepaymentBatchRow, error) {
+	return Advance(ctx, q.Tx, id, version, status, financialID, revision, nextPoll, reason, now, resetReconciliation)
 }
 func (q txQueryer) ReleaseClaims(ctx context.Context, id uuid.UUID, at time.Time) error {
 	return ReleaseClaims(ctx, q.Tx, id, at)
 }
 
-func (q txQueryer) BindStart(ctx context.Context, id uuid.UUID, key, fingerprint string, request []byte, at time.Time) (repo.RepaymentBatchRow, error) {
-	return BindStart(ctx, q.Tx, id, key, fingerprint, request, at)
+func (q txQueryer) BindStart(ctx context.Context, id uuid.UUID, key, fingerprint string, request []byte, at, pollAt time.Time) (repo.RepaymentBatchRow, error) {
+	return BindStart(ctx, q.Tx, id, key, fingerprint, request, at, pollAt)
 }
 
 func (q txQueryer) VerifySettlementEvidence(ctx context.Context, batchID uuid.UUID, financialID string, revision int64,

@@ -28,6 +28,8 @@ type RepaymentBatchRow struct {
 	LastAggregateRevision        int64                      `db:"last_aggregate_revision"`
 	SnapshotRevision             int64                      `db:"snapshot_revision"`
 	NextReconciliationAt         *time.Time                 `db:"next_reconciliation_at"`
+	ReconciliationGeneration     int64                      `db:"reconciliation_generation"`
+	ReconciliationFailures       int64                      `db:"reconciliation_consecutive_failures"`
 	LastReasonCode               *string                    `db:"last_reason_code"`
 	StartIdempotencyKey          *string                    `db:"start_idempotency_key"`
 	StartFingerprint             *string                    `db:"start_fingerprint"`
@@ -45,9 +47,18 @@ type RepaymentBatchQueryer interface {
 // CollectionReconciliationClaim fences the scheduling reservation independently
 // of the authoritative financial result and the batch version.
 type CollectionReconciliationClaim struct {
-	BatchID    uuid.UUID `db:"batch_id"`
-	Generation int64     `db:"generation"`
-	ClaimUntil time.Time `db:"claim_until"`
+	BatchID             uuid.UUID `db:"batch_id"`
+	Generation          int64     `db:"generation"`
+	ClaimUntil          time.Time `db:"claim_until"`
+	ConsecutiveFailures int64     `db:"consecutive_failures"`
+}
+
+// Matches checks the outstanding scheduling fence, including the previous
+// failure count. A retry deadline can equal the old lease deadline.
+func (c CollectionReconciliationClaim) Matches(row RepaymentBatchRow) bool {
+	return row.ID == c.BatchID && row.ReconciliationGeneration == c.Generation &&
+		row.ReconciliationFailures == c.ConsecutiveFailures && row.NextReconciliationAt != nil &&
+		row.NextReconciliationAt.Equal(c.ClaimUntil)
 }
 
 // RepaymentBatchTxQueryer protects mutations with a database transaction.
@@ -56,18 +67,18 @@ type CollectionReconciliationClaim struct {
 type RepaymentBatchTxQueryer interface {
 	RepaymentBatchQueryer
 	ClaimReconciliationDue(ctx context.Context, now, claimUntil time.Time, limit int) ([]CollectionReconciliationClaim, error)
-	ScheduleReconciliationClaim(ctx context.Context, claim CollectionReconciliationClaim, retryAt time.Time, reason string) error
+	ScheduleReconciliationClaim(ctx context.Context, claim CollectionReconciliationClaim, retryAt time.Time, reason string) (applied bool, err error)
 	LockByID(ctx context.Context, id uuid.UUID) (RepaymentBatchRow, error)
 	ObserveAggregate(ctx context.Context, id uuid.UUID, expectedVersion, revision int64, at time.Time) (RepaymentBatchRow, error)
 	Create(ctx context.Context, row RepaymentBatchRow, installmentIDs []model.InstallmentID) (RepaymentBatchRow, error)
 	Advance(
 		ctx context.Context, id uuid.UUID, expectedVersion int64, status model.RepaymentBatchStatus,
-		financialID *string, revision int64, nextPoll *time.Time, reason *string, at time.Time) (RepaymentBatchRow, error)
+		financialID *string, revision int64, nextPoll *time.Time, reason *string, at time.Time, resetReconciliation bool) (RepaymentBatchRow, error)
 	// BindStart writes the first immutable Start intent and transitions the
 	// local row to starting atomically; only identical retries can proceed.
 	BindAcceptance(ctx context.Context, id uuid.UUID, expectedVersion int64, financialID string, revision int64, fingerprint string, acceptedAt, expiresAt, at time.Time) (RepaymentBatchRow, error)
 	RecordRelease(ctx context.Context, id uuid.UUID, expectedVersion int64, financialID string, revision int64, releasedAt, at time.Time) (RepaymentBatchRow, error)
-	BindStart(ctx context.Context, id uuid.UUID, key, fingerprint string, request []byte, at time.Time) (RepaymentBatchRow, error)
+	BindStart(ctx context.Context, id uuid.UUID, key, fingerprint string, request []byte, at, pollAt time.Time) (RepaymentBatchRow, error)
 	// ReleaseClaims logically releases active installment claims for a terminal
 	// batch. Runtime never deletes claim history.
 	ReleaseClaims(ctx context.Context, id uuid.UUID, at time.Time) error

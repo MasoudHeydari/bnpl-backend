@@ -37,7 +37,7 @@ func (uc *UseCase) ReleaseForCustomer(ctx context.Context, subject model.Externa
 		if err := uc.recordReleased(ctx, row, result); err != nil {
 			return row, err
 		}
-	} else if _, err := uc.releaseUnstarted(ctx, row, result); err != nil {
+	} else if _, err := uc.releaseUnstarted(ctx, row, result, nil); err != nil {
 		return row, err
 	}
 	return uc.load(ctx, row.ID)
