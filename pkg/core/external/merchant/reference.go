@@ -38,8 +38,8 @@ type MerchantRef struct {
 	TradeName            string
 	CommercialStatus     OperationalStatus
 	AggregateVersion     int64
-	MerchantType         *MerchantType
-	BaseRegistration     *BaseRegistrationStatus
+	MerchantType         *model.MerchantType
+	BaseRegistration     *model.BaseRegistrationStatus
 	HasPhysicalOutlet    *bool
 }
 

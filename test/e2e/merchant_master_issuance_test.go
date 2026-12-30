@@ -8,7 +8,13 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
+	"net/http"
+	"strings"
+	"testing"
+	"time"
+
 	"github.com/jackc/pgx/v5/pgxpool"
+
 	"github.com/parstis/bnpl-backend/cmd/bnpl/bootstrap"
 	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy"
 	configuredcheckout "github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/checkout/configured"
@@ -17,10 +23,6 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/merchantcommission"
 	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/merchantsettlement"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/policymanagementuc"
-	"net/http"
-	"strings"
-	"testing"
-	"time"
 
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
@@ -102,9 +104,9 @@ func verifyDevelopmentMerchantMasterHTTPFlow(t *testing.T, planCode string) {
 				return err
 			}
 
-			yes, no := true, false
+			individual, registered, no := model.IndividualMerchantType, model.CompletedBaseRegistration, false
 			submission, err := draft.PrepareInitialSubmission(draft.Revision, model.InitialMerchantRegistrationFacts{
-				Owner: merchant, Individual: &yes, BaseRegistered: &yes, HasPhysicalOutlet: &no,
+				Owner: merchant, MerchantType: &individual, BaseRegistration: &registered, HasPhysicalOutlet: &no,
 				MerchantVersion: ref.AggregateVersion, ObservedAt: selectedAt,
 			}, channel)
 			if err != nil {

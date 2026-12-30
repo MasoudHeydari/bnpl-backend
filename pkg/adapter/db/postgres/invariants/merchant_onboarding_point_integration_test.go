@@ -27,7 +27,7 @@ func TestBindOnboardingPointRequiresExactSealAndStaysPending(t *testing.T) {
 	profile := insertAcceptancePointProfile(t, f)
 	owner := profile.ExternalMerchantID
 	now := time.Unix(1780000000, 0).UTC()
-	individual, registered, outlet := merchant.IndividualMerchantType, merchant.CompletedBaseRegistration, false
+	individual, registered, outlet := model.IndividualMerchantType, model.CompletedBaseRegistration, false
 	ref := &onboardingDraftReference{
 		merchant: merchant.MerchantRef{
 			MerchantID: owner, CommercialStatus: merchant.OperationalStatusActive, AggregateVersion: 1, ObservedAt: now,

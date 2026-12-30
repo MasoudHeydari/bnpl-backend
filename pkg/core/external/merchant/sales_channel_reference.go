@@ -10,24 +10,6 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 )
 
-// MerchantType is a Merchant-owned registration fact, independent of status.
-type MerchantType string
-
-const (
-	UnknownMerchantType     MerchantType = "unknown"
-	IndividualMerchantType  MerchantType = "individual"
-	LegalEntityMerchantType MerchantType = "legal_entity"
-)
-
-// BaseRegistrationStatus is distinct from commercial status and BNPL participation.
-type BaseRegistrationStatus string
-
-const (
-	UnknownBaseRegistration      BaseRegistrationStatus = "unknown"
-	NotCompletedBaseRegistration BaseRegistrationStatus = "not_completed"
-	CompletedBaseRegistration    BaseRegistrationStatus = "completed"
-)
-
 // SalesChannelReference is a read of the channel's own status and identity.
 // It is not permission to activate an Acceptance Point or to sell credit.
 type SalesChannelReference struct {

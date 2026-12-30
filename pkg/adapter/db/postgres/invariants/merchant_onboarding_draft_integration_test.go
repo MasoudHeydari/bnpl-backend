@@ -29,7 +29,7 @@ func TestMerchantOnboardingDraftResumeScopeAndRevision(t *testing.T) {
 	require.NoError(t, VerifyRuntime(f.ctx, f.runtime))
 	now := time.Unix(1780000000, 0).UTC()
 	owner := model.ExternalMerchantID(uuid.New())
-	individual, registered := merchant.IndividualMerchantType, merchant.CompletedBaseRegistration
+	individual, registered := model.IndividualMerchantType, model.CompletedBaseRegistration
 	reference := &onboardingDraftReference{
 		merchant: merchant.MerchantRef{
 			MerchantID: owner, CommercialStatus: merchant.OperationalStatusActive, AggregateVersion: 3, ObservedAt: now, TradeName: "Pending social merchant",
@@ -123,7 +123,8 @@ func TestMerchantOnboardingDraftResumeScopeAndRevision(t *testing.T) {
 	_, err = f.runtime.Pool.Exec(f.ctx, "UPDATE merchant_onboarding_drafts SET external_merchant_id=$1 WHERE id=$2", another, draft.ID)
 	requireConstraint(t, err, "42501", "")
 
-	no := false
+	// Missing merchant type is still indeterminate; outlet presence is not a gate.
+	reference.merchant.MerchantType = nil
 	seal := merchantparticipationuc.SealOnboardingDraft{
 		Auth: auth, CommandID: uuid.New(), DraftID: draft.ID, ExpectedRevision: 2,
 	}
@@ -135,7 +136,7 @@ func TestMerchantOnboardingDraftResumeScopeAndRevision(t *testing.T) {
 	require.NoError(t, err)
 	require.Zero(t, profiles, "an ineligible seal does not create a profile")
 
-	reference.merchant.HasPhysicalOutlet = &no
+	reference.merchant.MerchantType = &individual
 	sealed, err := uc.SealInitial(ctx, seal)
 	require.NoError(t, err)
 	require.NotNil(t, sealed.SealedAt)

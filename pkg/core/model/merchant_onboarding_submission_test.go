@@ -13,8 +13,10 @@ func TestPrepareInitialMerchantSubmissionRequiresExplicitCurrentEvidence(t *test
 	d, err := NewMerchantOnboardingDraft(MerchantOnboardingDraftID{1}, owner, SubjectID{1}, at)
 	require.NoError(t, err)
 	yes, no := true, false
+	individual, company, unknown, unsupported := IndividualMerchantType, LegalEntityMerchantType, UnknownMerchantType, MerchantType("unsupported")
+	registered, incomplete := CompletedBaseRegistration, NotCompletedBaseRegistration
 	facts := InitialMerchantRegistrationFacts{
-		Owner: owner, Individual: &yes, BaseRegistered: &yes, HasPhysicalOutlet: &no,
+		Owner: owner, MerchantType: &individual, BaseRegistration: &registered, HasPhysicalOutlet: &no,
 		MerchantVersion: 8, ObservedAt: at,
 	}
 	current := SalesChannelSnapshot{
@@ -34,18 +36,27 @@ func TestPrepareInitialMerchantSubmissionRequiresExplicitCurrentEvidence(t *test
 		set  func(*InitialMerchantRegistrationFacts)
 		want error
 	}{
-		"unknown branch":          {func(f *InitialMerchantRegistrationFacts) { f.HasPhysicalOutlet = nil }, ErrOnboardingRegistrationUnknown},
-		"has physical branch":     {func(f *InitialMerchantRegistrationFacts) { f.HasPhysicalOutlet = &yes }, ErrOnboardingRegistrationIneligible},
-		"unknown registration":    {func(f *InitialMerchantRegistrationFacts) { f.BaseRegistered = nil }, ErrOnboardingRegistrationUnknown},
-		"registration incomplete": {func(f *InitialMerchantRegistrationFacts) { f.BaseRegistered = &no }, ErrOnboardingRegistrationIneligible},
-		"other owner":             {func(f *InitialMerchantRegistrationFacts) { f.Owner = ExternalMerchantID{2} }, ErrOnboardingRegistrationUnknown},
-		"legal entity":            {func(f *InitialMerchantRegistrationFacts) { f.Individual = &no }, ErrOnboardingRegistrationIneligible},
+		"unknown branch":                   {func(f *InitialMerchantRegistrationFacts) { f.HasPhysicalOutlet = nil }, nil},
+		"has physical branch":              {func(f *InitialMerchantRegistrationFacts) { f.HasPhysicalOutlet = &yes }, nil},
+		"unknown registration":             {func(f *InitialMerchantRegistrationFacts) { f.BaseRegistration = nil }, ErrOnboardingRegistrationUnknown},
+		"registration incomplete":          {func(f *InitialMerchantRegistrationFacts) { f.BaseRegistration = &incomplete }, ErrOnboardingRegistrationIneligible},
+		"other owner":                      {func(f *InitialMerchantRegistrationFacts) { f.Owner = ExternalMerchantID{2} }, ErrOnboardingRegistrationUnknown},
+		"legal entity":                     {func(f *InitialMerchantRegistrationFacts) { f.MerchantType = &company }, nil},
+		"legal entity with outlet":         {func(f *InitialMerchantRegistrationFacts) { f.MerchantType = &company; f.HasPhysicalOutlet = &yes }, nil},
+		"legal entity with unknown outlet": {func(f *InitialMerchantRegistrationFacts) { f.MerchantType = &company; f.HasPhysicalOutlet = nil }, nil},
+		"unknown type":                     {func(f *InitialMerchantRegistrationFacts) { f.MerchantType = &unknown }, ErrOnboardingRegistrationUnknown},
+		"missing type":                     {func(f *InitialMerchantRegistrationFacts) { f.MerchantType = nil }, ErrOnboardingRegistrationUnknown},
+		"unsupported type":                 {func(f *InitialMerchantRegistrationFacts) { f.MerchantType = &unsupported }, ErrOnboardingRegistrationIneligible},
 	} {
 		t.Run(name, func(t *testing.T) {
 			modified := facts
 			outcome.set(&modified)
 			_, err := d.PrepareInitialSubmission(1, modified, current)
-			require.ErrorIs(t, err, outcome.want)
+			if outcome.want == nil {
+				require.NoError(t, err)
+			} else {
+				require.ErrorIs(t, err, outcome.want)
+			}
 		})
 	}
 

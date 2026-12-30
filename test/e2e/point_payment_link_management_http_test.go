@@ -349,9 +349,9 @@ func activatePublishedPointLinkFixtureWithClock(t *testing.T, validity time.Dura
 				return selectErr
 			}
 
-			yes, no := true, false
+			individual, registered, no := model.IndividualMerchantType, model.CompletedBaseRegistration, false
 			submission, prepareErr := selected.PrepareInitialSubmission(selected.Revision, model.InitialMerchantRegistrationFacts{
-				Owner: merchant, Individual: &yes, BaseRegistered: &yes, HasPhysicalOutlet: &no,
+				Owner: merchant, MerchantType: &individual, BaseRegistration: &registered, HasPhysicalOutlet: &no,
 				MerchantVersion: ref.AggregateVersion, ObservedAt: selectedAt,
 			}, channel)
 			if prepareErr != nil {
@@ -607,12 +607,12 @@ func (f pointLinkMerchantReferenceFixture) GetMerchant(
 	}
 
 	if ref.MerchantType == nil {
-		individual := extmerchant.IndividualMerchantType
+		individual := model.IndividualMerchantType
 		ref.MerchantType = &individual
 	}
 
 	if ref.BaseRegistration == nil {
-		completed := extmerchant.CompletedBaseRegistration
+		completed := model.CompletedBaseRegistration
 		ref.BaseRegistration = &completed
 	}
 

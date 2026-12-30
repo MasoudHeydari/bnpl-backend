@@ -42,16 +42,16 @@ func TestMerchantReadRegistrationPresenceAndLegacyVersion(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, read.HasPhysicalOutlet)
 	require.False(t, *read.HasPhysicalOutlet)
-	require.Equal(t, merchant.LegalEntityMerchantType, *read.MerchantType)
-	require.Equal(t, merchant.NotCompletedBaseRegistration, *read.BaseRegistration)
+	require.Equal(t, model.LegalEntityMerchantType, *read.MerchantType)
+	require.Equal(t, model.NotCompletedBaseRegistration, *read.BaseRegistration)
 
 	unknown, unknownRegistration := pb.MerchantType(99), pb.BaseRegistrationStatus(99)
 	record.MerchantType, record.BaseRegistrationStatus, record.HasPhysicalOutlet = &unknown, &unknownRegistration, proto.Bool(true)
 	read, err = toMerchantRef(response, owner)
 	require.NoError(t, err)
 	require.True(t, *read.HasPhysicalOutlet)
-	require.Equal(t, merchant.UnknownMerchantType, *read.MerchantType)
-	require.Equal(t, merchant.UnknownBaseRegistration, *read.BaseRegistration)
+	require.Equal(t, model.UnknownMerchantType, *read.MerchantType)
+	require.Equal(t, model.UnknownBaseRegistration, *read.BaseRegistration)
 	require.Equal(t, old.VersionObservation(), read.VersionObservation())
 }
 

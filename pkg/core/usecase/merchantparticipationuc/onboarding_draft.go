@@ -383,16 +383,8 @@ func (u *OnboardingDrafts) observeRegistration(ctx context.Context, owner model.
 
 	facts := model.InitialMerchantRegistrationFacts{
 		Owner: owner, MerchantVersion: ref.AggregateVersion, ObservedAt: ref.ObservedAt,
+		MerchantType: ref.MerchantType, BaseRegistration: ref.BaseRegistration,
 		HasPhysicalOutlet: ref.HasPhysicalOutlet,
-	}
-	if ref.MerchantType != nil && (*ref.MerchantType == merchant.IndividualMerchantType || *ref.MerchantType == merchant.LegalEntityMerchantType) {
-		individual := *ref.MerchantType == merchant.IndividualMerchantType
-		facts.Individual = &individual
-	}
-
-	if ref.BaseRegistration != nil && (*ref.BaseRegistration == merchant.CompletedBaseRegistration || *ref.BaseRegistration == merchant.NotCompletedBaseRegistration) {
-		registered := *ref.BaseRegistration == merchant.CompletedBaseRegistration
-		facts.BaseRegistered = &registered
 	}
 
 	return facts, strings.TrimSpace(ref.TradeName), nil

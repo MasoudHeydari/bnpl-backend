@@ -23,8 +23,8 @@ var (
 // does not prove atomicity with the separately read channel observation.
 type InitialMerchantRegistrationFacts struct {
 	Owner             ExternalMerchantID
-	Individual        *bool
-	BaseRegistered    *bool
+	MerchantType      *MerchantType
+	BaseRegistration  *BaseRegistrationStatus
 	HasPhysicalOutlet *bool
 	MerchantVersion   int64
 	ObservedAt        time.Time
@@ -57,13 +57,12 @@ func (d MerchantOnboardingDraft) PrepareInitialSubmission(
 	}
 
 	if facts.Owner.IsZero() || facts.Owner != d.ExternalMerchant || facts.MerchantVersion <= 0 ||
-		facts.ObservedAt.IsZero() || facts.Individual == nil || facts.BaseRegistered == nil ||
-		facts.HasPhysicalOutlet == nil {
+		facts.ObservedAt.IsZero() {
 		return MerchantOnboardingSubmissionSnapshot{}, ErrOnboardingRegistrationUnknown
 	}
 
-	if !*facts.Individual || !*facts.BaseRegistered || *facts.HasPhysicalOutlet {
-		return MerchantOnboardingSubmissionSnapshot{}, ErrOnboardingRegistrationIneligible
+	if err := ValidateOnboardingRegistration(facts.MerchantType, facts.BaseRegistration); err != nil {
+		return MerchantOnboardingSubmissionSnapshot{}, err
 	}
 
 	if d.Selection == nil {

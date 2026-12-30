@@ -19,8 +19,8 @@ func TestSyntheticSalesChannelReferencePages(t *testing.T) {
 
 	base, err := client.GetMerchant(t.Context(), owner)
 	require.NoError(t, err)
-	require.Equal(t, merchant.IndividualMerchantType, *base.MerchantType)
-	require.Equal(t, merchant.CompletedBaseRegistration, *base.BaseRegistration)
+	require.Equal(t, model.IndividualMerchantType, *base.MerchantType)
+	require.Equal(t, model.CompletedBaseRegistration, *base.BaseRegistration)
 	require.NotNil(t, base.HasPhysicalOutlet)
 	require.False(t, *base.HasPhysicalOutlet)
 

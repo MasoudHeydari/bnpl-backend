@@ -31,7 +31,7 @@ func TestObservePointActivationRejectsUnboundEvidence(t *testing.T) {
 	destination := model.SettlementDestinationReference{
 		ID: model.ExternalSettlementDestinationID{4}, Version: 2, ObservedAt: now.Add(-time.Second),
 	}
-	individual, registered := merchant.IndividualMerchantType, merchant.CompletedBaseRegistration
+	individual, registered := model.IndividualMerchantType, model.CompletedBaseRegistration
 	for _, name := range []string{"valid", "other merchant", "inactive merchant", "changed channel", "stale settlement", "settlement not ready"} {
 		t.Run(name, func(t *testing.T) {
 			requested := scope
@@ -126,7 +126,7 @@ func TestObservePointLinkPublicationCannotReplaceDestination(t *testing.T) {
 		Channel: channel, MerchantReferenceVersion: 4, MerchantObservedAt: channel.ObservedAt,
 		SettlementDestination: destination,
 	}
-	individual, registered := merchant.IndividualMerchantType, merchant.CompletedBaseRegistration
+	individual, registered := model.IndividualMerchantType, model.CompletedBaseRegistration
 	hasPhysicalOutlet, merchantVersion := false, int64(4)
 	read := func() (PointActivationObservation, error) {
 		return ObservePointLinkPublication(t.Context(), scope, point, activation,

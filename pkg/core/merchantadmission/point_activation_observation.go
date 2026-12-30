@@ -313,6 +313,5 @@ func currentPointActivationMerchant(
 	return !at.IsZero() && ref.MerchantID == owner && !ref.ContractingSubjectID.IsZero() &&
 		ref.CommercialStatus == merchant.OperationalStatusActive && ref.AggregateVersion > 0 &&
 		!ref.ObservedAt.IsZero() && !ref.ObservedAt.After(at) &&
-		ref.MerchantType != nil && *ref.MerchantType == merchant.IndividualMerchantType &&
-		ref.BaseRegistration != nil && *ref.BaseRegistration == merchant.CompletedBaseRegistration
+		model.ValidateOnboardingRegistration(ref.MerchantType, ref.BaseRegistration) == nil
 }

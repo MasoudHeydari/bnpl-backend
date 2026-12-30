@@ -25,7 +25,7 @@ func (r registrationReference) GetMerchant(_ context.Context, _ model.ExternalMe
 func TestObserveRegistrationRequiresActiveMerchant(t *testing.T) {
 	now := time.Date(2026, 12, 28, 12, 0, 0, 0, time.UTC)
 	owner := model.ExternalMerchantID{1}
-	individual, completed, no := merchant.IndividualMerchantType, merchant.CompletedBaseRegistration, false
+	individual, completed, no := model.IndividualMerchantType, model.CompletedBaseRegistration, false
 	for _, tc := range []struct {
 		status merchant.OperationalStatus
 		code   cerr.Code

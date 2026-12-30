@@ -29,35 +29,35 @@ func cloneBool(v *bool) *bool {
 	return &out
 }
 
-func toMerchantType(v *pb.MerchantType) *merchant.MerchantType {
+func toMerchantType(v *pb.MerchantType) *model.MerchantType {
 	if v == nil {
 		return nil
 	}
 
-	out := merchant.UnknownMerchantType
+	out := model.UnknownMerchantType
 	switch *v {
 	case pb.MerchantType_MERCHANT_TYPE_INDIVIDUAL:
-		out = merchant.IndividualMerchantType
+		out = model.IndividualMerchantType
 
 	case pb.MerchantType_MERCHANT_TYPE_LEGAL_ENTITY:
-		out = merchant.LegalEntityMerchantType
+		out = model.LegalEntityMerchantType
 	}
 
 	return &out
 }
 
-func toBaseRegistration(v *pb.BaseRegistrationStatus) *merchant.BaseRegistrationStatus {
+func toBaseRegistration(v *pb.BaseRegistrationStatus) *model.BaseRegistrationStatus {
 	if v == nil {
 		return nil
 	}
 
-	out := merchant.UnknownBaseRegistration
+	out := model.UnknownBaseRegistration
 	switch *v {
 	case pb.BaseRegistrationStatus_BASE_REGISTRATION_STATUS_COMPLETED:
-		out = merchant.CompletedBaseRegistration
+		out = model.CompletedBaseRegistration
 
 	case pb.BaseRegistrationStatus_BASE_REGISTRATION_STATUS_NOT_COMPLETED:
-		out = merchant.NotCompletedBaseRegistration
+		out = model.NotCompletedBaseRegistration
 	}
 
 	return &out
