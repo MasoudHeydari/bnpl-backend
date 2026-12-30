@@ -37,7 +37,7 @@ import (
 // Exercises the actual BNPL usecase, journal, repository and posted applier
 // against isolated PostgreSQL and the FC in-process simulator. No live funds.
 func TestCollectionSepLifecycleHistoricalReceiptAppliesOnce(t *testing.T) {
-	for _, loss := range []string{"none", "admission", "replacement", "penalty-waiver", "batch", "monthly", "prepare", "start", "prepare-denied", "expired-action-replay", "overlap-single-batch", "overlap-batch-batch", "release-start-race", "allocation-mismatch", "stale-entitlement", "stale-customer", "stale-currency", "stale-charge", "start-denied", "start-unavailable-no-intent", "receipt-conflict", "aggregate-stale", "receipt-race-exact", "receipt-race-conflict", "legacy-block-canceled", "legacy-block-failed", "legacy-abandoned-cancel"} {
+	for _, loss := range []string{"none", "admission", "replacement", "penalty-waiver", "batch", "monthly", "prepare", "start", "prepare-denied", "expired-action-replay", "overlap-single-batch", "overlap-batch-batch", "release-start-race", "allocation-mismatch", "stale-entitlement", "stale-customer", "stale-currency", "stale-charge", "post-prepare-charge", "start-denied", "start-unavailable-no-intent", "receipt-conflict", "aggregate-stale", "receipt-race-exact", "receipt-race-conflict", "legacy-block-canceled", "legacy-block-failed", "legacy-abandoned-cancel"} {
 		t.Run(loss, func(t *testing.T) { exerciseCollectionSepLifecycle(t, loss) })
 	}
 }
@@ -435,6 +435,21 @@ VALUES($1,$2,'late_fee','applied',20,'IRR','customer','platform','collection-pol
 	}
 	urls := extcollection.ReturnURLs{Success: "https://local.test/success", Failure: "https://local.test/failure", Cancel: "https://local.test/cancel"}
 	owner := model.ExternalSubjectID(subject)
+	if loss == "post-prepare-charge" {
+		f.exec(t, `INSERT INTO installment_charges(id,installment_id,charge_type,charge_status,amount_minor,currency,payer_type,recipient_type,policy_id,policy_version,assessed_at,metadata)
+VALUES($1,$2,'late_fee','applied',20,'IRR','customer','platform','collection-policy','1',$3,'{}')`, uuid.New(), f.installment, now)
+		result, startErr := uc.StartForCustomer(ctx, owner, plan.ID, "first-start", "sep", urls)
+		assert.Error(t, startErr, "a changed payable must not authorize first Start")
+		assert.Empty(t, result.PaymentLink)
+		assert.Zero(t, client.startCalls, "no financial Start dispatch on stale facts")
+		var key *string
+		var active int
+		require.NoError(t, f.pool.Pool.QueryRow(ctx, "SELECT start_idempotency_key FROM repayment_batches WHERE id=$1", plan.ID).Scan(&key))
+		require.Nil(t, key, "must not persist dispatch authority for stale debt")
+		require.NoError(t, f.pool.Pool.QueryRow(ctx, "SELECT count(*) FROM repayment_batch_installment_claims WHERE batch_id=$1 AND released_at IS NULL", plan.ID).Scan(&active))
+		require.Equal(t, 1, active, "no local release without FC proof")
+		return
+	}
 	if loss == "expired-action-replay" {
 		result, err := uc.StartForCustomer(ctx, owner, plan.ID, "first-start", "sep", urls)
 		require.NoError(t, err)
