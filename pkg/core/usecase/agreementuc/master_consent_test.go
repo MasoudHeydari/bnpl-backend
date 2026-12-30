@@ -36,9 +36,11 @@ func TestMasterConsentRejectsBothActorsAfterContractingPartyChange(t *testing.T)
 	}
 	previousCtx, currentCtx := caller(oldActor), caller(currentActor)
 	provider := mock.NewMerchantReferenceClient(t)
+	individual, registration := model.IndividualMerchantType, model.CompletedBaseRegistration
 	provider.EXPECT().GetMerchant(previousCtx, issueInput.MerchantID).Return(merchant.MerchantRef{
 		MerchantID: issueInput.MerchantID, ContractingSubjectID: currentActor.AsExternalSubjectID(),
 		AggregateVersion: 2, CommercialStatus: merchant.OperationalStatusActive,
+		MerchantType: &individual, BaseRegistration: &registration,
 	}, nil).Once()
 	legal := mock.NewLegalReferenceClient(t)
 	legal.EXPECT().GetMerchantLegalReference(previousCtx, issueInput.MerchantID, currentActor.AsExternalSubjectID()).Return(merchant.LegalReference{
