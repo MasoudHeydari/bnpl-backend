@@ -15,17 +15,21 @@ import (
 	"testing"
 	"time"
 
+	"github.com/IBM/sarama"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 
 	"github.com/parstis/bnpl-backend/pkg/adapter/config"
 	financialcorefake "github.com/parstis/bnpl-backend/pkg/adapter/external/services/financialcore/fake"
+	"github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/messaging/consumers/collectionaccounted"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/checkoutprojection"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/checkoutsessionrs"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/creditallocationrs"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/header"
 	"github.com/parstis/bnpl-backend/pkg/core/calendar/jalali"
 	"github.com/parstis/bnpl-backend/pkg/core/external/checkoutpayment"
+	extcollection "github.com/parstis/bnpl-backend/pkg/core/external/collectionpayment"
+	"github.com/parstis/bnpl-backend/pkg/core/messaging"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/permission"
 	configuredcheckout "github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/checkout/configured"
@@ -70,6 +74,7 @@ func TestE2E_DualCreditCheckoutForOneNewMerchantThroughHTTP(t *testing.T) {
 	token := base64.RawURLEncoding.EncodeToString(secret[:])
 	app := newFakeProviderApp(t, true, func(cfg *config.Config) {
 		configureDevelopmentControlBroker(cfg, listener.Addr().String(), token, broker)
+		cfg.External.FinancialCore.CheckoutPaymentProviderCode = "sandbox_payment"
 	})
 	engine := newFakeProviderEngine(t, app)
 	onboarded, operators, checker := onboardMerchantViaHTTP(
@@ -201,6 +206,87 @@ func TestE2E_DualCreditCheckoutForOneNewMerchantThroughHTTP(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, 3, contracts)
 	require.Equal(t, 1, attempts, "only the up-front plan creates a payment attempt")
+
+	// A monthly purchase uses the same authoritative Collection notification
+	// path, while the independently recognized installment exposure is intact.
+	matrix.collectMonthlyThroughKafka(broker, monthlyPayment)
+}
+
+func (m dualCreditHTTP) collectMonthlyThroughKafka(broker earlyPaymentBroker, contract model.ContractID) {
+	t := m.c.t
+	t.Helper()
+
+	fx := m.merchant
+	before := m.accounts()
+	var installment model.InstallmentID
+	var principal uint64
+	require.NoError(t, fx.db.QueryRow(fx.ctx, `SELECT id,principal_amount_minor FROM bnpl.installments WHERE contract_id=$1 AND status IN ('scheduled','due','overdue')`, contract).Scan(&installment, &principal))
+	require.Equal(t, before[dualCreditMonthly.kind].exposure, principal)
+	actor := localFakeProviderActor(permission.PaymentsStartSelf, permission.PaymentsReadSelf)
+	actor.SubjectID = fx.customer.subjectID
+	auth := onboardingHeaders(actor)
+	auth[header.IdempotencyKey] = uuid.NewString()
+	response := callFakePartnerCheckout(t, fx.engine, fakePartnerRequest{method: http.MethodPost, path: "/api/v1/repayment-batches", headers: auth, body: fmt.Sprintf(`{"installment_ids":[%q]}`, installment.String()), status: http.StatusAccepted})
+	var created struct {
+		Data struct {
+			ID uuid.UUID `json:"id"`
+		} `json:"data"`
+	}
+	require.NoError(t, json.Unmarshal(response.Body.Bytes(), &created))
+	require.NotEqual(t, uuid.Nil, created.Data.ID)
+	auth[header.IdempotencyKey] = uuid.NewString()
+	callFakePartnerCheckout(t, fx.engine, fakePartnerRequest{method: http.MethodPost, path: "/api/v1/repayment-batches/" + created.Data.ID.String() + "/start", headers: auth, status: http.StatusAccepted})
+	fc, ok := fx.app.External.CollectionPaymentClient.(*financialcorefake.Client)
+	require.True(t, ok)
+	remote, err := fc.GetBySource(fx.ctx, created.Data.ID)
+	require.NoError(t, err)
+	// The original payment-results topic remains registered. Add the separate
+	// Collection topic to the same disposable broker and actual registry.
+	broker.inputTopic = "fc-collection-accounted-monthly-e2e"
+	require.NoError(t, broker.admin.CreateTopic(broker.inputTopic, &sarama.TopicDetail{NumPartitions: 1, ReplicationFactor: 1}, false))
+	fx.app.Config.Infrastructure.Messaging.Kafka.Topics.FinancialEvents = broker.inputTopic
+	fx.app.Config.Infrastructure.Messaging.Kafka.Consumer.FinancialEventsTopic = broker.inputTopic
+	registry, err := fx.app.RegisterConsumers()
+	require.NoError(t, err)
+	deliveries, stop := broker.subscribe(t, registry.Handle)
+	defer stop()
+	require.NoError(t, fc.SetCollectionOutcome(remote.CollectionPaymentID, extcollection.AccountingPending))
+	payload, err := json.Marshal(map[string]any{"snapshot_id": remote.CollectionPaymentID, "snapshot_revision": remote.SnapshotRevision, "payment_intent_id": remote.PaymentIntentID, "payment_attempt_id": remote.PaymentAttemptID, "journal_entry_id": uuid.NewString(), "amount_minor": principal, "currency": "IRR"})
+	require.NoError(t, err)
+	message := messaging.Message{Value: payload, Headers: map[string][]byte{"x-event-id": []byte(uuid.NewString()), "x-event-type": []byte(collectionaccounted.EventType)}}
+	require.NoError(t, broker.producer.Publish(fx.ctx, broker.inputTopic, message))
+	first := awaitEarlyPaymentDelivery(t, deliveries)
+	require.Error(t, first.err)
+	require.False(t, messaging.IsNonRetryable(first.err))
+	require.Equal(t, before, m.accounts())
+	require.NoError(t, fc.SetCollectionOutcome(remote.CollectionPaymentID, extcollection.Succeeded))
+	for i := 0; i < 20; i++ {
+		delivery := awaitEarlyPaymentDelivery(t, deliveries)
+		if delivery.err == nil {
+			break
+		}
+		if i == 19 {
+			t.Fatalf("monthly Collection did not recover: %v", delivery.err)
+		}
+	}
+	_, err = fx.app.UseCases.RepaymentBatch.Reconcile(fx.ctx, created.Data.ID)
+	require.NoError(t, err)
+	require.NoError(t, broker.producer.Publish(fx.ctx, broker.inputTopic, message))
+	require.NoError(t, awaitEarlyPaymentDelivery(t, deliveries).err)
+	require.Eventually(t, func() bool { return broker.committedOffset(t) == 2 }, 15*time.Second, 100*time.Millisecond)
+	after := m.accounts()
+	require.Equal(t, before[dualCreditUpfront.kind], after[dualCreditUpfront.kind])
+	require.Equal(t, before[dualCreditMonthly.kind].id, after[dualCreditMonthly.kind].id)
+	require.Zero(t, after[dualCreditMonthly.kind].exposure)
+	var status model.InstallmentStatus
+	var settlements, claims int
+	require.NoError(t, fx.db.QueryRow(fx.ctx, "SELECT status FROM bnpl.installments WHERE id=$1", installment).Scan(&status))
+	require.Equal(t, model.PaidInstallmentStatus, status)
+	require.NoError(t, fx.db.QueryRow(fx.ctx, "SELECT count(*) FROM bnpl.repayment_batch_settlements WHERE batch_id=$1", created.Data.ID).Scan(&settlements))
+	require.Equal(t, 1, settlements)
+	require.NoError(t, fx.db.QueryRow(fx.ctx, "SELECT count(*) FROM bnpl.repayment_batch_installment_claims WHERE installment_id=$1 AND released_at IS NULL", installment).Scan(&claims))
+	require.Zero(t, claims)
+	broker.assertNoQuarantine(t)
 }
 
 func (c onboardingHTTP) prepareDualCreditCustomer(merchant fakePartnerMerchantFixture, op onboardingOperators) fakeProviderCheckoutCustomer {
