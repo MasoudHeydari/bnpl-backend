@@ -6024,7 +6024,9 @@ CREATE TABLE IF NOT EXISTS repayment_batches (
     CONSTRAINT uq_repayment_batches_customer_key UNIQUE (customer_id, idempotency_key),
     CONSTRAINT uq_repayment_batches_financial_id UNIQUE (financial_collection_payment_id),
     CONSTRAINT chk_repayment_batches_total CHECK (total_amount_minor > 0),
-    CONSTRAINT chk_repayment_batches_revision CHECK (snapshot_revision >= 0 AND last_aggregate_revision >= 0 AND version > 0),
+    CONSTRAINT chk_repayment_batches_revision CHECK (
+        snapshot_revision >= 0 AND last_aggregate_revision >= 0 AND version > 0
+    ),
     CONSTRAINT chk_repayment_batches_snapshot_binding CHECK (
         (
             financial_collection_payment_id IS NULL AND snapshot_revision = 0

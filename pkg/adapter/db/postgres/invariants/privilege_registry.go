@@ -373,12 +373,12 @@ var privileges = []TablePrivilegePolicy{
 }
 
 // PrivilegeMigrationSHA256 fingerprints the reviewed baseline privilege grants.
-const PrivilegeMigrationSHA256 = "sha256:d792de4f69e6cb232d0baf868f5ce5aed75e8212544725be2a0ecae43ccfb305"
+const PrivilegeMigrationSHA256 = "sha256:535161a9ec09f941af0b176eb7a830de0f862b61dc81c59d99e767d5bfece1fe"
 
 const PermissionHistoryMigration = "000_schema.sql"
 
 // PermissionHistoryMigrationSHA256 pins the canonical baseline and grant definitions.
-const PermissionHistoryMigrationSHA256 = "sha256:d792de4f69e6cb232d0baf868f5ce5aed75e8212544725be2a0ecae43ccfb305"
+const PermissionHistoryMigrationSHA256 = "sha256:535161a9ec09f941af0b176eb7a830de0f862b61dc81c59d99e767d5bfece1fe"
 
 // RuntimeReadFunction identifies a reviewed, unprivileged SQL projection
 // whose execution is required by the Runtime query path. All other non-trigger
