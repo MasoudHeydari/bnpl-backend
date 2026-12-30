@@ -79,7 +79,7 @@ func (uc *UseCase) Reconcile(ctx context.Context, id uuid.UUID) (extcollection.R
 	// observation does not erase prior posting or release exposure again.
 	if row.Status == model.PostedRepaymentBatchStatus {
 		if result.IsAuthoritativelySettled() {
-			return result, uc.applyPostedInTransaction(ctx, row, plan, result)
+			return result, uc.reconcileAuthoritativePosting(ctx, row, plan, result)
 		}
 		return result, nil
 	}
@@ -123,12 +123,12 @@ func (uc *UseCase) Reconcile(ctx context.Context, id uuid.UUID) (extcollection.R
 	}
 
 	if result.IsAuthoritativelySettled() {
-		if err := extcollection.VerifyPostedAllocations(plan, result); err != nil {
-			return extcollection.Result{}, errors.Join(fmt.Errorf("FC posting mismatch: %w", err), uc.scheduleReconciliation(ctx, row, &result.CollectionPaymentID, result.SnapshotRevision, nil))
+		err = uc.reconcileAuthoritativePosting(ctx, row, plan, result)
+		if err != nil {
+			return extcollection.Result{}, errors.Join(err, uc.scheduleReconciliation(ctx, row, &result.CollectionPaymentID, result.SnapshotRevision, nil))
 		}
 
-		err = uc.applyPostedInTransaction(ctx, row, plan, result)
-		return result, err
+		return result, nil
 	}
 
 	if result.Status == extcollection.Failed || result.Status == extcollection.Expired {

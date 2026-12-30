@@ -135,6 +135,10 @@ func (c *Config) merchantKafkaConsumersEnabled() bool {
 func (c *Config) ActiveConsumerSubscriptionTopics() []string {
 	consumer := c.Infrastructure.Messaging.Kafka.Consumer
 	topics := append([]string(nil), consumer.Topics...)
+	if topic := strings.TrimSpace(consumer.FinancialEventsTopic); topic != "" {
+		topics = append(topics, topic)
+	}
+
 	if !c.merchantKafkaConsumersEnabled() {
 		return topics
 	}

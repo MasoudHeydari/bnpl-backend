@@ -346,6 +346,7 @@ infrastructure:
         merchant_outlet_lifecycle: ${KAFKA_TOPIC_MERCHANT_OUTLET_LIFECYCLE}
         merchant_participation_lifecycle: ${KAFKA_TOPIC_MERCHANT_PARTICIPATION_LIFECYCLE}
         payment_results: ${KAFKA_TOPIC_PAYMENT_RESULTS}
+        financial_events: ${KAFKA_TOPIC_FINANCIAL_EVENTS}
         audit_events: ${KAFKA_TOPIC_AUDIT_EVENTS}
         payment_application_results: ${KAFKA_TOPIC_PAYMENT_APPLICATION_RESULTS}
         installment_payment_requests: ${KAFKA_TOPIC_INSTALLMENT_PAYMENT_REQUESTS}
@@ -364,6 +365,7 @@ infrastructure:
         topics:
           - ${KAFKA_CONSUMER_TOPIC_PAYMENT_RESULTS}
           - ${KAFKA_CONSUMER_TOPIC_INSTALLMENT_PAYMENT_RECONCILIATION_RESULTS}
+        financial_events_topic: ${KAFKA_TOPIC_FINANCIAL_EVENTS}
         merchant_lifecycle_topic: ${KAFKA_CONSUMER_TOPIC_MERCHANT_LIFECYCLE}
         merchant_outlet_lifecycle_topic: ${KAFKA_CONSUMER_TOPIC_MERCHANT_OUTLET_LIFECYCLE}
         merchant_participation_lifecycle_topic: ${KAFKA_CONSUMER_TOPIC_MERCHANT_PARTICIPATION_LIFECYCLE}

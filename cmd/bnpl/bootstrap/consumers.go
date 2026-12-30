@@ -8,6 +8,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/adapter/config"
 	adaptermessaging "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/messaging"
 	"github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/messaging/consumers"
+	"github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/messaging/consumers/collectionaccounted"
 	"github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/messaging/consumers/merchantlifecycle"
 	"github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/messaging/consumers/merchantoutletlifecycle"
 	"github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/messaging/consumers/merchantparticipationlifecycle"
@@ -24,7 +25,7 @@ import (
 // Financial Core confirmed there is no installment payment-session-created
 // Kafka topic; session recovery is sync CreateCheckoutPayment with the original
 // idempotency key (plus abandoned-created job failure). Only payment-result and
-// reconciliation-result consumers are registered for payment flows.
+// reconciliation-result consumers and the Collection accounting wake-up are registered for payment flows.
 func (a *App) RegisterConsumers() (*consumers.Registry, error) {
 	const op = "bootstrap.App.RegisterConsumers"
 
@@ -99,6 +100,17 @@ func (a *App) RegisterConsumers() (*consumers.Registry, error) {
 		paymentReconciliationHandler.Handle,
 	); err != nil {
 		return nil, fmt.Errorf("%s: register payment reconciliation consumer: %w", op, err)
+	}
+
+	if topic := strings.TrimSpace(a.Config.Infrastructure.Messaging.Kafka.Topics.FinancialEvents); topic != "" {
+		handler, err := collectionaccounted.New(a.UseCases.RepaymentBatch, a.Infrastructure.Logger)
+		if err != nil {
+			return nil, fmt.Errorf("%s: create collection accounted handler: %w", op, err)
+		}
+
+		if err := registry.Register(topic, handler.Handle); err != nil {
+			return nil, fmt.Errorf("%s: register collection accounted handler: %w", op, err)
+		}
 	}
 
 	if topic := strings.TrimSpace(a.Config.Infrastructure.Messaging.Kafka.Topics.MerchantRefundResults); topic != "" {
@@ -188,6 +200,13 @@ func validateConsumerSubscriptions(cfg *config.Config) error {
 				b.handlerEnv,
 			)
 		}
+	}
+
+	if topic := strings.TrimSpace(m.Kafka.Topics.FinancialEvents); topic != "" {
+		bindings = append(bindings, consumerTopicBinding{
+			name: "financial_events", handlerEnv: "KAFKA_TOPIC_FINANCIAL_EVENTS",
+			consumerEnv: "infrastructure.messaging.kafka.consumer.financial_events_topic", handlerTopic: topic,
+		})
 	}
 
 	if topic := strings.TrimSpace(m.Kafka.Topics.MerchantRefundResults); topic != "" {

@@ -872,6 +872,9 @@ type Topics struct {
 	// events.
 	PaymentResults string `yaml:"payment_results"`
 
+	// FinancialEvents carries Collection accounting wake-ups on the shared FC topic.
+	FinancialEvents string `yaml:"financial_events"`
+
 	// MerchantRefundResults is enabled only after producer ACL and the Financial Core contract are confirmed.
 	MerchantRefundResults string `yaml:"merchant_refund_results"`
 
@@ -939,6 +942,8 @@ type Consumer struct {
 	// MerchantParticipationLifecycleTopic is an optional participation snapshot subscription.
 	MerchantParticipationLifecycleTopic string `yaml:"merchant_participation_lifecycle_topic"`
 
+	FinancialEventsTopic string `yaml:"financial_events_topic"`
+
 	// InitialOffset is the transport-neutral policy ("oldest" | "newest") used
 	// when a consumer group has no committed offset. Parsed via
 	// messaging.ParseInitialOffset and mapped to broker constants by the Kafka
@@ -969,6 +974,7 @@ func (c Consumer) SubscriptionTopics() []string {
 		c.MerchantLifecycleTopic,
 		c.MerchantOutletLifecycleTopic,
 		c.MerchantParticipationLifecycleTopic,
+		c.FinancialEventsTopic,
 	} {
 		if topic != "" {
 			topics = append(topics, topic)
