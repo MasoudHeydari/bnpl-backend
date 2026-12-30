@@ -589,6 +589,16 @@ infrastructure:
           interval: ${TASK_CREDIT_REQUEST_PROCESSING_INTERVAL}
           run_on_start: ${TASK_CREDIT_REQUEST_PROCESSING_RUN_ON_START}
 
+      merchant_onboarding_continuation:
+        # Durable local consent recovery is required for browser-independent activation.
+        enabled: true
+        execution: ${TASK_REPAYMENT_BATCH_RECONCILIATION_EXECUTION}
+        handler: merchant_onboarding_continuation
+        trigger:
+          type: interval
+          interval: 15s
+          run_on_start: true
+
       repayment_batch_reconciliation:
         # FC v2 gRPC Get polling; no shared Kafka topic is required.
         enabled: ${TASK_REPAYMENT_BATCH_RECONCILIATION_ENABLED}

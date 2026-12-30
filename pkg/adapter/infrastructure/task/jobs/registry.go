@@ -39,6 +39,7 @@ import (
 
 // Registry resolves task handlers to executable jobs.
 type Registry struct {
+	onboardingContinuation         coretask.Job
 	logger                         corelog.Logger
 	outboxpublisheruc              *outboxpublisheruc.UseCase
 	installmentlifecycleuc         *installmentlifecycleuc.UseCase
@@ -123,11 +124,24 @@ func (r Registry) WithMerchantPaymentLink(uc *merchantpaymentlinkuc.UseCase) Reg
 	return r
 }
 
+// WithMerchantOnboardingContinuation installs the durable acceptance worker.
+func (r Registry) WithMerchantOnboardingContinuation(job coretask.Job) Registry {
+	r.onboardingContinuation = job
+	return r
+}
+
 // Resolve resolves a configured handler to an executable job.
 func (r Registry) Resolve(handler string) (coretask.Job, error) {
 	const op = "jobs.Registry.Resolve"
 
 	switch handler {
+	case "merchant_onboarding_continuation":
+		if r.onboardingContinuation == nil {
+			return nil, fmt.Errorf("%s: merchant onboarding continuation is unavailable", op)
+		}
+
+		return r.onboardingContinuation, nil
+
 	case "runtime_goroutine_metrics":
 		return runtimejob.GoroutineMetrics(r.logger), nil
 

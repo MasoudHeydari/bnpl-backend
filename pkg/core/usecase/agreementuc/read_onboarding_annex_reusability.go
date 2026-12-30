@@ -17,6 +17,30 @@ import (
 // local transaction. A missing governed policy affects only that version;
 // malformed policy and infrastructure errors remain distinguishable failures.
 func (a *MerchantAccess) ReadOnboardingAnnexReusability(ctx context.Context, sources PointAnnexDraftSources, inputs []EnsureOnboardingAnnexInput) (map[model.AgreementID]bool, map[model.FinancingPlanVersionID]bool, error) {
+	if len(inputs) > 0 {
+		if err := authorizeMerchantWorkspace(ctx, inputs[0].MerchantID, permission.MerchantParticipationsReadMerchant); err != nil {
+			return nil, nil, err
+		}
+	}
+
+	return a.readOnboardingAnnexReusability(ctx, sources, inputs, nil)
+}
+
+// ReadContinuationAnnexReusability provides the same policy observation to a
+// worker under a current claim and the exact application's Merchant lock.
+func (a *MerchantAccess) ReadContinuationAnnexReusability(
+	ctx context.Context, sources PointAnnexDraftSources, inputs []EnsureOnboardingAnnexInput, fence repo.OnboardingApplicationFence,
+) (map[model.AgreementID]bool, map[model.FinancingPlanVersionID]bool, error) {
+	if fence == nil {
+		return nil, nil, cerr.Conflict(model.ErrPointTermsConsentRequired)
+	}
+
+	return a.readOnboardingAnnexReusability(ctx, sources, inputs, fence)
+}
+
+func (a *MerchantAccess) readOnboardingAnnexReusability(
+	ctx context.Context, sources PointAnnexDraftSources, inputs []EnsureOnboardingAnnexInput, fence repo.OnboardingApplicationFence,
+) (map[model.AgreementID]bool, map[model.FinancingPlanVersionID]bool, error) {
 	documents := map[model.AgreementID]bool{}
 	available := map[model.FinancingPlanVersionID]bool{}
 	if len(inputs) == 0 {
@@ -30,9 +54,6 @@ func (a *MerchantAccess) ReadOnboardingAnnexReusability(ctx context.Context, sou
 		return strings.Compare(a.Scope.PlanID.String(), b.Scope.PlanID.String())
 	})
 	first := inputs[0]
-	if err := authorizeMerchantWorkspace(ctx, first.MerchantID, permission.MerchantParticipationsReadMerchant); err != nil {
-		return nil, nil, err
-	}
 	err := a.uc.inTx(ctx, func(ctx context.Context, tx repo.Tx) error {
 		q := a.uc.agreements.Tx(tx)
 		for _, in := range inputs {
@@ -49,6 +70,12 @@ func (a *MerchantAccess) ReadOnboardingAnnexReusability(ctx context.Context, sou
 		if profile.ID != first.Scope.MerchantProfileID || profile.ExternalMerchantID != first.MerchantID {
 			return cerr.ResourceNotFound(model.ErrPointTermsNotCovered)
 		}
+		if fence != nil {
+			if err := fence(ctx, tx); err != nil {
+				return err
+			}
+		}
+
 		all, err := q.List(ctx, repo.AgreementListFilter{AgreementType: model.AcceptancePointCommercialAnnexAgreementType, MerchantProfileID: &profile.ID})
 		if err != nil {
 			return err

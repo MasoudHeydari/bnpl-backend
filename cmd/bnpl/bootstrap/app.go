@@ -181,7 +181,8 @@ func (a *App) RegisterTasks() error {
 		WithCreditRequests(a.UseCases.CustomerCredit, a.Infrastructure.Trace).
 		WithMerchantReference(a.UseCases.MerchantReference).
 		WithMerchantSettlement(a.UseCases.MerchantSettlement, a.UseCases.SettlementLifecycle, a.Infrastructure.Trace).
-		WithMerchantPaymentLink(a.UseCases.MerchantPaymentLink)
+		WithMerchantPaymentLink(a.UseCases.MerchantPaymentLink).
+		WithMerchantOnboardingContinuation(a.ProcessMerchantOnboardingContinuations)
 
 	for _, entry := range taskDefinitions {
 		newTask := coretask.Task{

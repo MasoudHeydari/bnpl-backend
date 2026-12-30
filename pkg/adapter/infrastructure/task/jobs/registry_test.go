@@ -1,6 +1,7 @@
 package jobs
 
 import (
+	"context"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -68,4 +69,19 @@ func TestRegistry_Resolve_UnknownHandler(t *testing.T) {
 	_, err := registry.Resolve("unknown_handler")
 	require.Error(t, err)
 	require.ErrorContains(t, err, "unknown task handler")
+}
+
+func TestRegistry_Resolve_MerchantOnboardingContinuation(t *testing.T) {
+	registry := Registry{}
+	_, err := registry.Resolve("merchant_onboarding_continuation")
+	require.Error(t, err)
+	calls := 0
+	registry = registry.WithMerchantOnboardingContinuation(func(context.Context) error {
+		calls++
+		return nil
+	})
+	job, err := registry.Resolve("merchant_onboarding_continuation")
+	require.NoError(t, err)
+	require.NoError(t, job(t.Context()))
+	require.Equal(t, 1, calls)
 }

@@ -567,3 +567,22 @@ func TestConfig_NewTaskInfrastructure_ProductionRejectsNoop(t *testing.T) {
 	require.Error(t, err)
 	require.Contains(t, err.Error(), `task provider "noop" is not allowed in production`)
 }
+
+func TestTask_MerchantOnboardingContinuation(t *testing.T) {
+	cfg := Task{Scheduled: ScheduledTasks{
+		MerchantOnboardingContinuation: TaskDefinition{
+			Enabled: true, Handler: "merchant_onboarding_continuation",
+			Trigger: TaskTrigger{Type: task.TriggerInterval, Interval: "15s", RunOnStart: true},
+		},
+	}}
+	definitions, err := cfg.getTaskDefinitions()
+	require.NoError(t, err)
+	require.Len(t, definitions, 18)
+	entry := definitions[len(definitions)-1]
+	require.Equal(t, "merchant_onboarding_continuation", entry.Name)
+	require.True(t, entry.Enabled)
+	trigger, err := entry.Trigger.ToCore()
+	require.NoError(t, err)
+	require.Equal(t, 15*time.Second, trigger.Interval)
+	require.True(t, trigger.RunOnStart)
+}

@@ -30,11 +30,14 @@ func (a *App) selectMerchantOnboardingPlans(ctx context.Context, draftID model.M
 		return merchantparticipationuc.OnboardingPlanSelectionOutput{}, cerr.ResourceNotFound(fmt.Errorf("%s: point onboarding is unavailable", op))
 	}
 
-	sources := merchantparticipationuc.OnboardingPlanSources{
+	return drafts.SelectOnboardingPlans(ctx, a.onboardingPlanSources(), draftID, commandID, versions)
+}
+
+func (a *App) onboardingPlanSources() merchantparticipationuc.OnboardingPlanSources {
+	return merchantparticipationuc.OnboardingPlanSources{
 		PointEligibilityRepositories: merchantparticipationuc.PointEligibilityRepositories{Profiles: a.Repos.MerchantProfile, Points: merchantacceptancepointrp.New(), Plans: a.Repos.FinancingPlan},
 		Policies:                     a.UseCases.DevelopmentPointAnnexPolicies,
 		RequireMaster:                a.UseCases.Agreement.RequireGoverningOnboardingMaster,
 		ReadSnapshot:                 merchantonboardingdraftrp.ReadWizardSnapshotTx,
 	}
-	return drafts.SelectOnboardingPlans(ctx, sources, draftID, commandID, versions)
 }

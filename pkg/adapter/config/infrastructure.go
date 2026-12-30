@@ -1266,6 +1266,8 @@ type ScheduledTasks struct {
 	// RepaymentBatchReconciliation polls authoritative Financial Core (FC target draft)
 	// collection state using durable BNPL snapshots, not shared Kafka topics.
 	RepaymentBatchReconciliation TaskDefinition `yaml:"repayment_batch_reconciliation"`
+	// MerchantOnboardingContinuation resumes committed Merchant agreement acceptance.
+	MerchantOnboardingContinuation TaskDefinition `yaml:"merchant_onboarding_continuation"`
 	// CreditRequestProcessing resumes queued credit requests.
 	CreditRequestProcessing TaskDefinition `yaml:"credit_request_processing"`
 
@@ -1538,6 +1540,13 @@ func (t Task) getTaskDefinitions() ([]TaskDefinitionEntry, error) {
 	if t.Scheduled.CreditRequestProcessing.Enabled || t.Scheduled.CreditRequestProcessing.Handler != "" {
 		definitions = append(definitions, TaskDefinitionEntry{Name: "credit_request_processing", TaskDefinition: t.Scheduled.CreditRequestProcessing})
 	}
+	if t.Scheduled.MerchantOnboardingContinuation.Enabled || t.Scheduled.MerchantOnboardingContinuation.Handler != "" {
+		definitions = append(definitions, TaskDefinitionEntry{
+			Name:           "merchant_onboarding_continuation",
+			TaskDefinition: t.Scheduled.MerchantOnboardingContinuation,
+		})
+	}
+
 	if t.Scheduled.RepaymentBatchReconciliation.Enabled ||
 		t.Scheduled.RepaymentBatchReconciliation.Handler != "" {
 		definitions = append(definitions, TaskDefinitionEntry{
