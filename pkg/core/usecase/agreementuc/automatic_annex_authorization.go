@@ -9,7 +9,6 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/commandreceipt"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
-	"github.com/parstis/bnpl-backend/pkg/core/permission"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 )
 
@@ -31,7 +30,7 @@ type automaticAnnexAuthorization struct {
 	MerchantVersion      int64                     `json:"merchant_version"`
 }
 
-func (uc *UseCase) saveAutomaticAnnexAuthorization(ctx context.Context, tx repo.Tx, annex model.Agreement, in ActivatePointAnnexInput, decision model.Decision, auth permission.AuthContext, merchantVersion int64) error {
+func (uc *UseCase) saveAutomaticAnnexAuthorization(ctx context.Context, tx repo.Tx, annex model.Agreement, in ActivatePointAnnexInput, decision model.Decision, auth agreementCommandActor, merchantVersion int64) error {
 	const op = "agreementuc.UseCase.saveAutomaticAnnexAuthorization"
 	if decision.ID.IsZero() || decision.ActorType != model.SystemDecisionActorType || decision.ActorID == nil || *decision.ActorID != auth.SubjectID.UUID() || merchantVersion < 1 || auth.TenantID.IsZero() || auth.ContextID.IsZero() {
 		return cerr.InternalError(fmt.Errorf("%s: invalid system authority", op))

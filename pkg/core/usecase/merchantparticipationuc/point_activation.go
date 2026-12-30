@@ -44,6 +44,7 @@ type AutoActivatePointSources struct {
 	RefreshLegal      func(context.Context, model.MerchantPointPaymentLinkScope, agreementuc.PointActivationEvidence) (agreementuc.PointActivationLegalObservation, error)
 	RequireLegal      func(context.Context, repo.Tx, model.MerchantPointPaymentLinkScope, agreementuc.PointActivationEvidence, agreementuc.PointActivationLegalObservation) error
 	ObserveProviders  func(context.Context, model.MerchantPointPaymentLinkScope, model.MerchantAcceptancePoint) (merchantadmission.PointActivationObservation, error)
+	ReadMasterConsent func(context.Context, repo.Tx, model.AgreementID) (model.MerchantOnboardingConsent, error)
 }
 
 // AutoActivatePoint records only an exact Point transition after all independent
@@ -65,6 +66,49 @@ func (u *OnboardingDrafts) AutoActivatePoint(
 		return AutoActivatePointOutput{}, cerr.Forbidden(fmt.Errorf("%s: scoped merchant authentication is required", op))
 	}
 
+	return u.activatePoint(ctx, sources, in, owner, pointActivationActor{
+		Subject: in.Auth.SubjectID, Tenant: in.Auth.TenantID, Context: in.Auth.ContextID,
+	}, nil)
+}
+
+// pointActivationActor is audit provenance only. It carries no permissions.
+type pointActivationActor struct {
+	Subject model.SubjectID
+	Tenant  model.TenantID
+	Context model.ContextID
+}
+
+// ResumeAcceptedPoint is internal continuation of the exact application.
+// The actor is sourced from a committed Master consent, checked again under
+// the same transaction fences as the selected Point's complete legal bundle.
+func (u *OnboardingDrafts) ResumeAcceptedPoint(
+	ctx context.Context,
+	sources AutoActivatePointSources,
+	in AutoActivatePointInput,
+	owner model.ExternalMerchantID,
+	consent model.MerchantOnboardingConsent,
+) (AutoActivatePointOutput, error) {
+	if owner.IsZero() || in.ApplicationFence == nil || sources.ReadMasterConsent == nil ||
+		consent.CommandID == uuid.Nil || consent.Actor.IsZero() || consent.Tenant.IsZero() || consent.Context.IsZero() ||
+		consent.MerchantProfileID.IsZero() || !consent.AcceptancePointID.IsZero() || !consent.MasterAgreementID.IsZero() {
+		return AutoActivatePointOutput{}, cerr.Conflict(model.ErrPointTermsConsentRequired)
+	}
+
+	return u.activatePoint(ctx, sources, in, owner, pointActivationActor{
+		Subject: consent.Actor, Tenant: consent.Tenant, Context: consent.Context,
+	}, &consent)
+}
+
+func (u *OnboardingDrafts) activatePoint(
+	ctx context.Context,
+	sources AutoActivatePointSources,
+	in AutoActivatePointInput,
+	owner model.ExternalMerchantID,
+	actor pointActivationActor,
+	consent *model.MerchantOnboardingConsent,
+) (AutoActivatePointOutput, error) {
+	const op = "merchantparticipationuc.OnboardingDrafts.activatePoint"
+
 	if in.CommandID == uuid.Nil || in.PointID.IsZero() || in.ExpectedRevision < 0 {
 		return AutoActivatePointOutput{}, cerr.InvalidArgument(fmt.Errorf("%s: command, point and current lifecycle revision are required", op))
 	}
@@ -74,7 +118,10 @@ func (u *OnboardingDrafts) AutoActivatePoint(
 		return AutoActivatePointOutput{}, cerr.ServiceUnavailable(fmt.Errorf("%s: incomplete point activation components", op))
 	}
 
-	var selections []model.PointActivationPlanSelection
+	var (
+		selections []model.PointActivationPlanSelection
+		err        error
+	)
 	if len(in.SelectedPlans) > 0 {
 		selections, err = model.CanonicalPointActivationPlans(in.SelectedPlans)
 		if err != nil {
@@ -90,7 +137,7 @@ func (u *OnboardingDrafts) AutoActivatePoint(
 		Tenant           model.TenantID
 		Context          model.ContextID
 		Plans            []model.PointActivationPlanSelection
-	}{owner, in.PointID, in.ExpectedRevision, in.Auth.SubjectID, in.Auth.TenantID, in.Auth.ContextID, selections}
+	}{owner, in.PointID, in.ExpectedRevision, actor.Subject, actor.Tenant, actor.Context, selections}
 	prior, found, err := commandreceipt.Read[AutoActivatePointOutput](
 		ctx, u.pool, u.receipts, in.CommandID, autoActivatePointOperation, intent,
 	)
@@ -113,7 +160,11 @@ func (u *OnboardingDrafts) AutoActivatePoint(
 				MerchantProfileID: profile.ID, ExternalMerchantID: owner, AcceptancePointID: in.PointID,
 			}
 			local, actual, err = u.lockAutomaticPointBundle(ctx, tx, sources, scope, in, selections)
-			return err
+			if err != nil {
+				return err
+			}
+
+			return verifyPointContinuationConsent(ctx, tx, sources, scope, local, consent)
 		})
 	})
 	if err != nil {
@@ -149,6 +200,10 @@ func (u *OnboardingDrafts) AutoActivatePoint(
 		func(ctx context.Context, tx repo.Tx) (AutoActivatePointOutput, error) {
 			current, _, err := u.lockAutomaticPointBundle(ctx, tx, sources, scope, in, actual)
 			if err != nil {
+				return AutoActivatePointOutput{}, err
+			}
+
+			if err := verifyPointContinuationConsent(ctx, tx, sources, scope, current, consent); err != nil {
 				return AutoActivatePointOutput{}, err
 			}
 
@@ -192,7 +247,7 @@ func (u *OnboardingDrafts) AutoActivatePoint(
 
 				Channel: observed.Channel(), SettlementDestination: observed.Destination(),
 				MerchantReferenceVersion: merchantVersion, MerchantObservedAt: merchantObservedAt,
-			}, in.Auth.SubjectID, in.CommandID, now)
+			}, actor.Subject, in.CommandID, now)
 			if err != nil {
 				return AutoActivatePointOutput{}, cerr.Conflict(err)
 			}
@@ -207,6 +262,40 @@ func (u *OnboardingDrafts) AutoActivatePoint(
 	)
 
 	return out, err
+}
+
+// verifyPointContinuationConsent checks the exact durable Master receipt;
+// manual HTTP activation already uses the real authenticated actor instead.
+func verifyPointContinuationConsent(
+	ctx context.Context,
+	tx repo.Tx,
+	sources AutoActivatePointSources,
+	scope model.MerchantPointPaymentLinkScope,
+	bundle []agreementuc.PointActivationEvidence,
+	expected *model.MerchantOnboardingConsent,
+) error {
+	if expected == nil {
+		return nil
+	}
+
+	if len(bundle) == 0 || scope.MerchantProfileID != expected.MerchantProfileID ||
+		bundle[0].Master != expected.Agreement || bundle[0].Legal.MasterConsentCommandID != expected.CommandID {
+		return cerr.Conflict(model.ErrPointTermsConsentRequired)
+	}
+
+	current, err := sources.ReadMasterConsent(ctx, tx, expected.Agreement.ID)
+	if err != nil {
+		return err
+	}
+
+	if current.CommandID != expected.CommandID || current.Agreement != expected.Agreement ||
+		current.MerchantProfileID != scope.MerchantProfileID || !current.AcceptancePointID.IsZero() ||
+		!current.MasterAgreementID.IsZero() || current.Actor != expected.Actor || current.Tenant != expected.Tenant ||
+		current.Context != expected.Context || !current.AcknowledgedAt.Equal(expected.AcknowledgedAt) {
+		return cerr.Conflict(model.ErrPointTermsConsentRequired)
+	}
+
+	return nil
 }
 
 func (u *OnboardingDrafts) lockAutomaticPointBundle(

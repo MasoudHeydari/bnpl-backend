@@ -9,7 +9,6 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/commandreceipt"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
-	"github.com/parstis/bnpl-backend/pkg/core/permission"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 )
 
@@ -41,7 +40,7 @@ func (uc *UseCase) saveAutomaticMasterAuthorization(
 	master model.Agreement,
 	in ActivateMerchantMasterInput,
 	decision model.Decision,
-	auth permission.AuthContext,
+	auth agreementCommandActor,
 	merchantVersion int64,
 ) error {
 	const op = "agreementuc.UseCase.saveAutomaticMasterAuthorization"

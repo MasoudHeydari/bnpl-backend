@@ -34,6 +34,32 @@ func (a *MerchantAccess) ActivateOnboardingMaster(
 		return Output{}, cerr.Forbidden(fmt.Errorf("%s: verified tenant and context are required", op))
 	}
 
+	return a.activateOnboardingMaster(ctx, merchant, agreementID, fence)
+}
+
+// ResumeAcceptedOnboardingMaster is a system-only continuation. It reads the
+// durable consent and requires the exact sealed-application transaction fence.
+func (a *MerchantAccess) ResumeAcceptedOnboardingMaster(
+	ctx context.Context,
+	merchant model.ExternalMerchantID,
+	agreementID model.AgreementID,
+	fence repo.OnboardingApplicationFence,
+) (Output, error) {
+	if fence == nil {
+		return Output{}, cerr.Conflict(model.ErrPointTermsConsentRequired)
+	}
+
+	return a.activateOnboardingMaster(ctx, merchant, agreementID, fence)
+}
+
+func (a *MerchantAccess) activateOnboardingMaster(
+	ctx context.Context,
+	merchant model.ExternalMerchantID,
+	agreementID model.AgreementID,
+	fence repo.OnboardingApplicationFence,
+) (Output, error) {
+	const op = "agreementuc.MerchantAccess.activateOnboardingMaster"
+
 	if merchant.IsZero() || agreementID.IsZero() {
 		return Output{}, cerr.InvalidArgument(model.ErrPointTermsConsentRequired)
 	}
@@ -91,8 +117,13 @@ func (a *MerchantAccess) ActivateOnboardingMaster(
 		return Output{Agreement: agreement, Replayed: true}, nil
 	}
 
+	actor := agreementActorFromConsent(consent)
+	if !actor.valid() || consent.CommandID == uuid.Nil {
+		return Output{}, cerr.Conflict(model.ErrPointTermsConsentRequired)
+	}
+
 	command := uuid.NewSHA1(agreement.ID.UUID(), []byte("bnpl:onboarding:master:activate:v1:"+consent.CommandID.String()))
 	return a.uc.activateMerchantMaster(ctx, ActivateMerchantMasterInput{
 		CommandID: command, AgreementID: agreement.ID, ConsentCommandID: consent.CommandID,
-	}, auth, &profileID, model.SystemDecisionActorType, fence)
+	}, actor, &profileID, model.SystemDecisionActorType, fence)
 }

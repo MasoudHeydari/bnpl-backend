@@ -24,6 +24,34 @@ func (a *MerchantAccess) ActivateOnboardingAnnex(ctx context.Context, sources Po
 	if auth.TenantID.IsZero() || auth.ContextID.IsZero() {
 		return Output{}, cerr.Forbidden(fmt.Errorf("%s: verified tenant and context are required", op))
 	}
+	return a.activateOnboardingAnnex(ctx, sources, merchant, id, fence)
+}
+
+// ResumeAcceptedOnboardingAnnex consumes only existing durable consent, never
+// session credentials or caller-supplied approval, and requires an application fence.
+func (a *MerchantAccess) ResumeAcceptedOnboardingAnnex(
+	ctx context.Context,
+	sources PointAnnexDraftSources,
+	merchant model.ExternalMerchantID,
+	id model.AgreementID,
+	fence repo.OnboardingApplicationFence,
+) (Output, error) {
+	if fence == nil {
+		return Output{}, cerr.Conflict(model.ErrPointTermsConsentRequired)
+	}
+
+	return a.activateOnboardingAnnex(ctx, sources, merchant, id, fence)
+}
+
+func (a *MerchantAccess) activateOnboardingAnnex(
+	ctx context.Context,
+	sources PointAnnexDraftSources,
+	merchant model.ExternalMerchantID,
+	id model.AgreementID,
+	fence repo.OnboardingApplicationFence,
+) (Output, error) {
+	const op = "agreementuc.MerchantAccess.activateOnboardingAnnex"
+
 	if merchant.IsZero() || id.IsZero() {
 		return Output{}, cerr.InvalidArgument(model.ErrPointTermsConsentRequired)
 	}
@@ -77,6 +105,11 @@ func (a *MerchantAccess) ActivateOnboardingAnnex(ctx context.Context, sources Po
 		}
 		return Output{Agreement: annex, Replayed: true}, nil
 	}
+	actor := agreementActorFromConsent(consent)
+	if !actor.valid() || consent.CommandID == uuid.Nil {
+		return Output{}, cerr.Conflict(model.ErrPointTermsConsentRequired)
+	}
+
 	commandID := uuid.NewSHA1(id.UUID(), []byte("bnpl:onboarding:annex:activate:v1:"+consent.CommandID.String()))
-	return a.uc.activatePointAnnexWithAuthority(ctx, sources, ActivatePointAnnexInput{CommandID: commandID, AgreementID: id, ConsentCommandID: consent.CommandID}, auth, &profileID, fence)
+	return a.uc.activatePointAnnexWithAuthority(ctx, sources, ActivatePointAnnexInput{CommandID: commandID, AgreementID: id, ConsentCommandID: consent.CommandID}, actor, &profileID, fence)
 }

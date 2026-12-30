@@ -43,7 +43,7 @@ func (uc *UseCase) ActivateMerchantMaster(ctx context.Context, in ActivateMercha
 		return Output{}, cerr.Forbidden(fmt.Errorf("%s: scoped agreement management is required", op))
 	}
 
-	return uc.activateMerchantMaster(ctx, in, auth, nil, model.AdminDecisionActorType, nil)
+	return uc.activateMerchantMaster(ctx, in, agreementActorFromAuth(auth), nil, model.AdminDecisionActorType, nil)
 }
 
 // activateMerchantMaster shares the exact consent, document, legal evidence,
@@ -52,7 +52,7 @@ func (uc *UseCase) ActivateMerchantMaster(ctx context.Context, in ActivateMercha
 func (uc *UseCase) activateMerchantMaster(
 	ctx context.Context,
 	in ActivateMerchantMasterInput,
-	auth permission.AuthContext,
+	auth agreementCommandActor,
 	scope *model.MerchantProfileID,
 	actorType model.DecisionActorType,
 	fence repo.OnboardingApplicationFence,

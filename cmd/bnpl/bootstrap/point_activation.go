@@ -25,6 +25,24 @@ func (a *App) AutoActivateMerchantPoint(
 		return merchantparticipationuc.AutoActivatePointOutput{}, cerr.ResourceNotFound(fmt.Errorf("%s: point onboarding is unavailable", op))
 	}
 
+	return a.UseCases.DevelopmentOnboardingDrafts.AutoActivatePoint(ctx, a.onboardingPointActivationSources(), in)
+}
+
+// ResumeAcceptedMerchantPoint is used only by the durable onboarding worker.
+func (a *App) ResumeAcceptedMerchantPoint(
+	ctx context.Context,
+	in merchantparticipationuc.AutoActivatePointInput,
+	owner model.ExternalMerchantID,
+	consent model.MerchantOnboardingConsent,
+) (merchantparticipationuc.AutoActivatePointOutput, error) {
+	if a.UseCases.DevelopmentOnboardingDrafts == nil {
+		return merchantparticipationuc.AutoActivatePointOutput{}, cerr.Conflict(model.ErrPointTermsConsentRequired)
+	}
+
+	return a.UseCases.DevelopmentOnboardingDrafts.ResumeAcceptedPoint(ctx, a.onboardingPointActivationSources(), in, owner, consent)
+}
+
+func (a *App) onboardingPointActivationSources() merchantparticipationuc.AutoActivatePointSources {
 	points := merchantacceptancepointrp.New()
 	agreements := a.UseCases.Agreement
 	annex := agreementuc.PointAnnexDraftSources{
@@ -32,7 +50,7 @@ func (a *App) AutoActivateMerchantPoint(
 		Plans:    a.Repos.FinancingPlan,
 		Policies: a.UseCases.DevelopmentPointAnnexPolicies,
 	}
-	sources := merchantparticipationuc.AutoActivatePointSources{
+	return merchantparticipationuc.AutoActivatePointSources{
 		Profiles: a.Repos.MerchantProfile,
 		ReadSelectedPlans: func(ctx context.Context, tx repo.Tx, scope model.MerchantPointPaymentLinkScope, draftID model.MerchantOnboardingDraftID) ([]model.PointActivationPlanSelection, error) {
 			facts, err := merchantonboardingdraftrp.ReadWizardSnapshotTx(ctx, tx, scope.ExternalMerchantID, a.Infrastructure.Clock.Now().UTC(), draftID)
@@ -69,7 +87,9 @@ func (a *App) AutoActivateMerchantPoint(
 		RefreshLegal:     agreements.RefreshPointActivationLegal,
 		RequireLegal:     agreements.RequireCurrentPointActivationLegal,
 		ObserveProviders: a.ReadPointActivationObservation,
+		ReadMasterConsent: func(ctx context.Context, tx repo.Tx, id model.AgreementID) (model.MerchantOnboardingConsent, error) {
+			agreementsQ := a.Repos.Agreement.Tx(tx)
+			return agreementsQ.GetMerchantOnboardingConsent(ctx, id)
+		},
 	}
-
-	return a.UseCases.DevelopmentOnboardingDrafts.AutoActivatePoint(ctx, sources, in)
 }
