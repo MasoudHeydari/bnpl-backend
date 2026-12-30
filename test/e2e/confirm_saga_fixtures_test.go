@@ -45,6 +45,7 @@ func createMerchantFundingCheckout(
 	t *testing.T,
 	h *confirmSagaHarness,
 	externalCustomerID model.ExternalCustomerID,
+	terminalCode ...int64,
 ) (confirmSagaSeed, string) {
 	t.Helper()
 
@@ -83,7 +84,7 @@ func createMerchantFundingCheckout(
 		},
 		CustomerPhone:      "+989121111111",
 		PurchaseChannel:    model.OnlinePurchaseChannel,
-		MerchantTerminalID: insertOnlineCheckoutTerminal(t, merchantID, outletProfileID),
+		MerchantTerminalID: insertOnlineCheckoutTerminal(t, merchantID, outletProfileID, terminalCode...),
 	})
 	require.NoError(t, err)
 	require.Nil(t, out.Session.DecisionID, "merchant Create only binds the customer")
@@ -100,10 +101,11 @@ func seedMerchantFundingCheckout(
 	t *testing.T,
 	h *confirmSagaHarness,
 	externalCustomerID model.ExternalCustomerID,
+	terminalCode ...int64,
 ) confirmSagaSeed {
 	t.Helper()
 
-	seed, policyID := createMerchantFundingCheckout(t, h, externalCustomerID)
+	seed, policyID := createMerchantFundingCheckout(t, h, externalCustomerID, terminalCode...)
 	selected, err := h.CheckoutSession.SelectSelection(h.ctx, checkoutsessionuc.SelectSelectionInput{
 		Token:                        seed.Session.PublicToken,
 		CreditKind:                   model.PayInInstallmentsCreditKind,

@@ -49,6 +49,10 @@ func dispatchBudgetError() error {
 // consume its result until the incident has been authoritatively resolved.
 var ErrFinancialEvidenceConflict = errors.New("financial command evidence requires reconciliation")
 
+// ErrFinancialResultPending is missing authoritative command completion, distinct
+// from infrastructure failure or incompatible evidence.
+var ErrFinancialResultPending = errors.New("authoritative financial command result is unavailable")
+
 // RequireNoFinancialConflict checks a previously recorded command before a
 // dependent operation consumes its result. Missing records are not success.
 func RequireNoFinancialConflict(ctx context.Context, pool repo.Pool, store repo.FinancialCommandExecutions, id uuid.UUID, operation string) error {
@@ -97,7 +101,7 @@ func requireSuccessfulExecution(row repo.FinancialCommandExecution, id uuid.UUID
 	}
 
 	if row.Status != repo.FinancialCommandSucceeded || len(row.Result) == 0 {
-		return cerr.ServiceUnavailable(fmt.Errorf("authoritative financial command result is unavailable"))
+		return cerr.ServiceUnavailable(ErrFinancialResultPending)
 	}
 
 	return nil

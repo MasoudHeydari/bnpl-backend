@@ -4588,6 +4588,12 @@ CREATE TABLE IF NOT EXISTS checkout_sessions (
     merchant_verified_terminal_id uuid NULL,
     -- When the merchant missed the verify deadline (cancellation_pending).
     cancellation_pending_at timestamptz NULL,
+    -- Local cancellation worker scheduling; not FC dispatch authority.
+    cancellation_retry_at timestamptz NULL,
+    cancellation_retry_generation bigint NOT NULL DEFAULT 0 CHECK (cancellation_retry_generation >= 0),
+    cancellation_retry_reason text NULL CHECK (cancellation_retry_reason IN (
+        'pending_outcome', 'ineligible', 'integrity_review', 'local_conflict', 'infrastructure'
+    )),
     -- Always set when status is completed. Never means FC success alone.
     completed_at timestamptz NULL,
     -- When the checkout was canceled; set exactly when status is 'canceled'.
@@ -4792,6 +4798,18 @@ CREATE TABLE IF NOT EXISTS checkout_sessions (
             AND cancellation_pending_at IS NULL
         )
     ),
+    CONSTRAINT chk_checkout_sessions_cancellation_retry CHECK (
+        (
+            status = 'cancellation_pending'
+            AND (cancellation_retry_at IS NULL) = (cancellation_retry_generation = 0)
+            AND (cancellation_retry_reason IS NULL OR cancellation_retry_generation > 0)
+        )
+        OR (
+            status <> 'cancellation_pending'
+            AND cancellation_retry_at IS NULL
+            AND cancellation_retry_reason IS NULL
+        )
+    ),
     CONSTRAINT chk_checkout_sessions_canceled CHECK (
         (
             status = 'canceled'
@@ -4846,6 +4864,12 @@ CREATE INDEX IF NOT EXISTS idx_checkout_sessions_verify_pending_deadline ON chec
 )
 WHERE
 status = 'verify_pending';
+
+-- Local cancellation processing claims due rows in persisted schedule order.
+CREATE INDEX IF NOT EXISTS idx_checkout_sessions_cancellation_retry_due ON checkout_sessions (
+    COALESCE(cancellation_retry_at, cancellation_pending_at), id
+)
+WHERE status = 'cancellation_pending';
 
 -- Supports resolving the most recent session for a merchant order.
 CREATE INDEX IF NOT EXISTS idx_checkout_sessions_merchant_order_created ON checkout_sessions (
@@ -8816,6 +8840,9 @@ GRANT UPDATE (
     canceled_at,
     cancellation_pending_at,
     cancellation_reason,
+    cancellation_retry_at,
+    cancellation_retry_generation,
+    cancellation_retry_reason,
     completed_at,
     completion_method,
     confirmation_attempt_id,

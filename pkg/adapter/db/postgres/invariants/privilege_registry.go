@@ -216,7 +216,7 @@ var privileges = []TablePrivilegePolicy{
 	{Schema: "bnpl", Table: "payment_attempt_items", Migration: PrivilegeMigration, Description: "Reviewed business SQL; immutable financial identity is not writable.", Operations: []Operation{SelectOperation, InsertOperation}, UpdateColumns: []string{}},
 	{Schema: "bnpl", Table: "checkout_decision_allocations", Migration: PrivilegeMigration, Description: "Minimal UPDATE(id) compatibility exception for existing SELECT FOR UPDATE; no repository key mutation.", Operations: []Operation{SelectOperation, InsertOperation}, UpdateColumns: []string{"decision_id"}},
 	{Schema: "bnpl", Table: "merchant_return_destinations", Migration: PrivilegeMigration, Description: "Reviewed business SQL; immutable financial identity is not writable.", Operations: []Operation{SelectOperation, InsertOperation}, UpdateColumns: []string{"enabled", "return_url", "updated_at"}},
-	{Schema: "bnpl", Table: "checkout_sessions", Migration: PrivilegeMigration, Description: "Reviewed business SQL; immutable financial identity is not writable.", Operations: []Operation{SelectOperation, InsertOperation}, UpdateColumns: []string{"canceled_at", "cancellation_pending_at", "cancellation_reason", "completed_at", "completion_method", "confirmation_attempt_id", "contract_id", "customer_id", "decision_id", "evaluation_generation", "expires_at", "merchant_verified_at", "merchant_verified_terminal_id", "preferred_credit_kind", "selected_credit_kind", "selected_point_plan_id", "selected_point_plan_version_id", "settlement_destination_id", "settlement_destination_observed_at", "settlement_destination_version", "status", "updated_at", "verification_deadline_at", "verification_pending_at", "verification_policy_version"}},
+	{Schema: "bnpl", Table: "checkout_sessions", Migration: PrivilegeMigration, Description: "Reviewed business SQL; immutable financial identity is not writable.", Operations: []Operation{SelectOperation, InsertOperation}, UpdateColumns: []string{"canceled_at", "cancellation_pending_at", "cancellation_reason", "cancellation_retry_at", "cancellation_retry_generation", "cancellation_retry_reason", "completed_at", "completion_method", "confirmation_attempt_id", "contract_id", "customer_id", "decision_id", "evaluation_generation", "expires_at", "merchant_verified_at", "merchant_verified_terminal_id", "preferred_credit_kind", "selected_credit_kind", "selected_point_plan_id", "selected_point_plan_version_id", "settlement_destination_id", "settlement_destination_observed_at", "settlement_destination_version", "status", "updated_at", "verification_deadline_at", "verification_pending_at", "verification_policy_version"}},
 	{Schema: "bnpl", Table: "otp_challenges", Migration: PrivilegeMigration, Description: "Reviewed business SQL; immutable financial identity is not writable.", Operations: []Operation{SelectOperation, InsertOperation}, UpdateColumns: []string{"attempt_count", "context_version", "expires_at", "issue_id", "next_issue_at", "notification_accepted_at", "notification_request_id", "send_count", "updated_at", "verified_at", "verifier"}},
 	{Schema: "bnpl", Table: "otp_rate_limits", Migration: PrivilegeMigration, Description: "Reviewed business SQL; immutable financial identity is not writable.", Operations: []Operation{SelectOperation, InsertOperation}, UpdateColumns: []string{"send_count", "updated_at", "window_started_at"}},
 	{Schema: "bnpl", Table: "merchant_terminals", Migration: PrivilegeMigration, Description: "UPDATE(id) permits locking and a key-preserving id=id write to serialize permission replacements, including repeatable-read snapshots.", Operations: []Operation{SelectOperation, InsertOperation}, UpdateColumns: []string{"id"}},
@@ -373,12 +373,12 @@ var privileges = []TablePrivilegePolicy{
 }
 
 // PrivilegeMigrationSHA256 fingerprints the reviewed baseline privilege grants.
-const PrivilegeMigrationSHA256 = "sha256:03ed01e42fa733e5cdd3141db3fa37177cbe57a3333ce9b0057d69b5f14b1482"
+const PrivilegeMigrationSHA256 = "sha256:0036a165402da2c27d7bc6c02f9d0c7a8be27b270c92874371b7e336e0d3a494"
 
 const PermissionHistoryMigration = "000_schema.sql"
 
 // PermissionHistoryMigrationSHA256 pins the canonical baseline and grant definitions.
-const PermissionHistoryMigrationSHA256 = "sha256:03ed01e42fa733e5cdd3141db3fa37177cbe57a3333ce9b0057d69b5f14b1482"
+const PermissionHistoryMigrationSHA256 = "sha256:0036a165402da2c27d7bc6c02f9d0c7a8be27b270c92874371b7e336e0d3a494"
 
 // RuntimeReadFunction identifies a reviewed, unprivileged SQL projection
 // whose execution is required by the Runtime query path. All other non-trigger

@@ -19,7 +19,6 @@ var ErrPaymentLinkCheckoutCreateConflict = errors.New("payment link checkout cre
 // only to serve checkout handoffs, so keeping it behind one port avoids
 // spreading the boundary across repos.
 type CheckoutSessionQueryer interface {
-	ListPendingFinancingCancellations(context.Context, int) ([]model.CheckoutSession, error)
 	// GetByID returns the checkout session identified by id.
 	GetByID(ctx context.Context, id model.CheckoutSessionID) (model.CheckoutSession, error)
 
@@ -61,10 +60,20 @@ type CheckoutSessionConnQueryer interface {
 	CheckoutSessionQueryer
 }
 
+// PendingFinancingCancellationClaim is a local scheduler reservation, not a
+// Financial Core dispatch lease or authorization to cancel a contract.
+type PendingFinancingCancellationClaim struct {
+	SessionID  model.CheckoutSessionID `db:"session_id"`
+	Generation int64                   `db:"generation"`
+}
+
 // CheckoutSessionTxQueryer exposes transaction-scoped checkout session operations.
 type CheckoutSessionTxQueryer interface {
 	FinalizeVerificationCancellation(context.Context, model.CheckoutSessionID, time.Time) (model.CheckoutSession, error)
-	TouchPendingFinancingCancellation(context.Context, model.CheckoutSessionID, time.Time) error
+	ClaimPendingFinancingCancellations(context.Context, time.Time, time.Time, int) ([]PendingFinancingCancellationClaim, error)
+	// SchedulePendingFinancingCancellation fences the local retry update by the
+	// claimed generation; a stale worker cannot overwrite a newer schedule.
+	SchedulePendingFinancingCancellation(context.Context, PendingFinancingCancellationClaim, time.Time, string) error
 	// CheckoutSessionQueryer provides shared checkout session query operations.
 	CheckoutSessionQueryer
 

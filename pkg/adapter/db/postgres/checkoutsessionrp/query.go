@@ -1525,24 +1525,52 @@ RETURNING` + merchantReturnDestinationColumns
 	)
 }
 
-// ListPendingFinancingCancellations recovers pending windows even if the process
-// stopped immediately after committing the original timeout. Canceling
-// contracts are driven by their durable Saga, not by a new customer command.
-func ListPendingFinancingCancellations[Q postgres.Queryer](ctx context.Context, q Q, limit int) ([]model.CheckoutSession, error) {
-	if limit <= 0 {
-		return nil, fmt.Errorf("cancellation batch size must be positive")
+// ClaimPendingFinancingCancellations reserves due local work before processing.
+// It does not lock contract rows, dispatch FC commands, or change commercial
+// state. A committed reservation survives later per-row processing failures.
+func ClaimPendingFinancingCancellations[Q postgres.Queryer](
+	ctx context.Context,
+	q Q,
+	now time.Time,
+	claimUntil time.Time,
+	limit int,
+) ([]repo.PendingFinancingCancellationClaim, error) {
+	const op = "checkoutsessionrp.ClaimPendingFinancingCancellations"
+
+	if limit <= 0 || now.IsZero() || !claimUntil.After(now) {
+		return nil, fmt.Errorf("%s: invalid cancellation claim bounds", op)
 	}
-	const query = `SELECT` + checkoutSessionColumns + `
-FROM checkout_sessions WHERE status='cancellation_pending' AND merchant_acceptance_point_id IS NULL
-  AND purchase_channel IN ('pos','online')
-  AND EXISTS (SELECT 1 FROM contracts c WHERE c.id=checkout_sessions.contract_id AND c.financial_merchant_entitlement_id IS NOT NULL
+
+	const query = `WITH candidates AS (
+SELECT s.id
+FROM checkout_sessions s
+WHERE s.status='cancellation_pending' AND s.merchant_acceptance_point_id IS NULL
+  AND s.purchase_channel IN ('pos','online')
+  AND COALESCE(s.cancellation_retry_at,s.cancellation_pending_at)<=$1
+  AND EXISTS (SELECT 1 FROM contracts c WHERE c.id=s.contract_id AND c.financial_merchant_entitlement_id IS NOT NULL
       AND (c.status='active' OR (c.status='canceled' AND c.cancellation_reason='merchant_verification_timeout')))
-ORDER BY updated_at,id LIMIT $1`
-	return postgres.QueryAll[model.CheckoutSession](ctx, q, "list pending financing cancellations", query, limit)
+ORDER BY COALESCE(s.cancellation_retry_at,s.cancellation_pending_at),s.id
+LIMIT $3 FOR UPDATE OF s SKIP LOCKED
+), claimed AS (
+UPDATE checkout_sessions s
+SET cancellation_retry_generation=s.cancellation_retry_generation+1,cancellation_retry_at=$2
+FROM candidates c WHERE s.id=c.id
+RETURNING s.id AS session_id,s.cancellation_retry_generation AS generation
+)
+SELECT session_id,generation FROM claimed`
+	return postgres.QueryAll[repo.PendingFinancingCancellationClaim](
+		ctx,
+		q,
+		"claim pending financing cancellations",
+		query,
+		now.UTC(),
+		claimUntil.UTC(),
+		limit,
+	)
 }
 
 func FinalizeVerificationCancellation[Q postgres.Queryer](ctx context.Context, q Q, id model.CheckoutSessionID, at time.Time) (model.CheckoutSession, error) {
-	const query = `UPDATE checkout_sessions SET status='canceled',cancellation_reason='merchant_verification_timeout',canceled_at=$2,updated_at=$2,confirmation_attempt_id=NULL
+	const query = `UPDATE checkout_sessions SET status='canceled',cancellation_reason='merchant_verification_timeout',canceled_at=$2,updated_at=$2,confirmation_attempt_id=NULL,cancellation_retry_at=NULL,cancellation_retry_reason=NULL
 WHERE id=$1 AND status='cancellation_pending' AND merchant_acceptance_point_id IS NULL
  AND EXISTS(SELECT 1 FROM contracts c WHERE c.id=checkout_sessions.contract_id AND c.customer_id=checkout_sessions.customer_id
  AND c.status='canceled' AND c.cancellation_reason='merchant_verification_timeout' AND c.cancellation_financial_core_accepted_at IS NOT NULL AND c.remaining_principal_amount_minor=0)
@@ -1550,11 +1578,31 @@ RETURNING` + checkoutSessionColumns
 	return postgres.QueryOne[model.CheckoutSession](ctx, q, "finalize verified timeout cancellation", query, id, at.UTC())
 }
 
-// TouchPendingFinancingCancellation rotates an unresolved row without changing its commercial or financial state.
-func TouchPendingFinancingCancellation[Q postgres.Queryer](ctx context.Context, q Q, id model.CheckoutSessionID, at time.Time) error {
-	if err := postgres.RequiredTime("updated_at", at); err != nil {
-		return err
+// SchedulePendingFinancingCancellation records the outcome of this local
+// scheduler claim. A stale claim or terminal session cannot move a newer due
+// time; the previously committed claim still protects fairness if this fails.
+func SchedulePendingFinancingCancellation[Q postgres.Queryer](
+	ctx context.Context,
+	q Q,
+	claim repo.PendingFinancingCancellationClaim,
+	retryAt time.Time,
+	reason string,
+) error {
+	const op = "checkoutsessionrp.SchedulePendingFinancingCancellation"
+	if claim.SessionID.IsZero() || claim.Generation <= 0 || retryAt.IsZero() || reason == "" {
+		return fmt.Errorf("%s: invalid cancellation retry", op)
 	}
-	_, err := q.Exec(ctx, `UPDATE checkout_sessions SET updated_at=$2 WHERE id=$1 AND status='cancellation_pending' AND updated_at<$2`, id, at.UTC())
+
+	const query = `UPDATE checkout_sessions
+SET cancellation_retry_at=$3,cancellation_retry_reason=$4
+WHERE id=$1 AND cancellation_retry_generation=$2 AND status='cancellation_pending'`
+	_, err := q.Exec(
+		ctx,
+		query,
+		claim.SessionID,
+		claim.Generation,
+		retryAt.UTC(),
+		reason,
+	)
 	return err
 }

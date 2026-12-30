@@ -35,13 +35,14 @@ func TestVerificationTimeoutCancellationPreservesPreflightEvidenceErrors(t *test
 		}, want: commandreceipt.ErrFinancialEvidenceConflict},
 		{name: "invalid command JSON", edit: func(row *repo.FinancialCommandExecution) {
 			row.ImmutableInput = json.RawMessage(`{`)
-		}},
+		}, want: ErrCancellationPreflightIntegrity},
+		{name: "inconsistent recognition economics", want: ErrCancellationPreflightIntegrity},
 		{name: "command operation mismatch", edit: func(row *repo.FinancialCommandExecution) {
 			row.Operation = "other_operation"
 		}},
 		{name: "pending financial outcome", edit: func(row *repo.FinancialCommandExecution) {
 			row.Status = repo.FinancialCommandDispatching
-		}},
+		}, want: commandreceipt.ErrFinancialResultPending},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			ctx := t.Context()
