@@ -101,10 +101,15 @@ func TestE2E_CollectionPrincipalProductionWiring(t *testing.T) {
 
 func activateCollectionPurchase(t *testing.T) fakeProviderCheckoutFixture {
 	t.Helper()
+	return activateCollectionPurchaseWithProvider(t, "sandbox_payment")
+}
+
+func activateCollectionPurchaseWithProvider(t *testing.T, provider string) fakeProviderCheckoutFixture {
+	t.Helper()
 	fx := confirmOnboardedFakeProviderCheckout(t, func(cfg *config.Config) {
 		// Collection Start requires an explicit provider and trusted return URL.
 		// This fixture selects the existing Development sandbox, not a live bank.
-		cfg.External.FinancialCore.CheckoutPaymentProviderCode = "sandbox_payment"
+		cfg.External.FinancialCore.CheckoutPaymentProviderCode = provider
 	})
 	require.NoError(t, fx.fc.SetCheckoutOutcome(fx.paymentIntentID, extcheckout.SucceededPaymentStatus))
 	registry, err := fx.app.RegisterConsumers()
