@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 )
@@ -14,6 +13,8 @@ import (
 // or accepting a caller-supplied contract or refund amount. No FC RPC runs in
 // this transaction. The Saga owns the durable command and receipt.
 func (uc *UseCase) StartVerificationTimeoutCancellation(ctx context.Context, sessionID model.CheckoutSessionID) (bool, error) {
+	const op = "contractuc.UseCase.StartVerificationTimeoutCancellation"
+
 	var started bool
 	err := uc.pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
 		checkoutSessionQ := uc.checkoutSession.Conn(conn)
@@ -76,20 +77,29 @@ func (uc *UseCase) StartVerificationTimeoutCancellation(ctx context.Context, ses
 			check := row
 			check.CancellationFinancialCoreIdempotencyKey = &fcKey
 			cmd, err := cancellationCommandTx(ctx, tx, uc.financialExecutions, check)
-			if err != nil || cmd.Expected.UpfrontRefundMinor != 0 {
+			if err != nil {
+				return fmt.Errorf("%s: cancellation preflight: %w", op, err)
+			}
+
+			// An authoritative upfront refund requirement is expected
+			// ineligibility for this automatic zero-upfront flow, not an error.
+			if cmd.Expected.UpfrontRefundMinor != 0 {
 				return nil
 			}
 			fingerprint := cancellationRequestFingerprint(row.ID, row.CustomerID, reason, input.TenantID, input.ContextID)
 			_, _, err = uc.startContractCancellationSagaTx(ctx, tx, row, input, fingerprint, key, fcKey, now)
 			if err != nil {
-				return fmt.Errorf("start verification timeout financing cancellation: %w", err)
+				return fmt.Errorf("%s: start financing cancellation: %w", op, err)
 			}
 			started = true
 			return nil
 		})
 	})
-	if cerr.IsCode(err, cerr.CodeConflict) {
-		return false, nil
+	// A failed transaction, including commit failure, did not start a
+	// durable Saga. Do not hide an integrity conflict as ineligibility.
+	if err != nil {
+		return false, err
 	}
-	return started, err
+
+	return started, nil
 }
