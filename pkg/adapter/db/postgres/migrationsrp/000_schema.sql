@@ -6007,6 +6007,7 @@ CREATE TABLE IF NOT EXISTS repayment_batches (
     status text NOT NULL DEFAULT 'created',
     financial_collection_payment_id text NULL,
     snapshot_revision bigint NOT NULL DEFAULT 0,
+    last_aggregate_revision bigint NOT NULL DEFAULT 0,
     snapshot_fingerprint text NULL,
     snapshot_accepted_at timestamptz NULL,
     snapshot_expires_at timestamptz NULL,
@@ -6023,7 +6024,7 @@ CREATE TABLE IF NOT EXISTS repayment_batches (
     CONSTRAINT uq_repayment_batches_customer_key UNIQUE (customer_id, idempotency_key),
     CONSTRAINT uq_repayment_batches_financial_id UNIQUE (financial_collection_payment_id),
     CONSTRAINT chk_repayment_batches_total CHECK (total_amount_minor > 0),
-    CONSTRAINT chk_repayment_batches_revision CHECK (snapshot_revision >= 0 AND version > 0),
+    CONSTRAINT chk_repayment_batches_revision CHECK (snapshot_revision >= 0 AND last_aggregate_revision >= 0 AND version > 0),
     CONSTRAINT chk_repayment_batches_snapshot_binding CHECK (
         (
             financial_collection_payment_id IS NULL AND snapshot_revision = 0
@@ -6057,6 +6058,9 @@ LANGUAGE plpgsql
 SET search_path = pg_catalog, bnpl
 AS $body$
 BEGIN
+    IF NEW.last_aggregate_revision < OLD.last_aggregate_revision THEN
+        RAISE EXCEPTION USING ERRCODE = 'BN004', CONSTRAINT = 'repayment_batch_aggregate_monotonic', MESSAGE = 'Collection aggregate revision cannot decrease';
+    END IF;
     IF OLD.financial_collection_payment_id IS NOT NULL AND (
         NEW.financial_collection_payment_id IS DISTINCT FROM OLD.financial_collection_payment_id
         OR NEW.snapshot_revision IS DISTINCT FROM OLD.snapshot_revision
@@ -8942,6 +8946,7 @@ GRANT EXECUTE ON FUNCTION bnpl.guard_repayment_batch_snapshot() TO bnpl;
 
 GRANT UPDATE (
     financial_collection_payment_id,
+    last_aggregate_revision,
     last_reason_code,
     next_reconciliation_at,
     released_at,

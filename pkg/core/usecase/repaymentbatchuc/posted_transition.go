@@ -26,6 +26,9 @@ func (uc *UseCase) applyPostedInTransaction(
 				return err
 			}
 
+			if err := validateAggregateObservation(current, result); err != nil {
+				return err
+			}
 			if current.Status == model.PostedRepaymentBatchStatus {
 				if err := extcollection.VerifyPostedAllocations(plan, result); err != nil {
 					conflict = cerr.Conflict(fmt.Errorf("%s: %w", op, err))
@@ -100,11 +103,14 @@ func (uc *UseCase) finishTerminal(ctx context.Context, row repo.RepaymentBatchRo
 	return uc.pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
 		return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
 			q := uc.batches.Tx(tx)
-			current, err := q.GetByID(ctx, row.ID)
+			current, err := q.LockByID(ctx, row.ID)
 			if err != nil {
 				return err
 			}
 
+			if err := validateAggregateObservation(current, result); err != nil {
+				return err
+			}
 			if current.Status.IsTerminal() {
 				return nil
 			}

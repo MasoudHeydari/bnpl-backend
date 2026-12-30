@@ -33,21 +33,22 @@ import (
 // Exercises the actual BNPL usecase, journal, repository and posted applier
 // against isolated PostgreSQL and the FC in-process simulator. No live funds.
 func TestCollectionSepLifecycleHistoricalReceiptAppliesOnce(t *testing.T) {
-	for _, loss := range []string{"none", "admission", "replacement", "penalty-waiver", "batch", "monthly", "prepare", "start", "overlap-single-batch", "overlap-batch-batch", "allocation-mismatch", "stale-entitlement", "stale-customer", "stale-currency", "stale-charge", "start-denied", "start-unavailable-no-intent", "receipt-conflict"} {
+	for _, loss := range []string{"none", "admission", "replacement", "penalty-waiver", "batch", "monthly", "prepare", "start", "overlap-single-batch", "overlap-batch-batch", "allocation-mismatch", "stale-entitlement", "stale-customer", "stale-currency", "stale-charge", "start-denied", "start-unavailable-no-intent", "receipt-conflict", "aggregate-stale"} {
 		t.Run(loss, func(t *testing.T) { exerciseCollectionSepLifecycle(t, loss) })
 	}
 }
 
 type lostCollectionCommand struct {
 	extcollection.Client
-	losePrepare     bool
-	loseStart       bool
-	loseAdmission   bool
-	loseReplacement bool
-	corruptPosting  string
-	startError      error
-	startCalls      int
-	failGet         bool
+	losePrepare       bool
+	loseStart         bool
+	loseAdmission     bool
+	loseReplacement   bool
+	corruptPosting    string
+	startError        error
+	startCalls        int
+	failGet           bool
+	aggregateOverride int64
 }
 
 func (c *lostCollectionCommand) GetByID(ctx context.Context, id string) (extcollection.Result, error) {
@@ -55,6 +56,9 @@ func (c *lostCollectionCommand) GetByID(ctx context.Context, id string) (extcoll
 		return extcollection.Result{}, context.DeadlineExceeded
 	}
 	result, err := c.Client.GetByID(ctx, id)
+	if c.aggregateOverride > 0 {
+		result.AggregateRevision = c.aggregateOverride
+	}
 	if err != nil || len(result.PostedAllocations) == 0 {
 		return result, err
 	}
@@ -401,6 +405,29 @@ VALUES($1,$2,'late_fee','applied',20,'IRR','customer','platform','collection-pol
 	var exposure uint64
 	require.NoError(t, f.pool.Pool.QueryRow(ctx, "SELECT exposure_amount_minor FROM credit_accounts WHERE id=$1", account).Scan(&exposure))
 	require.EqualValues(t, principal, exposure, "replacement alone is not accounting")
+	if loss == "aggregate-stale" {
+		fresh, err := uc.Reconcile(ctx, plan.ID)
+		require.NoError(t, err)
+		require.Greater(t, fresh.AggregateRevision, int64(1))
+		var recorded int64
+		require.NoError(t, f.pool.Pool.QueryRow(ctx, "SELECT last_aggregate_revision FROM repayment_batches WHERE id=$1", plan.ID).Scan(&recorded))
+		require.Equal(t, fresh.AggregateRevision, recorded)
+		_, err = f.pool.Pool.Exec(ctx, "UPDATE repayment_batches SET last_aggregate_revision=1 WHERE id=$1", plan.ID)
+		require.Error(t, err, "database also rejects aggregate regression")
+		client.aggregateOverride = 1
+		_, err = uc.Reconcile(ctx, plan.ID)
+		require.Error(t, err, "stale FC observation must not be accepted after a newer aggregate revision")
+		view, err := uc.GetForCustomer(ctx, owner, plan.ID)
+		require.NoError(t, err)
+		require.Empty(t, view.RedirectURL)
+		require.Equal(t, uuid.Nil, view.SelectionID)
+		var activeClaims, exposureBeforePosting int
+		require.NoError(t, f.pool.Pool.QueryRow(ctx, "SELECT count(*) FROM repayment_batch_installment_claims WHERE batch_id=$1 AND released_at IS NULL", plan.ID).Scan(&activeClaims))
+		require.Equal(t, len(plan.Items), activeClaims)
+		require.NoError(t, f.pool.Pool.QueryRow(ctx, "SELECT exposure_amount_minor FROM credit_accounts WHERE id=$1", account).Scan(&exposureBeforePosting))
+		require.Equal(t, principal, exposureBeforePosting)
+		client.aggregateOverride = 0
+	}
 	require.NoError(t, fc.RecordCollectionSEPAccounting(original.CollectionPaymentID, original.PaymentIntentID, original.PaymentAttemptID))
 	if loss == "allocation-mismatch" {
 		for _, mutation := range []string{"missing", "amount", "foreign", "reference"} {

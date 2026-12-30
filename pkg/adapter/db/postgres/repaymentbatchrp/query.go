@@ -21,7 +21,7 @@ import (
 
 const columns = `
 	id, customer_id, external_customer_id, idempotency_key, snapshot, currency,
-	total_amount_minor, status, financial_collection_payment_id, snapshot_revision,
+	total_amount_minor, status, financial_collection_payment_id, snapshot_revision, last_aggregate_revision,
 next_reconciliation_at, last_reason_code, version, created_at, updated_at,
 	start_idempotency_key, start_fingerprint, start_request, snapshot_fingerprint, snapshot_accepted_at, snapshot_expires_at, released_at
 `
@@ -322,6 +322,7 @@ func Advance[Q postgres.Queryer](
 		version=version+1,
 		updated_at=$8
 	WHERE id=$1 AND version=$2
+	  AND (status NOT IN ('posted','failed','expired','released') OR status=$3)
 	  AND ($4::text IS NULL OR financial_collection_payment_id=$4)
 	  AND ($5=0 OR snapshot_revision=$5)
 	RETURNING` + columns
@@ -537,6 +538,18 @@ func RecordRelease[Q postgres.Queryer](ctx context.Context, q Q, id uuid.UUID, v
 	row, err := postgres.QueryOne[repo.RepaymentBatchRow](ctx, q, "record FC collection release", query, id, version, financialID, revision, releasedAt.UTC(), at.UTC())
 	if cerr.IsCode(err, cerr.CodeResourceNotFound) {
 		return row, cerr.Conflict(fmt.Errorf("collection release conflicts with local state"))
+	}
+	return row, err
+}
+
+// ObserveAggregate advances only a real FC status observation. It does not
+// modify the immutable accepted snapshot or perform any economic transition.
+func ObserveAggregate[Q postgres.Queryer](ctx context.Context, q Q, id uuid.UUID, expectedVersion, revision int64, at time.Time) (repo.RepaymentBatchRow, error) {
+	const query = `UPDATE repayment_batches SET last_aggregate_revision=$3, version=version+1, updated_at=$4
+		WHERE id=$1 AND version=$2 AND last_aggregate_revision<$3 RETURNING` + columns
+	row, err := postgres.QueryOne[repo.RepaymentBatchRow](ctx, q, "observe collection aggregate", query, id, expectedVersion, revision, at)
+	if cerr.IsCode(err, cerr.CodeResourceNotFound) {
+		return row, cerr.Conflict(fmt.Errorf("collection aggregate observation changed"))
 	}
 	return row, err
 }

@@ -105,7 +105,8 @@ func (uc *UseCase) collectionNewAuthority(ctx context.Context, intent commandrec
 	if err != nil {
 		return err
 	}
-	if _, err := uc.validateAndBindSnapshot(ctx, row, result); err != nil {
+	row, err = uc.observeStatus(ctx, row, result)
+	if err != nil {
 		return err
 	}
 	if collectionPositiveEvidence(result) || result.Status == extcollection.Released ||

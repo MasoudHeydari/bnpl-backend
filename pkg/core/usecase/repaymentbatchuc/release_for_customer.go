@@ -29,7 +29,7 @@ func (uc *UseCase) ReleaseForCustomer(ctx context.Context, subject model.Externa
 	if err != nil {
 		return row, err
 	}
-	row, err = uc.validateAndBindSnapshot(ctx, row, result)
+	row, err = uc.observeStatus(ctx, row, result)
 	if err != nil {
 		return row, err
 	}

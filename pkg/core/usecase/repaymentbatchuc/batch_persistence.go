@@ -8,6 +8,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/collectionpayment"
 	extcollection "github.com/parstis/bnpl-backend/pkg/core/external/collectionpayment"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
@@ -140,4 +141,46 @@ func (uc *UseCase) scheduleReconciliation(ctx context.Context, row repo.Repaymen
 	// operator recovery; successful remote effects must never be assumed failed.
 	_ = uc.persistTransition(ctx, row, model.ReconcilingRepaymentBatchStatus,
 		financialID, revision, &poll, reason)
+}
+
+// validateAggregateObservation distinguishes the mutable FC lifecycle revision
+// from the immutable accepted snapshot revision. Prepare has no lifecycle
+// revision on the wire and is never passed through this status-only check.
+func validateAggregateObservation(row repo.RepaymentBatchRow, result extcollection.Result) error {
+	if result.AggregateRevision <= 0 || result.AggregateRevision < row.LastAggregateRevision {
+		return cerr.Conflict(fmt.Errorf("stale or missing FC collection aggregate revision"))
+	}
+	return nil
+}
+
+func (uc *UseCase) observeStatus(ctx context.Context, row repo.RepaymentBatchRow, result extcollection.Result) (repo.RepaymentBatchRow, error) {
+	row, err := uc.validateAndBindSnapshot(ctx, row, result)
+	if err != nil {
+		return row, err
+	}
+	err = uc.pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
+		return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
+			q := uc.batches.Tx(tx)
+			current, err := q.LockByID(ctx, row.ID)
+			if err != nil {
+				return err
+			}
+			if err := validateCollectionSnapshotIdentity(current, result); err != nil {
+				return err
+			}
+			if err := validateAggregateObservation(current, result); err != nil {
+				return err
+			}
+			row = current
+			if result.AggregateRevision > current.LastAggregateRevision {
+				observed, err := q.ObserveAggregate(ctx, current.ID, current.Version, result.AggregateRevision, uc.now())
+				if err != nil {
+					return err
+				}
+				row = observed
+			}
+			return err
+		})
+	})
+	return row, err
 }

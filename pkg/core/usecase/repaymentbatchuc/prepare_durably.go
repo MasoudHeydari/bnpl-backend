@@ -93,7 +93,7 @@ func (uc *UseCase) PrepareDurably(ctx context.Context, plan collectionpayment.Pl
 			return extcollection.Result{}, err
 		}
 
-		if _, err := uc.validateAndBindSnapshot(ctx, row, result); err != nil {
+		if _, err := uc.observeStatus(ctx, row, result); err != nil {
 			return extcollection.Result{}, err
 		}
 

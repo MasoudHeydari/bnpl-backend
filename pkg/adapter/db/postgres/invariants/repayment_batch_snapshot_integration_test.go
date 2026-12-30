@@ -100,6 +100,11 @@ FROM repayment_batches WHERE id=$1`, batchID).Scan(&storedRevision, &storedFinan
 	require.Equal(t, financialID, storedFinancialID)
 	require.Equal(t, "first", storedStartKey)
 	require.Equal(t, "original", storedFingerprint)
+
+	terminal, err := advance(next.Version, 1, &financialID, model.FailedRepaymentBatchStatus)
+	require.NoError(t, err)
+	_, err = advance(terminal.Version, 1, &financialID, model.ReconcilingRepaymentBatchStatus)
+	require.True(t, cerr.IsCode(err, cerr.CodeConflict), "a terminal collection must not be reopened: %v", err)
 }
 
 func TestRepaymentBatchReleaseAndReceiptEvidence(t *testing.T) {

@@ -697,6 +697,90 @@ func (_c *RepaymentBatchTxQueryer_LockByID_Call) RunAndReturn(run func(ctx conte
 	return _c
 }
 
+// ObserveAggregate provides a mock function for the type RepaymentBatchTxQueryer
+func (_mock *RepaymentBatchTxQueryer) ObserveAggregate(ctx context.Context, id uuid.UUID, expectedVersion int64, revision int64, at time.Time) (repo.RepaymentBatchRow, error) {
+	ret := _mock.Called(ctx, id, expectedVersion, revision, at)
+
+	if len(ret) == 0 {
+		panic("no return value specified for ObserveAggregate")
+	}
+
+	var r0 repo.RepaymentBatchRow
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, uuid.UUID, int64, int64, time.Time) (repo.RepaymentBatchRow, error)); ok {
+		return returnFunc(ctx, id, expectedVersion, revision, at)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, uuid.UUID, int64, int64, time.Time) repo.RepaymentBatchRow); ok {
+		r0 = returnFunc(ctx, id, expectedVersion, revision, at)
+	} else {
+		r0 = ret.Get(0).(repo.RepaymentBatchRow)
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, uuid.UUID, int64, int64, time.Time) error); ok {
+		r1 = returnFunc(ctx, id, expectedVersion, revision, at)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// RepaymentBatchTxQueryer_ObserveAggregate_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ObserveAggregate'
+type RepaymentBatchTxQueryer_ObserveAggregate_Call struct {
+	*mock.Call
+}
+
+// ObserveAggregate is a helper method to define mock.On call
+//   - ctx context.Context
+//   - id uuid.UUID
+//   - expectedVersion int64
+//   - revision int64
+//   - at time.Time
+func (_e *RepaymentBatchTxQueryer_Expecter) ObserveAggregate(ctx any, id any, expectedVersion any, revision any, at any) *RepaymentBatchTxQueryer_ObserveAggregate_Call {
+	return &RepaymentBatchTxQueryer_ObserveAggregate_Call{Call: _e.mock.On("ObserveAggregate", ctx, id, expectedVersion, revision, at)}
+}
+
+func (_c *RepaymentBatchTxQueryer_ObserveAggregate_Call) Run(run func(ctx context.Context, id uuid.UUID, expectedVersion int64, revision int64, at time.Time)) *RepaymentBatchTxQueryer_ObserveAggregate_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 uuid.UUID
+		if args[1] != nil {
+			arg1 = args[1].(uuid.UUID)
+		}
+		var arg2 int64
+		if args[2] != nil {
+			arg2 = args[2].(int64)
+		}
+		var arg3 int64
+		if args[3] != nil {
+			arg3 = args[3].(int64)
+		}
+		var arg4 time.Time
+		if args[4] != nil {
+			arg4 = args[4].(time.Time)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+			arg3,
+			arg4,
+		)
+	})
+	return _c
+}
+
+func (_c *RepaymentBatchTxQueryer_ObserveAggregate_Call) Return(repaymentBatchRow repo.RepaymentBatchRow, err error) *RepaymentBatchTxQueryer_ObserveAggregate_Call {
+	_c.Call.Return(repaymentBatchRow, err)
+	return _c
+}
+
+func (_c *RepaymentBatchTxQueryer_ObserveAggregate_Call) RunAndReturn(run func(ctx context.Context, id uuid.UUID, expectedVersion int64, revision int64, at time.Time) (repo.RepaymentBatchRow, error)) *RepaymentBatchTxQueryer_ObserveAggregate_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // RecordRelease provides a mock function for the type RepaymentBatchTxQueryer
 func (_mock *RepaymentBatchTxQueryer) RecordRelease(ctx context.Context, id uuid.UUID, expectedVersion int64, financialID string, revision int64, releasedAt time.Time, at time.Time) (repo.RepaymentBatchRow, error) {
 	ret := _mock.Called(ctx, id, expectedVersion, financialID, revision, releasedAt, at)

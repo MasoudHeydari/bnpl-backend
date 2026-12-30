@@ -46,11 +46,14 @@ func (uc *UseCase) recordReleased(ctx context.Context, row repo.RepaymentBatchRo
 	return uc.pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
 		return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
 			q := uc.batches.Tx(tx)
-			current, err := q.GetByID(ctx, row.ID)
+			current, err := q.LockByID(ctx, row.ID)
 			if err != nil {
 				return err
 			}
 			if err := validateCollectionSnapshotIdentity(current, result); err != nil {
+				return err
+			}
+			if err := validateAggregateObservation(current, result); err != nil {
 				return err
 			}
 			if current.Status == model.ReleasedRepaymentBatchStatus {

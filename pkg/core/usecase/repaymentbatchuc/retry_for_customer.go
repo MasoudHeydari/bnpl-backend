@@ -99,7 +99,7 @@ func (uc *UseCase) RetryForCustomer(ctx context.Context, subject model.ExternalS
 		if err != nil {
 			return extcollection.Result{}, err
 		}
-		row, err = uc.validateAndBindSnapshot(ctx, row, observed)
+		row, err = uc.observeStatus(ctx, row, observed)
 		if err != nil {
 			return extcollection.Result{}, err
 		}
@@ -148,7 +148,7 @@ func (uc *UseCase) RetryForCustomer(ctx context.Context, subject model.ExternalS
 	if err != nil {
 		return extcollection.Result{}, err
 	}
-	if _, err := uc.validateAndBindSnapshot(ctx, row, result); err != nil {
+	if _, err := uc.observeStatus(ctx, row, result); err != nil {
 		return extcollection.Result{}, err
 	}
 	result.PaymentLink = ""

@@ -117,3 +117,7 @@ func (q txQueryer) BindAcceptance(ctx context.Context, id uuid.UUID, version int
 func (q txQueryer) RecordRelease(ctx context.Context, id uuid.UUID, version int64, financialID string, revision int64, releasedAt, at time.Time) (repo.RepaymentBatchRow, error) {
 	return RecordRelease(ctx, q.Tx, id, version, financialID, revision, releasedAt, at)
 }
+
+func (q txQueryer) ObserveAggregate(ctx context.Context, id uuid.UUID, expectedVersion, revision int64, at time.Time) (repo.RepaymentBatchRow, error) {
+	return ObserveAggregate(ctx, q.Tx, id, expectedVersion, revision, at)
+}

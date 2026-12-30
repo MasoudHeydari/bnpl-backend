@@ -28,6 +28,7 @@ func (uc *UseCase) Reconcile(ctx context.Context, id uuid.UUID) (extcollection.R
 	}
 
 	var result extcollection.Result
+	fromPrepare := false
 	if row.FinancialCollectionPaymentID != nil && *row.FinancialCollectionPaymentID != "" {
 		result, err = uc.financial.GetByID(ctx, *row.FinancialCollectionPaymentID)
 	} else {
@@ -38,6 +39,7 @@ func (uc *UseCase) Reconcile(ctx context.Context, id uuid.UUID) (extcollection.R
 			// no accepted snapshot; replay the EXACT same source and key,
 			// never a new batch or a different payment.
 			result, err = uc.financial.Prepare(ctx, plan, row.IdempotencyKey)
+			fromPrepare = true
 		}
 	}
 
@@ -48,7 +50,11 @@ func (uc *UseCase) Reconcile(ctx context.Context, id uuid.UUID) (extcollection.R
 		return extcollection.Result{}, err
 	}
 
-	row, err = uc.validateAndBindSnapshot(ctx, row, result)
+	if fromPrepare {
+		row, err = uc.validateAndBindSnapshot(ctx, row, result)
+	} else {
+		row, err = uc.observeStatus(ctx, row, result)
+	}
 	if err != nil {
 		return extcollection.Result{}, err
 	}
@@ -88,7 +94,8 @@ func (uc *UseCase) Reconcile(ctx context.Context, id uuid.UUID) (extcollection.R
 			uc.scheduleReconciliation(ctx, row, row.FinancialCollectionPaymentID, row.SnapshotRevision, startFailureReason(err))
 			return extcollection.Result{}, err
 		}
-		if _, err := uc.validateAndBindSnapshot(ctx, row, result); err != nil {
+		row, err = uc.observeStatus(ctx, row, result)
+		if err != nil {
 			return extcollection.Result{}, err
 		}
 	}

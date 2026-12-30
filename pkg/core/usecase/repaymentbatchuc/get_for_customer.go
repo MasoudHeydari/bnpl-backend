@@ -38,6 +38,16 @@ func (uc *UseCase) GetForCustomer(ctx context.Context, subject model.ExternalSub
 		// cannot be presented as authorization or a fresh payment link.
 		return out, nil
 	}
+	// Re-read the local fence after the network observation without writing it.
+	latest, err := uc.load(ctx, row.ID)
+	if err != nil {
+		return out, nil
+	}
+	row = latest
+	out.Batch = row
+	if row.Status.IsTerminal() || validateAggregateObservation(row, result) != nil {
+		return out, nil
+	}
 	if _, err := uc.validateAndBindSnapshot(ctx, row, result); err != nil {
 		return out, nil
 	}

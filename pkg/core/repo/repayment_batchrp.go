@@ -25,6 +25,7 @@ type RepaymentBatchRow struct {
 	SnapshotExpiresAt            *time.Time                 `db:"snapshot_expires_at"`
 	ReleasedAt                   *time.Time                 `db:"released_at"`
 	StartRequest                 []byte                     `db:"start_request"`
+	LastAggregateRevision        int64                      `db:"last_aggregate_revision"`
 	SnapshotRevision             int64                      `db:"snapshot_revision"`
 	NextReconciliationAt         *time.Time                 `db:"next_reconciliation_at"`
 	LastReasonCode               *string                    `db:"last_reason_code"`
@@ -48,6 +49,7 @@ type RepaymentBatchQueryer interface {
 type RepaymentBatchTxQueryer interface {
 	RepaymentBatchQueryer
 	LockByID(ctx context.Context, id uuid.UUID) (RepaymentBatchRow, error)
+	ObserveAggregate(ctx context.Context, id uuid.UUID, expectedVersion, revision int64, at time.Time) (RepaymentBatchRow, error)
 	Create(ctx context.Context, row RepaymentBatchRow, installmentIDs []model.InstallmentID) (RepaymentBatchRow, error)
 	Advance(
 		ctx context.Context, id uuid.UUID, expectedVersion int64, status model.RepaymentBatchStatus,
