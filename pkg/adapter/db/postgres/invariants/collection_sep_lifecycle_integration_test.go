@@ -36,7 +36,7 @@ import (
 // Exercises the actual BNPL usecase, journal, repository and posted applier
 // against isolated PostgreSQL and the FC in-process simulator. No live funds.
 func TestCollectionSepLifecycleHistoricalReceiptAppliesOnce(t *testing.T) {
-	for _, loss := range []string{"none", "admission", "replacement", "penalty-waiver", "batch", "monthly", "prepare", "start", "overlap-single-batch", "overlap-batch-batch", "allocation-mismatch", "stale-entitlement", "stale-customer", "stale-currency", "stale-charge", "start-denied", "start-unavailable-no-intent", "receipt-conflict", "aggregate-stale", "receipt-race-exact", "receipt-race-conflict", "legacy-block-canceled", "legacy-block-failed", "legacy-abandoned-cancel"} {
+	for _, loss := range []string{"none", "admission", "replacement", "penalty-waiver", "batch", "monthly", "prepare", "start", "overlap-single-batch", "overlap-batch-batch", "release-start-race", "allocation-mismatch", "stale-entitlement", "stale-customer", "stale-currency", "stale-charge", "start-denied", "start-unavailable-no-intent", "receipt-conflict", "aggregate-stale", "receipt-race-exact", "receipt-race-conflict", "legacy-block-canceled", "legacy-block-failed", "legacy-abandoned-cancel"} {
 		t.Run(loss, func(t *testing.T) { exerciseCollectionSepLifecycle(t, loss) })
 	}
 }
@@ -152,6 +152,42 @@ func (c concurrentCollectionObservation) GetByID(ctx context.Context, id string)
 	case <-ctx.Done():
 		return extcollection.Result{}, ctx.Err()
 	}
+}
+
+// releaseStartBarrier pauses both distinct financial RPCs at the external
+// boundary. FC, not request goroutine ordering, arbitrates the winner.
+type releaseStartBarrier struct {
+	extcollection.Client
+	ready   chan<- struct{}
+	proceed <-chan struct{}
+}
+
+func (c releaseStartBarrier) wait(ctx context.Context) error {
+	select {
+	case c.ready <- struct{}{}:
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+	select {
+	case <-c.proceed:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+func (c releaseStartBarrier) Start(ctx context.Context, id, key, provider string, urls extcollection.ReturnURLs, revision int64) (extcollection.Result, error) {
+	if err := c.wait(ctx); err != nil {
+		return extcollection.Result{}, err
+	}
+	return c.Client.Start(ctx, id, key, provider, urls, revision)
+}
+
+func (c releaseStartBarrier) ReleaseUnstarted(ctx context.Context, in extcollection.ReleaseInput) (extcollection.ReleaseReceipt, error) {
+	if err := c.wait(ctx); err != nil {
+		return extcollection.ReleaseReceipt{}, err
+	}
+	return c.Client.ReleaseUnstarted(ctx, in)
 }
 
 func exerciseCollectionSepLifecycle(t *testing.T, loss string) {
@@ -355,6 +391,52 @@ VALUES($1,$2,'late_fee','applied',20,'IRR','customer','platform','collection-pol
 	}
 	urls := extcollection.ReturnURLs{Success: "https://local.test/success", Failure: "https://local.test/failure", Cancel: "https://local.test/cancel"}
 	owner := model.ExternalSubjectID(subject)
+	if loss == "release-start-race" {
+		ready, proceed := make(chan struct{}, 2), make(chan struct{})
+		shared := releaseStartBarrier{Client: fc, ready: ready, proceed: proceed}
+		racingUC, err := repaymentbatchuc.New(f.pool, batches, shared, financialcommandexecutionrp.New(), customerprofilerp.New(),
+			installmentrp.New(), contractrp.New(), creditaccountrp.New(), merchantprofilerp.New(), installmentchargerp.New(),
+			ids, applier, clk, func(context.Context, model.CustomerID) error { return nil })
+		require.NoError(t, err)
+		raceCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
+		defer cancel()
+		startDone, releaseDone := make(chan error, 1), make(chan error, 1)
+		go func() {
+			_, err := racingUC.StartForCustomer(raceCtx, owner, plan.ID, "race-start", "sep", urls)
+			startDone <- err
+		}()
+		go func() { _, err := racingUC.ReleaseForCustomer(raceCtx, owner, plan.ID); releaseDone <- err }()
+		for i := 0; i < 2; i++ {
+			select {
+			case <-ready:
+			case <-raceCtx.Done():
+				t.Fatal("both financial operations must reach the barrier")
+			}
+		}
+		close(proceed)
+		startErr, releaseErr := <-startDone, <-releaseDone
+		require.True(t, startErr == nil || releaseErr == nil, "at least one FC operation succeeds: start=%v release=%v", startErr, releaseErr)
+		remote, err := fc.GetByID(ctx, prepared.CollectionPaymentID)
+		require.NoError(t, err)
+		_, err = uc.Reconcile(ctx, plan.ID)
+		require.NoError(t, err)
+		var claims, settlements, exposure int
+		require.NoError(t, f.pool.Pool.QueryRow(ctx, `SELECT count(*) FROM repayment_batch_installment_claims WHERE batch_id=$1 AND released_at IS NULL`, plan.ID).Scan(&claims))
+		require.NoError(t, f.pool.Pool.QueryRow(ctx, `SELECT count(*) FROM repayment_batch_settlements WHERE batch_id=$1`, plan.ID).Scan(&settlements))
+		require.NoError(t, f.pool.Pool.QueryRow(ctx, `SELECT exposure_amount_minor FROM credit_accounts WHERE id=$1`, account).Scan(&exposure))
+		if remote.Status == extcollection.Released {
+			require.Error(t, startErr)
+			require.Empty(t, remote.PaymentIntentID)
+			require.Zero(t, claims)
+		} else {
+			require.Error(t, releaseErr)
+			require.NotEmpty(t, remote.PaymentIntentID)
+			require.Equal(t, 1, claims)
+		}
+		require.Equal(t, 0, settlements)
+		require.Equal(t, principal, exposure)
+		return
+	}
 	if loss == "start-denied" || loss == "start-unavailable-no-intent" {
 		class := extcheckout.FailureClassPermanentFailedPrecondition
 		if loss == "start-unavailable-no-intent" {
