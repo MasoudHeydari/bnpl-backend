@@ -243,7 +243,7 @@ func projectOnboardingWizard(facts repo.OnboardingWizardSnapshot, at time.Time) 
 			EverActivated: p.EverActivated || p.Status == model.ActiveAcceptancePointStatus,
 			PaymentLinks:  p.PaymentLinks,
 		}
-		point.OnboardingComplete = point.EverActivated && point.PaymentLinks.PublishedCount > 0
+		point.OnboardingComplete = point.EverActivated
 		for _, raw := range p.Annexes {
 			if raw.Status != model.DraftAgreementStatus && raw.Digest != "" {
 				point.Annexes = append(point.Annexes, wizardDocument(raw, at))
@@ -267,7 +267,7 @@ func projectOnboardingWizard(facts repo.OnboardingWizardSnapshot, at time.Time) 
 			out.complete("point_activated")
 		}
 
-		if point.OnboardingComplete {
+		if point.PaymentLinks.PublishedCount > 0 {
 			out.complete("payment_link_published")
 		}
 	}
@@ -423,16 +423,7 @@ func deriveWizardStage(out *OnboardingWizardStatus, selected int) {
 	out.complete("annex_effective")
 	if point.Status == model.ActiveAcceptancePointStatus {
 		out.complete("point_activated")
-		if point.OnboardingComplete {
-			out.CurrentStage = "onboarding_complete"
-			out.complete("payment_link_published")
-		} else {
-			out.CurrentStage = "payment_link_pending"
-		}
-
-		if point.PaymentLinks.ValidPublishedCount == 0 {
-			out.addBlocker("POINT_PAYMENT_LINK_REQUIRED")
-		}
+		out.CurrentStage = "onboarding_complete"
 
 		return
 	}

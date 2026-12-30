@@ -421,7 +421,9 @@ func TestE2E_FreshMerchantMasterIssuanceUsesSealedApplication(t *testing.T) {
 	pointActivated, err := app.AdvanceMerchantOnboardingApplication(merchantCtx, first.DraftID)
 	require.NoError(t, err)
 	require.Equal(t, []string{"point_activation_pending"}, pointActivated.PerformedStages)
-	require.Equal(t, "payment_link_publication", pointActivated.WaitingFor)
+	require.Equal(t, "complete", pointActivated.WaitingFor)
+	require.True(t, pointActivated.Wizard.OnboardingComplete)
+	require.NotContains(t, pointActivated.Wizard.CompletedStages, "payment_link_published")
 	require.Equal(t, model.ResolvedOnboardingReviewStatus, readReview(first.DraftID).Status)
 	// Reject the sibling while a real application activation has released its
 	// preflight transaction and is waiting on the external FC fake. The final
@@ -519,7 +521,7 @@ func TestE2E_FreshMerchantMasterIssuanceUsesSealedApplication(t *testing.T) {
 	replayAdvance, err := app.AdvanceMerchantOnboardingApplication(merchantCtx, first.DraftID)
 	require.NoError(t, err)
 	require.Empty(t, replayAdvance.PerformedStages)
-	require.Equal(t, "payment_link_publication", replayAdvance.WaitingFor)
+	require.Equal(t, "complete", replayAdvance.WaitingFor)
 	// Existing merchant API publishes the explicit link; the orchestrator
 	// never publishes or creates a purchase on the merchant's behalf.
 	require.True(t, replayAdvance.Wizard.CanIssuePaymentLink)

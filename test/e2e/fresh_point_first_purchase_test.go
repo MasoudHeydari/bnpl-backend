@@ -237,7 +237,9 @@ func TestE2E_FreshPointFirstPurchaseWithMultiplePlans(t *testing.T) {
 	require.Equal(t, model.PendingReadinessAcceptancePointStatus, partial.Wizard.Points[0].Status)
 	accept("/merchant/point-annexes/", documents[1])
 	activated := advance()
-	require.Equal(t, "payment_link_publication", activated.WaitingFor)
+	require.Equal(t, "complete", activated.WaitingFor)
+	require.True(t, activated.Wizard.OnboardingComplete)
+	require.NotContains(t, activated.Wizard.CompletedStages, "payment_link_published")
 	require.Equal(t, model.ActiveAcceptancePointStatus, activated.Wizard.Points[0].Status)
 	require.Len(t, activated.Wizard.PublicationReadyPlans, 2)
 	for _, document := range activated.Wizard.Points[0].Annexes {

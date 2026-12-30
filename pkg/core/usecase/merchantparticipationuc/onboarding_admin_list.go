@@ -128,7 +128,7 @@ func onboardingApplicationStatus(wizard OnboardingWizardStatus) string {
 
 func validOnboardingStageFilter(stage string) bool {
 	switch stage {
-	case "", "select_sales_channel", "seal_draft", "profile_pending", "merchant_profile_blocked", "master_issuance_pending", "master_acceptance", "master_activation_pending", "acceptance_point_pending", "acceptance_point_blocked", "eligibility_pending", "annex_issuance_pending", "annex_acceptance", "annex_activation_pending", "point_activation_pending", "payment_link_pending", "onboarding_complete":
+	case "", "select_sales_channel", "seal_draft", "profile_pending", "merchant_profile_blocked", "master_issuance_pending", "master_acceptance", "master_activation_pending", "acceptance_point_pending", "acceptance_point_blocked", "eligibility_pending", "annex_issuance_pending", "annex_acceptance", "annex_activation_pending", "point_activation_pending", "onboarding_complete":
 		return true
 	default:
 		return false

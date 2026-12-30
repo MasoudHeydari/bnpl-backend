@@ -237,8 +237,6 @@ func runOnboardingStage(ctx context.Context, sources OnboardingAdvanceSources, o
 
 		_, err := sources.ActivatePoint(ctx, AutoActivatePointInput{CommandID: id, PointID: point.ID, ExpectedRevision: point.LifecycleRevision, Auth: auth, SelectedPlans: selected})
 		return "", err
-	case "payment_link_pending":
-		return "payment_link_publication", nil
 	case "onboarding_complete":
 		return "complete", nil
 	default:
