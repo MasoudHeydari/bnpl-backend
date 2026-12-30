@@ -223,7 +223,7 @@ func (uc *UseCase) verifyExternalOTP(
 								return err
 							}
 
-							if !deps.contract.AllowsCheckoutPaymentInitiationAt(uc.clock.Now().UTC()) {
+							if !checkoutOTPDeadlineAllows(deps.contract, uc.clock.Now().UTC(), sep) {
 								return checkoutOTPIssuanceNotAllowedError(fmt.Errorf("%s: checkout payment deadline has passed", op))
 							}
 

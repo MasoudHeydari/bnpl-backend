@@ -12,7 +12,7 @@ import (
 // BNPL predecessor for a fresh consent request; only FC decides eligibility.
 // The command performs its complete locked ownership and economic checks again.
 func (uc *UseCase) checkoutSepDisclosureCandidate(ctx context.Context, contract model.Contract, attempt model.PaymentAttempt, now time.Time) (*model.PaymentAttemptID, error) {
-	if !contract.AllowsCheckoutPaymentInitiationAt(now) || contract.PayableNowAmountMinor == 0 ||
+	if !contract.AllowsCheckoutSEPAdmissionAt(now) || contract.PayableNowAmountMinor == 0 ||
 		contract.FinancialMerchantEntitlementID != nil || contract.SuccessfulFinancialPaymentAttemptID != nil ||
 		!model.CheckoutSEPPredecessorHasUnresolvedEvidence(attempt) || attempt.ClosedBySepAdmissionCommandID != nil {
 		return nil, nil

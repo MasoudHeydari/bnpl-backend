@@ -92,6 +92,15 @@ func (c Contract) AllowsCheckoutPaymentInitiationAt(now time.Time) bool {
 	return c.EffectivePaymentDeadline().After(now.UTC())
 }
 
+// AllowsCheckoutSEPAdmissionAt is the local commercial deadline for an
+// explicit, consent-bound request to Financial Core. Expiry of the previous
+// bank session ends its customer action, not the original Contract lifetime.
+// This is NOT an admission, payment authorization, grant extension, or
+// permission to reopen an old link. All FC and local evidence fences remain.
+func (c Contract) AllowsCheckoutSEPAdmissionAt(now time.Time) bool {
+	return c.Status.AllowsCustomerPaymentContinuation() && c.ExpiresAt.After(now.UTC())
+}
+
 // CheckoutSEPPredecessorHasUnresolvedEvidence permits requesting authoritative
 // admission only for a known checkout payment with no local positive or integrity
 // conflict. It never establishes FC retry eligibility or bank finality.

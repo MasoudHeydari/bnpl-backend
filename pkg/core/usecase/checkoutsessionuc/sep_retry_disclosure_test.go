@@ -53,3 +53,27 @@ func TestCheckoutSepDisclosureCandidateIsNotFinancialAuthority(t *testing.T) {
 	require.NoError(t, err)
 	require.Nil(t, got)
 }
+
+func TestCheckoutSEPDisclosureAfterOldSessionExpiresBeforeContract(t *testing.T) {
+	h := newHarness(t)
+	provider, intent, previous, obligation := "sep", "intent", "previous", "obligation"
+	oldExpiry := h.now.Add(-time.Minute)
+	contract := model.Contract{
+		Status: model.PaymentPendingContractStatus, PayableNowAmountMinor: 100,
+		ExpiresAt: h.now.Add(time.Minute), FinancialPaymentExpiresAt: &oldExpiry,
+	}
+	attempt := model.PaymentAttempt{
+		ID: model.PaymentAttemptID(uuid.New()), Purpose: model.CheckoutFirstInstallmentFinancialCorePaymentPurpose,
+		State: model.SubmittedPaymentAttemptState, ProviderCode: &provider, FinancialPaymentIntentID: &intent,
+		FinancialPaymentAttemptID: &previous, FinancialCollectionObligationID: &obligation,
+	}
+	got, err := h.uc.checkoutSepDisclosureCandidate(h.ctx, contract, attempt, h.now)
+	require.NoError(t, err)
+	require.NotNil(t, got, "a candidate for explicit FC admission is not the old customer action")
+	require.Equal(t, attempt.ID, *got)
+	require.False(t, contract.AllowsCheckoutPaymentInitiationAt(h.now))
+	contract.ExpiresAt = h.now
+	got, err = h.uc.checkoutSepDisclosureCandidate(h.ctx, contract, attempt, h.now)
+	require.NoError(t, err)
+	require.Nil(t, got, "no extension of the original contract")
+}

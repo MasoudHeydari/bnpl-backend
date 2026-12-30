@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"strconv"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -28,6 +29,17 @@ func newOTPSepRetryInstruction(session model.CheckoutSessionID, customer model.E
 	}
 
 	return &otpSepRetryInstruction{Selection: *selection, CommandID: ConfirmInput{CheckoutSessionID: session, ExternalCustomerID: customer, IdempotencyKey: key}.commandIdentity()}
+}
+
+// checkoutOTPDeadlineAllows keeps ordinary OTP tied to the effective payment
+// deadline; explicit SEP consent can request new FC authority while the
+// original contract is valid, even after the old bank link has expired.
+func checkoutOTPDeadlineAllows(contract model.Contract, now time.Time, sep *otpSepRetryInstruction) bool {
+	if sep != nil {
+		return contract.AllowsCheckoutSEPAdmissionAt(now)
+	}
+
+	return contract.AllowsCheckoutPaymentInitiationAt(now)
 }
 
 func checkoutOTPContextVersion(generation int, sep *otpSepRetryInstruction) (string, error) {

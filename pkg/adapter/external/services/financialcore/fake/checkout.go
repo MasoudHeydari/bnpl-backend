@@ -152,6 +152,24 @@ func (c *Client) PrepareCollectionObligation(
 	return result, nil
 }
 
+// SetFixtureCheckoutSessionTTL configures a shorter bank session lifetime
+// before issuing any checkout. It models FC returning a session deadline
+// earlier than the requested commercial deadline; the immutable original
+// request and exact-replay contract remain unchanged.
+func (c *Client) SetFixtureCheckoutSessionTTL(ttl time.Duration) error {
+	const op = "financialcorefake.Client.SetFixtureCheckoutSessionTTL"
+
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	if ttl <= 0 || len(c.checkouts) != 0 {
+		return invalid(op, "fixture TTL must be set before checkout creation")
+	}
+
+	c.fixtureCheckoutSessionTTL = ttl
+	return nil
+}
+
 // CreateCheckoutPayment starts an actionable session, without claiming cash has settled.
 func (c *Client) CreateCheckoutPayment(
 	ctx context.Context,
@@ -252,6 +270,14 @@ func (c *Client) CreateCheckoutPayment(
 		obligation.receivable.reserved += input.AmountMinor
 	}
 
+	sessionExpiry := input.ExpiresAt
+	if c.fixtureCheckoutSessionTTL > 0 {
+		providerExpiry := now.Add(c.fixtureCheckoutSessionTTL)
+		if providerExpiry.Before(sessionExpiry) {
+			sessionExpiry = providerExpiry
+		}
+	}
+
 	result := checkoutpayment.CreateCheckoutPaymentResult{
 		InvoiceID:        externalID(),
 		PaymentIntentID:  externalID(),
@@ -260,7 +286,7 @@ func (c *Client) CreateCheckoutPayment(
 		Status:           checkoutpayment.RequiresActionPaymentStatus,
 		AmountMinor:      input.AmountMinor,
 		Currency:         input.Currency,
-		ExpiresAt:        input.ExpiresAt,
+		ExpiresAt:        sessionExpiry,
 	}
 	result.PaymentLink = c.paymentURL(result.PaymentSessionID)
 	entry := &checkout{

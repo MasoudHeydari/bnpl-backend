@@ -103,7 +103,7 @@ func (uc *UseCase) lockOTPContinuationDepsInTx(
 	}
 
 	now := uc.clock.Now().UTC()
-	if !contract.AllowsCheckoutPaymentInitiationAt(now) {
+	if !checkoutOTPDeadlineAllows(contract, now, sep) {
 		return otpContinuationDeps{}, checkoutOTPIssuanceNotAllowedError(
 			fmt.Errorf("%s: checkout payment deadline has passed", op),
 		)
@@ -137,7 +137,7 @@ func (uc *UseCase) lockOTPContinuationDepsInTx(
 			return otpContinuationDeps{}, err
 		}
 
-		if !contract.AllowsCheckoutPaymentInitiationAt(uc.clock.Now().UTC()) {
+		if !contract.AllowsCheckoutSEPAdmissionAt(uc.clock.Now().UTC()) {
 			return otpContinuationDeps{}, checkoutOTPIssuanceNotAllowedError(fmt.Errorf("%s: checkout payment deadline has passed", op))
 		}
 

@@ -5,27 +5,54 @@ package e2e_test
 import (
 	"fmt"
 	"net/http"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 
 	"github.com/parstis/bnpl-backend/pkg/adapter/config"
 	financialcorefake "github.com/parstis/bnpl-backend/pkg/adapter/external/services/financialcore/fake"
+	adapterclock "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/clock"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/header"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/permission"
+	configuredcheckout "github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/checkout/configured"
 )
 
 // This test uses the real HTTP handlers, auth, legal gates, PostgreSQL
 // command journal and payment-attempt repositories. Only external services
 // are Development providers; no fake database success is injected.
 func TestE2E_PointSEPAdmissionReplacement(t *testing.T) {
-	fx := activatePublishedPointLinkFixtureConfigured(t, 0, func(cfg *config.Config) {
+	runPointSEPAdmissionReplacement(t, 0)
+}
+
+// The initial payment window stays at the ordinary ten minutes. Only the
+// separate commercial decision TTL differs in the two explicit policies.
+func TestE2E_PointSEPAdmissionAfterBankExpiry(t *testing.T) {
+	runPointSEPAdmissionReplacement(t, 45)
+}
+
+func TestE2E_PointSEPAdmissionRejectsExpiredContract(t *testing.T) {
+	runPointSEPAdmissionReplacement(t, 30)
+}
+
+func runPointSEPAdmissionReplacement(t *testing.T, decisionMinutes int) {
+	t.Helper()
+	clk := adapterclock.NewFixed(time.Now().UTC(), time.UTC)
+	fx := activatePublishedPointLinkFixtureWithClock(t, 0, &clk, func(cfg *config.Config) {
 		cfg.External.FinancialCore.CheckoutPaymentProviderCode = "sep"
 	}, "pay_in_4_upfront")
 	ctx := fakeProviderCheckoutContext(t)
-	customer := prepareFakeProviderCheckoutCredit(ctx, t, fx.app, fx.db, fx.profile)
+	customer := prepareFakeProviderCheckoutCreditWithPolicy(ctx, t, fx.app, fx.db, fx.profile, decisionMinutes == 0 || decisionMinutes == 30)
+	if decisionMinutes != 0 {
+		require.NoError(t, fx.fc.SetFixtureCheckoutSessionTTL(10*time.Minute))
+		if decisionMinutes != 30 {
+			policy := strings.Replace(fakeProviderCheckoutPolicyJSON, `"decision_ttl_seconds":1800`, fmt.Sprintf(`"decision_ttl_seconds":%d`, decisionMinutes*60), 1)
+			makeFakeProviderPolicy(t, fx.app, localFakeProviderActor(), localFakeProviderActor(), configuredcheckout.FamilyCode, "merchant_profile", fx.profile.String(), policy)
+		}
+	}
 	auth := authHeaders(customer.subjectID, permission.CheckoutSessionsReadSelf.Code, permission.CheckoutSessionsStartSelf.Code)
 	auth[header.IdempotencyKey] = uuid.NewString()
 	base := "/api/v1/payment/links/"
@@ -57,7 +84,31 @@ SELECT c.id, p.id, p.financial_payment_intent_id, p.financial_payment_attempt_id
        p.financial_collection_obligation_id, p.amount_minor
 FROM bnpl.checkout_sessions s JOIN bnpl.contracts c ON c.id=s.contract_id
 JOIN bnpl.payment_attempts p ON p.contract_id=c.id WHERE s.public_token=$1`, created.Token).Scan(&contract, &predecessor, &intent, &attempt, &obligation, &amount))
-	require.NoError(t, fx.fc.SetCheckoutSEPVerifyEvidence(intent, attempt, financialcorefake.SEPVerifyEvidence{NeverDispatched: true}))
+	mode := model.SepRetryNeverDispatched
+	if decisionMinutes == 0 {
+		require.NoError(t, fx.fc.SetCheckoutSEPVerifyEvidence(intent, attempt, financialcorefake.SEPVerifyEvidence{NeverDispatched: true}))
+	} else {
+		var contractDeadline, bankDeadline time.Time
+		require.NoError(t, fx.db.QueryRow(ctx, "SELECT expires_at,financial_payment_expires_at FROM bnpl.contracts WHERE id=$1", contract).Scan(&contractDeadline, &bankDeadline))
+		clk.Time = clk.Now().Add(4 * time.Minute)
+		started := clk.Now().UTC()
+		require.NoError(t, fx.fc.SetCheckoutSEPVerifyEvidence(intent, attempt, financialcorefake.SEPVerifyEvidence{VerifyStartedAt: &started, RiskPolicyEnabled: true}))
+		mode = model.SepRetryUnresolvedAfterWindow
+		clk.Time = started.Add(30*time.Minute + time.Second)
+		require.True(t, clk.Now().After(bankDeadline))
+		if decisionMinutes == 30 {
+			require.False(t, clk.Now().Before(contractDeadline))
+			auth[header.IdempotencyKey] = uuid.NewString()
+			callPaymentLinkAcceptance(t, fx.engine, paymentLinkAcceptanceRequest{method: http.MethodPost, path: path + "/confirm", auth: auth, status: http.StatusConflict, body: sepCommandJSON(t, readSEPRetryPredecessor(t, ctx, fx.db, contract).commandBody(mode))})
+			var attempts, commands int
+			require.NoError(t, fx.db.QueryRow(ctx, "SELECT count(*) FROM bnpl.payment_attempts WHERE contract_id=$1", contract).Scan(&attempts))
+			require.Equal(t, 1, attempts)
+			require.NoError(t, fx.db.QueryRow(ctx, `SELECT count(*) FROM bnpl.financial_command_executions WHERE operation IN ('checkout.sep_retry.admit','checkout.sep_retry.replace') AND (immutable_input->>'ContractID'=$1 OR immutable_input->>'PredecessorID'=$2)`, contract.String(), predecessor.String()).Scan(&commands))
+			require.Zero(t, commands)
+			return
+		}
+		require.True(t, clk.Now().Before(contractDeadline), "original commercial deadline must still be valid")
+	}
 	view := callPaymentLinkAcceptance(t, fx.engine, paymentLinkAcceptanceRequest{
 		method: http.MethodGet, path: path, auth: auth, status: http.StatusOK,
 	})
@@ -67,7 +118,6 @@ JOIN bnpl.payment_attempts p ON p.contract_id=c.id WHERE s.public_token=$1`, cre
 	require.True(t, view.SepRetry.CustomerConsentRequired)
 	require.Len(t, view.SepRetry.Disclosures, 2)
 	require.False(t, view.RetryPaymentAvailable, "ordinary retry is not SEP admission")
-	mode := model.SepRetryNeverDispatched
 	retryBody := fmt.Sprintf(`{"evaluation_generation":%d,"sep_retry":{"previous_attempt_id":%q,"mode":%q,"disclosure_version":%q,"confirmed":true}}`, selected.EvaluationGeneration, predecessor.String(), mode, mode.DisclosureVersion())
 	retryKey := uuid.NewString()
 	auth[header.IdempotencyKey] = retryKey

@@ -91,7 +91,7 @@ func (a *hostedCheckoutOTPAuthorizer) AuthorizeIssuance(
 			return otp.AuthorizedIssuance{}, err
 		}
 
-		if !deps.contract.AllowsCheckoutPaymentInitiationAt(a.uc.clock.Now().UTC()) {
+		if !checkoutOTPDeadlineAllows(deps.contract, a.uc.clock.Now().UTC(), a.sep) {
 			return otp.AuthorizedIssuance{}, checkoutOTPIssuanceNotAllowedError(fmt.Errorf("%s: checkout payment deadline has passed", op))
 		}
 

@@ -98,7 +98,7 @@ func requireNewCheckoutSepAuthority(state checkoutSepRetryContext, now time.Time
 	const op = "contractuc.requireNewCheckoutSepAuthority"
 
 	contract, predecessor := state.contract, state.predecessor
-	if !state.buyer.IsActive() || !contract.AllowsCheckoutPaymentInitiationAt(now) || contract.PayableNowAmountMinor == 0 ||
+	if !state.buyer.IsActive() || !contract.AllowsCheckoutSEPAdmissionAt(now) || contract.PayableNowAmountMinor == 0 ||
 		contractHasFinancialRecognition(contract) || strings.TrimSpace(optionalStringValue(contract.SuccessfulFinancialPaymentAttemptID)) != "" ||
 		!model.CheckoutSEPPredecessorHasUnresolvedEvidence(predecessor) || predecessor.ClosedBySepAdmissionCommandID != nil {
 		return cerr.Conflict(fmt.Errorf("%s: checkout is not eligible for a new admission", op))
@@ -396,7 +396,7 @@ func (uc *UseCase) submitCheckoutSepReplacement(
 				return cerr.Conflict(fmt.Errorf("%s: original replacement dispatch lacks its successor", op))
 			}
 
-			if !state.buyer.IsActive() || !state.contract.AllowsCheckoutPaymentInitiationAt(uc.clock.Now().UTC()) ||
+			if !state.buyer.IsActive() || !state.contract.AllowsCheckoutSEPAdmissionAt(uc.clock.Now().UTC()) ||
 				contractHasFinancialRecognition(state.contract) || strings.TrimSpace(optionalStringValue(state.contract.SuccessfulFinancialPaymentAttemptID)) != "" ||
 				!model.CheckoutSEPPredecessorHasUnresolvedEvidence(state.predecessor) ||
 				state.predecessor.ClosedBySepAdmissionCommandID == nil ||
@@ -412,7 +412,7 @@ func (uc *UseCase) submitCheckoutSepReplacement(
 				return err
 			}
 
-			if !state.contract.AllowsCheckoutPaymentInitiationAt(uc.clock.Now().UTC()) {
+			if !state.contract.AllowsCheckoutSEPAdmissionAt(uc.clock.Now().UTC()) {
 				return checkoutPaymentSessionExpiredError(fmt.Errorf("%s: contract deadline passed during admission", op))
 			}
 

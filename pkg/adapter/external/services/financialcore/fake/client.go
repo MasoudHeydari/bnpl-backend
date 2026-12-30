@@ -59,6 +59,8 @@ type Client struct {
 	config          Config
 	rules           *fakereply.Conn
 	defaultProvider string
+	// Checkout session lifetime can be shortened only by an explicit external-test fixture.
+	fixtureCheckoutSessionTTL time.Duration
 
 	mu                       sync.Mutex
 	obligations              map[source]obligation

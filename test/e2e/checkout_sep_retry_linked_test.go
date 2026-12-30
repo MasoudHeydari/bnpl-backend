@@ -114,9 +114,23 @@ func TestE2E_OutletSEPAdmissionReplacement(t *testing.T) {
 }
 
 func TestE2E_HostedSEPAdmissionRequiresCommandBoundOTP(t *testing.T) {
+	runHostedSEPAdmissionRequiresCommandBoundOTP(t, false)
+}
+
+func TestE2E_HostedSEPAdmissionAfterOldSessionExpiry(t *testing.T) {
+	runHostedSEPAdmissionRequiresCommandBoundOTP(t, true)
+}
+
+func runHostedSEPAdmissionRequiresCommandBoundOTP(t *testing.T, afterOldExpiry bool) {
+	t.Helper()
 	clk := adapterclock.NewFixed(time.Now().UTC(), time.UTC)
 	merchant := prepareFakePartnerMerchantWithClock(t, &clk, func(cfg *config.Config) { cfg.External.FinancialCore.CheckoutPaymentProviderCode = "sep" })
 	approveFakePartnerCommercialTerms(t, merchant)
+	fc, ok := merchant.app.External.CheckoutPaymentClient.(*financialcorefake.Client)
+	require.True(t, ok)
+	if afterOldExpiry {
+		require.NoError(t, fc.SetFixtureCheckoutSessionTTL(2*time.Minute))
+	}
 	hosted := startFakePartnerCheckout(t, merchant, "synthetic-hosted-sep-retry")
 	selected := selectFakePartnerCredit(t, merchant.engine, hosted)
 	require.EqualValues(t, "approved", selected.Offer.Outcome)
@@ -125,9 +139,13 @@ func TestE2E_HostedSEPAdmissionRequiresCommandBoundOTP(t *testing.T) {
 	var contract model.ContractID
 	require.NoError(t, merchant.db.QueryRow(merchant.ctx, `SELECT contract_id FROM bnpl.checkout_sessions WHERE public_token=$1`, hosted.token).Scan(&contract))
 	prev := readSEPRetryPredecessor(t, merchant.ctx, merchant.db, contract)
-	fc, ok := merchant.app.External.CheckoutPaymentClient.(*financialcorefake.Client)
-	require.True(t, ok)
 	require.NoError(t, fc.SetCheckoutSEPVerifyEvidence(prev.intent, prev.remoteAttempt, financialcorefake.SEPVerifyEvidence{NeverDispatched: true}))
+	if afterOldExpiry {
+		var contractDeadline, oldSessionDeadline time.Time
+		require.NoError(t, merchant.db.QueryRow(merchant.ctx, "SELECT expires_at,financial_payment_expires_at FROM bnpl.contracts WHERE id=$1", contract).Scan(&contractDeadline, &oldSessionDeadline))
+		clk.Time = oldSessionDeadline.Add(time.Second)
+		require.True(t, clk.Now().Before(contractDeadline), "old bank session expired while original contract remains valid")
+	}
 	poll := callFakePartnerCheckout(t, merchant.engine, fakePartnerRequest{method: http.MethodGet, path: hosted.path + "/confirmation-status", status: http.StatusOK})
 	var observed checkoutsessionrs.HostedConfirmationStatusSuccessSchema
 	require.NoError(t, json.Unmarshal(poll.Body.Bytes(), &observed))
@@ -143,7 +161,9 @@ func TestE2E_HostedSEPAdmissionRequiresCommandBoundOTP(t *testing.T) {
 	// Move the exact test clock beyond the persisted OTP reissue window.
 	var next time.Time
 	require.NoError(t, merchant.db.QueryRow(merchant.ctx, `SELECT ch.next_issue_at FROM bnpl.otp_challenges ch JOIN bnpl.checkout_sessions s ON ch.subject_key=s.id::text WHERE s.public_token=$1`, hosted.token).Scan(&next))
-	clk.Time = next.UTC().Add(time.Second)
+	if reissueAt := next.UTC().Add(time.Second); clk.Now().Before(reissueAt) {
+		clk.Time = reissueAt
+	}
 	key := uuid.NewString()
 	headers := map[string]string{header.IdempotencyKey: key}
 	body := prev.commandBody(model.SepRetryNeverDispatched)
