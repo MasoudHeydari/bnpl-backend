@@ -138,6 +138,18 @@ For concrete Core UseCase layout, operation and error placement, DI and automate
   authentication and logging policy. Never inject unverified identity/workspace
   claims or describe unavailable integrations as working; see
   [Gateway configuration](../../deploy/gateway/README.md).
+- At the common background execution boundary, preserve valid operation
+  context values and cancellation/deadline semantics and generate missing
+  trace identifiers per independent execution using the shared provider.
+  Do not weaken required adapter metadata, replace financial/event identity
+  with tracing identity, or inject tracing in the test before exercising the
+  scheduler. Distinguish durable-runtime and ephemeral caller deadlines.
+- Separate the technical queue generation, lease and consecutive-failure
+  counter from business aggregate versions and immutable command identity.
+  Give failure scheduling one owner, distinguish stale CAS from errors, and
+  never ignore persistence failures. A worker waiting for an authorized
+  human action is not a completed workflow. Reuse domain orchestration
+  across entrypoints only with their independent authority checks intact.
 - In Dockerfile / Dockerfile.* use named users/groups for `USER`, `chown`
   and `COPY --chown`, not hardcoded numeric identities. Match upstream names;
   use root temporarily only when needed and restore the named non-root runtime
@@ -169,6 +181,10 @@ For concrete Core UseCase layout, operation and error placement, DI and automate
   Correct it at its actual source if within approved scope, then rerun the
   original test. Otherwise report that test as blocked and continue independent
   work; do not make a misleading passing substitute.
+- For retry tests, read the persisted due time, prove no work before it,
+  move the controlled clock to the real deadline and assert a claim plus
+  actual adapter invocation and durable outcome. Test stale and concurrent
+  owners with independent connections and deterministic barriers.
 - Report actual failures, skips, unavailable scenarios and limitations.
   Distinguish isolated consumer behavior from external provider conformance.
 

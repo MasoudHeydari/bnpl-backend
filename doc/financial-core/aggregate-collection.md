@@ -45,7 +45,23 @@ reservation, bounded retry backoff (maximum five minutes). A failing old root
 cannot monopolize a limited batch, and an expired worker cannot overwrite a
 newer reservation. No remote call happens under the scheduling transaction.
 The immutable financial command and authoritative posting guards remain separate
-from this lease. Transient, ambiguous, definitive/configuration and conflicting
+from this lease. Both API and worker Prepare and Start dispatch use the
+existing durable financial-command execution journal: exact immutable identity,
+lease and generation are committed before the RPC. A stale negative source
+lookup cannot authorize a new Prepare after a definitive refusal. Definitive rejection is recorded
+against the currently locked Batch and cannot be erased by a technical queue
+claim or a later ambiguous result. A read-only worker must not dispatch while
+a valid execution owns the command or automatically retry a definitive rejection.
+Explicit exact retry still needs the existing authoritative never-bound evidence.
+
+Claim generation is not a count of consecutive failures. A separate durable
+failure count is incremented only by the exact outstanding claim's failure
+schedule; a successful observation resets it. Normal polling and operational
+review intervals stay distinct. The claimed reconciliation path leaves failure
+schedule ownership to the outer worker, which applies the existing 30-second
+base and five-minute cap. A CAS with a superseded generation, deadline or count
+cannot overwrite newer work, including equal deadline values. Real database
+errors are returned, not treated as benign supersession. Transient, ambiguous, definitive/configuration and conflicting
 evidence failures retain the original claim unless the existing authoritative
 release rules are satisfied; retry scheduling reasons are not financial outcome
 codes. `NOT_FOUND` alone does not prove an operation was never dispatched.

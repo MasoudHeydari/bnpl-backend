@@ -175,11 +175,24 @@ fail-closed with MERCHANT_SIGNING_AUTHORITY_REQUIRED at the Wizard. Existing
 formal SigningScope does not cover these V1 types. Legal authority and the
 newly requested corporate consent/activation are not claimed verified.
 
-The existing consent transaction also inserts a durable continuation row.
-The scheduler claims it in a short PostgreSQL transaction, moves the due time
-before external work, uses a bounded generation/lease fence and capped retry
-backoff, and shares the governed stage commands with the authenticated
-Advance route. The system actor's audit identity comes from the committed
+The existing consent transaction also inserts a durable continuation row keyed
+by the immutable consent command and exact sealed application. The scheduler
+claims ready work or prerequisite rechecks in a short PostgreSQL transaction,
+moves the due time before external work and uses a bounded generation/lease
+fence and capped retry backoff. The Core continuation job owns the claim,
+scope, wait disposition, retry and finish logic. Its shared deterministic
+stage loop is also used by the authenticated Advance route; Bootstrap only
+composes the actual scoped sources. Review holds, new consent or explicit plan
+selection are distinct from runnable transient prerequisites, completion,
+rejection and stale consent.
+
+Admin approve/retry records the decision and requeues the exact reviewed
+application in one transaction with existing valid consent; reject fences
+the earlier claim. Neither decision creates consent, changes another Point,
+or bypasses the commercial/financial checks. A shared Master's original
+issuance application does not identify a sibling application. The pending
+unsigned corporate Master may contain verified company identity; company
+consent and activation without signing authority remain forbidden. The system actor's audit identity comes from the committed
 consent, not a stored access token or a manufactured AuthContext. Each write
 rechecks the selected sealed application and current claim under the
 Merchant fence. Human choices and acknowledgments are never manufactured;
