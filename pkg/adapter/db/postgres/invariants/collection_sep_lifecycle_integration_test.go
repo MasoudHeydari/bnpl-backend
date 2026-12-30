@@ -25,6 +25,7 @@ import (
 	financialcorefake "github.com/parstis/bnpl-backend/pkg/adapter/external/services/financialcore/fake"
 	"github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/clock"
 	"github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/identifier/uuidgen"
+	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/collectionpayment"
 	extcheckout "github.com/parstis/bnpl-backend/pkg/core/external/checkoutpayment"
 	extcollection "github.com/parstis/bnpl-backend/pkg/core/external/collectionpayment"
@@ -36,14 +37,16 @@ import (
 // Exercises the actual BNPL usecase, journal, repository and posted applier
 // against isolated PostgreSQL and the FC in-process simulator. No live funds.
 func TestCollectionSepLifecycleHistoricalReceiptAppliesOnce(t *testing.T) {
-	for _, loss := range []string{"none", "admission", "replacement", "penalty-waiver", "batch", "monthly", "prepare", "start", "overlap-single-batch", "overlap-batch-batch", "release-start-race", "allocation-mismatch", "stale-entitlement", "stale-customer", "stale-currency", "stale-charge", "start-denied", "start-unavailable-no-intent", "receipt-conflict", "aggregate-stale", "receipt-race-exact", "receipt-race-conflict", "legacy-block-canceled", "legacy-block-failed", "legacy-abandoned-cancel"} {
+	for _, loss := range []string{"none", "admission", "replacement", "penalty-waiver", "batch", "monthly", "prepare", "start", "prepare-denied", "expired-action-replay", "overlap-single-batch", "overlap-batch-batch", "release-start-race", "allocation-mismatch", "stale-entitlement", "stale-customer", "stale-currency", "stale-charge", "start-denied", "start-unavailable-no-intent", "receipt-conflict", "aggregate-stale", "receipt-race-exact", "receipt-race-conflict", "legacy-block-canceled", "legacy-block-failed", "legacy-abandoned-cancel"} {
 		t.Run(loss, func(t *testing.T) { exerciseCollectionSepLifecycle(t, loss) })
 	}
 }
 
 type lostCollectionCommand struct {
 	extcollection.Client
+	prepareError      error
 	prepareCalls      atomic.Int32
+	lateAction        *extcollection.Result
 	losePrepare       bool
 	loseStart         bool
 	loseAdmission     bool
@@ -56,6 +59,10 @@ type lostCollectionCommand struct {
 }
 
 func (c *lostCollectionCommand) GetByID(ctx context.Context, id string) (extcollection.Result, error) {
+	if c.lateAction != nil && c.lateAction.CollectionPaymentID == id {
+		return *c.lateAction, nil
+	}
+
 	if c.failGet {
 		return extcollection.Result{}, context.DeadlineExceeded
 	}
@@ -92,6 +99,10 @@ func (c *lostCollectionCommand) GetByID(ctx context.Context, id string) (extcoll
 
 func (c *lostCollectionCommand) Prepare(ctx context.Context, plan collectionpayment.Plan, key string) (extcollection.Result, error) {
 	c.prepareCalls.Add(1)
+	if c.prepareError != nil {
+		return extcollection.Result{}, c.prepareError
+	}
+
 	result, err := c.Client.Prepare(ctx, plan, key)
 	if err == nil && c.losePrepare {
 		c.losePrepare = false
@@ -382,6 +393,25 @@ VALUES($1,$2,'late_fee','applied',20,'IRR','customer','platform','collection-pol
 		verifyOverlappingCollectionPlans(t, f, uc, fc, plan, model.ExternalSubjectID(subject), loss == "overlap-single-batch")
 		return
 	}
+	if loss == "prepare-denied" {
+		resolver, err := repaymentbatchuc.NewPrincipalFinancialInstructionsResolver(ids)
+		require.NoError(t, err)
+		uc.WithFinancialInstructionsResolver(resolver)
+		client.prepareError = extcheckout.NewFailure(extcheckout.FailureClassPermanentInvalidInput, cerr.InvalidArgument(assert.AnError))
+		_, createErr := uc.CreateForCustomer(ctx, model.ExternalSubjectID(subject), []model.InstallmentID{model.InstallmentID(f.installment)}, "denied-prepare")
+		assert.Error(t, createErr, "a deterministic invalid Prepare must not become an API success")
+		var id uuid.UUID
+		require.NoError(t, f.pool.Pool.QueryRow(ctx, "SELECT id FROM repayment_batches WHERE idempotency_key='denied-prepare'").Scan(&id))
+		for range 3 {
+			fixed.Time = fixed.Time.Add(time.Minute)
+			_ = uc.ReconcileDue(ctx, 2)
+		}
+		assert.EqualValues(t, 1, client.prepareCalls.Load(), "a permanent rejection may be observed but not automatically dispatched again")
+		var claims int
+		require.NoError(t, f.pool.Pool.QueryRow(ctx, "SELECT count(*) FROM repayment_batch_installment_claims WHERE batch_id=$1 AND released_at IS NULL", id).Scan(&claims))
+		require.Equal(t, 1, claims, "no contract proof of absent financial effect means no claim release")
+		return
+	}
 	var preparedEvidence extcollection.Result
 	if loss == "prepare" {
 		_, err := uc.PrepareDurably(ctx, plan, "prepare-operation")
@@ -405,6 +435,23 @@ VALUES($1,$2,'late_fee','applied',20,'IRR','customer','platform','collection-pol
 	}
 	urls := extcollection.ReturnURLs{Success: "https://local.test/success", Failure: "https://local.test/failure", Cancel: "https://local.test/cancel"}
 	owner := model.ExternalSubjectID(subject)
+	if loss == "expired-action-replay" {
+		result, err := uc.StartForCustomer(ctx, owner, plan.ID, "first-start", "sep", urls)
+		require.NoError(t, err)
+		require.NotEmpty(t, result.PaymentLink, "a genuine current action must remain visible")
+		// Simulate an already fetched FC observation returning late. Its exact
+		// accepted snapshot, financial identity and aggregate revision are real.
+		client.lateAction = &result
+		fixed.Time = fixed.Time.Add(11 * time.Minute)
+		view, err := uc.GetForCustomer(ctx, owner, plan.ID)
+		require.NoError(t, err)
+		require.Empty(t, view.RedirectURL, "GET already suppresses the expired action")
+		replayed, err := uc.StartForCustomer(ctx, owner, plan.ID, "first-start", "sep", urls)
+		require.NoError(t, err)
+		assert.Empty(t, replayed.PaymentLink, "exact Start replay must apply the same expiry gate as GET")
+		require.Equal(t, 1, client.startCalls, "the previous authorized Start must not be sent again")
+		return
+	}
 	if loss == "release-start-race" {
 		ready, proceed := make(chan struct{}, 2), make(chan struct{})
 		shared := releaseStartBarrier{Client: fc, ready: ready, proceed: proceed}

@@ -62,9 +62,7 @@ func (uc *UseCase) GetForCustomer(ctx context.Context, subject model.ExternalSub
 	if !uc.now().Before(*row.SnapshotExpiresAt) {
 		return out, nil
 	}
-	if result.Status == extcollection.RequiresCustomerAction && !collectionPositiveEvidence(result) {
-		out.RedirectURL = result.PaymentLink
-	}
+	out.RedirectURL = customerPaymentAction(row, result, uc.now())
 	if initial, err := startCommandFromRow(row); err == nil && initial.Provider == "sep" {
 		out.SelectionID = CollectionRetrySelectionID(result)
 	}

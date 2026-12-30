@@ -93,17 +93,17 @@ func (uc *UseCase) validateAndBindSnapshot(ctx context.Context, row repo.Repayme
 func planFromRow(row repo.RepaymentBatchRow) (collectionpayment.Plan, error) {
 	var plan collectionpayment.Plan
 	if err := json.Unmarshal(row.Snapshot, &plan); err != nil {
-		return collectionpayment.Plan{}, fmt.Errorf("repayment batch snapshot decode: %w", err)
+		return collectionpayment.Plan{}, cerr.Conflict(fmt.Errorf("repaymentbatchuc.planFromRow: repayment batch snapshot decode: %w", err))
 	}
 
 	if err := plan.Validate(); err != nil {
-		return collectionpayment.Plan{}, err
+		return collectionpayment.Plan{}, cerr.Conflict(err)
 	}
 
 	if plan.ID != row.ID || plan.CustomerID != row.CustomerID ||
 		plan.ExternalCustomerID != row.ExternalCustomerID ||
 		plan.Currency != row.Currency || plan.TotalMinor != row.TotalAmountMinor {
-		return collectionpayment.Plan{}, fmt.Errorf("repayment batch snapshot identity mismatch")
+		return collectionpayment.Plan{}, cerr.Conflict(fmt.Errorf("repaymentbatchuc.planFromRow: repayment batch snapshot identity mismatch"))
 	}
 	return plan, nil
 }
@@ -132,14 +132,14 @@ func (uc *UseCase) persistTransition(ctx context.Context, row repo.RepaymentBatc
 }
 
 func (uc *UseCase) scheduleReconciliation(ctx context.Context, row repo.RepaymentBatchRow,
-	financialID *string, revision int64, reason *string) {
+	financialID *string, revision int64, reason *string) error {
 	poll := uc.now().Add(defaultReconciliationInterval)
 	if reason == nil {
 		reason = row.LastReasonCode
 	}
-	// Best effort on error paths. Persisted STARTING or CREATED still permits
-	// operator recovery; successful remote effects must never be assumed failed.
-	_ = uc.persistTransition(ctx, row, model.ReconcilingRepaymentBatchStatus,
+	// Return scheduling failures as well as the original operation failure.
+	// The prior durable reservation is still recoverable.
+	return uc.persistTransition(ctx, row, model.ReconcilingRepaymentBatchStatus,
 		financialID, revision, &poll, reason)
 }
 

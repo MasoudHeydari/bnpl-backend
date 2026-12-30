@@ -302,6 +302,10 @@ func (uc *UseCase) createForCustomer(
 	if replayed {
 		// A retry never produces new item IDs or a second FC source. Reconcile
 		// handles a previously lost Prepare response using the persisted ID.
+		if existing.FinancialCollectionPaymentID == nil && prepareNeedsExplicitRetry(existing.LastReasonCode) {
+			return repo.RepaymentBatchRow{}, prepareReviewError()
+		}
+
 		return existing, nil
 	}
 
@@ -397,6 +401,11 @@ func (uc *UseCase) createForCustomer(
 	_, prepareErr := uc.PrepareDurably(ctx, plan, key)
 	row, loadErr := uc.load(ctx, batchID)
 	if loadErr == nil {
+		if row.FinancialCollectionPaymentID == nil && (prepareNeedsExplicitRetry(row.LastReasonCode) ||
+			(prepareErr != nil && collectionCommandFailureClass(prepareErr).RequiresOperationalIntervention())) {
+			return repo.RepaymentBatchRow{}, prepareReviewError()
+		}
+
 		return row, nil
 	}
 
@@ -421,6 +430,10 @@ func (uc *UseCase) createForCustomer(
 
 			if !sameCollectionRequest(winnerPlan, selected, single) {
 				return repo.RepaymentBatchRow{}, cerr.Conflict(fmt.Errorf("%s: idempotency key reused for another installment selection", op))
+			}
+
+			if winner.FinancialCollectionPaymentID == nil && prepareNeedsExplicitRetry(winner.LastReasonCode) {
+				return repo.RepaymentBatchRow{}, prepareReviewError()
 			}
 
 			return winner, nil

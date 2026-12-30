@@ -3,6 +3,7 @@ package repaymentbatchuc
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 
 	"github.com/google/uuid"
@@ -127,20 +128,23 @@ func (uc *UseCase) RetryForCustomer(ctx context.Context, subject model.ExternalS
 	}
 	admission, err := uc.runCollectionSepAdmission(ctx, intent, true)
 	if err != nil {
-		uc.scheduleReconciliation(ctx, row, row.FinancialCollectionPaymentID, row.SnapshotRevision, nil)
-		return extcollection.Result{}, err
+		return extcollection.Result{}, errors.Join(err, uc.scheduleReconciliation(ctx, row, row.FinancialCollectionPaymentID, row.SnapshotRevision, nil))
 	}
 	if admission.Status == model.SepRetryRecordedUnconsumed {
 		command := collectionReplacementCommand(intent, admission.ID, urls)
 		if _, err := uc.runCollectionSepReplacement(ctx, command, true); err != nil {
-			uc.scheduleReconciliation(ctx, row, row.FinancialCollectionPaymentID, row.SnapshotRevision, nil)
-			return extcollection.Result{}, err
+			return extcollection.Result{}, errors.Join(err, uc.scheduleReconciliation(ctx, row, row.FinancialCollectionPaymentID, row.SnapshotRevision, nil))
 		}
 	}
 	// Grant and replacement receipt do not imply any financial success.
 	result, err := uc.Reconcile(ctx, row.ID)
-	if err != nil || result.CollectionPaymentID != "" {
+	if err != nil {
+		result.PaymentLink = ""
 		return result, err
+	}
+
+	if result.CollectionPaymentID != "" {
+		return uc.customerActionResult(ctx, id, result)
 	}
 	// An exact authorized replay after local terminal application may still
 	// return historical FC evidence, but must never restart the collection.

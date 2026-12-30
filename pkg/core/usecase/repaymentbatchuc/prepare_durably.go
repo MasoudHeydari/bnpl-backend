@@ -8,6 +8,7 @@ import (
 
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/collectionpayment"
+	extcheckout "github.com/parstis/bnpl-backend/pkg/core/external/checkoutpayment"
 	extcollection "github.com/parstis/bnpl-backend/pkg/core/external/collectionpayment"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
@@ -100,17 +101,19 @@ func (uc *UseCase) PrepareDurably(ctx context.Context, plan collectionpayment.Pl
 		return result, nil
 	}
 
+	if prepareNeedsExplicitRetry(row.LastReasonCode) {
+		return extcollection.Result{}, prepareReviewError()
+	}
+
 	// Prepare itself is FC-idempotent for the immutable source and key. Calling
 	// it again after an unknown outcome cannot create a second collection.
 	result, err := uc.financial.Prepare(ctx, plan, key)
 	if err != nil {
-		uc.scheduleReconciliation(ctx, row, nil, 0, nil)
-		return extcollection.Result{}, err
+		return extcollection.Result{}, errors.Join(err, uc.recordPrepareFailure(ctx, row, err))
 	}
 
 	if _, err := uc.validateAndBindSnapshot(ctx, row, result); err != nil {
-		uc.scheduleReconciliation(ctx, row, nil, 0, nil)
-		return extcollection.Result{}, err
+		return extcollection.Result{}, errors.Join(err, uc.recordPrepareFailure(ctx, row, extcheckout.NewFailure(extcheckout.FailureClassPermanentConflict, err)))
 	}
 
 	// Preparing may race an earlier error path that scheduled reconciliation.
@@ -134,4 +137,46 @@ func (uc *UseCase) PrepareDurably(ctx context.Context, plan collectionpayment.Pl
 		return extcollection.Result{}, err
 	}
 	return result, nil
+}
+
+// A write rejection must be durable before a worker may consider resending the
+// same immutable Prepare. Even a permanent failure proves no monetary outcome;
+// continue read-only source lookup and retain the installment claim.
+func prepareNeedsExplicitRetry(reason *string) bool {
+	return collectionCommandNeedsExplicitRetry("prepare_", reason)
+}
+
+func (uc *UseCase) recordPrepareFailure(ctx context.Context, row repo.RepaymentBatchRow, cause error) error {
+	const op = "repaymentbatchuc.UseCase.recordPrepareFailure"
+	reason := collectionCommandFailureReason("prepare_", cause)
+	return uc.pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
+		return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
+			q := uc.batches.Tx(tx)
+			current, err := q.LockByID(ctx, row.ID)
+			if err != nil {
+				return err
+			}
+
+			if current.FinancialCollectionPaymentID != nil || current.Status.IsTerminal() {
+				// A valid concurrent acceptance outranks any earlier rejection.
+				return nil
+			}
+
+			if current.IdempotencyKey != row.IdempotencyKey || !bytes.Equal(current.Snapshot, row.Snapshot) {
+				return cerr.Conflict(fmt.Errorf("%s: immutable collection identity changed", op))
+			}
+
+			if prepareNeedsExplicitRetry(current.LastReasonCode) {
+				reason = current.LastReasonCode
+			}
+
+			poll := uc.now().Add(defaultReconciliationInterval)
+			if prepareNeedsExplicitRetry(reason) {
+				poll = uc.now().Add(maxReconciliationBackoff)
+			}
+
+			_, err = q.Advance(ctx, current.ID, current.Version, model.ReconcilingRepaymentBatchStatus, nil, 0, &poll, reason, uc.now())
+			return err
+		})
+	})
 }

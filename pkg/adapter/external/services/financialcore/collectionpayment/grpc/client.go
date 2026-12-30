@@ -25,6 +25,7 @@ import (
 	collectionpb "github.com/parstis/bnpl-backend/gen/proto/financial/collectionpayment/v1"
 	commonpb "github.com/parstis/bnpl-backend/gen/proto/financial/common/v1"
 	"github.com/parstis/bnpl-backend/pkg/core/collectionpayment"
+	extcheckout "github.com/parstis/bnpl-backend/pkg/core/external/checkoutpayment"
 	external "github.com/parstis/bnpl-backend/pkg/core/external/collectionpayment"
 )
 
@@ -499,12 +500,12 @@ func parseResult(s *collectionpb.CollectionPaymentStatusResponse) (external.Resu
 func (c *Client) Prepare(ctx context.Context, plan collectionpayment.Plan, key string) (external.Result, error) {
 	req, err := WirePlan(plan, key)
 	if err != nil {
-		return external.Result{}, err
+		return external.Result{}, extcheckout.NewFailure(extcheckout.FailureClassPermanentInvalidInput, err)
 	}
 
 	ctx, cancel, err := c.rpc(ctx)
 	if err != nil {
-		return external.Result{}, err
+		return external.Result{}, extcheckout.NewFailure(extcheckout.FailureClassPermanentFailedPrecondition, err)
 	}
 
 	defer cancel()
@@ -516,15 +517,15 @@ func (c *Client) Prepare(ctx context.Context, plan collectionpayment.Plan, key s
 	r := resultFromSnapshot(s)
 	proof, err := snapshotEvidence(s)
 	if err != nil {
-		return external.Result{}, err
+		return external.Result{}, extcheckout.NewFailure(extcheckout.FailureClassPermanentConflict, err)
 	}
 	expected, err := c.ExpectedSnapshotFingerprint(plan)
 	if err != nil || proof.Fingerprint != expected {
-		return external.Result{}, fmt.Errorf("FC accepted different collection economics")
+		return external.Result{}, extcheckout.NewFailure(extcheckout.FailureClassPermanentConflict, fmt.Errorf("FC accepted different collection economics"))
 	}
 	r.AcceptedSnapshot = &proof
 	if r.CollectionPaymentID == "" || r.SourceID != plan.ID || r.SnapshotRevision < 1 {
-		return external.Result{}, fmt.Errorf("FC Prepare did not return matching durable snapshot")
+		return external.Result{}, extcheckout.NewFailure(extcheckout.FailureClassPermanentConflict, fmt.Errorf("FC Prepare did not return matching durable snapshot"))
 	}
 
 	return r, nil

@@ -2,6 +2,7 @@ package repaymentbatchuc
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/google/uuid"
@@ -78,7 +79,7 @@ func (uc *UseCase) StartPayment(ctx context.Context, id uuid.UUID, key, provider
 		}
 		if expired || row.StartIdempotencyKey == nil || !startNeedsExplicitRetry(row.LastReasonCode) ||
 			result.Status != extcollection.Prepared || !collectionNeverBound(result) {
-			return result, nil
+			return uc.customerActionResult(ctx, id, result)
 		}
 	}
 
@@ -98,20 +99,22 @@ func (uc *UseCase) StartPayment(ctx context.Context, id uuid.UUID, key, provider
 
 	result, err := uc.financial.Start(ctx, *row.FinancialCollectionPaymentID, key, providerCode, urls, row.SnapshotRevision)
 	if err != nil {
-		uc.scheduleReconciliation(ctx, row, row.FinancialCollectionPaymentID, row.SnapshotRevision, startFailureReason(err))
-		return extcollection.Result{}, err
+		return extcollection.Result{}, errors.Join(err, uc.scheduleReconciliation(ctx, row, row.FinancialCollectionPaymentID, row.SnapshotRevision, startFailureReason(err)))
 	}
 
 	row, err = uc.observeStatus(ctx, row, result)
 	if err != nil {
-		uc.scheduleReconciliation(ctx, row, row.FinancialCollectionPaymentID, row.SnapshotRevision, startFailureReason(err))
-		return extcollection.Result{}, err
+		return extcollection.Result{}, errors.Join(err, uc.scheduleReconciliation(ctx, row, row.FinancialCollectionPaymentID, row.SnapshotRevision, startFailureReason(err)))
 	}
 
 	if row.Status.IsTerminal() || row.Status == model.ManualReviewRepaymentBatchStatus {
 		result.PaymentLink = ""
 		return result, nil
 	}
-	uc.scheduleReconciliation(ctx, row, row.FinancialCollectionPaymentID, row.SnapshotRevision, nil)
-	return result, nil
+	if err := uc.scheduleReconciliation(ctx, row, row.FinancialCollectionPaymentID, row.SnapshotRevision, nil); err != nil {
+		result.PaymentLink = ""
+		return result, err
+	}
+
+	return uc.customerActionResult(ctx, id, result)
 }

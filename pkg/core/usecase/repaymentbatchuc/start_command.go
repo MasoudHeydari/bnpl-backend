@@ -54,18 +54,30 @@ func startCommandFromRow(row repo.RepaymentBatchRow) (startCommand, error) {
 // never its diagnostic text. Even definite rejection is not proof that a
 // previously dispatched command left no remote intent.
 func startFailureReason(err error) *string {
+	return collectionCommandFailureReason("start_", err)
+}
+
+func collectionCommandFailureClass(err error) extcheckout.FailureClass {
 	class := extcheckout.FailureClassAmbiguous
 	var classified *extcheckout.ClassifiedFailure
 	if errors.As(err, &classified) {
 		class = classified.Class
 	}
-	reason := "start_" + string(class)
+	return class
+}
+
+func collectionCommandFailureReason(prefix string, err error) *string {
+	reason := prefix + string(collectionCommandFailureClass(err))
 	return &reason
 }
 
 func startNeedsExplicitRetry(reason *string) bool {
-	if reason == nil || !strings.HasPrefix(*reason, "start_") {
+	return collectionCommandNeedsExplicitRetry("start_", reason)
+}
+
+func collectionCommandNeedsExplicitRetry(prefix string, reason *string) bool {
+	if reason == nil || !strings.HasPrefix(*reason, prefix) {
 		return false
 	}
-	return extcheckout.FailureClass(strings.TrimPrefix(*reason, "start_")).RequiresOperationalIntervention()
+	return extcheckout.FailureClass(strings.TrimPrefix(*reason, prefix)).RequiresOperationalIntervention()
 }

@@ -2,6 +2,7 @@ package repaymentbatchuc
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
@@ -26,8 +27,7 @@ func (uc *UseCase) releaseUnstarted(ctx context.Context, row repo.RepaymentBatch
 	input := extcollection.ReleaseInput{CollectionPaymentID: result.CollectionPaymentID, SnapshotRevision: result.SnapshotRevision}
 	receipt, err := uc.financial.ReleaseUnstarted(ctx, input)
 	if err != nil {
-		uc.scheduleReconciliation(ctx, row, row.FinancialCollectionPaymentID, row.SnapshotRevision, nil)
-		return extcollection.Result{}, err
+		return extcollection.Result{}, errors.Join(err, uc.scheduleReconciliation(ctx, row, row.FinancialCollectionPaymentID, row.SnapshotRevision, nil))
 	}
 	if err := receipt.Validate(input); err != nil {
 		return extcollection.Result{}, err
