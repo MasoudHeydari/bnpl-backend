@@ -40,7 +40,14 @@ type RepaymentBatchRow struct {
 type RepaymentBatchQueryer interface {
 	GetByID(ctx context.Context, id uuid.UUID) (RepaymentBatchRow, error)
 	GetByCustomerAndIdempotencyKey(ctx context.Context, customerID model.CustomerID, key string) (RepaymentBatchRow, error)
-	ListReconciliationDue(ctx context.Context, now time.Time, limit int) ([]RepaymentBatchRow, error)
+}
+
+// CollectionReconciliationClaim fences the scheduling reservation independently
+// of the authoritative financial result and the batch version.
+type CollectionReconciliationClaim struct {
+	BatchID    uuid.UUID `db:"batch_id"`
+	Generation int64     `db:"generation"`
+	ClaimUntil time.Time `db:"claim_until"`
 }
 
 // RepaymentBatchTxQueryer protects mutations with a database transaction.
@@ -48,6 +55,8 @@ type RepaymentBatchQueryer interface {
 // Financial collection identity.
 type RepaymentBatchTxQueryer interface {
 	RepaymentBatchQueryer
+	ClaimReconciliationDue(ctx context.Context, now, claimUntil time.Time, limit int) ([]CollectionReconciliationClaim, error)
+	ScheduleReconciliationClaim(ctx context.Context, claim CollectionReconciliationClaim, retryAt time.Time, reason string) error
 	LockByID(ctx context.Context, id uuid.UUID) (RepaymentBatchRow, error)
 	ObserveAggregate(ctx context.Context, id uuid.UUID, expectedVersion, revision int64, at time.Time) (RepaymentBatchRow, error)
 	Create(ctx context.Context, row RepaymentBatchRow, installmentIDs []model.InstallmentID) (RepaymentBatchRow, error)

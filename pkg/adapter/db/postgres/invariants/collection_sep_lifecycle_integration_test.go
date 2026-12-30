@@ -43,6 +43,7 @@ func TestCollectionSepLifecycleHistoricalReceiptAppliesOnce(t *testing.T) {
 
 type lostCollectionCommand struct {
 	extcollection.Client
+	prepareCalls      atomic.Int32
 	losePrepare       bool
 	loseStart         bool
 	loseAdmission     bool
@@ -90,6 +91,7 @@ func (c *lostCollectionCommand) GetByID(ctx context.Context, id string) (extcoll
 }
 
 func (c *lostCollectionCommand) Prepare(ctx context.Context, plan collectionpayment.Plan, key string) (extcollection.Result, error) {
+	c.prepareCalls.Add(1)
 	result, err := c.Client.Prepare(ctx, plan, key)
 	if err == nil && c.losePrepare {
 		c.losePrepare = false

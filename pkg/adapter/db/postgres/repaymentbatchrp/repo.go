@@ -36,9 +36,6 @@ func (q connQueryer) GetByID(ctx context.Context, id uuid.UUID) (repo.RepaymentB
 func (q connQueryer) GetByCustomerAndIdempotencyKey(ctx context.Context, id model.CustomerID, key string) (repo.RepaymentBatchRow, error) {
 	return GetByCustomerAndIdempotencyKey(ctx, q.Conn, id, key)
 }
-func (q connQueryer) ListReconciliationDue(ctx context.Context, now time.Time, limit int) ([]repo.RepaymentBatchRow, error) {
-	return ListReconciliationDue(ctx, q.Conn, now, limit)
-}
 func (q txQueryer) GetByID(ctx context.Context, id uuid.UUID) (repo.RepaymentBatchRow, error) {
 	return GetByID(ctx, q.Tx, id)
 }
@@ -48,9 +45,14 @@ func (q txQueryer) LockByID(ctx context.Context, id uuid.UUID) (repo.RepaymentBa
 func (q txQueryer) GetByCustomerAndIdempotencyKey(ctx context.Context, id model.CustomerID, key string) (repo.RepaymentBatchRow, error) {
 	return GetByCustomerAndIdempotencyKey(ctx, q.Tx, id, key)
 }
-func (q txQueryer) ListReconciliationDue(ctx context.Context, now time.Time, limit int) ([]repo.RepaymentBatchRow, error) {
-	return ListReconciliationDue(ctx, q.Tx, now, limit)
+func (q txQueryer) ClaimReconciliationDue(ctx context.Context, now, claimUntil time.Time, limit int) ([]repo.CollectionReconciliationClaim, error) {
+	return ClaimReconciliationDue(ctx, q.Tx, now, claimUntil, limit)
 }
+
+func (q txQueryer) ScheduleReconciliationClaim(ctx context.Context, claim repo.CollectionReconciliationClaim, retryAt time.Time, reason string) error {
+	return ScheduleReconciliationClaim(ctx, q.Tx, claim, retryAt, reason)
+}
+
 func (q txQueryer) Create(ctx context.Context, row repo.RepaymentBatchRow, ids []model.InstallmentID) (repo.RepaymentBatchRow, error) {
 	return Create(ctx, q.Tx, row, ids)
 }

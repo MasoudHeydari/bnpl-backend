@@ -245,6 +245,7 @@ var privileges = []TablePrivilegePolicy{
 		Operations:  []Operation{SelectOperation, InsertOperation},
 		UpdateColumns: []string{
 			"financial_collection_payment_id", "last_aggregate_revision", "last_reason_code", "next_reconciliation_at",
+			"reconciliation_generation", "reconciliation_retry_reason",
 			"released_at", "snapshot_accepted_at", "snapshot_expires_at", "snapshot_fingerprint",
 			"snapshot_revision", "start_fingerprint", "start_idempotency_key", "start_request", "status",
 			"updated_at", "version",

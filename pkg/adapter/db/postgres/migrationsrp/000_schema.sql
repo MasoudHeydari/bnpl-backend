@@ -6013,6 +6013,8 @@ CREATE TABLE IF NOT EXISTS repayment_batches (
     snapshot_expires_at timestamptz NULL,
     released_at timestamptz NULL,
     next_reconciliation_at timestamptz NULL,
+    reconciliation_generation bigint NOT NULL DEFAULT 0 CHECK (reconciliation_generation >= 0),
+    reconciliation_retry_reason text NULL,
     last_reason_code text NULL,
     -- First StartCollectionPayment parameters are immutable across retries.
     start_idempotency_key text NULL,
@@ -8951,6 +8953,8 @@ GRANT UPDATE (
     last_aggregate_revision,
     last_reason_code,
     next_reconciliation_at,
+    reconciliation_generation,
+    reconciliation_retry_reason,
     released_at,
     snapshot_accepted_at,
     snapshot_expires_at,

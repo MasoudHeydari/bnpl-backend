@@ -347,6 +347,86 @@ func (_c *RepaymentBatchTxQueryer_BindStart_Call) RunAndReturn(run func(ctx cont
 	return _c
 }
 
+// ClaimReconciliationDue provides a mock function for the type RepaymentBatchTxQueryer
+func (_mock *RepaymentBatchTxQueryer) ClaimReconciliationDue(ctx context.Context, now time.Time, claimUntil time.Time, limit int) ([]repo.CollectionReconciliationClaim, error) {
+	ret := _mock.Called(ctx, now, claimUntil, limit)
+
+	if len(ret) == 0 {
+		panic("no return value specified for ClaimReconciliationDue")
+	}
+
+	var r0 []repo.CollectionReconciliationClaim
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, time.Time, time.Time, int) ([]repo.CollectionReconciliationClaim, error)); ok {
+		return returnFunc(ctx, now, claimUntil, limit)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, time.Time, time.Time, int) []repo.CollectionReconciliationClaim); ok {
+		r0 = returnFunc(ctx, now, claimUntil, limit)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).([]repo.CollectionReconciliationClaim)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, time.Time, time.Time, int) error); ok {
+		r1 = returnFunc(ctx, now, claimUntil, limit)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// RepaymentBatchTxQueryer_ClaimReconciliationDue_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ClaimReconciliationDue'
+type RepaymentBatchTxQueryer_ClaimReconciliationDue_Call struct {
+	*mock.Call
+}
+
+// ClaimReconciliationDue is a helper method to define mock.On call
+//   - ctx context.Context
+//   - now time.Time
+//   - claimUntil time.Time
+//   - limit int
+func (_e *RepaymentBatchTxQueryer_Expecter) ClaimReconciliationDue(ctx any, now any, claimUntil any, limit any) *RepaymentBatchTxQueryer_ClaimReconciliationDue_Call {
+	return &RepaymentBatchTxQueryer_ClaimReconciliationDue_Call{Call: _e.mock.On("ClaimReconciliationDue", ctx, now, claimUntil, limit)}
+}
+
+func (_c *RepaymentBatchTxQueryer_ClaimReconciliationDue_Call) Run(run func(ctx context.Context, now time.Time, claimUntil time.Time, limit int)) *RepaymentBatchTxQueryer_ClaimReconciliationDue_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 time.Time
+		if args[1] != nil {
+			arg1 = args[1].(time.Time)
+		}
+		var arg2 time.Time
+		if args[2] != nil {
+			arg2 = args[2].(time.Time)
+		}
+		var arg3 int
+		if args[3] != nil {
+			arg3 = args[3].(int)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+			arg3,
+		)
+	})
+	return _c
+}
+
+func (_c *RepaymentBatchTxQueryer_ClaimReconciliationDue_Call) Return(collectionReconciliationClaims []repo.CollectionReconciliationClaim, err error) *RepaymentBatchTxQueryer_ClaimReconciliationDue_Call {
+	_c.Call.Return(collectionReconciliationClaims, err)
+	return _c
+}
+
+func (_c *RepaymentBatchTxQueryer_ClaimReconciliationDue_Call) RunAndReturn(run func(ctx context.Context, now time.Time, claimUntil time.Time, limit int) ([]repo.CollectionReconciliationClaim, error)) *RepaymentBatchTxQueryer_ClaimReconciliationDue_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // Create provides a mock function for the type RepaymentBatchTxQueryer
 func (_mock *RepaymentBatchTxQueryer) Create(ctx context.Context, row repo.RepaymentBatchRow, installmentIDs []model.InstallmentID) (repo.RepaymentBatchRow, error) {
 	ret := _mock.Called(ctx, row, installmentIDs)
@@ -553,80 +633,6 @@ func (_c *RepaymentBatchTxQueryer_GetByID_Call) Return(repaymentBatchRow repo.Re
 }
 
 func (_c *RepaymentBatchTxQueryer_GetByID_Call) RunAndReturn(run func(ctx context.Context, id uuid.UUID) (repo.RepaymentBatchRow, error)) *RepaymentBatchTxQueryer_GetByID_Call {
-	_c.Call.Return(run)
-	return _c
-}
-
-// ListReconciliationDue provides a mock function for the type RepaymentBatchTxQueryer
-func (_mock *RepaymentBatchTxQueryer) ListReconciliationDue(ctx context.Context, now time.Time, limit int) ([]repo.RepaymentBatchRow, error) {
-	ret := _mock.Called(ctx, now, limit)
-
-	if len(ret) == 0 {
-		panic("no return value specified for ListReconciliationDue")
-	}
-
-	var r0 []repo.RepaymentBatchRow
-	var r1 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, time.Time, int) ([]repo.RepaymentBatchRow, error)); ok {
-		return returnFunc(ctx, now, limit)
-	}
-	if returnFunc, ok := ret.Get(0).(func(context.Context, time.Time, int) []repo.RepaymentBatchRow); ok {
-		r0 = returnFunc(ctx, now, limit)
-	} else {
-		if ret.Get(0) != nil {
-			r0 = ret.Get(0).([]repo.RepaymentBatchRow)
-		}
-	}
-	if returnFunc, ok := ret.Get(1).(func(context.Context, time.Time, int) error); ok {
-		r1 = returnFunc(ctx, now, limit)
-	} else {
-		r1 = ret.Error(1)
-	}
-	return r0, r1
-}
-
-// RepaymentBatchTxQueryer_ListReconciliationDue_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ListReconciliationDue'
-type RepaymentBatchTxQueryer_ListReconciliationDue_Call struct {
-	*mock.Call
-}
-
-// ListReconciliationDue is a helper method to define mock.On call
-//   - ctx context.Context
-//   - now time.Time
-//   - limit int
-func (_e *RepaymentBatchTxQueryer_Expecter) ListReconciliationDue(ctx any, now any, limit any) *RepaymentBatchTxQueryer_ListReconciliationDue_Call {
-	return &RepaymentBatchTxQueryer_ListReconciliationDue_Call{Call: _e.mock.On("ListReconciliationDue", ctx, now, limit)}
-}
-
-func (_c *RepaymentBatchTxQueryer_ListReconciliationDue_Call) Run(run func(ctx context.Context, now time.Time, limit int)) *RepaymentBatchTxQueryer_ListReconciliationDue_Call {
-	_c.Call.Run(func(args mock.Arguments) {
-		var arg0 context.Context
-		if args[0] != nil {
-			arg0 = args[0].(context.Context)
-		}
-		var arg1 time.Time
-		if args[1] != nil {
-			arg1 = args[1].(time.Time)
-		}
-		var arg2 int
-		if args[2] != nil {
-			arg2 = args[2].(int)
-		}
-		run(
-			arg0,
-			arg1,
-			arg2,
-		)
-	})
-	return _c
-}
-
-func (_c *RepaymentBatchTxQueryer_ListReconciliationDue_Call) Return(repaymentBatchRows []repo.RepaymentBatchRow, err error) *RepaymentBatchTxQueryer_ListReconciliationDue_Call {
-	_c.Call.Return(repaymentBatchRows, err)
-	return _c
-}
-
-func (_c *RepaymentBatchTxQueryer_ListReconciliationDue_Call) RunAndReturn(run func(ctx context.Context, now time.Time, limit int) ([]repo.RepaymentBatchRow, error)) *RepaymentBatchTxQueryer_ListReconciliationDue_Call {
 	_c.Call.Return(run)
 	return _c
 }
@@ -1047,6 +1053,75 @@ func (_c *RepaymentBatchTxQueryer_ReleaseClaims_Call) Return(err error) *Repayme
 }
 
 func (_c *RepaymentBatchTxQueryer_ReleaseClaims_Call) RunAndReturn(run func(ctx context.Context, id uuid.UUID, at time.Time) error) *RepaymentBatchTxQueryer_ReleaseClaims_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// ScheduleReconciliationClaim provides a mock function for the type RepaymentBatchTxQueryer
+func (_mock *RepaymentBatchTxQueryer) ScheduleReconciliationClaim(ctx context.Context, claim repo.CollectionReconciliationClaim, retryAt time.Time, reason string) error {
+	ret := _mock.Called(ctx, claim, retryAt, reason)
+
+	if len(ret) == 0 {
+		panic("no return value specified for ScheduleReconciliationClaim")
+	}
+
+	var r0 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, repo.CollectionReconciliationClaim, time.Time, string) error); ok {
+		r0 = returnFunc(ctx, claim, retryAt, reason)
+	} else {
+		r0 = ret.Error(0)
+	}
+	return r0
+}
+
+// RepaymentBatchTxQueryer_ScheduleReconciliationClaim_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ScheduleReconciliationClaim'
+type RepaymentBatchTxQueryer_ScheduleReconciliationClaim_Call struct {
+	*mock.Call
+}
+
+// ScheduleReconciliationClaim is a helper method to define mock.On call
+//   - ctx context.Context
+//   - claim repo.CollectionReconciliationClaim
+//   - retryAt time.Time
+//   - reason string
+func (_e *RepaymentBatchTxQueryer_Expecter) ScheduleReconciliationClaim(ctx any, claim any, retryAt any, reason any) *RepaymentBatchTxQueryer_ScheduleReconciliationClaim_Call {
+	return &RepaymentBatchTxQueryer_ScheduleReconciliationClaim_Call{Call: _e.mock.On("ScheduleReconciliationClaim", ctx, claim, retryAt, reason)}
+}
+
+func (_c *RepaymentBatchTxQueryer_ScheduleReconciliationClaim_Call) Run(run func(ctx context.Context, claim repo.CollectionReconciliationClaim, retryAt time.Time, reason string)) *RepaymentBatchTxQueryer_ScheduleReconciliationClaim_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 repo.CollectionReconciliationClaim
+		if args[1] != nil {
+			arg1 = args[1].(repo.CollectionReconciliationClaim)
+		}
+		var arg2 time.Time
+		if args[2] != nil {
+			arg2 = args[2].(time.Time)
+		}
+		var arg3 string
+		if args[3] != nil {
+			arg3 = args[3].(string)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+			arg3,
+		)
+	})
+	return _c
+}
+
+func (_c *RepaymentBatchTxQueryer_ScheduleReconciliationClaim_Call) Return(err error) *RepaymentBatchTxQueryer_ScheduleReconciliationClaim_Call {
+	_c.Call.Return(err)
+	return _c
+}
+
+func (_c *RepaymentBatchTxQueryer_ScheduleReconciliationClaim_Call) RunAndReturn(run func(ctx context.Context, claim repo.CollectionReconciliationClaim, retryAt time.Time, reason string) error) *RepaymentBatchTxQueryer_ScheduleReconciliationClaim_Call {
 	_c.Call.Return(run)
 	return _c
 }

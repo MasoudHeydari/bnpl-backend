@@ -80,40 +80,61 @@ func (p *collectionPerfPort) GetBySource(ctx context.Context, id uuid.UUID) (ext
 	return p.Client.GetBySource(ctx, id)
 }
 
+type monthlyCollectionFixture struct {
+	f                *fixture
+	clk              *clock.Fixed
+	fc               *financialcorefake.Client
+	subject          uuid.UUID
+	merchant         uuid.UUID
+	externalCustomer uuid.UUID
+	selected         []model.InstallmentID
+}
+
+// seedMonthlyCollectionFixtures creates the existing legitimate one-installment
+// monthly contract shape; queue and performance regressions share this setup.
+func seedMonthlyCollectionFixtures(t *testing.T, n int) monthlyCollectionFixture {
+	t.Helper()
+	f := newFixtureWithInstallmentShape(t, true, 1, 1, 100, model.PayNextMonthCreditKind)
+	ctx := f.ctx
+	now := time.Now().UTC().Truncate(time.Microsecond)
+	clk := clock.NewFixed(now, time.UTC)
+	var externalCustomer, subject, merchant, account uuid.UUID
+	require.NoError(t, f.pool.Pool.QueryRow(ctx, `SELECT p.external_customer_id,p.external_subject_id,m.external_merchant_id,c.credit_account_id FROM contracts c JOIN customer_profiles p ON p.id=c.customer_id JOIN merchant_profiles m ON m.id=c.merchant_profile_id WHERE c.id=$1`, f.contract).Scan(&externalCustomer, &subject, &merchant, &account))
+	f.exec(t, "UPDATE credit_accounts SET limit_amount_minor=$2,exposure_amount_minor=$2 WHERE id=$1", account, 100*n)
+	fc, err := financialcorefake.New(financialcorefake.Config{}, &clk)
+	require.NoError(t, err)
+	selected := make([]model.InstallmentID, 0, n)
+	for i := 0; i < n; i++ {
+		contract, installment := f.contract, f.installment
+		if i != 0 {
+			decision := uuid.New()
+			contract, installment = uuid.New(), uuid.New()
+			f.exec(t, `INSERT INTO decisions(id,type,target_type,target_id,outcome,reason_codes,policy_id,policy_version,jurisdiction,actor_type,decided_at,idempotency_key,idempotency_fingerprint)
+SELECT $1,d.type,d.target_type,d.target_id,d.outcome,d.reason_codes,d.policy_id,d.policy_version,d.jurisdiction,d.actor_type,d.decided_at,$2,d.idempotency_fingerprint FROM decisions d JOIN contracts c ON c.decision_id=d.id WHERE c.id=$3`, decision, uuid.NewString(), f.contract)
+			f.exec(t, `INSERT INTO contracts(id,decision_id,checkout_key,customer_id,credit_account_id,merchant_profile_id,purchase_channel,credit_kind,financing_plan_version_id,financing_plan_code,agreement_id,agreement_template_id,agreement_template_version,currency,requested_amount_minor,approved_financed_amount_minor,installment_count,payable_now_amount_minor,remaining_principal_amount_minor,status,expires_at,activated_at)
+SELECT $1,$2,$3,customer_id,credit_account_id,merchant_profile_id,purchase_channel,credit_kind,financing_plan_version_id,financing_plan_code,agreement_id,agreement_template_id,agreement_template_version,currency,requested_amount_minor,approved_financed_amount_minor,installment_count,payable_now_amount_minor,remaining_principal_amount_minor,status,expires_at,activated_at FROM contracts WHERE id=$4`, contract, decision, uuid.NewString(), f.contract)
+			f.exec(t, `INSERT INTO installments(id,decision_id,contract_id,customer_id,merchant_profile_id,installment_order,currency,principal_amount_minor,total_amount_minor,due_at,grace_period_days,collections_policy_id,collections_policy_version,collections_default_after_days,status)
+SELECT $1,$2,$3,customer_id,merchant_profile_id,installment_order,currency,principal_amount_minor,total_amount_minor,due_at,grace_period_days,collections_policy_id,collections_policy_version,collections_default_after_days,status FROM installments WHERE id=$4`, installment, decision, contract, f.installment)
+		}
+		f.exec(t, insertPayoutQuoteSQL, contract, 3)
+		entitlement, err := fc.RecordMerchantEntitlement(ctx, extcheckout.RecordMerchantEntitlementInput{SourceType: "bnpl_contract", SourceID: contract.String(), ExternalMerchantID: merchant.String(), ExternalCustomerID: externalCustomer.String(), Currency: "IRR", ReceivableAmountMinor: 100, MerchantPayableAmountMinor: 100, MerchantTransactionFeeAmountMinor: 3})
+		require.NoError(t, err)
+		f.exec(t, "UPDATE contracts SET financial_merchant_entitlement_id=$2 WHERE id=$1", contract, entitlement.MerchantEntitlementID)
+		selected = append(selected, model.InstallmentID(installment))
+	}
+	return monthlyCollectionFixture{f: f, clk: &clk, fc: fc, subject: subject, merchant: merchant, externalCustomer: externalCustomer, selected: selected}
+}
+
 // Each Item represents a legitimate one-installment monthly contract in an
 // isolated schema. The API maximum is 50 Items across contracts; no single
 // Financing Plan exceeds the product's one-month installment limit.
 func TestCollectionPerformanceItemCounts(t *testing.T) {
 	for _, n := range []int{1, 3, 5, 10, 20, 50} {
 		t.Run(fmt.Sprintf("items-%d", n), func(t *testing.T) {
-			f := newFixtureWithInstallmentShape(t, true, 1, 1, 100, model.PayNextMonthCreditKind)
+			seed := seedMonthlyCollectionFixtures(t, n)
+			f, clk, fc := seed.f, seed.clk, seed.fc
 			ctx := f.ctx
-			now := time.Now().UTC().Truncate(time.Microsecond)
-			clk := clock.NewFixed(now, time.UTC)
-			var externalCustomer, subject, merchant, account uuid.UUID
-			require.NoError(t, f.pool.Pool.QueryRow(ctx, `SELECT p.external_customer_id,p.external_subject_id,m.external_merchant_id,c.credit_account_id FROM contracts c JOIN customer_profiles p ON p.id=c.customer_id JOIN merchant_profiles m ON m.id=c.merchant_profile_id WHERE c.id=$1`, f.contract).Scan(&externalCustomer, &subject, &merchant, &account))
-			f.exec(t, "UPDATE credit_accounts SET limit_amount_minor=$2,exposure_amount_minor=$2 WHERE id=$1", account, 100*n)
-			fc, err := financialcorefake.New(financialcorefake.Config{}, &clk)
-			require.NoError(t, err)
-			selected := make([]model.InstallmentID, 0, n)
-			for i := 0; i < n; i++ {
-				contract, installment := f.contract, f.installment
-				if i != 0 {
-					decision := uuid.New()
-					contract, installment = uuid.New(), uuid.New()
-					f.exec(t, `INSERT INTO decisions(id,type,target_type,target_id,outcome,reason_codes,policy_id,policy_version,jurisdiction,actor_type,decided_at,idempotency_key,idempotency_fingerprint)
-SELECT $1,d.type,d.target_type,d.target_id,d.outcome,d.reason_codes,d.policy_id,d.policy_version,d.jurisdiction,d.actor_type,d.decided_at,$2,d.idempotency_fingerprint FROM decisions d JOIN contracts c ON c.decision_id=d.id WHERE c.id=$3`, decision, uuid.NewString(), f.contract)
-					f.exec(t, `INSERT INTO contracts(id,decision_id,checkout_key,customer_id,credit_account_id,merchant_profile_id,purchase_channel,credit_kind,financing_plan_version_id,financing_plan_code,agreement_id,agreement_template_id,agreement_template_version,currency,requested_amount_minor,approved_financed_amount_minor,installment_count,payable_now_amount_minor,remaining_principal_amount_minor,status,expires_at,activated_at)
-SELECT $1,$2,$3,customer_id,credit_account_id,merchant_profile_id,purchase_channel,credit_kind,financing_plan_version_id,financing_plan_code,agreement_id,agreement_template_id,agreement_template_version,currency,requested_amount_minor,approved_financed_amount_minor,installment_count,payable_now_amount_minor,remaining_principal_amount_minor,status,expires_at,activated_at FROM contracts WHERE id=$4`, contract, decision, uuid.NewString(), f.contract)
-					f.exec(t, `INSERT INTO installments(id,decision_id,contract_id,customer_id,merchant_profile_id,installment_order,currency,principal_amount_minor,total_amount_minor,due_at,grace_period_days,collections_policy_id,collections_policy_version,collections_default_after_days,status)
-SELECT $1,$2,$3,customer_id,merchant_profile_id,installment_order,currency,principal_amount_minor,total_amount_minor,due_at,grace_period_days,collections_policy_id,collections_policy_version,collections_default_after_days,status FROM installments WHERE id=$4`, installment, decision, contract, f.installment)
-				}
-				f.exec(t, insertPayoutQuoteSQL, contract, 3)
-				entitlement, err := fc.RecordMerchantEntitlement(ctx, extcheckout.RecordMerchantEntitlementInput{SourceType: "bnpl_contract", SourceID: contract.String(), ExternalMerchantID: merchant.String(), ExternalCustomerID: externalCustomer.String(), Currency: "IRR", ReceivableAmountMinor: 100, MerchantPayableAmountMinor: 100, MerchantTransactionFeeAmountMinor: 3})
-				require.NoError(t, err)
-				f.exec(t, "UPDATE contracts SET financial_merchant_entitlement_id=$2 WHERE id=$1", contract, entitlement.MerchantEntitlementID)
-				selected = append(selected, model.InstallmentID(installment))
-			}
+			subject, merchant, selected := seed.subject, seed.merchant, seed.selected
 			trace := &collectionPerfTrace{}
 			cfg := f.pool.Config()
 			cfg.ConnConfig.Tracer = trace
@@ -122,9 +143,9 @@ SELECT $1,$2,$3,customer_id,merchant_profile_id,installment_order,currency,princ
 			defer pool.Close()
 			port := &collectionPerfPort{Client: fc}
 			batches, ids := repaymentbatchrp.New(), uuidgen.New()
-			applier, err := repaymentbatchuc.NewDefaultPostedApplier(customerprofilerp.New(), contractrp.New(), installmentrp.New(), installmentchargerp.New(), creditaccountrp.New(), paymentattemptrp.New(), batches, ids, &clk)
+			applier, err := repaymentbatchuc.NewDefaultPostedApplier(customerprofilerp.New(), contractrp.New(), installmentrp.New(), installmentchargerp.New(), creditaccountrp.New(), paymentattemptrp.New(), batches, ids, clk)
 			require.NoError(t, err)
-			uc, err := repaymentbatchuc.New(pool, batches, port, financialcommandexecutionrp.New(), customerprofilerp.New(), installmentrp.New(), contractrp.New(), creditaccountrp.New(), merchantprofilerp.New(), installmentchargerp.New(), ids, applier, &clk, func(context.Context, model.CustomerID) error { return nil })
+			uc, err := repaymentbatchuc.New(pool, batches, port, financialcommandexecutionrp.New(), customerprofilerp.New(), installmentrp.New(), contractrp.New(), creditaccountrp.New(), merchantprofilerp.New(), installmentchargerp.New(), ids, applier, clk, func(context.Context, model.CustomerID) error { return nil })
 			require.NoError(t, err)
 			resolver, err := repaymentbatchuc.NewPrincipalFinancialInstructionsResolver(ids)
 			require.NoError(t, err)

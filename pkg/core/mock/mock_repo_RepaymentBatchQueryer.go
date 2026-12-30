@@ -6,7 +6,6 @@ package mock
 
 import (
 	"context"
-	"time"
 
 	"github.com/google/uuid"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
@@ -175,80 +174,6 @@ func (_c *RepaymentBatchQueryer_GetByID_Call) Return(repaymentBatchRow repo.Repa
 }
 
 func (_c *RepaymentBatchQueryer_GetByID_Call) RunAndReturn(run func(ctx context.Context, id uuid.UUID) (repo.RepaymentBatchRow, error)) *RepaymentBatchQueryer_GetByID_Call {
-	_c.Call.Return(run)
-	return _c
-}
-
-// ListReconciliationDue provides a mock function for the type RepaymentBatchQueryer
-func (_mock *RepaymentBatchQueryer) ListReconciliationDue(ctx context.Context, now time.Time, limit int) ([]repo.RepaymentBatchRow, error) {
-	ret := _mock.Called(ctx, now, limit)
-
-	if len(ret) == 0 {
-		panic("no return value specified for ListReconciliationDue")
-	}
-
-	var r0 []repo.RepaymentBatchRow
-	var r1 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, time.Time, int) ([]repo.RepaymentBatchRow, error)); ok {
-		return returnFunc(ctx, now, limit)
-	}
-	if returnFunc, ok := ret.Get(0).(func(context.Context, time.Time, int) []repo.RepaymentBatchRow); ok {
-		r0 = returnFunc(ctx, now, limit)
-	} else {
-		if ret.Get(0) != nil {
-			r0 = ret.Get(0).([]repo.RepaymentBatchRow)
-		}
-	}
-	if returnFunc, ok := ret.Get(1).(func(context.Context, time.Time, int) error); ok {
-		r1 = returnFunc(ctx, now, limit)
-	} else {
-		r1 = ret.Error(1)
-	}
-	return r0, r1
-}
-
-// RepaymentBatchQueryer_ListReconciliationDue_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ListReconciliationDue'
-type RepaymentBatchQueryer_ListReconciliationDue_Call struct {
-	*mock.Call
-}
-
-// ListReconciliationDue is a helper method to define mock.On call
-//   - ctx context.Context
-//   - now time.Time
-//   - limit int
-func (_e *RepaymentBatchQueryer_Expecter) ListReconciliationDue(ctx any, now any, limit any) *RepaymentBatchQueryer_ListReconciliationDue_Call {
-	return &RepaymentBatchQueryer_ListReconciliationDue_Call{Call: _e.mock.On("ListReconciliationDue", ctx, now, limit)}
-}
-
-func (_c *RepaymentBatchQueryer_ListReconciliationDue_Call) Run(run func(ctx context.Context, now time.Time, limit int)) *RepaymentBatchQueryer_ListReconciliationDue_Call {
-	_c.Call.Run(func(args mock.Arguments) {
-		var arg0 context.Context
-		if args[0] != nil {
-			arg0 = args[0].(context.Context)
-		}
-		var arg1 time.Time
-		if args[1] != nil {
-			arg1 = args[1].(time.Time)
-		}
-		var arg2 int
-		if args[2] != nil {
-			arg2 = args[2].(int)
-		}
-		run(
-			arg0,
-			arg1,
-			arg2,
-		)
-	})
-	return _c
-}
-
-func (_c *RepaymentBatchQueryer_ListReconciliationDue_Call) Return(repaymentBatchRows []repo.RepaymentBatchRow, err error) *RepaymentBatchQueryer_ListReconciliationDue_Call {
-	_c.Call.Return(repaymentBatchRows, err)
-	return _c
-}
-
-func (_c *RepaymentBatchQueryer_ListReconciliationDue_Call) RunAndReturn(run func(ctx context.Context, now time.Time, limit int) ([]repo.RepaymentBatchRow, error)) *RepaymentBatchQueryer_ListReconciliationDue_Call {
 	_c.Call.Return(run)
 	return _c
 }

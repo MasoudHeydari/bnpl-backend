@@ -47,18 +47,48 @@ func GetByCustomerAndIdempotencyKey[Q postgres.Queryer](
 	return postgres.QueryOne[repo.RepaymentBatchRow](ctx, q, "get batch by idempotency key", query, customerID, key)
 }
 
-func ListReconciliationDue[Q postgres.Queryer](
-	ctx context.Context, q Q, now time.Time, limit int,
-) ([]repo.RepaymentBatchRow, error) {
-	if limit < 1 {
-		return nil, cerr.InvalidArgument(fmt.Errorf("reconciliation batch size must be positive"))
+// ClaimReconciliationDue reserves scheduling work in a short transaction.
+// Moving the due time before RPC prevents poison rows and crashes from
+// starving the queue. The immutable snapshot and claims are not changed.
+func ClaimReconciliationDue[Q postgres.Queryer](
+	ctx context.Context, q Q, now, claimUntil time.Time, limit int,
+) ([]repo.CollectionReconciliationClaim, error) {
+	const op = "repaymentbatchrp.ClaimReconciliationDue"
+	if limit < 1 || now.IsZero() || !claimUntil.After(now) {
+		return nil, cerr.InvalidArgument(fmt.Errorf("%s: invalid reconciliation claim bounds", op))
 	}
 
-	const query = `SELECT` + columns + ` FROM repayment_batches
-	WHERE next_reconciliation_at <= $1
-	AND status IN ('created','prepared','starting','requires_action','reconciling','accounting_pending')
-	ORDER BY next_reconciliation_at,id LIMIT $2`
-	return postgres.QueryAll[repo.RepaymentBatchRow](ctx, q, "list repayment batches due", query, now, limit)
+	const query = `WITH candidates AS (
+SELECT id FROM repayment_batches
+WHERE next_reconciliation_at <= $1
+AND status IN ('created','prepared','starting','requires_action','reconciling','accounting_pending')
+ORDER BY next_reconciliation_at,id LIMIT $3 FOR UPDATE SKIP LOCKED
+), claimed AS (
+UPDATE repayment_batches b
+SET reconciliation_generation=b.reconciliation_generation+1,next_reconciliation_at=$2,version=b.version+1
+FROM candidates c WHERE b.id=c.id
+RETURNING b.id AS batch_id,b.reconciliation_generation AS generation,b.next_reconciliation_at AS claim_until
+)
+SELECT batch_id,generation,claim_until FROM claimed`
+	return postgres.QueryAll[repo.CollectionReconciliationClaim](ctx, q, "claim repayment batches due", query, now.UTC(), claimUntil.UTC(), limit)
+}
+
+// ScheduleReconciliationClaim only updates the exact outstanding reservation.
+// A later claim, an authoritative business transition, or a direct API retry
+// may have replaced the due time. Never overwrite their newer schedule.
+func ScheduleReconciliationClaim[Q postgres.Queryer](
+	ctx context.Context, q Q, claim repo.CollectionReconciliationClaim, retryAt time.Time, reason string,
+) error {
+	const op = "repaymentbatchrp.ScheduleReconciliationClaim"
+	if claim.BatchID == uuid.Nil || claim.Generation <= 0 || claim.ClaimUntil.IsZero() || retryAt.IsZero() || reason == "" {
+		return cerr.InvalidArgument(fmt.Errorf("%s: invalid reconciliation retry", op))
+	}
+
+	const query = `UPDATE repayment_batches SET next_reconciliation_at=$4,reconciliation_retry_reason=$5,version=version+1
+WHERE id=$1 AND reconciliation_generation=$2 AND next_reconciliation_at=$3
+AND status IN ('created','prepared','starting','requires_action','reconciling','accounting_pending')`
+	_, err := q.Exec(ctx, query, claim.BatchID, claim.Generation, claim.ClaimUntil.UTC(), retryAt.UTC(), reason)
+	return err
 }
 
 // Create reserves all installment identities in the SAME local database tx
