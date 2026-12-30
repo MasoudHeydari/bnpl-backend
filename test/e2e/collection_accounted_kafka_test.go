@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/IBM/sarama"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 
@@ -85,6 +86,72 @@ func TestE2E_CollectionAccountedKafkaAndPolling(t *testing.T) {
 	require.NoError(t, awaitEarlyPaymentDelivery(t, deliveries).err)
 	require.Eventually(t, func() bool { return broker.committedOffset(t) >= 3 }, 10*time.Second, 100*time.Millisecond)
 	broker.assertNoQuarantine(t)
+
+	// Reject mismatched evidence through the real consumer quarantine path,
+	// including a conflicting payload using an already delivered event ID.
+	// These are distinct broker messages, not decoder-only substitutes.
+	for _, tc := range []struct {
+		name        string
+		header      string
+		value       []byte
+		field       string
+		replacement any
+	}{
+		{name: "missing event type", header: "x-event-type"},
+		{name: "invalid event id", header: "x-event-id", value: []byte("invalid")},
+		{name: "missing event id", header: "x-event-id"},
+		{name: "malformed payload", value: []byte("{")},
+		{name: "wrong amount", field: "amount_minor", replacement: principal + 1},
+		{name: "wrong currency", field: "currency", replacement: "USD"},
+		{name: "wrong snapshot revision", field: "snapshot_revision", replacement: result.SnapshotRevision + 1},
+		{name: "wrong intent", field: "payment_intent_id", replacement: uuid.NewString()},
+		{name: "wrong attempt", field: "payment_attempt_id", replacement: uuid.NewString()},
+		{name: "invalid journal locator", field: "journal_entry_id", replacement: uuid.Nil.String()},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			broken := messaging.Message{Headers: map[string][]byte{"x-event-id": msg.Headers["x-event-id"], "x-event-type": msg.Headers["x-event-type"]}, Value: msg.Value}
+			if tc.header != "" {
+				if tc.value == nil {
+					delete(broken.Headers, tc.header)
+				} else {
+					broken.Headers[tc.header] = tc.value
+				}
+			} else if tc.field != "" {
+				var fields map[string]json.RawMessage
+				require.NoError(t, json.Unmarshal(msg.Value, &fields))
+				fields[tc.field], err = json.Marshal(tc.replacement)
+				require.NoError(t, err)
+				broken.Value, err = json.Marshal(fields)
+				require.NoError(t, err)
+			} else {
+				broken.Value = tc.value
+			}
+			require.NoError(t, broker.producer.Publish(fx.ctx, broker.inputTopic, broken))
+			delivery := awaitEarlyPaymentDelivery(t, deliveries)
+			require.Error(t, delivery.err)
+			require.True(t, messaging.IsNonRetryable(delivery.err))
+		})
+	}
+	// Other event types share the FC topic but cannot authorize Collection.
+	other := messaging.Message{Headers: map[string][]byte{"x-event-type": []byte("financial.unrelated.v1")}, Value: []byte("{}")}
+	require.NoError(t, broker.producer.Publish(fx.ctx, broker.inputTopic, other))
+	require.NoError(t, awaitEarlyPaymentDelivery(t, deliveries).err)
+	require.Eventually(t, func() bool { return broker.committedOffset(t) >= 14 }, 10*time.Second, 100*time.Millisecond)
+	client, err := sarama.NewClient([]string{broker.addr}, sarama.NewConfig())
+	require.NoError(t, err)
+	defer func() { require.NoError(t, client.Close()) }()
+	end, err := client.GetOffset(broker.quarantineTopic, 0, sarama.OffsetNewest)
+	require.NoError(t, err)
+	require.EqualValues(t, 10, end, "all invalid messages must reach durable quarantine before acknowledgement")
+
+	// A restarted consumer resumes the same group offset. New exact evidence
+	// still reconciles safely after both the quarantine and the restart.
+	stop()
+	deliveries, stop = broker.subscribe(t, registry.Handle)
+	defer stop()
+	require.NoError(t, broker.producer.Publish(fx.ctx, broker.inputTopic, msg))
+	require.NoError(t, awaitEarlyPaymentDelivery(t, deliveries).err)
+	require.Eventually(t, func() bool { return broker.committedOffset(t) >= 15 }, 10*time.Second, 100*time.Millisecond)
 	require.NoError(t, fx.db.QueryRow(fx.ctx, `SELECT count(*) FROM bnpl.repayment_batch_settlements WHERE batch_id=$1`, created.Data.ID).Scan(&settlements))
 	require.Equal(t, 1, settlements)
 	require.NoError(t, fx.db.QueryRow(fx.ctx, `SELECT count(*) FROM bnpl.repayment_batch_installment_claims WHERE batch_id=$1 AND released_at IS NULL`, created.Data.ID).Scan(&claims))
