@@ -414,9 +414,9 @@ func (u *OnboardingDrafts) lockAutomaticPointEvidence(
 		return agreementuc.PointActivationEvidence{}, cerr.Conflict(model.ErrOnboardingDraftChanged)
 	}
 
-	// The existing direct Point activation API has no application ID. Use the
-	// exact current sealed channel binding as its review scope. An orchestrated
-	// request supplies its explicit application fence instead.
+	// The existing direct Point activation API has no application ID. Its
+	// channel lookup requires one unambiguous seal, never the latest seal.
+	// An orchestrated request supplies its explicit application fence instead.
 	if checkBoundReview {
 		draftsQ := u.drafts.Tx(tx)
 		review, err := draftsQ.LatestReview(ctx, scope.ExternalMerchantID, draft.ID)

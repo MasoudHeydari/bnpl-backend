@@ -262,6 +262,11 @@ func (j *OnboardingContinuationJob) resolveOnboardingContinuation(ctx context.Co
 				return nil
 			}
 
+			if agreement.OnboardingOriginDraftID == nil || agreement.OnboardingOriginDraftRevision == nil ||
+				*agreement.OnboardingOriginDraftID != draft.ID || *agreement.OnboardingOriginDraftRevision != draft.Revision {
+				return stale(cerr.Conflict(model.ErrOnboardingDraftChanged))
+			}
+
 			if agreement.AcceptancePointID == nil || agreement.MasterAgreementID == nil {
 				return stale(cerr.Conflict(model.ErrPointTermsConsentRequired))
 			}

@@ -26,6 +26,10 @@ type EnsureOnboardingAnnexInput struct {
 	MasterID         model.AgreementID
 	ApprovalRevision int64
 	Fence            repo.OnboardingApplicationFence `json:"-"`
+	// These identify the application initiating a new reservation, without
+	// changing the Point-scoped identity or reused legal document fingerprint.
+	ApplicationDraftID       model.MerchantOnboardingDraftID `json:"-"`
+	ApplicationDraftRevision int64                           `json:"-"`
 }
 
 // EnsureOnboardingAnnex resumes or issues a real document without administrator
@@ -64,6 +68,10 @@ func (a *MerchantAccess) ensureOnboardingAnnex(
 	if in.MerchantID.IsZero() || in.Scope.MerchantProfileID.IsZero() || in.Scope.AcceptancePointID.IsZero() || in.Scope.PlanID.IsZero() || in.Scope.PlanVersionID.IsZero() || in.MasterID.IsZero() || in.ApprovalRevision < 1 {
 		return Output{}, cerr.InvalidArgument(model.ErrPointTermsNotCovered)
 	}
+	if in.ApplicationDraftID.IsZero() != (in.ApplicationDraftRevision == 0) || in.ApplicationDraftRevision < 0 {
+		return Output{}, cerr.Conflict(model.ErrOnboardingDraftChanged)
+	}
+
 	if sources.Points == nil || sources.Plans == nil || sources.Policies == nil {
 		return Output{}, cerr.ServiceUnavailable(fmt.Errorf("%s: point, plan and policy sources are required", op))
 	}
@@ -163,7 +171,17 @@ func (a *MerchantAccess) ensureOnboardingAnnex(
 		if len(templates) != 1 || templates[0].CurrentVersion < 1 || strings.TrimSpace(templates[0].Code) == "" {
 			return ReservePointAnnexDraftOutput{}, cerr.Conflict(fmt.Errorf("%s: exactly one active Annex template is required", op))
 		}
-		draft, err := a.uc.reservePointAnnexDraft(ctx, tx, sources, ReservePointAnnexDraftInput{CommandID: commandID, Scope: in.Scope, MasterID: in.MasterID, ExpectedApproval: in.ApprovalRevision, TemplateCode: templates[0].Code, PredecessorID: predecessorID}, auth.SubjectID)
+		draft, err := a.uc.reservePointAnnexDraft(
+			ctx,
+			tx,
+			sources,
+			ReservePointAnnexDraftInput{
+				CommandID: commandID, Scope: in.Scope, MasterID: in.MasterID, ExpectedApproval: in.ApprovalRevision,
+				TemplateCode: templates[0].Code, PredecessorID: predecessorID,
+				originDraftID: in.ApplicationDraftID, originDraftRevision: in.ApplicationDraftRevision,
+			},
+			auth.SubjectID,
+		)
 		if err != nil {
 			return ReservePointAnnexDraftOutput{}, err
 		}

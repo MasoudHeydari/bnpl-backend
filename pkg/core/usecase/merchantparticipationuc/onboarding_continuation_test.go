@@ -115,8 +115,10 @@ func TestOnboardingContinuationRejectsExactDomainMismatch(t *testing.T) {
 			profileID := claim.MerchantProfileID
 			pointID := model.MerchantAcceptancePointID{4}
 			masterID := model.AgreementID{5}
+			originRevision := int64(2)
 			agreement := model.Agreement{ID: claim.AgreementID, MerchantProfileID: &profileID,
-				AgreementType: model.AcceptancePointCommercialAnnexAgreementType, AcceptancePointID: &pointID, MasterAgreementID: &masterID}
+				AgreementType: model.AcceptancePointCommercialAnnexAgreementType, AcceptancePointID: &pointID, MasterAgreementID: &masterID,
+				OnboardingOriginDraftID: &claim.DraftID, OnboardingOriginDraftRevision: &originRevision}
 			agreementQ.EXPECT().GetByID(testifymock.Anything, claim.AgreementID).Return(agreement, nil).Once()
 			consent := model.MerchantOnboardingConsent{CommandID: claim.ConsentCommandID, MerchantProfileID: profileID}
 			if phase == "consent" {

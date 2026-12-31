@@ -2452,6 +2452,9 @@ CREATE TABLE agreements (
     business_partner_id uuid REFERENCES business_partners (id),
     acceptance_point_id uuid,
     master_agreement_id uuid,
+    -- Immutable scheduling provenance only; the commercial Annex remains Point-scoped.
+    onboarding_origin_draft_id uuid REFERENCES merchant_onboarding_drafts (id),
+    onboarding_origin_draft_revision bigint,
     master_agreement_type text GENERATED ALWAYS AS
     (CASE
         WHEN master_agreement_id IS NOT NULL THEN 'merchant_master'::text
@@ -2502,6 +2505,14 @@ CREATE TABLE agreements (
             change_kind IN ('renewal', 'replacement', 'addendum')
             AND predecessor_id IS NOT NULL
             AND predecessor_id <> id
+        )
+    ),
+    CONSTRAINT chk_agreements_onboarding_origin CHECK (
+        (onboarding_origin_draft_id IS NULL AND onboarding_origin_draft_revision IS NULL)
+        OR (
+            agreement_type = 'acceptance_point_commercial_annex'
+            AND onboarding_origin_draft_id IS NOT NULL AND onboarding_origin_draft_revision IS NOT NULL
+            AND onboarding_origin_draft_revision > 0
         )
     ),
     CONSTRAINT chk_agreements_scope_type CHECK (
@@ -3147,6 +3158,21 @@ BEGIN
         IF NEW.agreement_type = 'acceptance_point_commercial_annex'
            AND (NEW.status <> 'draft' OR NEW.document_storage_key <> '') THEN
             RAISE EXCEPTION 'point Annex must start as a draft without a document' USING ERRCODE = '23514';
+        END IF;
+
+        -- An optional Annex scheduling origin must identify the exact sealed application and Point.
+        IF NEW.onboarding_origin_draft_id IS NOT NULL AND NOT EXISTS (
+            SELECT 1 FROM bnpl.merchant_onboarding_drafts d
+            JOIN bnpl.merchant_profiles p ON p.external_merchant_id = d.external_merchant_id
+            JOIN bnpl.merchant_acceptance_points point ON point.merchant_profile_id = p.id
+                AND point.external_merchant_id = p.external_merchant_id
+            WHERE d.id = NEW.onboarding_origin_draft_id AND d.revision = NEW.onboarding_origin_draft_revision
+              AND d.sealed_at IS NOT NULL AND p.id = NEW.merchant_profile_id AND point.id = NEW.acceptance_point_id
+              AND d.selected_channel_id = point.external_sales_channel_id
+              AND d.submission_snapshot #>> '{Channel,Kind}' = point.sales_channel_kind
+              AND d.submission_snapshot #>> '{Channel,DestinationRevision}' = point.destination_revision
+        ) THEN
+            RAISE EXCEPTION 'Annex origin requires the exact sealed application and Point' USING ERRCODE = '23514';
         END IF;
 
         IF NEW.agreement_type = 'merchant_master' AND NEW.generation_command_id IS NOT NULL THEN

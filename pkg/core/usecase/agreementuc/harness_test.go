@@ -371,6 +371,7 @@ func (q agreementQ) Create(_ context.Context, params repo.CreateAgreementParams)
 		AcceptancePointID: params.AcceptancePointID,
 		MasterAgreementID: params.MasterAgreementID,
 		AnnexPlanID:       params.AnnexPlanID, AnnexPlanVersionID: params.AnnexPlanVersionID,
+		OnboardingOriginDraftID: params.OnboardingOriginDraftID, OnboardingOriginDraftRevision: params.OnboardingOriginDraftRevision,
 		BusinessPartnerID:       params.BusinessPartnerID,
 		Status:                  params.Status,
 		ChangeKind:              params.ChangeKind,

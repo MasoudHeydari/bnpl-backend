@@ -125,9 +125,9 @@ func (q reader[Q]) GetSealedByChannel(
 	const query = `SELECT ` + columns + ` FROM merchant_onboarding_drafts
 		WHERE external_merchant_id=$1 AND selected_channel_id=$2 AND sealed_at IS NOT NULL
 		AND submission_snapshot #>> '{Channel,DestinationRevision}' = $3
-		ORDER BY sealed_at DESC, id DESC LIMIT 1`
+		LIMIT 2`
 
-	r, err := postgres.QueryOne[draftRow](
+	rows, err := postgres.QueryAll[draftRow](
 		ctx,
 		q.db,
 		op,
@@ -140,7 +140,17 @@ func (q reader[Q]) GetSealedByChannel(
 		return model.MerchantOnboardingDraft{}, err
 	}
 
-	return r.draft()
+	if len(rows) == 0 {
+		return model.MerchantOnboardingDraft{}, cerr.ResourceNotFound(model.ErrOnboardingDraftChanged)
+	}
+
+	if len(rows) != 1 {
+		// The unscoped direct Point API cannot choose the review of a later
+		// unrelated application. Explicit Application Advance remains available.
+		return model.MerchantOnboardingDraft{}, cerr.Conflict(model.ErrOnboardingDraftChanged)
+	}
+
+	return rows[0].draft()
 }
 
 func (q writer) Insert(ctx context.Context, draft model.MerchantOnboardingDraft) (model.MerchantOnboardingDraft, error) {

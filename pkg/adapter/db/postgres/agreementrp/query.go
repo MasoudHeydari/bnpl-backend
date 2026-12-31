@@ -54,6 +54,8 @@ const agreementColumns = `
 	business_partner_id,
 	acceptance_point_id,
 	master_agreement_id,
+	onboarding_origin_draft_id,
+	onboarding_origin_draft_revision,
 	CASE WHEN agreement_type = 'acceptance_point_commercial_annex' THEN
 		(terms_snapshot #>> '{merchant_terms,0,plan_id}')::uuid END AS annex_plan_id,
 	CASE WHEN agreement_type = 'acceptance_point_commercial_annex' THEN
@@ -448,7 +450,28 @@ func Create[Q postgres.Queryer](
 		return model.Agreement{}, err
 	}
 
+	if (params.OnboardingOriginDraftID == nil) != (params.OnboardingOriginDraftRevision == nil) ||
+		(params.OnboardingOriginDraftID != nil && (params.OnboardingOriginDraftID.IsZero() || *params.OnboardingOriginDraftRevision < 1 || params.AgreementType != model.AcceptancePointCommercialAnnexAgreementType)) {
+		return model.Agreement{}, cerr.Conflict(model.ErrOnboardingDraftChanged)
+	}
+
+	// A manual Point-scoped reservation with no explicit Application may
+	// capture the unique exact seal, never the latest among multiple matches.
+	// This observation and agreement creation share the Merchant transaction.
 	const query = `
+WITH matching_origin AS (
+	SELECT d.id, d.revision FROM merchant_onboarding_drafts d
+	JOIN merchant_profiles p ON p.external_merchant_id = d.external_merchant_id
+	JOIN merchant_acceptance_points point ON point.merchant_profile_id = p.id AND point.external_merchant_id = p.external_merchant_id
+	WHERE $1 = 'acceptance_point_commercial_annex' AND $23::uuid IS NULL
+		AND p.id = $5 AND point.id = $21 AND d.sealed_at IS NOT NULL
+		AND d.selected_channel_id = point.external_sales_channel_id
+		AND d.submission_snapshot #>> '{Channel,Kind}' = point.sales_channel_kind
+		AND d.submission_snapshot #>> '{Channel,DestinationRevision}' = point.destination_revision
+	LIMIT 2
+), unique_origin AS (
+	SELECT id, revision FROM matching_origin WHERE (SELECT count(*) FROM matching_origin) = 1
+)
 INSERT INTO agreements (
 	agreement_type,
 	template_id,
@@ -472,9 +495,12 @@ INSERT INTO agreements (
 	generation_command_id,
 	generation_fingerprint,
 	acceptance_point_id,
-	master_agreement_id
+	master_agreement_id,
+	onboarding_origin_draft_id,
+	onboarding_origin_draft_revision
 )
-VALUES ($1, $2, $3, $4, $5, $6, $7, COALESCE(NULLIF($8, ''), 'initial'), $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $18, $19, $20, $21, $22)
+VALUES ($1, $2, $3, $4, $5, $6, $7, COALESCE(NULLIF($8, ''), 'initial'), $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $18, $19, $20, $21, $22,
+	COALESCE($23::uuid, (SELECT id FROM unique_origin)), COALESCE($24::bigint, (SELECT revision FROM unique_origin)))
 RETURNING` + agreementColumns
 
 	agreement, err := postgres.QueryOne[model.Agreement](
@@ -504,6 +530,8 @@ RETURNING` + agreementColumns
 		params.GenerationFingerprint,
 		postgres.Nullable(params.AcceptancePointID),
 		postgres.Nullable(params.MasterAgreementID),
+		postgres.Nullable(params.OnboardingOriginDraftID),
+		postgres.Nullable(params.OnboardingOriginDraftRevision),
 	)
 	if err != nil {
 		return model.Agreement{}, fmt.Errorf("%s: %w", op, err)

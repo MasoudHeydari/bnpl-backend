@@ -76,6 +76,11 @@ type CreateAgreementParams struct {
 	MasterAgreementID  *model.AgreementID
 	AnnexPlanID        *model.FinancingPlanID
 	AnnexPlanVersionID *model.FinancingPlanVersionID
+
+	// Origin is only the application's scheduling provenance. A manual Point
+	// reservation without explicit origin may capture an unambiguous seal.
+	OnboardingOriginDraftID       *model.MerchantOnboardingDraftID
+	OnboardingOriginDraftRevision *int64
 	// AgreementType is the legal purpose of the agreement.
 	AgreementType model.AgreementType
 

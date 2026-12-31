@@ -659,6 +659,11 @@ type Agreement struct {
 	AnnexPlanID        *FinancingPlanID           `db:"annex_plan_id" json:"annex_plan_id,omitempty"`
 	AnnexPlanVersionID *FinancingPlanVersionID    `db:"annex_plan_version_id" json:"annex_plan_version_id,omitempty"`
 
+	// OnboardingOrigin identifies the immutable application that initiated the
+	// Annex reservation. It is scheduling provenance, not a legal reuse scope.
+	OnboardingOriginDraftID       *MerchantOnboardingDraftID `db:"onboarding_origin_draft_id" json:"-"`
+	OnboardingOriginDraftRevision *int64                     `db:"onboarding_origin_draft_revision" json:"-"`
+
 	// BusinessPartnerID is set exactly when PartyType is business_partner.
 	BusinessPartnerID *BusinessPartnerID `db:"business_partner_id" json:"business_partner_id,omitempty"`
 

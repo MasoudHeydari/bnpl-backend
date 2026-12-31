@@ -15,8 +15,16 @@ import (
 func (q txQueryer) AppendMerchantOnboardingConsent(ctx context.Context, consent model.MerchantOnboardingConsent) error {
 	const op = "agreementrp.AppendMerchantOnboardingConsent"
 
-	affected, err := q.Exec(
+	type outcome struct {
+		Accepted  int `db:"accepted"`
+		Required  int `db:"required"`
+		Scheduled int `db:"scheduled"`
+	}
+
+	result, err := postgres.QueryOne[outcome](
 		ctx,
+		q.Tx,
+		op,
 		`
 		WITH accepted AS (
             INSERT INTO merchant_onboarding_consents (
@@ -25,28 +33,36 @@ func (q txQueryer) AppendMerchantOnboardingConsent(ctx context.Context, consent 
             ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
             ON CONFLICT (agreement_id) DO NOTHING
             RETURNING command_id, agreement_id, merchant_profile_id, acknowledged_at
-        ), scoped AS (
-            SELECT c.command_id, d.id AS draft_id, c.acknowledged_at
+        ), scoping_required AS (
+            SELECT c.*, a.agreement_type, a.terms_snapshot, a.onboarding_origin_draft_id,
+                a.onboarding_origin_draft_revision, a.acceptance_point_id
             FROM accepted c
             JOIN agreements a ON a.id = c.agreement_id AND a.merchant_profile_id = c.merchant_profile_id
+            WHERE a.agreement_type = 'merchant_master' OR a.onboarding_origin_draft_id IS NOT NULL
+        ), scoped AS (
+            SELECT c.command_id, s.id AS draft_id, c.acknowledged_at
+            FROM scoping_required c
             JOIN merchant_profiles p ON p.id = c.merchant_profile_id
-            LEFT JOIN merchant_acceptance_points point ON point.id = a.acceptance_point_id
+            LEFT JOIN merchant_acceptance_points point ON point.id = c.acceptance_point_id
                 AND point.merchant_profile_id = p.id AND point.external_merchant_id = p.external_merchant_id
-            JOIN LATERAL (
-                SELECT s.id FROM merchant_onboarding_drafts s
-                WHERE s.external_merchant_id = p.external_merchant_id AND s.sealed_at IS NOT NULL
-                  AND (
-                    (a.agreement_type = 'merchant_master' AND s.id::text = a.terms_snapshot->>'onboarding_draft_id'
-                        AND s.revision::text = a.terms_snapshot->>'onboarding_draft_revision')
+            JOIN merchant_onboarding_drafts s ON s.external_merchant_id = p.external_merchant_id AND s.sealed_at IS NOT NULL
+                AND (
+                    (c.agreement_type = 'merchant_master' AND s.id::text = c.terms_snapshot->>'onboarding_draft_id'
+                        AND s.revision::text = c.terms_snapshot->>'onboarding_draft_revision')
                     OR
-                    (a.agreement_type = 'acceptance_point_commercial_annex' AND s.selected_channel_id = point.external_sales_channel_id
+                    (c.agreement_type = 'acceptance_point_commercial_annex' AND s.id = c.onboarding_origin_draft_id
+                        AND s.revision = c.onboarding_origin_draft_revision
+                        AND s.selected_channel_id = point.external_sales_channel_id
+                        AND s.submission_snapshot #>> '{Channel,Kind}' = point.sales_channel_kind
                         AND s.submission_snapshot #>> '{Channel,DestinationRevision}' = point.destination_revision)
-                  )
-                ORDER BY s.sealed_at DESC, s.id DESC LIMIT 1
-            ) d ON true
+                )
+        ), scheduled AS (
+            INSERT INTO merchant_onboarding_continuations (consent_command_id, draft_id, next_attempt_at)
+            SELECT command_id, draft_id, acknowledged_at FROM scoped RETURNING consent_command_id
         )
-        INSERT INTO merchant_onboarding_continuations (consent_command_id, draft_id, next_attempt_at)
-        SELECT command_id, draft_id, acknowledged_at FROM scoped`,
+        SELECT (SELECT count(*) FROM accepted) AS accepted,
+               (SELECT count(*) FROM scoping_required) AS required,
+               (SELECT count(*) FROM scheduled) AS scheduled`,
 		consent.CommandID,
 		consent.Agreement.ID,
 		consent.MerchantProfileID,
@@ -59,9 +75,13 @@ func (q txQueryer) AppendMerchantOnboardingConsent(ctx context.Context, consent 
 		consent.AcknowledgedAt,
 	)
 	if err != nil {
-		return fmt.Errorf("%s: %w", op, postgres.MapError(err))
+		return err
 	}
-	if affected != 1 {
+
+	// A manually reserved Annex without an unambiguous origin is still a
+	// valid Point-scoped legal acknowledgment, but cannot authorize a worker
+	// to select an application. A known origin must be queued atomically.
+	if result.Accepted != 1 || result.Required != result.Scheduled {
 		return cerr.Conflict(fmt.Errorf("%s: merchant agreement already acknowledged or application binding unavailable", op))
 	}
 

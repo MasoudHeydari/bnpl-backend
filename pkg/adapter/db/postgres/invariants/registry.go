@@ -7,7 +7,7 @@ const Migration = "000_schema.sql"
 const policyRevisionTrigger = "bump_managed_policy_assignment_revision"
 
 // MigrationSHA256 fingerprints the reviewed baseline schema SQL.
-const MigrationSHA256 = "sha256:7041500f887eb23e0bfa443c982a1dfd60309f275e7418d15e64de36d2be9bb2"
+const MigrationSHA256 = "sha256:ba7a0dd4662087e3ecf0105fe2e2dbb64c06b98261b8367ca785e930f8d09ced"
 
 var managed = []Invariant{
 	{
@@ -339,7 +339,7 @@ var managed = []Invariant{
 		EnabledState:   "O",
 		TriggerType:    23,
 		Deferred:       false,
-		FunctionSHA256: "a3d7aa2cb7211599c514465413cc8781d661ca42c75cb80e75f1afd0526af3cd",
+		FunctionSHA256: "86bbd1fd5ab62b5102bfd0c2f1c1344969abbf318bfe55fab0ef74fda09bf84d",
 	},
 	{
 		Name:           "merchant_onboarding_review",

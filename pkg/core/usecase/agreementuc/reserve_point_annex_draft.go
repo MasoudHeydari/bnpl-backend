@@ -44,6 +44,10 @@ type ReservePointAnnexDraftInput struct {
 	TemplateCode     string
 	// PredecessorID explicitly replaces the governing Annex for this same plan.
 	PredecessorID *model.AgreementID `json:"PredecessorID,omitempty"`
+	// Internal onboarding orchestration may identify the exact initiating
+	// application; the public admin request remains Point-scoped.
+	originDraftID       model.MerchantOnboardingDraftID
+	originDraftRevision int64
 }
 
 type ReservePointAnnexDraftOutput struct {
@@ -218,7 +222,15 @@ func (uc *UseCase) reservePointAnnexDraft(
 		return model.Agreement{}, cerr.Conflict(model.ErrPointTermsConsentRequired)
 	}
 
+	var originID *model.MerchantOnboardingDraftID
+	var originRevision *int64
+	if !in.originDraftID.IsZero() {
+		originID = &in.originDraftID
+		originRevision = &in.originDraftRevision
+	}
+
 	return q.Create(ctx, repo.CreateAgreementParams{
+		OnboardingOriginDraftID: originID, OnboardingOriginDraftRevision: originRevision,
 		AgreementType: draft.AgreementType, PartyType: draft.PartyType, Status: draft.Status, ChangeKind: draft.ChangeKind, PredecessorID: draft.PredecessorID,
 		AcceptancePointID: draft.AcceptancePointID, MasterAgreementID: draft.MasterAgreementID, MerchantProfileID: draft.MerchantProfileID,
 		AnnexPlanID: draft.AnnexPlanID, AnnexPlanVersionID: draft.AnnexPlanVersionID,

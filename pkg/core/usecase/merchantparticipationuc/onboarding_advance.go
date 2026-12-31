@@ -132,7 +132,12 @@ func runOnboardingStage(
 				continue
 			}
 
-			_, err := sources.EnsureAnnex(ctx, agreementuc.EnsureOnboardingAnnexInput{MerchantID: owner, Scope: model.PointEligibilityScope{MerchantProfileID: status.Profile.ID, AcceptancePointID: point.ID, PlanID: grant.PlanID, PlanVersionID: grant.PlanVersionID}, MasterID: status.Master.ID, ApprovalRevision: grant.Revision})
+			_, err := sources.EnsureAnnex(ctx, agreementuc.EnsureOnboardingAnnexInput{
+				MerchantID: owner,
+				Scope:      model.PointEligibilityScope{MerchantProfileID: status.Profile.ID, AcceptancePointID: point.ID, PlanID: grant.PlanID, PlanVersionID: grant.PlanVersionID},
+				MasterID:   status.Master.ID, ApprovalRevision: grant.Revision,
+				ApplicationDraftID: status.Draft.ID, ApplicationDraftRevision: status.Draft.Revision,
+			})
 			if err != nil {
 				return "", err
 			}
