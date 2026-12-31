@@ -36,7 +36,7 @@ func MapError(err error) error {
 	}
 
 	if pgErr, ok := errors.AsType[*pgconn.PgError](err); ok {
-		return mapPgError(pgErr)
+		return mapPgError(pgErr, err)
 	}
 
 	if _, ok := errors.AsType[*pgconn.ConnectError](err); ok {
@@ -65,7 +65,7 @@ func IsUniqueViolation(err error, constraint string) bool {
 //
 // Constraint names/columns are intentionally not copied into public metadata.
 // Known business constraints should be remapped by the owning repository.
-func mapPgError(err *pgconn.PgError) error {
+func mapPgError(err *pgconn.PgError, cause error) error {
 	// FIXME: Is it possible to remove this map?
 	keys := map[string]struct{ constraint, key string }{
 		"BN001": {"installment_already_paid", "error.installment_already_paid"},
@@ -120,7 +120,7 @@ func mapPgError(err *pgconn.PgError) error {
 	// retryable concurrency, not internal bugs.
 
 	case pgerrcode.DeadlockDetected, pgerrcode.SerializationFailure:
-		return cerr.Conflict(err)
+		return cerr.Conflict(cerr.MarkRetryableConflict(cause))
 
 	case pgerrcode.QueryCanceled,
 		pgerrcode.IdleSessionTimeout,

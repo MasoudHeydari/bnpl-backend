@@ -396,6 +396,31 @@ func Conflict(err error, data ...any) *Error {
 	return newError(CodeConflict, err, data...)
 }
 
+// retryableConflict is private infrastructure disposition evidence. It does
+// not create a public error code or change the wrapped diagnostic.
+type retryableConflict struct{ cause error }
+
+func (e *retryableConflict) Error() string { return e.cause.Error() }
+func (e *retryableConflict) Unwrap() error { return e.cause }
+
+// MarkRetryableConflict marks an observed transient concurrency failure while
+// preserving its existing public code, message and underlying error chain.
+// Only a boundary that knows the failure is retryable should mark it.
+func MarkRetryableConflict(err error) error {
+	if err == nil || IsRetryableConflict(err) {
+		return err
+	}
+
+	return &retryableConflict{cause: err}
+}
+
+// IsRetryableConflict distinguishes proven transient concurrency failures from
+// ordinary domain conflicts, including wrapped or joined causes.
+func IsRetryableConflict(err error) bool {
+	var marker *retryableConflict
+	return errors.As(err, &marker)
+}
+
 // ServiceUnavailable indicates that a required dependency is temporarily unavailable.
 func ServiceUnavailable(err error, data ...any) *Error {
 	return newError(CodeServiceUnavailable, err, data...)

@@ -130,3 +130,26 @@ func TestMapError_PreservesClassifiedApplicationErrors(t *testing.T) {
 		})
 	}
 }
+
+func TestMapError_TransactionConflictRetainsPublicAndPrivateEvidence(t *testing.T) {
+	t.Parallel()
+	for _, code := range []string{pgerrcode.SerializationFailure, pgerrcode.DeadlockDetected} {
+		t.Run(code, func(t *testing.T) {
+			pgErr := &pgconn.PgError{Code: code, Message: "transaction aborted"}
+			other := errors.New("additional diagnostic")
+			mapped := MapError(fmt.Errorf("transaction: %w", errors.Join(pgErr, other)))
+			require.True(t, cerr.IsCode(mapped, cerr.CodeConflict))
+			require.True(t, cerr.IsRetryableConflict(mapped))
+			require.ErrorIs(t, mapped, pgErr)
+			require.ErrorIs(t, mapped, other)
+			var ce *cerr.Error
+			require.ErrorAs(t, mapped, &ce)
+			require.Equal(t, cerr.DefaultMessageKey(cerr.CodeConflict), ce.MessageKey)
+			require.Empty(t, ce.Details.Violations)
+			require.Same(t, mapped, MapError(mapped))
+		})
+	}
+
+	domain := cerr.Conflict(errors.New("domain invariant"))
+	require.False(t, cerr.IsRetryableConflict(MapError(domain)))
+}

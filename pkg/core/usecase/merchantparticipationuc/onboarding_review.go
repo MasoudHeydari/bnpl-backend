@@ -259,6 +259,17 @@ func onboardingOutcomeClassification(cause error) (model.OnboardingReviewStatus,
 	if cause == nil {
 		return model.ResolvedOnboardingReviewStatus, "STAGE_COMPLETED"
 	}
+	// Preserve interruption and adapter-proven concurrency semantics even
+	// when wrapped or joined with another application error. The scheduler
+	// will retry under its current durable claim and revalidate the authority.
+	if errors.Is(cause, context.DeadlineExceeded) || errors.Is(cause, context.Canceled) {
+		return model.RetryableOnboardingReviewStatus, "ATTEMPT_INTERRUPTED"
+	}
+
+	if cerr.IsRetryableConflict(cause) {
+		return model.RetryableOnboardingReviewStatus, string(cerr.CodeConflict)
+	}
+
 	var appErr *cerr.Error
 	if errors.As(cause, &appErr) {
 		switch appErr.Code {
@@ -269,9 +280,6 @@ func onboardingOutcomeClassification(cause error) (model.OnboardingReviewStatus,
 		default:
 			return model.RequiredOnboardingReviewStatus, string(appErr.Code)
 		}
-	}
-	if errors.Is(cause, context.DeadlineExceeded) || errors.Is(cause, context.Canceled) {
-		return model.RetryableOnboardingReviewStatus, "ATTEMPT_INTERRUPTED"
 	}
 	return model.RequiredOnboardingReviewStatus, "INTERNAL_ERROR"
 }
