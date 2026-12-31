@@ -2,6 +2,8 @@ package repo
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"time"
 
 	"github.com/google/uuid"
@@ -70,6 +72,18 @@ type RepaymentBatchTxQueryer interface {
 	ScheduleReconciliationClaim(ctx context.Context, claim CollectionReconciliationClaim, retryAt time.Time, reason string) (applied bool, err error)
 	LockByID(ctx context.Context, id uuid.UUID) (RepaymentBatchRow, error)
 	ObserveAggregate(ctx context.Context, id uuid.UUID, expectedVersion, revision int64, at time.Time) (RepaymentBatchRow, error)
+	// RecordReversalObservations requires the batch row lock. Append-only facts
+	// are independent of the mutable provider lifecycle and economic posting.
+	RecordReversalObservations(
+		ctx context.Context,
+		id uuid.UUID,
+		aggregateRevision int64,
+		observations []RepaymentBatchReversalObservation,
+		at time.Time,
+	) (identityConflict bool, err error)
+	// LatestReversalRevision fences a later clean posting against same/older
+	// contradictory evidence, even across a committed observation and restart.
+	LatestReversalRevision(ctx context.Context, id uuid.UUID) (int64, error)
 	Create(ctx context.Context, row RepaymentBatchRow, installmentIDs []model.InstallmentID) (RepaymentBatchRow, error)
 	Advance(
 		ctx context.Context, id uuid.UUID, expectedVersion int64, status model.RepaymentBatchStatus,
@@ -101,6 +115,19 @@ type RepaymentBatchTxQueryer interface {
 		evidence RepaymentBatchSettlementEvidence,
 		allocations []RepaymentBatchSettlementAllocation,
 	) error
+}
+
+// ErrRepaymentBatchSettlementEvidenceMismatch distinguishes a mismatched
+// original posting from infrastructure failures while observing it.
+var ErrRepaymentBatchSettlementEvidenceMismatch = errors.New("authoritative settlement evidence changed")
+
+// RepaymentBatchReversalObservation is one canonical append-only FC observation.
+// A nil ReversalID identifies aggregate status/evidence, not an invented reversal.
+type RepaymentBatchReversalObservation struct {
+	ReversalID          *string         `json:"reversal_id"`
+	IdentityFingerprint *string         `json:"identity_fingerprint"`
+	EvidenceFingerprint string          `json:"evidence_fingerprint"`
+	Evidence            json.RawMessage `json:"evidence"`
 }
 
 // RepaymentBatchSettlementEvidence retains the actual FC receipt and allocation

@@ -109,7 +109,7 @@ func (uc *UseCase) collectionNewAuthority(ctx context.Context, intent commandrec
 	if err != nil {
 		return err
 	}
-	if collectionPositiveEvidence(result) || result.Status == extcollection.Released ||
+	if isCollectionReversalReview(row) || collectionPositiveEvidence(result) || result.Status == extcollection.Released ||
 		result.ProviderOutcome == extcollection.ProviderReversed {
 		return cerr.Conflict(fmt.Errorf("collection already has positive or terminal financial evidence"))
 	}

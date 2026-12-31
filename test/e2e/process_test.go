@@ -748,6 +748,7 @@ var mutableE2ETables = []string{
 	"policy_assignment_imports",
 	"policy_command_receipts",
 	"repayment_batch_installment_claims",
+	"repayment_batch_reversal_observations",
 	"repayment_batch_settlement_allocations",
 	"repayment_batch_settlements",
 	"repayment_batches",

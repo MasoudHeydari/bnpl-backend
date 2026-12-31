@@ -26,6 +26,12 @@ func TestPrivilegeRegistryMatchesInitialSchema(t *testing.T) {
 			require.Contains(t, []Operation{SelectOperation, InsertOperation, UpdateOperation}, op)
 		}
 
+		if p.Table == "repayment_batch_reversal_observations" {
+			require.ElementsMatch(t, []Operation{SelectOperation, InsertOperation}, p.Operations)
+			require.Empty(t, p.UpdateColumns)
+			require.Contains(t, migrationSQL, "GRANT SELECT, INSERT ON bnpl.repayment_batch_reversal_observations TO bnpl;")
+		}
+
 		if len(p.UpdateColumns) > 0 {
 			require.NotContains(t, p.Operations, UpdateOperation)
 			require.Truef(
@@ -40,7 +46,8 @@ func TestPrivilegeRegistryMatchesInitialSchema(t *testing.T) {
 		}
 
 	}
-	require.Len(t, seen, 91)
+	require.Len(t, seen, 92)
+	require.Contains(t, seen, "repayment_batch_reversal_observations")
 	require.Contains(t, seen, "merchant_onboarding_continuations")
 	require.Contains(t, seen, "merchant_point_plan_controls")
 	require.Contains(t, seen, "merchant_onboarding_reviews")

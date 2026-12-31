@@ -405,6 +405,8 @@ func Advance[Q postgres.Queryer](
 		updated_at=$8
 	WHERE id=$1 AND version=$2
 	  AND (status NOT IN ('posted','failed','expired','released') OR status=$3)
+	  AND (status <> 'manual_review' OR COALESCE(last_reason_code,'') NOT IN ('collection_reversal_pending_review','collection_reversal_evidence_conflict')
+	       OR ($3 IN ('manual_review','posted') AND $7 IN ('collection_reversal_pending_review','collection_reversal_evidence_conflict')))
 	  AND ($4::text IS NULL OR financial_collection_payment_id=$4)
 	  AND ($5=0 OR snapshot_revision=$5)
 	RETURNING` + columns
@@ -488,7 +490,7 @@ func VerifySettlementEvidence[Q postgres.Queryer](ctx context.Context, q Q, batc
 		return err
 	}
 	if !existing.Matches {
-		return cerr.Conflict(fmt.Errorf("%s: authoritative settlement evidence changed", op))
+		return cerr.Conflict(fmt.Errorf("%s: %w", op, repo.ErrRepaymentBatchSettlementEvidenceMismatch))
 	}
 	return nil
 }

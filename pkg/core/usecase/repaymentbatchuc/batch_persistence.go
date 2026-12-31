@@ -303,6 +303,8 @@ func (uc *UseCase) observeStatus(ctx context.Context, row repo.RepaymentBatchRow
 	if err != nil {
 		return row, err
 	}
+
+	var semanticErr error
 	err = uc.pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
 		return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
 			q := uc.batches.Tx(tx)
@@ -313,9 +315,15 @@ func (uc *UseCase) observeStatus(ctx context.Context, row repo.RepaymentBatchRow
 			if err := validateCollectionSnapshotIdentity(current, result); err != nil {
 				return err
 			}
+			if result.HasReversalEvidence() {
+				row, semanticErr, err = uc.recordCollectionReversal(ctx, q, current, result)
+				return err
+			}
+
 			if err := validateAggregateObservation(current, result); err != nil {
 				return err
 			}
+
 			row = current
 			if result.AggregateRevision > current.LastAggregateRevision {
 				observed, err := q.ObserveAggregate(ctx, current.ID, current.Version, result.AggregateRevision, uc.now())
@@ -327,5 +335,9 @@ func (uc *UseCase) observeStatus(ctx context.Context, row repo.RepaymentBatchRow
 			return err
 		})
 	})
-	return row, err
+	if err != nil {
+		return row, err
+	}
+
+	return row, semanticErr
 }

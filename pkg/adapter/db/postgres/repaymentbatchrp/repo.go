@@ -144,3 +144,24 @@ func (q txQueryer) RecordRelease(ctx context.Context, id uuid.UUID, version int6
 func (q txQueryer) ObserveAggregate(ctx context.Context, id uuid.UUID, expectedVersion, revision int64, at time.Time) (repo.RepaymentBatchRow, error) {
 	return ObserveAggregate(ctx, q.Tx, id, expectedVersion, revision, at)
 }
+
+func (q txQueryer) RecordReversalObservations(
+	ctx context.Context,
+	id uuid.UUID,
+	aggregateRevision int64,
+	observations []repo.RepaymentBatchReversalObservation,
+	at time.Time,
+) (bool, error) {
+	return RecordReversalObservations(
+		ctx,
+		q.Tx,
+		id,
+		aggregateRevision,
+		observations,
+		at,
+	)
+}
+
+func (q txQueryer) LatestReversalRevision(ctx context.Context, id uuid.UUID) (int64, error) {
+	return LatestReversalRevision(ctx, q.Tx, id)
+}

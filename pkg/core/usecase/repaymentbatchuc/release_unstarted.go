@@ -13,7 +13,7 @@ import (
 )
 
 func collectionNeverBound(result extcollection.Result) bool {
-	return result.ProviderOutcome == extcollection.ProviderNotStarted &&
+	return !result.HasReversalEvidence() && result.ProviderOutcome == extcollection.ProviderNotStarted &&
 		result.PostingOutcome == extcollection.NotPosted &&
 		result.PaymentIntentID == "" && result.PaymentAttemptID == "" && result.PaymentSessionID == "" && result.PaymentLink == "" &&
 		result.ReceiptFirstAccounting == nil && result.SepRetryLineage == nil &&
@@ -23,7 +23,7 @@ func collectionNeverBound(result extcollection.Result) bool {
 func (uc *UseCase) releaseUnstarted(ctx context.Context, row repo.RepaymentBatchRow, result extcollection.Result, claim *repo.CollectionReconciliationClaim) (extcollection.Result, error) {
 	const op = "repaymentbatchuc.UseCase.releaseUnstarted"
 
-	if !collectionNeverBound(result) {
+	if isCollectionReversalReview(row) || !collectionNeverBound(result) {
 		return extcollection.Result{}, cerr.Conflict(fmt.Errorf("%s: collection already bound to provider or accounting", op))
 	}
 	input := extcollection.ReleaseInput{CollectionPaymentID: result.CollectionPaymentID, SnapshotRevision: result.SnapshotRevision}
@@ -67,6 +67,10 @@ func (uc *UseCase) recordReleased(ctx context.Context, row repo.RepaymentBatchRo
 			if err := validateAggregateObservation(current, result); err != nil {
 				return err
 			}
+			if isCollectionReversalReview(current) {
+				return cerr.Conflict(fmt.Errorf("%s: collection is awaiting reversal review", op))
+			}
+
 			if current.Status == model.ReleasedRepaymentBatchStatus {
 				if current.ReleasedAt == nil || !current.ReleasedAt.Equal(result.ReservationReleasedAt.Truncate(time.Microsecond)) {
 					return cerr.Conflict(fmt.Errorf("collection release receipt changed"))

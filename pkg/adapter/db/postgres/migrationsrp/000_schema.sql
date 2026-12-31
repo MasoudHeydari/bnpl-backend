@@ -6218,6 +6218,29 @@ CREATE TABLE IF NOT EXISTS repayment_batch_settlement_allocations (
 CREATE INDEX IF NOT EXISTS idx_batch_settlement_alloc_settlement
 ON repayment_batch_settlement_allocations (settlement_id);
 
+-- Immutable reversal observations are operational evidence, not changes to the
+-- settled installments, recognized principal, original posting or exposure.
+CREATE TABLE IF NOT EXISTS repayment_batch_reversal_observations (
+    batch_id uuid NOT NULL REFERENCES repayment_batches (id),
+    aggregate_revision bigint NOT NULL CHECK (aggregate_revision > 0),
+    -- NULL denotes the aggregate observation itself, never a fabricated FC ID.
+    reversal_id text NULL,
+    identity_fingerprint text NULL CHECK (identity_fingerprint ~ '^[0-9a-f]{64}$'),
+    evidence_fingerprint text NOT NULL CHECK (evidence_fingerprint ~ '^[0-9a-f]{64}$'),
+    evidence jsonb NOT NULL CHECK (jsonb_typeof(evidence) = 'object'),
+    created_at timestamptz NOT NULL,
+    PRIMARY KEY (batch_id, aggregate_revision, evidence_fingerprint),
+    CONSTRAINT chk_batch_reversal_observation_identity CHECK (
+        (reversal_id IS NULL) = (identity_fingerprint IS NULL)
+        AND (reversal_id IS NULL OR length(btrim(reversal_id)) > 0)
+    )
+);
+
+CREATE INDEX IF NOT EXISTS idx_batch_reversal_observation_identity
+ON repayment_batch_reversal_observations (batch_id, reversal_id)
+WHERE
+reversal_id IS NOT NULL;
+
 -- -----------------------------------------------------------------------------
 -- Merchant Commission, Settlement Plan, and Settlement Installments (Phase 4)
 -- -----------------------------------------------------------------------------
@@ -9033,6 +9056,8 @@ GRANT UPDATE (released_at) ON bnpl.repayment_batch_installment_claims TO bnpl;
 GRANT SELECT, INSERT ON bnpl.repayment_batch_settlements TO bnpl;
 
 GRANT SELECT, INSERT ON bnpl.repayment_batch_settlement_allocations TO bnpl;
+
+GRANT SELECT, INSERT ON bnpl.repayment_batch_reversal_observations TO bnpl;
 
 GRANT SELECT ON bnpl.credit_kinds TO bnpl;
 

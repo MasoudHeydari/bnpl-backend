@@ -28,7 +28,7 @@ func (uc *UseCase) GetForCustomer(ctx context.Context, subject model.ExternalSub
 		return CustomerPaymentObservation{}, err
 	}
 	out := CustomerPaymentObservation{Batch: row}
-	if row.Status.IsTerminal() || row.FinancialCollectionPaymentID == nil ||
+	if row.Status.IsTerminal() || isCollectionReversalReview(row) || row.FinancialCollectionPaymentID == nil ||
 		row.SnapshotExpiresAt == nil {
 		return out, nil
 	}
@@ -45,7 +45,7 @@ func (uc *UseCase) GetForCustomer(ctx context.Context, subject model.ExternalSub
 	}
 	row = latest
 	out.Batch = row
-	if row.Status.IsTerminal() || validateAggregateObservation(row, result) != nil {
+	if row.Status.IsTerminal() || isCollectionReversalReview(row) || validateAggregateObservation(row, result) != nil {
 		return out, nil
 	}
 	if _, err := uc.validateAndBindSnapshot(ctx, row, result); err != nil {

@@ -73,7 +73,7 @@ func (uc *UseCase) reconcile(ctx context.Context, id uuid.UUID, claim *repo.Coll
 			return extcollection.Result{}, err
 		}
 
-		if row.Status != model.PostedRepaymentBatchStatus {
+		if row.Status != model.PostedRepaymentBatchStatus && !isCollectionReversalReview(row) {
 			err = errors.Join(err, uc.scheduleReconciliationFailure(
 				ctx,
 				row,
@@ -105,6 +105,13 @@ func (uc *UseCase) reconcile(ctx context.Context, id uuid.UUID, claim *repo.Coll
 		return extcollection.Result{}, err
 	}
 
+	// Reversal observation and any review marker were committed with the
+	// revision under the batch lock. Never use it to dispatch money or to
+	// clear the review based solely on a later non-reversal status.
+	if result.HasReversalEvidence() {
+		return result, nil
+	}
+
 	// An explicit observation of a posted collection checks the immutable
 	// accounting evidence, not another money movement. A non-definitive
 	// observation does not erase prior posting or release exposure again.
@@ -112,6 +119,10 @@ func (uc *UseCase) reconcile(ctx context.Context, id uuid.UUID, claim *repo.Coll
 		if result.IsAuthoritativelySettled() {
 			return result, uc.reconcileAuthoritativePosting(ctx, row, plan, result)
 		}
+		return result, nil
+	}
+
+	if isCollectionReversalReview(row) && !result.IsAuthoritativelySettled() {
 		return result, nil
 	}
 
@@ -156,6 +167,10 @@ func (uc *UseCase) reconcile(ctx context.Context, id uuid.UUID, claim *repo.Coll
 		if err != nil {
 			return extcollection.Result{}, err
 		}
+
+		if result.HasReversalEvidence() || (isCollectionReversalReview(row) && !result.IsAuthoritativelySettled()) {
+			return result, nil
+		}
 	}
 
 	if result.Status == extcollection.Prepared && row.StartIdempotencyKey == nil {
@@ -179,6 +194,12 @@ func (uc *UseCase) reconcile(ctx context.Context, id uuid.UUID, claim *repo.Coll
 	if result.IsAuthoritativelySettled() {
 		err = uc.reconcileAuthoritativePosting(ctx, row, plan, result)
 		if err != nil {
+			if isCollectionReversalReview(row) {
+				// A failed review must not replace its durable marker or
+				// re-enter the ordinary financial dispatch queue.
+				return extcollection.Result{}, err
+			}
+
 			return extcollection.Result{}, errors.Join(err, uc.scheduleReconciliationFailure(
 				ctx,
 				row,
@@ -225,26 +246,6 @@ func (uc *UseCase) reconcile(ctx context.Context, id uuid.UUID, claim *repo.Coll
 
 		err = uc.finishTerminal(ctx, row, next, result)
 		return result, err
-	}
-
-	// FC bank reversal is a separate authoritative reversal workflow, not
-	// another successful payment and not an instruction to erase the first
-	// posting. Retain claims for manual investigation until reversal handling
-	// can atomically correct the BNPL-side credit projection.
-	if result.Status == extcollection.BankReversed ||
-		result.ProviderOutcome == extcollection.ProviderReversed {
-		next := model.ManualReviewRepaymentBatchStatus
-		return result, uc.persistReconciliationTransition(
-			ctx,
-			row,
-			next,
-			&result.CollectionPaymentID,
-			result.SnapshotRevision,
-			nil,
-			nil,
-			claim,
-			true,
-		)
 	}
 
 	next := model.ReconcilingRepaymentBatchStatus

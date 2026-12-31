@@ -77,7 +77,7 @@ func (uc *UseCase) ReconcileAccountedNotification(ctx context.Context, in Collec
 		return cerr.InvalidArgument(fmt.Errorf("%s: notification differs from local immutable economics", op))
 	}
 
-	if !result.IsAuthoritativelySettled() {
+	if !result.IsAuthoritativelySettled() && !result.HasReversalEvidence() {
 		// A notification can race read visibility. Keep delivery retryable;
 		// ordinary polling independently recovers this exact collection.
 		return cerr.ServiceUnavailable(fmt.Errorf("%s: authoritative accounting is not yet visible", op))
@@ -88,13 +88,24 @@ func (uc *UseCase) ReconcileAccountedNotification(ctx context.Context, in Collec
 		intent, attempt = receipt.AppliedPaymentIntentID, receipt.AppliedPaymentAttemptID
 	}
 
-	if intent != in.PaymentIntentID.String() || attempt != in.PaymentAttemptID.String() {
+	matchedAttempt := intent == in.PaymentIntentID.String() && attempt == in.PaymentAttemptID.String()
+	if !matchedAttempt && !result.HasReversalEvidence() {
 		return cerr.InvalidArgument(fmt.Errorf("%s: notification does not identify the authoritative applied attempt", op))
 	}
 
+	// The notification is only a wake-up. A reversal obtained by authoritative
+	// Get is independent evidence, even when the notification is inconsistent.
 	row, err = uc.observeStatus(ctx, row, result)
 	if err != nil {
 		return err
+	}
+
+	if !matchedAttempt {
+		return cerr.InvalidArgument(fmt.Errorf("%s: notification does not identify the authoritative applied attempt", op))
+	}
+
+	if result.HasReversalEvidence() {
+		return nil
 	}
 
 	return uc.reconcileAuthoritativePosting(ctx, row, plan, result)

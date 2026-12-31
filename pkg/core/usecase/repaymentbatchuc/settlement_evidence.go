@@ -15,6 +15,12 @@ func collectionSettlementEvidence(result extcollection.Result) (repo.RepaymentBa
 	if !result.IsAuthoritativelySettled() {
 		return repo.RepaymentBatchSettlementEvidence{}, fmt.Errorf("collection has no definitive posted accounting")
 	}
+	return historicalCollectionSettlementEvidence(result)
+}
+
+// historicalCollectionSettlementEvidence extracts original receipt and
+// allocation facts only. It never grants authority to apply a posting again.
+func historicalCollectionSettlementEvidence(result extcollection.Result) (repo.RepaymentBatchSettlementEvidence, error) {
 	allocations := append([]extcollection.PostedAllocation(nil), result.PostedAllocations...)
 	sort.Slice(allocations, func(i, j int) bool {
 		return allocations[i].AllocationID.String() < allocations[j].AllocationID.String()

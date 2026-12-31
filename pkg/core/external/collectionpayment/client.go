@@ -81,6 +81,7 @@ type Result struct {
 	ProviderPaidAt    *time.Time
 	PostedAt          *time.Time
 	PostedAllocations []PostedAllocation
+	BankReversals     []BankReversalEvidence
 	ReasonCode        string
 	// Candidate V10 evidence retains independent payment history; absence
 	// does not authorize replacement or release.
@@ -92,7 +93,7 @@ type Result struct {
 // IsAuthoritativelySettled requires both successful collection and completed
 // accounting. Provider success or a browser redirect alone never suffices.
 func (r Result) IsAuthoritativelySettled() bool {
-	if r.Status != Succeeded || r.PostingOutcome != Posted ||
+	if r.HasReversalEvidence() || r.Status != Succeeded || r.PostingOutcome != Posted ||
 		r.CollectionPaymentID == "" || r.AggregateRevision < 1 || r.PostedAt == nil || r.PostedAt.IsZero() {
 		return false
 	}
@@ -137,12 +138,23 @@ type Client interface {
 // closed and require reconciliation rather than marking a partial settlement.
 func VerifyPostedAllocations(plan collectionpayment.Plan, result Result) error {
 	const op = "collectionpayment.VerifyPostedAllocations"
+	if !result.IsAuthoritativelySettled() {
+		return fmt.Errorf("%s: FC result is not an authoritative match", op)
+	}
+
+	return VerifyHistoricalPostedAllocations(plan, result)
+}
+
+// VerifyHistoricalPostedAllocations checks original immutable posting facts even
+// when the current FC lifecycle has changed. It does not authorize settlement.
+func VerifyHistoricalPostedAllocations(plan collectionpayment.Plan, result Result) error {
+	const op = "collectionpayment.VerifyHistoricalPostedAllocations"
 	if err := plan.Validate(); err != nil {
 		return fmt.Errorf("%s: invalid plan: %w", op, err)
 	}
 
-	if !result.IsAuthoritativelySettled() || result.SourceID != plan.ID ||
-		result.SnapshotRevision < 1 {
+	if result.SourceID != plan.ID || result.CollectionPaymentID == "" || result.AggregateRevision < 1 ||
+		result.SnapshotRevision < 1 || result.PostedAt == nil || result.PostedAt.IsZero() {
 		return fmt.Errorf("%s: FC result is not an authoritative match", op)
 	}
 

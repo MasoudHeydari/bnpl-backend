@@ -44,7 +44,7 @@ func CollectionRetrySelectionID(result extcollection.Result) uuid.UUID {
 }
 
 func collectionPositiveEvidence(result extcollection.Result) bool {
-	return result.ProviderOutcome == extcollection.ProviderSucceeded ||
+	return result.HasReversalEvidence() || result.ProviderOutcome == extcollection.ProviderSucceeded ||
 		result.ProviderPaidAt != nil || result.PostedAt != nil ||
 		result.ReceiptFirstAccounting != nil || result.PostingOutcome != extcollection.NotPosted ||
 		len(result.PostedAllocations) > 0 ||
@@ -104,7 +104,7 @@ func (uc *UseCase) RetryForCustomer(ctx context.Context, subject model.ExternalS
 		if err != nil {
 			return extcollection.Result{}, err
 		}
-		if CollectionRetrySelectionID(observed) != selection.SelectionID || row.SnapshotFingerprint == nil {
+		if isCollectionReversalReview(row) || CollectionRetrySelectionID(observed) != selection.SelectionID || row.SnapshotFingerprint == nil {
 			return extcollection.Result{}, cerr.Conflict(fmt.Errorf("collection retry selection is no longer current"))
 		}
 		intent = commandreceipt.CollectionSepRetryIntent{

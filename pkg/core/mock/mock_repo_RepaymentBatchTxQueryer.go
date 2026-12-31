@@ -649,6 +649,72 @@ func (_c *RepaymentBatchTxQueryer_GetByID_Call) RunAndReturn(run func(ctx contex
 	return _c
 }
 
+// LatestReversalRevision provides a mock function for the type RepaymentBatchTxQueryer
+func (_mock *RepaymentBatchTxQueryer) LatestReversalRevision(ctx context.Context, id uuid.UUID) (int64, error) {
+	ret := _mock.Called(ctx, id)
+
+	if len(ret) == 0 {
+		panic("no return value specified for LatestReversalRevision")
+	}
+
+	var r0 int64
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, uuid.UUID) (int64, error)); ok {
+		return returnFunc(ctx, id)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, uuid.UUID) int64); ok {
+		r0 = returnFunc(ctx, id)
+	} else {
+		r0 = ret.Get(0).(int64)
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, uuid.UUID) error); ok {
+		r1 = returnFunc(ctx, id)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// RepaymentBatchTxQueryer_LatestReversalRevision_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'LatestReversalRevision'
+type RepaymentBatchTxQueryer_LatestReversalRevision_Call struct {
+	*mock.Call
+}
+
+// LatestReversalRevision is a helper method to define mock.On call
+//   - ctx context.Context
+//   - id uuid.UUID
+func (_e *RepaymentBatchTxQueryer_Expecter) LatestReversalRevision(ctx any, id any) *RepaymentBatchTxQueryer_LatestReversalRevision_Call {
+	return &RepaymentBatchTxQueryer_LatestReversalRevision_Call{Call: _e.mock.On("LatestReversalRevision", ctx, id)}
+}
+
+func (_c *RepaymentBatchTxQueryer_LatestReversalRevision_Call) Run(run func(ctx context.Context, id uuid.UUID)) *RepaymentBatchTxQueryer_LatestReversalRevision_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 uuid.UUID
+		if args[1] != nil {
+			arg1 = args[1].(uuid.UUID)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *RepaymentBatchTxQueryer_LatestReversalRevision_Call) Return(n int64, err error) *RepaymentBatchTxQueryer_LatestReversalRevision_Call {
+	_c.Call.Return(n, err)
+	return _c
+}
+
+func (_c *RepaymentBatchTxQueryer_LatestReversalRevision_Call) RunAndReturn(run func(ctx context.Context, id uuid.UUID) (int64, error)) *RepaymentBatchTxQueryer_LatestReversalRevision_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // LockByID provides a mock function for the type RepaymentBatchTxQueryer
 func (_mock *RepaymentBatchTxQueryer) LockByID(ctx context.Context, id uuid.UUID) (repo.RepaymentBatchRow, error) {
 	ret := _mock.Called(ctx, id)
@@ -891,6 +957,90 @@ func (_c *RepaymentBatchTxQueryer_RecordRelease_Call) Return(repaymentBatchRow r
 }
 
 func (_c *RepaymentBatchTxQueryer_RecordRelease_Call) RunAndReturn(run func(ctx context.Context, id uuid.UUID, expectedVersion int64, financialID string, revision int64, releasedAt time.Time, at time.Time) (repo.RepaymentBatchRow, error)) *RepaymentBatchTxQueryer_RecordRelease_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// RecordReversalObservations provides a mock function for the type RepaymentBatchTxQueryer
+func (_mock *RepaymentBatchTxQueryer) RecordReversalObservations(ctx context.Context, id uuid.UUID, aggregateRevision int64, observations []repo.RepaymentBatchReversalObservation, at time.Time) (bool, error) {
+	ret := _mock.Called(ctx, id, aggregateRevision, observations, at)
+
+	if len(ret) == 0 {
+		panic("no return value specified for RecordReversalObservations")
+	}
+
+	var r0 bool
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, uuid.UUID, int64, []repo.RepaymentBatchReversalObservation, time.Time) (bool, error)); ok {
+		return returnFunc(ctx, id, aggregateRevision, observations, at)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, uuid.UUID, int64, []repo.RepaymentBatchReversalObservation, time.Time) bool); ok {
+		r0 = returnFunc(ctx, id, aggregateRevision, observations, at)
+	} else {
+		r0 = ret.Get(0).(bool)
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, uuid.UUID, int64, []repo.RepaymentBatchReversalObservation, time.Time) error); ok {
+		r1 = returnFunc(ctx, id, aggregateRevision, observations, at)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// RepaymentBatchTxQueryer_RecordReversalObservations_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'RecordReversalObservations'
+type RepaymentBatchTxQueryer_RecordReversalObservations_Call struct {
+	*mock.Call
+}
+
+// RecordReversalObservations is a helper method to define mock.On call
+//   - ctx context.Context
+//   - id uuid.UUID
+//   - aggregateRevision int64
+//   - observations []repo.RepaymentBatchReversalObservation
+//   - at time.Time
+func (_e *RepaymentBatchTxQueryer_Expecter) RecordReversalObservations(ctx any, id any, aggregateRevision any, observations any, at any) *RepaymentBatchTxQueryer_RecordReversalObservations_Call {
+	return &RepaymentBatchTxQueryer_RecordReversalObservations_Call{Call: _e.mock.On("RecordReversalObservations", ctx, id, aggregateRevision, observations, at)}
+}
+
+func (_c *RepaymentBatchTxQueryer_RecordReversalObservations_Call) Run(run func(ctx context.Context, id uuid.UUID, aggregateRevision int64, observations []repo.RepaymentBatchReversalObservation, at time.Time)) *RepaymentBatchTxQueryer_RecordReversalObservations_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 uuid.UUID
+		if args[1] != nil {
+			arg1 = args[1].(uuid.UUID)
+		}
+		var arg2 int64
+		if args[2] != nil {
+			arg2 = args[2].(int64)
+		}
+		var arg3 []repo.RepaymentBatchReversalObservation
+		if args[3] != nil {
+			arg3 = args[3].([]repo.RepaymentBatchReversalObservation)
+		}
+		var arg4 time.Time
+		if args[4] != nil {
+			arg4 = args[4].(time.Time)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+			arg3,
+			arg4,
+		)
+	})
+	return _c
+}
+
+func (_c *RepaymentBatchTxQueryer_RecordReversalObservations_Call) Return(identityConflict bool, err error) *RepaymentBatchTxQueryer_RecordReversalObservations_Call {
+	_c.Call.Return(identityConflict, err)
+	return _c
+}
+
+func (_c *RepaymentBatchTxQueryer_RecordReversalObservations_Call) RunAndReturn(run func(ctx context.Context, id uuid.UUID, aggregateRevision int64, observations []repo.RepaymentBatchReversalObservation, at time.Time) (bool, error)) *RepaymentBatchTxQueryer_RecordReversalObservations_Call {
 	_c.Call.Return(run)
 	return _c
 }

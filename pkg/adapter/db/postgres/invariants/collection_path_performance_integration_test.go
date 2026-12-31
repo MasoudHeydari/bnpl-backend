@@ -31,6 +31,7 @@ import (
 type collectionPathPerfPort struct {
 	*collectionPerfPort
 	failGet bool
+	observe func(extcollection.Result) extcollection.Result
 }
 
 func (p *collectionPathPerfPort) GetByID(ctx context.Context, id string) (extcollection.Result, error) {
@@ -39,7 +40,12 @@ func (p *collectionPathPerfPort) GetByID(ctx context.Context, id string) (extcol
 		return extcollection.Result{}, context.DeadlineExceeded
 	}
 
-	return p.collectionPerfPort.GetByID(ctx, id)
+	result, err := p.collectionPerfPort.GetByID(ctx, id)
+	if err == nil && p.observe != nil {
+		result = p.observe(result)
+	}
+
+	return result, err
 }
 
 // Measures real SQL/transaction/lock boundaries and external port invocations
@@ -98,6 +104,8 @@ func TestCollectionPathPerformance(t *testing.T) {
 			require.NoError(t, err)
 			require.Equal(t, model.PreparedRepaymentBatchStatus, row.Status)
 
+			var reversalQuery string
+			var reversalArgs []any
 			measure := func(path string, run func() error) (int32, error) {
 				t.Helper()
 				trace.take()
@@ -108,7 +116,7 @@ func TestCollectionPathPerformance(t *testing.T) {
 				elapsed := time.Since(start)
 				wait := pool.Stat().AcquireDuration() - waitBefore
 				observed := trace.take()
-				var txCount, locks int
+				var txCount, locks, reversalStatements int
 				for _, q := range observed {
 					upper := strings.ToUpper(strings.TrimSpace(q.SQL))
 					if strings.HasPrefix(upper, "BEGIN") {
@@ -117,16 +125,30 @@ func TestCollectionPathPerformance(t *testing.T) {
 					if strings.Contains(upper, "FOR UPDATE") || strings.Contains(upper, "FOR SHARE") {
 						locks++
 					}
+
+					if strings.Contains(upper, "INSERT INTO REPAYMENT_BATCH_REVERSAL_OBSERVATIONS") {
+						reversalStatements++
+						if path == "reversal-first" {
+							reversalQuery, reversalArgs = q.SQL, q.Args
+						}
+					}
 				}
+				if strings.HasPrefix(path, "reversal-") {
+					require.Equal(t, 1, reversalStatements, "all reversal facts share one batched SQL round-trip")
+				} else {
+					require.Zero(t, reversalStatements, "no reversal insert/check on normal paths")
+				}
+
 				calls := port.calls.Load() - beforeCalls
 				t.Logf(
-					"COLLECTION_PATH_PERF items=%d path=%s sql=%d tx=%d lock_statements=%d rpc=%d elapsed=%s pool_wait=%s",
+					"COLLECTION_PATH_PERF items=%d path=%s sql=%d tx=%d lock_statements=%d rpc=%d reversal_statements=%d elapsed=%s pool_wait=%s",
 					n,
 					path,
 					len(observed),
 					txCount,
 					locks,
 					calls,
+					reversalStatements,
 					elapsed,
 					wait,
 				)
@@ -195,6 +217,57 @@ func TestCollectionPathPerformance(t *testing.T) {
 			var status model.RepaymentBatchStatus
 			require.NoError(t, f.pool.Pool.QueryRow(ctx, "SELECT status FROM repayment_batches WHERE id=$1", row.ID).Scan(&status))
 			require.Equal(t, model.PostedRepaymentBatchStatus, status)
+
+			calls, err = measure("posted-clean-observation", func() error { _, err := uc.Reconcile(ctx, row.ID); return err })
+			require.NoError(t, err)
+			require.EqualValues(t, 1, calls)
+
+			// Exercise real monthly, multi-contract plans and receipt-first
+			// accounting. The isolated FC observation carries independent
+			// reversal records only; no ledger compensation is simulated.
+			reversalIDs := []string{uuid.NewString(), uuid.NewString()}
+			port.observe = func(result extcollection.Result) extcollection.Result {
+				result.AggregateRevision++
+				result.Status = extcollection.BankReversed
+				result.ProviderOutcome = extcollection.ProviderReversed
+				result.PostingOutcome = extcollection.ReversalPending
+				total := result.AcceptedSnapshot.AmountMinor
+				for i, amount := range []uint64{total / 2, total - total/2} {
+					result.BankReversals = append(result.BankReversals, extcollection.BankReversalEvidence{
+						ReversalID: reversalIDs[i], PaymentAttemptID: result.ReceiptFirstAccounting.AppliedPaymentAttemptID,
+						ProviderEvidenceReference: "isolated-provider-evidence-" + reversalIDs[i],
+						AmountMinor:               amount, Currency: result.AcceptedSnapshot.Currency, ObservedAt: clk.Now(),
+						PostingOutcome: extcollection.ReversalPending,
+					})
+				}
+				return result
+			}
+			for _, path := range []string{"reversal-first", "reversal-duplicate"} {
+				calls, err = measure(path, func() error { _, err := uc.Reconcile(ctx, row.ID); return err })
+				require.NoError(t, err)
+				require.EqualValues(t, 1, calls)
+			}
+			checkClaims(0)
+			var settlements, observations, distinctIDs int
+			var reason string
+			require.NoError(t, f.pool.Pool.QueryRow(ctx, `SELECT count(*) FROM repayment_batch_settlements WHERE batch_id=$1`, row.ID).Scan(&settlements))
+			require.Equal(t, 1, settlements)
+			require.NoError(t, f.pool.Pool.QueryRow(ctx, `SELECT count(*),count(DISTINCT reversal_id) FROM repayment_batch_reversal_observations WHERE batch_id=$1`, row.ID).Scan(&observations, &distinctIDs))
+			require.Equal(t, 3, observations, "one aggregate and two detail observations, no duplicated delivery")
+			require.Equal(t, 2, distinctIDs)
+			require.NoError(t, f.pool.Pool.QueryRow(ctx, `SELECT status,last_reason_code FROM repayment_batches WHERE id=$1`, row.ID).Scan(&status, &reason))
+			require.Equal(t, model.PostedRepaymentBatchStatus, status)
+			require.Equal(t, "collection_reversal_pending_review", reason)
+
+			// Explain the actual batched production SQL captured at the pgx
+			// boundary, as a duplicate in a disposable rollback-only TX.
+			require.NotEmpty(t, reversalQuery)
+			explainTx, err := f.pool.Pool.Begin(ctx)
+			require.NoError(t, err)
+			defer explainTx.Rollback(ctx)
+			var explain []byte
+			require.NoError(t, explainTx.QueryRow(ctx, `EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) `+reversalQuery, reversalArgs...).Scan(&explain))
+			t.Logf("COLLECTION_REVERSAL_EXPLAIN items=%d %s", n, explain)
 		})
 	}
 }

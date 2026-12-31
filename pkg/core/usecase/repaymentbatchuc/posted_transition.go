@@ -67,6 +67,23 @@ func (uc *UseCase) applyPostedInTransaction(
 				return cerr.Conflict(fmt.Errorf("batch already terminal"))
 			}
 
+			var reviewReason *string
+			if isCollectionReversalReview(current) {
+				// A genuinely newer clean FC receipt can still settle the
+				// original obligation, without erasing the unresolved reversal
+				// history. Same-revision contradictory evidence is not authority.
+				reversalRevision, err := q.LatestReversalRevision(ctx, current.ID)
+				if err != nil {
+					return err
+				}
+
+				if reversalRevision < 1 || result.AggregateRevision <= reversalRevision {
+					return cerr.Conflict(fmt.Errorf("%s: posting does not supersede the reversal observation", op))
+				}
+
+				reviewReason = current.LastReasonCode
+			}
+
 			// Persist local success and all installment/exposure effects inside
 			// one transaction. Any application error rolls back the state too.
 			_, err = q.Advance(
@@ -77,7 +94,7 @@ func (uc *UseCase) applyPostedInTransaction(
 				&result.CollectionPaymentID,
 				result.SnapshotRevision,
 				nil,
-				nil,
+				reviewReason,
 				uc.now(),
 				true,
 			)

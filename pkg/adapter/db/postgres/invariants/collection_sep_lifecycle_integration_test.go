@@ -37,7 +37,7 @@ import (
 // Exercises the actual BNPL usecase, journal, repository and posted applier
 // against isolated PostgreSQL and the FC in-process simulator. No live funds.
 func TestCollectionSepLifecycleHistoricalReceiptAppliesOnce(t *testing.T) {
-	for _, loss := range []string{"none", "admission", "replacement", "penalty-waiver", "batch", "monthly", "prepare", "start", "prepare-denied", "reconciliation-backoff", "expired-action-replay", "overlap-single-batch", "overlap-batch-batch", "release-start-race", "allocation-mismatch", "stale-entitlement", "stale-customer", "stale-currency", "stale-charge", "post-prepare-charge", "post-prepare-customer", "post-prepare-principal", "post-prepare-installment-status", "post-prepare-invariants", "start-denied", "start-unavailable-no-intent", "receipt-conflict", "aggregate-stale", "receipt-race-exact", "receipt-race-conflict", "legacy-block-canceled", "legacy-block-failed", "legacy-abandoned-cancel"} {
+	for _, loss := range []string{"none", "admission", "replacement", "penalty-waiver", "batch", "monthly", "prepare", "start", "prepare-denied", "reconciliation-backoff", "expired-action-replay", "overlap-single-batch", "overlap-batch-batch", "release-start-race", "allocation-mismatch", "stale-entitlement", "stale-customer", "stale-currency", "stale-charge", "post-prepare-charge", "post-prepare-customer", "post-prepare-principal", "post-prepare-installment-status", "post-prepare-invariants", "start-denied", "start-unavailable-no-intent", "receipt-conflict", "post-replacement-reversal", "aggregate-stale", "receipt-race-exact", "receipt-race-conflict", "legacy-block-canceled", "legacy-block-failed", "legacy-abandoned-cancel"} {
 		t.Run(loss, func(t *testing.T) { exerciseCollectionSepLifecycle(t, loss) })
 	}
 }
@@ -915,6 +915,43 @@ JOIN repayment_batch_settlements s ON s.batch_id=b.id WHERE b.id=$1`, plan.ID).S
 	var claims int
 	require.NoError(t, f.pool.Pool.QueryRow(ctx, "SELECT count(*) FROM repayment_batch_installment_claims WHERE batch_id=$1 AND released_at IS NULL", plan.ID).Scan(&claims))
 	require.Zero(t, claims)
+	if loss == "post-replacement-reversal" {
+		// The actual original receipt won after replacement. A reversal may
+		// reference that applied predecessor, not the currently selected handle.
+		reversed := posted
+		reversed.AggregateRevision++
+		reversed.Status = extcollection.BankReversed
+		reversed.ProviderOutcome = extcollection.ProviderReversed
+		reversed.PostingOutcome = extcollection.ReversalPending
+		reversalID := uuid.NewString()
+		reversed.BankReversals = []extcollection.BankReversalEvidence{{
+			ReversalID: reversalID, PaymentAttemptID: original.PaymentAttemptID,
+			ProviderEvidenceReference: "isolated-predecessor-reversal", AmountMinor: uint64(principal),
+			Currency: plan.Currency, ObservedAt: fixed.Time, PostingOutcome: extcollection.ReversalPending,
+		}}
+		client.lateAction = &reversed
+		for i := 0; i < 2; i++ {
+			_, err = uc.Reconcile(ctx, plan.ID)
+			require.NoError(t, err)
+		}
+		var history, applied int
+		var detail, originalEvidence, reason string
+		require.NoError(t, f.pool.Pool.QueryRow(ctx, `SELECT count(*) FROM repayment_batch_reversal_observations WHERE batch_id=$1`, plan.ID).Scan(&history))
+		require.Equal(t, 2, history)
+		require.NoError(t, f.pool.Pool.QueryRow(ctx, `SELECT evidence::text FROM repayment_batch_reversal_observations WHERE batch_id=$1 AND reversal_id=$2`, plan.ID, reversalID).Scan(&detail))
+		require.Contains(t, detail, original.PaymentAttemptID)
+		require.NotContains(t, detail, replacement.PaymentAttemptID)
+		require.NoError(t, f.pool.Pool.QueryRow(ctx, `SELECT status,last_reason_code FROM repayment_batches WHERE id=$1`, plan.ID).Scan(&status, &reason))
+		require.Equal(t, "posted", status)
+		require.Equal(t, "collection_reversal_pending_review", reason)
+		require.NoError(t, f.pool.Pool.QueryRow(ctx, `SELECT posting_evidence::text FROM repayment_batch_settlements WHERE batch_id=$1`, plan.ID).Scan(&originalEvidence))
+		require.Equal(t, storedEvidence, originalEvidence)
+		require.NoError(t, f.pool.Pool.QueryRow(ctx, `SELECT count(*) FROM repayment_batch_settlements WHERE batch_id=$1`, plan.ID).Scan(&applied))
+		require.Equal(t, 1, applied)
+		require.NoError(t, f.pool.Pool.QueryRow(ctx, `SELECT exposure_amount_minor FROM credit_accounts WHERE id=$1`, account).Scan(&exposure))
+		require.Zero(t, exposure)
+		require.Equal(t, 1, reassessments)
+	}
 	if loss == "receipt-conflict" {
 		client.corruptPosting = "history"
 		_, err = uc.Reconcile(ctx, plan.ID)
