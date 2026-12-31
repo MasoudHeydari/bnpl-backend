@@ -275,9 +275,9 @@ func merchantProfileIDParam(c *gin.Context) (model.MerchantProfileID, bool) {
 }
 
 func planIDParam(c *gin.Context) (model.FinancingPlanID, bool) {
-	id, err := model.ParseFinancingPlanID(c.Param("plan_id"))
+	id, err := model.ParseFinancingPlanID(c.Param("financing_plan_id"))
 	if err != nil || id.IsZero() {
-		serdser.SerErr(c, cerr.InvalidArgument(errInvalid("plan_id")))
+		serdser.SerErr(c, cerr.InvalidArgument(errInvalid("financing_plan_id")))
 
 		return model.FinancingPlanID{}, false
 	}
@@ -286,9 +286,9 @@ func planIDParam(c *gin.Context) (model.FinancingPlanID, bool) {
 }
 
 func channelParam(c *gin.Context) (model.PurchaseChannel, bool) {
-	channel := model.PurchaseChannel(c.Param("channel"))
+	channel := model.PurchaseChannel(c.Param("purchase_channel"))
 	if !channel.IsValid() {
-		serdser.SerErr(c, cerr.InvalidArgument(errInvalid("channel")))
+		serdser.SerErr(c, cerr.InvalidArgument(errInvalid("purchase_channel")))
 
 		return "", false
 	}

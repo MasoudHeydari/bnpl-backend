@@ -4,14 +4,14 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-// suspend handles POST /api/v1/admin/business-partners/{id}/memberships/{membership_id}/suspend.
+// suspend handles POST /api/v1/admin/business-partners/{business_partner_id}/memberships/{membership_id}/suspend.
 //
 //	@Summary		Suspend a membership
 //	@Description	Blocks organizational purchases of an active membership and records a restriction decision. Requires bnpl:businesspartners:memberships:manage:any.
 //	@Tags			Business Partners Admin
 //	@Accept			json
 //	@Produce		json
-//	@Param			id	path	string	true	"Business partner UUID"	format(uuid)
+//	@Param			business_partner_id	path	string	true	"Business partner UUID"	format(uuid)
 //	@Param			membership_id	path	string	true	"Membership UUID"	format(uuid)
 //	@Param			request	body	commandRequest	true	"Command"
 //	@Param			x-auth-subject-id	header	string	true	"Authenticated administrator subject UUID issued by Identity Service"	format(uuid)
@@ -54,7 +54,7 @@ import (
 //	@Header		500	{string}	X-Request-Id	"Always set: reuse inbound value or generate"
 //	@Header		500	{string}	X-Correlation-Id	"Always set: reuse inbound value or generate"
 //	@Security		PermissionAuth
-//	@Router			/api/v1/admin/business-partners/{id}/memberships/{membership_id}/suspend [post]
+//	@Router			/api/v1/admin/business-partners/{business_partner_id}/memberships/{membership_id}/suspend [post]
 func (rs *resource) suspend(c *gin.Context) {
 	rs.command(c, rs.membershipUC.Suspend)
 }

@@ -189,9 +189,9 @@ func respondWrite(c *gin.Context, status int, data any) {
 }
 
 func planIDParam(c *gin.Context) (model.FinancingPlanID, bool) {
-	id, err := model.ParseFinancingPlanID(c.Param("plan_id"))
+	id, err := model.ParseFinancingPlanID(c.Param("financing_plan_id"))
 	if err != nil || id.IsZero() {
-		serdser.SerErr(c, cerr.InvalidArgument(errInvalid("plan_id")))
+		serdser.SerErr(c, cerr.InvalidArgument(errInvalid("financing_plan_id")))
 
 		return model.FinancingPlanID{}, false
 	}
@@ -325,7 +325,7 @@ func toListInput(c *gin.Context) (financingplanuc.ListInput, bool) {
 	return financingplanuc.ListInput{
 		Status:     model.FinancingPlanStatus(c.Query("status")),
 		CreditKind: model.CreditKind(c.Query("credit_kind")),
-		AfterCode:  c.Query("after"),
+		AfterCode:  c.Query("after_code"),
 		Limit:      limit,
 	}, true
 }

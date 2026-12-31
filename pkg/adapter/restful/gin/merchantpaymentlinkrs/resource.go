@@ -52,25 +52,25 @@ func RegisterMerchant(
 		rs.Create,
 	)
 	router.GET(
-		"/merchant/payment-links/:id",
+		"/merchant/payment-links/:payment_link_id",
 		requireRead,
 		workspace,
 		rs.Get,
 	)
 	router.POST(
-		"/merchant/payment-links/:id/rotate",
+		"/merchant/payment-links/:payment_link_id/rotate",
 		requireManage,
 		workspace,
 		rs.Rotate,
 	)
 	router.POST(
-		"/merchant/payment-links/:id/revoke",
+		"/merchant/payment-links/:payment_link_id/revoke",
 		requireManage,
 		workspace,
 		rs.Revoke,
 	)
 	router.GET(
-		"/merchant/payment-links/:id/history",
+		"/merchant/payment-links/:payment_link_id/history",
 		requireRead,
 		workspace,
 		rs.History,

@@ -5,14 +5,14 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
 )
 
-// merchantGet handles GET /api/v1/merchant/agreements/{id}.
+// merchantGet handles GET /api/v1/merchant/agreements/{agreement_id}.
 //
 //	@Summary		Get my agreement
 //	@Description	Returns one agreement of the gateway-resolved merchant with its signer acceptances. An agreement of another merchant is reported as not found.
 //	@Description	Requires bnpl:agreements:read:merchant.
 //	@Tags			Merchant Agreements
 //	@Produce		json
-//	@Param			id	path	string	true	"Agreement UUID"	format(uuid)
+//	@Param			agreement_id	path	string	true	"Agreement UUID"	format(uuid)
 //	@Param			x-auth-subject-id	header	string	true	"Authenticated subject UUID issued by Identity Service"	format(uuid)
 //	@Param			x-auth-tenant-id	header	string	true	"Authenticated tenant UUID"	format(uuid)
 //	@Param			x-auth-context-id	header	string	true	"Authenticated business-context UUID"	format(uuid)
@@ -45,14 +45,14 @@ import (
 //	@Header		500	{string}	X-Request-Id	"Always set: reuse inbound value or generate"
 //	@Header		500	{string}	X-Correlation-Id	"Always set: reuse inbound value or generate"
 //	@Security		PermissionAuth
-//	@Router			/api/v1/merchant/agreements/{id} [get]
+//	@Router			/api/v1/merchant/agreements/{agreement_id} [get]
 func (rs *resource) merchantGet(c *gin.Context) {
 	merchantID, ok := merchantFromContext(c)
 	if !ok {
 		return
 	}
 
-	agreementID, ok := agreementIDParam(c, "id")
+	agreementID, ok := agreementIDParam(c, "agreement_id")
 	if !ok {
 		return
 	}

@@ -59,9 +59,9 @@ below. Those assessments describe historical revisions, not the current contract
   Same-credit-kind plans are distinct. Confirm and durable recovery use the
   exact selected version, accepted terms and existing financial evidence.
 - Merchant and administrator plan controls are respectively
-  `POST /api/v1/merchant/acceptance-points/{point_id}/financing-plans/{plan_id}/lifecycle`
+  `POST /api/v1/merchant/acceptance-points/{acceptance_point_id}/financing-plans/{financing_plan_id}/lifecycle`
   (merchant participation-submit, workspace and all-outlets) and
-  `POST /api/v1/admin/merchant/acceptance-points/{point_id}/financing-plans/{plan_id}/lifecycle`
+  `POST /api/v1/admin/merchant/acceptance-points/{acceptance_point_id}/financing-plans/{financing_plan_id}/lifecycle`
   (participation-manage-any), with a stable command ID, expected control
   revision, blocked state and reason. Both are registered in both build profiles.
   Existing Point-wide controls remain independent.
@@ -122,14 +122,14 @@ configurations. Existing permission checks and Gateway JWT policies are retained
 
 | Method | Path (all under `/api/v1`) |
 | --- | --- |
-| POST | `/merchant/onboarding/applications/{draft_id}/advance` |
-| POST | `/merchant/onboarding/applications/{draft_id}/financing-plans` |
+| POST | `/merchant/onboarding/applications/{application_id}/advance` |
+| POST | `/merchant/onboarding/applications/{application_id}/financing-plans` |
 | GET | `/admin/merchant/onboarding/applications` |
-| GET | `/admin/merchant/onboarding/applications/{draft_id}` |
-| GET | `/admin/merchant/onboarding/applications/{draft_id}/reviews` |
-| POST | `/admin/merchant/onboarding/applications/{draft_id}/review` |
-| POST | `/merchant/acceptance-points/{point_id}/lifecycle` |
-| POST | `/admin/merchant/acceptance-points/{point_id}/lifecycle` |
+| GET | `/admin/merchant/onboarding/applications/{application_id}` |
+| GET | `/admin/merchant/onboarding/applications/{application_id}/reviews` |
+| POST | `/admin/merchant/onboarding/applications/{application_id}/review` |
+| POST | `/merchant/acceptance-points/{acceptance_point_id}/lifecycle` |
+| POST | `/admin/merchant/acceptance-points/{acceptance_point_id}/lifecycle` |
 
 **Verified:** the isolated PostgreSQL invariant suite on the final formatted
 baseline passed all seven top-level tests and six publication subtests. The
@@ -323,17 +323,17 @@ listed below so a later profile review cannot accidentally overlook them:
 | PUT | `/merchant/onboarding/draft/sales-channel` |
 | POST | `/merchant/onboarding/draft/seal` |
 | GET | `/merchant/onboarding/status` |
-| POST | `/merchant/acceptance-points/{point_id}/activate` |
+| POST | `/merchant/acceptance-points/{acceptance_point_id}/activate` |
 | POST | `/admin/merchant/onboarding/acceptance-points/bind` |
 | POST | `/admin/merchant/onboarding/acceptance-points/eligibility` |
 | POST | `/admin/master-agreements/issue` |
-| POST | `/admin/master-agreements/{id}/activate` |
+| POST | `/admin/master-agreements/{agreement_id}/activate` |
 | GET | `/merchant/master-agreements` |
-| POST | `/merchant/master-agreements/{id}/accept` |
+| POST | `/merchant/master-agreements/{agreement_id}/accept` |
 | POST | `/admin/acceptance-point-annexes` |
-| POST | `/admin/acceptance-point-annexes/{id}/issue` |
-| POST | `/admin/acceptance-point-annexes/{id}/activate` |
-| POST | `/merchant/acceptance-point-annexes/{id}/accept` |
+| POST | `/admin/acceptance-point-annexes/{agreement_id}/issue` |
+| POST | `/admin/acceptance-point-annexes/{agreement_id}/activate` |
+| POST | `/merchant/acceptance-point-annexes/{agreement_id}/accept` |
 
 The existing merchant payment-link path is shared but Point-specific issuance
 wiring is also Development-restricted. Swagger coverage, exact endpoint
@@ -472,12 +472,12 @@ verifying the receipt and live legal attribution. The Annex remains draft-only.
    `document_path` to download the stored bytes. Keep the listed template
    ID, version and document SHA-256 for acknowledgment.
 3. With the agreement accept permission and the same workspace, call
-   `POST /api/v1/merchant/master-agreements/{id}/accept` with
+   `POST /api/v1/merchant/master-agreements/{agreement_id}/accept` with
    `accepted: true`, `template_id`, `template_version`, `document_sha256`
    and a new `Idempotency-Key`. Reusing that key for the same action returns
    the original receipt. Issuance alone never records acknowledgment.
 4. A different authorized administrator calls
-   `POST /api/v1/admin/master-agreements/{id}/activate` with
+   `POST /api/v1/admin/master-agreements/{agreement_id}/activate` with
    `consent_command_id` and a new `Idempotency-Key`. BNPL checks the live
    contracting party, exact PDF, agreement scope and the immutable receipt.
    The activation decision governs only the Master; it does not admit a

@@ -14,7 +14,7 @@ import (
 //	@Tags Merchant Onboarding Development
 //	@Accept json
 //	@Produce json
-//	@Param point_id path string true "Acceptance Point UUID" format(uuid)
+//	@Param acceptance_point_id path string true "Acceptance Point UUID" format(uuid)
 //	@Param Idempotency-Key header string true "Stable command UUID" format(uuid)
 //	@Param request body pointActivationRequest true "Exact lifecycle revision"
 //	@Param x-auth-subject-id header string true "Trusted subject UUID" format(uuid)
@@ -33,7 +33,7 @@ import (
 //	@Header 200,400,401,403,404,409,500,503 {string} X-Request-Id "Returned by the trace middleware"
 //	@Header 200,400,401,403,404,409,500,503 {string} X-Correlation-Id "Returned by the trace middleware"
 //	@Security PermissionAuth
-//	@Router /api/v1/merchant/acceptance-points/{point_id}/activate [post]
+//	@Router /api/v1/merchant/acceptance-points/{acceptance_point_id}/activate [post]
 func (rs pointActivationResource) activatePoint(c *gin.Context) {
 	input, ok := toActivatePointInput(c)
 	if !ok {

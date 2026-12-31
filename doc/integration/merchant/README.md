@@ -76,7 +76,7 @@ run a historical progress-delivery worker.
 | Discover purchase channels | `GET /api/v1/merchant/purchase-channel-eligibilities` |
 | Read aggregate onboarding state | `GET /api/v1/merchant/participation/status` |
 | Submit / list participation | `POST / GET /api/v1/merchant/participation-requests` |
-| Read one participation | `GET /api/v1/merchant/participation-requests/{id}` |
+| Read one participation | `GET /api/v1/merchant/participation-requests/{request_id}` |
 
 These are authenticated paths. Product discovery is available before a BNPL
 MerchantProfile, Outlet or Terminal exists. Initial selectability does not mean

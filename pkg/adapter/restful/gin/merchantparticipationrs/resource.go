@@ -90,7 +90,7 @@ func RegisterDevelopmentPointActivation(router *gin.RouterGroup, activate AutoPo
 	rs := pointActivationResource{activate: activate}
 	auth := middleware.AuthContext()
 	router.POST(
-		"/merchant/acceptance-points/:point_id/activate",
+		"/merchant/acceptance-points/:acceptance_point_id/activate",
 		auth.RequireAny(permission.MerchantParticipationsSubmitMerchant),
 		auth.RequireMerchantWorkspace(),
 		auth.RequireAllMerchantOutlets(),
@@ -125,18 +125,18 @@ func Register(router *gin.RouterGroup, uc *merchantparticipationuc.UseCase) {
 
 	router.POST("/merchant/participation-requests", submitMerchant, workspace, merchantWide, rs.submit)
 	router.GET("/merchant/participation-requests", readMerchant, workspace, merchantWide, rs.listMine)
-	router.GET("/merchant/participation-requests/:id", readMerchant, workspace, merchantWide, rs.getMine)
+	router.GET("/merchant/participation-requests/:request_id", readMerchant, workspace, merchantWide, rs.getMine)
 
 	router.GET("/merchant/participation/status", readMerchant, workspace, merchantWide, rs.getStatus)
 
 	router.GET("/admin/merchant/participation-requests", readAny, rs.listAdmin)
 	router.POST("/admin/merchant/participation-requests", submitAny, rs.adminSubmit)
-	router.GET("/admin/merchant/participation-requests/:id", readAny, rs.getAdmin)
-	router.POST("/admin/merchant/participation-requests/:id/review", manageAny, rs.startReview)
-	router.POST("/admin/merchant/participation-requests/:id/approve", manageAny, rs.approve)
-	router.POST("/admin/merchant/participation-requests/:id/reject", manageAny, rs.reject)
-	router.POST("/admin/merchant/participation-requests/:id/activate", manageAny, rs.activate)
-	router.POST("/admin/merchant/participation-requests/:id/suspend", manageAny, rs.suspend)
+	router.GET("/admin/merchant/participation-requests/:request_id", readAny, rs.getAdmin)
+	router.POST("/admin/merchant/participation-requests/:request_id/review", manageAny, rs.startReview)
+	router.POST("/admin/merchant/participation-requests/:request_id/approve", manageAny, rs.approve)
+	router.POST("/admin/merchant/participation-requests/:request_id/reject", manageAny, rs.reject)
+	router.POST("/admin/merchant/participation-requests/:request_id/activate", manageAny, rs.activate)
+	router.POST("/admin/merchant/participation-requests/:request_id/suspend", manageAny, rs.suspend)
 }
 
 // RegisterOnboardingWizardStatus exposes only the scoped status projection in
@@ -195,26 +195,26 @@ func RegisterPointLifecycle(router *gin.RouterGroup, drafts *merchantparticipati
 	rs := pointLifecycleResource{drafts: drafts, repositories: repositories}
 	auth := middleware.AuthContext()
 	router.POST(
-		"/merchant/acceptance-points/:point_id/lifecycle",
+		"/merchant/acceptance-points/:acceptance_point_id/lifecycle",
 		auth.RequireAny(permission.MerchantParticipationsSubmitMerchant),
 		auth.RequireMerchantWorkspace(),
 		auth.RequireAllMerchantOutlets(),
 		rs.merchantPointLifecycle,
 	)
 	router.POST(
-		"/admin/merchant/acceptance-points/:point_id/lifecycle",
+		"/admin/merchant/acceptance-points/:acceptance_point_id/lifecycle",
 		auth.RequireAny(permission.MerchantParticipationsManageAny),
 		rs.adminPointLifecycle,
 	)
 	router.POST(
-		"/merchant/acceptance-points/:point_id/financing-plans/:plan_id/lifecycle",
+		"/merchant/acceptance-points/:acceptance_point_id/financing-plans/:financing_plan_id/lifecycle",
 		auth.RequireAny(permission.MerchantParticipationsSubmitMerchant),
 		auth.RequireMerchantWorkspace(),
 		auth.RequireAllMerchantOutlets(),
 		rs.merchantPointPlanLifecycle,
 	)
 	router.POST(
-		"/admin/merchant/acceptance-points/:point_id/financing-plans/:plan_id/lifecycle",
+		"/admin/merchant/acceptance-points/:acceptance_point_id/financing-plans/:financing_plan_id/lifecycle",
 		auth.RequireAny(permission.MerchantParticipationsManageAny),
 		rs.adminPointPlanLifecycle,
 	)
@@ -246,7 +246,7 @@ func RegisterApplicationCommands(
 	rs := applicationCommandResource{drafts: drafts, reader: reader, advance: opts.Advance, review: opts.Review, list: opts.List, selectPlans: opts.SelectPlans}
 	auth := middleware.AuthContext()
 	router.POST(
-		"/merchant/onboarding/applications/:draft_id/advance",
+		"/merchant/onboarding/applications/:application_id/advance",
 		auth.RequireAny(permission.MerchantParticipationsSubmitMerchant),
 		auth.RequireMerchantWorkspace(),
 		auth.RequireAllMerchantOutlets(),
@@ -254,7 +254,7 @@ func RegisterApplicationCommands(
 		rs.advanceApplication,
 	)
 	router.POST(
-		"/merchant/onboarding/applications/:draft_id/financing-plans",
+		"/merchant/onboarding/applications/:application_id/financing-plans",
 		auth.RequireAny(permission.MerchantParticipationsSubmitMerchant),
 		auth.RequireMerchantWorkspace(),
 		auth.RequireAllMerchantOutlets(),
@@ -266,7 +266,7 @@ func RegisterApplicationCommands(
 	read := auth.RequireAny(permission.MerchantParticipationsReadAny)
 	manage := auth.RequireAny(permission.MerchantParticipationsManageAny)
 	admin.GET("", read, rs.listOnboardingAdmin)
-	admin.GET("/:draft_id", read, rs.getOnboardingAdmin)
-	admin.GET("/:draft_id/reviews", read, rs.onboardingReviewHistory)
-	admin.POST("/:draft_id/review", manage, rs.reviewOnboardingApplication)
+	admin.GET("/:application_id", read, rs.getOnboardingAdmin)
+	admin.GET("/:application_id/reviews", read, rs.onboardingReviewHistory)
+	admin.POST("/:application_id/review", manage, rs.reviewOnboardingApplication)
 }

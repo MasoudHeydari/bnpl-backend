@@ -5,7 +5,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
 )
 
-// reject handles POST /api/v1/admin/merchant/participation-requests/{id}/reject.
+// reject handles POST /api/v1/admin/merchant/participation-requests/{request_id}/reject.
 //
 //	@Summary		Reject a participation request
 //	@Description	Rejects the request and records an immutable Decision with structured reason codes. Reviewer notes are required.
@@ -14,7 +14,7 @@ import (
 //	@Tags			Merchant Participations Admin
 //	@Accept			json
 //	@Produce		json
-//	@Param			id	path	string	true	"Participation request UUID"	format(uuid)
+//	@Param			request_id	path	string	true	"Participation request UUID"	format(uuid)
 //	@Param			request	body	reviewRequest	true	"Request body"
 //	@Param			x-auth-subject-id	header	string	true	"Authenticated subject UUID issued by Identity Service"	format(uuid)
 //	@Param			x-auth-tenant-id	header	string	true	"Authenticated tenant UUID"	format(uuid)
@@ -56,7 +56,7 @@ import (
 //	@Header		500	{string}	X-Request-Id	"Always set: reuse inbound value or generate"
 //	@Header		500	{string}	X-Correlation-Id	"Always set: reuse inbound value or generate"
 //	@Security		PermissionAuth
-//	@Router			/api/v1/admin/merchant/participation-requests/{id}/reject [post]
+//	@Router			/api/v1/admin/merchant/participation-requests/{request_id}/reject [post]
 func (rs *resource) reject(c *gin.Context) {
 	input, ok := reviewInput(c)
 	if !ok {

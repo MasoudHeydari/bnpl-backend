@@ -78,8 +78,8 @@ Net settlement                       = Gross − Commission
 | --- | --- | --- |
 | Admin commission/plan | `GET /api/v1/admin/contracts/{id}/merchant-commission`, `.../merchant-settlement-plan` | `bnpl:merchantcommissions:read:any`, `bnpl:merchantsettlements:read:any` |
 | Merchant commission/plan | `GET /api/v1/merchant/contracts/{id}/commission`, `.../settlement-plan` | `...:read:merchant` |
-| BP obligations | `GET .../admin/business-partners/{id}/obligations`, `GET .../business-partners/{id}/obligations` | `bnpl:businesspartners:read:any`, `bnpl:obligations:read:businesspartner` |
-| BP pay | `POST .../business-partners/{id}/contracts/{cid}/installments/{iid}/pay` | `bnpl:payments:start:businesspartner` |
+| BP obligations | `GET .../admin/business-partners/{business_partner_id}/obligations`, `GET .../business-partners/{business_partner_id}/obligations` | `bnpl:businesspartners:read:any`, `bnpl:obligations:read:businesspartner` |
+| BP pay | `POST .../business-partners/{business_partner_id}/contracts/{cid}/installments/{iid}/pay` | `bnpl:payments:start:businesspartner` |
 
 Empty lists → HTTP 200 `[]`. Swagger / permission catalog / i18n updated.
 

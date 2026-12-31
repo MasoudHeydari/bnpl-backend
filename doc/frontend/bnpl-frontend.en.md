@@ -156,10 +156,10 @@ Every route below uses the gateway identity context and the listed backend permi
 | `GET` | `/api/v1/installments` | `bnpl:installments:read:self` | `200` |
 | `POST` | `/api/v1/contracts/{contract_id}/installments/{installment_id}/pay` | `bnpl:payments:start:self` | `202` (new/replay) |
 | `POST` | `/api/v1/repayment-batches` | `bnpl:payments:start:self` | `202` |
-| `POST` | `/api/v1/repayment-batches/{id}/start` | `bnpl:payments:start:self` | `202` |
-| `GET` | `/api/v1/repayment-batches/{id}` | `bnpl:payments:read:self` | `200` |
-| `POST` | `/api/v1/repayment-batches/{id}/retry` | `bnpl:payments:start:self` | `202` |
-| `POST` | `/api/v1/repayment-batches/{id}/release` | `bnpl:payments:start:self` | `200` |
+| `POST` | `/api/v1/repayment-batches/{batch_id}/start` | `bnpl:payments:start:self` | `202` |
+| `GET` | `/api/v1/repayment-batches/{batch_id}` | `bnpl:payments:read:self` | `200` |
+| `POST` | `/api/v1/repayment-batches/{batch_id}/retry` | `bnpl:payments:start:self` | `202` |
+| `POST` | `/api/v1/repayment-batches/{batch_id}/release` | `bnpl:payments:start:self` | `200` |
 | `GET` | `/api/v1/payments` | `bnpl:payments:read:self` | `200` |
 
 No customer ID or tenant ID is accepted from the browser for these operations. The authenticated subject is resolved by the backend. Showing or hiding UI buttons based on client permissions is UX only; the API enforces access.
@@ -440,7 +440,7 @@ Content-Type: application/json
 #### Start
 
 ~~~http
-POST /api/v1/repayment-batches/{id}/start
+POST /api/v1/repayment-batches/{batch_id}/start
 Authorization: Bearer <access-token>
 Idempotency-Key: repay-batch-2026-11-20-1-start
 ~~~
@@ -452,7 +452,7 @@ Empty body. Success **`202`** with `{ "id", "status", "redirect_url?" }`. Naviga
 #### Get / poll
 
 ~~~http
-GET /api/v1/repayment-batches/{id}
+GET /api/v1/repayment-batches/{batch_id}
 Authorization: Bearer <access-token>
 ~~~
 
@@ -561,10 +561,10 @@ These are **gateway-authenticated merchant dashboard routes**, **not** the termi
 | `GET` | `/api/v1/merchant` | `bnpl:merchantprofile:read:merchant` | Merchant profile (`external_merchant_id`, currencies/limits/status) |
 | `GET` | `/api/v1/merchant/outlets` | `bnpl:outlets:read:merchant` | Physical and online branches (`outlet_id`) |
 | `GET` | `/api/v1/merchant/sales` | `bnpl:contracts:read:merchant` | Successful historical BNPL sales in the authorized outlet scope |
-| `GET` | `/api/v1/merchant/outlets/{outlet_id}/terminal` | `bnpl:merchantterminals:read:merchant` | Terminal list and credential metadata; **never plaintext key** |
-| `POST` | `/api/v1/merchant/outlets/{outlet_id}/terminal` | `bnpl:merchantterminals:manage:merchant` | Provision one terminal for the outlet; `Idempotency-Key` and JSON `{"channel":"online"}` or `{"channel":"pos"}` required. No default. `201`/`200` |
-| `POST` | `/api/v1/merchant/outlets/{outlet_id}/terminal/credentials/rotate` | `bnpl:merchantterminals:manage:merchant` | Rotate key; `Idempotency-Key` required; optional `{"grace_period_seconds":3600}` |
-| `POST` | `/api/v1/merchant/outlets/{outlet_id}/terminal/credentials/{credential_id}/retire` | `bnpl:merchantterminals:manage:merchant` | Retire a key according to backend policy |
+| `GET` | `/api/v1/merchant/outlets/{external_outlet_id}/terminal` | `bnpl:merchantterminals:read:merchant` | Terminal list and credential metadata; **never plaintext key** |
+| `POST` | `/api/v1/merchant/outlets/{external_outlet_id}/terminal` | `bnpl:merchantterminals:manage:merchant` | Provision one terminal for the outlet; `Idempotency-Key` and JSON `{"channel":"online"}` or `{"channel":"pos"}` required. No default. `201`/`200` |
+| `POST` | `/api/v1/merchant/outlets/{external_outlet_id}/terminal/credentials/rotate` | `bnpl:merchantterminals:manage:merchant` | Rotate key; `Idempotency-Key` required; optional `{"grace_period_seconds":3600}` |
+| `POST` | `/api/v1/merchant/outlets/{external_outlet_id}/terminal/credentials/{credential_id}/retire` | `bnpl:merchantterminals:manage:merchant` | Retire a key according to backend policy |
 
 **Merchant Sales:** Payment Link purchases appear after automatic completion; Online/POS purchases appear only after merchant verification. `checkout_completed_at` and `completion_method` describe the sale. The existing `status` is the current contract state, and `remaining_principal_amount_minor` is the remaining debt, not the sale amount. Use `requested_amount_minor` for original gross purchase amount. Full repayment, default, and changing link status do not remove successful sales. Filter with `purchase_channel=online|pos|payment_link`; current outlet permissions still apply. Pending or failed purchases and missed merchant verification are not sales. This is not a cancellation, refund, or net-settlement report.
 

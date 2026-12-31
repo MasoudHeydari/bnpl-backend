@@ -14,7 +14,7 @@ import (
 //	@Tags Merchant Master Development
 //	@Accept json
 //	@Produce json
-//	@Param id path string true "Agreement UUID" format(uuid)
+//	@Param agreement_id path string true "Agreement UUID" format(uuid)
 //	@Param Idempotency-Key header string true "Stable command UUID" format(uuid)
 //	@Param request body activateMasterRequest true "Exact consent receipt"
 //	@Param x-auth-subject-id header string true "Trusted subject UUID" format(uuid)
@@ -54,7 +54,7 @@ import (
 //	@Header 503 {string} X-Request-Id "Returned by the trace middleware"
 //	@Header 503 {string} X-Correlation-Id "Returned by the trace middleware"
 //	@Security PermissionAuth
-//	@Router /api/v1/admin/master-agreements/{id}/activate [post]
+//	@Router /api/v1/admin/master-agreements/{agreement_id}/activate [post]
 func (rs developmentMasterResource) activateMaster(c *gin.Context) {
 	input, ok := toActivateMasterInput(c)
 	if !ok {

@@ -5,14 +5,14 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
 )
 
-// partnerList handles GET /api/v1/admin/business-partners/{id}/agreements.
+// partnerList handles GET /api/v1/admin/business-partners/{business_partner_id}/agreements.
 //
 //	@Summary		List business partner agreements
 //	@Description	Returns the agreements of one business partner. An empty list is HTTP 200, not 404.
 //	@Description	Requires bnpl:agreements:read:any (platform) or bnpl:agreements:read:businesspartner with a current local binding to the requested business partner. Drafts are platform-only.
 //	@Tags			Business Partner Agreements
 //	@Produce		json
-//	@Param			id	path	string	true	"Business partner UUID"	format(uuid)
+//	@Param			business_partner_id	path	string	true	"Business partner UUID"	format(uuid)
 //	@Param			status	query	string	false	"Filter by agreement status"	Enums(draft,pending_acceptance,active,suspended,expired,terminated,superseded)
 //	@Param			x-auth-subject-id	header	string	true	"Authenticated subject UUID issued by Identity Service"	format(uuid)
 //	@Param			x-auth-tenant-id	header	string	true	"Authenticated tenant UUID"	format(uuid)
@@ -46,7 +46,7 @@ import (
 //	@Header		500	{string}	X-Request-Id	"Always set: reuse inbound value or generate"
 //	@Header		500	{string}	X-Correlation-Id	"Always set: reuse inbound value or generate"
 //	@Security		PermissionAuth
-//	@Router			/api/v1/admin/business-partners/{id}/agreements [get]
+//	@Router			/api/v1/admin/business-partners/{business_partner_id}/agreements [get]
 func (rs *resource) partnerList(c *gin.Context) {
 	partnerID, ok := partnerIDParam(c)
 	if !ok {

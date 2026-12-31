@@ -4,7 +4,7 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-// simulate handles POST /api/v1/admin/policies/families/{family}/simulate.
+// simulate handles POST /api/v1/admin/policies/families/{family_code}/simulate.
 //
 // @Summary Simulate a hypothetical policy
 // @Description Requires bnpl:policies:manage:any.
@@ -19,7 +19,7 @@ import (
 // @Param X-Trace-Id header string false "Optional correlation header"
 // @Param X-Request-Id header string false "Optional correlation header"
 // @Param X-Correlation-Id header string false "Optional correlation header"
-// @Param family path string true "family"
+// @Param family_code path string true "family"
 // @Param body body simulationRequest true "Request body"
 // @Success 200 {object} serdser.SuccessResponse
 // @Header 200 {string} X-Trace-Id "Always returned"
@@ -53,7 +53,7 @@ import (
 // @Header 500 {string} X-Trace-Id "Always returned"
 // @Header 500 {string} X-Request-Id "Always returned"
 // @Header 500 {string} X-Correlation-Id "Always returned"
-// @Router /api/v1/admin/policies/families/{family}/simulate [post]
+// @Router /api/v1/admin/policies/families/{family_code}/simulate [post]
 func (r *resource) simulate(c *gin.Context) {
 	family, in, ok := parseSimulationInput(c)
 	if !ok {

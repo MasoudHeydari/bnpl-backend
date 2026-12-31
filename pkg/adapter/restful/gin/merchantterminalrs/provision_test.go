@@ -17,7 +17,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/permission"
 )
 
-const provisionTestRoute = "/api/v1/merchant/outlets/:outlet_id/terminal"
+const provisionTestRoute = "/api/v1/merchant/outlets/:external_outlet_id/terminal"
 
 // In the rejected cases no business use case is wired. Any request that
 // reaches provisioning instead of being rejected at the REST boundary fails.

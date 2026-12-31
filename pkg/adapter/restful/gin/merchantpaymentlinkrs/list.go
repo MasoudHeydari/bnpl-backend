@@ -21,7 +21,7 @@ import (
 //	@Param			X-Trace-Id			header		string				false	"Optional; reused when present otherwise generated. Always returned."
 //	@Param			X-Request-Id		header		string				false	"Optional; reused when present otherwise generated. Always returned."
 //	@Param			X-Correlation-Id	header		string				false	"Optional; reused when present otherwise generated. Always returned."
-//	@Param point_id query string false "Exact published Acceptance Point UUID; requires ALL_OUTLETS scope" format(uuid)
+//	@Param acceptance_point_id query string false "Exact published Acceptance Point UUID; requires ALL_OUTLETS scope" format(uuid)
 //	@Success		200					{object}	ListSuccessSchema	"Payment links listed"
 //	@Failure 400 {object} serdser.ErrorResponse
 //	@Failure		401					{object}	serdser.ErrorResponse

@@ -4,14 +4,14 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-// partnerGet handles GET /api/v1/admin/business-partners/{id}/agreements/{agreement_id}.
+// partnerGet handles GET /api/v1/admin/business-partners/{business_partner_id}/agreements/{agreement_id}.
 //
 //	@Summary		Get a business partner agreement
 //	@Description	Returns one agreement of the business partner with its signer acceptances. An agreement of another party is reported as not found.
 //	@Description	Requires bnpl:agreements:read:any (platform) or bnpl:agreements:read:businesspartner with a current local binding to the requested business partner. Drafts are platform-only.
 //	@Tags			Business Partner Agreements
 //	@Produce		json
-//	@Param			id	path	string	true	"Business partner UUID"	format(uuid)
+//	@Param			business_partner_id	path	string	true	"Business partner UUID"	format(uuid)
 //	@Param			agreement_id	path	string	true	"Agreement UUID"	format(uuid)
 //	@Param			x-auth-subject-id	header	string	true	"Authenticated subject UUID issued by Identity Service"	format(uuid)
 //	@Param			x-auth-tenant-id	header	string	true	"Authenticated tenant UUID"	format(uuid)
@@ -45,7 +45,7 @@ import (
 //	@Header		500	{string}	X-Request-Id	"Always set: reuse inbound value or generate"
 //	@Header		500	{string}	X-Correlation-Id	"Always set: reuse inbound value or generate"
 //	@Security		PermissionAuth
-//	@Router			/api/v1/admin/business-partners/{id}/agreements/{agreement_id} [get]
+//	@Router			/api/v1/admin/business-partners/{business_partner_id}/agreements/{agreement_id} [get]
 func (rs *resource) partnerGet(c *gin.Context) {
 	detail, ok := rs.loadPartnerAgreement(c)
 	if !ok {

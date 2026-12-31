@@ -536,9 +536,9 @@ func agreementIDParam(c *gin.Context, name string) (model.AgreementID, bool) {
 }
 
 func partnerIDParam(c *gin.Context) (model.BusinessPartnerID, bool) {
-	id, err := model.ParseBusinessPartnerID(c.Param("id"))
+	id, err := model.ParseBusinessPartnerID(c.Param("business_partner_id"))
 	if err != nil || id.IsZero() {
-		serdser.SerErr(c, cerr.InvalidArgument(errInvalid("id")))
+		serdser.SerErr(c, cerr.InvalidArgument(errInvalid("business_partner_id")))
 
 		return model.BusinessPartnerID{}, false
 	}
@@ -737,7 +737,7 @@ func authorityIDParam(c *gin.Context) (model.SigningAuthorityID, bool) {
 }
 
 func toActivateMasterInput(c *gin.Context) (agreementuc.ActivateMerchantMasterInput, bool) {
-	id, ok := agreementIDParam(c, "id")
+	id, ok := agreementIDParam(c, "agreement_id")
 	if !ok {
 		return agreementuc.ActivateMerchantMasterInput{}, false
 	}
@@ -758,7 +758,7 @@ func toActivateMasterInput(c *gin.Context) (agreementuc.ActivateMerchantMasterIn
 }
 
 func toActivatePointAnnexInput(c *gin.Context) (agreementuc.ActivatePointAnnexInput, bool) {
-	id, ok := agreementIDParam(c, "id")
+	id, ok := agreementIDParam(c, "agreement_id")
 	if !ok {
 		return agreementuc.ActivatePointAnnexInput{}, false
 	}
@@ -888,7 +888,7 @@ func toIssueMasterInput(c *gin.Context) (agreementuc.GenerateMerchantMasterInput
 }
 
 func toIssuePointAnnexInput(c *gin.Context) (agreementuc.IssuePointAnnexInput, bool) {
-	id, ok := agreementIDParam(c, "id")
+	id, ok := agreementIDParam(c, "agreement_id")
 	if !ok {
 		return agreementuc.IssuePointAnnexInput{}, false
 	}
@@ -1005,7 +1005,7 @@ func toConsentInput(c *gin.Context) (model.ExternalMerchantID, uuid.UUID, model.
 		return model.ExternalMerchantID{}, uuid.Nil, model.PointTermsAcknowledgment{}, false
 	}
 
-	id, ok := agreementIDParam(c, "id")
+	id, ok := agreementIDParam(c, "agreement_id")
 	if !ok {
 		return model.ExternalMerchantID{}, uuid.Nil, model.PointTermsAcknowledgment{}, false
 	}

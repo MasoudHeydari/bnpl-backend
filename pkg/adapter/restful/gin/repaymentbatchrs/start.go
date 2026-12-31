@@ -21,7 +21,7 @@ import (
 //	@Param			X-Trace-Id			header		string	false	"Trace ID"
 //	@Param			X-Request-Id		header		string	false	"Request ID"
 //	@Param			X-Correlation-Id	header		string	false	"Correlation ID"
-//	@Param			id					path		string	true	"Repayment batch UUID"	Format(uuid)
+//	@Param			batch_id					path		string	true	"Repayment batch UUID"	Format(uuid)
 //	@Param			Idempotency-Key		header		string	true	"Idempotency token"
 //	@Success		202					{object}	StartBatchSuccessSchema
 //	@Failure		400					{object}	serdser.ErrorResponse
@@ -52,7 +52,7 @@ import (
 //	@Header			500					{string}	X-Request-Id		"Always set"
 //	@Header			500					{string}	X-Correlation-Id	"Always set"
 //	@Security		PermissionAuth
-//	@Router			/api/v1/repayment-batches/{id}/start [post]
+//	@Router			/api/v1/repayment-batches/{batch_id}/start [post]
 //
 // Start uses server-configured payment destination/provider, never the
 // browser's return URL or an untrusted merchant-provided provider code.

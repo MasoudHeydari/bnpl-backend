@@ -177,8 +177,8 @@ Replay موفق:
     ├─ بعد از تأیید درخواست (پروفایل ساخته شده):
     │     GET /merchant                            ← پروفایل؛ قبل از تأیید 404 است
     │     GET /merchant/agreements
-    │     GET /merchant/agreements/{id}/document
-    │     POST /merchant/agreements/{id}/accept
+    │     GET /merchant/agreements/{agreement_id}/document
+    │     POST /merchant/agreements/{agreement_id}/accept
     │     در صورت نیاز POST صلاحیت طرح یا کانال اضافه
     │
     └─ منتظر اقدام ادمین: بررسی، توافق‌نامه، شرایط تجاری، صلاحیت، فعال‌سازی
@@ -199,13 +199,13 @@ Replay موفق:
 | `GET` | `/api/v1/merchant/purchase-channel-eligibilities` | channel:read | خیر | بله |
 | `POST` | `/api/v1/merchant/participation-requests` | participations:submit | بله | بله |
 | `GET` | `/api/v1/merchant/participation-requests` | participations:read | بله | بله، فهرست خالی مجاز |
-| `GET` | `/api/v1/merchant/participation-requests/{id}` | participations:read | بله | بله |
+| `GET` | `/api/v1/merchant/participation-requests/{request_id}` | participations:read | بله | بله |
 | `GET` | `/api/v1/merchant/outlets` | outlets:read | طبق Scope | بله، فهرست خالی اگر هنوز projection نیست |
 | `GET` | `/api/v1/merchant` | merchantprofile:read | Workspace | خیر؛ قبل از تأیید 404 |
 | `GET` | `/api/v1/merchant/agreements` | agreements:read | بله | فهرست خالی |
-| `GET` | `/api/v1/merchant/agreements/{id}` | agreements:read | بله | 404 |
-| `GET` | `/api/v1/merchant/agreements/{id}/document` | agreements:read | بله | 404 |
-| `POST` | `/api/v1/merchant/agreements/{id}/accept` | agreements:accept | بله | 404 |
+| `GET` | `/api/v1/merchant/agreements/{agreement_id}` | agreements:read | بله | 404 |
+| `GET` | `/api/v1/merchant/agreements/{agreement_id}/document` | agreements:read | بله | 404 |
+| `POST` | `/api/v1/merchant/agreements/{agreement_id}/accept` | agreements:accept | بله | 404 |
 | `POST` | `/api/v1/merchant/financing-eligibilities` | financing:request | بله | خیر؛ 409 |
 | `POST` | `/api/v1/merchant/purchase-channel-eligibilities` | channel:request | بله | خیر؛ 409 |
 
@@ -386,7 +386,7 @@ Query:
 
 صفحهٔ بعد را از `meta.pagination.keyset.next_after_id` و `next_after_created_at` بسازید. Cursor را از ردیف آخر حدس نزنید. فهرست خالی HTTP 200 است.
 
-### `GET /api/v1/merchant/participation-requests/{id}`
+### `GET /api/v1/merchant/participation-requests/{request_id}`
 
 درخواست پذیرندهٔ دیگر 404 است.
 
@@ -533,7 +533,7 @@ Query اختیاری `status`: `pending_acceptance`، `active`، `suspended`، `
 
 ### ۱۱.۲ جزئیات
 
-`GET /api/v1/merchant/agreements/{id}`
+`GET /api/v1/merchant/agreements/{agreement_id}`
 
 ```json
 {
@@ -556,7 +556,7 @@ Query اختیاری `status`: `pending_acceptance`، `active`، `suspended`، `
 
 ### ۱۱.۳ دانلود PDF
 
-`GET /api/v1/merchant/agreements/{id}/document`
+`GET /api/v1/merchant/agreements/{agreement_id}/document`
 
 این پاسخ **پاکت JSON ندارد**. بدنه بایت‌های PDF است.
 
@@ -573,7 +573,7 @@ PDF را در حافظه/نمایش امن نشان دهید و در LocalStorag
 
 ### ۱۱.۴ پذیرش
 
-`POST /api/v1/merchant/agreements/{id}/accept`
+`POST /api/v1/merchant/agreements/{agreement_id}/accept`
 
 ```json
 {
@@ -732,7 +732,7 @@ PDF را در حافظه/نمایش امن نشان دهید و در LocalStorag
 
 | کار | نمونه مسیر ادمین |
 | --- | --- |
-| بررسی، تأیید، رد، فعال‌سازی، تعلیق درخواست | `POST /api/v1/admin/merchant/participation-requests/{id}/review\|approve\|reject\|activate\|suspend` |
+| بررسی، تأیید، رد، فعال‌سازی، تعلیق درخواست | `POST /api/v1/admin/merchant/participation-requests/{request_id}/review\|approve\|reject\|activate\|suspend` |
 | صدور و فعال‌سازی توافق‌نامه | `POST /api/v1/admin/agreements/generate` و `.../activate` |
 | مدیریت اختیار امضا | `/api/v1/admin/signing-authorities` |
 | تصمیم صلاحیت طرح و کانال | `/api/v1/admin/merchant/financing-eligibilities/...` و `.../purchase-channel-eligibilities/...` |
@@ -755,7 +755,7 @@ PDF را در حافظه/نمایش امن نشان دهید و در LocalStorag
 
 - `/api/v1/merchant/onboarding/draft`
 - `/api/v1/merchant/master-agreements`
-- `/api/v1/merchant/acceptance-point-annexes/{id}/accept`
+- `/api/v1/merchant/acceptance-point-annexes/{agreement_id}/accept`
 
 پنل Production فقط مسیرهای بخش ۵ را پیاده کند. پیش‌نویس Development جایگزین `POST /merchant/participation-requests` نیست.
 

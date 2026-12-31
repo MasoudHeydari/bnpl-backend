@@ -145,10 +145,10 @@ Accept-Language: fa-IR
 | `GET` | `/api/v1/installments` | `bnpl:installments:read:self` | `200` |
 | `POST` | `/api/v1/contracts/{contract_id}/installments/{installment_id}/pay` | `bnpl:payments:start:self` | `202` |
 | `POST` | `/api/v1/repayment-batches` | `bnpl:payments:start:self` | `202` |
-| `POST` | `/api/v1/repayment-batches/{id}/start` | `bnpl:payments:start:self` | `202` |
-| `GET` | `/api/v1/repayment-batches/{id}` | `bnpl:payments:read:self` | `200` |
-| `POST` | `/api/v1/repayment-batches/{id}/retry` | `bnpl:payments:start:self` | `202` |
-| `POST` | `/api/v1/repayment-batches/{id}/release` | `bnpl:payments:start:self` | `200` |
+| `POST` | `/api/v1/repayment-batches/{batch_id}/start` | `bnpl:payments:start:self` | `202` |
+| `GET` | `/api/v1/repayment-batches/{batch_id}` | `bnpl:payments:read:self` | `200` |
+| `POST` | `/api/v1/repayment-batches/{batch_id}/retry` | `bnpl:payments:start:self` | `202` |
+| `POST` | `/api/v1/repayment-batches/{batch_id}/release` | `bnpl:payments:start:self` | `200` |
 | `GET` | `/api/v1/payments` | `bnpl:payments:read:self` | `200` |
 
 ## ۵. اعتبار مشتری و شروع استفاده
@@ -280,9 +280,9 @@ online هر دو از **Partner Checkout Session** + **Hosted Checkout** است�
 
 `POST /api/v1/repayment-batches` — body `{"installment_ids":[...]}` (۱..۵۰)، header `Idempotency-Key` اجباری، موفقیت **`202`** با `{id,status,total_amount_minor,currency}`.
 
-`POST /api/v1/repayment-batches/{id}/start` — `Idempotency-Key` اجباری، **`202`** با `{id,status,redirect_url?}`. provider/return URL فقط سمت سرور است. **توجه:** `status` در Start واژگان **FC collection** است (مثلاً `requires_customer_action`، `succeeded`)، نه لزوماً همان enum BNPL در Create/Get.
+`POST /api/v1/repayment-batches/{batch_id}/start` — `Idempotency-Key` اجباری، **`202`** با `{id,status,redirect_url?}`. provider/return URL فقط سمت سرور است. **توجه:** `status` در Start واژگان **FC collection** است (مثلاً `requires_customer_action`، `succeeded`)، نه لزوماً همان enum BNPL در Create/Get.
 
-`GET /api/v1/repayment-batches/{id}` — وضعیت durable با واژگان **BNPL**: `created`, `prepared`, `starting`, `requires_action`, `reconciling`, `accounting_pending`, `posted`, `failed`, `expired`, `released`, `manual_review`. تکمیل UX فقط وقتی Get برابر **`posted`** است (یا وضعیت اقساط authoritative را دوباره بخوانید). `202`/redirect/`requires_action`/FC `succeeded` به‌تنهایی تسویه قطعی نیست. نبودن `redirect_url` در صورت نامعتبر شدن اقدام پرداخت عمدی است؛ لینک قبلی را کنار بگذارید و همان Collection را دوباره بخوانید. صرف timeout یا تأخیر اعلان مجوز ایجاد بازپرداخت جدید نیست. Claim فعال تا تسویه یا آزادسازی معتبر باقی می‌ماند.
+`GET /api/v1/repayment-batches/{batch_id}` — وضعیت durable با واژگان **BNPL**: `created`, `prepared`, `starting`, `requires_action`, `reconciling`, `accounting_pending`, `posted`, `failed`, `expired`, `released`, `manual_review`. تکمیل UX فقط وقتی Get برابر **`posted`** است (یا وضعیت اقساط authoritative را دوباره بخوانید). `202`/redirect/`requires_action`/FC `succeeded` به‌تنهایی تسویه قطعی نیست. نبودن `redirect_url` در صورت نامعتبر شدن اقدام پرداخت عمدی است؛ لینک قبلی را کنار بگذارید و همان Collection را دوباره بخوانید. صرف timeout یا تأخیر اعلان مجوز ایجاد بازپرداخت جدید نیست. Claim فعال تا تسویه یا آزادسازی معتبر باقی می‌ماند.
 
 ### لغو Contract
 
@@ -376,16 +376,16 @@ Permission جاری، Scope سراسری و در اتصال هدف، شاهد م
 | `GET` | `/api/v1/merchant` | `bnpl:merchantprofile:read:merchant` |
 | `GET` | `/api/v1/merchant/outlets` | `bnpl:outlets:read:merchant` |
 | `GET` | `/api/v1/merchant/sales` | `bnpl:contracts:read:merchant` |
-| `GET` | `/api/v1/merchant/outlets/{outlet_id}/terminal` | `bnpl:merchantterminals:read:merchant` |
-| `POST` | `/api/v1/merchant/outlets/{outlet_id}/terminal` | `bnpl:merchantterminals:manage:merchant`؛ `Idempotency-Key` و بدنهٔ `{"channel":"online"}` یا `{"channel":"pos"}` الزامی و بدون پیش‌فرض |
-| `POST` | `/api/v1/merchant/outlets/{outlet_id}/terminal/credentials/rotate` | همان؛ `Idempotency-Key` الزامی؛ Body اختیاری `{"grace_period_seconds":3600}` |
-| `POST` | `/api/v1/merchant/outlets/{outlet_id}/terminal/credentials/{credential_id}/retire` | همان |
+| `GET` | `/api/v1/merchant/outlets/{external_outlet_id}/terminal` | `bnpl:merchantterminals:read:merchant` |
+| `POST` | `/api/v1/merchant/outlets/{external_outlet_id}/terminal` | `bnpl:merchantterminals:manage:merchant`؛ `Idempotency-Key` و بدنهٔ `{"channel":"online"}` یا `{"channel":"pos"}` الزامی و بدون پیش‌فرض |
+| `POST` | `/api/v1/merchant/outlets/{external_outlet_id}/terminal/credentials/rotate` | همان؛ `Idempotency-Key` الزامی؛ Body اختیاری `{"grace_period_seconds":3600}` |
+| `POST` | `/api/v1/merchant/outlets/{external_outlet_id}/terminal/credentials/{credential_id}/retire` | همان |
 
 `GET /merchant` اطلاعات پروفایل از جمله `external_merchant_id`، `display_name`، `status`، `currencies`، `funding_models`، `settlement_models` و محدودیت‌ها را دارد. Branchها `external_outlet_id`، نوع `physical` یا `online` و وضعیت مستقل دارند.
 
 **تاریخچهٔ فروش پذیرنده:** خرید Payment Link بعد از تکمیل خودکار، و خرید Online/POS فقط بعد از تأیید پذیرنده در تاریخچه می‌آید. `checkout_completed_at` و `completion_method` زمان و روش تکمیل فروش‌اند. `status` وضعیت فعلی قرارداد و `remaining_principal_amount_minor` ماندهٔ اصل بدهی است؛ مبلغ ناخالص اولیهٔ فروش در `requested_amount_minor` می‌آید. پرداخت کامل، نکول یا تغییر وضعیت لینک، فروش موفق را حذف نمی‌کند. فیلتر `purchase_channel=online|pos|payment_link` و مجوز فعلی شعبه اعمال می‌شوند. خرید معلق، ناموفق یا بدون تأیید لازم فروش محسوب نمی‌شود. این فهرست، گزارش لغو، استرداد یا تسویهٔ خالص نیست.
 
-هر شعبه حداکثر یک Terminal دارد. `GET /merchant/outlets/{outlet_id}/terminal` همیشه لیست `data[]` برمی‌گرداند و می‌تواند خالی باشد؛ **کلید خام را برنمی‌گرداند**.
+هر شعبه حداکثر یک Terminal دارد. `GET /merchant/outlets/{external_outlet_id}/terminal` همیشه لیست `data[]` برمی‌گرداند و می‌تواند خالی باشد؛ **کلید خام را برنمی‌گرداند**.
 
 Provision/Rotate فقط هنگام صدور (و Replay مجاز همان درخواست در بازهٔ مربوطه) `api_key` را تحویل می‌دهد. آن را با UI نمایشی یک‌باره و Copy امن نشان دهید؛ در Redux، LocalStorage، Analytics، Log یا Crash Report ذخیره نکنید. `terminal_id` ممکن است بزرگ باشد؛ برای جلوگیری از افت دقت در JavaScript از String در State استفاده کنید.
 

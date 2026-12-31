@@ -439,9 +439,9 @@ func respondWrite(c *gin.Context, data any) {
 }
 
 func partnerIDParam(c *gin.Context) (model.BusinessPartnerID, bool) {
-	id, err := model.ParseBusinessPartnerID(c.Param("id"))
+	id, err := model.ParseBusinessPartnerID(c.Param("business_partner_id"))
 	if err != nil || id.IsZero() {
-		serdser.SerErr(c, cerr.InvalidArgument(errInvalid("id")))
+		serdser.SerErr(c, cerr.InvalidArgument(errInvalid("business_partner_id")))
 
 		return model.BusinessPartnerID{}, false
 	}

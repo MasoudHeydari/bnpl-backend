@@ -5,14 +5,14 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
 )
 
-// cancelTermination handles POST /api/v1/admin/business-partners/{id}/memberships/{membership_id}/cancel-termination.
+// cancelTermination handles POST /api/v1/admin/business-partners/{business_partner_id}/memberships/{membership_id}/cancel-termination.
 //
 //	@Summary		Cancel a termination request
 //	@Description	Restores a pending_termination membership to the server-recorded prior status (active or suspended). Requires bnpl:businesspartners:memberships:manage:any.
 //	@Tags			Business Partners Admin
 //	@Accept			json
 //	@Produce		json
-//	@Param			id	path	string	true	"Business partner UUID"	format(uuid)
+//	@Param			business_partner_id	path	string	true	"Business partner UUID"	format(uuid)
 //	@Param			membership_id	path	string	true	"Membership UUID"	format(uuid)
 //	@Param			request	body	commandRequest	true	"Cancel termination request"
 //	@Param			x-auth-subject-id	header	string	true	"Authenticated administrator subject UUID issued by Identity Service"	format(uuid)
@@ -55,7 +55,7 @@ import (
 //	@Header		500	{string}	X-Request-Id	"Always set: reuse inbound value or generate"
 //	@Header		500	{string}	X-Correlation-Id	"Always set: reuse inbound value or generate"
 //	@Security		PermissionAuth
-//	@Router			/api/v1/admin/business-partners/{id}/memberships/{membership_id}/cancel-termination [post]
+//	@Router			/api/v1/admin/business-partners/{business_partner_id}/memberships/{membership_id}/cancel-termination [post]
 func (rs *resource) cancelTermination(c *gin.Context) {
 	input, ok := toCommandInput(c)
 	if !ok {

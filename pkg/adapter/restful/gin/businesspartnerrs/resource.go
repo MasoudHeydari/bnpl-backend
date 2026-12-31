@@ -43,18 +43,18 @@ func Register(
 
 	if partnerUC != nil {
 		router.POST("/admin/business-partners", managePartner, rs.createPartner)
-		router.GET("/admin/business-partners/:id", read, rs.getPartner)
+		router.GET("/admin/business-partners/:business_partner_id", read, rs.getPartner)
 	}
 
 	if obligationUC != nil {
-		router.GET("/admin/business-partners/:id/obligations", read, rs.adminListObligations)
+		router.GET("/admin/business-partners/:business_partner_id/obligations", read, rs.adminListObligations)
 		router.GET(
-			"/business-partners/:id/obligations",
+			"/business-partners/:business_partner_id/obligations",
 			auth.RequireAny(permission.ObligationsReadBusinessPartner),
 			rs.partnerListObligations,
 		)
 		router.POST(
-			"/business-partners/:id/contracts/:contract_id/installments/:installment_id/pay",
+			"/business-partners/:business_partner_id/contracts/:contract_id/installments/:installment_id/pay",
 			auth.RequireAny(permission.PaymentsStartBusinessPartner),
 			rs.payObligation,
 		)
@@ -64,14 +64,14 @@ func Register(
 		return
 	}
 
-	router.GET("/admin/business-partners/:id/memberships", read, rs.list)
-	router.POST("/admin/business-partners/:id/memberships/eligibility", manage, rs.approveEligibility)
-	router.POST("/admin/business-partners/:id/memberships", manage, rs.submit)
-	router.POST("/admin/business-partners/:id/memberships/transfer-to-organizational-credit", manage, rs.transfer)
-	router.POST("/admin/business-partners/:id/memberships/:membership_id/activate", manage, rs.activate)
-	router.POST("/admin/business-partners/:id/memberships/:membership_id/suspend", manage, rs.suspend)
-	router.POST("/admin/business-partners/:id/memberships/:membership_id/reactivate", manage, rs.reactivate)
-	router.POST("/admin/business-partners/:id/memberships/:membership_id/request-termination", manage, rs.requestTermination)
-	router.POST("/admin/business-partners/:id/memberships/:membership_id/cancel-termination", manage, rs.cancelTermination)
-	router.POST("/admin/business-partners/:id/memberships/:membership_id/terminate", manage, rs.terminate)
+	router.GET("/admin/business-partners/:business_partner_id/memberships", read, rs.list)
+	router.POST("/admin/business-partners/:business_partner_id/memberships/eligibility", manage, rs.approveEligibility)
+	router.POST("/admin/business-partners/:business_partner_id/memberships", manage, rs.submit)
+	router.POST("/admin/business-partners/:business_partner_id/memberships/transfer-to-organizational-credit", manage, rs.transfer)
+	router.POST("/admin/business-partners/:business_partner_id/memberships/:membership_id/activate", manage, rs.activate)
+	router.POST("/admin/business-partners/:business_partner_id/memberships/:membership_id/suspend", manage, rs.suspend)
+	router.POST("/admin/business-partners/:business_partner_id/memberships/:membership_id/reactivate", manage, rs.reactivate)
+	router.POST("/admin/business-partners/:business_partner_id/memberships/:membership_id/request-termination", manage, rs.requestTermination)
+	router.POST("/admin/business-partners/:business_partner_id/memberships/:membership_id/cancel-termination", manage, rs.cancelTermination)
+	router.POST("/admin/business-partners/:business_partner_id/memberships/:membership_id/terminate", manage, rs.terminate)
 }

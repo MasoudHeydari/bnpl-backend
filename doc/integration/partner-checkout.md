@@ -37,7 +37,7 @@ Merchant Backend -- X-Terminal-Id / X-API-Key --> BNPL /api/v1/partner/
           |
 فروشگاه Merchant -- نمایش credit_kinds[] --> مشتری محصول را انتخاب می‌کند
           |
-          +-- PUT /partner/checkout-sessions/{id}/credit-kind
+          +-- PUT /partner/checkout-sessions/{checkout_session_id}/credit-kind
           |    body: {credit_kind}
           |    <-- preferred فقط؛ بدون Offer و بدون bump Generation
           |
@@ -53,7 +53,7 @@ Merchant Backend -- POST .../verify --> BNPL  (merchant_order_id؛ سپس Fulfil
 | سطح | مسیر | احراز هویت | مصرف‌کننده |
 | --- | --- | --- | --- |
 | Merchant Partner | `/api/v1/partner/**` | `X-Terminal-Id` + `X-API-Key` و Permission ذخیره‌شدهٔ ترمینال | فقط Merchant Backend |
-| Merchant Panel | `/api/v1/merchant/outlets/{outlet_id}/terminal/**` | هویت و Permission معتبر از Gateway | پنل/عملیات Merchant |
+| Merchant Panel | `/api/v1/merchant/outlets/{external_outlet_id}/terminal/**` | هویت و Permission معتبر از Gateway | پنل/عملیات Merchant |
 | Hosted Customer | `/api/v1/checkout-sessions/{token}/**` | توکن عمومی Checkout و OTP در مراحل لازم؛ بدون JWT Gateway | فقط BNPL Hosted UI |
 
 `{token}` در سطح Merchant و Hosted همان `cs_` به‌علاوهٔ ۶۴ رقم hex است؛ **UUID داخلی CheckoutSession نیست**.
@@ -66,10 +66,10 @@ Merchant Backend -- POST .../verify --> BNPL  (merchant_order_id؛ سپس Fulfil
 
 | Method | Endpoint | کاربرد |
 | --- | --- | --- |
-| `POST` | `/api/v1/merchant/outlets/{outlet_id}/terminal` | ایجاد ترمینال شعبه و نخستین API Key؛ نیازمند `Idempotency-Key` و `{"channel":"online"}` یا `{"channel":"pos"}` (بدون پیش‌فرض) |
-| `GET` | `/api/v1/merchant/outlets/{outlet_id}/terminal` | خواندن metadata؛ **بدون API Key خام** |
-| `POST` | `/api/v1/merchant/outlets/{outlet_id}/terminal/credentials/rotate` | صدور کلید جدید و دورهٔ Grace برای کلید قبلی |
-| `POST` | `/api/v1/merchant/outlets/{outlet_id}/terminal/credentials/{credential_id}/retire` | پایان‌دادن به اعتبار کلید درحال بازنشستگی |
+| `POST` | `/api/v1/merchant/outlets/{external_outlet_id}/terminal` | ایجاد ترمینال شعبه و نخستین API Key؛ نیازمند `Idempotency-Key` و `{"channel":"online"}` یا `{"channel":"pos"}` (بدون پیش‌فرض) |
+| `GET` | `/api/v1/merchant/outlets/{external_outlet_id}/terminal` | خواندن metadata؛ **بدون API Key خام** |
+| `POST` | `/api/v1/merchant/outlets/{external_outlet_id}/terminal/credentials/rotate` | صدور کلید جدید و دورهٔ Grace برای کلید قبلی |
+| `POST` | `/api/v1/merchant/outlets/{external_outlet_id}/terminal/credentials/{credential_id}/retire` | پایان‌دادن به اعتبار کلید درحال بازنشستگی |
 
 هر شعبهٔ مجاز حداکثر یک Terminal دارد. `terminal_id` یک عدد مثبت با نمایش اعشاری استاندارد است؛ در سامانهٔ Merchant بهتر است آن را **رشته** نگه دارید تا JavaScript باعث از دست رفتن دقت نشود. `api_key` محرمانه و `bnpl_…` است. Secret خام در پاسخ Provision/Rotate و Replay مجاز همان عملیات در بازهٔ تعریف‌شده تحویل می‌شود؛ از `GET` قابل بازیابی نیست. آن را فوراً در Secret Manager ذخیره کنید.
 

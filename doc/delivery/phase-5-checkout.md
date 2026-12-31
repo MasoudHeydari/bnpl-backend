@@ -47,7 +47,7 @@ Frontend Hosted guide:
 **Keep / change**
 
 - `POST /api/v1/partner/checkout-sessions` — channel from terminal; no Offer in response.
-- `PUT /api/v1/partner/checkout-sessions/{id}/credit-kind` — preference only.
+- `PUT /api/v1/partner/checkout-sessions/{checkout_session_id}/credit-kind` — preference only.
 - Hosted `GET /api/v1/checkout-sessions/{token}` — `credit_options`, preference/default/selected.
 - Hosted `PUT /api/v1/checkout-sessions/{token}/selection` — **new**.
 - Hosted `POST .../otp-challenges`, `.../confirm`, confirmation-status, return, cancel — retained.

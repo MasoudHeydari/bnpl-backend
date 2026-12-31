@@ -7,7 +7,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
 )
 
-// Rotate handles POST /api/v1/merchant/payment-links/{id}/rotate.
+// Rotate handles POST /api/v1/merchant/payment-links/{payment_link_id}/rotate.
 //
 //	@Summary		Rotate merchant payment link token
 //	@Description	Issues a new public_token version of the authorized Outlet or published Point link; previous active version becomes retiring for the grace window. Point requires ALL_OUTLETS scope and inherits the exact activation revision of the existing chain. Current publication prerequisites are rechecked; no plan is supplied or bound.
@@ -16,7 +16,7 @@ import (
 //	@Tags			Merchant Payment Links
 //	@Accept			json
 //	@Produce		json
-//	@Param			id					path		string					true	"Payment link id (any version in the root chain)"																	format(uuid)
+//	@Param			payment_link_id					path		string					true	"Payment link id (any version in the root chain)"																	format(uuid)
 //	@Param			x-auth-subject-id	header		string					true	"Stable authenticated subject identifier issued by Identity Service (merchant_profiles.external_merchant_id)"	format(uuid)
 //	@Param			x-auth-tenant-id	header		string					true	"Authenticated tenant UUID"																						format(uuid)
 //	@Param			x-auth-context-id	header		string					true	"Authenticated business-context UUID"																			format(uuid)
@@ -67,7 +67,7 @@ import (
 //	@Header 503 {string} X-Request-Id "Always set: reuse inbound value or generate"
 //	@Header 503 {string} X-Correlation-Id "Always set: reuse inbound value or generate"
 //	@Security		PermissionAuth
-//	@Router			/api/v1/merchant/payment-links/{id}/rotate [post]
+//	@Router			/api/v1/merchant/payment-links/{payment_link_id}/rotate [post]
 func (rs *resource) Rotate(c *gin.Context) {
 	input, ok := toRotateInput(c)
 	if !ok {

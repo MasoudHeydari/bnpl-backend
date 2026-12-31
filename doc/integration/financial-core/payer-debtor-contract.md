@@ -82,7 +82,7 @@ only funding source routing changes.
 | ----- | ------ |
 | Payer validation (historical link, credit owner, signing authority) | Done |
 | Obligation list API (admin + partner panel) | Done |
-| Pay API (`POST /api/v1/business-partners/{id}/contracts/{contract_id}/installments/{installment_id}/pay`) | Done, fails closed at the FC step |
+| Pay API (`POST /api/v1/business-partners/{business_partner_id}/contracts/{contract_id}/installments/{installment_id}/pay`) | Done, fails closed at the FC step |
 | `payment_attempt_payers` persistence and operator audit | Done |
 | FC wire mapping for `payer_type=business_partner` | Blocked on FC |
 

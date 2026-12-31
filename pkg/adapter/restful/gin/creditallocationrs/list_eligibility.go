@@ -11,7 +11,7 @@ import (
 //	@Tags			Credit Allocation Admin
 //	@Produce		json
 //	@Param			group_code			query		string	false	"group_code"
-//	@Param			after				query		string	false	"after"	format(uuid)
+//	@Param			after_id				query		string	false	"after_id"	format(uuid)
 //	@Param			limit				query		integer	false	"limit"
 //	@Param			x-auth-subject-id	header		string	true	"Authenticated administrator subject UUID issued by Identity Service"	format(uuid)
 //	@Param			x-auth-tenant-id	header		string	true	"Authenticated tenant UUID"												format(uuid)

@@ -71,9 +71,9 @@ func input(c *gin.Context) (uuid.UUID, permission.AuthContext, bool) {
 		return uuid.Nil, permission.AuthContext{}, false
 	}
 
-	id, err := uuid.Parse(c.Param("id"))
+	id, err := uuid.Parse(c.Param("batch_id"))
 	if err != nil || id == uuid.Nil {
-		serdser.SerValidationErr(c, "id", "validation.repayment_batch_id_invalid")
+		serdser.SerValidationErr(c, "batch_id", "validation.repayment_batch_id_invalid")
 		return uuid.Nil, permission.AuthContext{}, false
 	}
 

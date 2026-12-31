@@ -7,7 +7,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
 )
 
-// Provision handles POST /api/v1/merchant/outlets/{outlet_id}/terminal.
+// Provision handles POST /api/v1/merchant/outlets/{external_outlet_id}/terminal.
 //
 //	@Summary		Provision partner terminal for the authenticated merchant
 //	@Description	Creates the partner terminal for the selected outlet together with its first API key.
@@ -22,7 +22,7 @@ import (
 //	@Tags			Merchant Terminals
 //	@Accept			json
 //	@Produce		json
-//	@Param			outlet_id			path		string				true	"External outlet identifier"																									format(uuid)
+//	@Param			external_outlet_id			path		string				true	"External outlet identifier"																									format(uuid)
 //	@Param			x-auth-subject-id	header		string					true	"Authenticated actor UUID issued by Identity Service"	format(uuid)
 //	@Param			x-auth-tenant-id	header		string					true	"Authenticated tenant UUID"																						format(uuid)
 //	@Param			x-auth-context-id	header		string					true	"Authenticated business-context UUID"																			format(uuid)
@@ -69,7 +69,7 @@ import (
 //	@Header			500					{string}	X-Request-Id		"Always set: reuse inbound value or generate"
 //	@Header			500					{string}	X-Correlation-Id	"Always set: reuse inbound value or generate"
 //	@Security		PermissionAuth
-//	@Router			/api/v1/merchant/outlets/{outlet_id}/terminal [post]
+//	@Router			/api/v1/merchant/outlets/{external_outlet_id}/terminal [post]
 func (rs *resource) Provision(c *gin.Context) {
 	input, ok := toProvisionInput(c)
 	if !ok {

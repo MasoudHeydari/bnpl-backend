@@ -141,7 +141,7 @@ These permissions are not merchant-terminal permissions. They must be issued to 
 
 | Code | Covers |
 | --- | --- |
-| `bnpl:businesspartners:read:any` | Read business partners, list memberships, and list a partner's obligations (`GET /api/v1/admin/business-partners/{id}/obligations`) |
+| `bnpl:businesspartners:read:any` | Read business partners, list memberships, and list a partner's obligations (`GET /api/v1/admin/business-partners/{business_partner_id}/obligations`) |
 | `bnpl:businesspartners:manage:any` | Onboard and manage business partners |
 | `bnpl:businesspartners:memberships:manage:any` | Approve eligibility, submit, activate, suspend, reactivate, terminate, and transfer organizational memberships |
 
@@ -151,8 +151,8 @@ Architecture: [Business partner membership lifecycle](../../architecture/members
 
 | Code | Covers |
 | --- | --- |
-| `bnpl:obligations:read:businesspartner` | List the obligations of contracts historically tied to the partner (`GET /api/v1/business-partners/{id}/obligations`) |
-| `bnpl:payments:start:businesspartner` | Start an installment repayment with the partner as payer (`POST /api/v1/business-partners/{id}/contracts/{contract_id}/installments/{installment_id}/pay`) |
+| `bnpl:obligations:read:businesspartner` | List the obligations of contracts historically tied to the partner (`GET /api/v1/business-partners/{business_partner_id}/obligations`) |
+| `bnpl:payments:start:businesspartner` | Start an installment repayment with the partner as payer (`POST /api/v1/business-partners/{business_partner_id}/contracts/{contract_id}/installments/{installment_id}/pay`) |
 
 The permission alone is not enough: the operator (`x-auth-subject-id`) must
 also hold an approved signing authority for the partner that is valid now,

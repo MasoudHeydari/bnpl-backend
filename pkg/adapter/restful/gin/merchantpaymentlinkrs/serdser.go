@@ -129,7 +129,7 @@ func authenticatedWorkspace(c *gin.Context) (permission.MerchantWorkspace, bool)
 func pathLinkID(c *gin.Context) (model.MerchantPaymentLinkID, bool) {
 	const op = "merchantpaymentlinkrs.pathLinkID"
 
-	raw := strings.TrimSpace(c.Param("id"))
+	raw := strings.TrimSpace(c.Param("payment_link_id"))
 	id, err := model.ParseMerchantPaymentLinkID(raw)
 	if err != nil {
 		serdser.SerErr(c, cerr.InvalidArgument(fmt.Errorf("%s: invalid link id: %w", op, err)))
@@ -338,10 +338,10 @@ func toListInput(c *gin.Context) (merchantpaymentlinkuc.ListInput, bool) {
 	}
 
 	var pointID *model.MerchantAcceptancePointID
-	if raw := strings.TrimSpace(c.Query("point_id")); raw != "" {
+	if raw := strings.TrimSpace(c.Query("acceptance_point_id")); raw != "" {
 		parsed, parseErr := model.ParseMerchantAcceptancePointID(raw)
 		if parseErr != nil {
-			serdser.SerErr(c, cerr.InvalidArgument(fmt.Errorf("invalid point_id: %w", parseErr)))
+			serdser.SerErr(c, cerr.InvalidArgument(fmt.Errorf("invalid acceptance_point_id: %w", parseErr)))
 			return merchantpaymentlinkuc.ListInput{}, false
 		}
 

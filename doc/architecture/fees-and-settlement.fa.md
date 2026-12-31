@@ -147,9 +147,9 @@ BNPL Ledger موازی نمی‌سازد.
 
 | Method | Path | Permission |
 | --- | --- | --- |
-| GET | `/api/v1/admin/business-partners/{id}/obligations` | `bnpl:businesspartners:read:any` |
-| GET | `/api/v1/business-partners/{id}/obligations` | `bnpl:obligations:read:businesspartner` |
-| POST | `/api/v1/business-partners/{id}/contracts/{contract_id}/installments/{installment_id}/pay` | `bnpl:payments:start:businesspartner` |
+| GET | `/api/v1/admin/business-partners/{business_partner_id}/obligations` | `bnpl:businesspartners:read:any` |
+| GET | `/api/v1/business-partners/{business_partner_id}/obligations` | `bnpl:obligations:read:businesspartner` |
+| POST | `/api/v1/business-partners/{business_partner_id}/contracts/{contract_id}/installments/{installment_id}/pay` | `bnpl:payments:start:businesspartner` |
 
 لیست خالی → HTTP 200 با `[]`.
 

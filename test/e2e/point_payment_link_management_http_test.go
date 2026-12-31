@@ -55,7 +55,7 @@ func TestE2E_PointPaymentLinkManagementHTTP(t *testing.T) {
 		OutletIDs: []model.ExternalOutletID{model.ExternalOutletID(uuid.New())},
 	})
 
-	listed := fx.getJSON(t, "/api/v1/merchant/payment-links?point_id="+fx.point.String(), read, http.StatusOK)
+	listed := fx.getJSON(t, "/api/v1/merchant/payment-links?acceptance_point_id="+fx.point.String(), read, http.StatusOK)
 	var list merchantpaymentlinkrs.ListSuccessSchema
 	require.NoError(t, json.Unmarshal(listed.Body.Bytes(), &list))
 	require.Len(t, list.Data, 1)
@@ -76,7 +76,7 @@ func TestE2E_PointPaymentLinkManagementHTTP(t *testing.T) {
 	require.Equal(t, fx.revision, current.Data.ActivationRevision)
 	require.NotContains(t, got.Body.String(), "public_token")
 
-	fx.getJSON(t, "/api/v1/merchant/payment-links?point_id="+fx.point.String(), selected, http.StatusForbidden)
+	fx.getJSON(t, "/api/v1/merchant/payment-links?acceptance_point_id="+fx.point.String(), selected, http.StatusForbidden)
 	fx.getJSON(t, "/api/v1/merchant/payment-links/"+fx.linkID.String(), selected, http.StatusForbidden)
 
 	assertPublicPublication(fx.publicToken)
@@ -161,7 +161,7 @@ func TestE2E_PointPaymentLinkManagementHTTP(t *testing.T) {
 		method: http.MethodGet, path: "/api/v1/payment-links/" + first.Data.PublicToken, status: http.StatusNotFound,
 	})
 
-	afterRevoke := fx.getJSON(t, "/api/v1/merchant/payment-links?point_id="+fx.point.String(), read, http.StatusOK)
+	afterRevoke := fx.getJSON(t, "/api/v1/merchant/payment-links?acceptance_point_id="+fx.point.String(), read, http.StatusOK)
 	var empty merchantpaymentlinkrs.ListSuccessSchema
 	require.NoError(t, json.Unmarshal(afterRevoke.Body.Bytes(), &empty))
 	require.Empty(t, empty.Data)

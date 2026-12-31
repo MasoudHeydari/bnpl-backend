@@ -4,7 +4,7 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-// simulateRuntime handles POST /api/v1/admin/policies/families/{family}/simulate-runtime.
+// simulateRuntime handles POST /api/v1/admin/policies/families/{family_code}/simulate-runtime.
 //
 // @Summary Simulate against active assignments
 // @Description Requires bnpl:policies:manage:any. Dry-run production selection with an optional draft. Returns applicability, conflict and denial evidence without mutating state.
@@ -19,7 +19,7 @@ import (
 // @Param X-Trace-Id header string false "Optional correlation header"
 // @Param X-Request-Id header string false "Optional correlation header"
 // @Param X-Correlation-Id header string false "Optional correlation header"
-// @Param family path string true "family"
+// @Param family_code path string true "family"
 // @Param body body runtimeSimulationRequest true "Request body"
 // @Success 200 {object} serdser.SuccessResponse{data=runtimeSimulationResultResponse}
 // @Header 200 {string} X-Trace-Id "Always returned"
@@ -57,7 +57,7 @@ import (
 // @Header 503 {string} X-Trace-Id "Always returned"
 // @Header 503 {string} X-Request-Id "Always returned"
 // @Header 503 {string} X-Correlation-Id "Always returned"
-// @Router /api/v1/admin/policies/families/{family}/simulate-runtime [post]
+// @Router /api/v1/admin/policies/families/{family_code}/simulate-runtime [post]
 func (r *resource) simulateRuntime(c *gin.Context) {
 	family, in, ok := parseRuntimeSimulationInput(c)
 	if !ok {

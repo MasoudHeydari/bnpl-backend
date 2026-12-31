@@ -7,7 +7,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
 )
 
-// createVersion handles POST /api/v1/admin/financing-plans/{plan_id}/versions.
+// createVersion handles POST /api/v1/admin/financing-plans/{financing_plan_id}/versions.
 //
 //	@Summary		Create the next draft version of a plan
 //	@Description	The schedule is optional; when omitted the canonical monthly schedule is derived. Drafts are not usable until published and activated.
@@ -15,7 +15,7 @@ import (
 //	@Tags			Financing Plans Admin
 //	@Accept			json
 //	@Produce		json
-//	@Param			plan_id	path	string	true	"Financing plan UUID"	format(uuid)
+//	@Param			financing_plan_id	path	string	true	"Financing plan UUID"	format(uuid)
 //	@Param			body	body	createVersionRequest	true	"Request body"
 //	@Param			x-auth-subject-id	header	string	true	"Authenticated administrator subject UUID issued by Identity Service"	format(uuid)
 //	@Param			x-auth-tenant-id	header	string	true	"Authenticated tenant UUID"	format(uuid)
@@ -58,7 +58,7 @@ import (
 //	@Header		500	{string}	X-Correlation-Id	"Always set: reuse inbound value or generate"
 //	@Security		PermissionAuth
 //	@Param			Idempotency-Key	header	string	true	"Canonical nonzero command UUID; reuse on retries"	format(uuid)
-//	@Router			/api/v1/admin/financing-plans/{plan_id}/versions [post]
+//	@Router			/api/v1/admin/financing-plans/{financing_plan_id}/versions [post]
 func (rs *resource) createVersion(c *gin.Context) {
 	input, ok := toCreateVersionInput(c)
 	if !ok {

@@ -7,14 +7,14 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
 )
 
-// getAdmin handles GET /api/v1/admin/merchant/participation-requests/{id}.
+// getAdmin handles GET /api/v1/admin/merchant/participation-requests/{request_id}.
 //
 //	@Summary		Get a participation request
 //	@Description	Returns any participation request with its reviewer fields and the frozen Merchant Reference snapshot.
 //	@Description	Requires bnpl:merchant:participations:read:any.
 //	@Tags			Merchant Participations Admin
 //	@Produce		json
-//	@Param			id	path	string	true	"Participation request UUID"	format(uuid)
+//	@Param			request_id	path	string	true	"Participation request UUID"	format(uuid)
 //	@Param			x-auth-subject-id	header	string	true	"Authenticated subject UUID issued by Identity Service"	format(uuid)
 //	@Param			x-auth-tenant-id	header	string	true	"Authenticated tenant UUID"	format(uuid)
 //	@Param			x-auth-context-id	header	string	true	"Authenticated business-context UUID"	format(uuid)
@@ -47,7 +47,7 @@ import (
 //	@Header		500	{string}	X-Request-Id	"Always set: reuse inbound value or generate"
 //	@Header		500	{string}	X-Correlation-Id	"Always set: reuse inbound value or generate"
 //	@Security		PermissionAuth
-//	@Router			/api/v1/admin/merchant/participation-requests/{id} [get]
+//	@Router			/api/v1/admin/merchant/participation-requests/{request_id} [get]
 func (rs *resource) getAdmin(c *gin.Context) {
 	requestID, ok := requestIDParam(c)
 	if !ok {

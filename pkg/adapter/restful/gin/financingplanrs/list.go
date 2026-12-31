@@ -17,7 +17,7 @@ import (
 //	@Param			status	query	string	false	"Filter by status: draft, active, or retired"
 //	@Param			credit_kind	query	string	false	"Filter by registered credit kind code"
 //	@Param			limit	query	int	false	"Page size, 1 to 100 (default 50)"
-//	@Param			after	query	string	false	"Exclusive keyset cursor: the next_after_code of the previous page"
+//	@Param			after_code	query	string	false	"Exclusive keyset cursor: the next_after_code of the previous page"
 //	@Param			x-auth-subject-id	header	string	true	"Authenticated administrator subject UUID issued by Identity Service"	format(uuid)
 //	@Param			x-auth-tenant-id	header	string	true	"Authenticated tenant UUID"	format(uuid)
 //	@Param			x-auth-context-id	header	string	true	"Authenticated business-context UUID"	format(uuid)

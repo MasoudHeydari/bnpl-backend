@@ -39,7 +39,7 @@ Persian: [`phase-6-final-audit.fa.md`](phase-6-final-audit.fa.md).
 - Model self-ref: `pkg/core/model/merchant_payment_link.go` (`RootLinkID`, `PreviousLinkID`, `Version`, statuses `active|retiring|expired|revoked`).
 - Schema chain checks: `pkg/adapter/db/postgres/migrationsrp/000_schema.sql` (`chk_merchant_payment_links_chain`, `uq_merchant_payment_links_root_version`).
 - Rotate preserves prior row: `pkg/core/usecase/merchantpaymentlinkuc/rotate.go` (`MarkRetiring` / `MarkExpired`, then `Create` next version).
-- History API/UC: `history.go`, HTTP `GET /merchant/payment-links/:id/history`.
+- History API/UC: `history.go`, HTTP `GET /merchant/payment-links/:payment_link_id/history`.
 - Tests: `rotate_test.go` (`TestRotateCreatesNextVersionAndRetiresPrevious`, history retained in-memory).
 
 ### 2. Grace + expiration — PASS

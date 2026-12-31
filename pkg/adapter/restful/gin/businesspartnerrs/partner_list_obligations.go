@@ -5,7 +5,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/businesspartnerobligationuc"
 )
 
-// partnerListObligations handles GET /api/v1/business-partners/{id}/obligations.
+// partnerListObligations handles GET /api/v1/business-partners/{business_partner_id}/obligations.
 //
 //	@Summary		List my business partner obligations
 //	@Description	Returns the contracts the business partner historically stood behind, newest first, with their unpaid installments. Contracts of terminated memberships and expired guarantees are included. An empty list is HTTP 200, not 404.
@@ -13,7 +13,7 @@ import (
 //	@Description	Requires bnpl:obligations:read:businesspartner.
 //	@Tags			Business Partner Panel
 //	@Produce		json
-//	@Param			id	path	string	true	"Business partner UUID"	format(uuid)
+//	@Param			business_partner_id	path	string	true	"Business partner UUID"	format(uuid)
 //	@Param			limit	query	int	false	"Page size, 1 to 99 (default 10)"	minimum(1) maximum(99)
 //	@Param			after_id	query	string	false	"Keyset cursor: last contract_id from the previous page"	format(uuid)
 //	@Param			after_created_at	query	string	false	"Keyset cursor: last contract_created_at (RFC3339Nano) from the previous page"
@@ -49,7 +49,7 @@ import (
 //	@Header		500	{string}	X-Request-Id	"Always set: reuse inbound value or generate"
 //	@Header		500	{string}	X-Correlation-Id	"Always set: reuse inbound value or generate"
 //	@Security		PermissionAuth
-//	@Router			/api/v1/business-partners/{id}/obligations [get]
+//	@Router			/api/v1/business-partners/{business_partner_id}/obligations [get]
 func (rs *resource) partnerListObligations(c *gin.Context) {
 	rs.listObligations(c, businesspartnerobligationuc.PartnerOperatorAccess)
 }

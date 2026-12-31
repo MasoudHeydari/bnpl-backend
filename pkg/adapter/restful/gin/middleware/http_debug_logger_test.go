@@ -420,12 +420,12 @@ func TestHTTPDebugLogger_DoesNotCaptureMerchantTerminalKeys(t *testing.T) {
 	}{
 		{
 			method: http.MethodPost,
-			route:  "/api/v1/merchant/outlets/:outlet_id/terminal",
+			route:  "/api/v1/merchant/outlets/:external_outlet_id/terminal",
 			path:   "/api/v1/merchant/outlets/test-outlet/terminal",
 		},
 		{
 			method: http.MethodPost,
-			route:  "/api/v1/merchant/outlets/:outlet_id/terminal/credentials/rotate",
+			route:  "/api/v1/merchant/outlets/:external_outlet_id/terminal/credentials/rotate",
 			path:   "/api/v1/merchant/outlets/test-outlet/terminal/credentials/rotate",
 		},
 		{

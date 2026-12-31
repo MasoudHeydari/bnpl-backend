@@ -4,14 +4,14 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-// terminate handles POST /api/v1/admin/business-partners/{id}/memberships/{membership_id}/terminate.
+// terminate handles POST /api/v1/admin/business-partners/{business_partner_id}/memberships/{membership_id}/terminate.
 //
 //	@Summary		Terminate a membership
 //	@Description	Terminates the membership only when the owner has no open obligations (contracts, unpaid installments including future ones, open payment attempts, unreleased checkout claims, or credit exposure). Otherwise a denial decision is recorded and 409 is returned. Expires organizational credit accounts and clears the organizational scope. Requires bnpl:businesspartners:memberships:manage:any.
 //	@Tags			Business Partners Admin
 //	@Accept			json
 //	@Produce		json
-//	@Param			id	path	string	true	"Business partner UUID"	format(uuid)
+//	@Param			business_partner_id	path	string	true	"Business partner UUID"	format(uuid)
 //	@Param			membership_id	path	string	true	"Membership UUID"	format(uuid)
 //	@Param			request	body	commandRequest	true	"Command"
 //	@Param			x-auth-subject-id	header	string	true	"Authenticated administrator subject UUID issued by Identity Service"	format(uuid)
@@ -54,7 +54,7 @@ import (
 //	@Header		500	{string}	X-Request-Id	"Always set: reuse inbound value or generate"
 //	@Header		500	{string}	X-Correlation-Id	"Always set: reuse inbound value or generate"
 //	@Security		PermissionAuth
-//	@Router			/api/v1/admin/business-partners/{id}/memberships/{membership_id}/terminate [post]
+//	@Router			/api/v1/admin/business-partners/{business_partner_id}/memberships/{membership_id}/terminate [post]
 func (rs *resource) terminate(c *gin.Context) {
 	rs.command(c, rs.membershipUC.Terminate)
 }

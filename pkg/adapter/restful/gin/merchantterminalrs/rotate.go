@@ -7,7 +7,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
 )
 
-// Rotate handles POST /api/v1/merchant/outlets/{outlet_id}/terminal/credentials/rotate.
+// Rotate handles POST /api/v1/merchant/outlets/{external_outlet_id}/terminal/credentials/rotate.
 //
 //	@Summary		Rotate partner API key for the authenticated merchant
 //	@Description	Issues a new API key for the authenticated merchant's terminal. The previous key stays accepted for the grace period.
@@ -22,7 +22,7 @@ import (
 //	@Tags			Merchant Terminals
 //	@Accept			json
 //	@Produce		json
-//	@Param			outlet_id			path		string				true	"External outlet identifier"																									format(uuid)
+//	@Param			external_outlet_id			path		string				true	"External outlet identifier"																									format(uuid)
 //	@Param			x-auth-subject-id	header		string				true	"Authenticated actor UUID issued by Identity Service"	format(uuid)
 //	@Param			x-auth-tenant-id	header		string				true	"Authenticated tenant UUID"																						format(uuid)
 //	@Param			x-auth-context-id	header		string				true	"Authenticated business-context UUID"																			format(uuid)
@@ -69,7 +69,7 @@ import (
 //	@Header			500					{string}	X-Request-Id		"Always set: reuse inbound value or generate"
 //	@Header			500					{string}	X-Correlation-Id	"Always set: reuse inbound value or generate"
 //	@Security		PermissionAuth
-//	@Router			/api/v1/merchant/outlets/{outlet_id}/terminal/credentials/rotate [post]
+//	@Router			/api/v1/merchant/outlets/{external_outlet_id}/terminal/credentials/rotate [post]
 func (rs *resource) Rotate(c *gin.Context) {
 	input, ok := toRotateInput(c)
 	if !ok {

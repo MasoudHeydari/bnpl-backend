@@ -465,9 +465,9 @@ func respondReview(c *gin.Context, data any) {
 }
 
 func requestIDParam(c *gin.Context) (model.MerchantParticipationRequestID, bool) {
-	id, err := model.ParseMerchantParticipationRequestID(c.Param("id"))
+	id, err := model.ParseMerchantParticipationRequestID(c.Param("request_id"))
 	if err != nil || id.IsZero() {
-		serdser.SerErr(c, cerr.InvalidArgument(errInvalid("id")))
+		serdser.SerErr(c, cerr.InvalidArgument(errInvalid("request_id")))
 
 		return model.MerchantParticipationRequestID{}, false
 	}
@@ -843,7 +843,7 @@ func toActivatePointInput(c *gin.Context) (merchantparticipationuc.AutoActivateP
 		return merchantparticipationuc.AutoActivatePointInput{}, false
 	}
 
-	point, err := model.ParseMerchantAcceptancePointID(c.Param("point_id"))
+	point, err := model.ParseMerchantAcceptancePointID(c.Param("acceptance_point_id"))
 	if err != nil {
 		serdser.SerErr(c, cerr.InvalidArgument(err))
 		return merchantparticipationuc.AutoActivatePointInput{}, false
@@ -1172,7 +1172,7 @@ func toPointLifecycleInput(c *gin.Context, admin bool) (merchantparticipationuc.
 		return merchantparticipationuc.PointLifecycleInput{}, false
 	}
 
-	point, err := model.ParseMerchantAcceptancePointID(c.Param("point_id"))
+	point, err := model.ParseMerchantAcceptancePointID(c.Param("acceptance_point_id"))
 	if err != nil || point.IsZero() {
 		serdser.SerErr(c, cerr.InvalidArgument(model.ErrInvalidAcceptancePoint))
 		return merchantparticipationuc.PointLifecycleInput{}, false
@@ -1225,7 +1225,7 @@ func toOnboardingAdvanceResponse(in merchantparticipationuc.OnboardingAdvanceOut
 }
 
 func applicationDraftIDParam(c *gin.Context) (model.MerchantOnboardingDraftID, bool) {
-	id, err := model.ParseMerchantOnboardingDraftID(c.Param("draft_id"))
+	id, err := model.ParseMerchantOnboardingDraftID(c.Param("application_id"))
 	if err != nil || id.IsZero() {
 		serdser.SerErr(c, cerr.InvalidArgument(model.ErrInvalidOnboardingDraft))
 		return model.MerchantOnboardingDraftID{}, false
@@ -1507,13 +1507,13 @@ func toPointPlanLifecycleInput(c *gin.Context, admin bool) (merchantparticipatio
 		return merchantparticipationuc.PointPlanLifecycleInput{}, false
 	}
 
-	point, err := model.ParseMerchantAcceptancePointID(c.Param("point_id"))
+	point, err := model.ParseMerchantAcceptancePointID(c.Param("acceptance_point_id"))
 	if err != nil || point.IsZero() {
 		serdser.SerErr(c, cerr.InvalidArgument(model.ErrInvalidAcceptancePoint))
 		return merchantparticipationuc.PointPlanLifecycleInput{}, false
 	}
 
-	plan, err := model.ParseFinancingPlanID(c.Param("plan_id"))
+	plan, err := model.ParseFinancingPlanID(c.Param("financing_plan_id"))
 	if err != nil || plan.IsZero() {
 		serdser.SerErr(c, cerr.InvalidArgument(model.ErrPointTermsNotCovered))
 		return merchantparticipationuc.PointPlanLifecycleInput{}, false

@@ -34,8 +34,8 @@ Gateway توکن را اعتبارسنجی، هدرهای اعتماد دریا�
 | `GET /api/v1/admin/contracts/{contract_id}/merchant-settlement-plan` | `bnpl:merchantsettlements:read:any` | نقش Admin معتبر |
 | `GET /api/v1/merchant/contracts/{contract_id}/commission` | `bnpl:merchantcommissions:read:merchant` | `ALL_OUTLETS` و مالکیت Merchant |
 | `GET /api/v1/merchant/contracts/{contract_id}/settlement-plan` | `bnpl:merchantsettlements:read:merchant` | `ALL_OUTLETS` و مالکیت Merchant |
-| `GET /api/v1/merchant/agreements/{id}/document` | `bnpl:agreements:read:merchant` | `ALL_OUTLETS` و دامنه مالک |
-| `POST /api/v1/merchant/agreements/{id}/accept` | `bnpl:agreements:accept:merchant` | `ALL_OUTLETS` و اختیار امضای معتبر |
+| `GET /api/v1/merchant/agreements/{agreement_id}/document` | `bnpl:agreements:read:merchant` | `ALL_OUTLETS` و دامنه مالک |
+| `POST /api/v1/merchant/agreements/{agreement_id}/accept` | `bnpl:agreements:accept:merchant` | `ALL_OUTLETS` و اختیار امضای معتبر |
 | `GET /api/v1/admin/agreements` | `bnpl:agreements:read:any` | نقش Admin معتبر |
 | `POST /api/v1/admin/agreements/generate` | `bnpl:agreements:manage:any` | نقش Admin معتبر |
 
@@ -48,10 +48,10 @@ Gateway و Identity باید route ownership و grantهای کمینه را تأ
 
 | مسیر BNPL | Permission واقعی |
 |---|---|
-| `GET /api/v1/admin/business-partners/{id}/obligations` | `bnpl:businesspartners:read:any` |
-| `GET /api/v1/business-partners/{id}/obligations` | `bnpl:obligations:read:businesspartner` |
-| `POST /api/v1/business-partners/{id}/contracts/{contract_id}/installments/{installment_id}/pay` | `bnpl:payments:start:businesspartner` |
-| `POST /api/v1/admin/business-partners/{id}/agreements/{agreement_id}/accept` | `bnpl:agreements:accept:businesspartner` |
+| `GET /api/v1/admin/business-partners/{business_partner_id}/obligations` | `bnpl:businesspartners:read:any` |
+| `GET /api/v1/business-partners/{business_partner_id}/obligations` | `bnpl:obligations:read:businesspartner` |
+| `POST /api/v1/business-partners/{business_partner_id}/contracts/{contract_id}/installments/{installment_id}/pay` | `bnpl:payments:start:businesspartner` |
+| `POST /api/v1/admin/business-partners/{business_partner_id}/agreements/{agreement_id}/accept` | `bnpl:agreements:accept:businesspartner` |
 
 نمونه actor همان Subject معتبر است، `{id}` BusinessPartner داخلی مرجع path است، external org و اختیار اپراتور در BNPL کنترل می‌شوند؛ payer مجاز بودن با debtor بودن یکی نیست. هدر جدید BusinessPartner حدس زده نشده است. تکرار همان پرداخت به یک Attempt معتبر ختم شود، تغییر payload نباید خطای نامعلوم ایجاد کند. با مجوز درست ولی FC نگاشت‌نشده اثر مالی رخ نمی‌دهد. پذیرش: Admin مجاز، اپراتور مجاز از واحد مربوط، اپراتور سازمان دیگر و revoked authority؛ [BusinessPartner routes](../../../pkg/adapter/restful/gin/businesspartnerrs/resource.go)، [FC-007](../financial-core/README.md#fc-007).
 

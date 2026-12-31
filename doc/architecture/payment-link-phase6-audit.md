@@ -262,7 +262,7 @@ Blocking constraint:
    - `verify_pending`
    - and enqueues `bnpl.checkout.verify_pending.v1`
 2. Merchant calls:
-   - `POST /api/v1/partner/checkout-sessions/{id}/verify`
+   - `POST /api/v1/partner/checkout-sessions/{checkout_session_id}/verify`
 3. Use case transitions:
    - `verify_pending → verified_by_merchant`
    - stamps `merchant_verified_terminal_id`

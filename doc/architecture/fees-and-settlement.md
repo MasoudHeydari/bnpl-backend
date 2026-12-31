@@ -176,9 +176,9 @@ obligations and must not revive expired credit. Reuse
 
 | Method | Path | Permission |
 | --- | --- | --- |
-| GET | `/api/v1/admin/business-partners/{id}/obligations` | `bnpl:businesspartners:read:any` |
-| GET | `/api/v1/business-partners/{id}/obligations` | `bnpl:obligations:read:businesspartner` |
-| POST | `/api/v1/business-partners/{id}/contracts/{contract_id}/installments/{installment_id}/pay` | `bnpl:payments:start:businesspartner` |
+| GET | `/api/v1/admin/business-partners/{business_partner_id}/obligations` | `bnpl:businesspartners:read:any` |
+| GET | `/api/v1/business-partners/{business_partner_id}/obligations` | `bnpl:obligations:read:businesspartner` |
+| POST | `/api/v1/business-partners/{business_partner_id}/contracts/{contract_id}/installments/{installment_id}/pay` | `bnpl:payments:start:businesspartner` |
 
 Empty obligation lists return HTTP 200 with `[]`. Until FC accepts
 `payer_type=business_partner`, pay persists the attempt then fails closed

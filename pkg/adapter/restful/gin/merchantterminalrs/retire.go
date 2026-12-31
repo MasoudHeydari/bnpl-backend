@@ -7,7 +7,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
 )
 
-// Retire handles POST /api/v1/merchant/outlets/{outlet_id}/terminal/credentials/{credential_id}/retire.
+// Retire handles POST /api/v1/merchant/outlets/{external_outlet_id}/terminal/credentials/{credential_id}/retire.
 //
 //	@Summary		Retire superseded partner API key for the authenticated merchant
 //	@Description	Ends the grace period of a retiring credential of the authenticated merchant's terminal at once.
@@ -19,7 +19,7 @@ import (
 //	@Tags			Merchant Terminals
 //	@Produce		json
 //	@Param			credential_id		path		string				true	"Credential identifier"																							format(uuid)
-//	@Param			outlet_id			path		string				true	"External outlet identifier"																									format(uuid)
+//	@Param			external_outlet_id			path		string				true	"External outlet identifier"																									format(uuid)
 //	@Param			x-auth-subject-id	header		string				true	"Authenticated actor UUID issued by Identity Service"	format(uuid)
 //	@Param			x-auth-tenant-id	header		string				true	"Authenticated tenant UUID"																						format(uuid)
 //	@Param			x-auth-context-id	header		string				true	"Authenticated business-context UUID"																			format(uuid)
@@ -60,7 +60,7 @@ import (
 //	@Header			500					{string}	X-Request-Id		"Always set: reuse inbound value or generate"
 //	@Header			500					{string}	X-Correlation-Id	"Always set: reuse inbound value or generate"
 //	@Security		PermissionAuth
-//	@Router			/api/v1/merchant/outlets/{outlet_id}/terminal/credentials/{credential_id}/retire [post]
+//	@Router			/api/v1/merchant/outlets/{external_outlet_id}/terminal/credentials/{credential_id}/retire [post]
 func (rs *resource) Retire(c *gin.Context) {
 	input, ok := toRetireInput(c)
 	if !ok {

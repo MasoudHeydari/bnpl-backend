@@ -39,25 +39,25 @@ func RegisterMerchant(
 	workspace := authMW.RequireMerchantWorkspace()
 
 	router.GET(
-		"/merchant/outlets/:outlet_id/terminal",
+		"/merchant/outlets/:external_outlet_id/terminal",
 		requireRead,
 		workspace,
 		rs.Get,
 	)
 	router.POST(
-		"/merchant/outlets/:outlet_id/terminal",
+		"/merchant/outlets/:external_outlet_id/terminal",
 		requireManage,
 		workspace,
 		rs.Provision,
 	)
 	router.POST(
-		"/merchant/outlets/:outlet_id/terminal/credentials/rotate",
+		"/merchant/outlets/:external_outlet_id/terminal/credentials/rotate",
 		requireManage,
 		workspace,
 		rs.Rotate,
 	)
 	router.POST(
-		"/merchant/outlets/:outlet_id/terminal/credentials/:credential_id/retire",
+		"/merchant/outlets/:external_outlet_id/terminal/credentials/:credential_id/retire",
 		requireManage,
 		workspace,
 		rs.Retire,

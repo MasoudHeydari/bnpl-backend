@@ -7,13 +7,13 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
 )
 
-// getOnboardingAdmin handles GET /api/v1/admin/merchant/onboarding/applications/{draft_id}.
+// getOnboardingAdmin handles GET /api/v1/admin/merchant/onboarding/applications/{application_id}.
 //
 //	@Summary Read an exact Merchant onboarding application
 //	@Description Requires administrative participation read permission and exact Merchant/application identity. Does not call providers. Agreement metadata requires agreements read-any permission.
 //	@Tags Merchant Onboarding
 //	@Produce json
-//	@Param draft_id path string true "Exact UUID" format(uuid)
+//	@Param application_id path string true "Exact UUID" format(uuid)
 //	@Param external_merchant_id query string true "Exact external Merchant UUID" format(uuid)
 //	@Param x-auth-subject-id header string true "Trusted subject UUID" format(uuid)
 //	@Param x-auth-tenant-id header string true "Trusted tenant UUID" format(uuid)
@@ -29,7 +29,7 @@ import (
 //	@Header 200,400,401,403,404,500 {string} X-Request-Id "Returned by the trace middleware"
 //	@Header 200,400,401,403,404,500 {string} X-Correlation-Id "Returned by the trace middleware"
 //	@Security PermissionAuth
-//	@Router /api/v1/admin/merchant/onboarding/applications/{draft_id} [get]
+//	@Router /api/v1/admin/merchant/onboarding/applications/{application_id} [get]
 func (rs applicationCommandResource) getOnboardingAdmin(c *gin.Context) {
 
 	auth, ok := authFromContext(c)

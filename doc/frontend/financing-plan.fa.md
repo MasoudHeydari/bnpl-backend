@@ -19,14 +19,14 @@ Identity و FC باید این دو Permission را در کاتالوگ خود �
 
 | Method | Path |
 | --- | --- |
-| GET | `/admin/financing-plans` (پارامترهای `status`، `credit_kind`، `limit` بین ۱ تا ۱۰۰ و `after`) |
+| GET | `/admin/financing-plans` (پارامترهای `status`، `credit_kind`، `limit` بین ۱ تا ۱۰۰ و `after_code`) |
 | POST | `/admin/financing-plans` |
-| GET | `/admin/financing-plans/{plan_id}` |
-| POST | `/admin/financing-plans/{plan_id}/versions` |
-| GET | `/admin/financing-plans/{plan_id}/versions/{version_id}` |
-| POST | `/admin/financing-plans/{plan_id}/versions/{version_id}/publish` |
-| POST | `/admin/financing-plans/{plan_id}/versions/{version_id}/activate` |
-| POST | `/admin/financing-plans/{plan_id}/retire` |
+| GET | `/admin/financing-plans/{financing_plan_id}` |
+| POST | `/admin/financing-plans/{financing_plan_id}/versions` |
+| GET | `/admin/financing-plans/{financing_plan_id}/versions/{version_id}` |
+| POST | `/admin/financing-plans/{financing_plan_id}/versions/{version_id}/publish` |
+| POST | `/admin/financing-plans/{financing_plan_id}/versions/{version_id}/activate` |
+| POST | `/admin/financing-plans/{financing_plan_id}/retire` |
 
 برای هر درخواست `POST` در جدول، هدر `Idempotency-Key` با یک UUID
 استانداردِ غیرصفر اجباری است. بعد از قطع ارتباط یا پایان مهلت، همان UUID و
@@ -37,7 +37,7 @@ Identity و FC باید این دو Permission را در کاتالوگ خود �
 بسازید. تکرار کلید با ورودی، عملیات یا کاربر دیگر
 `409 IDEMPOTENCY_CONFLICT` می‌دهد.
 
-پاسخ‌ها در envelope معمول پروژه‌اند؛ `meta.code` برای خواندن `FINANCING_PLAN_RETRIEVED` و برای تغییر `FINANCING_PLAN_CONFIGURED` است. ساخت طرح و نسخه با `201` پاسخ داده می‌شود. لیست خالی `200` با `plans: []` است. `next_after_code` را به‌عنوان `after` صفحهٔ بعد بفرستید؛ در صفحهٔ آخر وجود ندارد.
+پاسخ‌ها در envelope معمول پروژه‌اند؛ `meta.code` برای خواندن `FINANCING_PLAN_RETRIEVED` و برای تغییر `FINANCING_PLAN_CONFIGURED` است. ساخت طرح و نسخه با `201` پاسخ داده می‌شود. لیست خالی `200` با `plans: []` است. `next_after_code` را به‌عنوان `after_code` صفحهٔ بعد بفرستید؛ در صفحهٔ آخر وجود ندارد.
 
 ### ساخت طرح
 

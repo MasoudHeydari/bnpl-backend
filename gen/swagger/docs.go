@@ -247,7 +247,7 @@ const docTemplate = `{
                 }
             }
         },
-        "/api/v1/admin/acceptance-point-annexes/{id}/activate": {
+        "/api/v1/admin/acceptance-point-annexes/{agreement_id}/activate": {
             "post": {
                 "security": [
                     {
@@ -309,7 +309,7 @@ const docTemplate = `{
                         "type": "string",
                         "format": "uuid",
                         "description": "Agreement UUID",
-                        "name": "id",
+                        "name": "agreement_id",
                         "in": "path",
                         "required": true
                     },
@@ -487,7 +487,7 @@ const docTemplate = `{
                 }
             }
         },
-        "/api/v1/admin/acceptance-point-annexes/{id}/issue": {
+        "/api/v1/admin/acceptance-point-annexes/{agreement_id}/issue": {
             "post": {
                 "security": [
                     {
@@ -549,7 +549,7 @@ const docTemplate = `{
                         "type": "string",
                         "format": "uuid",
                         "description": "Agreement UUID",
-                        "name": "id",
+                        "name": "agreement_id",
                         "in": "path",
                         "required": true
                     }
@@ -4448,7 +4448,7 @@ const docTemplate = `{
                 }
             }
         },
-        "/api/v1/admin/business-partners/{id}": {
+        "/api/v1/admin/business-partners/{business_partner_id}": {
             "get": {
                 "security": [
                     {
@@ -4468,7 +4468,7 @@ const docTemplate = `{
                         "type": "string",
                         "format": "uuid",
                         "description": "Business partner UUID",
-                        "name": "id",
+                        "name": "business_partner_id",
                         "in": "path",
                         "required": true
                     },
@@ -4647,7 +4647,7 @@ const docTemplate = `{
                 }
             }
         },
-        "/api/v1/admin/business-partners/{id}/agreements": {
+        "/api/v1/admin/business-partners/{business_partner_id}/agreements": {
             "get": {
                 "security": [
                     {
@@ -4667,7 +4667,7 @@ const docTemplate = `{
                         "type": "string",
                         "format": "uuid",
                         "description": "Business partner UUID",
-                        "name": "id",
+                        "name": "business_partner_id",
                         "in": "path",
                         "required": true
                     },
@@ -4861,7 +4861,7 @@ const docTemplate = `{
                 }
             }
         },
-        "/api/v1/admin/business-partners/{id}/agreements/{agreement_id}": {
+        "/api/v1/admin/business-partners/{business_partner_id}/agreements/{agreement_id}": {
             "get": {
                 "security": [
                     {
@@ -4881,7 +4881,7 @@ const docTemplate = `{
                         "type": "string",
                         "format": "uuid",
                         "description": "Business partner UUID",
-                        "name": "id",
+                        "name": "business_partner_id",
                         "in": "path",
                         "required": true
                     },
@@ -5068,7 +5068,7 @@ const docTemplate = `{
                 }
             }
         },
-        "/api/v1/admin/business-partners/{id}/agreements/{agreement_id}/accept": {
+        "/api/v1/admin/business-partners/{business_partner_id}/agreements/{agreement_id}/accept": {
             "post": {
                 "security": [
                     {
@@ -5091,7 +5091,7 @@ const docTemplate = `{
                         "type": "string",
                         "format": "uuid",
                         "description": "Business partner UUID",
-                        "name": "id",
+                        "name": "business_partner_id",
                         "in": "path",
                         "required": true
                     },
@@ -5327,7 +5327,7 @@ const docTemplate = `{
                 }
             }
         },
-        "/api/v1/admin/business-partners/{id}/agreements/{agreement_id}/document": {
+        "/api/v1/admin/business-partners/{business_partner_id}/agreements/{agreement_id}/document": {
             "get": {
                 "security": [
                     {
@@ -5347,7 +5347,7 @@ const docTemplate = `{
                         "type": "string",
                         "format": "uuid",
                         "description": "Business partner UUID",
-                        "name": "id",
+                        "name": "business_partner_id",
                         "in": "path",
                         "required": true
                     },
@@ -5554,7 +5554,7 @@ const docTemplate = `{
                 }
             }
         },
-        "/api/v1/admin/business-partners/{id}/memberships": {
+        "/api/v1/admin/business-partners/{business_partner_id}/memberships": {
             "get": {
                 "security": [
                     {
@@ -5574,7 +5574,7 @@ const docTemplate = `{
                         "type": "string",
                         "format": "uuid",
                         "description": "Business partner UUID",
-                        "name": "id",
+                        "name": "business_partner_id",
                         "in": "path",
                         "required": true
                     },
@@ -5780,7 +5780,7 @@ const docTemplate = `{
                         "type": "string",
                         "format": "uuid",
                         "description": "Business partner UUID",
-                        "name": "id",
+                        "name": "business_partner_id",
                         "in": "path",
                         "required": true
                     },
@@ -6008,7 +6008,7 @@ const docTemplate = `{
                 }
             }
         },
-        "/api/v1/admin/business-partners/{id}/memberships/eligibility": {
+        "/api/v1/admin/business-partners/{business_partner_id}/memberships/eligibility": {
             "post": {
                 "security": [
                     {
@@ -6031,7 +6031,7 @@ const docTemplate = `{
                         "type": "string",
                         "format": "uuid",
                         "description": "Business partner UUID",
-                        "name": "id",
+                        "name": "business_partner_id",
                         "in": "path",
                         "required": true
                     },
@@ -6259,7 +6259,7 @@ const docTemplate = `{
                 }
             }
         },
-        "/api/v1/admin/business-partners/{id}/memberships/transfer-to-organizational-credit": {
+        "/api/v1/admin/business-partners/{business_partner_id}/memberships/transfer-to-organizational-credit": {
             "post": {
                 "security": [
                     {
@@ -6282,7 +6282,7 @@ const docTemplate = `{
                         "type": "string",
                         "format": "uuid",
                         "description": "Business partner UUID",
-                        "name": "id",
+                        "name": "business_partner_id",
                         "in": "path",
                         "required": true
                     },
@@ -6510,7 +6510,7 @@ const docTemplate = `{
                 }
             }
         },
-        "/api/v1/admin/business-partners/{id}/memberships/{membership_id}/activate": {
+        "/api/v1/admin/business-partners/{business_partner_id}/memberships/{membership_id}/activate": {
             "post": {
                 "security": [
                     {
@@ -6533,7 +6533,7 @@ const docTemplate = `{
                         "type": "string",
                         "format": "uuid",
                         "description": "Business partner UUID",
-                        "name": "id",
+                        "name": "business_partner_id",
                         "in": "path",
                         "required": true
                     },
@@ -6769,7 +6769,7 @@ const docTemplate = `{
                 }
             }
         },
-        "/api/v1/admin/business-partners/{id}/memberships/{membership_id}/cancel-termination": {
+        "/api/v1/admin/business-partners/{business_partner_id}/memberships/{membership_id}/cancel-termination": {
             "post": {
                 "security": [
                     {
@@ -6792,7 +6792,7 @@ const docTemplate = `{
                         "type": "string",
                         "format": "uuid",
                         "description": "Business partner UUID",
-                        "name": "id",
+                        "name": "business_partner_id",
                         "in": "path",
                         "required": true
                     },
@@ -7028,7 +7028,7 @@ const docTemplate = `{
                 }
             }
         },
-        "/api/v1/admin/business-partners/{id}/memberships/{membership_id}/reactivate": {
+        "/api/v1/admin/business-partners/{business_partner_id}/memberships/{membership_id}/reactivate": {
             "post": {
                 "security": [
                     {
@@ -7051,7 +7051,7 @@ const docTemplate = `{
                         "type": "string",
                         "format": "uuid",
                         "description": "Business partner UUID",
-                        "name": "id",
+                        "name": "business_partner_id",
                         "in": "path",
                         "required": true
                     },
@@ -7287,7 +7287,7 @@ const docTemplate = `{
                 }
             }
         },
-        "/api/v1/admin/business-partners/{id}/memberships/{membership_id}/request-termination": {
+        "/api/v1/admin/business-partners/{business_partner_id}/memberships/{membership_id}/request-termination": {
             "post": {
                 "security": [
                     {
@@ -7310,7 +7310,7 @@ const docTemplate = `{
                         "type": "string",
                         "format": "uuid",
                         "description": "Business partner UUID",
-                        "name": "id",
+                        "name": "business_partner_id",
                         "in": "path",
                         "required": true
                     },
@@ -7546,7 +7546,7 @@ const docTemplate = `{
                 }
             }
         },
-        "/api/v1/admin/business-partners/{id}/memberships/{membership_id}/suspend": {
+        "/api/v1/admin/business-partners/{business_partner_id}/memberships/{membership_id}/suspend": {
             "post": {
                 "security": [
                     {
@@ -7569,7 +7569,7 @@ const docTemplate = `{
                         "type": "string",
                         "format": "uuid",
                         "description": "Business partner UUID",
-                        "name": "id",
+                        "name": "business_partner_id",
                         "in": "path",
                         "required": true
                     },
@@ -7805,7 +7805,7 @@ const docTemplate = `{
                 }
             }
         },
-        "/api/v1/admin/business-partners/{id}/memberships/{membership_id}/terminate": {
+        "/api/v1/admin/business-partners/{business_partner_id}/memberships/{membership_id}/terminate": {
             "post": {
                 "security": [
                     {
@@ -7828,7 +7828,7 @@ const docTemplate = `{
                         "type": "string",
                         "format": "uuid",
                         "description": "Business partner UUID",
-                        "name": "id",
+                        "name": "business_partner_id",
                         "in": "path",
                         "required": true
                     },
@@ -8064,7 +8064,7 @@ const docTemplate = `{
                 }
             }
         },
-        "/api/v1/admin/business-partners/{id}/obligations": {
+        "/api/v1/admin/business-partners/{business_partner_id}/obligations": {
             "get": {
                 "security": [
                     {
@@ -8084,7 +8084,7 @@ const docTemplate = `{
                         "type": "string",
                         "format": "uuid",
                         "description": "Business partner UUID",
-                        "name": "id",
+                        "name": "business_partner_id",
                         "in": "path",
                         "required": true
                     },
@@ -9691,8 +9691,8 @@ const docTemplate = `{
                     {
                         "type": "string",
                         "format": "uuid",
-                        "description": "after",
-                        "name": "after",
+                        "description": "after_id",
+                        "name": "after_id",
                         "in": "query"
                     },
                     {
@@ -11213,8 +11213,8 @@ const docTemplate = `{
                     {
                         "type": "string",
                         "format": "date-time",
-                        "description": "before",
-                        "name": "before",
+                        "description": "before_requested_at",
+                        "name": "before_requested_at",
                         "in": "query"
                     },
                     {
@@ -11713,7 +11713,7 @@ const docTemplate = `{
                     {
                         "type": "string",
                         "description": "Exclusive keyset cursor: the next_after_code of the previous page",
-                        "name": "after",
+                        "name": "after_code",
                         "in": "query"
                     },
                     {
@@ -12180,7 +12180,7 @@ const docTemplate = `{
                 }
             }
         },
-        "/api/v1/admin/financing-plans/{plan_id}": {
+        "/api/v1/admin/financing-plans/{financing_plan_id}": {
             "get": {
                 "security": [
                     {
@@ -12200,7 +12200,7 @@ const docTemplate = `{
                         "type": "string",
                         "format": "uuid",
                         "description": "Financing plan UUID",
-                        "name": "plan_id",
+                        "name": "financing_plan_id",
                         "in": "path",
                         "required": true
                     },
@@ -12419,7 +12419,7 @@ const docTemplate = `{
                 }
             }
         },
-        "/api/v1/admin/financing-plans/{plan_id}/retire": {
+        "/api/v1/admin/financing-plans/{financing_plan_id}/retire": {
             "post": {
                 "security": [
                     {
@@ -12439,7 +12439,7 @@ const docTemplate = `{
                         "type": "string",
                         "format": "uuid",
                         "description": "Financing plan UUID",
-                        "name": "plan_id",
+                        "name": "financing_plan_id",
                         "in": "path",
                         "required": true
                     },
@@ -12666,7 +12666,7 @@ const docTemplate = `{
                 }
             }
         },
-        "/api/v1/admin/financing-plans/{plan_id}/versions": {
+        "/api/v1/admin/financing-plans/{financing_plan_id}/versions": {
             "post": {
                 "security": [
                     {
@@ -12689,7 +12689,7 @@ const docTemplate = `{
                         "type": "string",
                         "format": "uuid",
                         "description": "Financing plan UUID",
-                        "name": "plan_id",
+                        "name": "financing_plan_id",
                         "in": "path",
                         "required": true
                     },
@@ -12925,7 +12925,7 @@ const docTemplate = `{
                 }
             }
         },
-        "/api/v1/admin/financing-plans/{plan_id}/versions/{version_id}": {
+        "/api/v1/admin/financing-plans/{financing_plan_id}/versions/{version_id}": {
             "get": {
                 "security": [
                     {
@@ -12945,7 +12945,7 @@ const docTemplate = `{
                         "type": "string",
                         "format": "uuid",
                         "description": "Financing plan UUID",
-                        "name": "plan_id",
+                        "name": "financing_plan_id",
                         "in": "path",
                         "required": true
                     },
@@ -13172,7 +13172,7 @@ const docTemplate = `{
                 }
             }
         },
-        "/api/v1/admin/financing-plans/{plan_id}/versions/{version_id}/activate": {
+        "/api/v1/admin/financing-plans/{financing_plan_id}/versions/{version_id}/activate": {
             "post": {
                 "security": [
                     {
@@ -13192,7 +13192,7 @@ const docTemplate = `{
                         "type": "string",
                         "format": "uuid",
                         "description": "Financing plan UUID",
-                        "name": "plan_id",
+                        "name": "financing_plan_id",
                         "in": "path",
                         "required": true
                     },
@@ -13427,7 +13427,7 @@ const docTemplate = `{
                 }
             }
         },
-        "/api/v1/admin/financing-plans/{plan_id}/versions/{version_id}/publish": {
+        "/api/v1/admin/financing-plans/{financing_plan_id}/versions/{version_id}/publish": {
             "post": {
                 "security": [
                     {
@@ -13447,7 +13447,7 @@ const docTemplate = `{
                         "type": "string",
                         "format": "uuid",
                         "description": "Financing plan UUID",
-                        "name": "plan_id",
+                        "name": "financing_plan_id",
                         "in": "path",
                         "required": true
                     },
@@ -13953,7 +13953,7 @@ const docTemplate = `{
                 }
             }
         },
-        "/api/v1/admin/master-agreements/{id}/activate": {
+        "/api/v1/admin/master-agreements/{agreement_id}/activate": {
             "post": {
                 "security": [
                     {
@@ -13976,7 +13976,7 @@ const docTemplate = `{
                         "type": "string",
                         "format": "uuid",
                         "description": "Agreement UUID",
-                        "name": "id",
+                        "name": "agreement_id",
                         "in": "path",
                         "required": true
                     },
@@ -14194,7 +14194,7 @@ const docTemplate = `{
                 }
             }
         },
-        "/api/v1/admin/merchant/acceptance-points/{point_id}/financing-plans/{plan_id}/lifecycle": {
+        "/api/v1/admin/merchant/acceptance-points/{acceptance_point_id}/financing-plans/{financing_plan_id}/lifecycle": {
             "post": {
                 "security": [
                     {
@@ -14217,7 +14217,7 @@ const docTemplate = `{
                         "type": "string",
                         "format": "uuid",
                         "description": "Exact point UUID",
-                        "name": "point_id",
+                        "name": "acceptance_point_id",
                         "in": "path",
                         "required": true
                     },
@@ -14225,7 +14225,7 @@ const docTemplate = `{
                         "type": "string",
                         "format": "uuid",
                         "description": "Stable plan UUID",
-                        "name": "plan_id",
+                        "name": "financing_plan_id",
                         "in": "path",
                         "required": true
                     },
@@ -14463,7 +14463,7 @@ const docTemplate = `{
                 }
             }
         },
-        "/api/v1/admin/merchant/acceptance-points/{point_id}/lifecycle": {
+        "/api/v1/admin/merchant/acceptance-points/{acceptance_point_id}/lifecycle": {
             "post": {
                 "security": [
                     {
@@ -14486,7 +14486,7 @@ const docTemplate = `{
                         "type": "string",
                         "format": "uuid",
                         "description": "Exact UUID",
-                        "name": "point_id",
+                        "name": "acceptance_point_id",
                         "in": "path",
                         "required": true
                     },
@@ -14724,7 +14724,7 @@ const docTemplate = `{
                 }
             }
         },
-        "/api/v1/admin/merchant/financing-eligibilities/{merchant_profile_id}/financing-plans/{plan_id}/approve": {
+        "/api/v1/admin/merchant/financing-eligibilities/{merchant_profile_id}/financing-plans/{financing_plan_id}/approve": {
             "post": {
                 "security": [
                     {
@@ -14755,7 +14755,7 @@ const docTemplate = `{
                         "type": "string",
                         "format": "uuid",
                         "description": "Financing plan UUID",
-                        "name": "plan_id",
+                        "name": "financing_plan_id",
                         "in": "path",
                         "required": true
                     },
@@ -14983,7 +14983,7 @@ const docTemplate = `{
                 }
             }
         },
-        "/api/v1/admin/merchant/financing-eligibilities/{merchant_profile_id}/financing-plans/{plan_id}/reject": {
+        "/api/v1/admin/merchant/financing-eligibilities/{merchant_profile_id}/financing-plans/{financing_plan_id}/reject": {
             "post": {
                 "security": [
                     {
@@ -15014,7 +15014,7 @@ const docTemplate = `{
                         "type": "string",
                         "format": "uuid",
                         "description": "Financing plan UUID",
-                        "name": "plan_id",
+                        "name": "financing_plan_id",
                         "in": "path",
                         "required": true
                     },
@@ -15242,7 +15242,7 @@ const docTemplate = `{
                 }
             }
         },
-        "/api/v1/admin/merchant/financing-eligibilities/{merchant_profile_id}/financing-plans/{plan_id}/revoke": {
+        "/api/v1/admin/merchant/financing-eligibilities/{merchant_profile_id}/financing-plans/{financing_plan_id}/revoke": {
             "post": {
                 "security": [
                     {
@@ -15273,7 +15273,7 @@ const docTemplate = `{
                         "type": "string",
                         "format": "uuid",
                         "description": "Financing plan UUID",
-                        "name": "plan_id",
+                        "name": "financing_plan_id",
                         "in": "path",
                         "required": true
                     },
@@ -15501,7 +15501,7 @@ const docTemplate = `{
                 }
             }
         },
-        "/api/v1/admin/merchant/financing-eligibilities/{merchant_profile_id}/financing-plans/{plan_id}/suspend": {
+        "/api/v1/admin/merchant/financing-eligibilities/{merchant_profile_id}/financing-plans/{financing_plan_id}/suspend": {
             "post": {
                 "security": [
                     {
@@ -15532,7 +15532,7 @@ const docTemplate = `{
                         "type": "string",
                         "format": "uuid",
                         "description": "Financing plan UUID",
-                        "name": "plan_id",
+                        "name": "financing_plan_id",
                         "in": "path",
                         "required": true
                     },
@@ -16459,7 +16459,7 @@ const docTemplate = `{
                 }
             }
         },
-        "/api/v1/admin/merchant/onboarding/applications/{draft_id}": {
+        "/api/v1/admin/merchant/onboarding/applications/{application_id}": {
             "get": {
                 "security": [
                     {
@@ -16479,7 +16479,7 @@ const docTemplate = `{
                         "type": "string",
                         "format": "uuid",
                         "description": "Exact UUID",
-                        "name": "draft_id",
+                        "name": "application_id",
                         "in": "path",
                         "required": true
                     },
@@ -16648,7 +16648,7 @@ const docTemplate = `{
                 }
             }
         },
-        "/api/v1/admin/merchant/onboarding/applications/{draft_id}/review": {
+        "/api/v1/admin/merchant/onboarding/applications/{application_id}/review": {
             "post": {
                 "security": [
                     {
@@ -16671,7 +16671,7 @@ const docTemplate = `{
                         "type": "string",
                         "format": "uuid",
                         "description": "Exact UUID",
-                        "name": "draft_id",
+                        "name": "application_id",
                         "in": "path",
                         "required": true
                     },
@@ -16929,7 +16929,7 @@ const docTemplate = `{
                 }
             }
         },
-        "/api/v1/admin/merchant/onboarding/applications/{draft_id}/reviews": {
+        "/api/v1/admin/merchant/onboarding/applications/{application_id}/reviews": {
             "get": {
                 "security": [
                     {
@@ -16949,7 +16949,7 @@ const docTemplate = `{
                         "type": "string",
                         "format": "uuid",
                         "description": "Exact UUID",
-                        "name": "draft_id",
+                        "name": "application_id",
                         "in": "path",
                         "required": true
                     },
@@ -17626,7 +17626,7 @@ const docTemplate = `{
                 }
             }
         },
-        "/api/v1/admin/merchant/participation-requests/{id}": {
+        "/api/v1/admin/merchant/participation-requests/{request_id}": {
             "get": {
                 "security": [
                     {
@@ -17646,7 +17646,7 @@ const docTemplate = `{
                         "type": "string",
                         "format": "uuid",
                         "description": "Participation request UUID",
-                        "name": "id",
+                        "name": "request_id",
                         "in": "path",
                         "required": true
                     },
@@ -17825,7 +17825,7 @@ const docTemplate = `{
                 }
             }
         },
-        "/api/v1/admin/merchant/participation-requests/{id}/activate": {
+        "/api/v1/admin/merchant/participation-requests/{request_id}/activate": {
             "post": {
                 "security": [
                     {
@@ -17848,7 +17848,7 @@ const docTemplate = `{
                         "type": "string",
                         "format": "uuid",
                         "description": "Participation request UUID",
-                        "name": "id",
+                        "name": "request_id",
                         "in": "path",
                         "required": true
                     },
@@ -18104,7 +18104,7 @@ const docTemplate = `{
                 }
             }
         },
-        "/api/v1/admin/merchant/participation-requests/{id}/approve": {
+        "/api/v1/admin/merchant/participation-requests/{request_id}/approve": {
             "post": {
                 "security": [
                     {
@@ -18127,7 +18127,7 @@ const docTemplate = `{
                         "type": "string",
                         "format": "uuid",
                         "description": "Participation request UUID",
-                        "name": "id",
+                        "name": "request_id",
                         "in": "path",
                         "required": true
                     },
@@ -18355,7 +18355,7 @@ const docTemplate = `{
                 }
             }
         },
-        "/api/v1/admin/merchant/participation-requests/{id}/reject": {
+        "/api/v1/admin/merchant/participation-requests/{request_id}/reject": {
             "post": {
                 "security": [
                     {
@@ -18378,7 +18378,7 @@ const docTemplate = `{
                         "type": "string",
                         "format": "uuid",
                         "description": "Participation request UUID",
-                        "name": "id",
+                        "name": "request_id",
                         "in": "path",
                         "required": true
                     },
@@ -18606,7 +18606,7 @@ const docTemplate = `{
                 }
             }
         },
-        "/api/v1/admin/merchant/participation-requests/{id}/review": {
+        "/api/v1/admin/merchant/participation-requests/{request_id}/review": {
             "post": {
                 "security": [
                     {
@@ -18626,7 +18626,7 @@ const docTemplate = `{
                         "type": "string",
                         "format": "uuid",
                         "description": "Participation request UUID",
-                        "name": "id",
+                        "name": "request_id",
                         "in": "path",
                         "required": true
                     },
@@ -18833,7 +18833,7 @@ const docTemplate = `{
                 }
             }
         },
-        "/api/v1/admin/merchant/participation-requests/{id}/suspend": {
+        "/api/v1/admin/merchant/participation-requests/{request_id}/suspend": {
             "post": {
                 "security": [
                     {
@@ -18856,7 +18856,7 @@ const docTemplate = `{
                         "type": "string",
                         "format": "uuid",
                         "description": "Participation request UUID",
-                        "name": "id",
+                        "name": "request_id",
                         "in": "path",
                         "required": true
                     },
@@ -19092,7 +19092,7 @@ const docTemplate = `{
                 }
             }
         },
-        "/api/v1/admin/merchant/purchase-channel-eligibilities/{merchant_profile_id}/channels/{channel}/approve": {
+        "/api/v1/admin/merchant/purchase-channel-eligibilities/{merchant_profile_id}/channels/{purchase_channel}/approve": {
             "post": {
                 "security": [
                     {
@@ -19127,7 +19127,7 @@ const docTemplate = `{
                         ],
                         "type": "string",
                         "description": "Purchase channel",
-                        "name": "channel",
+                        "name": "purchase_channel",
                         "in": "path",
                         "required": true
                     },
@@ -19355,7 +19355,7 @@ const docTemplate = `{
                 }
             }
         },
-        "/api/v1/admin/merchant/purchase-channel-eligibilities/{merchant_profile_id}/channels/{channel}/reject": {
+        "/api/v1/admin/merchant/purchase-channel-eligibilities/{merchant_profile_id}/channels/{purchase_channel}/reject": {
             "post": {
                 "security": [
                     {
@@ -19390,7 +19390,7 @@ const docTemplate = `{
                         ],
                         "type": "string",
                         "description": "Purchase channel",
-                        "name": "channel",
+                        "name": "purchase_channel",
                         "in": "path",
                         "required": true
                     },
@@ -19618,7 +19618,7 @@ const docTemplate = `{
                 }
             }
         },
-        "/api/v1/admin/merchant/purchase-channel-eligibilities/{merchant_profile_id}/channels/{channel}/revoke": {
+        "/api/v1/admin/merchant/purchase-channel-eligibilities/{merchant_profile_id}/channels/{purchase_channel}/revoke": {
             "post": {
                 "security": [
                     {
@@ -19653,7 +19653,7 @@ const docTemplate = `{
                         ],
                         "type": "string",
                         "description": "Purchase channel",
-                        "name": "channel",
+                        "name": "purchase_channel",
                         "in": "path",
                         "required": true
                     },
@@ -19881,7 +19881,7 @@ const docTemplate = `{
                 }
             }
         },
-        "/api/v1/admin/merchant/purchase-channel-eligibilities/{merchant_profile_id}/channels/{channel}/suspend": {
+        "/api/v1/admin/merchant/purchase-channel-eligibilities/{merchant_profile_id}/channels/{purchase_channel}/suspend": {
             "post": {
                 "security": [
                     {
@@ -19916,7 +19916,7 @@ const docTemplate = `{
                         ],
                         "type": "string",
                         "description": "Purchase channel",
-                        "name": "channel",
+                        "name": "purchase_channel",
                         "in": "path",
                         "required": true
                     },
@@ -20789,7 +20789,7 @@ const docTemplate = `{
                     {
                         "type": "string",
                         "description": "Exclusive keyset cursor",
-                        "name": "after",
+                        "name": "after_id",
                         "in": "query"
                     }
                 ],
@@ -21273,7 +21273,7 @@ const docTemplate = `{
                     {
                         "type": "string",
                         "description": "Exclusive keyset cursor",
-                        "name": "after",
+                        "name": "after_id",
                         "in": "query"
                     }
                 ],
@@ -22406,7 +22406,7 @@ const docTemplate = `{
                 }
             }
         },
-        "/api/v1/admin/policies/families/{family}/simulate": {
+        "/api/v1/admin/policies/families/{family_code}/simulate": {
             "post": {
                 "security": [
                     {
@@ -22478,7 +22478,7 @@ const docTemplate = `{
                     {
                         "type": "string",
                         "description": "family",
-                        "name": "family",
+                        "name": "family_code",
                         "in": "path",
                         "required": true
                     },
@@ -22656,7 +22656,7 @@ const docTemplate = `{
                 }
             }
         },
-        "/api/v1/admin/policies/families/{family}/simulate-runtime": {
+        "/api/v1/admin/policies/families/{family_code}/simulate-runtime": {
             "post": {
                 "security": [
                     {
@@ -22728,7 +22728,7 @@ const docTemplate = `{
                     {
                         "type": "string",
                         "description": "family",
-                        "name": "family",
+                        "name": "family_code",
                         "in": "path",
                         "required": true
                     },
@@ -22938,7 +22938,7 @@ const docTemplate = `{
                 }
             }
         },
-        "/api/v1/admin/policies/families/{family}/validate": {
+        "/api/v1/admin/policies/families/{family_code}/validate": {
             "post": {
                 "security": [
                     {
@@ -23010,7 +23010,7 @@ const docTemplate = `{
                     {
                         "type": "string",
                         "description": "family",
-                        "name": "family",
+                        "name": "family_code",
                         "in": "path",
                         "required": true
                     },
@@ -23508,7 +23508,7 @@ const docTemplate = `{
                     {
                         "type": "integer",
                         "description": "Exclusive keyset cursor",
-                        "name": "after",
+                        "name": "after_version",
                         "in": "query"
                     }
                 ],
@@ -25843,7 +25843,7 @@ const docTemplate = `{
                 }
             }
         },
-        "/api/v1/business-partners/{id}/contracts/{contract_id}/installments/{installment_id}/pay": {
+        "/api/v1/business-partners/{business_partner_id}/contracts/{contract_id}/installments/{installment_id}/pay": {
             "post": {
                 "security": [
                     {
@@ -25866,7 +25866,7 @@ const docTemplate = `{
                         "type": "string",
                         "format": "uuid",
                         "description": "Business partner UUID",
-                        "name": "id",
+                        "name": "business_partner_id",
                         "in": "path",
                         "required": true
                     },
@@ -26157,7 +26157,7 @@ const docTemplate = `{
                 }
             }
         },
-        "/api/v1/business-partners/{id}/obligations": {
+        "/api/v1/business-partners/{business_partner_id}/obligations": {
             "get": {
                 "security": [
                     {
@@ -26177,7 +26177,7 @@ const docTemplate = `{
                         "type": "string",
                         "format": "uuid",
                         "description": "Business partner UUID",
-                        "name": "id",
+                        "name": "business_partner_id",
                         "in": "path",
                         "required": true
                     },
@@ -29139,7 +29139,7 @@ const docTemplate = `{
                 }
             }
         },
-        "/api/v1/merchant/acceptance-point-annexes/{id}/accept": {
+        "/api/v1/merchant/acceptance-point-annexes/{agreement_id}/accept": {
             "post": {
                 "security": [
                     {
@@ -29201,7 +29201,7 @@ const docTemplate = `{
                         "type": "string",
                         "format": "uuid",
                         "description": "Agreement UUID",
-                        "name": "id",
+                        "name": "agreement_id",
                         "in": "path",
                         "required": true
                     },
@@ -29379,7 +29379,7 @@ const docTemplate = `{
                 }
             }
         },
-        "/api/v1/merchant/acceptance-points/{point_id}/activate": {
+        "/api/v1/merchant/acceptance-points/{acceptance_point_id}/activate": {
             "post": {
                 "security": [
                     {
@@ -29402,7 +29402,7 @@ const docTemplate = `{
                         "type": "string",
                         "format": "uuid",
                         "description": "Acceptance Point UUID",
-                        "name": "point_id",
+                        "name": "acceptance_point_id",
                         "in": "path",
                         "required": true
                     },
@@ -29620,7 +29620,7 @@ const docTemplate = `{
                 }
             }
         },
-        "/api/v1/merchant/acceptance-points/{point_id}/financing-plans/{plan_id}/lifecycle": {
+        "/api/v1/merchant/acceptance-points/{acceptance_point_id}/financing-plans/{financing_plan_id}/lifecycle": {
             "post": {
                 "security": [
                     {
@@ -29643,7 +29643,7 @@ const docTemplate = `{
                         "type": "string",
                         "format": "uuid",
                         "description": "Exact point UUID",
-                        "name": "point_id",
+                        "name": "acceptance_point_id",
                         "in": "path",
                         "required": true
                     },
@@ -29651,7 +29651,7 @@ const docTemplate = `{
                         "type": "string",
                         "format": "uuid",
                         "description": "Stable plan UUID",
-                        "name": "plan_id",
+                        "name": "financing_plan_id",
                         "in": "path",
                         "required": true
                     },
@@ -29889,7 +29889,7 @@ const docTemplate = `{
                 }
             }
         },
-        "/api/v1/merchant/acceptance-points/{point_id}/lifecycle": {
+        "/api/v1/merchant/acceptance-points/{acceptance_point_id}/lifecycle": {
             "post": {
                 "security": [
                     {
@@ -29912,7 +29912,7 @@ const docTemplate = `{
                         "type": "string",
                         "format": "uuid",
                         "description": "Exact UUID",
-                        "name": "point_id",
+                        "name": "acceptance_point_id",
                         "in": "path",
                         "required": true
                     },
@@ -30334,7 +30334,7 @@ const docTemplate = `{
                 }
             }
         },
-        "/api/v1/merchant/agreements/{id}": {
+        "/api/v1/merchant/agreements/{agreement_id}": {
             "get": {
                 "security": [
                     {
@@ -30354,7 +30354,7 @@ const docTemplate = `{
                         "type": "string",
                         "format": "uuid",
                         "description": "Agreement UUID",
-                        "name": "id",
+                        "name": "agreement_id",
                         "in": "path",
                         "required": true
                     },
@@ -30533,7 +30533,7 @@ const docTemplate = `{
                 }
             }
         },
-        "/api/v1/merchant/agreements/{id}/accept": {
+        "/api/v1/merchant/agreements/{agreement_id}/accept": {
             "post": {
                 "security": [
                     {
@@ -30556,7 +30556,7 @@ const docTemplate = `{
                         "type": "string",
                         "format": "uuid",
                         "description": "Agreement UUID",
-                        "name": "id",
+                        "name": "agreement_id",
                         "in": "path",
                         "required": true
                     },
@@ -30784,7 +30784,7 @@ const docTemplate = `{
                 }
             }
         },
-        "/api/v1/merchant/agreements/{id}/document": {
+        "/api/v1/merchant/agreements/{agreement_id}/document": {
             "get": {
                 "security": [
                     {
@@ -30804,7 +30804,7 @@ const docTemplate = `{
                         "type": "string",
                         "format": "uuid",
                         "description": "Agreement UUID",
-                        "name": "id",
+                        "name": "agreement_id",
                         "in": "path",
                         "required": true
                     },
@@ -32018,7 +32018,7 @@ const docTemplate = `{
                 }
             }
         },
-        "/api/v1/merchant/master-agreements/{id}/accept": {
+        "/api/v1/merchant/master-agreements/{agreement_id}/accept": {
             "post": {
                 "security": [
                     {
@@ -32041,7 +32041,7 @@ const docTemplate = `{
                         "type": "string",
                         "format": "uuid",
                         "description": "Agreement UUID",
-                        "name": "id",
+                        "name": "agreement_id",
                         "in": "path",
                         "required": true
                     },
@@ -32277,7 +32277,7 @@ const docTemplate = `{
                 }
             }
         },
-        "/api/v1/merchant/onboarding/applications/{draft_id}/advance": {
+        "/api/v1/merchant/onboarding/applications/{application_id}/advance": {
             "post": {
                 "security": [
                     {
@@ -32297,7 +32297,7 @@ const docTemplate = `{
                         "type": "string",
                         "format": "uuid",
                         "description": "Exact UUID",
-                        "name": "draft_id",
+                        "name": "application_id",
                         "in": "path",
                         "required": true
                     },
@@ -32498,7 +32498,7 @@ const docTemplate = `{
                 }
             }
         },
-        "/api/v1/merchant/onboarding/applications/{draft_id}/financing-plans": {
+        "/api/v1/merchant/onboarding/applications/{application_id}/financing-plans": {
             "post": {
                 "security": [
                     {
@@ -32521,7 +32521,7 @@ const docTemplate = `{
                         "type": "string",
                         "format": "uuid",
                         "description": "Exact application UUID",
-                        "name": "draft_id",
+                        "name": "application_id",
                         "in": "path",
                         "required": true
                     },
@@ -34235,7 +34235,7 @@ const docTemplate = `{
                 }
             }
         },
-        "/api/v1/merchant/outlets/{outlet_id}/terminal": {
+        "/api/v1/merchant/outlets/{external_outlet_id}/terminal": {
             "get": {
                 "security": [
                     {
@@ -34255,7 +34255,7 @@ const docTemplate = `{
                         "type": "string",
                         "format": "uuid",
                         "description": "External outlet identifier",
-                        "name": "outlet_id",
+                        "name": "external_outlet_id",
                         "in": "path",
                         "required": true
                     },
@@ -34435,7 +34435,7 @@ const docTemplate = `{
                         "type": "string",
                         "format": "uuid",
                         "description": "External outlet identifier",
-                        "name": "outlet_id",
+                        "name": "external_outlet_id",
                         "in": "path",
                         "required": true
                     },
@@ -34690,7 +34690,7 @@ const docTemplate = `{
                 }
             }
         },
-        "/api/v1/merchant/outlets/{outlet_id}/terminal/credentials/rotate": {
+        "/api/v1/merchant/outlets/{external_outlet_id}/terminal/credentials/rotate": {
             "post": {
                 "security": [
                     {
@@ -34713,7 +34713,7 @@ const docTemplate = `{
                         "type": "string",
                         "format": "uuid",
                         "description": "External outlet identifier",
-                        "name": "outlet_id",
+                        "name": "external_outlet_id",
                         "in": "path",
                         "required": true
                     },
@@ -34967,7 +34967,7 @@ const docTemplate = `{
                 }
             }
         },
-        "/api/v1/merchant/outlets/{outlet_id}/terminal/credentials/{credential_id}/retire": {
+        "/api/v1/merchant/outlets/{external_outlet_id}/terminal/credentials/{credential_id}/retire": {
             "post": {
                 "security": [
                     {
@@ -34995,7 +34995,7 @@ const docTemplate = `{
                         "type": "string",
                         "format": "uuid",
                         "description": "External outlet identifier",
-                        "name": "outlet_id",
+                        "name": "external_outlet_id",
                         "in": "path",
                         "required": true
                     },
@@ -35667,7 +35667,7 @@ const docTemplate = `{
                 }
             }
         },
-        "/api/v1/merchant/participation-requests/{id}": {
+        "/api/v1/merchant/participation-requests/{request_id}": {
             "get": {
                 "security": [
                     {
@@ -35687,7 +35687,7 @@ const docTemplate = `{
                         "type": "string",
                         "format": "uuid",
                         "description": "Participation request UUID",
-                        "name": "id",
+                        "name": "request_id",
                         "in": "path",
                         "required": true
                     },
@@ -36069,7 +36069,7 @@ const docTemplate = `{
                         "type": "string",
                         "format": "uuid",
                         "description": "Exact published Acceptance Point UUID; requires ALL_OUTLETS scope",
-                        "name": "point_id",
+                        "name": "acceptance_point_id",
                         "in": "query"
                     }
                 ],
@@ -36465,7 +36465,7 @@ const docTemplate = `{
                 }
             }
         },
-        "/api/v1/merchant/payment-links/{id}": {
+        "/api/v1/merchant/payment-links/{payment_link_id}": {
             "get": {
                 "security": [
                     {
@@ -36485,7 +36485,7 @@ const docTemplate = `{
                         "type": "string",
                         "format": "uuid",
                         "description": "Payment link id",
-                        "name": "id",
+                        "name": "payment_link_id",
                         "in": "path",
                         "required": true
                     },
@@ -36644,7 +36644,7 @@ const docTemplate = `{
                 }
             }
         },
-        "/api/v1/merchant/payment-links/{id}/history": {
+        "/api/v1/merchant/payment-links/{payment_link_id}/history": {
             "get": {
                 "security": [
                     {
@@ -36664,7 +36664,7 @@ const docTemplate = `{
                         "type": "string",
                         "format": "uuid",
                         "description": "Payment link id (any version in the root chain)",
-                        "name": "id",
+                        "name": "payment_link_id",
                         "in": "path",
                         "required": true
                     },
@@ -36823,7 +36823,7 @@ const docTemplate = `{
                 }
             }
         },
-        "/api/v1/merchant/payment-links/{id}/revoke": {
+        "/api/v1/merchant/payment-links/{payment_link_id}/revoke": {
             "post": {
                 "security": [
                     {
@@ -36843,7 +36843,7 @@ const docTemplate = `{
                         "type": "string",
                         "format": "uuid",
                         "description": "Payment link id (any version in the root chain)",
-                        "name": "id",
+                        "name": "payment_link_id",
                         "in": "path",
                         "required": true
                     },
@@ -37002,7 +37002,7 @@ const docTemplate = `{
                 }
             }
         },
-        "/api/v1/merchant/payment-links/{id}/rotate": {
+        "/api/v1/merchant/payment-links/{payment_link_id}/rotate": {
             "post": {
                 "security": [
                     {
@@ -37025,7 +37025,7 @@ const docTemplate = `{
                         "type": "string",
                         "format": "uuid",
                         "description": "Payment link id (any version in the root chain)",
-                        "name": "id",
+                        "name": "payment_link_id",
                         "in": "path",
                         "required": true
                     },
@@ -41704,7 +41704,7 @@ const docTemplate = `{
                 }
             }
         },
-        "/api/v1/repayment-batches/{id}": {
+        "/api/v1/repayment-batches/{batch_id}": {
             "get": {
                 "security": [
                     {
@@ -41777,7 +41777,7 @@ const docTemplate = `{
                         "type": "string",
                         "format": "uuid",
                         "description": "Repayment batch UUID",
-                        "name": "id",
+                        "name": "batch_id",
                         "in": "path",
                         "required": true
                     }
@@ -41926,7 +41926,7 @@ const docTemplate = `{
                 }
             }
         },
-        "/api/v1/repayment-batches/{id}/release": {
+        "/api/v1/repayment-batches/{batch_id}/release": {
             "post": {
                 "security": [
                     {
@@ -41999,7 +41999,7 @@ const docTemplate = `{
                         "type": "string",
                         "format": "uuid",
                         "description": "Repayment batch UUID",
-                        "name": "id",
+                        "name": "batch_id",
                         "in": "path",
                         "required": true
                     }
@@ -42148,7 +42148,7 @@ const docTemplate = `{
                 }
             }
         },
-        "/api/v1/repayment-batches/{id}/retry": {
+        "/api/v1/repayment-batches/{batch_id}/retry": {
             "post": {
                 "security": [
                     {
@@ -42221,7 +42221,7 @@ const docTemplate = `{
                         "type": "string",
                         "format": "uuid",
                         "description": "Repayment batch UUID",
-                        "name": "id",
+                        "name": "batch_id",
                         "in": "path",
                         "required": true
                     },
@@ -42386,7 +42386,7 @@ const docTemplate = `{
                 }
             }
         },
-        "/api/v1/repayment-batches/{id}/start": {
+        "/api/v1/repayment-batches/{batch_id}/start": {
             "post": {
                 "security": [
                     {
@@ -42459,7 +42459,7 @@ const docTemplate = `{
                         "type": "string",
                         "format": "uuid",
                         "description": "Repayment batch UUID",
-                        "name": "id",
+                        "name": "batch_id",
                         "in": "path",
                         "required": true
                     },
@@ -51189,16 +51189,16 @@ const docTemplate = `{
         "model.MerchantAcceptancePointStatus": {
             "type": "string",
             "enum": [
-                "pending_readiness",
                 "active",
                 "suspended",
-                "terminated"
+                "terminated",
+                "pending_readiness"
             ],
             "x-enum-varnames": [
-                "PendingReadinessAcceptancePointStatus",
                 "ActiveAcceptancePointStatus",
                 "SuspendedAcceptancePointStatus",
-                "TerminatedAcceptancePointStatus"
+                "TerminatedAcceptancePointStatus",
+                "PendingReadinessAcceptancePointStatus"
             ]
         },
         "model.MerchantCommercialStatus": {

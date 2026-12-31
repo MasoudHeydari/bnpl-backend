@@ -18,7 +18,7 @@ import (
 //	@Param x-auth-tenant-id header string true "Trusted tenant" format(uuid)
 //	@Param x-auth-context-id header string true "Trusted context" format(uuid)
 //	@Param x-auth-permissions header string true "Trusted permissions" example(bnpl:agreements:accept:merchant)
-//	@Param id path string true "Agreement UUID" format(uuid)
+//	@Param agreement_id path string true "Agreement UUID" format(uuid)
 //	@Param request body acceptMasterRequest true "Exact command intent"
 //	@Success 200 {object} masterReceiptEnvelope
 //	@Failure 400 {object} serdser.ErrorResponse
@@ -53,7 +53,7 @@ import (
 //	@Header 503 {string} X-Request-Id "Returned by the trace middleware"
 //	@Header 503 {string} X-Correlation-Id "Returned by the trace middleware"
 //	@Security PermissionAuth
-//	@Router /api/v1/merchant/acceptance-point-annexes/{id}/accept [post]
+//	@Router /api/v1/merchant/acceptance-point-annexes/{agreement_id}/accept [post]
 func (rs developmentPointAnnexResource) acceptPointAnnex(c *gin.Context) {
 	merchantID, command, acknowledgment, ok := toConsentInput(c)
 	if !ok {

@@ -14,7 +14,7 @@ import (
 //	@Tags Merchant Onboarding
 //	@Accept json
 //	@Produce json
-//	@Param draft_id path string true "Exact application UUID" format(uuid)
+//	@Param application_id path string true "Exact application UUID" format(uuid)
 //	@Param Idempotency-Key header string true "Stable command UUID" format(uuid)
 //	@Param request body selectOnboardingPlansRequest true "Exact selected financing plan version UUIDs"
 //	@Param x-auth-subject-id header string true "Trusted subject UUID" format(uuid)
@@ -35,7 +35,7 @@ import (
 //	@Header 200,400,401,403,404,409,413,422,500,503 {string} X-Request-Id "Returned by the trace middleware"
 //	@Header 200,400,401,403,404,409,413,422,500,503 {string} X-Correlation-Id "Returned by the trace middleware"
 //	@Security PermissionAuth
-//	@Router /api/v1/merchant/onboarding/applications/{draft_id}/financing-plans [post]
+//	@Router /api/v1/merchant/onboarding/applications/{application_id}/financing-plans [post]
 func (rs applicationCommandResource) selectOnboardingPlans(c *gin.Context) {
 	draft, command, versions, ok := toOnboardingPlanSelectionInput(c)
 	if !ok {

@@ -17,7 +17,7 @@ from lib.merchant_flow import FlowError, FlowSession, Operation, add_common_opti
 DRAFT = "/api/v1/merchant/onboarding/draft"
 MERCHANT = "/api/v1/merchant"
 ADMIN = "/api/v1/admin/merchant"
-APPLICATION = MERCHANT + "/onboarding/applications/{draft_id}"
+APPLICATION = MERCHANT + "/onboarding/applications/{application_id}"
 ADMIN_APPLICATIONS = ADMIN + "/onboarding/applications"
 OPERATIONS = {
     "open": Operation("POST", DRAFT, "merchant", idempotent=True),
@@ -32,21 +32,21 @@ OPERATIONS = {
                        required=("plan_version_ids",)),
     "admin-list": Operation("GET", ADMIN_APPLICATIONS, "admin",
                             query=("external_merchant_id", "stage", "status", "limit", "after_id", "after_created_at", "order")),
-    "admin-detail": Operation("GET", ADMIN_APPLICATIONS + "/{draft_id}", "admin", query=("external_merchant_id",)),
-    "admin-history": Operation("GET", ADMIN_APPLICATIONS + "/{draft_id}/reviews", "admin",
+    "admin-detail": Operation("GET", ADMIN_APPLICATIONS + "/{application_id}", "admin", query=("external_merchant_id",)),
+    "admin-history": Operation("GET", ADMIN_APPLICATIONS + "/{application_id}/reviews", "admin",
                                query=("external_merchant_id", "before_revision", "limit")),
-    "admin-review": Operation("POST", ADMIN_APPLICATIONS + "/{draft_id}/review", "admin", idempotent=True,
+    "admin-review": Operation("POST", ADMIN_APPLICATIONS + "/{application_id}/review", "admin", idempotent=True,
                               required=("external_merchant_id", "expected_review_revision", "action", "reason")),
-    "lifecycle": Operation("POST", MERCHANT + "/acceptance-points/{point_id}/lifecycle", "merchant", idempotent=True,
+    "lifecycle": Operation("POST", MERCHANT + "/acceptance-points/{acceptance_point_id}/lifecycle", "merchant", idempotent=True,
                            required=("expected_revision", "status", "reason")),
-    "admin-lifecycle": Operation("POST", ADMIN + "/acceptance-points/{point_id}/lifecycle", "admin", idempotent=True,
+    "admin-lifecycle": Operation("POST", ADMIN + "/acceptance-points/{acceptance_point_id}/lifecycle", "admin", idempotent=True,
                                  required=("external_merchant_id", "expected_revision", "status", "reason")),
     "document": Operation("GET", MERCHANT + "/agreements/{agreement_id}/document", "merchant", document=True),
     "accept-master": Operation("POST", MERCHANT + "/master-agreements/{agreement_id}/accept", "merchant", idempotent=True,
                                required=("accepted", "template_id", "template_version", "document_sha256")),
     "accept-annex": Operation("POST", MERCHANT + "/acceptance-point-annexes/{agreement_id}/accept", "merchant", idempotent=True,
                               required=("accepted", "template_id", "template_version", "document_sha256")),
-    "activate-point": Operation("POST", MERCHANT + "/acceptance-points/{point_id}/activate", "merchant", idempotent=True,
+    "activate-point": Operation("POST", MERCHANT + "/acceptance-points/{acceptance_point_id}/activate", "merchant", idempotent=True,
                                 required=("expected_revision",)),
     "publish": Operation("POST", MERCHANT + "/payment-links", "merchant", statuses=(201, 200), idempotent=True,
                          required=("point_id", "expected_activation_revision", "plan_id", "plan_version_id"), sensitive_response=True),
@@ -101,7 +101,7 @@ def execute(session: FlowSession, action: str, args: argparse.Namespace) -> dict
     elif action == "status" and args.draft_id:
         query = {"draft_id": nonzero_uuid(args.draft_id, "draft_id")}
     elif action in ("advance", "plans"):
-        params = {"draft_id": nonzero_uuid(args.draft_id, "draft_id")}
+        params = {"application_id": nonzero_uuid(args.draft_id, "draft_id")}
         if action == "plans":
             versions = [nonzero_uuid(value, "plan_version_id") for value in (args.plan_version_id or [])]
             if not versions or len(set(versions)) != len(versions):
@@ -109,7 +109,7 @@ def execute(session: FlowSession, action: str, args: argparse.Namespace) -> dict
             body = {"plan_version_ids": versions}
     elif action in ("admin-list", "admin-detail", "admin-history", "admin-review"):
         if action != "admin-list":
-            params = {"draft_id": nonzero_uuid(args.draft_id, "draft_id")}
+            params = {"application_id": nonzero_uuid(args.draft_id, "draft_id")}
         if action == "admin-review":
             body = {"external_merchant_id": nonzero_uuid(args.merchant_id, "merchant_id"),
                     "expected_review_revision": revision(args.revision),
@@ -131,7 +131,7 @@ def execute(session: FlowSession, action: str, args: argparse.Namespace) -> dict
             if action == "admin-history" and args.before_revision is not None:
                 query["before_revision"] = revision(args.before_revision)
     elif action in ("lifecycle", "admin-lifecycle"):
-        params = {"point_id": nonzero_uuid(args.point_id, "point_id")}
+        params = {"acceptance_point_id": nonzero_uuid(args.point_id, "point_id")}
         if args.status not in ("suspended", "pending_readiness", "terminated"):
             raise FlowError("lifecycle requires an explicit suspend, pending_readiness or terminate status")
         body = {"expected_revision": revision(args.revision, 0), "status": args.status,
@@ -149,7 +149,7 @@ def execute(session: FlowSession, action: str, args: argparse.Namespace) -> dict
     elif action in ("activate-point", "publish"):
         point = nonzero_uuid(args.point_id, "point_id")
         if action == "activate-point":
-            params, body = {"point_id": point}, {"expected_revision": revision(args.revision, 0)}
+            params, body = {"acceptance_point_id": point}, {"expected_revision": revision(args.revision, 0)}
         else:
             versions = args.plan_version_id or []
             if len(versions) != 1:

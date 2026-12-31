@@ -26,9 +26,9 @@ func RegisterDevelopmentMaster(
 	allOutlets := auth.RequireAllMerchantOutlets()
 
 	router.POST("/admin/master-agreements/issue", auth.RequireAny(permission.AgreementsManageAny), rs.issueMaster)
-	router.POST("/admin/master-agreements/:id/activate", auth.RequireAny(permission.AgreementsManageAny), rs.activateMaster)
+	router.POST("/admin/master-agreements/:agreement_id/activate", auth.RequireAny(permission.AgreementsManageAny), rs.activateMaster)
 	router.GET("/merchant/master-agreements", auth.RequireAny(permission.AgreementsReadMerchant), workspace, allOutlets, rs.listMasterAgreements)
-	router.POST("/merchant/master-agreements/:id/accept", auth.RequireAny(permission.AgreementsAcceptMerchant), workspace, allOutlets, rs.acceptMaster)
+	router.POST("/merchant/master-agreements/:agreement_id/accept", auth.RequireAny(permission.AgreementsAcceptMerchant), workspace, allOutlets, rs.acceptMaster)
 }
 
 type developmentMasterResource struct {
@@ -54,9 +54,9 @@ func RegisterDevelopmentPointAnnex(
 	auth := middleware.AuthContext()
 	admin := auth.RequireAny(permission.AgreementsManageAny)
 	router.POST("/admin/acceptance-point-annexes", admin, rs.reservePointAnnex)
-	router.POST("/admin/acceptance-point-annexes/:id/issue", admin, rs.issuePointAnnex)
-	router.POST("/admin/acceptance-point-annexes/:id/activate", admin, rs.activatePointAnnex)
-	router.POST("/merchant/acceptance-point-annexes/:id/accept",
+	router.POST("/admin/acceptance-point-annexes/:agreement_id/issue", admin, rs.issuePointAnnex)
+	router.POST("/admin/acceptance-point-annexes/:agreement_id/activate", admin, rs.activatePointAnnex)
+	router.POST("/merchant/acceptance-point-annexes/:agreement_id/accept",
 		auth.RequireAny(permission.AgreementsAcceptMerchant),
 		auth.RequireMerchantWorkspace(),
 		auth.RequireAllMerchantOutlets(),
@@ -116,11 +116,11 @@ func Register(
 
 	partnerRead := auth.RequireAny(permission.AgreementsReadAny, permission.AgreementsReadBusinessPartner)
 	rs.registerSigningAuthorities(router)
-	router.GET("/admin/business-partners/:id/agreements", partnerRead, rs.partnerList)
-	router.GET("/admin/business-partners/:id/agreements/:agreement_id", partnerRead, rs.partnerGet)
-	router.GET("/admin/business-partners/:id/agreements/:agreement_id/document", partnerRead, rs.partnerDocument)
+	router.GET("/admin/business-partners/:business_partner_id/agreements", partnerRead, rs.partnerList)
+	router.GET("/admin/business-partners/:business_partner_id/agreements/:agreement_id", partnerRead, rs.partnerGet)
+	router.GET("/admin/business-partners/:business_partner_id/agreements/:agreement_id/document", partnerRead, rs.partnerDocument)
 	router.POST(
-		"/admin/business-partners/:id/agreements/:agreement_id/accept",
+		"/admin/business-partners/:business_partner_id/agreements/:agreement_id/accept",
 		auth.RequireAny(permission.AgreementsAcceptBusinessPartner),
 		rs.partnerAccept,
 	)
@@ -135,9 +135,9 @@ func Register(
 	allOutlets := auth.RequireAllMerchantOutlets()
 
 	router.GET("/merchant/agreements", readMerchant, workspace, allOutlets, rs.merchantList)
-	router.GET("/merchant/agreements/:id", readMerchant, workspace, allOutlets, rs.merchantGet)
-	router.GET("/merchant/agreements/:id/document", readMerchant, workspace, allOutlets, rs.merchantDocument)
-	router.POST("/merchant/agreements/:id/accept", acceptMerchant, workspace, allOutlets, rs.merchantAccept)
+	router.GET("/merchant/agreements/:agreement_id", readMerchant, workspace, allOutlets, rs.merchantGet)
+	router.GET("/merchant/agreements/:agreement_id/document", readMerchant, workspace, allOutlets, rs.merchantDocument)
+	router.POST("/merchant/agreements/:agreement_id/accept", acceptMerchant, workspace, allOutlets, rs.merchantAccept)
 }
 
 func (rs *resource) registerSigningAuthorities(router *gin.RouterGroup) {

@@ -88,7 +88,7 @@ func TestPointLifecycleTransportScopesAndRejectsSpoofedMerchant(t *testing.T) {
 			req.Header.Set("Content-Type", "application/json")
 			req.Header.Set("Idempotency-Key", command)
 			c.Request = req.WithContext(permission.WithAuthContext(req.Context(), actor))
-			c.Params = gin.Params{{Key: "point_id", Value: point}}
+			c.Params = gin.Params{{Key: "acceptance_point_id", Value: point}}
 			input, ok := toPointLifecycleInput(c, tc.admin)
 			require.Equal(t, tc.valid, ok)
 			if !tc.valid {
@@ -142,7 +142,7 @@ func TestOnboardingPlanSelectionTransportAcceptsOnlyExactVersionIDs(t *testing.T
 		c.Request = httptest.NewRequest(http.MethodPost, "/", strings.NewReader(tc.body))
 		c.Request.Header.Set("Content-Type", "application/json")
 		c.Request.Header.Set("Idempotency-Key", cmd)
-		c.Params = gin.Params{{Key: "draft_id", Value: draft}}
+		c.Params = gin.Params{{Key: "application_id", Value: draft}}
 		gotDraft, gotCommand, versions, ok := toOnboardingPlanSelectionInput(c)
 		require.Equal(t, tc.valid, ok, tc.body)
 		if ok {

@@ -5,14 +5,14 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
 )
 
-// startReview handles POST /api/v1/admin/merchant/participation-requests/{id}/review.
+// startReview handles POST /api/v1/admin/merchant/participation-requests/{request_id}/review.
 //
 //	@Summary		Start review of a participation request
 //	@Description	Moves a submitted request to under_review. Repeating the command on a request already under review is accepted.
 //	@Description	Requires bnpl:merchant:participations:manage:any.
 //	@Tags			Merchant Participations Admin
 //	@Produce		json
-//	@Param			id	path	string	true	"Participation request UUID"	format(uuid)
+//	@Param			request_id	path	string	true	"Participation request UUID"	format(uuid)
 //	@Param			x-auth-subject-id	header	string	true	"Authenticated subject UUID issued by Identity Service"	format(uuid)
 //	@Param			x-auth-tenant-id	header	string	true	"Authenticated tenant UUID"	format(uuid)
 //	@Param			x-auth-context-id	header	string	true	"Authenticated business-context UUID"	format(uuid)
@@ -50,7 +50,7 @@ import (
 //	@Header		500	{string}	X-Request-Id	"Always set: reuse inbound value or generate"
 //	@Header		500	{string}	X-Correlation-Id	"Always set: reuse inbound value or generate"
 //	@Security		PermissionAuth
-//	@Router			/api/v1/admin/merchant/participation-requests/{id}/review [post]
+//	@Router			/api/v1/admin/merchant/participation-requests/{request_id}/review [post]
 func (rs *resource) startReview(c *gin.Context) {
 	input, ok := toStartReviewInput(c)
 	if !ok {

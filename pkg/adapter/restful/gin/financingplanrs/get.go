@@ -7,13 +7,13 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
 )
 
-// get handles GET /api/v1/admin/financing-plans/{plan_id}.
+// get handles GET /api/v1/admin/financing-plans/{financing_plan_id}.
 //
 //	@Summary		Get a financing plan with its versions
 //	@Description	Requires bnpl:financingplans:read:any.
 //	@Tags			Financing Plans Admin
 //	@Produce		json
-//	@Param			plan_id	path	string	true	"Financing plan UUID"	format(uuid)
+//	@Param			financing_plan_id	path	string	true	"Financing plan UUID"	format(uuid)
 //	@Param			x-auth-subject-id	header	string	true	"Authenticated administrator subject UUID issued by Identity Service"	format(uuid)
 //	@Param			x-auth-tenant-id	header	string	true	"Authenticated tenant UUID"	format(uuid)
 //	@Param			x-auth-context-id	header	string	true	"Authenticated business-context UUID"	format(uuid)
@@ -54,7 +54,7 @@ import (
 //	@Header		500	{string}	X-Request-Id	"Always set: reuse inbound value or generate"
 //	@Header		500	{string}	X-Correlation-Id	"Always set: reuse inbound value or generate"
 //	@Security		PermissionAuth
-//	@Router			/api/v1/admin/financing-plans/{plan_id} [get]
+//	@Router			/api/v1/admin/financing-plans/{financing_plan_id} [get]
 func (rs *resource) get(c *gin.Context) {
 	planID, ok := planIDParam(c)
 	if !ok {

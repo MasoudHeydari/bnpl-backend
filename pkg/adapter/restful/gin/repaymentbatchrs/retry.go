@@ -19,7 +19,7 @@ import (
 // @Param			X-Trace-Id			header		string	false	"Trace ID"
 // @Param			X-Request-Id		header		string	false	"Request ID"
 // @Param			X-Correlation-Id	header		string	false	"Correlation ID"
-// @Param			id					path		string	true	"Repayment batch UUID"	Format(uuid)
+// @Param			batch_id					path		string	true	"Repayment batch UUID"	Format(uuid)
 // @Param			Idempotency-Key		header		string	true	"Idempotency token"
 // @Param			body					body	RetryBatchRequestSchema	true	"Customer SEP retry consent"
 // @Success		202					{object}	StartBatchSuccessSchema
@@ -51,7 +51,7 @@ import (
 // @Header			500					{string}	X-Request-Id		"Always set"
 // @Header			500					{string}	X-Correlation-Id	"Always set"
 // @Security		PermissionAuth
-// @Router			/api/v1/repayment-batches/{id}/retry [post]
+// @Router			/api/v1/repayment-batches/{batch_id}/retry [post]
 func (rs *resource) Retry(c *gin.Context) {
 	id, auth, ok := input(c)
 	if !ok {

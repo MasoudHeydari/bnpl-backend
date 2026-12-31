@@ -7,13 +7,13 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
 )
 
-// advanceApplication handles POST /api/v1/merchant/onboarding/applications/{draft_id}/advance.
+// advanceApplication handles POST /api/v1/merchant/onboarding/applications/{application_id}/advance.
 //
 //	@Summary Advance an exact Merchant onboarding application
 //	@Description Requires Merchant submit and read permissions and a verified ALL_OUTLETS workspace. Resumes real durable stages until an actor-controlled consent, plan, publication or review step; never simulates or posts financial outcomes.
 //	@Tags Merchant Onboarding
 //	@Produce json
-//	@Param draft_id path string true "Exact UUID" format(uuid)
+//	@Param application_id path string true "Exact UUID" format(uuid)
 //	@Param x-auth-subject-id header string true "Trusted subject UUID" format(uuid)
 //	@Param x-auth-tenant-id header string true "Trusted tenant UUID" format(uuid)
 //	@Param x-auth-context-id header string true "Trusted context UUID" format(uuid)
@@ -30,7 +30,7 @@ import (
 //	@Header 200,400,401,403,404,409,500,503 {string} X-Request-Id "Returned by the trace middleware"
 //	@Header 200,400,401,403,404,409,500,503 {string} X-Correlation-Id "Returned by the trace middleware"
 //	@Security PermissionAuth
-//	@Router /api/v1/merchant/onboarding/applications/{draft_id}/advance [post]
+//	@Router /api/v1/merchant/onboarding/applications/{application_id}/advance [post]
 func (rs applicationCommandResource) advanceApplication(c *gin.Context) {
 
 	draft, ok := applicationDraftIDParam(c)

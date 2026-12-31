@@ -25,8 +25,8 @@ func TestMasterRoutesInBothBuildProfiles(t *testing.T) {
 
 	require.ElementsMatch(t, []string{
 		"POST /api/v1/admin/master-agreements/issue",
-		"POST /api/v1/admin/master-agreements/:id/activate",
+		"POST /api/v1/admin/master-agreements/:agreement_id/activate",
 		"GET /api/v1/merchant/master-agreements",
-		"POST /api/v1/merchant/master-agreements/:id/accept",
+		"POST /api/v1/merchant/master-agreements/:agreement_id/accept",
 	}, paths)
 }

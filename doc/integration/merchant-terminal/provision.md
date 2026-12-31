@@ -10,7 +10,7 @@
 
 | | |
 | --- | --- |
-| Method / Path | `POST /api/v1/merchant/outlets/{outlet_id}/terminal` |
+| Method / Path | `POST /api/v1/merchant/outlets/{external_outlet_id}/terminal` |
 | Auth | Gateway JWT برای احراز کاربر و Merchant Workspace برای تعیین پذیرنده و شعب مجاز |
 | Permission | `bnpl:merchantterminals:manage:merchant` |
 | Header الزامی | `Idempotency-Key` (۱..۱۲۸ کاراکتر) |
@@ -32,7 +32,7 @@ sequenceDiagram
   participant UC as merchantterminaluc
   participant DB as Postgres
 
-  UI->>API: POST /merchant/outlets/{outlet_id}/terminal + Idempotency-Key + channel
+  UI->>API: POST /merchant/outlets/{external_outlet_id}/terminal + Idempotency-Key + channel
   API->>UC: Provision(external_merchant_id, external_outlet_id, channel, key)
   UC->>DB: Tx begin
   UC->>DB: Load active merchant profile

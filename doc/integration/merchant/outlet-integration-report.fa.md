@@ -77,7 +77,7 @@
 | GET | `/api/v1/merchant` | `bnpl:merchantprofile:read:merchant` | بله | ALL برای تنظیمات merchant-wide |
 | GET | `/api/v1/merchant/outlets` | `bnpl:outlets:read:merchant` | بله | فیلتر قبل از pagination |
 | GET | `/api/v1/merchant/sales` | `bnpl:contracts:read:merchant` | بله | فیلتر scope |
-| GET | `/api/v1/merchant/outlets/{outlet_id}/terminal` | `bnpl:merchantterminals:read:merchant` | بله | outlet در ALL یا SELECTED |
+| GET | `/api/v1/merchant/outlets/{external_outlet_id}/terminal` | `bnpl:merchantterminals:read:merchant` | بله | outlet در ALL یا SELECTED |
 | POST | همان | `bnpl:merchantterminals:manage:merchant` | بله | همان |
 | POST | `.../terminal/credentials/rotate` | manage | بله | همان |
 | POST | `.../terminal/credentials/{id}/retire` | manage | بله | همان |

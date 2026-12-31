@@ -14,8 +14,8 @@ import (
 // @Tags Merchant Onboarding
 // @Produce json
 // @Accept json
-// @Param point_id path string true "Exact point UUID" format(uuid)
-// @Param plan_id path string true "Stable plan UUID" format(uuid)
+// @Param acceptance_point_id path string true "Exact point UUID" format(uuid)
+// @Param financing_plan_id path string true "Stable plan UUID" format(uuid)
 // @Param Idempotency-Key header string true "Stable command UUID" format(uuid)
 // @Param request body adminPointPlanLifecycleRequest true "Expected control revision, blocked and reason"
 // @Param x-auth-subject-id header string true "Trusted subject UUID" format(uuid)
@@ -35,7 +35,7 @@ import (
 // @Header 200,400,401,403,404,409,413,422,500 {string} X-Request-Id "Returned by the trace middleware"
 // @Header 200,400,401,403,404,409,413,422,500 {string} X-Correlation-Id "Returned by the trace middleware"
 // @Security PermissionAuth
-// @Router /api/v1/admin/merchant/acceptance-points/{point_id}/financing-plans/{plan_id}/lifecycle [post]
+// @Router /api/v1/admin/merchant/acceptance-points/{acceptance_point_id}/financing-plans/{financing_plan_id}/lifecycle [post]
 func (rs pointLifecycleResource) adminPointPlanLifecycle(c *gin.Context) {
 	input, ok := toPointPlanLifecycleInput(c, true)
 	if !ok {

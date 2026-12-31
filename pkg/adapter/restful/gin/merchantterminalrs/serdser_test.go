@@ -49,7 +49,7 @@ func newTestContext(
 	}
 
 	c.Request = req
-	c.Params = append(c.Params, gin.Param{Key: "outlet_id", Value: testOutletID.String()})
+	c.Params = append(c.Params, gin.Param{Key: "external_outlet_id", Value: testOutletID.String()})
 
 	return c, recorder
 }
@@ -192,7 +192,7 @@ func TestToRetireInput(t *testing.T) {
 		&authCtx,
 	)
 	c.Params = gin.Params{
-		{Key: "outlet_id", Value: testOutletID.String()},
+		{Key: "external_outlet_id", Value: testOutletID.String()},
 		{Key: "credential_id", Value: credentialID.String()},
 	}
 
@@ -211,7 +211,7 @@ func TestToRetireInput(t *testing.T) {
 		&authCtx,
 	)
 	bad.Params = gin.Params{
-		{Key: "outlet_id", Value: testOutletID.String()},
+		{Key: "external_outlet_id", Value: testOutletID.String()},
 		{Key: "credential_id", Value: "nope"},
 	}
 

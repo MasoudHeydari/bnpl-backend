@@ -5,7 +5,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
 )
 
-// partnerAccept handles POST /api/v1/admin/business-partners/{id}/agreements/{agreement_id}/accept.
+// partnerAccept handles POST /api/v1/admin/business-partners/{business_partner_id}/agreements/{agreement_id}/accept.
 //
 //	@Summary		Accept a business partner guarantee agreement
 //	@Description	Records the authenticated signer's acceptance of the exact document identified by document_sha256 and template_version. The signer needs an approved, currently
@@ -16,7 +16,7 @@ import (
 //	@Tags			Business Partner Agreements
 //	@Accept			json
 //	@Produce		json
-//	@Param			id	path	string	true	"Business partner UUID"	format(uuid)
+//	@Param			business_partner_id	path	string	true	"Business partner UUID"	format(uuid)
 //	@Param			agreement_id	path	string	true	"Agreement UUID"	format(uuid)
 //	@Param			request	body	acceptRequest	true	"Request body"
 //	@Param			x-auth-subject-id	header	string	true	"Authenticated subject UUID issued by Identity Service"	format(uuid)
@@ -59,7 +59,7 @@ import (
 //	@Header		500	{string}	X-Request-Id	"Always set: reuse inbound value or generate"
 //	@Header		500	{string}	X-Correlation-Id	"Always set: reuse inbound value or generate"
 //	@Security		PermissionAuth
-//	@Router			/api/v1/admin/business-partners/{id}/agreements/{agreement_id}/accept [post]
+//	@Router			/api/v1/admin/business-partners/{business_partner_id}/agreements/{agreement_id}/accept [post]
 func (rs *resource) partnerAccept(c *gin.Context) {
 	partner, ok := partnerIDParam(c)
 	if !ok {

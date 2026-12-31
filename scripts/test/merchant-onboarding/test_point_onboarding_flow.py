@@ -86,7 +86,7 @@ class PointOnboardingTests(unittest.TestCase):
         op, call = session.calls[0]
         self.assertEqual(op.actor, "merchant")
         self.assertIsNone(call["body"])
-        self.assertEqual(call["params"], {"draft_id": draft})
+        self.assertEqual(call["params"], {"application_id": draft})
         with self.assertRaises(FlowError):
             execute(session, "plans", self.args(draft_id=draft, plan_version_id=[version1, version1]))
         self.assertEqual(len(session.calls), 1)

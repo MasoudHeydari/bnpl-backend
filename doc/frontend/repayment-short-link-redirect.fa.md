@@ -242,14 +242,14 @@ Idempotency-Key: <stable-unique-key-for-this-intention>
 سپس batch را start کنید:
 
 ~~~http
-POST /api/v1/repayment-batches/{id}/start HTTP/1.1
+POST /api/v1/repayment-batches/{batch_id}/start HTTP/1.1
 Authorization: Bearer <identity-access-token>
 Idempotency-Key: <stable-unique-key-for-this-start>
 ~~~
 
 `202` با `{ "id", "status", "redirect_url"? }`. اگر `redirect_url` بود مرورگر را به آن ببرید؛ `status` در پاسخ start با واژگان Financial Core است، نه enum وضعیت BNPL.
 
-برای وضعیت ماندگار BNPL، `GET /api/v1/repayment-batches/{id}` را poll کنید: `created`، `prepared`، `starting`، `requires_action`، `reconciling`، `accounting_pending`، `posted`، `failed`، `expired`، `released`، `manual_review`. فقط `posted` یعنی تسویه؛ `202`، ریدایرکت یا «succeeded» سمت provider تسویه نیست.
+برای وضعیت ماندگار BNPL، `GET /api/v1/repayment-batches/{batch_id}` را poll کنید: `created`، `prepared`، `starting`، `requires_action`، `reconciling`، `accounting_pending`، `posted`، `failed`، `expired`، `released`، `manual_review`. فقط `posted` یعنی تسویه؛ `202`، ریدایرکت یا «succeeded» سمت provider تسویه نیست.
 
 دو نکتهٔ عملی:
 
@@ -351,6 +351,6 @@ Originهای مجاز فعلی (طبق کانفیگ Envoy):
 
 ### تلاش مجدد SEP و آزادسازی Snapshot شروع‌نشده
 
-در GET احرازشدهٔ Batch ممکن است `redirect_url` برای اقدام فعلی مجاز و `sep_retry: {selection_id, disclosures:[{mode,disclosure_version,disclosure}]}` برگردد. شناسهٔ انتخاب opaque متعلق به BNPL و متن هشدار به معنی مجوز قطعی پرداخت دوباره نیست. متن هشدار انتخاب‌شده را نمایش دهید و فقط پس از تأیید صریح مشتری، `POST /api/v1/repayment-batches/{id}/retry` را با `Idempotency-Key` پایدار و بدنهٔ `{"selection_id":"<uuid>","mode":"never_dispatched","disclosure_version":"sep-never-dispatched-v1","customer_confirmed_retry":true}` ارسال کنید. حالت دیگر `unresolved_after_window` و نسخهٔ هشدار `sep-unknown-after-window-v1` است. گذشت زمان مجوز خودکار نیست؛ در پاسخ مبهم همان کلید و بدنه را تکرار کنید. فقط وضعیت ماندگار `posted` تأیید تسویهٔ BNPL است، نه پاسخ ۲۰۲ یا ساخت تلاش جایگزین. شناسه‌های داخلی FC در مرورگر منتشر نمی‌شوند.
+در GET احرازشدهٔ Batch ممکن است `redirect_url` برای اقدام فعلی مجاز و `sep_retry: {selection_id, disclosures:[{mode,disclosure_version,disclosure}]}` برگردد. شناسهٔ انتخاب opaque متعلق به BNPL و متن هشدار به معنی مجوز قطعی پرداخت دوباره نیست. متن هشدار انتخاب‌شده را نمایش دهید و فقط پس از تأیید صریح مشتری، `POST /api/v1/repayment-batches/{batch_id}/retry` را با `Idempotency-Key` پایدار و بدنهٔ `{"selection_id":"<uuid>","mode":"never_dispatched","disclosure_version":"sep-never-dispatched-v1","customer_confirmed_retry":true}` ارسال کنید. حالت دیگر `unresolved_after_window` و نسخهٔ هشدار `sep-unknown-after-window-v1` است. گذشت زمان مجوز خودکار نیست؛ در پاسخ مبهم همان کلید و بدنه را تکرار کنید. فقط وضعیت ماندگار `posted` تأیید تسویهٔ BNPL است، نه پاسخ ۲۰۲ یا ساخت تلاش جایگزین. شناسه‌های داخلی FC در مرورگر منتشر نمی‌شوند.
 
-`POST /api/v1/repayment-batches/{id}/release` طبق هویت Snapshot پذیرفته‌شده idempotent است و فقط پس از دریافت رسید منطبق FC پاسخ ۲۰۰ دارد؛ این عملیات لغو پرداخت شروع‌شده نیست. پس از `released` می‌توان برای همان اقساط پرداخت‌نشده Root تازه ساخت و Source اقتصادی اقلام ثابت می‌ماند.
+`POST /api/v1/repayment-batches/{batch_id}/release` طبق هویت Snapshot پذیرفته‌شده idempotent است و فقط پس از دریافت رسید منطبق FC پاسخ ۲۰۰ دارد؛ این عملیات لغو پرداخت شروع‌شده نیست. پس از `released` می‌توان برای همان اقساط پرداخت‌نشده Root تازه ساخت و Source اقتصادی اقلام ثابت می‌ماند.

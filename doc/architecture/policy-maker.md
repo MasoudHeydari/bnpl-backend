@@ -260,7 +260,7 @@ current dispatch configuration while lead/grace remains contractual.
 
 ## Simulation
 
-`POST /admin/policies/families/{family}/simulate` is a real evaluator dry-run for
+`POST /admin/policies/families/{family_code}/simulate` is a real evaluator dry-run for
 **all five** dynamic families, not a generic condition match. After validating
 the hypothetical configuration and conditions, it compiles the same predicate as
 production (including the code-owned implicit conditions), evaluates the

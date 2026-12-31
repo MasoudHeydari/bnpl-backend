@@ -41,7 +41,7 @@ func TestMerchantIssuanceDecodersKeepWorkspaceScope(t *testing.T) {
 	c.Request = httptest.NewRequest(http.MethodPost, "/", strings.NewReader(`{"grace_period_seconds":0}`))
 	c.Request = c.Request.WithContext(permission.WithMerchantWorkspace(c.Request.Context(), workspace))
 	c.Request.Header.Set("Idempotency-Key", "request")
-	c.Params = gin.Params{{Key: "id", Value: link}}
+	c.Params = gin.Params{{Key: "payment_link_id", Value: link}}
 	rotate, ok := toRotateInput(c)
 	require.True(t, ok)
 	require.Equal(t, workspace.MerchantID, rotate.ExternalMerchantID)

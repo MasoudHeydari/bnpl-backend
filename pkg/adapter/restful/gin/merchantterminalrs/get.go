@@ -7,7 +7,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
 )
 
-// Get handles GET /api/v1/merchant/outlets/{outlet_id}/terminal.
+// Get handles GET /api/v1/merchant/outlets/{external_outlet_id}/terminal.
 //
 //	@Summary		Get the partner terminal of a merchant outlet
 //	@Description	Returns the partner terminal of the path outlet and its current credential metadata.
@@ -20,7 +20,7 @@ import (
 //	@Description	Outside that window a lost key requires Rotate.
 //	@Tags			Merchant Terminals
 //	@Produce		json
-//	@Param			outlet_id			path		string				true	"External outlet identifier"																									format(uuid)
+//	@Param			external_outlet_id			path		string				true	"External outlet identifier"																									format(uuid)
 //	@Param			x-auth-subject-id	header		string				true	"Authenticated actor UUID issued by Identity Service"	format(uuid)
 //	@Param			x-auth-tenant-id	header		string				true	"Authenticated tenant UUID"																						format(uuid)
 //	@Param			x-auth-context-id	header		string				true	"Authenticated business-context UUID"																			format(uuid)
@@ -49,7 +49,7 @@ import (
 //	@Header			500					{string}	X-Request-Id		"Always set: reuse inbound value or generate"
 //	@Header			500					{string}	X-Correlation-Id	"Always set: reuse inbound value or generate"
 //	@Security		PermissionAuth
-//	@Router			/api/v1/merchant/outlets/{outlet_id}/terminal [get]
+//	@Router			/api/v1/merchant/outlets/{external_outlet_id}/terminal [get]
 func (rs *resource) Get(c *gin.Context) {
 	input, ok := toGetInput(c)
 	if !ok {

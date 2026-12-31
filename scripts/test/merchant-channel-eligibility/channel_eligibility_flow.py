@@ -9,7 +9,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from lib.merchant_flow import Operation, run_cli
 
 _MERCHANT = "/api/v1/merchant/purchase-channel-eligibilities"
-_CHANNEL = "/api/v1/admin/merchant/purchase-channel-eligibilities/{merchant_profile_id}/channels/{channel}"
+_CHANNEL = "/api/v1/admin/merchant/purchase-channel-eligibilities/{merchant_profile_id}/channels/{purchase_channel}"
 
 OPERATIONS = {
     "list": Operation("GET", _MERCHANT, "merchant"),

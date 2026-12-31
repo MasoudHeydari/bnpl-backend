@@ -5,7 +5,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
 )
 
-// merchantAccept handles POST /api/v1/merchant/agreements/{id}/accept.
+// merchantAccept handles POST /api/v1/merchant/agreements/{agreement_id}/accept.
 //
 //	@Summary		Accept my agreement
 //	@Description	Records the authenticated signer's acceptance of the exact document identified by document_sha256 and template_version. The signer needs an approved, currently
@@ -17,7 +17,7 @@ import (
 //	@Tags			Merchant Agreements
 //	@Accept			json
 //	@Produce		json
-//	@Param			id	path	string	true	"Agreement UUID"	format(uuid)
+//	@Param			agreement_id	path	string	true	"Agreement UUID"	format(uuid)
 //	@Param			request	body	acceptRequest	true	"Request body"
 //	@Param			x-auth-subject-id	header	string	true	"Authenticated subject UUID issued by Identity Service"	format(uuid)
 //	@Param			x-auth-tenant-id	header	string	true	"Authenticated tenant UUID"	format(uuid)
@@ -59,14 +59,14 @@ import (
 //	@Header		500	{string}	X-Request-Id	"Always set: reuse inbound value or generate"
 //	@Header		500	{string}	X-Correlation-Id	"Always set: reuse inbound value or generate"
 //	@Security		PermissionAuth
-//	@Router			/api/v1/merchant/agreements/{id}/accept [post]
+//	@Router			/api/v1/merchant/agreements/{agreement_id}/accept [post]
 func (rs *resource) merchantAccept(c *gin.Context) {
 	merchantID, ok := merchantFromContext(c)
 	if !ok {
 		return
 	}
 
-	agreementID, ok := agreementIDParam(c, "id")
+	agreementID, ok := agreementIDParam(c, "agreement_id")
 	if !ok {
 		return
 	}

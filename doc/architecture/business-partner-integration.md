@@ -69,7 +69,7 @@ businesspartneruc.GuaranteeValidator.EnsureActiveGuarantee(ctx, businessPartnerI
 
 Membership commands live under:
 
-`/api/v1/admin/business-partners/{id}/memberships/...`
+`/api/v1/admin/business-partners/{business_partner_id}/memberships/...`
 
 (`pkg/adapter/restful/gin/businesspartnerrs`). Permissions:
 
@@ -91,9 +91,9 @@ partner historically stood behind (`business_partner_contract_links`).
 
 | Method | Path | Permission |
 | ------ | ---- | ---------- |
-| `GET` | `/api/v1/admin/business-partners/{id}/obligations` | `bnpl:businesspartners:read:any` |
-| `GET` | `/api/v1/business-partners/{id}/obligations` | `bnpl:obligations:read:businesspartner` |
-| `POST` | `/api/v1/business-partners/{id}/contracts/{contract_id}/installments/{installment_id}/pay` | `bnpl:payments:start:businesspartner` |
+| `GET` | `/api/v1/admin/business-partners/{business_partner_id}/obligations` | `bnpl:businesspartners:read:any` |
+| `GET` | `/api/v1/business-partners/{business_partner_id}/obligations` | `bnpl:obligations:read:businesspartner` |
+| `POST` | `/api/v1/business-partners/{business_partner_id}/contracts/{contract_id}/installments/{installment_id}/pay` | `bnpl:payments:start:businesspartner` |
 
 - Roles: the contract customer is the **debtor**, the partner is the
   **payer**, the panel operator is the **actor** (audit actor type

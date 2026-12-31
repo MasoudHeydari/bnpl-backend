@@ -19,7 +19,7 @@ import (
 // @Param			X-Trace-Id			header		string	false	"Trace ID"
 // @Param			X-Request-Id		header		string	false	"Request ID"
 // @Param			X-Correlation-Id	header		string	false	"Correlation ID"
-// @Param			id					path		string	true	"Repayment batch UUID"	Format(uuid)
+// @Param			batch_id					path		string	true	"Repayment batch UUID"	Format(uuid)
 // @Success		200					{object}	BatchSuccessSchema
 // @Failure		400					{object}	serdser.ErrorResponse
 // @Failure		401					{object}	serdser.ErrorResponse
@@ -49,7 +49,7 @@ import (
 // @Header			500					{string}	X-Request-Id		"Always set"
 // @Header			500					{string}	X-Correlation-Id	"Always set"
 // @Security		PermissionAuth
-// @Router			/api/v1/repayment-batches/{id}/release [post]
+// @Router			/api/v1/repayment-batches/{batch_id}/release [post]
 func (rs *resource) Release(c *gin.Context) {
 	id, auth, ok := input(c)
 	if !ok {

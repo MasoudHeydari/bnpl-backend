@@ -8,7 +8,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/installmentrepaymentuc"
 )
 
-// payObligation handles POST /api/v1/business-partners/{id}/contracts/{contract_id}/installments/{installment_id}/pay.
+// payObligation handles POST /api/v1/business-partners/{business_partner_id}/contracts/{contract_id}/installments/{installment_id}/pay.
 //
 //	@Summary		Pay an obligation as business partner
 //	@Description	Starts an installment repayment where the business partner is the payer, the contract customer stays the debtor, and the authenticated operator is recorded as the actor.
@@ -19,7 +19,7 @@ import (
 //	@Tags			Business Partner Panel
 //	@Accept			json
 //	@Produce		json
-//	@Param			id	path	string	true	"Business partner UUID"	format(uuid)
+//	@Param			business_partner_id	path	string	true	"Business partner UUID"	format(uuid)
 //	@Param			contract_id	path	string	true	"Contract UUID"	format(uuid)
 //	@Param			installment_id	path	string	true	"Installment UUID"	format(uuid)
 //	@Param			body	body	PayObligationRequestSchema	true	"Payment attempt request"
@@ -72,7 +72,7 @@ import (
 //	@Header		503	{string}	X-Request-Id	"Always set: reuse inbound value or generate"
 //	@Header		503	{string}	X-Correlation-Id	"Always set: reuse inbound value or generate"
 //	@Security		PermissionAuth
-//	@Router			/api/v1/business-partners/{id}/contracts/{contract_id}/installments/{installment_id}/pay [post]
+//	@Router			/api/v1/business-partners/{business_partner_id}/contracts/{contract_id}/installments/{installment_id}/pay [post]
 func (rs *resource) payObligation(c *gin.Context) {
 	input, ok := toPayObligationInput(c)
 	if !ok {

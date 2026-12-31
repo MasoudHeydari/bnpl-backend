@@ -122,10 +122,10 @@ func authenticatedMerchantID(c *gin.Context) (model.ExternalMerchantID, bool) {
 func pathOutletID(c *gin.Context) (model.ExternalOutletID, bool) {
 	const op = "merchantterminalrs.pathOutletID"
 
-	raw := c.Param("outlet_id")
+	raw := c.Param("external_outlet_id")
 	outletID, err := model.ParseExternalOutletID(raw)
 	if err != nil || outletID.IsZero() {
-		serdser.SerErr(c, cerr.InvalidArgument(fmt.Errorf("%s: invalid outlet_id", op)))
+		serdser.SerErr(c, cerr.InvalidArgument(fmt.Errorf("%s: invalid external_outlet_id", op)))
 
 		return model.ExternalOutletID{}, false
 	}

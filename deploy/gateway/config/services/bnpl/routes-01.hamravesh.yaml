@@ -704,9 +704,9 @@
 # ── BNPL: Merchant panel — outlet terminal (singular) ─────────────────────
 #
 # One partner terminal per outlet:
-#   GET/POST /api/v1/merchant/outlets/{outlet_id}/terminal
-#   POST     /api/v1/merchant/outlets/{outlet_id}/terminal/credentials/rotate
-#   POST     /api/v1/merchant/outlets/{outlet_id}/terminal/credentials/{credential_id}/retire
+#   GET/POST /api/v1/merchant/outlets/{external_outlet_id}/terminal
+#   POST     /api/v1/merchant/outlets/{external_outlet_id}/terminal/credentials/rotate
+#   POST     /api/v1/merchant/outlets/{external_outlet_id}/terminal/credentials/{credential_id}/retire
 #
 # These are panel (JWT) routes: they fall under the /api/ JWT rule and the
 # Lua x-auth-* injection like every other /api/v1/merchant route. Partner
@@ -758,10 +758,10 @@
     timeout: 30s
 # Merchant payment links (panel JWT):
 #   GET/POST /api/v1/merchant/payment-links
-#   GET      /api/v1/merchant/payment-links/{id}
-#   POST     /api/v1/merchant/payment-links/{id}/rotate
-#   POST     /api/v1/merchant/payment-links/{id}/revoke
-#   GET      /api/v1/merchant/payment-links/{id}/history
+#   GET      /api/v1/merchant/payment-links/{payment_link_id}
+#   POST     /api/v1/merchant/payment-links/{payment_link_id}/rotate
+#   POST     /api/v1/merchant/payment-links/{payment_link_id}/revoke
+#   GET      /api/v1/merchant/payment-links/{payment_link_id}/history
 # Covered by the /api/v1/merchant prefix below; BNPL still
 # enforces workspace + bnpl:merchantpaymentlinks:* permissions.
 - match:

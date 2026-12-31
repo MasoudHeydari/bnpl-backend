@@ -347,10 +347,10 @@ func eligibilityListParams(c *gin.Context) (*string, *uuid.UUID, int, bool) {
 		group = &v
 	}
 	var after *uuid.UUID
-	if v := c.Query("after"); v != "" {
+	if v := c.Query("after_id"); v != "" {
 		id, err := uuid.Parse(v)
 		if err != nil {
-			bad(c, "after")
+			bad(c, "after_id")
 			return nil, nil, 0, false
 		}
 		after = &id
@@ -364,11 +364,11 @@ func pendingRequestListParams(c *gin.Context) (model.CreditKind, time.Time, int,
 		return "", time.Time{}, 0, false
 	}
 	var before time.Time
-	if v := c.Query("before"); v != "" {
+	if v := c.Query("before_requested_at"); v != "" {
 		var err error
 		before, err = time.Parse(time.RFC3339Nano, v)
 		if err != nil {
-			bad(c, "before")
+			bad(c, "before_requested_at")
 			return "", time.Time{}, 0, false
 		}
 	}

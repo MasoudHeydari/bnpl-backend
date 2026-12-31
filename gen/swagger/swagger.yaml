@@ -5789,16 +5789,16 @@ definitions:
     - IRJurisdiction
   model.MerchantAcceptancePointStatus:
     enum:
-    - pending_readiness
     - active
     - suspended
     - terminated
+    - pending_readiness
     type: string
     x-enum-varnames:
-    - PendingReadinessAcceptancePointStatus
     - ActiveAcceptancePointStatus
     - SuspendedAcceptancePointStatus
     - TerminatedAcceptancePointStatus
+    - PendingReadinessAcceptancePointStatus
   model.MerchantCommercialStatus:
     enum:
     - ""
@@ -7213,7 +7213,7 @@ paths:
       summary: Reserve an exact point Annex draft (Development only)
       tags:
       - Point Annex Development
-  /api/v1/admin/acceptance-point-annexes/{id}/activate:
+  /api/v1/admin/acceptance-point-annexes/{agreement_id}/activate:
     post:
       consumes:
       - application/json
@@ -7251,7 +7251,7 @@ paths:
       - description: Agreement UUID
         format: uuid
         in: path
-        name: id
+        name: agreement_id
         required: true
         type: string
       - description: Exact command intent
@@ -7380,7 +7380,7 @@ paths:
       summary: Independently activate a point Annex (Development only)
       tags:
       - Point Annex Development
-  /api/v1/admin/acceptance-point-annexes/{id}/issue:
+  /api/v1/admin/acceptance-point-annexes/{agreement_id}/issue:
     post:
       consumes:
       - application/json
@@ -7418,7 +7418,7 @@ paths:
       - description: Agreement UUID
         format: uuid
         in: path
-        name: id
+        name: agreement_id
         required: true
         type: string
       produces:
@@ -10165,14 +10165,14 @@ paths:
       summary: Onboard a business partner
       tags:
       - Business Partners Admin
-  /api/v1/admin/business-partners/{id}:
+  /api/v1/admin/business-partners/{business_partner_id}:
     get:
       description: Returns a business partner by internal BNPL id. Requires bnpl:businesspartners:read:any.
       parameters:
       - description: Business partner UUID
         format: uuid
         in: path
-        name: id
+        name: business_partner_id
         required: true
         type: string
       - description: Authenticated administrator subject UUID issued by Identity Service
@@ -10303,7 +10303,7 @@ paths:
       summary: Get a business partner
       tags:
       - Business Partners Admin
-  /api/v1/admin/business-partners/{id}/agreements:
+  /api/v1/admin/business-partners/{business_partner_id}/agreements:
     get:
       description: |-
         Returns the agreements of one business partner. An empty list is HTTP 200, not 404.
@@ -10312,7 +10312,7 @@ paths:
       - description: Business partner UUID
         format: uuid
         in: path
-        name: id
+        name: business_partner_id
         required: true
         type: string
       - description: Filter by agreement status
@@ -10455,7 +10455,7 @@ paths:
       summary: List business partner agreements
       tags:
       - Business Partner Agreements
-  /api/v1/admin/business-partners/{id}/agreements/{agreement_id}:
+  /api/v1/admin/business-partners/{business_partner_id}/agreements/{agreement_id}:
     get:
       description: |-
         Returns one agreement of the business partner with its signer acceptances. An agreement of another party is reported as not found.
@@ -10464,7 +10464,7 @@ paths:
       - description: Business partner UUID
         format: uuid
         in: path
-        name: id
+        name: business_partner_id
         required: true
         type: string
       - description: Agreement UUID
@@ -10601,7 +10601,7 @@ paths:
       summary: Get a business partner agreement
       tags:
       - Business Partner Agreements
-  /api/v1/admin/business-partners/{id}/agreements/{agreement_id}/accept:
+  /api/v1/admin/business-partners/{business_partner_id}/agreements/{agreement_id}/accept:
     post:
       consumes:
       - application/json
@@ -10615,7 +10615,7 @@ paths:
       - description: Business partner UUID
         format: uuid
         in: path
-        name: id
+        name: business_partner_id
         required: true
         type: string
       - description: Agreement UUID
@@ -10786,7 +10786,7 @@ paths:
       summary: Accept a business partner guarantee agreement
       tags:
       - Business Partner Agreements
-  /api/v1/admin/business-partners/{id}/agreements/{agreement_id}/document:
+  /api/v1/admin/business-partners/{business_partner_id}/agreements/{agreement_id}/document:
     get:
       description: |-
         Returns the stored PDF of one agreement of the business partner, exactly as it was generated. An agreement of another party is reported as not found.
@@ -10795,7 +10795,7 @@ paths:
       - description: Business partner UUID
         format: uuid
         in: path
-        name: id
+        name: business_partner_id
         required: true
         type: string
       - description: Agreement UUID
@@ -10946,7 +10946,7 @@ paths:
       summary: Download a business partner agreement document
       tags:
       - Business Partner Agreements
-  /api/v1/admin/business-partners/{id}/memberships:
+  /api/v1/admin/business-partners/{business_partner_id}/memberships:
     get:
       description: Returns the memberships of a business partner. An empty list is
         a successful empty state. Requires bnpl:businesspartners:read:any.
@@ -10954,7 +10954,7 @@ paths:
       - description: Business partner UUID
         format: uuid
         in: path
-        name: id
+        name: business_partner_id
         required: true
         type: string
       - description: Page size, 1 to 1000 (default 100)
@@ -11099,7 +11099,7 @@ paths:
       - description: Business partner UUID
         format: uuid
         in: path
-        name: id
+        name: business_partner_id
         required: true
         type: string
       - description: Membership request
@@ -11264,7 +11264,7 @@ paths:
       summary: Submit a pending membership
       tags:
       - Business Partners Admin
-  /api/v1/admin/business-partners/{id}/memberships/{membership_id}/activate:
+  /api/v1/admin/business-partners/{business_partner_id}/memberships/{membership_id}/activate:
     post:
       consumes:
       - application/json
@@ -11277,7 +11277,7 @@ paths:
       - description: Business partner UUID
         format: uuid
         in: path
-        name: id
+        name: business_partner_id
         required: true
         type: string
       - description: Membership UUID
@@ -11448,7 +11448,7 @@ paths:
       summary: Activate a membership
       tags:
       - Business Partners Admin
-  /api/v1/admin/business-partners/{id}/memberships/{membership_id}/cancel-termination:
+  /api/v1/admin/business-partners/{business_partner_id}/memberships/{membership_id}/cancel-termination:
     post:
       consumes:
       - application/json
@@ -11458,7 +11458,7 @@ paths:
       - description: Business partner UUID
         format: uuid
         in: path
-        name: id
+        name: business_partner_id
         required: true
         type: string
       - description: Membership UUID
@@ -11629,7 +11629,7 @@ paths:
       summary: Cancel a termination request
       tags:
       - Business Partners Admin
-  /api/v1/admin/business-partners/{id}/memberships/{membership_id}/reactivate:
+  /api/v1/admin/business-partners/{business_partner_id}/memberships/{membership_id}/reactivate:
     post:
       consumes:
       - application/json
@@ -11639,7 +11639,7 @@ paths:
       - description: Business partner UUID
         format: uuid
         in: path
-        name: id
+        name: business_partner_id
         required: true
         type: string
       - description: Membership UUID
@@ -11810,7 +11810,7 @@ paths:
       summary: Reactivate a suspended membership
       tags:
       - Business Partners Admin
-  /api/v1/admin/business-partners/{id}/memberships/{membership_id}/request-termination:
+  /api/v1/admin/business-partners/{business_partner_id}/memberships/{membership_id}/request-termination:
     post:
       consumes:
       - application/json
@@ -11820,7 +11820,7 @@ paths:
       - description: Business partner UUID
         format: uuid
         in: path
-        name: id
+        name: business_partner_id
         required: true
         type: string
       - description: Membership UUID
@@ -11991,7 +11991,7 @@ paths:
       summary: Request membership termination
       tags:
       - Business Partners Admin
-  /api/v1/admin/business-partners/{id}/memberships/{membership_id}/suspend:
+  /api/v1/admin/business-partners/{business_partner_id}/memberships/{membership_id}/suspend:
     post:
       consumes:
       - application/json
@@ -12001,7 +12001,7 @@ paths:
       - description: Business partner UUID
         format: uuid
         in: path
-        name: id
+        name: business_partner_id
         required: true
         type: string
       - description: Membership UUID
@@ -12172,7 +12172,7 @@ paths:
       summary: Suspend a membership
       tags:
       - Business Partners Admin
-  /api/v1/admin/business-partners/{id}/memberships/{membership_id}/terminate:
+  /api/v1/admin/business-partners/{business_partner_id}/memberships/{membership_id}/terminate:
     post:
       consumes:
       - application/json
@@ -12185,7 +12185,7 @@ paths:
       - description: Business partner UUID
         format: uuid
         in: path
-        name: id
+        name: business_partner_id
         required: true
         type: string
       - description: Membership UUID
@@ -12356,7 +12356,7 @@ paths:
       summary: Terminate a membership
       tags:
       - Business Partners Admin
-  /api/v1/admin/business-partners/{id}/memberships/eligibility:
+  /api/v1/admin/business-partners/{business_partner_id}/memberships/eligibility:
     post:
       consumes:
       - application/json
@@ -12366,7 +12366,7 @@ paths:
       - description: Business partner UUID
         format: uuid
         in: path
-        name: id
+        name: business_partner_id
         required: true
         type: string
       - description: Eligibility approval
@@ -12531,7 +12531,7 @@ paths:
       summary: Approve membership eligibility
       tags:
       - Business Partners Admin
-  /api/v1/admin/business-partners/{id}/memberships/transfer-to-organizational-credit:
+  /api/v1/admin/business-partners/{business_partner_id}/memberships/transfer-to-organizational-credit:
     post:
       consumes:
       - application/json
@@ -12544,7 +12544,7 @@ paths:
       - description: Business partner UUID
         format: uuid
         in: path
-        name: id
+        name: business_partner_id
         required: true
         type: string
       - description: Scope transfer request
@@ -12709,7 +12709,7 @@ paths:
       summary: Transfer a credit owner to organizational credit scope
       tags:
       - Business Partners Admin
-  /api/v1/admin/business-partners/{id}/obligations:
+  /api/v1/admin/business-partners/{business_partner_id}/obligations:
     get:
       description: |-
         Returns the contracts a business partner historically stood behind, newest first, with their unpaid installments. Contracts of terminated memberships and expired guarantees are included. An empty list is HTTP 200, not 404.
@@ -12718,7 +12718,7 @@ paths:
       - description: Business partner UUID
         format: uuid
         in: path
-        name: id
+        name: business_partner_id
         required: true
         type: string
       - description: Page size, 1 to 99 (default 10)
@@ -13839,10 +13839,10 @@ paths:
         in: query
         name: group_code
         type: string
-      - description: after
+      - description: after_id
         format: uuid
         in: query
-        name: after
+        name: after_id
         type: string
       - description: limit
         in: query
@@ -14896,10 +14896,10 @@ paths:
         name: credit_kind
         required: true
         type: string
-      - description: before
+      - description: before_requested_at
         format: date-time
         in: query
-        name: before
+        name: before_requested_at
         type: string
       - description: limit
         in: query
@@ -15247,7 +15247,7 @@ paths:
       - description: 'Exclusive keyset cursor: the next_after_code of the previous
           page'
         in: query
-        name: after
+        name: after_code
         type: string
       - description: Authenticated administrator subject UUID issued by Identity Service
         format: uuid
@@ -15580,14 +15580,14 @@ paths:
       summary: Create a draft financing plan
       tags:
       - Financing Plans Admin
-  /api/v1/admin/financing-plans/{plan_id}:
+  /api/v1/admin/financing-plans/{financing_plan_id}:
     get:
       description: Requires bnpl:financingplans:read:any.
       parameters:
       - description: Financing plan UUID
         format: uuid
         in: path
-        name: plan_id
+        name: financing_plan_id
         required: true
         type: string
       - description: Authenticated administrator subject UUID issued by Identity Service
@@ -15746,7 +15746,7 @@ paths:
       summary: Get a financing plan with its versions
       tags:
       - Financing Plans Admin
-  /api/v1/admin/financing-plans/{plan_id}/retire:
+  /api/v1/admin/financing-plans/{financing_plan_id}/retire:
     post:
       description: |-
         Retirement is terminal and idempotent. Versions stay readable for history.
@@ -15755,7 +15755,7 @@ paths:
       - description: Financing plan UUID
         format: uuid
         in: path
-        name: plan_id
+        name: financing_plan_id
         required: true
         type: string
       - description: Authenticated administrator subject UUID issued by Identity Service
@@ -15920,7 +15920,7 @@ paths:
       summary: Retire a financing plan
       tags:
       - Financing Plans Admin
-  /api/v1/admin/financing-plans/{plan_id}/versions:
+  /api/v1/admin/financing-plans/{financing_plan_id}/versions:
     post:
       consumes:
       - application/json
@@ -15931,7 +15931,7 @@ paths:
       - description: Financing plan UUID
         format: uuid
         in: path
-        name: plan_id
+        name: financing_plan_id
         required: true
         type: string
       - description: Request body
@@ -16102,14 +16102,14 @@ paths:
       summary: Create the next draft version of a plan
       tags:
       - Financing Plans Admin
-  /api/v1/admin/financing-plans/{plan_id}/versions/{version_id}:
+  /api/v1/admin/financing-plans/{financing_plan_id}/versions/{version_id}:
     get:
       description: Requires bnpl:financingplans:read:any.
       parameters:
       - description: Financing plan UUID
         format: uuid
         in: path
-        name: plan_id
+        name: financing_plan_id
         required: true
         type: string
       - description: Financing plan version UUID
@@ -16274,7 +16274,7 @@ paths:
       summary: Get one financing plan version
       tags:
       - Financing Plans Admin
-  /api/v1/admin/financing-plans/{plan_id}/versions/{version_id}/activate:
+  /api/v1/admin/financing-plans/{financing_plan_id}/versions/{version_id}/activate:
     post:
       description: |-
         Sets the plan current version and marks the plan active. Repeat with a newer published version to move an active plan. Draft versions and retired plans are rejected with 409.
@@ -16283,7 +16283,7 @@ paths:
       - description: Financing plan UUID
         format: uuid
         in: path
-        name: plan_id
+        name: financing_plan_id
         required: true
         type: string
       - description: Financing plan version UUID
@@ -16454,7 +16454,7 @@ paths:
       summary: Activate a plan on a published version
       tags:
       - Financing Plans Admin
-  /api/v1/admin/financing-plans/{plan_id}/versions/{version_id}/publish:
+  /api/v1/admin/financing-plans/{financing_plan_id}/versions/{version_id}/publish:
     post:
       description: |-
         Publication is one-time; publishing again returns 409. It does not change which version financing uses.
@@ -16463,7 +16463,7 @@ paths:
       - description: Financing plan UUID
         format: uuid
         in: path
-        name: plan_id
+        name: financing_plan_id
         required: true
         type: string
       - description: Financing plan version UUID
@@ -16634,7 +16634,7 @@ paths:
       summary: Publish a version, making it immutable
       tags:
       - Financing Plans Admin
-  /api/v1/admin/master-agreements/{id}/activate:
+  /api/v1/admin/master-agreements/{agreement_id}/activate:
     post:
       consumes:
       - application/json
@@ -16644,7 +16644,7 @@ paths:
       - description: Agreement UUID
         format: uuid
         in: path
-        name: id
+        name: agreement_id
         required: true
         type: string
       - description: Stable command UUID
@@ -16992,7 +16992,7 @@ paths:
       summary: Issue an initial Merchant Master (Development only)
       tags:
       - Merchant Master Development
-  /api/v1/admin/merchant/acceptance-points/{point_id}/financing-plans/{plan_id}/lifecycle:
+  /api/v1/admin/merchant/acceptance-points/{acceptance_point_id}/financing-plans/{financing_plan_id}/lifecycle:
     post:
       consumes:
       - application/json
@@ -17003,13 +17003,13 @@ paths:
       - description: Exact point UUID
         format: uuid
         in: path
-        name: point_id
+        name: acceptance_point_id
         required: true
         type: string
       - description: Stable plan UUID
         format: uuid
         in: path
-        name: plan_id
+        name: financing_plan_id
         required: true
         type: string
       - description: Stable command UUID
@@ -17182,7 +17182,7 @@ paths:
       summary: Change one Point plan control
       tags:
       - Merchant Onboarding
-  /api/v1/admin/merchant/acceptance-points/{point_id}/lifecycle:
+  /api/v1/admin/merchant/acceptance-points/{acceptance_point_id}/lifecycle:
     post:
       consumes:
       - application/json
@@ -17194,7 +17194,7 @@ paths:
       - description: Exact UUID
         format: uuid
         in: path
-        name: point_id
+        name: acceptance_point_id
         required: true
         type: string
       - description: Stable command UUID
@@ -17367,7 +17367,7 @@ paths:
       summary: Change the exact Acceptance Point lifecycle
       tags:
       - Merchant Onboarding
-  /api/v1/admin/merchant/financing-eligibilities/{merchant_profile_id}/financing-plans/{plan_id}/approve:
+  /api/v1/admin/merchant/financing-eligibilities/{merchant_profile_id}/financing-plans/{financing_plan_id}/approve:
     post:
       consumes:
       - application/json
@@ -17385,7 +17385,7 @@ paths:
       - description: Financing plan UUID
         format: uuid
         in: path
-        name: plan_id
+        name: financing_plan_id
         required: true
         type: string
       - description: Request body
@@ -17550,7 +17550,7 @@ paths:
       summary: Approve a financing eligibility
       tags:
       - Merchant Eligibilities Admin
-  /api/v1/admin/merchant/financing-eligibilities/{merchant_profile_id}/financing-plans/{plan_id}/reject:
+  /api/v1/admin/merchant/financing-eligibilities/{merchant_profile_id}/financing-plans/{financing_plan_id}/reject:
     post:
       consumes:
       - application/json
@@ -17567,7 +17567,7 @@ paths:
       - description: Financing plan UUID
         format: uuid
         in: path
-        name: plan_id
+        name: financing_plan_id
         required: true
         type: string
       - description: Request body
@@ -17732,7 +17732,7 @@ paths:
       summary: Reject a financing eligibility
       tags:
       - Merchant Eligibilities Admin
-  /api/v1/admin/merchant/financing-eligibilities/{merchant_profile_id}/financing-plans/{plan_id}/revoke:
+  /api/v1/admin/merchant/financing-eligibilities/{merchant_profile_id}/financing-plans/{financing_plan_id}/revoke:
     post:
       consumes:
       - application/json
@@ -17749,7 +17749,7 @@ paths:
       - description: Financing plan UUID
         format: uuid
         in: path
-        name: plan_id
+        name: financing_plan_id
         required: true
         type: string
       - description: Request body
@@ -17914,7 +17914,7 @@ paths:
       summary: Revoke a financing eligibility
       tags:
       - Merchant Eligibilities Admin
-  /api/v1/admin/merchant/financing-eligibilities/{merchant_profile_id}/financing-plans/{plan_id}/suspend:
+  /api/v1/admin/merchant/financing-eligibilities/{merchant_profile_id}/financing-plans/{financing_plan_id}/suspend:
     post:
       consumes:
       - application/json
@@ -17931,7 +17931,7 @@ paths:
       - description: Financing plan UUID
         format: uuid
         in: path
-        name: plan_id
+        name: financing_plan_id
         required: true
         type: string
       - description: Request body
@@ -18589,7 +18589,7 @@ paths:
       summary: List Merchant onboarding applications
       tags:
       - Merchant Onboarding
-  /api/v1/admin/merchant/onboarding/applications/{draft_id}:
+  /api/v1/admin/merchant/onboarding/applications/{application_id}:
     get:
       description: Requires administrative participation read permission and exact
         Merchant/application identity. Does not call providers. Agreement metadata
@@ -18598,7 +18598,7 @@ paths:
       - description: Exact UUID
         format: uuid
         in: path
-        name: draft_id
+        name: application_id
         required: true
         type: string
       - description: Exact external Merchant UUID
@@ -18723,7 +18723,7 @@ paths:
       summary: Read an exact Merchant onboarding application
       tags:
       - Merchant Onboarding
-  /api/v1/admin/merchant/onboarding/applications/{draft_id}/review:
+  /api/v1/admin/merchant/onboarding/applications/{application_id}/review:
     post:
       consumes:
       - application/json
@@ -18735,7 +18735,7 @@ paths:
       - description: Exact UUID
         format: uuid
         in: path
-        name: draft_id
+        name: application_id
         required: true
         type: string
       - description: Stable command UUID
@@ -18922,7 +18922,7 @@ paths:
       summary: Decide an application exception
       tags:
       - Merchant Onboarding
-  /api/v1/admin/merchant/onboarding/applications/{draft_id}/reviews:
+  /api/v1/admin/merchant/onboarding/applications/{application_id}/reviews:
     get:
       description: Requires administrative participation read permission. Returns
         actor, reason and exact application revision audit data; no provider payload
@@ -18931,7 +18931,7 @@ paths:
       - description: Exact UUID
         format: uuid
         in: path
-        name: draft_id
+        name: application_id
         required: true
         type: string
       - description: Exact external Merchant UUID
@@ -19417,7 +19417,7 @@ paths:
       summary: Submit a participation request on behalf of a merchant
       tags:
       - Merchant Participations Admin
-  /api/v1/admin/merchant/participation-requests/{id}:
+  /api/v1/admin/merchant/participation-requests/{request_id}:
     get:
       description: |-
         Returns any participation request with its reviewer fields and the frozen Merchant Reference snapshot.
@@ -19426,7 +19426,7 @@ paths:
       - description: Participation request UUID
         format: uuid
         in: path
-        name: id
+        name: request_id
         required: true
         type: string
       - description: Authenticated subject UUID issued by Identity Service
@@ -19557,7 +19557,7 @@ paths:
       summary: Get a participation request
       tags:
       - Merchant Participations Admin
-  /api/v1/admin/merchant/participation-requests/{id}/activate:
+  /api/v1/admin/merchant/participation-requests/{request_id}/activate:
     post:
       consumes:
       - application/json
@@ -19568,7 +19568,7 @@ paths:
       - description: Participation request UUID
         format: uuid
         in: path
-        name: id
+        name: request_id
         required: true
         type: string
       - description: Stable command UUID
@@ -19753,7 +19753,7 @@ paths:
       summary: Activate a merchant's approved BNPL participation
       tags:
       - Merchant Participations
-  /api/v1/admin/merchant/participation-requests/{id}/approve:
+  /api/v1/admin/merchant/participation-requests/{request_id}/approve:
     post:
       consumes:
       - application/json
@@ -19765,7 +19765,7 @@ paths:
       - description: Participation request UUID
         format: uuid
         in: path
-        name: id
+        name: request_id
         required: true
         type: string
       - description: Request body
@@ -19930,7 +19930,7 @@ paths:
       summary: Approve a participation request
       tags:
       - Merchant Participations Admin
-  /api/v1/admin/merchant/participation-requests/{id}/reject:
+  /api/v1/admin/merchant/participation-requests/{request_id}/reject:
     post:
       consumes:
       - application/json
@@ -19942,7 +19942,7 @@ paths:
       - description: Participation request UUID
         format: uuid
         in: path
-        name: id
+        name: request_id
         required: true
         type: string
       - description: Request body
@@ -20107,7 +20107,7 @@ paths:
       summary: Reject a participation request
       tags:
       - Merchant Participations Admin
-  /api/v1/admin/merchant/participation-requests/{id}/review:
+  /api/v1/admin/merchant/participation-requests/{request_id}/review:
     post:
       description: |-
         Moves a submitted request to under_review. Repeating the command on a request already under review is accepted.
@@ -20116,7 +20116,7 @@ paths:
       - description: Participation request UUID
         format: uuid
         in: path
-        name: id
+        name: request_id
         required: true
         type: string
       - description: Authenticated subject UUID issued by Identity Service
@@ -20267,7 +20267,7 @@ paths:
       summary: Start review of a participation request
       tags:
       - Merchant Participations Admin
-  /api/v1/admin/merchant/participation-requests/{id}/suspend:
+  /api/v1/admin/merchant/participation-requests/{request_id}/suspend:
     post:
       consumes:
       - application/json
@@ -20277,7 +20277,7 @@ paths:
       - description: Participation request UUID
         format: uuid
         in: path
-        name: id
+        name: request_id
         required: true
         type: string
       - description: Stable command UUID
@@ -20448,7 +20448,7 @@ paths:
       summary: Suspend a merchant's BNPL participation
       tags:
       - Merchant Participations
-  /api/v1/admin/merchant/purchase-channel-eligibilities/{merchant_profile_id}/channels/{channel}/approve:
+  /api/v1/admin/merchant/purchase-channel-eligibilities/{merchant_profile_id}/channels/{purchase_channel}/approve:
     post:
       consumes:
       - application/json
@@ -20469,7 +20469,7 @@ paths:
         - online
         - payment_link
         in: path
-        name: channel
+        name: purchase_channel
         required: true
         type: string
       - description: Request body
@@ -20634,7 +20634,7 @@ paths:
       summary: Approve a purchase channel eligibility
       tags:
       - Merchant Eligibilities Admin
-  /api/v1/admin/merchant/purchase-channel-eligibilities/{merchant_profile_id}/channels/{channel}/reject:
+  /api/v1/admin/merchant/purchase-channel-eligibilities/{merchant_profile_id}/channels/{purchase_channel}/reject:
     post:
       consumes:
       - application/json
@@ -20654,7 +20654,7 @@ paths:
         - online
         - payment_link
         in: path
-        name: channel
+        name: purchase_channel
         required: true
         type: string
       - description: Request body
@@ -20819,7 +20819,7 @@ paths:
       summary: Reject a purchase channel eligibility
       tags:
       - Merchant Eligibilities Admin
-  /api/v1/admin/merchant/purchase-channel-eligibilities/{merchant_profile_id}/channels/{channel}/revoke:
+  /api/v1/admin/merchant/purchase-channel-eligibilities/{merchant_profile_id}/channels/{purchase_channel}/revoke:
     post:
       consumes:
       - application/json
@@ -20839,7 +20839,7 @@ paths:
         - online
         - payment_link
         in: path
-        name: channel
+        name: purchase_channel
         required: true
         type: string
       - description: Request body
@@ -21004,7 +21004,7 @@ paths:
       summary: Revoke a purchase channel eligibility
       tags:
       - Merchant Eligibilities Admin
-  /api/v1/admin/merchant/purchase-channel-eligibilities/{merchant_profile_id}/channels/{channel}/suspend:
+  /api/v1/admin/merchant/purchase-channel-eligibilities/{merchant_profile_id}/channels/{purchase_channel}/suspend:
     post:
       consumes:
       - application/json
@@ -21024,7 +21024,7 @@ paths:
         - online
         - payment_link
         in: path
-        name: channel
+        name: purchase_channel
         required: true
         type: string
       - description: Request body
@@ -21633,7 +21633,7 @@ paths:
         type: integer
       - description: Exclusive keyset cursor
         in: query
-        name: after
+        name: after_id
         type: string
       produces:
       - application/json
@@ -22138,7 +22138,7 @@ paths:
         type: integer
       - description: Exclusive keyset cursor
         in: query
-        name: after
+        name: after_version
         type: integer
       produces:
       - application/json
@@ -23003,7 +23003,7 @@ paths:
         type: integer
       - description: Exclusive keyset cursor
         in: query
-        name: after
+        name: after_id
         type: string
       produces:
       - application/json
@@ -23795,7 +23795,7 @@ paths:
       summary: Read supported policy schemas
       tags:
       - Policy Maker
-  /api/v1/admin/policies/families/{family}/simulate:
+  /api/v1/admin/policies/families/{family_code}/simulate:
     post:
       consumes:
       - application/json
@@ -23839,7 +23839,7 @@ paths:
         type: string
       - description: family
         in: path
-        name: family
+        name: family_code
         required: true
         type: string
       - description: Request body
@@ -23968,7 +23968,7 @@ paths:
       summary: Simulate a hypothetical policy
       tags:
       - Policy Maker
-  /api/v1/admin/policies/families/{family}/simulate-runtime:
+  /api/v1/admin/policies/families/{family_code}/simulate-runtime:
     post:
       consumes:
       - application/json
@@ -24014,7 +24014,7 @@ paths:
         type: string
       - description: family
         in: path
-        name: family
+        name: family_code
         required: true
         type: string
       - description: Request body
@@ -24162,7 +24162,7 @@ paths:
       summary: Simulate against active assignments
       tags:
       - Policy Maker
-  /api/v1/admin/policies/families/{family}/validate:
+  /api/v1/admin/policies/families/{family_code}/validate:
     post:
       consumes:
       - application/json
@@ -24206,7 +24206,7 @@ paths:
         type: string
       - description: family
         in: path
-        name: family
+        name: family_code
         required: true
         type: string
       - description: Request body
@@ -25195,7 +25195,7 @@ paths:
       summary: Download signing authority evidence
       tags:
       - Signing Authorities
-  /api/v1/business-partners/{id}/contracts/{contract_id}/installments/{installment_id}/pay:
+  /api/v1/business-partners/{business_partner_id}/contracts/{contract_id}/installments/{installment_id}/pay:
     post:
       consumes:
       - application/json
@@ -25209,7 +25209,7 @@ paths:
       - description: Business partner UUID
         format: uuid
         in: path
-        name: id
+        name: business_partner_id
         required: true
         type: string
       - description: Contract UUID
@@ -25419,7 +25419,7 @@ paths:
       summary: Pay an obligation as business partner
       tags:
       - Business Partner Panel
-  /api/v1/business-partners/{id}/obligations:
+  /api/v1/business-partners/{business_partner_id}/obligations:
     get:
       description: |-
         Returns the contracts the business partner historically stood behind, newest first, with their unpaid installments. Contracts of terminated memberships and expired guarantees are included. An empty list is HTTP 200, not 404.
@@ -25429,7 +25429,7 @@ paths:
       - description: Business partner UUID
         format: uuid
         in: path
-        name: id
+        name: business_partner_id
         required: true
         type: string
       - description: Page size, 1 to 99 (default 10)
@@ -27566,7 +27566,7 @@ paths:
       summary: Get merchant profile
       tags:
       - Merchant Profile
-  /api/v1/merchant/acceptance-point-annexes/{id}/accept:
+  /api/v1/merchant/acceptance-point-annexes/{agreement_id}/accept:
     post:
       consumes:
       - application/json
@@ -27604,7 +27604,7 @@ paths:
       - description: Agreement UUID
         format: uuid
         in: path
-        name: id
+        name: agreement_id
         required: true
         type: string
       - description: Exact command intent
@@ -27733,7 +27733,7 @@ paths:
       summary: Acknowledge the exact point Annex (Development only)
       tags:
       - Point Annex Development
-  /api/v1/merchant/acceptance-points/{point_id}/activate:
+  /api/v1/merchant/acceptance-points/{acceptance_point_id}/activate:
     post:
       consumes:
       - application/json
@@ -27744,7 +27744,7 @@ paths:
       - description: Acceptance Point UUID
         format: uuid
         in: path
-        name: point_id
+        name: acceptance_point_id
         required: true
         type: string
       - description: Stable command UUID
@@ -27903,7 +27903,7 @@ paths:
       summary: Evaluate and activate this Merchant Point (Development only)
       tags:
       - Merchant Onboarding Development
-  /api/v1/merchant/acceptance-points/{point_id}/financing-plans/{plan_id}/lifecycle:
+  /api/v1/merchant/acceptance-points/{acceptance_point_id}/financing-plans/{financing_plan_id}/lifecycle:
     post:
       consumes:
       - application/json
@@ -27914,13 +27914,13 @@ paths:
       - description: Exact point UUID
         format: uuid
         in: path
-        name: point_id
+        name: acceptance_point_id
         required: true
         type: string
       - description: Stable plan UUID
         format: uuid
         in: path
-        name: plan_id
+        name: financing_plan_id
         required: true
         type: string
       - description: Stable command UUID
@@ -28093,7 +28093,7 @@ paths:
       summary: Change one Point plan control
       tags:
       - Merchant Onboarding
-  /api/v1/merchant/acceptance-points/{point_id}/lifecycle:
+  /api/v1/merchant/acceptance-points/{acceptance_point_id}/lifecycle:
     post:
       consumes:
       - application/json
@@ -28106,7 +28106,7 @@ paths:
       - description: Exact UUID
         format: uuid
         in: path
-        name: point_id
+        name: acceptance_point_id
         required: true
         type: string
       - description: Stable command UUID
@@ -28410,7 +28410,7 @@ paths:
       summary: List my agreements
       tags:
       - Merchant Agreements
-  /api/v1/merchant/agreements/{id}:
+  /api/v1/merchant/agreements/{agreement_id}:
     get:
       description: |-
         Returns one agreement of the gateway-resolved merchant with its signer acceptances. An agreement of another merchant is reported as not found.
@@ -28419,7 +28419,7 @@ paths:
       - description: Agreement UUID
         format: uuid
         in: path
-        name: id
+        name: agreement_id
         required: true
         type: string
       - description: Authenticated subject UUID issued by Identity Service
@@ -28550,7 +28550,7 @@ paths:
       summary: Get my agreement
       tags:
       - Merchant Agreements
-  /api/v1/merchant/agreements/{id}/accept:
+  /api/v1/merchant/agreements/{agreement_id}/accept:
     post:
       consumes:
       - application/json
@@ -28565,7 +28565,7 @@ paths:
       - description: Agreement UUID
         format: uuid
         in: path
-        name: id
+        name: agreement_id
         required: true
         type: string
       - description: Request body
@@ -28730,7 +28730,7 @@ paths:
       summary: Accept my agreement
       tags:
       - Merchant Agreements
-  /api/v1/merchant/agreements/{id}/document:
+  /api/v1/merchant/agreements/{agreement_id}/document:
     get:
       description: |-
         Returns the stored PDF of one agreement of the gateway-resolved merchant, exactly as it was generated. The signer must read this document before accepting it.
@@ -28739,7 +28739,7 @@ paths:
       - description: Agreement UUID
         format: uuid
         in: path
-        name: id
+        name: agreement_id
         required: true
         type: string
       - description: Authenticated subject UUID issued by Identity Service
@@ -29602,7 +29602,7 @@ paths:
       summary: List my issued Master agreements (Development only)
       tags:
       - Merchant Master Development
-  /api/v1/merchant/master-agreements/{id}/accept:
+  /api/v1/merchant/master-agreements/{agreement_id}/accept:
     post:
       consumes:
       - application/json
@@ -29612,7 +29612,7 @@ paths:
       - description: Agreement UUID
         format: uuid
         in: path
-        name: id
+        name: agreement_id
         required: true
         type: string
       - description: Stable command UUID
@@ -29783,7 +29783,7 @@ paths:
       summary: Acknowledge my issued Master PDF (Development only)
       tags:
       - Merchant Master Development
-  /api/v1/merchant/onboarding/applications/{draft_id}/advance:
+  /api/v1/merchant/onboarding/applications/{application_id}/advance:
     post:
       description: Requires Merchant submit and read permissions and a verified ALL_OUTLETS
         workspace. Resumes real durable stages until an actor-controlled consent,
@@ -29792,7 +29792,7 @@ paths:
       - description: Exact UUID
         format: uuid
         in: path
-        name: draft_id
+        name: application_id
         required: true
         type: string
       - description: Trusted subject UUID
@@ -29939,7 +29939,7 @@ paths:
       summary: Advance an exact Merchant onboarding application
       tags:
       - Merchant Onboarding
-  /api/v1/merchant/onboarding/applications/{draft_id}/financing-plans:
+  /api/v1/merchant/onboarding/applications/{application_id}/financing-plans:
     post:
       consumes:
       - application/json
@@ -29951,7 +29951,7 @@ paths:
       - description: Exact application UUID
         format: uuid
         in: path
-        name: draft_id
+        name: application_id
         required: true
         type: string
       - description: Stable command UUID
@@ -31172,7 +31172,7 @@ paths:
       summary: List merchant outlets
       tags:
       - Merchant Outlets
-  /api/v1/merchant/outlets/{outlet_id}/terminal:
+  /api/v1/merchant/outlets/{external_outlet_id}/terminal:
     get:
       description: |-
         Returns the partner terminal of the path outlet and its current credential metadata.
@@ -31187,7 +31187,7 @@ paths:
       - description: External outlet identifier
         format: uuid
         in: path
-        name: outlet_id
+        name: external_outlet_id
         required: true
         type: string
       - description: Authenticated actor UUID issued by Identity Service
@@ -31321,7 +31321,7 @@ paths:
       - description: External outlet identifier
         format: uuid
         in: path
-        name: outlet_id
+        name: external_outlet_id
         required: true
         type: string
       - description: Authenticated actor UUID issued by Identity Service
@@ -31506,7 +31506,7 @@ paths:
       summary: Provision partner terminal for the authenticated merchant
       tags:
       - Merchant Terminals
-  /api/v1/merchant/outlets/{outlet_id}/terminal/credentials/{credential_id}/retire:
+  /api/v1/merchant/outlets/{external_outlet_id}/terminal/credentials/{credential_id}/retire:
     post:
       description: |-
         Ends the grace period of a retiring credential of the authenticated merchant's terminal at once.
@@ -31525,7 +31525,7 @@ paths:
       - description: External outlet identifier
         format: uuid
         in: path
-        name: outlet_id
+        name: external_outlet_id
         required: true
         type: string
       - description: Authenticated actor UUID issued by Identity Service
@@ -31684,7 +31684,7 @@ paths:
       summary: Retire superseded partner API key for the authenticated merchant
       tags:
       - Merchant Terminals
-  /api/v1/merchant/outlets/{outlet_id}/terminal/credentials/rotate:
+  /api/v1/merchant/outlets/{external_outlet_id}/terminal/credentials/rotate:
     post:
       consumes:
       - application/json
@@ -31702,7 +31702,7 @@ paths:
       - description: External outlet identifier
         format: uuid
         in: path
-        name: outlet_id
+        name: external_outlet_id
         required: true
         type: string
       - description: Authenticated actor UUID issued by Identity Service
@@ -32209,7 +32209,7 @@ paths:
       summary: Submit a participation request
       tags:
       - Merchant Participations
-  /api/v1/merchant/participation-requests/{id}:
+  /api/v1/merchant/participation-requests/{request_id}:
     get:
       description: |-
         Returns one participation request of the authenticated merchant. A request of another merchant is reported as not found.
@@ -32218,7 +32218,7 @@ paths:
       - description: Participation request UUID
         format: uuid
         in: path
-        name: id
+        name: request_id
         required: true
         type: string
       - description: Authenticated subject UUID issued by Identity Service
@@ -32493,7 +32493,7 @@ paths:
       - description: Exact published Acceptance Point UUID; requires ALL_OUTLETS scope
         format: uuid
         in: query
-        name: point_id
+        name: acceptance_point_id
         type: string
       produces:
       - application/json
@@ -32779,7 +32779,7 @@ paths:
       summary: Create merchant payment link
       tags:
       - Merchant Payment Links
-  /api/v1/merchant/payment-links/{id}:
+  /api/v1/merchant/payment-links/{payment_link_id}:
     get:
       description: |-
         Returns one authorized Outlet link version or published Point link version of the authenticated merchant. Point requires ALL_OUTLETS scope; unpublished Point links are excluded. Never returns public_token plaintext.
@@ -32788,7 +32788,7 @@ paths:
       - description: Payment link id
         format: uuid
         in: path
-        name: id
+        name: payment_link_id
         required: true
         type: string
       - description: Stable authenticated subject identifier issued by Identity Service
@@ -32906,7 +32906,7 @@ paths:
       summary: Get merchant payment link
       tags:
       - Merchant Payment Links
-  /api/v1/merchant/payment-links/{id}/history:
+  /api/v1/merchant/payment-links/{payment_link_id}/history:
     get:
       description: |-
         Returns version history for the authorized Outlet or published Point root chain. Point requires ALL_OUTLETS scope; unpublished Point links are excluded. Empty list is 200 when history is empty.
@@ -32915,7 +32915,7 @@ paths:
       - description: Payment link id (any version in the root chain)
         format: uuid
         in: path
-        name: id
+        name: payment_link_id
         required: true
         type: string
       - description: Stable authenticated subject identifier issued by Identity Service
@@ -33033,7 +33033,7 @@ paths:
       summary: List merchant payment link history
       tags:
       - Merchant Payment Links
-  /api/v1/merchant/payment-links/{id}/revoke:
+  /api/v1/merchant/payment-links/{payment_link_id}/revoke:
     post:
       description: |-
         Revokes the active/retiring root versions of the authorized Outlet or published Point link. Point requires ALL_OUTLETS scope; existing contracts are not canceled. A retry returns the original revocation IDs and time.
@@ -33042,7 +33042,7 @@ paths:
       - description: Payment link id (any version in the root chain)
         format: uuid
         in: path
-        name: id
+        name: payment_link_id
         required: true
         type: string
       - description: Stable authenticated subject identifier issued by Identity Service
@@ -33160,7 +33160,7 @@ paths:
       summary: Revoke merchant payment link chain
       tags:
       - Merchant Payment Links
-  /api/v1/merchant/payment-links/{id}/rotate:
+  /api/v1/merchant/payment-links/{payment_link_id}/rotate:
     post:
       consumes:
       - application/json
@@ -33172,7 +33172,7 @@ paths:
       - description: Payment link id (any version in the root chain)
         format: uuid
         in: path
-        name: id
+        name: payment_link_id
         required: true
         type: string
       - description: Stable authenticated subject identifier issued by Identity Service
@@ -36499,7 +36499,7 @@ paths:
       summary: Create repayment batch
       tags:
       - Payments
-  /api/v1/repayment-batches/{id}:
+  /api/v1/repayment-batches/{batch_id}:
     get:
       consumes:
       - application/json
@@ -36545,7 +36545,7 @@ paths:
       - description: Repayment batch UUID
         format: uuid
         in: path
-        name: id
+        name: batch_id
         required: true
         type: string
       produces:
@@ -36654,7 +36654,7 @@ paths:
       summary: Get repayment batch
       tags:
       - Payments
-  /api/v1/repayment-batches/{id}/release:
+  /api/v1/repayment-batches/{batch_id}/release:
     post:
       consumes:
       - application/json
@@ -36700,7 +36700,7 @@ paths:
       - description: Repayment batch UUID
         format: uuid
         in: path
-        name: id
+        name: batch_id
         required: true
         type: string
       produces:
@@ -36809,7 +36809,7 @@ paths:
       summary: Release unstarted repayment batch
       tags:
       - Payments
-  /api/v1/repayment-batches/{id}/retry:
+  /api/v1/repayment-batches/{batch_id}/retry:
     post:
       consumes:
       - application/json
@@ -36855,7 +36855,7 @@ paths:
       - description: Repayment batch UUID
         format: uuid
         in: path
-        name: id
+        name: batch_id
         required: true
         type: string
       - description: Idempotency token
@@ -36975,7 +36975,7 @@ paths:
       summary: Retry SEP collection
       tags:
       - Payments
-  /api/v1/repayment-batches/{id}/start:
+  /api/v1/repayment-batches/{batch_id}/start:
     post:
       consumes:
       - application/json
@@ -37021,7 +37021,7 @@ paths:
       - description: Repayment batch UUID
         format: uuid
         in: path
-        name: id
+        name: batch_id
         required: true
         type: string
       - description: Idempotency token

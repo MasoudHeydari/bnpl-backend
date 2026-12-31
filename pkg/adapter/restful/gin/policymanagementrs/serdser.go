@@ -69,10 +69,10 @@ func page(c *gin.Context) (uuid.UUID, int, bool) {
 	}
 
 	var after uuid.UUID
-	if raw := c.Query("after"); raw != "" {
+	if raw := c.Query("after_id"); raw != "" {
 		after, err = uuid.Parse(raw)
 		if err != nil {
-			invalid(c, fmt.Errorf("invalid after"))
+			invalid(c, fmt.Errorf("invalid after_id"))
 			return uuid.Nil, 0, false
 		}
 	}
@@ -665,7 +665,7 @@ func parseSimulationInput(c *gin.Context) (string, policymanagementuc.Simulation
 
 	in := toSimulationInput(req)
 
-	return c.Param("family"), in, true
+	return c.Param("family_code"), in, true
 }
 
 func parseRuntimeSimulationInput(c *gin.Context) (string, policymanagementuc.RuntimeSimulationInput, bool) {
@@ -676,7 +676,7 @@ func parseRuntimeSimulationInput(c *gin.Context) (string, policymanagementuc.Run
 
 	in := toRuntimeSimulationInput(req)
 
-	return c.Param("family"), in, true
+	return c.Param("family_code"), in, true
 }
 
 func parseValidateInput(c *gin.Context) (string, policymanagementuc.ValidateInput, bool) {
@@ -687,7 +687,7 @@ func parseValidateInput(c *gin.Context) (string, policymanagementuc.ValidateInpu
 
 	in := toValidateInput(req)
 
-	return c.Param("family"), in, true
+	return c.Param("family_code"), in, true
 }
 
 func toValidationResponse(err error) validationResponse { return validationResponse{Valid: err == nil} }
@@ -698,7 +698,7 @@ func versionListParams(c *gin.Context) (uuid.UUID, int, int, bool) {
 		return uuid.Nil, 0, 0, false
 	}
 
-	a, e := strconv.Atoi(c.DefaultQuery("after", "0"))
+	a, e := strconv.Atoi(c.DefaultQuery("after_version", "0"))
 	n, err := strconv.Atoi(c.DefaultQuery("limit", "50"))
 	if e != nil || err != nil || a < 0 || n < 1 || n > 100 {
 		invalid(c, fmt.Errorf("invalid version page"))

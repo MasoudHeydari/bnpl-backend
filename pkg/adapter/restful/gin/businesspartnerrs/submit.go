@@ -5,14 +5,14 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
 )
 
-// submit handles POST /api/v1/admin/business-partners/{id}/memberships.
+// submit handles POST /api/v1/admin/business-partners/{business_partner_id}/memberships.
 //
 //	@Summary		Submit a pending membership
 //	@Description	Creates a pending membership for a credit owner after an approved eligibility decision. A pending membership blocks purchases and other memberships. Requires bnpl:businesspartners:memberships:manage:any.
 //	@Tags			Business Partners Admin
 //	@Accept			json
 //	@Produce		json
-//	@Param			id	path	string	true	"Business partner UUID"	format(uuid)
+//	@Param			business_partner_id	path	string	true	"Business partner UUID"	format(uuid)
 //	@Param			request	body	submitMembershipRequest	true	"Membership request"
 //	@Param			x-auth-subject-id	header	string	true	"Authenticated administrator subject UUID issued by Identity Service"	format(uuid)
 //	@Param			x-auth-tenant-id	header	string	true	"Authenticated tenant UUID"	format(uuid)
@@ -54,7 +54,7 @@ import (
 //	@Header		500	{string}	X-Request-Id	"Always set: reuse inbound value or generate"
 //	@Header		500	{string}	X-Correlation-Id	"Always set: reuse inbound value or generate"
 //	@Security		PermissionAuth
-//	@Router			/api/v1/admin/business-partners/{id}/memberships [post]
+//	@Router			/api/v1/admin/business-partners/{business_partner_id}/memberships [post]
 func (rs *resource) submit(c *gin.Context) {
 	input, ok := toSubmitInput(c)
 	if !ok {

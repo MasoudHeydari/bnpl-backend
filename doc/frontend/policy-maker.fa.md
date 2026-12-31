@@ -24,8 +24,8 @@
 | Method | Path |
 | --- | --- |
 | GET | `/admin/policies/families` |
-| POST | `/admin/policies/families/{family}/validate` |
-| POST | `/admin/policies/families/{family}/simulate` |
+| POST | `/admin/policies/families/{family_code}/validate` |
+| POST | `/admin/policies/families/{family_code}/simulate` |
 | GET/POST | `/admin/policies` |
 | GET | `/admin/policies/{policy_id}` |
 | GET/POST | `/admin/policies/{policy_id}/versions` |

@@ -20,7 +20,7 @@ import (
 // @Param X-Correlation-Id header string false "Optional correlation header"
 // @Param policy_id path string true "policy_id"
 // @Param limit query int false "Page size, 1 to 100"
-// @Param after query int false "Exclusive keyset cursor"
+// @Param after_version query int false "Exclusive keyset cursor"
 // @Success 200 {object} serdser.SuccessResponse
 // @Header 200 {string} X-Trace-Id "Always returned"
 // @Header 200 {string} X-Request-Id "Always returned"
