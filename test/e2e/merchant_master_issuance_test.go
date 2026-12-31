@@ -75,10 +75,10 @@ func verifyDevelopmentMerchantMasterHTTPFlow(t *testing.T, planCode string) {
 	)
 	require.NoError(t, err)
 	drafts := merchantonboardingdraftrp.New()
-	channel := model.SalesChannelSnapshot{
-		ID: "synthetic-social", ExternalMerchantID: merchant, Kind: model.SocialMediaSalesChannel,
-		Status: model.ActiveSalesChannel, ReferenceVersion: "1", DestinationRevision: "same", ObservedAt: selectedAt,
-	}
+	// The Point used by the Annex must have the exact channel and destination
+	// revision sealed in its application, as BindOnboardingPoint requires.
+	channel, err := testPointCheckoutChannel(merchant, selectedAt).BindingSnapshot()
+	require.NoError(t, err)
 
 	// Seed only a pending synthetic Merchant with a currency for later credit
 	// evaluation. No Outlet or legal consent is created here.
@@ -338,6 +338,7 @@ func verifyDevelopmentMerchantMasterHTTPFlow(t *testing.T, planCode string) {
 		client,
 		activated.Agreement,
 		merchant,
+		draft.ID,
 		actor,
 		acceptingActor,
 		planCode,
@@ -352,6 +353,7 @@ func verifyDevelopmentAnnexHTTP(
 	client onboardingHTTP,
 	master model.Agreement,
 	merchant model.ExternalMerchantID,
+	draftID model.MerchantOnboardingDraftID,
 	admin permission.AuthContext,
 	signer permission.AuthContext,
 	planCode string,
@@ -454,6 +456,14 @@ func verifyDevelopmentAnnexHTTP(
 	consentID := uuid.New()
 	consentHeaders := withHeader(onboardingWorkspaceHeaders(signer, merchant, scope), header.IdempotencyKey, consentID.String())
 	client.post(acceptPath, consentHeaders, ack, http.StatusOK)
+	var continuationDraft model.MerchantOnboardingDraftID
+	err = db.QueryRow(
+		ctx,
+		`SELECT draft_id FROM bnpl.merchant_onboarding_continuations WHERE consent_command_id=$1`,
+		consentID,
+	).Scan(&continuationDraft)
+	require.NoError(t, err)
+	require.Equal(t, draftID, continuationDraft, "Annex acknowledgment schedules its exact sealed application")
 	approve := map[string]any{"consent_command_id": consentID}
 	self := admin
 	self.SubjectID = signer.SubjectID

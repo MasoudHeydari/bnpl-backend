@@ -305,7 +305,14 @@ func callFakePartnerCheckout(
 
 	response := httptest.NewRecorder()
 	engine.ServeHTTP(response, request)
-	require.Equal(t, call.status, response.Code)
+	require.Equal(
+		t,
+		call.status,
+		response.Code,
+		"%s %s",
+		call.method,
+		call.path,
+	)
 
 	return response
 }
