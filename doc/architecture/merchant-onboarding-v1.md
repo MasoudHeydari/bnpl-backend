@@ -175,8 +175,24 @@ fail-closed with MERCHANT_SIGNING_AUTHORITY_REQUIRED at the Wizard. Existing
 formal SigningScope does not cover these V1 types. Legal authority and the
 newly requested corporate consent/activation are not claimed verified.
 
-The existing consent transaction also inserts a durable continuation row keyed
-by the immutable consent command and exact sealed application. The scheduler
+A consent transaction schedules the exact sealed application when the
+agreement has verified application provenance. Master uses its frozen Draft ID
+and Revision. A Point Commercial Annex still has Point/plan/Master-scoped
+legal ownership and reuse; its optional immutable
+`onboarding_origin_draft_id` and `onboarding_origin_draft_revision` are
+scheduling provenance captured at reservation, not additional legal terms or
+a different command identity. Automatic reservation uses the explicit sealed
+Application; a manual reservation may bind only a single matching sealed
+application. With zero or multiple candidates, its valid Point-level
+acknowledgement is retained without choosing or scheduling an application.
+No later Draft, timestamp or UUID ordering can retarget an existing Annex.
+The worker revalidates the origin and current Point, Merchant, channel and
+revision. The direct Point activation endpoint has no application ID: it
+requires one unambiguous matching seal (multiple candidates return Conflict).
+Explicit Application Advance uses its own exact review fence and can reuse the
+same valid Master and Point Annex without reviving a rejected sibling.
+
+The scheduler
 claims ready work or prerequisite rechecks in a short PostgreSQL transaction,
 moves the due time before external work and uses a bounded generation/lease
 fence and capped retry backoff. The Core continuation job owns the claim,
@@ -184,7 +200,17 @@ scope, wait disposition, retry and finish logic. Its shared deterministic
 stage loop is also used by the authenticated Advance route; Bootstrap only
 composes the actual scoped sources. Review holds, new consent or explicit plan
 selection are distinct from runnable transient prerequisites, completion,
-rejection and stale consent.
+rejection and stale consent. An infrastructure Conflict is not proof that
+consent has become stale. Serialization/deadlock errors retain their public
+Conflict classification and carry internal retryable evidence; lock/connection
+failure and canceled attempts also remain recoverable. An exact domain
+mismatch or unambiguous missing scoped record is terminal stale only after
+the resolving read transaction succeeds. A failed COMMIT or ambiguous joined
+error cannot discard valid retained consent. Stage failure classification
+preserves a durable Admin rejection/review fence; temporary failures do not
+create an operator review hold. Failed finish leaves the existing generation
+and lease recoverable after expiry; retry respects the persisted due time and
+the original consent identity.
 
 Admin approve/retry records the decision and requeues the exact reviewed
 application in one transaction with existing valid consent; reject fences

@@ -124,6 +124,42 @@ claim release atomically. Conflicting definitive receipts are retained as
 `financial_evidence_conflict`, never silently applied again. Only principal
 changes financed exposure.
 
+### Reversal observations and historical posting
+
+The versioned Collection status response carries independent bank reversal
+evidence and original posting facts. A provider reversal is not proof of
+accounting reversal. The gRPC adapter retains the authoritative reversal
+identity, original attempt (including an earlier applied SEP attempt), money,
+observation time and independent posting outcome. A canonical reversal status
+without detail is recorded as aggregate evidence, never assigned a fabricated
+reversal ID.
+
+A verified observation is recorded under the existing batch lock in the same
+transaction as its monotonic aggregate revision and review marker. The
+insert-only `repayment_batch_reversal_observations` table deduplicates exact
+observations by batch/revision/evidence fingerprint; conflicting identities and
+valid late observations do not erase previous evidence or lower the aggregate
+revision. A posted batch remains Posted; original settlement/allocations,
+installment Paid, claims and exposure effects are unchanged. Original
+accounting evidence is independently checked against the durable settlement.
+A pre-posting reversal preserves outstanding claims and enters review; same
+or older contradictory success cannot authorize posting. A genuinely newer,
+unambiguous and fully verified SUCCEEDED + POSTED may still be applied once
+under the existing posting contract, retaining reversal review evidence.
+A nondefinitive response, timeout, replay or later clean result does not clear
+the previously recorded incident.
+
+The existing accounted notification is only a wake-up to canonical Get. It
+can safely record reversal evidence when that authoritative response arrives;
+mismatched event identity does not become successful processing. Dependency
+or transaction failure is retryable and duplicate delivery is idempotent.
+The official contract defines response evidence but does not demonstrate a
+dedicated post-posting reversal notification or guaranteed runtime delivery.
+No new event type, financial compensation, debt reopening, refund, collection
+replacement, or polling of all historical Posted batches is introduced.
+Guaranteed production discovery of a new reversal remains an FC integration
+question, not a reason to manufacture a financial or notification contract.
+
 Customer GET /installments exposes unresolved claims; GET /payments returns
 finalized legacy attempts and actual committed Collection allocations with local
 receipt/collection IDs. Neither exposes provider identities. See the existing
