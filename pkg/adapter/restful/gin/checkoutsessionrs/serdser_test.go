@@ -40,7 +40,7 @@ func TestToOfferResponse_DeniedCapacityShortfallExposesAvailableCredit(t *testin
 	var decoded map[string]any
 	require.NoError(t, json.Unmarshal(raw, &decoded))
 	require.Equal(t, "denied", decoded["outcome"])
-	require.EqualValues(t, 75_000, decoded["available_credit_minor"])
+	require.EqualValues(t, 75_000, decoded["available_credit_amount_minor"])
 	require.NotContains(t, decoded, "requested_amount_minor")
 	require.NotContains(t, decoded, "installments")
 }
@@ -163,7 +163,7 @@ func TestConfirmRequestSchema_HasNoProviderCode(t *testing.T) {
 
 	raw, err := json.Marshal(confirmRequest{EvaluationGeneration: 1})
 	require.NoError(t, err)
-	require.JSONEq(t, `{"evaluation_generation":1}`, string(raw))
+	require.JSONEq(t, `{"expected_evaluation_generation":1}`, string(raw))
 	assertNoExternalPaymentLeak(t, string(raw))
 }
 
@@ -205,7 +205,7 @@ func TestToStatusResponse_EnrichedMerchantInquiry(t *testing.T) {
 	require.Equal(t, "2026-10-05T10:30:12Z", decoded["completed_at"])
 	require.Equal(t, "merchant_verified", decoded["completion_method"])
 	require.Equal(t, "2026-10-05T10:30:12Z", decoded["verified_at"])
-	require.NotContains(t, decoded, "available_credit_minor")
+	require.NotContains(t, decoded, "available_credit_amount_minor")
 	require.NotContains(t, decoded, "installments")
 	require.NotContains(t, decoded, "offer")
 	assertNoExternalPaymentLeak(t, string(raw))
@@ -298,7 +298,7 @@ func TestHostedOfferResponse_DoesNotExposePaymentLinkOnlyFields(t *testing.T) {
 		}},
 	}))
 	require.NoError(t, err)
-	require.NotContains(t, string(raw), "available_credit_minor")
+	require.NotContains(t, string(raw), "available_credit_amount_minor")
 	require.NotContains(t, string(raw), "customer_financing_fee_amount_minor")
 	require.NotContains(t, string(raw), "principal_amount_minor")
 	require.NotContains(t, string(raw), "base_fee_amount_minor")

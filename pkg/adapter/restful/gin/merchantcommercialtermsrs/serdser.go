@@ -48,10 +48,10 @@ type commercialTermsRequest struct {
 	SettlementModels []model.SettlementModel `json:"settlement_models"`
 	Currencies       []model.Currency        `json:"currencies"`
 	RiskTier         model.RiskTier          `json:"risk_tier"`
-	MaxAmountMinor   uint64                  `json:"max_amount_minor"`
+	MaxAmountMinor   uint64                  `json:"max_purchase_amount_minor"`
 	Currency         model.Currency          `json:"currency"`
 	MaxTenureMonths  uint                    `json:"max_tenure_months"`
-} // @name model.MerchantCommercialTerms
+} // @name merchantcommercialtermsrs.CommercialTermsRequestSchema
 
 func (r commercialTermsRequest) input() model.MerchantCommercialTerms {
 	return model.MerchantCommercialTerms{
@@ -65,7 +65,7 @@ type proposeRequest struct {
 	CommandID              uuid.UUID                    `json:"command_id" binding:"required" swaggertype:"string" format:"uuid"`
 	AgreementID            model.AgreementID            `json:"agreement_id" binding:"required" swaggertype:"string" format:"uuid"`
 	FinancingPlanVersionID model.FinancingPlanVersionID `json:"financing_plan_version_id" binding:"required" swaggertype:"string" format:"uuid"`
-	Channel                model.PurchaseChannel        `json:"channel" binding:"required" swaggertype:"string" enums:"online,pos,payment_link"`
+	Channel                model.PurchaseChannel        `json:"purchase_channel" binding:"required" swaggertype:"string" enums:"online,pos,payment_link"`
 	Terms                  *commercialTermsRequest      `json:"terms" binding:"required"`
 	Reason                 string                       `json:"reason" binding:"required,max=512"`
 }

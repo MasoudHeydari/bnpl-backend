@@ -99,7 +99,7 @@ They do **not** require a Bearer token, merchant terminal key, or `X-Auth-*` hea
     "status": "success",
     "code": "CUSTOMER_CREDIT_RETRIEVED",
     "message": "Customer credit summary returned.",
-    "status_code": 200,
+    "http_status_code": 200,
     "timestamp": "2026-11-04T12:00:00Z",
     "trace_id": "a1b2c3d4-e5f6-4890-abcd-ef1234567890",
     "request_id": "b2c3d4e5-f6a7-4901-bcde-f12345678901"
@@ -201,7 +201,7 @@ No customer ID or tenant ID is accepted from the browser for these operations. T
       }
     ]
   },
-  "meta": { "code": "CUSTOMER_CREDIT_RETRIEVED", "status_code": 200 }
+  "meta": { "code": "CUSTOMER_CREDIT_RETRIEVED", "http_status_code": 200 }
 }
 ~~~
 
@@ -559,10 +559,10 @@ These are **gateway-authenticated merchant dashboard routes**, **not** the termi
 | Method | Path | Permission | Purpose |
 | --- | --- | --- | --- |
 | `GET` | `/api/v1/merchant` | `bnpl:merchantprofile:read:merchant` | Merchant profile (`external_merchant_id`, currencies/limits/status) |
-| `GET` | `/api/v1/merchant/outlets` | `bnpl:outlets:read:merchant` | Physical and online branches (`outlet_id`) |
+| `GET` | `/api/v1/merchant/outlets` | `bnpl:outlets:read:merchant` | Physical and online branches (`external_outlet_id`) |
 | `GET` | `/api/v1/merchant/sales` | `bnpl:contracts:read:merchant` | Successful historical BNPL sales in the authorized outlet scope |
 | `GET` | `/api/v1/merchant/outlets/{external_outlet_id}/terminal` | `bnpl:merchantterminals:read:merchant` | Terminal list and credential metadata; **never plaintext key** |
-| `POST` | `/api/v1/merchant/outlets/{external_outlet_id}/terminal` | `bnpl:merchantterminals:manage:merchant` | Provision one terminal for the outlet; `Idempotency-Key` and JSON `{"channel":"online"}` or `{"channel":"pos"}` required. No default. `201`/`200` |
+| `POST` | `/api/v1/merchant/outlets/{external_outlet_id}/terminal` | `bnpl:merchantterminals:manage:merchant` | Provision one terminal for the outlet; `Idempotency-Key` and JSON `{"purchase_channel":"online"}` or `{"purchase_channel":"pos"}` required. No default. `201`/`200` |
 | `POST` | `/api/v1/merchant/outlets/{external_outlet_id}/terminal/credentials/rotate` | `bnpl:merchantterminals:manage:merchant` | Rotate key; `Idempotency-Key` required; optional `{"grace_period_seconds":3600}` |
 | `POST` | `/api/v1/merchant/outlets/{external_outlet_id}/terminal/credentials/{credential_id}/retire` | `bnpl:merchantterminals:manage:merchant` | Retire a key according to backend policy |
 
@@ -619,7 +619,7 @@ call Financial Core.
 Hosted UI **does** present credit options and accepts the customer's choice via
 selection. Partner preference is only a default highlight when
 `default_credit_kind` is set. **Hosted DTOs deliberately exclude
-`available_credit_minor`, customer IDs, and the full phone number.**
+`available_credit_amount_minor`, customer IDs, and the full phone number.**
 
 ### Step B: selection (build Offer)
 
@@ -642,7 +642,7 @@ If Offer is denied/unavailable, show that state; do not progress to OTP/Confirm.
 POST /api/v1/checkout-sessions/{token}/otp-challenges
 Content-Type: application/json
 
-{"evaluation_generation":1}
+{"expected_evaluation_generation":1}
 ~~~
 
 Response `data`: `checkout_session_id`, `status`, `evaluation_generation`,
@@ -657,7 +657,7 @@ informational only; UI cannot choose a new phone via this API.
 POST /api/v1/checkout-sessions/{token}/confirm
 Content-Type: application/json
 
-{"evaluation_generation":1,"otp":"123456"}
+{"expected_evaluation_generation":1,"otp_code":"123456"}
 ~~~
 
 This verifies a six-digit OTP and runs durable purchase confirmation. Response
@@ -701,7 +701,7 @@ Use the customer's normal Bearer JWT; no mobile claim, mobile header, or checkou
 | Create | `POST /api/v1/payment-links/{token}/checkout-sessions` | After customer login, submit `requested_amount_minor` and `currency` with `Idempotency-Key`. Keep the session token in the hosted page URL. |
 | Read or resume | `GET /api/v1/payment-links/checkout-sessions/{session_token}` | Authenticated owner reads status, `credit_options`, current generation and the available Offer. |
 | Select | `PUT /api/v1/payment-links/checkout-sessions/{session_token}/selection` | Send `credit_kind` and `expected_evaluation_generation`. Render the resulting Offer without recalculating it. |
-| Confirm | `POST /api/v1/payment-links/checkout-sessions/{session_token}/confirm` | Submit the `evaluation_generation` the customer explicitly accepted. No checkout OTP or terminal credential. |
+| Confirm | `POST /api/v1/payment-links/checkout-sessions/{session_token}/confirm` | Submit `expected_evaluation_generation` from the current response that the customer explicitly accepted. No checkout OTP or terminal credential. |
 
 One reusable link can admit multiple independent purchases. A create key represents one purchase for this customer and logical link. Retry with the original key and unchanged request; after rotation do not rebind the purchase to the replacement link or create it again. Use a fresh key for each independently intended purchase.
 
@@ -712,7 +712,7 @@ Example selection response data (minor units; excerpt of the schedule only):
 ```json
 {
   "selected_credit_kind": "pay_in_installments",
-  "evaluation_generation": 3,
+  "expected_evaluation_generation": 3,
   "offer": {
     "outcome": "approved",
     "financing_plan": {"code": "pay_in_4_upfront", "version": 1, "installment_count": 4, "initial_payment_required": true},
@@ -827,13 +827,13 @@ from that checkout with the selected mode, disclosure version, explicit
 confirmation and stable command idempotency key; Hosted OTP is bound to the
 same command. `admission_required` and `customer_consent_required` do not
 authorize a financial action. `disclosure` is the canonical versioned
-consent text; `message` is the localized explanation. `replacement_created=true` indicates that a successor with both provider handles was recorded for this checkout, not that the provider has paid it. Its absence is not proof of failure. Ordinary
-`retry_payment_available` still refers only to a definitively resolved
+consent text; `message` is the localized explanation. `replacement_attempt_created=true` indicates that a successor with both provider handles was recorded for this checkout, not that the provider has paid it. Its absence is not proof of failure. Ordinary
+`payment_retry_available` still refers only to a definitively resolved
 previous payment, not SEP admission.
 
 Batch GET may expose independent `provider_outcome` and `posting_outcome`
 observations; only durable BNPL `status=posted` confirms applied accounting.
-`replacement_created` reports creation evidence, not financial success.
+`replacement_attempt_created` reports creation evidence, not financial success.
 Missing optional evidence is neither definitive failure nor retry permission.
 Snapshot expiry suppresses customer action, not authoritative read-only
 observation. FC technical handles remain private.

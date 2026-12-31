@@ -4,7 +4,7 @@ definitions:
     properties:
       data:
         items:
-          $ref: '#/definitions/model.SigningAuthority'
+          $ref: '#/definitions/agreementrs.signingAuthorityResponse'
         type: array
       meta:
         $ref: '#/definitions/serdser.SuccessMetaNoPagination'
@@ -12,7 +12,7 @@ definitions:
   agreementrs.AuthoritySuccessSchema:
     properties:
       data:
-        $ref: '#/definitions/model.SigningAuthority'
+        $ref: '#/definitions/agreementrs.signingAuthorityResponse'
       meta:
         $ref: '#/definitions/serdser.SuccessMetaNoPagination'
     type: object
@@ -31,6 +31,21 @@ definitions:
         type: array
       meta:
         $ref: '#/definitions/serdser.SuccessMetaNoPagination'
+    type: object
+  agreementrs.MerchantTermsRequestSchema:
+    properties:
+      commission_max_bps:
+        $ref: '#/definitions/model.RateBPS'
+      commission_min_bps:
+        $ref: '#/definitions/model.RateBPS'
+      financing_plan_ids:
+        items:
+          type: string
+        type: array
+      purchase_channels:
+        items:
+          $ref: '#/definitions/model.PurchaseChannel'
+        type: array
     type: object
   agreementrs.OutputSuccessSchema:
     properties:
@@ -182,12 +197,12 @@ definitions:
         type: string
       governing_since:
         type: string
+      guaranteed_limit_amount_minor:
+        example: 0
+        type: integer
       guaranteed_limit_currency:
         example: IRR
         type: string
-      guaranteed_limit_minor:
-        example: 0
-        type: integer
       id:
         example: 2b3c4d5e-6f7a-4b8c-9d0e-1f2a3b4c5d6e
         format: uuid
@@ -206,7 +221,7 @@ definitions:
         - business_partner
         example: merchant
         type: string
-      predecessor_id:
+      predecessor_agreement_id:
         format: uuid
         type: string
       required_acceptance_count:
@@ -239,7 +254,7 @@ definitions:
       valid_from:
         example: "2026-12-05T00:00:00Z"
         type: string
-      valid_to:
+      valid_until:
         example: "2027-12-05T00:00:00Z"
         type: string
     type: object
@@ -332,16 +347,16 @@ definitions:
         example: 0d5f2d0e-3b0c-4b1e-9a77-6b2f4c1f9a10
         format: uuid
         type: string
+      guaranteed_limit_amount_minor:
+        description: GuaranteedLimitMinor is the guarantee ceiling in minor units;
+          positive for guarantee agreements and zero otherwise.
+        example: 500000000
+        type: integer
       guaranteed_limit_currency:
         description: GuaranteedLimitCurrency is the guarantee currency; it defaults
           to IRR.
         example: IRR
         type: string
-      guaranteed_limit_minor:
-        description: GuaranteedLimitMinor is the guarantee ceiling in minor units;
-          positive for guarantee agreements and zero otherwise.
-        example: 500000000
-        type: integer
       merchant_profile_id:
         description: MerchantProfileID is the BNPL merchant profile of a merchant
           agreement.
@@ -349,10 +364,10 @@ definitions:
         type: string
       merchant_terms:
         allOf:
-        - $ref: '#/definitions/agreementuc.MerchantTermsProposal'
+        - $ref: '#/definitions/agreementrs.MerchantTermsRequestSchema'
         description: MerchantTerms selects plans/channels and optional accepted commission
           bounds.
-      predecessor_id:
+      predecessor_agreement_id:
         description: PredecessorID is required for a renewal, replacement, or addendum.
         format: uuid
         type: string
@@ -372,7 +387,7 @@ definitions:
         description: ValidFrom is the optional start of the validity window.
         example: "2026-12-05T00:00:00Z"
         type: string
-      valid_to:
+      valid_until:
         description: ValidTo is the optional end of the validity window.
         example: "2027-12-05T00:00:00Z"
         type: string
@@ -387,17 +402,17 @@ definitions:
       draft_id:
         format: uuid
         type: string
-      draft_revision:
+      expected_draft_revision:
         type: integer
-      merchant_id:
+      external_merchant_id:
         format: uuid
         type: string
       template_code:
         type: string
     required:
     - draft_id
-    - draft_revision
-    - merchant_id
+    - expected_draft_revision
+    - external_merchant_id
     - template_code
     type: object
   agreementrs.lifecycleRequest:
@@ -505,32 +520,32 @@ definitions:
     type: object
   agreementrs.reservePointAnnexRequest:
     properties:
+      acceptance_point_id:
+        format: uuid
+        type: string
       expected_approval_revision:
         type: integer
-      master_id:
+      financing_plan_id:
+        format: uuid
+        type: string
+      financing_plan_version_id:
+        format: uuid
+        type: string
+      master_agreement_id:
         format: uuid
         type: string
       merchant_profile_id:
         format: uuid
         type: string
-      plan_id:
-        format: uuid
-        type: string
-      plan_version_id:
-        format: uuid
-        type: string
-      point_id:
-        format: uuid
-        type: string
       template_code:
         type: string
     required:
+    - acceptance_point_id
     - expected_approval_revision
-    - master_id
+    - financing_plan_id
+    - financing_plan_version_id
+    - master_agreement_id
     - merchant_profile_id
-    - plan_id
-    - plan_version_id
-    - point_id
     - template_code
     type: object
   agreementrs.reviewAuthorityRequest:
@@ -540,6 +555,53 @@ definitions:
         type: string
     required:
     - command_id
+    type: object
+  agreementrs.signingAuthorityResponse:
+    properties:
+      authority_scope:
+        type: string
+      created_at:
+        type: string
+      evidence_reference:
+        type: string
+      evidence_sha256:
+        type: string
+      evidence_source:
+        type: string
+      id:
+        type: string
+      last_decision_id:
+        type: string
+      party_id:
+        type: string
+      party_type:
+        $ref: '#/definitions/model.AgreementPartyType'
+      reviewed_at:
+        type: string
+      reviewed_by:
+        type: string
+      scope:
+        type: object
+      status:
+        $ref: '#/definitions/model.SigningAuthorityStatus'
+      subject_id:
+        type: string
+      submitted_by:
+        type: string
+      supersedes_authority_id:
+        type: string
+      title:
+        type: string
+      updated_at:
+        type: string
+      valid_from:
+        type: string
+      valid_until:
+        type: string
+      validated_at:
+        type: string
+      validated_by:
+        type: string
     type: object
   agreementrs.submitAuthorityRequest:
     properties:
@@ -563,14 +625,14 @@ definitions:
       signer_subject_id:
         format: uuid
         type: string
-      supersedes_id:
+      supersedes_authority_id:
         format: uuid
         type: string
       title:
         type: string
       valid_from:
         type: string
-      valid_to:
+      valid_until:
         type: string
     required:
     - command_id
@@ -675,21 +737,6 @@ definitions:
       version:
         example: 1
         type: integer
-    type: object
-  agreementuc.MerchantTermsProposal:
-    properties:
-      commission_max_bps:
-        $ref: '#/definitions/model.RateBPS'
-      commission_min_bps:
-        $ref: '#/definitions/model.RateBPS'
-      plan_ids:
-        items:
-          type: string
-        type: array
-      purchase_channels:
-        items:
-          $ref: '#/definitions/model.PurchaseChannel'
-        type: array
     type: object
   businesspartnerrs.CommandSuccessSchema:
     properties:
@@ -1113,8 +1160,6 @@ definitions:
     type: object
   checkoutprojection.SepRetryRequest:
     properties:
-      confirmed:
-        type: boolean
       disclosure_version:
         type: string
       mode:
@@ -1126,11 +1171,13 @@ definitions:
       previous_attempt_id:
         format: uuid
         type: string
+      retry_confirmed:
+        type: boolean
     required:
-    - confirmed
     - disclosure_version
     - mode
     - previous_attempt_id
+    - retry_confirmed
     type: object
   checkoutsessionrs.CancelResponseSchema:
     properties:
@@ -1169,7 +1216,7 @@ definitions:
     properties:
       currency:
         $ref: '#/definitions/model.Currency'
-      customer_phone:
+      customer_phone_number:
         description: |-
           CustomerPhone is the merchant-asserted customer phone. Its accepted format
           is determined by MerchantProfile.Jurisdiction in Core. REST does not
@@ -1179,6 +1226,12 @@ definitions:
         type: string
       customer_reference:
         maxLength: 256
+        type: string
+      external_outlet_id:
+        description: |-
+          OutletID is the Merchant-owned selling point. The authenticated terminal
+          outlet is authoritative; a mismatched body value is rejected.
+        format: uuid
         type: string
       idempotency_key:
         description: Distinct idempotency keys allow a new attempt after a terminal
@@ -1192,16 +1245,10 @@ definitions:
         description: MerchantState is optional opaque correlation; empty is valid.
         maxLength: 256
         type: string
-      outlet_id:
-        description: |-
-          OutletID is the Merchant-owned selling point. The authenticated terminal
-          outlet is authoritative; a mismatched body value is rejected.
-        format: uuid
-        type: string
       requested_amount_minor:
         minimum: 1
         type: integer
-      return_destination:
+      return_destination_name:
         description: |-
           ReturnDestination is a pre-registered lowercase kebab-case symbolic name
           matching ^[a-z0-9]+(-[a-z0-9]+)*$ (1..64).
@@ -1212,11 +1259,11 @@ definitions:
         type: string
     required:
     - currency
-    - customer_phone
+    - customer_phone_number
+    - external_outlet_id
     - merchant_order_id
-    - outlet_id
     - requested_amount_minor
-    - return_destination
+    - return_destination_name
     type: object
   checkoutsessionrs.CreditKindPreviewReasonSchema:
     properties:
@@ -1298,13 +1345,13 @@ definitions:
       otp_next_issue_at:
         example: "2026-10-18T12:02:00Z"
         type: string
-      replacement_created:
+      payment_retry_available:
+        type: boolean
+      replacement_attempt_created:
         type: boolean
       retry_after_seconds:
         example: 3
         type: integer
-      retry_payment_available:
-        type: boolean
       sep_retry:
         $ref: '#/definitions/checkoutprojection.SepRetryCandidateSchema'
       status:
@@ -1333,19 +1380,19 @@ definitions:
         type: string
       financing_plan:
         $ref: '#/definitions/checkoutsessionrs.FinancingPlanSchema'
+      financing_plan_code:
+        type: string
+      financing_plan_id:
+        format: uuid
+        type: string
+      financing_plan_version_id:
+        format: uuid
+        type: string
       initial_payment_required:
         type: boolean
       installment_count:
         example: 4
         type: integer
-      plan_code:
-        type: string
-      plan_id:
-        format: uuid
-        type: string
-      plan_version_id:
-        format: uuid
-        type: string
       preview_down_payment_amount_minor:
         type: integer
       preview_financed_amount_minor:
@@ -1364,12 +1411,12 @@ definitions:
     type: object
   checkoutsessionrs.HostedExternalConfirmRequestSchema:
     properties:
-      evaluation_generation:
+      expected_evaluation_generation:
         description: EvaluationGeneration is the offer version returned by GET / selection.
         example: 1
         minimum: 1
         type: integer
-      otp:
+      otp_code:
         description: OTP is the six-digit code delivered by SMS. Format is enforced
           by the use case.
         example: "123456"
@@ -1377,8 +1424,8 @@ definitions:
       sep_retry:
         $ref: '#/definitions/checkoutprojection.SepRetryRequest'
     required:
-    - evaluation_generation
-    - otp
+    - expected_evaluation_generation
+    - otp_code
     type: object
   checkoutsessionrs.HostedExternalConfirmResponseSchema:
     properties:
@@ -1489,14 +1536,14 @@ definitions:
     type: object
   checkoutsessionrs.HostedExternalOTPRequestSchema:
     properties:
-      evaluation_generation:
+      expected_evaluation_generation:
         example: 1
         minimum: 1
         type: integer
       sep_retry:
         $ref: '#/definitions/checkoutprojection.SepRetryRequest'
     required:
-    - evaluation_generation
+    - expected_evaluation_generation
     type: object
   checkoutsessionrs.HostedExternalOTPResponseSchema:
     properties:
@@ -1557,6 +1604,12 @@ definitions:
         type: integer
       financing_plan:
         $ref: '#/definitions/checkoutsessionrs.FinancingPlanSchema'
+      financing_plan_id:
+        format: uuid
+        type: string
+      financing_plan_version_id:
+        format: uuid
+        type: string
       installment_count:
         type: integer
       installments:
@@ -1573,12 +1626,6 @@ definitions:
         - denied
       payable_now_amount_minor:
         type: integer
-      plan_id:
-        format: uuid
-        type: string
-      plan_version_id:
-        format: uuid
-        type: string
       reason:
         $ref: '#/definitions/checkoutsessionrs.CreditKindPreviewReasonSchema'
       requested_amount_minor:
@@ -1880,6 +1927,16 @@ definitions:
     x-enum-varnames:
     - ApprovedOfferOutcome
     - DeniedOfferOutcome
+  condition.Kind:
+    enum:
+    - string
+    - integer
+    - boolean
+    type: string
+    x-enum-varnames:
+    - String
+    - Integer
+    - Boolean
   contractrs.CancelRequestSchema:
     properties:
       reason:
@@ -1904,92 +1961,90 @@ definitions:
       meta:
         $ref: '#/definitions/serdser.SuccessMetaNoPagination'
     type: object
-  creditallocationrs.GetEligibilitySuccessSchema:
+  creditallocationrs.CreditAllocationRuleResponseSchema:
     properties:
-      data:
-        $ref: '#/definitions/creditallocationuc.EligibilityOutput'
-      meta:
-        $ref: '#/definitions/serdser.SuccessMetaNoPagination'
+      created_at:
+        type: string
+      created_by:
+        type: string
+      credit_kind:
+        $ref: '#/definitions/model.CreditKind'
+      currency:
+        $ref: '#/definitions/model.Currency'
+      eligibility_id:
+        type: string
+      fixed_amount_minor:
+        type: integer
+      group_code:
+        type: string
+      id:
+        type: string
+      scope:
+        $ref: '#/definitions/model.CreditAllocationScope'
+      strategy:
+        $ref: '#/definitions/model.CreditAllocationStrategy'
+      version:
+        type: integer
     type: object
-  creditallocationrs.ImportEligibilitySuccessSchema:
+  creditallocationrs.CreditEligibilityEntryResponseSchema:
     properties:
-      data:
-        items:
-          $ref: '#/definitions/model.CreditEligibilityEntry'
-        type: array
-      meta:
-        $ref: '#/definitions/serdser.SuccessMetaNoPagination'
+      created_at:
+        type: string
+      created_by:
+        type: string
+      credit_owner_id:
+        type: string
+      id:
+        type: string
+      national_code:
+        type: string
     type: object
-  creditallocationrs.ListEligibilitySuccessSchema:
+  creditallocationrs.CreditGroupMembershipResponseSchema:
     properties:
-      data:
-        items:
-          $ref: '#/definitions/model.CreditEligibilityEntry'
-        type: array
-      meta:
-        $ref: '#/definitions/serdser.SuccessMetaNoPagination'
+      created_at:
+        type: string
+      created_by:
+        type: string
+      eligibility_id:
+        type: string
+      group_code:
+        type: string
+      version:
+        type: integer
     type: object
-  creditallocationrs.ListGroupsSuccessSchema:
+  creditallocationrs.CreditGroupResponseSchema:
     properties:
-      data:
-        items:
-          $ref: '#/definitions/model.CreditGroup'
-        type: array
-      meta:
-        $ref: '#/definitions/serdser.SuccessMetaNoPagination'
-    type: object
-  creditallocationrs.ListRequestsSuccessSchema:
-    properties:
-      data:
-        items:
-          $ref: '#/definitions/creditallocationuc.PendingRequest'
-        type: array
-      meta:
-        $ref: '#/definitions/serdser.SuccessMetaNoPagination'
-    type: object
-  creditallocationrs.ListRulesSuccessSchema:
-    properties:
-      data:
-        items:
-          $ref: '#/definitions/model.CreditAllocationRule'
-        type: array
-      meta:
-        $ref: '#/definitions/serdser.SuccessMetaNoPagination'
-    type: object
-  creditallocationrs.PutEligibilitySuccessSchema:
-    properties:
-      data:
-        items:
-          $ref: '#/definitions/model.CreditEligibilityEntry'
-        type: array
-      meta:
-        $ref: '#/definitions/serdser.SuccessMetaNoPagination'
-    type: object
-  creditallocationrs.PutGroupSuccessSchema:
-    properties:
-      data:
-        $ref: '#/definitions/model.CreditGroup'
-      meta:
-        $ref: '#/definitions/serdser.SuccessMetaNoPagination'
-    type: object
-  creditallocationrs.PutRuleSuccessSchema:
-    properties:
-      data:
-        $ref: '#/definitions/model.CreditAllocationRule'
-      meta:
-        $ref: '#/definitions/serdser.SuccessMetaNoPagination'
-    type: object
-  creditallocationrs.groupRequest:
-    properties:
+      code:
+        type: string
       enabled:
         type: boolean
       name:
         type: string
-    required:
-    - enabled
-    - name
+      updated_at:
+        type: string
+      updated_by:
+        type: string
     type: object
-  creditallocationuc.DefaultInput:
+  creditallocationrs.CreditRequestSummaryResponseSchema:
+    properties:
+      id:
+        format: uuid
+        type: string
+      reason_code:
+        type: string
+      requested_at:
+        type: string
+      status:
+        allOf:
+        - $ref: '#/definitions/model.CreditRequestStatus'
+        enum:
+        - pending
+        - processing
+        - approved
+        - rejected
+        - canceled
+    type: object
+  creditallocationrs.DefaultRequestSchema:
     properties:
       credit_kind:
         allOf:
@@ -2009,21 +2064,73 @@ definitions:
     - currency
     - enabled
     type: object
-  creditallocationuc.EligibilityInput:
+  creditallocationrs.EligibilityOutputResponseSchema:
+    properties:
+      entry:
+        $ref: '#/definitions/creditallocationrs.CreditEligibilityEntryResponseSchema'
+      membership:
+        $ref: '#/definitions/creditallocationrs.CreditGroupMembershipResponseSchema'
+    type: object
+  creditallocationrs.EligibilityRequestSchema:
     properties:
       group_code:
         type: string
       national_code:
         type: string
     type: object
-  creditallocationuc.EligibilityOutput:
+  creditallocationrs.GetEligibilitySuccessSchema:
     properties:
-      entry:
-        $ref: '#/definitions/model.CreditEligibilityEntry'
-      membership:
-        $ref: '#/definitions/model.CreditGroupMembership'
+      data:
+        $ref: '#/definitions/creditallocationrs.EligibilityOutputResponseSchema'
+      meta:
+        $ref: '#/definitions/serdser.SuccessMetaNoPagination'
     type: object
-  creditallocationuc.PendingRequest:
+  creditallocationrs.ImportEligibilitySuccessSchema:
+    properties:
+      data:
+        items:
+          $ref: '#/definitions/creditallocationrs.CreditEligibilityEntryResponseSchema'
+        type: array
+      meta:
+        $ref: '#/definitions/serdser.SuccessMetaNoPagination'
+    type: object
+  creditallocationrs.ListEligibilitySuccessSchema:
+    properties:
+      data:
+        items:
+          $ref: '#/definitions/creditallocationrs.CreditEligibilityEntryResponseSchema'
+        type: array
+      meta:
+        $ref: '#/definitions/serdser.SuccessMetaNoPagination'
+    type: object
+  creditallocationrs.ListGroupsSuccessSchema:
+    properties:
+      data:
+        items:
+          $ref: '#/definitions/creditallocationrs.CreditGroupResponseSchema'
+        type: array
+      meta:
+        $ref: '#/definitions/serdser.SuccessMetaNoPagination'
+    type: object
+  creditallocationrs.ListRequestsSuccessSchema:
+    properties:
+      data:
+        items:
+          $ref: '#/definitions/creditallocationrs.PendingRequestResponseSchema'
+        type: array
+      meta:
+        $ref: '#/definitions/serdser.SuccessMetaNoPagination'
+    type: object
+  creditallocationrs.ListRulesSuccessSchema:
+    properties:
+      data:
+        items:
+          $ref: '#/definitions/creditallocationrs.CreditAllocationRuleResponseSchema'
+        type: array
+      meta:
+        $ref: '#/definitions/serdser.SuccessMetaNoPagination'
+    type: object
+  creditallocationrs.PendingRequestResponseSchema:
     properties:
       credit_kind:
         $ref: '#/definitions/model.CreditKind'
@@ -2032,9 +2139,32 @@ definitions:
       customer_id:
         type: string
       request:
-        $ref: '#/definitions/model.CreditRequestSummary'
+        $ref: '#/definitions/creditallocationrs.CreditRequestSummaryResponseSchema'
     type: object
-  creditallocationuc.RuleInput:
+  creditallocationrs.PutEligibilitySuccessSchema:
+    properties:
+      data:
+        items:
+          $ref: '#/definitions/creditallocationrs.CreditEligibilityEntryResponseSchema'
+        type: array
+      meta:
+        $ref: '#/definitions/serdser.SuccessMetaNoPagination'
+    type: object
+  creditallocationrs.PutGroupSuccessSchema:
+    properties:
+      data:
+        $ref: '#/definitions/creditallocationrs.CreditGroupResponseSchema'
+      meta:
+        $ref: '#/definitions/serdser.SuccessMetaNoPagination'
+    type: object
+  creditallocationrs.PutRuleSuccessSchema:
+    properties:
+      data:
+        $ref: '#/definitions/creditallocationrs.CreditAllocationRuleResponseSchema'
+      meta:
+        $ref: '#/definitions/serdser.SuccessMetaNoPagination'
+    type: object
+  creditallocationrs.RuleRequestSchema:
     properties:
       credit_kind:
         allOf:
@@ -2072,6 +2202,16 @@ definitions:
     - currency
     - scope
     - strategy
+    type: object
+  creditallocationrs.groupRequest:
+    properties:
+      enabled:
+        type: boolean
+      name:
+        type: string
+    required:
+    - enabled
+    - name
     type: object
   customercreditrs.AssignAllSuccessSchema:
     properties:
@@ -2652,19 +2792,33 @@ definitions:
     x-enum-varnames:
     - CheckoutActionConfirmAndPay
     - CheckoutActionConfirmPurchase
-  dynamicpolicy.Scope:
-    properties:
-      id:
-        type: string
-      type:
-        type: string
-    type: object
   financingplanrs.DetailSuccessSchema:
     properties:
       data:
         $ref: '#/definitions/financingplanrs.detailResponse'
       meta:
         $ref: '#/definitions/serdser.SuccessMetaNoPagination'
+    type: object
+  financingplanrs.FinancingScheduleEntryRequestSchema:
+    properties:
+      due_kind:
+        allOf:
+        - $ref: '#/definitions/model.FinancingDueKind'
+        description: DueKind selects the due rule.
+      months:
+        description: Months is the month offset; only for MonthsAfterPurchaseFinancingDue.
+        type: integer
+      sequence:
+        description: Sequence is the 1-based installment number.
+        type: integer
+    type: object
+  financingplanrs.FinancingScheduleRequestSchema:
+    properties:
+      installments:
+        description: Installments lists one entry per installment in sequence order.
+        items:
+          $ref: '#/definitions/financingplanrs.FinancingScheduleEntryRequestSchema'
+        type: array
     type: object
   financingplanrs.ListSuccessSchema:
     properties:
@@ -2730,7 +2884,7 @@ definitions:
         type: integer
       schedule:
         allOf:
-        - $ref: '#/definitions/model.FinancingSchedule'
+        - $ref: '#/definitions/financingplanrs.FinancingScheduleRequestSchema'
         description: Schedule is optional; the canonical monthly schedule is derived
           when omitted.
     required:
@@ -2801,6 +2955,10 @@ definitions:
       created_by:
         format: uuid
         type: string
+      financing_plan_id:
+        example: 7f3d9a10-2b4c-4e5f-9a6b-1c2d3e4f5a6b
+        format: uuid
+        type: string
       id:
         example: 8e1a2b3c-4d5e-4f6a-8b7c-9d0e1f2a3b4c
         format: uuid
@@ -2811,10 +2969,6 @@ definitions:
       installment_count:
         example: 4
         type: integer
-      plan_id:
-        example: 7f3d9a10-2b4c-4e5f-9a6b-1c2d3e4f5a6b
-        format: uuid
-        type: string
       published:
         example: true
         type: boolean
@@ -2876,6 +3030,29 @@ definitions:
       status:
         $ref: '#/definitions/model.RepaymentBatchStatus'
     type: object
+  merchantcommercialtermsrs.CommercialTermsRequestSchema:
+    properties:
+      currencies:
+        items:
+          $ref: '#/definitions/model.Currency'
+        type: array
+      currency:
+        $ref: '#/definitions/model.Currency'
+      funding_models:
+        items:
+          $ref: '#/definitions/model.FundingModel'
+        type: array
+      max_purchase_amount_minor:
+        type: integer
+      max_tenure_months:
+        type: integer
+      risk_tier:
+        $ref: '#/definitions/model.RiskTier'
+      settlement_models:
+        items:
+          $ref: '#/definitions/model.SettlementModel'
+        type: array
+    type: object
   merchantcommercialtermsrs.SuccessSchema:
     properties:
       data:
@@ -2908,28 +3085,28 @@ definitions:
       agreement_id:
         format: uuid
         type: string
-      channel:
-        enum:
-        - online
-        - pos
-        - payment_link
-        type: string
       command_id:
         format: uuid
         type: string
       financing_plan_version_id:
         format: uuid
         type: string
+      purchase_channel:
+        enum:
+        - online
+        - pos
+        - payment_link
+        type: string
       reason:
         maxLength: 512
         type: string
       terms:
-        $ref: '#/definitions/model.MerchantCommercialTerms'
+        $ref: '#/definitions/merchantcommercialtermsrs.CommercialTermsRequestSchema'
     required:
     - agreement_id
-    - channel
     - command_id
     - financing_plan_version_id
+    - purchase_channel
     - reason
     - terms
     type: object
@@ -3019,14 +3196,14 @@ definitions:
     type: object
   merchanteligibilityrs.channelCatalogEntryResponse:
     properties:
-      channel:
+      eligibility:
+        $ref: '#/definitions/merchanteligibilityrs.channelEligibilityResponse'
+      purchase_channel:
         enum:
         - pos
         - online
         - payment_link
         type: string
-      eligibility:
-        $ref: '#/definitions/merchanteligibilityrs.channelEligibilityResponse'
       requestable:
         type: boolean
       selectable_for_initial_participation:
@@ -3045,13 +3222,6 @@ definitions:
     type: object
   merchanteligibilityrs.channelEligibilityResponse:
     properties:
-      channel:
-        enum:
-        - pos
-        - online
-        - payment_link
-        example: pos
-        type: string
       decided_at:
         example: "2026-12-05T10:05:00Z"
         type: string
@@ -3060,6 +3230,13 @@ definitions:
         type: string
       merchant_profile_id:
         format: uuid
+        type: string
+      purchase_channel:
+        enum:
+        - pos
+        - online
+        - payment_link
+        example: pos
         type: string
       requested_at:
         example: "2026-12-05T10:00:00Z"
@@ -3191,7 +3368,7 @@ definitions:
     type: object
   merchanteligibilityrs.requestChannelRequest:
     properties:
-      channel:
+      purchase_channel:
         description: Channel is the purchase channel to request.
         enum:
         - pos
@@ -3200,25 +3377,25 @@ definitions:
         example: pos
         type: string
     required:
-    - channel
+    - purchase_channel
     type: object
   merchanteligibilityrs.requestFinancingRequest:
     properties:
       command_id:
         format: uuid
         type: string
-      financing_plan_version_id:
-        format: uuid
-        type: string
-      plan_code:
+      financing_plan_code:
         description: PlanCode is the code of a requestable financing plan.
         example: pay_in_4_upfront
         maxLength: 64
         type: string
+      financing_plan_version_id:
+        format: uuid
+        type: string
     required:
     - command_id
+    - financing_plan_code
     - financing_plan_version_id
-    - plan_code
     type: object
   merchanteligibilityrs.ruleResponse:
     properties:
@@ -3252,6 +3429,47 @@ definitions:
       meta:
         $ref: '#/definitions/serdser.SuccessMetaNoPagination'
     type: object
+  merchantparticipationrs.AgreementSummaryResponseSchema:
+    properties:
+      acceptance_required:
+        type: boolean
+      effective:
+        type: boolean
+      pending_agreement_id:
+        format: uuid
+        type: string
+      status:
+        $ref: '#/definitions/model.AgreementStatus'
+    type: object
+  merchantparticipationrs.AutoActivatePointOutputResponseSchema:
+    properties:
+      acceptance_point_id:
+        type: string
+      revision:
+        type: integer
+      status:
+        $ref: '#/definitions/model.MerchantAcceptancePointStatus'
+    type: object
+  merchantparticipationrs.ChannelSummaryResponseSchema:
+    properties:
+      purchase_channel:
+        $ref: '#/definitions/model.PurchaseChannel'
+      status:
+        $ref: '#/definitions/model.EligibilityStatus'
+    type: object
+  merchantparticipationrs.FinancingSummaryResponseSchema:
+    properties:
+      current:
+        type: boolean
+      financing_plan_id:
+        format: uuid
+        type: string
+      financing_plan_version_id:
+        format: uuid
+        type: string
+      status:
+        $ref: '#/definitions/model.EligibilityStatus'
+    type: object
   merchantparticipationrs.MerchantListSuccessSchema:
     properties:
       data:
@@ -3268,6 +3486,250 @@ definitions:
       meta:
         $ref: '#/definitions/serdser.SuccessMetaNoPagination'
     type: object
+  merchantparticipationrs.OnboardingDocumentResponseSchema:
+    properties:
+      acknowledged:
+        type: boolean
+      approval_revision:
+        type: integer
+      document_sha256:
+        type: string
+      effective:
+        type: boolean
+      financing_plan_version_id:
+        format: uuid
+        type: string
+      id:
+        format: uuid
+        type: string
+      master_agreement_id:
+        format: uuid
+        type: string
+      status:
+        $ref: '#/definitions/model.AgreementStatus'
+      template_id:
+        format: uuid
+        type: string
+      template_version:
+        type: integer
+      terms_current:
+        description: TermsCurrent is omitted when current commercial terms were not
+          evaluated.
+        type: boolean
+    type: object
+  merchantparticipationrs.OnboardingDraftResponseSchema:
+    properties:
+      id:
+        format: uuid
+        type: string
+      revision:
+        type: integer
+      sales_channel_id:
+        type: string
+      sealed:
+        type: boolean
+    type: object
+  merchantparticipationrs.OnboardingEligibilityResponseSchema:
+    properties:
+      admin_suspended:
+        type: boolean
+      control_revision:
+        type: integer
+      current:
+        type: boolean
+      financing_plan_code:
+        type: string
+      financing_plan_id:
+        format: uuid
+        type: string
+      financing_plan_version_id:
+        format: uuid
+        type: string
+      merchant_paused:
+        type: boolean
+      revision:
+        type: integer
+      source:
+        $ref: '#/definitions/model.PointEligibilitySource'
+      status:
+        $ref: '#/definitions/model.EligibilityStatus'
+      terms_available:
+        description: TermsAvailable is omitted when commercial terms were not evaluated.
+        type: boolean
+    type: object
+  merchantparticipationrs.OnboardingPaymentLinksResponseSchema:
+    properties:
+      prepared_count:
+        type: integer
+      published_count:
+        type: integer
+      usable_published_count:
+        type: integer
+      valid_published_count:
+        type: integer
+    type: object
+  merchantparticipationrs.OnboardingPointResponseSchema:
+    properties:
+      annexes:
+        items:
+          $ref: '#/definitions/merchantparticipationrs.OnboardingDocumentResponseSchema'
+        type: array
+      ever_activated:
+        type: boolean
+      financing_plan_eligibilities:
+        items:
+          $ref: '#/definitions/merchantparticipationrs.OnboardingEligibilityResponseSchema'
+        type: array
+      id:
+        format: uuid
+        type: string
+      lifecycle_revision:
+        type: integer
+      onboarding_complete:
+        type: boolean
+      payment_links:
+        $ref: '#/definitions/merchantparticipationrs.OnboardingPaymentLinksResponseSchema'
+      sales_channel_id:
+        type: string
+      selected:
+        type: boolean
+      status:
+        $ref: '#/definitions/model.MerchantAcceptancePointStatus'
+    type: object
+  merchantparticipationrs.OnboardingProfileResponseSchema:
+    properties:
+      commercial_status:
+        $ref: '#/definitions/model.MerchantCommercialStatus'
+      id:
+        format: uuid
+        type: string
+      status:
+        $ref: '#/definitions/model.MerchantStatus'
+    type: object
+  merchantparticipationrs.OnboardingReadinessResponseSchema:
+    properties:
+      commercial_publication_status:
+        enum:
+        - unknown
+        - ready
+        - blocked
+        type: string
+      commercial_terms:
+        enum:
+        - unconfirmed
+        - snapshot_available
+        type: string
+      operational_ready:
+        type: boolean
+      settlement_observed_at:
+        type: string
+      settlement_readiness:
+        enum:
+        - unknown
+        - ready
+        - not_configured
+        - not_ready
+        - destination_changed
+        type: string
+    type: object
+  merchantparticipationrs.OnboardingReviewSummaryResponseSchema:
+    properties:
+      reason_code:
+        type: string
+      revision:
+        type: integer
+      stage:
+        type: string
+      status:
+        allOf:
+        - $ref: '#/definitions/model.OnboardingReviewStatus'
+        enum:
+        - retryable
+        - review_required
+        - retry_approved
+        - rejected
+        - resolved
+    type: object
+  merchantparticipationrs.OnboardingStatusResponseSchema:
+    properties:
+      acceptance_points:
+        items:
+          $ref: '#/definitions/merchantparticipationrs.OnboardingPointResponseSchema'
+        type: array
+      agreement_documents_access:
+        enum:
+        - available
+        - restricted
+        type: string
+      application_review:
+        $ref: '#/definitions/merchantparticipationrs.OnboardingReviewSummaryResponseSchema'
+      blockers:
+        items:
+          $ref: '#/definitions/merchantparticipationrs.StatusBlockerResponseSchema'
+        type: array
+      can_issue_payment_link:
+        type: boolean
+      can_issue_preview_payment_link:
+        type: boolean
+      completed_stages:
+        items:
+          type: string
+        type: array
+      current_stage:
+        type: string
+      draft:
+        $ref: '#/definitions/merchantparticipationrs.OnboardingDraftResponseSchema'
+      master_agreement:
+        $ref: '#/definitions/merchantparticipationrs.OnboardingDocumentResponseSchema'
+      merchant_profile:
+        $ref: '#/definitions/merchantparticipationrs.OnboardingProfileResponseSchema'
+      new_commitment_allowed:
+        type: boolean
+      next_actions:
+        items:
+          type: string
+        type: array
+      onboarding_complete:
+        type: boolean
+      publication_ready_plans:
+        items:
+          $ref: '#/definitions/merchantparticipationrs.publicationReadyPlanResponse'
+        type: array
+      purchase_available:
+        type: boolean
+      readiness:
+        $ref: '#/definitions/merchantparticipationrs.OnboardingReadinessResponseSchema'
+    type: object
+  merchantparticipationrs.ParticipationSummaryResponseSchema:
+    properties:
+      exists:
+        type: boolean
+      request_id:
+        format: uuid
+        type: string
+      status:
+        $ref: '#/definitions/model.MerchantParticipationRequestStatus'
+    type: object
+  merchantparticipationrs.ProfileSummaryResponseSchema:
+    properties:
+      exists:
+        type: boolean
+      status:
+        $ref: '#/definitions/model.MerchantStatus'
+    type: object
+  merchantparticipationrs.ReadinessSummaryResponseSchema:
+    properties:
+      commercial_terms_ready:
+        type: boolean
+      has_local_selling_outlet:
+        type: boolean
+      local_ready:
+        type: boolean
+      settlement_readiness:
+        enum:
+        - unknown
+        type: string
+    type: object
   merchantparticipationrs.ReviewSuccessSchema:
     properties:
       data:
@@ -3275,10 +3737,42 @@ definitions:
       meta:
         $ref: '#/definitions/serdser.SuccessMetaNoPagination'
     type: object
+  merchantparticipationrs.StatusBlockerResponseSchema:
+    properties:
+      code:
+        type: string
+    type: object
+  merchantparticipationrs.StatusOutputResponseSchema:
+    properties:
+      agreement:
+        $ref: '#/definitions/merchantparticipationrs.AgreementSummaryResponseSchema'
+      blockers:
+        items:
+          $ref: '#/definitions/merchantparticipationrs.StatusBlockerResponseSchema'
+        type: array
+      financing_eligibility:
+        items:
+          $ref: '#/definitions/merchantparticipationrs.FinancingSummaryResponseSchema'
+        type: array
+      merchant_profile:
+        $ref: '#/definitions/merchantparticipationrs.ProfileSummaryResponseSchema'
+      next_actions:
+        items:
+          type: string
+        type: array
+      participation:
+        $ref: '#/definitions/merchantparticipationrs.ParticipationSummaryResponseSchema'
+      purchase_channel_eligibility:
+        items:
+          $ref: '#/definitions/merchantparticipationrs.ChannelSummaryResponseSchema'
+        type: array
+      readiness:
+        $ref: '#/definitions/merchantparticipationrs.ReadinessSummaryResponseSchema'
+    type: object
   merchantparticipationrs.StatusSuccessSchema:
     properties:
       data:
-        $ref: '#/definitions/merchantparticipationuc.StatusOutput'
+        $ref: '#/definitions/merchantparticipationrs.StatusOutputResponseSchema'
       meta:
         $ref: '#/definitions/serdser.SuccessMetaNoPagination'
     type: object
@@ -3302,13 +3796,13 @@ definitions:
         type: string
       actor_type:
         $ref: '#/definitions/model.DecisionActorType'
+      application_id:
+        format: uuid
+        type: string
       command_id:
         format: uuid
         type: string
-      draft_id:
-        format: uuid
-        type: string
-      merchant_id:
+      external_merchant_id:
         format: uuid
         type: string
       occurred_at:
@@ -3340,10 +3834,10 @@ definitions:
     type: object
   merchantparticipationrs.adminOnboardingDetailResponse:
     properties:
+      onboarding_status:
+        $ref: '#/definitions/merchantparticipationrs.OnboardingStatusResponseSchema'
       review:
         $ref: '#/definitions/merchantparticipationrs.adminOnboardingApplicationReviewResponse'
-      wizard:
-        $ref: '#/definitions/merchantparticipationuc.OnboardingWizardStatus'
     type: object
   merchantparticipationrs.adminOnboardingListEnvelope:
     properties:
@@ -3356,14 +3850,14 @@ definitions:
     type: object
   merchantparticipationrs.adminOnboardingListItemResponse:
     properties:
+      application_id:
+        format: uuid
+        type: string
       created_at:
         type: string
       details:
         $ref: '#/definitions/merchantparticipationrs.adminOnboardingDetailResponse'
-      draft_id:
-        format: uuid
-        type: string
-      merchant_id:
+      external_merchant_id:
         format: uuid
         type: string
       status:
@@ -3581,15 +4075,15 @@ definitions:
       draft_id:
         format: uuid
         type: string
-      draft_revision:
+      expected_draft_revision:
         type: integer
-      merchant_id:
+      external_merchant_id:
         format: uuid
         type: string
     required:
     - draft_id
-    - draft_revision
-    - merchant_id
+    - expected_draft_revision
+    - external_merchant_id
     type: object
   merchantparticipationrs.developmentPointEnvelope:
     properties:
@@ -3657,14 +4151,14 @@ definitions:
         items:
           $ref: '#/definitions/merchantparticipationrs.onboardingPlanOptionResponse'
         type: array
+      onboarding_status:
+        $ref: '#/definitions/merchantparticipationrs.OnboardingStatusResponseSchema'
       performed_stages:
         items:
           type: string
         type: array
       waiting_for:
         type: string
-      wizard:
-        $ref: '#/definitions/merchantparticipationuc.OnboardingWizardStatus'
     type: object
   merchantparticipationrs.onboardingChannelRequest:
     properties:
@@ -3722,6 +4216,12 @@ definitions:
         $ref: '#/definitions/model.CreditKind'
       currency:
         $ref: '#/definitions/model.Currency'
+      financing_plan_id:
+        format: uuid
+        type: string
+      financing_plan_version_id:
+        format: uuid
+        type: string
       initial_payment_required:
         type: boolean
       installment_count:
@@ -3731,12 +4231,6 @@ definitions:
       max_repayment_tenure_months:
         type: integer
       name:
-        type: string
-      plan_id:
-        format: uuid
-        type: string
-      plan_version_id:
-        format: uuid
         type: string
       settlement_schedule:
         items:
@@ -3821,13 +4315,13 @@ definitions:
   merchantparticipationrs.onboardingWizardStatusEnvelope:
     properties:
       data:
-        $ref: '#/definitions/merchantparticipationuc.OnboardingWizardStatus'
+        $ref: '#/definitions/merchantparticipationrs.OnboardingStatusResponseSchema'
       meta:
         $ref: '#/definitions/serdser.SuccessMetaNoPagination'
     type: object
   merchantparticipationrs.participationStatusRequest:
     properties:
-      outlet_id:
+      external_outlet_id:
         format: uuid
         type: string
       reason_codes:
@@ -3864,7 +4358,7 @@ definitions:
   merchantparticipationrs.pointActivationEnvelope:
     properties:
       data:
-        $ref: '#/definitions/merchantparticipationuc.AutoActivatePointOutput'
+        $ref: '#/definitions/merchantparticipationrs.AutoActivatePointOutputResponseSchema'
       meta:
         $ref: '#/definitions/serdser.SuccessMetaNoPagination'
     type: object
@@ -3885,16 +4379,16 @@ definitions:
     type: object
   merchantparticipationrs.pointEligibilityRequest:
     properties:
-      merchant_id:
+      acceptance_point_id:
         format: uuid
         type: string
-      plan_id:
+      external_merchant_id:
         format: uuid
         type: string
-      plan_version_id:
+      financing_plan_id:
         format: uuid
         type: string
-      point_id:
+      financing_plan_version_id:
         format: uuid
         type: string
       status:
@@ -3904,25 +4398,25 @@ definitions:
         - approved
         - revoked
     required:
-    - merchant_id
-    - plan_id
-    - plan_version_id
-    - point_id
+    - acceptance_point_id
+    - external_merchant_id
+    - financing_plan_id
+    - financing_plan_version_id
     - status
     type: object
   merchantparticipationrs.pointEligibilityResponse:
     properties:
-      channel:
+      acceptance_point_id:
+        format: uuid
+        type: string
+      financing_plan_version_id:
+        format: uuid
+        type: string
+      purchase_channel:
         allOf:
         - $ref: '#/definitions/model.PurchaseChannel'
         enum:
         - payment_link
-      plan_version_id:
-        format: uuid
-        type: string
-      point_id:
-        format: uuid
-        type: string
       revision:
         type: integer
       source:
@@ -3963,6 +4457,9 @@ definitions:
     type: object
   merchantparticipationrs.pointLifecycleResponse:
     properties:
+      acceptance_point_id:
+        format: uuid
+        type: string
       actor_subject_id:
         format: uuid
         type: string
@@ -3974,16 +4471,13 @@ definitions:
       context_id:
         format: uuid
         type: string
-      from:
-        $ref: '#/definitions/model.MerchantAcceptancePointStatus'
-      merchant_id:
+      external_merchant_id:
         format: uuid
         type: string
       occurred_at:
         type: string
-      point_id:
-        format: uuid
-        type: string
+      previous_status:
+        $ref: '#/definitions/model.MerchantAcceptancePointStatus'
       reason:
         type: string
       revision:
@@ -4018,25 +4512,25 @@ definitions:
     type: object
   merchantparticipationrs.pointPlanLifecycleResponse:
     properties:
+      acceptance_point_id:
+        format: uuid
+        type: string
       admin_suspended:
         type: boolean
       control_revision:
         type: integer
+      financing_plan_id:
+        format: uuid
+        type: string
       merchant_paused:
         type: boolean
-      plan_id:
-        format: uuid
-        type: string
-      point_id:
-        format: uuid
-        type: string
     type: object
   merchantparticipationrs.publicationReadyPlanResponse:
     properties:
-      plan_id:
+      financing_plan_id:
         format: uuid
         type: string
-      plan_version_id:
+      financing_plan_version_id:
         format: uuid
         type: string
     type: object
@@ -4082,7 +4576,7 @@ definitions:
     type: object
   merchantparticipationrs.selectOnboardingPlansRequest:
     properties:
-      plan_version_ids:
+      financing_plan_version_ids:
         items:
           format: uuid
           type: string
@@ -4090,7 +4584,7 @@ definitions:
         minItems: 1
         type: array
     required:
-    - plan_version_ids
+    - financing_plan_version_ids
     type: object
   merchantparticipationrs.submitRequest:
     properties:
@@ -4142,264 +4636,11 @@ definitions:
     - requested_financing_plan_codes
     - requested_purchase_channels
     type: object
-  merchantparticipationuc.AgreementSummary:
-    properties:
-      acceptance_required:
-        type: boolean
-      effective:
-        type: boolean
-      pending_agreement_id:
-        format: uuid
-        type: string
-      status:
-        $ref: '#/definitions/model.AgreementStatus'
-    type: object
-  merchantparticipationuc.AutoActivatePointOutput:
-    properties:
-      point_id:
-        type: string
-      revision:
-        type: integer
-      status:
-        $ref: '#/definitions/model.MerchantAcceptancePointStatus'
-    type: object
-  merchantparticipationuc.ChannelSummary:
-    properties:
-      channel:
-        $ref: '#/definitions/model.PurchaseChannel'
-      status:
-        $ref: '#/definitions/model.EligibilityStatus'
-    type: object
-  merchantparticipationuc.FinancingSummary:
-    properties:
-      current:
-        type: boolean
-      financing_plan_id:
-        format: uuid
-        type: string
-      financing_plan_version_id:
-        format: uuid
-        type: string
-      status:
-        $ref: '#/definitions/model.EligibilityStatus'
-    type: object
-  merchantparticipationuc.OnboardingReviewSummary:
-    properties:
-      reason_code:
-        type: string
-      revision:
-        type: integer
-      stage:
-        type: string
-      status:
-        allOf:
-        - $ref: '#/definitions/model.OnboardingReviewStatus'
-        enum:
-        - retryable
-        - review_required
-        - retry_approved
-        - rejected
-        - resolved
-    type: object
-  merchantparticipationuc.OnboardingWizardDocument:
-    properties:
-      acknowledged:
-        type: boolean
-      approval_revision:
-        type: integer
-      document_sha256:
-        type: string
-      effective:
-        type: boolean
-      id:
-        format: uuid
-        type: string
-      master_id:
-        format: uuid
-        type: string
-      plan_version_id:
-        format: uuid
-        type: string
-      status:
-        $ref: '#/definitions/model.AgreementStatus'
-      template_id:
-        format: uuid
-        type: string
-      template_version:
-        type: integer
-      terms_current:
-        description: TermsCurrent is omitted when current commercial terms were not
-          evaluated.
-        type: boolean
-    type: object
-  merchantparticipationuc.OnboardingWizardPoint:
-    properties:
-      annexes:
-        items:
-          $ref: '#/definitions/merchantparticipationuc.OnboardingWizardDocument'
-        type: array
-      eligibility:
-        items:
-          $ref: '#/definitions/repo.OnboardingWizardEligibility'
-        type: array
-      ever_activated:
-        type: boolean
-      id:
-        format: uuid
-        type: string
-      lifecycle_revision:
-        type: integer
-      onboarding_complete:
-        type: boolean
-      payment_links:
-        $ref: '#/definitions/repo.OnboardingWizardPaymentLinks'
-      sales_channel_id:
-        type: string
-      selected:
-        type: boolean
-      status:
-        $ref: '#/definitions/model.MerchantAcceptancePointStatus'
-    type: object
-  merchantparticipationuc.OnboardingWizardReadiness:
-    properties:
-      commercial_terms:
-        enum:
-        - unconfirmed
-        - snapshot_available
-        type: string
-      operational_ready:
-        type: boolean
-      publication_commercial:
-        enum:
-        - unknown
-        - ready
-        - blocked
-        type: string
-      settlement_observed_at:
-        type: string
-      settlement_readiness:
-        enum:
-        - unknown
-        - ready
-        - not_configured
-        - not_ready
-        - destination_changed
-        type: string
-    type: object
-  merchantparticipationuc.OnboardingWizardStatus:
-    properties:
-      acceptance_points:
-        items:
-          $ref: '#/definitions/merchantparticipationuc.OnboardingWizardPoint'
-        type: array
-      agreement_documents_access:
-        enum:
-        - available
-        - restricted
-        type: string
-      application_review:
-        $ref: '#/definitions/merchantparticipationuc.OnboardingReviewSummary'
-      blockers:
-        items:
-          $ref: '#/definitions/merchantparticipationuc.StatusBlocker'
-        type: array
-      can_issue_payment_link:
-        type: boolean
-      can_issue_preview_payment_link:
-        type: boolean
-      completed_stages:
-        items:
-          type: string
-        type: array
-      current_stage:
-        type: string
-      draft:
-        $ref: '#/definitions/repo.OnboardingWizardDraft'
-      master_agreement:
-        $ref: '#/definitions/merchantparticipationuc.OnboardingWizardDocument'
-      merchant_profile:
-        $ref: '#/definitions/repo.OnboardingWizardProfile'
-      new_commitment_allowed:
-        type: boolean
-      next_actions:
-        items:
-          type: string
-        type: array
-      onboarding_complete:
-        type: boolean
-      publication_ready_plans:
-        items:
-          $ref: '#/definitions/merchantparticipationrs.publicationReadyPlanResponse'
-        type: array
-      purchase_available:
-        type: boolean
-      readiness:
-        $ref: '#/definitions/merchantparticipationuc.OnboardingWizardReadiness'
-    type: object
-  merchantparticipationuc.ParticipationSummary:
-    properties:
-      exists:
-        type: boolean
-      request_id:
-        format: uuid
-        type: string
-      status:
-        $ref: '#/definitions/model.MerchantParticipationRequestStatus'
-    type: object
-  merchantparticipationuc.ProfileSummary:
-    properties:
-      exists:
-        type: boolean
-      status:
-        $ref: '#/definitions/model.MerchantStatus'
-    type: object
-  merchantparticipationuc.ReadinessSummary:
-    properties:
-      commercial_terms_ready:
-        type: boolean
-      has_local_selling_outlet:
-        type: boolean
-      local_ready:
-        type: boolean
-      settlement_readiness:
-        enum:
-        - unknown
-        type: string
-    type: object
-  merchantparticipationuc.StatusBlocker:
-    properties:
-      code:
-        type: string
-    type: object
-  merchantparticipationuc.StatusOutput:
-    properties:
-      agreement:
-        $ref: '#/definitions/merchantparticipationuc.AgreementSummary'
-      blockers:
-        items:
-          $ref: '#/definitions/merchantparticipationuc.StatusBlocker'
-        type: array
-      financing_eligibility:
-        items:
-          $ref: '#/definitions/merchantparticipationuc.FinancingSummary'
-        type: array
-      merchant_profile:
-        $ref: '#/definitions/merchantparticipationuc.ProfileSummary'
-      next_actions:
-        items:
-          type: string
-        type: array
-      participation:
-        $ref: '#/definitions/merchantparticipationuc.ParticipationSummary'
-      purchase_channel_eligibility:
-        items:
-          $ref: '#/definitions/merchantparticipationuc.ChannelSummary'
-        type: array
-      readiness:
-        $ref: '#/definitions/merchantparticipationuc.ReadinessSummary'
-    type: object
   merchantpaymentlinkrs.CreateRequestSchema:
     properties:
+      acceptance_point_id:
+        format: uuid
+        type: string
       expected_activation_revision:
         example: 1
         minimum: 1
@@ -4408,12 +4649,12 @@ definitions:
         example: 8e1a2b3c-4d5e-4f6a-8b7c-9d0e1f2a3b4c
         format: uuid
         type: string
-      point_id:
-        format: uuid
-        type: string
     type: object
   merchantpaymentlinkrs.CreateResponseSchema:
     properties:
+      acceptance_point_id:
+        format: uuid
+        type: string
       activation_revision:
         example: 1
         minimum: 1
@@ -4430,9 +4671,6 @@ definitions:
         example: 7f3d9a10-2b4c-4e5f-9a6b-1c2d3e4f5a6b
         format: uuid
         type: string
-      point_id:
-        format: uuid
-        type: string
       preview_only:
         example: false
         type: boolean
@@ -4446,7 +4684,7 @@ definitions:
       replayed:
         example: false
         type: boolean
-      root_link_id:
+      root_payment_link_id:
         example: 7f3d9a10-2b4c-4e5f-9a6b-1c2d3e4f5a6b
         format: uuid
         type: string
@@ -4489,6 +4727,9 @@ definitions:
     type: object
   merchantpaymentlinkrs.LinkResponseSchema:
     properties:
+      acceptance_point_id:
+        format: uuid
+        type: string
       activation_revision:
         example: 1
         minimum: 1
@@ -4511,9 +4752,6 @@ definitions:
       lifecycle_usable:
         example: true
         type: boolean
-      point_id:
-        format: uuid
-        type: string
       preview_only:
         example: false
         type: boolean
@@ -4521,7 +4759,7 @@ definitions:
         allOf:
         - $ref: '#/definitions/model.PurchaseChannel'
         example: payment_link
-      root_link_id:
+      root_payment_link_id:
         example: 7f3d9a10-2b4c-4e5f-9a6b-1c2d3e4f5a6b
         format: uuid
         type: string
@@ -4556,11 +4794,11 @@ definitions:
       revoked_at:
         example: "2026-08-09T12:00:00Z"
         type: string
-      revoked_ids:
+      revoked_payment_link_ids:
         items:
           type: string
         type: array
-      root_link_id:
+      root_payment_link_id:
         example: 7f3d9a10-2b4c-4e5f-9a6b-1c2d3e4f5a6b
         format: uuid
         type: string
@@ -4581,6 +4819,9 @@ definitions:
     type: object
   merchantpaymentlinkrs.RotateResponseSchema:
     properties:
+      acceptance_point_id:
+        format: uuid
+        type: string
       activation_revision:
         example: 1
         minimum: 1
@@ -4591,9 +4832,6 @@ definitions:
         type: string
       id:
         example: 7f3d9a10-2b4c-4e5f-9a6b-1c2d3e4f5a6b
-        format: uuid
-        type: string
-      point_id:
         format: uuid
         type: string
       preview_only:
@@ -4607,7 +4845,7 @@ definitions:
         type: boolean
       retiring:
         $ref: '#/definitions/merchantpaymentlinkrs.retiringLinkResponse'
-      root_link_id:
+      root_payment_link_id:
         example: 7f3d9a10-2b4c-4e5f-9a6b-1c2d3e4f5a6b
         format: uuid
         type: string
@@ -4662,6 +4900,10 @@ definitions:
           name, not a source of truth.
         example: Tehran Main Store
         type: string
+      external_outlet_id:
+        example: 6ba7b811-9dad-11d1-80b4-00c04fd430c8
+        format: uuid
+        type: string
       id:
         example: 3fa85f64-5717-4562-b3fc-2c963f66afa6
         format: uuid
@@ -4672,10 +4914,6 @@ definitions:
         example: IR
       order_preparation_only:
         type: boolean
-      outlet_id:
-        example: 6ba7b811-9dad-11d1-80b4-00c04fd430c8
-        format: uuid
-        type: string
       presences:
         items:
           $ref: '#/definitions/model.OutletPresence'
@@ -4727,7 +4965,7 @@ definitions:
         allOf:
         - $ref: '#/definitions/model.Jurisdiction'
         example: IR
-      max_amount_minor:
+      max_purchase_amount_minor:
         example: 500000000
         type: integer
       max_tenure_months:
@@ -4819,40 +5057,40 @@ definitions:
     type: object
   merchantrs.pointSaleResponse:
     properties:
+      acceptance_point_id:
+        format: uuid
+        type: string
       credit_kind:
         $ref: '#/definitions/model.CreditKind'
       description:
         type: string
       financed_amount_minor:
         type: integer
+      financing_plan_code:
+        type: string
+      financing_plan_id:
+        format: uuid
+        type: string
+      financing_plan_version_id:
+        format: uuid
+        type: string
       merchant_display_name:
         type: string
       payout_observations:
         items:
           $ref: '#/definitions/merchantrs.salePayoutObservationResponse'
         type: array
-      plan_code:
-        type: string
-      plan_id:
-        format: uuid
-        type: string
-      plan_version_id:
-        format: uuid
-        type: string
-      point_id:
-        format: uuid
-        type: string
       receipt_id:
         format: uuid
         type: string
-      settlement_payable_minor:
+      settlement_payable_amount_minor:
         type: integer
       settlement_plan_status:
         allOf:
         - $ref: '#/definitions/model.MerchantSettlementPlanStatus'
         description: Plan status is not payout status; see settlement details for
           actual payout evidence.
-      upfront_received_minor:
+      upfront_received_amount_minor:
         type: integer
     type: object
   merchantrs.salePayoutObservationResponse:
@@ -5180,13 +5418,13 @@ definitions:
         items:
           type: object
         type: array
-      plan_id:
-        example: 5a1e28ba-2fa1-11d2-883f-0016d3cca427
-        format: uuid
-        type: string
       sequence:
         example: 1
         type: integer
+      settlement_plan_id:
+        example: 5a1e28ba-2fa1-11d2-883f-0016d3cca427
+        format: uuid
+        type: string
       share_bps:
         example: 5000
         type: integer
@@ -5324,7 +5562,7 @@ definitions:
     type: object
   merchantterminalrs.ProvisionRequestSchema:
     properties:
-      channel:
+      purchase_channel:
         description: Channel is the explicitly selected checkout channel for this
           terminal.
         enum:
@@ -5333,7 +5571,7 @@ definitions:
         example: online
         type: string
     required:
-    - channel
+    - purchase_channel
     type: object
   merchantterminalrs.ProvisionResponseSchema:
     properties:
@@ -5561,31 +5799,6 @@ definitions:
     - ActiveCreditAccountStatus
     - ExpiredCreditAccountStatus
     - RevokedCreditAccountStatus
-  model.CreditAllocationRule:
-    properties:
-      created_at:
-        type: string
-      created_by:
-        type: string
-      credit_kind:
-        $ref: '#/definitions/model.CreditKind'
-      currency:
-        $ref: '#/definitions/model.Currency'
-      eligibility_id:
-        type: string
-      fixed_amount_minor:
-        type: integer
-      group_code:
-        type: string
-      id:
-        type: string
-      scope:
-        $ref: '#/definitions/model.CreditAllocationScope'
-      strategy:
-        $ref: '#/definitions/model.CreditAllocationStrategy'
-      version:
-        type: integer
-    type: object
   model.CreditAllocationScope:
     enum:
     - default
@@ -5610,45 +5823,6 @@ definitions:
     - RiskBasedCreditAllocationStrategy
     - DenyCreditAllocationStrategy
     - InheritCreditAllocationStrategy
-  model.CreditEligibilityEntry:
-    properties:
-      created_at:
-        type: string
-      created_by:
-        type: string
-      credit_owner_id:
-        type: string
-      id:
-        type: string
-      national_code:
-        type: string
-    type: object
-  model.CreditGroup:
-    properties:
-      code:
-        type: string
-      enabled:
-        type: boolean
-      name:
-        type: string
-      updated_at:
-        type: string
-      updated_by:
-        type: string
-    type: object
-  model.CreditGroupMembership:
-    properties:
-      created_at:
-        type: string
-      created_by:
-        type: string
-      eligibility_id:
-        type: string
-      group_code:
-        type: string
-      version:
-        type: integer
-    type: object
   model.CreditKind:
     enum:
     - pay_in_installments
@@ -5813,29 +5987,6 @@ definitions:
     - InactiveMerchantCommercialStatus
     - SuspendedMerchantCommercialStatus
     - ClosedMerchantCommercialStatus
-  model.MerchantCommercialTerms:
-    properties:
-      currencies:
-        items:
-          $ref: '#/definitions/model.Currency'
-        type: array
-      currency:
-        $ref: '#/definitions/model.Currency'
-      funding_models:
-        items:
-          $ref: '#/definitions/model.FundingModel'
-        type: array
-      max_amount_minor:
-        type: integer
-      max_tenure_months:
-        type: integer
-      risk_tier:
-        $ref: '#/definitions/model.RiskTier'
-      settlement_models:
-        items:
-          $ref: '#/definitions/model.SettlementModel'
-        type: array
-    type: object
   model.MerchantCommissionStatus:
     enum:
     - assessed
@@ -5846,6 +5997,15 @@ definitions:
     - AssessedMerchantCommissionStatus
     - CanceledMerchantCommissionStatus
     - AdjustedMerchantCommissionStatus
+  model.MerchantParticipationIssue:
+    properties:
+      code:
+        type: string
+      field:
+        type: string
+      message:
+        type: string
+    type: object
   model.MerchantParticipationRequestStatus:
     enum:
     - submitted
@@ -6078,79 +6238,6 @@ definitions:
     - DirectSettlementModel
     - BankSettlementModel
     - MerchantFundedSettlementModel
-  model.SigningAuthority:
-    properties:
-      authority_scope:
-        description: AuthorityScope describes what the signer may sign.
-        type: string
-      created_at:
-        description: CreatedAt is when the record was created.
-        type: string
-      evidence_reference:
-        description: EvidenceReference is a human-readable reference to the supporting
-          document.
-        type: string
-      evidence_sha256:
-        type: string
-      evidence_source:
-        type: string
-      id:
-        description: ID is the internal BNPL primary key.
-        type: string
-      last_decision_id:
-        description: LastDecisionID is the governed decision that last changed this
-          authority.
-        type: string
-      party_id:
-        description: |-
-          PartyID is merchant_profiles.id or business_partners.id depending on
-          PartyType. It is polymorphic by design and therefore a raw UUID.
-        type: string
-      party_type:
-        allOf:
-        - $ref: '#/definitions/model.AgreementPartyType'
-        description: PartyType tells whether PartyID is a merchant profile or business
-          partner.
-      reviewed_at:
-        description: ReviewedAt is when the evidence was last reviewed.
-        type: string
-      reviewed_by:
-        description: ReviewedBy is the reviewer who last decided on the evidence.
-        type: string
-      scope:
-        description: Scope is the immutable versioned legal scope; legacy free text
-          is not authority.
-        type: object
-      status:
-        allOf:
-        - $ref: '#/definitions/model.SigningAuthorityStatus'
-        description: Status is the review state.
-      subject_id:
-        description: SubjectID is the Identity Service subject of the prospective
-          signer.
-        type: string
-      submitted_by:
-        type: string
-      supersedes_id:
-        type: string
-      title:
-        description: Title is the signer's role in the party (for example "CEO").
-        type: string
-      updated_at:
-        description: UpdatedAt is when the record last changed.
-        type: string
-      valid_from:
-        description: |-
-          ValidFrom and ValidTo bound the period the authority is valid. A nil
-          ValidTo means open-ended.
-        type: string
-      valid_to:
-        type: string
-      validated_at:
-        type: string
-      validated_by:
-        type: string
-    type: object
   model.SigningAuthorityStatus:
     enum:
     - pending_review
@@ -6218,13 +6305,13 @@ definitions:
     type: object
   paymentlinkrs.confirmRequest:
     properties:
-      evaluation_generation:
+      expected_evaluation_generation:
         minimum: 1
         type: integer
       sep_retry:
         $ref: '#/definitions/checkoutprojection.SepRetryRequest'
     required:
-    - evaluation_generation
+    - expected_evaluation_generation
     type: object
   paymentlinkrs.confirmResponse:
     properties:
@@ -6310,6 +6397,8 @@ definitions:
         type: string
       offer:
         $ref: '#/definitions/checkoutsessionrs.HostedOfferSchema'
+      payment_retry_available:
+        type: boolean
       purchase_channel:
         allOf:
         - $ref: '#/definitions/model.PurchaseChannel'
@@ -6317,18 +6406,16 @@ definitions:
         - payment_link
       receipt:
         $ref: '#/definitions/paymentlinkrs.pointPurchaseReceiptResponse'
-      replacement_created:
+      replacement_attempt_created:
         type: boolean
       requested_amount_minor:
         type: integer
-      retry_payment_available:
-        type: boolean
       selected_credit_kind:
         $ref: '#/definitions/model.CreditKind'
-      selected_plan_id:
+      selected_financing_plan_id:
         format: uuid
         type: string
-      selected_plan_version_id:
+      selected_financing_plan_version_id:
         format: uuid
         type: string
       sep_retry:
@@ -6353,17 +6440,17 @@ definitions:
         type: string
       financed_amount_minor:
         type: integer
+      financing_plan_code:
+        type: string
+      financing_plan_id:
+        format: uuid
+        type: string
+      financing_plan_version_id:
+        format: uuid
+        type: string
       installment_count:
         type: integer
       merchant_display_name:
-        type: string
-      plan_code:
-        type: string
-      plan_id:
-        format: uuid
-        type: string
-      plan_version_id:
-        format: uuid
         type: string
       purchase_channel:
         $ref: '#/definitions/model.PurchaseChannel'
@@ -6376,7 +6463,7 @@ definitions:
         type: string
       requested_amount_minor:
         type: integer
-      upfront_received_minor:
+      upfront_received_amount_minor:
         description: Nil expresses an unresolved/missing local payment observation,
           not zero received.
         type: integer
@@ -6422,7 +6509,7 @@ definitions:
       expected_evaluation_generation:
         minimum: 1
         type: integer
-      plan_version_id:
+      financing_plan_version_id:
         description: 'Point: provide only the exact eligible plan version. Outlet:
           omit it.'
         format: uuid
@@ -6442,18 +6529,20 @@ definitions:
         $ref: '#/definitions/checkoutsessionrs.HostedOfferSchema'
       selected_credit_kind:
         $ref: '#/definitions/model.CreditKind'
-      selected_plan_id:
+      selected_financing_plan_id:
         format: uuid
         type: string
-      selected_plan_version_id:
+      selected_financing_plan_version_id:
         format: uuid
         type: string
       status:
         $ref: '#/definitions/model.CheckoutSessionStatus'
     type: object
-  policymanagementuc.AssignmentInput:
+  policymanagementrs.AssignmentRequestSchema:
     properties:
-      id:
+      assignment_id:
+        type: string
+      policy_version_id:
         type: string
       priority:
         type: integer
@@ -6467,21 +6556,19 @@ definitions:
         type: string
       valid_until:
         type: string
-      version_id:
-        type: string
     type: object
-  policymanagementuc.DefinitionInput:
+  policymanagementrs.DefinitionRequestSchema:
     properties:
       code:
         type: string
-      family:
-        type: string
-      id:
+      family_code:
         type: string
       name:
         type: string
+      policy_id:
+        type: string
     type: object
-  policymanagementuc.ExpireInput:
+  policymanagementrs.ExpireRequestSchema:
     properties:
       command_id:
         type: string
@@ -6490,7 +6577,7 @@ definitions:
       valid_until:
         type: string
     type: object
-  policymanagementuc.PublishInput:
+  policymanagementrs.PublishRequestSchema:
     properties:
       command_id:
         type: string
@@ -6499,15 +6586,24 @@ definitions:
       reason:
         type: string
     type: object
-  policymanagementuc.ReorderInput:
+  policymanagementrs.ReorderItemRequestSchema:
+    properties:
+      assignment_id:
+        type: string
+      priority:
+        type: integer
+      replacement_assignment_id:
+        type: string
+    type: object
+  policymanagementrs.ReorderRequestSchema:
     properties:
       command_id:
         type: string
-      family:
+      family_code:
         type: string
       items:
         items:
-          $ref: '#/definitions/policymanagementuc.ReorderItem'
+          $ref: '#/definitions/policymanagementrs.ReorderItemRequestSchema'
         type: array
       reason:
         type: string
@@ -6518,16 +6614,7 @@ definitions:
         description: SubjectID defaults to "*" for the global scope.
         type: string
     type: object
-  policymanagementuc.ReorderItem:
-    properties:
-      assignment_id:
-        type: string
-      priority:
-        type: integer
-      replacement_id:
-        type: string
-    type: object
-  policymanagementuc.RuntimeSimulationDraft:
+  policymanagementrs.RuntimeSimulationDraftRequestSchema:
     properties:
       conditions:
         type: object
@@ -6540,11 +6627,11 @@ definitions:
       subject_id:
         type: string
     type: object
-  policymanagementuc.RuntimeSimulationInput:
+  policymanagementrs.RuntimeSimulationRequestSchema:
     properties:
       draft:
         allOf:
-        - $ref: '#/definitions/policymanagementuc.RuntimeSimulationDraft'
+        - $ref: '#/definitions/policymanagementrs.RuntimeSimulationDraftRequestSchema'
         description: Draft overlays one hypothetical unpublished assignment into Scope/Subject.
       evaluation_at:
         description: |-
@@ -6556,46 +6643,46 @@ definitions:
       scopes:
         description: Scopes are the applicable partitions from trusted domain facts.
         items:
-          $ref: '#/definitions/dynamicpolicy.Scope'
+          $ref: '#/definitions/policymanagementrs.runtimeScopeRequest'
         type: array
     type: object
-  policymanagementuc.RuntimeSimulationResult:
+  policymanagementrs.RuntimeSimulationResultResponseSchema:
     properties:
       composition:
         type: string
       conflicts:
         items:
-          $ref: '#/definitions/policymanagementuc.SimulationExamined'
+          $ref: '#/definitions/policymanagementrs.SimulationExaminedResponseSchema'
         type: array
       denials:
         items:
-          $ref: '#/definitions/policymanagementuc.SimulationExamined'
+          $ref: '#/definitions/policymanagementrs.SimulationExaminedResponseSchema'
         type: array
       denied:
         type: boolean
-      family:
+      family_code:
         type: string
       matched:
         items:
-          $ref: '#/definitions/policymanagementuc.SimulationExamined'
+          $ref: '#/definitions/policymanagementrs.SimulationExaminedResponseSchema'
         type: array
       not_effective:
         items:
-          $ref: '#/definitions/policymanagementuc.SimulationExamined'
+          $ref: '#/definitions/policymanagementrs.SimulationExaminedResponseSchema'
         type: array
       not_evaluated:
         items:
-          $ref: '#/definitions/policymanagementuc.SimulationExamined'
+          $ref: '#/definitions/policymanagementrs.SimulationExaminedResponseSchema'
         type: array
       not_matched:
         items:
-          $ref: '#/definitions/policymanagementuc.SimulationExamined'
+          $ref: '#/definitions/policymanagementrs.SimulationExaminedResponseSchema'
         type: array
       output:
         type: object
       outputs:
         items:
-          $ref: '#/definitions/policymanagementuc.SimulationOutput'
+          $ref: '#/definitions/policymanagementrs.SimulationOutputResponseSchema'
         type: array
       scope_precedence:
         items:
@@ -6603,16 +6690,16 @@ definitions:
         type: array
       selected:
         items:
-          $ref: '#/definitions/policymanagementuc.SimulationExamined'
+          $ref: '#/definitions/policymanagementrs.SimulationExaminedResponseSchema'
         type: array
       selected_reason:
         type: string
       shadowed:
         items:
-          $ref: '#/definitions/policymanagementuc.SimulationExamined'
+          $ref: '#/definitions/policymanagementrs.SimulationExaminedResponseSchema'
         type: array
     type: object
-  policymanagementuc.SimulationExamined:
+  policymanagementrs.SimulationExaminedResponseSchema:
     properties:
       assignment_id:
         type: string
@@ -6639,18 +6726,263 @@ definitions:
       version:
         type: string
     type: object
-  policymanagementuc.SimulationInput:
-    type: object
-  policymanagementuc.SimulationOutput:
+  policymanagementrs.SimulationOutputResponseSchema:
     properties:
       assignment_id:
         type: string
       output:
         type: object
     type: object
-  policymanagementuc.ValidateInput:
+  policymanagementrs.SimulationRequestSchema:
+    properties:
+      conditions:
+        type: object
+      configuration:
+        type: object
+      declaration:
+        $ref: '#/definitions/policymanagementrs.simulationDeclarationRequest'
+      facts:
+        type: object
     type: object
-  policymanagementuc.VersionInput:
+  policymanagementrs.ValidateRequestSchema:
+    properties:
+      conditions:
+        type: object
+      configuration:
+        type: object
+    type: object
+  policymanagementrs.VersionRequestSchema:
+    properties:
+      command_id:
+        type: string
+      conditions:
+        type: object
+      configuration:
+        type: object
+      expected_revision:
+        type: integer
+      policy_version_id:
+        type: string
+      version:
+        type: integer
+    type: object
+  policymanagementrs.decisionReasonResponse:
+    properties:
+      created_at:
+        type: string
+      decision_id:
+        type: string
+      evaluation_outcome:
+        type: string
+      evidence:
+        type: object
+      reason_code:
+        type: string
+      rule_code:
+        type: string
+      rule_version:
+        type: string
+      sequence:
+        type: integer
+    type: object
+  policymanagementrs.familyDescriptionResponse:
+    properties:
+      code:
+        type: string
+      composition:
+        description: |-
+          Composition is the code-owned selection strategy declared by the family
+          (first_match, collect_matches or deny_overrides). Admins cannot change it.
+        type: string
+      evaluator_version:
+        type: string
+      facts:
+        additionalProperties:
+          $ref: '#/definitions/condition.Kind'
+        type: object
+      schema:
+        type: object
+      schema_version:
+        type: integer
+      scope_precedence:
+        description: |-
+          ScopePrecedence is the code-owned ranking of scopes from highest to lowest.
+          Admins manage priority only inside one scope/subject.
+        items:
+          type: string
+        type: array
+      scopes:
+        items:
+          type: string
+        type: array
+    type: object
+  policymanagementrs.managedPolicyAssignmentResponse:
+    properties:
+      created_at:
+        type: string
+      created_by:
+        type: string
+      family_code:
+        type: string
+      id:
+        type: string
+      policy_id:
+        type: string
+      policy_version:
+        type: string
+      policy_version_id:
+        type: string
+      priority:
+        type: integer
+      reason:
+        type: string
+      scope:
+        type: string
+      subject_id:
+        type: string
+      updated_at:
+        type: string
+      valid_from:
+        type: string
+      valid_until:
+        type: string
+    type: object
+  policymanagementrs.managedPolicyResponse:
+    properties:
+      code:
+        type: string
+      created_at:
+        type: string
+      created_by:
+        type: string
+      family_code:
+        type: string
+      id:
+        type: string
+      name:
+        type: string
+    type: object
+  policymanagementrs.managedPolicyVersionResponse:
+    properties:
+      conditions:
+        type: object
+      configuration:
+        type: object
+      created_at:
+        type: string
+      created_by:
+        type: string
+      evaluator_version:
+        type: string
+      id:
+        type: string
+      policy_id:
+        type: string
+      published_at:
+        type: string
+      published_by:
+        type: string
+      revision:
+        type: integer
+      schema_version:
+        type: integer
+      updated_at:
+        type: string
+      updated_by:
+        type: string
+      version:
+        type: integer
+    type: object
+  policymanagementrs.merchantSelfDeclarationResponse:
+    properties:
+      currency:
+        $ref: '#/definitions/model.Currency'
+      max_amount_minor:
+        type: integer
+      max_tenure_months:
+        type: integer
+    type: object
+  policymanagementrs.runtimeScopeRequest:
+    properties:
+      id:
+        type: string
+      type:
+        type: string
+    type: object
+  policymanagementrs.simulationCandidateResponse:
+    properties:
+      matched:
+        type: boolean
+      reason:
+        type: string
+      reference:
+        type: string
+    type: object
+  policymanagementrs.simulationDeclarationRequest:
+    properties:
+      currency:
+        $ref: '#/definitions/model.Currency'
+      max_amount_minor:
+        type: integer
+      max_tenure_months:
+        type: integer
+    type: object
+  policymanagementrs.simulationResultResponse:
+    properties:
+      approved:
+        type: boolean
+      configuration:
+        type: object
+      examined:
+        items:
+          $ref: '#/definitions/policymanagementrs.simulationCandidateResponse'
+        type: array
+      family_code:
+        type: string
+      issues:
+        items:
+          $ref: '#/definitions/model.MerchantParticipationIssue'
+        type: array
+      matched:
+        type: boolean
+      mode:
+        type: string
+      output:
+        type: object
+      selected_reason:
+        type: string
+      terms:
+        $ref: '#/definitions/policymanagementrs.termsResponse'
+    type: object
+  policymanagementrs.termsResponse:
+    properties:
+      credit_kinds:
+        items:
+          $ref: '#/definitions/model.CreditKind'
+        type: array
+      currencies:
+        items:
+          $ref: '#/definitions/model.Currency'
+        type: array
+      funding_models:
+        items:
+          $ref: '#/definitions/model.FundingModel'
+        type: array
+      jurisdiction:
+        $ref: '#/definitions/model.Jurisdiction'
+      limits:
+        $ref: '#/definitions/policymanagementrs.merchantSelfDeclarationResponse'
+      risk_tier:
+        $ref: '#/definitions/model.RiskTier'
+      settlement_models:
+        items:
+          $ref: '#/definitions/model.SettlementModel'
+        type: array
+    type: object
+  policymanagementrs.validationResponse:
+    properties:
+      valid:
+        type: boolean
     type: object
   repaymentbatchrs.BatchStatusSchema:
     properties:
@@ -6677,7 +7009,7 @@ definitions:
         type: string
       redirect_url:
         type: string
-      replacement_created:
+      replacement_attempt_created:
         type: boolean
       sep_retry:
         $ref: '#/definitions/repaymentbatchrs.sepRetrySelectionResponse'
@@ -6706,18 +7038,18 @@ definitions:
     type: object
   repaymentbatchrs.RetryBatchRequestSchema:
     properties:
-      customer_confirmed_retry:
-        type: boolean
       disclosure_version:
         type: string
       mode:
         $ref: '#/definitions/model.SepRetryMode'
+      retry_confirmed:
+        type: boolean
       selection_id:
         type: string
     required:
-    - customer_confirmed_retry
     - disclosure_version
     - mode
+    - retry_confirmed
     - selection_id
     type: object
   repaymentbatchrs.StartBatchSchema:
@@ -6750,67 +7082,6 @@ definitions:
         type: array
       selection_id:
         type: string
-    type: object
-  repo.OnboardingWizardDraft:
-    properties:
-      id:
-        format: uuid
-        type: string
-      revision:
-        type: integer
-      sales_channel_id:
-        type: string
-      sealed:
-        type: boolean
-    type: object
-  repo.OnboardingWizardEligibility:
-    properties:
-      admin_suspended:
-        type: boolean
-      control_revision:
-        type: integer
-      current:
-        type: boolean
-      merchant_paused:
-        type: boolean
-      plan_code:
-        type: string
-      plan_id:
-        format: uuid
-        type: string
-      plan_version_id:
-        format: uuid
-        type: string
-      revision:
-        type: integer
-      source:
-        $ref: '#/definitions/model.PointEligibilitySource'
-      status:
-        $ref: '#/definitions/model.EligibilityStatus'
-      terms_available:
-        description: TermsAvailable is omitted when commercial terms were not evaluated.
-        type: boolean
-    type: object
-  repo.OnboardingWizardPaymentLinks:
-    properties:
-      prepared_count:
-        type: integer
-      published_count:
-        type: integer
-      usable_published_count:
-        type: integer
-      valid_published_count:
-        type: integer
-    type: object
-  repo.OnboardingWizardProfile:
-    properties:
-      commercial_status:
-        $ref: '#/definitions/model.MerchantCommercialStatus'
-      id:
-        format: uuid
-        type: string
-      status:
-        $ref: '#/definitions/model.MerchantStatus'
     type: object
   serdser.CursorInfo:
     properties:
@@ -6949,6 +7220,9 @@ definitions:
         example: c3d4e5f6-a7b8-9012-cdef-123456789012
         format: uuid
         type: string
+      http_status_code:
+        example: 200
+        type: integer
       message:
         example: Merchant sales listed.
         type: string
@@ -6963,9 +7237,6 @@ definitions:
         - success
         example: success
         type: string
-      status_code:
-        example: 200
-        type: integer
       timestamp:
         example: "2026-08-09T12:00:00Z"
         type: string
@@ -6982,6 +7253,9 @@ definitions:
         example: c3d4e5f6-a7b8-9012-cdef-123456789012
         format: uuid
         type: string
+      http_status_code:
+        example: 200
+        type: integer
       message:
         example: Current contracts listed.
         type: string
@@ -6996,9 +7270,6 @@ definitions:
         - success
         example: success
         type: string
-      status_code:
-        example: 200
-        type: integer
       timestamp:
         example: "2026-08-09T12:00:00Z"
         type: string
@@ -7015,6 +7286,9 @@ definitions:
         example: c3d4e5f6-a7b8-9012-cdef-123456789012
         format: uuid
         type: string
+      http_status_code:
+        example: 201
+        type: integer
       message:
         example: Checkout decision created.
         type: string
@@ -7027,9 +7301,6 @@ definitions:
         - success
         example: success
         type: string
-      status_code:
-        example: 201
-        type: integer
       timestamp:
         example: "2026-08-09T12:00:00Z"
         type: string
@@ -13353,7 +13624,7 @@ paths:
         name: body
         required: true
         schema:
-          $ref: '#/definitions/creditallocationuc.DefaultInput'
+          $ref: '#/definitions/creditallocationrs.DefaultRequestSchema'
       produces:
       - application/json
       responses:
@@ -13695,7 +13966,7 @@ paths:
         name: body
         required: true
         schema:
-          $ref: '#/definitions/creditallocationuc.RuleInput'
+          $ref: '#/definitions/creditallocationrs.RuleRequestSchema'
       produces:
       - application/json
       responses:
@@ -14050,7 +14321,7 @@ paths:
         name: body
         required: true
         schema:
-          $ref: '#/definitions/creditallocationuc.EligibilityInput'
+          $ref: '#/definitions/creditallocationrs.EligibilityRequestSchema'
       - description: Canonical nonzero command UUID; reuse on retries
         format: uuid
         in: header
@@ -14391,7 +14662,7 @@ paths:
         required: true
         schema:
           items:
-            $ref: '#/definitions/creditallocationuc.EligibilityInput'
+            $ref: '#/definitions/creditallocationrs.EligibilityRequestSchema'
           type: array
       - description: Canonical nonzero command UUID; reuse on retries
         format: uuid
@@ -15122,7 +15393,14 @@ paths:
               description: Always returned
               type: string
           schema:
-            $ref: '#/definitions/serdser.SuccessResponse'
+            allOf:
+            - $ref: '#/definitions/serdser.SuccessResponse'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/policymanagementrs.decisionReasonResponse'
+                  type: array
+              type: object
         "400":
           description: Bad Request
           headers:
@@ -21651,7 +21929,14 @@ paths:
               description: Always returned
               type: string
           schema:
-            $ref: '#/definitions/serdser.SuccessResponse'
+            allOf:
+            - $ref: '#/definitions/serdser.SuccessResponse'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/policymanagementrs.managedPolicyResponse'
+                  type: array
+              type: object
         "400":
           description: Bad Request
           headers:
@@ -21801,7 +22086,7 @@ paths:
         name: body
         required: true
         schema:
-          $ref: '#/definitions/policymanagementuc.DefinitionInput'
+          $ref: '#/definitions/policymanagementrs.DefinitionRequestSchema'
       produces:
       - application/json
       responses:
@@ -21818,7 +22103,12 @@ paths:
               description: Always returned
               type: string
           schema:
-            $ref: '#/definitions/serdser.SuccessResponse'
+            allOf:
+            - $ref: '#/definitions/serdser.SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/policymanagementrs.managedPolicyResponse'
+              type: object
         "400":
           description: Bad Request
           headers:
@@ -21983,7 +22273,12 @@ paths:
               description: Always returned
               type: string
           schema:
-            $ref: '#/definitions/serdser.SuccessResponse'
+            allOf:
+            - $ref: '#/definitions/serdser.SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/policymanagementrs.managedPolicyResponse'
+              type: object
         "400":
           description: Bad Request
           headers:
@@ -22156,7 +22451,14 @@ paths:
               description: Always returned
               type: string
           schema:
-            $ref: '#/definitions/serdser.SuccessResponse'
+            allOf:
+            - $ref: '#/definitions/serdser.SuccessResponse'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/policymanagementrs.managedPolicyVersionResponse'
+                  type: array
+              type: object
         "400":
           description: Bad Request
           headers:
@@ -22311,7 +22613,7 @@ paths:
         name: body
         required: true
         schema:
-          $ref: '#/definitions/policymanagementuc.VersionInput'
+          $ref: '#/definitions/policymanagementrs.VersionRequestSchema'
       produces:
       - application/json
       responses:
@@ -22328,7 +22630,12 @@ paths:
               description: Always returned
               type: string
           schema:
-            $ref: '#/definitions/serdser.SuccessResponse'
+            allOf:
+            - $ref: '#/definitions/serdser.SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/policymanagementrs.managedPolicyVersionResponse'
+              type: object
         "400":
           description: Bad Request
           headers:
@@ -22498,7 +22805,12 @@ paths:
               description: Always returned
               type: string
           schema:
-            $ref: '#/definitions/serdser.SuccessResponse'
+            allOf:
+            - $ref: '#/definitions/serdser.SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/policymanagementrs.managedPolicyVersionResponse'
+              type: object
         "400":
           description: Bad Request
           headers:
@@ -22658,7 +22970,7 @@ paths:
         name: body
         required: true
         schema:
-          $ref: '#/definitions/policymanagementuc.VersionInput'
+          $ref: '#/definitions/policymanagementrs.VersionRequestSchema'
       produces:
       - application/json
       responses:
@@ -22675,7 +22987,12 @@ paths:
               description: Always returned
               type: string
           schema:
-            $ref: '#/definitions/serdser.SuccessResponse'
+            allOf:
+            - $ref: '#/definitions/serdser.SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/policymanagementrs.managedPolicyVersionResponse'
+              type: object
         "400":
           description: Bad Request
           headers:
@@ -22836,7 +23153,7 @@ paths:
         name: body
         required: true
         schema:
-          $ref: '#/definitions/policymanagementuc.PublishInput'
+          $ref: '#/definitions/policymanagementrs.PublishRequestSchema'
       produces:
       - application/json
       responses:
@@ -22853,7 +23170,12 @@ paths:
               description: Always returned
               type: string
           schema:
-            $ref: '#/definitions/serdser.SuccessResponse'
+            allOf:
+            - $ref: '#/definitions/serdser.SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/policymanagementrs.managedPolicyVersionResponse'
+              type: object
         "400":
           description: Bad Request
           headers:
@@ -23021,7 +23343,14 @@ paths:
               description: Always returned
               type: string
           schema:
-            $ref: '#/definitions/serdser.SuccessResponse'
+            allOf:
+            - $ref: '#/definitions/serdser.SuccessResponse'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/policymanagementrs.managedPolicyAssignmentResponse'
+                  type: array
+              type: object
         "400":
           description: Bad Request
           headers:
@@ -23171,7 +23500,7 @@ paths:
         name: body
         required: true
         schema:
-          $ref: '#/definitions/policymanagementuc.AssignmentInput'
+          $ref: '#/definitions/policymanagementrs.AssignmentRequestSchema'
       produces:
       - application/json
       responses:
@@ -23188,7 +23517,12 @@ paths:
               description: Always returned
               type: string
           schema:
-            $ref: '#/definitions/serdser.SuccessResponse'
+            allOf:
+            - $ref: '#/definitions/serdser.SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/policymanagementrs.managedPolicyAssignmentResponse'
+              type: object
         "400":
           description: Bad Request
           headers:
@@ -23344,7 +23678,7 @@ paths:
         name: body
         required: true
         schema:
-          $ref: '#/definitions/policymanagementuc.ExpireInput'
+          $ref: '#/definitions/policymanagementrs.ExpireRequestSchema'
       produces:
       - application/json
       responses:
@@ -23361,7 +23695,12 @@ paths:
               description: Always returned
               type: string
           schema:
-            $ref: '#/definitions/serdser.SuccessResponse'
+            allOf:
+            - $ref: '#/definitions/serdser.SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/policymanagementrs.managedPolicyAssignmentResponse'
+              type: object
         "400":
           description: Bad Request
           headers:
@@ -23514,7 +23853,7 @@ paths:
         name: body
         required: true
         schema:
-          $ref: '#/definitions/policymanagementuc.ReorderInput'
+          $ref: '#/definitions/policymanagementrs.ReorderRequestSchema'
       produces:
       - application/json
       responses:
@@ -23531,7 +23870,14 @@ paths:
               description: Always returned
               type: string
           schema:
-            $ref: '#/definitions/serdser.SuccessResponse'
+            allOf:
+            - $ref: '#/definitions/serdser.SuccessResponse'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/policymanagementrs.managedPolicyAssignmentResponse'
+                  type: array
+              type: object
         "400":
           description: Bad Request
           headers:
@@ -23691,7 +24037,14 @@ paths:
               description: Always returned
               type: string
           schema:
-            $ref: '#/definitions/serdser.SuccessResponse'
+            allOf:
+            - $ref: '#/definitions/serdser.SuccessResponse'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/policymanagementrs.familyDescriptionResponse'
+                  type: array
+              type: object
         "400":
           description: Bad Request
           headers:
@@ -23847,7 +24200,7 @@ paths:
         name: body
         required: true
         schema:
-          $ref: '#/definitions/policymanagementuc.SimulationInput'
+          $ref: '#/definitions/policymanagementrs.SimulationRequestSchema'
       produces:
       - application/json
       responses:
@@ -23864,7 +24217,12 @@ paths:
               description: Always returned
               type: string
           schema:
-            $ref: '#/definitions/serdser.SuccessResponse'
+            allOf:
+            - $ref: '#/definitions/serdser.SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/policymanagementrs.simulationResultResponse'
+              type: object
         "400":
           description: Bad Request
           headers:
@@ -24022,7 +24380,7 @@ paths:
         name: body
         required: true
         schema:
-          $ref: '#/definitions/policymanagementuc.RuntimeSimulationInput'
+          $ref: '#/definitions/policymanagementrs.RuntimeSimulationRequestSchema'
       produces:
       - application/json
       responses:
@@ -24043,7 +24401,7 @@ paths:
             - $ref: '#/definitions/serdser.SuccessResponse'
             - properties:
                 data:
-                  $ref: '#/definitions/policymanagementuc.RuntimeSimulationResult'
+                  $ref: '#/definitions/policymanagementrs.RuntimeSimulationResultResponseSchema'
               type: object
         "400":
           description: Bad Request
@@ -24214,7 +24572,7 @@ paths:
         name: body
         required: true
         schema:
-          $ref: '#/definitions/policymanagementuc.ValidateInput'
+          $ref: '#/definitions/policymanagementrs.ValidateRequestSchema'
       produces:
       - application/json
       responses:
@@ -24231,7 +24589,12 @@ paths:
               description: Always returned
               type: string
           schema:
-            $ref: '#/definitions/serdser.SuccessResponse'
+            allOf:
+            - $ref: '#/definitions/serdser.SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/policymanagementrs.validationResponse'
+              type: object
         "400":
           description: Bad Request
           headers:

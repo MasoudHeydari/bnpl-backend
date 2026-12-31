@@ -296,7 +296,7 @@ Payment Link و ادامهٔ خرید با احراز هویت مشترک است
   Permission، مالکیت و Generation پابرجا هستند؛ فقط کانال‌های OTPدار همان
   کد موجود را می‌فرستند. Payment Link احراز هویت‌شده با همان Key و
   Generation و بدون OTP خرید عمل می‌کند.
-- GET/status می‌تواند `retry_payment_available` یا `next_action=retry_payment`
+- GET/status می‌تواند `payment_retry_available` یا `next_action=retry_payment`
   را گزارش دهد؛ این مشاهده تضمین پذیرش نیست و Backend خرید را مجدداً
   اعتبارسنجی می‌کند. پس از گم‌شدن پاسخ یا مصرف OTP از Status/Polling موجود
   استفاده شود. OTP مصرف‌شده مجوز اقدام عمومی تازه نیست. نتیجهٔ نامعلوم

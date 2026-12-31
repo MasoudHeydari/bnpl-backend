@@ -159,7 +159,7 @@ GET /api/v1/installments?limit=20&after_id=<uuid>&after_due_at=<RFC3339Nano>
   "meta": {
     "status": "success",
     "code": "UNPAID_INSTALLMENTS_LISTED",
-    "status_code": 200,
+    "http_status_code": 200,
     "pagination": {
       "type": "keyset",
       "returned": 1,
@@ -206,7 +206,7 @@ Accept-Language: fa-IR
     "channel": "gateway",
     "redirect_url": "https://pay.example/session/abc"
   },
-  "meta": { "status": "success", "code": "REPAYMENT_COLLECTION_ACCEPTED", "status_code": 202 }
+  "meta": { "status": "success", "code": "REPAYMENT_COLLECTION_ACCEPTED", "http_status_code": 202 }
 }
 ~~~
 
@@ -351,6 +351,6 @@ Originهای مجاز فعلی (طبق کانفیگ Envoy):
 
 ### تلاش مجدد SEP و آزادسازی Snapshot شروع‌نشده
 
-در GET احرازشدهٔ Batch ممکن است `redirect_url` برای اقدام فعلی مجاز و `sep_retry: {selection_id, disclosures:[{mode,disclosure_version,disclosure}]}` برگردد. شناسهٔ انتخاب opaque متعلق به BNPL و متن هشدار به معنی مجوز قطعی پرداخت دوباره نیست. متن هشدار انتخاب‌شده را نمایش دهید و فقط پس از تأیید صریح مشتری، `POST /api/v1/repayment-batches/{batch_id}/retry` را با `Idempotency-Key` پایدار و بدنهٔ `{"selection_id":"<uuid>","mode":"never_dispatched","disclosure_version":"sep-never-dispatched-v1","customer_confirmed_retry":true}` ارسال کنید. حالت دیگر `unresolved_after_window` و نسخهٔ هشدار `sep-unknown-after-window-v1` است. گذشت زمان مجوز خودکار نیست؛ در پاسخ مبهم همان کلید و بدنه را تکرار کنید. فقط وضعیت ماندگار `posted` تأیید تسویهٔ BNPL است، نه پاسخ ۲۰۲ یا ساخت تلاش جایگزین. شناسه‌های داخلی FC در مرورگر منتشر نمی‌شوند.
+در GET احرازشدهٔ Batch ممکن است `redirect_url` برای اقدام فعلی مجاز و `sep_retry: {selection_id, disclosures:[{mode,disclosure_version,disclosure}]}` برگردد. شناسهٔ انتخاب opaque متعلق به BNPL و متن هشدار به معنی مجوز قطعی پرداخت دوباره نیست. متن هشدار انتخاب‌شده را نمایش دهید و فقط پس از تأیید صریح مشتری، `POST /api/v1/repayment-batches/{batch_id}/retry` را با `Idempotency-Key` پایدار و بدنهٔ `{"selection_id":"<uuid>","mode":"never_dispatched","disclosure_version":"sep-never-dispatched-v1","retry_confirmed":true}` ارسال کنید. حالت دیگر `unresolved_after_window` و نسخهٔ هشدار `sep-unknown-after-window-v1` است. گذشت زمان مجوز خودکار نیست؛ در پاسخ مبهم همان کلید و بدنه را تکرار کنید. فقط وضعیت ماندگار `posted` تأیید تسویهٔ BNPL است، نه پاسخ ۲۰۲ یا ساخت تلاش جایگزین. شناسه‌های داخلی FC در مرورگر منتشر نمی‌شوند.
 
 `POST /api/v1/repayment-batches/{batch_id}/release` طبق هویت Snapshot پذیرفته‌شده idempotent است و فقط پس از دریافت رسید منطبق FC پاسخ ۲۰۰ دارد؛ این عملیات لغو پرداخت شروع‌شده نیست. پس از `released` می‌توان برای همان اقساط پرداخت‌نشده Root تازه ساخت و Source اقتصادی اقلام ثابت می‌ماند.

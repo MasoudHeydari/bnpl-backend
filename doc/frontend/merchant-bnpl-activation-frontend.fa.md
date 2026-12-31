@@ -18,11 +18,11 @@
 | Merchant / `external_merchant_id` | پذیرندهٔ ثبت‌شده؛ Merchant Service مرجع اطلاعات پایه و کانال‌های فروش، Gateway مرجع Workspace مجاز |
 | `merchant_profile.id` | شناسهٔ محلی پروفایل BNPL؛ با شناسهٔ خارجی Merchant یکی نیست |
 | Sales Channel / `sales_channel_id` | شناسهٔ پایدار و opaque کانال واقعی (وب‌سایت یا شبکهٔ اجتماعی)، متعلق به Merchant Service؛ لزوماً UUID نیست |
-| Acceptance Point / `point_id` | شناسهٔ UUID نقطهٔ پذیرش مستقل در BNPL برای کانال و مقصد ثبت‌شده؛ با شناسهٔ کانال یا Outlet یکی نیست |
+| Acceptance Point / `acceptance_point_id` | شناسهٔ UUID نقطهٔ پذیرش مستقل در BNPL برای کانال و مقصد ثبت‌شده؛ با شناسهٔ کانال یا Outlet یکی نیست |
 | Purchase Channel | نوع ابزار خرید در BNPL؛ در این مسیر `payment_link`؛ با Sales Channel خارجی یکی نیست |
 | Master Agreement | قرارداد اصلی در سطح پذیرنده؛ یک قرارداد مؤثر معتبر می‌تواند برای درخواست‌های بعدی استفاده شود |
 | Point Annex | پیوست مستقل شرایط تجاری Point و طرح/نسخه و approval revision مشخص؛ سند واقعی PDF |
-| Financing Plan / `plan_version_id` | طرح اعتباری و نسخهٔ دقیق اعطاشده؛ با انتخاب نوع ابزار پذیرش فرق دارد |
+| Financing Plan / `financing_plan_version_id` | طرح اعتباری و نسخهٔ دقیق اعطاشده؛ با انتخاب نوع ابزار پذیرش فرق دارد |
 | Financial Core (FC) | مرجع حقیقت مالی و مقصد تسویه؛ صرف صدور لینک یا وجود قرارداد، مجوز مالی نیست |
 
 همهٔ مبالغ مالی باید از Backend و در واحد/ارز اعلام‌شده خوانده شوند. مقدار کمیسیون، سقف خرید، تعداد اقساط و زمان‌بندی تسویه را در UI ثابت یا محاسبهٔ تجاری نکنید. اگر کانال جدید لازم است، ثبت/ویرایش آن را در پنل Merchant انجام دهید و سپس دادهٔ مرجع را تازه کنید. کانال جایگزین با شناسهٔ جدید را مانند ویرایش ضمنی Point قبلی تلقی نکنید.
@@ -38,7 +38,7 @@
 | تولید PDF Master و Annex | Gotenberg و ذخیرهٔ خصوصی؛ صدور خودکار با `advance`؛ رضایت هر سند مستقل و صریح |
 | شرایط تجاری Point | سقف مبلغ/مدت، ارز، محصولات مجاز، کمیسیون و تسویه در Annex دقیق هر طرح تثبیت می‌شوند |
 | فعال‌سازی Point | خودکار با `advance` پس از مؤثرشدن همهٔ Annexهای طرح‌های منتخب؛ فرمان مستقل activate نیز باقی است |
-| انتشار و مدیریت لینک | Merchant Payment Link با زوج دقیق plan_id و plan_version_id؛ انتشار صریح کاربر |
+| انتشار و مدیریت لینک | Merchant Payment Link مشترک برای Acceptance Point؛ انتشار صریح کاربر و انتخاب طرح در Checkout |
 | تعلیق، بازگشت به readiness و خاتمهٔ Point | REST مستقل Merchant/Admin؛ resume فعال‌سازی مستقیم نیست |
 | بررسی استثنا | صف، جزئیات، تاریخچه و فرمان review ادمین؛ پنل Merchant فقط وضعیت و پیشبرد مجاز خودش |
 | خرید خریدار | مسیر مستقل؛ طرح از لینک، ارز و حدود خرید از Annex معتبر و سیاست جاری |
@@ -97,7 +97,7 @@
 
 1. بعد از احراز هویت و انتخاب Workspace معتبر، `GET /api/v1/merchant/onboarding/status` (§۵) را اجرا کنید. اگر `draft_id` از URL همان درخواست دارید، در query بفرستید؛ در غیر این صورت پیش‌نویس باز یا آخرین Draft را از پاسخ بگیرید.
 2. Stepper و CTA را بر اساس جدول بالا رندر کنید. اگر Draft وجود ندارد و action `open_draft` و P-SUBMIT برقرار است، «شروع فعال‌سازی»؛ اگر وجود دارد و تکمیل تاریخی نشده، «ادامه فعال‌سازی» در صورت مجاز بودن؛ اگر تکمیل شده، «مدیریت فروش اقساطی». فقط به‌دنبال کلیک شروع و نیاز به Draft، `POST /api/v1/merchant/onboarding/draft` با Key اجرا شود. اگر draft موجود/sealed است تکرار open لازم نیست. `draft.id` را برای resume نگه دارید؛ نه شناسهٔ Point یا Merchant.
-3. پس از هر فرمان، پاسخ واقعی و `GET status?draft_id=...` را بخوانید. اگر draft sealed است و در مرحلهٔ خودکار یا offer طرح‌هاست، `advance` همان درخواست را یک‌بار اجرا کنید. `advance.wizard` و `waiting_for` را برای نمایش نقطه توقف انسانی حفظ کنید؛ GET به تنهایی کاتالوگ offer را نمی‌دهد. اگر پاسخ GET و advance متفاوت شدند، مرحله و شواهد جدید را دوباره ارزیابی کنید، تصمیم قدیمی را ارسال نکنید.
+3. پس از هر فرمان، پاسخ واقعی و `GET status?draft_id=...` را بخوانید. اگر draft sealed است و در مرحلهٔ خودکار یا offer طرح‌هاست، `advance` همان درخواست را یک‌بار اجرا کنید. `advance.onboarding_status` و `waiting_for` را برای نمایش نقطه توقف انسانی حفظ کنید؛ GET به تنهایی کاتالوگ offer را نمی‌دهد. اگر پاسخ GET و advance متفاوت شدند، مرحله و شواهد جدید را دوباره ارزیابی کنید، تصمیم قدیمی را ارسال نکنید.
 
 **قدم ۱ | انتخاب کانال فروش**
 
@@ -113,17 +113,17 @@
 **قدم ۳ | انتخاب طرح و ابزار پذیرش**
 
 - عنوان: «طرح‌های فروش اقساطی». در `acceptance_point_pending`/`eligibility_pending` پیام «در حال آماده‌سازی گزینه‌های فروش». `advance` کار binding و بررسی گزینه‌ها را انجام می‌دهد. در `waiting_for=plan_selection`، کارت هر عضو `available_plans`: کد طرح (در صورت وجود عنوان قابل فهم در طراحی موجود)، نوع اعتبار، سقف خرید و حداکثر مدت/ارز اعلام‌شده از سرور؛ هیچ مبلغ یا تعداد اقساط فرضی. ابزار پذیرش این مسیر «لینک پرداخت» است؛ POS/QR/شعبه را گزینه‌ای از این Wizard نسازید.
-- در چند گزینه، checkbox هر طرح (بدون انتخاب اولیهٔ اجباری). CTA «تأیید طرح‌ها و ادامه» پس از انتخاب حداقل یک نسخهٔ مجاز. `POST /api/v1/merchant/onboarding/applications/{application_id}/financing-plans` با `plan_version_ids` انتخاب‌شده و Key؛ پس از پاسخ، status و advance. اگر فقط یک طرح به‌صورت خودکار ثبت شد، آن را در خلاصه نشان داده و قدم را تیک بزنید، درخواست POST اضافی/صفحهٔ تأیید نمایشی نخواهید. اگر `waiting_for=no_eligible_plan` یا `POINT_NO_ELIGIBLE_PLAN`، متن «فعلاً طرح قابل ارائه برای این کانال وجود ندارد» و مسیر بازبینی؛ نه انتخاب مصنوعی و نه spin نامحدود. طرح‌های قبلاً انتخاب‌شده را فقط طبق grantهای جاری نمایش دهید؛ تغییر ضمنی یا افزودن خودکار ممنوع.
+- در چند گزینه، checkbox هر طرح (بدون انتخاب اولیهٔ اجباری). CTA «تأیید طرح‌ها و ادامه» پس از انتخاب حداقل یک نسخهٔ مجاز. `POST /api/v1/merchant/onboarding/applications/{application_id}/financing-plans` با `financing_plan_version_ids` انتخاب‌شده و Key؛ پس از پاسخ، status و advance. اگر فقط یک طرح به‌صورت خودکار ثبت شد، آن را در خلاصه نشان داده و قدم را تیک بزنید، درخواست POST اضافی/صفحهٔ تأیید نمایشی نخواهید. اگر `waiting_for=no_eligible_plan` یا `POINT_NO_ELIGIBLE_PLAN`، متن «فعلاً طرح قابل ارائه برای این کانال وجود ندارد» و مسیر بازبینی؛ نه انتخاب مصنوعی و نه spin نامحدود. طرح‌های قبلاً انتخاب‌شده را فقط طبق grantهای جاری نمایش دهید؛ تغییر ضمنی یا افزودن خودکار ممنوع.
 
 **قدم ۴ | پیوست شرایط تجاری**
 
 - عنوان: «شرایط فروش و تسویه». برای هر طرح جاری، یک کارت مجزا با وضعیت «در حال آماده‌سازی»، «نیازمند پذیرش»، «پذیرفته‌شده / در حال نهایی‌سازی» یا «مؤثر». خلاصهٔ سقف، مدت، ارز، کمیسیون و برنامه تسویه از `terms_snapshot` دقیق همان Annex (§۷.۱)، نه محاسبهٔ تجاری در UI. پیشرفت داخل قدم مثلاً «۱ از ۲ پیوست پذیرفته شده» فقط از acknowledged/effective معتبر همان grantها، جدا از تیک کلی قدم.
-- سند هر grant را با تطبیق `master_id`, `plan_version_id`, `approval_revision` شناسایی کنید؛ برای هر سند PDF/digest و رضایت مستقل، `POST /api/v1/merchant/acceptance-point-annexes/{agreement_id}/accept` با Key خودش. بعد از هر تأیید status را بخوانید؛ advance می‌تواند تا توقف انسانی بعدی پیش برود. هنگام تغییر نسخه، رضایت محلی قبلی پاک شود. دکمهٔ «ادامه» پس از اتمام رضایت‌های لازم، نه پذیرش گروهی پنهانی. تیک مرحله تنها وقتی `annex_effective` همهٔ grantهای جاری در پاسخ سرور برقرار است.
+- سند هر grant را با تطبیق `master_agreement_id`, `financing_plan_version_id`, `approval_revision` شناسایی کنید؛ برای هر سند PDF/digest و رضایت مستقل، `POST /api/v1/merchant/acceptance-point-annexes/{agreement_id}/accept` با Key خودش. بعد از هر تأیید status را بخوانید؛ advance می‌تواند تا توقف انسانی بعدی پیش برود. هنگام تغییر نسخه، رضایت محلی قبلی پاک شود. دکمهٔ «ادامه» پس از اتمام رضایت‌های لازم، نه پذیرش گروهی پنهانی. تیک مرحله تنها وقتی `annex_effective` همهٔ grantهای جاری در پاسخ سرور برقرار است.
 
 **قدم ۵ | فعال‌سازی و دریافت لینک**
 
 - عنوان: «آماده‌سازی فروش اقساطی». بعد از آخرین رضایت معتبر، Worker پایدار حتی پس از بسته شدن مرورگر Point را اعتبارسنجی/فعال می‌کند؛ `advance` همچنان راه Resume مجاز است (فرمان مستقل activate فقط طبق §۸). در حین بررسی، نمایش چهار وضعیت ساده: قراردادها، شرایط فروش، مقصد تسویه و ابزار فروش؛ اگر FC آماده نیست، پیام «آمادگی تسویه هنوز تأیید نشده؛ بعداً دوباره بررسی کنید» و CTA بررسی مجددِ مجاز، نه فرم شبا یا پیام موفقیت ساختگی.
-- `can_issue_payment_link=true` + action `issue_payment_link` و مجوز L-MANAGE + `publication_ready_plans` معتبر: انتخاب طرح دقیق و CTA «ساخت لینک پرداخت». `POST /api/v1/merchant/payment-links` با Key و `point_id`, `expected_activation_revision`, `plan_id`, `plan_version_id` واقعی (§۸). اگر چند طرح مجاز، به‌ازای هر طرح امکان ساخت لینک مستقل؛ انتشار خودکار/از طرف کاربر ممنوع. دریافت توکن فقط از پاسخ ساخت/Rotate؛ URL عمومی خریدار باید از تنظیمات واقعی Frontend باشد. CTA «کپی لینک» و «اشتراک‌گذاری» و «مدیریت لینک‌ها»، پس از refresh status و list با `point_id`. هیچ لینک جعلی یا توکن از GET تولید نکنید.
+- `can_issue_payment_link=true` + action `issue_payment_link` و مجوز L-MANAGE + `publication_ready_plans` معتبر: CTA «ساخت لینک پرداخت» برای Point منتخب. `POST /api/v1/merchant/payment-links` با Key و `acceptance_point_id` و `expected_activation_revision` واقعی (§۸). لینک برای همه طرح‌های قابل عرضهٔ همان Point مشترک است و خریدار در Checkout انتخاب می‌کند؛ انتشار خودکار/از طرف کاربر ممنوع. دریافت توکن فقط از پاسخ ساخت/Rotate؛ URL عمومی خریدار باید از تنظیمات واقعی Frontend باشد. CTA «کپی لینک» و «اشتراک‌گذاری» و «مدیریت لینک‌ها»، پس از refresh status و list با `acceptance_point_id`. هیچ لینک جعلی یا توکن از GET تولید نکنید.
 - صفحه نتیجه: اگر `onboarding_complete=true`، Stepper همهٔ پنج قدم انجام‌شده و عنوان «فعال‌سازی تکمیل شده». کنار آن وضعیت عملیاتی جاری جدا نمایش داده شود: وقتی `purchase_available` و `new_commitment_allowed` برقرارند «آماده فروش اقساطی»؛ در غیر این صورت «فروش فعلاً در دسترس نیست» با دلیل قابل‌فهم. تکمیل تاریخی را با آمادگی مالی فعلی یکسان نگیرید. حتی وقتی یک لینک آماده است، CTA ساخت لینک دیگر فقط برای زوج‌های آمادهٔ فعلی. اگر همهٔ گزینه‌ها از نظر انتشار مسدودند، CTA حذف و مانع نمایش داده شود.
 - پس از اتمام، کاربر به مدیریت کانال انتخابی و لینک‌ها هدایت شود (§۹)؛ جریان Merchant Onboarding تکرار نشود. «افزودن کانال دیگر» فقط به‌صورت درخواست صریح `start_new=true` بعد از sealed قبلی؛ Stepper بر اساس Draft جدید محاسبه شود، فعالیت کانال قبلی دست‌نخورده بماند. گزینهٔ «برگشت» مرور UI است، نه undo یا mutation قدم‌های تکمیل‌شده. API فهرست همه درخواست‌ها وجود ندارد؛ از لیست ساختگی محلی استفاده نکنید.
 
@@ -152,7 +152,7 @@ flowchart TD
     G -->|annex_consent| K["GET PDF هر Annex; پذیرش مستقل"]
     K --> W
     G -->|complete| M["GET status; ساخت اختیاری لینک در صورت مجاز بودن"]
-    M -->|در صورت درخواست صریح| N["POST payment/links"]
+    M -->|در صورت درخواست صریح| N["POST payment-links"]
     N --> O["GET status; مدیریت لینک و readiness"]
     G -->|complete| O
     G -->|draft_submission| D
@@ -210,7 +210,7 @@ Base URL از تنظیمات محیط و Gateway تأمین شود؛ همهٔ م
     "status": "success",
     "code": "MERCHANT_ONBOARDING_DRAFT_RETURNED",
     "message": "Onboarding draft returned.",
-    "status_code": 200,
+    "http_status_code": 200,
     "timestamp": "2026-12-29T08:00:00Z",
     "trace_id": "4bf92f3577b34da6a3ce929d0e0e4736",
     "request_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
@@ -277,7 +277,7 @@ Base URL از تنظیمات محیط و Gateway تأمین شود؛ همهٔ م
 | POST | `/merchant/payment-links/{payment_link_id}/revoke` | L-MANAGE | خیر | 200 |
 | GET | `/merchant/payment-links/{payment_link_id}/history` | L-READ | خیر | 200 |
 
-در queryهای GET مقدار `draft_id` و `point_id`، و در POST open مقدار `start_new` اختیاری‌اند. برای شروع اول query نداده و برای کانال بعدی به صورت صریح `start_new=true` بدهید.
+در queryهای GET مقدار `draft_id` و `acceptance_point_id`، و در POST open مقدار `start_new` اختیاری‌اند. برای شروع اول query نداده و برای کانال بعدی به صورت صریح `start_new=true` بدهید.
 
 ## ۵. Status و بازیابی Wizard
 
@@ -301,7 +301,7 @@ Base URL از تنظیمات محیط و Gateway تأمین شود؛ همهٔ م
   "acceptance_points": [],
   "readiness": {
     "commercial_terms": "unconfirmed",
-    "publication_commercial": "unknown",
+    "commercial_publication_status": "unknown",
     "settlement_readiness": "unknown",
     "operational_ready": false
   },
@@ -334,15 +334,15 @@ type WizardAgreement = {
   document_sha256?: string;
   acknowledged: boolean;
   effective: boolean;
-  master_id?: string;
-  plan_version_id?: string;
+  master_agreement_id?: string;
+  financing_plan_version_id?: string;
   approval_revision?: number;
 };
 
 type WizardEligibility = {
-  plan_id: string;
-  plan_version_id: string;
-  plan_code: string;
+  financing_plan_id: string;
+  financing_plan_version_id: string;
+  financing_plan_code: string;
   status: string;
   revision: number;
   current: boolean;
@@ -354,7 +354,7 @@ type WizardPoint = {
   status: string;
   lifecycle_revision: number;
   selected: boolean;
-  eligibility: WizardEligibility[];
+  financing_plan_eligibilities: WizardEligibility[];
   annexes: WizardAgreement[];
   ever_activated: boolean;
   onboarding_complete: boolean;
@@ -382,7 +382,7 @@ type WizardStatus = {
   acceptance_points: WizardPoint[];
   readiness: {
     commercial_terms: "unconfirmed" | "snapshot_available";
-    publication_commercial: "unknown" | "ready" | "blocked";
+    commercial_publication_status: "unknown" | "ready" | "blocked";
     settlement_readiness: "unknown" | "ready" | "not_configured" | "not_ready" | "destination_changed";
     settlement_observed_at?: string;
     operational_ready: boolean;
@@ -390,7 +390,7 @@ type WizardStatus = {
   blockers: { code: string }[];
   next_actions: string[];
   agreement_documents_access: "available" | "restricted";
-  publication_ready_plans: { plan_id: string; plan_version_id: string }[];
+  publication_ready_plans: { financing_plan_id: string; financing_plan_version_id: string }[];
   can_issue_payment_link: boolean;
   can_issue_preview_payment_link: boolean;
   purchase_available: boolean;
@@ -440,9 +440,9 @@ type WizardStatus = {
 | `MERCHANT_SIGNING_AUTHORITY_REQUIRED` | پذیرنده حقوقی؛ اختیار امضای معتبر هنوز قابل اثبات نیست. وضعیت را نشان دهید و اجازه پذیرش ساختگی ندهید. |
 | `ONBOARDING_APPLICATION_REVIEW_REQUIRED`، `ONBOARDING_APPLICATION_REJECTED` | ادامه خودکار متوقف؛ درخواست نیازمند بررسی یا رد شده |
 
-در `application_review` فقط revision، stage، status و reason_code مشتری‌پسند ارائه می‌شود (نه یادداشت/هویت اپراتور). `review_required` و `rejected` مسدودکننده‌اند؛ `retryable` اختلال قابل تلاش مجدد است و `retry_approved` اجازهٔ بازآزمایی پیش‌شرط‌ها، نه تصویب تجاری؛ `resolved` یعنی مورد بررسی رفع شده است. `POINT_PLAN_SELECTION_REQUIRED` در `advance.wizard.blockers` وقتی `waiting_for=plan_selection` تولید می‌شود؛ GET عادی الزاماً آن را یا کاتالوگ `available_plans` برنمی‌گرداند. برای بازیابی مرحلهٔ انتخاب پس از refresh، advance را برای draft دقیق فراخوانی کنید.
+در `application_review` فقط revision، stage، status و reason_code مشتری‌پسند ارائه می‌شود (نه یادداشت/هویت اپراتور). `review_required` و `rejected` مسدودکننده‌اند؛ `retryable` اختلال قابل تلاش مجدد است و `retry_approved` اجازهٔ بازآزمایی پیش‌شرط‌ها، نه تصویب تجاری؛ `resolved` یعنی مورد بررسی رفع شده است. `POINT_PLAN_SELECTION_REQUIRED` در `advance.onboarding_status.blockers` وقتی `waiting_for=plan_selection` تولید می‌شود؛ GET عادی الزاماً آن را یا کاتالوگ `available_plans` برنمی‌گرداند. برای بازیابی مرحلهٔ انتخاب پس از refresh، advance را برای draft دقیق فراخوانی کنید.
 
-پیشنهاد UX: GET پس از فرمان و استفاده از wizard نتیجهٔ advance؛ در انتظار فقط هنگام فعال‌بودن صفحه با backoff محدود poll وضعیت (مثلاً ۳ تا ۱۵ ثانیه، سپس دکمهٔ «بررسی مجدد»؛ توصیهٔ UI نه SLA). GET به تنهایی عملیات را پیش نمی‌برد. در retryable یا retry_approved با کنترل in-flight و backoff به همان advance برگردید؛ در نیازمند رضایت/انتخاب، review_required یا rejected، loop پیشبرد نزنید. تغییر Workspace/صفحه poll قبلی را لغو کند.
+پیشنهاد UX: GET پس از فرمان و استفاده از onboarding_status نتیجهٔ advance؛ در انتظار فقط هنگام فعال‌بودن صفحه با backoff محدود poll وضعیت (مثلاً ۳ تا ۱۵ ثانیه، سپس دکمهٔ «بررسی مجدد»؛ توصیهٔ UI نه SLA). GET به تنهایی عملیات را پیش نمی‌برد. در retryable یا retry_approved با کنترل in-flight و backoff به همان advance برگردید؛ در نیازمند رضایت/انتخاب، review_required یا rejected، loop پیشبرد نزنید. تغییر Workspace/صفحه poll قبلی را لغو کند.
 
 ### جداسازی موفقیت تاریخی از آمادگی فعلی
 
@@ -527,8 +527,8 @@ type WizardStatus = {
 
 ```ts
 type OnboardingPlanOption = {
-  plan_id: string;
-  plan_version_id: string;
+  financing_plan_id: string;
+  financing_plan_version_id: string;
   code: string;
   credit_kind: string;
   max_purchase_amount_minor: number;
@@ -536,14 +536,14 @@ type OnboardingPlanOption = {
   currency: string;
 };
 type AdvanceResult = {
-  wizard: WizardStatus;
+  onboarding_status: WizardStatus;
   performed_stages: string[];
   waiting_for: string;
   available_plans: OnboardingPlanOption[];
 };
 ```
 
-`performed_stages` مراحل خودکاری است که همین فراخوانی انجام داده، نه همهٔ completed_stages تاریخی. `available_plans` فقط در مرحلهٔ eligibility از سرور خوانده می‌شود؛ null/خالی را نیز تحمل کنید. `wizard` همان DTO بخش ۵ است. برای تصمیم UI ابتدا waiting_for و wizard را با هم بررسی کنید:
+`performed_stages` مراحل خودکاری است که همین فراخوانی انجام داده، نه همهٔ completed_stages تاریخی. `available_plans` فقط در مرحلهٔ eligibility از سرور خوانده می‌شود؛ null/خالی را نیز تحمل کنید. `onboarding_status` همان DTO بخش ۵ است. برای تصمیم UI ابتدا waiting_for و onboarding_status را با هم بررسی کنید:
 
 | waiting_for | اقدام فرانت |
 | --- | --- |
@@ -568,7 +568,7 @@ type AdvanceResult = {
 
 ```json
 {
-  "plan_version_ids": [
+  "financing_plan_version_ids": [
     "11111111-1111-4111-8111-111111111111",
     "22222222-2222-4222-8222-222222222222"
   ]
@@ -580,9 +580,9 @@ type AdvanceResult = {
 ```ts
 type PlanSelectionResult = {
   selected: {
-    point_id: string;
-    plan_version_id: string;
-    channel: "payment_link";
+    acceptance_point_id: string;
+    financing_plan_version_id: string;
+    purchase_channel: "payment_link";
     status: "approved" | "revoked";
     revision: number;
   }[];
@@ -590,7 +590,7 @@ type PlanSelectionResult = {
 };
 ```
 
-فقط برای انتخاب اولیهٔ Point در pending_readiness، بعد از Seal، Master مؤثر و binding قابل استفاده است. انتخاب قبلی به‌صورت ضمنی توسعه، جایگزین یا پس از revoke احیا نمی‌شود؛ ارسال مجدد انتخاب دقیق یا replay طبق پیش‌شرط‌های سرویس. پس از موفقیت advance و وضعیت را تازه کنید؛ `selected` grant است نه سند مؤثر یا مجوز خرید. در Wizard فقط eligibility با current=true و status=approved را grant جاری بدانید. کاتالوگ Outlet قدیمی جایگزین این API نیست.
+فقط برای انتخاب اولیهٔ Point در pending_readiness، بعد از Seal، Master مؤثر و binding قابل استفاده است. انتخاب قبلی به‌صورت ضمنی توسعه، جایگزین یا پس از revoke احیا نمی‌شود؛ ارسال مجدد انتخاب دقیق یا replay طبق پیش‌شرط‌های سرویس. پس از موفقیت advance و وضعیت را تازه کنید؛ `selected` grant است نه سند مؤثر یا مجوز خرید. در Wizard فقط financing_plan_eligibilities با current=true و status=approved را grant جاری بدانید. کاتالوگ Outlet قدیمی جایگزین این API نیست.
 
 مبلغ/مدت گزینه‌ها از سیاست پلتفرم می‌آیند؛ پذیرنده در body مبلغ، مدت، ارز، کمیسیون یا تسویه تعیین نمی‌کند. شرایط حقوقی نهایی از PDF و snapshot Annex دقیق همان plan خوانده می‌شوند. `GET /api/v1/merchant/agreements/{agreement_id}` با A-READ، `data.agreement` و `data.acceptances` می‌دهد. در `agreement.terms_snapshot` مربوط به Annex، `schema`، `currency` و `merchant_terms[]` قرار دارند. در سطر دقیق:
 - `plan_id`، `plan_version_id`، `plan_version`، `plan_code`
@@ -620,7 +620,7 @@ Generic generate/preview template مسیر جایگزین رضایت Master یا
 ### ۷.۳. خواندن متادیتا و PDF
 
 - Master جاری: `status.master_agreement`؛ در صورت نیاز `GET /api/v1/merchant/master-agreements` (آرایهٔ موارد صادرشده با id، template_id، template_version، document_sha256، status و document_path).
-- Annex جاری: `status.acceptance_points.find(p => p.selected).annexes`؛ سندی که master_id آن منطبق بر Master جاری و plan_version_id و approval_revision آن منطبق با grant فعلی approved/current باشد. فقط سند `pending_acceptance` با digest و `acknowledged=false` را برای پذیرش جدید ارائه کنید. در صورت انتخاب چند طرح، همهٔ Annexهای مطابق grantهای جاری را جداگانه ارائه و برای هرکدام رضایت مستقل ثبت کنید؛ به یک سند یا اولین عضو آرایه اکتفا نکنید. اگر برای یک grant چند سند مبهم وجود دارد، انتخاب دلخواه نکنید و پیگیری کنید.
+- Annex جاری: `status.acceptance_points.find(p => p.selected).annexes`؛ سندی که master_agreement_id آن منطبق بر Master جاری و financing_plan_version_id و approval_revision آن منطبق با grant فعلی approved/current باشد. فقط سند `pending_acceptance` با digest و `acknowledged=false` را برای پذیرش جدید ارائه کنید. در صورت انتخاب چند طرح، همهٔ Annexهای مطابق grantهای جاری را جداگانه ارائه و برای هرکدام رضایت مستقل ثبت کنید؛ به یک سند یا اولین عضو آرایه اکتفا نکنید. اگر برای یک grant چند سند مبهم وجود دارد، انتخاب دلخواه نکنید و پیگیری کنید.
 - فهرست و جزئیات عمومی سند: `GET /api/v1/merchant/agreements` (آرایه در data، فیلتر اختیاری `status`) و `GET /api/v1/merchant/agreements/{agreement_id}`؛ از وضعیت Wizard برای هدایت پذیرش استفاده کنید، نه لیست قراردادهای قدیمی.
 
 **دریافت بایت دقیق فایل:**
@@ -713,7 +713,7 @@ async function getReviewedPdf(base: string, token: string, doc: WizardAgreement)
 
 `expected_revision` همان `acceptance_points[].lifecycle_revision` از status جاری است (صفر در شروع می‌تواند معتبر باشد؛ همیشه صفر نفرستید). پاسخ 200:
 ```json
-{"point_id":"44444444-4444-4444-8444-444444444444","status":"active","revision":1}
+{"acceptance_point_id":"44444444-4444-4444-8444-444444444444","status":"active","revision":1}
 ```
 
 فعال‌سازی مستقل Point، Master مؤثر و Annex مؤثر هر grant منتخب، policy مناسب، تعلق و پیوستگی کانال و readiness مقصد FC را دوباره بررسی می‌کند. خواندن مقصد تسویه در این مرحله ثبت Entitlement، ساخت Position، پرداخت یا برداشت نیست. پس از فرمان از GET status استفاده کنید. در اختلال FC روی `pending_readiness` بمانید و retry مجاز را دنبال کنید؛ هیچ mock مالی در frontend نسازید.
@@ -723,25 +723,21 @@ async function getReviewedPdf(base: string, token: string, doc: WizardAgreement)
 فقط با L-MANAGE و `can_issue_payment_link=true` برای Point درست (در جریان Wizard، اولین انتشار با `issue_payment_link` در next_actions). برای ساخت لینک اضافی در صفحه مدیریت، capability جاری را دوباره بررسی کنید، حتی اگر Wizard تکمیل تاریخی باشد. Key لازم است؛ body:
 ```json
 {
-  "point_id":"44444444-4444-4444-8444-444444444444",
-  "expected_activation_revision":1,
-  "plan_id":"66666666-6666-4666-8666-666666666666",
-  "plan_version_id":"11111111-1111-4111-8111-111111111111"
+  "acceptance_point_id":"44444444-4444-4444-8444-444444444444",
+  "expected_activation_revision":1
 }
 ```
 
-مقدار revision آخرین lifecycle_revision فعال؛ هر دو plan_id و plan_version_id الزامی و از یک عضو `publication_ready_plans` جاری انتخاب می‌شوند، حتی اگر فقط یک طرح موجود باشد. برای چند طرح، انتشار لینک هر طرح مستقل و با فرمان/کلید جداست.  `external_outlet_id` را نفرستید. body شامل مبلغ، ارز یا تعداد اقساط نیست؛ این لینک ابزار پذیرش است، نه مبلغ یک خرید.
+مقدار revision آخرین lifecycle_revision فعال است. لینک مختص Point و مشترک میان طرح‌های قابل عرضه است؛ financing_plan_id و financing_plan_version_id را در صدور لینک نفرستید. خریدار نسخهٔ طرح را در Checkout انتخاب می‌کند.  `external_outlet_id` را نفرستید. body شامل مبلغ، ارز یا تعداد اقساط نیست؛ این لینک ابزار پذیرش است، نه مبلغ یک خرید.
 
 نمونهٔ پاسخ 201 (تکرار همان command با `replayed=true`، 200):
 ```json
 {
   "preview_only":false,
-  "point_id":"44444444-4444-4444-8444-444444444444",
+  "acceptance_point_id":"44444444-4444-4444-8444-444444444444",
   "activation_revision":1,
-  "plan_id":"66666666-6666-4666-8666-666666666666",
-  "plan_version_id":"11111111-1111-4111-8111-111111111111",
   "id":"77777777-7777-4777-8777-777777777777",
-  "root_link_id":"77777777-7777-4777-8777-777777777777",
+  "root_payment_link_id":"77777777-7777-4777-8777-777777777777",
   "external_merchant_id":"88888888-8888-4888-8888-888888888888",
   "purchase_channel":"payment_link",
   "version":1,
@@ -768,20 +764,20 @@ async function getReviewedPdf(base: string, token: string, doc: WizardAgreement)
 `GET /api/v1/merchant/payment-links`
 
 - مجوز خواندن: `bnpl:merchantpaymentlinks:read:merchant`
-- Query اختیاری: `point_id`
-- فیلتر `point_id` فقط با Workspace سراسری مجاز است.
+- Query اختیاری: `acceptance_point_id`
+- فیلتر `acceptance_point_id` فقط با Workspace سراسری مجاز است.
 
 نمونهٔ آیتم Point:
 
 ```json
 {
   "id": "7f3d9a10-2b4c-4e5f-9a6b-1c2d3e4f5a6b",
-  "root_link_id": "7f3d9a10-2b4c-4e5f-9a6b-1c2d3e4f5a6b",
+  "root_payment_link_id": "7f3d9a10-2b4c-4e5f-9a6b-1c2d3e4f5a6b",
   "external_merchant_id": "8e1a2b3c-4d5e-4f6a-8b7c-9d0e1f2a3b4c",
-  "point_id": "44444444-4444-4444-8444-444444444444",
+  "acceptance_point_id": "44444444-4444-4444-8444-444444444444",
   "activation_revision": 1,
-  "plan_id": "66666666-6666-4666-8666-666666666666",
-  "plan_version_id": "11111111-1111-4111-8111-111111111111",
+  "financing_plan_id": "66666666-6666-4666-8666-666666666666",
+  "financing_plan_version_id": "11111111-1111-4111-8111-111111111111",
   "preview_only": false,
   "purchase_channel": "payment_link",
   "version": 1,
@@ -807,12 +803,12 @@ async function getReviewedPdf(base: string, token: string, doc: WizardAgreement)
 
 - مجوز مدیریت
 - بدون بدنه
-- تکرار ابطال همان `root_link_id`، `revoked_ids` و `revoked_at` قبلی را برمی‌گرداند.
+- تکرار ابطال همان `root_payment_link_id`، `revoked_payment_link_ids` و `revoked_at` قبلی را برمی‌گرداند.
 
 ```json
 {
-  "root_link_id": "7f3d9a10-2b4c-4e5f-9a6b-1c2d3e4f5a6b",
-  "revoked_ids": ["7f3d9a10-2b4c-4e5f-9a6b-1c2d3e4f5a6b"],
+  "root_payment_link_id": "7f3d9a10-2b4c-4e5f-9a6b-1c2d3e4f5a6b",
+  "revoked_payment_link_ids": ["7f3d9a10-2b4c-4e5f-9a6b-1c2d3e4f5a6b"],
   "revoked_at": "2026-08-09T12:00:00Z"
 }
 ```
@@ -864,10 +860,10 @@ async function getReviewedPdf(base: string, token: string, doc: WizardAgreement)
 
 ```ts
 type PointLifecycleResult = {
-  point_id: string;
-  merchant_id: string;
+  acceptance_point_id: string;
+  external_merchant_id: string;
   revision: number;
-  from: string;
+  previous_status: string;
   status: string;
   actor_subject_id: string;
   tenant_id: string;
@@ -903,14 +899,14 @@ type PointLifecycleResult = {
 اگر تأیید مالی قبلاً ثبت شده و Financial Core پیش‌پرداخت را به‌طور قطعی `failed` یا `canceled` بدون وصول اعلام کند:
 
 - در مهلت معتبر قرارداد، Checkout به `open` برمی‌گردد و همان قرارداد `payment_pending` حفظ می‌شود. Claim مالی صاحب اعتبار باقی می‌ماند.
-- اگر `retry_payment_available=true` و `next_action=retry_payment` است، با همان نشست، شناسهٔ نسل پیشنهاد و **کلید Idempotency جدید برای تلاش جدید**، Confirm کنید. مثال: `{"evaluation_generation":2}`. بازپخش همان Key و نسل تلاش جدید دیگری نمی‌سازد. Backend تلاش قبلی را از وضعیت جاری خودش تعیین می‌کند. پس از refresh همان فرمان را نگه دارید. URL فقط وقتی `payment_required=true` است قابل استفاده است.
+- اگر `payment_retry_available=true` و `next_action=retry_payment` است، با همان نشست، شناسهٔ نسل پیشنهاد و **کلید Idempotency جدید برای تلاش جدید**، Confirm کنید. مثال: `{"expected_evaluation_generation":2}`. بازپخش همان Key و نسل تلاش جدید دیگری نمی‌سازد. Backend تلاش قبلی را از وضعیت جاری خودش تعیین می‌کند. پس از refresh همان فرمان را نگه دارید. URL فقط وقتی `payment_required=true` است قابل استفاده است.
 - لینک باطل/تعلیق‌شده، مهلت گذشته یا شواهد مالی مبهم اجازهٔ Retry جدید نمی‌دهند؛ بازیابی فرمان قبلی محفوظ است.
 - در صورت صرف‌نظر، `POST /api/v1/payment-links/checkout-sessions/{session_token}/cancel` یا مسیر nested متناظر را با JWT معتبر فراخوانی کنید. Backend مالکیت و همهٔ شواهد مالی را بررسی می‌کند؛ صرف timeout یا انقضای نشست مجوز لغو نیست.
 - وضعیت `canceled` یا `expired` پایان مسیر است؛ `processing` یا ابهام مالی نیازمند بازخوانی/بازیابی همان عملیات است. وضعیت موفق تنها از سرور خوانده شود.
 
 ### مرز فروش شعبه‌دار
 
-برای پذیرندهٔ دارای شعبه، گردش قبلی Participation و Payment Link مستقل است. مسیر فهرست شعبه‌ها `GET /api/v1/merchant/outlets` و شناسهٔ خارجی `outlet_id` است. در آن گردش `point_id` به جای Outlet استفاده نمی‌شود. Outlet، POS و Website نیز از قاعدهٔ مشترک Retry همان Checkout پس از شکست قطعی قابل‌تلاش و حفظ Claim مالی استفاده می‌کنند. OTP در POS و Website در صورت نیاز تازه گرفته می‌شود؛ Payment Link از احراز هویت JWT استفاده می‌کند.
+برای پذیرندهٔ دارای شعبه، گردش قبلی Participation و Payment Link مستقل است. مسیر فهرست شعبه‌ها `GET /api/v1/merchant/outlets` و شناسهٔ خارجی `external_outlet_id` است. در آن گردش `acceptance_point_id` به جای Outlet استفاده نمی‌شود. Outlet، POS و Website نیز از قاعدهٔ مشترک Retry همان Checkout پس از شکست قطعی قابل‌تلاش و حفظ Claim مالی استفاده می‌کنند. OTP در POS و Website در صورت نیاز تازه گرفته می‌شود؛ Payment Link از احراز هویت JWT استفاده می‌کند.
 
 
 ## ۱۰. وابستگی‌های محیطی و API ادمین
@@ -938,9 +934,9 @@ type PointLifecycleResult = {
 | POST | `/admin/merchant/onboarding/applications/{application_id}/review` | P-MANAGE-ANY | بله | 200 |
 | POST | `/admin/merchant/acceptance-points/{acceptance_point_id}/lifecycle` | P-MANAGE-ANY | بله | 200 |
 
-فهرست: query اختیاری `external_merchant_id` (UUID)، `stage`، `status` (draft/submitted/complete/blocked/review_required/retryable/rejected/retry_approved)، `limit` (۱–۱۰۰)، `after_id` (UUID)، `after_created_at` (RFC3339Nano)، `order` (asc/desc). cursor بعدی از meta.pagination؛ زوج cursor را مطابق پاسخ حفظ کنید. داده آرایهٔ merchant_id، draft_id، created_at، status، details است.
+فهرست: query اختیاری `external_merchant_id` (UUID)، `stage`، `status` (draft/submitted/complete/blocked/review_required/retryable/rejected/retry_approved)، `limit` (۱–۱۰۰)، `after_id` (UUID)، `after_created_at` (RFC3339Nano)، `order` (asc/desc). cursor بعدی از meta.pagination؛ زوج cursor را مطابق پاسخ حفظ کنید. داده آرایهٔ external_merchant_id، application_id، created_at، status، details است.
 
-جزئیات: query الزامی `external_merchant_id`؛ data شامل `wizard: WizardStatus` و `review?` است. History همان query مالک الزامی و `before_revision` (اختیاری، exclusive)، `limit` ۱–۱۰۰؛ data شامل `events` و `next_before_revision?`. رویداد review شامل draft_id، merchant_id، revision، stage، status، reason_code، reason اختیاری، actor_type، actor_subject_id، actor_tenant_id، actor_context_id، command_id، occurred_at است.
+جزئیات: query الزامی `external_merchant_id`؛ data شامل `onboarding_status: WizardStatus` و `review?` است. History همان query مالک الزامی و `before_revision` (اختیاری، exclusive)، `limit` ۱–۱۰۰؛ data شامل `events` و `next_before_revision?`. رویداد review شامل application_id، external_merchant_id، revision، stage، status، reason_code، reason اختیاری، actor_type، actor_subject_id، actor_tenant_id، actor_context_id، command_id، occurred_at است.
 
 فرمان review با UUID Key و body:
 

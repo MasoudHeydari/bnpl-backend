@@ -160,7 +160,7 @@ X-Terminal-Id: ...
 X-API-Key: ...
 ~~~
 
-فیلدهای درخواست مانند قبل (`external_outlet_id`, `merchant_order_id`, `idempotency_key?`, `customer_phone`, `return_destination`, مبلغ، ارز، ...). **`credit_kind` در Create پذیرفته یا انتخاب نمی‌شود.**
+فیلدهای درخواست مانند قبل (`external_outlet_id`, `merchant_order_id`, `idempotency_key?`, `customer_phone_number`, `return_destination_name`, مبلغ، ارز، ...). **`credit_kind` در Create پذیرفته یا انتخاب نمی‌شود.**
 
 HTTP: `201` جدید؛ `200` replay.
 
@@ -207,7 +207,7 @@ HTTP: `201` جدید؛ `200` replay.
 
 کدهای رایج (مقادیر واقعی runtime): `MERCHANT_CREDIT_KIND_DISABLED`, `CUSTOMER_NOT_RESOLVED`, `MERCHANT_OUTLET_NOT_ACTIVE`, `CREDIT_NOT_ASSIGNED`, `CREDIT_ACCOUNT_UNUSABLE`, `INSUFFICIENT_AVAILABLE_CREDIT`, `NEW_CREDIT_USAGE_RESTRICTED`, `MONTHLY_PREVIOUS_CYCLE_UNPAID`, `CUSTOMER_NOT_ACTIVE`, `CHECKOUT_UPFRONT_PAYMENT_UNAVAILABLE`. (`reason.message` برای نمایش محلی‌سازی می‌شود.)
 
-پیش‌نمایش فیلدهای پولی سطح حساب (`available_credit_minor` و سقف) را افشا نمی‌کند. Create **هرگز Offer آماده نمی‌کند**؛ `offer` روی Create غایب است. `evaluation_generation` از ۱ شروع می‌شود.
+پیش‌نمایش فیلدهای پولی سطح حساب (`available_credit_amount_minor` و سقف) را افشا نمی‌کند. Create **هرگز Offer آماده نمی‌کند**؛ `offer` روی Create غایب است. `evaluation_generation` از ۱ شروع می‌شود.
 
 ## ۵.۵ انتخاب credit kind (الزامی قبل از Hosted START)
 
@@ -237,7 +237,7 @@ X-API-Key: ...
 
 پس از موفقیت، مرورگر را به همان `checkout_url` ببرید. Hosted محصول را دوباره انتخاب نمی‌کند. `offer` فقط وقتی mode شعبه `on_create` باشد ممکن است برگردد.
 
-اگر `offer.outcome=denied` به‌خاطر کمبود ظرفیت اعتبار باشد، فیلد `offer.available_credit_minor` هم برمی‌گردد تا UI Merchant بتواند کمبود اعتبار را توضیح دهد. برای رد شدن به‌خاطر سیاست (مثلاً collections یا محدودیت Merchant) این فیلد عمداً غایب است حتی اگر موجودی اعتبار مثبت باشد.
+اگر `offer.outcome=denied` به‌خاطر کمبود ظرفیت اعتبار باشد، فیلد `offer.available_credit_amount_minor` هم برمی‌گردد تا UI Merchant بتواند کمبود اعتبار را توضیح دهد. برای رد شدن به‌خاطر سیاست (مثلاً collections یا محدودیت Merchant) این فیلد عمداً غایب است حتی اگر موجودی اعتبار مثبت باشد.
 
 
 
@@ -258,14 +258,14 @@ X-API-Key: ...
 
 پیش‌فرض: اقساطی فعال مگر disable؛ `pay_next_month` تا enable صریح خاموش. Partner Terminal این APIها را صدا نمی‌زند.
 
-## ۷. فلو Hosted UI: پس از انتخاب Partner، `GET → START → OTP → CONFIRM`
+## ۷. فلو Hosted UI: `GET → SELECTION → OTP → CONFIRM`
 
 این بخش برای تیم Frontend میزبانی‌شدهٔ BNPL و برای آگاهی QA/Backend Merchant است؛ Merchant Backend این Endpointها را صدا نمی‌زند.
 
-1. **GET** `/checkout-sessions/{token}`: وضعیت، `merchant.display_name`، مبلغ، `evaluation_generation`، `credit_kind` اختیاری (انتخاب Partner)، `supported_credit_kinds[]` (فعال‌بودن merchant ≠ واجدشرایطی مشتری)، `offer` حریم‌خصوصی‌محور در صورت آماده‌بودن، OTP مقصد ماسک‌شده. GET فقط‌خواندنی است؛ Decision/OTP/FC نمی‌سازد و credit kind را عوض نمی‌کند. `available_credit_minor` و هویت کامل مشتری در Hosted نیست.
-2. **START** فقط بعد از Partner `PUT .../credit-kind`. body اختیاری `{"evaluation_generation":N}`؛ بدون انتخاب قبلی ادامه نمی‌دهد و kind را override نمی‌کند. Offer را برای kind انتخاب‌شده آماده/برمی‌گرداند و **SMS نمی‌فرستد**.
-3. **OTP**: `POST .../otp-challenges` با `{"evaluation_generation":N}`؛ پاسخ شامل `otp_sent` و محدودیت‌های صدور مجدد است.
-4. **CONFIRM**: `POST .../confirm` با `{"evaluation_generation":N,"otp":"123456"}`. `reconfirm_required=true` یعنی Offer تازه + OTP نسل جدید.
+1. **GET** `/checkout-sessions/{token}`: وضعیت، `merchant.display_name`، مبلغ، `evaluation_generation`، `credit_kind` اختیاری (انتخاب Partner)، `supported_credit_kinds[]` (فعال‌بودن merchant ≠ واجدشرایطی مشتری)، `offer` حریم‌خصوصی‌محور در صورت آماده‌بودن، OTP مقصد ماسک‌شده. GET فقط‌خواندنی است؛ Decision/OTP/FC نمی‌سازد و credit kind را عوض نمی‌کند. `available_credit_amount_minor` و هویت کامل مشتری در Hosted نیست.
+2. **SELECTION**: `PUT .../selection` با `{"credit_kind":"pay_in_installments","expected_evaluation_generation":N}`؛ مشتری نوع اعتبار مجاز را انتخاب می‌کند. انتخاب Partner صرفاً Preference است. Offer آماده می‌شود و **SMS نمی‌فرستد**.
+3. **OTP**: `POST .../otp-challenges` با `{"expected_evaluation_generation":N}`؛ پاسخ شامل `otp_sent` و محدودیت‌های صدور مجدد است.
+4. **CONFIRM**: `POST .../confirm` با `{"expected_evaluation_generation":N,"otp_code":"123456"}`. `reconfirm_required=true` یعنی Offer تازه + OTP نسل جدید.
 5. **تکمیل پرداخت**: `payment_required=true` + `redirect_url` فقط ادامهٔ UX است، نه تسویه. موفقیت پایدار FC Session را به `verify_pending` می‌برد تا Merchant Verify کند؛ Hosted `completed` جایگزین Verify نیست.
 6. **ابهام Confirm**: `GET .../confirmation-status` فقط‌خواندنی است؛ Payment URL جدید نمی‌سازد. وضعیت‌هایی مثل `payment_action_required` / `retry_available` / `needs_attention` را از `next_action` دنبال کنید.
 
@@ -377,7 +377,7 @@ Task زمان‌بندی‌شدهٔ `checkout_verification_expiry` (بازهٔ �
 
 - اگر Create Timeout/قطع ارتباط داشت، **همان `idempotency_key` و همان مفاد تجاری** را دوباره بفرستید.
 - `idempotency_key` در **Body Create** است، نه Header `Idempotency-Key` مربوط به Provision ترمینال.
-- استفادهٔ دوباره از یک Key با شرایط تجاری یا `customer_phone` متفاوت، Conflict است. شماره Canonical توسط BNPL مقایسه می‌شود.
+- استفادهٔ دوباره از یک Key با شرایط تجاری یا `customer_phone_number` متفاوت، Conflict است. شماره Canonical توسط BNPL مقایسه می‌شود.
 - برای تلاش تازه پس از وضعیت Terminal ناموفق (`canceled`/`expired`/`unavailable`)، **Key جدید** بدهید. یک سفارش `completed` نباید Checkout تازه بگیرد.
 - اگر یک Checkout فعال برای همان `merchant_order_id` وجود دارد، با Key جدید نباید عملیات پرداخت موازی برای همان سفارش بسازید؛ ابتدا وضعیت قبلی را تعیین تکلیف کنید.
 - Merchant باید Verify و Fulfill را Idempotent پردازش کند؛ پارامترهای Browser Return را سیگنال authoritative نداند.
@@ -392,19 +392,19 @@ Task زمان‌بندی‌شدهٔ `checkout_verification_expiry` (بازهٔ �
   "message": "Localized validation message",
   "trace_id": "a1b2c3d4-e5f6-4890-abcd-ef1234567890",
   "details": {
-    "fields": ["customer_phone"],
+    "fields": ["customer_phone_number"],
     "violations": [
       {
         "code": "REQUIRED",
         "message": "Customer phone is required",
-        "fields": ["customer_phone"]
+        "fields": ["customer_phone_number"]
       }
     ]
   }
 }
 ~~~
 
-`message` و `violations[].message` می‌توانند Localized باشند؛ منطق Merchant را به متن انسانی وابسته نکنید. در پاسخ موفق نیز مقدار ماشین‌خوان `meta.code` و `meta.status` ثابت‌اند. `status_code` در `meta`، HTTP Status را تکرار می‌کند.
+`message` و `violations[].message` می‌توانند Localized باشند؛ منطق Merchant را به متن انسانی وابسته نکنید. در پاسخ موفق نیز مقدار ماشین‌خوان `meta.code` و `meta.status` ثابت‌اند. `http_status_code` در `meta`، HTTP Status را تکرار می‌کند.
 
 | وضعیت | رفتار پیشنهادی Merchant |
 | --- | --- |
@@ -457,8 +457,8 @@ CREATE=$(curl -sS -X POST "$BNPL_API_BASE/api/v1/partner/checkout-sessions" \
     "external_outlet_id":"6e1a2b3c-4d5e-4f6a-8b7c-9d0e1f2a3b4c",
     "merchant_order_id":"ORDER-1001",
     "idempotency_key":"ORDER-1001-ATTEMPT-1",
-    "customer_phone":"+989121234567",
-    "return_destination":"default",
+    "customer_phone_number":"+989121234567",
+    "return_destination_name":"default",
     "requested_amount_minor":120000000,
     "currency":"IRR"
   }')
@@ -498,8 +498,8 @@ window.location.assign(checkout_url); // returned by BNPL; do not reconstruct
 - [ ] Terminal Credential را از پنل گرفته و در Secret Manager ذخیره کرده است.
 - [ ] تمام Partner APIها را با دو Header ترمینال، در Backend و روی HTTPS صدا می‌زند.
 - [ ] Permissionهای ترمینال برای Create/Read/Verify/Return Destination روشن‌اند.
-- [ ] `external_outlet_id` و `return_destination` درست Provision شده‌اند.
-- [ ] `customer_phone` در Create از منبع قابل اعتماد سفارش می‌آید؛ `customer_reference` هویت مشتری نیست.
+- [ ] `external_outlet_id` و `return_destination_name` درست Provision شده‌اند.
+- [ ] `customer_phone_number` در Create از منبع قابل اعتماد سفارش می‌آید؛ `customer_reference` هویت مشتری نیست.
 - [ ] حالت `on_create` و `on_start` را بدون hardcode کردن نوع Merchant تحمل می‌کند.
 - [ ] Idempotency Key/توکن/مبلغ/ارز سفارش را پایدار ذخیره می‌کند.
 - [ ] فقط با Partner Verify و Inquiry `completed` (با تطبیق کامل) سفارش را Fulfill می‌کند؛ Browser Return فقط UX است.
@@ -530,7 +530,7 @@ window.location.assign(checkout_url); // returned by BNPL; do not reconstruct
 - Return URL و نام Destination مورد توافق.
 - اکانت‌های تست، شماره‌های مجاز تست OTP و دادهٔ آزمون مناسب محیط.
 - پنجرهٔ ۳۰ دقیقه‌ای Verify Merchant (`checkout_merchant_verification/v1`) و رفتار Job `checkout_verification_expiry`.
-- سیاست دسترسی به `data.offer.available_credit_minor` در پاسخ Partner `on_create`؛ این فیلد **اکنون در کد وجود دارد** و تصمیم تغییر آن، موضوعی مستقل از مستندسازی است.
+- سیاست دسترسی به `data.offer.available_credit_amount_minor` در پاسخ Partner `on_create`؛ این فیلد **اکنون در کد وجود دارد** و تصمیم تغییر آن، موضوعی مستقل از مستندسازی است.
 
 ## ۱۵. نقشهٔ سورس برای نگه‌داری قرارداد
 

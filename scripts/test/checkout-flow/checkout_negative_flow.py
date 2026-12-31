@@ -103,7 +103,7 @@ def main(argv: list[str] | None = None) -> None:
                     raise CheckoutError("a current six-digit OTP is required for a deliberate single negative comparison")
                 wrong = str((int(good[0]) + 1) % 10) + good[1:]
                 client.confirm("Send one intentionally wrong OTP for this disposable checkout")
-                call(client, "POST", hosted + "/confirm", {"otp": wrong, "evaluation_generation": generation},
+                call(client, "POST", hosted + "/confirm", {"otp_code": wrong, "expected_evaluation_generation": generation},
                      {"Idempotency-Key": str(uuid4())}, statuses=(400,))
                 after = data(client, "GET", hosted + "/confirmation-status")
                 if after.get("status") != "open" or after.get("confirmation_status") != "not_started":

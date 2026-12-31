@@ -89,7 +89,7 @@ func TestPointConfirmHTTPReusesSameCommandAndDoesNotFallback(t *testing.T) {
 	engine.POST("/payment-links/checkout-sessions/:session_token/confirm", rs.ConfirmContinuation)
 	path := "/payment-links/checkout-sessions/" + offerHTTPToken.String() + "/confirm"
 	for _, key := range []string{"same-command", "same-command", "distinct-command"} {
-		request := httptest.NewRequest(http.MethodPost, path, strings.NewReader(`{"evaluation_generation":1}`))
+		request := httptest.NewRequest(http.MethodPost, path, strings.NewReader(`{"expected_evaluation_generation":1}`))
 		request.Header.Set("Content-Type", "application/json")
 		request.Header.Set("Idempotency-Key", key)
 		rec := httptest.NewRecorder()
@@ -206,13 +206,13 @@ func TestPointSelectionRequiresExactPlanVersion(t *testing.T) {
 		status int
 	}{
 		{`{"credit_kind":"pay_in_installments","expected_evaluation_generation":3}`, http.StatusUnprocessableEntity},
-		{`{"plan_version_id":"` + version.String() + `","credit_kind":"pay_next_month","expected_evaluation_generation":3}`, http.StatusUnprocessableEntity},
-		{`{"plan_version_id":"not-a-uuid","expected_evaluation_generation":3}`, http.StatusBadRequest},
-		{`{"plan_version_id":"` + version.String() + `","expected_evaluation_generation":0}`, http.StatusUnprocessableEntity},
-		{`{"plan_version_id":"` + version.String() + `","expected_evaluation_generation":3,"unknown":true}`, http.StatusBadRequest},
-		{`{"plan_version_id":"` + version.String() + `","expected_evaluation_generation":3}{}`, http.StatusBadRequest},
+		{`{"financing_plan_version_id":"` + version.String() + `","credit_kind":"pay_next_month","expected_evaluation_generation":3}`, http.StatusUnprocessableEntity},
+		{`{"financing_plan_version_id":"not-a-uuid","expected_evaluation_generation":3}`, http.StatusBadRequest},
+		{`{"financing_plan_version_id":"` + version.String() + `","expected_evaluation_generation":0}`, http.StatusUnprocessableEntity},
+		{`{"financing_plan_version_id":"` + version.String() + `","expected_evaluation_generation":3,"unknown":true}`, http.StatusBadRequest},
+		{`{"financing_plan_version_id":"` + version.String() + `","expected_evaluation_generation":3}{}`, http.StatusBadRequest},
 
-		{`{"plan_version_id":"` + version.String() + `","expected_evaluation_generation":3}`, http.StatusOK},
+		{`{"financing_plan_version_id":"` + version.String() + `","expected_evaluation_generation":3}`, http.StatusOK},
 	} {
 		req := httptest.NewRequest(http.MethodPut, path, strings.NewReader(tc.body))
 		req.Header.Set("Content-Type", "application/json")

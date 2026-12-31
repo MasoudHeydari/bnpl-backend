@@ -17,6 +17,20 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/merchantparticipationuc"
 )
 
+// renamedWizardJSON converts only the known public member names in the
+// legacy comparison fixture; Core serialization remains untouched.
+func renamedWizardJSON(raw []byte) string {
+	return strings.NewReplacer(
+		`"master_id":`, `"master_agreement_id":`,
+		`"plan_id":`, `"financing_plan_id":`,
+		`"plan_version_id":`, `"financing_plan_version_id":`,
+		`"plan_code":`, `"financing_plan_code":`,
+		`"eligibility":`, `"financing_plan_eligibilities":`,
+		`"publication_commercial":`, `"commercial_publication_status":`,
+		`"channel":`, `"purchase_channel":`,
+	).Replace(string(raw))
+}
+
 func TestWizardResponseProjectionPreservesWire(t *testing.T) {
 	sample := merchantparticipationuc.OnboardingWizardStatus{
 		CompletedStages:       []string{},
@@ -29,14 +43,14 @@ func TestWizardResponseProjectionPreservesWire(t *testing.T) {
 		require.NoError(t, err)
 		after, err := json.Marshal(toOnboardingWizardStatusResponse(old))
 		require.NoError(t, err)
-		require.JSONEq(t, string(before), string(after))
+		require.JSONEq(t, renamedWizardJSON(before), string(after))
 	}
 	status := merchantparticipationuc.StatusOutput{FinancingEligibility: []merchantparticipationuc.FinancingSummary{}, Blockers: []merchantparticipationuc.StatusBlocker{{Code: "test"}}}
 	before, err := json.Marshal(status)
 	require.NoError(t, err)
 	after, err := json.Marshal(toStatusOutputResponse(status))
 	require.NoError(t, err)
-	require.JSONEq(t, string(before), string(after))
+	require.JSONEq(t, renamedWizardJSON(before), string(after))
 }
 
 func TestWizardTransportUUIDAndReadinessGolden(t *testing.T) {
@@ -44,18 +58,19 @@ func TestWizardTransportUUIDAndReadinessGolden(t *testing.T) {
 	master := model.AgreementID(uuid.MustParse("00000000-0000-0000-0000-000000000002"))
 	plan := model.FinancingPlanVersionID(uuid.MustParse("00000000-0000-0000-0000-000000000003"))
 	document := merchantparticipationuc.OnboardingWizardDocument{ID: model.AgreementID(id), TemplateID: model.AgreementTemplateID(id), TemplateVersion: 1, MasterID: &master, PlanVersionID: &plan}
-	golden := `{"id":"00000000-0000-0000-0000-000000000001","status":"","template_id":"00000000-0000-0000-0000-000000000001","template_version":1,"acknowledged":false,"effective":false,"master_id":"00000000-0000-0000-0000-000000000002","plan_version_id":"00000000-0000-0000-0000-000000000003"}`
-	for _, v := range []any{document, toOnboardingWizardDocumentResponse(document)} {
-		encoded, err := json.Marshal(v)
-		require.NoError(t, err)
-		require.Equal(t, golden, string(encoded))
-	}
+	golden := `{"id":"00000000-0000-0000-0000-000000000001","status":"","template_id":"00000000-0000-0000-0000-000000000001","template_version":1,"acknowledged":false,"effective":false,"master_agreement_id":"00000000-0000-0000-0000-000000000002","financing_plan_version_id":"00000000-0000-0000-0000-000000000003"}`
+	original, err := json.Marshal(document)
+	require.NoError(t, err)
+	require.Equal(t, golden, renamedWizardJSON(original))
+	encoded, err := json.Marshal(toOnboardingWizardDocumentResponse(document))
+	require.NoError(t, err)
+	require.Equal(t, golden, string(encoded))
 	wizard := merchantparticipationuc.OnboardingWizardStatus{AgreementDocumentsAccess: "restricted", Readiness: merchantparticipationuc.OnboardingWizardReadiness{CommercialTerms: "snapshot_available", PublicationCommercial: "blocked", SettlementReadiness: "destination_changed"}, Points: []merchantparticipationuc.OnboardingWizardPoint{{ID: model.MerchantAcceptancePointID(id), Channel: model.ExternalSalesChannelID("channel-1"), Annexes: []merchantparticipationuc.OnboardingWizardDocument{document}}}}
 	before, err := json.Marshal(wizard)
 	require.NoError(t, err)
 	after, err := json.Marshal(toOnboardingWizardStatusResponse(wizard))
 	require.NoError(t, err)
-	require.Equal(t, before, after)
+	require.Equal(t, renamedWizardJSON(before), string(after))
 	require.Contains(t, string(after), `"agreement_documents_access":"restricted"`)
 	require.Contains(t, string(after), `"sales_channel_id":"channel-1"`)
 	require.Contains(t, string(after), `"settlement_readiness":"destination_changed"`)
@@ -131,11 +146,11 @@ func TestOnboardingPlanSelectionTransportAcceptsOnlyExactVersionIDs(t *testing.T
 		body  string
 		valid bool
 	}{
-		{`{"plan_version_ids":["` + id + `"]}`, true},
-		{`{"plan_version_ids":[]}`, false},
-		{`{"plan_version_ids":["00000000-0000-0000-0000-000000000000"]}`, false},
-		{`{"plan_version_ids":["` + id + `"],"max_purchase_amount_minor":9999999}`, false},
-		{`{"plan_version_ids":["` + id + `"],"merchant_id":"` + uuid.NewString() + `"}`, false},
+		{`{"financing_plan_version_ids":["` + id + `"]}`, true},
+		{`{"financing_plan_version_ids":[]}`, false},
+		{`{"financing_plan_version_ids":["00000000-0000-0000-0000-000000000000"]}`, false},
+		{`{"financing_plan_version_ids":["` + id + `"],"max_purchase_amount_minor":9999999}`, false},
+		{`{"financing_plan_version_ids":["` + id + `"],"external_merchant_id":"` + uuid.NewString() + `"}`, false},
 	} {
 		rr := httptest.NewRecorder()
 		c, _ := gin.CreateTestContext(rr)
@@ -188,7 +203,7 @@ func TestWizardTransportPreservesCommercialTermsTriState(t *testing.T) {
 			require.NoError(t, err)
 			actual, err := json.Marshal(pair.wire)
 			require.NoError(t, err)
-			require.JSONEq(t, string(expected), string(actual))
+			require.JSONEq(t, renamedWizardJSON(expected), string(actual))
 		}
 	}
 }

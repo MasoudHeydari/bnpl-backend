@@ -58,14 +58,14 @@ type createCheckoutSessionResponse struct {
 
 type selectSelectionRequest struct {
 	// Point: provide only the exact eligible plan version. Outlet: omit it.
-	PlanVersionID *model.FinancingPlanVersionID `json:"plan_version_id,omitempty" swaggertype:"string" format:"uuid"`
+	PlanVersionID *model.FinancingPlanVersionID `json:"financing_plan_version_id,omitempty" swaggertype:"string" format:"uuid"`
 	// Outlet: provide only the credit kind. Point: omit it.
 	CreditKind                   *model.CreditKind `json:"credit_kind,omitempty" binding:"omitempty" enums:"pay_in_installments,pay_next_month"`
 	ExpectedEvaluationGeneration int               `json:"expected_evaluation_generation" binding:"required,min=1"`
 }
 
 type confirmRequest struct {
-	EvaluationGeneration int                                 `json:"evaluation_generation" binding:"required,min=1"`
+	EvaluationGeneration int                                 `json:"expected_evaluation_generation" binding:"required,min=1"`
 	SepRetry             *checkoutprojection.SepRetryRequest `json:"sep_retry,omitempty"`
 }
 
@@ -74,14 +74,14 @@ type pointPurchaseReceiptResponse struct {
 	BuyerReference       model.CustomerID             `json:"buyer_reference" swaggertype:"string" format:"uuid"`
 	MerchantDisplayName  string                       `json:"merchant_display_name"`
 	PurchaseChannel      model.PurchaseChannel        `json:"purchase_channel"`
-	PlanID               model.FinancingPlanID        `json:"plan_id" swaggertype:"string" format:"uuid"`
-	PlanVersionID        model.FinancingPlanVersionID `json:"plan_version_id" swaggertype:"string" format:"uuid"`
-	PlanCode             string                       `json:"plan_code"`
+	PlanID               model.FinancingPlanID        `json:"financing_plan_id" swaggertype:"string" format:"uuid"`
+	PlanVersionID        model.FinancingPlanVersionID `json:"financing_plan_version_id" swaggertype:"string" format:"uuid"`
+	PlanCode             string                       `json:"financing_plan_code"`
 	CreditKind           model.CreditKind             `json:"credit_kind"`
 	InstallmentCount     int                          `json:"installment_count"`
 	RequestedAmountMinor uint64                       `json:"requested_amount_minor"`
 	// Nil expresses an unresolved/missing local payment observation, not zero received.
-	UpfrontReceivedMinor *uint64                     `json:"upfront_received_minor"`
+	UpfrontReceivedMinor *uint64                     `json:"upfront_received_amount_minor"`
 	FinancedAmountMinor  uint64                      `json:"financed_amount_minor"`
 	Currency             model.Currency              `json:"currency"`
 	PurchasedAt          time.Time                   `json:"purchased_at"`
@@ -101,8 +101,8 @@ func toPointPurchaseReceipt(receipt *model.PointPurchaseReceipt) *pointPurchaseR
 
 type getCheckoutSessionResponse struct {
 	Receipt               *pointPurchaseReceiptResponse                 `json:"receipt,omitempty"`
-	SelectedPlanID        *model.FinancingPlanID                        `json:"selected_plan_id,omitempty" swaggertype:"string" format:"uuid"`
-	SelectedPlanVersionID *model.FinancingPlanVersionID                 `json:"selected_plan_version_id,omitempty" swaggertype:"string" format:"uuid"`
+	SelectedPlanID        *model.FinancingPlanID                        `json:"selected_financing_plan_id,omitempty" swaggertype:"string" format:"uuid"`
+	SelectedPlanVersionID *model.FinancingPlanVersionID                 `json:"selected_financing_plan_version_id,omitempty" swaggertype:"string" format:"uuid"`
 	Description           string                                        `json:"description,omitempty" i18n:"verbatim"`
 	CheckoutSessionToken  string                                        `json:"checkout_session_token"`
 	Status                model.CheckoutSessionStatus                   `json:"status"`
@@ -114,17 +114,17 @@ type getCheckoutSessionResponse struct {
 	CreditOptions         []checkoutprojection.HostedCreditOptionSchema `json:"credit_options"`
 	// NewCommitmentAllowed reflects current source-link admission, not an acceptance guarantee.
 	NewCommitmentAllowed  bool                                        `json:"new_commitment_allowed"`
-	RetryPaymentAvailable bool                                        `json:"retry_payment_available"`
+	RetryPaymentAvailable bool                                        `json:"payment_retry_available"`
 	SepRetry              *checkoutprojection.SepRetryCandidateSchema `json:"sep_retry,omitempty"`
-	ReplacementCreated    bool                                        `json:"replacement_created,omitempty"`
+	ReplacementCreated    bool                                        `json:"replacement_attempt_created,omitempty"`
 	NextAction            string                                      `json:"next_action,omitempty"`
 	Offer                 *checkoutprojection.HostedOfferSchema       `json:"offer,omitempty"`
 	ExpiresAt             time.Time                                   `json:"expires_at"`
 }
 
 type selectSelectionResponse struct {
-	SelectedPlanID        *model.FinancingPlanID                `json:"selected_plan_id,omitempty" swaggertype:"string" format:"uuid"`
-	SelectedPlanVersionID *model.FinancingPlanVersionID         `json:"selected_plan_version_id,omitempty" swaggertype:"string" format:"uuid"`
+	SelectedPlanID        *model.FinancingPlanID                `json:"selected_financing_plan_id,omitempty" swaggertype:"string" format:"uuid"`
+	SelectedPlanVersionID *model.FinancingPlanVersionID         `json:"selected_financing_plan_version_id,omitempty" swaggertype:"string" format:"uuid"`
 	CheckoutSessionToken  string                                `json:"checkout_session_token"`
 	Status                model.CheckoutSessionStatus           `json:"status"`
 	SelectedCreditKind    model.CreditKind                      `json:"selected_credit_kind"`
@@ -450,7 +450,7 @@ func toPointBuyerSession(c *gin.Context, op string) (PointBuyerSession, bool) {
 }
 
 type pointSelectSelectionRequest struct {
-	PlanVersionID                model.FinancingPlanVersionID `json:"plan_version_id" binding:"required" swaggertype:"string" format:"uuid"`
+	PlanVersionID                model.FinancingPlanVersionID `json:"financing_plan_version_id" binding:"required" swaggertype:"string" format:"uuid"`
 	ExpectedEvaluationGeneration int                          `json:"expected_evaluation_generation" binding:"required,min=1"`
 }
 
@@ -483,7 +483,7 @@ func pointSelectionRequest(c *gin.Context) (pointSelectSelectionRequest, bool) {
 	}
 
 	if req.PlanVersionID == nil || req.PlanVersionID.IsZero() {
-		serdser.SerValidationErr(c, "plan_version_id", "validation.required")
+		serdser.SerValidationErr(c, "financing_plan_version_id", "validation.required")
 		return pointSelectSelectionRequest{}, false
 	}
 

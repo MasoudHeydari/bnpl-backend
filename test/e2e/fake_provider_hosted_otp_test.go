@@ -73,8 +73,8 @@ func TestE2E_FakeProviderHostedCheckoutOTP(t *testing.T) {
 	path := "/api/v1/checkout-sessions/" + seed.Session.PublicToken.String()
 
 	type request struct {
-		EvaluationGeneration int    `json:"evaluation_generation"`
-		OTP                  string `json:"otp,omitempty"`
+		EvaluationGeneration int    `json:"expected_evaluation_generation"`
+		OTP                  string `json:"otp_code,omitempty"`
 	}
 
 	payload := request{EvaluationGeneration: seed.Session.EvaluationGeneration}

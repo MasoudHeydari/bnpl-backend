@@ -61,13 +61,13 @@ class PointOnboardingTests(unittest.TestCase):
     def test_publish_uses_exact_point_and_never_returns_secret(self):
         session = Session()
         point = uid()
-        plan, version = uid(), uid()
         with self.assertRaises(FlowError):
-            execute(session, "publish", self.args(point_id=point, revision=1))
+            execute(session, "publish", self.args(point_id=point, revision=None))
         self.assertEqual(session.calls, [])
-        result = execute(session, "publish", self.args(point_id=point, revision=1, plan_id=plan, plan_version_id=[version]))
-        self.assertEqual(session.calls[0][1]["body"], {"point_id": point, "expected_activation_revision": 1,
-                                                        "plan_id": plan, "plan_version_id": version})
+        result = execute(session, "publish", self.args(point_id=point, revision=1))
+        self.assertEqual(session.calls[0][1]["body"], {"acceptance_point_id": point, "expected_activation_revision": 1})
+        self.assertNotIn("financing_plan_id", session.calls[0][1]["body"])
+        self.assertNotIn("financing_plan_version_id", session.calls[0][1]["body"])
         self.assertNotIn("public_token", result["data"])
         self.assertTrue(session.calls[0][0].sensitive_response)
 
@@ -93,7 +93,7 @@ class PointOnboardingTests(unittest.TestCase):
         execute(session, "plans", self.args(draft_id=draft, plan_version_id=[version1, version2]))
         op, call = session.calls[1]
         self.assertTrue(op.idempotent)
-        self.assertEqual(call["body"], {"plan_version_ids": [version1, version2]})
+        self.assertEqual(call["body"], {"financing_plan_version_ids": [version1, version2]})
 
     def test_lifecycle_and_admin_review_preserve_actor_boundaries(self):
         session = Session()

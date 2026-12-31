@@ -100,7 +100,7 @@ func TestE2E_OnboardingWizardRecognizesPublishedPointLink(t *testing.T) {
 		t,
 		"/merchant/payment-links",
 		withNewCommand(fx.manageHeaders),
-		map[string]any{"point_id": fx.point, "expected_activation_revision": fx.revision, "plan_id": fx.plan, "plan_version_id": fx.planVersion},
+		map[string]any{"acceptance_point_id": fx.point, "expected_activation_revision": fx.revision, "financing_plan_id": fx.plan, "financing_plan_version_id": fx.planVersion},
 		http.StatusCreated,
 	)
 	reissued := read(fx.merchant)

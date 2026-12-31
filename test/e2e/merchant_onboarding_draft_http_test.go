@@ -85,7 +85,7 @@ func TestE2E_DevelopmentMerchantOnboardingDraftUsesMerchantReference(t *testing.
 
 	admin := localFakeProviderActor(permission.MerchantParticipationsManageAny)
 	const bindPath = "/admin/merchant/onboarding/acceptance-points/bind"
-	bindBody := map[string]any{"merchant_id": social, "draft_id": draft.Data.ID, "draft_revision": draft.Data.Revision}
+	bindBody := map[string]any{"external_merchant_id": social, "draft_id": draft.Data.ID, "expected_draft_revision": draft.Data.Revision}
 	client.post(bindPath, onboardingCommand(actor), bindBody, http.StatusForbidden)
 
 	var point struct {
@@ -136,7 +136,7 @@ func TestE2E_DevelopmentMerchantOnboardingDraftUsesMerchantReference(t *testing.
 	}, http.StatusOK), &draft)
 	require.True(t, draft.Data.Sealed)
 	client.decode(client.post(bindPath, onboardingCommand(admin), map[string]any{
-		"merchant_id": social, "draft_id": draft.Data.ID, "draft_revision": draft.Data.Revision,
+		"external_merchant_id": social, "draft_id": draft.Data.ID, "expected_draft_revision": draft.Data.Revision,
 	}, http.StatusOK), &point)
 	require.NotEqual(t, firstPointID, point.Data.ID)
 	require.Equal(t, model.PendingReadinessAcceptancePointStatus, point.Data.Status)
@@ -211,8 +211,8 @@ func verifyDevelopmentPointEligibility(
 
 	const path = "/admin/merchant/onboarding/acceptance-points/eligibility"
 	body := map[string]any{
-		"merchant_id": merchant, "point_id": point, "plan_id": plan,
-		"plan_version_id": version, "status": "approved",
+		"external_merchant_id": merchant, "acceptance_point_id": point, "financing_plan_id": plan,
+		"financing_plan_version_id": version, "status": "approved",
 	}
 
 	financing := permission.MerchantFinancingEligibilitiesManageAny
@@ -225,7 +225,7 @@ func verifyDevelopmentPointEligibility(
 	var state struct {
 		Data struct {
 			Status   string `json:"status"`
-			Channel  string `json:"channel"`
+			Channel  string `json:"purchase_channel"`
 			Revision int64  `json:"revision"`
 		}
 	}

@@ -232,10 +232,10 @@ func verifyOnboardingOutletVariations(t *testing.T, corporate bool) {
 		require.True(t, out.Data.Sealed)
 		return out.Data
 	}
-	readWizard := func(id model.MerchantOnboardingDraftID) merchantparticipationuc.OnboardingWizardStatus {
+	readWizard := func(id model.MerchantOnboardingDraftID) wireOnboardingStatus {
 		t.Helper()
 		var out struct {
-			Data merchantparticipationuc.OnboardingWizardStatus `json:"data"`
+			Data wireOnboardingStatus `json:"data"`
 		}
 		client.decode(callFakePartnerCheckout(t, router, fakePartnerRequest{method: http.MethodGet, path: "/api/v1/merchant/onboarding/status?draft_id=" + id.String(), headers: headers, status: http.StatusOK}), &out)
 		return out.Data
@@ -280,8 +280,8 @@ func verifyOnboardingOutletVariations(t *testing.T, corporate bool) {
 	}
 	var advance struct {
 		Data struct {
-			Wizard     merchantparticipationuc.OnboardingWizardStatus `json:"wizard"`
-			WaitingFor string                                         `json:"waiting_for"`
+			Wizard     wireOnboardingStatus `json:"onboarding_status"`
+			WaitingFor string               `json:"waiting_for"`
 		} `json:"data"`
 	}
 	client.decode(client.post("/merchant/onboarding/applications/"+draft.ID.String()+"/advance", headers, nil, http.StatusOK), &advance)
@@ -293,7 +293,7 @@ func verifyOnboardingOutletVariations(t *testing.T, corporate bool) {
 	signer := localFakeProviderActor(permission.AgreementsAcceptMerchant)
 	signer.SubjectID = model.SubjectID(ref.ContractingSubjectID.UUID())
 	signerHeaders := onboardingWorkspaceHeaders(signer, merchant, scope)
-	accept := func(prefix string, doc merchantparticipationuc.OnboardingWizardDocument, status int) {
+	accept := func(prefix string, doc wireOnboardingDocument, status int) {
 		t.Helper()
 		client.post(prefix+doc.ID.String()+"/accept", withNewCommand(signerHeaders), map[string]any{"accepted": true, "template_id": doc.TemplateID, "template_version": doc.TemplateVersion, "document_sha256": doc.Digest}, status)
 	}
@@ -327,7 +327,7 @@ func verifyOnboardingOutletVariations(t *testing.T, corporate bool) {
 	var links int
 	require.NoError(t, db.QueryRow(ctx, "SELECT count(*) FROM bnpl.merchant_payment_links WHERE merchant_acceptance_point_id=$1", point).Scan(&links))
 	require.Zero(t, links)
-	client.post("/merchant/payment-links", withNewCommand(headers), map[string]any{"point_id": point, "expected_activation_revision": active.Points[0].LifecycleRevision}, http.StatusCreated)
+	client.post("/merchant/payment-links", withNewCommand(headers), map[string]any{"acceptance_point_id": point, "expected_activation_revision": active.Points[0].LifecycleRevision}, http.StatusCreated)
 
 	// After activation the original outlet closes and a third physical outlet opens.
 	changing.observe(4, &yes, 3, true)

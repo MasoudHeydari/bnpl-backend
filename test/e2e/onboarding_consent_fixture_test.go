@@ -22,7 +22,6 @@ import (
 	configuredcheckout "github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/checkout/configured"
 	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/merchantcommission"
 	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/merchantsettlement"
-	"github.com/parstis/bnpl-backend/pkg/core/usecase/merchantparticipationuc"
 )
 
 type onboardingConsentFixture struct {
@@ -36,9 +35,9 @@ type onboardingConsentFixture struct {
 	merchantHeaders, adminHeaders, signerHeaders map[string]string
 	draftID                                      model.MerchantOnboardingDraftID
 	draftRevision                                int64
-	master                                       merchantparticipationuc.OnboardingWizardDocument
-	readWizard                                   func() merchantparticipationuc.OnboardingWizardStatus
-	accept                                       func(path string, document merchantparticipationuc.OnboardingWizardDocument)
+	master                                       wireOnboardingDocument
+	readWizard                                   func() wireOnboardingStatus
+	accept                                       func(path string, document wireOnboardingDocument)
 }
 
 // newOnboardingConsentFixture establishes a genuinely sealed Merchant application
@@ -135,8 +134,8 @@ func newOnboardingConsentFixture(t *testing.T) onboardingConsentFixture {
 
 	applicationPath := "/merchant/onboarding/applications/" + draft.Data.ID.String()
 	type advanceData struct {
-		Wizard     merchantparticipationuc.OnboardingWizardStatus `json:"wizard"`
-		WaitingFor string                                         `json:"waiting_for"`
+		Wizard     wireOnboardingStatus `json:"onboarding_status"`
+		WaitingFor string               `json:"waiting_for"`
 	}
 	advance := func() advanceData {
 		t.Helper()
@@ -154,7 +153,7 @@ func newOnboardingConsentFixture(t *testing.T) onboardingConsentFixture {
 	signer := localFakeProviderActor(permission.AgreementsAcceptMerchant)
 	signer.SubjectID = model.SubjectID(reference.ContractingSubjectID.UUID())
 	signerHeaders := onboardingWorkspaceHeaders(signer, merchant, scope)
-	accept := func(path string, document merchantparticipationuc.OnboardingWizardDocument) {
+	accept := func(path string, document wireOnboardingDocument) {
 		t.Helper()
 		pdf := callFakePartnerCheckout(t, router, fakePartnerRequest{method: http.MethodGet, path: "/api/v1/merchant/agreements/" + document.ID.String() + "/document", headers: merchantHeaders, status: http.StatusOK})
 		require.True(t, bytes.HasPrefix(pdf.Body.Bytes(), []byte("%PDF-")))
@@ -163,10 +162,10 @@ func newOnboardingConsentFixture(t *testing.T) onboardingConsentFixture {
 	}
 	accept("/merchant/master-agreements/", *initial.Wizard.Master)
 
-	readWizard := func() merchantparticipationuc.OnboardingWizardStatus {
+	readWizard := func() wireOnboardingStatus {
 		t.Helper()
 		var out struct {
-			Data merchantparticipationuc.OnboardingWizardStatus
+			Data wireOnboardingStatus
 		}
 		response := callFakePartnerCheckout(t, router, fakePartnerRequest{method: http.MethodGet, path: "/api/v1/merchant/onboarding/status?draft_id=" + draft.Data.ID.String(), headers: merchantHeaders, status: http.StatusOK})
 		client.decode(response, &out)

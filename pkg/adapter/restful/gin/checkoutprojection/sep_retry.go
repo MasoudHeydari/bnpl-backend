@@ -13,7 +13,7 @@ type SepRetryRequest struct {
 	PreviousAttemptID model.PaymentAttemptID `json:"previous_attempt_id" swaggertype:"string" format:"uuid" binding:"required"`
 	Mode              model.SepRetryMode     `json:"mode" binding:"required" enums:"never_dispatched,unresolved_after_window"`
 	DisclosureVersion string                 `json:"disclosure_version" binding:"required"`
-	Confirmed         bool                   `json:"confirmed" binding:"required"`
+	Confirmed         bool                   `json:"retry_confirmed" binding:"required"`
 }
 
 // Selection returns the typed Core instruction without trusting client evidence.

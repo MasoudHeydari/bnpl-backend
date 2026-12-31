@@ -44,7 +44,7 @@ func TestRegisterCustomerToken_ConfirmRejectsMissingOTPBeforeUseCase(t *testing.
 	engine := gin.New()
 	RegisterCustomerToken(engine.Group("/api/v1"), &checkoutsessionuc.UseCase{}, RegisterOptions{})
 
-	body := `{"evaluation_generation":1}`
+	body := `{"expected_evaluation_generation":1}`
 	req := httptest.NewRequest(
 		http.MethodPost,
 		"/api/v1/checkout-sessions/cs_0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef/confirm",

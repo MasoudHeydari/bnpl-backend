@@ -214,7 +214,7 @@ func TestE2E_HostedOTPPaymentResultRace(t *testing.T) {
 			engine.Use(middleware.TraceID(tracenoop.New()))
 			checkoutsessionrs.RegisterCustomerToken(engine.Group("/api/v1"), h.CheckoutSession, checkoutsessionrs.RegisterOptions{})
 			path := "/api/v1/checkout-sessions/" + otpInput.Token.String()
-			body := fmt.Sprintf(`{"evaluation_generation":%d,"otp":%q}`, otpInput.EvaluationGeneration, recorder.lastCode(t))
+			body := fmt.Sprintf(`{"expected_evaluation_generation":%d,"otp_code":%q}`, otpInput.EvaluationGeneration, recorder.lastCode(t))
 			first := linkedCheckoutHTTP(t, engine, http.MethodPost, path+"/confirm", body, http.StatusOK, originalKey)
 			require.NotEmpty(t, first["redirect_url"])
 			linked := h.querySession(seed.Session.ID)
@@ -239,7 +239,7 @@ func TestE2E_HostedOTPPaymentResultRace(t *testing.T) {
 			}
 
 			h.clock.Time = firstOTP.OTPNextIssueAt.UTC()
-			otpBody := fmt.Sprintf(`{"evaluation_generation":%d}`, otpInput.EvaluationGeneration)
+			otpBody := fmt.Sprintf(`{"expected_evaluation_generation":%d}`, otpInput.EvaluationGeneration)
 			issued := linkedCheckoutHTTP(t, engine, http.MethodPost, path+"/otp-challenges", otpBody, http.StatusOK)
 			require.Equal(t, true, issued["otp_sent"])
 			challengeBeforeWrongCode := h.queryOTPChallenge(seed.Session.ID)

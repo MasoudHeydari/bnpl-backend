@@ -22,7 +22,7 @@ import (
 // @Param policy_id path string true "policy_id"
 // @Param version_id path string true "version_id"
 // @Param body body publishRequest true "Request body"
-// @Success 200 {object} serdser.SuccessResponse
+// @Success 200 {object} serdser.SuccessResponse{data=managedPolicyVersionResponse}
 // @Header 200 {string} X-Trace-Id "Always returned"
 // @Header 200 {string} X-Request-Id "Always returned"
 // @Header 200 {string} X-Correlation-Id "Always returned"

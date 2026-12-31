@@ -12,9 +12,9 @@ import (
 
 // HostedCreditOptionSchema is the shared Hosted and Payment Link credit choice projection.
 type HostedCreditOptionSchema struct {
-	PlanID                        *model.FinancingPlanID         `json:"plan_id,omitempty" swaggertype:"string" format:"uuid"`
-	PlanVersionID                 *model.FinancingPlanVersionID  `json:"plan_version_id,omitempty" swaggertype:"string" format:"uuid"`
-	PlanCode                      string                         `json:"plan_code,omitempty"`
+	PlanID                        *model.FinancingPlanID         `json:"financing_plan_id,omitempty" swaggertype:"string" format:"uuid"`
+	PlanVersionID                 *model.FinancingPlanVersionID  `json:"financing_plan_version_id,omitempty" swaggertype:"string" format:"uuid"`
+	PlanCode                      string                         `json:"financing_plan_code,omitempty"`
 	DisplayName                   string                         `json:"display_name,omitempty"`
 	InitialPaymentRequired        *bool                          `json:"initial_payment_required,omitempty"`
 	PreviewFinancedAmountMinor    *uint64                        `json:"preview_financed_amount_minor,omitempty"`
@@ -39,8 +39,8 @@ type CreditKindPreviewReasonSchema struct {
 // Payment Link may additionally disclose the frozen fee breakdown and safe
 // denial reason to the authenticated owner; the public hosted shape is unchanged.
 type HostedOfferSchema struct {
-	PlanID                          *model.FinancingPlanID         `json:"plan_id,omitempty" swaggertype:"string" format:"uuid"`
-	PlanVersionID                   *model.FinancingPlanVersionID  `json:"plan_version_id,omitempty" swaggertype:"string" format:"uuid"`
+	PlanID                          *model.FinancingPlanID         `json:"financing_plan_id,omitempty" swaggertype:"string" format:"uuid"`
+	PlanVersionID                   *model.FinancingPlanVersionID  `json:"financing_plan_version_id,omitempty" swaggertype:"string" format:"uuid"`
 	Reason                          *CreditKindPreviewReasonSchema `json:"reason,omitempty"`
 	CustomerFinancingFeeAmountMinor *uint64                        `json:"customer_financing_fee_amount_minor,omitempty"`
 	Outcome                         checkoutsessionuc.OfferOutcome `json:"outcome" enums:"approved,denied"`
@@ -93,7 +93,7 @@ type OfferSchema struct {
 	Outcome                        checkoutsessionuc.OfferOutcome `json:"outcome" enums:"approved,denied"`
 	CreditKind                     model.CreditKind               `json:"credit_kind,omitempty" enums:"pay_in_installments,pay_next_month"`
 	FinancingPlan                  *FinancingPlanSchema           `json:"financing_plan,omitempty"`
-	AvailableCreditMinor           *uint64                        `json:"available_credit_minor,omitempty"`
+	AvailableCreditMinor           *uint64                        `json:"available_credit_amount_minor,omitempty"`
 	RequestedAmountMinor           *uint64                        `json:"requested_amount_minor,omitempty"`
 	ApprovedFinancedAmountMinor    *uint64                        `json:"approved_financed_amount_minor,omitempty"`
 	RequiredDownPaymentAmountMinor *uint64                        `json:"required_down_payment_amount_minor,omitempty"`

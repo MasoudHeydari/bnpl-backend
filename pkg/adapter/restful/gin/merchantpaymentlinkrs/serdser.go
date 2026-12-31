@@ -22,7 +22,7 @@ const maxGraceSeconds = int64(math.MaxInt64 / int64(time.Second))
 
 type createRequest struct {
 	ExternalOutletID           *model.ExternalOutletID          `json:"external_outlet_id,omitempty" swaggertype:"string" example:"8e1a2b3c-4d5e-4f6a-8b7c-9d0e1f2a3b4c" format:"uuid"`
-	PointID                    *model.MerchantAcceptancePointID `json:"point_id,omitempty" swaggertype:"string" format:"uuid"`
+	PointID                    *model.MerchantAcceptancePointID `json:"acceptance_point_id,omitempty" swaggertype:"string" format:"uuid"`
 	ExpectedActivationRevision *int64                           `json:"expected_activation_revision,omitempty" minimum:"1" example:"1"`
 }
 
@@ -34,10 +34,10 @@ type linkResponse struct {
 	LifecycleUsable    bool                             `json:"lifecycle_usable" example:"true"`
 	PreviewOnly        bool                             `json:"preview_only" example:"false"`
 	LinkID             model.MerchantPaymentLinkID      `json:"id" example:"7f3d9a10-2b4c-4e5f-9a6b-1c2d3e4f5a6b" format:"uuid"`
-	RootLinkID         model.MerchantPaymentLinkID      `json:"root_link_id" example:"7f3d9a10-2b4c-4e5f-9a6b-1c2d3e4f5a6b" format:"uuid"`
+	RootLinkID         model.MerchantPaymentLinkID      `json:"root_payment_link_id" example:"7f3d9a10-2b4c-4e5f-9a6b-1c2d3e4f5a6b" format:"uuid"`
 	ExternalMerchantID model.ExternalMerchantID         `json:"external_merchant_id" example:"8e1a2b3c-4d5e-4f6a-8b7c-9d0e1f2a3b4c" format:"uuid"`
 	ExternalOutletID   *model.ExternalOutletID          `json:"external_outlet_id,omitempty" swaggertype:"string" example:"8e1a2b3c-4d5e-4f6a-8b7c-9d0e1f2a3b4c" format:"uuid"`
-	PointID            *model.MerchantAcceptancePointID `json:"point_id,omitempty" swaggertype:"string" format:"uuid"`
+	PointID            *model.MerchantAcceptancePointID `json:"acceptance_point_id,omitempty" swaggertype:"string" format:"uuid"`
 
 	ActivationRevision int64                           `json:"activation_revision,omitempty" minimum:"1" example:"1"`
 	PurchaseChannel    model.PurchaseChannel           `json:"purchase_channel" example:"payment_link"`
@@ -51,11 +51,11 @@ type linkResponse struct {
 
 type createResponse struct {
 	PreviewOnly bool                             `json:"preview_only" example:"false"`
-	PointID     *model.MerchantAcceptancePointID `json:"point_id,omitempty" swaggertype:"string" format:"uuid"`
+	PointID     *model.MerchantAcceptancePointID `json:"acceptance_point_id,omitempty" swaggertype:"string" format:"uuid"`
 
 	ActivationRevision int64                           `json:"activation_revision,omitempty" minimum:"1" example:"1"`
 	LinkID             model.MerchantPaymentLinkID     `json:"id" example:"7f3d9a10-2b4c-4e5f-9a6b-1c2d3e4f5a6b" format:"uuid"`
-	RootLinkID         model.MerchantPaymentLinkID     `json:"root_link_id" example:"7f3d9a10-2b4c-4e5f-9a6b-1c2d3e4f5a6b" format:"uuid"`
+	RootLinkID         model.MerchantPaymentLinkID     `json:"root_payment_link_id" example:"7f3d9a10-2b4c-4e5f-9a6b-1c2d3e4f5a6b" format:"uuid"`
 	ExternalMerchantID model.ExternalMerchantID        `json:"external_merchant_id" example:"8e1a2b3c-4d5e-4f6a-8b7c-9d0e1f2a3b4c" format:"uuid"`
 	ExternalOutletID   *model.ExternalOutletID         `json:"external_outlet_id,omitempty" swaggertype:"string" example:"8e1a2b3c-4d5e-4f6a-8b7c-9d0e1f2a3b4c" format:"uuid"`
 	PurchaseChannel    model.PurchaseChannel           `json:"purchase_channel" example:"payment_link"`
@@ -75,11 +75,11 @@ type retiringLinkResponse struct {
 
 type rotateResponse struct {
 	PreviewOnly bool                             `json:"preview_only" example:"false"`
-	PointID     *model.MerchantAcceptancePointID `json:"point_id,omitempty" swaggertype:"string" format:"uuid"`
+	PointID     *model.MerchantAcceptancePointID `json:"acceptance_point_id,omitempty" swaggertype:"string" format:"uuid"`
 
 	ActivationRevision int64                           `json:"activation_revision,omitempty" minimum:"1" example:"1"`
 	LinkID             model.MerchantPaymentLinkID     `json:"id" example:"7f3d9a10-2b4c-4e5f-9a6b-1c2d3e4f5a6b" format:"uuid"`
-	RootLinkID         model.MerchantPaymentLinkID     `json:"root_link_id" example:"7f3d9a10-2b4c-4e5f-9a6b-1c2d3e4f5a6b" format:"uuid"`
+	RootLinkID         model.MerchantPaymentLinkID     `json:"root_payment_link_id" example:"7f3d9a10-2b4c-4e5f-9a6b-1c2d3e4f5a6b" format:"uuid"`
 	ExternalMerchantID model.ExternalMerchantID        `json:"external_merchant_id" example:"8e1a2b3c-4d5e-4f6a-8b7c-9d0e1f2a3b4c" format:"uuid"`
 	Version            int64                           `json:"version" example:"2"`
 	Status             model.MerchantPaymentLinkStatus `json:"status" example:"active"`
@@ -91,8 +91,8 @@ type rotateResponse struct {
 }
 
 type revokeResponse struct {
-	RootLinkID model.MerchantPaymentLinkID   `json:"root_link_id" example:"7f3d9a10-2b4c-4e5f-9a6b-1c2d3e4f5a6b" format:"uuid"`
-	RevokedIDs []model.MerchantPaymentLinkID `json:"revoked_ids"`
+	RootLinkID model.MerchantPaymentLinkID   `json:"root_payment_link_id" example:"7f3d9a10-2b4c-4e5f-9a6b-1c2d3e4f5a6b" format:"uuid"`
+	RevokedIDs []model.MerchantPaymentLinkID `json:"revoked_payment_link_ids"`
 	RevokedAt  time.Time                     `json:"revoked_at" example:"2026-08-09T12:00:00Z"`
 }
 
@@ -204,7 +204,7 @@ func toCreateInput(c *gin.Context) (createInputs, bool) {
 
 	if req.PointID == nil {
 		if req.ExpectedActivationRevision != nil {
-			serdser.SerValidationErr(c, "point_id", "validation.required")
+			serdser.SerValidationErr(c, "acceptance_point_id", "validation.required")
 			return createInputs{}, false
 		}
 
@@ -227,7 +227,7 @@ func toCreateInput(c *gin.Context) (createInputs, bool) {
 	}
 
 	if req.ExternalOutletID != nil || req.PointID.IsZero() {
-		serdser.SerValidationErr(c, "point_id", "validation.request_payload_invalid")
+		serdser.SerValidationErr(c, "acceptance_point_id", "validation.request_payload_invalid")
 		return createInputs{}, false
 	}
 

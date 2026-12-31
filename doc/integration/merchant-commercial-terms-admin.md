@@ -21,13 +21,13 @@ actor's Identity UUID. Send `Content-Type: application/json`:
   "command_id": "10000000-0000-4000-8000-000000000001",
   "agreement_id": "20000000-0000-4000-8000-000000000002",
   "financing_plan_version_id": "30000000-0000-4000-8000-000000000003",
-  "channel": "online",
+  "purchase_channel": "online",
   "terms": {
     "funding_models": ["platform_funded"],
     "settlement_models": ["direct"],
     "currencies": ["IRR"],
     "risk_tier": "low",
-    "max_amount_minor": 9000000,
+    "max_purchase_amount_minor": 9000000,
     "currency": "IRR",
     "max_tenure_months": 4
   },

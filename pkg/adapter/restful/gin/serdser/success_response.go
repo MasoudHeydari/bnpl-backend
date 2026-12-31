@@ -406,7 +406,7 @@ type SuccessMeta struct {
 	Status        string          `json:"status" example:"success" enums:"success" i18n:"canonical"`
 	Code          string          `json:"code" example:"MERCHANT_SALES_LISTED" i18n:"canonical"`
 	Message       string          `json:"message" example:"Merchant sales listed." i18n:"localized"`
-	StatusCode    int             `json:"status_code" example:"200"`
+	StatusCode    int             `json:"http_status_code" example:"200"`
 	Timestamp     string          `json:"timestamp" example:"2026-08-09T12:00:00Z"`
 	TraceID       string          `json:"trace_id" example:"4bf92f3577b34da6a3ce929d0e0e4736"`
 	RequestID     string          `json:"request_id" example:"b2c3d4e5-f6a7-8901-bcde-f12345678901" format:"uuid"`

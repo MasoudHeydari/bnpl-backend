@@ -15,7 +15,7 @@ catalog and sends the exact published version. For explicit inputs, run
 `financing_plan_version_id` from **that** response. The relevant flags are
 `rule.requestable`, `approved`, and `enabled`; visibility and plan recognition
 do not confer permission. Use `request` only for a requestable plan and pass
-`plan_code`, exact `financing_plan_version_id` and a stable `command_id`.
+`financing_plan_code`, exact `financing_plan_version_id` and a stable `command_id`.
 Admin-managed products skip the merchant request; use an authorized admin
 decision against the exact current plan/version. Do not resolve by choosing the
 first item or assuming previous version IDs remain valid.

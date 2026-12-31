@@ -21,7 +21,7 @@ import (
 // @Param X-Correlation-Id header string false "Optional correlation header"
 // @Param family_code path string true "family"
 // @Param body body validateRequest true "Request body"
-// @Success 200 {object} serdser.SuccessResponse
+// @Success 200 {object} serdser.SuccessResponse{data=validationResponse}
 // @Header 200 {string} X-Trace-Id "Always returned"
 // @Header 200 {string} X-Request-Id "Always returned"
 // @Header 200 {string} X-Correlation-Id "Always returned"

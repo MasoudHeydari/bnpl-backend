@@ -36,9 +36,9 @@ type hostedConfirmationStatusResponse struct {
 	Status                string                                      `json:"status" example:"processing"`
 	ConfirmationStatus    string                                      `json:"confirmation_status" example:"processing" enums:"not_started,processing,payment_action_required,payment_processing,reconfirm_required,retry_available,awaiting_merchant_verification,cancellation_pending,completed,needs_attention,canceled,expired,unavailable"`
 	NextAction            string                                      `json:"next_action" example:"wait" enums:"none,wait,resume_payment,wait_payment_result,retry_payment,reconfirm,show_success,complete_hosted_return,show_cancellation_pending,show_pending_review,show_canceled,show_expired,show_unavailable,start_confirm"`
-	RetryPaymentAvailable bool                                        `json:"retry_payment_available"`
+	RetryPaymentAvailable bool                                        `json:"payment_retry_available"`
 	SepRetry              *checkoutprojection.SepRetryCandidateSchema `json:"sep_retry,omitempty"`
-	ReplacementCreated    bool                                        `json:"replacement_created,omitempty"`
+	ReplacementCreated    bool                                        `json:"replacement_attempt_created,omitempty"`
 	RetryAfterSeconds     *int                                        `json:"retry_after_seconds,omitempty" example:"3"`
 	OTPNextIssueAt        *time.Time                                  `json:"otp_next_issue_at,omitempty" example:"2026-10-18T12:02:00Z"`
 	OTPAvailability       string                                      `json:"otp_availability,omitempty" example:"consumed_wait" enums:"awaiting_entry,consumed_wait,locked,request_available,issuance_blocked,not_applicable"`
@@ -97,10 +97,10 @@ type hostedExternalGetResponse struct {
 // from the client.
 type hostedExternalConfirmRequest struct {
 	// EvaluationGeneration is the offer version returned by GET / selection.
-	EvaluationGeneration int `json:"evaluation_generation" binding:"required,min=1" example:"1"`
+	EvaluationGeneration int `json:"expected_evaluation_generation" binding:"required,min=1" example:"1"`
 
 	// OTP is the six-digit code delivered by SMS. Format is enforced by the use case.
-	OTP      string                              `json:"otp" binding:"required" example:"123456"`
+	OTP      string                              `json:"otp_code" binding:"required" example:"123456"`
 	SepRetry *checkoutprojection.SepRetryRequest `json:"sep_retry,omitempty"`
 }
 
@@ -177,7 +177,7 @@ func toHostedExternalConfirmResponse(output checkoutsessionuc.ConfirmOutput) hos
 }
 
 type hostedExternalOTPRequest struct {
-	EvaluationGeneration int                                 `json:"evaluation_generation" binding:"required,min=1" example:"1"`
+	EvaluationGeneration int                                 `json:"expected_evaluation_generation" binding:"required,min=1" example:"1"`
 	SepRetry             *checkoutprojection.SepRetryRequest `json:"sep_retry,omitempty"`
 }
 
@@ -235,7 +235,7 @@ func toSelectSelectionResponse(output checkoutsessionuc.SelectSelectionOutput) s
 type createPartnerRequest struct {
 	// OutletID is the Merchant-owned selling point. The authenticated terminal
 	// outlet is authoritative; a mismatched body value is rejected.
-	OutletID        model.ExternalOutletID `json:"outlet_id" binding:"required" format:"uuid"`
+	OutletID        model.ExternalOutletID `json:"external_outlet_id" binding:"required" format:"uuid"`
 	MerchantOrderID string                 `json:"merchant_order_id" binding:"required,max=256" maxLength:"256"`
 	// Distinct idempotency keys allow a new attempt after a terminal checkout.
 	IdempotencyKey    string `json:"idempotency_key" binding:"max=256" maxLength:"256"`
@@ -243,12 +243,12 @@ type createPartnerRequest struct {
 	// CustomerPhone is the merchant-asserted customer phone. Its accepted format
 	// is determined by MerchantProfile.Jurisdiction in Core. REST does not
 	// TrimSpace or apply country-specific rules; max length is a generic bound.
-	CustomerPhone string `json:"customer_phone" binding:"required,max=32" maxLength:"32" example:"+989121234567"`
+	CustomerPhone string `json:"customer_phone_number" binding:"required,max=32" maxLength:"32" example:"+989121234567"`
 	// ReturnDestination is a pre-registered lowercase kebab-case symbolic name
 	// matching ^[a-z0-9]+(-[a-z0-9]+)*$ (1..64).
 	// NOTE: swag v1.16 does not emit a machine-readable pattern field from tags;
 	// the regex is documented here and enforced by Core/UseCase/DB.
-	ReturnDestination string `json:"return_destination" binding:"required,max=64" maxLength:"64" minLength:"1"`
+	ReturnDestination string `json:"return_destination_name" binding:"required,max=64" maxLength:"64" minLength:"1"`
 	// MerchantState is optional opaque correlation; empty is valid.
 	MerchantState        string         `json:"merchant_state" binding:"max=256" maxLength:"256"`
 	RequestedAmountMinor uint64         `json:"requested_amount_minor" binding:"required,min=1"`
@@ -329,7 +329,7 @@ type confirmRequest struct {
 	// EvaluationGeneration is the offer version returned by start (or by a
 	// previous reconfirm_required response). A stale value never creates a
 	// contract or payment; Confirm returns a refreshed offer instead.
-	EvaluationGeneration int `json:"evaluation_generation" binding:"required,min=1" example:"1"`
+	EvaluationGeneration int `json:"expected_evaluation_generation" binding:"required,min=1" example:"1"`
 }
 
 type confirmContractResponse struct {

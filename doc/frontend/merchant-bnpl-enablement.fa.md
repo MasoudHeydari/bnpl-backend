@@ -84,7 +84,7 @@ Permission خواندن از ثبت جداست. وجود `next_actions` در و�
     "status": "success",
     "code": "MERCHANT_PARTICIPATION_RETRIEVED",
     "message": "...",
-    "status_code": 200,
+    "http_status_code": 200,
     "timestamp": "2026-12-21T10:00:00Z",
     "trace_id": "...",
     "request_id": "..."
@@ -271,17 +271,17 @@ Replay موفق:
 ```json
 [
   {
-    "channel": "pos",
+    "purchase_channel": "pos",
     "selectable_for_initial_participation": true,
     "requestable": false
   },
   {
-    "channel": "online",
+    "purchase_channel": "online",
     "selectable_for_initial_participation": true,
     "requestable": false
   },
   {
-    "channel": "payment_link",
+    "purchase_channel": "payment_link",
     "selectable_for_initial_participation": true,
     "requestable": false
   }
@@ -296,7 +296,7 @@ Replay موفق:
 {
   "id": "...",
   "merchant_profile_id": "...",
-  "channel": "pos",
+  "purchase_channel": "pos",
   "status": "requested",
   "requested_at": "2026-12-05T10:00:00Z",
   "decided_at": null,
@@ -524,7 +524,7 @@ Query اختیاری `status`: `pending_acceptance`، `active`، `suspended`، `
 | `document_sha256` | باید در پذیرش عیناً فرستاده شود |
 | `document_content_type` | معمولاً `application/pdf` |
 | `required_acceptance_count` | تعداد امضای لازم |
-| `valid_from` / `valid_to` | پنجرهٔ اعتبار |
+| `valid_from` / `valid_until` | پنجرهٔ اعتبار |
 | `change_kind` | `initial`، `renewal`، `replacement`، `addendum` |
 | `terms_snapshot` | شرایط ثبت‌شده روی سند |
 | `party_snapshot` | برای سند همکاری مرچنت ممکن است `{}` باشد؛ شاهد حقوقی خام به پنل داده نمی‌شود |
@@ -638,7 +638,7 @@ PDF را در حافظه/نمایش امن نشان دهید و در LocalStorag
 
 ```json
 {
-  "plan_code": "pay_in_4_upfront",
+  "financing_plan_code": "pay_in_4_upfront",
   "financing_plan_version_id": "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
   "command_id": "0d5f2d0e-3b0c-4b1e-9a77-6b2f4c1f9a10"
 }
@@ -657,7 +657,7 @@ PDF را در حافظه/نمایش امن نشان دهید و در LocalStorag
 هدر الزامی: `Idempotency-Key: <uuid>`
 
 ```json
-{ "channel": "payment_link" }
+{ "purchase_channel": "payment_link" }
 ```
 
 رفتار تکرار مشابه طرح است: درخواست باز یا تأییدشده replay می‌شود؛ تعلیق 409 است؛ رد یا لغو دوباره باز می‌شود.
@@ -710,12 +710,12 @@ PDF را در حافظه/نمایش امن نشان دهید و در LocalStorag
 
 ### `GET /api/v1/merchant/outlets`
 
-برای انتخاب اختیاری Outlet در فرم درخواست استفاده کنید. در `requested_external_outlet_ids` مقدار `outlet_id` را بفرستید، نه `id` داخلی BNPL.
+برای انتخاب اختیاری Outlet در فرم درخواست استفاده کنید. در `requested_external_outlet_ids` مقدار `external_outlet_id` را بفرستید، نه `id` داخلی BNPL.
 
 | فیلد | معنی |
 | --- | --- |
 | `id` | شناسهٔ داخلی BNPL |
-| `outlet_id` | شناسهٔ Outlet در سرویس Merchant |
+| `external_outlet_id` | شناسهٔ Outlet در سرویس Merchant |
 | `display_name` | نام نمایشی کش‌شده |
 | `presences` | نوع حضور |
 | `order_preparation_only` | اگر true باشد فروش BNPL نیست |
@@ -766,7 +766,7 @@ PDF را در حافظه/نمایش امن نشان دهید و در LocalStorag
 1. صفحهٔ BNPL با `GET /merchant/participation/status` شروع شود و 404 پروفایل را به «هنوز فعال نشده» نگاشت کند.
 2. کاتالوگ طرح و کانال حتی قبل از پروفایل لود شود.
 3. فرم ثبت حداقل یک طرح با `selectable_for_initial_participation` و حداقل یک کانال بخواهد.
-4. Outlet اختیاری باشد و `outlet_id` سرویس Merchant فرستاده شود.
+4. Outlet اختیاری باشد و `external_outlet_id` سرویس Merchant فرستاده شود.
 5. ثبت، وضعیت، سابقه و توافق‌نامه فقط برای Workspace سراسری نشان داده شوند.
 6. `command_id` / `Idempotency-Key` برای هر اقدام کاربر پایدار بماند.
 7. بعد از ثبت، UI به حالت انتظار بررسی برود و فروش را فعال نشان ندهد.

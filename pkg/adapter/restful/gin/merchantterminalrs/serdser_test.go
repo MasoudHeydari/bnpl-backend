@@ -230,7 +230,7 @@ func TestToProvisionInput(t *testing.T) {
 		t,
 		http.MethodPost,
 		"/merchant/outlets/"+testOutletID.String()+"/terminal",
-		`{"channel":"online"}`,
+		`{"purchase_channel":"online"}`,
 		&authCtx,
 	)
 	c.Request.Header.Set(header.IdempotencyKey, "key-1")

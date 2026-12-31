@@ -254,15 +254,15 @@ func provisionFakePartnerTerminal(
 
 	callFakePartnerCheckout(t, engine, fakePartnerRequest{
 		method: http.MethodPost, path: path, headers: headers,
-		body: `{"channel":"payment_link"}`, status: http.StatusUnprocessableEntity,
+		body: `{"purchase_channel":"payment_link"}`, status: http.StatusUnprocessableEntity,
 	})
 	callFakePartnerCheckout(t, engine, fakePartnerRequest{
 		method: http.MethodPost, path: path, headers: headers,
-		body: `{"channel":"pos"}`, status: http.StatusForbidden,
+		body: `{"purchase_channel":"pos"}`, status: http.StatusForbidden,
 	})
 	issued := callFakePartnerCheckout(t, engine, fakePartnerRequest{
 		method: http.MethodPost, path: path, headers: headers,
-		body: `{"channel":"online"}`, status: http.StatusCreated,
+		body: `{"purchase_channel":"online"}`, status: http.StatusCreated,
 	})
 	var first merchantterminalrs.ProvisionSuccessSchema
 	require.NoError(t, json.Unmarshal(issued.Body.Bytes(), &first))
@@ -271,7 +271,7 @@ func provisionFakePartnerTerminal(
 
 	replayed := callFakePartnerCheckout(t, engine, fakePartnerRequest{
 		method: http.MethodPost, path: path, headers: headers,
-		body: `{"channel":"online"}`, status: http.StatusOK,
+		body: `{"purchase_channel":"online"}`, status: http.StatusOK,
 	})
 	var replay merchantterminalrs.ProvisionSuccessSchema
 	require.NoError(t, json.Unmarshal(replayed.Body.Bytes(), &replay))

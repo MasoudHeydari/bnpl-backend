@@ -197,7 +197,7 @@ func TestE2E_PaymentLink_RotationHTTPGraceAndExpiry(t *testing.T) {
 		path:   path + "/confirm",
 		auth:   customerAuth,
 		status: http.StatusForbidden,
-		body:   fmt.Sprintf(`{"evaluation_generation":%d}`, continued.EvaluationGeneration),
+		body:   fmt.Sprintf(`{"expected_evaluation_generation":%d}`, continued.EvaluationGeneration),
 	})
 }
 
@@ -307,7 +307,7 @@ func TestE2E_PaymentLink_ConfirmedCheckoutSurvivesTokenExpiry(t *testing.T) {
 
 	confirmed := callPaymentLinkAcceptance(t, engine, paymentLinkAcceptanceRequest{
 		method: http.MethodPost, path: path + "/confirm", auth: customerAuth, status: http.StatusOK,
-		body: fmt.Sprintf(`{"evaluation_generation":%d}`, selected.EvaluationGeneration),
+		body: fmt.Sprintf(`{"expected_evaluation_generation":%d}`, selected.EvaluationGeneration),
 	})
 	require.Equal(t, model.CompletedCheckoutSessionStatus, confirmed.Status)
 
@@ -321,7 +321,7 @@ func TestE2E_PaymentLink_ConfirmedCheckoutSurvivesTokenExpiry(t *testing.T) {
 	require.Equal(t, model.CompletedCheckoutSessionStatus, recovered.Status)
 	replay := callPaymentLinkAcceptance(t, engine, paymentLinkAcceptanceRequest{
 		method: http.MethodPost, path: path + "/confirm", auth: customerAuth, status: http.StatusOK,
-		body: fmt.Sprintf(`{"evaluation_generation":%d}`, selected.EvaluationGeneration),
+		body: fmt.Sprintf(`{"expected_evaluation_generation":%d}`, selected.EvaluationGeneration),
 	})
 	require.Equal(t, model.CompletedCheckoutSessionStatus, replay.Status)
 	require.Equal(t, 1, h.fc.committedEntitlementCount())

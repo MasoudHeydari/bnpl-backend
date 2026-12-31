@@ -87,7 +87,7 @@ Accept-Language: fa-IR
     "status": "success",
     "code": "CUSTOMER_CREDIT_RETRIEVED",
     "message": "Customer credit summary returned.",
-    "status_code": 200,
+    "http_status_code": 200,
     "timestamp": "2026-11-04T12:00:00Z",
     "trace_id": "a1b2c3d4-e5f6-4890-abcd-ef1234567890",
     "request_id": "b2c3d4e5-f6a7-4901-bcde-f12345678901"
@@ -95,7 +95,7 @@ Accept-Language: fa-IR
 }
 ~~~
 
-این فقط **نمونهٔ ساختار** است؛ `data` و `meta.code` واقعی برای هر Endpoint فرق می‌کند. `meta.correlation_id` و `meta.pagination` اختیاری‌اند. `meta.status` همیشه `success` است و `meta.status_code` کد HTTP را تکرار می‌کند. `meta.message` ممکن است ترجمه شود؛ برای Branch منطقی از متن پیام استفاده نکنید.
+این فقط **نمونهٔ ساختار** است؛ `data` و `meta.code` واقعی برای هر Endpoint فرق می‌کند. `meta.correlation_id` و `meta.pagination` اختیاری‌اند. `meta.status` همیشه `success` است و `meta.http_status_code` کد HTTP را تکرار می‌کند. `meta.message` ممکن است ترجمه شود؛ برای Branch منطقی از متن پیام استفاده نکنید.
 
 ### خطا
 
@@ -188,7 +188,7 @@ Accept-Language: fa-IR
       }
     ]
   },
-  "meta": { "code": "CUSTOMER_CREDIT_RETRIEVED", "status_code": 200 }
+  "meta": { "code": "CUSTOMER_CREDIT_RETRIEVED", "http_status_code": 200 }
 }
 ~~~
 
@@ -377,7 +377,7 @@ Permission جاری، Scope سراسری و در اتصال هدف، شاهد م
 | `GET` | `/api/v1/merchant/outlets` | `bnpl:outlets:read:merchant` |
 | `GET` | `/api/v1/merchant/sales` | `bnpl:contracts:read:merchant` |
 | `GET` | `/api/v1/merchant/outlets/{external_outlet_id}/terminal` | `bnpl:merchantterminals:read:merchant` |
-| `POST` | `/api/v1/merchant/outlets/{external_outlet_id}/terminal` | `bnpl:merchantterminals:manage:merchant`؛ `Idempotency-Key` و بدنهٔ `{"channel":"online"}` یا `{"channel":"pos"}` الزامی و بدون پیش‌فرض |
+| `POST` | `/api/v1/merchant/outlets/{external_outlet_id}/terminal` | `bnpl:merchantterminals:manage:merchant`؛ `Idempotency-Key` و بدنهٔ `{"purchase_channel":"online"}` یا `{"purchase_channel":"pos"}` الزامی و بدون پیش‌فرض |
 | `POST` | `/api/v1/merchant/outlets/{external_outlet_id}/terminal/credentials/rotate` | همان؛ `Idempotency-Key` الزامی؛ Body اختیاری `{"grace_period_seconds":3600}` |
 | `POST` | `/api/v1/merchant/outlets/{external_outlet_id}/terminal/credentials/{credential_id}/retire` | همان |
 
@@ -440,7 +440,7 @@ Content-Type: application/json
 POST /api/v1/checkout-sessions/{token}/otp-challenges
 Content-Type: application/json
 
-{"evaluation_generation":1}
+{"expected_evaluation_generation":1}
 ~~~
 
 پاسخ شامل `otp_sent`، `otp_expires_at?`، `otp_next_issue_at?` و
@@ -453,7 +453,7 @@ POST /api/v1/checkout-sessions/{token}/confirm
 Content-Type: application/json
 Idempotency-Key: 550e8400-e29b-41d4-a716-446655440000
 
-{"evaluation_generation":1,"otp":"123456"}
+{"expected_evaluation_generation":1,"otp_code":"123456"}
 ~~~
 
 - `reconfirm_required=true`: Offer تازه + OTP نسل جدید.
@@ -461,7 +461,7 @@ Idempotency-Key: 550e8400-e29b-41d4-a716-446655440000
 - `status=confirming/processing`: Pending.
 - Timeout Confirm: `confirmation-status` را Poll کنید؛ اگر همان فرمان دوباره ارسال شد، **همان Key و همان نسل** را نگه دارید. OTP مصرف‌شده دوباره مجوز پرداخت نمی‌دهد؛ در صورت نیاز OTP تازه با همان Key فرمان قبلی دریافت کنید.
 - `payment_required` فقط نیاز فعلی به پرداخت است، نه نوع اولیهٔ طرح. پس از پرداخت/تکمیل/لغو یا در حالت تطبیق مبهم، URL قدیمی را استفاده نکنید.
-- فقط زمانی که `next_action=retry_payment` از GET معتبر دریافت شده، با تصمیم صریح کاربر Key تازه بسازید. مثال: `Idempotency-Key: 550e8400-e29b-41d4-a716-446655440001` و بدنهٔ `{"evaluation_generation":1,"otp":"654321"}`. Key و نسل را برای Replay شبکه‌ای یا refresh حفظ کنید. Backend تلاش قبلی را انتخاب و کنترل می‌کند. پس از مصرف OTP و پاسخ گم‌شده از confirmation-status برای بازیابی وضعیت استفاده کنید؛ OTP مصرف‌شده را برای عملیات تازه به کار نبرید. درخواست اولیهٔ Confirm، حتی اگر تلاشش شکست بخورد، Retry تلقی نمی‌شود.
+- فقط زمانی که `next_action=retry_payment` از GET معتبر دریافت شده، با تصمیم صریح کاربر Key تازه بسازید. مثال: `Idempotency-Key: 550e8400-e29b-41d4-a716-446655440001` و بدنهٔ `{"expected_evaluation_generation":1,"otp_code":"654321"}`. Key و نسل را برای Replay شبکه‌ای یا refresh حفظ کنید. Backend تلاش قبلی را انتخاب و کنترل می‌کند. پس از مصرف OTP و پاسخ گم‌شده از confirmation-status برای بازیابی وضعیت استفاده کنید؛ OTP مصرف‌شده را برای عملیات تازه به کار نبرید. درخواست اولیهٔ Confirm، حتی اگر تلاشش شکست بخورد، Retry تلقی نمی‌شود.
 
 ### مرحلهٔ پنجم: Recovery با Confirmation Status
 
@@ -488,7 +488,7 @@ Idempotency-Key: 550e8400-e29b-41d4-a716-446655440000
 | ایجاد | `POST /api/v1/payment-links/{token}/checkout-sessions` | پس از ورود، مبلغ `requested_amount_minor` و `currency` را با `Idempotency-Key` بفرستید. توکن Session در مسیر صفحهٔ میزبانی‌شده قابل بازیابی باشد. JWT به claim موبایل نیاز ندارد. |
 | خواندن و ادامه | `GET /api/v1/payment-links/checkout-sessions/{session_token}` | مالک واردشده وضعیت، گزینه‌ها، نسل ارزیابی و Offer موجود را می‌خواند. |
 | انتخاب | `PUT /api/v1/payment-links/checkout-sessions/{session_token}/selection` | `credit_kind` و `expected_evaluation_generation`؛ Offer را از سرور نمایش دهید. |
-| تأیید | `POST /api/v1/payment-links/checkout-sessions/{session_token}/confirm` | `Idempotency-Key` اجباری و `evaluation_generation` پذیرفته‌شده؛ برای Retry صریح فقط پس از `retry_payment_available=true`، کلید تازه تولیدشده توسط Client را بفرستید. بدون OTP خرید و بدون ترمینال. |
+| تأیید | `POST /api/v1/payment-links/checkout-sessions/{session_token}/confirm` | `Idempotency-Key` اجباری و `expected_evaluation_generation` از پیشنهاد پذیرفته‌شده؛ برای Retry صریح فقط پس از `payment_retry_available=true`، کلید تازه تولیدشده توسط Client را بفرستید. بدون OTP خرید و بدون ترمینال. |
 
 یک لینک قابل‌استفادهٔ مجدد چند خرید مستقل می‌پذیرد. هر کلید در دامنهٔ مشتری و ریشهٔ لینک برای یک خرید است؛ در retry همان کلید و همان درخواست را بفرستید. پس از rotate خرید قبلی را با لینک تازه تکرار یا منتقل نکنید. خرید مستقل به کلید تازه نیاز دارد.
 
@@ -574,6 +574,6 @@ Merchant Service است. شناسه یا نوع مستقل Presence از کار�
 
 ### وضعیت جداگانه درخواست جایگزینی پرداخت (FC V10)
 
-در polling تأیید Hosted و GET Checkout لینک، وجود `sep_retry` فقط امکان ارائهٔ درخواست رضایت برای تلاش مشخص BNPL است، نه مجوز پرداخت تکراری. مقدار `previous_attempt_id` را از پاسخ همان Checkout بردارید؛ همراه mode، disclosure_version و تأیید صریح مشتری و کلید ثابت همان فرمان بفرستید. کد OTP Hosted نیز به همان فرمان مقید است. `admission_required` و `customer_consent_required` مانع تفسیر این داده به‌عنوان تأیید مالی هستند. متن `disclosure` نسخه‌دار و canonical است و `message` توضیح i18n درخواست است. مقدار `replacement_created=true` فقط ثبت تلاش جایگزین با هر دو مرجع مالی را نشان می‌دهد، نه پرداخت موفق؛ نبود این فیلد به معنی شکست قطعی نیست. `retry_payment_available` همچنان فقط مربوط به Retry معمولی با نتیجهٔ قطعی قبلی است.
+در polling تأیید Hosted و GET Checkout لینک، وجود `sep_retry` فقط امکان ارائهٔ درخواست رضایت برای تلاش مشخص BNPL است، نه مجوز پرداخت تکراری. مقدار `previous_attempt_id` را از پاسخ همان Checkout بردارید؛ همراه mode، disclosure_version و تأیید صریح مشتری و کلید ثابت همان فرمان بفرستید. کد OTP Hosted نیز به همان فرمان مقید است. `admission_required` و `customer_consent_required` مانع تفسیر این داده به‌عنوان تأیید مالی هستند. متن `disclosure` نسخه‌دار و canonical است و `message` توضیح i18n درخواست است. مقدار `replacement_attempt_created=true` فقط ثبت تلاش جایگزین با هر دو مرجع مالی را نشان می‌دهد، نه پرداخت موفق؛ نبود این فیلد به معنی شکست قطعی نیست. `payment_retry_available` همچنان فقط مربوط به Retry معمولی با نتیجهٔ قطعی قبلی است.
 
-در GET Batch، `provider_outcome` و `posting_outcome` مشاهدهٔ جداگانهٔ معتبر هستند؛ فقط `status=posted` تسویهٔ ماندگار BNPL را نشان می‌دهد. `replacement_created` در صورت وجود شواهد lineage صرفاً ساخت تلاش جایگزین را نشان می‌دهد، نه موفقیت آن. نبود فیلد اختیاری مساوی شکست یا مجوز پرداخت مجدد نیست. پس از انقضای Snapshot، مشاهدهٔ خواندنی همچنان ممکن است اما URL یا درخواست رضایت جدید اعلام نمی‌شود. هیچ شناسهٔ FC در این projection منتشر نمی‌شود.
+در GET Batch، `provider_outcome` و `posting_outcome` مشاهدهٔ جداگانهٔ معتبر هستند؛ فقط `status=posted` تسویهٔ ماندگار BNPL را نشان می‌دهد. `replacement_attempt_created` در صورت وجود شواهد lineage صرفاً ساخت تلاش جایگزین را نشان می‌دهد، نه موفقیت آن. نبود فیلد اختیاری مساوی شکست یا مجوز پرداخت مجدد نیست. پس از انقضای Snapshot، مشاهدهٔ خواندنی همچنان ممکن است اما URL یا درخواست رضایت جدید اعلام نمی‌شود. هیچ شناسهٔ FC در این projection منتشر نمی‌شود.

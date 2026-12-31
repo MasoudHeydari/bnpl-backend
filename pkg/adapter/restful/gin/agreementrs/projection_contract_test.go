@@ -2,6 +2,7 @@ package agreementrs
 
 import (
 	"encoding/json"
+	"strings"
 	"testing"
 	"time"
 
@@ -49,7 +50,7 @@ func TestSigningAuthorityProjectionPreservesWireContract(t *testing.T) {
 			require.NoError(t, err)
 			actual, err := json.Marshal(toSigningAuthorityResponse(row))
 			require.NoError(t, err)
-			require.Equal(t, string(baseline), string(actual))
+			require.Equal(t, strings.NewReplacer(`"valid_to":`, `"valid_until":`, `"supersedes_id":`, `"supersedes_authority_id":`).Replace(string(baseline)), string(actual))
 			require.NotContains(t, string(actual), "private-storage-already-omitted")
 		})
 	}
@@ -59,7 +60,7 @@ func TestSigningAuthorityProjectionPreservesWireContract(t *testing.T) {
 			require.NoError(t, err)
 			actual, err := json.Marshal(toSigningAuthorityResponses(rows))
 			require.NoError(t, err)
-			require.Equal(t, string(baseline), string(actual))
+			require.Equal(t, strings.NewReplacer(`"valid_to":`, `"valid_until":`, `"supersedes_id":`, `"supersedes_authority_id":`).Replace(string(baseline)), string(actual))
 		})
 	}
 }

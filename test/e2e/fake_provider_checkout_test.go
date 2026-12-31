@@ -138,7 +138,7 @@ func confirmOnboardedFakeProviderCheckout(t *testing.T, options ...func(*config.
 		auth: auth, status: http.StatusCreated, body: `{"requested_amount_minor":10000000,"currency":"IRR"}`,
 	})
 	require.NotEmpty(t, created.Token)
-	path := base + "checkout/sessions/" + created.Token
+	path := base + "checkout-sessions/" + created.Token
 	selected := callPaymentLinkAcceptance(t, engine, paymentLinkAcceptanceRequest{
 		method: http.MethodPut, path: path + "/selection", auth: auth, status: http.StatusOK,
 		body: fmt.Sprintf(`{"credit_kind":"pay_in_installments","expected_evaluation_generation":%d}`, created.EvaluationGeneration),
@@ -479,7 +479,7 @@ func confirmFakeProviderCheckout(
 ) paymentLinkAcceptanceData {
 	t.Helper()
 
-	body := fmt.Sprintf(`{"evaluation_generation":%d}`, generation)
+	body := fmt.Sprintf(`{"expected_evaluation_generation":%d}`, generation)
 	request := httptest.NewRequest(http.MethodPost, path+"/confirm", strings.NewReader(body))
 	request.Header.Set("Content-Type", "application/json")
 	for name, value := range auth {

@@ -44,7 +44,7 @@ below. Those assessments describe historical revisions, not the current contract
   select contractual terms under governing and administrator grant rules,
   not immediate permission to sell a paused or suspended plan. The controls
   and publication-ready plans report that independent operational state.
-- Merchant creates the shared link with only `point_id` and
+- Merchant creates the shared link with only `acceptance_point_id` and
   `expected_activation_revision`. The public link does not contain a selected
   plan. Availability is the set of currently usable eligible plans. All plans
   unavailable means a temporary unavailable source; revocation, expiry and
@@ -54,7 +54,7 @@ below. Those assessments describe historical revisions, not the current contract
   authenticated customer creates an independent checkout with amount, currency
   and optional description (at most 512 characters, no control characters).
   GET options do not authorize finance. PUT selection binds the exact published
-  `plan_version_id`; before financial commitment the customer can select another
+  `financing_plan_version_id`; before financial commitment the customer can select another
   eligible version, replacing only the uncommitted decision and generation.
   Same-credit-kind plans are distinct. Confirm and durable recovery use the
   exact selected version, accepted terms and existing financial evidence.
@@ -104,8 +104,8 @@ independent.
   provider path reads FC readiness only during activation; it does not dispatch
   a financial command. Suspension, resumption to pending readiness, administrative
   holds and termination are scoped to that Point and preserve prior purchases.
-- A merchant explicitly publishes a link with `point_id`,
-  `expected_activation_revision`, `plan_id` and `plan_version_id`. Link management
+- A merchant explicitly publishes a shared link with `acceptance_point_id` and
+  `expected_activation_revision`. The buyer selects a financing plan at Checkout. Link management
   responses carry the exact stored plan pair. Rotation inherits the pair; historical
   links from an older activation revision do not become usable automatically.
   Public checkout obtains its plan from the link, never an arbitrary buyer field.

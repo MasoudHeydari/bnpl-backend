@@ -120,7 +120,7 @@ func toMerchantCommissionResponse(commission model.MerchantCommission) merchantC
 // settlement installment, including payout claim and Financial Core evidence.
 type adminSettlementInstallmentResponse struct {
 	ID                               model.MerchantSettlementInstallmentID     `json:"id" format:"uuid" example:"9b2e28ba-2fa1-11d2-883f-0016d3cca427"`
-	PlanID                           model.MerchantSettlementPlanID            `json:"plan_id" format:"uuid" example:"5a1e28ba-2fa1-11d2-883f-0016d3cca427"`
+	PlanID                           model.MerchantSettlementPlanID            `json:"settlement_plan_id" format:"uuid" example:"5a1e28ba-2fa1-11d2-883f-0016d3cca427"`
 	Sequence                         int                                       `json:"sequence" example:"1"`
 	ShareBPS                         int                                       `json:"share_bps" example:"5000"`
 	AmountMinor                      uint64                                    `json:"amount_minor" example:"48750000"`

@@ -21,7 +21,7 @@ import (
 // @Param X-Correlation-Id header string false "Optional correlation header"
 // @Param assignment_id path string true "assignment_id"
 // @Param body body expireRequest true "Request body"
-// @Success 200 {object} serdser.SuccessResponse
+// @Success 200 {object} serdser.SuccessResponse{data=managedPolicyAssignmentResponse}
 // @Header 200 {string} X-Trace-Id "Always returned"
 // @Header 200 {string} X-Request-Id "Always returned"
 // @Header 200 {string} X-Correlation-Id "Always returned"

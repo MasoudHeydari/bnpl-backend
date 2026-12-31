@@ -59,7 +59,7 @@ func TestE2E_CollectionReceiptFirstThroughHTTP(t *testing.T) {
 	require.NoError(t, json.Unmarshal(view.Body.Bytes(), &statusView))
 	require.NotEqual(t, uuid.Nil, statusView.Data.Retry.SelectionID)
 	mode := model.SepRetryNeverDispatched
-	retryBody, err := json.Marshal(map[string]any{"selection_id": statusView.Data.Retry.SelectionID, "mode": mode, "disclosure_version": mode.DisclosureVersion(), "customer_confirmed_retry": true})
+	retryBody, err := json.Marshal(map[string]any{"selection_id": statusView.Data.Retry.SelectionID, "mode": mode, "disclosure_version": mode.DisclosureVersion(), "retry_confirmed": true})
 	require.NoError(t, err)
 	auth[header.IdempotencyKey] = uuid.NewString()
 	callFakePartnerCheckout(t, fx.engine, fakePartnerRequest{method: http.MethodPost, path: path + "/retry", headers: auth, body: string(retryBody), status: http.StatusAccepted})

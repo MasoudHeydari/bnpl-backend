@@ -179,7 +179,7 @@ func onboardMerchantViaHTTP(
 	reference, err := app.External.MerchantReferenceClient.GetMerchant(ctx, merchant)
 	require.NoError(t, err)
 	refreshFakeProviderMerchant(t, app, merchant, reference.AggregateVersion)
-	activation := map[string]any{"outlet_id": outlet}
+	activation := map[string]any{"external_outlet_id": outlet}
 	activationHeaders := onboardingCommand(checker)
 	client.post(path+"/activate", activationHeaders, activation, http.StatusConflict)
 
@@ -313,10 +313,10 @@ func (c onboardingHTTP) installPolicy(op onboardingOperators, family, config str
 	definitionID, versionID := uuid.New(), uuid.New()
 	path := "/admin/policies/" + definitionID.String()
 	c.post("/admin/policies", op.maker, map[string]any{
-		"id": definitionID, "family": family, "code": "http_" + definitionID.String()[:8], "name": "HTTP onboarding fixture",
+		"policy_id": definitionID, "family_code": family, "code": "http_" + definitionID.String()[:8], "name": "HTTP onboarding fixture",
 	}, http.StatusOK)
 	version := c.post(path+"/versions", op.maker, map[string]any{
-		"id": versionID, "command_id": uuid.New(), "version": 1, "configuration": json.RawMessage(config),
+		"policy_version_id": versionID, "command_id": uuid.New(), "version": 1, "configuration": json.RawMessage(config),
 		"conditions": json.RawMessage("null"),
 	}, http.StatusOK)
 	var draft struct {
@@ -336,7 +336,7 @@ func (c onboardingHTTP) installPolicy(op onboardingOperators, family, config str
 
 	assignmentID := uuid.New()
 	c.post("/admin/policies/assignments", op.checker, map[string]any{
-		"id": assignmentID, "version_id": versionID, "scope": scope.scope, "subject_id": scope.subject,
+		"assignment_id": assignmentID, "policy_version_id": versionID, "scope": scope.scope, "subject_id": scope.subject,
 		"priority": priority, "valid_from": scope.validFrom, "reason": "HTTP onboarding fixture",
 	}, http.StatusOK)
 
@@ -372,7 +372,7 @@ func (c onboardingHTTP) agreement(
 		"command_id": uuid.New(), "template_code": code, "agreement_type": model.MerchantCooperationAgreementType,
 		"merchant_profile_id": profile, "guaranteed_limit_currency": model.IRRCurrency, "required_acceptance_count": 1,
 		"merchant_terms": map[string]any{
-			"plan_ids": plans, "purchase_channels": []model.PurchaseChannel{channel},
+			"financing_plan_ids": plans, "purchase_channels": []model.PurchaseChannel{channel},
 		},
 	}, http.StatusCreated)
 	var issued agreementrs.OutputSuccessSchema
@@ -392,7 +392,7 @@ func (c onboardingHTTP) agreement(
 		"evidence_pdf_base64": doc.Body.Bytes(),
 	}, http.StatusCreated)
 	var authority struct {
-		Data model.SigningAuthority `json:"data"`
+		Data wireSigningAuthority `json:"data"`
 	}
 	c.decode(grant, &authority)
 	authorityPath := "/admin/signing-authorities/" + authority.Data.ID.String()
@@ -418,7 +418,7 @@ func (c onboardingHTTP) eligibilities(
 	plan := model.FinancingPlanID(financingplanfixture.PayIn4UpfrontPlanID)
 	version := model.FinancingPlanVersionID(financingplanfixture.PayIn4UpfrontVersionID)
 	c.post("/merchant/financing-eligibilities", merchant, map[string]any{
-		"command_id": uuid.New(), "plan_code": initialPaymentPlanCode, "financing_plan_version_id": version,
+		"command_id": uuid.New(), "financing_plan_code": initialPaymentPlanCode, "financing_plan_version_id": version,
 	}, http.StatusCreated)
 	c.post("/admin/merchant/financing-eligibilities/"+profile.String()+"/financing-plans/"+plan.String()+"/approve", checker, map[string]any{
 		"command_id": uuid.New(), "financing_plan_version_id": version,
@@ -429,7 +429,7 @@ func (c onboardingHTTP) eligibilities(
 		channel = requestedChannel[0]
 	}
 
-	c.post("/merchant/purchase-channel-eligibilities", withNewCommand(merchant), map[string]any{"channel": channel}, http.StatusCreated)
+	c.post("/merchant/purchase-channel-eligibilities", withNewCommand(merchant), map[string]any{"purchase_channel": channel}, http.StatusCreated)
 	c.post("/admin/merchant/purchase-channel-eligibilities/"+profile.String()+"/channels/"+string(channel)+"/approve", checker, onboardingCommandBody(), http.StatusOK)
 }
 
@@ -444,11 +444,11 @@ func (c onboardingHTTP) rejectTerms(profile model.MerchantProfileID, agreement m
 	proposal := c.post(path, maker, map[string]any{
 		"command_id": uuid.New(), "agreement_id": agreement,
 		"financing_plan_version_id": model.FinancingPlanVersionID(financingplanfixture.PayIn4UpfrontVersionID),
-		"channel":                   "online", "reason": "Exercise readiness during independent review",
-		"terms": model.MerchantCommercialTerms{
-			FundingModels: []model.FundingModel{model.PlatformFundedFundingModel}, SettlementModels: []model.SettlementModel{model.DirectSettlementModel},
-			Currencies: []model.Currency{model.IRRCurrency}, Currency: model.IRRCurrency, RiskTier: model.HighRiskTier,
-			MaxAmountMinor: 70_000_000, MaxTenureMonths: 4,
+		"purchase_channel":          "online", "reason": "Exercise readiness during independent review",
+		"terms": map[string]any{
+			"funding_models": []model.FundingModel{model.PlatformFundedFundingModel}, "settlement_models": []model.SettlementModel{model.DirectSettlementModel},
+			"currencies": []model.Currency{model.IRRCurrency}, "currency": model.IRRCurrency, "risk_tier": model.HighRiskTier,
+			"max_purchase_amount_minor": 70_000_000, "max_tenure_months": 4,
 		},
 	}, http.StatusCreated)
 	pending := decodeFakePartnerCommercialTerms(c.t, proposal.Body.Bytes())

@@ -18,7 +18,7 @@ import (
 // requestFinancingRequest is the merchant financing eligibility request body.
 type requestFinancingRequest struct {
 	// PlanCode is the code of a requestable financing plan.
-	PlanCode  string                       `json:"plan_code" binding:"required,max=64" example:"pay_in_4_upfront"`
+	PlanCode  string                       `json:"financing_plan_code" binding:"required,max=64" example:"pay_in_4_upfront"`
 	VersionID model.FinancingPlanVersionID `json:"financing_plan_version_id" binding:"required" swaggertype:"string" format:"uuid"`
 	CommandID uuid.UUID                    `json:"command_id" binding:"required" swaggertype:"string" format:"uuid"`
 }
@@ -26,7 +26,7 @@ type requestFinancingRequest struct {
 // requestChannelRequest is the merchant purchase channel eligibility request body.
 type requestChannelRequest struct {
 	// Channel is the purchase channel to request.
-	Channel model.PurchaseChannel `json:"channel" binding:"required" swaggertype:"string" enums:"pos,online,payment_link" example:"pos"`
+	Channel model.PurchaseChannel `json:"purchase_channel" binding:"required" swaggertype:"string" enums:"pos,online,payment_link" example:"pos"`
 }
 
 // decideRequest is the administrator decision body.
@@ -70,7 +70,7 @@ type financingEligibilityResponse struct {
 type channelEligibilityResponse struct {
 	ID                model.MerchantPurchaseChannelEligibilityID `json:"id" swaggertype:"string" format:"uuid"`
 	MerchantProfileID model.MerchantProfileID                    `json:"merchant_profile_id" swaggertype:"string" format:"uuid"`
-	Channel           model.PurchaseChannel                      `json:"channel" swaggertype:"string" enums:"pos,online,payment_link" example:"pos"`
+	Channel           model.PurchaseChannel                      `json:"purchase_channel" swaggertype:"string" enums:"pos,online,payment_link" example:"pos"`
 	Status            model.EligibilityStatus                    `json:"status" swaggertype:"string" enums:"requested,approved,suspended,revoked,rejected" example:"requested"`
 	RequestedAt       time.Time                                  `json:"requested_at" example:"2026-12-05T10:00:00Z"`
 	DecidedAt         *time.Time                                 `json:"decided_at,omitempty" example:"2026-12-05T10:05:00Z"`
@@ -78,7 +78,7 @@ type channelEligibilityResponse struct {
 }
 
 type channelCatalogEntryResponse struct {
-	Channel                           model.PurchaseChannel       `json:"channel" swaggertype:"string" enums:"pos,online,payment_link"`
+	Channel                           model.PurchaseChannel       `json:"purchase_channel" swaggertype:"string" enums:"pos,online,payment_link"`
 	SelectableForInitialParticipation bool                        `json:"selectable_for_initial_participation"`
 	Requestable                       bool                        `json:"requestable"`
 	Eligibility                       *channelEligibilityResponse `json:"eligibility,omitempty"`

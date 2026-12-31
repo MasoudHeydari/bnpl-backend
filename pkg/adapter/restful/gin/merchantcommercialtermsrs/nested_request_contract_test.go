@@ -20,7 +20,7 @@ func TestCommercialTermsRequestPreservesStrictBindingContract(t *testing.T) {
 			}
 			oldReq := httptest.NewRequest("POST", "/", strings.NewReader(raw))
 			oldReq.Header.Set("Content-Type", "application/json")
-			newReq := httptest.NewRequest("POST", "/", strings.NewReader(raw))
+			newReq := httptest.NewRequest("POST", "/", strings.NewReader(strings.ReplaceAll(raw, `"max_amount_minor"`, `"max_purchase_amount_minor"`)))
 			newReq.Header.Set("Content-Type", "application/json")
 			oldErr := (commandJSON{}).Bind(oldReq, &old)
 			err := (commandJSON{}).Bind(newReq, &got)

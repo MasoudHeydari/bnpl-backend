@@ -13,7 +13,7 @@ _CHANNEL = "/api/v1/admin/merchant/purchase-channel-eligibilities/{merchant_prof
 
 OPERATIONS = {
     "list": Operation("GET", _MERCHANT, "merchant"),
-    "request": Operation("POST", _MERCHANT, "merchant", (200, 201), ("channel",), idempotent=True),
+    "request": Operation("POST", _MERCHANT, "merchant", (200, 201), ("purchase_channel",), idempotent=True),
     **{
         action: Operation("POST", _CHANNEL + "/" + action, "checker", required=("command_id",))
         for action in ("approve", "reject", "suspend", "revoke")

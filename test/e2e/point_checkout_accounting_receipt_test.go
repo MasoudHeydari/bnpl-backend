@@ -49,11 +49,11 @@ func exercisePointSEPAccountingReceipt(t *testing.T, order string) {
 	auth[header.IdempotencyKey] = uuid.NewString()
 	base := "/api/v1/payment-links/"
 	created := callPaymentLinkAcceptance(t, fx.engine, paymentLinkAcceptanceRequest{method: http.MethodPost, path: base + fx.publicToken + "/checkout-sessions", auth: auth, status: http.StatusCreated, body: `{"requested_amount_minor":10000000,"currency":"IRR"}`})
-	path := base + "checkout/sessions/" + created.Token
-	selected := callPaymentLinkAcceptance(t, fx.engine, paymentLinkAcceptanceRequest{method: http.MethodPut, path: path + "/selection", auth: auth, status: http.StatusOK, body: fmt.Sprintf(`{"plan_version_id":%q,"expected_evaluation_generation":%d}`, fx.planVersion.String(), created.EvaluationGeneration)})
+	path := base + "checkout-sessions/" + created.Token
+	selected := callPaymentLinkAcceptance(t, fx.engine, paymentLinkAcceptanceRequest{method: http.MethodPut, path: path + "/selection", auth: auth, status: http.StatusOK, body: fmt.Sprintf(`{"financing_plan_version_id":%q,"expected_evaluation_generation":%d}`, fx.planVersion.String(), created.EvaluationGeneration)})
 	require.EqualValues(t, "approved", selected.Offer.Outcome)
 	auth[header.IdempotencyKey] = uuid.NewString()
-	first := callPaymentLinkAcceptance(t, fx.engine, paymentLinkAcceptanceRequest{method: http.MethodPost, path: path + "/confirm", auth: auth, status: http.StatusOK, body: fmt.Sprintf(`{"evaluation_generation":%d}`, selected.EvaluationGeneration)})
+	first := callPaymentLinkAcceptance(t, fx.engine, paymentLinkAcceptanceRequest{method: http.MethodPost, path: path + "/confirm", auth: auth, status: http.StatusOK, body: fmt.Sprintf(`{"expected_evaluation_generation":%d}`, selected.EvaluationGeneration)})
 	require.True(t, first.PaymentRequired)
 	var contract model.ContractID
 	require.NoError(t, fx.db.QueryRow(ctx, `SELECT contract_id FROM bnpl.checkout_sessions WHERE public_token=$1`, created.Token).Scan(&contract))

@@ -50,7 +50,7 @@ type paymentLinkAcceptanceRequest struct {
 
 type paymentLinkAcceptanceData struct {
 	NewCommitmentAllowed  bool                                          `json:"new_commitment_allowed"`
-	Receipt               *model.PointPurchaseReceipt                   `json:"receipt"`
+	Receipt               *wirePointPurchaseReceipt                     `json:"receipt"`
 	Description           string                                        `json:"description"`
 	CreditOptions         []checkoutprojection.HostedCreditOptionSchema `json:"credit_options"`
 	Token                 string                                        `json:"checkout_session_token"`
@@ -60,9 +60,9 @@ type paymentLinkAcceptanceData struct {
 	ReconfirmRequired     bool                                          `json:"reconfirm_required"`
 	PaymentRequired       bool                                          `json:"payment_required"`
 	RedirectURL           string                                        `json:"redirect_url"`
-	RetryPaymentAvailable bool                                          `json:"retry_payment_available"`
+	RetryPaymentAvailable bool                                          `json:"payment_retry_available"`
 	SepRetry              *checkoutprojection.SepRetryCandidateSchema   `json:"sep_retry,omitempty"`
-	ReplacementCreated    bool                                          `json:"replacement_created"`
+	ReplacementCreated    bool                                          `json:"replacement_attempt_created"`
 	Offer                 *checkoutprojection.HostedOfferSchema         `json:"offer"`
 }
 
@@ -212,7 +212,7 @@ func testPaymentLinkContinuation(t *testing.T, planCode string, terms checkout.T
 	})
 	require.NotEmpty(t, created.Token)
 	require.Equal(t, model.PaymentLinkPurchaseChannel, created.Channel)
-	path := base + "checkout/sessions/" + created.Token
+	path := base + "checkout-sessions/" + created.Token
 	callPaymentLinkAcceptance(t, engine, paymentLinkAcceptanceRequest{method: http.MethodGet, path: path, status: http.StatusUnauthorized})
 
 	other := insertCustomerProfile(t, newExternalCustomer(t), model.ActiveCustomerStatus)
@@ -258,7 +258,7 @@ func testPaymentLinkContinuation(t *testing.T, planCode string, terms checkout.T
 	revoked = true
 	denied := callPaymentLinkAcceptance(t, engine, paymentLinkAcceptanceRequest{
 		method: http.MethodPost, path: path + "/confirm", auth: auth, status: http.StatusOK,
-		body: fmt.Sprintf(`{"evaluation_generation":%d}`, selected.EvaluationGeneration),
+		body: fmt.Sprintf(`{"expected_evaluation_generation":%d}`, selected.EvaluationGeneration),
 	})
 	require.True(t, denied.ReconfirmRequired)
 	require.Equal(t, model.OpenCheckoutSessionStatus, denied.Status)
@@ -282,7 +282,7 @@ func testPaymentLinkContinuation(t *testing.T, planCode string, terms checkout.T
 	auth[header.IdempotencyKey] = "synthetic-payment-link-confirm-current-offer"
 	confirmed := callPaymentLinkAcceptance(t, engine, paymentLinkAcceptanceRequest{
 		method: http.MethodPost, path: path + "/confirm", auth: auth, status: http.StatusOK,
-		body: fmt.Sprintf(`{"evaluation_generation":%d}`, selected.EvaluationGeneration),
+		body: fmt.Sprintf(`{"expected_evaluation_generation":%d}`, selected.EvaluationGeneration),
 	})
 	require.Equal(t, upfront, confirmed.PaymentRequired)
 	if upfront {
@@ -314,7 +314,7 @@ func testPaymentLinkContinuation(t *testing.T, planCode string, terms checkout.T
 		state := callPaymentLinkAcceptance(t, engine, paymentLinkAcceptanceRequest{method: http.MethodGet, path: path, auth: auth, status: http.StatusOK})
 		require.True(t, state.RetryPaymentAvailable)
 		auth[header.IdempotencyKey] = "synthetic-retry-command-R1"
-		body := fmt.Sprintf(`{"evaluation_generation":%d}`, selected.EvaluationGeneration)
+		body := fmt.Sprintf(`{"expected_evaluation_generation":%d}`, selected.EvaluationGeneration)
 		retry := callPaymentLinkAcceptance(t, engine, paymentLinkAcceptanceRequest{
 			method: http.MethodPost, path: path + "/confirm", auth: auth, status: http.StatusOK, body: body,
 		})
@@ -367,7 +367,7 @@ func testPaymentLinkContinuation(t *testing.T, planCode string, terms checkout.T
 	require.Equal(t, 1, h.fc.committedEntitlementCount())
 	replay := callPaymentLinkAcceptance(t, engine, paymentLinkAcceptanceRequest{
 		method: http.MethodPost, path: path + "/confirm", auth: auth, status: http.StatusOK,
-		body: fmt.Sprintf(`{"evaluation_generation":%d}`, selected.EvaluationGeneration),
+		body: fmt.Sprintf(`{"expected_evaluation_generation":%d}`, selected.EvaluationGeneration),
 	})
 	require.Equal(t, model.CompletedCheckoutSessionStatus, replay.Status)
 	require.Equal(t, beforeRecovery, subjectLookups, "existing financial commitment must not call Customer again")

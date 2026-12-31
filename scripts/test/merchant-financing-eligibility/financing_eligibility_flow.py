@@ -19,7 +19,7 @@ _SAVE = {"financing_plan_id": "data.eligibility.financing_plan_id",
 
 OPERATIONS = {
     "catalog": Operation("GET", _MERCHANT, "merchant"),
-    "request": Operation("POST", _MERCHANT, "merchant", (200, 201), ("command_id", "plan_code", _VERSION), save=_SAVE),
+    "request": Operation("POST", _MERCHANT, "merchant", (200, 201), ("command_id", "financing_plan_code", _VERSION), save=_SAVE),
     **{
         action: Operation("POST", _PLAN + "/" + action, "checker", required=("command_id", _VERSION), save=_SAVE)
         for action in ("approve", "reject", "suspend", "revoke")
@@ -60,7 +60,7 @@ def request_from_catalog(argv):
         version = select_plan(payload, code, requestable=True)[_VERSION]
         session.perform(
             OPERATIONS["request"], label="Request selected financing plan",
-            body={"command_id": args.command_id, "plan_code": code, _VERSION: version},
+            body={"command_id": args.command_id, "financing_plan_code": code, _VERSION: version},
         )
         return 0
     except (FlowError, ValueError, KeyError, TypeError, EOFError, KeyboardInterrupt) as error:

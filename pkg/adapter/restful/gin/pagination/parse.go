@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
 
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
 	resti18n "github.com/parstis/bnpl-backend/pkg/adapter/restful/i18n"
@@ -123,7 +124,7 @@ func ParseKeyset(c *gin.Context) (corepagination.KeysetRequest, bool) {
 	req.Normalize()
 
 	if err := req.Validate(); err != nil {
-		serdser.SerValidationErr(c, "after", "validation.keyset_after_created_at_invalid")
+		serdser.SerValidationErr(c, invalidKeysetField(req, "after_created_at"), "validation.keyset_after_created_at_invalid")
 		return corepagination.KeysetRequest{}, false
 	}
 
@@ -161,11 +162,21 @@ func ParseKeysetByDueAt(c *gin.Context) (corepagination.KeysetRequest, bool) {
 	req.Normalize()
 
 	if err := req.Validate(); err != nil {
-		serdser.SerValidationErr(c, "after", "validation.keyset_after_due_at_invalid")
+		serdser.SerValidationErr(c, invalidKeysetField(req, "after_due_at"), "validation.keyset_after_due_at_invalid")
 		return corepagination.KeysetRequest{}, false
 	}
 
 	return req, true
+}
+
+// invalidKeysetField identifies the public cursor component after the
+// existing domain validator rejects the pair; it does not admit a cursor.
+func invalidKeysetField(req corepagination.KeysetRequest, timestampField string) string {
+	if _, err := uuid.Parse(req.AfterID); err != nil {
+		return "after_id"
+	}
+
+	return timestampField
 }
 
 // parsePositiveIntParam parses a positive integer query parameter.

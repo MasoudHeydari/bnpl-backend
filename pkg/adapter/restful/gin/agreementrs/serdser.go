@@ -19,9 +19,9 @@ import (
 )
 
 type issueMasterRequest struct {
-	MerchantID    model.ExternalMerchantID        `json:"merchant_id" binding:"required" swaggertype:"string" format:"uuid"`
+	MerchantID    model.ExternalMerchantID        `json:"external_merchant_id" binding:"required" swaggertype:"string" format:"uuid"`
 	DraftID       model.MerchantOnboardingDraftID `json:"draft_id" binding:"required" swaggertype:"string" format:"uuid"`
-	DraftRevision int64                           `json:"draft_revision" binding:"required,gt=0"`
+	DraftRevision int64                           `json:"expected_draft_revision" binding:"required,gt=0"`
 	TemplateCode  string                          `json:"template_code" binding:"required"`
 }
 
@@ -76,10 +76,10 @@ type artifactInspectionResponse struct {
 
 type reservePointAnnexRequest struct {
 	MerchantProfileID model.MerchantProfileID         `json:"merchant_profile_id" binding:"required" swaggertype:"string" format:"uuid"`
-	PointID           model.MerchantAcceptancePointID `json:"point_id" binding:"required" swaggertype:"string" format:"uuid"`
-	MasterID          model.AgreementID               `json:"master_id" binding:"required" swaggertype:"string" format:"uuid"`
-	PlanID            model.FinancingPlanID           `json:"plan_id" binding:"required" swaggertype:"string" format:"uuid"`
-	PlanVersionID     model.FinancingPlanVersionID    `json:"plan_version_id" binding:"required" swaggertype:"string" format:"uuid"`
+	PointID           model.MerchantAcceptancePointID `json:"acceptance_point_id" binding:"required" swaggertype:"string" format:"uuid"`
+	MasterID          model.AgreementID               `json:"master_agreement_id" binding:"required" swaggertype:"string" format:"uuid"`
+	PlanID            model.FinancingPlanID           `json:"financing_plan_id" binding:"required" swaggertype:"string" format:"uuid"`
+	PlanVersionID     model.FinancingPlanVersionID    `json:"financing_plan_version_id" binding:"required" swaggertype:"string" format:"uuid"`
 	ExpectedApproval  int64                           `json:"expected_approval_revision" binding:"required,gt=0"`
 	TemplateCode      string                          `json:"template_code" binding:"required"`
 }
@@ -113,11 +113,11 @@ type activateTemplateRequest struct {
 }
 
 type merchantTermsRequest struct {
-	PlanIDs          []model.FinancingPlanID `json:"plan_ids"`
+	PlanIDs          []model.FinancingPlanID `json:"financing_plan_ids"`
 	Channels         []model.PurchaseChannel `json:"purchase_channels"`
 	CommissionMinBPS *model.RateBPS          `json:"commission_min_bps,omitempty"`
 	CommissionMaxBPS *model.RateBPS          `json:"commission_max_bps,omitempty"`
-} // @name agreementuc.MerchantTermsProposal
+} // @name agreementrs.MerchantTermsRequestSchema
 
 func (r merchantTermsRequest) input() agreementuc.MerchantTermsProposal {
 	return agreementuc.MerchantTermsProposal{
@@ -140,7 +140,7 @@ type generateRequest struct {
 	// ChangeKind names the legal relation; defaults to initial only.
 	ChangeKind model.AgreementChangeKind `json:"change_kind,omitempty" swaggertype:"string" enums:"initial,renewal,replacement,addendum"`
 	// PredecessorID is required for a renewal, replacement, or addendum.
-	PredecessorID *model.AgreementID `json:"predecessor_id,omitempty" swaggertype:"string" format:"uuid"`
+	PredecessorID *model.AgreementID `json:"predecessor_agreement_id,omitempty" swaggertype:"string" format:"uuid"`
 
 	// MerchantProfileID is the BNPL merchant profile of a merchant agreement.
 	MerchantProfileID *model.MerchantProfileID `json:"merchant_profile_id,omitempty" swaggertype:"string" format:"uuid"`
@@ -152,7 +152,7 @@ type generateRequest struct {
 	MerchantTerms merchantTermsRequest `json:"merchant_terms,omitempty"`
 
 	// GuaranteedLimitMinor is the guarantee ceiling in minor units; positive for guarantee agreements and zero otherwise.
-	GuaranteedLimitMinor uint64 `json:"guaranteed_limit_minor,omitempty" example:"500000000"`
+	GuaranteedLimitMinor uint64 `json:"guaranteed_limit_amount_minor,omitempty" example:"500000000"`
 
 	// GuaranteedLimitCurrency is the guarantee currency; it defaults to IRR.
 	GuaranteedLimitCurrency model.Currency `json:"guaranteed_limit_currency,omitempty" swaggertype:"string" example:"IRR"`
@@ -161,7 +161,7 @@ type generateRequest struct {
 	ValidFrom *time.Time `json:"valid_from,omitempty" example:"2026-12-05T00:00:00Z"`
 
 	// ValidTo is the optional end of the validity window.
-	ValidTo *time.Time `json:"valid_to,omitempty" example:"2027-12-05T00:00:00Z"`
+	ValidTo *time.Time `json:"valid_until,omitempty" example:"2027-12-05T00:00:00Z"`
 
 	// RequiredAcceptanceCount is the number of distinct signers required.
 	RequiredAcceptanceCount int `json:"required_acceptance_count" binding:"required,min=1,max=20" example:"1"`
@@ -246,18 +246,18 @@ type agreementResponse struct {
 	BusinessPartnerID *model.BusinessPartnerID  `json:"business_partner_id,omitempty" swaggertype:"string" format:"uuid"`
 	Status            model.AgreementStatus     `json:"status" swaggertype:"string" enums:"draft,pending_acceptance,active,suspended,expired,terminated,superseded" example:"pending_acceptance"`
 	ChangeKind        model.AgreementChangeKind `json:"change_kind" swaggertype:"string" enums:"initial,renewal,replacement,addendum"`
-	PredecessorID     *model.AgreementID        `json:"predecessor_id,omitempty" swaggertype:"string" format:"uuid"`
+	PredecessorID     *model.AgreementID        `json:"predecessor_agreement_id,omitempty" swaggertype:"string" format:"uuid"`
 	GoverningSince    *time.Time                `json:"governing_since,omitempty"`
 	SupersededAt      *time.Time                `json:"superseded_at,omitempty"`
 
 	PartySnapshot           json.RawMessage   `json:"party_snapshot" swaggertype:"object"`
 	TermsSnapshot           json.RawMessage   `json:"terms_snapshot" swaggertype:"object"`
-	GuaranteedLimitMinor    uint64            `json:"guaranteed_limit_minor" example:"0"`
+	GuaranteedLimitMinor    uint64            `json:"guaranteed_limit_amount_minor" example:"0"`
 	GuaranteedLimitCurrency model.Currency    `json:"guaranteed_limit_currency" swaggertype:"string" example:"IRR"`
 	DocumentSHA256          string            `json:"document_sha256" example:"9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"`
 	DocumentContentType     string            `json:"document_content_type" example:"application/pdf"`
 	ValidFrom               *time.Time        `json:"valid_from,omitempty" example:"2026-12-05T00:00:00Z"`
-	ValidTo                 *time.Time        `json:"valid_to,omitempty" example:"2027-12-05T00:00:00Z"`
+	ValidTo                 *time.Time        `json:"valid_until,omitempty" example:"2027-12-05T00:00:00Z"`
 	RequiredAcceptanceCount int               `json:"required_acceptance_count" example:"1"`
 	LastDecisionID          *model.DecisionID `json:"last_decision_id,omitempty" swaggertype:"string" format:"uuid"`
 	CreatedBy               *model.SubjectID  `json:"created_by,omitempty" swaggertype:"string" format:"uuid"`
@@ -715,11 +715,11 @@ type submitAuthorityRequest struct {
 	Scope             model.SigningScope        `json:"scope"`
 	Title             string                    `json:"title"`
 	ValidFrom         time.Time                 `json:"valid_from"`
-	ValidTo           *time.Time                `json:"valid_to"`
+	ValidTo           *time.Time                `json:"valid_until"`
 	EvidenceSource    string                    `json:"evidence_source"`
 	EvidenceReference string                    `json:"evidence_reference"`
 	EvidencePDF       []byte                    `json:"evidence_pdf_base64"`
-	SupersedesID      *model.SigningAuthorityID `json:"supersedes_id" swaggertype:"string" format:"uuid"`
+	SupersedesID      *model.SigningAuthorityID `json:"supersedes_authority_id" swaggertype:"string" format:"uuid"`
 }
 
 type reviewAuthorityRequest struct {
@@ -1063,9 +1063,9 @@ type signingAuthorityResponse struct {
 	SubmittedBy       *model.SubjectID             `json:"submitted_by,omitempty"`
 	ValidatedBy       *model.SubjectID             `json:"validated_by,omitempty"`
 	ValidatedAt       *time.Time                   `json:"validated_at,omitempty"`
-	SupersedesID      *model.SigningAuthorityID    `json:"supersedes_id,omitempty"`
+	SupersedesID      *model.SigningAuthorityID    `json:"supersedes_authority_id,omitempty"`
 	ValidFrom         time.Time                    `json:"valid_from"`
-	ValidTo           *time.Time                   `json:"valid_to,omitempty"`
+	ValidTo           *time.Time                   `json:"valid_until,omitempty"`
 	EvidenceReference string                       `json:"evidence_reference"`
 	Status            model.SigningAuthorityStatus `json:"status"`
 	ReviewedBy        *model.SubjectID             `json:"reviewed_by,omitempty"`

@@ -61,7 +61,7 @@ FROM bnpl.checkout_sessions s JOIN bnpl.payment_attempts p ON p.contract_id=s.co
 }
 
 func (r sepLinkedCheckoutEvidence) commandBody(mode model.SepRetryMode) map[string]any {
-	return map[string]any{"evaluation_generation": r.generation, "sep_retry": map[string]any{"previous_attempt_id": r.previous.String(), "mode": mode, "disclosure_version": mode.DisclosureVersion(), "confirmed": true}}
+	return map[string]any{"expected_evaluation_generation": r.generation, "sep_retry": map[string]any{"previous_attempt_id": r.previous.String(), "mode": mode, "disclosure_version": mode.DisclosureVersion(), "retry_confirmed": true}}
 }
 
 func sepCommandJSON(t *testing.T, body map[string]any) string {
@@ -107,7 +107,7 @@ func TestE2E_OutletSEPAdmissionReplacement(t *testing.T) {
 	replayed := callPaymentLinkAcceptance(t, fx.engine, paymentLinkAcceptanceRequest{method: http.MethodPost, path: fx.path + "/confirm", auth: fx.auth, status: http.StatusOK, body: body})
 	require.Equal(t, out.RedirectURL, replayed.RedirectURL)
 	// The same key is not an ordinary retry without the explicit disclosure.
-	callPaymentLinkAcceptance(t, fx.engine, paymentLinkAcceptanceRequest{method: http.MethodPost, path: fx.path + "/confirm", auth: fx.auth, status: http.StatusConflict, body: fmt.Sprintf(`{"evaluation_generation":%d}`, prev.generation)})
+	callPaymentLinkAcceptance(t, fx.engine, paymentLinkAcceptanceRequest{method: http.MethodPost, path: fx.path + "/confirm", auth: fx.auth, status: http.StatusConflict, body: fmt.Sprintf(`{"expected_evaluation_generation":%d}`, prev.generation)})
 	fx.auth[header.IdempotencyKey] = uuid.NewString()
 	callPaymentLinkAcceptance(t, fx.engine, paymentLinkAcceptanceRequest{method: http.MethodPost, path: fx.path + "/confirm", auth: fx.auth, status: http.StatusConflict, body: body})
 	requireSEPLinkedReplacement(t, fx.ctx, fx.db, prev)
@@ -173,12 +173,12 @@ func runHostedSEPAdmissionRequiresCommandBoundOTP(t *testing.T, afterOldExpiry b
 	require.True(t, sent.Data.OTPSent)
 	code, ok := notification.TakeOTP(fakeProviderCustomerMobile, merchant.app.Config.Usecases.CheckoutSession.EffectiveOTPTemplateID())
 	require.True(t, ok && len(code) == 6)
-	body["otp"] = code
+	body["otp_code"] = code
 	// A correct OTP for another command or mode must not be consumed.
 	wrongKey := map[string]string{header.IdempotencyKey: uuid.NewString()}
 	callFakePartnerCheckout(t, merchant.engine, fakePartnerRequest{method: http.MethodPost, path: hosted.path + "/confirm", headers: wrongKey, status: http.StatusConflict, body: sepCommandJSON(t, body)})
 	wrongMode := prev.commandBody(model.SepRetryUnresolvedAfterWindow)
-	wrongMode["otp"] = code
+	wrongMode["otp_code"] = code
 	callFakePartnerCheckout(t, merchant.engine, fakePartnerRequest{method: http.MethodPost, path: hosted.path + "/confirm", headers: headers, status: http.StatusConflict, body: sepCommandJSON(t, wrongMode)})
 	var usable bool
 	require.NoError(t, merchant.db.QueryRow(merchant.ctx, `SELECT ch.verified_at IS NULL AND ch.attempt_count=0 AND ch.verifier IS NOT NULL FROM bnpl.otp_challenges ch JOIN bnpl.checkout_sessions s ON ch.subject_key=s.id::text WHERE s.public_token=$1`, hosted.token).Scan(&usable))

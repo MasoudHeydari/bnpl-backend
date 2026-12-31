@@ -146,8 +146,8 @@ X-API-Key: ...
   "merchant_order_id": "ORDER-1001",
   "idempotency_key": "ORDER-1001-ATTEMPT-1",
   "customer_reference": "CUSTOMER-12345",
-  "customer_phone": "+989121234567",
-  "return_destination": "default",
+  "customer_phone_number": "+989121234567",
+  "return_destination_name": "default",
   "merchant_state": "CART-1001",
   "requested_amount_minor": 120000000,
   "currency": "IRR"
@@ -160,8 +160,8 @@ X-API-Key: ...
 | `merchant_order_id` | Required merchant order reference; max 256 characters |
 | `idempotency_key` | Optional; max 256; defaults to `merchant_order_id` when omitted. Recommend supplying it explicitly |
 | `customer_reference` | Optional, max 256; merchant-only correlation, **not** customer identity |
-| `customer_phone` | Required, max 32; canonicalized/validated for merchant jurisdiction |
-| `return_destination` | Required pre-registered, enabled symbolic destination name |
+| `customer_phone_number` | Required, max 32; canonicalized/validated for merchant jurisdiction |
+| `return_destination_name` | Required pre-registered, enabled symbolic destination name |
 | `merchant_state` | Optional, max 256; non-sensitive opaque merchant correlation |
 | `requested_amount_minor` | Required positive integer in minor units |
 | `currency` | Required wire enum `IRR` / `EUR` / `USD` |
@@ -201,7 +201,7 @@ Do not send `external_merchant_id`, `external_outlet_id`, `identity_subject_id`,
   "meta": {
     "status": "success",
     "code": "CHECKOUT_SESSION_CREATED",
-    "status_code": 201
+    "http_status_code": 201
   }
 }
 ~~~
@@ -220,7 +220,7 @@ Each entry:
 
 Common reason codes (exact runtime values): `MERCHANT_CREDIT_KIND_DISABLED`, `CUSTOMER_NOT_RESOLVED`, `MERCHANT_OUTLET_NOT_ACTIVE`, `CREDIT_NOT_ASSIGNED`, `CREDIT_ACCOUNT_UNUSABLE`, `INSUFFICIENT_AVAILABLE_CREDIT`, `NEW_CREDIT_USAGE_RESTRICTED`, `MONTHLY_PREVIOUS_CYCLE_UNPAID`, `CUSTOMER_NOT_ACTIVE`, `CHECKOUT_UPFRONT_PAYMENT_UNAVAILABLE`. (`reason.message` is localized for display.)
 
-**Privacy:** the preview does **not** expose account-level monetary fields (`available_credit_minor`, limits, customer IDs). Disable unavailable choices in the merchant UI; do not invent balances.
+**Privacy:** the preview does **not** expose account-level monetary fields (`available_credit_amount_minor`, limits, customer IDs). Disable unavailable choices in the merchant UI; do not invent balances.
 
 `evaluation_generation` starts at **1**. Echo it on the first SelectCreditKind PUT. Create itself **never prepares financing offers** — `data.offer` is absent on Create.
 
@@ -266,9 +266,9 @@ Success `200`:
 
 `offer` is present only when the branch `offer_preparation_mode` is `on_create` **and** preparation runs after selection. Under `on_start`, offer remains deferred until Hosted START.
 
-When `offer.outcome=denied` because of a capacity shortfall, `offer.available_credit_minor` is also returned so the merchant UI can explain insufficient credit. Policy/eligibility denials intentionally omit that field even if the customer still has a positive balance.
+When `offer.outcome=denied` because of a capacity shortfall, `offer.available_credit_amount_minor` is also returned so the merchant UI can explain insufficient credit. Policy/eligibility denials intentionally omit that field even if the customer still has a positive balance.
 
-When `offer.outcome=denied` because of a capacity shortfall, Partner may also receive `offer.available_credit_minor` so the merchant UI can explain insufficient credit. Policy/eligibility denials intentionally omit that balance even when the customer still has available credit.
+When `offer.outcome=denied` because of a capacity shortfall, Partner may also receive `offer.available_credit_amount_minor` so the merchant UI can explain insufficient credit. Policy/eligibility denials intentionally omit that balance even when the customer still has available credit.
 
 ### Selection behavior
 
@@ -305,7 +305,7 @@ Both modes are **branch** configuration. Product selection always happens via Pa
 
 For approved offers: financing amounts, schedule (`installment_count`, installments), optional `credit_kind` / frozen `financing_plan`, `checkout_action`. Denied offers expose `outcome` without a usable schedule. Treat Offer as a financing proposal, **not** fulfillment evidence.
 
-**Data minimization on Hosted public token:** Hosted GET/START never expose `available_credit_minor` or full customer identity. Partner Select/`on_create` responses are merchant-backend confidential.
+**Data minimization on Hosted public token:** Hosted GET/START never expose `available_credit_amount_minor` or full customer identity. Partner Select/`on_create` responses are merchant-backend confidential.
 
 ## 5.7 Admin merchant credit-kind configuration (not Partner Terminal)
 
@@ -323,7 +323,7 @@ Merchant **backend** must **not** call these methods (except Partner Create / Se
 | Method | Path | Behavior |
 | --- | --- | --- |
 | `GET` | `/api/v1/checkout-sessions/{token}` | Read session, masked verification destination, optional safe Offer; no side effects |
-| `POST` | `/api/v1/checkout-sessions/{token}/start` | Prepare/retrieve Offer; **does not send SMS** |
+| `PUT` | `/api/v1/checkout-sessions/{token}/selection` | Customer selection prepares the Offer; **does not send SMS** |
 | `POST` | `/api/v1/checkout-sessions/{token}/otp-challenges` | Request SMS OTP for the Offer's `evaluation_generation` |
 | `POST` | `/api/v1/checkout-sessions/{token}/confirm` | Verify OTP and confirm purchase |
 | `GET` | `/api/v1/checkout-sessions/{token}/confirmation-status` | Read-only pending/uncertain Confirm status |
@@ -331,9 +331,9 @@ Merchant **backend** must **not** call these methods (except Partner Create / Se
 | `POST` | `/api/v1/checkout-sessions/{token}/cancel` | Customer token cancellation if state permits |
 
 1. GET returns `status`, `merchant.display_name`, `amount_minor`, `currency`, `evaluation_generation`, optional Partner-selected `credit_kind`, `supported_credit_kinds[]` (merchant-enabled kinds ≠ customer eligibility), optional privacy-safe `offer`, masked OTP destination and `expires_at`. GET never issues OTP, creates Decisions, or calls FC. Hosted GET cannot change credit kind.
-2. START requires Partner SelectCreditKind to have completed. It accepts optional `{"evaluation_generation":N}`, prepares/reuses an Offer for the **Partner-selected** kind, and **cannot override** that kind. **It does not send OTP.**
-3. OTP requires `{"evaluation_generation":N}`, returns `otp_sent`, `otp_expires_at?`, `otp_next_issue_at?` and `otp_availability?`. Current valid challenges can be replayed without another SMS. Respect cooldown/lockouts.
-4. CONFIRM requires `{"evaluation_generation":N,"otp":"123456"}`. A changed or stale Offer may return `reconfirm_required=true` and a new generation. The user must see/reaccept refreshed terms and obtain a new OTP.
+2. Selection requires `PUT .../selection` with `{"credit_kind":"pay_in_installments","expected_evaluation_generation":N}`. The customer chooses an available kind; Partner credit-kind is only a preference. **It does not send OTP.**
+3. OTP requires `{"expected_evaluation_generation":N}`, returns `otp_sent`, `otp_expires_at?`, `otp_next_issue_at?` and `otp_availability?`. Current valid challenges can be replayed without another SMS. Respect cooldown/lockouts.
+4. CONFIRM requires `{"expected_evaluation_generation":N,"otp_code":"123456"}`. A changed or stale Offer may return `reconfirm_required=true` and a new generation. The user must see/reaccept refreshed terms and obtain a new OTP.
 5. `payment_required=true` with a `redirect_url` indicates further customer payment navigation, **not payment success**. `confirming`/`processing` are pending states, not safe fulfillment. Durable FC success moves the session to `verify_pending` for merchant Verify.
 6. On ambiguous Confirm, the read-only `confirmation-status` returns `confirmation_status`, `next_action` and retry hints; it does not create another payment or return a payment URL.
 
@@ -454,9 +454,9 @@ Errors are **not** nested inside `data/meta`:
   "message": "Localized error description.",
   "trace_id": "a1b2c3d4-e5f6-4890-abcd-ef1234567890",
   "details": {
-    "fields": ["customer_phone"],
+    "fields": ["customer_phone_number"],
     "violations": [
-      {"code": "REQUIRED", "message": "Customer phone is required", "fields": ["customer_phone"]}
+      {"code": "REQUIRED", "message": "Customer phone is required", "fields": ["customer_phone_number"]}
     ]
   }
 }
@@ -517,8 +517,8 @@ curl -sS -X POST "$BNPL_API_BASE/api/v1/partner/checkout-sessions" \
     "external_outlet_id":"6e1a2b3c-4d5e-4f6a-8b7c-9d0e1f2a3b4c",
     "merchant_order_id":"ORDER-1001",
     "idempotency_key":"ORDER-1001-ATTEMPT-1",
-    "customer_phone":"+989121234567",
-    "return_destination":"default",
+    "customer_phone_number":"+989121234567",
+    "return_destination_name":"default",
     "requested_amount_minor":120000000,
     "currency":"IRR"
   }'
@@ -570,7 +570,7 @@ After return it requests the result from its own backend, not from a guessed sta
 
 ## 14. Environment handoff and implementation reference
 
-Request from BNPL per environment: API Gateway origin, Hosted Checkout origin, Terminal ID/secure API Key issuance, registered `external_outlet_id` and branch mode, Return Destination, safe testing OTP/checkout data, the 30-minute merchant verify window (`checkout_merchant_verification/v1`), and instructions for any `available_credit_minor` confidentiality restrictions.
+Request from BNPL per environment: API Gateway origin, Hosted Checkout origin, Terminal ID/secure API Key issuance, registered `external_outlet_id` and branch mode, Return Destination, safe testing OTP/checkout data, the 30-minute merchant verify window (`checkout_merchant_verification/v1`), and instructions for any `available_credit_amount_minor` confidentiality restrictions.
 
 Backend code reference map:
 

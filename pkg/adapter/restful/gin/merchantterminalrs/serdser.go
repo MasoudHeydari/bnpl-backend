@@ -27,7 +27,7 @@ const maxGraceSeconds = int64(math.MaxInt64 / int64(time.Second))
 
 type provisionRequest struct {
 	// Channel is the explicitly selected checkout channel for this terminal.
-	Channel model.PurchaseChannel `json:"channel" binding:"required" swaggertype:"string" enums:"online,pos" example:"online"`
+	Channel model.PurchaseChannel `json:"purchase_channel" binding:"required" swaggertype:"string" enums:"online,pos" example:"online"`
 }
 
 type rotateRequest struct {
@@ -171,7 +171,7 @@ func toProvisionInput(c *gin.Context) (merchantterminaluc.ProvisionInput, bool) 
 
 	err := model.ValidateMerchantTerminalChannel(req.Channel)
 	if err != nil {
-		serdser.SerValidationErr(c, "channel", "validation.terminal_channel_invalid")
+		serdser.SerValidationErr(c, "purchase_channel", "validation.terminal_channel_invalid")
 
 		return merchantterminaluc.ProvisionInput{}, false
 	}

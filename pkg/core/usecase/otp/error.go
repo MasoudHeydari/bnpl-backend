@@ -27,7 +27,7 @@ func validationError(code string, field string, messageKey cerr.MessageKey) erro
 }
 
 func otpRequiredError() error {
-	return validationError("REQUIRED", "otp", "error.otp_required")
+	return validationError("REQUIRED", "otp_code", "error.otp_required")
 }
 
 func otpInvalidError(cause error) error {
@@ -36,12 +36,12 @@ func otpInvalidError(cause error) error {
 		"error.otp_invalid",
 		cause,
 		cerr.Details{
-			Fields: []string{"otp"},
+			Fields: []string{"otp_code"},
 			Violations: []cerr.Violation{
 				{
 					Code:       "INVALID",
 					MessageKey: "error.otp_invalid",
-					Fields:     []string{"otp"},
+					Fields:     []string{"otp_code"},
 				},
 			},
 		},
@@ -54,7 +54,7 @@ func otpExpiredError(cause error) error {
 		"error.otp_expired",
 		cause,
 		cerr.Details{
-			Fields:     []string{"otp"},
+			Fields:     []string{"otp_code"},
 			Violations: []cerr.Violation{},
 		},
 	)
@@ -66,7 +66,7 @@ func otpLockedError(cause error) error {
 		"error.otp_locked",
 		cause,
 		cerr.Details{
-			Fields:     []string{"otp"},
+			Fields:     []string{"otp_code"},
 			Violations: []cerr.Violation{},
 		},
 	)
@@ -78,7 +78,7 @@ func otpNotRequestedError(cause error) error {
 		"error.otp_not_requested",
 		cause,
 		cerr.Details{
-			Fields:     []string{"otp"},
+			Fields:     []string{"otp_code"},
 			Violations: []cerr.Violation{},
 		},
 	)
@@ -90,7 +90,7 @@ func otpAlreadyConsumedError(cause error) error {
 		"error.otp_already_consumed",
 		cause,
 		cerr.Details{
-			Fields:     []string{"otp"},
+			Fields:     []string{"otp_code"},
 			Violations: []cerr.Violation{},
 		},
 	)

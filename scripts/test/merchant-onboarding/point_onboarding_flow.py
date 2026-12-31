@@ -29,7 +29,7 @@ OPERATIONS = {
     "status": Operation("GET", MERCHANT + "/onboarding/status", "merchant", query=("draft_id",)),
     "advance": Operation("POST", APPLICATION + "/advance", "merchant"),
     "plans": Operation("POST", APPLICATION + "/financing-plans", "merchant", idempotent=True,
-                       required=("plan_version_ids",)),
+                       required=("financing_plan_version_ids",)),
     "admin-list": Operation("GET", ADMIN_APPLICATIONS, "admin",
                             query=("external_merchant_id", "stage", "status", "limit", "after_id", "after_created_at", "order")),
     "admin-detail": Operation("GET", ADMIN_APPLICATIONS + "/{application_id}", "admin", query=("external_merchant_id",)),
@@ -49,7 +49,7 @@ OPERATIONS = {
     "activate-point": Operation("POST", MERCHANT + "/acceptance-points/{acceptance_point_id}/activate", "merchant", idempotent=True,
                                 required=("expected_revision",)),
     "publish": Operation("POST", MERCHANT + "/payment-links", "merchant", statuses=(201, 200), idempotent=True,
-                         required=("point_id", "expected_activation_revision", "plan_id", "plan_version_id"), sensitive_response=True),
+                         required=("acceptance_point_id", "expected_activation_revision"), sensitive_response=True),
 }
 
 
@@ -106,7 +106,7 @@ def execute(session: FlowSession, action: str, args: argparse.Namespace) -> dict
             versions = [nonzero_uuid(value, "plan_version_id") for value in (args.plan_version_id or [])]
             if not versions or len(set(versions)) != len(versions):
                 raise FlowError("choose one or more distinct offered plan version IDs")
-            body = {"plan_version_ids": versions}
+            body = {"financing_plan_version_ids": versions}
     elif action in ("admin-list", "admin-detail", "admin-history", "admin-review"):
         if action != "admin-list":
             params = {"application_id": nonzero_uuid(args.draft_id, "draft_id")}
@@ -151,12 +151,7 @@ def execute(session: FlowSession, action: str, args: argparse.Namespace) -> dict
         if action == "activate-point":
             params, body = {"acceptance_point_id": point}, {"expected_revision": revision(args.revision, 0)}
         else:
-            versions = args.plan_version_id or []
-            if len(versions) != 1:
-                raise FlowError("publication requires exactly one offered plan version")
-            body = {"point_id": point, "expected_activation_revision": revision(args.revision),
-                    "plan_id": nonzero_uuid(args.plan_id, "plan_id"),
-                    "plan_version_id": nonzero_uuid(versions[0], "plan_version_id")}
+            body = {"acceptance_point_id": point, "expected_activation_revision": revision(args.revision)}
     result = session.perform(operation, params=params, body=body, query=query, output=output,
                              label=action, replay_key=args.replay_key)
     if action == "publish":

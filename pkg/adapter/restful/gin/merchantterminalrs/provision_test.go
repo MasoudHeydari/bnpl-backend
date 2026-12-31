@@ -32,15 +32,15 @@ func TestProvisionRejectsMissingOrInvalidChannelAtRouteBoundary(t *testing.T) {
 		code   cerr.Code
 	}{
 		{"missing", `{}`, http.StatusUnprocessableEntity, cerr.CodeValidationFailed},
-		{"null", `{"channel":null}`, http.StatusUnprocessableEntity, cerr.CodeValidationFailed},
-		{"empty channel", `{"channel":""}`, http.StatusUnprocessableEntity, cerr.CodeValidationFailed},
-		{"legacy payment link", `{"channel":"payment_link"}`, http.StatusUnprocessableEntity, cerr.CodeValidationFailed},
-		{"unknown channel", `{"channel":"mobile"}`, http.StatusUnprocessableEntity, cerr.CodeValidationFailed},
-		{"uppercase", `{"channel":"POS"}`, http.StatusUnprocessableEntity, cerr.CodeValidationFailed},
-		{"surrounding spaces", `{"channel":" pos "}`, http.StatusUnprocessableEntity, cerr.CodeValidationFailed},
+		{"null", `{"purchase_channel":null}`, http.StatusUnprocessableEntity, cerr.CodeValidationFailed},
+		{"empty channel", `{"purchase_channel":""}`, http.StatusUnprocessableEntity, cerr.CodeValidationFailed},
+		{"legacy payment link", `{"purchase_channel":"payment_link"}`, http.StatusUnprocessableEntity, cerr.CodeValidationFailed},
+		{"unknown channel", `{"purchase_channel":"mobile"}`, http.StatusUnprocessableEntity, cerr.CodeValidationFailed},
+		{"uppercase", `{"purchase_channel":"POS"}`, http.StatusUnprocessableEntity, cerr.CodeValidationFailed},
+		{"surrounding spaces", `{"purchase_channel":" pos "}`, http.StatusUnprocessableEntity, cerr.CodeValidationFailed},
 		{"empty body", "", http.StatusBadRequest, cerr.CodeInvalidArgument},
-		{"malformed", `{"channel":`, http.StatusBadRequest, cerr.CodeInvalidArgument},
-		{"wrong type", `{"channel":5}`, http.StatusBadRequest, cerr.CodeInvalidArgument},
+		{"malformed", `{"purchase_channel":`, http.StatusBadRequest, cerr.CodeInvalidArgument},
+		{"wrong type", `{"purchase_channel":5}`, http.StatusBadRequest, cerr.CodeInvalidArgument},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -73,7 +73,7 @@ func TestProvisionRouteBindingPreservesExplicitChannelAndWorkspace(t *testing.T)
 	for _, channel := range []model.PurchaseChannel{model.OnlinePurchaseChannel, model.POSPurchaseChannel} {
 		t.Run(string(channel), func(t *testing.T) {
 			response := httptest.NewRecorder()
-			engine.ServeHTTP(response, provisionRouteRequest(`{"channel":"`+string(channel)+`"}`))
+			engine.ServeHTTP(response, provisionRouteRequest(`{"purchase_channel":"`+string(channel)+`"}`))
 			require.Equal(t, http.StatusNoContent, response.Code)
 			require.Equal(t, channel, captured)
 		})

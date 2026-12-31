@@ -495,7 +495,7 @@ cancellation, a buyer may start another purchase subject to normal admission.
   OTP is transient authentication evidence, not the financial identity. All
   existing OTP, authentication, permissions, ownership and generation checks
   MUST remain. Only OTP-required channels include an OTP in the existing body.
-- GET/status MAY report `retry_payment_available` and/or `next_action=retry_payment`.
+- GET/status MAY report `payment_retry_available` and/or `next_action=retry_payment`.
   This is observational, not final admission. The server MUST revalidate
   the purchase before authorizing a replacement. Use the existing status/poll
   endpoint after a lost response or consumed OTP; a consumed OTP MUST NOT

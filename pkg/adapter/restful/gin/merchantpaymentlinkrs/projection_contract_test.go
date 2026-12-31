@@ -74,8 +74,11 @@ func TestPointPaymentLinkResponseNeverCarriesPlan(t *testing.T) {
 		require.NoError(t, json.Unmarshal(data, &object))
 		require.NotContains(t, object, "plan_id")
 		require.NotContains(t, object, "plan_version_id")
+		require.NotContains(t, object, "financing_plan_id")
+		require.NotContains(t, object, "financing_plan_version_id")
 		if isPoint {
-			require.Equal(t, point.String(), object["point_id"])
+			require.Equal(t, point.String(), object["acceptance_point_id"])
+			require.NotContains(t, object, "point_id")
 			require.NotContains(t, object, "external_outlet_id")
 		}
 	}

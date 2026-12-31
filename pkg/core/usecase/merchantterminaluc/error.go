@@ -45,7 +45,7 @@ func outletIDRequiredError() error {
 }
 
 func terminalChannelInvalidError() error {
-	return validationError("INVALID", "channel", "error.terminal_channel_invalid")
+	return validationError("INVALID", "purchase_channel", "error.terminal_channel_invalid")
 }
 
 func outletNotFoundError(cause error) error {

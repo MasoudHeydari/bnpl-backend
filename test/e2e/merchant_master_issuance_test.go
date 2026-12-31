@@ -142,7 +142,7 @@ func verifyDevelopmentMerchantMasterHTTPFlow(t *testing.T, planCode string) {
 	client := onboardingHTTP{t: t, router: newFakeProviderEngine(t, app)}
 	issueHeaders := onboardingCommand(actor)
 	issueBody := map[string]any{
-		"merchant_id": merchant, "draft_id": draft.ID, "draft_revision": draft.Revision, "template_code": tmpl.Code,
+		"external_merchant_id": merchant, "draft_id": draft.ID, "expected_draft_revision": draft.Revision, "template_code": tmpl.Code,
 	}
 	const issuePath = "/admin/master-agreements/issue"
 	client.post(issuePath, onboardingCommand(localFakeProviderActor(permission.AgreementsReadAny)), issueBody, http.StatusForbidden)
@@ -389,7 +389,7 @@ func verifyDevelopmentAnnexHTTP(
 	require.NoError(t, err)
 	grant := localFakeProviderActor(permission.MerchantFinancingEligibilitiesManageAny, permission.MerchantPurchaseChannelEligibilitiesManageAny)
 	client.post("/admin/merchant/onboarding/acceptance-points/eligibility", onboardingCommand(grant), map[string]any{
-		"merchant_id": merchant, "point_id": point, "plan_id": plan, "plan_version_id": version, "status": "approved",
+		"external_merchant_id": merchant, "acceptance_point_id": point, "financing_plan_id": plan, "financing_plan_version_id": version, "status": "approved",
 	}, http.StatusOK)
 
 	seedAnnexProvisioningPolicy(t, ctx, app)
@@ -419,8 +419,8 @@ func verifyDevelopmentAnnexHTTP(
 
 	const reservePath = "/admin/acceptance-point-annexes"
 	req := map[string]any{
-		"merchant_profile_id": master.MerchantProfileID, "point_id": point, "master_id": master.ID,
-		"plan_id": plan, "plan_version_id": version, "expected_approval_revision": 1, "template_code": template.Code,
+		"merchant_profile_id": master.MerchantProfileID, "acceptance_point_id": point, "master_agreement_id": master.ID,
+		"financing_plan_id": plan, "financing_plan_version_id": version, "expected_approval_revision": 1, "template_code": template.Code,
 	}
 	var annex struct {
 		Data struct {

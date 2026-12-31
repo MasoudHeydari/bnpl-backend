@@ -41,9 +41,14 @@ func TestPostgreSQLPolicyMaker_RuntimeSimulationHTTP(t *testing.T) {
 	router.ServeHTTP(response, newRequest(`{}`))
 	require.Equal(t, http.StatusOK, response.Code, response.Body.String())
 	var envelope struct {
-		Data policymanagementuc.RuntimeSimulationResult `json:"data"`
+		Data struct {
+			FamilyCode string                                  `json:"family_code"`
+			Selected   []policymanagementuc.SimulationExamined `json:"selected"`
+			Output     json.RawMessage                         `json:"output"`
+		} `json:"data"`
 	}
 	require.NoError(t, json.Unmarshal(response.Body.Bytes(), &envelope))
+	require.Equal(t, reminderv1.FamilyCode, envelope.Data.FamilyCode)
 	require.Len(t, envelope.Data.Selected, 1)
 	require.Equal(t, saved.ID.String(), envelope.Data.Selected[0].AssignmentID)
 	require.Equal(t, "selected", envelope.Data.Selected[0].Status)

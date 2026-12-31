@@ -131,7 +131,7 @@ func bindRuleJSON(c *gin.Context, req any) bool {
 type eligibilityRequest struct {
 	NationalCode string  `json:"national_code"`
 	GroupCode    *string `json:"group_code"`
-} // @name creditallocationuc.EligibilityInput
+} // @name creditallocationrs.EligibilityRequestSchema
 
 func toEligibilityInput(in eligibilityRequest) creditallocationuc.EligibilityInput {
 	return creditallocationuc.EligibilityInput{
@@ -148,7 +148,7 @@ type ruleRequest struct {
 	Currency         model.Currency                 `json:"currency" binding:"required" enums:"IRR"`
 	Strategy         model.CreditAllocationStrategy `json:"strategy" binding:"required" enums:"disabled,fixed_limit,deny,inherit"`
 	FixedAmountMinor uint64                         `json:"fixed_amount_minor"`
-} // @name creditallocationuc.RuleInput
+} // @name creditallocationrs.RuleRequestSchema
 
 func toRuleInput(in ruleRequest) creditallocationuc.RuleInput {
 	return creditallocationuc.RuleInput{
@@ -166,7 +166,7 @@ type defaultRequest struct {
 	CreditKind model.CreditKind `json:"credit_kind" binding:"required" enums:"pay_in_installments,pay_next_month"`
 	Currency   model.Currency   `json:"currency" binding:"required" enums:"IRR"`
 	Enabled    *bool            `json:"enabled" binding:"required"`
-} // @name creditallocationuc.DefaultInput
+} // @name creditallocationrs.DefaultRequestSchema
 
 func toDefaultInput(in defaultRequest) creditallocationuc.DefaultInput {
 	return creditallocationuc.DefaultInput{
@@ -182,7 +182,7 @@ type creditGroupResponse struct {
 	Enabled   bool      `json:"enabled"`
 	UpdatedBy string    `json:"updated_by"`
 	UpdatedAt time.Time `json:"updated_at"`
-} // @name model.CreditGroup
+} // @name creditallocationrs.CreditGroupResponseSchema
 
 func toCreditGroupResponse(in model.CreditGroup) creditGroupResponse {
 	return creditGroupResponse{
@@ -200,7 +200,7 @@ type creditEligibilityEntryResponse struct {
 	CreditOwnerID *model.CreditOwnerID `json:"credit_owner_id,omitempty"`
 	CreatedBy     string               `json:"created_by"`
 	CreatedAt     time.Time            `json:"created_at"`
-} // @name model.CreditEligibilityEntry
+} // @name creditallocationrs.CreditEligibilityEntryResponseSchema
 
 func toCreditEligibilityEntryResponse(in model.CreditEligibilityEntry) creditEligibilityEntryResponse {
 	return creditEligibilityEntryResponse{
@@ -218,7 +218,7 @@ type creditGroupMembershipResponse struct {
 	GroupCode     *string   `json:"group_code"`
 	CreatedBy     string    `json:"created_by"`
 	CreatedAt     time.Time `json:"created_at"`
-} // @name model.CreditGroupMembership
+} // @name creditallocationrs.CreditGroupMembershipResponseSchema
 
 func toCreditGroupMembershipResponse(in model.CreditGroupMembership) creditGroupMembershipResponse {
 	return creditGroupMembershipResponse{
@@ -242,7 +242,7 @@ type creditAllocationRuleResponse struct {
 	Version          int64                          `json:"version"`
 	CreatedBy        string                         `json:"created_by"`
 	CreatedAt        time.Time                      `json:"created_at"`
-} // @name model.CreditAllocationRule
+} // @name creditallocationrs.CreditAllocationRuleResponseSchema
 
 func toCreditAllocationRuleResponse(in model.CreditAllocationRule) creditAllocationRuleResponse {
 	return creditAllocationRuleResponse{
@@ -265,7 +265,7 @@ type creditRequestSummaryResponse struct {
 	Status      model.CreditRequestStatus `json:"status" enums:"pending,processing,approved,rejected,canceled"`
 	ReasonCode  string                    `json:"reason_code,omitempty"`
 	RequestedAt time.Time                 `json:"requested_at"`
-} // @name model.CreditRequestSummary
+} // @name creditallocationrs.CreditRequestSummaryResponseSchema
 
 func toCreditRequestSummaryResponse(in model.CreditRequestSummary) creditRequestSummaryResponse {
 	return creditRequestSummaryResponse{
@@ -279,7 +279,7 @@ func toCreditRequestSummaryResponse(in model.CreditRequestSummary) creditRequest
 type eligibilityOutputResponse struct {
 	Entry      creditEligibilityEntryResponse `json:"entry"`
 	Membership *creditGroupMembershipResponse `json:"membership"`
-} // @name creditallocationuc.EligibilityOutput
+} // @name creditallocationrs.EligibilityOutputResponseSchema
 
 func toEligibilityOutputResponse(in creditallocationuc.EligibilityOutput) eligibilityOutputResponse {
 	return eligibilityOutputResponse{
@@ -293,7 +293,7 @@ type pendingRequestResponse struct {
 	CustomerID    model.CustomerID             `json:"customer_id"`
 	CreditOwnerID model.CreditOwnerID          `json:"credit_owner_id"`
 	CreditKind    model.CreditKind             `json:"credit_kind"`
-} // @name creditallocationuc.PendingRequest
+} // @name creditallocationrs.PendingRequestResponseSchema
 
 func toPendingRequestResponse(in creditallocationuc.PendingRequest) pendingRequestResponse {
 	return pendingRequestResponse{

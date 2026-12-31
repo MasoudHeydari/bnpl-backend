@@ -21,7 +21,7 @@ import (
 // @Param policy_id path string true "policy_id"
 // @Param limit query int false "Page size, 1 to 100"
 // @Param after_version query int false "Exclusive keyset cursor"
-// @Success 200 {object} serdser.SuccessResponse
+// @Success 200 {object} serdser.SuccessResponse{data=[]managedPolicyVersionResponse}
 // @Header 200 {string} X-Trace-Id "Always returned"
 // @Header 200 {string} X-Request-Id "Always returned"
 // @Header 200 {string} X-Correlation-Id "Always returned"

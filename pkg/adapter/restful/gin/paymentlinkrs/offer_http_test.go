@@ -104,7 +104,7 @@ func callOfferHTTP(t *testing.T, engine *gin.Engine, method, suffix, body string
 		Data responseData `json:"data"`
 	}
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &payload))
-	require.NotContains(t, rec.Body.String(), "available_credit_minor")
+	require.NotContains(t, rec.Body.String(), "available_credit_amount_minor")
 	require.NotContains(t, rec.Body.String(), "merchant_commission")
 	require.NotContains(t, rec.Body.String(), "financing_plan_version_id")
 
@@ -307,7 +307,7 @@ func TestPaymentLinkConfirmHTTPRequiresAcceptanceOfUpdatedOffer(t *testing.T) {
 		return checkoutsessionuc.ConfirmOutput{Session: next}
 	}
 
-	updated := callOfferHTTP(t, router, http.MethodPost, "/confirm", `{"evaluation_generation":3}`)
+	updated := callOfferHTTP(t, router, http.MethodPost, "/confirm", `{"expected_evaluation_generation":3}`)
 	require.Equal(t, true, updated["reconfirm_required"])
 	require.Equal(t, false, updated["payment_required"])
 	require.Equal(t, float64(4), updated["evaluation_generation"])
@@ -316,7 +316,7 @@ func TestPaymentLinkConfirmHTTPRequiresAcceptanceOfUpdatedOffer(t *testing.T) {
 	require.Equal(t, map[string]any{
 		"code": "pay_in_2_deferred", "version": float64(1), "installment_count": float64(2), "initial_payment_required": false,
 	}, refreshed["financing_plan"])
-	accepted := callOfferHTTP(t, router, http.MethodPost, "/confirm", `{"evaluation_generation":4}`)
+	accepted := callOfferHTTP(t, router, http.MethodPost, "/confirm", `{"expected_evaluation_generation":4}`)
 	require.Equal(t, false, accepted["reconfirm_required"])
 	require.Equal(t, "completed", accepted["status"])
 	require.NotContains(t, accepted, "offer")
@@ -326,7 +326,7 @@ func TestPaymentLinkConfirmHTTPRequiresAndPassesIdempotencyKey(t *testing.T) {
 	t.Parallel()
 	checkout := new(offerHTTPCheckout)
 	router, _ := offerHTTPRouter(t, checkout)
-	body := `{"evaluation_generation":4}`
+	body := `{"expected_evaluation_generation":4}`
 	calls := 0
 	checkout.confirm = func(in checkoutsessionuc.ConfirmPaymentLinkInput) checkoutsessionuc.ConfirmOutput {
 		calls++
@@ -344,7 +344,7 @@ func TestPaymentLinkConfirmHTTPRequiresAndPassesIdempotencyKey(t *testing.T) {
 		{name: "duplicate", body: body, values: []string{"same", "same"}},
 		{name: "ambiguous", body: body, values: []string{"one,two"}},
 		{name: "query not header", path: "?Idempotency-Key=body-key", body: body},
-		{name: "body not header", body: `{"evaluation_generation":4,"idempotency_key":"body-key"}`},
+		{name: "body not header", body: `{"expected_evaluation_generation":4,"idempotency_key":"body-key"}`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			req := httptest.NewRequest(http.MethodPost, offerHTTPPath+"/confirm"+tc.path, strings.NewReader(tc.body))

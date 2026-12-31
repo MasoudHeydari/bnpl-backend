@@ -11,6 +11,6 @@ func errAuthenticatedOutletMismatch(op string) error {
 		cerr.CodeForbidden,
 		"error.outlet_does_not_match_authenticated_terminal",
 		fmt.Errorf("%s: body outlet_id does not match authenticated outlet", op),
-		cerr.Details{Fields: []string{"outlet_id"}},
+		cerr.Details{Fields: []string{"external_outlet_id"}},
 	)
 }

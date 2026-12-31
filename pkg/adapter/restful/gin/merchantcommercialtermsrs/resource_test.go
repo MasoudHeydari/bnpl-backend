@@ -246,9 +246,9 @@ func (ids testIDs) reviewPath() string {
 
 func (ids testIDs) proposalBody() string {
 	return fmt.Sprintf(
-		`{"command_id":%q,"agreement_id":%q,"financing_plan_version_id":%q,"channel":"online",`+
+		`{"command_id":%q,"agreement_id":%q,"financing_plan_version_id":%q,"purchase_channel":"online",`+
 			`"terms":{"funding_models":["platform_funded"],"settlement_models":["direct"],"currencies":["IRR"],`+
-			`"risk_tier":"low","max_amount_minor":9000000,"currency":"IRR","max_tenure_months":4},`+
+			`"risk_tier":"low","max_purchase_amount_minor":9000000,"currency":"IRR","max_tenure_months":4},`+
 			`"reason":"approved operator procedure"}`,
 		ids.command.String(),
 		ids.agreement.String(),

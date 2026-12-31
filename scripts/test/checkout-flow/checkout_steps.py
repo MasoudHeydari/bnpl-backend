@@ -69,18 +69,18 @@ def approved(response: dict[str, Any]) -> None:
         raise CheckoutError("credit selection not approved; inspect the sanitized offer")
 
 def issue_otp(client: Any, path: str, generation: int) -> None:
-    issued = data(client, "POST", path + "/otp-challenges", {"evaluation_generation": generation})
+    issued = data(client, "POST", path + "/otp-challenges", {"expected_evaluation_generation": generation})
     if issued.get("otp_sent") is not True and issued.get("otp_availability") != "awaiting_entry":
         raise CheckoutError("OTP issuance did not produce an available code")
 
 def confirm(client: Any, path: str, generation: int, *, otp: str | None = None,
             headers: dict[str, str] | None = None, actor: str | None = None,
             command_key: str | None = None) -> dict[str, Any]:
-    body: dict[str, Any] = {"evaluation_generation": generation}
+    body: dict[str, Any] = {"expected_evaluation_generation": generation}
     if otp is not None:
         if not re.fullmatch(r"[0-9]{6}", otp):
             raise CheckoutError("OTP must contain six digits")
-        body["otp"] = otp
+        body["otp_code"] = otp
     command_headers = dict(headers or {})
     command_headers["Idempotency-Key"] = command_key or command_headers.get("Idempotency-Key") or str(uuid4())
     return data(client, "POST", path + "/confirm", body, command_headers, actor=actor)

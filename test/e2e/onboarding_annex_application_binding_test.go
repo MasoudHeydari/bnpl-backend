@@ -22,7 +22,6 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/external/checkoutpayment"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/permission"
-	"github.com/parstis/bnpl-backend/pkg/core/usecase/merchantparticipationuc"
 )
 
 // TestE2E_AnnexConsentResumesIssuingApplication exercises actual HTTP,
@@ -144,8 +143,8 @@ func TestE2E_DirectPointActivationCannotSelectLaterUnreviewedApplication(t *test
 	// Advance of the other sealed application may reuse the valid Point Annex.
 	var advanced struct {
 		Data struct {
-			Wizard     merchantparticipationuc.OnboardingWizardStatus `json:"wizard"`
-			WaitingFor string                                         `json:"waiting_for"`
+			Wizard     wireOnboardingStatus `json:"onboarding_status"`
+			WaitingFor string               `json:"waiting_for"`
 		} `json:"data"`
 	}
 	f.client.decode(f.client.post("/merchant/onboarding/applications/"+second.String()+"/advance", f.merchantHeaders, nil, http.StatusOK), &advanced)
@@ -252,7 +251,7 @@ func TestE2E_ManualAnnexConsentWithoutOriginPreservesLegalReuse(t *testing.T) {
 			ID model.MerchantAcceptancePointID `json:"id"`
 		} `json:"data"`
 	}
-	f.client.decode(f.client.post("/admin/merchant/onboarding/acceptance-points/bind", withNewCommand(f.adminHeaders), map[string]any{"merchant_id": f.merchant, "draft_id": f.draftID, "draft_revision": f.draftRevision}, http.StatusOK), &bound)
+	f.client.decode(f.client.post("/admin/merchant/onboarding/acceptance-points/bind", withNewCommand(f.adminHeaders), map[string]any{"external_merchant_id": f.merchant, "draft_id": f.draftID, "expected_draft_revision": f.draftRevision}, http.StatusOK), &bound)
 	require.False(t, bound.Data.ID.IsZero())
 	var plan model.FinancingPlanID
 	var version model.FinancingPlanVersionID
@@ -260,12 +259,12 @@ func TestE2E_ManualAnnexConsentWithoutOriginPreservesLegalReuse(t *testing.T) {
 	require.NoError(t, f.db.QueryRow(f.ctx, `SELECT p.id,v.id FROM bnpl.financing_plans p JOIN bnpl.financing_plan_versions v ON v.plan_id=p.id AND v.version=p.current_version WHERE p.code='pay_in_4_upfront'`).Scan(&plan, &version))
 	require.NoError(t, f.db.QueryRow(f.ctx, `SELECT merchant_profile_id FROM bnpl.merchant_acceptance_points WHERE id=$1`, bound.Data.ID).Scan(&profile))
 	grant := localFakeProviderActor(permission.MerchantFinancingEligibilitiesManageAny, permission.MerchantPurchaseChannelEligibilitiesManageAny)
-	f.client.post("/admin/merchant/onboarding/acceptance-points/eligibility", onboardingCommand(grant), map[string]any{"merchant_id": f.merchant, "point_id": bound.Data.ID, "plan_id": plan, "plan_version_id": version, "status": "approved"}, http.StatusOK)
+	f.client.post("/admin/merchant/onboarding/acceptance-points/eligibility", onboardingCommand(grant), map[string]any{"external_merchant_id": f.merchant, "acceptance_point_id": bound.Data.ID, "financing_plan_id": plan, "financing_plan_version_id": version, "status": "approved"}, http.StatusOK)
 	const reservePath = "/admin/acceptance-point-annexes"
 	var annex struct {
-		Data merchantparticipationuc.OnboardingWizardDocument `json:"data"`
+		Data wireOnboardingDocument `json:"data"`
 	}
-	request := map[string]any{"merchant_profile_id": profile, "point_id": bound.Data.ID, "master_id": f.master.ID, "plan_id": plan, "plan_version_id": version, "expected_approval_revision": 1, "template_code": "fresh_purchase_acceptance_point_commercial_annex"}
+	request := map[string]any{"merchant_profile_id": profile, "acceptance_point_id": bound.Data.ID, "master_agreement_id": f.master.ID, "financing_plan_id": plan, "financing_plan_version_id": version, "expected_approval_revision": 1, "template_code": "fresh_purchase_acceptance_point_commercial_annex"}
 	f.client.decode(f.client.post(reservePath, withNewCommand(f.adminHeaders), request, http.StatusOK), &annex)
 	require.False(t, annex.Data.ID.IsZero())
 	path := reservePath + "/" + annex.Data.ID.String()
@@ -283,8 +282,8 @@ func TestE2E_ManualAnnexConsentWithoutOriginPreservesLegalReuse(t *testing.T) {
 	f.client.post("/merchant/acceptance-points/"+bound.Data.ID.String()+"/activate", withNewCommand(f.merchantHeaders), map[string]any{"expected_revision": 0}, http.StatusConflict)
 	var advanced struct {
 		Data struct {
-			Wizard     merchantparticipationuc.OnboardingWizardStatus `json:"wizard"`
-			WaitingFor string                                         `json:"waiting_for"`
+			Wizard     wireOnboardingStatus `json:"onboarding_status"`
+			WaitingFor string               `json:"waiting_for"`
 		} `json:"data"`
 	}
 	f.client.decode(f.client.post("/merchant/onboarding/applications/"+second.String()+"/advance", f.merchantHeaders, nil, http.StatusOK), &advanced)

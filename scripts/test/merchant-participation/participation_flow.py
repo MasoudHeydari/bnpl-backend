@@ -30,7 +30,7 @@ OPERATIONS = {
         required=("command_id",), save={"merchant_profile_id": "data.merchant_profile_id"},
     ),
     "reject": Operation("POST", _ITEM + "/reject", "checker", required=("command_id",)),
-    "activate": Operation("POST", _ITEM + "/activate", "checker", required=("outlet_id",), idempotent=True),
+    "activate": Operation("POST", _ITEM + "/activate", "checker", required=("external_outlet_id",), idempotent=True),
     "suspend": Operation("POST", _ITEM + "/suspend", "checker", idempotent=True),
 }
 

@@ -32,7 +32,7 @@ OPERATIONS = {
     "get": Operation("GET", TERMINAL_PATH, "merchant"),
     "provision": Operation(
         "POST", TERMINAL_PATH, "merchant", (200, 201),
-        required=("channel",),
+        required=("purchase_channel",),
         save={"terminal_id": "data.terminal_id"},
         idempotent=True,
         sensitive_response=True,
@@ -213,7 +213,7 @@ def run_lifecycle(
         require_terminal_write("Provision a terminal and issue a key", non_interactive, confirmed)
         issuance_path = terminal_path
         issuance_idem = provision_idem
-        issuance_body = {"channel": channel}
+        issuance_body = {"purchase_channel": channel}
         issue_status, provision_resp = client.request(
             "POST",
             issuance_path,
@@ -491,7 +491,7 @@ def issue_terminal(args: argparse.Namespace) -> None:
     else:
         operation = "provision"
         request_path = path
-        body = {"channel": channel}
+        body = {"purchase_channel": channel}
         session.confirm(f"Provision the {channel} terminal for outlet {outlet}?")
 
     replay_key = args.idempotency_key or str(uuid.uuid4())
@@ -595,7 +595,7 @@ def main(argv: list[str] | None = None) -> int:
                                                       [("online", "online"), ("pos", "pos")])
                 if args.channel not in {"online", "pos"}:
                     raise FlowError("Provision requires --channel online or pos")
-                body = {"channel": args.channel}
+                body = {"purchase_channel": args.channel}
             if args.action == "rotate":
                 if args.grace_seconds is not None and args.grace_seconds < 0:
                     raise FlowError("Grace must be nonnegative")

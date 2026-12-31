@@ -35,7 +35,7 @@
 | PUT | `/admin/policies/assignments/{assignment_id}/expiration` |
 | POST | `/admin/policies/assignments/reorder` |
 
-پاسخ مطابق envelope معمول پروژه است؛ `meta.code` برای خواندن `POLICY_RETRIEVED` و برای تغییر `POLICY_CONFIGURED` است. لیست‌ها `limit` بین ۱ تا ۱۰۰ و `after` به‌عنوان cursor انحصاری دارند (UUID برای Policy و Assignment، عدد نسخه برای Version). UUIDهای ساخت را کلاینت یک بار تولید کند و در Retry همان UUID و Body را بفرستد؛ پاسخ Conflict را به‌عنوان موفقیت فرض نکند. Body فقط JSON و حداکثر ۹۶ KiB است.
+پاسخ مطابق envelope معمول پروژه است؛ `meta.code` برای خواندن `POLICY_RETRIEVED` و برای تغییر `POLICY_CONFIGURED` است. لیست‌ها `limit` بین ۱ تا ۱۰۰ و cursor انحصاری `after_id` برای Policy و Assignment و `after_version` برای Version دارند. UUIDهای ساخت را کلاینت یک بار تولید کند و در Retry همان UUID و Body را بفرستد؛ پاسخ Conflict را به‌عنوان موفقیت فرض نکند. Body فقط JSON و حداکثر ۹۶ KiB است.
 
 ## فرایند ساخت پالیسی
 
@@ -50,8 +50,8 @@
 
 ```json
 {
-  "id": "4c2552ae-e4ac-4f69-8e56-2da41da1dad0",
-  "family": "merchant_provisioning",
+  "policy_id": "4c2552ae-e4ac-4f69-8e56-2da41da1dad0",
+  "family_code": "merchant_provisioning",
   "code": "standard_merchant",
   "name": "شرایط استاندارد پذیرندگی"
 }
@@ -61,7 +61,7 @@
 
 ```json
 {
-  "id": "a28e5a84-ab43-4af6-9aa4-e324ad9895ee",
+  "policy_version_id": "a28e5a84-ab43-4af6-9aa4-e324ad9895ee",
   "version": 1,
   "configuration": {
     "max_amount_minor": 5000000000,
@@ -91,8 +91,8 @@
 
 ```json
 {
-  "id": "771e818e-00ea-486c-a477-51cfd4b4d34c",
-  "version_id": "a28e5a84-ab43-4af6-9aa4-e324ad9895ee",
+  "assignment_id": "771e818e-00ea-486c-a477-51cfd4b4d34c",
+  "policy_version_id": "a28e5a84-ab43-4af6-9aa4-e324ad9895ee",
   "priority": 100,
   "valid_from": "2027-01-01T00:00:00Z",
   "reason": "Initial policy activation"
@@ -111,11 +111,11 @@
 ```json
 {
   "command_id":"8cf85803-a792-4633-99cb-fbdbe87e3ae0",
-  "family":"checkout",
+  "family_code":"checkout",
   "scope":"credit_owner",
   "subject_id":"2f6d2f52-6f0c-4c7e-8d0d-0a5d4f0b6a11",
   "reason":"Reorder approved policies",
-  "items":[{"assignment_id":"771e818e-00ea-486c-a477-51cfd4b4d34c","replacement_id":"c8cb5096-f52e-4660-b512-8c8190bb04d1","priority":200}]
+  "items":[{"assignment_id":"771e818e-00ea-486c-a477-51cfd4b4d34c","replacement_assignment_id":"c8cb5096-f52e-4660-b512-8c8190bb04d1","priority":200}]
 }
 ```
 
@@ -149,7 +149,7 @@
 
 ```json
 {
-  "family": "checkout",
+  "family_code": "checkout",
   "mode": "checkout_evaluation",
   "matched": true,
   "approved": false,

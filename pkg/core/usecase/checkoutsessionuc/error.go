@@ -49,7 +49,7 @@ func checkoutSessionTokenInvalidError(cause error) error {
 }
 
 func outletIDRequiredError() error {
-	return validationError("REQUIRED", "outlet_id", "error.outlet_id_required")
+	return validationError("REQUIRED", "external_outlet_id", "error.outlet_id_required")
 }
 
 func merchantOrderIDRequiredError() error {
@@ -65,23 +65,23 @@ func customerReferenceTooLongError() error {
 }
 
 func customerPhoneRequiredError() error {
-	return validationError("REQUIRED", "customer_phone", "error.customer_phone_required")
+	return validationError("REQUIRED", "customer_phone_number", "error.customer_phone_required")
 }
 
 func customerPhoneInvalidError() error {
-	return validationError("INVALID", "customer_phone", "error.customer_phone_invalid")
+	return validationError("INVALID", "customer_phone_number", "error.customer_phone_invalid")
 }
 
 func returnDestinationRequiredError() error {
-	return validationError("REQUIRED", "return_destination", "error.return_destination_required")
+	return validationError("REQUIRED", "return_destination_name", "error.return_destination_required")
 }
 
 func returnDestinationTooLongError() error {
-	return validationError("MAX_LENGTH", "return_destination", "error.return_destination_too_long")
+	return validationError("MAX_LENGTH", "return_destination_name", "error.return_destination_too_long")
 }
 
 func returnDestinationInvalidError() error {
-	return validationError("INVALID", "return_destination", "error.return_destination_invalid")
+	return validationError("INVALID", "return_destination_name", "error.return_destination_invalid")
 }
 
 func destinationNameRequiredError() error {
@@ -145,12 +145,12 @@ func returnDestinationNotRegisteredError(cause error) error {
 		"error.merchant_return_destination_is_not_registered",
 		cause,
 		cerr.Details{
-			Fields: []string{"return_destination"},
+			Fields: []string{"return_destination_name"},
 			Violations: []cerr.Violation{
 				{
 					Code:       "NOT_REGISTERED",
 					MessageKey: "error.merchant_return_destination_is_not_registered",
-					Fields:     []string{"return_destination"},
+					Fields:     []string{"return_destination_name"},
 				},
 			},
 		},
@@ -165,12 +165,12 @@ func outletNotOwnedError(cause error) error {
 		"error.outlet_is_not_owned_by_the_authenticated_merchant",
 		cause,
 		cerr.Details{
-			Fields: []string{"outlet_id"},
+			Fields: []string{"external_outlet_id"},
 			Violations: []cerr.Violation{
 				{
 					Code:       "FORBIDDEN",
 					MessageKey: "error.outlet_is_not_owned_by_the_authenticated_merchant",
-					Fields:     []string{"outlet_id"},
+					Fields:     []string{"external_outlet_id"},
 				},
 			},
 		},
@@ -185,12 +185,12 @@ func outletAuthenticatedMismatchError(cause error) error {
 		"error.outlet_does_not_match_authenticated_terminal",
 		cause,
 		cerr.Details{
-			Fields: []string{"outlet_id"},
+			Fields: []string{"external_outlet_id"},
 			Violations: []cerr.Violation{
 				{
 					Code:       "FORBIDDEN",
 					MessageKey: "error.outlet_does_not_match_authenticated_terminal",
-					Fields:     []string{"outlet_id"},
+					Fields:     []string{"external_outlet_id"},
 				},
 			},
 		},
@@ -451,7 +451,7 @@ func checkoutOfferReconfirmRequiredError(cause error) error {
 		"error.checkout_offer_reconfirm_required",
 		cause,
 		cerr.Details{
-			Fields:     []string{"evaluation_generation"},
+			Fields:     []string{"expected_evaluation_generation"},
 			Violations: []cerr.Violation{},
 		},
 	)
@@ -524,7 +524,7 @@ func isDeterministicOfferNoLongerHonorable(err error) bool {
 
 // checkoutOTPRequiredError rejects a confirm that carries no one-time code.
 func checkoutOTPRequiredError() error {
-	return validationError("REQUIRED", "otp", "error.checkout_otp_required")
+	return validationError("REQUIRED", "otp_code", "error.checkout_otp_required")
 }
 
 // checkoutOTPInvalidError rejects a malformed or wrong one-time code. The cause
@@ -535,12 +535,12 @@ func checkoutOTPInvalidError(cause error) error {
 		"error.checkout_otp_invalid",
 		cause,
 		cerr.Details{
-			Fields: []string{"otp"},
+			Fields: []string{"otp_code"},
 			Violations: []cerr.Violation{
 				{
 					Code:       "INVALID",
 					MessageKey: "error.checkout_otp_invalid",
-					Fields:     []string{"otp"},
+					Fields:     []string{"otp_code"},
 				},
 			},
 		},
@@ -555,7 +555,7 @@ func checkoutOTPExpiredError(cause error) error {
 		"error.checkout_otp_expired",
 		cause,
 		cerr.Details{
-			Fields:     []string{"otp"},
+			Fields:     []string{"otp_code"},
 			Violations: []cerr.Violation{},
 		},
 	)
@@ -569,7 +569,7 @@ func checkoutOTPLockedError(cause error) error {
 		"error.checkout_otp_locked",
 		cause,
 		cerr.Details{
-			Fields:     []string{"otp"},
+			Fields:     []string{"otp_code"},
 			Violations: []cerr.Violation{},
 		},
 	)
@@ -583,7 +583,7 @@ func checkoutOTPNotRequestedError(cause error) error {
 		"error.checkout_otp_not_requested",
 		cause,
 		cerr.Details{
-			Fields:     []string{"otp"},
+			Fields:     []string{"otp_code"},
 			Violations: []cerr.Violation{},
 		},
 	)
@@ -596,7 +596,7 @@ func checkoutOTPAlreadyConsumedError(cause error) error {
 		"error.checkout_otp_already_consumed",
 		cause,
 		cerr.Details{
-			Fields:     []string{"otp"},
+			Fields:     []string{"otp_code"},
 			Violations: []cerr.Violation{},
 		},
 	)

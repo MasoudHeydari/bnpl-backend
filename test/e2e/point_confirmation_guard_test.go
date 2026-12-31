@@ -143,7 +143,7 @@ func assertPointConfirmationBlocked(
 	t.Helper()
 	before := observePointConfirmationEffects(t, ctx, db)
 	beforeWrites := fc.writes.Load()
-	req := httptest.NewRequest(http.MethodPost, path+"/confirm", strings.NewReader(fmt.Sprintf(`{"evaluation_generation":%d}`, generation)))
+	req := httptest.NewRequest(http.MethodPost, path+"/confirm", strings.NewReader(fmt.Sprintf(`{"expected_evaluation_generation":%d}`, generation)))
 	req.Header.Set("Content-Type", "application/json")
 	for key, value := range withNewCommand(auth) {
 		req.Header.Set(key, value)
@@ -175,7 +175,7 @@ func startPointConfirmationAtObservation(
 	callCtx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	received := make(chan *httptest.ResponseRecorder, 1)
 	go func() {
-		req := httptest.NewRequestWithContext(callCtx, http.MethodPost, path+"/confirm", strings.NewReader(fmt.Sprintf(`{"evaluation_generation":%d}`, generation)))
+		req := httptest.NewRequestWithContext(callCtx, http.MethodPost, path+"/confirm", strings.NewReader(fmt.Sprintf(`{"expected_evaluation_generation":%d}`, generation)))
 		req.Header.Set("Content-Type", "application/json")
 		for key, value := range auth {
 			req.Header.Set(key, value)
@@ -224,8 +224,8 @@ func TestE2E_PointConfirmationRejectsSupersededPlan(t *testing.T) {
 	auth := authHeaders(buyer.subjectID, permission.CheckoutSessionsReadSelf.Code, permission.CheckoutSessionsStartSelf.Code)
 	base := "/api/v1/payment-links/"
 	session := callPaymentLinkAcceptance(t, router, paymentLinkAcceptanceRequest{method: http.MethodPost, path: base + fx.publicToken + "/checkout-sessions", auth: withNewCommand(auth), status: http.StatusCreated, body: `{"requested_amount_minor":10000000,"currency":"IRR"}`})
-	path := base + "checkout/sessions/" + session.Token
-	offer := callPaymentLinkAcceptance(t, router, paymentLinkAcceptanceRequest{method: http.MethodPut, path: path + "/selection", auth: withNewCommand(auth), status: http.StatusOK, body: fmt.Sprintf(`{"plan_version_id":%q,"expected_evaluation_generation":%d}`, fx.planVersion.String(), session.EvaluationGeneration)})
+	path := base + "checkout-sessions/" + session.Token
+	offer := callPaymentLinkAcceptance(t, router, paymentLinkAcceptanceRequest{method: http.MethodPut, path: path + "/selection", auth: withNewCommand(auth), status: http.StatusOK, body: fmt.Sprintf(`{"financing_plan_version_id":%q,"expected_evaluation_generation":%d}`, fx.planVersion.String(), session.EvaluationGeneration)})
 	require.NotNil(t, offer.Offer)
 	require.Equal(t, "approved", string(offer.Offer.Outcome))
 	var decision model.DecisionID
@@ -275,8 +275,8 @@ func TestE2E_PointConfirmationRejectsExpiredAgreement(t *testing.T) {
 	base := "/api/v1/payment-links/"
 	require.True(t, fx.app.Infrastructure.Clock.Now().UTC().Before(*fx.annexValidTo), "must obtain the offer before expiry")
 	session := callPaymentLinkAcceptance(t, router, paymentLinkAcceptanceRequest{method: http.MethodPost, path: base + fx.publicToken + "/checkout-sessions", auth: withNewCommand(auth), status: http.StatusCreated, body: `{"requested_amount_minor":10000000,"currency":"IRR"}`})
-	path := base + "checkout/sessions/" + session.Token
-	offer := callPaymentLinkAcceptance(t, router, paymentLinkAcceptanceRequest{method: http.MethodPut, path: path + "/selection", auth: withNewCommand(auth), status: http.StatusOK, body: fmt.Sprintf(`{"plan_version_id":%q,"expected_evaluation_generation":%d}`, fx.planVersion.String(), session.EvaluationGeneration)})
+	path := base + "checkout-sessions/" + session.Token
+	offer := callPaymentLinkAcceptance(t, router, paymentLinkAcceptanceRequest{method: http.MethodPut, path: path + "/selection", auth: withNewCommand(auth), status: http.StatusOK, body: fmt.Sprintf(`{"financing_plan_version_id":%q,"expected_evaluation_generation":%d}`, fx.planVersion.String(), session.EvaluationGeneration)})
 	require.NotNil(t, offer.Offer)
 	require.Equal(t, "approved", string(offer.Offer.Outcome))
 	require.True(t, fx.app.Infrastructure.Clock.Now().UTC().Before(*fx.annexValidTo))

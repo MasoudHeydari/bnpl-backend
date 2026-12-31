@@ -122,7 +122,7 @@ class MerchantCoreOperations(unittest.TestCase):
             self.assertEqual(read.selector, "/api/v1/merchant/financing-eligibilities")
             self.assertEqual(create.selector, read.selector)
             self.assertEqual(json.loads(create.data), {
-                "plan_code": "pay_in_4_upfront", "command_id": command,
+                "financing_plan_code": "pay_in_4_upfront", "command_id": command,
                 "financing_plan_version_id": version,
             })
 
@@ -170,15 +170,15 @@ class MerchantCoreOperations(unittest.TestCase):
                 (200, "application/json", b'{"data":{"replayed":true}}'),
             ])
         ) as exchange:
-            initial = session.perform(ops["request"], body={"channel": "online"}, replay_key=key)
-            replay = session.perform(ops["request"], body={"channel": "online"}, replay_key=key)
+            initial = session.perform(ops["request"], body={"purchase_channel": "online"}, replay_key=key)
+            replay = session.perform(ops["request"], body={"purchase_channel": "online"}, replay_key=key)
             self.assertIs(initial["data"]["replayed"], False)
             self.assertIs(replay["data"]["replayed"], True)
             for call in exchange.call_args_list:
                 request = call.args[0]
                 self.assertEqual(request.get_header("Idempotency-key"), key)
                 self.assertEqual(request.get_header("X-auth-subject-id"), MERCHANT)
-                self.assertEqual(json.loads(request.data), {"channel": "online"})
+                self.assertEqual(json.loads(request.data), {"purchase_channel": "online"})
 
     def test_each_cli_starts_without_network_or_credentials(self):
         for name in MODULES:

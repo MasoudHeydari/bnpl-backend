@@ -203,9 +203,9 @@ func approveFakeCommercialTermsForChannel(t *testing.T, merchant fakePartnerMerc
 	path := "/api/v1/admin/merchants/" + merchant.onboarded.profile.String() + "/commercial-terms/proposals"
 	proposalBody := fmt.Sprintf(
 		`{
-		"command_id":%q,"agreement_id":%q,"financing_plan_version_id":%q,"channel":%q,
+		"command_id":%q,"agreement_id":%q,"financing_plan_version_id":%q,"purchase_channel":%q,
 		"terms":{"funding_models":["platform_funded"],"settlement_models":["direct"],"currencies":["IRR"],
-		"risk_tier":"high","max_amount_minor":%d,"currency":"IRR","max_tenure_months":4},
+		"risk_tier":"high","max_purchase_amount_minor":%d,"currency":"IRR","max_tenure_months":4},
 		"reason":"Approve explicit synthetic pilot terms through the normal workflow"
 		}`,
 		uuid.NewString(),
@@ -307,7 +307,7 @@ func confirmFakePartnerHostedOTP(
 
 	issued := callFakePartnerCheckout(t, merchant.engine, fakePartnerRequest{
 		method: http.MethodPost, path: hosted.path + "/otp-challenges", status: http.StatusOK,
-		body: fmt.Sprintf(`{"evaluation_generation":%d}`, generation),
+		body: fmt.Sprintf(`{"expected_evaluation_generation":%d}`, generation),
 	})
 	var sent checkoutsessionrs.HostedExternalOTPSuccessSchema
 	require.NoError(t, json.Unmarshal(issued.Body.Bytes(), &sent))
@@ -330,7 +330,7 @@ func confirmFakePartnerHostedOTP(
 	callFakePartnerCheckout(t, merchant.engine, fakePartnerRequest{
 		method: http.MethodPost, path: hosted.path + "/confirm", status: http.StatusBadRequest,
 		headers: map[string]string{"Idempotency-Key": "wrong-otp-command"},
-		body:    fmt.Sprintf(`{"evaluation_generation":%d,"otp":%q}`, generation, wrong),
+		body:    fmt.Sprintf(`{"expected_evaluation_generation":%d,"otp_code":%q}`, generation, wrong),
 	})
 	var contractCreated bool
 	err := merchant.db.QueryRow(merchant.ctx, `
@@ -342,7 +342,7 @@ func confirmFakePartnerHostedOTP(
 	confirmed := callFakePartnerCheckout(t, merchant.engine, fakePartnerRequest{
 		method: http.MethodPost, path: hosted.path + "/confirm", status: http.StatusOK,
 		headers: map[string]string{"Idempotency-Key": "valid-otp-command"},
-		body:    fmt.Sprintf(`{"evaluation_generation":%d,"otp":%q}`, generation, code),
+		body:    fmt.Sprintf(`{"expected_evaluation_generation":%d,"otp_code":%q}`, generation, code),
 	})
 	var confirmation checkoutsessionrs.HostedExternalConfirmSuccessSchema
 	require.NoError(t, json.Unmarshal(confirmed.Body.Bytes(), &confirmation))

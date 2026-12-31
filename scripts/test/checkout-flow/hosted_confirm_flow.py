@@ -14,9 +14,9 @@ def prepare(args, client, headers):
     order = field(args.order_id, "unique merchant order ID", args)
     idempotency = field(args.idempotency_key, "stable checkout idempotency key", args)
     buyer_phone = client.secret("BNPL_CUSTOMER_PHONE", "Merchant-asserted customer phone")
-    body = {"outlet_id": field(args.outlet_id or client.state.get("external_outlet_id"), "Merchant Service external outlet ID", args),
+    body = {"external_outlet_id": field(args.outlet_id or client.state.get("external_outlet_id"), "Merchant Service external outlet ID", args),
             "merchant_order_id": order, "idempotency_key": idempotency,
-            "customer_phone": buyer_phone, "return_destination": field(args.destination, "registered return destination", args),
+            "customer_phone_number": buyer_phone, "return_destination_name": field(args.destination, "registered return destination", args),
             "requested_amount_minor": amount(args), "currency": args.currency}
     client.confirm("Create or replay an order on the local Merchant terminal")
     result = create(client, headers, body)
@@ -69,7 +69,7 @@ def main(argv: list[str] | None = None) -> None:
             token = session(initial.get("checkout_session_id"))
             if args.save_checkout_token:
                 private_handoff("checkout-token", token)
-            phone = body["customer_phone"]
+            phone = body["customer_phone_number"]
             if initial.get("status") != "open":
                 raise CheckoutError("idempotent replay returned an existing checkout; use --resume")
         if client.non_interactive and not (manual_code or args.fake_otp_template or args.prepare_only or args.issue_otp_only):

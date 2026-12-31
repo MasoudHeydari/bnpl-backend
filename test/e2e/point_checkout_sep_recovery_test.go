@@ -113,12 +113,12 @@ func runPointSEPUnknownWindowCompetingCommandsAndLostACK(t *testing.T, worker, a
 	auth[header.IdempotencyKey] = uuid.NewString()
 	base := "/api/v1/payment-links/"
 	created := callPaymentLinkAcceptance(t, engine, paymentLinkAcceptanceRequest{method: http.MethodPost, path: base + fx.publicToken + "/checkout-sessions", auth: auth, status: http.StatusCreated, body: `{"requested_amount_minor":10000000,"currency":"IRR"}`})
-	path := base + "checkout/sessions/" + created.Token
-	selected := callPaymentLinkAcceptance(t, engine, paymentLinkAcceptanceRequest{method: http.MethodPut, path: path + "/selection", auth: auth, status: http.StatusOK, body: fmt.Sprintf(`{"plan_version_id":%q,"expected_evaluation_generation":%d}`, fx.planVersion.String(), created.EvaluationGeneration)})
+	path := base + "checkout-sessions/" + created.Token
+	selected := callPaymentLinkAcceptance(t, engine, paymentLinkAcceptanceRequest{method: http.MethodPut, path: path + "/selection", auth: auth, status: http.StatusOK, body: fmt.Sprintf(`{"financing_plan_version_id":%q,"expected_evaluation_generation":%d}`, fx.planVersion.String(), created.EvaluationGeneration)})
 	require.EqualValues(t, "approved", selected.Offer.Outcome)
 	auth[header.IdempotencyKey] = uuid.NewString()
 	originalKey := auth[header.IdempotencyKey]
-	initial := callPaymentLinkAcceptance(t, engine, paymentLinkAcceptanceRequest{method: http.MethodPost, path: path + "/confirm", auth: auth, status: http.StatusOK, body: fmt.Sprintf(`{"evaluation_generation":%d}`, selected.EvaluationGeneration)})
+	initial := callPaymentLinkAcceptance(t, engine, paymentLinkAcceptanceRequest{method: http.MethodPost, path: path + "/confirm", auth: auth, status: http.StatusOK, body: fmt.Sprintf(`{"expected_evaluation_generation":%d}`, selected.EvaluationGeneration)})
 	require.True(t, initial.PaymentRequired)
 	var contract model.ContractID
 	var expires time.Time
@@ -172,7 +172,7 @@ func runPointSEPUnknownWindowCompetingCommandsAndLostACK(t *testing.T, worker, a
 	require.EqualValues(t, 4, fc.admissions.Load())
 	// An ordinary replay cannot expose the predecessor URL after an admission
 	// dispatch has become uncertain, even before FC's grant is received.
-	confirm(originalKey, fmt.Sprintf(`{"evaluation_generation":%d}`, prev.generation), http.StatusServiceUnavailable)
+	confirm(originalKey, fmt.Sprintf(`{"expected_evaluation_generation":%d}`, prev.generation), http.StatusServiceUnavailable)
 	close(fc.release)
 	released = true
 	select {
@@ -296,11 +296,11 @@ func TestE2E_PointSEPConsumptionRefusalRetainsUnresolvedHistory(t *testing.T) {
 	auth[header.IdempotencyKey] = uuid.NewString()
 	base := "/api/v1/payment-links/"
 	created := callPaymentLinkAcceptance(t, engine, paymentLinkAcceptanceRequest{method: http.MethodPost, path: base + fx.publicToken + "/checkout-sessions", auth: auth, status: http.StatusCreated, body: `{"requested_amount_minor":10000000,"currency":"IRR"}`})
-	path := base + "checkout/sessions/" + created.Token
-	selected := callPaymentLinkAcceptance(t, engine, paymentLinkAcceptanceRequest{method: http.MethodPut, path: path + "/selection", auth: auth, status: http.StatusOK, body: fmt.Sprintf(`{"plan_version_id":%q,"expected_evaluation_generation":%d}`, fx.planVersion.String(), created.EvaluationGeneration)})
+	path := base + "checkout-sessions/" + created.Token
+	selected := callPaymentLinkAcceptance(t, engine, paymentLinkAcceptanceRequest{method: http.MethodPut, path: path + "/selection", auth: auth, status: http.StatusOK, body: fmt.Sprintf(`{"financing_plan_version_id":%q,"expected_evaluation_generation":%d}`, fx.planVersion.String(), created.EvaluationGeneration)})
 	require.EqualValues(t, "approved", selected.Offer.Outcome)
 	auth[header.IdempotencyKey] = uuid.NewString()
-	initial := callPaymentLinkAcceptance(t, engine, paymentLinkAcceptanceRequest{method: http.MethodPost, path: path + "/confirm", auth: auth, status: http.StatusOK, body: fmt.Sprintf(`{"evaluation_generation":%d}`, selected.EvaluationGeneration)})
+	initial := callPaymentLinkAcceptance(t, engine, paymentLinkAcceptanceRequest{method: http.MethodPost, path: path + "/confirm", auth: auth, status: http.StatusOK, body: fmt.Sprintf(`{"expected_evaluation_generation":%d}`, selected.EvaluationGeneration)})
 	require.True(t, initial.PaymentRequired)
 	var contract model.ContractID
 	require.NoError(t, fx.db.QueryRow(ctx, `SELECT contract_id FROM bnpl.checkout_sessions WHERE public_token=$1`, created.Token).Scan(&contract))

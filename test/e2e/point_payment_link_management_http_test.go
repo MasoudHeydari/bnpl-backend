@@ -179,7 +179,7 @@ func TestE2E_PointPaymentLinkManagementHTTP(t *testing.T) {
 		t,
 		"/merchant/payment-links",
 		withNewCommand(manage),
-		map[string]any{"point_id": fx.point, "expected_activation_revision": fx.revision},
+		map[string]any{"acceptance_point_id": fx.point, "expected_activation_revision": fx.revision},
 		http.StatusCreated,
 	)
 	var created merchantpaymentlinkrs.CreateSuccessSchema
@@ -393,7 +393,7 @@ func activatePublishedPointLinkFixtureWithClock(t *testing.T, validity time.Dura
 		}
 	}
 	client.decode(client.post("/admin/master-agreements/issue", onboardingCommand(admin), map[string]any{
-		"merchant_id": merchant, "draft_id": draft.ID, "draft_revision": draft.Revision, "template_code": tmpl.Code,
+		"external_merchant_id": merchant, "draft_id": draft.ID, "expected_draft_revision": draft.Revision, "template_code": tmpl.Code,
 	}, http.StatusCreated), &issued)
 
 	scope := model.MerchantOutletScope{Kind: model.AllMerchantOutlets}
@@ -449,7 +449,7 @@ func activatePublishedPointLinkFixtureWithClock(t *testing.T, validity time.Dura
 	).Scan(&plan, &planVersion))
 	grant := localFakeProviderActor(permission.MerchantFinancingEligibilitiesManageAny, permission.MerchantPurchaseChannelEligibilitiesManageAny)
 	client.post("/admin/merchant/onboarding/acceptance-points/eligibility", onboardingCommand(grant), map[string]any{
-		"merchant_id": merchant, "point_id": point, "plan_id": plan, "plan_version_id": planVersion, "status": "approved",
+		"external_merchant_id": merchant, "acceptance_point_id": point, "financing_plan_id": plan, "financing_plan_version_id": planVersion, "status": "approved",
 	}, http.StatusOK)
 	seedAnnexProvisioningPolicy(t, ctx, app)
 	seedAnnexPointPolicy(t, ctx, app, point, merchantcommission.FamilyCode, `{"default_rate_bps":123,"channel_rates":{},"currency":"IRR"}`)
@@ -485,8 +485,8 @@ func activatePublishedPointLinkFixtureWithClock(t *testing.T, validity time.Dura
 		}
 	}
 	client.decode(client.post("/admin/acceptance-point-annexes", onboardingCommand(admin), map[string]any{
-		"merchant_profile_id": profileID, "point_id": point, "master_id": issued.Data.ID,
-		"plan_id": plan, "plan_version_id": planVersion, "expected_approval_revision": 1, "template_code": annexTemplate.Code,
+		"merchant_profile_id": profileID, "acceptance_point_id": point, "master_agreement_id": issued.Data.ID,
+		"financing_plan_id": plan, "financing_plan_version_id": planVersion, "expected_approval_revision": 1, "template_code": annexTemplate.Code,
 	}, http.StatusOK), &annex)
 	var annexValidTo *time.Time
 	if validity > 0 {
@@ -535,7 +535,7 @@ func activatePublishedPointLinkFixtureWithClock(t *testing.T, validity time.Dura
 	created := client.post(
 		"/merchant/payment-links",
 		withNewCommand(manageHeaders),
-		map[string]any{"point_id": point, "expected_activation_revision": activated.Data.Revision},
+		map[string]any{"acceptance_point_id": point, "expected_activation_revision": activated.Data.Revision},
 		http.StatusCreated,
 	)
 	var issuedLink merchantpaymentlinkrs.CreateSuccessSchema
@@ -702,15 +702,15 @@ func testPublishedPointCheckoutRetry(t *testing.T, terminateAnnex bool) {
 		status: http.StatusCreated, body: `{"requested_amount_minor":10000000,"currency":"IRR"}`,
 	})
 	require.NotEmpty(t, created.Token)
-	path := base + "checkout/sessions/" + created.Token
+	path := base + "checkout-sessions/" + created.Token
 	selected := callPaymentLinkAcceptance(t, fx.engine, paymentLinkAcceptanceRequest{
 		method: http.MethodPut, path: path + "/selection", auth: auth, status: http.StatusOK,
-		body: fmt.Sprintf(`{"plan_version_id":%q,"expected_evaluation_generation":%d}`, fx.planVersion.String(), created.EvaluationGeneration),
+		body: fmt.Sprintf(`{"financing_plan_version_id":%q,"expected_evaluation_generation":%d}`, fx.planVersion.String(), created.EvaluationGeneration),
 	})
 	require.NotNil(t, selected.Offer)
 	require.Equal(t, "approved", string(selected.Offer.Outcome), "%+v", selected.Offer.Reason)
 	firstKey := uuid.NewString()
-	body := fmt.Sprintf(`{"evaluation_generation":%d}`, selected.EvaluationGeneration)
+	body := fmt.Sprintf(`{"expected_evaluation_generation":%d}`, selected.EvaluationGeneration)
 	auth[header.IdempotencyKey] = firstKey
 	confirmed := callPaymentLinkAcceptance(t, fx.engine, paymentLinkAcceptanceRequest{
 		method: http.MethodPost, path: path + "/confirm", auth: auth, status: http.StatusOK, body: body,
@@ -738,7 +738,7 @@ JOIN bnpl.payment_attempts p ON p.contract_id=c.id WHERE s.public_token=$1`, cre
 	var state struct{ Data map[string]any }
 	require.NoError(t, json.Unmarshal(get.Body.Bytes(), &state))
 	require.Equal(t, "open", state.Data["status"])
-	require.Equal(t, true, state.Data["retry_payment_available"])
+	require.Equal(t, true, state.Data["payment_retry_available"])
 	require.Equal(t, false, state.Data["new_commitment_allowed"])
 
 	require.NotContains(t, state.Data, "retry_payment_token")
@@ -746,7 +746,7 @@ JOIN bnpl.payment_attempts p ON p.contract_id=c.id WHERE s.public_token=$1`, cre
 	require.NotContains(t, strings.ToLower(get.Body.String()), "point_confirmation_observation")
 	require.NotContains(t, strings.ToLower(get.Body.String()), "current_attempt_id")
 	require.NotContains(t, strings.ToLower(get.Body.String()), "currentattemptid")
-	retryBody := fmt.Sprintf(`{"evaluation_generation":%d}`, selected.EvaluationGeneration)
+	retryBody := fmt.Sprintf(`{"expected_evaluation_generation":%d}`, selected.EvaluationGeneration)
 	if terminateAnnex {
 		// Apply the ordinary governed lifecycle action; consent receipts stay
 		// immutable but no new financial attempt may rely on the ended Annex.

@@ -1,0 +1,72 @@
+package bootstrap
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"regexp"
+	"testing"
+
+	"github.com/stretchr/testify/require"
+)
+
+// TestHTTPNamingContract independently checks the committed public schema,
+// including actual path parameter names and fixed JSON property names.
+func TestHTTPNamingContract(t *testing.T) {
+	t.Parallel()
+
+	data, err := os.ReadFile(filepath.Join(moduleRoot(t), "gen", "swagger", "swagger.json"))
+	require.NoError(t, err)
+
+	var spec struct {
+		Paths       map[string]map[string]swaggerOperationDoc `json:"paths"`
+		Definitions map[string]struct {
+			Properties map[string]json.RawMessage `json:"properties"`
+		} `json:"definitions"`
+	}
+	require.NoError(t, json.Unmarshal(data, &spec))
+	placeholder := regexp.MustCompile(`\{([^}]+)\}`)
+	snake := regexp.MustCompile(`^[a-z][a-z0-9_]*$`)
+	for path, operations := range spec.Paths {
+		var expected []string
+		for _, match := range placeholder.FindAllStringSubmatch(path, -1) {
+			require.Regexp(t, snake, match[1], path)
+			expected = append(expected, match[1])
+		}
+		for method, operation := range operations {
+			var names []string
+			for _, parameter := range operation.Parameters {
+				if parameter.In == "path" {
+					require.True(t, parameter.Required, "%s %s", method, path)
+					names = append(names, parameter.Name)
+				}
+
+				if parameter.In == "query" {
+					require.Regexp(t, snake, parameter.Name, "%s %s", method, path)
+				}
+			}
+			require.ElementsMatch(t, expected, names, "%s %s", method, path)
+		}
+	}
+	for schema, definition := range spec.Definitions {
+		for field := range definition.Properties {
+			require.Regexp(t, snake, field, schema)
+		}
+	}
+
+	for schema, fields := range map[string][]string{
+		"checkoutsessionrs.CreatePartnerRequestSchema":         {"external_outlet_id", "customer_phone_number", "return_destination_name"},
+		"checkoutsessionrs.HostedExternalConfirmRequestSchema": {"expected_evaluation_generation", "otp_code"},
+		"checkoutprojection.SepRetryRequest":                   {"retry_confirmed"},
+		"policymanagementrs.DefinitionRequestSchema":           {"policy_id", "family_code"},
+		"policymanagementrs.AssignmentRequestSchema":           {"assignment_id", "policy_version_id"},
+		"policymanagementrs.termsResponse":                     {"limits", "funding_models", "settlement_models", "risk_tier", "credit_kinds"},
+		"serdser.SuccessMeta":                                  {"http_status_code"},
+	} {
+		definition, ok := spec.Definitions[schema]
+		require.True(t, ok, schema)
+		for _, field := range fields {
+			require.Contains(t, definition.Properties, field, schema)
+		}
+	}
+}

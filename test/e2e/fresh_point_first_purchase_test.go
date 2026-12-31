@@ -175,14 +175,14 @@ func freshPointFirstPurchaseWithMultiplePlans(t *testing.T, mixed, scheduledRead
 
 	applicationPath := "/merchant/onboarding/applications/" + draft.Data.ID.String()
 	type availablePlan struct {
-		PlanID        model.FinancingPlanID        `json:"plan_id"`
-		PlanVersionID model.FinancingPlanVersionID `json:"plan_version_id"`
+		PlanID        model.FinancingPlanID        `json:"financing_plan_id"`
+		PlanVersionID model.FinancingPlanVersionID `json:"financing_plan_version_id"`
 		Code          string                       `json:"code"`
 	}
 	type advanceData struct {
-		Wizard         merchantparticipationuc.OnboardingWizardStatus `json:"wizard"`
-		WaitingFor     string                                         `json:"waiting_for"`
-		AvailablePlans []availablePlan                                `json:"available_plans"`
+		Wizard         wireOnboardingStatus `json:"onboarding_status"`
+		WaitingFor     string               `json:"waiting_for"`
+		AvailablePlans []availablePlan      `json:"available_plans"`
 	}
 	advance := func() advanceData {
 		t.Helper()
@@ -200,7 +200,7 @@ func freshPointFirstPurchaseWithMultiplePlans(t *testing.T, mixed, scheduledRead
 	signer := localFakeProviderActor(permission.AgreementsAcceptMerchant)
 	signer.SubjectID = model.SubjectID(reference.ContractingSubjectID.UUID())
 	signerHeaders := onboardingWorkspaceHeaders(signer, merchant, scope)
-	accept := func(path string, document merchantparticipationuc.OnboardingWizardDocument) {
+	accept := func(path string, document wireOnboardingDocument) {
 		t.Helper()
 		pdf := callFakePartnerCheckout(t, router, fakePartnerRequest{method: http.MethodGet, path: "/api/v1/merchant/agreements/" + document.ID.String() + "/document", headers: merchantHeaders, status: http.StatusOK})
 		require.True(t, bytes.HasPrefix(pdf.Body.Bytes(), []byte("%PDF-")))
@@ -229,15 +229,15 @@ func freshPointFirstPurchaseWithMultiplePlans(t *testing.T, mixed, scheduledRead
 	}
 	require.False(t, primary.PlanID.IsZero())
 	require.False(t, primary.PlanVersionID.IsZero())
-	client.post(applicationPath+"/financing-plans", withNewCommand(merchantHeaders), map[string]any{"plan_version_ids": []model.FinancingPlanVersionID{model.FinancingPlanVersionID(uuid.New())}}, http.StatusConflict)
+	client.post(applicationPath+"/financing-plans", withNewCommand(merchantHeaders), map[string]any{"financing_plan_version_ids": []model.FinancingPlanVersionID{model.FinancingPlanVersionID(uuid.New())}}, http.StatusConflict)
 
 	chooseHeaders := withNewCommand(merchantHeaders)
-	choose := map[string]any{"plan_version_ids": []model.FinancingPlanVersionID{primary.PlanVersionID, extraVersion.Data.ID}}
+	choose := map[string]any{"financing_plan_version_ids": []model.FinancingPlanVersionID{primary.PlanVersionID, extraVersion.Data.ID}}
 	selectionResponse := client.post(applicationPath+"/financing-plans", chooseHeaders, choose, http.StatusOK)
 	var selected struct {
 		Data struct {
 			Selected []struct {
-				PlanVersionID model.FinancingPlanVersionID `json:"plan_version_id"`
+				PlanVersionID model.FinancingPlanVersionID `json:"financing_plan_version_id"`
 				Status        model.EligibilityStatus      `json:"status"`
 				Revision      int64                        `json:"revision"`
 			} `json:"selected"`
@@ -270,7 +270,7 @@ func freshPointFirstPurchaseWithMultiplePlans(t *testing.T, mixed, scheduledRead
 	accept("/merchant/acceptance-point-annexes/", documents[0])
 	// An unsigned governed choice may be withdrawn before consent. After
 	// acceptance, omitting that signed plan must conflict without withdrawal.
-	client.post(applicationPath+"/financing-plans", withNewCommand(merchantHeaders), map[string]any{"plan_version_ids": []model.FinancingPlanVersionID{*documents[1].PlanVersionID}}, http.StatusConflict)
+	client.post(applicationPath+"/financing-plans", withNewCommand(merchantHeaders), map[string]any{"financing_plan_version_ids": []model.FinancingPlanVersionID{*documents[1].PlanVersionID}}, http.StatusConflict)
 	partial := advance()
 	require.Equal(t, "annex_consent", partial.WaitingFor)
 	require.Equal(t, model.PendingReadinessAcceptancePointStatus, partial.Wizard.Points[0].Status)
@@ -347,7 +347,7 @@ func freshPointFirstPurchaseWithMultiplePlans(t *testing.T, mixed, scheduledRead
 
 	revision := activated.Wizard.Points[0].LifecycleRevision
 	var link merchantpaymentlinkrs.CreateSuccessSchema
-	client.decode(client.post("/merchant/payment-links", withNewCommand(merchantHeaders), map[string]any{"point_id": point, "expected_activation_revision": revision}, http.StatusCreated), &link)
+	client.decode(client.post("/merchant/payment-links", withNewCommand(merchantHeaders), map[string]any{"acceptance_point_id": point, "expected_activation_revision": revision}, http.StatusCreated), &link)
 	require.NotEmpty(t, link.Data.PublicToken)
 
 	// Governed buyer credit, not SQL-preactivated capacity; explicit checkout
@@ -374,7 +374,7 @@ func freshPointFirstPurchaseWithMultiplePlans(t *testing.T, mixed, scheduledRead
 			})
 			deniedSelection = callPaymentLinkAcceptance(t, router, paymentLinkAcceptanceRequest{
 				method: http.MethodPut, path: "/api/v1/payment-links/checkout-sessions/" + denied.Token + "/selection", auth: deniedAuth,
-				status: http.StatusOK, body: fmt.Sprintf(`{"plan_version_id":%q,"expected_evaluation_generation":%d}`, primary.PlanVersionID.String(), denied.EvaluationGeneration),
+				status: http.StatusOK, body: fmt.Sprintf(`{"financing_plan_version_id":%q,"expected_evaluation_generation":%d}`, primary.PlanVersionID.String(), denied.EvaluationGeneration),
 			})
 			require.NotNil(t, deniedSelection.Offer)
 			require.Equal(t, "denied", string(deniedSelection.Offer.Outcome))
@@ -399,13 +399,13 @@ func freshPointFirstPurchaseWithMultiplePlans(t *testing.T, mixed, scheduledRead
 		require.True(t, availablePlanFound)
 		replayedDenial := callPaymentLinkAcceptance(t, router, paymentLinkAcceptanceRequest{
 			method: http.MethodPut, path: deniedPath + "/selection", auth: deniedAuth, status: http.StatusOK,
-			body: fmt.Sprintf(`{"plan_version_id":%q,"expected_evaluation_generation":%d}`, primary.PlanVersionID.String(), denied.EvaluationGeneration),
+			body: fmt.Sprintf(`{"financing_plan_version_id":%q,"expected_evaluation_generation":%d}`, primary.PlanVersionID.String(), denied.EvaluationGeneration),
 		})
 		require.Equal(t, deniedSelection.EvaluationGeneration, replayedDenial.EvaluationGeneration)
 		require.Equal(t, "denied", string(replayedDenial.Offer.Outcome))
 		reselected := callPaymentLinkAcceptance(t, router, paymentLinkAcceptanceRequest{
 			method: http.MethodPut, path: deniedPath + "/selection", auth: deniedAuth, status: http.StatusOK,
-			body: fmt.Sprintf(`{"plan_version_id":%q,"expected_evaluation_generation":%d}`, primary.PlanVersionID.String(), available.EvaluationGeneration),
+			body: fmt.Sprintf(`{"financing_plan_version_id":%q,"expected_evaluation_generation":%d}`, primary.PlanVersionID.String(), available.EvaluationGeneration),
 		})
 		require.NotNil(t, reselected.Offer)
 		require.Equal(t, "approved", string(reselected.Offer.Outcome), "explicit current-generation selection must not replay the denied decision")
@@ -420,7 +420,7 @@ func freshPointFirstPurchaseWithMultiplePlans(t *testing.T, mixed, scheduledRead
 		require.Equal(t, model.DeniedDecisionOutcome, historicalOutcome)
 		newReplay := callPaymentLinkAcceptance(t, router, paymentLinkAcceptanceRequest{
 			method: http.MethodPut, path: deniedPath + "/selection", auth: deniedAuth, status: http.StatusOK,
-			body: fmt.Sprintf(`{"plan_version_id":%q,"expected_evaluation_generation":%d}`, primary.PlanVersionID.String(), available.EvaluationGeneration),
+			body: fmt.Sprintf(`{"financing_plan_version_id":%q,"expected_evaluation_generation":%d}`, primary.PlanVersionID.String(), available.EvaluationGeneration),
 		})
 		require.Equal(t, reselected.EvaluationGeneration, newReplay.EvaluationGeneration)
 		var replayDecision model.DecisionID
@@ -428,7 +428,7 @@ func freshPointFirstPurchaseWithMultiplePlans(t *testing.T, mixed, scheduledRead
 		require.Equal(t, newDecision, replayDecision)
 		callPaymentLinkAcceptance(t, router, paymentLinkAcceptanceRequest{
 			method: http.MethodPut, path: deniedPath + "/selection", auth: deniedAuth, status: http.StatusConflict,
-			body: fmt.Sprintf(`{"plan_version_id":%q,"expected_evaluation_generation":%d}`, primary.PlanVersionID.String(), denied.EvaluationGeneration),
+			body: fmt.Sprintf(`{"financing_plan_version_id":%q,"expected_evaluation_generation":%d}`, primary.PlanVersionID.String(), denied.EvaluationGeneration),
 		})
 
 	})
@@ -446,7 +446,7 @@ func freshPointFirstPurchaseWithMultiplePlans(t *testing.T, mixed, scheduledRead
 		expiredPath := "/api/v1/payment-links/checkout-sessions/" + expiring.Token
 		shortOffer := callPaymentLinkAcceptance(t, router, paymentLinkAcceptanceRequest{
 			method: http.MethodPut, path: expiredPath + "/selection", auth: expiredAuth, status: http.StatusOK,
-			body: fmt.Sprintf(`{"plan_version_id":%q,"expected_evaluation_generation":%d}`, primary.PlanVersionID.String(), expiring.EvaluationGeneration),
+			body: fmt.Sprintf(`{"financing_plan_version_id":%q,"expected_evaluation_generation":%d}`, primary.PlanVersionID.String(), expiring.EvaluationGeneration),
 		})
 		require.NotNil(t, shortOffer.Offer)
 		require.Equal(t, "approved", string(shortOffer.Offer.Outcome))
@@ -467,7 +467,7 @@ func freshPointFirstPurchaseWithMultiplePlans(t *testing.T, mixed, scheduledRead
 		require.NoError(t, err)
 		renewed := callPaymentLinkAcceptance(t, router, paymentLinkAcceptanceRequest{
 			method: http.MethodPut, path: expiredPath + "/selection", auth: expiredAuth, status: http.StatusOK,
-			body: fmt.Sprintf(`{"plan_version_id":%q,"expected_evaluation_generation":%d}`, primary.PlanVersionID.String(), expiredRead.EvaluationGeneration),
+			body: fmt.Sprintf(`{"financing_plan_version_id":%q,"expected_evaluation_generation":%d}`, primary.PlanVersionID.String(), expiredRead.EvaluationGeneration),
 		})
 		require.NotNil(t, renewed.Offer)
 		require.Equal(t, "approved", string(renewed.Offer.Outcome))
@@ -484,7 +484,7 @@ func freshPointFirstPurchaseWithMultiplePlans(t *testing.T, mixed, scheduledRead
 			start := make(chan struct{})
 			var workers sync.WaitGroup
 			results := make([]*httptest.ResponseRecorder, 2)
-			body := fmt.Sprintf(`{"plan_version_id":%q,"expected_evaluation_generation":%d}`, primary.PlanVersionID.String(), renewed.EvaluationGeneration)
+			body := fmt.Sprintf(`{"financing_plan_version_id":%q,"expected_evaluation_generation":%d}`, primary.PlanVersionID.String(), renewed.EvaluationGeneration)
 			for i := range results {
 				workers.Go(func() {
 					<-start
@@ -533,14 +533,14 @@ func freshPointFirstPurchaseWithMultiplePlans(t *testing.T, mixed, scheduledRead
 	// based on the same observation. Neither request creates a Contract.
 	raceAuth := withNewCommand(auth)
 	raceSession := callPaymentLinkAcceptance(t, router, paymentLinkAcceptanceRequest{method: http.MethodPost, path: base + link.Data.PublicToken + "/checkout-sessions", auth: raceAuth, status: http.StatusCreated, body: `{"requested_amount_minor":10000000,"currency":"IRR"}`})
-	racePath := base + "checkout/sessions/" + raceSession.Token
+	racePath := base + "checkout-sessions/" + raceSession.Token
 	begin := make(chan struct{})
 	var wg sync.WaitGroup
 	responses := make([]*httptest.ResponseRecorder, 2)
 	for i, planVersion := range []model.FinancingPlanVersionID{primary.PlanVersionID, extraVersion.Data.ID} {
 		wg.Go(func() {
 			<-begin
-			request := httptest.NewRequest(http.MethodPut, racePath+"/selection", strings.NewReader(fmt.Sprintf(`{"plan_version_id":%q,"expected_evaluation_generation":%d}`, planVersion.String(), raceSession.EvaluationGeneration)))
+			request := httptest.NewRequest(http.MethodPut, racePath+"/selection", strings.NewReader(fmt.Sprintf(`{"financing_plan_version_id":%q,"expected_evaluation_generation":%d}`, planVersion.String(), raceSession.EvaluationGeneration)))
 			request.Header.Set("Content-Type", "application/json")
 			for name, value := range raceAuth {
 				request.Header.Set(name, value)
@@ -560,7 +560,7 @@ func freshPointFirstPurchaseWithMultiplePlans(t *testing.T, mixed, scheduledRead
 	require.Equal(t, 1, decisions)
 	require.False(t, hasContract)
 
-	path := base + "checkout/sessions/" + created.Token
+	path := base + "checkout-sessions/" + created.Token
 	preview := callPaymentLinkAcceptance(t, router, paymentLinkAcceptanceRequest{method: http.MethodGet, path: path, auth: auth, status: http.StatusOK})
 	require.Len(t, preview.CreditOptions, 2)
 	versions := map[model.FinancingPlanVersionID]bool{}
@@ -574,7 +574,7 @@ func freshPointFirstPurchaseWithMultiplePlans(t *testing.T, mixed, scheduledRead
 	var beforeDecision bool
 	require.NoError(t, db.QueryRow(ctx, `SELECT decision_id IS NOT NULL OR contract_id IS NOT NULL FROM bnpl.checkout_sessions WHERE public_token=$1`, created.Token).Scan(&beforeDecision))
 	require.False(t, beforeDecision, "viewing two options creates no Decision or Contract")
-	offered := callPaymentLinkAcceptance(t, router, paymentLinkAcceptanceRequest{method: http.MethodPut, path: path + "/selection", auth: auth, status: http.StatusOK, body: fmt.Sprintf(`{"plan_version_id":%q,"expected_evaluation_generation":%d}`, primary.PlanVersionID.String(), created.EvaluationGeneration)})
+	offered := callPaymentLinkAcceptance(t, router, paymentLinkAcceptanceRequest{method: http.MethodPut, path: path + "/selection", auth: auth, status: http.StatusOK, body: fmt.Sprintf(`{"financing_plan_version_id":%q,"expected_evaluation_generation":%d}`, primary.PlanVersionID.String(), created.EvaluationGeneration)})
 	require.NotNil(t, offered.Offer)
 	require.Equal(t, "approved", string(offered.Offer.Outcome), "%+v", offered.Offer.Reason)
 
@@ -772,20 +772,20 @@ func freshPointFirstPurchaseWithMultiplePlans(t *testing.T, mixed, scheduledRead
 	// available credit, so Confirm must recheck rather than trust this Offer.
 	creditRaceAuth := withNewCommand(auth)
 	creditRaceSession := callPaymentLinkAcceptance(t, router, paymentLinkAcceptanceRequest{method: http.MethodPost, path: base + link.Data.PublicToken + "/checkout-sessions", auth: creditRaceAuth, status: http.StatusCreated, body: `{"requested_amount_minor":90000000,"currency":"IRR"}`})
-	creditRacePath := base + "checkout/sessions/" + creditRaceSession.Token
-	creditRaceOffer := callPaymentLinkAcceptance(t, router, paymentLinkAcceptanceRequest{method: http.MethodPut, path: creditRacePath + "/selection", auth: creditRaceAuth, status: http.StatusOK, body: fmt.Sprintf(`{"plan_version_id":%q,"expected_evaluation_generation":%d}`, primary.PlanVersionID.String(), creditRaceSession.EvaluationGeneration)})
+	creditRacePath := base + "checkout-sessions/" + creditRaceSession.Token
+	creditRaceOffer := callPaymentLinkAcceptance(t, router, paymentLinkAcceptanceRequest{method: http.MethodPut, path: creditRacePath + "/selection", auth: creditRaceAuth, status: http.StatusOK, body: fmt.Sprintf(`{"financing_plan_version_id":%q,"expected_evaluation_generation":%d}`, primary.PlanVersionID.String(), creditRaceSession.EvaluationGeneration)})
 	require.NotNil(t, creditRaceOffer.Offer)
 	require.Equal(t, "approved", string(creditRaceOffer.Offer.Outcome))
 
 	// A separate publication is revoked after the external readiness read.
 	// The original publication must remain valid for the same Point.
 	var retiringLink merchantpaymentlinkrs.CreateSuccessSchema
-	client.decode(client.post("/merchant/payment-links", withNewCommand(merchantHeaders), map[string]any{"point_id": point, "expected_activation_revision": revision}, http.StatusCreated), &retiringLink)
+	client.decode(client.post("/merchant/payment-links", withNewCommand(merchantHeaders), map[string]any{"acceptance_point_id": point, "expected_activation_revision": revision}, http.StatusCreated), &retiringLink)
 	require.NotEqual(t, link.Data.LinkID, retiringLink.Data.LinkID)
 	retiringAuth := withNewCommand(auth)
 	retiringSession := callPaymentLinkAcceptance(t, router, paymentLinkAcceptanceRequest{method: http.MethodPost, path: base + retiringLink.Data.PublicToken + "/checkout-sessions", auth: retiringAuth, status: http.StatusCreated, body: `{"requested_amount_minor":10000000,"currency":"IRR"}`})
-	retiringPath := base + "checkout/sessions/" + retiringSession.Token
-	retiringOffer := callPaymentLinkAcceptance(t, router, paymentLinkAcceptanceRequest{method: http.MethodPut, path: retiringPath + "/selection", auth: retiringAuth, status: http.StatusOK, body: fmt.Sprintf(`{"plan_version_id":%q,"expected_evaluation_generation":%d}`, primary.PlanVersionID.String(), retiringSession.EvaluationGeneration)})
+	retiringPath := base + "checkout-sessions/" + retiringSession.Token
+	retiringOffer := callPaymentLinkAcceptance(t, router, paymentLinkAcceptanceRequest{method: http.MethodPut, path: retiringPath + "/selection", auth: retiringAuth, status: http.StatusOK, body: fmt.Sprintf(`{"financing_plan_version_id":%q,"expected_evaluation_generation":%d}`, primary.PlanVersionID.String(), retiringSession.EvaluationGeneration)})
 	require.NotNil(t, retiringOffer.Offer)
 	require.Equal(t, "approved", string(retiringOffer.Offer.Outcome))
 	beforeRevoke := observePointConfirmationEffects(t, ctx, db)
@@ -823,7 +823,7 @@ func freshPointFirstPurchaseWithMultiplePlans(t *testing.T, mixed, scheduledRead
 	// contract; the exact predecessor request remains an immutable replay.
 	callPaymentLinkAcceptance(t, router, paymentLinkAcceptanceRequest{
 		method: http.MethodPut, path: path + "/selection", auth: auth, status: http.StatusForbidden,
-		body: fmt.Sprintf(`{"plan_version_id":%q,"expected_evaluation_generation":%d}`, primary.PlanVersionID.String(), offered.EvaluationGeneration),
+		body: fmt.Sprintf(`{"financing_plan_version_id":%q,"expected_evaluation_generation":%d}`, primary.PlanVersionID.String(), offered.EvaluationGeneration),
 	})
 
 	var contract model.ContractID
@@ -911,9 +911,9 @@ WHERE c.id=$1 AND policy->>'family'='merchant_provisioning' AND jsonb_array_leng
 	require.NotEqual(t, created.Token, otherSession.Token)
 	// The other customer cannot consume or read the first buyer's checkout.
 	callPaymentLinkAcceptance(t, router, paymentLinkAcceptanceRequest{method: http.MethodGet, path: path, auth: otherAuth, status: http.StatusNotFound})
-	otherPath := base + "checkout/sessions/" + otherSession.Token
-	firstChoice := callPaymentLinkAcceptance(t, router, paymentLinkAcceptanceRequest{method: http.MethodPut, path: otherPath + "/selection", auth: otherAuth, status: http.StatusOK, body: fmt.Sprintf(`{"plan_version_id":%q,"expected_evaluation_generation":%d}`, primary.PlanVersionID.String(), otherSession.EvaluationGeneration)})
-	otherOffer := callPaymentLinkAcceptance(t, router, paymentLinkAcceptanceRequest{method: http.MethodPut, path: otherPath + "/selection", auth: otherAuth, status: http.StatusOK, body: fmt.Sprintf(`{"plan_version_id":%q,"expected_evaluation_generation":%d}`, extraVersion.Data.ID.String(), firstChoice.EvaluationGeneration)})
+	otherPath := base + "checkout-sessions/" + otherSession.Token
+	firstChoice := callPaymentLinkAcceptance(t, router, paymentLinkAcceptanceRequest{method: http.MethodPut, path: otherPath + "/selection", auth: otherAuth, status: http.StatusOK, body: fmt.Sprintf(`{"financing_plan_version_id":%q,"expected_evaluation_generation":%d}`, primary.PlanVersionID.String(), otherSession.EvaluationGeneration)})
+	otherOffer := callPaymentLinkAcceptance(t, router, paymentLinkAcceptanceRequest{method: http.MethodPut, path: otherPath + "/selection", auth: otherAuth, status: http.StatusOK, body: fmt.Sprintf(`{"financing_plan_version_id":%q,"expected_evaluation_generation":%d}`, extraVersion.Data.ID.String(), firstChoice.EvaluationGeneration)})
 	require.NotNil(t, otherOffer.Offer)
 	require.Equal(t, firstChoice.EvaluationGeneration+1, otherOffer.EvaluationGeneration)
 	require.Equal(t, "approved", string(otherOffer.Offer.Outcome))
@@ -927,10 +927,10 @@ WHERE c.id=$1 AND policy->>'family'='merchant_provisioning' AND jsonb_array_leng
 	// remains available through the same link and retains its signed terms.
 	planControlPath := "/merchant/acceptance-points/" + point.String() + "/financing-plans/" + primary.PlanID.String() + "/lifecycle"
 	client.post(planControlPath, withNewCommand(merchantHeaders), map[string]any{"expected_revision": 0, "blocked": true, "reason": "Synthetic independent pause"}, http.StatusOK)
-	readWizard := func() merchantparticipationuc.OnboardingWizardStatus {
+	readWizard := func() wireOnboardingStatus {
 		t.Helper()
 		var response struct {
-			Data merchantparticipationuc.OnboardingWizardStatus `json:"data"`
+			Data wireOnboardingStatus `json:"data"`
 		}
 		client.decode(callFakePartnerCheckout(t, router, fakePartnerRequest{
 			method: http.MethodGet, path: "/api/v1/merchant/onboarding/status", headers: merchantHeaders, status: http.StatusOK,
@@ -1008,7 +1008,7 @@ WHERE c.id=$1 AND policy->>'family'='merchant_provisioning' AND jsonb_array_leng
 	require.NoError(t, db.QueryRow(ctx, `SELECT count(*) FROM bnpl.merchant_payment_links WHERE merchant_acceptance_point_id=$1 AND id=$2 AND public_token=$3`, point, link.Data.LinkID, link.Data.PublicToken).Scan(&unchangedLinks))
 	require.Equal(t, 1, unchangedLinks, "the same link and public token survive both control axes")
 	callPaymentLinkAcceptance(t, router, paymentLinkAcceptanceRequest{method: http.MethodGet, path: base + link.Data.PublicToken, status: http.StatusOK})
-	offerReplay := callPaymentLinkAcceptance(t, router, paymentLinkAcceptanceRequest{method: http.MethodPut, path: otherPath + "/selection", auth: otherAuth, status: http.StatusOK, body: fmt.Sprintf(`{"plan_version_id":%q,"expected_evaluation_generation":%d}`, extraVersion.Data.ID.String(), firstChoice.EvaluationGeneration)})
+	offerReplay := callPaymentLinkAcceptance(t, router, paymentLinkAcceptanceRequest{method: http.MethodPut, path: otherPath + "/selection", auth: otherAuth, status: http.StatusOK, body: fmt.Sprintf(`{"financing_plan_version_id":%q,"expected_evaluation_generation":%d}`, extraVersion.Data.ID.String(), firstChoice.EvaluationGeneration)})
 	require.Equal(t, otherOffer.EvaluationGeneration, offerReplay.EvaluationGeneration)
 	otherAuth[header.IdempotencyKey] = uuid.NewString()
 	alternateConfirmed := confirmFakeProviderCheckout(t, router, db, otherAuth, otherSession.Token, otherPath, otherOffer.EvaluationGeneration)
@@ -1052,10 +1052,10 @@ WHERE c.id=$1 AND policy->>'family'='merchant_provisioning' AND jsonb_array_leng
 	client.post(monthlyVersionPath+"/publish", withNewCommand(adminHeaders), nil, http.StatusOK)
 	client.post(monthlyVersionPath+"/activate", withNewCommand(adminHeaders), nil, http.StatusOK)
 	monthlyID := model.FinancingPlanVersionID(monthlyVersion.Data.ID)
-	client.post(applicationPath+"/financing-plans", withNewCommand(merchantHeaders), map[string]any{"plan_version_ids": []model.FinancingPlanVersionID{monthlyID}}, http.StatusOK)
+	client.post(applicationPath+"/financing-plans", withNewCommand(merchantHeaders), map[string]any{"financing_plan_version_ids": []model.FinancingPlanVersionID{monthlyID}}, http.StatusOK)
 	monthlyIssued := advance()
 	require.Equal(t, "annex_consent", monthlyIssued.WaitingFor)
-	var monthlyDocument merchantparticipationuc.OnboardingWizardDocument
+	var monthlyDocument wireOnboardingDocument
 	for _, doc := range monthlyIssued.Wizard.Points[0].Annexes {
 		if doc.PlanVersionID != nil && *doc.PlanVersionID == monthlyID {
 			monthlyDocument = doc
@@ -1071,13 +1071,13 @@ WHERE c.id=$1 AND policy->>'family'='merchant_provisioning' AND jsonb_array_leng
 	otherAuth[header.IdempotencyKey] = uuid.NewString()
 	monthlySession := callPaymentLinkAcceptance(t, router, paymentLinkAcceptanceRequest{method: http.MethodPost, path: base + link.Data.PublicToken + "/checkout-sessions", auth: otherAuth, status: http.StatusCreated, body: `{"requested_amount_minor":10000000,"currency":"IRR","description":"سفارش ماهانه"}`})
 	require.NotEqual(t, otherSession.Token, monthlySession.Token)
-	monthlySessionPath := base + "checkout/sessions/" + monthlySession.Token
-	monthlyOffer := callPaymentLinkAcceptance(t, router, paymentLinkAcceptanceRequest{method: http.MethodPut, path: monthlySessionPath + "/selection", auth: otherAuth, status: http.StatusOK, body: fmt.Sprintf(`{"plan_version_id":%q,"expected_evaluation_generation":%d}`, monthlyID.String(), monthlySession.EvaluationGeneration)})
+	monthlySessionPath := base + "checkout-sessions/" + monthlySession.Token
+	monthlyOffer := callPaymentLinkAcceptance(t, router, paymentLinkAcceptanceRequest{method: http.MethodPut, path: monthlySessionPath + "/selection", auth: otherAuth, status: http.StatusOK, body: fmt.Sprintf(`{"financing_plan_version_id":%q,"expected_evaluation_generation":%d}`, monthlyID.String(), monthlySession.EvaluationGeneration)})
 	require.NotNil(t, monthlyOffer.Offer)
 	require.Equal(t, "approved", string(monthlyOffer.Offer.Outcome))
 	require.Equal(t, model.PayNextMonthCreditKind, monthlyOffer.Offer.CreditKind)
 	otherAuth[header.IdempotencyKey] = uuid.NewString()
-	monthlyConfirmed := callPaymentLinkAcceptance(t, router, paymentLinkAcceptanceRequest{method: http.MethodPost, path: monthlySessionPath + "/confirm", auth: otherAuth, status: http.StatusOK, body: fmt.Sprintf(`{"evaluation_generation":%d}`, monthlyOffer.EvaluationGeneration)})
+	monthlyConfirmed := callPaymentLinkAcceptance(t, router, paymentLinkAcceptanceRequest{method: http.MethodPost, path: monthlySessionPath + "/confirm", auth: otherAuth, status: http.StatusOK, body: fmt.Sprintf(`{"expected_evaluation_generation":%d}`, monthlyOffer.EvaluationGeneration)})
 	require.False(t, monthlyConfirmed.PaymentRequired)
 	require.Empty(t, monthlyConfirmed.RedirectURL)
 	monthlyResult := callPaymentLinkAcceptance(t, router, paymentLinkAcceptanceRequest{method: http.MethodGet, path: monthlySessionPath, auth: otherAuth, status: http.StatusOK})
@@ -1088,7 +1088,7 @@ WHERE c.id=$1 AND policy->>'family'='merchant_provisioning' AND jsonb_array_leng
 	require.Zero(t, *monthlyResult.Receipt.UpfrontReceivedMinor)
 	require.NotEqual(t, finished.Receipt.ID, monthlyResult.Receipt.ID)
 	// A merchant matches both receipts via the existing protected sales API.
-	for _, receipt := range []*model.PointPurchaseReceipt{finished.Receipt, alternateFinished.Receipt, monthlyResult.Receipt} {
+	for _, receipt := range []*wirePointPurchaseReceipt{finished.Receipt, alternateFinished.Receipt, monthlyResult.Receipt} {
 		var sales struct {
 			Data []struct {
 				ID                   model.ContractID `json:"id"`
@@ -1096,10 +1096,10 @@ WHERE c.id=$1 AND policy->>'family'='merchant_provisioning' AND jsonb_array_leng
 				RequestedAmountMinor uint64           `json:"requested_amount_minor"`
 				PointPurchase        struct {
 					ReceiptID              model.ContractID             `json:"receipt_id"`
-					PlanVersionID          model.FinancingPlanVersionID `json:"plan_version_id"`
-					UpfrontReceivedMinor   *uint64                      `json:"upfront_received_minor"`
+					PlanVersionID          model.FinancingPlanVersionID `json:"financing_plan_version_id"`
+					UpfrontReceivedMinor   *uint64                      `json:"upfront_received_amount_minor"`
 					FinancedAmountMinor    *uint64                      `json:"financed_amount_minor"`
-					SettlementPayableMinor *uint64                      `json:"settlement_payable_minor"`
+					SettlementPayableMinor *uint64                      `json:"settlement_payable_amount_minor"`
 					SettlementPlanStatus   *string                      `json:"settlement_plan_status"`
 				} `json:"point_purchase"`
 			} `json:"data"`
@@ -1152,10 +1152,10 @@ WHERE c.id=$1 AND policy->>'family'='merchant_provisioning' AND jsonb_array_leng
 		require.NotNil(t, second.Wizard.Master)
 		require.Equal(t, activated.Wizard.Master.ID, second.Wizard.Master.ID)
 		require.Equal(t, "plan_selection", second.WaitingFor)
-		client.post(applicationPath+"/financing-plans", withNewCommand(merchantHeaders), map[string]any{"plan_version_ids": []model.FinancingPlanVersionID{primary.PlanVersionID}}, http.StatusOK)
+		client.post(applicationPath+"/financing-plans", withNewCommand(merchantHeaders), map[string]any{"financing_plan_version_ids": []model.FinancingPlanVersionID{primary.PlanVersionID}}, http.StatusOK)
 		second = advance()
 		require.Equal(t, "annex_consent", second.WaitingFor)
-		var secondPoint merchantparticipationuc.OnboardingWizardPoint
+		var secondPoint wireOnboardingPoint
 		for _, candidate := range second.Wizard.Points {
 			if candidate.Selected {
 				secondPoint = candidate
@@ -1209,18 +1209,18 @@ WHERE c.id=$1 AND policy->>'family'='merchant_provisioning' AND jsonb_array_leng
 	// new financial record or invalidate the healthy primary plan.
 	eligibilityAuth := withNewCommand(auth)
 	eligibilitySession := callPaymentLinkAcceptance(t, router, paymentLinkAcceptanceRequest{method: http.MethodPost, path: base + link.Data.PublicToken + "/checkout-sessions", auth: eligibilityAuth, status: http.StatusCreated, body: `{"requested_amount_minor":10000000,"currency":"IRR"}`})
-	eligibilityPath := base + "checkout/sessions/" + eligibilitySession.Token
-	eligibilityOffer := callPaymentLinkAcceptance(t, router, paymentLinkAcceptanceRequest{method: http.MethodPut, path: eligibilityPath + "/selection", auth: eligibilityAuth, status: http.StatusOK, body: fmt.Sprintf(`{"plan_version_id":%q,"expected_evaluation_generation":%d}`, extraVersion.Data.ID.String(), eligibilitySession.EvaluationGeneration)})
+	eligibilityPath := base + "checkout-sessions/" + eligibilitySession.Token
+	eligibilityOffer := callPaymentLinkAcceptance(t, router, paymentLinkAcceptanceRequest{method: http.MethodPut, path: eligibilityPath + "/selection", auth: eligibilityAuth, status: http.StatusOK, body: fmt.Sprintf(`{"financing_plan_version_id":%q,"expected_evaluation_generation":%d}`, extraVersion.Data.ID.String(), eligibilitySession.EvaluationGeneration)})
 	require.NotNil(t, eligibilityOffer.Offer)
 	require.Equal(t, "approved", string(eligibilityOffer.Offer.Outcome))
 	eligibilityAdmin := onboardingCommand(localFakeProviderActor(permission.MerchantFinancingEligibilitiesManageAny, permission.MerchantPurchaseChannelEligibilitiesManageAny))
-	client.post("/admin/merchant/onboarding/acceptance-points/eligibility", withNewCommand(eligibilityAdmin), map[string]any{"merchant_id": merchant, "point_id": point, "plan_id": extraPlan.Data.ID, "plan_version_id": extraVersion.Data.ID, "status": "revoked"}, http.StatusOK)
+	client.post("/admin/merchant/onboarding/acceptance-points/eligibility", withNewCommand(eligibilityAdmin), map[string]any{"external_merchant_id": merchant, "acceptance_point_id": point, "financing_plan_id": extraPlan.Data.ID, "financing_plan_version_id": extraVersion.Data.ID, "status": "revoked"}, http.StatusOK)
 	assertPointConfirmationBlocked(t, ctx, router, db, financialObserver, eligibilityAuth, eligibilityPath, eligibilityOffer.EvaluationGeneration, http.StatusForbidden, cerr.CodeForbidden)
 
 	annexAuth := withNewCommand(otherAuth)
 	annexSession := callPaymentLinkAcceptance(t, router, paymentLinkAcceptanceRequest{method: http.MethodPost, path: base + link.Data.PublicToken + "/checkout-sessions", auth: annexAuth, status: http.StatusCreated, body: `{"requested_amount_minor":10000000,"currency":"IRR"}`})
-	annexPath := base + "checkout/sessions/" + annexSession.Token
-	annexOffer := callPaymentLinkAcceptance(t, router, paymentLinkAcceptanceRequest{method: http.MethodPut, path: annexPath + "/selection", auth: annexAuth, status: http.StatusOK, body: fmt.Sprintf(`{"plan_version_id":%q,"expected_evaluation_generation":%d}`, monthlyID.String(), annexSession.EvaluationGeneration)})
+	annexPath := base + "checkout-sessions/" + annexSession.Token
+	annexOffer := callPaymentLinkAcceptance(t, router, paymentLinkAcceptanceRequest{method: http.MethodPut, path: annexPath + "/selection", auth: annexAuth, status: http.StatusOK, body: fmt.Sprintf(`{"financing_plan_version_id":%q,"expected_evaluation_generation":%d}`, monthlyID.String(), annexSession.EvaluationGeneration)})
 	require.NotNil(t, annexOffer.Offer)
 	require.Equal(t, "approved", string(annexOffer.Offer.Outcome))
 	client.post("/admin/agreements/"+monthlyDocument.ID.String()+"/terminate", withNewCommand(adminHeaders), map[string]any{"command_id": uuid.NewString()}, http.StatusOK)
@@ -1232,8 +1232,8 @@ WHERE c.id=$1 AND policy->>'family'='merchant_provisioning' AND jsonb_array_leng
 	// Keep an uncommitted buyer offer on the live Point before suspending it.
 	suspendAuth := withNewCommand(auth)
 	suspendSession := callPaymentLinkAcceptance(t, router, paymentLinkAcceptanceRequest{method: http.MethodPost, path: base + link.Data.PublicToken + "/checkout-sessions", auth: suspendAuth, status: http.StatusCreated, body: `{"requested_amount_minor":10000000,"currency":"IRR"}`})
-	suspendPath := base + "checkout/sessions/" + suspendSession.Token
-	suspendOffer := callPaymentLinkAcceptance(t, router, paymentLinkAcceptanceRequest{method: http.MethodPut, path: suspendPath + "/selection", auth: suspendAuth, status: http.StatusOK, body: fmt.Sprintf(`{"plan_version_id":%q,"expected_evaluation_generation":%d}`, primary.PlanVersionID.String(), suspendSession.EvaluationGeneration)})
+	suspendPath := base + "checkout-sessions/" + suspendSession.Token
+	suspendOffer := callPaymentLinkAcceptance(t, router, paymentLinkAcceptanceRequest{method: http.MethodPut, path: suspendPath + "/selection", auth: suspendAuth, status: http.StatusOK, body: fmt.Sprintf(`{"financing_plan_version_id":%q,"expected_evaluation_generation":%d}`, primary.PlanVersionID.String(), suspendSession.EvaluationGeneration)})
 	require.NotNil(t, suspendOffer.Offer)
 	require.Equal(t, "approved", string(suspendOffer.Offer.Outcome))
 	// A different owner acquires a legitimate claim before the Point is
@@ -1241,8 +1241,8 @@ WHERE c.id=$1 AND policy->>'family'='merchant_provisioning' AND jsonb_array_leng
 	// processed, without authorizing a second attempt at the suspended Point.
 	recoveryAuth := withNewCommand(otherAuth)
 	recoverySession := callPaymentLinkAcceptance(t, router, paymentLinkAcceptanceRequest{method: http.MethodPost, path: base + link.Data.PublicToken + "/checkout-sessions", auth: recoveryAuth, status: http.StatusCreated, body: `{"requested_amount_minor":10000000,"currency":"IRR"}`})
-	recoveryPath := base + "checkout/sessions/" + recoverySession.Token
-	recoveryOffer := callPaymentLinkAcceptance(t, router, paymentLinkAcceptanceRequest{method: http.MethodPut, path: recoveryPath + "/selection", auth: recoveryAuth, status: http.StatusOK, body: fmt.Sprintf(`{"plan_version_id":%q,"expected_evaluation_generation":%d}`, primary.PlanVersionID.String(), recoverySession.EvaluationGeneration)})
+	recoveryPath := base + "checkout-sessions/" + recoverySession.Token
+	recoveryOffer := callPaymentLinkAcceptance(t, router, paymentLinkAcceptanceRequest{method: http.MethodPut, path: recoveryPath + "/selection", auth: recoveryAuth, status: http.StatusOK, body: fmt.Sprintf(`{"financing_plan_version_id":%q,"expected_evaluation_generation":%d}`, primary.PlanVersionID.String(), recoverySession.EvaluationGeneration)})
 	require.NotNil(t, recoveryOffer.Offer)
 	require.Equal(t, "approved", string(recoveryOffer.Offer.Outcome))
 	recoveryAuth = withNewCommand(recoveryAuth)

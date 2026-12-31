@@ -51,12 +51,12 @@ func verifyFreshPointLifecycle(t *testing.T, _ context.Context, _ *bootstrap.App
 		client.decode(rr, &bodyOut)
 		return bodyOut.Data
 	}
-	advance := func(draft model.MerchantOnboardingDraftID) (merchantparticipationuc.OnboardingWizardStatus, []string, string) {
+	advance := func(draft model.MerchantOnboardingDraftID) (wireOnboardingStatus, []string, string) {
 		var result struct {
 			Data struct {
-				Wizard     merchantparticipationuc.OnboardingWizardStatus `json:"wizard"`
-				Stages     []string                                       `json:"performed_stages"`
-				WaitingFor string                                         `json:"waiting_for"`
+				Wizard     wireOnboardingStatus `json:"onboarding_status"`
+				Stages     []string             `json:"performed_stages"`
+				WaitingFor string               `json:"waiting_for"`
 			} `json:"data"`
 		}
 		client.decode(client.post("/merchant/onboarding/applications/"+draft.String()+"/advance", headers, nil, http.StatusOK), &result)
@@ -89,7 +89,7 @@ func verifyFreshPointLifecycle(t *testing.T, _ context.Context, _ *bootstrap.App
 	require.Equal(t, []string{"point_activation_pending"}, stages)
 	require.False(t, reactivated.PurchaseAvailable, "link bound to the old activation revision must not silently reactivate")
 	require.True(t, reactivated.CanIssuePaymentLink)
-	client.post("/merchant/payment-links", withNewCommand(headers), map[string]any{"point_id": point, "expected_activation_revision": 4}, http.StatusCreated)
+	client.post("/merchant/payment-links", withNewCommand(headers), map[string]any{"acceptance_point_id": point, "expected_activation_revision": 4}, http.StatusCreated)
 	published, _, waitingFor := advance(firstDraft)
 	require.Equal(t, "complete", waitingFor)
 	require.True(t, published.PurchaseAvailable)
@@ -106,7 +106,7 @@ func verifyFreshPointLifecycle(t *testing.T, _ context.Context, _ *bootstrap.App
 	require.Equal(t, []string{"point_activation_pending"}, stages)
 	require.False(t, reactivated.PurchaseAvailable)
 	require.True(t, reactivated.CanIssuePaymentLink)
-	client.post("/merchant/payment-links", withNewCommand(headers), map[string]any{"point_id": point, "expected_activation_revision": 7}, http.StatusCreated)
+	client.post("/merchant/payment-links", withNewCommand(headers), map[string]any{"acceptance_point_id": point, "expected_activation_revision": 7}, http.StatusCreated)
 	_, _, waitingFor = advance(firstDraft)
 	require.Equal(t, "complete", waitingFor)
 
@@ -117,7 +117,7 @@ func verifyFreshPointLifecycle(t *testing.T, _ context.Context, _ *bootstrap.App
 	detail := callFakePartnerCheckout(t, client.router, fakePartnerRequest{method: http.MethodGet, path: detailPath, headers: onboardingHeaders(adminReader), status: http.StatusOK})
 	var adminDetail struct {
 		Data struct {
-			Review model.OnboardingApplicationReview `json:"review"`
+			Review wireApplicationReview `json:"review"`
 		} `json:"data"`
 	}
 	require.NoError(t, json.Unmarshal(detail.Body.Bytes(), &adminDetail))

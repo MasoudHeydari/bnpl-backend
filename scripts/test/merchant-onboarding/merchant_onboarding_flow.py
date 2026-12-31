@@ -142,9 +142,9 @@ class Onboarding:
             assignment = self.id(name + ".assignment-id")
             params = {"policy_definition_id": definition, "policy_version_id": version}
             self.mutate(name + ".create", "policy", "create",
-                        body={"id": definition, **{k: values[k] for k in ("family", "code", "name")}})
+                        body={"policy_id": definition, "family_code": values["family"], **{k: values[k] for k in ("code", "name")}})
             self.mutate(name + ".draft", "policy", "create-version", params=params,
-                        body={"id": version, "version": 1, "configuration": values["configuration"],
+                        body={"policy_version_id": version, "version": 1, "configuration": values["configuration"],
                               "conditions": values.get("conditions")})
             if self.session.checkpoint(name + ".publish") is None:
                 current = object_at(self.read("policy", "get-version", **params), "data")
@@ -154,7 +154,7 @@ class Onboarding:
                 self.mutate(name + ".publish", "policy", "publish", params=params,
                             body={"expected_revision": revision, "reason": values["reason"]})
             self.mutate(name + ".assign", "policy", "assign",
-                        body={"id": assignment, "version_id": version, "scope": "merchant_profile",
+                        body={"assignment_id": assignment, "policy_version_id": version, "scope": "merchant_profile",
                               "subject_id": profile, **{k: values[k] for k in ("priority", "valid_from", "reason")}})
 
     def catalog(self) -> dict[str, dict]:
@@ -189,7 +189,7 @@ class Onboarding:
                              body={"template_code": template["code"], "agreement_type": _AGREEMENT_TYPE,
                                    "merchant_profile_id": profile, "guaranteed_limit_currency": "IRR",
                                    "required_acceptance_count": 1, "merchant_terms":
-                                   {"plan_ids": [p["financing_plan_id"] for p in plans.values()],
+                                   {"financing_plan_ids": [p["financing_plan_id"] for p in plans.values()],
                                     "purchase_channels": [self.cfg["channel"]]}})
         agreement = issued["agreement_id"]
         authority = self.cfg["signing_authority"]
@@ -236,16 +236,16 @@ class Onboarding:
             requestable = rows[0].get("rule", {}).get("requestable") is True
             if requestable:
                 self.mutate(f"financing.{code}.request", "financing", "request",
-                            body={"plan_code": code, "financing_plan_version_id": plan["financing_plan_version_id"]})
+                            body={"financing_plan_code": code, "financing_plan_version_id": plan["financing_plan_version_id"]})
             self.mutate(f"financing.{code}.approve", "financing", "approve",
                         params={"merchant_profile_id": profile, **plan},
                         body={"financing_plan_version_id": plan["financing_plan_version_id"]})
-        self.mutate("channel.request", "channel", "request", body={"channel": channel})
+        self.mutate("channel.request", "channel", "request", body={"purchase_channel": channel})
         self.mutate("channel.approve", "channel", "approve",
-                    params={"channel": channel, "merchant_profile_id": profile})
+                    params={"purchase_channel": channel, "merchant_profile_id": profile})
         chosen = plans[self.cfg["commercial_terms_plan_code"]]
         proposal = self.mutate("terms.propose", "terms", "propose", params={"merchant_profile_id": profile},
-                               body={"agreement_id": agreement, "channel": channel, "terms": self.cfg["commercial_terms"],
+                               body={"agreement_id": agreement, "purchase_channel": channel, "terms": {("max_purchase_amount_minor" if k == "max_amount_minor" else k): v for k, v in self.cfg["commercial_terms"].items()},
                                      "reason": self.cfg["commercial_reason"],
                                      "financing_plan_version_id": chosen["financing_plan_version_id"]})
         self.mutate("terms.approve", "terms", "approve",
@@ -288,7 +288,7 @@ class Onboarding:
         self.policies(profile)
         agreement = self.agreement(profile, plans)
         self.mutate("participation.activate", "participation", "activate",
-                    params=submitted, body={"outlet_id": outlet})
+                    params=submitted, body={"external_outlet_id": outlet})
         self.approval(profile, plans, agreement, status)
         state = object_at(self.read("readiness", "status"), "data")
         readiness = object_at(state, "readiness")
@@ -304,7 +304,7 @@ class Onboarding:
             raise FlowError("terminal provisioning requires an explicit new private --credential-output file")
         validate_output(credential_output)
         operation = self.flows["terminal"].OPERATIONS["provision"]
-        response = self.session.perform(operation, params={"external_outlet_id": outlet}, body={"channel": channel},
+        response = self.session.perform(operation, params={"external_outlet_id": outlet}, body={"purchase_channel": channel},
                                         label="Provision terminal and write the issued key privately",
                                         replay_key=self.id("terminal.provision"))
         credential = object_at(response, "data").get("api_key")

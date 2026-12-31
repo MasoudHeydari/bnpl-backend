@@ -74,10 +74,10 @@ func TestE2E_FakeProviderMerchantOnboarding(t *testing.T) {
 		return out
 	}
 
-	provision(withoutHeader(headers, header.AuthMerchantID), `{"channel":"online"}`, http.StatusUnauthorized)
+	provision(withoutHeader(headers, header.AuthMerchantID), `{"purchase_channel":"online"}`, http.StatusUnauthorized)
 	provision(headers, `{}`, http.StatusUnprocessableEntity)
-	provision(headers, `{"channel":"payment_link"}`, http.StatusUnprocessableEntity)
-	issued := provision(headers, `{"channel":"online"}`, http.StatusCreated)
+	provision(headers, `{"purchase_channel":"payment_link"}`, http.StatusUnprocessableEntity)
+	issued := provision(headers, `{"purchase_channel":"online"}`, http.StatusCreated)
 	require.Equal(t, "no-store", issued.Header().Get("Cache-Control"))
 	var first merchantterminalrs.ProvisionSuccessSchema
 	err := json.Unmarshal(issued.Body.Bytes(), &first)
@@ -86,14 +86,14 @@ func TestE2E_FakeProviderMerchantOnboarding(t *testing.T) {
 	require.False(t, first.Data.Replayed)
 	require.Equal(t, onboarded.merchant, first.Data.ExternalMerchantID)
 
-	replayed := provision(headers, `{"channel":"online"}`, http.StatusOK)
+	replayed := provision(headers, `{"purchase_channel":"online"}`, http.StatusOK)
 	var replay merchantterminalrs.ProvisionSuccessSchema
 	err = json.Unmarshal(replayed.Body.Bytes(), &replay)
 	require.NoError(t, err)
 	require.True(t, replay.Data.Replayed)
 	require.Equal(t, first.Data.TerminalID, replay.Data.TerminalID)
 	require.True(t, first.Data.APIKey == replay.Data.APIKey, "an exact replay must recover the same credential")
-	provision(headers, `{"channel":"pos"}`, http.StatusConflict)
+	provision(headers, `{"purchase_channel":"pos"}`, http.StatusConflict)
 
 	get := httptest.NewRequest(http.MethodGet, path, nil)
 	for name, value := range headers {

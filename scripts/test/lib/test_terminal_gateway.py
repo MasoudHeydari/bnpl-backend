@@ -24,7 +24,7 @@ class GatewayTerminalSessionTest(unittest.TestCase):
             with patch.object(session._client, "exchange", return_value=(200, "application/json", b"{}")) as exchange:
                 session.request("GET", "/api/v1/merchant", actor="merchant")
                 session.request(
-                    "POST", TERMINAL, actor="merchant", body={"channel": "online"},
+                    "POST", TERMINAL, actor="merchant", body={"purchase_channel": "online"},
                     headers={"Idempotency-Key": "synthetic"},
                 )
                 for call in exchange.call_args_list:
@@ -33,7 +33,7 @@ class GatewayTerminalSessionTest(unittest.TestCase):
                     self.assertEqual(request.host, "gateway.example:8443")
                     self.assertEqual(headers["authorization"], "Bearer header.claim.signature")
                     self.assertFalse(any(h.startswith("x-auth-") for h in headers))
-                self.assertEqual(json.loads(exchange.call_args.args[0].data), {"channel": "online"})
+                self.assertEqual(json.loads(exchange.call_args.args[0].data), {"purchase_channel": "online"})
 
     def test_partner_probe_has_no_merchant_jwt(self):
         session = self.session()

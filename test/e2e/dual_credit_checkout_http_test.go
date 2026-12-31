@@ -371,7 +371,7 @@ func (c onboardingHTTP) allowDualCreditPlan(
 	// The official catalog keeps these two plans visible but not
 	// self-service requestable. Staff may decide their exact version via HTTP.
 	c.post("/merchant/financing-eligibilities", merchant, map[string]any{
-		"command_id": uuid.New(), "plan_code": plan.code, "financing_plan_version_id": plan.version,
+		"command_id": uuid.New(), "financing_plan_code": plan.code, "financing_plan_version_id": plan.version,
 	}, http.StatusConflict)
 	c.post("/admin/merchant/financing-eligibilities/"+profile.String()+"/financing-plans/"+plan.plan.String()+"/approve",
 		checker, map[string]any{"command_id": uuid.New(), "financing_plan_version_id": plan.version}, http.StatusOK)
@@ -618,7 +618,7 @@ func (m dualCreditHTTP) prepareDeferred(order string, plan dualCreditPlan) dualC
 	require.Zero(t, *selected.Offer.PayableNowAmountMinor)
 	callDevelopmentControlBusiness(t, m.business, fakePartnerRequest{
 		method: http.MethodPost, path: hosted.path + "/otp-challenges", status: http.StatusOK,
-		body: fmt.Sprintf(`{"evaluation_generation":%d}`, selected.Generation),
+		body: fmt.Sprintf(`{"expected_evaluation_generation":%d}`, selected.Generation),
 	})
 	body := m.control.request(t, developmentControlHTTPCall{
 		method: http.MethodPost, path: "/control/otp", token: m.control.token, origin: m.control.baseURL,
@@ -632,7 +632,7 @@ func (m dualCreditHTTP) prepareDeferred(order string, plan dualCreditPlan) dualC
 	return dualCreditConfirmation{hosted: hosted, call: fakePartnerRequest{
 		method: http.MethodPost, path: hosted.path + "/confirm",
 		headers: map[string]string{"Idempotency-Key": "dual-credit-confirm-" + hosted.token},
-		body:    fmt.Sprintf(`{"evaluation_generation":%d,"otp":%q}`, selected.Generation, otp.Code),
+		body:    fmt.Sprintf(`{"expected_evaluation_generation":%d,"otp_code":%q}`, selected.Generation, otp.Code),
 	}}
 }
 

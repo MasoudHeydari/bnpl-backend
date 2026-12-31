@@ -17,7 +17,7 @@ func TestMerchantTermsRequestPreservesBindingContract(t *testing.T) {
 			var old agreementuc.MerchantTermsProposal
 			var got merchantTermsRequest
 			oldErr := binding.JSON.Bind(httptest.NewRequest("POST", "/", strings.NewReader(raw)), &old)
-			err := binding.JSON.Bind(httptest.NewRequest("POST", "/", strings.NewReader(raw)), &got)
+			err := binding.JSON.Bind(httptest.NewRequest("POST", "/", strings.NewReader(strings.ReplaceAll(raw, `"plan_ids"`, `"financing_plan_ids"`))), &got)
 			require.Equal(t, oldErr == nil, err == nil)
 			if oldErr == nil {
 				require.Equal(t, old, got.input())

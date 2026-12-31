@@ -19,7 +19,20 @@ func comparePolicyInput[T any, R any](t *testing.T, mapper func(R) T, samples ..
 		oldDecoder.DisallowUnknownFields()
 		oldErr := oldDecoder.Decode(&before)
 		var request R
-		newDecoder := json.NewDecoder(strings.NewReader(sample))
+		newSample := sample
+		switch any(request).(type) {
+		case definitionRequest:
+			newSample = strings.NewReplacer(`"id":`, `"policy_id":`, `"family":`, `"family_code":`).Replace(sample)
+		case versionRequest:
+			newSample = strings.ReplaceAll(sample, `"id":`, `"policy_version_id":`)
+		case assignmentRequest:
+			newSample = strings.NewReplacer(`"id":`, `"assignment_id":`, `"version_id":`, `"policy_version_id":`).Replace(sample)
+		case reorderRequest:
+			newSample = strings.NewReplacer(`"family":`, `"family_code":`, `"replacement_id":`, `"replacement_assignment_id":`).Replace(sample)
+		case runtimeSimulationRequest:
+			newSample = strings.NewReplacer(`"Type":`, `"type":`, `"ID":`, `"id":`).Replace(sample)
+		}
+		newDecoder := json.NewDecoder(strings.NewReader(newSample))
 		newDecoder.DisallowUnknownFields()
 		newErr := newDecoder.Decode(&request)
 		require.Equal(t, oldErr == nil, newErr == nil, "sample: %s", sample)
@@ -54,7 +67,7 @@ func TestPolicyResponseProjectionPreservesWire(t *testing.T) {
 		require.NoError(t, err)
 		after, err := json.Marshal(toRuntimeSimulationResultResponse(out))
 		require.NoError(t, err)
-		require.JSONEq(t, string(before), string(after))
+		require.JSONEq(t, strings.ReplaceAll(string(before), `"family":`, `"family_code":`), string(after))
 	}
 	var result policymanagementuc.SimulationResult
 	result.Configuration = json.RawMessage("{\"decimal\":1.25}")
@@ -63,7 +76,7 @@ func TestPolicyResponseProjectionPreservesWire(t *testing.T) {
 	require.NoError(t, err)
 	after, err := json.Marshal(toSimulationResultResponse(result))
 	require.NoError(t, err)
-	require.JSONEq(t, string(before), string(after))
+	require.JSONEq(t, strings.ReplaceAll(string(before), `"family":`, `"family_code":`), string(after))
 }
 
 // Assert bytes, not JSONEq's floating-point number comparison: large IRR
@@ -88,6 +101,31 @@ func TestRuntimeSimulationTransportPreservesRawBytes(t *testing.T) {
 	require.NoError(t, err)
 	after, err = json.Marshal(toRuntimeSimulationResultResponse(result))
 	require.NoError(t, err)
-	require.Equal(t, before, after)
+	require.Equal(t, strings.ReplaceAll(string(before), `"family":`, `"family_code":`), string(after))
 	require.Contains(t, string(after), raw)
+}
+
+func TestFixedPolicyJSONMemberNames(t *testing.T) {
+	raw, err := json.Marshal(termsResponse{
+		Limits: merchantSelfDeclarationResponse{MaxAmountMinor: 18446744073709551615},
+	})
+	require.NoError(t, err)
+
+	var object map[string]json.RawMessage
+	require.NoError(t, json.Unmarshal(raw, &object))
+	for _, field := range []string{"limits", "funding_models", "settlement_models", "currencies", "risk_tier", "jurisdiction", "credit_kinds"} {
+		require.Contains(t, object, field)
+	}
+
+	require.NotContains(t, object, "Limits")
+	var limits map[string]json.RawMessage
+	require.NoError(t, json.Unmarshal(object["limits"], &limits))
+	require.Equal(t, "18446744073709551615", string(limits["max_amount_minor"]))
+	require.NotContains(t, limits, "MaxAmountMinor")
+
+	var scope runtimeScopeRequest
+	require.NoError(t, json.Unmarshal([]byte(`{"type":"global","id":"*"}`), &scope))
+	raw, err = json.Marshal(scope)
+	require.NoError(t, err)
+	require.JSONEq(t, `{"type":"global","id":"*"}`, string(raw))
 }

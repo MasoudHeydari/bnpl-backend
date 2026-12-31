@@ -10,7 +10,7 @@ is CLI, process environment, suite file, then safe defaults.
 Use `list` first and select a channel actually available to the workspace.
 The API model enumerates `online`, `pos`, and `payment_link`; not every
 channel is eligible for a given outlet or merchant. Submit `request` with
-`{"channel":"online"}` only when the actual catalog allows it.
+`{"purchase_channel":"online"}` only when the actual catalog allows it.
 Supply an explicit stable Idempotency-Key for replaying the request.
 
 | Operations | Route under /api/v1 | Permission |

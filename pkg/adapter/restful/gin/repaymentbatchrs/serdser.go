@@ -27,7 +27,7 @@ type statusResponse struct {
 	SepRetry           *sepRetrySelectionResponse    `json:"sep_retry,omitempty"`
 	ProviderOutcome    extcollection.ProviderOutcome `json:"provider_outcome,omitempty" swaggertype:"string" enums:"not_started,pending,unknown,succeeded,failed,reversed"`
 	PostingOutcome     extcollection.PostingOutcome  `json:"posting_outcome,omitempty" swaggertype:"string" enums:"not_posted,pending,posted,reversal_pending,reversed"`
-	ReplacementCreated *bool                         `json:"replacement_created,omitempty"`
+	ReplacementCreated *bool                         `json:"replacement_attempt_created,omitempty"`
 }
 
 type sepRetrySelectionResponse struct {
@@ -42,7 +42,7 @@ type retryRequest struct {
 	SelectionID       uuid.UUID          `json:"selection_id" binding:"required"`
 	Mode              model.SepRetryMode `json:"mode" binding:"required"`
 	DisclosureVersion string             `json:"disclosure_version" binding:"required"`
-	Confirmed         bool               `json:"customer_confirmed_retry" binding:"required"`
+	Confirmed         bool               `json:"retry_confirmed" binding:"required"`
 }
 
 func toCustomerPaymentResponse(ctx context.Context, view repaymentbatchuc.CustomerPaymentObservation) statusResponse {

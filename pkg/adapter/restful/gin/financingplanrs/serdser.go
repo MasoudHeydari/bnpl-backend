@@ -36,12 +36,12 @@ type financingScheduleEntryRequest struct {
 
 	// Months is the month offset; only for MonthsAfterPurchaseFinancingDue.
 	Months int `json:"months,omitempty"`
-} // @name model.FinancingScheduleEntry
+} // @name financingplanrs.FinancingScheduleEntryRequestSchema
 
 type financingScheduleRequest struct {
 	// Installments lists one entry per installment in sequence order.
 	Installments []financingScheduleEntryRequest `json:"installments"`
-} // @name model.FinancingSchedule
+} // @name financingplanrs.FinancingScheduleRequestSchema
 
 func (r *financingScheduleRequest) input() *model.FinancingSchedule {
 	if r == nil {
@@ -83,7 +83,7 @@ type planResponse struct {
 
 type versionResponse struct {
 	ID                     model.FinancingPlanVersionID `json:"id" swaggertype:"string" format:"uuid" example:"8e1a2b3c-4d5e-4f6a-8b7c-9d0e1f2a3b4c"`
-	PlanID                 model.FinancingPlanID        `json:"plan_id" swaggertype:"string" format:"uuid" example:"7f3d9a10-2b4c-4e5f-9a6b-1c2d3e4f5a6b"`
+	PlanID                 model.FinancingPlanID        `json:"financing_plan_id" swaggertype:"string" format:"uuid" example:"7f3d9a10-2b4c-4e5f-9a6b-1c2d3e4f5a6b"`
 	Version                int                          `json:"version" example:"1"`
 	InstallmentCount       int                          `json:"installment_count" example:"4"`
 	InitialPaymentRequired bool                         `json:"initial_payment_required" example:"true"`

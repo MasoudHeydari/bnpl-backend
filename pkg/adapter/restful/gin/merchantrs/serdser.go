@@ -39,7 +39,7 @@ type profileResponse struct {
 	FundingModels    []model.FundingModel    `json:"funding_models"`
 	SettlementModels []model.SettlementModel `json:"settlement_models"`
 	Currencies       []model.Currency        `json:"currencies"`
-	MaxAmountMinor   uint64                  `json:"max_amount_minor" example:"500000000"`
+	MaxAmountMinor   uint64                  `json:"max_purchase_amount_minor" example:"500000000"`
 	Currency         model.Currency          `json:"currency" example:"IRR"`
 	MaxTenureMonths  uint                    `json:"max_tenure_months" example:"12"`
 	Jurisdiction     model.Jurisdiction      `json:"jurisdiction" example:"IR"`
@@ -126,7 +126,7 @@ func parsePaginationMode(c *gin.Context) (merchantuc.PaginationMode, bool) {
 
 type outletResponse struct {
 	ID       uuid.UUID              `json:"id" example:"3fa85f64-5717-4562-b3fc-2c963f66afa6" format:"uuid"`
-	OutletID model.ExternalOutletID `json:"outlet_id" example:"6ba7b811-9dad-11d1-80b4-00c04fd430c8" format:"uuid"`
+	OutletID model.ExternalOutletID `json:"external_outlet_id" example:"6ba7b811-9dad-11d1-80b4-00c04fd430c8" format:"uuid"`
 	// DisplayName is a cached projection of the Merchant Service outlet name, not a source of truth.
 	DisplayName          string                 `json:"display_name" example:"Tehran Main Store"`
 	Presences            []model.OutletPresence `json:"presences"`
@@ -259,16 +259,16 @@ type salePayoutObservationResponse struct {
 type pointSaleResponse struct {
 	PayoutObservations     []salePayoutObservationResponse  `json:"payout_observations"`
 	ReceiptID              model.ContractID                 `json:"receipt_id" swaggertype:"string" format:"uuid"`
-	PointID                *model.MerchantAcceptancePointID `json:"point_id" swaggertype:"string" format:"uuid"`
-	PlanID                 *model.FinancingPlanID           `json:"plan_id" swaggertype:"string" format:"uuid"`
-	PlanVersionID          *model.FinancingPlanVersionID    `json:"plan_version_id" swaggertype:"string" format:"uuid"`
-	PlanCode               *string                          `json:"plan_code"`
+	PointID                *model.MerchantAcceptancePointID `json:"acceptance_point_id" swaggertype:"string" format:"uuid"`
+	PlanID                 *model.FinancingPlanID           `json:"financing_plan_id" swaggertype:"string" format:"uuid"`
+	PlanVersionID          *model.FinancingPlanVersionID    `json:"financing_plan_version_id" swaggertype:"string" format:"uuid"`
+	PlanCode               *string                          `json:"financing_plan_code"`
 	CreditKind             *model.CreditKind                `json:"credit_kind"`
 	MerchantDisplayName    *string                          `json:"merchant_display_name"`
 	Description            *string                          `json:"description,omitempty" i18n:"verbatim"`
-	UpfrontReceivedMinor   *uint64                          `json:"upfront_received_minor"`
+	UpfrontReceivedMinor   *uint64                          `json:"upfront_received_amount_minor"`
 	FinancedAmountMinor    *uint64                          `json:"financed_amount_minor"`
-	SettlementPayableMinor *uint64                          `json:"settlement_payable_minor"`
+	SettlementPayableMinor *uint64                          `json:"settlement_payable_amount_minor"`
 	// Plan status is not payout status; see settlement details for actual payout evidence.
 	SettlementPlanStatus *model.MerchantSettlementPlanStatus `json:"settlement_plan_status"`
 }

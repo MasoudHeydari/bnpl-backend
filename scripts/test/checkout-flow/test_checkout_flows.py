@@ -111,7 +111,7 @@ class CheckoutFlowTests(unittest.TestCase):
             ("GET", partner), ("GET", hosted), ("POST", hosted + "/confirm"),
             ("GET", hosted + "/confirmation-status"), ("GET", partner), ("POST", partner + "/verify"),
         ])
-        self.assertEqual(calls[2][3], {"evaluation_generation": 3, "otp": CODE})
+        self.assertEqual(calls[2][3], {"expected_evaluation_generation": 3, "otp_code": CODE})
         self.assertIsNone(calls[2][2].get("X-Api-Key"))
         self.assertEqual(calls[-1][2]["X-Api-Key"], KEY)
         self.assertEqual(calls[-1][3], {"merchant_order_id": "order"})
@@ -151,9 +151,9 @@ class CheckoutFlowTests(unittest.TestCase):
         for _, _, headers, payload in calls:
             self.assertFalse(any(name.lower().startswith("x-auth-") for name in headers))
             if isinstance(payload, dict):
-                self.assertNotIn("customer_phone", payload)
+                self.assertNotIn("customer_phone_number", payload)
         self.assertEqual(calls[3][3], {"credit_kind": "pay_next_month", "expected_evaluation_generation": 1})
-        self.assertEqual(calls[4][3], {"evaluation_generation": 2})
+        self.assertEqual(calls[4][3], {"expected_evaluation_generation": 2})
         for value in (TOKEN, LINK):
             self.assertIn(value, log)
 
@@ -175,7 +175,7 @@ class CheckoutFlowTests(unittest.TestCase):
         self.assertEqual([entry[:2] for entry in calls], [("POST", PARTNER), ("POST", PARTNER)])
         self.assertEqual(calls[0][3], calls[1][3])
         self.assertEqual(calls[1][3]["idempotency_key"], "stable-23")
-        self.assertEqual(calls[1][3]["outlet_id"], OUTLET)
+        self.assertEqual(calls[1][3]["external_outlet_id"], OUTLET)
         for value in (TOKEN, KEY, "+989120000123"):
             self.assertIn(value, log)
 

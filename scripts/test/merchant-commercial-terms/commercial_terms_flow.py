@@ -14,7 +14,7 @@ _REVIEW = _PROPOSALS + "/{commercial_terms_proposal_id}/review"
 OPERATIONS = {
     "propose": Operation(
         "POST", _PROPOSALS, "maker", (200, 201),
-        ("command_id", "agreement_id", "financing_plan_version_id", "channel", "terms", "reason"),
+        ("command_id", "agreement_id", "financing_plan_version_id", "purchase_channel", "terms", "reason"),
         save={"commercial_terms_proposal_id": "data.proposal_id"},
     ),
     "approve": Operation(

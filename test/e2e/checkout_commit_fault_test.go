@@ -306,10 +306,10 @@ func prepareLinkCommitFaultFixture(t *testing.T, point bool) checkoutCommitFixtu
 		auth["Idempotency-Key"] = uuid.NewString()
 		base := "/api/v1/payment-links/"
 		created := callPaymentLinkAcceptance(t, engine, paymentLinkAcceptanceRequest{method: http.MethodPost, path: base + fx.publicToken + "/checkout-sessions", auth: auth, status: http.StatusCreated, body: `{"requested_amount_minor":10000000,"currency":"IRR"}`})
-		path = base + "checkout/sessions/" + created.Token
-		selected := callPaymentLinkAcceptance(t, engine, paymentLinkAcceptanceRequest{method: http.MethodPut, path: path + "/selection", auth: auth, status: http.StatusOK, body: fmt.Sprintf(`{"plan_version_id":%q,"expected_evaluation_generation":%d}`, fx.planVersion.String(), created.EvaluationGeneration)})
+		path = base + "checkout-sessions/" + created.Token
+		selected := callPaymentLinkAcceptance(t, engine, paymentLinkAcceptanceRequest{method: http.MethodPut, path: path + "/selection", auth: auth, status: http.StatusOK, body: fmt.Sprintf(`{"financing_plan_version_id":%q,"expected_evaluation_generation":%d}`, fx.planVersion.String(), created.EvaluationGeneration)})
 		auth["Idempotency-Key"] = uuid.NewString()
-		out := callPaymentLinkAcceptance(t, engine, paymentLinkAcceptanceRequest{method: http.MethodPost, path: path + "/confirm", auth: auth, status: http.StatusOK, body: fmt.Sprintf(`{"evaluation_generation":%d}`, selected.EvaluationGeneration)})
+		out := callPaymentLinkAcceptance(t, engine, paymentLinkAcceptanceRequest{method: http.MethodPost, path: path + "/confirm", auth: auth, status: http.StatusOK, body: fmt.Sprintf(`{"expected_evaluation_generation":%d}`, selected.EvaluationGeneration)})
 		require.True(t, out.PaymentRequired)
 		require.NoError(t, db.QueryRow(t.Context(), `SELECT id,evaluation_generation FROM bnpl.checkout_sessions WHERE public_token=$1`, created.Token).Scan(&session, &generation))
 	} else {
@@ -357,7 +357,7 @@ func prepareLinkCommitFaultFixture(t *testing.T, point bool) checkoutCommitFixtu
 	fresh()
 	fx := checkoutCommitFixture{db: db, pool: p, observer: obs, session: session, fresh: fresh}
 	fx.confirm = func(key string) error {
-		request := httptest.NewRequest(http.MethodPost, path+"/confirm", strings.NewReader(fmt.Sprintf(`{"evaluation_generation":%d}`, generation)))
+		request := httptest.NewRequest(http.MethodPost, path+"/confirm", strings.NewReader(fmt.Sprintf(`{"expected_evaluation_generation":%d}`, generation)))
 		request.Header.Set("Content-Type", "application/json")
 		for name, val := range auth {
 			request.Header.Set(name, val)

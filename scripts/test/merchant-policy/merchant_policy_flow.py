@@ -17,13 +17,13 @@ OPERATIONS = {
     "list": Operation("GET", _DEFINITIONS, "checker"),
     "get": Operation("GET", _POLICY, "checker"),
     "create": Operation(
-        "POST", _DEFINITIONS, "maker", required=("id", "family", "code", "name"),
+        "POST", _DEFINITIONS, "maker", required=("policy_id", "family_code", "code", "name"),
         save={"policy_definition_id": "data.id"},
     ),
     "list-versions": Operation("GET", _POLICY + "/versions", "checker"),
     "get-version": Operation("GET", _VERSION, "checker"),
     "create-version": Operation(
-        "POST", _POLICY + "/versions", "maker", required=("id", "command_id", "version", "configuration"),
+        "POST", _POLICY + "/versions", "maker", required=("policy_version_id", "command_id", "version", "configuration"),
         save={"policy_version_id": "data.id"},
     ),
     "edit-draft": Operation(
@@ -35,7 +35,7 @@ OPERATIONS = {
     "list-assignments": Operation("GET", _ASSIGN, "checker"),
     "assign": Operation(
         "POST", _ASSIGN, "checker",
-        required=("id", "version_id", "scope", "subject_id", "priority", "valid_from", "reason"),
+        required=("assignment_id", "policy_version_id", "scope", "subject_id", "priority", "valid_from", "reason"),
         save={"policy_assignment_id": "data.id"},
     ),
     "expire-assignment": Operation(

@@ -71,13 +71,13 @@ func partnerCreateInputWithPhone(t *testing.T, customerPhone string) (checkoutse
 	c, _ := gin.CreateTestContext(w)
 
 	payload, err := json.Marshal(map[string]any{
-		"outlet_id":              outletID.String(),
-		"merchant_order_id":      "order-1",
-		"idempotency_key":        "attempt-1",
-		"customer_phone":         customerPhone,
-		"return_destination":     "storefront",
-		"requested_amount_minor": 150000,
-		"currency":               "IRR",
+		"external_outlet_id":      outletID.String(),
+		"merchant_order_id":       "order-1",
+		"idempotency_key":         "attempt-1",
+		"customer_phone_number":   customerPhone,
+		"return_destination_name": "storefront",
+		"requested_amount_minor":  150000,
+		"currency":                "IRR",
 	})
 	require.NoError(t, err)
 

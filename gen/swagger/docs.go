@@ -8986,7 +8986,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/creditallocationuc.DefaultInput"
+                            "$ref": "#/definitions/creditallocationrs.DefaultRequestSchema"
                         }
                     }
                 ],
@@ -9478,7 +9478,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/creditallocationuc.RuleInput"
+                            "$ref": "#/definitions/creditallocationrs.RuleRequestSchema"
                         }
                     }
                 ],
@@ -9989,7 +9989,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/creditallocationuc.EligibilityInput"
+                            "$ref": "#/definitions/creditallocationrs.EligibilityRequestSchema"
                         }
                     },
                     {
@@ -10242,7 +10242,7 @@ const docTemplate = `{
                         "schema": {
                             "type": "array",
                             "items": {
-                                "$ref": "#/definitions/creditallocationuc.EligibilityInput"
+                                "$ref": "#/definitions/creditallocationrs.EligibilityRequestSchema"
                             }
                         }
                     },
@@ -11516,7 +11516,22 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/serdser.SuccessResponse"
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/serdser.SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/definitions/policymanagementrs.decisionReasonResponse"
+                                            }
+                                        }
+                                    }
+                                }
+                            ]
                         },
                         "headers": {
                             "X-Correlation-Id": {
@@ -20797,7 +20812,22 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/serdser.SuccessResponse"
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/serdser.SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/definitions/policymanagementrs.managedPolicyResponse"
+                                            }
+                                        }
+                                    }
+                                }
+                            ]
                         },
                         "headers": {
                             "X-Correlation-Id": {
@@ -21030,7 +21060,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/policymanagementuc.DefinitionInput"
+                            "$ref": "#/definitions/policymanagementrs.DefinitionRequestSchema"
                         }
                     }
                 ],
@@ -21038,7 +21068,19 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/serdser.SuccessResponse"
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/serdser.SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/policymanagementrs.managedPolicyResponse"
+                                        }
+                                    }
+                                }
+                            ]
                         },
                         "headers": {
                             "X-Correlation-Id": {
@@ -21281,7 +21323,22 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/serdser.SuccessResponse"
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/serdser.SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/definitions/policymanagementrs.managedPolicyAssignmentResponse"
+                                            }
+                                        }
+                                    }
+                                }
+                            ]
                         },
                         "headers": {
                             "X-Correlation-Id": {
@@ -21514,7 +21571,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/policymanagementuc.AssignmentInput"
+                            "$ref": "#/definitions/policymanagementrs.AssignmentRequestSchema"
                         }
                     }
                 ],
@@ -21522,7 +21579,19 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/serdser.SuccessResponse"
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/serdser.SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/policymanagementrs.managedPolicyAssignmentResponse"
+                                        }
+                                    }
+                                }
+                            ]
                         },
                         "headers": {
                             "X-Correlation-Id": {
@@ -21757,7 +21826,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/policymanagementuc.ReorderInput"
+                            "$ref": "#/definitions/policymanagementrs.ReorderRequestSchema"
                         }
                     }
                 ],
@@ -21765,7 +21834,22 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/serdser.SuccessResponse"
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/serdser.SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/definitions/policymanagementrs.managedPolicyAssignmentResponse"
+                                            }
+                                        }
+                                    }
+                                }
+                            ]
                         },
                         "headers": {
                             "X-Correlation-Id": {
@@ -22007,7 +22091,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/policymanagementuc.ExpireInput"
+                            "$ref": "#/definitions/policymanagementrs.ExpireRequestSchema"
                         }
                     }
                 ],
@@ -22015,7 +22099,19 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/serdser.SuccessResponse"
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/serdser.SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/policymanagementrs.managedPolicyAssignmentResponse"
+                                        }
+                                    }
+                                }
+                            ]
                         },
                         "headers": {
                             "X-Correlation-Id": {
@@ -22246,7 +22342,22 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/serdser.SuccessResponse"
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/serdser.SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/definitions/policymanagementrs.familyDescriptionResponse"
+                                            }
+                                        }
+                                    }
+                                }
+                            ]
                         },
                         "headers": {
                             "X-Correlation-Id": {
@@ -22488,7 +22599,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/policymanagementuc.SimulationInput"
+                            "$ref": "#/definitions/policymanagementrs.SimulationRequestSchema"
                         }
                     }
                 ],
@@ -22496,7 +22607,19 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/serdser.SuccessResponse"
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/serdser.SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/policymanagementrs.simulationResultResponse"
+                                        }
+                                    }
+                                }
+                            ]
                         },
                         "headers": {
                             "X-Correlation-Id": {
@@ -22738,7 +22861,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/policymanagementuc.RuntimeSimulationInput"
+                            "$ref": "#/definitions/policymanagementrs.RuntimeSimulationRequestSchema"
                         }
                     }
                 ],
@@ -22754,7 +22877,7 @@ const docTemplate = `{
                                     "type": "object",
                                     "properties": {
                                         "data": {
-                                            "$ref": "#/definitions/policymanagementuc.RuntimeSimulationResult"
+                                            "$ref": "#/definitions/policymanagementrs.RuntimeSimulationResultResponseSchema"
                                         }
                                     }
                                 }
@@ -23020,7 +23143,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/policymanagementuc.ValidateInput"
+                            "$ref": "#/definitions/policymanagementrs.ValidateRequestSchema"
                         }
                     }
                 ],
@@ -23028,7 +23151,19 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/serdser.SuccessResponse"
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/serdser.SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/policymanagementrs.validationResponse"
+                                        }
+                                    }
+                                }
+                            ]
                         },
                         "headers": {
                             "X-Correlation-Id": {
@@ -23266,7 +23401,19 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/serdser.SuccessResponse"
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/serdser.SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/policymanagementrs.managedPolicyResponse"
+                                        }
+                                    }
+                                }
+                            ]
                         },
                         "headers": {
                             "X-Correlation-Id": {
@@ -23516,7 +23663,22 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/serdser.SuccessResponse"
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/serdser.SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/definitions/policymanagementrs.managedPolicyVersionResponse"
+                                            }
+                                        }
+                                    }
+                                }
+                            ]
                         },
                         "headers": {
                             "X-Correlation-Id": {
@@ -23756,7 +23918,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/policymanagementuc.VersionInput"
+                            "$ref": "#/definitions/policymanagementrs.VersionRequestSchema"
                         }
                     }
                 ],
@@ -23764,7 +23926,19 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/serdser.SuccessResponse"
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/serdser.SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/policymanagementrs.managedPolicyVersionResponse"
+                                        }
+                                    }
+                                }
+                            ]
                         },
                         "headers": {
                             "X-Correlation-Id": {
@@ -24009,7 +24183,19 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/serdser.SuccessResponse"
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/serdser.SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/policymanagementrs.managedPolicyVersionResponse"
+                                        }
+                                    }
+                                }
+                            ]
                         },
                         "headers": {
                             "X-Correlation-Id": {
@@ -24256,7 +24442,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/policymanagementuc.VersionInput"
+                            "$ref": "#/definitions/policymanagementrs.VersionRequestSchema"
                         }
                     }
                 ],
@@ -24264,7 +24450,19 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/serdser.SuccessResponse"
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/serdser.SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/policymanagementrs.managedPolicyVersionResponse"
+                                        }
+                                    }
+                                }
+                            ]
                         },
                         "headers": {
                             "X-Correlation-Id": {
@@ -24513,7 +24711,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/policymanagementuc.PublishInput"
+                            "$ref": "#/definitions/policymanagementrs.PublishRequestSchema"
                         }
                     }
                 ],
@@ -24521,7 +24719,19 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/serdser.SuccessResponse"
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/serdser.SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/policymanagementrs.managedPolicyVersionResponse"
+                                        }
+                                    }
+                                }
+                            ]
                         },
                         "headers": {
                             "X-Correlation-Id": {
@@ -42862,7 +43072,7 @@ const docTemplate = `{
                 "data": {
                     "type": "array",
                     "items": {
-                        "$ref": "#/definitions/model.SigningAuthority"
+                        "$ref": "#/definitions/agreementrs.signingAuthorityResponse"
                     }
                 },
                 "meta": {
@@ -42874,7 +43084,7 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "data": {
-                    "$ref": "#/definitions/model.SigningAuthority"
+                    "$ref": "#/definitions/agreementrs.signingAuthorityResponse"
                 },
                 "meta": {
                     "$ref": "#/definitions/serdser.SuccessMetaNoPagination"
@@ -42903,6 +43113,29 @@ const docTemplate = `{
                 },
                 "meta": {
                     "$ref": "#/definitions/serdser.SuccessMetaNoPagination"
+                }
+            }
+        },
+        "agreementrs.MerchantTermsRequestSchema": {
+            "type": "object",
+            "properties": {
+                "commission_max_bps": {
+                    "$ref": "#/definitions/model.RateBPS"
+                },
+                "commission_min_bps": {
+                    "$ref": "#/definitions/model.RateBPS"
+                },
+                "financing_plan_ids": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "purchase_channels": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/model.PurchaseChannel"
+                    }
                 }
             }
         },
@@ -43117,13 +43350,13 @@ const docTemplate = `{
                 "governing_since": {
                     "type": "string"
                 },
+                "guaranteed_limit_amount_minor": {
+                    "type": "integer",
+                    "example": 0
+                },
                 "guaranteed_limit_currency": {
                     "type": "string",
                     "example": "IRR"
-                },
-                "guaranteed_limit_minor": {
-                    "type": "integer",
-                    "example": 0
                 },
                 "id": {
                     "type": "string",
@@ -43149,7 +43382,7 @@ const docTemplate = `{
                     ],
                     "example": "merchant"
                 },
-                "predecessor_id": {
+                "predecessor_agreement_id": {
                     "type": "string",
                     "format": "uuid"
                 },
@@ -43192,7 +43425,7 @@ const docTemplate = `{
                     "type": "string",
                     "example": "2026-12-05T00:00:00Z"
                 },
-                "valid_to": {
+                "valid_until": {
                     "type": "string",
                     "example": "2027-12-05T00:00:00Z"
                 }
@@ -43323,15 +43556,15 @@ const docTemplate = `{
                     "format": "uuid",
                     "example": "0d5f2d0e-3b0c-4b1e-9a77-6b2f4c1f9a10"
                 },
+                "guaranteed_limit_amount_minor": {
+                    "description": "GuaranteedLimitMinor is the guarantee ceiling in minor units; positive for guarantee agreements and zero otherwise.",
+                    "type": "integer",
+                    "example": 500000000
+                },
                 "guaranteed_limit_currency": {
                     "description": "GuaranteedLimitCurrency is the guarantee currency; it defaults to IRR.",
                     "type": "string",
                     "example": "IRR"
-                },
-                "guaranteed_limit_minor": {
-                    "description": "GuaranteedLimitMinor is the guarantee ceiling in minor units; positive for guarantee agreements and zero otherwise.",
-                    "type": "integer",
-                    "example": 500000000
                 },
                 "merchant_profile_id": {
                     "description": "MerchantProfileID is the BNPL merchant profile of a merchant agreement.",
@@ -43342,11 +43575,11 @@ const docTemplate = `{
                     "description": "MerchantTerms selects plans/channels and optional accepted commission bounds.",
                     "allOf": [
                         {
-                            "$ref": "#/definitions/agreementuc.MerchantTermsProposal"
+                            "$ref": "#/definitions/agreementrs.MerchantTermsRequestSchema"
                         }
                     ]
                 },
-                "predecessor_id": {
+                "predecessor_agreement_id": {
                     "description": "PredecessorID is required for a renewal, replacement, or addendum.",
                     "type": "string",
                     "format": "uuid"
@@ -43369,7 +43602,7 @@ const docTemplate = `{
                     "type": "string",
                     "example": "2026-12-05T00:00:00Z"
                 },
-                "valid_to": {
+                "valid_until": {
                     "description": "ValidTo is the optional end of the validity window.",
                     "type": "string",
                     "example": "2027-12-05T00:00:00Z"
@@ -43380,8 +43613,8 @@ const docTemplate = `{
             "type": "object",
             "required": [
                 "draft_id",
-                "draft_revision",
-                "merchant_id",
+                "expected_draft_revision",
+                "external_merchant_id",
                 "template_code"
             ],
             "properties": {
@@ -43389,10 +43622,10 @@ const docTemplate = `{
                     "type": "string",
                     "format": "uuid"
                 },
-                "draft_revision": {
+                "expected_draft_revision": {
                     "type": "integer"
                 },
-                "merchant_id": {
+                "external_merchant_id": {
                     "type": "string",
                     "format": "uuid"
                 },
@@ -43555,35 +43788,35 @@ const docTemplate = `{
         "agreementrs.reservePointAnnexRequest": {
             "type": "object",
             "required": [
+                "acceptance_point_id",
                 "expected_approval_revision",
-                "master_id",
+                "financing_plan_id",
+                "financing_plan_version_id",
+                "master_agreement_id",
                 "merchant_profile_id",
-                "plan_id",
-                "plan_version_id",
-                "point_id",
                 "template_code"
             ],
             "properties": {
+                "acceptance_point_id": {
+                    "type": "string",
+                    "format": "uuid"
+                },
                 "expected_approval_revision": {
                     "type": "integer"
                 },
-                "master_id": {
+                "financing_plan_id": {
+                    "type": "string",
+                    "format": "uuid"
+                },
+                "financing_plan_version_id": {
+                    "type": "string",
+                    "format": "uuid"
+                },
+                "master_agreement_id": {
                     "type": "string",
                     "format": "uuid"
                 },
                 "merchant_profile_id": {
-                    "type": "string",
-                    "format": "uuid"
-                },
-                "plan_id": {
-                    "type": "string",
-                    "format": "uuid"
-                },
-                "plan_version_id": {
-                    "type": "string",
-                    "format": "uuid"
-                },
-                "point_id": {
                     "type": "string",
                     "format": "uuid"
                 },
@@ -43601,6 +43834,77 @@ const docTemplate = `{
                 "command_id": {
                     "type": "string",
                     "format": "uuid"
+                }
+            }
+        },
+        "agreementrs.signingAuthorityResponse": {
+            "type": "object",
+            "properties": {
+                "authority_scope": {
+                    "type": "string"
+                },
+                "created_at": {
+                    "type": "string"
+                },
+                "evidence_reference": {
+                    "type": "string"
+                },
+                "evidence_sha256": {
+                    "type": "string"
+                },
+                "evidence_source": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "last_decision_id": {
+                    "type": "string"
+                },
+                "party_id": {
+                    "type": "string"
+                },
+                "party_type": {
+                    "$ref": "#/definitions/model.AgreementPartyType"
+                },
+                "reviewed_at": {
+                    "type": "string"
+                },
+                "reviewed_by": {
+                    "type": "string"
+                },
+                "scope": {
+                    "type": "object"
+                },
+                "status": {
+                    "$ref": "#/definitions/model.SigningAuthorityStatus"
+                },
+                "subject_id": {
+                    "type": "string"
+                },
+                "submitted_by": {
+                    "type": "string"
+                },
+                "supersedes_authority_id": {
+                    "type": "string"
+                },
+                "title": {
+                    "type": "string"
+                },
+                "updated_at": {
+                    "type": "string"
+                },
+                "valid_from": {
+                    "type": "string"
+                },
+                "valid_until": {
+                    "type": "string"
+                },
+                "validated_at": {
+                    "type": "string"
+                },
+                "validated_by": {
+                    "type": "string"
                 }
             }
         },
@@ -43640,7 +43944,7 @@ const docTemplate = `{
                     "type": "string",
                     "format": "uuid"
                 },
-                "supersedes_id": {
+                "supersedes_authority_id": {
                     "type": "string",
                     "format": "uuid"
                 },
@@ -43650,7 +43954,7 @@ const docTemplate = `{
                 "valid_from": {
                     "type": "string"
                 },
-                "valid_to": {
+                "valid_until": {
                     "type": "string"
                 }
             }
@@ -43788,29 +44092,6 @@ const docTemplate = `{
                 "version": {
                     "type": "integer",
                     "example": 1
-                }
-            }
-        },
-        "agreementuc.MerchantTermsProposal": {
-            "type": "object",
-            "properties": {
-                "commission_max_bps": {
-                    "$ref": "#/definitions/model.RateBPS"
-                },
-                "commission_min_bps": {
-                    "$ref": "#/definitions/model.RateBPS"
-                },
-                "plan_ids": {
-                    "type": "array",
-                    "items": {
-                        "type": "string"
-                    }
-                },
-                "purchase_channels": {
-                    "type": "array",
-                    "items": {
-                        "$ref": "#/definitions/model.PurchaseChannel"
-                    }
                 }
             }
         },
@@ -44382,15 +44663,12 @@ const docTemplate = `{
         "checkoutprojection.SepRetryRequest": {
             "type": "object",
             "required": [
-                "confirmed",
                 "disclosure_version",
                 "mode",
-                "previous_attempt_id"
+                "previous_attempt_id",
+                "retry_confirmed"
             ],
             "properties": {
-                "confirmed": {
-                    "type": "boolean"
-                },
                 "disclosure_version": {
                     "type": "string"
                 },
@@ -44408,6 +44686,9 @@ const docTemplate = `{
                 "previous_attempt_id": {
                     "type": "string",
                     "format": "uuid"
+                },
+                "retry_confirmed": {
+                    "type": "boolean"
                 }
             }
         },
@@ -44470,17 +44751,17 @@ const docTemplate = `{
             "type": "object",
             "required": [
                 "currency",
-                "customer_phone",
+                "customer_phone_number",
+                "external_outlet_id",
                 "merchant_order_id",
-                "outlet_id",
                 "requested_amount_minor",
-                "return_destination"
+                "return_destination_name"
             ],
             "properties": {
                 "currency": {
                     "$ref": "#/definitions/model.Currency"
                 },
-                "customer_phone": {
+                "customer_phone_number": {
                     "description": "CustomerPhone is the merchant-asserted customer phone. Its accepted format\nis determined by MerchantProfile.Jurisdiction in Core. REST does not\nTrimSpace or apply country-specific rules; max length is a generic bound.",
                     "type": "string",
                     "maxLength": 32,
@@ -44489,6 +44770,11 @@ const docTemplate = `{
                 "customer_reference": {
                     "type": "string",
                     "maxLength": 256
+                },
+                "external_outlet_id": {
+                    "description": "OutletID is the Merchant-owned selling point. The authenticated terminal\noutlet is authoritative; a mismatched body value is rejected.",
+                    "type": "string",
+                    "format": "uuid"
                 },
                 "idempotency_key": {
                     "description": "Distinct idempotency keys allow a new attempt after a terminal checkout.",
@@ -44504,16 +44790,11 @@ const docTemplate = `{
                     "type": "string",
                     "maxLength": 256
                 },
-                "outlet_id": {
-                    "description": "OutletID is the Merchant-owned selling point. The authenticated terminal\noutlet is authoritative; a mismatched body value is rejected.",
-                    "type": "string",
-                    "format": "uuid"
-                },
                 "requested_amount_minor": {
                     "type": "integer",
                     "minimum": 1
                 },
-                "return_destination": {
+                "return_destination_name": {
                     "description": "ReturnDestination is a pre-registered lowercase kebab-case symbolic name\nmatching ^[a-z0-9]+(-[a-z0-9]+)*$ (1..64).\nNOTE: swag v1.16 does not emit a machine-readable pattern field from tags;\nthe regex is documented here and enforced by Core/UseCase/DB.",
                     "type": "string",
                     "maxLength": 64,
@@ -44621,15 +44902,15 @@ const docTemplate = `{
                     "type": "string",
                     "example": "2026-10-18T12:02:00Z"
                 },
-                "replacement_created": {
+                "payment_retry_available": {
+                    "type": "boolean"
+                },
+                "replacement_attempt_created": {
                     "type": "boolean"
                 },
                 "retry_after_seconds": {
                     "type": "integer",
                     "example": 3
-                },
-                "retry_payment_available": {
-                    "type": "boolean"
                 },
                 "sep_retry": {
                     "$ref": "#/definitions/checkoutprojection.SepRetryCandidateSchema"
@@ -44675,23 +44956,23 @@ const docTemplate = `{
                 "financing_plan": {
                     "$ref": "#/definitions/checkoutsessionrs.FinancingPlanSchema"
                 },
+                "financing_plan_code": {
+                    "type": "string"
+                },
+                "financing_plan_id": {
+                    "type": "string",
+                    "format": "uuid"
+                },
+                "financing_plan_version_id": {
+                    "type": "string",
+                    "format": "uuid"
+                },
                 "initial_payment_required": {
                     "type": "boolean"
                 },
                 "installment_count": {
                     "type": "integer",
                     "example": 4
-                },
-                "plan_code": {
-                    "type": "string"
-                },
-                "plan_id": {
-                    "type": "string",
-                    "format": "uuid"
-                },
-                "plan_version_id": {
-                    "type": "string",
-                    "format": "uuid"
                 },
                 "preview_down_payment_amount_minor": {
                     "type": "integer"
@@ -44719,17 +45000,17 @@ const docTemplate = `{
         "checkoutsessionrs.HostedExternalConfirmRequestSchema": {
             "type": "object",
             "required": [
-                "evaluation_generation",
-                "otp"
+                "expected_evaluation_generation",
+                "otp_code"
             ],
             "properties": {
-                "evaluation_generation": {
+                "expected_evaluation_generation": {
                     "description": "EvaluationGeneration is the offer version returned by GET / selection.",
                     "type": "integer",
                     "minimum": 1,
                     "example": 1
                 },
-                "otp": {
+                "otp_code": {
                     "description": "OTP is the six-digit code delivered by SMS. Format is enforced by the use case.",
                     "type": "string",
                     "example": "123456"
@@ -44907,10 +45188,10 @@ const docTemplate = `{
         "checkoutsessionrs.HostedExternalOTPRequestSchema": {
             "type": "object",
             "required": [
-                "evaluation_generation"
+                "expected_evaluation_generation"
             ],
             "properties": {
-                "evaluation_generation": {
+                "expected_evaluation_generation": {
                     "type": "integer",
                     "minimum": 1,
                     "example": 1
@@ -45008,6 +45289,14 @@ const docTemplate = `{
                 "financing_plan": {
                     "$ref": "#/definitions/checkoutsessionrs.FinancingPlanSchema"
                 },
+                "financing_plan_id": {
+                    "type": "string",
+                    "format": "uuid"
+                },
+                "financing_plan_version_id": {
+                    "type": "string",
+                    "format": "uuid"
+                },
                 "installment_count": {
                     "type": "integer"
                 },
@@ -45033,14 +45322,6 @@ const docTemplate = `{
                 },
                 "payable_now_amount_minor": {
                     "type": "integer"
-                },
-                "plan_id": {
-                    "type": "string",
-                    "format": "uuid"
-                },
-                "plan_version_id": {
-                    "type": "string",
-                    "format": "uuid"
                 },
                 "reason": {
                     "$ref": "#/definitions/checkoutsessionrs.CreditKindPreviewReasonSchema"
@@ -45497,6 +45778,19 @@ const docTemplate = `{
                 "DeniedOfferOutcome"
             ]
         },
+        "condition.Kind": {
+            "type": "string",
+            "enum": [
+                "string",
+                "integer",
+                "boolean"
+            ],
+            "x-enum-varnames": [
+                "String",
+                "Integer",
+                "Boolean"
+            ]
+        },
         "contractrs.CancelRequestSchema": {
             "type": "object",
             "properties": {
@@ -45535,139 +45829,134 @@ const docTemplate = `{
                 }
             }
         },
-        "creditallocationrs.GetEligibilitySuccessSchema": {
+        "creditallocationrs.CreditAllocationRuleResponseSchema": {
             "type": "object",
             "properties": {
-                "data": {
-                    "$ref": "#/definitions/creditallocationuc.EligibilityOutput"
+                "created_at": {
+                    "type": "string"
                 },
-                "meta": {
-                    "$ref": "#/definitions/serdser.SuccessMetaNoPagination"
+                "created_by": {
+                    "type": "string"
+                },
+                "credit_kind": {
+                    "$ref": "#/definitions/model.CreditKind"
+                },
+                "currency": {
+                    "$ref": "#/definitions/model.Currency"
+                },
+                "eligibility_id": {
+                    "type": "string"
+                },
+                "fixed_amount_minor": {
+                    "type": "integer"
+                },
+                "group_code": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "scope": {
+                    "$ref": "#/definitions/model.CreditAllocationScope"
+                },
+                "strategy": {
+                    "$ref": "#/definitions/model.CreditAllocationStrategy"
+                },
+                "version": {
+                    "type": "integer"
                 }
             }
         },
-        "creditallocationrs.ImportEligibilitySuccessSchema": {
+        "creditallocationrs.CreditEligibilityEntryResponseSchema": {
             "type": "object",
             "properties": {
-                "data": {
-                    "type": "array",
-                    "items": {
-                        "$ref": "#/definitions/model.CreditEligibilityEntry"
-                    }
+                "created_at": {
+                    "type": "string"
                 },
-                "meta": {
-                    "$ref": "#/definitions/serdser.SuccessMetaNoPagination"
+                "created_by": {
+                    "type": "string"
+                },
+                "credit_owner_id": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "national_code": {
+                    "type": "string"
                 }
             }
         },
-        "creditallocationrs.ListEligibilitySuccessSchema": {
+        "creditallocationrs.CreditGroupMembershipResponseSchema": {
             "type": "object",
             "properties": {
-                "data": {
-                    "type": "array",
-                    "items": {
-                        "$ref": "#/definitions/model.CreditEligibilityEntry"
-                    }
+                "created_at": {
+                    "type": "string"
                 },
-                "meta": {
-                    "$ref": "#/definitions/serdser.SuccessMetaNoPagination"
+                "created_by": {
+                    "type": "string"
+                },
+                "eligibility_id": {
+                    "type": "string"
+                },
+                "group_code": {
+                    "type": "string"
+                },
+                "version": {
+                    "type": "integer"
                 }
             }
         },
-        "creditallocationrs.ListGroupsSuccessSchema": {
+        "creditallocationrs.CreditGroupResponseSchema": {
             "type": "object",
             "properties": {
-                "data": {
-                    "type": "array",
-                    "items": {
-                        "$ref": "#/definitions/model.CreditGroup"
-                    }
+                "code": {
+                    "type": "string"
                 },
-                "meta": {
-                    "$ref": "#/definitions/serdser.SuccessMetaNoPagination"
-                }
-            }
-        },
-        "creditallocationrs.ListRequestsSuccessSchema": {
-            "type": "object",
-            "properties": {
-                "data": {
-                    "type": "array",
-                    "items": {
-                        "$ref": "#/definitions/creditallocationuc.PendingRequest"
-                    }
-                },
-                "meta": {
-                    "$ref": "#/definitions/serdser.SuccessMetaNoPagination"
-                }
-            }
-        },
-        "creditallocationrs.ListRulesSuccessSchema": {
-            "type": "object",
-            "properties": {
-                "data": {
-                    "type": "array",
-                    "items": {
-                        "$ref": "#/definitions/model.CreditAllocationRule"
-                    }
-                },
-                "meta": {
-                    "$ref": "#/definitions/serdser.SuccessMetaNoPagination"
-                }
-            }
-        },
-        "creditallocationrs.PutEligibilitySuccessSchema": {
-            "type": "object",
-            "properties": {
-                "data": {
-                    "type": "array",
-                    "items": {
-                        "$ref": "#/definitions/model.CreditEligibilityEntry"
-                    }
-                },
-                "meta": {
-                    "$ref": "#/definitions/serdser.SuccessMetaNoPagination"
-                }
-            }
-        },
-        "creditallocationrs.PutGroupSuccessSchema": {
-            "type": "object",
-            "properties": {
-                "data": {
-                    "$ref": "#/definitions/model.CreditGroup"
-                },
-                "meta": {
-                    "$ref": "#/definitions/serdser.SuccessMetaNoPagination"
-                }
-            }
-        },
-        "creditallocationrs.PutRuleSuccessSchema": {
-            "type": "object",
-            "properties": {
-                "data": {
-                    "$ref": "#/definitions/model.CreditAllocationRule"
-                },
-                "meta": {
-                    "$ref": "#/definitions/serdser.SuccessMetaNoPagination"
-                }
-            }
-        },
-        "creditallocationrs.groupRequest": {
-            "type": "object",
-            "required": [
-                "enabled",
-                "name"
-            ],
-            "properties": {
                 "enabled": {
                     "type": "boolean"
                 },
                 "name": {
                     "type": "string"
+                },
+                "updated_at": {
+                    "type": "string"
+                },
+                "updated_by": {
+                    "type": "string"
                 }
             }
         },
-        "creditallocationuc.DefaultInput": {
+        "creditallocationrs.CreditRequestSummaryResponseSchema": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "string",
+                    "format": "uuid"
+                },
+                "reason_code": {
+                    "type": "string"
+                },
+                "requested_at": {
+                    "type": "string"
+                },
+                "status": {
+                    "enum": [
+                        "pending",
+                        "processing",
+                        "approved",
+                        "rejected",
+                        "canceled"
+                    ],
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/model.CreditRequestStatus"
+                        }
+                    ]
+                }
+            }
+        },
+        "creditallocationrs.DefaultRequestSchema": {
             "type": "object",
             "required": [
                 "credit_kind",
@@ -45701,7 +45990,18 @@ const docTemplate = `{
                 }
             }
         },
-        "creditallocationuc.EligibilityInput": {
+        "creditallocationrs.EligibilityOutputResponseSchema": {
+            "type": "object",
+            "properties": {
+                "entry": {
+                    "$ref": "#/definitions/creditallocationrs.CreditEligibilityEntryResponseSchema"
+                },
+                "membership": {
+                    "$ref": "#/definitions/creditallocationrs.CreditGroupMembershipResponseSchema"
+                }
+            }
+        },
+        "creditallocationrs.EligibilityRequestSchema": {
             "type": "object",
             "properties": {
                 "group_code": {
@@ -45712,18 +46012,88 @@ const docTemplate = `{
                 }
             }
         },
-        "creditallocationuc.EligibilityOutput": {
+        "creditallocationrs.GetEligibilitySuccessSchema": {
             "type": "object",
             "properties": {
-                "entry": {
-                    "$ref": "#/definitions/model.CreditEligibilityEntry"
+                "data": {
+                    "$ref": "#/definitions/creditallocationrs.EligibilityOutputResponseSchema"
                 },
-                "membership": {
-                    "$ref": "#/definitions/model.CreditGroupMembership"
+                "meta": {
+                    "$ref": "#/definitions/serdser.SuccessMetaNoPagination"
                 }
             }
         },
-        "creditallocationuc.PendingRequest": {
+        "creditallocationrs.ImportEligibilitySuccessSchema": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/creditallocationrs.CreditEligibilityEntryResponseSchema"
+                    }
+                },
+                "meta": {
+                    "$ref": "#/definitions/serdser.SuccessMetaNoPagination"
+                }
+            }
+        },
+        "creditallocationrs.ListEligibilitySuccessSchema": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/creditallocationrs.CreditEligibilityEntryResponseSchema"
+                    }
+                },
+                "meta": {
+                    "$ref": "#/definitions/serdser.SuccessMetaNoPagination"
+                }
+            }
+        },
+        "creditallocationrs.ListGroupsSuccessSchema": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/creditallocationrs.CreditGroupResponseSchema"
+                    }
+                },
+                "meta": {
+                    "$ref": "#/definitions/serdser.SuccessMetaNoPagination"
+                }
+            }
+        },
+        "creditallocationrs.ListRequestsSuccessSchema": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/creditallocationrs.PendingRequestResponseSchema"
+                    }
+                },
+                "meta": {
+                    "$ref": "#/definitions/serdser.SuccessMetaNoPagination"
+                }
+            }
+        },
+        "creditallocationrs.ListRulesSuccessSchema": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/creditallocationrs.CreditAllocationRuleResponseSchema"
+                    }
+                },
+                "meta": {
+                    "$ref": "#/definitions/serdser.SuccessMetaNoPagination"
+                }
+            }
+        },
+        "creditallocationrs.PendingRequestResponseSchema": {
             "type": "object",
             "properties": {
                 "credit_kind": {
@@ -45736,11 +46106,47 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "request": {
-                    "$ref": "#/definitions/model.CreditRequestSummary"
+                    "$ref": "#/definitions/creditallocationrs.CreditRequestSummaryResponseSchema"
                 }
             }
         },
-        "creditallocationuc.RuleInput": {
+        "creditallocationrs.PutEligibilitySuccessSchema": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/creditallocationrs.CreditEligibilityEntryResponseSchema"
+                    }
+                },
+                "meta": {
+                    "$ref": "#/definitions/serdser.SuccessMetaNoPagination"
+                }
+            }
+        },
+        "creditallocationrs.PutGroupSuccessSchema": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "$ref": "#/definitions/creditallocationrs.CreditGroupResponseSchema"
+                },
+                "meta": {
+                    "$ref": "#/definitions/serdser.SuccessMetaNoPagination"
+                }
+            }
+        },
+        "creditallocationrs.PutRuleSuccessSchema": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "$ref": "#/definitions/creditallocationrs.CreditAllocationRuleResponseSchema"
+                },
+                "meta": {
+                    "$ref": "#/definitions/serdser.SuccessMetaNoPagination"
+                }
+            }
+        },
+        "creditallocationrs.RuleRequestSchema": {
             "type": "object",
             "required": [
                 "credit_kind",
@@ -45802,6 +46208,21 @@ const docTemplate = `{
                             "$ref": "#/definitions/model.CreditAllocationStrategy"
                         }
                     ]
+                }
+            }
+        },
+        "creditallocationrs.groupRequest": {
+            "type": "object",
+            "required": [
+                "enabled",
+                "name"
+            ],
+            "properties": {
+                "enabled": {
+                    "type": "boolean"
+                },
+                "name": {
+                    "type": "string"
                 }
             }
         },
@@ -46678,17 +47099,6 @@ const docTemplate = `{
                 "CheckoutActionConfirmPurchase"
             ]
         },
-        "dynamicpolicy.Scope": {
-            "type": "object",
-            "properties": {
-                "id": {
-                    "type": "string"
-                },
-                "type": {
-                    "type": "string"
-                }
-            }
-        },
         "financingplanrs.DetailSuccessSchema": {
             "type": "object",
             "properties": {
@@ -46697,6 +47107,39 @@ const docTemplate = `{
                 },
                 "meta": {
                     "$ref": "#/definitions/serdser.SuccessMetaNoPagination"
+                }
+            }
+        },
+        "financingplanrs.FinancingScheduleEntryRequestSchema": {
+            "type": "object",
+            "properties": {
+                "due_kind": {
+                    "description": "DueKind selects the due rule.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/model.FinancingDueKind"
+                        }
+                    ]
+                },
+                "months": {
+                    "description": "Months is the month offset; only for MonthsAfterPurchaseFinancingDue.",
+                    "type": "integer"
+                },
+                "sequence": {
+                    "description": "Sequence is the 1-based installment number.",
+                    "type": "integer"
+                }
+            }
+        },
+        "financingplanrs.FinancingScheduleRequestSchema": {
+            "type": "object",
+            "properties": {
+                "installments": {
+                    "description": "Installments lists one entry per installment in sequence order.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/financingplanrs.FinancingScheduleEntryRequestSchema"
+                    }
                 }
             }
         },
@@ -46790,7 +47233,7 @@ const docTemplate = `{
                     "description": "Schedule is optional; the canonical monthly schedule is derived when omitted.",
                     "allOf": [
                         {
-                            "$ref": "#/definitions/model.FinancingSchedule"
+                            "$ref": "#/definitions/financingplanrs.FinancingScheduleRequestSchema"
                         }
                     ]
                 }
@@ -46887,6 +47330,11 @@ const docTemplate = `{
                     "type": "string",
                     "format": "uuid"
                 },
+                "financing_plan_id": {
+                    "type": "string",
+                    "format": "uuid",
+                    "example": "7f3d9a10-2b4c-4e5f-9a6b-1c2d3e4f5a6b"
+                },
                 "id": {
                     "type": "string",
                     "format": "uuid",
@@ -46899,11 +47347,6 @@ const docTemplate = `{
                 "installment_count": {
                     "type": "integer",
                     "example": 4
-                },
-                "plan_id": {
-                    "type": "string",
-                    "format": "uuid",
-                    "example": "7f3d9a10-2b4c-4e5f-9a6b-1c2d3e4f5a6b"
                 },
                 "published": {
                     "type": "boolean",
@@ -46994,6 +47437,41 @@ const docTemplate = `{
                 }
             }
         },
+        "merchantcommercialtermsrs.CommercialTermsRequestSchema": {
+            "type": "object",
+            "properties": {
+                "currencies": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/model.Currency"
+                    }
+                },
+                "currency": {
+                    "$ref": "#/definitions/model.Currency"
+                },
+                "funding_models": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/model.FundingModel"
+                    }
+                },
+                "max_purchase_amount_minor": {
+                    "type": "integer"
+                },
+                "max_tenure_months": {
+                    "type": "integer"
+                },
+                "risk_tier": {
+                    "$ref": "#/definitions/model.RiskTier"
+                },
+                "settlement_models": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/model.SettlementModel"
+                    }
+                }
+            }
+        },
         "merchantcommercialtermsrs.SuccessSchema": {
             "type": "object",
             "properties": {
@@ -47037,9 +47515,9 @@ const docTemplate = `{
             "type": "object",
             "required": [
                 "agreement_id",
-                "channel",
                 "command_id",
                 "financing_plan_version_id",
+                "purchase_channel",
                 "reason",
                 "terms"
             ],
@@ -47047,14 +47525,6 @@ const docTemplate = `{
                 "agreement_id": {
                     "type": "string",
                     "format": "uuid"
-                },
-                "channel": {
-                    "type": "string",
-                    "enum": [
-                        "online",
-                        "pos",
-                        "payment_link"
-                    ]
                 },
                 "command_id": {
                     "type": "string",
@@ -47064,12 +47534,20 @@ const docTemplate = `{
                     "type": "string",
                     "format": "uuid"
                 },
+                "purchase_channel": {
+                    "type": "string",
+                    "enum": [
+                        "online",
+                        "pos",
+                        "payment_link"
+                    ]
+                },
                 "reason": {
                     "type": "string",
                     "maxLength": 512
                 },
                 "terms": {
-                    "$ref": "#/definitions/model.MerchantCommercialTerms"
+                    "$ref": "#/definitions/merchantcommercialtermsrs.CommercialTermsRequestSchema"
                 }
             }
         },
@@ -47202,16 +47680,16 @@ const docTemplate = `{
         "merchanteligibilityrs.channelCatalogEntryResponse": {
             "type": "object",
             "properties": {
-                "channel": {
+                "eligibility": {
+                    "$ref": "#/definitions/merchanteligibilityrs.channelEligibilityResponse"
+                },
+                "purchase_channel": {
                     "type": "string",
                     "enum": [
                         "pos",
                         "online",
                         "payment_link"
                     ]
-                },
-                "eligibility": {
-                    "$ref": "#/definitions/merchanteligibilityrs.channelEligibilityResponse"
                 },
                 "requestable": {
                     "type": "boolean"
@@ -47240,15 +47718,6 @@ const docTemplate = `{
         "merchanteligibilityrs.channelEligibilityResponse": {
             "type": "object",
             "properties": {
-                "channel": {
-                    "type": "string",
-                    "enum": [
-                        "pos",
-                        "online",
-                        "payment_link"
-                    ],
-                    "example": "pos"
-                },
                 "decided_at": {
                     "type": "string",
                     "example": "2026-12-05T10:05:00Z"
@@ -47260,6 +47729,15 @@ const docTemplate = `{
                 "merchant_profile_id": {
                     "type": "string",
                     "format": "uuid"
+                },
+                "purchase_channel": {
+                    "type": "string",
+                    "enum": [
+                        "pos",
+                        "online",
+                        "payment_link"
+                    ],
+                    "example": "pos"
                 },
                 "requested_at": {
                     "type": "string",
@@ -47440,10 +47918,10 @@ const docTemplate = `{
         "merchanteligibilityrs.requestChannelRequest": {
             "type": "object",
             "required": [
-                "channel"
+                "purchase_channel"
             ],
             "properties": {
-                "channel": {
+                "purchase_channel": {
                     "description": "Channel is the purchase channel to request.",
                     "type": "string",
                     "enum": [
@@ -47459,23 +47937,23 @@ const docTemplate = `{
             "type": "object",
             "required": [
                 "command_id",
-                "financing_plan_version_id",
-                "plan_code"
+                "financing_plan_code",
+                "financing_plan_version_id"
             ],
             "properties": {
                 "command_id": {
                     "type": "string",
                     "format": "uuid"
                 },
-                "financing_plan_version_id": {
-                    "type": "string",
-                    "format": "uuid"
-                },
-                "plan_code": {
+                "financing_plan_code": {
                     "description": "PlanCode is the code of a requestable financing plan.",
                     "type": "string",
                     "maxLength": 64,
                     "example": "pay_in_4_upfront"
+                },
+                "financing_plan_version_id": {
+                    "type": "string",
+                    "format": "uuid"
                 }
             }
         },
@@ -47528,6 +48006,68 @@ const docTemplate = `{
                 }
             }
         },
+        "merchantparticipationrs.AgreementSummaryResponseSchema": {
+            "type": "object",
+            "properties": {
+                "acceptance_required": {
+                    "type": "boolean"
+                },
+                "effective": {
+                    "type": "boolean"
+                },
+                "pending_agreement_id": {
+                    "type": "string",
+                    "format": "uuid"
+                },
+                "status": {
+                    "$ref": "#/definitions/model.AgreementStatus"
+                }
+            }
+        },
+        "merchantparticipationrs.AutoActivatePointOutputResponseSchema": {
+            "type": "object",
+            "properties": {
+                "acceptance_point_id": {
+                    "type": "string"
+                },
+                "revision": {
+                    "type": "integer"
+                },
+                "status": {
+                    "$ref": "#/definitions/model.MerchantAcceptancePointStatus"
+                }
+            }
+        },
+        "merchantparticipationrs.ChannelSummaryResponseSchema": {
+            "type": "object",
+            "properties": {
+                "purchase_channel": {
+                    "$ref": "#/definitions/model.PurchaseChannel"
+                },
+                "status": {
+                    "$ref": "#/definitions/model.EligibilityStatus"
+                }
+            }
+        },
+        "merchantparticipationrs.FinancingSummaryResponseSchema": {
+            "type": "object",
+            "properties": {
+                "current": {
+                    "type": "boolean"
+                },
+                "financing_plan_id": {
+                    "type": "string",
+                    "format": "uuid"
+                },
+                "financing_plan_version_id": {
+                    "type": "string",
+                    "format": "uuid"
+                },
+                "status": {
+                    "$ref": "#/definitions/model.EligibilityStatus"
+                }
+            }
+        },
         "merchantparticipationrs.MerchantListSuccessSchema": {
             "type": "object",
             "properties": {
@@ -47553,6 +48093,367 @@ const docTemplate = `{
                 }
             }
         },
+        "merchantparticipationrs.OnboardingDocumentResponseSchema": {
+            "type": "object",
+            "properties": {
+                "acknowledged": {
+                    "type": "boolean"
+                },
+                "approval_revision": {
+                    "type": "integer"
+                },
+                "document_sha256": {
+                    "type": "string"
+                },
+                "effective": {
+                    "type": "boolean"
+                },
+                "financing_plan_version_id": {
+                    "type": "string",
+                    "format": "uuid"
+                },
+                "id": {
+                    "type": "string",
+                    "format": "uuid"
+                },
+                "master_agreement_id": {
+                    "type": "string",
+                    "format": "uuid"
+                },
+                "status": {
+                    "$ref": "#/definitions/model.AgreementStatus"
+                },
+                "template_id": {
+                    "type": "string",
+                    "format": "uuid"
+                },
+                "template_version": {
+                    "type": "integer"
+                },
+                "terms_current": {
+                    "description": "TermsCurrent is omitted when current commercial terms were not evaluated.",
+                    "type": "boolean"
+                }
+            }
+        },
+        "merchantparticipationrs.OnboardingDraftResponseSchema": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "string",
+                    "format": "uuid"
+                },
+                "revision": {
+                    "type": "integer"
+                },
+                "sales_channel_id": {
+                    "type": "string"
+                },
+                "sealed": {
+                    "type": "boolean"
+                }
+            }
+        },
+        "merchantparticipationrs.OnboardingEligibilityResponseSchema": {
+            "type": "object",
+            "properties": {
+                "admin_suspended": {
+                    "type": "boolean"
+                },
+                "control_revision": {
+                    "type": "integer"
+                },
+                "current": {
+                    "type": "boolean"
+                },
+                "financing_plan_code": {
+                    "type": "string"
+                },
+                "financing_plan_id": {
+                    "type": "string",
+                    "format": "uuid"
+                },
+                "financing_plan_version_id": {
+                    "type": "string",
+                    "format": "uuid"
+                },
+                "merchant_paused": {
+                    "type": "boolean"
+                },
+                "revision": {
+                    "type": "integer"
+                },
+                "source": {
+                    "$ref": "#/definitions/model.PointEligibilitySource"
+                },
+                "status": {
+                    "$ref": "#/definitions/model.EligibilityStatus"
+                },
+                "terms_available": {
+                    "description": "TermsAvailable is omitted when commercial terms were not evaluated.",
+                    "type": "boolean"
+                }
+            }
+        },
+        "merchantparticipationrs.OnboardingPaymentLinksResponseSchema": {
+            "type": "object",
+            "properties": {
+                "prepared_count": {
+                    "type": "integer"
+                },
+                "published_count": {
+                    "type": "integer"
+                },
+                "usable_published_count": {
+                    "type": "integer"
+                },
+                "valid_published_count": {
+                    "type": "integer"
+                }
+            }
+        },
+        "merchantparticipationrs.OnboardingPointResponseSchema": {
+            "type": "object",
+            "properties": {
+                "annexes": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/merchantparticipationrs.OnboardingDocumentResponseSchema"
+                    }
+                },
+                "ever_activated": {
+                    "type": "boolean"
+                },
+                "financing_plan_eligibilities": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/merchantparticipationrs.OnboardingEligibilityResponseSchema"
+                    }
+                },
+                "id": {
+                    "type": "string",
+                    "format": "uuid"
+                },
+                "lifecycle_revision": {
+                    "type": "integer"
+                },
+                "onboarding_complete": {
+                    "type": "boolean"
+                },
+                "payment_links": {
+                    "$ref": "#/definitions/merchantparticipationrs.OnboardingPaymentLinksResponseSchema"
+                },
+                "sales_channel_id": {
+                    "type": "string"
+                },
+                "selected": {
+                    "type": "boolean"
+                },
+                "status": {
+                    "$ref": "#/definitions/model.MerchantAcceptancePointStatus"
+                }
+            }
+        },
+        "merchantparticipationrs.OnboardingProfileResponseSchema": {
+            "type": "object",
+            "properties": {
+                "commercial_status": {
+                    "$ref": "#/definitions/model.MerchantCommercialStatus"
+                },
+                "id": {
+                    "type": "string",
+                    "format": "uuid"
+                },
+                "status": {
+                    "$ref": "#/definitions/model.MerchantStatus"
+                }
+            }
+        },
+        "merchantparticipationrs.OnboardingReadinessResponseSchema": {
+            "type": "object",
+            "properties": {
+                "commercial_publication_status": {
+                    "type": "string",
+                    "enum": [
+                        "unknown",
+                        "ready",
+                        "blocked"
+                    ]
+                },
+                "commercial_terms": {
+                    "type": "string",
+                    "enum": [
+                        "unconfirmed",
+                        "snapshot_available"
+                    ]
+                },
+                "operational_ready": {
+                    "type": "boolean"
+                },
+                "settlement_observed_at": {
+                    "type": "string"
+                },
+                "settlement_readiness": {
+                    "type": "string",
+                    "enum": [
+                        "unknown",
+                        "ready",
+                        "not_configured",
+                        "not_ready",
+                        "destination_changed"
+                    ]
+                }
+            }
+        },
+        "merchantparticipationrs.OnboardingReviewSummaryResponseSchema": {
+            "type": "object",
+            "properties": {
+                "reason_code": {
+                    "type": "string"
+                },
+                "revision": {
+                    "type": "integer"
+                },
+                "stage": {
+                    "type": "string"
+                },
+                "status": {
+                    "enum": [
+                        "retryable",
+                        "review_required",
+                        "retry_approved",
+                        "rejected",
+                        "resolved"
+                    ],
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/model.OnboardingReviewStatus"
+                        }
+                    ]
+                }
+            }
+        },
+        "merchantparticipationrs.OnboardingStatusResponseSchema": {
+            "type": "object",
+            "properties": {
+                "acceptance_points": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/merchantparticipationrs.OnboardingPointResponseSchema"
+                    }
+                },
+                "agreement_documents_access": {
+                    "type": "string",
+                    "enum": [
+                        "available",
+                        "restricted"
+                    ]
+                },
+                "application_review": {
+                    "$ref": "#/definitions/merchantparticipationrs.OnboardingReviewSummaryResponseSchema"
+                },
+                "blockers": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/merchantparticipationrs.StatusBlockerResponseSchema"
+                    }
+                },
+                "can_issue_payment_link": {
+                    "type": "boolean"
+                },
+                "can_issue_preview_payment_link": {
+                    "type": "boolean"
+                },
+                "completed_stages": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "current_stage": {
+                    "type": "string"
+                },
+                "draft": {
+                    "$ref": "#/definitions/merchantparticipationrs.OnboardingDraftResponseSchema"
+                },
+                "master_agreement": {
+                    "$ref": "#/definitions/merchantparticipationrs.OnboardingDocumentResponseSchema"
+                },
+                "merchant_profile": {
+                    "$ref": "#/definitions/merchantparticipationrs.OnboardingProfileResponseSchema"
+                },
+                "new_commitment_allowed": {
+                    "type": "boolean"
+                },
+                "next_actions": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "onboarding_complete": {
+                    "type": "boolean"
+                },
+                "publication_ready_plans": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/merchantparticipationrs.publicationReadyPlanResponse"
+                    }
+                },
+                "purchase_available": {
+                    "type": "boolean"
+                },
+                "readiness": {
+                    "$ref": "#/definitions/merchantparticipationrs.OnboardingReadinessResponseSchema"
+                }
+            }
+        },
+        "merchantparticipationrs.ParticipationSummaryResponseSchema": {
+            "type": "object",
+            "properties": {
+                "exists": {
+                    "type": "boolean"
+                },
+                "request_id": {
+                    "type": "string",
+                    "format": "uuid"
+                },
+                "status": {
+                    "$ref": "#/definitions/model.MerchantParticipationRequestStatus"
+                }
+            }
+        },
+        "merchantparticipationrs.ProfileSummaryResponseSchema": {
+            "type": "object",
+            "properties": {
+                "exists": {
+                    "type": "boolean"
+                },
+                "status": {
+                    "$ref": "#/definitions/model.MerchantStatus"
+                }
+            }
+        },
+        "merchantparticipationrs.ReadinessSummaryResponseSchema": {
+            "type": "object",
+            "properties": {
+                "commercial_terms_ready": {
+                    "type": "boolean"
+                },
+                "has_local_selling_outlet": {
+                    "type": "boolean"
+                },
+                "local_ready": {
+                    "type": "boolean"
+                },
+                "settlement_readiness": {
+                    "type": "string",
+                    "enum": [
+                        "unknown"
+                    ]
+                }
+            }
+        },
         "merchantparticipationrs.ReviewSuccessSchema": {
             "type": "object",
             "properties": {
@@ -47564,11 +48465,60 @@ const docTemplate = `{
                 }
             }
         },
+        "merchantparticipationrs.StatusBlockerResponseSchema": {
+            "type": "object",
+            "properties": {
+                "code": {
+                    "type": "string"
+                }
+            }
+        },
+        "merchantparticipationrs.StatusOutputResponseSchema": {
+            "type": "object",
+            "properties": {
+                "agreement": {
+                    "$ref": "#/definitions/merchantparticipationrs.AgreementSummaryResponseSchema"
+                },
+                "blockers": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/merchantparticipationrs.StatusBlockerResponseSchema"
+                    }
+                },
+                "financing_eligibility": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/merchantparticipationrs.FinancingSummaryResponseSchema"
+                    }
+                },
+                "merchant_profile": {
+                    "$ref": "#/definitions/merchantparticipationrs.ProfileSummaryResponseSchema"
+                },
+                "next_actions": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "participation": {
+                    "$ref": "#/definitions/merchantparticipationrs.ParticipationSummaryResponseSchema"
+                },
+                "purchase_channel_eligibility": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/merchantparticipationrs.ChannelSummaryResponseSchema"
+                    }
+                },
+                "readiness": {
+                    "$ref": "#/definitions/merchantparticipationrs.ReadinessSummaryResponseSchema"
+                }
+            }
+        },
         "merchantparticipationrs.StatusSuccessSchema": {
             "type": "object",
             "properties": {
                 "data": {
-                    "$ref": "#/definitions/merchantparticipationuc.StatusOutput"
+                    "$ref": "#/definitions/merchantparticipationrs.StatusOutputResponseSchema"
                 },
                 "meta": {
                     "$ref": "#/definitions/serdser.SuccessMetaNoPagination"
@@ -47604,15 +48554,15 @@ const docTemplate = `{
                 "actor_type": {
                     "$ref": "#/definitions/model.DecisionActorType"
                 },
+                "application_id": {
+                    "type": "string",
+                    "format": "uuid"
+                },
                 "command_id": {
                     "type": "string",
                     "format": "uuid"
                 },
-                "draft_id": {
-                    "type": "string",
-                    "format": "uuid"
-                },
-                "merchant_id": {
+                "external_merchant_id": {
                     "type": "string",
                     "format": "uuid"
                 },
@@ -47661,11 +48611,11 @@ const docTemplate = `{
         "merchantparticipationrs.adminOnboardingDetailResponse": {
             "type": "object",
             "properties": {
+                "onboarding_status": {
+                    "$ref": "#/definitions/merchantparticipationrs.OnboardingStatusResponseSchema"
+                },
                 "review": {
                     "$ref": "#/definitions/merchantparticipationrs.adminOnboardingApplicationReviewResponse"
-                },
-                "wizard": {
-                    "$ref": "#/definitions/merchantparticipationuc.OnboardingWizardStatus"
                 }
             }
         },
@@ -47686,17 +48636,17 @@ const docTemplate = `{
         "merchantparticipationrs.adminOnboardingListItemResponse": {
             "type": "object",
             "properties": {
+                "application_id": {
+                    "type": "string",
+                    "format": "uuid"
+                },
                 "created_at": {
                     "type": "string"
                 },
                 "details": {
                     "$ref": "#/definitions/merchantparticipationrs.adminOnboardingDetailResponse"
                 },
-                "draft_id": {
-                    "type": "string",
-                    "format": "uuid"
-                },
-                "merchant_id": {
+                "external_merchant_id": {
                     "type": "string",
                     "format": "uuid"
                 },
@@ -47989,18 +48939,18 @@ const docTemplate = `{
             "type": "object",
             "required": [
                 "draft_id",
-                "draft_revision",
-                "merchant_id"
+                "expected_draft_revision",
+                "external_merchant_id"
             ],
             "properties": {
                 "draft_id": {
                     "type": "string",
                     "format": "uuid"
                 },
-                "draft_revision": {
+                "expected_draft_revision": {
                     "type": "integer"
                 },
-                "merchant_id": {
+                "external_merchant_id": {
                     "type": "string",
                     "format": "uuid"
                 }
@@ -48101,6 +49051,9 @@ const docTemplate = `{
                         "$ref": "#/definitions/merchantparticipationrs.onboardingPlanOptionResponse"
                     }
                 },
+                "onboarding_status": {
+                    "$ref": "#/definitions/merchantparticipationrs.OnboardingStatusResponseSchema"
+                },
                 "performed_stages": {
                     "type": "array",
                     "items": {
@@ -48109,9 +49062,6 @@ const docTemplate = `{
                 },
                 "waiting_for": {
                     "type": "string"
-                },
-                "wizard": {
-                    "$ref": "#/definitions/merchantparticipationuc.OnboardingWizardStatus"
                 }
             }
         },
@@ -48198,6 +49148,14 @@ const docTemplate = `{
                 "currency": {
                     "$ref": "#/definitions/model.Currency"
                 },
+                "financing_plan_id": {
+                    "type": "string",
+                    "format": "uuid"
+                },
+                "financing_plan_version_id": {
+                    "type": "string",
+                    "format": "uuid"
+                },
                 "initial_payment_required": {
                     "type": "boolean"
                 },
@@ -48212,14 +49170,6 @@ const docTemplate = `{
                 },
                 "name": {
                     "type": "string"
-                },
-                "plan_id": {
-                    "type": "string",
-                    "format": "uuid"
-                },
-                "plan_version_id": {
-                    "type": "string",
-                    "format": "uuid"
                 },
                 "settlement_schedule": {
                     "type": "array",
@@ -48352,7 +49302,7 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "data": {
-                    "$ref": "#/definitions/merchantparticipationuc.OnboardingWizardStatus"
+                    "$ref": "#/definitions/merchantparticipationrs.OnboardingStatusResponseSchema"
                 },
                 "meta": {
                     "$ref": "#/definitions/serdser.SuccessMetaNoPagination"
@@ -48362,7 +49312,7 @@ const docTemplate = `{
         "merchantparticipationrs.participationStatusRequest": {
             "type": "object",
             "properties": {
-                "outlet_id": {
+                "external_outlet_id": {
                     "type": "string",
                     "format": "uuid"
                 },
@@ -48415,7 +49365,7 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "data": {
-                    "$ref": "#/definitions/merchantparticipationuc.AutoActivatePointOutput"
+                    "$ref": "#/definitions/merchantparticipationrs.AutoActivatePointOutputResponseSchema"
                 },
                 "meta": {
                     "$ref": "#/definitions/serdser.SuccessMetaNoPagination"
@@ -48448,26 +49398,26 @@ const docTemplate = `{
         "merchantparticipationrs.pointEligibilityRequest": {
             "type": "object",
             "required": [
-                "merchant_id",
-                "plan_id",
-                "plan_version_id",
-                "point_id",
+                "acceptance_point_id",
+                "external_merchant_id",
+                "financing_plan_id",
+                "financing_plan_version_id",
                 "status"
             ],
             "properties": {
-                "merchant_id": {
+                "acceptance_point_id": {
                     "type": "string",
                     "format": "uuid"
                 },
-                "plan_id": {
+                "external_merchant_id": {
                     "type": "string",
                     "format": "uuid"
                 },
-                "plan_version_id": {
+                "financing_plan_id": {
                     "type": "string",
                     "format": "uuid"
                 },
-                "point_id": {
+                "financing_plan_version_id": {
                     "type": "string",
                     "format": "uuid"
                 },
@@ -48487,7 +49437,15 @@ const docTemplate = `{
         "merchantparticipationrs.pointEligibilityResponse": {
             "type": "object",
             "properties": {
-                "channel": {
+                "acceptance_point_id": {
+                    "type": "string",
+                    "format": "uuid"
+                },
+                "financing_plan_version_id": {
+                    "type": "string",
+                    "format": "uuid"
+                },
+                "purchase_channel": {
                     "enum": [
                         "payment_link"
                     ],
@@ -48496,14 +49454,6 @@ const docTemplate = `{
                             "$ref": "#/definitions/model.PurchaseChannel"
                         }
                     ]
-                },
-                "plan_version_id": {
-                    "type": "string",
-                    "format": "uuid"
-                },
-                "point_id": {
-                    "type": "string",
-                    "format": "uuid"
                 },
                 "revision": {
                     "type": "integer"
@@ -48568,6 +49518,10 @@ const docTemplate = `{
         "merchantparticipationrs.pointLifecycleResponse": {
             "type": "object",
             "properties": {
+                "acceptance_point_id": {
+                    "type": "string",
+                    "format": "uuid"
+                },
                 "actor_subject_id": {
                     "type": "string",
                     "format": "uuid"
@@ -48583,19 +49537,15 @@ const docTemplate = `{
                     "type": "string",
                     "format": "uuid"
                 },
-                "from": {
-                    "$ref": "#/definitions/model.MerchantAcceptancePointStatus"
-                },
-                "merchant_id": {
+                "external_merchant_id": {
                     "type": "string",
                     "format": "uuid"
                 },
                 "occurred_at": {
                     "type": "string"
                 },
-                "point_id": {
-                    "type": "string",
-                    "format": "uuid"
+                "previous_status": {
+                    "$ref": "#/definitions/model.MerchantAcceptancePointStatus"
                 },
                 "reason": {
                     "type": "string"
@@ -48647,33 +49597,33 @@ const docTemplate = `{
         "merchantparticipationrs.pointPlanLifecycleResponse": {
             "type": "object",
             "properties": {
+                "acceptance_point_id": {
+                    "type": "string",
+                    "format": "uuid"
+                },
                 "admin_suspended": {
                     "type": "boolean"
                 },
                 "control_revision": {
                     "type": "integer"
                 },
+                "financing_plan_id": {
+                    "type": "string",
+                    "format": "uuid"
+                },
                 "merchant_paused": {
                     "type": "boolean"
-                },
-                "plan_id": {
-                    "type": "string",
-                    "format": "uuid"
-                },
-                "point_id": {
-                    "type": "string",
-                    "format": "uuid"
                 }
             }
         },
         "merchantparticipationrs.publicationReadyPlanResponse": {
             "type": "object",
             "properties": {
-                "plan_id": {
+                "financing_plan_id": {
                     "type": "string",
                     "format": "uuid"
                 },
-                "plan_version_id": {
+                "financing_plan_version_id": {
                     "type": "string",
                     "format": "uuid"
                 }
@@ -48736,10 +49686,10 @@ const docTemplate = `{
         "merchantparticipationrs.selectOnboardingPlansRequest": {
             "type": "object",
             "required": [
-                "plan_version_ids"
+                "financing_plan_version_ids"
             ],
             "properties": {
-                "plan_version_ids": {
+                "financing_plan_version_ids": {
                     "type": "array",
                     "maxItems": 100,
                     "minItems": 1,
@@ -48812,390 +49762,13 @@ const docTemplate = `{
                 }
             }
         },
-        "merchantparticipationuc.AgreementSummary": {
-            "type": "object",
-            "properties": {
-                "acceptance_required": {
-                    "type": "boolean"
-                },
-                "effective": {
-                    "type": "boolean"
-                },
-                "pending_agreement_id": {
-                    "type": "string",
-                    "format": "uuid"
-                },
-                "status": {
-                    "$ref": "#/definitions/model.AgreementStatus"
-                }
-            }
-        },
-        "merchantparticipationuc.AutoActivatePointOutput": {
-            "type": "object",
-            "properties": {
-                "point_id": {
-                    "type": "string"
-                },
-                "revision": {
-                    "type": "integer"
-                },
-                "status": {
-                    "$ref": "#/definitions/model.MerchantAcceptancePointStatus"
-                }
-            }
-        },
-        "merchantparticipationuc.ChannelSummary": {
-            "type": "object",
-            "properties": {
-                "channel": {
-                    "$ref": "#/definitions/model.PurchaseChannel"
-                },
-                "status": {
-                    "$ref": "#/definitions/model.EligibilityStatus"
-                }
-            }
-        },
-        "merchantparticipationuc.FinancingSummary": {
-            "type": "object",
-            "properties": {
-                "current": {
-                    "type": "boolean"
-                },
-                "financing_plan_id": {
-                    "type": "string",
-                    "format": "uuid"
-                },
-                "financing_plan_version_id": {
-                    "type": "string",
-                    "format": "uuid"
-                },
-                "status": {
-                    "$ref": "#/definitions/model.EligibilityStatus"
-                }
-            }
-        },
-        "merchantparticipationuc.OnboardingReviewSummary": {
-            "type": "object",
-            "properties": {
-                "reason_code": {
-                    "type": "string"
-                },
-                "revision": {
-                    "type": "integer"
-                },
-                "stage": {
-                    "type": "string"
-                },
-                "status": {
-                    "enum": [
-                        "retryable",
-                        "review_required",
-                        "retry_approved",
-                        "rejected",
-                        "resolved"
-                    ],
-                    "allOf": [
-                        {
-                            "$ref": "#/definitions/model.OnboardingReviewStatus"
-                        }
-                    ]
-                }
-            }
-        },
-        "merchantparticipationuc.OnboardingWizardDocument": {
-            "type": "object",
-            "properties": {
-                "acknowledged": {
-                    "type": "boolean"
-                },
-                "approval_revision": {
-                    "type": "integer"
-                },
-                "document_sha256": {
-                    "type": "string"
-                },
-                "effective": {
-                    "type": "boolean"
-                },
-                "id": {
-                    "type": "string",
-                    "format": "uuid"
-                },
-                "master_id": {
-                    "type": "string",
-                    "format": "uuid"
-                },
-                "plan_version_id": {
-                    "type": "string",
-                    "format": "uuid"
-                },
-                "status": {
-                    "$ref": "#/definitions/model.AgreementStatus"
-                },
-                "template_id": {
-                    "type": "string",
-                    "format": "uuid"
-                },
-                "template_version": {
-                    "type": "integer"
-                },
-                "terms_current": {
-                    "description": "TermsCurrent is omitted when current commercial terms were not evaluated.",
-                    "type": "boolean"
-                }
-            }
-        },
-        "merchantparticipationuc.OnboardingWizardPoint": {
-            "type": "object",
-            "properties": {
-                "annexes": {
-                    "type": "array",
-                    "items": {
-                        "$ref": "#/definitions/merchantparticipationuc.OnboardingWizardDocument"
-                    }
-                },
-                "eligibility": {
-                    "type": "array",
-                    "items": {
-                        "$ref": "#/definitions/repo.OnboardingWizardEligibility"
-                    }
-                },
-                "ever_activated": {
-                    "type": "boolean"
-                },
-                "id": {
-                    "type": "string",
-                    "format": "uuid"
-                },
-                "lifecycle_revision": {
-                    "type": "integer"
-                },
-                "onboarding_complete": {
-                    "type": "boolean"
-                },
-                "payment_links": {
-                    "$ref": "#/definitions/repo.OnboardingWizardPaymentLinks"
-                },
-                "sales_channel_id": {
-                    "type": "string"
-                },
-                "selected": {
-                    "type": "boolean"
-                },
-                "status": {
-                    "$ref": "#/definitions/model.MerchantAcceptancePointStatus"
-                }
-            }
-        },
-        "merchantparticipationuc.OnboardingWizardReadiness": {
-            "type": "object",
-            "properties": {
-                "commercial_terms": {
-                    "type": "string",
-                    "enum": [
-                        "unconfirmed",
-                        "snapshot_available"
-                    ]
-                },
-                "operational_ready": {
-                    "type": "boolean"
-                },
-                "publication_commercial": {
-                    "type": "string",
-                    "enum": [
-                        "unknown",
-                        "ready",
-                        "blocked"
-                    ]
-                },
-                "settlement_observed_at": {
-                    "type": "string"
-                },
-                "settlement_readiness": {
-                    "type": "string",
-                    "enum": [
-                        "unknown",
-                        "ready",
-                        "not_configured",
-                        "not_ready",
-                        "destination_changed"
-                    ]
-                }
-            }
-        },
-        "merchantparticipationuc.OnboardingWizardStatus": {
-            "type": "object",
-            "properties": {
-                "acceptance_points": {
-                    "type": "array",
-                    "items": {
-                        "$ref": "#/definitions/merchantparticipationuc.OnboardingWizardPoint"
-                    }
-                },
-                "agreement_documents_access": {
-                    "type": "string",
-                    "enum": [
-                        "available",
-                        "restricted"
-                    ]
-                },
-                "application_review": {
-                    "$ref": "#/definitions/merchantparticipationuc.OnboardingReviewSummary"
-                },
-                "blockers": {
-                    "type": "array",
-                    "items": {
-                        "$ref": "#/definitions/merchantparticipationuc.StatusBlocker"
-                    }
-                },
-                "can_issue_payment_link": {
-                    "type": "boolean"
-                },
-                "can_issue_preview_payment_link": {
-                    "type": "boolean"
-                },
-                "completed_stages": {
-                    "type": "array",
-                    "items": {
-                        "type": "string"
-                    }
-                },
-                "current_stage": {
-                    "type": "string"
-                },
-                "draft": {
-                    "$ref": "#/definitions/repo.OnboardingWizardDraft"
-                },
-                "master_agreement": {
-                    "$ref": "#/definitions/merchantparticipationuc.OnboardingWizardDocument"
-                },
-                "merchant_profile": {
-                    "$ref": "#/definitions/repo.OnboardingWizardProfile"
-                },
-                "new_commitment_allowed": {
-                    "type": "boolean"
-                },
-                "next_actions": {
-                    "type": "array",
-                    "items": {
-                        "type": "string"
-                    }
-                },
-                "onboarding_complete": {
-                    "type": "boolean"
-                },
-                "publication_ready_plans": {
-                    "type": "array",
-                    "items": {
-                        "$ref": "#/definitions/merchantparticipationrs.publicationReadyPlanResponse"
-                    }
-                },
-                "purchase_available": {
-                    "type": "boolean"
-                },
-                "readiness": {
-                    "$ref": "#/definitions/merchantparticipationuc.OnboardingWizardReadiness"
-                }
-            }
-        },
-        "merchantparticipationuc.ParticipationSummary": {
-            "type": "object",
-            "properties": {
-                "exists": {
-                    "type": "boolean"
-                },
-                "request_id": {
-                    "type": "string",
-                    "format": "uuid"
-                },
-                "status": {
-                    "$ref": "#/definitions/model.MerchantParticipationRequestStatus"
-                }
-            }
-        },
-        "merchantparticipationuc.ProfileSummary": {
-            "type": "object",
-            "properties": {
-                "exists": {
-                    "type": "boolean"
-                },
-                "status": {
-                    "$ref": "#/definitions/model.MerchantStatus"
-                }
-            }
-        },
-        "merchantparticipationuc.ReadinessSummary": {
-            "type": "object",
-            "properties": {
-                "commercial_terms_ready": {
-                    "type": "boolean"
-                },
-                "has_local_selling_outlet": {
-                    "type": "boolean"
-                },
-                "local_ready": {
-                    "type": "boolean"
-                },
-                "settlement_readiness": {
-                    "type": "string",
-                    "enum": [
-                        "unknown"
-                    ]
-                }
-            }
-        },
-        "merchantparticipationuc.StatusBlocker": {
-            "type": "object",
-            "properties": {
-                "code": {
-                    "type": "string"
-                }
-            }
-        },
-        "merchantparticipationuc.StatusOutput": {
-            "type": "object",
-            "properties": {
-                "agreement": {
-                    "$ref": "#/definitions/merchantparticipationuc.AgreementSummary"
-                },
-                "blockers": {
-                    "type": "array",
-                    "items": {
-                        "$ref": "#/definitions/merchantparticipationuc.StatusBlocker"
-                    }
-                },
-                "financing_eligibility": {
-                    "type": "array",
-                    "items": {
-                        "$ref": "#/definitions/merchantparticipationuc.FinancingSummary"
-                    }
-                },
-                "merchant_profile": {
-                    "$ref": "#/definitions/merchantparticipationuc.ProfileSummary"
-                },
-                "next_actions": {
-                    "type": "array",
-                    "items": {
-                        "type": "string"
-                    }
-                },
-                "participation": {
-                    "$ref": "#/definitions/merchantparticipationuc.ParticipationSummary"
-                },
-                "purchase_channel_eligibility": {
-                    "type": "array",
-                    "items": {
-                        "$ref": "#/definitions/merchantparticipationuc.ChannelSummary"
-                    }
-                },
-                "readiness": {
-                    "$ref": "#/definitions/merchantparticipationuc.ReadinessSummary"
-                }
-            }
-        },
         "merchantpaymentlinkrs.CreateRequestSchema": {
             "type": "object",
             "properties": {
+                "acceptance_point_id": {
+                    "type": "string",
+                    "format": "uuid"
+                },
                 "expected_activation_revision": {
                     "type": "integer",
                     "minimum": 1,
@@ -49205,16 +49778,16 @@ const docTemplate = `{
                     "type": "string",
                     "format": "uuid",
                     "example": "8e1a2b3c-4d5e-4f6a-8b7c-9d0e1f2a3b4c"
-                },
-                "point_id": {
-                    "type": "string",
-                    "format": "uuid"
                 }
             }
         },
         "merchantpaymentlinkrs.CreateResponseSchema": {
             "type": "object",
             "properties": {
+                "acceptance_point_id": {
+                    "type": "string",
+                    "format": "uuid"
+                },
                 "activation_revision": {
                     "type": "integer",
                     "minimum": 1,
@@ -49234,10 +49807,6 @@ const docTemplate = `{
                     "type": "string",
                     "format": "uuid",
                     "example": "7f3d9a10-2b4c-4e5f-9a6b-1c2d3e4f5a6b"
-                },
-                "point_id": {
-                    "type": "string",
-                    "format": "uuid"
                 },
                 "preview_only": {
                     "type": "boolean",
@@ -49259,7 +49828,7 @@ const docTemplate = `{
                     "type": "boolean",
                     "example": false
                 },
-                "root_link_id": {
+                "root_payment_link_id": {
                     "type": "string",
                     "format": "uuid",
                     "example": "7f3d9a10-2b4c-4e5f-9a6b-1c2d3e4f5a6b"
@@ -49325,6 +49894,10 @@ const docTemplate = `{
         "merchantpaymentlinkrs.LinkResponseSchema": {
             "type": "object",
             "properties": {
+                "acceptance_point_id": {
+                    "type": "string",
+                    "format": "uuid"
+                },
                 "activation_revision": {
                     "type": "integer",
                     "minimum": 1,
@@ -49353,10 +49926,6 @@ const docTemplate = `{
                     "type": "boolean",
                     "example": true
                 },
-                "point_id": {
-                    "type": "string",
-                    "format": "uuid"
-                },
                 "preview_only": {
                     "type": "boolean",
                     "example": false
@@ -49369,7 +49938,7 @@ const docTemplate = `{
                     ],
                     "example": "payment_link"
                 },
-                "root_link_id": {
+                "root_payment_link_id": {
                     "type": "string",
                     "format": "uuid",
                     "example": "7f3d9a10-2b4c-4e5f-9a6b-1c2d3e4f5a6b"
@@ -49421,13 +49990,13 @@ const docTemplate = `{
                     "type": "string",
                     "example": "2026-08-09T12:00:00Z"
                 },
-                "revoked_ids": {
+                "revoked_payment_link_ids": {
                     "type": "array",
                     "items": {
                         "type": "string"
                     }
                 },
-                "root_link_id": {
+                "root_payment_link_id": {
                     "type": "string",
                     "format": "uuid",
                     "example": "7f3d9a10-2b4c-4e5f-9a6b-1c2d3e4f5a6b"
@@ -49458,6 +50027,10 @@ const docTemplate = `{
         "merchantpaymentlinkrs.RotateResponseSchema": {
             "type": "object",
             "properties": {
+                "acceptance_point_id": {
+                    "type": "string",
+                    "format": "uuid"
+                },
                 "activation_revision": {
                     "type": "integer",
                     "minimum": 1,
@@ -49472,10 +50045,6 @@ const docTemplate = `{
                     "type": "string",
                     "format": "uuid",
                     "example": "7f3d9a10-2b4c-4e5f-9a6b-1c2d3e4f5a6b"
-                },
-                "point_id": {
-                    "type": "string",
-                    "format": "uuid"
                 },
                 "preview_only": {
                     "type": "boolean",
@@ -49492,7 +50061,7 @@ const docTemplate = `{
                 "retiring": {
                     "$ref": "#/definitions/merchantpaymentlinkrs.retiringLinkResponse"
                 },
-                "root_link_id": {
+                "root_payment_link_id": {
                     "type": "string",
                     "format": "uuid",
                     "example": "7f3d9a10-2b4c-4e5f-9a6b-1c2d3e4f5a6b"
@@ -49571,6 +50140,11 @@ const docTemplate = `{
                     "type": "string",
                     "example": "Tehran Main Store"
                 },
+                "external_outlet_id": {
+                    "type": "string",
+                    "format": "uuid",
+                    "example": "6ba7b811-9dad-11d1-80b4-00c04fd430c8"
+                },
                 "id": {
                     "type": "string",
                     "format": "uuid",
@@ -49586,11 +50160,6 @@ const docTemplate = `{
                 },
                 "order_preparation_only": {
                     "type": "boolean"
-                },
-                "outlet_id": {
-                    "type": "string",
-                    "format": "uuid",
-                    "example": "6ba7b811-9dad-11d1-80b4-00c04fd430c8"
                 },
                 "presences": {
                     "type": "array",
@@ -49671,7 +50240,7 @@ const docTemplate = `{
                     ],
                     "example": "IR"
                 },
-                "max_amount_minor": {
+                "max_purchase_amount_minor": {
                     "type": "integer",
                     "example": 500000000
                 },
@@ -49810,6 +50379,10 @@ const docTemplate = `{
         "merchantrs.pointSaleResponse": {
             "type": "object",
             "properties": {
+                "acceptance_point_id": {
+                    "type": "string",
+                    "format": "uuid"
+                },
                 "credit_kind": {
                     "$ref": "#/definitions/model.CreditKind"
                 },
@@ -49818,6 +50391,17 @@ const docTemplate = `{
                 },
                 "financed_amount_minor": {
                     "type": "integer"
+                },
+                "financing_plan_code": {
+                    "type": "string"
+                },
+                "financing_plan_id": {
+                    "type": "string",
+                    "format": "uuid"
+                },
+                "financing_plan_version_id": {
+                    "type": "string",
+                    "format": "uuid"
                 },
                 "merchant_display_name": {
                     "type": "string"
@@ -49828,26 +50412,11 @@ const docTemplate = `{
                         "$ref": "#/definitions/merchantrs.salePayoutObservationResponse"
                     }
                 },
-                "plan_code": {
-                    "type": "string"
-                },
-                "plan_id": {
-                    "type": "string",
-                    "format": "uuid"
-                },
-                "plan_version_id": {
-                    "type": "string",
-                    "format": "uuid"
-                },
-                "point_id": {
-                    "type": "string",
-                    "format": "uuid"
-                },
                 "receipt_id": {
                     "type": "string",
                     "format": "uuid"
                 },
-                "settlement_payable_minor": {
+                "settlement_payable_amount_minor": {
                     "type": "integer"
                 },
                 "settlement_plan_status": {
@@ -49858,7 +50427,7 @@ const docTemplate = `{
                         }
                     ]
                 },
-                "upfront_received_minor": {
+                "upfront_received_amount_minor": {
                     "type": "integer"
                 }
             }
@@ -50346,14 +50915,14 @@ const docTemplate = `{
                         "type": "object"
                     }
                 },
-                "plan_id": {
-                    "type": "string",
-                    "format": "uuid",
-                    "example": "5a1e28ba-2fa1-11d2-883f-0016d3cca427"
-                },
                 "sequence": {
                     "type": "integer",
                     "example": 1
+                },
+                "settlement_plan_id": {
+                    "type": "string",
+                    "format": "uuid",
+                    "example": "5a1e28ba-2fa1-11d2-883f-0016d3cca427"
                 },
                 "share_bps": {
                     "type": "integer",
@@ -50561,10 +51130,10 @@ const docTemplate = `{
         "merchantterminalrs.ProvisionRequestSchema": {
             "type": "object",
             "required": [
-                "channel"
+                "purchase_channel"
             ],
             "properties": {
-                "channel": {
+                "purchase_channel": {
                     "description": "Channel is the explicitly selected checkout channel for this terminal.",
                     "type": "string",
                     "enum": [
@@ -50871,44 +51440,6 @@ const docTemplate = `{
                 "RevokedCreditAccountStatus"
             ]
         },
-        "model.CreditAllocationRule": {
-            "type": "object",
-            "properties": {
-                "created_at": {
-                    "type": "string"
-                },
-                "created_by": {
-                    "type": "string"
-                },
-                "credit_kind": {
-                    "$ref": "#/definitions/model.CreditKind"
-                },
-                "currency": {
-                    "$ref": "#/definitions/model.Currency"
-                },
-                "eligibility_id": {
-                    "type": "string"
-                },
-                "fixed_amount_minor": {
-                    "type": "integer"
-                },
-                "group_code": {
-                    "type": "string"
-                },
-                "id": {
-                    "type": "string"
-                },
-                "scope": {
-                    "$ref": "#/definitions/model.CreditAllocationScope"
-                },
-                "strategy": {
-                    "$ref": "#/definitions/model.CreditAllocationStrategy"
-                },
-                "version": {
-                    "type": "integer"
-                }
-            }
-        },
         "model.CreditAllocationScope": {
             "type": "string",
             "enum": [
@@ -50938,66 +51469,6 @@ const docTemplate = `{
                 "DenyCreditAllocationStrategy",
                 "InheritCreditAllocationStrategy"
             ]
-        },
-        "model.CreditEligibilityEntry": {
-            "type": "object",
-            "properties": {
-                "created_at": {
-                    "type": "string"
-                },
-                "created_by": {
-                    "type": "string"
-                },
-                "credit_owner_id": {
-                    "type": "string"
-                },
-                "id": {
-                    "type": "string"
-                },
-                "national_code": {
-                    "type": "string"
-                }
-            }
-        },
-        "model.CreditGroup": {
-            "type": "object",
-            "properties": {
-                "code": {
-                    "type": "string"
-                },
-                "enabled": {
-                    "type": "boolean"
-                },
-                "name": {
-                    "type": "string"
-                },
-                "updated_at": {
-                    "type": "string"
-                },
-                "updated_by": {
-                    "type": "string"
-                }
-            }
-        },
-        "model.CreditGroupMembership": {
-            "type": "object",
-            "properties": {
-                "created_at": {
-                    "type": "string"
-                },
-                "created_by": {
-                    "type": "string"
-                },
-                "eligibility_id": {
-                    "type": "string"
-                },
-                "group_code": {
-                    "type": "string"
-                },
-                "version": {
-                    "type": "integer"
-                }
-            }
         },
         "model.CreditKind": {
             "type": "string",
@@ -51218,41 +51689,6 @@ const docTemplate = `{
                 "ClosedMerchantCommercialStatus"
             ]
         },
-        "model.MerchantCommercialTerms": {
-            "type": "object",
-            "properties": {
-                "currencies": {
-                    "type": "array",
-                    "items": {
-                        "$ref": "#/definitions/model.Currency"
-                    }
-                },
-                "currency": {
-                    "$ref": "#/definitions/model.Currency"
-                },
-                "funding_models": {
-                    "type": "array",
-                    "items": {
-                        "$ref": "#/definitions/model.FundingModel"
-                    }
-                },
-                "max_amount_minor": {
-                    "type": "integer"
-                },
-                "max_tenure_months": {
-                    "type": "integer"
-                },
-                "risk_tier": {
-                    "$ref": "#/definitions/model.RiskTier"
-                },
-                "settlement_models": {
-                    "type": "array",
-                    "items": {
-                        "$ref": "#/definitions/model.SettlementModel"
-                    }
-                }
-            }
-        },
         "model.MerchantCommissionStatus": {
             "type": "string",
             "enum": [
@@ -51265,6 +51701,20 @@ const docTemplate = `{
                 "CanceledMerchantCommissionStatus",
                 "AdjustedMerchantCommissionStatus"
             ]
+        },
+        "model.MerchantParticipationIssue": {
+            "type": "object",
+            "properties": {
+                "code": {
+                    "type": "string"
+                },
+                "field": {
+                    "type": "string"
+                },
+                "message": {
+                    "type": "string"
+                }
+            }
         },
         "model.MerchantParticipationRequestStatus": {
             "type": "string",
@@ -51558,100 +52008,6 @@ const docTemplate = `{
                 "MerchantFundedSettlementModel"
             ]
         },
-        "model.SigningAuthority": {
-            "type": "object",
-            "properties": {
-                "authority_scope": {
-                    "description": "AuthorityScope describes what the signer may sign.",
-                    "type": "string"
-                },
-                "created_at": {
-                    "description": "CreatedAt is when the record was created.",
-                    "type": "string"
-                },
-                "evidence_reference": {
-                    "description": "EvidenceReference is a human-readable reference to the supporting document.",
-                    "type": "string"
-                },
-                "evidence_sha256": {
-                    "type": "string"
-                },
-                "evidence_source": {
-                    "type": "string"
-                },
-                "id": {
-                    "description": "ID is the internal BNPL primary key.",
-                    "type": "string"
-                },
-                "last_decision_id": {
-                    "description": "LastDecisionID is the governed decision that last changed this authority.",
-                    "type": "string"
-                },
-                "party_id": {
-                    "description": "PartyID is merchant_profiles.id or business_partners.id depending on\nPartyType. It is polymorphic by design and therefore a raw UUID.",
-                    "type": "string"
-                },
-                "party_type": {
-                    "description": "PartyType tells whether PartyID is a merchant profile or business partner.",
-                    "allOf": [
-                        {
-                            "$ref": "#/definitions/model.AgreementPartyType"
-                        }
-                    ]
-                },
-                "reviewed_at": {
-                    "description": "ReviewedAt is when the evidence was last reviewed.",
-                    "type": "string"
-                },
-                "reviewed_by": {
-                    "description": "ReviewedBy is the reviewer who last decided on the evidence.",
-                    "type": "string"
-                },
-                "scope": {
-                    "description": "Scope is the immutable versioned legal scope; legacy free text is not authority.",
-                    "type": "object"
-                },
-                "status": {
-                    "description": "Status is the review state.",
-                    "allOf": [
-                        {
-                            "$ref": "#/definitions/model.SigningAuthorityStatus"
-                        }
-                    ]
-                },
-                "subject_id": {
-                    "description": "SubjectID is the Identity Service subject of the prospective signer.",
-                    "type": "string"
-                },
-                "submitted_by": {
-                    "type": "string"
-                },
-                "supersedes_id": {
-                    "type": "string"
-                },
-                "title": {
-                    "description": "Title is the signer's role in the party (for example \"CEO\").",
-                    "type": "string"
-                },
-                "updated_at": {
-                    "description": "UpdatedAt is when the record last changed.",
-                    "type": "string"
-                },
-                "valid_from": {
-                    "description": "ValidFrom and ValidTo bound the period the authority is valid. A nil\nValidTo means open-ended.",
-                    "type": "string"
-                },
-                "valid_to": {
-                    "type": "string"
-                },
-                "validated_at": {
-                    "type": "string"
-                },
-                "validated_by": {
-                    "type": "string"
-                }
-            }
-        },
         "model.SigningAuthorityStatus": {
             "type": "string",
             "enum": [
@@ -51748,10 +52104,10 @@ const docTemplate = `{
         "paymentlinkrs.confirmRequest": {
             "type": "object",
             "required": [
-                "evaluation_generation"
+                "expected_evaluation_generation"
             ],
             "properties": {
-                "evaluation_generation": {
+                "expected_evaluation_generation": {
                     "type": "integer",
                     "minimum": 1
                 },
@@ -51886,6 +52242,9 @@ const docTemplate = `{
                 "offer": {
                     "$ref": "#/definitions/checkoutsessionrs.HostedOfferSchema"
                 },
+                "payment_retry_available": {
+                    "type": "boolean"
+                },
                 "purchase_channel": {
                     "enum": [
                         "payment_link"
@@ -51899,23 +52258,20 @@ const docTemplate = `{
                 "receipt": {
                     "$ref": "#/definitions/paymentlinkrs.pointPurchaseReceiptResponse"
                 },
-                "replacement_created": {
+                "replacement_attempt_created": {
                     "type": "boolean"
                 },
                 "requested_amount_minor": {
                     "type": "integer"
                 },
-                "retry_payment_available": {
-                    "type": "boolean"
-                },
                 "selected_credit_kind": {
                     "$ref": "#/definitions/model.CreditKind"
                 },
-                "selected_plan_id": {
+                "selected_financing_plan_id": {
                     "type": "string",
                     "format": "uuid"
                 },
-                "selected_plan_version_id": {
+                "selected_financing_plan_version_id": {
                     "type": "string",
                     "format": "uuid"
                 },
@@ -51952,22 +52308,22 @@ const docTemplate = `{
                 "financed_amount_minor": {
                     "type": "integer"
                 },
+                "financing_plan_code": {
+                    "type": "string"
+                },
+                "financing_plan_id": {
+                    "type": "string",
+                    "format": "uuid"
+                },
+                "financing_plan_version_id": {
+                    "type": "string",
+                    "format": "uuid"
+                },
                 "installment_count": {
                     "type": "integer"
                 },
                 "merchant_display_name": {
                     "type": "string"
-                },
-                "plan_code": {
-                    "type": "string"
-                },
-                "plan_id": {
-                    "type": "string",
-                    "format": "uuid"
-                },
-                "plan_version_id": {
-                    "type": "string",
-                    "format": "uuid"
                 },
                 "purchase_channel": {
                     "$ref": "#/definitions/model.PurchaseChannel"
@@ -51985,7 +52341,7 @@ const docTemplate = `{
                 "requested_amount_minor": {
                     "type": "integer"
                 },
-                "upfront_received_minor": {
+                "upfront_received_amount_minor": {
                     "description": "Nil expresses an unresolved/missing local payment observation, not zero received.",
                     "type": "integer"
                 }
@@ -52060,7 +52416,7 @@ const docTemplate = `{
                     "type": "integer",
                     "minimum": 1
                 },
-                "plan_version_id": {
+                "financing_plan_version_id": {
                     "description": "Point: provide only the exact eligible plan version. Outlet: omit it.",
                     "type": "string",
                     "format": "uuid"
@@ -52085,11 +52441,11 @@ const docTemplate = `{
                 "selected_credit_kind": {
                     "$ref": "#/definitions/model.CreditKind"
                 },
-                "selected_plan_id": {
+                "selected_financing_plan_id": {
                     "type": "string",
                     "format": "uuid"
                 },
-                "selected_plan_version_id": {
+                "selected_financing_plan_version_id": {
                     "type": "string",
                     "format": "uuid"
                 },
@@ -52098,10 +52454,13 @@ const docTemplate = `{
                 }
             }
         },
-        "policymanagementuc.AssignmentInput": {
+        "policymanagementrs.AssignmentRequestSchema": {
             "type": "object",
             "properties": {
-                "id": {
+                "assignment_id": {
+                    "type": "string"
+                },
+                "policy_version_id": {
                     "type": "string"
                 },
                 "priority": {
@@ -52121,30 +52480,27 @@ const docTemplate = `{
                 },
                 "valid_until": {
                     "type": "string"
-                },
-                "version_id": {
-                    "type": "string"
                 }
             }
         },
-        "policymanagementuc.DefinitionInput": {
+        "policymanagementrs.DefinitionRequestSchema": {
             "type": "object",
             "properties": {
                 "code": {
                     "type": "string"
                 },
-                "family": {
-                    "type": "string"
-                },
-                "id": {
+                "family_code": {
                     "type": "string"
                 },
                 "name": {
                     "type": "string"
+                },
+                "policy_id": {
+                    "type": "string"
                 }
             }
         },
-        "policymanagementuc.ExpireInput": {
+        "policymanagementrs.ExpireRequestSchema": {
             "type": "object",
             "properties": {
                 "command_id": {
@@ -52158,7 +52514,7 @@ const docTemplate = `{
                 }
             }
         },
-        "policymanagementuc.PublishInput": {
+        "policymanagementrs.PublishRequestSchema": {
             "type": "object",
             "properties": {
                 "command_id": {
@@ -52172,19 +52528,33 @@ const docTemplate = `{
                 }
             }
         },
-        "policymanagementuc.ReorderInput": {
+        "policymanagementrs.ReorderItemRequestSchema": {
+            "type": "object",
+            "properties": {
+                "assignment_id": {
+                    "type": "string"
+                },
+                "priority": {
+                    "type": "integer"
+                },
+                "replacement_assignment_id": {
+                    "type": "string"
+                }
+            }
+        },
+        "policymanagementrs.ReorderRequestSchema": {
             "type": "object",
             "properties": {
                 "command_id": {
                     "type": "string"
                 },
-                "family": {
+                "family_code": {
                     "type": "string"
                 },
                 "items": {
                     "type": "array",
                     "items": {
-                        "$ref": "#/definitions/policymanagementuc.ReorderItem"
+                        "$ref": "#/definitions/policymanagementrs.ReorderItemRequestSchema"
                     }
                 },
                 "reason": {
@@ -52200,21 +52570,7 @@ const docTemplate = `{
                 }
             }
         },
-        "policymanagementuc.ReorderItem": {
-            "type": "object",
-            "properties": {
-                "assignment_id": {
-                    "type": "string"
-                },
-                "priority": {
-                    "type": "integer"
-                },
-                "replacement_id": {
-                    "type": "string"
-                }
-            }
-        },
-        "policymanagementuc.RuntimeSimulationDraft": {
+        "policymanagementrs.RuntimeSimulationDraftRequestSchema": {
             "type": "object",
             "properties": {
                 "conditions": {
@@ -52234,14 +52590,14 @@ const docTemplate = `{
                 }
             }
         },
-        "policymanagementuc.RuntimeSimulationInput": {
+        "policymanagementrs.RuntimeSimulationRequestSchema": {
             "type": "object",
             "properties": {
                 "draft": {
                     "description": "Draft overlays one hypothetical unpublished assignment into Scope/Subject.",
                     "allOf": [
                         {
-                            "$ref": "#/definitions/policymanagementuc.RuntimeSimulationDraft"
+                            "$ref": "#/definitions/policymanagementrs.RuntimeSimulationDraftRequestSchema"
                         }
                     ]
                 },
@@ -52256,12 +52612,12 @@ const docTemplate = `{
                     "description": "Scopes are the applicable partitions from trusted domain facts.",
                     "type": "array",
                     "items": {
-                        "$ref": "#/definitions/dynamicpolicy.Scope"
+                        "$ref": "#/definitions/policymanagementrs.runtimeScopeRequest"
                     }
                 }
             }
         },
-        "policymanagementuc.RuntimeSimulationResult": {
+        "policymanagementrs.RuntimeSimulationResultResponseSchema": {
             "type": "object",
             "properties": {
                 "composition": {
@@ -52270,43 +52626,43 @@ const docTemplate = `{
                 "conflicts": {
                     "type": "array",
                     "items": {
-                        "$ref": "#/definitions/policymanagementuc.SimulationExamined"
+                        "$ref": "#/definitions/policymanagementrs.SimulationExaminedResponseSchema"
                     }
                 },
                 "denials": {
                     "type": "array",
                     "items": {
-                        "$ref": "#/definitions/policymanagementuc.SimulationExamined"
+                        "$ref": "#/definitions/policymanagementrs.SimulationExaminedResponseSchema"
                     }
                 },
                 "denied": {
                     "type": "boolean"
                 },
-                "family": {
+                "family_code": {
                     "type": "string"
                 },
                 "matched": {
                     "type": "array",
                     "items": {
-                        "$ref": "#/definitions/policymanagementuc.SimulationExamined"
+                        "$ref": "#/definitions/policymanagementrs.SimulationExaminedResponseSchema"
                     }
                 },
                 "not_effective": {
                     "type": "array",
                     "items": {
-                        "$ref": "#/definitions/policymanagementuc.SimulationExamined"
+                        "$ref": "#/definitions/policymanagementrs.SimulationExaminedResponseSchema"
                     }
                 },
                 "not_evaluated": {
                     "type": "array",
                     "items": {
-                        "$ref": "#/definitions/policymanagementuc.SimulationExamined"
+                        "$ref": "#/definitions/policymanagementrs.SimulationExaminedResponseSchema"
                     }
                 },
                 "not_matched": {
                     "type": "array",
                     "items": {
-                        "$ref": "#/definitions/policymanagementuc.SimulationExamined"
+                        "$ref": "#/definitions/policymanagementrs.SimulationExaminedResponseSchema"
                     }
                 },
                 "output": {
@@ -52315,7 +52671,7 @@ const docTemplate = `{
                 "outputs": {
                     "type": "array",
                     "items": {
-                        "$ref": "#/definitions/policymanagementuc.SimulationOutput"
+                        "$ref": "#/definitions/policymanagementrs.SimulationOutputResponseSchema"
                     }
                 },
                 "scope_precedence": {
@@ -52327,7 +52683,7 @@ const docTemplate = `{
                 "selected": {
                     "type": "array",
                     "items": {
-                        "$ref": "#/definitions/policymanagementuc.SimulationExamined"
+                        "$ref": "#/definitions/policymanagementrs.SimulationExaminedResponseSchema"
                     }
                 },
                 "selected_reason": {
@@ -52336,12 +52692,12 @@ const docTemplate = `{
                 "shadowed": {
                     "type": "array",
                     "items": {
-                        "$ref": "#/definitions/policymanagementuc.SimulationExamined"
+                        "$ref": "#/definitions/policymanagementrs.SimulationExaminedResponseSchema"
                     }
                 }
             }
         },
-        "policymanagementuc.SimulationExamined": {
+        "policymanagementrs.SimulationExaminedResponseSchema": {
             "type": "object",
             "properties": {
                 "assignment_id": {
@@ -52382,10 +52738,7 @@ const docTemplate = `{
                 }
             }
         },
-        "policymanagementuc.SimulationInput": {
-            "type": "object"
-        },
-        "policymanagementuc.SimulationOutput": {
+        "policymanagementrs.SimulationOutputResponseSchema": {
             "type": "object",
             "properties": {
                 "assignment_id": {
@@ -52396,11 +52749,382 @@ const docTemplate = `{
                 }
             }
         },
-        "policymanagementuc.ValidateInput": {
-            "type": "object"
+        "policymanagementrs.SimulationRequestSchema": {
+            "type": "object",
+            "properties": {
+                "conditions": {
+                    "type": "object"
+                },
+                "configuration": {
+                    "type": "object"
+                },
+                "declaration": {
+                    "$ref": "#/definitions/policymanagementrs.simulationDeclarationRequest"
+                },
+                "facts": {
+                    "type": "object"
+                }
+            }
         },
-        "policymanagementuc.VersionInput": {
-            "type": "object"
+        "policymanagementrs.ValidateRequestSchema": {
+            "type": "object",
+            "properties": {
+                "conditions": {
+                    "type": "object"
+                },
+                "configuration": {
+                    "type": "object"
+                }
+            }
+        },
+        "policymanagementrs.VersionRequestSchema": {
+            "type": "object",
+            "properties": {
+                "command_id": {
+                    "type": "string"
+                },
+                "conditions": {
+                    "type": "object"
+                },
+                "configuration": {
+                    "type": "object"
+                },
+                "expected_revision": {
+                    "type": "integer"
+                },
+                "policy_version_id": {
+                    "type": "string"
+                },
+                "version": {
+                    "type": "integer"
+                }
+            }
+        },
+        "policymanagementrs.decisionReasonResponse": {
+            "type": "object",
+            "properties": {
+                "created_at": {
+                    "type": "string"
+                },
+                "decision_id": {
+                    "type": "string"
+                },
+                "evaluation_outcome": {
+                    "type": "string"
+                },
+                "evidence": {
+                    "type": "object"
+                },
+                "reason_code": {
+                    "type": "string"
+                },
+                "rule_code": {
+                    "type": "string"
+                },
+                "rule_version": {
+                    "type": "string"
+                },
+                "sequence": {
+                    "type": "integer"
+                }
+            }
+        },
+        "policymanagementrs.familyDescriptionResponse": {
+            "type": "object",
+            "properties": {
+                "code": {
+                    "type": "string"
+                },
+                "composition": {
+                    "description": "Composition is the code-owned selection strategy declared by the family\n(first_match, collect_matches or deny_overrides). Admins cannot change it.",
+                    "type": "string"
+                },
+                "evaluator_version": {
+                    "type": "string"
+                },
+                "facts": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "$ref": "#/definitions/condition.Kind"
+                    }
+                },
+                "schema": {
+                    "type": "object"
+                },
+                "schema_version": {
+                    "type": "integer"
+                },
+                "scope_precedence": {
+                    "description": "ScopePrecedence is the code-owned ranking of scopes from highest to lowest.\nAdmins manage priority only inside one scope/subject.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "scopes": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                }
+            }
+        },
+        "policymanagementrs.managedPolicyAssignmentResponse": {
+            "type": "object",
+            "properties": {
+                "created_at": {
+                    "type": "string"
+                },
+                "created_by": {
+                    "type": "string"
+                },
+                "family_code": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "policy_id": {
+                    "type": "string"
+                },
+                "policy_version": {
+                    "type": "string"
+                },
+                "policy_version_id": {
+                    "type": "string"
+                },
+                "priority": {
+                    "type": "integer"
+                },
+                "reason": {
+                    "type": "string"
+                },
+                "scope": {
+                    "type": "string"
+                },
+                "subject_id": {
+                    "type": "string"
+                },
+                "updated_at": {
+                    "type": "string"
+                },
+                "valid_from": {
+                    "type": "string"
+                },
+                "valid_until": {
+                    "type": "string"
+                }
+            }
+        },
+        "policymanagementrs.managedPolicyResponse": {
+            "type": "object",
+            "properties": {
+                "code": {
+                    "type": "string"
+                },
+                "created_at": {
+                    "type": "string"
+                },
+                "created_by": {
+                    "type": "string"
+                },
+                "family_code": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                }
+            }
+        },
+        "policymanagementrs.managedPolicyVersionResponse": {
+            "type": "object",
+            "properties": {
+                "conditions": {
+                    "type": "object"
+                },
+                "configuration": {
+                    "type": "object"
+                },
+                "created_at": {
+                    "type": "string"
+                },
+                "created_by": {
+                    "type": "string"
+                },
+                "evaluator_version": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "policy_id": {
+                    "type": "string"
+                },
+                "published_at": {
+                    "type": "string"
+                },
+                "published_by": {
+                    "type": "string"
+                },
+                "revision": {
+                    "type": "integer"
+                },
+                "schema_version": {
+                    "type": "integer"
+                },
+                "updated_at": {
+                    "type": "string"
+                },
+                "updated_by": {
+                    "type": "string"
+                },
+                "version": {
+                    "type": "integer"
+                }
+            }
+        },
+        "policymanagementrs.merchantSelfDeclarationResponse": {
+            "type": "object",
+            "properties": {
+                "currency": {
+                    "$ref": "#/definitions/model.Currency"
+                },
+                "max_amount_minor": {
+                    "type": "integer"
+                },
+                "max_tenure_months": {
+                    "type": "integer"
+                }
+            }
+        },
+        "policymanagementrs.runtimeScopeRequest": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "string"
+                },
+                "type": {
+                    "type": "string"
+                }
+            }
+        },
+        "policymanagementrs.simulationCandidateResponse": {
+            "type": "object",
+            "properties": {
+                "matched": {
+                    "type": "boolean"
+                },
+                "reason": {
+                    "type": "string"
+                },
+                "reference": {
+                    "type": "string"
+                }
+            }
+        },
+        "policymanagementrs.simulationDeclarationRequest": {
+            "type": "object",
+            "properties": {
+                "currency": {
+                    "$ref": "#/definitions/model.Currency"
+                },
+                "max_amount_minor": {
+                    "type": "integer"
+                },
+                "max_tenure_months": {
+                    "type": "integer"
+                }
+            }
+        },
+        "policymanagementrs.simulationResultResponse": {
+            "type": "object",
+            "properties": {
+                "approved": {
+                    "type": "boolean"
+                },
+                "configuration": {
+                    "type": "object"
+                },
+                "examined": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/policymanagementrs.simulationCandidateResponse"
+                    }
+                },
+                "family_code": {
+                    "type": "string"
+                },
+                "issues": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/model.MerchantParticipationIssue"
+                    }
+                },
+                "matched": {
+                    "type": "boolean"
+                },
+                "mode": {
+                    "type": "string"
+                },
+                "output": {
+                    "type": "object"
+                },
+                "selected_reason": {
+                    "type": "string"
+                },
+                "terms": {
+                    "$ref": "#/definitions/policymanagementrs.termsResponse"
+                }
+            }
+        },
+        "policymanagementrs.termsResponse": {
+            "type": "object",
+            "properties": {
+                "credit_kinds": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/model.CreditKind"
+                    }
+                },
+                "currencies": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/model.Currency"
+                    }
+                },
+                "funding_models": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/model.FundingModel"
+                    }
+                },
+                "jurisdiction": {
+                    "$ref": "#/definitions/model.Jurisdiction"
+                },
+                "limits": {
+                    "$ref": "#/definitions/policymanagementrs.merchantSelfDeclarationResponse"
+                },
+                "risk_tier": {
+                    "$ref": "#/definitions/model.RiskTier"
+                },
+                "settlement_models": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/model.SettlementModel"
+                    }
+                }
+            }
+        },
+        "policymanagementrs.validationResponse": {
+            "type": "object",
+            "properties": {
+                "valid": {
+                    "type": "boolean"
+                }
+            }
         },
         "repaymentbatchrs.BatchStatusSchema": {
             "type": "object",
@@ -52435,7 +53159,7 @@ const docTemplate = `{
                 "redirect_url": {
                     "type": "string"
                 },
-                "replacement_created": {
+                "replacement_attempt_created": {
                     "type": "boolean"
                 },
                 "sep_retry": {
@@ -52479,20 +53203,20 @@ const docTemplate = `{
         "repaymentbatchrs.RetryBatchRequestSchema": {
             "type": "object",
             "required": [
-                "customer_confirmed_retry",
                 "disclosure_version",
                 "mode",
+                "retry_confirmed",
                 "selection_id"
             ],
             "properties": {
-                "customer_confirmed_retry": {
-                    "type": "boolean"
-                },
                 "disclosure_version": {
                     "type": "string"
                 },
                 "mode": {
                     "$ref": "#/definitions/model.SepRetryMode"
+                },
+                "retry_confirmed": {
+                    "type": "boolean"
                 },
                 "selection_id": {
                     "type": "string"
@@ -52542,97 +53266,6 @@ const docTemplate = `{
                 },
                 "selection_id": {
                     "type": "string"
-                }
-            }
-        },
-        "repo.OnboardingWizardDraft": {
-            "type": "object",
-            "properties": {
-                "id": {
-                    "type": "string",
-                    "format": "uuid"
-                },
-                "revision": {
-                    "type": "integer"
-                },
-                "sales_channel_id": {
-                    "type": "string"
-                },
-                "sealed": {
-                    "type": "boolean"
-                }
-            }
-        },
-        "repo.OnboardingWizardEligibility": {
-            "type": "object",
-            "properties": {
-                "admin_suspended": {
-                    "type": "boolean"
-                },
-                "control_revision": {
-                    "type": "integer"
-                },
-                "current": {
-                    "type": "boolean"
-                },
-                "merchant_paused": {
-                    "type": "boolean"
-                },
-                "plan_code": {
-                    "type": "string"
-                },
-                "plan_id": {
-                    "type": "string",
-                    "format": "uuid"
-                },
-                "plan_version_id": {
-                    "type": "string",
-                    "format": "uuid"
-                },
-                "revision": {
-                    "type": "integer"
-                },
-                "source": {
-                    "$ref": "#/definitions/model.PointEligibilitySource"
-                },
-                "status": {
-                    "$ref": "#/definitions/model.EligibilityStatus"
-                },
-                "terms_available": {
-                    "description": "TermsAvailable is omitted when commercial terms were not evaluated.",
-                    "type": "boolean"
-                }
-            }
-        },
-        "repo.OnboardingWizardPaymentLinks": {
-            "type": "object",
-            "properties": {
-                "prepared_count": {
-                    "type": "integer"
-                },
-                "published_count": {
-                    "type": "integer"
-                },
-                "usable_published_count": {
-                    "type": "integer"
-                },
-                "valid_published_count": {
-                    "type": "integer"
-                }
-            }
-        },
-        "repo.OnboardingWizardProfile": {
-            "type": "object",
-            "properties": {
-                "commercial_status": {
-                    "$ref": "#/definitions/model.MerchantCommercialStatus"
-                },
-                "id": {
-                    "type": "string",
-                    "format": "uuid"
-                },
-                "status": {
-                    "$ref": "#/definitions/model.MerchantStatus"
                 }
             }
         },
@@ -52836,6 +53469,10 @@ const docTemplate = `{
                     "format": "uuid",
                     "example": "c3d4e5f6-a7b8-9012-cdef-123456789012"
                 },
+                "http_status_code": {
+                    "type": "integer",
+                    "example": 200
+                },
                 "message": {
                     "type": "string",
                     "example": "Merchant sales listed."
@@ -52854,10 +53491,6 @@ const docTemplate = `{
                         "success"
                     ],
                     "example": "success"
-                },
-                "status_code": {
-                    "type": "integer",
-                    "example": 200
                 },
                 "timestamp": {
                     "type": "string",
@@ -52881,6 +53514,10 @@ const docTemplate = `{
                     "format": "uuid",
                     "example": "c3d4e5f6-a7b8-9012-cdef-123456789012"
                 },
+                "http_status_code": {
+                    "type": "integer",
+                    "example": 200
+                },
                 "message": {
                     "type": "string",
                     "example": "Current contracts listed."
@@ -52899,10 +53536,6 @@ const docTemplate = `{
                         "success"
                     ],
                     "example": "success"
-                },
-                "status_code": {
-                    "type": "integer",
-                    "example": 200
                 },
                 "timestamp": {
                     "type": "string",
@@ -52926,6 +53559,10 @@ const docTemplate = `{
                     "format": "uuid",
                     "example": "c3d4e5f6-a7b8-9012-cdef-123456789012"
                 },
+                "http_status_code": {
+                    "type": "integer",
+                    "example": 201
+                },
                 "message": {
                     "type": "string",
                     "example": "Checkout decision created."
@@ -52941,10 +53578,6 @@ const docTemplate = `{
                         "success"
                     ],
                     "example": "success"
-                },
-                "status_code": {
-                    "type": "integer",
-                    "example": 201
                 },
                 "timestamp": {
                     "type": "string",

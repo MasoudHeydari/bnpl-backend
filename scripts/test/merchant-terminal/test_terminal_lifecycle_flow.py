@@ -60,7 +60,7 @@ class IssueTerminalTest(unittest.TestCase):
         self.assertEqual([call.args[0] for call in calls], ["GET", "GET", "POST", "GET"])
         self.assertEqual(calls[0].args[1], "/api/v1/merchant")
         self.assertEqual(calls[2].args[1], flow.TERMINAL_PATH.format(external_outlet_id=OUTLET))
-        self.assertEqual(calls[2].kwargs["body"], {"channel": "online"})
+        self.assertEqual(calls[2].kwargs["body"], {"purchase_channel": "online"})
         self.assertTrue(calls[2].kwargs["headers"]["Idempotency-Key"])
         for request in calls[:3]:
             self.assertEqual(request.kwargs["actor"], "merchant")
@@ -213,7 +213,7 @@ class TerminalLifecycleFlowTest(unittest.TestCase):
         calls = transport.request.call_args_list
         self.assertEqual(calls[0].args, ("GET", TERMINAL_PATH))
         self.assertEqual(calls[1].args, ("POST", TERMINAL_PATH))
-        self.assertEqual(calls[1].kwargs["body"], {"channel": "pos"})
+        self.assertEqual(calls[1].kwargs["body"], {"purchase_channel": "pos"})
         self.assertEqual(calls[1].kwargs, calls[2].kwargs)
         self.assertEqual(calls[1].args, calls[2].args)
         self.assertEqual(calls[0].kwargs["actor"], "merchant")
@@ -260,7 +260,7 @@ class TerminalLifecycleFlowTest(unittest.TestCase):
             self.assertEqual(path.read_text(), KEY_ONE + "\n")
             self.assertEqual(path.stat().st_mode & 0o777, 0o600)
             self.assertTrue(session.perform.call_args.args[0].sensitive_response)
-            self.assertEqual(session.perform.call_args.kwargs["body"], {"channel": "pos"})
+            self.assertEqual(session.perform.call_args.kwargs["body"], {"purchase_channel": "pos"})
             with contextlib.redirect_stderr(io.StringIO()):
                 self.assertEqual(flow.main(args), 1)
             session.perform.assert_called_once()

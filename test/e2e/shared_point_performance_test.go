@@ -27,7 +27,6 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/permission"
 	configuredcheckout "github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/checkout/configured"
-	"github.com/parstis/bnpl-backend/pkg/core/usecase/merchantparticipationuc"
 )
 
 // The normal runtime role, real repositories and actual HTTP handlers remain
@@ -421,15 +420,15 @@ func TestE2E_SharedPointReadPerformanceMatrix(t *testing.T) {
 		// Catalog size is measured before adding the new plans to the Point.
 		for sample := 0; sample < 3; sample++ {
 			measure(n, activeCount, sample, "selectable_catalog", func() {
-				client.post(applicationPath+"/financing-plans", withNewCommand(mh), map[string]any{"plan_version_ids": []model.FinancingPlanVersionID{fx.planVersion}}, http.StatusOK)
+				client.post(applicationPath+"/financing-plans", withNewCommand(mh), map[string]any{"financing_plan_version_ids": []model.FinancingPlanVersionID{fx.planVersion}}, http.StatusOK)
 			})
 		}
 		if len(added) > 0 {
-			client.post(applicationPath+"/financing-plans", withNewCommand(mh), map[string]any{"plan_version_ids": added}, http.StatusOK)
+			client.post(applicationPath+"/financing-plans", withNewCommand(mh), map[string]any{"financing_plan_version_ids": added}, http.StatusOK)
 			var issued struct {
 				Data struct {
-					Wizard     merchantparticipationuc.OnboardingWizardStatus `json:"wizard"`
-					WaitingFor string                                         `json:"waiting_for"`
+					Wizard     wireOnboardingStatus `json:"onboarding_status"`
+					WaitingFor string               `json:"waiting_for"`
 				}
 			}
 			client.decode(client.post(applicationPath+"/advance", mh, nil, http.StatusOK), &issued)
@@ -470,7 +469,7 @@ func TestE2E_SharedPointReadPerformanceMatrix(t *testing.T) {
 			measure(n, live, sample, "checkout_create", func() {
 				session = callPaymentLinkAcceptance(t, router, paymentLinkAcceptanceRequest{method: http.MethodPost, path: base + fx.publicToken + "/checkout-sessions", auth: key, status: http.StatusCreated, body: `{"requested_amount_minor":10000000,"currency":"IRR"}`})
 			})
-			path := base + "checkout/sessions/" + session.Token
+			path := base + "checkout-sessions/" + session.Token
 			reads = measure(n, live, sample, "checkout_get_before", func() {
 				out := callPaymentLinkAcceptance(t, router, paymentLinkAcceptanceRequest{method: http.MethodGet, path: path, auth: auth, status: http.StatusOK})
 				require.Len(t, out.CreditOptions, live)
@@ -479,7 +478,7 @@ func TestE2E_SharedPointReadPerformanceMatrix(t *testing.T) {
 				explain("checkout_get_before", n, live, reads)
 			}
 			measure(n, live, sample, "checkout_select", func() {
-				selected = callPaymentLinkAcceptance(t, router, paymentLinkAcceptanceRequest{method: http.MethodPut, path: path + "/selection", auth: auth, status: http.StatusOK, body: fmt.Sprintf(`{"plan_version_id":%q,"expected_evaluation_generation":%d}`, fx.planVersion.String(), session.EvaluationGeneration)})
+				selected = callPaymentLinkAcceptance(t, router, paymentLinkAcceptanceRequest{method: http.MethodPut, path: path + "/selection", auth: auth, status: http.StatusOK, body: fmt.Sprintf(`{"financing_plan_version_id":%q,"expected_evaluation_generation":%d}`, fx.planVersion.String(), session.EvaluationGeneration)})
 				require.NotNil(t, selected.Offer)
 			})
 			measure(n, live, sample, "checkout_get_after", func() {

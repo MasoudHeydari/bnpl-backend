@@ -207,7 +207,7 @@ func isCanonicalResponseField(name string) bool {
 	case "status",
 		"state",
 		"code",
-		"status_code",
+		"http_status_code",
 		"result",
 		"outcome",
 		"reason_codes",

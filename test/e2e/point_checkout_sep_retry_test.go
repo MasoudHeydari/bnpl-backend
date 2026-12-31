@@ -60,15 +60,15 @@ func runPointSEPAdmissionReplacement(t *testing.T, decisionMinutes int) {
 		method: http.MethodPost, path: base + fx.publicToken + "/checkout-sessions", auth: auth,
 		status: http.StatusCreated, body: `{"requested_amount_minor":10000000,"currency":"IRR"}`,
 	})
-	path := base + "checkout/sessions/" + created.Token
+	path := base + "checkout-sessions/" + created.Token
 	selected := callPaymentLinkAcceptance(t, fx.engine, paymentLinkAcceptanceRequest{
 		method: http.MethodPut, path: path + "/selection", auth: auth, status: http.StatusOK,
-		body: fmt.Sprintf(`{"plan_version_id":%q,"expected_evaluation_generation":%d}`, fx.planVersion.String(), created.EvaluationGeneration),
+		body: fmt.Sprintf(`{"financing_plan_version_id":%q,"expected_evaluation_generation":%d}`, fx.planVersion.String(), created.EvaluationGeneration),
 	})
 	require.NotNil(t, selected.Offer)
 	require.Equal(t, "approved", string(selected.Offer.Outcome))
 	firstKey := uuid.NewString()
-	body := fmt.Sprintf(`{"evaluation_generation":%d}`, selected.EvaluationGeneration)
+	body := fmt.Sprintf(`{"expected_evaluation_generation":%d}`, selected.EvaluationGeneration)
 	auth[header.IdempotencyKey] = firstKey
 	initial := callPaymentLinkAcceptance(t, fx.engine, paymentLinkAcceptanceRequest{
 		method: http.MethodPost, path: path + "/confirm", auth: auth, status: http.StatusOK, body: body,
@@ -118,7 +118,7 @@ JOIN bnpl.payment_attempts p ON p.contract_id=c.id WHERE s.public_token=$1`, cre
 	require.True(t, view.SepRetry.CustomerConsentRequired)
 	require.Len(t, view.SepRetry.Disclosures, 2)
 	require.False(t, view.RetryPaymentAvailable, "ordinary retry is not SEP admission")
-	retryBody := fmt.Sprintf(`{"evaluation_generation":%d,"sep_retry":{"previous_attempt_id":%q,"mode":%q,"disclosure_version":%q,"confirmed":true}}`, selected.EvaluationGeneration, predecessor.String(), mode, mode.DisclosureVersion())
+	retryBody := fmt.Sprintf(`{"expected_evaluation_generation":%d,"sep_retry":{"previous_attempt_id":%q,"mode":%q,"disclosure_version":%q,"retry_confirmed":true}}`, selected.EvaluationGeneration, predecessor.String(), mode, mode.DisclosureVersion())
 	retryKey := uuid.NewString()
 	auth[header.IdempotencyKey] = retryKey
 	replacement := callPaymentLinkAcceptance(t, fx.engine, paymentLinkAcceptanceRequest{

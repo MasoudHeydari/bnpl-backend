@@ -391,13 +391,13 @@ func TestE2E_FreshMerchantMasterIssuanceUsesSealedApplication(t *testing.T) {
 	reviewBody := func(revision int64, action, reason string) map[string]any {
 		return map[string]any{"external_merchant_id": merchant, "expected_review_revision": revision, "action": action, "reason": reason}
 	}
-	review := func(draft model.MerchantOnboardingDraftID, command map[string]string, body map[string]any, status int) model.OnboardingApplicationReview {
+	review := func(draft model.MerchantOnboardingDraftID, command map[string]string, body map[string]any, status int) wireApplicationReview {
 		response := client.post(reviewPath(draft), command, body, status)
 		if status != http.StatusOK {
-			return model.OnboardingApplicationReview{}
+			return wireApplicationReview{}
 		}
 		var result struct {
-			Data model.OnboardingApplicationReview `json:"data"`
+			Data wireApplicationReview `json:"data"`
 		}
 		client.decode(response, &result)
 		return result.Data
@@ -473,16 +473,16 @@ func TestE2E_FreshMerchantMasterIssuanceUsesSealedApplication(t *testing.T) {
 	app.External.CheckoutPaymentClient = originalFCClient
 	historyPath := "/api/v1/admin/merchant/onboarding/applications/" + second.DraftID.String() + "/reviews?external_merchant_id=" + merchant.String() + "&limit=1"
 	callFakePartnerCheckout(t, router, fakePartnerRequest{method: http.MethodGet, path: historyPath, headers: headers, status: http.StatusForbidden})
-	readHistory := func(path string) merchantparticipationuc.AdminOnboardingReviewHistoryOutput {
+	readHistory := func(path string) wireApplicationReviewHistory {
 		response := callFakePartnerCheckout(t, router, fakePartnerRequest{method: http.MethodGet, path: path, headers: onboardingHeaders(reviewActor), status: http.StatusOK})
 		var result struct {
 			Data struct {
-				Events             []model.OnboardingApplicationReview `json:"events"`
-				NextBeforeRevision *int64                              `json:"next_before_revision"`
+				Events             []wireApplicationReview `json:"events"`
+				NextBeforeRevision *int64                  `json:"next_before_revision"`
 			} `json:"data"`
 		}
 		client.decode(response, &result)
-		return merchantparticipationuc.AdminOnboardingReviewHistoryOutput{Events: result.Data.Events, NextBeforeRevision: result.Data.NextBeforeRevision}
+		return wireApplicationReviewHistory{Events: result.Data.Events, NextBeforeRevision: result.Data.NextBeforeRevision}
 	}
 	history := readHistory(historyPath)
 	require.Len(t, history.Events, 1)
@@ -502,7 +502,7 @@ func TestE2E_FreshMerchantMasterIssuanceUsesSealedApplication(t *testing.T) {
 	queue := callFakePartnerCheckout(t, router, fakePartnerRequest{method: http.MethodGet, path: queuePath, headers: onboardingHeaders(reviewActor), status: http.StatusOK})
 	var queueResult struct {
 		Data []struct {
-			DraftID model.MerchantOnboardingDraftID `json:"draft_id"`
+			DraftID model.MerchantOnboardingDraftID `json:"application_id"`
 			Status  string                          `json:"status"`
 		} `json:"data"`
 	}
@@ -534,7 +534,7 @@ func TestE2E_FreshMerchantMasterIssuanceUsesSealedApplication(t *testing.T) {
 	// Existing merchant API publishes the explicit link; the orchestrator
 	// never publishes or creates a purchase on the merchant's behalf.
 	require.True(t, replayAdvance.Wizard.CanIssuePaymentLink)
-	client.post("/merchant/payment-links", withNewCommand(headers), map[string]any{"point_id": firstPoint.ID, "expected_activation_revision": 1}, http.StatusCreated)
+	client.post("/merchant/payment-links", withNewCommand(headers), map[string]any{"acceptance_point_id": firstPoint.ID, "expected_activation_revision": 1}, http.StatusCreated)
 	complete, err := app.AdvanceMerchantOnboardingApplication(merchantCtx, first.DraftID)
 	require.NoError(t, err)
 	require.Equal(t, "complete", complete.WaitingFor)

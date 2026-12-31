@@ -159,7 +159,7 @@ Response (`200`):
   "meta": {
     "status": "success",
     "code": "UNPAID_INSTALLMENTS_LISTED",
-    "status_code": 200,
+    "http_status_code": 200,
     "pagination": {
       "type": "keyset",
       "returned": 1,
@@ -206,7 +206,7 @@ Response: `202 Accepted` returns the durable BNPL Collection (including exact re
     "channel": "gateway",
     "redirect_url": "https://pay.example/session/abc"
   },
-  "meta": { "status": "success", "code": "REPAYMENT_COLLECTION_ACCEPTED", "status_code": 202 }
+  "meta": { "status": "success", "code": "REPAYMENT_COLLECTION_ACCEPTED", "http_status_code": 202 }
 }
 ~~~
 
@@ -351,6 +351,6 @@ Also required from deployment/ops:
 
 ### Collection SEP retry and unstarted snapshot release
 
-The authenticated batch GET may additionally return `redirect_url` for an authorized current customer action and `sep_retry: {selection_id, disclosures:[{mode,disclosure_version,disclosure}]}`. The opaque BNPL selection and versioned disclosure are not an eligibility guarantee; display the selected warning, require explicit customer confirmation, and submit `POST /api/v1/repayment-batches/{batch_id}/retry` with a stable `Idempotency-Key` and body `{"selection_id":"<uuid>","mode":"never_dispatched","disclosure_version":"sep-never-dispatched-v1","customer_confirmed_retry":true}`. The alternative is `unresolved_after_window` with `sep-unknown-after-window-v1`. Do not automatically retry after a time window, change the request/key on unknown results, or interpret `202` or an accepted replacement as accounting. Poll the durable batch; only `posted` confirms local settlement. No FC attempt/intent identifiers are sent to the browser.
+The authenticated batch GET may additionally return `redirect_url` for an authorized current customer action and `sep_retry: {selection_id, disclosures:[{mode,disclosure_version,disclosure}]}`. The opaque BNPL selection and versioned disclosure are not an eligibility guarantee; display the selected warning, require explicit customer confirmation, and submit `POST /api/v1/repayment-batches/{batch_id}/retry` with a stable `Idempotency-Key` and body `{"selection_id":"<uuid>","mode":"never_dispatched","disclosure_version":"sep-never-dispatched-v1","retry_confirmed":true}`. The alternative is `unresolved_after_window` with `sep-unknown-after-window-v1`. Do not automatically retry after a time window, change the request/key on unknown results, or interpret `202` or an accepted replacement as accounting. Poll the durable batch; only `posted` confirms local settlement. No FC attempt/intent identifiers are sent to the browser.
 
 `POST /api/v1/repayment-batches/{batch_id}/release` is idempotent by accepted snapshot identity; it returns `200` only after a matching FC release receipt. It is not cancellation of a started payment. After `released`, a fresh root may be prepared for the same unpaid installment IDs. The accepted snapshot and economic item sources remain immutable.

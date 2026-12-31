@@ -14,7 +14,7 @@
 | Auth | Gateway JWT برای احراز کاربر و Merchant Workspace برای تعیین پذیرنده و شعب مجاز |
 | Permission | `bnpl:merchantterminals:manage:merchant` |
 | Header الزامی | `Idempotency-Key` (۱..۱۲۸ کاراکتر) |
-| Body | JSON الزامی: `{"channel":"online"}` یا `{"channel":"pos"}` |
+| Body | JSON الزامی: `{"purchase_channel":"online"}` یا `{"purchase_channel":"pos"}` |
 
 کانال را خودِ درخواست‌کننده برای همان شعبه انتخاب می‌کند. سرور آن را حدس نمی‌زند و مقدار پیش‌فرض ندارد. `payment_link` کانال ترمینال نیست. فیلد حذف‌شده یا مقدار خارج از فهرست، `422 VALIDATION_FAILED` می‌گیرد؛ بدنهٔ خالی، JSON خراب یا نوع نادرست، `400 INVALID_ARGUMENT` می‌گیرد.
 
