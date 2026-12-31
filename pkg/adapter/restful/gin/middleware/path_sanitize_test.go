@@ -38,17 +38,17 @@ func TestSanitizeHTTPPathForLog_RedactsPaymentLinkPublicToken(t *testing.T) {
 
 	require.Equal(
 		t,
-		"/api/v1/payment/links/mpl_[REDACTED]/checkout/sessions",
-		middleware.SanitizeHTTPPathForLog("/api/v1/payment/links/"+token+"/checkout/sessions"),
+		"/api/v1/payment-links/mpl_[REDACTED]/checkout-sessions",
+		middleware.SanitizeHTTPPathForLog("/api/v1/payment-links/"+token+"/checkout-sessions"),
 	)
 	require.Equal(
 		t,
-		"/api/v1/payment/links/mpl_[REDACTED]",
-		middleware.SanitizeHTTPPathForLog("/api/v1/payment/links/"+token),
+		"/api/v1/payment-links/mpl_[REDACTED]",
+		middleware.SanitizeHTTPPathForLog("/api/v1/payment-links/"+token),
 	)
 	require.NotContains(
 		t,
-		middleware.SanitizeHTTPPathForLog("/api/v1/payment/links/"+token+"/checkout/sessions/cs_0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"),
+		middleware.SanitizeHTTPPathForLog("/api/v1/payment-links/"+token+"/checkout-sessions/cs_0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"),
 		token,
 	)
 }
@@ -88,15 +88,15 @@ func TestSanitizeHTTPRefererForLog_RedactsPaymentLinkPublicToken(t *testing.T) {
 
 	require.Equal(
 		t,
-		"https://bnpl.example/api/v1/payment/links/mpl_[REDACTED]",
+		"https://bnpl.example/api/v1/payment-links/mpl_[REDACTED]",
 		middleware.SanitizeHTTPRefererForLog(
-			"https://bnpl.example/api/v1/payment/links/"+token+"?x=1#frag",
+			"https://bnpl.example/api/v1/payment-links/"+token+"?x=1#frag",
 		),
 	)
 	require.NotContains(
 		t,
 		middleware.SanitizeHTTPRefererForLog(
-			"https://bnpl.example/api/v1/payment/links/"+token+"/checkout/sessions",
+			"https://bnpl.example/api/v1/payment-links/"+token+"/checkout-sessions",
 		),
 		token,
 	)

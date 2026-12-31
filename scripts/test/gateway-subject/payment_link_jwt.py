@@ -31,7 +31,7 @@ PROOF = "fixture-validation-proof"
 SIGNUP_PROOF = "fixture+signup/proof="
 SUBJECT = "8b000001-0000-4000-8000-000000000001"
 PERMISSION = "bnpl:checkoutsessions:start:self"
-PATH = "/api/v1/payment/links/mpl_synthetic/checkout/sessions"
+PATH = "/api/v1/payment-links/mpl_synthetic/checkout-sessions"
 REGISTRATION_PATH = "/api/v1/merchant-onboarding/phone-challenges"
 REGISTRATION_UPSTREAM = "/merchants/onboarding/phone-challenges"
 TEST_COOKIE = "registration_fixture=synthetic; Path=/; Secure; HttpOnly"
@@ -355,12 +355,12 @@ def check_bnpl_route_coverage(port, upstream, jwt, env):
     # The fixture records forwarding, not application authorization. A
     # synthetic JWT must reach BNPL; only BNPL evaluates endpoint permissions.
     for method, path in (
-        ("POST", "/api/v1/admin/business/partners/id/memberships/id/request-termination"),
+        ("POST", "/api/v1/admin/business-partners/id/memberships/id/request-termination"),
         ("GET", "/api/v1/admin/credits/allocation/defaults"),
-        ("POST", "/api/v1/admin/financing/plans/id/versions/id/publish"),
+        ("POST", "/api/v1/admin/financing-plans/id/versions/id/publish"),
         ("GET", "/api/v1/admin/contracts/id/merchant-settlement-plan"),
-        ("POST", "/api/v1/admin/merchant/onboarding-points/bind"),
-        ("GET", "/api/v1/business/partners/id/obligations"),
+        ("POST", "/api/v1/admin/merchant/onboarding/acceptance-points/bind"),
+        ("GET", "/api/v1/business-partners/id/obligations"),
     ):
         assert send(method, path)[0] == 401, path
         assert send(method, path, headers={"Authorization": "Bearer invalid.jwt.signature"})[0] == 401, path
@@ -387,7 +387,7 @@ def check_bnpl_route_coverage(port, upstream, jwt, env):
         ("GET", "/s/opaque_A-1/extra", short_host),
         ("POST", "/s/opaque_A-1", short_host),
         ("GET", "/api/v1/admin/credits/allocation/defaults", short_host),
-        ("POST", "/api/v1/admin/business/partners/id/memberships/id/unknown", api_host),
+        ("POST", "/api/v1/admin/business-partners/id/memberships/id/unknown", api_host),
     ):
         send(method, path, host, {"Authorization": "Bearer " + jwt})
         assert not upstream.requests, (method, path, host)

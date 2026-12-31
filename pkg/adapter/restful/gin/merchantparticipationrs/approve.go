@@ -5,7 +5,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
 )
 
-// approve handles POST /api/v1/admin/merchant/participations/{id}/approve.
+// approve handles POST /api/v1/admin/merchant/participation-requests/{id}/approve.
 //
 //	@Summary		Approve a participation request
 //	@Description	Approves the request, records an immutable Decision, and creates or links the BNPL merchant profile. Approval never activates credit sales: activation additionally requires a valid cooperation agreement, approved financing and channel eligibility, and the local BNPL status gates.
@@ -56,7 +56,7 @@ import (
 //	@Header		500	{string}	X-Request-Id	"Always set: reuse inbound value or generate"
 //	@Header		500	{string}	X-Correlation-Id	"Always set: reuse inbound value or generate"
 //	@Security		PermissionAuth
-//	@Router			/api/v1/admin/merchant/participations/{id}/approve [post]
+//	@Router			/api/v1/admin/merchant/participation-requests/{id}/approve [post]
 func (rs *resource) approve(c *gin.Context) {
 	input, ok := reviewInput(c)
 	if !ok {

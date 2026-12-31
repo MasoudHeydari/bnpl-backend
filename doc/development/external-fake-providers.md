@@ -244,7 +244,7 @@ destination through the normal Partner endpoint before creating the session.
    `GET /api/v1/checkout-sessions/{token}`, then
    `PUT /api/v1/checkout-sessions/{token}/selection` for the real credit
    selection. Use the evaluation generation returned by BNPL. Request an OTP
-   with `POST /api/v1/checkout-sessions/{token}/otp` with
+   with `POST /api/v1/checkout-sessions/{token}/otp-challenges` with
    `{"evaluation_generation":N}`.
 3. Obtain the actual one-time code from the control process using the
    fixture's canonical recipient and the configured

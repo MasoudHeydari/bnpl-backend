@@ -19,14 +19,14 @@ Identity و FC باید این دو Permission را در کاتالوگ خود �
 
 | Method | Path |
 | --- | --- |
-| GET | `/admin/financing/plans` (پارامترهای `status`، `credit_kind`، `limit` بین ۱ تا ۱۰۰ و `after`) |
-| POST | `/admin/financing/plans` |
-| GET | `/admin/financing/plans/{plan_id}` |
-| POST | `/admin/financing/plans/{plan_id}/versions` |
-| GET | `/admin/financing/plans/{plan_id}/versions/{version_id}` |
-| POST | `/admin/financing/plans/{plan_id}/versions/{version_id}/publish` |
-| POST | `/admin/financing/plans/{plan_id}/versions/{version_id}/activate` |
-| POST | `/admin/financing/plans/{plan_id}/retire` |
+| GET | `/admin/financing-plans` (پارامترهای `status`، `credit_kind`، `limit` بین ۱ تا ۱۰۰ و `after`) |
+| POST | `/admin/financing-plans` |
+| GET | `/admin/financing-plans/{plan_id}` |
+| POST | `/admin/financing-plans/{plan_id}/versions` |
+| GET | `/admin/financing-plans/{plan_id}/versions/{version_id}` |
+| POST | `/admin/financing-plans/{plan_id}/versions/{version_id}/publish` |
+| POST | `/admin/financing-plans/{plan_id}/versions/{version_id}/activate` |
+| POST | `/admin/financing-plans/{plan_id}/retire` |
 
 برای هر درخواست `POST` در جدول، هدر `Idempotency-Key` با یک UUID
 استانداردِ غیرصفر اجباری است. بعد از قطع ارتباط یا پایان مهلت، همان UUID و
@@ -66,8 +66,8 @@ Identity و FC باید این دو Permission را در کاتالوگ خود �
 
 ## نمایش و تأیید نسخه برای پذیرنده
 
-- `GET /api/v1/merchant/financingeligibilities`: چهار وضعیت را جدا نمایش دهید: `visible` (قابل مشاهده)، `requestable` (امکان درخواست)، `approved` (همین نسخه تأیید شده)، `enabled` (آمادگی محلی پذیرنده). حتی `enabled` نیز تضمین خرید برای مشتری، شعبه یا کانال مشخص نیست.
-- برای `POST /api/v1/merchant/financingeligibilities`، `plan_code`، `financing_plan_version_id` همان نسخه‌ای که کاربر دیده و `command_id` غیرصفر را بفرستید. درخواست به‌معنی تأیید نیست.
+- `GET /api/v1/merchant/financing-eligibilities`: چهار وضعیت را جدا نمایش دهید: `visible` (قابل مشاهده)، `requestable` (امکان درخواست)، `approved` (همین نسخه تأیید شده)، `enabled` (آمادگی محلی پذیرنده). حتی `enabled` نیز تضمین خرید برای مشتری، شعبه یا کانال مشخص نیست.
+- برای `POST /api/v1/merchant/financing-eligibilities`، `plan_code`، `financing_plan_version_id` همان نسخه‌ای که کاربر دیده و `command_id` غیرصفر را بفرستید. درخواست به‌معنی تأیید نیست.
 - تصمیم ادمین نیز `financing_plan_version_id`، `command_id` و `reason_codes` را می‌گیرد. تکرار دقیق همان فرمان نتیجهٔ اولیه را برمی‌گرداند، نه وضعیت فعلی. برای عمل جدید UUID تازه بسازید. برای طرحِ نمایان اما غیرقابل‌درخواست (مانند طرح ماهانهٔ پیش‌فرض)، تأیید صریح ادمین می‌تواند بدون درخواست خودِ پذیرنده ثبت شود.
 - تغییر نامِ نمایشی تأیید نسخه را عوض نمی‌کند. فعال شدن نسخهٔ جدید به تأیید جدید نیاز دارد؛ وضعیت نسخهٔ قبلی نباید به آن منتقل شود. قرارداد قبلی با نسخهٔ خودش باقی می‌ماند.
 - فعال‌سازی و خرید جدید با زمان‌بندی خارج از توان موتور فعلی پذیرفته نمی‌شود. موتور فعلی اقساط متوالی بر مبنای ماه جلالی (با یا بدون قسط اول هنگام خرید) و یک پرداخت در آغاز ماه جلالی بعد را اجرا می‌کند.

@@ -60,7 +60,7 @@ import (
 //	@Header		503	{string}	X-Request-Id	"Returned by the trace middleware"
 //	@Header		503	{string}	X-Correlation-Id	"Returned by the trace middleware"
 //	@Security		PermissionAuth
-//	@Router			/api/v1/admin/agreements/merchant-master/issue [post]
+//	@Router			/api/v1/admin/master-agreements/issue [post]
 func (rs developmentMasterResource) issueMaster(c *gin.Context) {
 	input, ok := toIssueMasterInput(c)
 	if !ok {

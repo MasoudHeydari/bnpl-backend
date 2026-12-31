@@ -4,7 +4,7 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-// validate handles POST /api/v1/admin/policy/families/{family}/validate.
+// validate handles POST /api/v1/admin/policies/families/{family}/validate.
 //
 // @Summary Validate a hypothetical policy document
 // @Description Requires bnpl:policies:manage:any.
@@ -53,7 +53,7 @@ import (
 // @Header 500 {string} X-Trace-Id "Always returned"
 // @Header 500 {string} X-Request-Id "Always returned"
 // @Header 500 {string} X-Correlation-Id "Always returned"
-// @Router /api/v1/admin/policy/families/{family}/validate [post]
+// @Router /api/v1/admin/policies/families/{family}/validate [post]
 func (r *resource) validate(c *gin.Context) {
 	family, in, ok := parseValidateInput(c)
 	if !ok {

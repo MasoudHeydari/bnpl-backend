@@ -382,10 +382,12 @@ func newHTTPDebugEngine(
 
 func TestHTTPDebugLogger_DoesNotCapturePaymentLinkExchanges(t *testing.T) {
 	for _, path := range []string{
+		"/api/v1/payment-links/mpl_synthetic",
 		"/api/v1/payment/links/mpl_synthetic",
-		"/api/v1/payment/links/mpl_synthetic/checkout/sessions",
-		"/api/v1/merchant/payment/links",
-		"/api/v1/merchant/payment/links/example/rotate",
+		"/api/v1/merchant/payment/links/mpl_synthetic",
+		"/api/v1/payment-links/mpl_synthetic/checkout-sessions",
+		"/api/v1/merchant/payment-links",
+		"/api/v1/merchant/payment-links/example/rotate",
 	} {
 		t.Run(path, func(t *testing.T) {
 			logger := newRecordingLogger()

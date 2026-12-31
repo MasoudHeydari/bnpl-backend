@@ -56,10 +56,10 @@ func TestE2E_FreshMerchantMasterIssuanceUsesSealedApplication(t *testing.T) {
 			ID model.AgreementTemplateID `json:"id"`
 		}
 	}
-	client.decode(client.post("/admin/agreementtemplates", onboardingCommand(admin), map[string]any{
+	client.decode(client.post("/admin/agreement-templates", onboardingCommand(admin), map[string]any{
 		"code": "fresh_merchant_master", "agreement_type": "merchant_master", "name": "Fresh merchant Master",
 	}, http.StatusCreated), &template)
-	path := "/admin/agreementtemplates/" + template.Data.ID.String()
+	path := "/admin/agreement-templates/" + template.Data.ID.String()
 	var version struct {
 		Data struct {
 			Version int `json:"version"`
@@ -80,7 +80,7 @@ func TestE2E_FreshMerchantMasterIssuanceUsesSealedApplication(t *testing.T) {
 				Sealed   bool                            `json:"sealed"`
 			}
 		}
-		const draftPath = "/merchant/onboarding-draft"
+		const draftPath = "/merchant/onboarding/draft"
 		openPath := draftPath
 		if startNew {
 			openPath += "?start_new=true"
@@ -93,7 +93,7 @@ func TestE2E_FreshMerchantMasterIssuanceUsesSealedApplication(t *testing.T) {
 		})
 		require.NoError(t, err)
 		client.decode(callFakePartnerCheckout(t, router, fakePartnerRequest{
-			method: http.MethodPut, path: "/api/v1" + draftPath + "/channel", headers: withNewCommand(headers), body: string(selection), status: http.StatusOK,
+			method: http.MethodPut, path: "/api/v1" + draftPath + "/sales-channel", headers: withNewCommand(headers), body: string(selection), status: http.StatusOK,
 		}), &draft)
 		client.decode(client.post(draftPath+"/seal", withNewCommand(headers), map[string]any{
 			"draft_id": draft.Data.ID, "expected_revision": draft.Data.Revision,
@@ -255,8 +255,8 @@ func TestE2E_FreshMerchantMasterIssuanceUsesSealedApplication(t *testing.T) {
 			ID model.AgreementTemplateID `json:"id"`
 		}
 	}
-	client.decode(client.post("/admin/agreementtemplates", onboardingCommand(admin), map[string]any{"code": "fresh_merchant_annex", "agreement_type": "acceptance_point_commercial_annex", "name": "Fresh point Annex"}, http.StatusCreated), &annexTemplate)
-	annexPath := "/admin/agreementtemplates/" + annexTemplate.Data.ID.String()
+	client.decode(client.post("/admin/agreement-templates", onboardingCommand(admin), map[string]any{"code": "fresh_merchant_annex", "agreement_type": "acceptance_point_commercial_annex", "name": "Fresh point Annex"}, http.StatusCreated), &annexTemplate)
+	annexPath := "/admin/agreement-templates/" + annexTemplate.Data.ID.String()
 	client.decode(client.post(annexPath+"/versions", onboardingCommand(admin), map[string]any{"html_body": "<html lang=\"fa\" dir=\"rtl\"><body><h1>پیوست تجاری نقطه پذیرش</h1><p>{{.Party.name}}</p></body></html>"}, http.StatusCreated), &version)
 	client.post(fmt.Sprintf("%s/versions/%d/publish", annexPath, version.Data.Version), onboardingCommand(admin), nil, http.StatusOK)
 	client.post(annexPath+"/activate", onboardingCommand(admin), map[string]any{"version": version.Data.Version}, http.StatusOK)
@@ -312,7 +312,7 @@ func TestE2E_FreshMerchantMasterIssuanceUsesSealedApplication(t *testing.T) {
 	_, err = app.UseCases.MerchantAgreement.ActivateOnboardingAnnex(merchantCtx, sources, merchant, firstAnnex.Agreement.ID, nil)
 	require.True(t, cerr.IsCode(err, cerr.CodeConflict), "%v", err)
 	firstAnnexAck := map[string]any{"accepted": true, "template_id": firstAnnex.Agreement.TemplateID, "template_version": firstAnnex.Agreement.TemplateVersion, "document_sha256": firstAnnex.Agreement.DocumentSHA256}
-	client.post("/merchant/point-annexes/"+firstAnnex.Agreement.ID.String()+"/accept", withNewCommand(onboardingWorkspaceHeaders(signer, merchant, scope)), firstAnnexAck, http.StatusOK)
+	client.post("/merchant/acceptance-point-annexes/"+firstAnnex.Agreement.ID.String()+"/accept", withNewCommand(onboardingWorkspaceHeaders(signer, merchant, scope)), firstAnnexAck, http.StatusOK)
 	// Negative database invariant checks. Neither SQL operation may succeed;
 	// each test transaction rolls back. Actual activation still uses the real
 	// Application command below, never an update constructed by the test.
@@ -386,7 +386,7 @@ func TestE2E_FreshMerchantMasterIssuanceUsesSealedApplication(t *testing.T) {
 	require.EqualValues(t, 1, failure.Revision, "the first genuine provider exception is at Point activation")
 	reviewActor := localFakeProviderActor(permission.MerchantParticipationsManageAny, permission.MerchantParticipationsReadAny)
 	reviewPath := func(draft model.MerchantOnboardingDraftID) string {
-		return "/admin/merchant/onboarding-applications/" + draft.String() + "/review"
+		return "/admin/merchant/onboarding/applications/" + draft.String() + "/review"
 	}
 	reviewBody := func(revision int64, action, reason string) map[string]any {
 		return map[string]any{"external_merchant_id": merchant, "expected_review_revision": revision, "action": action, "reason": reason}
@@ -414,7 +414,7 @@ func TestE2E_FreshMerchantMasterIssuanceUsesSealedApplication(t *testing.T) {
 	// The sibling receives its own provider exception; rejecting only that
 	// exact application must fence further automatic activation without
 	// altering the first application's approved retry or governing Master.
-	client.post("/merchant/point-annexes/"+secondAnnex.Agreement.ID.String()+"/accept", withNewCommand(onboardingWorkspaceHeaders(signer, merchant, scope)), map[string]any{"accepted": true, "template_id": secondAnnex.Agreement.TemplateID, "template_version": secondAnnex.Agreement.TemplateVersion, "document_sha256": secondAnnex.Agreement.DocumentSHA256}, http.StatusOK)
+	client.post("/merchant/acceptance-point-annexes/"+secondAnnex.Agreement.ID.String()+"/accept", withNewCommand(onboardingWorkspaceHeaders(signer, merchant, scope)), map[string]any{"accepted": true, "template_id": secondAnnex.Agreement.TemplateID, "template_version": secondAnnex.Agreement.TemplateVersion, "document_sha256": secondAnnex.Agreement.DocumentSHA256}, http.StatusOK)
 	_, err = app.AdvanceMerchantOnboardingApplication(merchantCtx, second.DraftID)
 	require.True(t, cerr.IsCode(err, cerr.CodeExternalServiceUnavailable) || cerr.IsCode(err, cerr.CodeServiceUnavailable), "%v", err)
 	siblingFailure := readReview(second.DraftID)
@@ -471,7 +471,7 @@ func TestE2E_FreshMerchantMasterIssuanceUsesSealedApplication(t *testing.T) {
 		t.Fatal("stale activation did not finish")
 	}
 	app.External.CheckoutPaymentClient = originalFCClient
-	historyPath := "/api/v1/admin/merchant/onboarding-applications/" + second.DraftID.String() + "/reviews?external_merchant_id=" + merchant.String() + "&limit=1"
+	historyPath := "/api/v1/admin/merchant/onboarding/applications/" + second.DraftID.String() + "/reviews?external_merchant_id=" + merchant.String() + "&limit=1"
 	callFakePartnerCheckout(t, router, fakePartnerRequest{method: http.MethodGet, path: historyPath, headers: headers, status: http.StatusForbidden})
 	readHistory := func(path string) merchantparticipationuc.AdminOnboardingReviewHistoryOutput {
 		response := callFakePartnerCheckout(t, router, fakePartnerRequest{method: http.MethodGet, path: path, headers: onboardingHeaders(reviewActor), status: http.StatusOK})
@@ -497,7 +497,7 @@ func TestE2E_FreshMerchantMasterIssuanceUsesSealedApplication(t *testing.T) {
 	require.EqualValues(t, 1, history.Events[0].Revision)
 	require.Nil(t, history.NextBeforeRevision, "no provider exception must be recorded before activation")
 
-	queuePath := "/api/v1/admin/merchant/onboarding-applications?external_merchant_id=" + merchant.String() + "&status=rejected&limit=100"
+	queuePath := "/api/v1/admin/merchant/onboarding/applications?external_merchant_id=" + merchant.String() + "&status=rejected&limit=100"
 	callFakePartnerCheckout(t, router, fakePartnerRequest{method: http.MethodGet, path: queuePath, headers: headers, status: http.StatusForbidden})
 	queue := callFakePartnerCheckout(t, router, fakePartnerRequest{method: http.MethodGet, path: queuePath, headers: onboardingHeaders(reviewActor), status: http.StatusOK})
 	var queueResult struct {
@@ -534,7 +534,7 @@ func TestE2E_FreshMerchantMasterIssuanceUsesSealedApplication(t *testing.T) {
 	// Existing merchant API publishes the explicit link; the orchestrator
 	// never publishes or creates a purchase on the merchant's behalf.
 	require.True(t, replayAdvance.Wizard.CanIssuePaymentLink)
-	client.post("/merchant/payment/links", withNewCommand(headers), map[string]any{"point_id": firstPoint.ID, "expected_activation_revision": 1}, http.StatusCreated)
+	client.post("/merchant/payment-links", withNewCommand(headers), map[string]any{"point_id": firstPoint.ID, "expected_activation_revision": 1}, http.StatusCreated)
 	complete, err := app.AdvanceMerchantOnboardingApplication(merchantCtx, first.DraftID)
 	require.NoError(t, err)
 	require.Equal(t, "complete", complete.WaitingFor)

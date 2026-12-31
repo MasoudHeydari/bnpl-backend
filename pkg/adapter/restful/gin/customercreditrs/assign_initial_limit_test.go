@@ -55,7 +55,7 @@ func TestAssignInitialLimit_UsesAuthSubjectWithoutMobile_EmptyBody(t *testing.T)
 	engine := gin.New()
 	authMW := middleware.AuthContext()
 	engine.Use(authMW.Attach())
-	engine.POST("/api/v1/customer-credit/initiate", func(c *gin.Context) {
+	engine.POST("/api/v1/credit-requests", func(c *gin.Context) {
 		authCtx, ok := permission.FromContext(c.Request.Context())
 		require.True(t, ok)
 		require.Equal(t, subjectID, authCtx.SubjectID)
@@ -67,7 +67,7 @@ func TestAssignInitialLimit_UsesAuthSubjectWithoutMobile_EmptyBody(t *testing.T)
 		c.Status(http.StatusCreated)
 	})
 
-	req := httptest.NewRequest(http.MethodPost, "/api/v1/customer-credit/initiate", http.NoBody)
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/credit-requests", http.NoBody)
 	req.Header.Set(header.AuthSubjectID, subjectID.String())
 	req.Header.Set(header.AuthTenantID, tenantID.String())
 	req.Header.Set(header.AuthContextID, contextID.String())

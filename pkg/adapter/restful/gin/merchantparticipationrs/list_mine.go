@@ -7,7 +7,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
 )
 
-// listMine handles GET /api/v1/merchant/participations.
+// listMine handles GET /api/v1/merchant/participation-requests.
 //
 //	@Summary		List my participation requests
 //	@Description	Returns the participation requests of the authenticated merchant, newest first (created_at DESC, id DESC) with keyset pagination.
@@ -46,7 +46,7 @@ import (
 //	@Header		500	{string}	X-Request-Id	"Always set: reuse inbound value or generate"
 //	@Header		500	{string}	X-Correlation-Id	"Always set: reuse inbound value or generate"
 //	@Security		PermissionAuth
-//	@Router			/api/v1/merchant/participations [get]
+//	@Router			/api/v1/merchant/participation-requests [get]
 func (rs *resource) listMine(c *gin.Context) {
 	input, limit, ok := toListMineInput(c)
 	if !ok {

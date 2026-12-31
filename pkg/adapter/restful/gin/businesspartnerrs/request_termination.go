@@ -4,7 +4,7 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-// requestTermination handles POST /api/v1/admin/business/partners/{id}/memberships/{membership_id}/request-termination.
+// requestTermination handles POST /api/v1/admin/business-partners/{id}/memberships/{membership_id}/request-termination.
 //
 //	@Summary		Request membership termination
 //	@Description	Moves an active or suspended membership to pending_termination; purchases stay blocked. Requires bnpl:businesspartners:memberships:manage:any.
@@ -54,7 +54,7 @@ import (
 //	@Header		500	{string}	X-Request-Id	"Always set: reuse inbound value or generate"
 //	@Header		500	{string}	X-Correlation-Id	"Always set: reuse inbound value or generate"
 //	@Security		PermissionAuth
-//	@Router			/api/v1/admin/business/partners/{id}/memberships/{membership_id}/request-termination [post]
+//	@Router			/api/v1/admin/business-partners/{id}/memberships/{membership_id}/request-termination [post]
 func (rs *resource) requestTermination(c *gin.Context) {
 	rs.command(c, rs.membershipUC.RequestTermination)
 }

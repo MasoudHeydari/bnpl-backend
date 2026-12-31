@@ -33,7 +33,7 @@ import (
 //	@Header 200,400,401,403,404,409,500,503 {string} X-Request-Id "Returned by the trace middleware"
 //	@Header 200,400,401,403,404,409,500,503 {string} X-Correlation-Id "Returned by the trace middleware"
 //	@Security PermissionAuth
-//	@Router /api/v1/merchant/onboarding/points/{point_id}/activate [post]
+//	@Router /api/v1/merchant/acceptance-points/{point_id}/activate [post]
 func (rs pointActivationResource) activatePoint(c *gin.Context) {
 	input, ok := toActivatePointInput(c)
 	if !ok {

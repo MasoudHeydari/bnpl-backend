@@ -5,7 +5,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
 )
 
-// getTemplate handles GET /api/v1/admin/agreementtemplates/{template_id}.
+// getTemplate handles GET /api/v1/admin/agreement-templates/{template_id}.
 //
 //	@Summary		Get an agreement template with its versions
 //	@Description	Returns the template and every version. Version bodies are omitted from this listing; they are returned when a version is created or published.
@@ -45,7 +45,7 @@ import (
 //	@Header		500	{string}	X-Request-Id	"Always set: reuse inbound value or generate"
 //	@Header		500	{string}	X-Correlation-Id	"Always set: reuse inbound value or generate"
 //	@Security		PermissionAuth
-//	@Router			/api/v1/admin/agreementtemplates/{template_id} [get]
+//	@Router			/api/v1/admin/agreement-templates/{template_id} [get]
 func (rs *resource) getTemplate(c *gin.Context) {
 	templateID, ok := templateIDParam(c)
 	if !ok {

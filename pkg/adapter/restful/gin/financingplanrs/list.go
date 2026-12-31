@@ -7,7 +7,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
 )
 
-// list handles GET /api/v1/admin/financing/plans.
+// list handles GET /api/v1/admin/financing-plans.
 //
 //	@Summary		List financing plans
 //	@Description	An empty list is a successful 200 response.
@@ -58,7 +58,7 @@ import (
 //	@Header		500	{string}	X-Request-Id	"Always set: reuse inbound value or generate"
 //	@Header		500	{string}	X-Correlation-Id	"Always set: reuse inbound value or generate"
 //	@Security		PermissionAuth
-//	@Router			/api/v1/admin/financing/plans [get]
+//	@Router			/api/v1/admin/financing-plans [get]
 func (rs *resource) list(c *gin.Context) {
 	input, ok := toListInput(c)
 	if !ok {

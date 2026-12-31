@@ -20,13 +20,13 @@ func TestOperationalToolingRequiresExistingAdminPermissions(t *testing.T) {
 		grant              *permission.Permission
 		want               int
 	}{
-		{http.MethodPost, "/admin/agreementtemplates/preview", "{", nil, http.StatusUnauthorized},
-		{http.MethodPost, "/admin/agreementtemplates/preview", "{", &permission.AgreementsReadAny, http.StatusForbidden},
-		{http.MethodPost, "/admin/agreementtemplates/preview", "{", &permission.AgreementsReadMerchant, http.StatusForbidden},
-		{http.MethodPost, "/admin/agreementtemplates/preview", "{", &permission.AgreementsManageAny, http.StatusBadRequest},
+		{http.MethodPost, "/admin/agreement-templates/preview", "{", nil, http.StatusUnauthorized},
+		{http.MethodPost, "/admin/agreement-templates/preview", "{", &permission.AgreementsReadAny, http.StatusForbidden},
+		{http.MethodPost, "/admin/agreement-templates/preview", "{", &permission.AgreementsReadMerchant, http.StatusForbidden},
+		{http.MethodPost, "/admin/agreement-templates/preview", "{", &permission.AgreementsManageAny, http.StatusBadRequest},
 		{http.MethodGet, "/admin/agreements/bad-id/artifact-inspection", "", &permission.AgreementsReadMerchant, http.StatusForbidden},
 		{http.MethodGet, "/admin/agreements/bad-id/artifact-inspection", "", &permission.AgreementsReadAny, http.StatusBadRequest},
-		{http.MethodPost, "/merchant/agreementtemplates/preview", "{", &permission.AgreementsManageAny, http.StatusNotFound},
+		{http.MethodPost, "/merchant/agreement-templates/preview", "{", &permission.AgreementsManageAny, http.StatusNotFound},
 	} {
 		engine := gin.New()
 		Register(engine.Group(""), &agreementuc.UseCase{}, nil)

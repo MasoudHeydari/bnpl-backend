@@ -8,7 +8,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from lib.merchant_flow import Operation, run_cli
 
-_TEMPLATE = "/api/v1/admin/agreementtemplates"
+_TEMPLATE = "/api/v1/admin/agreement-templates"
 _ITEM = _TEMPLATE + "/{agreement_template_id}"
 _ADMIN = "/api/v1/admin/agreements"
 _MERCHANT = "/api/v1/merchant/agreements"

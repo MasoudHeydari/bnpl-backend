@@ -12,7 +12,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/merchantparticipationuc"
 )
 
-const onboardingDraftPath = "/merchant/onboarding-draft"
+const onboardingDraftPath = "/merchant/onboarding/draft"
 
 // RegisterDevelopmentOnboarding exposes only private draft progress; it
 // grants no participation, contractual or checkout authority.
@@ -30,7 +30,7 @@ func RegisterDevelopmentOnboarding(router *gin.RouterGroup, drafts *merchantpart
 	)
 	group.POST("", rs.openOnboardingDraft)
 	group.GET("", rs.getOnboardingDraft)
-	group.PUT("/channel", rs.selectOnboardingChannel)
+	group.PUT("/sales-channel", rs.selectOnboardingChannel)
 	group.POST("/seal", rs.sealOnboardingDraft)
 	router.GET(
 		"/merchant/onboarding/sales-channels",
@@ -61,10 +61,10 @@ func RegisterDevelopmentPointBinding(
 	}
 
 	rs := developmentPointResource{drafts: drafts, repositories: repositories}
-	router.POST("/admin/merchant/onboarding-points/bind",
+	router.POST("/admin/merchant/onboarding/acceptance-points/bind",
 		middleware.AuthContext().RequireAny(permission.MerchantParticipationsManageAny), rs.bindPoint)
 	if repositories.Plans != nil {
-		router.POST("/admin/merchant/onboarding-points/eligibility",
+		router.POST("/admin/merchant/onboarding/acceptance-points/eligibility",
 			middleware.AuthContext().RequireAny(permission.MerchantFinancingEligibilitiesManageAny),
 			middleware.AuthContext().RequireAny(permission.MerchantPurchaseChannelEligibilitiesManageAny),
 			rs.decidePointEligibility,
@@ -90,7 +90,7 @@ func RegisterDevelopmentPointActivation(router *gin.RouterGroup, activate AutoPo
 	rs := pointActivationResource{activate: activate}
 	auth := middleware.AuthContext()
 	router.POST(
-		"/merchant/onboarding/points/:point_id/activate",
+		"/merchant/acceptance-points/:point_id/activate",
 		auth.RequireAny(permission.MerchantParticipationsSubmitMerchant),
 		auth.RequireMerchantWorkspace(),
 		auth.RequireAllMerchantOutlets(),
@@ -123,20 +123,20 @@ func Register(router *gin.RouterGroup, uc *merchantparticipationuc.UseCase) {
 	manageAny := auth.RequireAny(permission.MerchantParticipationsManageAny)
 	submitAny := auth.RequireAny(permission.MerchantParticipationsSubmitAny)
 
-	router.POST("/merchant/participations", submitMerchant, workspace, merchantWide, rs.submit)
-	router.GET("/merchant/participations", readMerchant, workspace, merchantWide, rs.listMine)
-	router.GET("/merchant/participations/:id", readMerchant, workspace, merchantWide, rs.getMine)
+	router.POST("/merchant/participation-requests", submitMerchant, workspace, merchantWide, rs.submit)
+	router.GET("/merchant/participation-requests", readMerchant, workspace, merchantWide, rs.listMine)
+	router.GET("/merchant/participation-requests/:id", readMerchant, workspace, merchantWide, rs.getMine)
 
 	router.GET("/merchant/participation/status", readMerchant, workspace, merchantWide, rs.getStatus)
 
-	router.GET("/admin/merchant/participations", readAny, rs.listAdmin)
-	router.POST("/admin/merchant/participations", submitAny, rs.adminSubmit)
-	router.GET("/admin/merchant/participations/:id", readAny, rs.getAdmin)
-	router.POST("/admin/merchant/participations/:id/review", manageAny, rs.startReview)
-	router.POST("/admin/merchant/participations/:id/approve", manageAny, rs.approve)
-	router.POST("/admin/merchant/participations/:id/reject", manageAny, rs.reject)
-	router.POST("/admin/merchant/participations/:id/activate", manageAny, rs.activate)
-	router.POST("/admin/merchant/participations/:id/suspend", manageAny, rs.suspend)
+	router.GET("/admin/merchant/participation-requests", readAny, rs.listAdmin)
+	router.POST("/admin/merchant/participation-requests", submitAny, rs.adminSubmit)
+	router.GET("/admin/merchant/participation-requests/:id", readAny, rs.getAdmin)
+	router.POST("/admin/merchant/participation-requests/:id/review", manageAny, rs.startReview)
+	router.POST("/admin/merchant/participation-requests/:id/approve", manageAny, rs.approve)
+	router.POST("/admin/merchant/participation-requests/:id/reject", manageAny, rs.reject)
+	router.POST("/admin/merchant/participation-requests/:id/activate", manageAny, rs.activate)
+	router.POST("/admin/merchant/participation-requests/:id/suspend", manageAny, rs.suspend)
 }
 
 // RegisterOnboardingWizardStatus exposes only the scoped status projection in
@@ -195,26 +195,26 @@ func RegisterPointLifecycle(router *gin.RouterGroup, drafts *merchantparticipati
 	rs := pointLifecycleResource{drafts: drafts, repositories: repositories}
 	auth := middleware.AuthContext()
 	router.POST(
-		"/merchant/onboarding/points/:point_id/lifecycle",
+		"/merchant/acceptance-points/:point_id/lifecycle",
 		auth.RequireAny(permission.MerchantParticipationsSubmitMerchant),
 		auth.RequireMerchantWorkspace(),
 		auth.RequireAllMerchantOutlets(),
 		rs.merchantPointLifecycle,
 	)
 	router.POST(
-		"/admin/merchant/onboarding-points/:point_id/lifecycle",
+		"/admin/merchant/acceptance-points/:point_id/lifecycle",
 		auth.RequireAny(permission.MerchantParticipationsManageAny),
 		rs.adminPointLifecycle,
 	)
 	router.POST(
-		"/merchant/onboarding/points/:point_id/plans/:plan_id/lifecycle",
+		"/merchant/acceptance-points/:point_id/financing-plans/:plan_id/lifecycle",
 		auth.RequireAny(permission.MerchantParticipationsSubmitMerchant),
 		auth.RequireMerchantWorkspace(),
 		auth.RequireAllMerchantOutlets(),
 		rs.merchantPointPlanLifecycle,
 	)
 	router.POST(
-		"/admin/merchant/onboarding-points/:point_id/plans/:plan_id/lifecycle",
+		"/admin/merchant/acceptance-points/:point_id/financing-plans/:plan_id/lifecycle",
 		auth.RequireAny(permission.MerchantParticipationsManageAny),
 		rs.adminPointPlanLifecycle,
 	)
@@ -254,7 +254,7 @@ func RegisterApplicationCommands(
 		rs.advanceApplication,
 	)
 	router.POST(
-		"/merchant/onboarding/applications/:draft_id/plans",
+		"/merchant/onboarding/applications/:draft_id/financing-plans",
 		auth.RequireAny(permission.MerchantParticipationsSubmitMerchant),
 		auth.RequireMerchantWorkspace(),
 		auth.RequireAllMerchantOutlets(),
@@ -262,7 +262,7 @@ func RegisterApplicationCommands(
 		rs.selectOnboardingPlans,
 	)
 
-	admin := router.Group("/admin/merchant/onboarding-applications")
+	admin := router.Group("/admin/merchant/onboarding/applications")
 	read := auth.RequireAny(permission.MerchantParticipationsReadAny)
 	manage := auth.RequireAny(permission.MerchantParticipationsManageAny)
 	admin.GET("", read, rs.listOnboardingAdmin)

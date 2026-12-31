@@ -25,7 +25,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/initialcreditlimit"
 )
 
-const customerCreditLimitsPath = "/api/v1/customer-credit/initiate?credit_kind=pay_in_installments"
+const customerCreditLimitsPath = "/api/v1/credit-requests?credit_kind=pay_in_installments"
 
 // An explicit fixture allocation grants this amount; the managed policy owns
 // its validity and the maximum. This fixture does not enable public allocation.

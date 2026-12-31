@@ -4,7 +4,7 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-// reactivate handles POST /api/v1/admin/business/partners/{id}/memberships/{membership_id}/reactivate.
+// reactivate handles POST /api/v1/admin/business-partners/{id}/memberships/{membership_id}/reactivate.
 //
 //	@Summary		Reactivate a suspended membership
 //	@Description	Clears the membership suspension only. Collections and other credit usage restrictions stay in force. Requires bnpl:businesspartners:memberships:manage:any.
@@ -54,7 +54,7 @@ import (
 //	@Header		500	{string}	X-Request-Id	"Always set: reuse inbound value or generate"
 //	@Header		500	{string}	X-Correlation-Id	"Always set: reuse inbound value or generate"
 //	@Security		PermissionAuth
-//	@Router			/api/v1/admin/business/partners/{id}/memberships/{membership_id}/reactivate [post]
+//	@Router			/api/v1/admin/business-partners/{id}/memberships/{membership_id}/reactivate [post]
 func (rs *resource) reactivate(c *gin.Context) {
 	rs.command(c, rs.membershipUC.Reactivate)
 }

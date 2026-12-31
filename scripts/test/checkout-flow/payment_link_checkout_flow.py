@@ -38,14 +38,14 @@ def main(argv: list[str] | None = None) -> None:
             key = field(args.idempotency_key, "stable Payment Link checkout idempotency key", args)
             body = {"requested_amount_minor": amount(args), "currency": args.currency}
             client.confirm("Start a new Payment Link purchase or replay the same request")
-            opened = data(client, "POST", public_path + "/checkout/sessions", body,
+            opened = data(client, "POST", public_path + "/checkout-sessions", body,
                           {"Idempotency-Key": key}, (200, 201), actor="customer")
             if opened.get("purchase_channel") != "payment_link":
                 raise CheckoutError("response does not identify a Payment Link purchase")
             token = session(opened.get("checkout_session_token"))
             if args.save_checkout_token:
                 private_handoff("checkout-token", token)
-        path = LINKS + "/checkout/sessions/" + token
+        path = LINKS + "/checkout-sessions/" + token
         current = data(client, "GET", path, actor="customer")
         if current.get("status") == "open":
             if current.get("new_commitment_allowed") is False:

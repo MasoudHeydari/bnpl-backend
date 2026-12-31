@@ -240,7 +240,7 @@ func TestE2E_HostedOTPPaymentResultRace(t *testing.T) {
 
 			h.clock.Time = firstOTP.OTPNextIssueAt.UTC()
 			otpBody := fmt.Sprintf(`{"evaluation_generation":%d}`, otpInput.EvaluationGeneration)
-			issued := linkedCheckoutHTTP(t, engine, http.MethodPost, path+"/otp", otpBody, http.StatusOK)
+			issued := linkedCheckoutHTTP(t, engine, http.MethodPost, path+"/otp-challenges", otpBody, http.StatusOK)
 			require.Equal(t, true, issued["otp_sent"])
 			challengeBeforeWrongCode := h.queryOTPChallenge(seed.Session.ID)
 			wrongCode := "111111"

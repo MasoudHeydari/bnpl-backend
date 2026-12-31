@@ -127,7 +127,7 @@ automatically closed by credit recovery.
 
 ## Existing customer-credit endpoint
 
-`GET /api/v1/customer-credit` retains its existing envelope/meta convention,
+`GET /api/v1/credits` retains its existing envelope/meta convention,
 account lifecycle, currency and available-amount behavior, and adds:
 
 ```json

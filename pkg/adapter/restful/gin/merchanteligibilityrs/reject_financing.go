@@ -5,7 +5,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/merchanteligibilityuc"
 )
 
-// rejectFinancing handles POST /api/v1/admin/merchant/financingeligibilities/{merchant_profile_id}/plans/{plan_id}/reject.
+// rejectFinancing handles POST /api/v1/admin/merchant/financing-eligibilities/{merchant_profile_id}/financing-plans/{plan_id}/reject.
 //
 //	@Summary		Reject a financing eligibility
 //	@Description	Rejects a requested eligibility. Records an immutable Decision. The command_id makes the decision idempotent.
@@ -56,7 +56,7 @@ import (
 //	@Header		500	{string}	X-Request-Id	"Always set: reuse inbound value or generate"
 //	@Header		500	{string}	X-Correlation-Id	"Always set: reuse inbound value or generate"
 //	@Security		PermissionAuth
-//	@Router			/api/v1/admin/merchant/financingeligibilities/{merchant_profile_id}/plans/{plan_id}/reject [post]
+//	@Router			/api/v1/admin/merchant/financing-eligibilities/{merchant_profile_id}/financing-plans/{plan_id}/reject [post]
 func (rs *resource) rejectFinancing(c *gin.Context) {
 	rs.decideFinancing(c, merchanteligibilityuc.RejectAction)
 }

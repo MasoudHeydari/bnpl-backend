@@ -245,7 +245,7 @@ func TestE2E_SharedPointReadPerformanceMatrix(t *testing.T) {
 	seedAnnexPolicy(t, ctx, app, "global", "*", configuredcheckout.FamilyCode, strings.Replace(fakeProviderCheckoutPolicyJSON, `["pay_in_4_upfront"]`, string(codeJSON), 1))
 	buyer := prepareFakeProviderCheckoutCreditWithPolicy(ctx, t, app, db, fx.profile, false)
 	auth := authHeaders(buyer.subjectID, permission.CheckoutSessionsReadSelf.Code, permission.CheckoutSessionsStartSelf.Code)
-	base := "/api/v1/payment/links/"
+	base := "/api/v1/payment-links/"
 	activeCount := 1
 	var receipt model.ContractID
 	type measurement struct {
@@ -404,8 +404,8 @@ func TestE2E_SharedPointReadPerformanceMatrix(t *testing.T) {
 					ID model.FinancingPlanID `json:"id"`
 				}
 			}
-			client.decode(client.post("/admin/financing/plans", withNewCommand(admin), map[string]any{"code": codes[i], "name": codes[i], "credit_kind": model.PayInInstallmentsCreditKind, "catalog_visible": true, "catalog_requestable": true}, http.StatusCreated), &plan)
-			path := "/admin/financing/plans/" + plan.Data.ID.String()
+			client.decode(client.post("/admin/financing-plans", withNewCommand(admin), map[string]any{"code": codes[i], "name": codes[i], "credit_kind": model.PayInInstallmentsCreditKind, "catalog_visible": true, "catalog_requestable": true}, http.StatusCreated), &plan)
+			path := "/admin/financing-plans/" + plan.Data.ID.String()
 			var version struct {
 				Data struct {
 					ID model.FinancingPlanVersionID `json:"id"`
@@ -421,11 +421,11 @@ func TestE2E_SharedPointReadPerformanceMatrix(t *testing.T) {
 		// Catalog size is measured before adding the new plans to the Point.
 		for sample := 0; sample < 3; sample++ {
 			measure(n, activeCount, sample, "selectable_catalog", func() {
-				client.post(applicationPath+"/plans", withNewCommand(mh), map[string]any{"plan_version_ids": []model.FinancingPlanVersionID{fx.planVersion}}, http.StatusOK)
+				client.post(applicationPath+"/financing-plans", withNewCommand(mh), map[string]any{"plan_version_ids": []model.FinancingPlanVersionID{fx.planVersion}}, http.StatusOK)
 			})
 		}
 		if len(added) > 0 {
-			client.post(applicationPath+"/plans", withNewCommand(mh), map[string]any{"plan_version_ids": added}, http.StatusOK)
+			client.post(applicationPath+"/financing-plans", withNewCommand(mh), map[string]any{"plan_version_ids": added}, http.StatusOK)
 			var issued struct {
 				Data struct {
 					Wizard     merchantparticipationuc.OnboardingWizardStatus `json:"wizard"`
@@ -442,7 +442,7 @@ func TestE2E_SharedPointReadPerformanceMatrix(t *testing.T) {
 				if doc.PlanVersionID == nil || !remaining[*doc.PlanVersionID] {
 					continue
 				}
-				client.post("/merchant/point-annexes/"+doc.ID.String()+"/accept", withNewCommand(sh), map[string]any{"accepted": true, "template_id": doc.TemplateID, "template_version": doc.TemplateVersion, "document_sha256": doc.Digest}, http.StatusOK)
+				client.post("/merchant/acceptance-point-annexes/"+doc.ID.String()+"/accept", withNewCommand(sh), map[string]any{"accepted": true, "template_id": doc.TemplateID, "template_version": doc.TemplateVersion, "document_sha256": doc.Digest}, http.StatusOK)
 				delete(remaining, *doc.PlanVersionID)
 			}
 			require.Empty(t, remaining)
@@ -468,7 +468,7 @@ func TestE2E_SharedPointReadPerformanceMatrix(t *testing.T) {
 			var session, selected paymentLinkAcceptanceData
 			key := withNewCommand(auth)
 			measure(n, live, sample, "checkout_create", func() {
-				session = callPaymentLinkAcceptance(t, router, paymentLinkAcceptanceRequest{method: http.MethodPost, path: base + fx.publicToken + "/checkout/sessions", auth: key, status: http.StatusCreated, body: `{"requested_amount_minor":10000000,"currency":"IRR"}`})
+				session = callPaymentLinkAcceptance(t, router, paymentLinkAcceptanceRequest{method: http.MethodPost, path: base + fx.publicToken + "/checkout-sessions", auth: key, status: http.StatusCreated, body: `{"requested_amount_minor":10000000,"currency":"IRR"}`})
 			})
 			path := base + "checkout/sessions/" + session.Token
 			reads = measure(n, live, sample, "checkout_get_before", func() {

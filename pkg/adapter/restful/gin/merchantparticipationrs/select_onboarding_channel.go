@@ -50,7 +50,7 @@ import (
 //	@Header 503 {string} X-Request-Id "Returned by the trace middleware"
 //	@Header 503 {string} X-Correlation-Id "Returned by the trace middleware"
 //	@Security PermissionAuth
-//	@Router /api/v1/merchant/onboarding-draft/channel [put]
+//	@Router /api/v1/merchant/onboarding/draft/sales-channel [put]
 func (rs developmentOnboardingResource) selectOnboardingChannel(c *gin.Context) {
 	input, ok := toSelectOnboardingChannelInput(c)
 	if !ok {

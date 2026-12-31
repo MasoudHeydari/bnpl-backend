@@ -7,7 +7,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
 )
 
-// publishVersion handles POST /api/v1/admin/agreementtemplates/{template_id}/versions/{version}/publish.
+// publishVersion handles POST /api/v1/admin/agreement-templates/{template_id}/versions/{version}/publish.
 //
 //	@Summary		Publish a template version
 //	@Description	Makes a draft version immutable. Publishing an already published version, or a version of a retired template, is a conflict.
@@ -54,7 +54,7 @@ import (
 //	@Header		500	{string}	X-Request-Id	"Always set: reuse inbound value or generate"
 //	@Header		500	{string}	X-Correlation-Id	"Always set: reuse inbound value or generate"
 //	@Security		PermissionAuth
-//	@Router			/api/v1/admin/agreementtemplates/{template_id}/versions/{version}/publish [post]
+//	@Router			/api/v1/admin/agreement-templates/{template_id}/versions/{version}/publish [post]
 func (rs *resource) publishVersion(c *gin.Context) {
 	input, ok := toPublishVersionInput(c)
 	if !ok {

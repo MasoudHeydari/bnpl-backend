@@ -145,7 +145,7 @@ API پیکربندی Webhook Destination برای Partner وجود ندارد.
 | --- | --- | --- |
 | `GET` | `/api/v1/checkout-sessions/{token}` | خواندن وضعیت/Offer امن و masked destination، بدون SMS و Side Effect |
 | `PUT` | `/api/v1/checkout-sessions/{token}/selection` | انتخاب CreditKind مشتری ⇒ Decision/Offer |
-| `POST` | `/api/v1/checkout-sessions/{token}/otp` | درخواست/بازپخش SMS OTP برای `evaluation_generation` مشخص |
+| `POST` | `/api/v1/checkout-sessions/{token}/otp-challenges` | درخواست/بازپخش SMS OTP برای `evaluation_generation` مشخص |
 | `POST` | `/api/v1/checkout-sessions/{token}/confirm` | اعتبارسنجی OTP و Confirm & Pay |
 | `GET` | `/api/v1/checkout-sessions/{token}/confirmation-status` | Poll خواندنی برای Confirm مبهم؛ **بدون ایجاد عملیات مالی** |
 | `GET` | `/api/v1/checkout-sessions/{token}/return` | Redirect `302` به Return URL ثبت‌شده؛ صرفاً UX |
@@ -264,7 +264,7 @@ X-API-Key: ...
 
 1. **GET** `/checkout-sessions/{token}`: وضعیت، `merchant.display_name`، مبلغ، `evaluation_generation`، `credit_kind` اختیاری (انتخاب Partner)، `supported_credit_kinds[]` (فعال‌بودن merchant ≠ واجدشرایطی مشتری)، `offer` حریم‌خصوصی‌محور در صورت آماده‌بودن، OTP مقصد ماسک‌شده. GET فقط‌خواندنی است؛ Decision/OTP/FC نمی‌سازد و credit kind را عوض نمی‌کند. `available_credit_minor` و هویت کامل مشتری در Hosted نیست.
 2. **START** فقط بعد از Partner `PUT .../credit-kind`. body اختیاری `{"evaluation_generation":N}`؛ بدون انتخاب قبلی ادامه نمی‌دهد و kind را override نمی‌کند. Offer را برای kind انتخاب‌شده آماده/برمی‌گرداند و **SMS نمی‌فرستد**.
-3. **OTP**: `POST .../otp` با `{"evaluation_generation":N}`؛ پاسخ شامل `otp_sent` و محدودیت‌های صدور مجدد است.
+3. **OTP**: `POST .../otp-challenges` با `{"evaluation_generation":N}`؛ پاسخ شامل `otp_sent` و محدودیت‌های صدور مجدد است.
 4. **CONFIRM**: `POST .../confirm` با `{"evaluation_generation":N,"otp":"123456"}`. `reconfirm_required=true` یعنی Offer تازه + OTP نسل جدید.
 5. **تکمیل پرداخت**: `payment_required=true` + `redirect_url` فقط ادامهٔ UX است، نه تسویه. موفقیت پایدار FC Session را به `verify_pending` می‌برد تا Merchant Verify کند؛ Hosted `completed` جایگزین Verify نیست.
 6. **ابهام Confirm**: `GET .../confirmation-status` فقط‌خواندنی است؛ Payment URL جدید نمی‌سازد. وضعیت‌هایی مثل `payment_action_required` / `retry_available` / `needs_attention` را از `next_action` دنبال کنید.
@@ -489,7 +489,7 @@ Backend Merchant باید پس از Create توکن، generation، Key، شنا�
 window.location.assign(checkout_url); // returned by BNPL; do not reconstruct
 ~~~
 
-در صفحهٔ Return از Backend خودش Inquiry و در صورت نیاز Verify را بگیرد. Redirect مرورگر به‌تنهایی Fulfill نیست. **Merchant Backend هرگز `/start`، `/otp`، `/confirm` یا `/return` توکنی را صدا نمی‌زند.**
+در صفحهٔ Return از Backend خودش Inquiry و در صورت نیاز Verify را بگیرد. Redirect مرورگر به‌تنهایی Fulfill نیست. **Merchant Backend هرگز `/start`، `/otp-challenges`، `/confirm` یا `/return` توکنی را صدا نمی‌زند.**
 
 ## ۱۳. چک‌لیست راه‌اندازی و مالکیت مسئولیت‌ها
 
@@ -516,7 +516,7 @@ window.location.assign(checkout_url); // returned by BNPL; do not reconstruct
 **BNPL Hosted Frontend**
 
 - [ ] نمایش Offer و نسل آن طبق Mode شعبه انجام می‌شود.
-- [ ] START فقط Offer تهیه می‌کند؛ OTP از Endpoint مستقل `/otp` است.
+- [ ] START فقط Offer تهیه می‌کند؛ OTP از Endpoint مستقل `/otp-challenges` است.
 - [ ] Generation/OTP به Confirm ارسال می‌شود و Reconfirm با OTP تازه انجام می‌شود.
 - [ ] بعد از Timeout وضعیت Confirm Poll می‌شود؛ Poll عملیات مالی جدید ایجاد نمی‌کند.
 

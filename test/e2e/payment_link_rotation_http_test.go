@@ -119,7 +119,7 @@ func TestE2E_PaymentLink_RotationHTTPGraceAndExpiry(t *testing.T) {
 	customerAuth["Idempotency-Key"] = "rotation-http-checkout"
 	created := callPaymentLinkAcceptance(t, engine, paymentLinkAcceptanceRequest{
 		method: http.MethodPost,
-		path:   "/api/v1/payment/links/" + issued.PublicToken + "/checkout/sessions",
+		path:   "/api/v1/payment-links/" + issued.PublicToken + "/checkout-sessions",
 		auth:   customerAuth,
 		status: http.StatusCreated,
 		body:   fmt.Sprintf(`{"requested_amount_minor":%d,"currency":"IRR"}`, confirmSagaTestAmountMinor),
@@ -140,21 +140,21 @@ func TestE2E_PaymentLink_RotationHTTPGraceAndExpiry(t *testing.T) {
 	// cancellation is authenticated and repeatable on the old nested route.
 	customerAuth["Idempotency-Key"] = "rotation-http-cancel-checkout"
 	toCancel := callPaymentLinkAcceptance(t, engine, paymentLinkAcceptanceRequest{
-		method: http.MethodPost, path: "/api/v1/payment/links/" + issued.PublicToken + "/checkout/sessions", auth: customerAuth,
+		method: http.MethodPost, path: "/api/v1/payment-links/" + issued.PublicToken + "/checkout-sessions", auth: customerAuth,
 		status: http.StatusCreated, body: fmt.Sprintf(`{"requested_amount_minor":%d,"currency":"IRR"}`, confirmSagaTestAmountMinor),
 	})
 	callPaymentLinkAcceptance(t, engine, paymentLinkAcceptanceRequest{
-		method: http.MethodPost, path: "/api/v1/payment/links/" + rotated.PublicToken + "/checkout/sessions/" + toCancel.Token + "/cancel", auth: customerAuth,
+		method: http.MethodPost, path: "/api/v1/payment-links/" + rotated.PublicToken + "/checkout-sessions/" + toCancel.Token + "/cancel", auth: customerAuth,
 		status: http.StatusForbidden,
 	})
-	owned := "/api/v1/payment/links/checkout/sessions/" + toCancel.Token + "/cancel"
+	owned := "/api/v1/payment-links/checkout-sessions/" + toCancel.Token + "/cancel"
 	callPaymentLinkAcceptance(t, engine, paymentLinkAcceptanceRequest{method: http.MethodPost, path: owned, status: http.StatusUnauthorized})
 	otherBuyer := authHeaders(model.SubjectID(uuid.New()), permission.CheckoutSessionsStartSelf.Code)
 	callPaymentLinkAcceptance(t, engine, paymentLinkAcceptanceRequest{method: http.MethodPost, path: owned, auth: otherBuyer, status: http.StatusForbidden})
 	canceled := callPaymentLinkAcceptance(t, engine, paymentLinkAcceptanceRequest{method: http.MethodPost, path: owned, auth: customerAuth, status: http.StatusOK})
 	require.Equal(t, model.CanceledCheckoutSessionStatus, canceled.Status)
 	canceled = callPaymentLinkAcceptance(t, engine, paymentLinkAcceptanceRequest{
-		method: http.MethodPost, path: "/api/v1/payment/links/" + issued.PublicToken + "/checkout/sessions/" + toCancel.Token + "/cancel", auth: customerAuth, status: http.StatusOK,
+		method: http.MethodPost, path: "/api/v1/payment-links/" + issued.PublicToken + "/checkout-sessions/" + toCancel.Token + "/cancel", auth: customerAuth, status: http.StatusOK,
 	})
 	require.Equal(t, model.CanceledCheckoutSessionStatus, canceled.Status)
 
@@ -163,29 +163,29 @@ func TestE2E_PaymentLink_RotationHTTPGraceAndExpiry(t *testing.T) {
 	require.Equal(t, rotated.PublicToken, replayed.PublicToken)
 
 	callPaymentLinkAcceptance(t, engine, paymentLinkAcceptanceRequest{
-		method: http.MethodGet, path: "/api/v1/payment/links/" + issued.PublicToken, status: http.StatusOK,
+		method: http.MethodGet, path: "/api/v1/payment-links/" + issued.PublicToken, status: http.StatusOK,
 	})
 
 	h.advanceClock(30*time.Minute - time.Second)
 	callPaymentLinkAcceptance(t, engine, paymentLinkAcceptanceRequest{
-		method: http.MethodGet, path: "/api/v1/payment/links/" + issued.PublicToken, status: http.StatusOK,
+		method: http.MethodGet, path: "/api/v1/payment-links/" + issued.PublicToken, status: http.StatusOK,
 	})
 
 	h.advanceClock(time.Second)
 	callPaymentLinkAcceptance(t, engine, paymentLinkAcceptanceRequest{
-		method: http.MethodGet, path: "/api/v1/payment/links/" + issued.PublicToken, status: http.StatusNotFound,
+		method: http.MethodGet, path: "/api/v1/payment-links/" + issued.PublicToken, status: http.StatusNotFound,
 	})
 	expiredCreate := customerAuth
 	expiredCreate["Idempotency-Key"] = "rotation-http-checkout-after-expiry"
 	callPaymentLinkAcceptance(t, engine, paymentLinkAcceptanceRequest{
 		method: http.MethodPost,
-		path:   "/api/v1/payment/links/" + issued.PublicToken + "/checkout/sessions",
+		path:   "/api/v1/payment-links/" + issued.PublicToken + "/checkout-sessions",
 		auth:   expiredCreate,
 		status: http.StatusNotFound,
 		body:   fmt.Sprintf(`{"requested_amount_minor":%d,"currency":"IRR"}`, confirmSagaTestAmountMinor),
 	})
 
-	path := "/api/v1/payment/links/" + issued.PublicToken + "/checkout/sessions/" + created.Token
+	path := "/api/v1/payment-links/" + issued.PublicToken + "/checkout-sessions/" + created.Token
 	continued := callPaymentLinkAcceptance(t, engine, paymentLinkAcceptanceRequest{
 		method: http.MethodGet, path: path, auth: customerAuth, status: http.StatusOK,
 	})
@@ -286,12 +286,12 @@ func TestE2E_PaymentLink_ConfirmedCheckoutSurvivesTokenExpiry(t *testing.T) {
 	customerAuth["Idempotency-Key"] = "rotation-http-recover-checkout"
 	created := callPaymentLinkAcceptance(t, engine, paymentLinkAcceptanceRequest{
 		method: http.MethodPost,
-		path:   "/api/v1/payment/links/" + issued.PublicToken + "/checkout/sessions",
+		path:   "/api/v1/payment-links/" + issued.PublicToken + "/checkout-sessions",
 		auth:   customerAuth,
 		status: http.StatusCreated,
 		body:   fmt.Sprintf(`{"requested_amount_minor":%d,"currency":"IRR"}`, confirmSagaTestAmountMinor),
 	})
-	path := "/api/v1/payment/links/" + issued.PublicToken + "/checkout/sessions/" + created.Token
+	path := "/api/v1/payment-links/" + issued.PublicToken + "/checkout-sessions/" + created.Token
 	current := callPaymentLinkAcceptance(t, engine, paymentLinkAcceptanceRequest{
 		method: http.MethodGet, path: path, auth: customerAuth, status: http.StatusOK,
 	})
@@ -313,7 +313,7 @@ func TestE2E_PaymentLink_ConfirmedCheckoutSurvivesTokenExpiry(t *testing.T) {
 
 	h.advanceClock(10*time.Minute + time.Second)
 	callPaymentLinkAcceptance(t, engine, paymentLinkAcceptanceRequest{
-		method: http.MethodGet, path: "/api/v1/payment/links/" + issued.PublicToken, status: http.StatusNotFound,
+		method: http.MethodGet, path: "/api/v1/payment-links/" + issued.PublicToken, status: http.StatusNotFound,
 	})
 	recovered := callPaymentLinkAcceptance(t, engine, paymentLinkAcceptanceRequest{
 		method: http.MethodGet, path: path, auth: customerAuth, status: http.StatusOK,
@@ -357,7 +357,7 @@ func callMerchantPaymentLinkRotate(
 ) merchantPaymentLinkRotateData {
 	t.Helper()
 
-	req := httptest.NewRequest(http.MethodPost, "/api/v1/merchant/payment/links/"+linkID.String()+"/rotate", strings.NewReader(body))
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/merchant/payment-links/"+linkID.String()+"/rotate", strings.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
 	for name, value := range auth {
 		req.Header.Set(name, value)

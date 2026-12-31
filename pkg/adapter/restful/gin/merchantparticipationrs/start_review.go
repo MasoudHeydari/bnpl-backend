@@ -5,7 +5,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
 )
 
-// startReview handles POST /api/v1/admin/merchant/participations/{id}/review.
+// startReview handles POST /api/v1/admin/merchant/participation-requests/{id}/review.
 //
 //	@Summary		Start review of a participation request
 //	@Description	Moves a submitted request to under_review. Repeating the command on a request already under review is accepted.
@@ -50,7 +50,7 @@ import (
 //	@Header		500	{string}	X-Request-Id	"Always set: reuse inbound value or generate"
 //	@Header		500	{string}	X-Correlation-Id	"Always set: reuse inbound value or generate"
 //	@Security		PermissionAuth
-//	@Router			/api/v1/admin/merchant/participations/{id}/review [post]
+//	@Router			/api/v1/admin/merchant/participation-requests/{id}/review [post]
 func (rs *resource) startReview(c *gin.Context) {
 	input, ok := toStartReviewInput(c)
 	if !ok {

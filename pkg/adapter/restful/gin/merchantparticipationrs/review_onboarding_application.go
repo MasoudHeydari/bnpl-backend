@@ -7,7 +7,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
 )
 
-// reviewOnboardingApplication handles POST /api/v1/admin/merchant/onboarding-applications/{draft_id}/review.
+// reviewOnboardingApplication handles POST /api/v1/admin/merchant/onboarding/applications/{draft_id}/review.
 //
 //	@Summary Decide an application exception
 //	@Description Requires administrative participation management permission. Approve or retry authorizes resuming the ordinary checks; reject stops only the exact application. The operator cannot accept legal terms, grant eligibility, activate an Acceptance Point or authorize a financial commitment.
@@ -35,7 +35,7 @@ import (
 //	@Header 200,400,401,403,404,409,413,422,500,503 {string} X-Request-Id "Returned by the trace middleware"
 //	@Header 200,400,401,403,404,409,413,422,500,503 {string} X-Correlation-Id "Returned by the trace middleware"
 //	@Security PermissionAuth
-//	@Router /api/v1/admin/merchant/onboarding-applications/{draft_id}/review [post]
+//	@Router /api/v1/admin/merchant/onboarding/applications/{draft_id}/review [post]
 func (rs applicationCommandResource) reviewOnboardingApplication(c *gin.Context) {
 
 	input, ok := toAdminOnboardingReviewInput(c)

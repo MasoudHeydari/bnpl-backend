@@ -5,7 +5,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
 )
 
-// listTemplates handles GET /api/v1/admin/agreementtemplates.
+// listTemplates handles GET /api/v1/admin/agreement-templates.
 //
 //	@Summary		List agreement templates
 //	@Description	Returns agreement templates ordered by code, optionally filtered by agreement type and status. An empty list is HTTP 200, not 404.
@@ -42,7 +42,7 @@ import (
 //	@Header		500	{string}	X-Request-Id	"Always set: reuse inbound value or generate"
 //	@Header		500	{string}	X-Correlation-Id	"Always set: reuse inbound value or generate"
 //	@Security		PermissionAuth
-//	@Router			/api/v1/admin/agreementtemplates [get]
+//	@Router			/api/v1/admin/agreement-templates [get]
 func (rs *resource) listTemplates(c *gin.Context) {
 	filter, ok := templateFilterFromQuery(c)
 	if !ok {

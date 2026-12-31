@@ -35,7 +35,7 @@ import (
 //	@Header 200,400,401,403,404,409,413,422,500,503 {string} X-Request-Id "Returned by the trace middleware"
 //	@Header 200,400,401,403,404,409,413,422,500,503 {string} X-Correlation-Id "Returned by the trace middleware"
 //	@Security PermissionAuth
-//	@Router /api/v1/merchant/onboarding/applications/{draft_id}/plans [post]
+//	@Router /api/v1/merchant/onboarding/applications/{draft_id}/financing-plans [post]
 func (rs applicationCommandResource) selectOnboardingPlans(c *gin.Context) {
 	draft, command, versions, ok := toOnboardingPlanSelectionInput(c)
 	if !ok {

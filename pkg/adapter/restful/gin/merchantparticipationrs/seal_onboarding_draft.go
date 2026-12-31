@@ -50,7 +50,7 @@ import (
 //	@Header 503 {string} X-Request-Id "Returned by the trace middleware"
 //	@Header 503 {string} X-Correlation-Id "Returned by the trace middleware"
 //	@Security PermissionAuth
-//	@Router /api/v1/merchant/onboarding-draft/seal [post]
+//	@Router /api/v1/merchant/onboarding/draft/seal [post]
 func (rs developmentOnboardingResource) sealOnboardingDraft(c *gin.Context) {
 	input, ok := toSealOnboardingDraftInput(c)
 	if !ok {

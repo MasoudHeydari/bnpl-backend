@@ -546,17 +546,26 @@ func authLogFields(ctx context.Context) authLogFieldValues {
 // request matches a registered route. Merchant issuance responses carry tokens.
 func isPaymentLinkHTTPExchange(path string) bool {
 	const (
-		customerPath = "/api/v1/payment/links"
-		merchantPath = "/api/v1/merchant/payment/links"
+		customerPath = "/api/v1/payment-links"
+		merchantPath = "/api/v1/merchant/payment-links"
+	)
+
+	// Unmatched requests to a retired payment-link path can still contain
+	// bearer material. Redact them without registering a compatibility route.
+	const (
+		retiredCustomerPath = "/api/v1/payment/links"
+		retiredMerchantPath = "/api/v1/merchant/payment/links"
 	)
 
 	return path == customerPath || strings.HasPrefix(path, customerPath+"/") ||
-		path == merchantPath || strings.HasPrefix(path, merchantPath+"/")
+		path == merchantPath || strings.HasPrefix(path, merchantPath+"/") ||
+		path == retiredCustomerPath || strings.HasPrefix(path, retiredCustomerPath+"/") ||
+		path == retiredMerchantPath || strings.HasPrefix(path, retiredMerchantPath+"/")
 }
 
 func isAgreementToolingExchange(route string) bool {
 	switch route {
-	case "/api/v1/admin/agreementtemplates/preview", "/api/v1/admin/agreements/:agreement_id/artifact-inspection":
+	case "/api/v1/admin/agreement-templates/preview", "/api/v1/admin/agreements/:agreement_id/artifact-inspection":
 		return true
 	default:
 		return false

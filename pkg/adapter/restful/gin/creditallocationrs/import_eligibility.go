@@ -5,7 +5,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
 )
 
-// ImportEligibility handles POST /api/v1/admin/credits/eligibility/import.
+// ImportEligibility handles POST /api/v1/admin/credits/eligibility-entries/import.
 //
 //	@Summary		Atomically import a JSON array (default 1000 items and 2 MiB); null group removes membership
 //	@Description	Requires bnpl:credit:allocations:manage:any.
@@ -66,7 +66,7 @@ import (
 // @Header 500 {string} X-Correlation-Id "Always set: reuse inbound value or generate"
 //
 //	@Param			Idempotency-Key	header	string	true	"Canonical nonzero command UUID; reuse on retries"	format(uuid)
-//	@Router			/api/v1/admin/credits/eligibility/import [post]
+//	@Router			/api/v1/admin/credits/eligibility-entries/import [post]
 func (rs *resource) ImportEligibility(c *gin.Context) {
 	commandID, ok := serdser.RequireCommandID(c)
 	if !ok {

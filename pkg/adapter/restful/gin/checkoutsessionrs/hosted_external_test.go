@@ -25,7 +25,7 @@ func TestRegisterCustomerToken_RoutesAreRegisteredWithoutAuthMiddleware(t *testi
 		"PUT /api/v1/checkout-sessions/:token/selection",
 		"GET /api/v1/checkout-sessions/:token/return",
 		"GET /api/v1/checkout-sessions/:token/confirmation-status",
-		"POST /api/v1/checkout-sessions/:token/otp",
+		"POST /api/v1/checkout-sessions/:token/otp-challenges",
 		"POST /api/v1/checkout-sessions/:token/confirm",
 		"POST /api/v1/checkout-sessions/:token/cancel",
 	}

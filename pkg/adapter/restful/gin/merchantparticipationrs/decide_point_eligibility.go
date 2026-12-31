@@ -50,7 +50,7 @@ import (
 //	@Header 500 {string} X-Request-Id "Returned by the trace middleware"
 //	@Header 500 {string} X-Correlation-Id "Returned by the trace middleware"
 //	@Security PermissionAuth
-//	@Router /api/v1/admin/merchant/onboarding-points/eligibility [post]
+//	@Router /api/v1/admin/merchant/onboarding/acceptance-points/eligibility [post]
 func (rs developmentPointResource) decidePointEligibility(c *gin.Context) {
 	input, ok := toDecidePointEligibilityInput(c)
 	if !ok {

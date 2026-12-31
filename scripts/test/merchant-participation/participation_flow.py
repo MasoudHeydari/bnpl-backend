@@ -8,8 +8,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from lib.merchant_flow import Operation, run_cli
 
-_MERCHANT = "/api/v1/merchant/participations"
-_ADMIN = "/api/v1/admin/merchant/participations"
+_MERCHANT = "/api/v1/merchant/participation-requests"
+_ADMIN = "/api/v1/admin/merchant/participation-requests"
 _ITEM = _ADMIN + "/{participation_request_id}"
 _SUBMIT = ("command_id", "requested_financing_plan_codes", "requested_purchase_channels")
 _REQUEST = {"participation_request_id": "data.request.id"}

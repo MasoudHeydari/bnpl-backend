@@ -98,13 +98,13 @@ func TestE2E_LinkedCheckoutExpiryRetryAndCancel(t *testing.T) {
 				h.clock.Time = contract.EffectivePaymentDeadline()
 				status := linkedCheckoutHTTP(t, engine, http.MethodGet, path+"/confirmation-status", "", http.StatusOK)
 				require.NotEqual(t, checkoutsessionuc.ConfirmationNextActionRetryPayment, status["next_action"])
-				linkedCheckoutHTTP(t, engine, http.MethodPost, path+"/otp", body, http.StatusConflict)
+				linkedCheckoutHTTP(t, engine, http.MethodPost, path+"/otp-challenges", body, http.StatusConflict)
 				require.Equal(t, 1, h.countCheckoutPaymentAttempts(contract.ID))
 				require.Equal(t, beforeCalls, h.fc.totalCallCount())
 				return
 			}
 
-			secondOTP := linkedCheckoutHTTP(t, engine, http.MethodPost, path+"/otp", body, http.StatusOK)
+			secondOTP := linkedCheckoutHTTP(t, engine, http.MethodPost, path+"/otp-challenges", body, http.StatusOK)
 			require.Equal(t, true, secondOTP["otp_sent"])
 			confirmBody := fmt.Sprintf(`{"evaluation_generation":%d,"otp":%q}`, otpInput.EvaluationGeneration, recorder.lastCode(t))
 			// A malformed HTTP command header cannot consume a valid OTP.
@@ -164,7 +164,7 @@ func TestE2E_LinkedCheckoutExpiryRetryAndCancel(t *testing.T) {
 				challenge := h.queryOTPChallenge(seed.Session.ID)
 				require.NotNil(t, challenge.NextIssueAt)
 				h.clock.Time = challenge.NextIssueAt.UTC()
-				linkedCheckoutHTTP(t, engine, http.MethodPost, path+"/otp", body, http.StatusOK)
+				linkedCheckoutHTTP(t, engine, http.MethodPost, path+"/otp-challenges", body, http.StatusOK)
 				// Even a fresh valid OTP cannot convert the earlier retry command into C.
 				staleCommand := fmt.Sprintf(`{"evaluation_generation":%d,"otp":%q}`, otpInput.EvaluationGeneration, recorder.lastCode(t))
 				linkedCheckoutHTTP(t, engine, http.MethodPost, path+"/confirm", staleCommand, http.StatusConflict)
@@ -222,7 +222,7 @@ func TestE2E_HostedActivePaymentRejectsNewKeyWithoutConsumingOTP(t *testing.T) {
 
 	h.clock.Time = firstOTP.OTPNextIssueAt.UTC()
 	otpBody := fmt.Sprintf(`{"evaluation_generation":%d}`, otpInput.EvaluationGeneration)
-	linkedCheckoutHTTP(t, engine, http.MethodPost, path+"/otp", otpBody, http.StatusOK)
+	linkedCheckoutHTTP(t, engine, http.MethodPost, path+"/otp-challenges", otpBody, http.StatusOK)
 	challenge := fmt.Sprintf(`{"evaluation_generation":%d,"otp":%q}`, otpInput.EvaluationGeneration, recorder.lastCode(t))
 	calls := h.fc.totalCallCount()
 	exposure := h.creditExposureMinor(seed.CustomerID)

@@ -53,7 +53,7 @@ func TestRegisterRoutes_HealthEnabled(t *testing.T) {
 	requireRouteRegistered(t, routes, "POST", "/api/v1/repayment-batches/:id/retry")
 	requireRouteRegistered(t, routes, "POST", "/api/v1/repayment-batches/:id/release")
 	requireRouteRegistered(t, routes, "GET", "/api/v1/repayment-batches/:id")
-	requireRouteRegistered(t, routes, "POST", "/api/v1/customer-credit/initiate")
+	requireRouteRegistered(t, routes, "POST", "/api/v1/credit-requests")
 	requireRouteRegistered(t, routes, "GET", "/api/v1/payments")
 	requireRouteNotRegistered(t, routes, "GET", "/swagger/*any")
 }

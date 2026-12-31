@@ -58,7 +58,7 @@ scripts/test/checkout-flow/run_hosted_confirm_flow.sh \
    `pay_next_month`). The policy and explicit financing eligibility determine
    `pay_in_4_upfront`, `pay_in_3`, or `pay_next_month`; the CLI never supplies
    a plan ID or calls the retired Hosted Start.
-3. `POST .../otp`, then `POST .../confirm` with OTP and returned generation.
+3. `POST .../otp-challenges`, then `POST .../confirm` with OTP and returned generation.
    For non-interactive manual OTP use `--issue-otp-only --save-checkout-token`,
    then `--resume --otp-already-issued` with `BNPL_CHECKOUT_TOKEN` and
    `BNPL_CHECKOUT_OTP`. `--prepare-only` stops before OTP. At an unknown
@@ -96,13 +96,13 @@ scripts/test/checkout-flow/run_payment_link_checkout_flow.sh \
   --amount-minor 10000000 --kind pay_next_month --save-checkout-token
 ```
 
-Public `GET /api/v1/payment/links/{link}` resolves the link. Authenticated
-`POST .../{link}/checkout/sessions` sets the stable `Idempotency-Key` header.
+Public `GET /api/v1/payment-links/{link}` resolves the link. Authenticated
+`POST .../{link}/checkout-sessions` sets the stable `Idempotency-Key` header.
 The shared test session applies the customer actor only to authenticated
 Payment Link calls. The Customer Reference provider must supply current
 verified evidence for that Subject. This route does not use a mobile claim;
 do not supply `BNPL_CUSTOMER_PHONE` or custom identity/permission headers.
-Authenticated continuation uses `GET /api/v1/payment/links/checkout/sessions/{token}`,
+Authenticated continuation uses `GET /api/v1/payment-links/checkout-sessions/{token}`,
 `PUT .../selection` and `POST .../confirm`. Unlike Hosted, it does not use a
 terminal, issue OTP, or require Merchant Verify: BNPL must report automatic
 completion. `--resume` reads the buyer-bound token from `BNPL_CHECKOUT_TOKEN`.

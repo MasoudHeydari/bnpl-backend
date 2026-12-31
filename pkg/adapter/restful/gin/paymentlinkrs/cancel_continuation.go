@@ -48,5 +48,5 @@ import (
 //	@Header		500	{string}	X-Request-Id	"Always set: reuse inbound value or generate"
 //	@Header		500	{string}	X-Correlation-Id	"Always set: reuse inbound value or generate"
 //	@Security	PermissionAuth
-//	@Router		/api/v1/payment/links/checkout/sessions/{session_token}/cancel [post]
+//	@Router		/api/v1/payment-links/checkout-sessions/{session_token}/cancel [post]
 func (rs *resource) CancelContinuation(c *gin.Context) { rs.Cancel(c) }

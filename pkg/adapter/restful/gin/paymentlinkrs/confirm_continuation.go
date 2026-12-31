@@ -39,7 +39,7 @@ import (
 //	@Header		422	{string}	X-Request-Id	"Always set: reuse inbound value or generate"
 //	@Header		422	{string}	X-Correlation-Id	"Always set: reuse inbound value or generate"
 //	@Security		PermissionAuth
-//	@Router		/api/v1/payment/links/checkout/sessions/{session_token}/confirm [post]
+//	@Router		/api/v1/payment-links/checkout-sessions/{session_token}/confirm [post]
 func (rs *resource) ConfirmContinuation(c *gin.Context) {
 	rs.Confirm(c)
 }

@@ -7,7 +7,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
 )
 
-// Get handles GET /api/v1/merchant/payment/links/{id}.
+// Get handles GET /api/v1/merchant/payment-links/{id}.
 //
 //	@Summary		Get merchant payment link
 //	@Description	Returns one authorized Outlet link version or published Point link version of the authenticated merchant. Point requires ALL_OUTLETS scope; unpublished Point links are excluded. Never returns public_token plaintext.
@@ -43,7 +43,7 @@ import (
 //	@Header			500					{string}	X-Request-Id		"Always set: reuse inbound value or generate"
 //	@Header			500					{string}	X-Correlation-Id	"Always set: reuse inbound value or generate"
 //	@Security		PermissionAuth
-//	@Router			/api/v1/merchant/payment/links/{id} [get]
+//	@Router			/api/v1/merchant/payment-links/{id} [get]
 func (rs *resource) Get(c *gin.Context) {
 	input, ok := toGetInput(c)
 	if !ok {

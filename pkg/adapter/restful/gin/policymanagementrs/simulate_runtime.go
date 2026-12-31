@@ -4,7 +4,7 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-// simulateRuntime handles POST /api/v1/admin/policy/families/{family}/simulate-runtime.
+// simulateRuntime handles POST /api/v1/admin/policies/families/{family}/simulate-runtime.
 //
 // @Summary Simulate against active assignments
 // @Description Requires bnpl:policies:manage:any. Dry-run production selection with an optional draft. Returns applicability, conflict and denial evidence without mutating state.
@@ -57,7 +57,7 @@ import (
 // @Header 503 {string} X-Trace-Id "Always returned"
 // @Header 503 {string} X-Request-Id "Always returned"
 // @Header 503 {string} X-Correlation-Id "Always returned"
-// @Router /api/v1/admin/policy/families/{family}/simulate-runtime [post]
+// @Router /api/v1/admin/policies/families/{family}/simulate-runtime [post]
 func (r *resource) simulateRuntime(c *gin.Context) {
 	family, in, ok := parseRuntimeSimulationInput(c)
 	if !ok {

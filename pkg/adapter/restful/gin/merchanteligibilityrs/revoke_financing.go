@@ -5,7 +5,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/merchanteligibilityuc"
 )
 
-// revokeFinancing handles POST /api/v1/admin/merchant/financingeligibilities/{merchant_profile_id}/plans/{plan_id}/revoke.
+// revokeFinancing handles POST /api/v1/admin/merchant/financing-eligibilities/{merchant_profile_id}/financing-plans/{plan_id}/revoke.
 //
 //	@Summary		Revoke a financing eligibility
 //	@Description	Revokes an approved or suspended eligibility. Records an immutable Decision. The command_id makes the decision idempotent.
@@ -56,7 +56,7 @@ import (
 //	@Header		500	{string}	X-Request-Id	"Always set: reuse inbound value or generate"
 //	@Header		500	{string}	X-Correlation-Id	"Always set: reuse inbound value or generate"
 //	@Security		PermissionAuth
-//	@Router			/api/v1/admin/merchant/financingeligibilities/{merchant_profile_id}/plans/{plan_id}/revoke [post]
+//	@Router			/api/v1/admin/merchant/financing-eligibilities/{merchant_profile_id}/financing-plans/{plan_id}/revoke [post]
 func (rs *resource) revokeFinancing(c *gin.Context) {
 	rs.decideFinancing(c, merchanteligibilityuc.RevokeAction)
 }

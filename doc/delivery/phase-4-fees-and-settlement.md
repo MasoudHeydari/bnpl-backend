@@ -78,8 +78,8 @@ Net settlement                       = Gross − Commission
 | --- | --- | --- |
 | Admin commission/plan | `GET /api/v1/admin/contracts/{id}/merchant-commission`, `.../merchant-settlement-plan` | `bnpl:merchantcommissions:read:any`, `bnpl:merchantsettlements:read:any` |
 | Merchant commission/plan | `GET /api/v1/merchant/contracts/{id}/commission`, `.../settlement-plan` | `...:read:merchant` |
-| BP obligations | `GET .../admin/business/partners/{id}/obligations`, `GET .../business/partners/{id}/obligations` | `bnpl:businesspartners:read:any`, `bnpl:obligations:read:businesspartner` |
-| BP pay | `POST .../business/partners/{id}/contracts/{cid}/installments/{iid}/pay` | `bnpl:payments:start:businesspartner` |
+| BP obligations | `GET .../admin/business-partners/{id}/obligations`, `GET .../business-partners/{id}/obligations` | `bnpl:businesspartners:read:any`, `bnpl:obligations:read:businesspartner` |
+| BP pay | `POST .../business-partners/{id}/contracts/{cid}/installments/{iid}/pay` | `bnpl:payments:start:businesspartner` |
 
 Empty lists → HTTP 200 `[]`. Swagger / permission catalog / i18n updated.
 
@@ -102,7 +102,7 @@ Empty lists → HTTP 200 `[]`. Swagger / permission catalog / i18n updated.
 3. **FC business-partner payer** on installment CreateCheckoutPayment /
    CollectionPrepare; then relax BNPL wire validator together with adapter map.
 4. **Gateway / Identity** must mint the new permission codes and route
-   `/api/v1/business/partners/**` (+ admin settlement reads).
+   `/api/v1/business-partners/**` (+ admin settlement reads).
 5. **Default policy assignments** for the three new families (fees stay 0 until
    published).
 

@@ -12,7 +12,7 @@
 # session routes still require a normal BNPL JWT.
 - match:
     safe_regex:
-      regex: ^/api/v1/payment/links/[^/]+$
+      regex: ^/api/v1/payment-links/[^/]+$
     headers:
       - name: :method
         string_match:

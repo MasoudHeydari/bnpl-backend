@@ -161,8 +161,8 @@ func verifyOnboardingOutletVariations(t *testing.T, corporate bool) {
 			}
 		}
 		code := "outlet_change_" + string(kind)
-		client.decode(client.post("/admin/agreementtemplates", withNewCommand(adminHeaders), map[string]any{"code": code, "agreement_type": kind, "name": code}, http.StatusCreated), &template)
-		path := "/admin/agreementtemplates/" + template.Data.ID.String()
+		client.decode(client.post("/admin/agreement-templates", withNewCommand(adminHeaders), map[string]any{"code": code, "agreement_type": kind, "name": code}, http.StatusCreated), &template)
+		path := "/admin/agreement-templates/" + template.Data.ID.String()
 		var version struct {
 			Data struct {
 				Version int `json:"version"`
@@ -201,7 +201,7 @@ func verifyOnboardingOutletVariations(t *testing.T, corporate bool) {
 		fakeProviderCheckoutPolicyJSON,
 	)
 
-	const path = "/merchant/onboarding-draft"
+	const path = "/merchant/onboarding/draft"
 	type draftData struct {
 		ID       model.MerchantOnboardingDraftID `json:"id"`
 		Revision int64                           `json:"revision"`
@@ -220,7 +220,7 @@ func verifyOnboardingOutletVariations(t *testing.T, corporate bool) {
 		require.False(t, draft.Data.Sealed)
 		body, err := json.Marshal(map[string]any{"draft_id": draft.Data.ID, "expected_revision": draft.Data.Revision, "sales_channel_id": channel})
 		require.NoError(t, err)
-		client.decode(callFakePartnerCheckout(t, router, fakePartnerRequest{method: http.MethodPut, path: "/api/v1" + path + "/channel", headers: withNewCommand(headers), body: string(body), status: http.StatusOK}), &draft)
+		client.decode(callFakePartnerCheckout(t, router, fakePartnerRequest{method: http.MethodPut, path: "/api/v1" + path + "/sales-channel", headers: withNewCommand(headers), body: string(body), status: http.StatusOK}), &draft)
 		return draft.Data
 	}
 	seal := func(draft draftData) draftData {
@@ -316,7 +316,7 @@ func verifyOnboardingOutletVariations(t *testing.T, corporate bool) {
 	require.Len(t, pending.Points[0].Annexes, 1)
 	point := pending.Points[0].ID
 	annex := pending.Points[0].Annexes[0]
-	accept("/merchant/point-annexes/", annex, http.StatusOK)
+	accept("/merchant/acceptance-point-annexes/", annex, http.StatusOK)
 	require.NoError(t, app.ProcessMerchantOnboardingContinuations(ctx))
 	active := readWizard(draft.ID)
 	require.True(t, active.OnboardingComplete)
@@ -327,7 +327,7 @@ func verifyOnboardingOutletVariations(t *testing.T, corporate bool) {
 	var links int
 	require.NoError(t, db.QueryRow(ctx, "SELECT count(*) FROM bnpl.merchant_payment_links WHERE merchant_acceptance_point_id=$1", point).Scan(&links))
 	require.Zero(t, links)
-	client.post("/merchant/payment/links", withNewCommand(headers), map[string]any{"point_id": point, "expected_activation_revision": active.Points[0].LifecycleRevision}, http.StatusCreated)
+	client.post("/merchant/payment-links", withNewCommand(headers), map[string]any{"point_id": point, "expected_activation_revision": active.Points[0].LifecycleRevision}, http.StatusCreated)
 
 	// After activation the original outlet closes and a third physical outlet opens.
 	changing.observe(4, &yes, 3, true)

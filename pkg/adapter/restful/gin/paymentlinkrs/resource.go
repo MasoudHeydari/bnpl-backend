@@ -58,7 +58,7 @@ func RegisterPublic(
 	}
 
 	rs := &resource{paymentLink: paymentLink, resolvePointAware: resolve}
-	links := router.Group("/payment/links", middleware.PaymentLinkHardening())
+	links := router.Group("/payment-links", middleware.PaymentLinkHardening())
 	links.GET("/:token", rs.ResolvePublic)
 }
 
@@ -84,34 +84,34 @@ func RegisterCustomer(
 	requireRead := authMW.RequireAny(permission.CheckoutSessionsReadSelf)
 	requireStart := authMW.RequireAny(permission.CheckoutSessionsStartSelf)
 
-	links := router.Group("/payment/links", middleware.PaymentLinkHardening())
+	links := router.Group("/payment-links", middleware.PaymentLinkHardening())
 	links.POST(
-		"/:token/checkout/sessions",
+		"/:token/checkout-sessions",
 		requireStart,
 		rs.CreateCheckoutSession,
 	)
 	links.GET(
-		"/:token/checkout/sessions/:session_token",
+		"/:token/checkout-sessions/:session_token",
 		requireRead,
 		rs.GetCheckoutSession,
 	)
 	links.PUT(
-		"/:token/checkout/sessions/:session_token/selection",
+		"/:token/checkout-sessions/:session_token/selection",
 		requireStart,
 		rs.SelectSelection,
 	)
 	links.POST(
-		"/:token/checkout/sessions/:session_token/confirm",
+		"/:token/checkout-sessions/:session_token/confirm",
 		requireStart,
 		rs.Confirm,
 	)
 
-	links.POST("/:token/checkout/sessions/:session_token/cancel", requireStart, rs.Cancel)
+	links.POST("/:token/checkout-sessions/:session_token/cancel", requireStart, rs.Cancel)
 
 	// The hosted return URL carries the session token, not the link token.
 	// These routes reuse the same JWT, ownership, and payment_link channel gates.
-	links.GET("/checkout/sessions/:session_token", requireRead, rs.GetContinuation)
-	links.PUT("/checkout/sessions/:session_token/selection", requireStart, rs.SelectContinuation)
-	links.POST("/checkout/sessions/:session_token/confirm", requireStart, rs.ConfirmContinuation)
-	links.POST("/checkout/sessions/:session_token/cancel", requireStart, rs.CancelContinuation)
+	links.GET("/checkout-sessions/:session_token", requireRead, rs.GetContinuation)
+	links.PUT("/checkout-sessions/:session_token/selection", requireStart, rs.SelectContinuation)
+	links.POST("/checkout-sessions/:session_token/confirm", requireStart, rs.ConfirmContinuation)
+	links.POST("/checkout-sessions/:session_token/cancel", requireStart, rs.CancelContinuation)
 }

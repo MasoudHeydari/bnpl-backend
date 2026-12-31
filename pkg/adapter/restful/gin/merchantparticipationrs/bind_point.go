@@ -53,7 +53,7 @@ import (
 //	@Header 503 {string} X-Request-Id "Returned by the trace middleware"
 //	@Header 503 {string} X-Correlation-Id "Returned by the trace middleware"
 //	@Security PermissionAuth
-//	@Router /api/v1/admin/merchant/onboarding-points/bind [post]
+//	@Router /api/v1/admin/merchant/onboarding/acceptance-points/bind [post]
 func (rs developmentPointResource) bindPoint(c *gin.Context) {
 	input, ok := toBindPointInput(c)
 	if !ok {

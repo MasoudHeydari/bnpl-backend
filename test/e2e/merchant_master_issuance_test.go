@@ -144,7 +144,7 @@ func verifyDevelopmentMerchantMasterHTTPFlow(t *testing.T, planCode string) {
 	issueBody := map[string]any{
 		"merchant_id": merchant, "draft_id": draft.ID, "draft_revision": draft.Revision, "template_code": tmpl.Code,
 	}
-	const issuePath = "/admin/agreements/merchant-master/issue"
+	const issuePath = "/admin/master-agreements/issue"
 	client.post(issuePath, onboardingCommand(localFakeProviderActor(permission.AgreementsReadAny)), issueBody, http.StatusForbidden)
 
 	type documentInfo struct {
@@ -305,7 +305,7 @@ func verifyDevelopmentMerchantMasterHTTPFlow(t *testing.T, planCode string) {
 	_, err = agreements.ActivateMerchantMaster(permission.WithAuthContext(base, selfApprover), activation)
 	require.True(t, cerr.IsCode(err, cerr.CodeForbidden), "%v", err)
 
-	activatePath := "/admin/agreements/merchant-master/" + issuedID.String() + "/activate"
+	activatePath := "/admin/master-agreements/" + issuedID.String() + "/activate"
 	activationBody := map[string]any{"consent_command_id": consentCommand}
 	client.post(activatePath, onboardingCommand(localFakeProviderActor(permission.AgreementsReadAny)), activationBody, http.StatusForbidden)
 	activationHeaders := withHeader(onboardingHeaders(actor), header.IdempotencyKey, activation.CommandID.String())
@@ -388,7 +388,7 @@ func verifyDevelopmentAnnexHTTP(
 	).Scan(&plan, &version)
 	require.NoError(t, err)
 	grant := localFakeProviderActor(permission.MerchantFinancingEligibilitiesManageAny, permission.MerchantPurchaseChannelEligibilitiesManageAny)
-	client.post("/admin/merchant/onboarding-points/eligibility", onboardingCommand(grant), map[string]any{
+	client.post("/admin/merchant/onboarding/acceptance-points/eligibility", onboardingCommand(grant), map[string]any{
 		"merchant_id": merchant, "point_id": point, "plan_id": plan, "plan_version_id": version, "status": "approved",
 	}, http.StatusOK)
 
@@ -417,7 +417,7 @@ func verifyDevelopmentAnnexHTTP(
 	})
 	require.NoError(t, err)
 
-	const reservePath = "/admin/agreements/point-annexes"
+	const reservePath = "/admin/acceptance-point-annexes"
 	req := map[string]any{
 		"merchant_profile_id": master.MerchantProfileID, "point_id": point, "master_id": master.ID,
 		"plan_id": plan, "plan_version_id": version, "expected_approval_revision": 1, "template_code": template.Code,
@@ -445,7 +445,7 @@ func verifyDevelopmentAnnexHTTP(
 	require.True(t, bytes.HasPrefix(pdf.Body.Bytes(), []byte("%PDF-")))
 	require.Equal(t, annex.Data.SHA, fmt.Sprintf("%x", sha256.Sum256(pdf.Body.Bytes())))
 
-	acceptPath := "/merchant/point-annexes/" + annex.Data.ID.String() + "/accept"
+	acceptPath := "/merchant/acceptance-point-annexes/" + annex.Data.ID.String() + "/accept"
 	ack := map[string]any{
 		"accepted": true, "template_id": annex.Data.TemplateID, "template_version": annex.Data.TemplateVersion,
 		"document_sha256": annex.Data.SHA,

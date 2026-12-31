@@ -1,6 +1,6 @@
 # Payment-link public resolve — HTTP load harness
 
-Concurrent GET harness against `GET /api/v1/payment/links/{token}`.
+Concurrent GET harness against `GET /api/v1/payment-links/{token}`.
 
 Supports **fixed** request counts and **paced** open-loop arrivals aimed at
 documentation targets (10k rpm sustained / 30k rpm stress). Meeting those rates

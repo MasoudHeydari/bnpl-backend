@@ -211,13 +211,13 @@ There are currently no payment-link routes registered (as of Phase 5 docs), so P
 
 Recommended hierarchical paths (no “dashed resource names”):
 
-- `POST /api/v1/merchant/payment/links` — create/issue a new logical link (or first version)
-- `GET /api/v1/merchant/payment/links` — list links
-- `GET /api/v1/merchant/payment/links/{link_id}` — details
-- `POST /api/v1/merchant/payment/links/{link_id}/rotate` — rotate token (creates a new version row)
-- `POST /api/v1/merchant/payment/links/{link_id}/revoke` — revoke/expire early
-- `GET /api/v1/merchant/payment/links/{link_id}/history` — list versions (or “follow previous_link chain”)
-- `GET /api/v1/merchant/payment/links/{link_id}/current` — optional convenience (if list/history is too chatty)
+- `POST /api/v1/merchant/payment-links` — create/issue a new logical link (or first version)
+- `GET /api/v1/merchant/payment-links` — list links
+- `GET /api/v1/merchant/payment-links/{link_id}` — details
+- `POST /api/v1/merchant/payment-links/{link_id}/rotate` — rotate token (creates a new version row)
+- `POST /api/v1/merchant/payment-links/{link_id}/revoke` — revoke/expire early
+- `GET /api/v1/merchant/payment-links/{link_id}/history` — list versions (or “follow previous_link chain”)
+- `GET /api/v1/merchant/payment-links/{link_id}/current` — optional convenience (if list/history is too chatty)
 
 Non-blocking defaults:
 
@@ -245,9 +245,9 @@ Two viable patterns:
    - `POST /api/v1/customer/checkout-sessions/{checkout_session_token}/selection`
    - `POST /api/v1/customer/checkout-sessions/{checkout_session_token}/confirm`
 2) Keep payment-link namespace as the customer entry:
-   - `GET /api/v1/payment/links/{public_token}` — resolve token and return checkout session token
-   - `POST /api/v1/payment/links/{public_token}/selection`
-   - `POST /api/v1/payment/links/{public_token}/confirm`
+   - `GET /api/v1/payment-links/{public_token}` — resolve token and return checkout session token
+   - `POST /api/v1/payment-links/{public_token}/selection`
+   - `POST /api/v1/payment-links/{public_token}/confirm`
 
 Blocking constraint:
 
@@ -440,7 +440,7 @@ Non-blocking recommendations (sensible defaults):
      repo; no customer credit secrets).
 
 4. **Q4 = A** — Customer payment-link APIs live under
-   `/api/v1/payment/links/{token}/...` with normal BNPL JWT auth
+   `/api/v1/payment-links/{token}/...` with normal BNPL JWT auth
    (`x-auth-subject-id`; see the current [identity flow](payment-link.md#new-commitment-versus-historical-continuation)). No JWT mobile claim, checkout OTP, merchant phone,
    no terminal. Nested JWT session steps reuse Checkout Session + Phase 5 UCs
    (Start / SelectSelection / Confirm internal paths) with

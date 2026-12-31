@@ -4,7 +4,7 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-// activate handles POST /api/v1/admin/policy/assignments.
+// activate handles POST /api/v1/admin/policies/assignments.
 //
 // @Summary Activate or schedule a published version
 // @Description Requires bnpl:policies:activate:any.
@@ -52,7 +52,7 @@ import (
 // @Header 500 {string} X-Trace-Id "Always returned"
 // @Header 500 {string} X-Request-Id "Always returned"
 // @Header 500 {string} X-Correlation-Id "Always returned"
-// @Router /api/v1/admin/policy/assignments [post]
+// @Router /api/v1/admin/policies/assignments [post]
 func (r *resource) activate(c *gin.Context) {
 	a, ok := actor(c)
 	if !ok {

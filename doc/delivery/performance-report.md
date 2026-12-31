@@ -25,7 +25,7 @@ Detail for Policy Maker design + EXPLAIN history:
 | Harness | What it measures | Run this close |
 | --- | --- | --- |
 | `policy-maker-load/` | PostgreSQL-backed Dynamic Policy Runtime | **Yes** — smoke against local `bnpl-db` |
-| `payment-link-load/` | HTTP `GET /api/v1/payment/links/{token}` fixed/paced | **No live BNPL** — exit 2 (missing base URL/token) |
+| `payment-link-load/` | HTTP `GET /api/v1/payment-links/{token}` fixed/paced | **No live BNPL** — exit 2 (missing base URL/token) |
 | `credit-eligibility-import-load/` | HTTP import batch ≤1000 | **No live BNPL** — exit 2 |
 | `checkout-load/` | Hosted GET / optional confirm-status | **No live BNPL** — exit 2 |
 | `BenchmarkImportEligibilityPrevalidation` | In-process 1000-row import prevalidation | **Yes** |

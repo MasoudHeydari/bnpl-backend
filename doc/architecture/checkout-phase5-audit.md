@@ -310,7 +310,7 @@ privilege registries, baseline checksum).
 - `POST /api/v1/checkout-decisions` and
   `POST /api/v1/checkout-decisions/{id}/contracts` once POS runs through Checkout
   Session (Q4); their exclusive permissions and Swagger with them.
-- OTP routes (`/{token}/otp`) only if Q3 = normal login for all channels.
+- OTP routes (`/{token}/otp-challenges`) only if Q3 = normal login for all channels.
 
 Swagger (`gen/`), gateway allow-list, `doc/integration/partner-checkout*.md`,
 `doc/frontend/bnpl-frontend*.md`, `doc/api.md` must be regenerated/updated.

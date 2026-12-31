@@ -26,7 +26,7 @@ Create the private directory first (`mkdir -m 700 -p scripts/test/.local`).
 For automatic command replay, set `BNPL_FLOW_STATE_FILE=scripts/test/.local/merchant.json`
 or generate and preserve your own UUID before the command and pass `--replay-key`.
 
-The base path is `/api/v1/merchant/payment/links`: GET/POST on the collection,
+The base path is `/api/v1/merchant/payment-links`: GET/POST on the collection,
 GET on a version, POST on `/{id}/rotate` or `/{id}/revoke`, and GET on
 `/{id}/history`. Rotate issues a new link version. Revoke closes the logical
 chain, so do not use it on a real merchant's checkout. Writes require approval.

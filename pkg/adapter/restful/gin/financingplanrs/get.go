@@ -7,7 +7,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
 )
 
-// get handles GET /api/v1/admin/financing/plans/{plan_id}.
+// get handles GET /api/v1/admin/financing-plans/{plan_id}.
 //
 //	@Summary		Get a financing plan with its versions
 //	@Description	Requires bnpl:financingplans:read:any.
@@ -54,7 +54,7 @@ import (
 //	@Header		500	{string}	X-Request-Id	"Always set: reuse inbound value or generate"
 //	@Header		500	{string}	X-Correlation-Id	"Always set: reuse inbound value or generate"
 //	@Security		PermissionAuth
-//	@Router			/api/v1/admin/financing/plans/{plan_id} [get]
+//	@Router			/api/v1/admin/financing-plans/{plan_id} [get]
 func (rs *resource) get(c *gin.Context) {
 	planID, ok := planIDParam(c)
 	if !ok {

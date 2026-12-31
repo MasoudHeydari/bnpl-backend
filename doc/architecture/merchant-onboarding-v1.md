@@ -59,9 +59,9 @@ below. Those assessments describe historical revisions, not the current contract
   Same-credit-kind plans are distinct. Confirm and durable recovery use the
   exact selected version, accepted terms and existing financial evidence.
 - Merchant and administrator plan controls are respectively
-  `POST /api/v1/merchant/onboarding/points/{point_id}/plans/{plan_id}/lifecycle`
+  `POST /api/v1/merchant/acceptance-points/{point_id}/financing-plans/{plan_id}/lifecycle`
   (merchant participation-submit, workspace and all-outlets) and
-  `POST /api/v1/admin/merchant/onboarding-points/{point_id}/plans/{plan_id}/lifecycle`
+  `POST /api/v1/admin/merchant/acceptance-points/{point_id}/financing-plans/{plan_id}/lifecycle`
   (participation-manage-any), with a stable command ID, expected control
   revision, blocked state and reason. Both are registered in both build profiles.
   Existing Point-wide controls remain independent.
@@ -123,13 +123,13 @@ configurations. Existing permission checks and Gateway JWT policies are retained
 | Method | Path (all under `/api/v1`) |
 | --- | --- |
 | POST | `/merchant/onboarding/applications/{draft_id}/advance` |
-| POST | `/merchant/onboarding/applications/{draft_id}/plans` |
-| GET | `/admin/merchant/onboarding-applications` |
-| GET | `/admin/merchant/onboarding-applications/{draft_id}` |
-| GET | `/admin/merchant/onboarding-applications/{draft_id}/reviews` |
-| POST | `/admin/merchant/onboarding-applications/{draft_id}/review` |
-| POST | `/merchant/onboarding/points/{point_id}/lifecycle` |
-| POST | `/admin/merchant/onboarding-points/{point_id}/lifecycle` |
+| POST | `/merchant/onboarding/applications/{draft_id}/financing-plans` |
+| GET | `/admin/merchant/onboarding/applications` |
+| GET | `/admin/merchant/onboarding/applications/{draft_id}` |
+| GET | `/admin/merchant/onboarding/applications/{draft_id}/reviews` |
+| POST | `/admin/merchant/onboarding/applications/{draft_id}/review` |
+| POST | `/merchant/acceptance-points/{point_id}/lifecycle` |
+| POST | `/admin/merchant/acceptance-points/{point_id}/lifecycle` |
 
 **Verified:** the isolated PostgreSQL invariant suite on the final formatted
 baseline passed all seven top-level tests and six publication subtests. The
@@ -319,21 +319,21 @@ listed below so a later profile review cannot accidentally overlook them:
 
 | Method | Path (all under `/api/v1`) |
 | --- | --- |
-| GET, POST | `/merchant/onboarding-draft` |
-| PUT | `/merchant/onboarding-draft/channel` |
-| POST | `/merchant/onboarding-draft/seal` |
+| GET, POST | `/merchant/onboarding/draft` |
+| PUT | `/merchant/onboarding/draft/sales-channel` |
+| POST | `/merchant/onboarding/draft/seal` |
 | GET | `/merchant/onboarding/status` |
-| POST | `/merchant/onboarding/points/{point_id}/activate` |
-| POST | `/admin/merchant/onboarding-points/bind` |
-| POST | `/admin/merchant/onboarding-points/eligibility` |
-| POST | `/admin/agreements/merchant-master/issue` |
-| POST | `/admin/agreements/merchant-master/{id}/activate` |
+| POST | `/merchant/acceptance-points/{point_id}/activate` |
+| POST | `/admin/merchant/onboarding/acceptance-points/bind` |
+| POST | `/admin/merchant/onboarding/acceptance-points/eligibility` |
+| POST | `/admin/master-agreements/issue` |
+| POST | `/admin/master-agreements/{id}/activate` |
 | GET | `/merchant/master-agreements` |
 | POST | `/merchant/master-agreements/{id}/accept` |
-| POST | `/admin/agreements/point-annexes` |
-| POST | `/admin/agreements/point-annexes/{id}/issue` |
-| POST | `/admin/agreements/point-annexes/{id}/activate` |
-| POST | `/merchant/point-annexes/{id}/accept` |
+| POST | `/admin/acceptance-point-annexes` |
+| POST | `/admin/acceptance-point-annexes/{id}/issue` |
+| POST | `/admin/acceptance-point-annexes/{id}/activate` |
+| POST | `/merchant/acceptance-point-annexes/{id}/accept` |
 
 The existing merchant payment-link path is shared but Point-specific issuance
 wiring is also Development-restricted. Swagger coverage, exact endpoint
@@ -368,7 +368,7 @@ A new local point is pending readiness, even when Merchant reports ACTIVE.
 | 1. Point and reference | `pkg/core/model/merchant_outlet.go`, `pkg/core/external/merchant/reference.go`, and the official Merchant v1 Proto describe Merchant/Outlet facts. The local `MerchantAcceptancePoint` model and PostgreSQL store keep the trusted registration observation immutable and enforce owner and channel/destination uniqueness. The separate consumer port has no live adapter. No storefront or Outlet fallback. |
 | 2. Agreement scopes | `pkg/core/model/agreement.go`, `pkg/adapter/db/postgres/agreementrp/lineage.go` and the SQL governance guard support cooperation and organizational guarantees. A distinct Master and point-specific Annex have exact ownership, point lineage, and separate governing indexes. Only the internal initial Master can be issued and governed in Development through a separate approved command; Annex issuance remains closed. Legacy cooperation and guarantee lineage are not promoted into new legal evidence. |
 | 3. Point lifecycle | `pkg/core/usecase/merchantparticipationuc` and outlet lifecycle show local lifecycle patterns. An upstream channel status is a separate dimension; it cannot activate the point or clear a local suspension. Local suspension, return to readiness and termination are recorded as a scoped append-only history. Authorized command entry points, cross-service signals and activation are pending. |
-| 4. Commercial terms | The merchant commission, settlement and financing/channel eligibility consumers already use Policy Maker and versioned governing terms. The existing commission and settlement policy families can select an exact point assignment, without fallback, and an internal verifier checks accepted ranges and exact plan/channel approvals. PostgreSQL can record approval and revocation for the exact point, published plan version, and Payment Link channel in append-only history. Existing Merchant/Outlet eligibility does not populate these records. The Development-only administrative command `POST /api/v1/admin/merchant/onboarding-points/eligibility` requires both financing and purchase-channel management permissions and an idempotency key. It approves or revokes only the specified point and plan version. It does not activate a point or authorize a purchase. An internal Annex draft command freezes the approved point, plan version, eligibility revision and exact point-scoped policy terms against an effective Master. A separate internal issuance command renders the exact Annex and rechecks Merchant legal evidence, Master, point eligibility and the frozen policy terms before recording the PDF and moving to pending acceptance. It does not accept or activate terms. The Development API exposes draft reservation, issuance, contracting-party acceptance and independent activation under the point-annex routes. Activating the Annex does not activate the point, issue a Payment Link or prove settlement readiness. Checkout wiring remains pending. |
+| 4. Commercial terms | The merchant commission, settlement and financing/channel eligibility consumers already use Policy Maker and versioned governing terms. The existing commission and settlement policy families can select an exact point assignment, without fallback, and an internal verifier checks accepted ranges and exact plan/channel approvals. PostgreSQL can record approval and revocation for the exact point, published plan version, and Payment Link channel in append-only history. Existing Merchant/Outlet eligibility does not populate these records. The Development-only administrative command `POST /api/v1/admin/merchant/onboarding/acceptance-points/eligibility` requires both financing and purchase-channel management permissions and an idempotency key. It approves or revokes only the specified point and plan version. It does not activate a point or authorize a purchase. An internal Annex draft command freezes the approved point, plan version, eligibility revision and exact point-scoped policy terms against an effective Master. A separate internal issuance command renders the exact Annex and rechecks Merchant legal evidence, Master, point eligibility and the frozen policy terms before recording the PDF and moving to pending acceptance. It does not accept or activate terms. The Development API exposes draft reservation, issuance, contracting-party acceptance and independent activation under the point-annex routes. Activating the Annex does not activate the point, issue a Payment Link or prove settlement readiness. Checkout wiring remains pending. |
 | 5. Onboarding draft | `merchantparticipationuc/submit.go` already implements workspace-scoped command receipts and open-request handling. A persisted private draft now uses the same workspace boundary and command receipts, with scoped channel selection and optimistic revisions. The versioned snapshot can be sealed immutably; Development exposes workspace-scoped draft commands. Review lifecycle and Production routes are pending. Do not collect Merchant-owned data or invent provider fields. |
 | 6. Issuance and acceptance | The internal Master command reuses the immutable PDF and command receipt pipeline from `pkg/core/usecase/agreementuc/generate_agreement.go`, proving an exact sealed draft and current verified contracting person. Development exposes separate, authenticated issue, acknowledgment and independent activation routes; Production does not mount them. `accept.go` and SQL retain Signing Authority for the existing agreement types and reject V1 on that path. Internal Master acknowledgment records the exact PDF, merchant, authenticated actor and command in an append-only receipt. It does not activate the agreement or enable Annex issuance. |
 | 7. Checkout without an Outlet | `merchantpaymentlinkuc/create.go` and `checkoutsessionuc/create_payment_link.go` carry Outlet through link identity, replay and session attribution; `merchantadmission/guard.go` rechecks at commitment. Add a distinct point attribution through offer and contract, preserving exact comparison and trusted workspace scope. Making Outlet nullable alone silently weakens composite FKs; use an explicit exclusive source constraint and scoped FKs instead. |
@@ -463,7 +463,7 @@ verifying the receipt and live legal attribution. The Annex remains draft-only.
 
 ### Development HTTP flow
 
-1. An authorized administrator calls `POST /api/v1/admin/agreements/merchant-master/issue`
+1. An authorized administrator calls `POST /api/v1/admin/master-agreements/issue`
    with `merchant_id`, `draft_id`, `draft_revision`, `template_code` and an
    `Idempotency-Key`. The draft must be sealed. The service renders and stores
    the actual Gotenberg PDF; this is not the preview route.
@@ -477,7 +477,7 @@ verifying the receipt and live legal attribution. The Annex remains draft-only.
    and a new `Idempotency-Key`. Reusing that key for the same action returns
    the original receipt. Issuance alone never records acknowledgment.
 4. A different authorized administrator calls
-   `POST /api/v1/admin/agreements/merchant-master/{id}/activate` with
+   `POST /api/v1/admin/master-agreements/{id}/activate` with
    `consent_command_id` and a new `Idempotency-Key`. BNPL checks the live
    contracting party, exact PDF, agreement scope and the immutable receipt.
    The activation decision governs only the Master; it does not admit a
@@ -705,10 +705,10 @@ Development uses the verified merchant-wide workspace and
 
 | Method | Path | Input |
 | --- | --- | --- |
-| POST | `/api/v1/merchant/onboarding-draft` | Opens or resumes the draft; `Idempotency-Key` UUID. |
-| GET | `/api/v1/merchant/onboarding-draft` | Reads the current workspace draft. |
-| PUT | `/api/v1/merchant/onboarding-draft/channel` | `draft_id`, `expected_revision`, `sales_channel_id`; `Idempotency-Key` UUID. |
-| POST | `/api/v1/merchant/onboarding-draft/seal` | `draft_id`, `expected_revision`; `Idempotency-Key` UUID. |
+| POST | `/api/v1/merchant/onboarding/draft` | Opens or resumes the draft; `Idempotency-Key` UUID. |
+| GET | `/api/v1/merchant/onboarding/draft` | Reads the current workspace draft. |
+| PUT | `/api/v1/merchant/onboarding/draft/sales-channel` | `draft_id`, `expected_revision`, `sales_channel_id`; `Idempotency-Key` UUID. |
+| POST | `/api/v1/merchant/onboarding/draft/seal` | `draft_id`, `expected_revision`; `Idempotency-Key` UUID. |
 
 The client sends only intent. BNPL reads the exact channel and registration
 facts from the Merchant Reference provider outside the write transaction.
@@ -718,7 +718,7 @@ unavailable. The response does not contain provider snapshots, actor IDs or
 an approval.
 
 In Development an operator with `bnpl:merchant:participations:manage:any`
-can call `POST /api/v1/admin/merchant/onboarding-points/bind` with
+can call `POST /api/v1/admin/merchant/onboarding/acceptance-points/bind` with
 `merchant_id`, `draft_id`, `draft_revision` and a command UUID in
 `Idempotency-Key`. BNPL refreshes the selected channel, checks the exact
 sealed destination and binds it under the existing Merchant profile lock.
@@ -757,7 +757,7 @@ The existing trusted admin gateway is the entry point:
 
 | Method and path | Permission | Result |
 | --- | --- | --- |
-| `POST /api/v1/admin/agreementtemplates/preview` | `bnpl:agreements:manage:any` | Downloads a synthetic, non-authoritative PDF marked "NOT FOR SIGNING". No agreement, accepted hash or storage pointer is created. |
+| `POST /api/v1/admin/agreement-templates/preview` | `bnpl:agreements:manage:any` | Downloads a synthetic, non-authoritative PDF marked "NOT FOR SIGNING". No agreement, accepted hash or storage pointer is created. |
 | `GET /api/v1/admin/agreements/{agreement_id}/artifact-inspection` | `bnpl:agreements:read:any` | Returns the status of the exact agreement. The optional RFC3339 `older_than` cutoff flags older reservations; it does not expire or delete them. |
 
 Inspection can distinguish an unreserved draft, a missing reserved PDF, a
@@ -786,7 +786,7 @@ sum by (route, status) (
     {service="bnpl-service", application_env="development"}
     |= "http request completed"
     | json route="[\"http.route\"]", status="[\"http.status_code\"]"
-    | route=~"/api/v1/admin/agreementtemplates/preview|/api/v1/admin/agreements/:agreement_id/artifact-inspection"
+    | route=~"/api/v1/admin/agreement-templates/preview|/api/v1/admin/agreements/:agreement_id/artifact-inspection"
     | __error__=""
     [5m]
   )

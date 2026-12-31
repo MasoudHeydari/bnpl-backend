@@ -7,7 +7,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
 )
 
-// submitSigningAuthority handles POST /api/v1/admin/signingauthorities.
+// submitSigningAuthority handles POST /api/v1/admin/signing-authorities.
 //
 //	@Summary Submit a signing authority version
 //	@Description Stores bounded PDF evidence privately, hashes it on the server and creates a pending review record. A valid predecessor may be named to propose a revised version.
@@ -62,7 +62,7 @@ import (
 //
 // @Security PermissionAuth
 //
-//	@Router /api/v1/admin/signingauthorities [post]
+//	@Router /api/v1/admin/signing-authorities [post]
 func (rs *resource) submitSigningAuthority(c *gin.Context) {
 	input, ok := toSubmitSigningAuthorityInput(c)
 	if !ok {

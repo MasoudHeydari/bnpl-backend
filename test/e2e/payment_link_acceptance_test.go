@@ -194,7 +194,7 @@ func testPaymentLinkContinuation(t *testing.T, planCode string, terms checkout.T
 	api := engine.Group("/api/v1")
 	paymentlinkrs.RegisterPublic(api, links, paymentlinkrs.RegisterOptions{})
 	paymentlinkrs.RegisterCustomer(api.Group("", middleware.AuthContext().Attach()), links, h.CheckoutSession, paymentlinkrs.RegisterOptions{})
-	base := "/api/v1/payment/links/"
+	base := "/api/v1/payment-links/"
 	callPaymentLinkAcceptance(t, engine, paymentLinkAcceptanceRequest{
 		method: http.MethodGet, path: base + issued.PublicToken, status: http.StatusOK,
 	})
@@ -206,7 +206,7 @@ func testPaymentLinkContinuation(t *testing.T, planCode string, terms checkout.T
 	)
 	auth["Idempotency-Key"] = "synthetic-payment-link-checkout"
 	created := callPaymentLinkAcceptance(t, engine, paymentLinkAcceptanceRequest{
-		method: http.MethodPost, path: base + issued.PublicToken + "/checkout/sessions",
+		method: http.MethodPost, path: base + issued.PublicToken + "/checkout-sessions",
 		auth: auth, status: http.StatusCreated,
 		body: fmt.Sprintf(`{"requested_amount_minor":%d,"currency":"IRR"}`, confirmSagaTestAmountMinor),
 	})

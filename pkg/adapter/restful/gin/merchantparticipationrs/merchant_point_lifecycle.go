@@ -7,7 +7,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
 )
 
-// merchantPointLifecycle handles POST /api/v1/merchant/onboarding/points/{point_id}/lifecycle.
+// merchantPointLifecycle handles POST /api/v1/merchant/acceptance-points/{point_id}/lifecycle.
 //
 //	@Summary Change the exact Acceptance Point lifecycle
 //	@Description Requires scoped Merchant submit permission and a verified ALL_OUTLETS workspace. Cannot remove an administrative suspension. Resume only returns to pending_readiness. Activation still requires all current prerequisites. Termination is final; neither operation affects existing purchases, balances or settlements.
@@ -34,7 +34,7 @@ import (
 //	@Header 200,400,401,403,404,409,413,422,500 {string} X-Request-Id "Returned by the trace middleware"
 //	@Header 200,400,401,403,404,409,413,422,500 {string} X-Correlation-Id "Returned by the trace middleware"
 //	@Security PermissionAuth
-//	@Router /api/v1/merchant/onboarding/points/{point_id}/lifecycle [post]
+//	@Router /api/v1/merchant/acceptance-points/{point_id}/lifecycle [post]
 func (rs pointLifecycleResource) merchantPointLifecycle(c *gin.Context) {
 
 	input, ok := toPointLifecycleInput(c, false)

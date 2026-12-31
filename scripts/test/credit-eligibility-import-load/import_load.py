@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""HTTP load for POST /api/v1/admin/credits/eligibility/import (batch ≤ 1000).
+"""HTTP load for POST /api/v1/admin/credits/eligibility-entries/import (batch ≤ 1000).
 
 Requires a local BNPL listener and the admin test context. Generates unique
 national codes per request so collisions do not dominate results.
@@ -55,7 +55,7 @@ def main(argv: list[str] | None = None) -> int:
         cli.add_argument("--base-url", default=_env("BNPL_BASE_URL", DEFAULT_BASE_URL))
         args = cli.parse_args(argv)
         base = local_origin(args.base_url)
-        path = "/api/v1/admin/credits/eligibility/import"
+        path = "/api/v1/admin/credits/eligibility-entries/import"
         actor_headers("admin", "POST", path)
     except (EnvConfigError, FlowError, TargetError, AuthFixtureError) as err:
         print(cli_style.err(str(err)), file=sys.stderr)
@@ -120,7 +120,7 @@ def main(argv: list[str] | None = None) -> int:
     payload = {
         "harness": "credit-eligibility-import",
         "mode": mode,
-        "path": "/api/v1/admin/credits/eligibility/import",
+        "path": "/api/v1/admin/credits/eligibility-entries/import",
         "result": result,
     }
     print(cli_style.ok("load complete"))

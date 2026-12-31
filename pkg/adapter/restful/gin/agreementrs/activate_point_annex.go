@@ -53,7 +53,7 @@ import (
 //	@Header 503 {string} X-Request-Id "Returned by the trace middleware"
 //	@Header 503 {string} X-Correlation-Id "Returned by the trace middleware"
 //	@Security PermissionAuth
-//	@Router /api/v1/admin/agreements/point-annexes/{id}/activate [post]
+//	@Router /api/v1/admin/acceptance-point-annexes/{id}/activate [post]
 func (rs developmentPointAnnexResource) activatePointAnnex(c *gin.Context) {
 	input, ok := toActivatePointAnnexInput(c)
 	if !ok {

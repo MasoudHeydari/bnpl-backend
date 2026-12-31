@@ -4,7 +4,7 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-// ListEligibility handles GET /api/v1/admin/credits/eligibility.
+// ListEligibility handles GET /api/v1/admin/credits/eligibility-entries.
 //
 //	@Summary		List eligibility entries; cursor is the last entry ID
 //	@Description	Requires bnpl:credit:allocations:read:any.
@@ -57,7 +57,7 @@ import (
 // @Header 500 {string} X-Request-Id "Always set: reuse inbound value or generate"
 // @Header 500 {string} X-Correlation-Id "Always set: reuse inbound value or generate"
 //
-//	@Router			/api/v1/admin/credits/eligibility [get]
+//	@Router			/api/v1/admin/credits/eligibility-entries [get]
 func (rs *resource) ListEligibility(c *gin.Context) {
 	group, after, n, ok := eligibilityListParams(c)
 	if !ok {

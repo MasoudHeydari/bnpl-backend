@@ -4,7 +4,7 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-// activate handles POST /api/v1/admin/business/partners/{id}/memberships/{membership_id}/activate.
+// activate handles POST /api/v1/admin/business-partners/{id}/memberships/{membership_id}/activate.
 //
 //	@Summary		Activate a membership
 //	@Description	Moves a pending membership to active after partner, Identity organization and guarantee validation, and sets the organizational credit scope. Open obligations (contracts, unpaid installments including future ones, open payment attempts, unreleased checkout claims, or credit exposure) deny activation: a denial decision is recorded and 409 is returned. Requires bnpl:businesspartners:memberships:manage:any.
@@ -54,7 +54,7 @@ import (
 //	@Header		500	{string}	X-Request-Id	"Always set: reuse inbound value or generate"
 //	@Header		500	{string}	X-Correlation-Id	"Always set: reuse inbound value or generate"
 //	@Security		PermissionAuth
-//	@Router			/api/v1/admin/business/partners/{id}/memberships/{membership_id}/activate [post]
+//	@Router			/api/v1/admin/business-partners/{id}/memberships/{membership_id}/activate [post]
 func (rs *resource) activate(c *gin.Context) {
 	rs.command(c, rs.membershipUC.Activate)
 }

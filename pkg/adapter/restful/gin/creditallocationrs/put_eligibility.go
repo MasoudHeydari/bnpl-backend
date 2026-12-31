@@ -5,7 +5,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
 )
 
-// PutEligibility handles PUT /api/v1/admin/credits/eligibility.
+// PutEligibility handles PUT /api/v1/admin/credits/eligibility-entries.
 //
 //	@Summary		Register eligibility or replace group membership; null removes membership
 //	@Description	Requires bnpl:credit:allocations:manage:any.
@@ -58,7 +58,7 @@ import (
 // @Header 500 {string} X-Correlation-Id "Always set: reuse inbound value or generate"
 //
 //	@Param			Idempotency-Key	header	string	true	"Canonical nonzero command UUID; reuse on retries"	format(uuid)
-//	@Router			/api/v1/admin/credits/eligibility [put]
+//	@Router			/api/v1/admin/credits/eligibility-entries [put]
 func (rs *resource) PutEligibility(c *gin.Context) {
 	commandID, ok := serdser.RequireCommandID(c)
 	if !ok {

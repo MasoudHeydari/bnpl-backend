@@ -162,13 +162,13 @@ Replay موفق:
 ورود به بخش BNPL
     │
     ├─ GET /merchant/participation/status          ← صفحهٔ اصلی وضعیت
-    ├─ GET /merchant/financingeligibilities        ← کاتالوگ طرح
-    ├─ GET /merchant/purchasechanneleligibilities  ← کاتالوگ کانال
+    ├─ GET /merchant/financing-eligibilities        ← کاتالوگ طرح
+    ├─ GET /merchant/purchase-channel-eligibilities  ← کاتالوگ کانال
     │
     ├─ اگر درخواست ثبت نشده:
     │     انتخاب حداقل یک طرح و یک کانال
     │     Outlet اختیاری از GET /merchant/outlets
-    │     POST /merchant/participations
+    │     POST /merchant/participation-requests
     │
     ├─ اگر submitted / under_review: فقط پیگیری
     │
@@ -195,19 +195,19 @@ Replay موفق:
 | Method | Path | Permission | Scope سراسری | قبل از پروفایل |
 | --- | --- | --- | --- | --- |
 | `GET` | `/api/v1/merchant/participation/status` | participations:read | بله | بله، 200 |
-| `GET` | `/api/v1/merchant/financingeligibilities` | financing:read | خیر | بله |
-| `GET` | `/api/v1/merchant/purchasechanneleligibilities` | channel:read | خیر | بله |
-| `POST` | `/api/v1/merchant/participations` | participations:submit | بله | بله |
-| `GET` | `/api/v1/merchant/participations` | participations:read | بله | بله، فهرست خالی مجاز |
-| `GET` | `/api/v1/merchant/participations/{id}` | participations:read | بله | بله |
+| `GET` | `/api/v1/merchant/financing-eligibilities` | financing:read | خیر | بله |
+| `GET` | `/api/v1/merchant/purchase-channel-eligibilities` | channel:read | خیر | بله |
+| `POST` | `/api/v1/merchant/participation-requests` | participations:submit | بله | بله |
+| `GET` | `/api/v1/merchant/participation-requests` | participations:read | بله | بله، فهرست خالی مجاز |
+| `GET` | `/api/v1/merchant/participation-requests/{id}` | participations:read | بله | بله |
 | `GET` | `/api/v1/merchant/outlets` | outlets:read | طبق Scope | بله، فهرست خالی اگر هنوز projection نیست |
 | `GET` | `/api/v1/merchant` | merchantprofile:read | Workspace | خیر؛ قبل از تأیید 404 |
 | `GET` | `/api/v1/merchant/agreements` | agreements:read | بله | فهرست خالی |
 | `GET` | `/api/v1/merchant/agreements/{id}` | agreements:read | بله | 404 |
 | `GET` | `/api/v1/merchant/agreements/{id}/document` | agreements:read | بله | 404 |
 | `POST` | `/api/v1/merchant/agreements/{id}/accept` | agreements:accept | بله | 404 |
-| `POST` | `/api/v1/merchant/financingeligibilities` | financing:request | بله | خیر؛ 409 |
-| `POST` | `/api/v1/merchant/purchasechanneleligibilities` | channel:request | بله | خیر؛ 409 |
+| `POST` | `/api/v1/merchant/financing-eligibilities` | financing:request | بله | خیر؛ 409 |
+| `POST` | `/api/v1/merchant/purchase-channel-eligibilities` | channel:request | بله | خیر؛ 409 |
 
 مسیرهای `/admin/**` مال پنل ادمین BNPL هستند و پنل Merchant نباید آن‌ها را صدا بزند. فهرست کوتاه در بخش ۱۲ آمده است.
 
@@ -215,7 +215,7 @@ Replay موفق:
 
 ## ۶. کاتالوگ طرح مالی
 
-### `GET /api/v1/merchant/financingeligibilities`
+### `GET /api/v1/merchant/financing-eligibilities`
 
 حتی قبل از پروفایل BNPL کار می‌کند. پروفایل نمی‌سازد. کاتالوگ خالی HTTP 200 با `data: []` است.
 
@@ -264,7 +264,7 @@ Replay موفق:
 
 ## ۷. کاتالوگ کانال خرید
 
-### `GET /api/v1/merchant/purchasechanneleligibilities`
+### `GET /api/v1/merchant/purchase-channel-eligibilities`
 
 این مسیر **کاتالوگ سه کانال** را برمی‌گرداند، نه فقط ردیف‌های صلاحیت. قبل از پروفایل هم سه کانال را نشان دهید.
 
@@ -314,7 +314,7 @@ Replay موفق:
 
 ## ۸. ثبت درخواست مشارکت
 
-### `POST /api/v1/merchant/participations`
+### `POST /api/v1/merchant/participation-requests`
 
 هویت پذیرنده از Workspace می‌آید. در Body شناسهٔ پذیرنده نفرستید.
 
@@ -372,7 +372,7 @@ Replay موفق:
 
 ## ۹. سابقه و جزئیات درخواست
 
-### `GET /api/v1/merchant/participations`
+### `GET /api/v1/merchant/participation-requests`
 
 صفحه‌بندی Keyset، جدیدترین اول.
 
@@ -386,7 +386,7 @@ Query:
 
 صفحهٔ بعد را از `meta.pagination.keyset.next_after_id` و `next_after_created_at` بسازید. Cursor را از ردیف آخر حدس نزنید. فهرست خالی HTTP 200 است.
 
-### `GET /api/v1/merchant/participations/{id}`
+### `GET /api/v1/merchant/participation-requests/{id}`
 
 درخواست پذیرندهٔ دیگر 404 است.
 
@@ -634,7 +634,7 @@ PDF را در حافظه/نمایش امن نشان دهید و در LocalStorag
 
 ### ۱۲.۱ طرح مالی
 
-`POST /api/v1/merchant/financingeligibilities`
+`POST /api/v1/merchant/financing-eligibilities`
 
 ```json
 {
@@ -652,7 +652,7 @@ PDF را در حافظه/نمایش امن نشان دهید و در LocalStorag
 
 ### ۱۲.۲ کانال
 
-`POST /api/v1/merchant/purchasechanneleligibilities`
+`POST /api/v1/merchant/purchase-channel-eligibilities`
 
 هدر الزامی: `Idempotency-Key: <uuid>`
 
@@ -732,10 +732,10 @@ PDF را در حافظه/نمایش امن نشان دهید و در LocalStorag
 
 | کار | نمونه مسیر ادمین |
 | --- | --- |
-| بررسی، تأیید، رد، فعال‌سازی، تعلیق درخواست | `POST /api/v1/admin/merchant/participations/{id}/review\|approve\|reject\|activate\|suspend` |
+| بررسی، تأیید، رد، فعال‌سازی، تعلیق درخواست | `POST /api/v1/admin/merchant/participation-requests/{id}/review\|approve\|reject\|activate\|suspend` |
 | صدور و فعال‌سازی توافق‌نامه | `POST /api/v1/admin/agreements/generate` و `.../activate` |
-| مدیریت اختیار امضا | `/api/v1/admin/signingauthorities` |
-| تصمیم صلاحیت طرح و کانال | `/api/v1/admin/merchant/financingeligibilities/...` و `.../purchasechanneleligibilities/...` |
+| مدیریت اختیار امضا | `/api/v1/admin/signing-authorities` |
+| تصمیم صلاحیت طرح و کانال | `/api/v1/admin/merchant/financing-eligibilities/...` و `.../purchase-channel-eligibilities/...` |
 | پیشنهاد و بررسی شرایط تجاری | مسیرهای admin شرایط تجاری |
 
 تأیید درخواست:
@@ -753,11 +753,11 @@ PDF را در حافظه/نمایش امن نشان دهید و در LocalStorag
 
 در بیلد Development ممکن است این‌ها ثبت شوند:
 
-- `/api/v1/merchant/onboarding-draft`
+- `/api/v1/merchant/onboarding/draft`
 - `/api/v1/merchant/master-agreements`
-- `/api/v1/merchant/point-annexes/{id}/accept`
+- `/api/v1/merchant/acceptance-point-annexes/{id}/accept`
 
-پنل Production فقط مسیرهای بخش ۵ را پیاده کند. پیش‌نویس Development جایگزین `POST /merchant/participations` نیست.
+پنل Production فقط مسیرهای بخش ۵ را پیاده کند. پیش‌نویس Development جایگزین `POST /merchant/participation-requests` نیست.
 
 ---
 
@@ -783,10 +783,10 @@ PDF را در حافظه/نمایش امن نشان دهید و در LocalStorag
 ## ۱۷. نمونهٔ ترتیب فراخوانی برای پذیرندهٔ تازه
 
 1. `GET /api/v1/merchant/participation/status` → `PARTICIPATION_NOT_SUBMITTED`
-2. `GET /api/v1/merchant/financingeligibilities`
-3. `GET /api/v1/merchant/purchasechanneleligibilities`
+2. `GET /api/v1/merchant/financing-eligibilities`
+3. `GET /api/v1/merchant/purchase-channel-eligibilities`
 4. اختیاری: `GET /api/v1/merchant/outlets`
-5. `POST /api/v1/merchant/participations` با طرح و کانال انتخاب‌شده
+5. `POST /api/v1/merchant/participation-requests` با طرح و کانال انتخاب‌شده
 6. دوباره وضعیت → `PARTICIPATION_PENDING_REVIEW`
 7. بعد از اقدام ادمین، وضعیت را تازه کنید
 8. اگر `agreement.pending_agreement_id` آمد: جزئیات، PDF، پذیرش

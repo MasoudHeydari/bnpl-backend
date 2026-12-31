@@ -113,7 +113,7 @@ Spot review only (no full load suite in this audit):
 | Financial Core | Ship Settlement Execute / GetStatus / Adjust |
 | Financial Core | Accept `payer_type=business_partner` |
 | Product / BNPL | Missing `customer_financing_fee` fails closed for new purchases; zero fee only via explicit policy |
-| Identity / Gateway | Issue new settlement/BP permission codes; route `/api/v1/business/partners/**` |
+| Identity / Gateway | Issue new settlement/BP permission codes; route `/api/v1/business-partners/**` |
 | Ops | Set `PDF_RENDERER_PROVIDER=gotenberg` in every non-dev deploy |
 
 ## Explicitly out of scope

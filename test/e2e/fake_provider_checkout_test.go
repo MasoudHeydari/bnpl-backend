@@ -116,7 +116,7 @@ func confirmOnboardedFakeProviderCheckout(t *testing.T, options ...func(*config.
 		false,
 	)
 	linkResponse := client.post(
-		"/merchant/payment/links",
+		"/merchant/payment-links",
 		withNewCommand(merchantHeaders),
 		map[string]any{"external_outlet_id": onboarded.outlet},
 		http.StatusCreated,
@@ -132,9 +132,9 @@ func confirmOnboardedFakeProviderCheckout(t *testing.T, options ...func(*config.
 		permission.CheckoutSessionsStartSelf.Code,
 	)
 	auth["Idempotency-Key"] = "fake-provider-checkout-create"
-	base := "/api/v1/payment/links/"
+	base := "/api/v1/payment-links/"
 	created := callPaymentLinkAcceptance(t, engine, paymentLinkAcceptanceRequest{
-		method: http.MethodPost, path: base + link.Data.PublicToken + "/checkout/sessions",
+		method: http.MethodPost, path: base + link.Data.PublicToken + "/checkout-sessions",
 		auth: auth, status: http.StatusCreated, body: `{"requested_amount_minor":10000000,"currency":"IRR"}`,
 	})
 	require.NotEmpty(t, created.Token)

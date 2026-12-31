@@ -44,7 +44,7 @@ func TestE2E_PointPaymentLinkManagementHTTP(t *testing.T) {
 	manage := fx.manageHeaders
 	read := fx.readHeaders
 	assertPublicPublication := func(token string) {
-		response := fx.getJSON(t, "/api/v1/payment/links/"+token, nil, http.StatusOK)
+		response := fx.getJSON(t, "/api/v1/payment-links/"+token, nil, http.StatusOK)
 		var resolved struct{ Data map[string]any }
 		require.NoError(t, json.Unmarshal(response.Body.Bytes(), &resolved))
 		require.Equal(t, false, resolved.Data["preview_only"])
@@ -55,7 +55,7 @@ func TestE2E_PointPaymentLinkManagementHTTP(t *testing.T) {
 		OutletIDs: []model.ExternalOutletID{model.ExternalOutletID(uuid.New())},
 	})
 
-	listed := fx.getJSON(t, "/api/v1/merchant/payment/links?point_id="+fx.point.String(), read, http.StatusOK)
+	listed := fx.getJSON(t, "/api/v1/merchant/payment-links?point_id="+fx.point.String(), read, http.StatusOK)
 	var list merchantpaymentlinkrs.ListSuccessSchema
 	require.NoError(t, json.Unmarshal(listed.Body.Bytes(), &list))
 	require.Len(t, list.Data, 1)
@@ -67,7 +67,7 @@ func TestE2E_PointPaymentLinkManagementHTTP(t *testing.T) {
 	require.Nil(t, list.Data[0].ExternalOutletID)
 	require.NotContains(t, listed.Body.String(), "public_token")
 
-	got := fx.getJSON(t, "/api/v1/merchant/payment/links/"+fx.linkID.String(), read, http.StatusOK)
+	got := fx.getJSON(t, "/api/v1/merchant/payment-links/"+fx.linkID.String(), read, http.StatusOK)
 	var current merchantpaymentlinkrs.GetSuccessSchema
 	require.NoError(t, json.Unmarshal(got.Body.Bytes(), &current))
 	require.Equal(t, fx.linkID, current.Data.LinkID)
@@ -76,15 +76,15 @@ func TestE2E_PointPaymentLinkManagementHTTP(t *testing.T) {
 	require.Equal(t, fx.revision, current.Data.ActivationRevision)
 	require.NotContains(t, got.Body.String(), "public_token")
 
-	fx.getJSON(t, "/api/v1/merchant/payment/links?point_id="+fx.point.String(), selected, http.StatusForbidden)
-	fx.getJSON(t, "/api/v1/merchant/payment/links/"+fx.linkID.String(), selected, http.StatusForbidden)
+	fx.getJSON(t, "/api/v1/merchant/payment-links?point_id="+fx.point.String(), selected, http.StatusForbidden)
+	fx.getJSON(t, "/api/v1/merchant/payment-links/"+fx.linkID.String(), selected, http.StatusForbidden)
 
 	assertPublicPublication(fx.publicToken)
 
 	rotateKey := uuid.NewString()
 	rotated := fx.postJSON(
 		t,
-		"/merchant/payment/links/"+fx.linkID.String()+"/rotate",
+		"/merchant/payment-links/"+fx.linkID.String()+"/rotate",
 		withHeader(manage, header.IdempotencyKey, rotateKey),
 		map[string]any{"grace_period_seconds": 1800},
 		http.StatusCreated,
@@ -104,7 +104,7 @@ func TestE2E_PointPaymentLinkManagementHTTP(t *testing.T) {
 
 	replayed := fx.postJSON(
 		t,
-		"/merchant/payment/links/"+fx.linkID.String()+"/rotate",
+		"/merchant/payment-links/"+fx.linkID.String()+"/rotate",
 		withHeader(manage, header.IdempotencyKey, rotateKey),
 		map[string]any{"grace_period_seconds": 1800},
 		http.StatusOK,
@@ -119,7 +119,7 @@ func TestE2E_PointPaymentLinkManagementHTTP(t *testing.T) {
 	assertPublicPublication(fx.publicToken)
 	assertPublicPublication(first.Data.PublicToken)
 
-	history := fx.getJSON(t, "/api/v1/merchant/payment/links/"+first.Data.LinkID.String()+"/history", read, http.StatusOK)
+	history := fx.getJSON(t, "/api/v1/merchant/payment-links/"+first.Data.LinkID.String()+"/history", read, http.StatusOK)
 	var versions merchantpaymentlinkrs.HistorySuccessSchema
 	require.NoError(t, json.Unmarshal(history.Body.Bytes(), &versions))
 	require.Len(t, versions.Data, 2)
@@ -131,7 +131,7 @@ func TestE2E_PointPaymentLinkManagementHTTP(t *testing.T) {
 
 	revoked := fx.postJSON(
 		t,
-		"/merchant/payment/links/"+first.Data.LinkID.String()+"/revoke",
+		"/merchant/payment-links/"+first.Data.LinkID.String()+"/revoke",
 		manage,
 		nil,
 		http.StatusOK,
@@ -144,7 +144,7 @@ func TestE2E_PointPaymentLinkManagementHTTP(t *testing.T) {
 
 	again := fx.postJSON(
 		t,
-		"/merchant/payment/links/"+first.Data.LinkID.String()+"/revoke",
+		"/merchant/payment-links/"+first.Data.LinkID.String()+"/revoke",
 		manage,
 		nil,
 		http.StatusOK,
@@ -155,18 +155,18 @@ func TestE2E_PointPaymentLinkManagementHTTP(t *testing.T) {
 	require.Equal(t, revoke.Data.RevokedAt.UTC(), replayRevoke.Data.RevokedAt.UTC())
 
 	callPaymentLinkAcceptance(t, fx.engine, paymentLinkAcceptanceRequest{
-		method: http.MethodGet, path: "/api/v1/payment/links/" + fx.publicToken, status: http.StatusNotFound,
+		method: http.MethodGet, path: "/api/v1/payment-links/" + fx.publicToken, status: http.StatusNotFound,
 	})
 	callPaymentLinkAcceptance(t, fx.engine, paymentLinkAcceptanceRequest{
-		method: http.MethodGet, path: "/api/v1/payment/links/" + first.Data.PublicToken, status: http.StatusNotFound,
+		method: http.MethodGet, path: "/api/v1/payment-links/" + first.Data.PublicToken, status: http.StatusNotFound,
 	})
 
-	afterRevoke := fx.getJSON(t, "/api/v1/merchant/payment/links?point_id="+fx.point.String(), read, http.StatusOK)
+	afterRevoke := fx.getJSON(t, "/api/v1/merchant/payment-links?point_id="+fx.point.String(), read, http.StatusOK)
 	var empty merchantpaymentlinkrs.ListSuccessSchema
 	require.NoError(t, json.Unmarshal(afterRevoke.Body.Bytes(), &empty))
 	require.Empty(t, empty.Data)
 
-	historyAfter := fx.getJSON(t, "/api/v1/merchant/payment/links/"+fx.linkID.String()+"/history", read, http.StatusOK)
+	historyAfter := fx.getJSON(t, "/api/v1/merchant/payment-links/"+fx.linkID.String()+"/history", read, http.StatusOK)
 	require.NoError(t, json.Unmarshal(historyAfter.Body.Bytes(), &versions))
 	require.Len(t, versions.Data, 2)
 	for _, version := range versions.Data {
@@ -177,7 +177,7 @@ func TestE2E_PointPaymentLinkManagementHTTP(t *testing.T) {
 
 	reissued := fx.postJSON(
 		t,
-		"/merchant/payment/links",
+		"/merchant/payment-links",
 		withNewCommand(manage),
 		map[string]any{"point_id": fx.point, "expected_activation_revision": fx.revision},
 		http.StatusCreated,
@@ -190,7 +190,7 @@ func TestE2E_PointPaymentLinkManagementHTTP(t *testing.T) {
 
 	zero := fx.postJSON(
 		t,
-		"/merchant/payment/links/"+created.Data.LinkID.String()+"/rotate",
+		"/merchant/payment-links/"+created.Data.LinkID.String()+"/rotate",
 		withNewCommand(manage),
 		map[string]any{"grace_period_seconds": 0},
 		http.StatusCreated,
@@ -199,7 +199,7 @@ func TestE2E_PointPaymentLinkManagementHTTP(t *testing.T) {
 	require.NoError(t, json.Unmarshal(zero.Body.Bytes(), &immediate))
 	require.Nil(t, immediate.Data.Retiring)
 	callPaymentLinkAcceptance(t, fx.engine, paymentLinkAcceptanceRequest{
-		method: http.MethodGet, path: "/api/v1/payment/links/" + created.Data.PublicToken, status: http.StatusNotFound,
+		method: http.MethodGet, path: "/api/v1/payment-links/" + created.Data.PublicToken, status: http.StatusNotFound,
 	})
 	assertPublicPublication(immediate.Data.PublicToken)
 }
@@ -392,7 +392,7 @@ func activatePublishedPointLinkFixtureWithClock(t *testing.T, validity time.Dura
 			Status string            `json:"status"`
 		}
 	}
-	client.decode(client.post("/admin/agreements/merchant-master/issue", onboardingCommand(admin), map[string]any{
+	client.decode(client.post("/admin/master-agreements/issue", onboardingCommand(admin), map[string]any{
 		"merchant_id": merchant, "draft_id": draft.ID, "draft_revision": draft.Revision, "template_code": tmpl.Code,
 	}, http.StatusCreated), &issued)
 
@@ -409,7 +409,7 @@ func activatePublishedPointLinkFixtureWithClock(t *testing.T, validity time.Dura
 		http.StatusOK,
 	)
 	client.post(
-		"/admin/agreements/merchant-master/"+issued.Data.ID.String()+"/activate",
+		"/admin/master-agreements/"+issued.Data.ID.String()+"/activate",
 		onboardingCommand(admin),
 		map[string]any{"consent_command_id": consentID},
 		http.StatusOK,
@@ -448,7 +448,7 @@ func activatePublishedPointLinkFixtureWithClock(t *testing.T, validity time.Dura
 		planCode,
 	).Scan(&plan, &planVersion))
 	grant := localFakeProviderActor(permission.MerchantFinancingEligibilitiesManageAny, permission.MerchantPurchaseChannelEligibilitiesManageAny)
-	client.post("/admin/merchant/onboarding-points/eligibility", onboardingCommand(grant), map[string]any{
+	client.post("/admin/merchant/onboarding/acceptance-points/eligibility", onboardingCommand(grant), map[string]any{
 		"merchant_id": merchant, "point_id": point, "plan_id": plan, "plan_version_id": planVersion, "status": "approved",
 	}, http.StatusOK)
 	seedAnnexProvisioningPolicy(t, ctx, app)
@@ -484,7 +484,7 @@ func activatePublishedPointLinkFixtureWithClock(t *testing.T, validity time.Dura
 			SHA             string                    `json:"document_sha256"`
 		}
 	}
-	client.decode(client.post("/admin/agreements/point-annexes", onboardingCommand(admin), map[string]any{
+	client.decode(client.post("/admin/acceptance-point-annexes", onboardingCommand(admin), map[string]any{
 		"merchant_profile_id": profileID, "point_id": point, "master_id": issued.Data.ID,
 		"plan_id": plan, "plan_version_id": planVersion, "expected_approval_revision": 1, "template_code": annexTemplate.Code,
 	}, http.StatusOK), &annex)
@@ -493,10 +493,10 @@ func activatePublishedPointLinkFixtureWithClock(t *testing.T, validity time.Dura
 		require.NoError(t, db.QueryRow(ctx, `SELECT valid_to FROM bnpl.agreements WHERE id=$1 AND status='draft'`, annex.Data.ID).Scan(&annexValidTo))
 		require.NotNil(t, annexValidTo, "the original draft must have an immutable validity window")
 	}
-	client.decode(client.post("/admin/agreements/point-annexes/"+annex.Data.ID.String()+"/issue", onboardingCommand(admin), nil, http.StatusOK), &annex)
+	client.decode(client.post("/admin/acceptance-point-annexes/"+annex.Data.ID.String()+"/issue", onboardingCommand(admin), nil, http.StatusOK), &annex)
 	annexConsent := uuid.New()
 	client.post(
-		"/merchant/point-annexes/"+annex.Data.ID.String()+"/accept",
+		"/merchant/acceptance-point-annexes/"+annex.Data.ID.String()+"/accept",
 		withHeader(onboardingWorkspaceHeaders(signer, merchant, scope), header.IdempotencyKey, annexConsent.String()),
 		map[string]any{
 			"accepted": true, "template_id": annex.Data.TemplateID, "template_version": annex.Data.TemplateVersion,
@@ -505,7 +505,7 @@ func activatePublishedPointLinkFixtureWithClock(t *testing.T, validity time.Dura
 		http.StatusOK,
 	)
 	client.post(
-		"/admin/agreements/point-annexes/"+annex.Data.ID.String()+"/activate",
+		"/admin/acceptance-point-annexes/"+annex.Data.ID.String()+"/activate",
 		onboardingCommand(admin),
 		map[string]any{"consent_command_id": annexConsent},
 		http.StatusOK,
@@ -524,7 +524,7 @@ func activatePublishedPointLinkFixtureWithClock(t *testing.T, validity time.Dura
 		}
 	}
 	client.decode(client.post(
-		"/merchant/onboarding/points/"+point.String()+"/activate",
+		"/merchant/acceptance-points/"+point.String()+"/activate",
 		withNewCommand(manageHeaders),
 		map[string]any{"expected_revision": 0},
 		http.StatusOK,
@@ -533,7 +533,7 @@ func activatePublishedPointLinkFixtureWithClock(t *testing.T, validity time.Dura
 	require.Positive(t, activated.Data.Revision)
 
 	created := client.post(
-		"/merchant/payment/links",
+		"/merchant/payment-links",
 		withNewCommand(manageHeaders),
 		map[string]any{"point_id": point, "expected_activation_revision": activated.Data.Revision},
 		http.StatusCreated,
@@ -696,9 +696,9 @@ func testPublishedPointCheckoutRetry(t *testing.T, terminateAnnex bool) {
 	customer := prepareFakeProviderCheckoutCredit(ctx, t, fx.app, fx.db, fx.profile)
 	auth := authHeaders(customer.subjectID, permission.CheckoutSessionsReadSelf.Code, permission.CheckoutSessionsStartSelf.Code)
 	auth[header.IdempotencyKey] = uuid.NewString()
-	base := "/api/v1/payment/links/"
+	base := "/api/v1/payment-links/"
 	created := callPaymentLinkAcceptance(t, fx.engine, paymentLinkAcceptanceRequest{
-		method: http.MethodPost, path: base + fx.publicToken + "/checkout/sessions", auth: auth,
+		method: http.MethodPost, path: base + fx.publicToken + "/checkout-sessions", auth: auth,
 		status: http.StatusCreated, body: `{"requested_amount_minor":10000000,"currency":"IRR"}`,
 	})
 	require.NotEmpty(t, created.Token)

@@ -15,7 +15,7 @@ func TestMerchantPaymentLinkListRejectsInvalidPointID(t *testing.T) {
 	ctx, _, _ := pointIssueRequestContext(t)
 	w := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(w)
-	c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/merchant/payment/links?point_id=not-a-uuid", nil).WithContext(ctx)
+	c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/merchant/payment-links?point_id=not-a-uuid", nil).WithContext(ctx)
 
 	rs := &resource{}
 	rs.List(c)

@@ -14,7 +14,7 @@ from lib.merchant_flow import (
     FlowError, FlowSession, Operation, add_common_options, secure_output,
 )
 
-ROOT = "/api/v1/merchant/payment/links"
+ROOT = "/api/v1/merchant/payment-links"
 STATE_LINK = "payment_link_id"
 OPERATIONS = {
     "list": Operation("GET", ROOT, "merchant"),

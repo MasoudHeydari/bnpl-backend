@@ -117,7 +117,7 @@ func TestSer_LocalizesSuccessfulResponseFromLangHeader(t *testing.T) {
 
 	engine := gin.New()
 	engine.Use(testLanguageMiddleware(localizer, resti18n.LocaleENUS))
-	engine.GET("/customer-credit", func(c *gin.Context) {
+	engine.GET("/credits", func(c *gin.Context) {
 		Ser(
 			c,
 			http.StatusOK,
@@ -127,7 +127,7 @@ func TestSer_LocalizesSuccessfulResponseFromLangHeader(t *testing.T) {
 		)
 	})
 
-	req := httptest.NewRequest(http.MethodGet, "/customer-credit", nil)
+	req := httptest.NewRequest(http.MethodGet, "/credits", nil)
 	req.Header.Set(header.Language, "fa-IR")
 	rec := httptest.NewRecorder()
 	engine.ServeHTTP(rec, req)

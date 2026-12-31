@@ -32,7 +32,7 @@ import (
 //	@Header		404	{string}	X-Request-Id	"Always set: reuse inbound value or generate"
 //	@Header		404	{string}	X-Correlation-Id	"Always set: reuse inbound value or generate"
 //	@Security		PermissionAuth
-//	@Router		/api/v1/payment/links/checkout/sessions/{session_token} [get]
+//	@Router		/api/v1/payment-links/checkout-sessions/{session_token} [get]
 func (rs *resource) GetContinuation(c *gin.Context) {
 	rs.GetCheckoutSession(c)
 }

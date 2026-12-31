@@ -4,7 +4,7 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-// simulate handles POST /api/v1/admin/policy/families/{family}/simulate.
+// simulate handles POST /api/v1/admin/policies/families/{family}/simulate.
 //
 // @Summary Simulate a hypothetical policy
 // @Description Requires bnpl:policies:manage:any.
@@ -53,7 +53,7 @@ import (
 // @Header 500 {string} X-Trace-Id "Always returned"
 // @Header 500 {string} X-Request-Id "Always returned"
 // @Header 500 {string} X-Correlation-Id "Always returned"
-// @Router /api/v1/admin/policy/families/{family}/simulate [post]
+// @Router /api/v1/admin/policies/families/{family}/simulate [post]
 func (r *resource) simulate(c *gin.Context) {
 	family, in, ok := parseSimulationInput(c)
 	if !ok {

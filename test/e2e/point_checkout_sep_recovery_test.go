@@ -111,8 +111,8 @@ func runPointSEPUnknownWindowCompetingCommandsAndLostACK(t *testing.T, worker, a
 	engine := newFakeProviderEngine(t, fx.app)
 	auth := authHeaders(customer.subjectID, permission.CheckoutSessionsReadSelf.Code, permission.CheckoutSessionsStartSelf.Code)
 	auth[header.IdempotencyKey] = uuid.NewString()
-	base := "/api/v1/payment/links/"
-	created := callPaymentLinkAcceptance(t, engine, paymentLinkAcceptanceRequest{method: http.MethodPost, path: base + fx.publicToken + "/checkout/sessions", auth: auth, status: http.StatusCreated, body: `{"requested_amount_minor":10000000,"currency":"IRR"}`})
+	base := "/api/v1/payment-links/"
+	created := callPaymentLinkAcceptance(t, engine, paymentLinkAcceptanceRequest{method: http.MethodPost, path: base + fx.publicToken + "/checkout-sessions", auth: auth, status: http.StatusCreated, body: `{"requested_amount_minor":10000000,"currency":"IRR"}`})
 	path := base + "checkout/sessions/" + created.Token
 	selected := callPaymentLinkAcceptance(t, engine, paymentLinkAcceptanceRequest{method: http.MethodPut, path: path + "/selection", auth: auth, status: http.StatusOK, body: fmt.Sprintf(`{"plan_version_id":%q,"expected_evaluation_generation":%d}`, fx.planVersion.String(), created.EvaluationGeneration)})
 	require.EqualValues(t, "approved", selected.Offer.Outcome)
@@ -294,8 +294,8 @@ func TestE2E_PointSEPConsumptionRefusalRetainsUnresolvedHistory(t *testing.T) {
 	engine := newFakeProviderEngine(t, fx.app)
 	auth := authHeaders(customer.subjectID, permission.CheckoutSessionsReadSelf.Code, permission.CheckoutSessionsStartSelf.Code)
 	auth[header.IdempotencyKey] = uuid.NewString()
-	base := "/api/v1/payment/links/"
-	created := callPaymentLinkAcceptance(t, engine, paymentLinkAcceptanceRequest{method: http.MethodPost, path: base + fx.publicToken + "/checkout/sessions", auth: auth, status: http.StatusCreated, body: `{"requested_amount_minor":10000000,"currency":"IRR"}`})
+	base := "/api/v1/payment-links/"
+	created := callPaymentLinkAcceptance(t, engine, paymentLinkAcceptanceRequest{method: http.MethodPost, path: base + fx.publicToken + "/checkout-sessions", auth: auth, status: http.StatusCreated, body: `{"requested_amount_minor":10000000,"currency":"IRR"}`})
 	path := base + "checkout/sessions/" + created.Token
 	selected := callPaymentLinkAcceptance(t, engine, paymentLinkAcceptanceRequest{method: http.MethodPut, path: path + "/selection", auth: auth, status: http.StatusOK, body: fmt.Sprintf(`{"plan_version_id":%q,"expected_evaluation_generation":%d}`, fx.planVersion.String(), created.EvaluationGeneration)})
 	require.EqualValues(t, "approved", selected.Offer.Outcome)

@@ -200,7 +200,7 @@ func approveFakeCommercialTermsForChannel(t *testing.T, merchant fakePartnerMerc
 		headers[header.AuthContextID] = maker.ContextID.String()
 	}
 
-	path := "/api/v1/admin/policy/merchant-commercial-terms/merchants/" + merchant.onboarded.profile.String() + "/proposals"
+	path := "/api/v1/admin/merchants/" + merchant.onboarded.profile.String() + "/commercial-terms/proposals"
 	proposalBody := fmt.Sprintf(
 		`{
 		"command_id":%q,"agreement_id":%q,"financing_plan_version_id":%q,"channel":%q,
@@ -306,7 +306,7 @@ func confirmFakePartnerHostedOTP(
 	t.Helper()
 
 	issued := callFakePartnerCheckout(t, merchant.engine, fakePartnerRequest{
-		method: http.MethodPost, path: hosted.path + "/otp", status: http.StatusOK,
+		method: http.MethodPost, path: hosted.path + "/otp-challenges", status: http.StatusOK,
 		body: fmt.Sprintf(`{"evaluation_generation":%d}`, generation),
 	})
 	var sent checkoutsessionrs.HostedExternalOTPSuccessSchema

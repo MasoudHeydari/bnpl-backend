@@ -31,7 +31,7 @@ func TestPostgreSQLPolicyMaker_RuntimeSimulationHTTP(t *testing.T) {
 	before := f.scalar(t, "SELECT count(*) FROM decisions")
 	router := gin.New()
 	policymanagementrs.Register(router.Group("/api/v1"), f.uc)
-	route := "/api/v1/admin/policy/families/" + reminderv1.FamilyCode + "/simulate-runtime"
+	route := "/api/v1/admin/policies/families/" + reminderv1.FamilyCode + "/simulate-runtime"
 	newRequest := func(body string) *http.Request {
 		req := httptest.NewRequest(http.MethodPost, route, strings.NewReader(body))
 		req.Header.Set("Content-Type", "application/json")

@@ -7,7 +7,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
 )
 
-// reviewSigningAuthority handles POST /api/v1/admin/signingauthorities/{authority_id}/{action}.
+// reviewSigningAuthority handles POST /api/v1/admin/signing-authorities/{authority_id}/{action}.
 //
 //	@Summary Review or change a signing authority
 //	@Description	Validates file integrity and records reviewer action. Approval requires prior validation and a reviewer distinct from both the submitter and validator. Replaced
@@ -65,7 +65,7 @@ import (
 //
 // @Security PermissionAuth
 //
-//	@Router /api/v1/admin/signingauthorities/{authority_id}/{action} [post]
+//	@Router /api/v1/admin/signing-authorities/{authority_id}/{action} [post]
 func (rs *resource) reviewSigningAuthority(c *gin.Context) {
 	input, ok := toReviewSigningAuthorityInput(c)
 	if !ok {

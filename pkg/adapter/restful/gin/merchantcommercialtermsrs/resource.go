@@ -9,7 +9,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/merchantcommercialtermsuc"
 )
 
-const proposalRoute = "/admin/policy/merchant-commercial-terms/merchants/:merchant_profile_id/proposals"
+const proposalRoute = "/admin/merchants/:merchant_profile_id/commercial-terms/proposals"
 
 type commands interface {
 	Propose(context.Context, merchantcommercialtermsuc.ProposeInput) (merchantcommercialtermsuc.Output, error)

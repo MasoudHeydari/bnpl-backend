@@ -7,7 +7,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
 )
 
-// listAdmin handles GET /api/v1/admin/merchant/participations.
+// listAdmin handles GET /api/v1/admin/merchant/participation-requests.
 //
 //	@Summary		List participation requests
 //	@Description	Returns the participation review queue, newest first (created_at DESC, id DESC) with keyset pagination. Optionally filter by status and external merchant id.
@@ -48,7 +48,7 @@ import (
 //	@Header		500	{string}	X-Request-Id	"Always set: reuse inbound value or generate"
 //	@Header		500	{string}	X-Correlation-Id	"Always set: reuse inbound value or generate"
 //	@Security		PermissionAuth
-//	@Router			/api/v1/admin/merchant/participations [get]
+//	@Router			/api/v1/admin/merchant/participation-requests [get]
 func (rs *resource) listAdmin(c *gin.Context) {
 	input, limit, ok := toListAdminInput(c)
 	if !ok {

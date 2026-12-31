@@ -64,7 +64,7 @@ import (
 //	@Header			500	{string}	X-Trace-Id	"Always returned"
 //	@Header			500	{string}	X-Request-Id	"Always returned"
 //	@Header			500	{string}	X-Correlation-Id	"Always returned"
-//	@Router			/api/v1/admin/policy/merchant-commercial-terms/merchants/{merchant_profile_id}/proposals [post]
+//	@Router			/api/v1/admin/merchants/{merchant_profile_id}/commercial-terms/proposals [post]
 func (rs *resource) propose(c *gin.Context) {
 	input, ok := toProposeInput(c)
 	if !ok {

@@ -7,7 +7,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
 )
 
-// GetCheckoutSession handles GET .../checkout/sessions/{session_token}.
+// GetCheckoutSession handles GET .../checkout-sessions/{session_token}.
 //
 //	@Summary		Get payment-link checkout session
 //	@Description	JWT customer loads their checkout, exact available Point plan versions and any frozen Offer terms. A completed automatic Point purchase includes the matching receipt. No OTP.
@@ -43,7 +43,7 @@ import (
 //	@Header			500						{string}	X-Request-Id		"Always set: reuse inbound value or generate"
 //	@Header			500						{string}	X-Correlation-Id	"Always set: reuse inbound value or generate"
 //	@Security		PermissionAuth
-//	@Router			/api/v1/payment/links/{token}/checkout/sessions/{session_token} [get]
+//	@Router			/api/v1/payment-links/{token}/checkout-sessions/{session_token} [get]
 func (rs *resource) GetCheckoutSession(c *gin.Context) {
 	if rs.tryGetPointCheckout(c) {
 		return

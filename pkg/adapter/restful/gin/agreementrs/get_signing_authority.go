@@ -5,7 +5,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
 )
 
-// getSigningAuthority handles GET /api/v1/admin/signingauthorities/{authority_id}.
+// getSigningAuthority handles GET /api/v1/admin/signing-authorities/{authority_id}.
 //
 //	@Summary Get a signing authority version
 //	@Description Returns the specified version, with validation and approval provenance but no private storage key.
@@ -47,7 +47,7 @@ import (
 //
 // @Security PermissionAuth
 //
-//	@Router /api/v1/admin/signingauthorities/{authority_id} [get]
+//	@Router /api/v1/admin/signing-authorities/{authority_id} [get]
 func (rs *resource) getSigningAuthority(c *gin.Context) {
 	id, ok := authorityIDParam(c)
 	if !ok {

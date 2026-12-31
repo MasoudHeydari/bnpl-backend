@@ -25,8 +25,8 @@ func verifyFreshPointLifecycle(t *testing.T, _ context.Context, _ *bootstrap.App
 
 	merchant, err := model.ParseExternalMerchantID(headers[header.AuthMerchantID])
 	require.NoError(t, err)
-	merchantPath := "/merchant/onboarding/points/" + point.String() + "/lifecycle"
-	adminPath := "/admin/merchant/onboarding-points/" + point.String() + "/lifecycle"
+	merchantPath := "/merchant/acceptance-points/" + point.String() + "/lifecycle"
+	adminPath := "/admin/merchant/acceptance-points/" + point.String() + "/lifecycle"
 	admin := localFakeProviderActor(permission.MerchantParticipationsManageAny)
 	type lifecycleData struct {
 		merchantparticipationuc.PointLifecycleOutput
@@ -89,7 +89,7 @@ func verifyFreshPointLifecycle(t *testing.T, _ context.Context, _ *bootstrap.App
 	require.Equal(t, []string{"point_activation_pending"}, stages)
 	require.False(t, reactivated.PurchaseAvailable, "link bound to the old activation revision must not silently reactivate")
 	require.True(t, reactivated.CanIssuePaymentLink)
-	client.post("/merchant/payment/links", withNewCommand(headers), map[string]any{"point_id": point, "expected_activation_revision": 4}, http.StatusCreated)
+	client.post("/merchant/payment-links", withNewCommand(headers), map[string]any{"point_id": point, "expected_activation_revision": 4}, http.StatusCreated)
 	published, _, waitingFor := advance(firstDraft)
 	require.Equal(t, "complete", waitingFor)
 	require.True(t, published.PurchaseAvailable)
@@ -106,14 +106,14 @@ func verifyFreshPointLifecycle(t *testing.T, _ context.Context, _ *bootstrap.App
 	require.Equal(t, []string{"point_activation_pending"}, stages)
 	require.False(t, reactivated.PurchaseAvailable)
 	require.True(t, reactivated.CanIssuePaymentLink)
-	client.post("/merchant/payment/links", withNewCommand(headers), map[string]any{"point_id": point, "expected_activation_revision": 7}, http.StatusCreated)
+	client.post("/merchant/payment-links", withNewCommand(headers), map[string]any{"point_id": point, "expected_activation_revision": 7}, http.StatusCreated)
 	_, _, waitingFor = advance(firstDraft)
 	require.Equal(t, "complete", waitingFor)
 
 	// The operator reads only the exact application audit; merchant headers
 	// are not sufficient for the administrative resource.
 	adminReader := localFakeProviderActor(permission.MerchantParticipationsReadAny)
-	detailPath := "/api/v1/admin/merchant/onboarding-applications/" + secondDraft.String() + "?external_merchant_id=" + merchant.String()
+	detailPath := "/api/v1/admin/merchant/onboarding/applications/" + secondDraft.String() + "?external_merchant_id=" + merchant.String()
 	detail := callFakePartnerCheckout(t, client.router, fakePartnerRequest{method: http.MethodGet, path: detailPath, headers: onboardingHeaders(adminReader), status: http.StatusOK})
 	var adminDetail struct {
 		Data struct {

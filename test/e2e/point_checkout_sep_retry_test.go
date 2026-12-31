@@ -55,9 +55,9 @@ func runPointSEPAdmissionReplacement(t *testing.T, decisionMinutes int) {
 	}
 	auth := authHeaders(customer.subjectID, permission.CheckoutSessionsReadSelf.Code, permission.CheckoutSessionsStartSelf.Code)
 	auth[header.IdempotencyKey] = uuid.NewString()
-	base := "/api/v1/payment/links/"
+	base := "/api/v1/payment-links/"
 	created := callPaymentLinkAcceptance(t, fx.engine, paymentLinkAcceptanceRequest{
-		method: http.MethodPost, path: base + fx.publicToken + "/checkout/sessions", auth: auth,
+		method: http.MethodPost, path: base + fx.publicToken + "/checkout-sessions", auth: auth,
 		status: http.StatusCreated, body: `{"requested_amount_minor":10000000,"currency":"IRR"}`,
 	})
 	path := base + "checkout/sessions/" + created.Token

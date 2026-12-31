@@ -4,7 +4,7 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-// reorder handles POST /api/v1/admin/policy/assignments/reorder.
+// reorder handles POST /api/v1/admin/policies/assignments/reorder.
 //
 // @Summary Atomically reorder effective assignments
 // @Description Requires bnpl:policies:activate:any. Every item must belong to the request family, scope and subject_id (scope defaults to global and subject_id to *); cross-subject reorders are rejected with 409.
@@ -52,7 +52,7 @@ import (
 // @Header 500 {string} X-Trace-Id "Always returned"
 // @Header 500 {string} X-Request-Id "Always returned"
 // @Header 500 {string} X-Correlation-Id "Always returned"
-// @Router /api/v1/admin/policy/assignments/reorder [post]
+// @Router /api/v1/admin/policies/assignments/reorder [post]
 func (r *resource) reorder(c *gin.Context) {
 	a, ok := actor(c)
 	if !ok {

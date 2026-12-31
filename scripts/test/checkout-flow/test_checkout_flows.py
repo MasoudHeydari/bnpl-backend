@@ -119,9 +119,9 @@ class CheckoutFlowTests(unittest.TestCase):
             self.assertIn(value, log)
 
     def test_payment_link_auth_no_otp_and_server_selected_generation(self):
-        root = "/api/v1/payment/links"
+        root = "/api/v1/payment-links"
         public = root + "/" + LINK
-        path = root + "/checkout/sessions/" + TOKEN
+        path = root + "/checkout-sessions/" + TOKEN
         reads = iter([d(status="open", evaluation_generation=1), d(status="completed")])
         class Replies(dict):
             def get(self, pair, default):
@@ -130,7 +130,7 @@ class CheckoutFlowTests(unittest.TestCase):
                 return super().get(pair, default)
         replies = Replies({
             ("GET", public): d(merchant_display_name="Offline merchant"),
-            ("POST", public + "/checkout/sessions"): (201, {"data": {
+            ("POST", public + "/checkout-sessions"): (201, {"data": {
                 "checkout_session_token": TOKEN, "purchase_channel": "payment_link",
             }}),
             ("PUT", path + "/selection"): d(offer={"outcome": "approved"}, evaluation_generation=2),

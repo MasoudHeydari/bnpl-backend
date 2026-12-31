@@ -150,7 +150,7 @@ Hosted surface uses the public `cs_…` token only — no gateway JWT, no termin
 | --- | --- | --- |
 | Render options | `GET` | `/api/v1/checkout-sessions/{token}` |
 | Select kind / build Offer | `PUT` | `.../{token}/selection` |
-| Request OTP | `POST` | `.../{token}/otp` |
+| Request OTP | `POST` | `.../{token}/otp-challenges` |
 | Confirm | `POST` | `.../{token}/confirm` |
 | Recover ambiguity | `GET` | `.../{token}/confirmation-status` |
 | Navigate back | `GET` | `.../{token}/return` (`302`) |
@@ -197,7 +197,7 @@ Creates Decision/Offer when the kind is available. Response includes
 ### OTP + Confirm
 
 ```http
-POST /api/v1/checkout-sessions/{token}/otp
+POST /api/v1/checkout-sessions/{token}/otp-challenges
 {"evaluation_generation":1}
 
 POST /api/v1/checkout-sessions/{token}/confirm

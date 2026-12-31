@@ -40,7 +40,7 @@ import (
 //	@Header 500 {string} X-Request-Id "Returned by the trace middleware"
 //	@Header 500 {string} X-Correlation-Id "Returned by the trace middleware"
 //	@Security PermissionAuth
-//	@Router /api/v1/merchant/onboarding-draft [get]
+//	@Router /api/v1/merchant/onboarding/draft [get]
 func (rs developmentOnboardingResource) getOnboardingDraft(c *gin.Context) {
 	auth, ok := authFromContext(c)
 	if !ok {

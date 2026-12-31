@@ -17,7 +17,7 @@ release تولیدی نیست.
 ## تصمیم‌های قفل‌شده
 
 Q1=B تکمیل خودکار، Q2=B Presence پایدار، Q3=A+B رویداد + `list_sales` فیلتر
-SQL، Q4=A API مشتری زیر `/api/v1/payment/links/{token}/...` با Login عادی.
+SQL، Q4=A API مشتری زیر `/api/v1/payment-links/{token}/...` با Login عادی.
 
 ## پیاده‌سازی خلاصه
 

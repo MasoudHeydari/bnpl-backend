@@ -23,12 +23,12 @@ route and still enforces its own gates.
 
 | Operations | Route under /api/v1 | Permission |
 | --- | --- | --- |
-| agreement list/get template or agreement (Admin) | GET admin/agreementtemplates; GET admin/agreements; GET items and agreement/document | Maker `bnpl:agreements:read:any` |
+| agreement list/get template or agreement (Admin) | GET admin/agreement-templates; GET admin/agreements; GET items and agreement/document | Maker `bnpl:agreements:read:any` |
 | create-template, create-version, publish-template, activate-template, generate, activate, expire, terminate | POST corresponding admin template or agreement resource/actions | Maker/checker `bnpl:agreements:manage:any` as selected by operation |
 | agreement list/get/document/accept | GET merchant/agreements and item/document; POST item/accept | Signer `bnpl:agreements:read:merchant` or `bnpl:agreements:accept:merchant`, ALL_OUTLETS |
-| authority list/get/document | GET admin/signingauthorities and item/document | Maker `bnpl:signingauthorities:read:any` |
-| authority submit | POST admin/signingauthorities | Maker `bnpl:signingauthorities:manage:any` |
-| validate; approve/reject/revoke/expire | POST admin/signingauthorities/item/action | Validator/independent checker `bnpl:signingauthorities:review:any` |
+| authority list/get/document | GET admin/signing-authorities and item/document | Maker `bnpl:signingauthorities:read:any` |
+| authority submit | POST admin/signing-authorities | Maker `bnpl:signingauthorities:manage:any` |
+| validate; approve/reject/revoke/expire | POST admin/signing-authorities/item/action | Validator/independent checker `bnpl:signingauthorities:review:any` |
 
 Authority evidence must already exist: supply the actual Identity subject UUID,
 party type and profile, validity/scope, and authorized supporting PDF encoded

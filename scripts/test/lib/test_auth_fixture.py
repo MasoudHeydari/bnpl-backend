@@ -35,7 +35,7 @@ class DirectFixtureTests(unittest.TestCase):
             self.assertEqual(write["X-Auth-Outlet-Ids"], SCOPED["BNPL_MERCHANT_OUTLET_IDS"])
 
     def test_requires_distinct_workflow_actor_and_expected_route(self):
-        path = f"/api/v1/admin/policy/merchant-commercial-terms/merchants/{MERCHANT}/proposals/{OUTLET}/review"
+        path = f"/api/v1/admin/merchants/{MERCHANT}/commercial-terms/proposals/{OUTLET}/review"
         with patch.dict(os.environ, SCOPED, clear=True):
             headers = actor_headers("checker", "POST", path)
             self.assertEqual(headers["X-Auth-Subject-Id"], CHECKER)

@@ -4,7 +4,7 @@
 
 این سند APIهای Policy Maker را پس از پچ تکمیلی فاز یک توصیف می‌کند. خانواده‌های `merchant_provisioning`، `checkout`، `initial_credit_limit`، `collections` و `repayment_reminder` در Registry معرفی شده‌اند. فرم‌ها باید فقط از Schema و Scopeهای اعلام‌شده توسط Backend ساخته شوند. تعریف اعتبارهای جدید و مدیریت BusinessPartner در فازهای بعدی است.
 
-هر خانواده یک روش ترکیب (`composition`) دارد که توسط Backend در کد تعیین می‌شود و ادمین نمی‌تواند آن را انتخاب یا تغییر دهد. مقدار آن فقط‌خواندنی است و در پاسخ `GET /admin/policy/families` می‌آید. هر پنج خانواده فعلی `first_match` هستند. مقادیر `collect_matches` و `deny_overrides` در Backend پیاده‌سازی شده‌اند اما هنوز هیچ خانواده ثبت‌شده‌ای از آن‌ها استفاده نمی‌کند؛ UI باید با مقدار ناشناخته نیز بدون خطا کار کند و آن را فقط نمایش دهد.
+هر خانواده یک روش ترکیب (`composition`) دارد که توسط Backend در کد تعیین می‌شود و ادمین نمی‌تواند آن را انتخاب یا تغییر دهد. مقدار آن فقط‌خواندنی است و در پاسخ `GET /admin/policies/families` می‌آید. هر پنج خانواده فعلی `first_match` هستند. مقادیر `collect_matches` و `deny_overrides` در Backend پیاده‌سازی شده‌اند اما هنوز هیچ خانواده ثبت‌شده‌ای از آن‌ها استفاده نمی‌کند؛ UI باید با مقدار ناشناخته نیز بدون خطا کار کند و آن را فقط نمایش دهد.
 
 ## دسترسی‌ها
 
@@ -23,23 +23,23 @@
 
 | Method | Path |
 | --- | --- |
-| GET | `/admin/policy/families` |
-| POST | `/admin/policy/families/{family}/validate` |
-| POST | `/admin/policy/families/{family}/simulate` |
+| GET | `/admin/policies/families` |
+| POST | `/admin/policies/families/{family}/validate` |
+| POST | `/admin/policies/families/{family}/simulate` |
 | GET/POST | `/admin/policies` |
 | GET | `/admin/policies/{policy_id}` |
 | GET/POST | `/admin/policies/{policy_id}/versions` |
 | GET/PUT | `/admin/policies/{policy_id}/versions/{version_id}` |
 | POST | `/admin/policies/{policy_id}/versions/{version_id}/publish` |
-| GET/POST | `/admin/policy/assignments` |
-| PUT | `/admin/policy/assignments/{assignment_id}/expiration` |
-| POST | `/admin/policy/assignments/reorder` |
+| GET/POST | `/admin/policies/assignments` |
+| PUT | `/admin/policies/assignments/{assignment_id}/expiration` |
+| POST | `/admin/policies/assignments/reorder` |
 
 پاسخ مطابق envelope معمول پروژه است؛ `meta.code` برای خواندن `POLICY_RETRIEVED` و برای تغییر `POLICY_CONFIGURED` است. لیست‌ها `limit` بین ۱ تا ۱۰۰ و `after` به‌عنوان cursor انحصاری دارند (UUID برای Policy و Assignment، عدد نسخه برای Version). UUIDهای ساخت را کلاینت یک بار تولید کند و در Retry همان UUID و Body را بفرستد؛ پاسخ Conflict را به‌عنوان موفقیت فرض نکند. Body فقط JSON و حداکثر ۹۶ KiB است.
 
 ## فرایند ساخت پالیسی
 
-1. از `GET /admin/policy/families`، `code`، `schema`، `facts`، `scopes`، `composition`، `schema_version` و `evaluator_version` دریافت شود. فرم را براساس Schema همان خانواده نمایش دهید. `composition` یکی از `first_match`، `collect_matches` یا `deny_overrides` است و فقط برای نمایش و راهنمای کاربر استفاده می‌شود؛ در هیچ درخواست ایجاد، ویرایش، تخصیص یا Reorder ارسال نمی‌شود.
+1. از `GET /admin/policies/families`، `code`، `schema`، `facts`، `scopes`، `composition`، `schema_version` و `evaluator_version` دریافت شود. فرم را براساس Schema همان خانواده نمایش دهید. `composition` یکی از `first_match`، `collect_matches` یا `deny_overrides` است و فقط برای نمایش و راهنمای کاربر استفاده می‌شود؛ در هیچ درخواست ایجاد، ویرایش، تخصیص یا Reorder ارسال نمی‌شود.
 2. تعریف پایدار پالیسی را ایجاد کنید. سپس Draft با UUID مستقل و شماره نسخه مثبت بسازید.
 3. پیش از انتشار `validate` و `simulate` را صدا بزنید؛ شبیه‌سازی داده مالی واقعی یا Decision ایجاد نمی‌کند و هیچ چیزی در پایگاه داده یا Financial Core نمی‌نویسد.
 4. برای ویرایش Draft مقدار `expected_revision` آخرین پاسخ و `command_id` یکتا را ارسال کنید. نسخه منتشرشده قابل ویرایش نیست؛ نسخه جدید بسازید.
@@ -176,4 +176,4 @@
 - در `first_match` اگر بالاترین اولویت میان دو Policy منطبق برابر باشد، عملیات متوقف می‌شود.
 - در `deny_overrides` (در صورت استفاده آینده) وجود یک Policy منطبق با اثر Deny بر Allowها غالب است؛ در `collect_matches` همه Policyهای منطبق جمع می‌شوند و اولویت برابر مجاز است.
 
-دلایل ثبت‌شده Decision با `GET /admin/policy/decisions/{decision_id}/reasons` و دسترسی `bnpl:decisions:read:any` قابل مشاهده است. تست‌های سراسری و Benchmark همچنان الزامی هستند. اعداد اندازه‌گیری‌شده عملکرد (و آنچه اندازه‌گیری نشده، از جمله مقیاس ۱ میلیون عضو) فقط در [سند راستی‌آزمایی عملکرد](../architecture/policy-maker-performance.md) آمده است؛ این سند ادعای ظرفیت نمی‌کند. توضیح معماری در [سند معماری Policy Maker](../architecture/policy-maker.md) است.
+دلایل ثبت‌شده Decision با `GET /admin/decisions/{decision_id}/reasons` و دسترسی `bnpl:decisions:read:any` قابل مشاهده است. تست‌های سراسری و Benchmark همچنان الزامی هستند. اعداد اندازه‌گیری‌شده عملکرد (و آنچه اندازه‌گیری نشده، از جمله مقیاس ۱ میلیون عضو) فقط در [سند راستی‌آزمایی عملکرد](../architecture/policy-maker-performance.md) آمده است؛ این سند ادعای ظرفیت نمی‌کند. توضیح معماری در [سند معماری Policy Maker](../architecture/policy-maker.md) است.

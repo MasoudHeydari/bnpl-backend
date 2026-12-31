@@ -78,7 +78,7 @@ func TestE2E_FakeProviderHostedCheckoutOTP(t *testing.T) {
 	}
 
 	payload := request{EvaluationGeneration: seed.Session.EvaluationGeneration}
-	response := postHostedFakeOTP(t, engine, path+"/otp", payload)
+	response := postHostedFakeOTP(t, engine, path+"/otp-challenges", payload)
 	require.Equal(t, http.StatusOK, response.Code)
 	var issuance struct {
 		Data struct {

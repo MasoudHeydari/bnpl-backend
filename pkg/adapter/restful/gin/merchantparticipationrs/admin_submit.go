@@ -5,7 +5,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
 )
 
-// adminSubmit handles POST /api/v1/admin/merchant/participations.
+// adminSubmit handles POST /api/v1/admin/merchant/participation-requests.
 //
 //	@Summary		Submit a participation request on behalf of a merchant
 //	@Description	Administrator proxy submission. The request records actor_kind=admin and the real administrator subject as submitter; the target merchant is named explicitly in the body because the administrator's own subject is not a merchant identity.
@@ -59,7 +59,7 @@ import (
 //	@Header		500	{string}	X-Request-Id	"Always set: reuse inbound value or generate"
 //	@Header		500	{string}	X-Correlation-Id	"Always set: reuse inbound value or generate"
 //	@Security		PermissionAuth
-//	@Router			/api/v1/admin/merchant/participations [post]
+//	@Router			/api/v1/admin/merchant/participation-requests [post]
 func (rs *resource) adminSubmit(c *gin.Context) {
 	input, ok := toAdminSubmitInput(c)
 	if !ok {

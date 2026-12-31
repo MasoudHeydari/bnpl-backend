@@ -132,49 +132,49 @@ func TestSwaggerDocumentsTraceHeadersAndRealisticFailures(t *testing.T) {
 
 	requiredHeaders := []string{header.TraceID, header.RequestID, header.CorrelationID}
 	pathsWith503 := map[string]struct{}{
-		"/api/v1/merchant/onboarding/applications/{draft_id}/plans":        {},
-		"/api/v1/merchant/onboarding/applications/{draft_id}/advance":      {},
-		"/api/v1/admin/merchant/onboarding-applications":                   {},
-		"/api/v1/admin/merchant/onboarding-applications/{draft_id}/review": {},
-		"/api/v1/merchant/onboarding/points/{point_id}/activate":           {},
-		"/api/v1/admin/agreements/point-annexes":                           {},
-		"/api/v1/admin/agreements/point-annexes/{id}/issue":                {},
-		"/api/v1/merchant/point-annexes/{id}/accept":                       {},
-		"/api/v1/admin/agreements/point-annexes/{id}/activate":             {},
+		"/api/v1/merchant/onboarding/applications/{draft_id}/financing-plans": {},
+		"/api/v1/merchant/onboarding/applications/{draft_id}/advance":         {},
+		"/api/v1/admin/merchant/onboarding/applications":                      {},
+		"/api/v1/admin/merchant/onboarding/applications/{draft_id}/review":    {},
+		"/api/v1/merchant/acceptance-points/{point_id}/activate":              {},
+		"/api/v1/admin/acceptance-point-annexes":                              {},
+		"/api/v1/admin/acceptance-point-annexes/{id}/issue":                   {},
+		"/api/v1/merchant/acceptance-point-annexes/{id}/accept":               {},
+		"/api/v1/admin/acceptance-point-annexes/{id}/activate":                {},
 
-		"/api/v1/admin/agreements/merchant-master/{id}/activate":      {},
-		"/api/v1/admin/merchant/onboarding-points/bind":               {},
+		"/api/v1/admin/master-agreements/{id}/activate":               {},
+		"/api/v1/admin/merchant/onboarding/acceptance-points/bind":    {},
 		"/api/v1/merchant/onboarding/sales-channels":                  {}, // authoritative Merchant reference may be unavailable
-		"/api/v1/merchant/onboarding-draft/channel":                   {},
-		"/api/v1/merchant/onboarding-draft/seal":                      {},
-		"/api/v1/admin/agreements/merchant-master/issue":              {},
+		"/api/v1/merchant/onboarding/draft/sales-channel":             {},
+		"/api/v1/merchant/onboarding/draft/seal":                      {},
+		"/api/v1/admin/master-agreements/issue":                       {},
 		"/api/v1/merchant/master-agreements/{id}/accept":              {},
-		"/api/v1/admin/agreementtemplates/preview":                    {},
+		"/api/v1/admin/agreement-templates/preview":                   {},
 		"/api/v1/admin/agreements/{agreement_id}/artifact-inspection": {},
-		"/api/v1/merchant/payment/links":                              {}, // mandatory Merchant and Outlet/Point references
-		"/api/v1/merchant/payment/links/{id}/rotate":                  {}, // point publication dependency unavailable
+		"/api/v1/merchant/payment-links":                              {}, // mandatory Merchant and Outlet/Point references
+		"/api/v1/merchant/payment-links/{id}/rotate":                  {}, // point publication dependency unavailable
 
-		"/api/v1/admin/merchant/participations/{id}/activate":      {},
-		"/api/v1/admin/signingauthorities":                         {},
-		"/api/v1/admin/signingauthorities/{authority_id}/{action}": {},
-		"/api/v1/admin/signingauthorities/{authority_id}/document": {},
-		"/api/v1/admin/policy/families/{family}/simulate-runtime":  {}, // unsupported evaluator or invalid durable snapshot
+		"/api/v1/admin/merchant/participation-requests/{id}/activate": {},
+		"/api/v1/admin/signing-authorities":                           {},
+		"/api/v1/admin/signing-authorities/{authority_id}/{action}":   {},
+		"/api/v1/admin/signing-authorities/{authority_id}/document":   {},
+		"/api/v1/admin/policies/families/{family}/simulate-runtime":   {}, // unsupported evaluator or invalid durable snapshot
 		"/healthz/live":                                    {},
 		"/healthz/ready":                                   {},
-		"/api/v1/admin/business/partners":                  {},
+		"/api/v1/admin/business-partners":                  {},
 		"/api/v1/admin/agreements/generate":                {},
 		"/api/v1/admin/agreements/{agreement_id}/document": {},
 		"/api/v1/merchant/agreements/{id}/document":        {},
-		"/api/v1/admin/business/partners/{id}/agreements/{agreement_id}/document": {},
+		"/api/v1/admin/business-partners/{id}/agreements/{agreement_id}/document": {},
 		"/api/v1/repayment-batches":                                                                {},
 		"/api/v1/contracts/{contract_id}/installments/{installment_id}/pay":                        {}, // recognized collection prerequisites may be unavailable
 		"/api/v1/contracts/{contract_id}/cancel":                                                   {},
-		"/api/v1/customer-credit/initiate":                                                         {},
-		"/api/v1/business/partners/{id}/contracts/{contract_id}/installments/{installment_id}/pay": {},
-		"/api/v1/payment/links/{token}":                                                            {},
+		"/api/v1/credit-requests":                                                                  {},
+		"/api/v1/business-partners/{id}/contracts/{contract_id}/installments/{installment_id}/pay": {},
+		"/api/v1/payment-links/{token}":                                                            {},
 	}
 	pathsWith429 := map[string]struct{}{
-		"/api/v1/payment/links/{token}": {},
+		"/api/v1/payment-links/{token}": {},
 	}
 
 	for path, item := range spec.Paths {
@@ -273,7 +273,7 @@ const customerTokenCheckoutPathPrefix = "/api/v1/checkout-sessions/{token}"
 
 // publicPaymentLinkResolvePath is the unauthenticated payment-link landing
 // resolve route (public token in path; display-only, no gateway auth).
-const publicPaymentLinkResolvePath = "/api/v1/payment/links/{token}"
+const publicPaymentLinkResolvePath = "/api/v1/payment-links/{token}"
 
 func TestSwaggerAuthContractAndInitialCreditHasNoBody(t *testing.T) {
 	t.Parallel()
@@ -421,7 +421,7 @@ func TestSwaggerAuthContractAndInitialCreditHasNoBody(t *testing.T) {
 				operationKey,
 			)
 
-			if path == "/api/v1/customer-credit/initiate" {
+			if path == "/api/v1/credit-requests" {
 				for _, param := range op.Parameters {
 					require.NotEqualf(t, "body", param.In, "initial credit must not document a body parameter")
 				}

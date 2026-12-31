@@ -7,7 +7,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
 )
 
-// retire handles POST /api/v1/admin/financing/plans/{plan_id}/retire.
+// retire handles POST /api/v1/admin/financing-plans/{plan_id}/retire.
 //
 //	@Summary		Retire a financing plan
 //	@Description	Retirement is terminal and idempotent. Versions stay readable for history.
@@ -56,7 +56,7 @@ import (
 //	@Header		500	{string}	X-Correlation-Id	"Always set: reuse inbound value or generate"
 //	@Security		PermissionAuth
 //	@Param			Idempotency-Key	header	string	true	"Canonical nonzero command UUID; reuse on retries"	format(uuid)
-//	@Router			/api/v1/admin/financing/plans/{plan_id}/retire [post]
+//	@Router			/api/v1/admin/financing-plans/{plan_id}/retire [post]
 func (rs *resource) retire(c *gin.Context) {
 	input, ok := toRetireInput(c)
 	if !ok {

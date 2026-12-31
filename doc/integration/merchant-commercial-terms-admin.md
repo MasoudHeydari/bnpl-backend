@@ -5,12 +5,12 @@ customer, Hosted Checkout, or simulation credentials. Operators authenticate
 through the existing BNPL gateway with an Identity access token. The gateway
 injects the trusted actor, tenant, authorizing context, and permissions; do not
 supply `X-Auth-*` yourself or pass actor identity in the request body. The
-existing `/api/v1/admin/policy` route family is reused for ingress. Its ordinary
+`/api/v1/admin/merchants/{merchant_profile_id}/commercial-terms/proposals` route is registered for ingress. Its ordinary
 Policy Maker grants do not authorize either of these operations.
 
 ## Create a pending proposal
 
-`POST /api/v1/admin/policy/merchant-commercial-terms/merchants/{merchant_profile_id}/proposals`
+`POST /api/v1/admin/merchants/{merchant_profile_id}/commercial-terms/proposals`
 
 Grant: `bnpl:merchantcommercialterms:propose:any`. The path parameter is the
 **BNPL-owned** Merchant Profile UUID, not the Merchant Service identifier or the
@@ -56,7 +56,7 @@ An exact idempotent retry returns **200**, with the original result and
 
 ## Approve or reject a proposal
 
-`POST /api/v1/admin/policy/merchant-commercial-terms/merchants/{merchant_profile_id}/proposals/{proposal_id}/review`
+`POST /api/v1/admin/merchants/{merchant_profile_id}/commercial-terms/proposals/{proposal_id}/review`
 
 Grant: `bnpl:merchantcommercialterms:review:any`. The reviewer must be a
 different operator in the same authenticated tenant and authorization context.

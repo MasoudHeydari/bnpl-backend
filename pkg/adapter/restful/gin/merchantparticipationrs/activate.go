@@ -60,5 +60,5 @@ import (
 // @Param x-auth-permissions header string true "Gateway permissions" example(bnpl:merchant:participations:manage:any)
 //
 //	@Security	PermissionAuth
-//	@Router	/api/v1/admin/merchant/participations/{id}/activate [post]
+//	@Router	/api/v1/admin/merchant/participation-requests/{id}/activate [post]
 func (rs *resource) activate(c *gin.Context) { rs.participationStatus(c, rs.uc.Activate) }

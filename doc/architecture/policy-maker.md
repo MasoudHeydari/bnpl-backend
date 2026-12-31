@@ -48,7 +48,7 @@ declared when the Family is registered. It is not stored on a policy or
 assignment and an Admin cannot choose or change it. An empty value normalizes
 to `first_match`; an unknown value, or `deny_overrides` without a
 `ClassifyEffect`, is rejected by `NewRegistry` at startup. The value is exposed
-read-only as `composition` by `GET /admin/policy/families`.
+read-only as `composition` by `GET /admin/policies/families`.
 
 All five registered families (`merchant_provisioning`, `checkout`,
 `initial_credit_limit`, `collections`, `repayment_reminder`) declare
@@ -92,7 +92,7 @@ Common rules for every strategy:
 Scope precedence and assignment priority are independent:
 
 - **Scope precedence** is code-owned per Family (`Family.ScopePrecedence`),
-  exposed read-only on `GET /admin/policy/families`. It ranks scopes from
+  exposed read-only on `GET /admin/policies/families`. It ranks scopes from
   highest business precedence to lowest. Admins cannot change it.
 - **Priority** is admin-managed only inside one Family + Scope + Subject
   partition. Reorder is constrained to that partition.
@@ -260,7 +260,7 @@ current dispatch configuration while lead/grace remains contractual.
 
 ## Simulation
 
-`POST /admin/policy/families/{family}/simulate` is a real evaluator dry-run for
+`POST /admin/policies/families/{family}/simulate` is a real evaluator dry-run for
 **all five** dynamic families, not a generic condition match. After validating
 the hypothetical configuration and conditions, it compiles the same predicate as
 production (including the code-owned implicit conditions), evaluates the

@@ -5,7 +5,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
 )
 
-// partnerList handles GET /api/v1/admin/business/partners/{id}/agreements.
+// partnerList handles GET /api/v1/admin/business-partners/{id}/agreements.
 //
 //	@Summary		List business partner agreements
 //	@Description	Returns the agreements of one business partner. An empty list is HTTP 200, not 404.
@@ -46,7 +46,7 @@ import (
 //	@Header		500	{string}	X-Request-Id	"Always set: reuse inbound value or generate"
 //	@Header		500	{string}	X-Correlation-Id	"Always set: reuse inbound value or generate"
 //	@Security		PermissionAuth
-//	@Router			/api/v1/admin/business/partners/{id}/agreements [get]
+//	@Router			/api/v1/admin/business-partners/{id}/agreements [get]
 func (rs *resource) partnerList(c *gin.Context) {
 	partnerID, ok := partnerIDParam(c)
 	if !ok {

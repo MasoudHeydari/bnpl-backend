@@ -7,7 +7,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
 )
 
-// onboardingReviewHistory handles GET /api/v1/admin/merchant/onboarding-applications/{draft_id}/reviews.
+// onboardingReviewHistory handles GET /api/v1/admin/merchant/onboarding/applications/{draft_id}/reviews.
 //
 //	@Summary Read immutable application review audit history
 //	@Description Requires administrative participation read permission. Returns actor, reason and exact application revision audit data; no provider payload or secrets.
@@ -32,7 +32,7 @@ import (
 //	@Header 200,400,401,403,404,422,500 {string} X-Request-Id "Returned by the trace middleware"
 //	@Header 200,400,401,403,404,422,500 {string} X-Correlation-Id "Returned by the trace middleware"
 //	@Security PermissionAuth
-//	@Router /api/v1/admin/merchant/onboarding-applications/{draft_id}/reviews [get]
+//	@Router /api/v1/admin/merchant/onboarding/applications/{draft_id}/reviews [get]
 func (rs applicationCommandResource) onboardingReviewHistory(c *gin.Context) {
 
 	input, ok := toAdminOnboardingReviewHistoryInput(c)

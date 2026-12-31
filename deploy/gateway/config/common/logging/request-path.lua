@@ -31,9 +31,10 @@ local function set_safe_access_log_path(request_handle, headers)
       return
     end
 
-    if string.find(path, "/payment/links", 1, true)
+    if string.find(path, "/payment-links", 1, true)
+        or string.find(path, "/payment/links", 1, true)
         or string.find(path, "/mpl_", 1, true) then
-      label = "/payment/links/[REDACTED]"
+      label = "/payment-links/[REDACTED]"
     elseif string.find(path, "/checkout-sessions", 1, true)
         or string.find(path, "/cs_", 1, true) then
       label = "/checkout-sessions/[REDACTED]"

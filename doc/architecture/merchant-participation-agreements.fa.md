@@ -26,8 +26,8 @@ order-preparation-only نباشد، نسخه‌ها سازگار باشند، و
 
 ## مشارکت
 
-- پنل: `POST/GET /api/v1/merchant/participations`
-- ادمین: `/api/v1/admin/merchant/participations` (+ `review` / `approve` / `reject`)
+- پنل: `POST/GET /api/v1/merchant/participation-requests`
+- ادمین: `/api/v1/admin/merchant/participation-requests` (+ `review` / `approve` / `reject`)
 - هویت پذیرنده همیشه از `AuthContext` درگاه می‌آید، نه از بدنهٔ درخواست.
 - تأیید درخواست ممکن است پروفایل BNPL را بسازد/لینک کند؛ به‌تنهایی فروش اعتبار را فعال نمی‌کند.
 - مصرف Kafka درخواست مشارکت و `ReportProgress` حذف شده‌اند.
@@ -54,8 +54,8 @@ order-preparation-only نباشد، نسخه‌ها سازگار باشند، و
 
 ## صلاحیت
 
-- تأمین مالی: `/api/v1/merchant/financingeligibilities` و مسیرهای ادمین approve/reject/suspend/revoke
-- کانال خرید: `/api/v1/merchant/purchasechanneleligibilities` و مسیرهای ادمین متناظر
+- تأمین مالی: `/api/v1/merchant/financing-eligibilities` و مسیرهای ادمین approve/reject/suspend/revoke
+- کانال خرید: `/api/v1/merchant/purchase-channel-eligibilities` و مسیرهای ادمین متناظر
 - صلاحیت تأییدشده لازم است اما برای فروش کافی نیست.
 
 ## توافق‌نامه‌ها
@@ -81,7 +81,7 @@ SigningAuthority معتبر روی همان هش سند. اسناد تاریخی
 ## مسیرها
 
 مسیرهای سلسله‌مراتبی بدون kebab-case؛ از جمله
-`/api/v1/admin/merchant/participations` و `/api/v1/admin/business/partners`.
+`/api/v1/admin/merchant/participation-requests` و `/api/v1/admin/business-partners`.
 لیست خالی GET با HTTP 200 و `[]` برمی‌گردد.
 
 ## خارج از دامنه (فاز ۴+)

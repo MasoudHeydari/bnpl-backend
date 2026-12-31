@@ -69,8 +69,8 @@ func newOnboardingConsentFixture(t *testing.T) onboardingConsentFixture {
 			}
 		}
 		code := "fresh_purchase_" + string(typ)
-		client.decode(client.post("/admin/agreementtemplates", withNewCommand(adminHeaders), map[string]any{"code": code, "agreement_type": typ, "name": code}, http.StatusCreated), &template)
-		path := "/admin/agreementtemplates/" + template.Data.ID.String()
+		client.decode(client.post("/admin/agreement-templates", withNewCommand(adminHeaders), map[string]any{"code": code, "agreement_type": typ, "name": code}, http.StatusCreated), &template)
+		path := "/admin/agreement-templates/" + template.Data.ID.String()
 		var version struct {
 			Data struct {
 				Version int `json:"version"`
@@ -117,7 +117,7 @@ func newOnboardingConsentFixture(t *testing.T) onboardingConsentFixture {
 	require.Zero(t, existingProfiles)
 	require.Zero(t, existingPoints)
 
-	const draftPath = "/merchant/onboarding-draft"
+	const draftPath = "/merchant/onboarding/draft"
 	var draft struct {
 		Data struct {
 			ID       model.MerchantOnboardingDraftID `json:"id"`
@@ -129,7 +129,7 @@ func newOnboardingConsentFixture(t *testing.T) onboardingConsentFixture {
 	require.False(t, draft.Data.Sealed)
 	selection, err := json.Marshal(map[string]any{"draft_id": draft.Data.ID, "expected_revision": draft.Data.Revision, "sales_channel_id": "synthetic-social-channel"})
 	require.NoError(t, err)
-	client.decode(callFakePartnerCheckout(t, router, fakePartnerRequest{method: http.MethodPut, path: "/api/v1" + draftPath + "/channel", headers: withNewCommand(merchantHeaders), body: string(selection), status: http.StatusOK}), &draft)
+	client.decode(callFakePartnerCheckout(t, router, fakePartnerRequest{method: http.MethodPut, path: "/api/v1" + draftPath + "/sales-channel", headers: withNewCommand(merchantHeaders), body: string(selection), status: http.StatusOK}), &draft)
 	client.decode(client.post(draftPath+"/seal", withNewCommand(merchantHeaders), map[string]any{"draft_id": draft.Data.ID, "expected_revision": draft.Data.Revision}, http.StatusOK), &draft)
 	require.True(t, draft.Data.Sealed)
 

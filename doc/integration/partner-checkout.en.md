@@ -324,7 +324,7 @@ Merchant **backend** must **not** call these methods (except Partner Create / Se
 | --- | --- | --- |
 | `GET` | `/api/v1/checkout-sessions/{token}` | Read session, masked verification destination, optional safe Offer; no side effects |
 | `POST` | `/api/v1/checkout-sessions/{token}/start` | Prepare/retrieve Offer; **does not send SMS** |
-| `POST` | `/api/v1/checkout-sessions/{token}/otp` | Request SMS OTP for the Offer's `evaluation_generation` |
+| `POST` | `/api/v1/checkout-sessions/{token}/otp-challenges` | Request SMS OTP for the Offer's `evaluation_generation` |
 | `POST` | `/api/v1/checkout-sessions/{token}/confirm` | Verify OTP and confirm purchase |
 | `GET` | `/api/v1/checkout-sessions/{token}/confirmation-status` | Read-only pending/uncertain Confirm status |
 | `GET` | `/api/v1/checkout-sessions/{token}/return` | Browser `302` to registered merchant destination; UX only |

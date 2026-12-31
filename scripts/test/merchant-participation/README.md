@@ -16,7 +16,7 @@ and relevant `requested_external_outlet_ids` when submitting. Only the separate
 | Operations | Route under /api/v1 | Actor / permission |
 | --- | --- | --- |
 | submit; list; get; status | POST/GET merchant/participations; GET item; GET merchant/participation/status | Merchant: `bnpl:merchant:participations:submit:merchant` or `read:merchant`; ALL_OUTLETS |
-| admin-submit; admin-list; admin-get | POST/GET admin/merchant/participations; GET item | Maker `bnpl:merchant:participations:submit:any`; checker `read:any` |
+| admin-submit; admin-list; admin-get | POST/GET admin/merchant/participation-requests; GET item | Maker `bnpl:merchant:participations:submit:any`; checker `read:any` |
 | review; approve; reject; activate; suspend | POST admin participations item/action | Checker `bnpl:merchant:participations:manage:any` |
 
 A typical lab sequence is submit → review → approve, then install policies and

@@ -171,14 +171,14 @@ func TestBNPLDocumentedOperationsMatchGatewayPolicy(t *testing.T) {
 			require.Equal(t, "bnpl_backend", swagger.Route.Cluster)
 			require.Equal(t, "/swagger", swagger.Route.PrefixRewrite)
 			for _, probe := range []struct{ method, path string }{
-				{"GET", "/s/opaque"}, {"POST", "/api/v1/admin/business/partners/id/memberships/id/unknown"}, {"DELETE", "/api/v1/admin/contracts/id/merchant-commission"},
+				{"GET", "/s/opaque"}, {"POST", "/api/v1/admin/business-partners/id/memberships/id/unknown"}, {"DELETE", "/api/v1/admin/contracts/id/merchant-commission"},
 				{"GET", "/api/v1/admin/credits/internal"}, {"GET", "/api/v1/admin/credits/allocation/internal"},
-				{"POST", "/api/v1/admin/financing/plans/id/internal"}, {"GET", "/api/v1/admin/merchant/onboarding-points/bind"},
-				{"POST", "/api/v1/business/partners/id/obligations"}, {"GET", "/api/v1/internal/checkout-sessions"},
-				{"GET", "/api/v1/admin/merchant/onboarding-points/id/lifecycle"},
-				{"POST", "/api/v1/admin/merchant/onboarding-applications/id/reviews"},
-				{"GET", "/api/v1/admin/merchant/onboarding-applications/id/review"},
-				{"PUT", "/api/v1/admin/merchant/onboarding-applications/id/review"},
+				{"POST", "/api/v1/admin/financing-plans/id/internal"}, {"GET", "/api/v1/admin/merchant/onboarding/acceptance-points/bind"},
+				{"POST", "/api/v1/business-partners/id/obligations"}, {"GET", "/api/v1/internal/checkout-sessions"},
+				{"GET", "/api/v1/admin/merchant/acceptance-points/id/lifecycle"},
+				{"POST", "/api/v1/admin/merchant/onboarding/applications/id/reviews"},
+				{"GET", "/api/v1/admin/merchant/onboarding/applications/id/review"},
+				{"PUT", "/api/v1/admin/merchant/onboarding/applications/id/review"},
 				{"POST", "/control/otp"}, {"POST", "/control/payments/id"},
 				{"GET", "/control/payments/id"}, {"GET", "/fake-payment/id"}, {"GET", "/simulator.js"},
 			} {

@@ -100,7 +100,7 @@ class MerchantFlowTests(unittest.TestCase):
             "BNPL_CUSTOMER_CONTEXT_ID": "10000000-0000-4000-8000-000000000003",
         }), redirect_stdout(io.StringIO()) as output:
             status, result = session.request(
-                "POST", "/api/v1/payment/links/checkout/sessions/" + token + "/confirm", actor="customer",
+                "POST", "/api/v1/payment-links/checkout-sessions/" + token + "/confirm", actor="customer",
                 body={"otp": "112233", "evidence_pdf_base64": "PRIVATE-PDF", "message": "unrelated"},
                 statuses=(201,),
             )

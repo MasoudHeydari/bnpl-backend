@@ -35,7 +35,7 @@ import (
 // @Header 200,400,401,403,404,409,413,422,500 {string} X-Request-Id "Returned by the trace middleware"
 // @Header 200,400,401,403,404,409,413,422,500 {string} X-Correlation-Id "Returned by the trace middleware"
 // @Security PermissionAuth
-// @Router /api/v1/admin/merchant/onboarding-points/{point_id}/plans/{plan_id}/lifecycle [post]
+// @Router /api/v1/admin/merchant/acceptance-points/{point_id}/financing-plans/{plan_id}/lifecycle [post]
 func (rs pointLifecycleResource) adminPointPlanLifecycle(c *gin.Context) {
 	input, ok := toPointPlanLifecycleInput(c, true)
 	if !ok {

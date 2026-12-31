@@ -5,7 +5,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
 )
 
-// transfer handles POST /api/v1/admin/business/partners/{id}/memberships/transfer-to-organizational.
+// transfer handles POST /api/v1/admin/business-partners/{id}/memberships/transfer-to-organizational-credit.
 //
 //	@Summary		Transfer a credit owner to organizational credit scope
 //	@Description	Atomically creates an active membership, expires the personal credit accounts, and sets the organizational scope. Open personal obligations (contracts, unpaid installments including future ones, open payment attempts, unreleased checkout claims, or credit exposure) deny the transfer: a denial decision is recorded and 409 is returned. Requires bnpl:businesspartners:memberships:manage:any.
@@ -54,7 +54,7 @@ import (
 //	@Header		500	{string}	X-Request-Id	"Always set: reuse inbound value or generate"
 //	@Header		500	{string}	X-Correlation-Id	"Always set: reuse inbound value or generate"
 //	@Security		PermissionAuth
-//	@Router			/api/v1/admin/business/partners/{id}/memberships/transfer-to-organizational [post]
+//	@Router			/api/v1/admin/business-partners/{id}/memberships/transfer-to-organizational-credit [post]
 func (rs *resource) transfer(c *gin.Context) {
 	input, ok := toTransferInput(c)
 	if !ok {

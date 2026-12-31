@@ -7,7 +7,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
 )
 
-// activateTemplate handles POST /api/v1/admin/agreementtemplates/{template_id}/activate.
+// activateTemplate handles POST /api/v1/admin/agreement-templates/{template_id}/activate.
 //
 //	@Summary		Activate a template version
 //	@Description	Makes a published version the template's current version and marks the template active. Repeat with a newer published version to move an active template.
@@ -59,7 +59,7 @@ import (
 //	@Header		500	{string}	X-Request-Id	"Always set: reuse inbound value or generate"
 //	@Header		500	{string}	X-Correlation-Id	"Always set: reuse inbound value or generate"
 //	@Security		PermissionAuth
-//	@Router			/api/v1/admin/agreementtemplates/{template_id}/activate [post]
+//	@Router			/api/v1/admin/agreement-templates/{template_id}/activate [post]
 func (rs *resource) activateTemplate(c *gin.Context) {
 	input, ok := toActivateTemplateInput(c)
 	if !ok {

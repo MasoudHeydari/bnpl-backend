@@ -314,7 +314,7 @@ checkout. Guides: `doc/frontend/`.
 **Sample public resolve:**
 
 ```http
-GET /api/v1/payment/links/{token}
+GET /api/v1/payment-links/{token}
 ```
 
 ```json
@@ -332,7 +332,7 @@ GET /api/v1/payment/links/{token}
 **Permission:** Customer JWT for nested checkout and session-token continuation;
 merchant panel permissions and current outlet scope for management. From hosted
 `/checkout/{session_token}`, use authenticated
-`GET /api/v1/payment/links/checkout/sessions/{session_token}` and its
+`GET /api/v1/payment-links/checkout-sessions/{session_token}` and its
 `/selection` and `/confirm` siblings as applicable. No checkout OTP.
 
 **BNPL status:** Backend endpoint contracts exist; a deployed frontend browser

@@ -7,7 +7,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
 )
 
-// publish handles POST /api/v1/admin/financing/plans/{plan_id}/versions/{version_id}/publish.
+// publish handles POST /api/v1/admin/financing-plans/{plan_id}/versions/{version_id}/publish.
 //
 //	@Summary		Publish a version, making it immutable
 //	@Description	Publication is one-time; publishing again returns 409. It does not change which version financing uses.
@@ -57,7 +57,7 @@ import (
 //	@Header		500	{string}	X-Correlation-Id	"Always set: reuse inbound value or generate"
 //	@Security		PermissionAuth
 //	@Param			Idempotency-Key	header	string	true	"Canonical nonzero command UUID; reuse on retries"	format(uuid)
-//	@Router			/api/v1/admin/financing/plans/{plan_id}/versions/{version_id}/publish [post]
+//	@Router			/api/v1/admin/financing-plans/{plan_id}/versions/{version_id}/publish [post]
 func (rs *resource) publish(c *gin.Context) {
 	input, ok := toPublishInput(c)
 	if !ok {

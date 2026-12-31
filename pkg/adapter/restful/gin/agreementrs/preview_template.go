@@ -47,7 +47,7 @@ import (
 //	@Header		503	{string}	X-Request-Id	"Always set: reuse inbound value or generate"
 //	@Header		503	{string}	X-Correlation-Id	"Always set: reuse inbound value or generate"
 //	@Security		PermissionAuth
-//	@Router			/api/v1/admin/agreementtemplates/preview [post]
+//	@Router			/api/v1/admin/agreement-templates/preview [post]
 func (rs *resource) previewTemplate(c *gin.Context) {
 	input, ok := toPreviewTemplateInput(c)
 	if !ok {

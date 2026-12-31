@@ -13,10 +13,10 @@ Gateway توکن را اعتبارسنجی، هدرهای اعتماد دریا�
 
 | مسیر | Permission | Scope |
 |---|---|---|
-| `GET /api/v1/merchant/financingeligibilities` | `bnpl:merchant:financingeligibilities:read:merchant` | Workspace معتبر؛ دادهٔ اختصاصی فقط برای `ALL_OUTLETS` |
-| `GET /api/v1/merchant/purchasechanneleligibilities` | `bnpl:merchant:purchasechanneleligibilities:read:merchant` | Workspace معتبر؛ دادهٔ اختصاصی فقط برای `ALL_OUTLETS` |
-| `GET /api/v1/merchant/participation/status`؛ `GET /api/v1/merchant/participations` و جزئیات | `bnpl:merchant:participations:read:merchant` | `ALL_OUTLETS` |
-| `POST /api/v1/merchant/participations` | `bnpl:merchant:participations:submit:merchant` | `ALL_OUTLETS` |
+| `GET /api/v1/merchant/financing-eligibilities` | `bnpl:merchant:financingeligibilities:read:merchant` | Workspace معتبر؛ دادهٔ اختصاصی فقط برای `ALL_OUTLETS` |
+| `GET /api/v1/merchant/purchase-channel-eligibilities` | `bnpl:merchant:purchasechanneleligibilities:read:merchant` | Workspace معتبر؛ دادهٔ اختصاصی فقط برای `ALL_OUTLETS` |
+| `GET /api/v1/merchant/participation/status`؛ `GET /api/v1/merchant/participation-requests` و جزئیات | `bnpl:merchant:participations:read:merchant` | `ALL_OUTLETS` |
+| `POST /api/v1/merchant/participation-requests` | `bnpl:merchant:participations:submit:merchant` | `ALL_OUTLETS` |
 
 این مسیرها JWT می‌خواهند. Subject، هدف تجاری و Scope از هم جدا هستند.
 هیچ header یا grant جدیدی تأیید نشده است. Resolve فضای کاری، حذف هدر ورودی،
@@ -48,10 +48,10 @@ Gateway و Identity باید route ownership و grantهای کمینه را تأ
 
 | مسیر BNPL | Permission واقعی |
 |---|---|
-| `GET /api/v1/admin/business/partners/{id}/obligations` | `bnpl:businesspartners:read:any` |
-| `GET /api/v1/business/partners/{id}/obligations` | `bnpl:obligations:read:businesspartner` |
-| `POST /api/v1/business/partners/{id}/contracts/{contract_id}/installments/{installment_id}/pay` | `bnpl:payments:start:businesspartner` |
-| `POST /api/v1/admin/business/partners/{id}/agreements/{agreement_id}/accept` | `bnpl:agreements:accept:businesspartner` |
+| `GET /api/v1/admin/business-partners/{id}/obligations` | `bnpl:businesspartners:read:any` |
+| `GET /api/v1/business-partners/{id}/obligations` | `bnpl:obligations:read:businesspartner` |
+| `POST /api/v1/business-partners/{id}/contracts/{contract_id}/installments/{installment_id}/pay` | `bnpl:payments:start:businesspartner` |
+| `POST /api/v1/admin/business-partners/{id}/agreements/{agreement_id}/accept` | `bnpl:agreements:accept:businesspartner` |
 
 نمونه actor همان Subject معتبر است، `{id}` BusinessPartner داخلی مرجع path است، external org و اختیار اپراتور در BNPL کنترل می‌شوند؛ payer مجاز بودن با debtor بودن یکی نیست. هدر جدید BusinessPartner حدس زده نشده است. تکرار همان پرداخت به یک Attempt معتبر ختم شود، تغییر payload نباید خطای نامعلوم ایجاد کند. با مجوز درست ولی FC نگاشت‌نشده اثر مالی رخ نمی‌دهد. پذیرش: Admin مجاز، اپراتور مجاز از واحد مربوط، اپراتور سازمان دیگر و revoked authority؛ [BusinessPartner routes](../../../pkg/adapter/restful/gin/businesspartnerrs/resource.go)، [FC-007](../financial-core/README.md#fc-007).
 
@@ -63,11 +63,11 @@ Gateway و Identity باید route ownership و grantهای کمینه را تأ
 **فاز:** ۱ و موارد ثبت‌شدهٔ ۵/۶ · **اولویت:** بالا · **وضعیت:** `integration_pending` · **مانع Production:** برای مسیرهای مربوط بله.
 
 - `/api/v1/partner/checkout-sessions/**` از هویت Terminal استفاده می‌کند. کاتالوگ BNPL برای create/read به‌ترتیب `bnpl:checkoutsessions:create:merchant` و `bnpl:checkoutsessions:read:merchant` می‌خواهد؛ هدرهای ادعایی actor جای credential ترمینال پذیرفته نیست. Hosted با token و OTP تک‌مصرف، نه ارث از هویت Terminal.
-- `GET/POST /api/v1/merchant/payment/links` به‌ترتیب `bnpl:merchantpaymentlinks:read:merchant` و `bnpl:merchantpaymentlinks:manage:merchant` و workspace می‌خواهند. `GET /api/v1/payment/links/{token}` عمومی است؛ Gateway در صورت client-bucket فعال، `x-internal-payment-link-proxy-proof` را خودش تزریق می‌کند. مقدار در سند/Log ثبت نشود.
+- `GET/POST /api/v1/merchant/payment-links` به‌ترتیب `bnpl:merchantpaymentlinks:read:merchant` و `bnpl:merchantpaymentlinks:manage:merchant` و workspace می‌خواهند. `GET /api/v1/payment-links/{token}` عمومی است؛ Gateway در صورت client-bucket فعال، `x-internal-payment-link-proxy-proof` را خودش تزریق می‌کند. مقدار در سند/Log ثبت نشود.
 - Policy Maker فقط برای نقش‌های Admin با `bnpl:policies:read:any`، `bnpl:policies:manage:any`، `bnpl:policies:publish:any`، `bnpl:policies:activate:any` ثبت شود؛ هیچ نسبت‌دادن grant جدید خارج از کاتالوگ.
 - پذیرش: route table واقعی، نفی نشت هویت یا redirect به مسیر قدیمی، token rotate با همان فرمان idempotent، replay و proof نامعتبر؛ تست مجوزهای عملیات Policy جدا. منابع [Checkout routes](../../../pkg/adapter/restful/gin/checkoutsessionrs/resource.go)، [Payment Link routes](../../../pkg/adapter/restful/gin/merchantpaymentlinkrs/resource.go)، [Policy Maker](../../architecture/policy-maker.md).
 
-**فاز ۶، مسئول Gateway/زیرساخت:** معافیت JWT فقط برای **`GET /api/v1/payment/links/{token}` با یک جزء مسیر** است. POST ساخت nested با `bnpl:checkoutsessions:start:self`، GET مالک (nested یا `/api/v1/payment/links/checkout/sessions/{session_token}`) با `bnpl:checkoutsessions:read:self` و PUT selection / POST confirm با `bnpl:checkoutsessions:start:self` و JWT مشتری محافظت شوند. برای خرید Payment Link، گیت‌وی Subject تأییدشده را تزریق می‌کند؛ claim موبایل لازم نیست و هدر موبایل ارسالیِ مشتری حذف می‌شود. مدیریت، rotate/revoke/history با کدهای Merchant بالا، workspace واقعی و دامنهٔ Outlet کنترل شوند؛ `SELECTED_OUTLETS=[]` به معنی همهٔ شعب نیست.
+**فاز ۶، مسئول Gateway/زیرساخت:** معافیت JWT فقط برای **`GET /api/v1/payment-links/{token}` با یک جزء مسیر** است. POST ساخت nested با `bnpl:checkoutsessions:start:self`، GET مالک (nested یا `/api/v1/payment-links/checkout-sessions/{session_token}`) با `bnpl:checkoutsessions:read:self` و PUT selection / POST confirm با `bnpl:checkoutsessions:start:self` و JWT مشتری محافظت شوند. برای خرید Payment Link، گیت‌وی Subject تأییدشده را تزریق می‌کند؛ claim موبایل لازم نیست و هدر موبایل ارسالیِ مشتری حذف می‌شود. مدیریت، rotate/revoke/history با کدهای Merchant بالا، workspace واقعی و دامنهٔ Outlet کنترل شوند؛ `SELECTED_OUTLETS=[]` به معنی همهٔ شعب نیست.
 
 هدرهای قابل جعل `x-auth-*` و client/proof در مرز ورودی حذف یا overwrite شوند. `x-internal-payment-link-client-ip` از زنجیرهٔ proxy معتمد با IP canonical و `x-internal-payment-link-proxy-proof` از secret هماهنگ بیاید. IP خروجی load balancer لزوماً IP مشتری نیست. توکن‌ها در مسیر access/trace/analytics حتی continuation redacted باشند. قبل از عرضه، کنترل ingress کلی، نبود ingress مستقیم BNPL، topology واقعی و JWT روی همهٔ مسیرهای غیرعمومی با Gateway نصب‌شده اثبات شوند. Resolve در نبود proof معتبر یا شکست شمارنده به ۵۰۳، و در عبور از سقف به ۴۲۹ با `Retry-After` می‌رسد. [مسیرهای مشتری](../../../pkg/adapter/restful/gin/paymentlinkrs/resource.go)، [Envoy محیط هدف](../../../deploy/gateway/hamravesh/envoy/envoy.yaml) و [INFRA-002](../infrastructure/README.md#infra-002). آزمون محلی Envoy شاهد استقرار، grant، CORS یا topology واقعی نیست.
 

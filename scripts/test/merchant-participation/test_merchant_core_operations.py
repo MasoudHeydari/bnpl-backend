@@ -49,7 +49,7 @@ def swagger_entry(path, method):
         # list in the CLI. All other path segments must match.
         target = re.sub(
             r"/(?:approve|validate|reject|revoke|expire)$", "/{action}", path
-        ) if "/signingauthorities/" in path else path
+        ) if "/signing-authorities/" in path else path
         if route_shape(documented) == route_shape(target):
             return entry.get(method.lower())
     return None
@@ -119,7 +119,7 @@ class MerchantCoreOperations(unittest.TestCase):
             read, create = (call.args[0] for call in exchange.call_args_list)
             self.assertEqual(read.method, "GET")
             self.assertEqual(create.method, "POST")
-            self.assertEqual(read.selector, "/api/v1/merchant/financingeligibilities")
+            self.assertEqual(read.selector, "/api/v1/merchant/financing-eligibilities")
             self.assertEqual(create.selector, read.selector)
             self.assertEqual(json.loads(create.data), {
                 "plan_code": "pay_in_4_upfront", "command_id": command,
@@ -149,7 +149,7 @@ class MerchantCoreOperations(unittest.TestCase):
             request = exchange.call_args.args[0]
             self.assertEqual(request.method, "POST")
             self.assertEqual(request.selector, (
-                f"/api/v1/admin/policy/merchant-commercial-terms/merchants/{profile}/proposals/{proposal}/review"
+                f"/api/v1/admin/merchants/{profile}/commercial-terms/proposals/{proposal}/review"
             ))
             self.assertEqual(request.get_header("X-auth-subject-id"), CHECKER)
             self.assertEqual(json.loads(request.data), {**body, "approve": True})

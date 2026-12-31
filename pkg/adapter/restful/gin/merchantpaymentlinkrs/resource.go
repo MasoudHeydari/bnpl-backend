@@ -40,37 +40,37 @@ func RegisterMerchant(
 	workspace := authMW.RequireMerchantWorkspace()
 
 	router.GET(
-		"/merchant/payment/links",
+		"/merchant/payment-links",
 		requireRead,
 		workspace,
 		rs.List,
 	)
 	router.POST(
-		"/merchant/payment/links",
+		"/merchant/payment-links",
 		requireManage,
 		workspace,
 		rs.Create,
 	)
 	router.GET(
-		"/merchant/payment/links/:id",
+		"/merchant/payment-links/:id",
 		requireRead,
 		workspace,
 		rs.Get,
 	)
 	router.POST(
-		"/merchant/payment/links/:id/rotate",
+		"/merchant/payment-links/:id/rotate",
 		requireManage,
 		workspace,
 		rs.Rotate,
 	)
 	router.POST(
-		"/merchant/payment/links/:id/revoke",
+		"/merchant/payment-links/:id/revoke",
 		requireManage,
 		workspace,
 		rs.Revoke,
 	)
 	router.GET(
-		"/merchant/payment/links/:id/history",
+		"/merchant/payment-links/:id/history",
 		requireRead,
 		workspace,
 		rs.History,

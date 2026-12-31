@@ -21,7 +21,7 @@ and evaluator scope rules in [`policy-maker.md`](policy-maker.md).
 | Concept | Storage / API |
 | --- | --- |
 | Group definition | `PUT /api/v1/admin/credits/groups/{group_code}` |
-| Group membership | `PUT /api/v1/admin/credits/eligibility` or bulk `POST .../eligibility/import` |
+| Group membership | `PUT /api/v1/admin/credits/eligibility-entries` or bulk `POST .../eligibility/import` |
 | Per-group limits | `PUT /api/v1/admin/credits/allocation/rules` with `scope=group` |
 | Public default | `PUT /api/v1/admin/credits/allocation/defaults` (disabled at launch) |
 
@@ -36,7 +36,7 @@ allocation.
 
 ## Batch import limits
 
-`POST /api/v1/admin/credits/eligibility/import` accepts a JSON array (not CSV).
+`POST /api/v1/admin/credits/eligibility-entries/import` accepts a JSON array (not CSV).
 
 | Setting | Env / config | Default |
 | --- | --- | --- |

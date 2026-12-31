@@ -96,18 +96,18 @@ draft | active --retire--> retired (terminal)
   product-surface genericity remains a later phase; FinancingPlan admin can
   already model installment counts 1–12 for enabled kinds.
 
-## HTTP API (admin, `/api/v1/admin/financing/plans`)
+## HTTP API (admin, `/api/v1/admin/financing-plans`)
 
 | Method | Path | Permission |
 | --- | --- | --- |
-| GET | `/admin/financing/plans` (`status`, `credit_kind`, `limit` 1-100, `after`) | `bnpl:financingplans:read:any` |
-| POST | `/admin/financing/plans` | `bnpl:financingplans:manage:any` |
-| GET | `/admin/financing/plans/{plan_id}` | read |
-| POST | `/admin/financing/plans/{plan_id}/versions` | manage |
-| GET | `/admin/financing/plans/{plan_id}/versions/{version_id}` | read |
-| POST | `/admin/financing/plans/{plan_id}/versions/{version_id}/publish` | manage |
-| POST | `/admin/financing/plans/{plan_id}/versions/{version_id}/activate` | manage |
-| POST | `/admin/financing/plans/{plan_id}/retire` | manage |
+| GET | `/admin/financing-plans` (`status`, `credit_kind`, `limit` 1-100, `after`) | `bnpl:financingplans:read:any` |
+| POST | `/admin/financing-plans` | `bnpl:financingplans:manage:any` |
+| GET | `/admin/financing-plans/{plan_id}` | read |
+| POST | `/admin/financing-plans/{plan_id}/versions` | manage |
+| GET | `/admin/financing-plans/{plan_id}/versions/{version_id}` | read |
+| POST | `/admin/financing-plans/{plan_id}/versions/{version_id}/publish` | manage |
+| POST | `/admin/financing-plans/{plan_id}/versions/{version_id}/activate` | manage |
+| POST | `/admin/financing-plans/{plan_id}/retire` | manage |
 
 Actors come from the authenticated context (`x-auth-subject-id`), never from
 bodies. Every mutation above requires a canonical nonzero UUID in

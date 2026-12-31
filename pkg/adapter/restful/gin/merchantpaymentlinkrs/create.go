@@ -7,7 +7,7 @@ import (
 	"net/http"
 )
 
-// Create handles POST /api/v1/merchant/payment/links.
+// Create handles POST /api/v1/merchant/payment-links.
 //
 //	@Summary		Create merchant payment link
 //	@Description	Creates a payment link for either an authorized Outlet, or an exact active Acceptance Point when outlet-free checkout is available.
@@ -67,7 +67,7 @@ import (
 //	@Header			503	{string}	X-Trace-Id	"Always set: reuse inbound value or generate"
 //	@Header			503	{string}	X-Request-Id	"Always set: reuse inbound value or generate"
 //	@Header			503	{string}	X-Correlation-Id	"Always set: reuse inbound value or generate"
-//	@Router			/api/v1/merchant/payment/links [post]
+//	@Router			/api/v1/merchant/payment-links [post]
 func (rs *resource) Create(c *gin.Context) {
 	input, ok := toCreateInput(c)
 	if !ok {

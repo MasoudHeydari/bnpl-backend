@@ -51,7 +51,7 @@ import (
 //	@Header		500	{string}	X-Request-Id	"Always set: reuse inbound value or generate"
 //	@Header		500	{string}	X-Correlation-Id	"Always set: reuse inbound value or generate"
 //	@Security	PermissionAuth
-//	@Router		/api/v1/payment/links/{token}/checkout/sessions/{session_token}/cancel [post]
+//	@Router		/api/v1/payment-links/{token}/checkout-sessions/{session_token}/cancel [post]
 func (rs *resource) Cancel(c *gin.Context) {
 	const op = "paymentlinkrs.resource.Cancel"
 	pointInput, ok := toPointBuyerSession(c, op)

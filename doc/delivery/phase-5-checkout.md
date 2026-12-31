@@ -50,7 +50,7 @@ Frontend Hosted guide:
 - `PUT /api/v1/partner/checkout-sessions/{id}/credit-kind` — preference only.
 - Hosted `GET /api/v1/checkout-sessions/{token}` — `credit_options`, preference/default/selected.
 - Hosted `PUT /api/v1/checkout-sessions/{token}/selection` — **new**.
-- Hosted `POST .../otp`, `.../confirm`, confirmation-status, return, cancel — retained.
+- Hosted `POST .../otp-challenges`, `.../confirm`, confirmation-status, return, cancel — retained.
 
 **Delete**
 

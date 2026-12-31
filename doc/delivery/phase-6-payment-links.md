@@ -26,15 +26,15 @@ External services checklist:
 | Q1 | Auto-complete | **B** — `completed` + `completion_method=automatic` on durable FC success |
 | Q2 | Presence | **B** — stable presence identity projected in BNPL |
 | Q3 | Merchant visibility | **A+B** — outbox/Kafka + SQL-filtered `list_sales` |
-| Q4 | Customer APIs | **A** — `/api/v1/payment/links/{token}/...`, JWT login, no checkout OTP |
+| Q4 | Customer APIs | **A** — `/api/v1/payment-links/{token}/...`, JWT login, no checkout OTP |
 
 ## What was implemented
 
 - Schema + UC for `merchant_payment_links` with self-referencing versions,
   create / rotate / revoke / history, show-once `public_token`, grace rotation.
-- Merchant HTTP: `/api/v1/merchant/payment/links` (+ swagger annotations).
+- Merchant HTTP: `/api/v1/merchant/payment-links` (+ swagger annotations).
 - Public resolve + authenticated nested checkout under
-  `/api/v1/payment/links/{token}/...` reusing Phase 5 selection/confirm paths.
+  `/api/v1/payment-links/{token}/...` reusing Phase 5 selection/confirm paths.
 - FC success for `payment_link` → `MarkCompletedAutomatic` (skips
   `verify_pending`).
 - `GET /merchant/sales?purchase_channel=...` filter applied **in SQL** for list

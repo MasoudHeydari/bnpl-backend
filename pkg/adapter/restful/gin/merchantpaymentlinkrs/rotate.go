@@ -7,7 +7,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
 )
 
-// Rotate handles POST /api/v1/merchant/payment/links/{id}/rotate.
+// Rotate handles POST /api/v1/merchant/payment-links/{id}/rotate.
 //
 //	@Summary		Rotate merchant payment link token
 //	@Description	Issues a new public_token version of the authorized Outlet or published Point link; previous active version becomes retiring for the grace window. Point requires ALL_OUTLETS scope and inherits the exact activation revision of the existing chain. Current publication prerequisites are rechecked; no plan is supplied or bound.
@@ -67,7 +67,7 @@ import (
 //	@Header 503 {string} X-Request-Id "Always set: reuse inbound value or generate"
 //	@Header 503 {string} X-Correlation-Id "Always set: reuse inbound value or generate"
 //	@Security		PermissionAuth
-//	@Router			/api/v1/merchant/payment/links/{id}/rotate [post]
+//	@Router			/api/v1/merchant/payment-links/{id}/rotate [post]
 func (rs *resource) Rotate(c *gin.Context) {
 	input, ok := toRotateInput(c)
 	if !ok {

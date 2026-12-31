@@ -11,7 +11,7 @@ from lib.merchant_flow import Operation, run_cli
 _DEFINITIONS = "/api/v1/admin/policies"
 _POLICY = _DEFINITIONS + "/{policy_definition_id}"
 _VERSION = _POLICY + "/versions/{policy_version_id}"
-_ASSIGN = "/api/v1/admin/policy/assignments"
+_ASSIGN = "/api/v1/admin/policies/assignments"
 
 OPERATIONS = {
     "list": Operation("GET", _DEFINITIONS, "checker"),

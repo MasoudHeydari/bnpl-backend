@@ -5,7 +5,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
 )
 
-// listChannels handles GET /api/v1/merchant/purchasechanneleligibilities.
+// listChannels handles GET /api/v1/merchant/purchase-channel-eligibilities.
 //
 //	@Summary		List my purchase channel eligibilities
 //	@Description	Returns the purchase channel eligibilities of the authenticated merchant. A merchant without a BNPL profile or eligibilities gets an empty list (HTTP 200, not 404).
@@ -36,7 +36,7 @@ import (
 //	@Header		500	{string}	X-Request-Id	"Always set: reuse inbound value or generate"
 //	@Header		500	{string}	X-Correlation-Id	"Always set: reuse inbound value or generate"
 //	@Security		PermissionAuth
-//	@Router			/api/v1/merchant/purchasechanneleligibilities [get]
+//	@Router			/api/v1/merchant/purchase-channel-eligibilities [get]
 func (rs *resource) listChannels(c *gin.Context) {
 	input, ok := toListChannelsInput(c)
 	if !ok {

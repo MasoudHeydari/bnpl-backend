@@ -16,7 +16,7 @@ the checker or attempt to recreate already approved initial terms.
 
 | Operation | Route under /api/v1 |
 | --- | --- |
-| propose | POST admin/policy/merchant-commercial-terms/merchants/profile/proposals |
+| propose | POST admin/merchants/profile/commercial-terms/proposals |
 | approve; reject | POST same collection/item/review with fixed Boolean approve |
 
 The proposal body is `command_id,agreement_id,financing_plan_version_id,channel,

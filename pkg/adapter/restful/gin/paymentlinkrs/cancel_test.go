@@ -97,9 +97,9 @@ func TestPaymentLinkCancellationDispatch(t *testing.T) {
 				}
 				c.Next()
 			})
-			engine.POST("/payment/links/:token/checkout/sessions/:session_token/cancel", rs.Cancel)
-			engine.POST("/payment/links/checkout/sessions/:session_token/cancel", rs.CancelContinuation)
-			path := "/payment/links/checkout/sessions/" + string(offerHTTPToken) + "/cancel"
+			engine.POST("/payment-links/:token/checkout-sessions/:session_token/cancel", rs.Cancel)
+			engine.POST("/payment-links/checkout-sessions/:session_token/cancel", rs.CancelContinuation)
+			path := "/payment-links/checkout-sessions/" + string(offerHTTPToken) + "/cancel"
 			if tc.nested {
 				path = offerHTTPPath + "/cancel"
 			}

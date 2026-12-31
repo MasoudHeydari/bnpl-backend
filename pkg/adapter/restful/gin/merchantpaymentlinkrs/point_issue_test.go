@@ -51,7 +51,7 @@ func TestMerchantPointLinkCreateAndReplay(t *testing.T) {
 	for _, status := range []int{http.StatusCreated, http.StatusOK} {
 		w := httptest.NewRecorder()
 		c, _ := gin.CreateTestContext(w)
-		c.Request = httptest.NewRequest(http.MethodPost, "/api/v1/merchant/payment/links", strings.NewReader(body)).WithContext(ctx)
+		c.Request = httptest.NewRequest(http.MethodPost, "/api/v1/merchant/payment-links", strings.NewReader(body)).WithContext(ctx)
 		c.Request.Header.Set("Idempotency-Key", "same-command")
 		rs.Create(c)
 		require.Equal(t, status, w.Code, w.Body.String())
@@ -112,7 +112,7 @@ func TestMerchantPointLinkRejectsAmbiguousAndUnauthorizedInputs(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			w := httptest.NewRecorder()
 			c, _ := gin.CreateTestContext(w)
-			c.Request = httptest.NewRequest(http.MethodPost, "/api/v1/merchant/payment/links", strings.NewReader(tt.body)).WithContext(tt.ctx)
+			c.Request = httptest.NewRequest(http.MethodPost, "/api/v1/merchant/payment-links", strings.NewReader(tt.body)).WithContext(tt.ctx)
 			c.Request.Header.Set("Idempotency-Key", tt.key)
 			if tt.duplicateKey {
 				c.Request.Header.Add("Idempotency-Key", "another-key")

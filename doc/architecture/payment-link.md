@@ -9,7 +9,7 @@ Payment Link is a reusable BNPL sales channel, not an invoice, payment gateway, 
 | Q1 | Auto-complete after FC success | **B** — status `completed` + `completion_method=automatic`; no `verify_pending` / fake merchant verify |
 | Q2 | Outlet binding | **Extended for Point**: each root belongs to exactly one MerchantOutlet or outletless Acceptance Point, never a financing plan. Physical and virtual remain outlet capabilities. |
 | Q3 | Merchant completion visibility | **A+B** — Kafka/outbox lifecycle events + `GET /merchant/sales?purchase_channel=payment_link` |
-| Q4 | Customer API shape | **A** — `/api/v1/payment/links/{token}/...` with normal BNPL JWT; no checkout OTP |
+| Q4 | Customer API shape | **A** — `/api/v1/payment-links/{token}/...` with normal BNPL JWT; no checkout OTP |
 
 ## Issuance, lifecycle, and authorization
 
@@ -21,7 +21,7 @@ Payment Link is a reusable BNPL sales channel, not an invoice, payment gateway, 
 
 ## Outlet identity in the API
 
-`POST /api/v1/merchant/payment/links` takes `Idempotency-Key` and
+`POST /api/v1/merchant/payment-links` takes `Idempotency-Key` and
 `{"external_outlet_id":"<Merchant Service outlet UUID>"}`. Outlet Scope is
 taken from authenticated Workspace, not the body. BNPL resolves this
 reference to its own `merchant_outlet_id`; the database enforces the same
@@ -44,7 +44,7 @@ suspension affects only that stable plan; all plans unavailable makes the token
 temporarily unavailable without revoking it. Revoked or expired versions do not
 revive. Whole-Point security revision changes still fence old publications.
 
-`POST /api/v1/merchant/payment/links` accepts Point ID and expected activation
+`POST /api/v1/merchant/payment-links` accepts Point ID and expected activation
 revision, not a plan ID. Public Resolve has no buyer/credit or settlement data.
 The buyer authenticates via the existing Identity flow; Customer Reference
 resolves the verified gateway Subject. Checkout creation accepts amount,
@@ -71,9 +71,9 @@ management or manual Verify is introduced.
 
 Merchant admission refresh is outside the write transaction. Local checks validate the effective Merchant and Outlet against their independent known version floors. An inconsistent version is a technical failure, not consent to originate. Public resolve checks local commercial facts and rejects projections behind known version floors without a Merchant RPC. The final first Contract rechecks commercial and credit gates and the exact source after acquiring fences. It requires the currently bound confirmation attempt. Merchant, outlet and applicable reference version locks precede the stable root lock; lifecycle mutations acquire that same root before touching versions. The current clock is read after the potentially blocking root acquisition. A local transaction does not make Merchant Service and BNPL atomic.
 
-- Public: `GET /api/v1/payment/links/{token}` (display information only).
-- Create: `POST /api/v1/payment/links/{token}/checkout/sessions` (JWT, customer amount, idempotency key). Resolve the verified gateway Subject through Customer Reference `ResolveBySubject`; require an active Customer and current verified identity evidence. No JWT mobile claim, mobile header, or checkout OTP is used.
-- An existing checkout can be read via its original nested route or via `GET /api/v1/payment/links/checkout/sessions/{session_token}` with normal customer JWT. Add `/selection` (PUT), `/confirm` (POST) or `/cancel` (POST) to continue or safely abandon a purchase; no checkout OTP. An old nested token matches its exact historical version even when no longer usable. All routes require session ownership and trusted `payment_link` channel.
+- Public: `GET /api/v1/payment-links/{token}` (display information only).
+- Create: `POST /api/v1/payment-links/{token}/checkout-sessions` (JWT, customer amount, idempotency key). Resolve the verified gateway Subject through Customer Reference `ResolveBySubject`; require an active Customer and current verified identity evidence. No JWT mobile claim, mobile header, or checkout OTP is used.
+- An existing checkout can be read via its original nested route or via `GET /api/v1/payment-links/checkout-sessions/{session_token}` with normal customer JWT. Add `/selection` (PUT), `/confirm` (POST) or `/cancel` (POST) to continue or safely abandon a purchase; no checkout OTP. An old nested token matches its exact historical version even when no longer usable. All routes require session ownership and trusted `payment_link` channel.
 - Offer fields project the actual frozen FinancingPlan identity/version and schedule. `new_commitment_allowed` reports provisional source and exact selected-plan readiness (or at least one available plan before selection); a current observation never substitutes for the authoritative confirmation guard. The persisted offer can remain visible after revocation. `retry_payment_available=true` and `next_action=retry_payment` indicate a definitively unsuccessful payment that can be retried on the same contract before its effective deadline. This is separate from permission to create a new commitment. Every Confirm requires a buyer Idempotency-Key. A fresh retry uses a distinct client-generated key for both Point and Outlet. The backend selects and fences the predecessor; reusing the original command or a prior retry key never creates a replacement. A never-before-seen key arriving after a subsequent definitive failure can authorize the next attempt, but overlapping commands cannot retarget. The current payment action, not the initial activation mode, controls payment_required.
 - New Payment Link payment attempts freeze the server-built `/checkout/{session_token}` callback on success/failure/cancel. Previously stored attempt addresses are not rewritten. That page must reauthenticate and load the same checkout after refresh; redirects are not monetary evidence. Hosted frontend and real FC behavior require independent verification.
 - A confirmation Saga without a committed Contract must revalidate current Customer evidence against the bound account and legal person before first origination. The Customer call is outside the database transaction. A newer link, outlet closure or identity-link revocation cannot cancel a committed obligation or block authoritative reconciliation, repayment and settlement.

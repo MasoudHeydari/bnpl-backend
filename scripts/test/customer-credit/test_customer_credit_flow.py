@@ -16,7 +16,7 @@ class CustomerCreditTest(unittest.TestCase):
                               national_code="0123456789", replay_key=ELIGIBILITY)
         args, kwargs = self.session.perform.call_args
         self.assertEqual((args[0].actor, args[0].method, args[0].path),
-                         ("admin", "PUT", "/api/v1/admin/credits/eligibility"))
+                         ("admin", "PUT", "/api/v1/admin/credits/eligibility-entries"))
         self.assertTrue(args[0].idempotent and args[0].sensitive_response)
         self.assertEqual(kwargs["replay_key"], ELIGIBILITY)
         self.assertEqual(kwargs["body"], {"national_code": "0123456789"})
@@ -35,7 +35,7 @@ class CustomerCreditTest(unittest.TestCase):
             flow.execute(self.session, "initiate", kind=kind)
             args, kwargs = self.session.perform.call_args
             self.assertEqual((args[0].actor, args[0].method, args[0].path),
-                             ("customer", "POST", "/api/v1/customer-credit/initiate?credit_kind={credit_kind}"))
+                             ("customer", "POST", "/api/v1/credit-requests?credit_kind={credit_kind}"))
             self.assertEqual(args[0].statuses, (200, 201, 202))
             self.assertFalse(args[0].idempotent)
             self.assertIsNone(kwargs["body"])

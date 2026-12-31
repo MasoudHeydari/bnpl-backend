@@ -1,6 +1,6 @@
 # Credit eligibility import — HTTP load harness
 
-Exercises `POST /api/v1/admin/credits/eligibility/import` with a JSON array of
+Exercises `POST /api/v1/admin/credits/eligibility-entries/import` with a JSON array of
 up to **1000** eligibility rows (API / config max).
 
 Policy Maker resolve 10k/30k rpm is a different harness

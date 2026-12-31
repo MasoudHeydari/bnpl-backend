@@ -51,7 +51,7 @@ func TestE2E_AnnexConsentResumesIssuingApplication(t *testing.T) {
 
 	// Exact command replay is accepted once; a new command cannot add another
 	// immutable consent to the same issued document.
-	path := "/merchant/point-annexes/" + annex.ID.String() + "/accept"
+	path := "/merchant/acceptance-point-annexes/" + annex.ID.String() + "/accept"
 	ack := map[string]any{"accepted": true, "template_id": annex.TemplateID, "template_version": annex.TemplateVersion, "document_sha256": annex.Digest}
 	pdf := callFakePartnerCheckout(t, f.router, fakePartnerRequest{method: http.MethodGet, path: "/api/v1/merchant/agreements/" + annex.ID.String() + "/document", headers: f.merchantHeaders, status: http.StatusOK})
 	require.True(t, bytes.HasPrefix(pdf.Body.Bytes(), []byte("%PDF-")))
@@ -111,7 +111,7 @@ func TestE2E_DirectPointActivationCannotSelectLaterUnreviewedApplication(t *test
 	require.Len(t, issued.Points, 1)
 	point := issued.Points[0].ID
 	require.Len(t, issued.Points[0].Annexes, 1)
-	f.accept("/merchant/point-annexes/", issued.Points[0].Annexes[0])
+	f.accept("/merchant/acceptance-point-annexes/", issued.Points[0].Annexes[0])
 
 	// Generate the application review through the real worker's authoritative
 	// readiness failure, rather than inserting a synthetic rejected state.
@@ -128,12 +128,12 @@ func TestE2E_DirectPointActivationCannotSelectLaterUnreviewedApplication(t *test
 	require.Equal(t, model.RequiredOnboardingReviewStatus, held.Review.Status)
 	require.Equal(t, "point_activation_pending", held.Review.Stage)
 	body := map[string]any{"external_merchant_id": f.merchant, "expected_review_revision": held.Review.Revision, "action": "reject", "reason": "Invalid settlement destination"}
-	f.client.post("/admin/merchant/onboarding-applications/"+f.draftID.String()+"/review", withNewCommand(f.adminHeaders), body, http.StatusOK)
+	f.client.post("/admin/merchant/onboarding/applications/"+f.draftID.String()+"/review", withNewCommand(f.adminHeaders), body, http.StatusOK)
 	require.Equal(t, model.RejectedOnboardingReviewStatus, f.readWizard().Review.Status)
 
 	second := sealLaterSamePointApplication(t, f)
 	f.app.External.CheckoutPaymentClient = healthy
-	f.client.post("/merchant/onboarding/points/"+point.String()+"/activate", withNewCommand(f.merchantHeaders), map[string]any{"expected_revision": held.Points[0].LifecycleRevision}, http.StatusConflict)
+	f.client.post("/merchant/acceptance-points/"+point.String()+"/activate", withNewCommand(f.merchantHeaders), map[string]any{"expected_revision": held.Points[0].LifecycleRevision}, http.StatusConflict)
 	var active, siblingReviews int
 	require.NoError(t, f.db.QueryRow(f.ctx, `SELECT (SELECT count(*) FROM bnpl.merchant_acceptance_point_lifecycle WHERE acceptance_point_id=$1 AND to_status='active'), (SELECT count(*) FROM bnpl.merchant_onboarding_reviews WHERE draft_id=$2)`, point, second).Scan(&active, &siblingReviews))
 	require.Zero(t, active)
@@ -177,7 +177,7 @@ type sealedOnboardingBinding struct {
 
 func sealOnboardingBinding(t *testing.T, f onboardingConsentFixture, headers map[string]string, channel string) sealedOnboardingBinding {
 	t.Helper()
-	const path = "/merchant/onboarding-draft"
+	const path = "/merchant/onboarding/draft"
 	var draft struct {
 		Data sealedOnboardingBinding `json:"data"`
 	}
@@ -185,7 +185,7 @@ func sealOnboardingBinding(t *testing.T, f onboardingConsentFixture, headers map
 	require.False(t, draft.Data.Sealed)
 	selection, err := json.Marshal(map[string]any{"draft_id": draft.Data.ID, "expected_revision": draft.Data.Revision, "sales_channel_id": channel})
 	require.NoError(t, err)
-	f.client.decode(callFakePartnerCheckout(t, f.router, fakePartnerRequest{method: http.MethodPut, path: "/api/v1" + path + "/channel", headers: withNewCommand(headers), body: string(selection), status: http.StatusOK}), &draft)
+	f.client.decode(callFakePartnerCheckout(t, f.router, fakePartnerRequest{method: http.MethodPut, path: "/api/v1" + path + "/sales-channel", headers: withNewCommand(headers), body: string(selection), status: http.StatusOK}), &draft)
 	f.client.decode(f.client.post(path+"/seal", withNewCommand(headers), map[string]any{"draft_id": draft.Data.ID, "expected_revision": draft.Data.Revision}, http.StatusOK), &draft)
 	require.True(t, draft.Data.Sealed)
 	return draft.Data
@@ -246,13 +246,13 @@ func TestE2E_ManualAnnexConsentWithoutOriginPreservesLegalReuse(t *testing.T) {
 	second := sealLaterSamePointApplication(t, f)
 	var masterConsent uuid.UUID
 	require.NoError(t, f.db.QueryRow(f.ctx, `SELECT command_id FROM bnpl.merchant_onboarding_consents WHERE agreement_id=$1`, f.master.ID).Scan(&masterConsent))
-	f.client.post("/admin/agreements/merchant-master/"+f.master.ID.String()+"/activate", withNewCommand(f.adminHeaders), map[string]any{"consent_command_id": masterConsent}, http.StatusOK)
+	f.client.post("/admin/master-agreements/"+f.master.ID.String()+"/activate", withNewCommand(f.adminHeaders), map[string]any{"consent_command_id": masterConsent}, http.StatusOK)
 	var bound struct {
 		Data struct {
 			ID model.MerchantAcceptancePointID `json:"id"`
 		} `json:"data"`
 	}
-	f.client.decode(f.client.post("/admin/merchant/onboarding-points/bind", withNewCommand(f.adminHeaders), map[string]any{"merchant_id": f.merchant, "draft_id": f.draftID, "draft_revision": f.draftRevision}, http.StatusOK), &bound)
+	f.client.decode(f.client.post("/admin/merchant/onboarding/acceptance-points/bind", withNewCommand(f.adminHeaders), map[string]any{"merchant_id": f.merchant, "draft_id": f.draftID, "draft_revision": f.draftRevision}, http.StatusOK), &bound)
 	require.False(t, bound.Data.ID.IsZero())
 	var plan model.FinancingPlanID
 	var version model.FinancingPlanVersionID
@@ -260,8 +260,8 @@ func TestE2E_ManualAnnexConsentWithoutOriginPreservesLegalReuse(t *testing.T) {
 	require.NoError(t, f.db.QueryRow(f.ctx, `SELECT p.id,v.id FROM bnpl.financing_plans p JOIN bnpl.financing_plan_versions v ON v.plan_id=p.id AND v.version=p.current_version WHERE p.code='pay_in_4_upfront'`).Scan(&plan, &version))
 	require.NoError(t, f.db.QueryRow(f.ctx, `SELECT merchant_profile_id FROM bnpl.merchant_acceptance_points WHERE id=$1`, bound.Data.ID).Scan(&profile))
 	grant := localFakeProviderActor(permission.MerchantFinancingEligibilitiesManageAny, permission.MerchantPurchaseChannelEligibilitiesManageAny)
-	f.client.post("/admin/merchant/onboarding-points/eligibility", onboardingCommand(grant), map[string]any{"merchant_id": f.merchant, "point_id": bound.Data.ID, "plan_id": plan, "plan_version_id": version, "status": "approved"}, http.StatusOK)
-	const reservePath = "/admin/agreements/point-annexes"
+	f.client.post("/admin/merchant/onboarding/acceptance-points/eligibility", onboardingCommand(grant), map[string]any{"merchant_id": f.merchant, "point_id": bound.Data.ID, "plan_id": plan, "plan_version_id": version, "status": "approved"}, http.StatusOK)
+	const reservePath = "/admin/acceptance-point-annexes"
 	var annex struct {
 		Data merchantparticipationuc.OnboardingWizardDocument `json:"data"`
 	}
@@ -273,14 +273,14 @@ func TestE2E_ManualAnnexConsentWithoutOriginPreservesLegalReuse(t *testing.T) {
 	var originless bool
 	require.NoError(t, f.db.QueryRow(f.ctx, `SELECT onboarding_origin_draft_id IS NULL AND onboarding_origin_draft_revision IS NULL FROM bnpl.agreements WHERE id=$1`, annex.Data.ID).Scan(&originless))
 	require.True(t, originless)
-	f.accept("/merchant/point-annexes/", annex.Data)
+	f.accept("/merchant/acceptance-point-annexes/", annex.Data)
 	var consent uuid.UUID
 	var queued int
 	require.NoError(t, f.db.QueryRow(f.ctx, `SELECT command_id FROM bnpl.merchant_onboarding_consents WHERE agreement_id=$1`, annex.Data.ID).Scan(&consent))
 	require.NoError(t, f.db.QueryRow(f.ctx, `SELECT count(*) FROM bnpl.merchant_onboarding_continuations WHERE consent_command_id=$1`, consent).Scan(&queued))
 	require.Zero(t, queued)
 	f.client.post(path+"/activate", withNewCommand(f.adminHeaders), map[string]any{"consent_command_id": consent}, http.StatusOK)
-	f.client.post("/merchant/onboarding/points/"+bound.Data.ID.String()+"/activate", withNewCommand(f.merchantHeaders), map[string]any{"expected_revision": 0}, http.StatusConflict)
+	f.client.post("/merchant/acceptance-points/"+bound.Data.ID.String()+"/activate", withNewCommand(f.merchantHeaders), map[string]any{"expected_revision": 0}, http.StatusConflict)
 	var advanced struct {
 		Data struct {
 			Wizard     merchantparticipationuc.OnboardingWizardStatus `json:"wizard"`

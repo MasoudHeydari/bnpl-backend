@@ -5,7 +5,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
 )
 
-// submit handles POST /api/v1/merchant/participations.
+// submit handles POST /api/v1/merchant/participation-requests.
 //
 //	@Summary		Submit a participation request
 //	@Description	Submits a BNPL participation request for the merchant selected by the trusted Gateway workspace.
@@ -61,7 +61,7 @@ import (
 //	@Header		500	{string}	X-Request-Id	"Always set: reuse inbound value or generate"
 //	@Header		500	{string}	X-Correlation-Id	"Always set: reuse inbound value or generate"
 //	@Security		PermissionAuth
-//	@Router			/api/v1/merchant/participations [post]
+//	@Router			/api/v1/merchant/participation-requests [post]
 func (rs *resource) submit(c *gin.Context) {
 	input, ok := toSubmitInput(c)
 	if !ok {

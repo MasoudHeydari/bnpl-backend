@@ -7,7 +7,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
 )
 
-// listOnboardingAdmin handles GET /api/v1/admin/merchant/onboarding-applications.
+// listOnboardingAdmin handles GET /api/v1/admin/merchant/onboarding/applications.
 //
 //	@Summary List Merchant onboarding applications
 //	@Description Requires administrative participation read permission. Filters are evaluated on a bounded keyset page; a sparse or empty page can carry a continuation cursor. Agreement metadata is restricted unless agreements read-any permission is also present.
@@ -35,7 +35,7 @@ import (
 //	@Header 200,400,401,403,422,500,503 {string} X-Request-Id "Returned by the trace middleware"
 //	@Header 200,400,401,403,422,500,503 {string} X-Correlation-Id "Returned by the trace middleware"
 //	@Security PermissionAuth
-//	@Router /api/v1/admin/merchant/onboarding-applications [get]
+//	@Router /api/v1/admin/merchant/onboarding/applications [get]
 func (rs applicationCommandResource) listOnboardingAdmin(c *gin.Context) {
 
 	auth, ok := authFromContext(c)

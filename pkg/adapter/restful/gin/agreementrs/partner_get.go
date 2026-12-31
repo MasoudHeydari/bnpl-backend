@@ -4,7 +4,7 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-// partnerGet handles GET /api/v1/admin/business/partners/{id}/agreements/{agreement_id}.
+// partnerGet handles GET /api/v1/admin/business-partners/{id}/agreements/{agreement_id}.
 //
 //	@Summary		Get a business partner agreement
 //	@Description	Returns one agreement of the business partner with its signer acceptances. An agreement of another party is reported as not found.
@@ -45,7 +45,7 @@ import (
 //	@Header		500	{string}	X-Request-Id	"Always set: reuse inbound value or generate"
 //	@Header		500	{string}	X-Correlation-Id	"Always set: reuse inbound value or generate"
 //	@Security		PermissionAuth
-//	@Router			/api/v1/admin/business/partners/{id}/agreements/{agreement_id} [get]
+//	@Router			/api/v1/admin/business-partners/{id}/agreements/{agreement_id} [get]
 func (rs *resource) partnerGet(c *gin.Context) {
 	detail, ok := rs.loadPartnerAgreement(c)
 	if !ok {

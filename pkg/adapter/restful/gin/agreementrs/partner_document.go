@@ -5,7 +5,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
 )
 
-// partnerDocument handles GET /api/v1/admin/business/partners/{id}/agreements/{agreement_id}/document.
+// partnerDocument handles GET /api/v1/admin/business-partners/{id}/agreements/{agreement_id}/document.
 //
 //	@Summary		Download a business partner agreement document
 //	@Description	Returns the stored PDF of one agreement of the business partner, exactly as it was generated. An agreement of another party is reported as not found.
@@ -50,7 +50,7 @@ import (
 //	@Header		503	{string}	X-Request-Id	"Always set: reuse inbound value or generate"
 //	@Header		503	{string}	X-Correlation-Id	"Always set: reuse inbound value or generate"
 //	@Security		PermissionAuth
-//	@Router			/api/v1/admin/business/partners/{id}/agreements/{agreement_id}/document [get]
+//	@Router			/api/v1/admin/business-partners/{id}/agreements/{agreement_id}/document [get]
 func (rs *resource) partnerDocument(c *gin.Context) {
 	detail, ok := rs.loadPartnerAgreement(c)
 	if !ok {

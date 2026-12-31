@@ -7,7 +7,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
 )
 
-// activate handles POST /api/v1/admin/financing/plans/{plan_id}/versions/{version_id}/activate.
+// activate handles POST /api/v1/admin/financing-plans/{plan_id}/versions/{version_id}/activate.
 //
 //	@Summary		Activate a plan on a published version
 //	@Description	Sets the plan current version and marks the plan active. Repeat with a newer published version to move an active plan. Draft versions and retired plans are rejected with 409.
@@ -57,7 +57,7 @@ import (
 //	@Header		500	{string}	X-Correlation-Id	"Always set: reuse inbound value or generate"
 //	@Security		PermissionAuth
 //	@Param			Idempotency-Key	header	string	true	"Canonical nonzero command UUID; reuse on retries"	format(uuid)
-//	@Router			/api/v1/admin/financing/plans/{plan_id}/versions/{version_id}/activate [post]
+//	@Router			/api/v1/admin/financing-plans/{plan_id}/versions/{version_id}/activate [post]
 func (rs *resource) activate(c *gin.Context) {
 	input, ok := toActivateInput(c)
 	if !ok {

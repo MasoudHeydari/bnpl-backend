@@ -63,7 +63,7 @@ Use HTTPS; apply the gateway's CORS origin allowlist. CORS is a browser boundary
 A normal authenticated request goes to the gateway with the identity token in the mechanism agreed with the Identity/gateway team, commonly:
 
 ~~~http
-GET /api/v1/customer-credit HTTP/1.1
+GET /api/v1/credits HTTP/1.1
 Host: api.example.test
 Authorization: Bearer <identity-access-token>
 Accept: application/json
@@ -148,8 +148,8 @@ Every route below uses the gateway identity context and the listed backend permi
 
 | Method | Path | Permission | Status |
 | --- | --- | --- | --- |
-| `GET` | `/api/v1/customer-credit` | `bnpl:creditlimits:read:self` | `200` |
-| `POST` | `/api/v1/customer-credit/initiate` | `bnpl:creditlimits:create:self` | `201` new grant; `202` new pending request; `200` replay/rejection |
+| `GET` | `/api/v1/credits` | `bnpl:creditlimits:read:self` | `200` |
+| `POST` | `/api/v1/credit-requests` | `bnpl:creditlimits:create:self` | `201` new grant; `202` new pending request; `200` replay/rejection |
 | `POST` | `/api/v1/contracts/{contract_id}/cancel` | `bnpl:contracts:cancel:self` | `202` started; `200` replay |
 | `GET` | `/api/v1/contracts` | `bnpl:contracts:read:self` | `200` |
 | `GET` | `/api/v1/contracts/{contract_id}/installments` | `bnpl:installments:read:self` | `200` |
@@ -168,7 +168,7 @@ No customer ID or tenant ID is accepted from the browser for these operations. T
 
 ### 5.1 Read all products (default)
 
-`GET /api/v1/customer-credit` with **no** `credit_kind` query returns **both** supported products in one envelope.
+`GET /api/v1/credits` with **no** `credit_kind` query returns **both** supported products in one envelope.
 
 ~~~json
 {
@@ -296,8 +296,8 @@ When aggregate `status=not_assigned`, inspect `credit_request` first. `CREDIT_RE
 
 ### 5.2 Legacy single-product query
 
-`GET /api/v1/customer-credit?credit_kind=pay_in_installments`  
-`GET /api/v1/customer-credit?credit_kind=pay_next_month`
+`GET /api/v1/credits?credit_kind=pay_in_installments`
+`GET /api/v1/credits?credit_kind=pay_next_month`
 
 Returns the **legacy flat** summary (`status`, `credit_usage`, optional amounts) — **not** the `{status, credits[]}` envelope. For `pay_next_month`, `credit_kind` is present on the wire; for installment legacy responses it may be omitted. Do not mix parsers for the two shapes.
 
@@ -306,7 +306,7 @@ Invalid `credit_kind` → validation error.
 ### 5.3 Initiate credit
 
 ~~~http
-POST /api/v1/customer-credit/initiate
+POST /api/v1/credit-requests
 Authorization: Bearer <access-token>
 ~~~
 
@@ -497,15 +497,15 @@ Start with Merchant-owned base registration. In BNPL, these requests use a
 Gateway-authenticated actor, permission and a resolved Merchant Workspace;
 never send workspace or actor headers from the browser as assertions of access.
 
-1. Load `GET /api/v1/merchant/financingeligibilities` and
-   `GET /api/v1/merchant/purchasechanneleligibilities` even if there is no BNPL
+1. Load `GET /api/v1/merchant/financing-eligibilities` and
+   `GET /api/v1/merchant/purchase-channel-eligibilities` even if there is no BNPL
    MerchantProfile. Show the real published version and supported credit kind.
    `selectable_for_initial_participation` is separate from `rule.requestable`
    (financing) or `requestable` (channel) for the existing merchant's additional eligibility, exact-version approval and
    enabled sales readiness. Selected-outlet actors with read permission get
    general catalog only; merchant-level eligibility, approval and readiness
    are not disclosed. Do not infer one flag from another or submit custom finance terms.
-2. Submit `POST /api/v1/merchant/participations` with the selected plan codes,
+2. Submit `POST /api/v1/merchant/participation-requests` with the selected plan codes,
    channels and any requested external outlets. An empty outlet list is allowed
    for the initial application. Current permission and merchant-wide scope
    remain required; a selectable plan is not permission to submit. Settlement
@@ -513,7 +513,7 @@ never send workspace or actor headers from the browser as assertions of access.
 3. Refresh `GET /api/v1/merchant/participation/status` for the local aggregate.
    The aggregate and history need `ALL_OUTLETS` and the Participation read
    permission. No application or profile is a normal successful response; use
-   `GET /api/v1/merchant/participations` for history. Treat a suggested next
+   `GET /api/v1/merchant/participation-requests` for history. Treat a suggested next
    business step separately from the actor's permission. Do not infer a passed
    settlement gate from unknown or display “ready to sell” solely from a local
    status. Activation requires a valid selling Outlet and governing agreement
@@ -591,7 +591,7 @@ only:
 | --- | --- | --- |
 | `GET` | `/api/v1/checkout-sessions/{token}` | Safe first render + `credit_options`; no OTP sent |
 | `PUT` | `.../{token}/selection` | Customer selects credit kind → Decision/Offer |
-| `POST` | `.../{token}/otp` | Request SMS OTP for specific evaluation generation |
+| `POST` | `.../{token}/otp-challenges` | Request SMS OTP for specific evaluation generation |
 | `POST` | `.../{token}/confirm` | Verify OTP, confirm purchase, potentially create payment redirect |
 | `GET` | `.../{token}/confirmation-status` | Read-only progress when Confirm outcome is ambiguous |
 | `GET` | `.../{token}/return` | `302` to the merchant's pre-registered return URL; never payment authority |
@@ -639,7 +639,7 @@ If Offer is denied/unavailable, show that state; do not progress to OTP/Confirm.
 ### Step C: request OTP
 
 ~~~http
-POST /api/v1/checkout-sessions/{token}/otp
+POST /api/v1/checkout-sessions/{token}/otp-challenges
 Content-Type: application/json
 
 {"evaluation_generation":1}
@@ -697,11 +697,11 @@ Use the customer's normal Bearer JWT; no mobile claim, mobile header, or checkou
 
 | Step | Method and path | UI behavior |
 | --- | --- | --- |
-| Landing | `GET /api/v1/payment/links/{token}` | Public display includes merchant and `outlet_display_name`; this is not payment evidence. An unusable link cannot start a new purchase. |
-| Create | `POST /api/v1/payment/links/{token}/checkout/sessions` | After customer login, submit `requested_amount_minor` and `currency` with `Idempotency-Key`. Keep the session token in the hosted page URL. |
-| Read or resume | `GET /api/v1/payment/links/checkout/sessions/{session_token}` | Authenticated owner reads status, `credit_options`, current generation and the available Offer. |
-| Select | `PUT /api/v1/payment/links/checkout/sessions/{session_token}/selection` | Send `credit_kind` and `expected_evaluation_generation`. Render the resulting Offer without recalculating it. |
-| Confirm | `POST /api/v1/payment/links/checkout/sessions/{session_token}/confirm` | Submit the `evaluation_generation` the customer explicitly accepted. No checkout OTP or terminal credential. |
+| Landing | `GET /api/v1/payment-links/{token}` | Public display includes merchant and `outlet_display_name`; this is not payment evidence. An unusable link cannot start a new purchase. |
+| Create | `POST /api/v1/payment-links/{token}/checkout-sessions` | After customer login, submit `requested_amount_minor` and `currency` with `Idempotency-Key`. Keep the session token in the hosted page URL. |
+| Read or resume | `GET /api/v1/payment-links/checkout-sessions/{session_token}` | Authenticated owner reads status, `credit_options`, current generation and the available Offer. |
+| Select | `PUT /api/v1/payment-links/checkout-sessions/{session_token}/selection` | Send `credit_kind` and `expected_evaluation_generation`. Render the resulting Offer without recalculating it. |
+| Confirm | `POST /api/v1/payment-links/checkout-sessions/{session_token}/confirm` | Submit the `evaluation_generation` the customer explicitly accepted. No checkout OTP or terminal credential. |
 
 One reusable link can admit multiple independent purchases. A create key represents one purchase for this customer and logical link. Retry with the original key and unchanged request; after rotation do not rebind the purchase to the replacement link or create it again. Use a fresh key for each independently intended purchase.
 
@@ -739,7 +739,7 @@ See [Frontend coordination](../coordination/frontend/README.md#frontend-001) for
 | 401 on authenticated dashboard | Reauthenticate through Identity/gateway; do not fake `X-Auth-*` |
 | 403 on authenticated dashboard | Explain missing permission; hide unauthorized controls as UX, but do not replace server checks |
 | 404 on someone else's contract/session | Treat as inaccessible; never reveal resource existence |
-| Aggregate credit `not_assigned` | Offer `POST /customer-credit/initiate` for all products; not a zero-balance state |
+| Aggregate credit `not_assigned` | Offer `POST /credit-requests` for all products; not a zero-balance state |
 | Per-product `not_assigned` / `expired` | Show that card independently; do not invent monetary zeros |
 | `credit_usage.restricted` | Disable new spend for that product; show distinct monthly/collections messaging |
 | Hosted selection denied / unavailable option | Show reason; do not request OTP |
@@ -783,7 +783,7 @@ See [Frontend coordination](../coordination/frontend/README.md#frontend-001) for
 - [ ] Repayment CTA uses server-selected `next_payable` / `payment_block_reason`; batches require overdue-complete selection.
 - [ ] Repayment-batch Create/Start require `Idempotency-Key`; settlement only when status is `posted`.
 - [ ] History pagination uses `meta.pagination` and the exact cursor pair.
-- [ ] Hosted selection builds the Offer; `/otp` is separate and bound to `evaluation_generation`.
+- [ ] Hosted selection builds the Offer; `/otp-challenges` is separate and bound to `evaluation_generation`.
 - [ ] Stale Hosted Offer requires reconsent and OTP; uncertain Confirm uses read-only polling.
 - [ ] Merchant credentials are shown only at issuance, never persisted to browser storage.
 - [ ] `en-US` / `fa-IR` and RTL/LTR interaction are covered.
@@ -811,7 +811,7 @@ These relative paths are under `pkg/adapter/restful/gin/` unless a Core package 
 
 ### Issue a Payment Link from the merchant panel
 
-Send `POST /api/v1/merchant/payment/links` with `Idempotency-Key` and the
+Send `POST /api/v1/merchant/payment-links` with `Idempotency-Key` and the
 selected `external_outlet_id`. Use the Merchant Service outlet reference,
 not an internal BNPL UUID. Do not send a Presence ID or choose a link
 presence type. The selected Workspace and outlet scope govern authorization.

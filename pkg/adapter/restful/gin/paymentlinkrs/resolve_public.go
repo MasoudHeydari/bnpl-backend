@@ -7,7 +7,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
 )
 
-// ResolvePublic handles GET /api/v1/payment/links/{token}.
+// ResolvePublic handles GET /api/v1/payment-links/{token}.
 //
 //	@Summary		Resolve public payment link
 //	@Description	Returns merchant/presence display info for a usable payment link token.
@@ -43,7 +43,7 @@ import (
 //	@Header			503					{string}	X-Trace-Id			"Always set: reuse inbound value or generate"
 //	@Header			503					{string}	X-Request-Id		"Always set: reuse inbound value or generate"
 //	@Header			503					{string}	X-Correlation-Id	"Always set: reuse inbound value or generate"
-//	@Router			/api/v1/payment/links/{token} [get]
+//	@Router			/api/v1/payment-links/{token} [get]
 func (rs *resource) ResolvePublic(c *gin.Context) {
 	token, clientIP, proxyProof, ok := resolvePublicParams(c)
 	if !ok {

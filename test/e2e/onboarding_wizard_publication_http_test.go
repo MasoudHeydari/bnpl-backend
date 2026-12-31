@@ -75,7 +75,7 @@ func TestE2E_OnboardingWizardRecognizesPublishedPointLink(t *testing.T) {
 
 	fx.postJSON(
 		t,
-		"/merchant/payment/links/"+fx.linkID.String()+"/rotate",
+		"/merchant/payment-links/"+fx.linkID.String()+"/rotate",
 		withNewCommand(fx.manageHeaders),
 		map[string]any{"grace_period_seconds": 1800},
 		http.StatusCreated,
@@ -85,7 +85,7 @@ func TestE2E_OnboardingWizardRecognizesPublishedPointLink(t *testing.T) {
 	require.Equal(t, 1, rotated.Data.Points[0].PaymentLinks.PublishedCount, "rotation versions share one logical link root")
 	require.Equal(t, 1, rotated.Data.Points[0].PaymentLinks.UsablePublishedCount)
 
-	fx.postJSON(t, "/merchant/payment/links/"+fx.linkID.String()+"/revoke", fx.manageHeaders, nil, http.StatusOK)
+	fx.postJSON(t, "/merchant/payment-links/"+fx.linkID.String()+"/revoke", fx.manageHeaders, nil, http.StatusOK)
 	revoked := read(fx.merchant)
 	require.Equal(t, "onboarding_complete", revoked.Data.CurrentStage)
 	require.Contains(t, revoked.Data.CompletedStages, "payment_link_published")
@@ -98,7 +98,7 @@ func TestE2E_OnboardingWizardRecognizesPublishedPointLink(t *testing.T) {
 
 	fx.postJSON(
 		t,
-		"/merchant/payment/links",
+		"/merchant/payment-links",
 		withNewCommand(fx.manageHeaders),
 		map[string]any{"point_id": fx.point, "expected_activation_revision": fx.revision, "plan_id": fx.plan, "plan_version_id": fx.planVersion},
 		http.StatusCreated,

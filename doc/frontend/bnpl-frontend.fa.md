@@ -49,7 +49,7 @@ BNPL اکنون **دو محصول اعتباری مستقل** دارد. موجو
 ### درخواست پنل احرازشده
 
 ~~~http
-GET /api/v1/customer-credit HTTP/1.1
+GET /api/v1/credits HTTP/1.1
 Host: api.example.test
 Authorization: Bearer <identity-access-token>
 Accept: application/json
@@ -137,8 +137,8 @@ Accept-Language: fa-IR
 
 | Method | Path | Permission | Status |
 | --- | --- | --- | --- |
-| `GET` | `/api/v1/customer-credit` | `bnpl:creditlimits:read:self` | `200` |
-| `POST` | `/api/v1/customer-credit/initiate` | `bnpl:creditlimits:create:self` | `201` تخصیص جدید؛ `202` درخواست Pending جدید؛ `200` تکرار یا رد درخواست |
+| `GET` | `/api/v1/credits` | `bnpl:creditlimits:read:self` | `200` |
+| `POST` | `/api/v1/credit-requests` | `bnpl:creditlimits:create:self` | `201` تخصیص جدید؛ `202` درخواست Pending جدید؛ `200` تکرار یا رد درخواست |
 | `POST` | `/api/v1/contracts/{contract_id}/cancel` | `bnpl:contracts:cancel:self` | `202` / `200` |
 | `GET` | `/api/v1/contracts` | `bnpl:contracts:read:self` | `200` |
 | `GET` | `/api/v1/contracts/{contract_id}/installments` | `bnpl:installments:read:self` | `200` |
@@ -155,7 +155,7 @@ Accept-Language: fa-IR
 
 ### ۵.۱ خواندن همهٔ محصولات (پیش‌فرض)
 
-`GET /api/v1/customer-credit` **بدون** `credit_kind` هر دو محصول را برمی‌گرداند:
+`GET /api/v1/credits` **بدون** `credit_kind` هر دو محصول را برمی‌گرداند:
 
 ~~~json
 {
@@ -216,15 +216,15 @@ Accept-Language: fa-IR
 
 ### ۵.۲ کوئری سازگار تک‌محصولی
 
-`GET /api/v1/customer-credit?credit_kind=pay_in_installments`  
-`GET /api/v1/customer-credit?credit_kind=pay_next_month`
+`GET /api/v1/credits?credit_kind=pay_in_installments`
+`GET /api/v1/credits?credit_kind=pay_next_month`
 
 پاسخ **تخت قدیمی** است (بدون `credits[]`). parser دو شکل را قاطی نکنید. `credit_kind` نامعتبر → خطای validation.
 
 ### ۵.۳ آغاز تخصیص اعتبار
 
 ~~~http
-POST /api/v1/customer-credit/initiate
+POST /api/v1/credit-requests
 Authorization: Bearer <access-token>
 ~~~
 
@@ -318,8 +318,8 @@ online هر دو از **Partner Checkout Session** + **Hosted Checkout** است�
 Permission عملیات و Workspace معتبر هر کدام جدا لازم‌اند. مرورگر نباید
 هدرهای مورد اعتماد Actor یا Workspace را خودش به‌عنوان مدرک دسترسی بسازد.
 
-۱. فهرست را از `GET /api/v1/merchant/financingeligibilities` و
-`GET /api/v1/merchant/purchasechanneleligibilities` حتی پیش از تشکیل
+۱. فهرست را از `GET /api/v1/merchant/financing-eligibilities` و
+`GET /api/v1/merchant/purchase-channel-eligibilities` حتی پیش از تشکیل
 پروفایل BNPL بخوانید. نسخهٔ منتشرشده و نوع اعتبار واقعی را نشان دهید.
 فیلد `selectable_for_initial_participation` برای انتخاب در درخواست اول است.
 برای صلاحیت اضافه، `rule.requestable` در طرح و `requestable` در کانال را
@@ -327,14 +327,14 @@ Permission عملیات و Workspace معتبر هر کدام جدا لازم‌
 انتخابی با Permission خواندن فقط Catalog عمومیِ داخل پنل را می‌بیند، نه
 صلاحیت و آمادگی سراسری پذیرنده. نرخ و مدت دلخواه از رابط ارسال نشود.
 
-۲. `POST /api/v1/merchant/participations` کد طرح‌ها، کانال‌ها و در صورت
+۲. `POST /api/v1/merchant/participation-requests` کد طرح‌ها، کانال‌ها و در صورت
 وجود Outletهای انتخابی را می‌گیرد. حداقل یک طرح و حداقل یک کانال الزامی
 است. فهرست Outlet می‌تواند خالی باشد.
 Permission جاری، Scope سراسری و در اتصال هدف، شاهد معتبر آمادگی تسویه،
 شرط‌هایی جدا از قابل‌انتخاب‌بودن طرح‌اند.
 
 ۳. خلاصهٔ وضعیت محلی را از `GET /api/v1/merchant/participation/status`
-و سابقه را از `GET /api/v1/merchant/participations` بگیرید. ثبت، خلاصه و
+و سابقه را از `GET /api/v1/merchant/participation-requests` بگیرید. ثبت، خلاصه و
 سابقه Scope سراسری می‌خواهند و Permission خواندن از ثبت جداست. نبود درخواست یا
 پروفایل خطا نیست. گام بعدی کسب‌وکار جای مجوز اجرای آن را نمی‌گیرد.
 `readiness.commercial_terms_ready` فقط با شرایط تجاری معتبرِ ثبت‌شده در پروفایل مثبت می‌شود. پیشنهاد در انتظار بررسی یا ردشده کافی نیست. در نبود شرایط معتبر، پیام «شرایط تجاری پذیرنده هنوز تأیید نشده است» را برای `MERCHANT_COMMERCIAL_TERMS_REQUIRED` نمایش دهید؛ `local_ready` در این حالت خاموش است.
@@ -405,7 +405,7 @@ Partner Backend قبلاً Checkout Session را ساخته و `checkout_url` ر
 | --- | --- | --- |
 | `GET` | `/api/v1/checkout-sessions/{token}` | رندر اولیه + `credit_options`؛ بدون OTP |
 | `PUT` | `.../{token}/selection` | انتخاب CreditKind مشتری ⇒ Decision/Offer |
-| `POST` | `.../{token}/otp` | صدور OTP برای Generation مشخص |
+| `POST` | `.../{token}/otp-challenges` | صدور OTP برای Generation مشخص |
 | `POST` | `.../{token}/confirm` | اعتبارسنجی OTP و تأیید خرید |
 | `GET` | `.../{token}/confirmation-status` | Poll فقط‌خواندنی نتیجهٔ مبهم Confirm |
 | `GET` | `.../{token}/return` | هدایت `302` به Return ثبت‌شدهٔ Merchant |
@@ -437,7 +437,7 @@ Content-Type: application/json
 ### مرحلهٔ سوم: OTP
 
 ~~~http
-POST /api/v1/checkout-sessions/{token}/otp
+POST /api/v1/checkout-sessions/{token}/otp-challenges
 Content-Type: application/json
 
 {"evaluation_generation":1}
@@ -484,11 +484,11 @@ Idempotency-Key: 550e8400-e29b-41d4-a716-446655440000
 
 | گام | مسیر | رفتار رابط |
 | --- | --- | --- |
-| صفحهٔ عمومی | `GET /api/v1/payment/links/{token}` | مشخصات پذیرنده و نام شعبه در `outlet_display_name`؛ پاسخ معتبر نشانهٔ موفقیت پرداخت نیست. |
-| ایجاد | `POST /api/v1/payment/links/{token}/checkout/sessions` | پس از ورود، مبلغ `requested_amount_minor` و `currency` را با `Idempotency-Key` بفرستید. توکن Session در مسیر صفحهٔ میزبانی‌شده قابل بازیابی باشد. JWT به claim موبایل نیاز ندارد. |
-| خواندن و ادامه | `GET /api/v1/payment/links/checkout/sessions/{session_token}` | مالک واردشده وضعیت، گزینه‌ها، نسل ارزیابی و Offer موجود را می‌خواند. |
-| انتخاب | `PUT /api/v1/payment/links/checkout/sessions/{session_token}/selection` | `credit_kind` و `expected_evaluation_generation`؛ Offer را از سرور نمایش دهید. |
-| تأیید | `POST /api/v1/payment/links/checkout/sessions/{session_token}/confirm` | `Idempotency-Key` اجباری و `evaluation_generation` پذیرفته‌شده؛ برای Retry صریح فقط پس از `retry_payment_available=true`، کلید تازه تولیدشده توسط Client را بفرستید. بدون OTP خرید و بدون ترمینال. |
+| صفحهٔ عمومی | `GET /api/v1/payment-links/{token}` | مشخصات پذیرنده و نام شعبه در `outlet_display_name`؛ پاسخ معتبر نشانهٔ موفقیت پرداخت نیست. |
+| ایجاد | `POST /api/v1/payment-links/{token}/checkout-sessions` | پس از ورود، مبلغ `requested_amount_minor` و `currency` را با `Idempotency-Key` بفرستید. توکن Session در مسیر صفحهٔ میزبانی‌شده قابل بازیابی باشد. JWT به claim موبایل نیاز ندارد. |
+| خواندن و ادامه | `GET /api/v1/payment-links/checkout-sessions/{session_token}` | مالک واردشده وضعیت، گزینه‌ها، نسل ارزیابی و Offer موجود را می‌خواند. |
+| انتخاب | `PUT /api/v1/payment-links/checkout-sessions/{session_token}/selection` | `credit_kind` و `expected_evaluation_generation`؛ Offer را از سرور نمایش دهید. |
+| تأیید | `POST /api/v1/payment-links/checkout-sessions/{session_token}/confirm` | `Idempotency-Key` اجباری و `evaluation_generation` پذیرفته‌شده؛ برای Retry صریح فقط پس از `retry_payment_available=true`، کلید تازه تولیدشده توسط Client را بفرستید. بدون OTP خرید و بدون ترمینال. |
 
 یک لینک قابل‌استفادهٔ مجدد چند خرید مستقل می‌پذیرد. هر کلید در دامنهٔ مشتری و ریشهٔ لینک برای یک خرید است؛ در retry همان کلید و همان درخواست را بفرستید. پس از rotate خرید قبلی را با لینک تازه تکرار یا منتقل نکنید. خرید مستقل به کلید تازه نیاز دارد.
 
@@ -564,7 +564,7 @@ Idempotency-Key: 550e8400-e29b-41d4-a716-446655440000
 
 ### صدور لینک در پنل پذیرنده
 
-در `POST /api/v1/merchant/payment/links` هدر `Idempotency-Key` و
+در `POST /api/v1/merchant/payment-links` هدر `Idempotency-Key` و
 `external_outlet_id` شعبهٔ انتخابی را بفرستید. این شناسه متعلق به
 Merchant Service است. شناسه یا نوع مستقل Presence از کاربر نخواهید.
 دسترسی پذیرنده و شعبه از Workspace معتبر تعیین می‌شود.

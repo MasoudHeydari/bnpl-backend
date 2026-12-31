@@ -5,7 +5,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
 )
 
-// listCatalog handles GET /api/v1/merchant/financingeligibilities.
+// listCatalog handles GET /api/v1/merchant/financing-eligibilities.
 //
 //	@Summary		List the financing catalog with my eligibilities
 //	@Description	Returns active published financing plans with separate visibility, application, exact-version approval, and local readiness.
@@ -38,7 +38,7 @@ import (
 //	@Header		500	{string}	X-Request-Id	"Always set: reuse inbound value or generate"
 //	@Header		500	{string}	X-Correlation-Id	"Always set: reuse inbound value or generate"
 //	@Security		PermissionAuth
-//	@Router			/api/v1/merchant/financingeligibilities [get]
+//	@Router			/api/v1/merchant/financing-eligibilities [get]
 func (rs *resource) listCatalog(c *gin.Context) {
 	input, ok := toListCatalogInput(c)
 	if !ok {

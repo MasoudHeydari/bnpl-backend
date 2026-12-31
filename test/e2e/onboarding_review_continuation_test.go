@@ -39,7 +39,7 @@ func verifyReviewDecisionContinuation(t *testing.T, action string) {
 	require.Len(t, issued.Points, 1)
 	point := issued.Points[0].ID
 	require.Len(t, issued.Points[0].Annexes, 1)
-	accept("/merchant/point-annexes/", issued.Points[0].Annexes[0])
+	accept("/merchant/acceptance-point-annexes/", issued.Points[0].Annexes[0])
 	// An authoritative NOT_READY result from the FC read-only dependency.
 	// This is a real domain failure, not a fabricated review or consent.
 	healthy := app.External.CheckoutPaymentClient
@@ -66,7 +66,7 @@ func verifyReviewDecisionContinuation(t *testing.T, action string) {
 	require.Zero(t, queuedBefore, "a held application must not hot-loop")
 	// Admin approves retry through actual HTTP and never signs for merchant.
 	body := map[string]any{"external_merchant_id": merchant, "expected_review_revision": state.Review.Revision, "action": action, "reason": "FC corrected verified destination"}
-	reviewPath := "/admin/merchant/onboarding-applications/" + draftID.String() + "/review"
+	reviewPath := "/admin/merchant/onboarding/applications/" + draftID.String() + "/review"
 	command := withNewCommand(adminHeaders)
 	client.post(reviewPath, command, body, http.StatusOK)
 	client.post(reviewPath, command, body, http.StatusOK)

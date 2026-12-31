@@ -4,7 +4,7 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-// expire handles PUT /api/v1/admin/policy/assignments/{assignment_id}/expiration.
+// expire handles PUT /api/v1/admin/policies/assignments/{assignment_id}/expiration.
 //
 // @Summary Shorten an assignment interval
 // @Description Requires bnpl:policies:activate:any.
@@ -53,7 +53,7 @@ import (
 // @Header 500 {string} X-Trace-Id "Always returned"
 // @Header 500 {string} X-Request-Id "Always returned"
 // @Header 500 {string} X-Correlation-Id "Always returned"
-// @Router /api/v1/admin/policy/assignments/{assignment_id}/expiration [put]
+// @Router /api/v1/admin/policies/assignments/{assignment_id}/expiration [put]
 func (r *resource) expire(c *gin.Context) {
 	i, ok := id(c, "assignment_id")
 	if !ok {

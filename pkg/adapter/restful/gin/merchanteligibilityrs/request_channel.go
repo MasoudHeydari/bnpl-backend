@@ -5,7 +5,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
 )
 
-// requestChannel handles POST /api/v1/merchant/purchasechanneleligibilities.
+// requestChannel handles POST /api/v1/merchant/purchase-channel-eligibilities.
 //
 //	@Summary		Request purchase channel eligibility
 //	@Description	Requests eligibility of the authenticated merchant for a purchase channel. Repeating a request while it is requested or approved returns the stored eligibility with replayed=true.
@@ -59,7 +59,7 @@ import (
 //	@Header		500	{string}	X-Request-Id	"Always set: reuse inbound value or generate"
 //	@Header		500	{string}	X-Correlation-Id	"Always set: reuse inbound value or generate"
 //	@Security		PermissionAuth
-//	@Router			/api/v1/merchant/purchasechanneleligibilities [post]
+//	@Router			/api/v1/merchant/purchase-channel-eligibilities [post]
 func (rs *resource) requestChannel(c *gin.Context) {
 	input, ok := toRequestChannelInput(c)
 	if !ok {

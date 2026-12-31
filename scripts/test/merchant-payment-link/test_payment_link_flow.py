@@ -18,7 +18,7 @@ class PaymentLinkTest(unittest.TestCase):
                                   replay_key="same-command", token_output="token.txt")
         args, kwargs = self.session.perform.call_args
         self.assertEqual((args[0].method, args[0].path, args[0].actor),
-                         ("POST", "/api/v1/merchant/payment/links", "merchant"))
+                         ("POST", "/api/v1/merchant/payment-links", "merchant"))
         self.assertEqual(args[0].statuses, (201, 200))
         self.assertTrue(args[0].sensitive_response)
         self.assertEqual(kwargs["body"], {"external_outlet_id": OUTLET})
@@ -30,7 +30,7 @@ class PaymentLinkTest(unittest.TestCase):
     def test_rotation_and_four_read_or_revoke_paths(self):
         flow.execute(self.session, "rotate", link=LINK, grace=0)
         args, kwargs = self.session.perform.call_args
-        self.assertEqual(args[0].path, "/api/v1/merchant/payment/links/{link_id}/rotate")
+        self.assertEqual(args[0].path, "/api/v1/merchant/payment-links/{link_id}/rotate")
         self.assertEqual(kwargs["params"], {"link_id": LINK})
         self.assertEqual(kwargs["body"], {"grace_period_seconds": 0})
         for action, method, suffix in (

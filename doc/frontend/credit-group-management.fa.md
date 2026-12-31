@@ -8,8 +8,8 @@
 | مسیر | کاربرد |
 | --- | --- |
 | `PUT /api/v1/admin/credits/groups/{group_code}` | ثبت یا به‌روزرسانی مشخصات گروه |
-| `PUT /api/v1/admin/credits/eligibility` | ثبت یک شمارهٔ مجاز برای یک شناسه، تغییر گروه یا حذف عضویت با `group_code: null` |
-| `POST /api/v1/admin/credits/eligibility/import` | ثبت گروهی با آرایهٔ JSON و همان هدر اجباری |
+| `PUT /api/v1/admin/credits/eligibility-entries` | ثبت یک شمارهٔ مجاز برای یک شناسه، تغییر گروه یا حذف عضویت با `group_code: null` |
+| `POST /api/v1/admin/credits/eligibility-entries/import` | ثبت گروهی با آرایهٔ JSON و همان هدر اجباری |
 
 برای تکرار بعد از خطای شبکه، **همان UUID، همان کاربر و همان بدنه** را
 بفرستید. پاسخ اولیه برمی‌گردد؛ عضویت فعلی تغییر نمی‌کند، رویداد جدید ثبت

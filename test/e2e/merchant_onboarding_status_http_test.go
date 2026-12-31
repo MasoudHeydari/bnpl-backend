@@ -36,7 +36,7 @@ func TestE2E_DevelopmentMerchantOnboardingStatusResumesFromServer(t *testing.T) 
 	}
 	headers := onboardingWorkspaceHeaders(actor, merchant, wide)
 	const statusPath = "/api/v1/merchant/onboarding/status"
-	const draftPath = "/merchant/onboarding-draft"
+	const draftPath = "/merchant/onboarding/draft"
 
 	get := func(h map[string]string, status int) *httptest.ResponseRecorder {
 		return callFakePartnerCheckout(t, router, fakePartnerRequest{
@@ -86,7 +86,7 @@ func TestE2E_DevelopmentMerchantOnboardingStatusResumesFromServer(t *testing.T) 
 	})
 	require.NoError(t, err)
 	client.decode(callFakePartnerCheckout(t, router, fakePartnerRequest{
-		method: http.MethodPut, path: "/api/v1" + draftPath + "/channel", headers: withNewCommand(headers),
+		method: http.MethodPut, path: "/api/v1" + draftPath + "/sales-channel", headers: withNewCommand(headers),
 		body: string(selection), status: http.StatusOK,
 	}), &outcome)
 
@@ -129,7 +129,7 @@ func TestE2E_DevelopmentMerchantOnboardingStatusResumesFromServer(t *testing.T) 
 
 	// Automatic activation verifies the exact owned Point and does not turn a
 	// sealed application or a read grant into sales authority.
-	activation := "/merchant/onboarding/points/" + uuid.NewString() + "/activate"
+	activation := "/merchant/acceptance-points/" + uuid.NewString() + "/activate"
 	readOnly := onboardingWorkspaceHeaders(localFakeProviderActor(permission.MerchantParticipationsReadMerchant), merchant, wide)
 	client.post(activation, withNewCommand(readOnly), map[string]any{"expected_revision": 0}, http.StatusForbidden)
 	client.post(activation, withNewCommand(headers), map[string]any{"expected_revision": 0}, http.StatusNotFound)

@@ -10,7 +10,7 @@ from uuid import UUID, uuid4
 
 PARTNER = "/api/v1/partner/checkout-sessions"
 HOSTED = "/api/v1/checkout-sessions/"
-LINKS = "/api/v1/payment/links"
+LINKS = "/api/v1/payment-links"
 KINDS = ("pay_in_installments", "pay_next_month")
 FINAL = {"completed", "verify_pending", "canceled", "expired", "unavailable"}
 SAFE_OUTCOMES = ("success", "failure", "cancel", "expire")
@@ -69,7 +69,7 @@ def approved(response: dict[str, Any]) -> None:
         raise CheckoutError("credit selection not approved; inspect the sanitized offer")
 
 def issue_otp(client: Any, path: str, generation: int) -> None:
-    issued = data(client, "POST", path + "/otp", {"evaluation_generation": generation})
+    issued = data(client, "POST", path + "/otp-challenges", {"evaluation_generation": generation})
     if issued.get("otp_sent") is not True and issued.get("otp_availability") != "awaiting_entry":
         raise CheckoutError("OTP issuance did not produce an available code")
 

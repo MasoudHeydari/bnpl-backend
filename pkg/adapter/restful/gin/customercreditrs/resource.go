@@ -29,12 +29,12 @@ func Register(
 	rs := &resource{customerCredit: customerCredit}
 	authMW := middleware.AuthContext()
 	router.GET(
-		"/customer-credit",
+		"/credits",
 		authMW.RequireAny(permission.CreditLimitsReadSelf),
 		rs.Get,
 	)
 	router.POST(
-		"/customer-credit/initiate",
+		"/credit-requests",
 		authMW.RequireAny(permission.CreditLimitsCreateSelf),
 		rs.AssignInitialLimit,
 	)

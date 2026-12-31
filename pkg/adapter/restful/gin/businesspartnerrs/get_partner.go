@@ -5,7 +5,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
 )
 
-// getPartner handles GET /api/v1/admin/business/partners/{id}.
+// getPartner handles GET /api/v1/admin/business-partners/{id}.
 //
 //	@Summary		Get a business partner
 //	@Description	Returns a business partner by internal BNPL id. Requires bnpl:businesspartners:read:any.
@@ -44,7 +44,7 @@ import (
 //	@Header		500	{string}	X-Request-Id	"Always set: reuse inbound value or generate"
 //	@Header		500	{string}	X-Correlation-Id	"Always set: reuse inbound value or generate"
 //	@Security		PermissionAuth
-//	@Router			/api/v1/admin/business/partners/{id} [get]
+//	@Router			/api/v1/admin/business-partners/{id} [get]
 func (rs *resource) getPartner(c *gin.Context) {
 	partnerID, ok := partnerIDParam(c)
 	if !ok {

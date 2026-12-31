@@ -11,7 +11,7 @@ modify account records directly. Use synthetic customer data only in a fake
 fixture that the local provider actually resolves.
 
 ```bash
-p=scripts/test/customer-credit/run_customer_credit_flow.sh
+p=scripts/test/credits/run_customer_credit_flow.sh
 "$p" --help
 "$p" register-eligibility # prompts for test national code without echo
 "$p" allocate --eligibility-id "$ELIGIBILITY_ID" --kind pay_in_installments --limit-minor 90000000
@@ -39,8 +39,8 @@ these commands do not override them.
 | --- | --- | --- |
 | Groups, rules, defaults, eligibility lookup | GET `/api/v1/admin/credits/{groups,allocation/rules,allocation/defaults,eligibility/{id}}` | `bnpl:credit:allocations:read:any` |
 | Group, eligibility and rule writes | PUT `/api/v1/admin/credits/{groups/{code},eligibility,allocation/rules}` | `bnpl:credit:allocations:manage:any` |
-| Initiate one credit product | POST `/api/v1/customer-credit/initiate?credit_kind=…` (no body) | `bnpl:creditlimits:create:self` |
-| Read one credit product | GET `/api/v1/customer-credit?credit_kind=…` | `bnpl:creditlimits:read:self` |
+| Initiate one credit product | POST `/api/v1/credit-requests?credit_kind=…` (no body) | `bnpl:creditlimits:create:self` |
+| Read one credit product | GET `/api/v1/credits?credit_kind=…` | `bnpl:creditlimits:read:self` |
 
 Reuse the original `--replay-key` and identical body for an admin write retry.
 Customer initiation has no client idempotency-key contract; verify the status

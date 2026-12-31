@@ -32,8 +32,8 @@ Use case: `merchantparticipationuc`. HTTP: `merchantparticipationrs`.
 
 | Actor | Surface |
 | --- | --- |
-| Merchant panel | `POST/GET /api/v1/merchant/participations`, `GET .../{id}` |
-| Admin | `GET/POST /api/v1/admin/merchant/participations`, `.../{id}/review\|approve\|reject` |
+| Merchant panel | `POST/GET /api/v1/merchant/participation-requests`, `GET .../{id}` |
+| Admin | `GET/POST /api/v1/admin/merchant/participation-requests`, `.../{id}/review\|approve\|reject` |
 
 - Merchant identity always comes from gateway `AuthContext`, never the body.
 - Admin proxy submit records `actor_kind=admin` and the real admin subject.
@@ -76,8 +76,8 @@ Use case: `merchanteligibilityuc`. HTTP: `merchanteligibilityrs`.
 
 | Kind | Merchant | Admin |
 | --- | --- | --- |
-| Financing plan | `GET/POST /api/v1/merchant/financingeligibilities` | `.../admin/merchant/financingeligibilities/{merchant_profile_id}/plans/{plan_id}/{approve\|reject\|suspend\|revoke}` |
-| Purchase channel | `GET/POST /api/v1/merchant/purchasechanneleligibilities` | `.../admin/merchant/purchasechanneleligibilities/{merchant_profile_id}/channels/{channel}/...` |
+| Financing plan | `GET/POST /api/v1/merchant/financing-eligibilities` | `.../admin/merchant/financing-eligibilities/{merchant_profile_id}/financing-plans/{plan_id}/{approve\|reject\|suspend\|revoke}` |
+| Purchase channel | `GET/POST /api/v1/merchant/purchase-channel-eligibilities` | `.../admin/merchant/purchase-channel-eligibilities/{merchant_profile_id}/channels/{channel}/...` |
 
 Catalog defaults (until admin-owned flags exist): pay-in-4 is requestable but
 not auto-active; pay-next-month ("monthly") is visible only. Approved
@@ -111,9 +111,9 @@ create an agreement row with a missing/invalid document. See
 [`deploy/infrastructure/local/gotenberg/README.md`](../../deploy/infrastructure/local/gotenberg/README.md)
 and the Hamravesh sibling README for ops, health, fonts, and security defaults.
 
-Surfaces include `/api/v1/admin/agreementtemplates`, `/api/v1/admin/agreements`,
+Surfaces include `/api/v1/admin/agreement-templates`, `/api/v1/admin/agreements`,
 `/api/v1/merchant/agreements`, and
-`/api/v1/admin/business/partners/{id}/agreements`.
+`/api/v1/admin/business-partners/{id}/agreements`.
 
 ## Guarantee capacity
 
@@ -148,10 +148,10 @@ New credit origination additionally requires, inside BNPL:
 
 Hierarchical paths (no kebab-case segments):
 
-- `/api/v1/admin/merchant/participations`
-- `/api/v1/admin/business/partners`
-- `/api/v1/merchant/financingeligibilities`
-- `/api/v1/merchant/purchasechanneleligibilities`
+- `/api/v1/admin/merchant/participation-requests`
+- `/api/v1/admin/business-partners`
+- `/api/v1/merchant/financing-eligibilities`
+- `/api/v1/merchant/purchase-channel-eligibilities`
 
 Permission contract coverage lives in
 `cmd/bnpl/bootstrap/permission_contract_test.go`. Empty list GETs return

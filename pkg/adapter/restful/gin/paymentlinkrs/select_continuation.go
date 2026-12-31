@@ -42,7 +42,7 @@ import (
 //	@Header		422	{string}	X-Request-Id	"Always set: reuse inbound value or generate"
 //	@Header		422	{string}	X-Correlation-Id	"Always set: reuse inbound value or generate"
 //	@Security		PermissionAuth
-//	@Router		/api/v1/payment/links/checkout/sessions/{session_token}/selection [put]
+//	@Router		/api/v1/payment-links/checkout-sessions/{session_token}/selection [put]
 func (rs *resource) SelectContinuation(c *gin.Context) {
 	rs.SelectSelection(c)
 }

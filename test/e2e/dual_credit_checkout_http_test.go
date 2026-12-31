@@ -184,7 +184,7 @@ func TestE2E_DualCreditCheckoutForOneNewMerchantThroughHTTP(t *testing.T) {
 	// Both checkout policies remain active. Revoke only deferred installment
 	// eligibility, then prove a fresh monthly selection still succeeds.
 	monthlyApproval := dualCreditPlanDecision(t, merchant, dualCreditMonthly)
-	c.post("/admin/merchant/financingeligibilities/"+onboarded.profile.String()+"/plans/"+dualCreditDeferred.plan.String()+"/revoke",
+	c.post("/admin/merchant/financing-eligibilities/"+onboarded.profile.String()+"/financing-plans/"+dualCreditDeferred.plan.String()+"/revoke",
 		checker, map[string]any{"command_id": uuid.New(), "financing_plan_version_id": dualCreditDeferred.version}, http.StatusOK)
 	revoked := matrix.denied("deferred-revoked", dualCreditDeferred.kind, dualCreditPurchaseMinor)
 	require.False(t, revoked.hasDecision, "a revoked plan must not bind a financed decision")
@@ -309,7 +309,7 @@ func (c onboardingHTTP) prepareDualCreditCustomer(merchant fakePartnerMerchantFi
 		put("/admin/credits/allocation/defaults", creditallocationuc.DefaultInput{CreditKind: kind, Currency: model.IRRCurrency, Enabled: &disabled}, admin)
 	}
 
-	initPath := "/api/v1/customer-credit/initiate?credit_kind="
+	initPath := "/api/v1/credit-requests?credit_kind="
 	callFakePartnerCheckout(t, c.router, fakePartnerRequest{
 		method: http.MethodPost, path: initPath + string(dualCreditUpfront.kind), headers: customerHeaders, status: http.StatusAccepted,
 	})
@@ -335,7 +335,7 @@ func (c onboardingHTTP) prepareDualCreditCustomer(merchant fakePartnerMerchantFi
 	require.NoError(t, err)
 	c.installPolicy(op, collectionsv3.FamilyCode, string(collections), onboardingPolicyScope{scope: "global", subject: "*", validFrom: now})
 
-	eligible := put("/admin/credits/eligibility", creditallocationuc.EligibilityInput{
+	eligible := put("/admin/credits/eligibility-entries", creditallocationuc.EligibilityInput{
 		NationalCode: nationalCode,
 	}, withNewCommand(admin))
 	var result creditallocationrs.PutEligibilitySuccessSchema
@@ -370,10 +370,10 @@ func (c onboardingHTTP) allowDualCreditPlan(
 
 	// The official catalog keeps these two plans visible but not
 	// self-service requestable. Staff may decide their exact version via HTTP.
-	c.post("/merchant/financingeligibilities", merchant, map[string]any{
+	c.post("/merchant/financing-eligibilities", merchant, map[string]any{
 		"command_id": uuid.New(), "plan_code": plan.code, "financing_plan_version_id": plan.version,
 	}, http.StatusConflict)
-	c.post("/admin/merchant/financingeligibilities/"+profile.String()+"/plans/"+plan.plan.String()+"/approve",
+	c.post("/admin/merchant/financing-eligibilities/"+profile.String()+"/financing-plans/"+plan.plan.String()+"/approve",
 		checker, map[string]any{"command_id": uuid.New(), "financing_plan_version_id": plan.version}, http.StatusOK)
 }
 
@@ -391,7 +391,7 @@ func (c onboardingHTTP) switchDualCreditPolicy(
 	})
 	require.NoError(c.t, err)
 	callFakePartnerCheckout(c.t, c.router, fakePartnerRequest{
-		method: http.MethodPut, path: "/api/v1/admin/policy/assignments/" + assignment.String() + "/expiration",
+		method: http.MethodPut, path: "/api/v1/admin/policies/assignments/" + assignment.String() + "/expiration",
 		headers: op.checker, body: string(body), status: http.StatusOK,
 	})
 	return c.installPolicy(op, configuredcheckout.FamilyCode, commercialCheckoutPolicyJSON(c.t, plan.kind, []string{plan.code}),
@@ -617,7 +617,7 @@ func (m dualCreditHTTP) prepareDeferred(order string, plan dualCreditPlan) dualC
 	require.False(t, selected.Offer.FinancingPlan.InitialPaymentRequired)
 	require.Zero(t, *selected.Offer.PayableNowAmountMinor)
 	callDevelopmentControlBusiness(t, m.business, fakePartnerRequest{
-		method: http.MethodPost, path: hosted.path + "/otp", status: http.StatusOK,
+		method: http.MethodPost, path: hosted.path + "/otp-challenges", status: http.StatusOK,
 		body: fmt.Sprintf(`{"evaluation_generation":%d}`, selected.Generation),
 	})
 	body := m.control.request(t, developmentControlHTTPCall{

@@ -4,7 +4,7 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-// families handles GET /api/v1/admin/policy/families.
+// families handles GET /api/v1/admin/policies/families.
 //
 // @Summary Read supported policy schemas
 // @Description Requires bnpl:policies:read:any.
@@ -50,7 +50,7 @@ import (
 // @Header 500 {string} X-Trace-Id "Always returned"
 // @Header 500 {string} X-Request-Id "Always returned"
 // @Header 500 {string} X-Correlation-Id "Always returned"
-// @Router /api/v1/admin/policy/families [get]
+// @Router /api/v1/admin/policies/families [get]
 func (r *resource) families(c *gin.Context) {
 	result(c, toFamilyDescriptionResponses(r.uc.Families()), nil, false)
 }

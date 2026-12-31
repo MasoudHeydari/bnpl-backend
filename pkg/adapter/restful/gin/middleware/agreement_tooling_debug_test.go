@@ -17,7 +17,7 @@ func TestHTTPDebugLoggerDoesNotCaptureAgreementOperatorTooling(t *testing.T) {
 	for _, tc := range []struct {
 		method, route, path string
 	}{
-		{http.MethodPost, "/api/v1/admin/agreementtemplates/preview", "/api/v1/admin/agreementtemplates/preview"},
+		{http.MethodPost, "/api/v1/admin/agreement-templates/preview", "/api/v1/admin/agreement-templates/preview"},
 		{http.MethodGet, "/api/v1/admin/agreements/:agreement_id/artifact-inspection", "/api/v1/admin/agreements/example/artifact-inspection"},
 	} {
 		t.Run(tc.route, func(t *testing.T) {

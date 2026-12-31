@@ -9,7 +9,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/customercredituc"
 )
 
-// Get handles GET /api/v1/customer-credit.
+// Get handles GET /api/v1/credits.
 //
 //	@Summary		Get all independently assigned credit products
 //	@Description	Without credit_kind returns pay_in_installments and pay_next_month in one response, even when not assigned.
@@ -58,7 +58,7 @@ import (
 //	@Header			500						{string}	X-Request-Id		"Always set: reuse inbound value or generate"
 //	@Header			500						{string}	X-Correlation-Id	"Always set: reuse inbound value or generate"
 //	@Security		PermissionAuth
-//	@Router			/api/v1/customer-credit [get]
+//	@Router			/api/v1/credits [get]
 func (rs *resource) Get(c *gin.Context) {
 	input, ok := toGetInput(c)
 	if !ok {

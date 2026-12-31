@@ -7,7 +7,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
 )
 
-// createVersion handles POST /api/v1/admin/agreementtemplates/{template_id}/versions.
+// createVersion handles POST /api/v1/admin/agreement-templates/{template_id}/versions.
 //
 //	@Summary		Create a draft template version
 //	@Description	Stores the next draft version of a template. The body must parse as an html/template. A retired template is a conflict.
@@ -58,7 +58,7 @@ import (
 //	@Header		500	{string}	X-Request-Id	"Always set: reuse inbound value or generate"
 //	@Header		500	{string}	X-Correlation-Id	"Always set: reuse inbound value or generate"
 //	@Security		PermissionAuth
-//	@Router			/api/v1/admin/agreementtemplates/{template_id}/versions [post]
+//	@Router			/api/v1/admin/agreement-templates/{template_id}/versions [post]
 func (rs *resource) createVersion(c *gin.Context) {
 	input, ok := toCreateVersionInput(c)
 	if !ok {

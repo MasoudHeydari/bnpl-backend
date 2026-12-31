@@ -4,7 +4,7 @@
 
 > **BNPL Phase 3:** مصرف‌کنندهٔ تاپیک `participation.requests` و callbackهای
 > `ReportProgress` از Runtime حذف شده‌اند. درخواست مشارکت از پنل/ادمین HTTP
-> (`/api/v1/merchant/participations`, `/api/v1/admin/merchant/participations`)
+> (`/api/v1/merchant/participation-requests`, `/api/v1/admin/merchant/participation-requests`)
 > مدیریت می‌شود. BNPL همچنان lifecycle Reference مرچنت/شعبه را برای projection
 > تجاری مصرف می‌کند. جزئیات معماری:
 > [`architecture/merchant-participation-agreements.fa.md`](../../../architecture/merchant-participation-agreements.fa.md).

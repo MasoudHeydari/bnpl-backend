@@ -7,7 +7,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
 )
 
-// RequestHostedExternalOTP handles POST /api/v1/checkout-sessions/{token}/otp.
+// RequestHostedExternalOTP handles POST /api/v1/checkout-sessions/{token}/otp-challenges.
 //
 //	@Summary		Request hosted checkout OTP
 //	@Description	Unauthenticated token API. Issues or idempotently returns the current SMS OTP for initial verification or payment continuation. Never prepares offers, never creates financial operations, and never calls Financial Core. Does not send SMS while an unused OTP is valid or while the original issuance window is still active.
@@ -36,7 +36,7 @@ import (
 //	@Header			500		{string}	X-Trace-Id			"Always set: reuse inbound value or generate"
 //	@Header			500		{string}	X-Request-Id		"Always set: reuse inbound value or generate"
 //	@Header			500		{string}	X-Correlation-Id	"Always set: reuse inbound value or generate"
-//	@Router			/api/v1/checkout-sessions/{token}/otp [post]
+//	@Router			/api/v1/checkout-sessions/{token}/otp-challenges [post]
 func (rs *resource) RequestHostedExternalOTP(c *gin.Context) {
 	input, ok := toRequestHostedExternalOTPInput(c)
 	if !ok {

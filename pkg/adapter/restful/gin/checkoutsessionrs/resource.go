@@ -102,7 +102,7 @@ func RegisterCustomerToken(
 	sessions.Use(middleware.HostedExternalHardening())
 	sessions.GET("/:token", rs.GetHostedExternal)
 	sessions.PUT("/:token/selection", rs.SelectSelection)
-	sessions.POST("/:token/otp", rs.RequestHostedExternalOTP)
+	sessions.POST("/:token/otp-challenges", rs.RequestHostedExternalOTP)
 	sessions.POST("/:token/confirm", rs.ConfirmHostedExternal)
 	sessions.GET("/:token/confirmation-status", rs.GetHostedConfirmationStatus)
 	sessions.GET("/:token/return", rs.ReturnHostedExternal)

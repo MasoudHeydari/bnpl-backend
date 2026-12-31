@@ -7,7 +7,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
 )
 
-// createPartner handles POST /api/v1/admin/business/partners.
+// createPartner handles POST /api/v1/admin/business-partners.
 //
 //	@Summary		Onboard a business partner
 //	@Description	Validates the Identity organization and persists a business partner. Creating an organization that is already onboarded is idempotent. Requires bnpl:businesspartners:manage:any.
@@ -59,7 +59,7 @@ import (
 //	@Header		503	{string}	X-Request-Id	"Always set: reuse inbound value or generate"
 //	@Header		503	{string}	X-Correlation-Id	"Always set: reuse inbound value or generate"
 //	@Security		PermissionAuth
-//	@Router			/api/v1/admin/business/partners [post]
+//	@Router			/api/v1/admin/business-partners [post]
 func (rs *resource) createPartner(c *gin.Context) {
 	input, ok := toCreatePartnerInput(c)
 	if !ok {

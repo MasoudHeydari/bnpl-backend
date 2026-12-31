@@ -14,7 +14,7 @@ from lib.env_config import EnvConfigError, load_suite_env
 from lib.merchant_flow import FlowError, FlowSession, Operation, add_common_options
 
 ADMIN = "/api/v1/admin/credits"
-CUSTOMER = "/api/v1/customer-credit"
+CUSTOMER = "/api/v1/credits"
 KINDS = ("pay_in_installments", "pay_next_month")
 OPERATIONS = {
     "groups": Operation("GET", ADMIN + "/groups", "admin"),

@@ -524,7 +524,7 @@ func confirmDevelopmentControlOTP(
 	t.Helper()
 
 	issued := callDevelopmentControlBusiness(t, business, fakePartnerRequest{
-		method: http.MethodPost, path: hosted.path + "/otp",
+		method: http.MethodPost, path: hosted.path + "/otp-challenges",
 		body: fmt.Sprintf(`{"evaluation_generation":%d}`, generation), status: http.StatusOK,
 	})
 	var sent checkoutsessionrs.HostedExternalOTPSuccessSchema

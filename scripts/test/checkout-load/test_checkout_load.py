@@ -13,7 +13,7 @@ class CheckoutLoadTest(unittest.TestCase):
         token = "cs_" + "a" * 64
         for channel, prefix, actor in (
             ("hosted", "/api/v1/checkout-sessions/", None),
-            ("payment_link", "/api/v1/payment/links/checkout/sessions/", "customer"),
+            ("payment_link", "/api/v1/payment-links/checkout-sessions/", "customer"),
         ):
             with (
                 self.subTest(channel=channel),

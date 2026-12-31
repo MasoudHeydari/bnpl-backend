@@ -9,7 +9,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/customercredituc"
 )
 
-// AssignInitialLimit handles POST /api/v1/customer-credit/initiate.
+// AssignInitialLimit handles POST /api/v1/credit-requests.
 //
 //	@Summary		Assign all available customer credit products
 //	@Description	Assigns the configured initial credit limit after resolving the authenticated Subject through Customer Reference Service (ACTIVE with verified identity evidence).
@@ -70,7 +70,7 @@ import (
 //	@Header			503						{string}	X-Request-Id		"Always set: reuse inbound value or generate"
 //	@Header			503						{string}	X-Correlation-Id	"Always set: reuse inbound value or generate"
 //	@Security		PermissionAuth
-//	@Router			/api/v1/customer-credit/initiate [post]
+//	@Router			/api/v1/credit-requests [post]
 func (rs *resource) AssignInitialLimit(c *gin.Context) {
 	input, ok := toAssignInitialLimitInput(c)
 	if !ok {

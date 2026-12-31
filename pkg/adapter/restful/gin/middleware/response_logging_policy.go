@@ -86,13 +86,13 @@ var responseLogPolicies = []responseLogPolicy{
 	},
 	{
 		Method:        "GET",
-		Route:         "/api/v1/customer-credit",
+		Route:         "/api/v1/credits",
 		SuccessFields: []fieldPath{{"meta", "status"}, {"meta", "code"}},
 		ErrorFields:   []fieldPath{{"code"}},
 	},
 	{
 		Method:        "POST",
-		Route:         "/api/v1/customer-credit/initiate",
+		Route:         "/api/v1/credit-requests",
 		SuccessFields: []fieldPath{{"meta", "status"}, {"meta", "code"}},
 		ErrorFields:   []fieldPath{{"code"}},
 	},

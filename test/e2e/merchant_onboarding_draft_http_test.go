@@ -29,7 +29,7 @@ func TestE2E_DevelopmentMerchantOnboardingDraftUsesMerchantReference(t *testing.
 	narrow := model.MerchantOutletScope{Kind: model.SelectedMerchantOutlets}
 	headers := onboardingWorkspaceHeaders(actor, social, wide)
 	verifyOnboardingSalesChannels(t, router, social, actor, wide, narrow)
-	const path = "/merchant/onboarding-draft"
+	const path = "/merchant/onboarding/draft"
 	client.post(path, withNewCommand(onboardingWorkspaceHeaders(actor, social, narrow)), nil, http.StatusForbidden)
 
 	var draft struct {
@@ -55,7 +55,7 @@ func TestE2E_DevelopmentMerchantOnboardingDraftUsesMerchantReference(t *testing.
 	})
 	require.NoError(t, err)
 	client.decode(callFakePartnerCheckout(t, router, fakePartnerRequest{
-		method: http.MethodPut, path: "/api/v1" + path + "/channel",
+		method: http.MethodPut, path: "/api/v1" + path + "/sales-channel",
 		headers: withNewCommand(headers), body: string(selection), status: http.StatusOK,
 	}), &draft)
 	require.EqualValues(t, 2, draft.Data.Revision)
@@ -84,7 +84,7 @@ func TestE2E_DevelopmentMerchantOnboardingDraftUsesMerchantReference(t *testing.
 	require.Zero(t, limit)
 
 	admin := localFakeProviderActor(permission.MerchantParticipationsManageAny)
-	const bindPath = "/admin/merchant/onboarding-points/bind"
+	const bindPath = "/admin/merchant/onboarding/acceptance-points/bind"
 	bindBody := map[string]any{"merchant_id": social, "draft_id": draft.Data.ID, "draft_revision": draft.Data.Revision}
 	client.post(bindPath, onboardingCommand(actor), bindBody, http.StatusForbidden)
 
@@ -128,7 +128,7 @@ func TestE2E_DevelopmentMerchantOnboardingDraftUsesMerchantReference(t *testing.
 	})
 	require.NoError(t, err)
 	client.decode(callFakePartnerCheckout(t, router, fakePartnerRequest{
-		method: http.MethodPut, path: "/api/v1" + path + "/channel",
+		method: http.MethodPut, path: "/api/v1" + path + "/sales-channel",
 		headers: withNewCommand(headers), body: string(secondSelection), status: http.StatusOK,
 	}), &draft)
 	client.decode(client.post(path+"/seal", withNewCommand(headers), map[string]any{
@@ -209,7 +209,7 @@ func verifyDevelopmentPointEligibility(
 ) {
 	t.Helper()
 
-	const path = "/admin/merchant/onboarding-points/eligibility"
+	const path = "/admin/merchant/onboarding/acceptance-points/eligibility"
 	body := map[string]any{
 		"merchant_id": merchant, "point_id": point, "plan_id": plan,
 		"plan_version_id": version, "status": "approved",

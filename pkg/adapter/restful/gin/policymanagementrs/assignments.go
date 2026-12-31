@@ -4,7 +4,7 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-// assignments handles GET /api/v1/admin/policy/assignments.
+// assignments handles GET /api/v1/admin/policies/assignments.
 //
 // @Summary List effective assignment history
 // @Description Requires bnpl:policies:read:any.
@@ -52,7 +52,7 @@ import (
 // @Header 500 {string} X-Trace-Id "Always returned"
 // @Header 500 {string} X-Request-Id "Always returned"
 // @Header 500 {string} X-Correlation-Id "Always returned"
-// @Router /api/v1/admin/policy/assignments [get]
+// @Router /api/v1/admin/policies/assignments [get]
 func (r *resource) assignments(c *gin.Context) {
 	a, n, ok := page(c)
 	if !ok {

@@ -7,7 +7,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
 )
 
-// create handles POST /api/v1/admin/financing/plans.
+// create handles POST /api/v1/admin/financing-plans.
 //
 //	@Summary		Create a draft financing plan
 //	@Description	A plan starts as a draft without versions. A duplicate code is reported as 409.
@@ -57,7 +57,7 @@ import (
 //	@Header		500	{string}	X-Correlation-Id	"Always set: reuse inbound value or generate"
 //	@Security		PermissionAuth
 //	@Param			Idempotency-Key	header	string	true	"Canonical nonzero command UUID; reuse on retries"	format(uuid)
-//	@Router			/api/v1/admin/financing/plans [post]
+//	@Router			/api/v1/admin/financing-plans [post]
 func (rs *resource) create(c *gin.Context) {
 	input, ok := toCreateInput(c)
 	if !ok {

@@ -5,7 +5,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
 )
 
-// listSigningAuthorities handles GET /api/v1/admin/signingauthorities.
+// listSigningAuthorities handles GET /api/v1/admin/signing-authorities.
 //
 //	@Summary List signing authority history
 //	@Description Returns every version for the requested merchant profile or business partner. An empty result is 200.
@@ -44,7 +44,7 @@ import (
 //
 // @Security PermissionAuth
 //
-//	@Router /api/v1/admin/signingauthorities [get]
+//	@Router /api/v1/admin/signing-authorities [get]
 func (rs *resource) listSigningAuthorities(c *gin.Context) {
 	partyType, partyID, ok := signingAuthorityHistoryParams(c)
 	if !ok {

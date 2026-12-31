@@ -22,7 +22,7 @@ import (
 )
 
 const offerHTTPToken = model.CheckoutSessionToken("cs_0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef")
-const offerHTTPPath = "/payment/links/example-token/checkout/sessions/" + string(offerHTTPToken)
+const offerHTTPPath = "/payment-links/example-token/checkout-sessions/" + string(offerHTTPToken)
 
 type offerHTTPLinks struct {
 	paymentLinks
@@ -79,9 +79,9 @@ func offerHTTPRouter(t *testing.T, checkout *offerHTTPCheckout) (*gin.Engine, mo
 		c.Request = c.Request.WithContext(ctx)
 		c.Next()
 	})
-	engine.GET("/payment/links/:token/checkout/sessions/:session_token", rs.GetCheckoutSession)
-	engine.PUT("/payment/links/:token/checkout/sessions/:session_token/selection", rs.SelectSelection)
-	engine.POST("/payment/links/:token/checkout/sessions/:session_token/confirm", rs.Confirm)
+	engine.GET("/payment-links/:token/checkout-sessions/:session_token", rs.GetCheckoutSession)
+	engine.PUT("/payment-links/:token/checkout-sessions/:session_token/selection", rs.SelectSelection)
+	engine.POST("/payment-links/:token/checkout-sessions/:session_token/confirm", rs.Confirm)
 
 	return engine, link.ID
 }

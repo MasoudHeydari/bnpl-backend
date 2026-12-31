@@ -8,7 +8,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from lib.merchant_flow import Operation, run_cli
 
-_PROPOSALS = "/api/v1/admin/policy/merchant-commercial-terms/merchants/{merchant_profile_id}/proposals"
+_PROPOSALS = "/api/v1/admin/merchants/{merchant_profile_id}/commercial-terms/proposals"
 _REVIEW = _PROPOSALS + "/{commercial_terms_proposal_id}/review"
 
 OPERATIONS = {

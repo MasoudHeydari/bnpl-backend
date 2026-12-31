@@ -53,7 +53,7 @@ import (
 //	@Header 503 {string} X-Request-Id "Returned by the trace middleware"
 //	@Header 503 {string} X-Correlation-Id "Returned by the trace middleware"
 //	@Security PermissionAuth
-//	@Router /api/v1/merchant/point-annexes/{id}/accept [post]
+//	@Router /api/v1/merchant/acceptance-point-annexes/{id}/accept [post]
 func (rs developmentPointAnnexResource) acceptPointAnnex(c *gin.Context) {
 	merchantID, command, acknowledgment, ok := toConsentInput(c)
 	if !ok {

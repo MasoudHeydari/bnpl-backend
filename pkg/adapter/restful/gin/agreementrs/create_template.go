@@ -7,7 +7,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
 )
 
-// createTemplate handles POST /api/v1/admin/agreementtemplates.
+// createTemplate handles POST /api/v1/admin/agreement-templates.
 //
 //	@Summary		Create a draft agreement template
 //	@Description	A template starts as a draft without versions and cannot be used for agreements until a version is published and the template is activated. A duplicate code is reported as 409.
@@ -54,7 +54,7 @@ import (
 //	@Header		500	{string}	X-Request-Id	"Always set: reuse inbound value or generate"
 //	@Header		500	{string}	X-Correlation-Id	"Always set: reuse inbound value or generate"
 //	@Security		PermissionAuth
-//	@Router			/api/v1/admin/agreementtemplates [post]
+//	@Router			/api/v1/admin/agreement-templates [post]
 func (rs *resource) createTemplate(c *gin.Context) {
 	input, ok := toCreateTemplateInput(c)
 	if !ok {

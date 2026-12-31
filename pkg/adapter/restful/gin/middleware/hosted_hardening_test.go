@@ -16,13 +16,13 @@ func TestPaymentLinkHardeningSetsNoStoreAndNoReferrer(t *testing.T) {
 
 	gin.SetMode(gin.TestMode)
 	r := gin.New()
-	r.GET("/payment/links/:token", middleware.PaymentLinkHardening(), func(c *gin.Context) {
+	r.GET("/payment-links/:token", middleware.PaymentLinkHardening(), func(c *gin.Context) {
 		c.Status(http.StatusOK)
 	})
 
 	req := httptest.NewRequest(
 		http.MethodGet,
-		"/payment/links/mpl_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+		"/payment-links/mpl_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
 		nil,
 	)
 	rec := httptest.NewRecorder()

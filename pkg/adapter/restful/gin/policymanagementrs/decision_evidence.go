@@ -52,7 +52,7 @@ import (
 // @Header 500 {string} X-Request-Id "Always returned"
 // @Header 500 {string} X-Correlation-Id "Always returned"
 // @Param decision_id path string true "Decision UUID"
-// @Router /api/v1/admin/policy/decisions/{decision_id}/reasons [get]
+// @Router /api/v1/admin/decisions/{decision_id}/reasons [get]
 func (r *resource) decisionEvidence(c *gin.Context) {
 	v, ok := id(c, "decision_id")
 	if !ok {

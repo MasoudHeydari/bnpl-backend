@@ -72,11 +72,11 @@ run a historical progress-delivery worker.
 
 | Operation | Merchant panel route |
 |---|---|
-| Discover financing plans | `GET /api/v1/merchant/financingeligibilities` |
-| Discover purchase channels | `GET /api/v1/merchant/purchasechanneleligibilities` |
+| Discover financing plans | `GET /api/v1/merchant/financing-eligibilities` |
+| Discover purchase channels | `GET /api/v1/merchant/purchase-channel-eligibilities` |
 | Read aggregate onboarding state | `GET /api/v1/merchant/participation/status` |
-| Submit / list participation | `POST / GET /api/v1/merchant/participations` |
-| Read one participation | `GET /api/v1/merchant/participations/{id}` |
+| Submit / list participation | `POST / GET /api/v1/merchant/participation-requests` |
+| Read one participation | `GET /api/v1/merchant/participation-requests/{id}` |
 
 These are authenticated paths. Product discovery is available before a BNPL
 MerchantProfile, Outlet or Terminal exists. Initial selectability does not mean
@@ -130,9 +130,9 @@ client-provided workspace headers.
 | Entry point | Authorization and scope |
 | --- | --- |
 | `GET /api/v1/merchant/participation/status` and Participation history | Merchant participation read grant; trusted Workspace and `ALL_OUTLETS`. |
-| `POST /api/v1/merchant/participations` | Merchant participation submit grant; trusted Workspace and `ALL_OUTLETS`. Admin proxy is separate. |
+| `POST /api/v1/merchant/participation-requests` | Merchant participation submit grant; trusted Workspace and `ALL_OUTLETS`. Admin proxy is separate. |
 | Merchant financing and channel catalogs | Respective read grants and trusted Workspace. Scoped users do not receive merchant-wide write eligibility. Requests require the respective request grant and `ALL_OUTLETS`. |
-| `/api/v1/merchant/payment/links` and version routes | Separate merchant read/manage grants and trusted Workspace; scope is checked against the exact selling Outlet. Public token lookup is a separate restricted projection. |
+| `/api/v1/merchant/payment-links` and version routes | Separate merchant read/manage grants and trusted Workspace; scope is checked against the exact selling Outlet. Public token lookup is a separate restricted projection. |
 | Four official Reference RPCs | Private service-to-service mTLS and the relevant workload grant above. No public HTTP or new panel route. |
 
 Stage 1 internal participation and Stage 2 outlet-based linking are locally

@@ -5,7 +5,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
 )
 
-// list handles GET /api/v1/admin/business/partners/{id}/memberships.
+// list handles GET /api/v1/admin/business-partners/{id}/memberships.
 //
 //	@Summary		List business partner memberships
 //	@Description	Returns the memberships of a business partner. An empty list is a successful empty state. Requires bnpl:businesspartners:read:any.
@@ -45,7 +45,7 @@ import (
 //	@Header		500	{string}	X-Request-Id	"Always set: reuse inbound value or generate"
 //	@Header		500	{string}	X-Correlation-Id	"Always set: reuse inbound value or generate"
 //	@Security		PermissionAuth
-//	@Router			/api/v1/admin/business/partners/{id}/memberships [get]
+//	@Router			/api/v1/admin/business-partners/{id}/memberships [get]
 func (rs *resource) list(c *gin.Context) {
 	input, ok := toListInput(c)
 	if !ok {

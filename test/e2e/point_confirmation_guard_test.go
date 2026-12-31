@@ -222,8 +222,8 @@ func TestE2E_PointConfirmationRejectsSupersededPlan(t *testing.T) {
 	router := newFakeProviderEngine(t, fx.app)
 	client := onboardingHTTP{t: t, router: router}
 	auth := authHeaders(buyer.subjectID, permission.CheckoutSessionsReadSelf.Code, permission.CheckoutSessionsStartSelf.Code)
-	base := "/api/v1/payment/links/"
-	session := callPaymentLinkAcceptance(t, router, paymentLinkAcceptanceRequest{method: http.MethodPost, path: base + fx.publicToken + "/checkout/sessions", auth: withNewCommand(auth), status: http.StatusCreated, body: `{"requested_amount_minor":10000000,"currency":"IRR"}`})
+	base := "/api/v1/payment-links/"
+	session := callPaymentLinkAcceptance(t, router, paymentLinkAcceptanceRequest{method: http.MethodPost, path: base + fx.publicToken + "/checkout-sessions", auth: withNewCommand(auth), status: http.StatusCreated, body: `{"requested_amount_minor":10000000,"currency":"IRR"}`})
 	path := base + "checkout/sessions/" + session.Token
 	offer := callPaymentLinkAcceptance(t, router, paymentLinkAcceptanceRequest{method: http.MethodPut, path: path + "/selection", auth: withNewCommand(auth), status: http.StatusOK, body: fmt.Sprintf(`{"plan_version_id":%q,"expected_evaluation_generation":%d}`, fx.planVersion.String(), session.EvaluationGeneration)})
 	require.NotNil(t, offer.Offer)
@@ -232,7 +232,7 @@ func TestE2E_PointConfirmationRejectsSupersededPlan(t *testing.T) {
 	require.NoError(t, fx.db.QueryRow(ctx, `SELECT decision_id FROM bnpl.checkout_sessions WHERE public_token=$1`, session.Token).Scan(&decision))
 
 	admin := onboardingCommand(localFakeProviderActor(permission.FinancingPlansManageAny))
-	planPath := "/admin/financing/plans/" + fx.plan.String()
+	planPath := "/admin/financing-plans/" + fx.plan.String()
 	var newVersion struct {
 		Data struct {
 			ID model.FinancingPlanVersionID `json:"id"`
@@ -272,9 +272,9 @@ func TestE2E_PointConfirmationRejectsExpiredAgreement(t *testing.T) {
 	require.NoError(t, err)
 	router := newFakeProviderEngine(t, fx.app)
 	auth := authHeaders(buyer.subjectID, permission.CheckoutSessionsReadSelf.Code, permission.CheckoutSessionsStartSelf.Code)
-	base := "/api/v1/payment/links/"
+	base := "/api/v1/payment-links/"
 	require.True(t, fx.app.Infrastructure.Clock.Now().UTC().Before(*fx.annexValidTo), "must obtain the offer before expiry")
-	session := callPaymentLinkAcceptance(t, router, paymentLinkAcceptanceRequest{method: http.MethodPost, path: base + fx.publicToken + "/checkout/sessions", auth: withNewCommand(auth), status: http.StatusCreated, body: `{"requested_amount_minor":10000000,"currency":"IRR"}`})
+	session := callPaymentLinkAcceptance(t, router, paymentLinkAcceptanceRequest{method: http.MethodPost, path: base + fx.publicToken + "/checkout-sessions", auth: withNewCommand(auth), status: http.StatusCreated, body: `{"requested_amount_minor":10000000,"currency":"IRR"}`})
 	path := base + "checkout/sessions/" + session.Token
 	offer := callPaymentLinkAcceptance(t, router, paymentLinkAcceptanceRequest{method: http.MethodPut, path: path + "/selection", auth: withNewCommand(auth), status: http.StatusOK, body: fmt.Sprintf(`{"plan_version_id":%q,"expected_evaluation_generation":%d}`, fx.planVersion.String(), session.EvaluationGeneration)})
 	require.NotNil(t, offer.Offer)

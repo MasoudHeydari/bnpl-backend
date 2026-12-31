@@ -22,7 +22,7 @@ A release configuration is not produced by this wrapper.
 | list/get/create | GET/POST admin/policies and GET item | Checker `bnpl:policies:read:any`; Maker `bnpl:policies:manage:any` |
 | list-versions/get-version/create-version/edit-draft | GET/POST/PUT admin/policies/item/versions | Same role split |
 | publish | POST admin/policies/item/versions/item/publish | Independent checker `bnpl:policies:publish:any` |
-| list-assignments/assign/expire-assignment | GET/POST admin/policy/assignments; PUT item/expiration | Checker `bnpl:policies:read:any` or `bnpl:policies:activate:any` |
+| list-assignments/assign/expire-assignment | GET/POST admin/policies/assignments; PUT item/expiration | Checker `bnpl:policies:read:any` or `bnpl:policies:activate:any` |
 
 Success is HTTP 200. Each of the three family configurations is independently
 validated on the server. If an operation has no command ID, keep its explicit

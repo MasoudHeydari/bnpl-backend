@@ -16,7 +16,7 @@
 | Participation HTTP | Merchant + admin panel routes; outbox notify; Kafka **request** consumer + `ReportProgress` removed |
 | Eligibility | Financing plan + purchase-channel request/approve/reject/suspend/revoke |
 | Admission | Merchant Reference commercial facts only; `BnplOutletAccess` allow flags ignored |
-| Routes | Hierarchical no-kebab: `/admin/merchant/participations`, `/admin/business/partners`, eligibility & agreement surfaces; permission contract covered |
+| Routes | Hierarchical no-kebab: `/admin/merchant/participation-requests`, `/admin/business-partners`, eligibility & agreement surfaces; permission contract covered |
 | Docs | EN/FA architecture: `merchant-participation-agreements.md` (+ `.fa.md`); partner/guarantee + Merchant README/Kafka notes updated |
 
 ## Key packages

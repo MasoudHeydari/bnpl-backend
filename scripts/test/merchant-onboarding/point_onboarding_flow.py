@@ -14,21 +14,21 @@ from lib import cli_style
 from lib.env_config import EnvConfigError, load_suite_env
 from lib.merchant_flow import FlowError, FlowSession, Operation, add_common_options, secure_output
 
-DRAFT = "/api/v1/merchant/onboarding-draft"
+DRAFT = "/api/v1/merchant/onboarding/draft"
 MERCHANT = "/api/v1/merchant"
 ADMIN = "/api/v1/admin/merchant"
 APPLICATION = MERCHANT + "/onboarding/applications/{draft_id}"
-ADMIN_APPLICATIONS = ADMIN + "/onboarding-applications"
+ADMIN_APPLICATIONS = ADMIN + "/onboarding/applications"
 OPERATIONS = {
     "open": Operation("POST", DRAFT, "merchant", idempotent=True),
     "new": Operation("POST", DRAFT + "?start_new=true", "merchant", idempotent=True),
-    "select": Operation("PUT", DRAFT + "/channel", "merchant", idempotent=True,
+    "select": Operation("PUT", DRAFT + "/sales-channel", "merchant", idempotent=True,
                         required=("draft_id", "expected_revision", "sales_channel_id")),
     "seal": Operation("POST", DRAFT + "/seal", "merchant", idempotent=True,
                       required=("draft_id", "expected_revision")),
     "status": Operation("GET", MERCHANT + "/onboarding/status", "merchant", query=("draft_id",)),
     "advance": Operation("POST", APPLICATION + "/advance", "merchant"),
-    "plans": Operation("POST", APPLICATION + "/plans", "merchant", idempotent=True,
+    "plans": Operation("POST", APPLICATION + "/financing-plans", "merchant", idempotent=True,
                        required=("plan_version_ids",)),
     "admin-list": Operation("GET", ADMIN_APPLICATIONS, "admin",
                             query=("external_merchant_id", "stage", "status", "limit", "after_id", "after_created_at", "order")),
@@ -37,18 +37,18 @@ OPERATIONS = {
                                query=("external_merchant_id", "before_revision", "limit")),
     "admin-review": Operation("POST", ADMIN_APPLICATIONS + "/{draft_id}/review", "admin", idempotent=True,
                               required=("external_merchant_id", "expected_review_revision", "action", "reason")),
-    "lifecycle": Operation("POST", MERCHANT + "/onboarding/points/{point_id}/lifecycle", "merchant", idempotent=True,
+    "lifecycle": Operation("POST", MERCHANT + "/acceptance-points/{point_id}/lifecycle", "merchant", idempotent=True,
                            required=("expected_revision", "status", "reason")),
-    "admin-lifecycle": Operation("POST", ADMIN + "/onboarding-points/{point_id}/lifecycle", "admin", idempotent=True,
+    "admin-lifecycle": Operation("POST", ADMIN + "/acceptance-points/{point_id}/lifecycle", "admin", idempotent=True,
                                  required=("external_merchant_id", "expected_revision", "status", "reason")),
     "document": Operation("GET", MERCHANT + "/agreements/{agreement_id}/document", "merchant", document=True),
     "accept-master": Operation("POST", MERCHANT + "/master-agreements/{agreement_id}/accept", "merchant", idempotent=True,
                                required=("accepted", "template_id", "template_version", "document_sha256")),
-    "accept-annex": Operation("POST", MERCHANT + "/point-annexes/{agreement_id}/accept", "merchant", idempotent=True,
+    "accept-annex": Operation("POST", MERCHANT + "/acceptance-point-annexes/{agreement_id}/accept", "merchant", idempotent=True,
                               required=("accepted", "template_id", "template_version", "document_sha256")),
-    "activate-point": Operation("POST", MERCHANT + "/onboarding/points/{point_id}/activate", "merchant", idempotent=True,
+    "activate-point": Operation("POST", MERCHANT + "/acceptance-points/{point_id}/activate", "merchant", idempotent=True,
                                 required=("expected_revision",)),
-    "publish": Operation("POST", MERCHANT + "/payment/links", "merchant", statuses=(201, 200), idempotent=True,
+    "publish": Operation("POST", MERCHANT + "/payment-links", "merchant", statuses=(201, 200), idempotent=True,
                          required=("point_id", "expected_activation_revision", "plan_id", "plan_version_id"), sensitive_response=True),
 }
 

@@ -56,5 +56,5 @@ import (
 // @Param x-auth-permissions header string true "Gateway permissions" example(bnpl:merchant:participations:manage:any)
 //
 //	@Security	PermissionAuth
-//	@Router	/api/v1/admin/merchant/participations/{id}/suspend [post]
+//	@Router	/api/v1/admin/merchant/participation-requests/{id}/suspend [post]
 func (rs *resource) suspend(c *gin.Context) { rs.participationStatus(c, rs.uc.Suspend) }

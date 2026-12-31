@@ -46,7 +46,7 @@ encoded in `CanTransitionTo`.
 
 ## Admin commands
 
-Base path: `/api/v1/admin/business/partners/{business_partner_id}/memberships`
+Base path: `/api/v1/admin/business-partners/{business_partner_id}/memberships`
 
 (`pkg/adapter/restful/gin/businesspartnerrs/resource.go`)
 
@@ -122,7 +122,7 @@ Effects are projected indirectly:
 - **Suspension** → repayments still allowed; UI should not hide limit/remaining
   capacity for education (see frontend credit summary section).
 - **After termination** → organizational credit rows trend to `not_assigned` on
-  `GET /api/v1/customer-credit` when organizational credit ended.
+  `GET /api/v1/credits` when organizational credit ended.
 
 ## Use-case package
 

@@ -167,7 +167,7 @@ func runHostedSEPAdmissionRequiresCommandBoundOTP(t *testing.T, afterOldExpiry b
 	key := uuid.NewString()
 	headers := map[string]string{header.IdempotencyKey: key}
 	body := prev.commandBody(model.SepRetryNeverDispatched)
-	issued := callFakePartnerCheckout(t, merchant.engine, fakePartnerRequest{method: http.MethodPost, path: hosted.path + "/otp", headers: headers, status: http.StatusOK, body: sepCommandJSON(t, body)})
+	issued := callFakePartnerCheckout(t, merchant.engine, fakePartnerRequest{method: http.MethodPost, path: hosted.path + "/otp-challenges", headers: headers, status: http.StatusOK, body: sepCommandJSON(t, body)})
 	var sent checkoutsessionrs.HostedExternalOTPSuccessSchema
 	require.NoError(t, json.Unmarshal(issued.Body.Bytes(), &sent))
 	require.True(t, sent.Data.OTPSent)

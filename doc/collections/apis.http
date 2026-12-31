@@ -255,7 +255,7 @@ Content-Type: application/json
 # Rejected while an unused OTP is valid, while otp_next_issue_at is still in the future,
 # or when otp_availability is issuance_blocked / locked / not_applicable.
 # Never creates FC operations.
-POST {{base_url}}/api/v1/checkout-sessions/{{runtime.checkout_session_id}}/otp
+POST {{base_url}}/api/v1/checkout-sessions/{{runtime.checkout_session_id}}/otp-challenges
 Accept: application/json
 Content-Type: application/json
 
@@ -303,7 +303,7 @@ Accept: application/json
 # Prerequisite: usually after Initiate; empty/denied states possible if none yet.
 # Auth: BNPL resolves the gateway-authenticated x-auth-subject-id through Customer.
 # The CRS account ID and verified national code remain separate from the local profile ID.
-GET {{base_url}}/api/v1/customer-credit
+GET {{base_url}}/api/v1/credits
 Accept: application/json
 x-auth-subject-id: {{customer.subject_id}}
 x-auth-tenant-id: {{auth.tenant_id}}
@@ -314,7 +314,7 @@ x-auth-permissions: bnpl:creditlimits:read:self
 # Ensures customer profile exists and assigns initial credit limit (or already_assigned).
 # Why: decisions/checkout need an active limit; empty body — subject is the customer.
 # Prerequisite: none beyond auth. Call before Decision create / Hosted Start as needed.
-POST {{base_url}}/api/v1/customer-credit/initiate
+POST {{base_url}}/api/v1/credit-requests
 Accept: application/json
 x-auth-subject-id: {{customer.subject_id}}
 x-auth-tenant-id: {{auth.tenant_id}}

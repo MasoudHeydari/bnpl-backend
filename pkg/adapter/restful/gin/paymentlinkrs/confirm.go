@@ -7,7 +7,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
 )
 
-// Confirm handles POST .../checkout/sessions/{session_token}/confirm.
+// Confirm handles POST .../checkout-sessions/{session_token}/confirm.
 //
 //	@Summary		Confirm payment-link checkout
 //	@Description	JWT customer confirms the selected evaluation generation without OTP. A Point confirmation is bound to the exact previously selected plan version and frozen terms. Point checkout requests also require a stable Idempotency-Key. Reconfirmation returns the updated Offer and no payment continuation.
@@ -54,7 +54,7 @@ import (
 //	@Header			500						{string}	X-Request-Id		"Always set: reuse inbound value or generate"
 //	@Header			500						{string}	X-Correlation-Id	"Always set: reuse inbound value or generate"
 //	@Security		PermissionAuth
-//	@Router			/api/v1/payment/links/{token}/checkout/sessions/{session_token}/confirm [post]
+//	@Router			/api/v1/payment-links/{token}/checkout-sessions/{session_token}/confirm [post]
 func (rs *resource) Confirm(c *gin.Context) {
 	if rs.tryConfirmPointCheckout(c) {
 		return

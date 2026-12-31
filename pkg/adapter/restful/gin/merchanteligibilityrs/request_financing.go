@@ -5,7 +5,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
 )
 
-// requestFinancing handles POST /api/v1/merchant/financingeligibilities.
+// requestFinancing handles POST /api/v1/merchant/financing-eligibilities.
 //
 //	@Summary		Request financing plan eligibility
 //	@Description	Requests the exact version reviewed by the authenticated merchant. An exact command replay returns the original response, even after version changes.
@@ -58,7 +58,7 @@ import (
 //	@Header		500	{string}	X-Request-Id	"Always set: reuse inbound value or generate"
 //	@Header		500	{string}	X-Correlation-Id	"Always set: reuse inbound value or generate"
 //	@Security		PermissionAuth
-//	@Router			/api/v1/merchant/financingeligibilities [post]
+//	@Router			/api/v1/merchant/financing-eligibilities [post]
 func (rs *resource) requestFinancing(c *gin.Context) {
 	input, ok := toRequestFinancingInput(c)
 	if !ok {

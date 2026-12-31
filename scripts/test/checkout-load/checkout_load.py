@@ -61,7 +61,7 @@ def main(argv: list[str] | None = None) -> int:
             raise FlowError("BNPL_CHECKOUT_CONFIRM_BODY must be a JSON object")
         client_options = dict(non_interactive=True, verbose=False, timeout=timeout)
         prefix = (
-            "/api/v1/payment/links/checkout/sessions" if channel == "payment_link"
+            "/api/v1/payment-links/checkout-sessions" if channel == "payment_link"
             else "/api/v1/checkout-sessions"
         )
         path = f"{prefix}/{token}"

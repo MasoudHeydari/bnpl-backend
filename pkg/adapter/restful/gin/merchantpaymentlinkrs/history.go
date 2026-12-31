@@ -7,7 +7,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
 )
 
-// History handles GET /api/v1/merchant/payment/links/{id}/history.
+// History handles GET /api/v1/merchant/payment-links/{id}/history.
 //
 //	@Summary		List merchant payment link history
 //	@Description	Returns version history for the authorized Outlet or published Point root chain. Point requires ALL_OUTLETS scope; unpublished Point links are excluded. Empty list is 200 when history is empty.
@@ -43,7 +43,7 @@ import (
 //	@Header			500					{string}	X-Request-Id		"Always set: reuse inbound value or generate"
 //	@Header			500					{string}	X-Correlation-Id	"Always set: reuse inbound value or generate"
 //	@Security		PermissionAuth
-//	@Router			/api/v1/merchant/payment/links/{id}/history [get]
+//	@Router			/api/v1/merchant/payment-links/{id}/history [get]
 func (rs *resource) History(c *gin.Context) {
 	input, ok := toHistoryInput(c)
 	if !ok {

@@ -25,7 +25,7 @@ class ResolveLoadTest(unittest.TestCase):
             session.return_value.last_exchange_seconds = 0.125
             self.assertEqual(resolve_load.main([]), 0)
             call = session.return_value.request.call_args
-            self.assertEqual(call.args, ("GET", "/api/v1/payment/links/" + token))
+            self.assertEqual(call.args, ("GET", "/api/v1/payment-links/" + token))
             self.assertNotIn("actor", call.kwargs)
             self.assertNotIn(token, output.getvalue())
             metrics = json.loads("{" + output.getvalue().split("{", 1)[1])

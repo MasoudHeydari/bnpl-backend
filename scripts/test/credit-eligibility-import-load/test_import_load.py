@@ -22,11 +22,11 @@ class ImportLoadTest(unittest.TestCase):
             "BNPL_LOAD_REQUESTS": "2", "BNPL_IMPORT_BATCH_SIZE": "3",
         }, clear=True):
             self.assertEqual(import_load.main(), 0)
-        actor_headers.assert_called_once_with("admin", "POST", "/api/v1/admin/credits/eligibility/import")
+        actor_headers.assert_called_once_with("admin", "POST", "/api/v1/admin/credits/eligibility-entries/import")
         self.assertEqual(local.request.call_count, 2)
         first, second = local.request.call_args_list
         for cmd in (first, second):
-            self.assertEqual(cmd.args, ("POST", "/api/v1/admin/credits/eligibility/import"))
+            self.assertEqual(cmd.args, ("POST", "/api/v1/admin/credits/eligibility-entries/import"))
             self.assertEqual(cmd.kwargs["actor"], "admin")
             self.assertEqual(len(cmd.kwargs["body"]), 3)
             self.assertEqual(set(cmd.kwargs["headers"]), {"Idempotency-Key"})
