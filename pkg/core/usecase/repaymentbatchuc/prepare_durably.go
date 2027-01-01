@@ -76,6 +76,10 @@ func (uc *UseCase) PrepareDurably(ctx context.Context, plan collectionpayment.Pl
 				return getErr
 			}
 
+			if err := plan.ValidateNewPaymentLimits(); err != nil {
+				return err
+			}
+
 			var createErr error
 			row, createErr = q.Create(ctx, row, ids)
 			return createErr

@@ -29,6 +29,7 @@ import (
 	financialcorefake "github.com/parstis/bnpl-backend/pkg/adapter/external/services/financialcore/fake"
 	"github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/clock"
 	"github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/identifier/uuidgen"
+	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/collectionpayment"
 	extcheckout "github.com/parstis/bnpl-backend/pkg/core/external/checkoutpayment"
 	extcollection "github.com/parstis/bnpl-backend/pkg/core/external/collectionpayment"
@@ -126,10 +127,10 @@ SELECT $1,$2,$3,customer_id,merchant_profile_id,installment_order,currency,princ
 }
 
 // Each Item represents a legitimate one-installment monthly contract in an
-// isolated schema. The API maximum is 50 Items across contracts; no single
+// isolated schema. The API maximum is 100 Items across contracts; no single
 // Financing Plan exceeds the product's one-month installment limit.
 func TestCollectionPerformanceItemCounts(t *testing.T) {
-	for _, n := range []int{1, 3, 5, 10, 20, 50} {
+	for _, n := range []int{1, 3, 5, 10, 20, 50, 99, 100} {
 		t.Run(fmt.Sprintf("items-%d", n), func(t *testing.T) {
 			seed := seedMonthlyCollectionFixtures(t, n)
 			f, clk, fc := seed.f, seed.clk, seed.fc
@@ -187,6 +188,23 @@ func TestCollectionPerformanceItemCounts(t *testing.T) {
 			var claimed int
 			require.NoError(t, f.pool.Pool.QueryRow(ctx, "SELECT count(*) FROM repayment_batch_installment_claims WHERE batch_id=$1 AND released_at IS NULL", row.ID).Scan(&claimed))
 			require.Equal(t, n, claimed)
+
+			if n == 100 {
+				// A larger selection is rejected before reading a single new
+				// installment or reserving a claim/dispatching to Financial Core.
+				t.Run("101-items-rejected", func(t *testing.T) {
+					oversized := append(slices.Clone(selected), model.InstallmentID(uuid.New()))
+					_, err := uc.CreateForCustomer(ctx, model.ExternalSubjectID(subject), oversized, uuid.NewString())
+					var public *cerr.Error
+					require.ErrorAs(t, err, &public)
+					require.Equal(t, cerr.CodeInvalidArgument, public.Code)
+					require.Equal(t, "PAYMENT_LIMIT_EXCEEDED", public.Details.Violations[0].Code)
+					require.EqualValues(t, 1, port.calls.Load())
+					var active int
+					require.NoError(t, f.pool.Pool.QueryRow(ctx, "SELECT count(*) FROM repayment_batch_installment_claims WHERE batch_id=$1 AND released_at IS NULL", row.ID).Scan(&active))
+					require.Equal(t, 100, active)
+				})
+			}
 
 			if n == 3 {
 				t.Run("replay-selection", func(t *testing.T) {

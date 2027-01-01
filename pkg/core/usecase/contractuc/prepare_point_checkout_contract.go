@@ -6,6 +6,7 @@ import (
 
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
+	paymentlimitsv1 "github.com/parstis/bnpl-backend/pkg/core/policy/staticpolicy/paymentlimits/v1"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/agreementuc"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/merchantsettlementuc"
@@ -218,6 +219,12 @@ func (uc *UseCase) persistPreparedPointContract(
 	now := uc.clock.Now().UTC()
 	if err := validateAllocationForContract(input.Checkout.CustomerID, a, now); err != nil {
 		return CreateContractOutput{}, err
+	}
+
+	if assessment.plan.InitialPaymentRequired {
+		if err := paymentlimitsv1.ValidateAmount(a.Currency, assessment.PayableNow); err != nil {
+			return CreateContractOutput{}, err
+		}
 	}
 
 	principal := assessment.plan.ReceivableAmountMinor

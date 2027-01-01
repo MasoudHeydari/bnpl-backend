@@ -14,6 +14,7 @@ import (
 	extcollection "github.com/parstis/bnpl-backend/pkg/core/external/collectionpayment"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/permission"
+	paymentlimitsv1 "github.com/parstis/bnpl-backend/pkg/core/policy/staticpolicy/paymentlimits/v1"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/repaymentbatchuc"
 )
@@ -84,7 +85,7 @@ func input(c *gin.Context) (uuid.UUID, permission.AuthContext, bool) {
 // customer obligations, validates their payable amounts and resolves FC
 // economic references using a trusted service, never customer-supplied rules.
 type createRequest struct {
-	InstallmentIDs []string `json:"installment_ids" binding:"required,min=1,max=50"`
+	InstallmentIDs []string `json:"installment_ids" binding:"required,min=1"`
 }
 
 func toStatusResponse(row repo.RepaymentBatchRow) statusResponse {
@@ -118,6 +119,11 @@ func toCreateParams(c *gin.Context) (model.ExternalSubjectID, []model.Installmen
 
 	var req createRequest
 	if !serdser.Bind(c, &req, binding.JSON) {
+		return model.ExternalSubjectID{}, nil, "", false
+	}
+
+	if err := paymentlimitsv1.ValidateItemCount(len(req.InstallmentIDs)); err != nil {
+		serdser.SerErr(c, err)
 		return model.ExternalSubjectID{}, nil, "", false
 	}
 

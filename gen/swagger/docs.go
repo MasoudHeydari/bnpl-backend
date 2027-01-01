@@ -53269,16 +53269,16 @@ const docTemplate = `{
         "model.MerchantAcceptancePointStatus": {
             "type": "string",
             "enum": [
-                "pending_readiness",
                 "active",
                 "suspended",
-                "terminated"
+                "terminated",
+                "pending_readiness"
             ],
             "x-enum-varnames": [
-                "PendingReadinessAcceptancePointStatus",
                 "ActiveAcceptancePointStatus",
                 "SuspendedAcceptancePointStatus",
-                "TerminatedAcceptancePointStatus"
+                "TerminatedAcceptancePointStatus",
+                "PendingReadinessAcceptancePointStatus"
             ]
         },
         "model.MerchantCommercialStatus": {
@@ -54812,7 +54812,7 @@ const docTemplate = `{
             "properties": {
                 "installment_ids": {
                     "type": "array",
-                    "maxItems": 50,
+                    "maxItems": 100,
                     "minItems": 1,
                     "items": {
                         "type": "string"

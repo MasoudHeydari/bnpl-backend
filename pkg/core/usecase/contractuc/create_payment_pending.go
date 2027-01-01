@@ -9,6 +9,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/checkout"
+	paymentlimitsv1 "github.com/parstis/bnpl-backend/pkg/core/policy/staticpolicy/paymentlimits/v1"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 )
 
@@ -171,6 +172,10 @@ func (uc *UseCase) createPaymentPending(
 					}
 
 					payableNow := cashAmounts[first.ID]
+
+					if err := paymentlimitsv1.ValidateAmount(allocation.Currency, payableNow); err != nil {
+						return err
+					}
 
 					if err = validateInstallmentSchedule(
 						installments,

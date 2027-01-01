@@ -10,6 +10,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/collectionpayment"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
+	paymentlimitsv1 "github.com/parstis/bnpl-backend/pkg/core/policy/staticpolicy/paymentlimits/v1"
 	"github.com/parstis/bnpl-backend/pkg/core/policy/staticpolicy/repaymentselection"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 )
@@ -110,9 +111,6 @@ func (uc *UseCase) createForCustomer(
 	single *singlePaymentSelection,
 ) (repo.RepaymentBatchRow, error) {
 	const op = "repaymentbatchuc.UseCase.createForCustomer"
-	// No artificial upper bound: a customer must be able to settle every overdue
-	// obligation in one accepted snapshot. Collections policy must prevent
-	// extreme overdue accumulation upstream; repayment itself must not omit debt.
 	if subject.IsZero() || key == "" || len(key) > 256 || len(selected) == 0 {
 		return repo.RepaymentBatchRow{}, cerr.InvalidArgument(fmt.Errorf("%s: invalid selection or idempotency key", op))
 	}
@@ -171,6 +169,10 @@ func (uc *UseCase) createForCustomer(
 
 		if !cerr.IsCode(loadErr, cerr.CodeResourceNotFound) {
 			return loadErr
+		}
+
+		if err := paymentlimitsv1.ValidateItemCount(len(selected)); err != nil {
+			return err
 		}
 
 		// Selection is customer-wide, not product-scoped: overdue debt from
@@ -387,6 +389,10 @@ func (uc *UseCase) createForCustomer(
 		plan.TotalMinor += obligation.PayableMinor
 		plan.Items = append(plan.Items, item)
 	}
+	if err := plan.ValidateNewPaymentLimits(); err != nil {
+		return repo.RepaymentBatchRow{}, err
+	}
+
 	if err := plan.Validate(); err != nil {
 		return repo.RepaymentBatchRow{}, cerr.InvalidArgument(fmt.Errorf("%s: invalid authorized plan: %w", op, err))
 	}

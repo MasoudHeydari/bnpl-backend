@@ -7,6 +7,7 @@ import (
 
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
+	paymentlimitsv1 "github.com/parstis/bnpl-backend/pkg/core/policy/staticpolicy/paymentlimits/v1"
 	repaymentpriorityv1 "github.com/parstis/bnpl-backend/pkg/core/policy/staticpolicy/repaymentpriority/v1"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 )
@@ -225,6 +226,10 @@ func (uc *UseCase) CreatePaymentAttempt(
 					}
 
 					payableAmount := cash.AmountMinor
+
+					if err := paymentlimitsv1.ValidateAmount(installmentRow.Currency, payableAmount); err != nil {
+						return err
+					}
 
 					if amountErr := model.ValidatePositiveAmountMinor(payableAmount); amountErr != nil {
 						// Programming invariant: payable amount was already confirmed non-zero.

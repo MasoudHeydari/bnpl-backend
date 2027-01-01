@@ -5,7 +5,11 @@ import (
 )
 
 // Schema-only wrappers for the generated Swagger API contract.
-type CreateBatchRequestSchema createRequest
+// The schema literal is required by Swaggo. TestPaymentLimitSwaggerContract
+// checks it against the versioned Core policy; runtime uses that policy directly.
+type CreateBatchRequestSchema struct {
+	InstallmentIDs []string `json:"installment_ids" binding:"required,min=1,max=100"`
+}
 
 type RetryBatchRequestSchema retryRequest
 
