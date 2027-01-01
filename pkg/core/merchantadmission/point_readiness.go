@@ -82,7 +82,7 @@ func AssessPointReadiness(facts PointReadinessFacts) PointReadiness {
 		return report
 	}
 
-	if p.Status != model.PendingReadinessAcceptancePointStatus {
+	if p.ChannelSuspended || p.Status != model.PendingReadinessAcceptancePointStatus {
 		report.PointBlockers = append(report.PointBlockers, PointReadinessLocalDenied)
 	}
 

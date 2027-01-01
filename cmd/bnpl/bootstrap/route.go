@@ -51,9 +51,10 @@ func (a *App) RegisterRoutes(e *gin.Engine) error {
 	if a.UseCases.DevelopmentOnboardingDrafts != nil {
 		developmentMasterDrafts = merchantonboardingdraftrp.New()
 		developmentPoints = merchantparticipationrs.DevelopmentPointRepositories{
-			Profiles: a.Repos.MerchantProfile,
-			Points:   merchantacceptancepointrp.New(),
-			Plans:    a.Repos.FinancingPlan,
+			Profiles:            a.Repos.MerchantProfile,
+			Points:              merchantacceptancepointrp.New(),
+			Plans:               a.Repos.FinancingPlan,
+			SchedulePointResume: merchantonboardingdraftrp.SchedulePointResumeContinuation,
 		}
 		var err error
 		wizardStatus, err = merchantparticipationuc.NewOnboardingWizardReader(

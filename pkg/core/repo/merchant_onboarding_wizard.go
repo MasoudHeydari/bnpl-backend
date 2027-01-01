@@ -30,15 +30,17 @@ type OnboardingWizardProfile struct {
 }
 
 type OnboardingWizardPoint struct {
-	ID                model.MerchantAcceptancePointID     `json:"id" swaggertype:"string" format:"uuid"`
-	Channel           model.ExternalSalesChannelID        `json:"sales_channel_id" swaggertype:"string"`
-	Status            model.MerchantAcceptancePointStatus `json:"status"`
-	LifecycleRevision int64                               `json:"lifecycle_revision"`
-	Selected          bool                                `json:"selected"`
-	Eligibility       []OnboardingWizardEligibility       `json:"eligibility"`
-	Annexes           []OnboardingWizardDocument          `json:"annexes"`
-	EverActivated     bool                                `json:"ever_activated"`
-	PaymentLinks      OnboardingWizardPaymentLinks        `json:"payment_links"`
+	ID                     model.MerchantAcceptancePointID     `json:"id" swaggertype:"string" format:"uuid"`
+	Channel                model.ExternalSalesChannelID        `json:"sales_channel_id" swaggertype:"string"`
+	Status                 model.MerchantAcceptancePointStatus `json:"status"`
+	LifecycleRevision      int64                               `json:"lifecycle_revision"`
+	Selected               bool                                `json:"selected"`
+	Eligibility            []OnboardingWizardEligibility       `json:"eligibility"`
+	Annexes                []OnboardingWizardDocument          `json:"annexes"`
+	ChannelSuspended       bool                                `json:"administratively_suspended"`
+	ChannelActivationStale bool                                `json:"channel_activation_stale"`
+	EverActivated          bool                                `json:"ever_activated"`
+	PaymentLinks           OnboardingWizardPaymentLinks        `json:"payment_links"`
 	// Destination is private evidence for validating the selected Point's current FC observation.
 	Destination *model.SettlementDestinationReference `json:"settlement_destination"`
 }

@@ -91,13 +91,14 @@ func (p MerchantAcceptancePoint) NewTransition(
 // approval, point-scoped policy versions and provider observations. It is not
 // a signed merchant authorization or a reservation of the payout destination.
 type PointActivationEvidence struct {
-	Plans                    []PointActivationPlanEvidence  `json:"plans"`
-	Master                   PointOfferAgreementFreeze      `json:"master"`
-	MasterConsentCommandID   uuid.UUID                      `json:"master_consent_command_id"`
-	MerchantReferenceVersion int64                          `json:"merchant_reference_version"`
-	MerchantObservedAt       time.Time                      `json:"merchant_observed_at"`
-	Channel                  SalesChannelSnapshot           `json:"channel"`
-	SettlementDestination    SettlementDestinationReference `json:"settlement_destination"`
+	Plans                       []PointActivationPlanEvidence  `json:"plans"`
+	Master                      PointOfferAgreementFreeze      `json:"master"`
+	MasterConsentCommandID      uuid.UUID                      `json:"master_consent_command_id"`
+	ChannelSuspensionGeneration int64                          `json:"channel_suspension_generation"`
+	MerchantReferenceVersion    int64                          `json:"merchant_reference_version"`
+	MerchantObservedAt          time.Time                      `json:"merchant_observed_at"`
+	Channel                     SalesChannelSnapshot           `json:"channel"`
+	SettlementDestination       SettlementDestinationReference `json:"settlement_destination"`
 }
 
 // NewActivation is the only constructor for an active lifecycle event. Its
@@ -111,7 +112,8 @@ func (p MerchantAcceptancePoint) NewActivation(
 ) (MerchantAcceptancePointTransition, error) {
 	if p.ID.IsZero() || p.MerchantProfileID.IsZero() || actor.IsZero() ||
 		commandID == uuid.Nil || at.IsZero() || p.LifecycleRevision < 0 ||
-		p.LifecycleRevision == math.MaxInt64 || p.Status != PendingReadinessAcceptancePointStatus ||
+		p.LifecycleRevision == math.MaxInt64 || p.Status != PendingReadinessAcceptancePointStatus || p.ChannelSuspended ||
+		evidence.ChannelSuspensionGeneration != p.ChannelSuspensionGeneration ||
 		!evidence.Master.valid() || evidence.MasterConsentCommandID == uuid.Nil ||
 		!validPointActivationBundle(evidence) ||
 		evidence.MerchantReferenceVersion <= 0 || evidence.MerchantObservedAt.IsZero() || evidence.MerchantObservedAt.After(at) ||

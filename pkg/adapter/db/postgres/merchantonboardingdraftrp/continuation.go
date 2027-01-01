@@ -168,6 +168,21 @@ func ScheduleReviewContinuation(ctx context.Context, tx repo.Tx, event model.Onb
 		return cerr.Conflict(model.ErrInvalidOnboardingReview)
 	}
 
+	return scheduleApplicationContinuation(ctx, queryer, event.MerchantID, event.DraftID, facts, event.OccurredAt, disposition)
+}
+
+// scheduleApplicationContinuation reuses existing scoped queue generations for
+// approved application review or approved Point reactivation.
+func scheduleApplicationContinuation(
+	ctx context.Context,
+	queryer *postgres.Tx,
+	owner model.ExternalMerchantID,
+	draftID model.MerchantOnboardingDraftID,
+	facts repo.OnboardingWizardSnapshot,
+	at time.Time,
+	disposition repo.OnboardingContinuationDisposition,
+) error {
+	const op = "merchantonboardingdraftrp.scheduleApplicationContinuation"
 	// Invalidate earlier pending work, including claims with outstanding
 	// provider reads. The final stage fence checks this generation under the
 	// same Merchant lock before any authoritative write.
@@ -177,9 +192,9 @@ func ScheduleReviewContinuation(ctx context.Context, tx repo.Tx, event model.Onb
 	if _, err := queryer.Exec(
 		ctx,
 		fence,
-		event.DraftID,
+		draftID,
 		disposition,
-		event.OccurredAt,
+		at,
 	); err != nil {
 		return fmt.Errorf("%s: fence previous work: %w", op, postgres.MapError(err))
 	}
@@ -208,9 +223,9 @@ func ScheduleReviewContinuation(ctx context.Context, tx repo.Tx, event model.Onb
 		wake,
 		facts.Master.ID,
 		facts.Profile.ID,
-		event.DraftID,
-		event.OccurredAt,
-		event.MerchantID,
+		draftID,
+		at,
+		owner,
 	)
 	if err != nil {
 		return fmt.Errorf("%s: wake application: %w", op, postgres.MapError(err))
@@ -220,4 +235,93 @@ func ScheduleReviewContinuation(ctx context.Context, tx repo.Tx, event model.Onb
 	}
 
 	return nil
+}
+
+// SchedulePointResumeContinuation selects the actual activation's immutable
+// Annex origin (or a single unambiguous exact sealed application). It never
+// chooses the latest unrelated Merchant draft or manufactures acceptance.
+func SchedulePointResumeContinuation(ctx context.Context, tx repo.Tx, point model.MerchantAcceptancePoint, at time.Time) error {
+	const op = "merchantonboardingdraftrp.SchedulePointResumeContinuation"
+	queryer := postgres.MustTx(tx)
+	type origin struct {
+		ID model.MerchantOnboardingDraftID `db:"id"`
+	}
+	const query = `WITH latest AS (
+        SELECT activation_evidence FROM merchant_acceptance_point_lifecycle
+        WHERE acceptance_point_id=$1 AND to_status='active' ORDER BY revision DESC LIMIT 1
+    ) SELECT DISTINCT d.id FROM latest
+      CROSS JOIN LATERAL jsonb_array_elements(latest.activation_evidence->'plans') proof
+      JOIN agreements a ON a.id::text=proof #>> '{annex,ID}' AND a.acceptance_point_id=$1
+      JOIN merchant_onboarding_drafts d ON d.id=a.onboarding_origin_draft_id
+          AND d.revision=a.onboarding_origin_draft_revision AND d.sealed_at IS NOT NULL
+      WHERE d.external_merchant_id=$2 AND d.selected_channel_id=$3
+        AND d.submission_snapshot #>> '{Channel,DestinationRevision}'=$4
+      LIMIT 2`
+	origins, err := postgres.QueryAll[origin](
+		ctx,
+		queryer,
+		op,
+		query,
+		point.ID,
+		point.SalesChannel.ExternalMerchantID,
+		point.SalesChannel.ID,
+		point.SalesChannel.DestinationRevision,
+	)
+	if err != nil {
+		return err
+	}
+
+	var draftID model.MerchantOnboardingDraftID
+	switch len(origins) {
+	case 1:
+		draftID = origins[0].ID
+
+	case 0:
+		draftsQ := New().Tx(tx)
+		draft, err := draftsQ.GetSealedByChannel(ctx, point.SalesChannel.ExternalMerchantID, point.SalesChannel.ID, point.SalesChannel.DestinationRevision)
+		if cerr.IsCode(err, cerr.CodeConflict) || cerr.IsCode(err, cerr.CodeResourceNotFound) {
+			// No exact application authority: preserve pending readiness.
+			return nil
+		}
+
+		if err != nil {
+			return err
+		}
+
+		draftID = draft.ID
+
+	default:
+		return nil
+	}
+
+	facts, err := ReadWizardSnapshotTx(ctx, tx, point.SalesChannel.ExternalMerchantID, at, draftID)
+	if err != nil {
+		return err
+	}
+
+	if facts.Draft == nil || facts.Draft.ID != draftID || facts.Profile == nil ||
+		facts.Profile.ID != point.MerchantProfileID || facts.Review != nil && facts.Review.Status.BlocksAdvance() {
+		return nil
+	}
+
+	selected := false
+	for _, candidate := range facts.Points {
+		if candidate.Selected && candidate.ID == point.ID {
+			selected = true
+			break
+		}
+	}
+	if !selected {
+		return nil
+	}
+
+	return scheduleApplicationContinuation(
+		ctx,
+		queryer,
+		point.SalesChannel.ExternalMerchantID,
+		draftID,
+		facts,
+		at,
+		repo.OnboardingContinuationStale,
+	)
 }

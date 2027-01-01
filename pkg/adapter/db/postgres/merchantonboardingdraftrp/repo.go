@@ -3,8 +3,12 @@ package merchantonboardingdraftrp
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"time"
+
+	"github.com/jackc/pgerrcode"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres"
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
@@ -212,6 +216,9 @@ func (q writer) SelectChannel(ctx context.Context, selection repo.MerchantOnboar
 		selection.At,
 	)
 	if err != nil {
+		if held := draftChannelSuspensionError(err); held != nil {
+			return model.MerchantOnboardingDraft{}, held
+		}
 		if cerr.IsCode(err, cerr.CodeResourceNotFound) {
 			return model.MerchantOnboardingDraft{}, cerr.Conflict(model.ErrInvalidOnboardingDraft)
 		}
@@ -256,6 +263,9 @@ func (q writer) Seal(
 		actor,
 	)
 	if err != nil {
+		if held := draftChannelSuspensionError(err); held != nil {
+			return model.MerchantOnboardingDraft{}, held
+		}
 		if cerr.IsCode(err, cerr.CodeResourceNotFound) {
 			return model.MerchantOnboardingDraft{}, cerr.Conflict(model.ErrOnboardingDraftChanged)
 		}
@@ -264,4 +274,18 @@ func (q writer) Seal(
 	}
 
 	return r.draft()
+}
+
+// draftChannelSuspensionError preserves a specific, authoritative database
+// hold rejection without treating unrelated validation or retryable failures
+// as administrative restrictions.
+func draftChannelSuspensionError(err error) error {
+	var pgErr *pgconn.PgError
+	if !errors.As(err, &pgErr) || pgErr.Code != pgerrcode.CheckViolation || pgErr.ConstraintName != "guard_merchant_onboarding_draft" {
+		return nil
+	}
+	const key = "error.point_channel_administratively_suspended"
+	return cerr.NewPublic(cerr.CodeConflict, key, errors.Join(model.ErrAdministrativePointSuspension, err), cerr.Details{
+		Violations: []cerr.Violation{{Code: "POINT_CHANNEL_ADMINISTRATIVELY_SUSPENDED", MessageKey: key}},
+	})
 }

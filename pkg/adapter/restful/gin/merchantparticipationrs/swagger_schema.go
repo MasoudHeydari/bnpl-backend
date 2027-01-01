@@ -127,3 +127,18 @@ type onboardingSalesChannelsEnvelope struct {
 	Data onboardingSalesChannelsResponse `json:"data"`
 	Meta serdser.SuccessMetaNoPagination `json:"meta"`
 }
+
+type pointGovernanceEnvelope struct {
+	Data pointGovernanceResponse         `json:"data"`
+	Meta serdser.SuccessMetaNoPagination `json:"meta"`
+}
+
+type pointSuspensionReviewEnvelope struct {
+	Data pointSuspensionReviewResponse   `json:"data"`
+	Meta serdser.SuccessMetaNoPagination `json:"meta"`
+}
+
+type adminPointSuspensionReviewListEnvelope struct {
+	Data []adminPointSuspensionReviewItemResponse `json:"data"`
+	Meta serdser.SuccessMetaKeyset                `json:"meta"`
+}

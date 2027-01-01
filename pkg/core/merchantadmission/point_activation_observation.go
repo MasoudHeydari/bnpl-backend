@@ -301,7 +301,7 @@ func validPointObservationScope(
 ) bool {
 	return !scope.MerchantProfileID.IsZero() && !scope.ExternalMerchantID.IsZero() && !scope.AcceptancePointID.IsZero() &&
 		point.MerchantProfileID == scope.MerchantProfileID && point.ID == scope.AcceptancePointID &&
-		point.LifecycleRevision >= 0 && point.Status == requiredStatus &&
+		point.LifecycleRevision >= 0 && !point.ChannelSuspended && point.Status == requiredStatus &&
 		point.SalesChannel.ValidateBinding(scope.ExternalMerchantID, point.SalesChannel.ID) == nil
 }
 

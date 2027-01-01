@@ -401,8 +401,10 @@ CREATE TABLE IF NOT EXISTS decisions (
     ),
     CONSTRAINT chk_decisions_actor_type CHECK (
         actor_type IN ('system', 'admin')
-        OR (actor_type = 'merchant' AND target_type = 'merchant_acceptance_point'
-            AND type IN ('restriction', 'membership') AND actor_id IS NOT NULL)
+        OR (
+            actor_type = 'merchant' AND target_type = 'merchant_acceptance_point'
+            AND type IN ('restriction', 'membership') AND actor_id IS NOT NULL
+        )
     ),
     CONSTRAINT chk_decisions_jurisdiction CHECK (jurisdiction IN ('IR')),
     CONSTRAINT chk_decisions_text_lengths CHECK (
@@ -1670,14 +1672,33 @@ CREATE TABLE merchant_acceptance_point_lifecycle (
     actor_tenant_id uuid NOT NULL CHECK (actor_tenant_id <> '00000000-0000-0000-0000-000000000000'::uuid),
     actor_context_id uuid NOT NULL CHECK (actor_context_id <> '00000000-0000-0000-0000-000000000000'::uuid),
     decision_id uuid NOT NULL UNIQUE REFERENCES decisions (id),
-    reason_code text NOT NULL CHECK (reason_code IN ('POINT_ACTIVATED', 'POINT_SUSPENDED', 'POINT_RESUMED', 'POINT_TERMINATED')),
+    reason_code text NOT NULL CHECK (
+        reason_code IN ('POINT_ACTIVATED', 'POINT_SUSPENDED', 'POINT_RESUMED', 'POINT_TERMINATED')
+    ),
     public_reason text NOT NULL CHECK (char_length(public_reason) <= 500),
-    internal_note text NOT NULL CHECK (char_length(internal_note) <= 500 AND (actor_type = 'admin' OR internal_note = '')),
+    internal_note text NOT NULL CHECK (
+        char_length(internal_note) <= 500 AND (actor_type = 'admin' OR internal_note = '')
+    ),
     CONSTRAINT chk_point_lifecycle_actor_reason CHECK (
         (to_status = 'active' AND actor_type = 'system' AND reason_code = 'POINT_ACTIVATED')
-        OR (to_status = 'suspended' AND actor_type IN ('admin', 'merchant') AND reason_code = 'POINT_SUSPENDED' AND btrim(public_reason) <> '')
-        OR (to_status = 'pending_readiness' AND actor_type IN ('admin', 'merchant') AND reason_code = 'POINT_RESUMED' AND btrim(public_reason) <> '')
-        OR (to_status = 'terminated' AND actor_type IN ('admin', 'merchant') AND reason_code = 'POINT_TERMINATED' AND btrim(public_reason) <> '')
+        OR (
+            to_status = 'suspended'
+            AND actor_type IN ('admin', 'merchant')
+            AND reason_code = 'POINT_SUSPENDED'
+            AND btrim(public_reason) <> ''
+        )
+        OR (
+            to_status = 'pending_readiness'
+            AND actor_type IN ('admin', 'merchant')
+            AND reason_code = 'POINT_RESUMED'
+            AND btrim(public_reason) <> ''
+        )
+        OR (
+            to_status = 'terminated'
+            AND actor_type IN ('admin', 'merchant')
+            AND reason_code = 'POINT_TERMINATED'
+            AND btrim(public_reason) <> ''
+        )
     ),
     command_id uuid NOT NULL CHECK (command_id <> '00000000-0000-0000-0000-000000000000'::uuid),
     occurred_at timestamptz NOT NULL CHECK (
@@ -1705,6 +1726,211 @@ CREATE TABLE merchant_acceptance_point_lifecycle (
         ))
     )
 );
+
+-- Administrative suspension is scoped to the authoritative Merchant channel,
+-- not to one destination revision or the browser's draft/Point identifier.
+CREATE TABLE merchant_point_channel_suspensions (
+    decision_id uuid PRIMARY KEY REFERENCES decisions (id),
+    acceptance_point_id uuid NOT NULL,
+    merchant_profile_id uuid NOT NULL,
+    external_merchant_id uuid NOT NULL,
+    external_sales_channel_id text NOT NULL CHECK (external_sales_channel_id <> ''),
+    point_revision bigint NOT NULL CHECK (point_revision > 0),
+    generation bigint NOT NULL CHECK (generation > 0),
+    actor_subject_id uuid NOT NULL CHECK (actor_subject_id <> '00000000-0000-0000-0000-000000000000'::uuid),
+    actor_tenant_id uuid NOT NULL CHECK (actor_tenant_id <> '00000000-0000-0000-0000-000000000000'::uuid),
+    actor_context_id uuid NOT NULL CHECK (actor_context_id <> '00000000-0000-0000-0000-000000000000'::uuid),
+    public_reason text NOT NULL CHECK (char_length(public_reason) BETWEEN 1 AND 500 AND btrim(public_reason) <> ''),
+    internal_note text NOT NULL CHECK (char_length(internal_note) <= 500),
+    created_at timestamptz NOT NULL,
+    released_decision_id uuid UNIQUE REFERENCES decisions (id),
+    released_at timestamptz,
+    FOREIGN KEY (acceptance_point_id, merchant_profile_id, external_merchant_id)
+    REFERENCES merchant_acceptance_points (id, merchant_profile_id, external_merchant_id),
+    FOREIGN KEY (acceptance_point_id, point_revision)
+    REFERENCES merchant_acceptance_point_lifecycle (acceptance_point_id, revision),
+    CHECK (
+        (released_decision_id IS NULL AND released_at IS NULL)
+        OR (released_decision_id IS NOT NULL AND released_at >= created_at)
+    )
+);
+CREATE UNIQUE INDEX uq_point_channel_suspension_generation
+ON merchant_point_channel_suspensions (external_merchant_id, external_sales_channel_id, generation);
+CREATE UNIQUE INDEX uq_open_point_channel_suspension
+ON merchant_point_channel_suspensions (external_merchant_id, external_sales_channel_id)
+WHERE released_decision_id IS NULL;
+
+-- A denied review never reopens its immutable historical outcome. A new
+-- request must reference the same still-open suspension generation.
+CREATE TABLE merchant_point_suspension_reviews (
+    id uuid PRIMARY KEY CHECK (id <> '00000000-0000-0000-0000-000000000000'::uuid),
+    suspension_decision_id uuid NOT NULL REFERENCES merchant_point_channel_suspensions (decision_id),
+    requester_subject_id uuid NOT NULL CHECK (requester_subject_id <> '00000000-0000-0000-0000-000000000000'::uuid),
+    requester_tenant_id uuid NOT NULL CHECK (requester_tenant_id <> '00000000-0000-0000-0000-000000000000'::uuid),
+    requester_context_id uuid NOT NULL CHECK (requester_context_id <> '00000000-0000-0000-0000-000000000000'::uuid),
+    explanation text NOT NULL CHECK (char_length(explanation) BETWEEN 1 AND 500 AND btrim(explanation) <> ''),
+    requested_at timestamptz NOT NULL,
+    resolution_decision_id uuid UNIQUE REFERENCES decisions (id),
+    resolution text CHECK (resolution IN ('approved', 'rejected')),
+    reviewer_subject_id uuid,
+    reviewer_tenant_id uuid,
+    reviewer_context_id uuid,
+    public_reason text,
+    internal_note text,
+    resolved_at timestamptz,
+    CONSTRAINT chk_point_suspension_review_resolution CHECK (
+        (
+            resolution IS NULL AND resolution_decision_id IS NULL AND reviewer_subject_id IS NULL
+            AND reviewer_tenant_id IS NULL AND reviewer_context_id IS NULL
+            AND public_reason IS NULL AND internal_note IS NULL AND resolved_at IS NULL
+        )
+        OR (
+            resolution IS NOT NULL AND resolution_decision_id IS NOT NULL AND reviewer_subject_id IS NOT NULL
+            AND reviewer_tenant_id IS NOT NULL AND reviewer_context_id IS NOT NULL
+            AND public_reason IS NOT NULL AND char_length(public_reason) BETWEEN 1 AND 500
+            AND btrim(public_reason) <> '' AND internal_note IS NOT NULL AND char_length(internal_note) <= 500
+            AND resolved_at IS NOT NULL AND resolved_at >= requested_at
+        )
+    )
+);
+CREATE UNIQUE INDEX uq_open_point_suspension_review ON merchant_point_suspension_reviews (suspension_decision_id)
+WHERE resolution_decision_id IS NULL;
+CREATE INDEX idx_point_suspension_review_history
+ON merchant_point_suspension_reviews (suspension_decision_id, requested_at DESC, id DESC);
+CREATE INDEX idx_point_suspension_review_queue ON merchant_point_suspension_reviews (requested_at DESC, id DESC);
+
+CREATE OR REPLACE FUNCTION bnpl.merchant_point_channel_held(owner_id uuid, channel_id text) RETURNS boolean
+LANGUAGE sql STABLE SET search_path = pg_catalog, bnpl AS $body$
+    SELECT EXISTS (
+        SELECT 1 FROM bnpl.merchant_point_channel_suspensions s
+        WHERE s.external_merchant_id = owner_id AND s.external_sales_channel_id = channel_id
+          AND s.released_decision_id IS NULL
+    )
+$body$;
+
+-- Every administrative hold changes the channel's security generation.
+-- A release does not restore a previous activation or its published links.
+CREATE OR REPLACE FUNCTION bnpl.merchant_point_channel_generation(owner_id uuid, channel_id text) RETURNS bigint
+LANGUAGE sql STABLE SET search_path = pg_catalog, bnpl AS $body$
+    SELECT COALESCE((
+        SELECT s.generation FROM bnpl.merchant_point_channel_suspensions s
+        WHERE s.external_merchant_id = owner_id AND s.external_sales_channel_id = channel_id
+        ORDER BY s.generation DESC LIMIT 1
+    ), 0)
+$body$;
+
+CREATE OR REPLACE FUNCTION bnpl.guard_point_channel_binding() RETURNS trigger
+LANGUAGE plpgsql SET search_path = pg_catalog, bnpl AS $body$
+BEGIN
+    PERFORM 1 FROM bnpl.merchant_profiles WHERE id = NEW.merchant_profile_id FOR NO KEY UPDATE;
+    IF bnpl.merchant_point_channel_held(NEW.external_merchant_id, NEW.external_sales_channel_id) THEN
+        RAISE EXCEPTION 'administrative channel suspension prevents a new Point'
+            USING ERRCODE = '23514', CONSTRAINT = 'guard_point_channel_binding';
+    END IF;
+    RETURN NEW;
+END;
+$body$;
+CREATE TRIGGER guard_point_channel_binding BEFORE INSERT ON merchant_acceptance_points
+FOR EACH ROW EXECUTE FUNCTION bnpl.guard_point_channel_binding();
+
+CREATE OR REPLACE FUNCTION bnpl.guard_point_channel_suspension() RETURNS trigger
+LANGUAGE plpgsql SET search_path = pg_catalog, bnpl AS $body$
+BEGIN
+    IF TG_OP = 'DELETE' THEN
+        RAISE EXCEPTION 'point suspension history is immutable' USING ERRCODE = '23514';
+    END IF;
+    PERFORM 1 FROM bnpl.merchant_profiles WHERE id = NEW.merchant_profile_id FOR NO KEY UPDATE;
+    IF TG_OP = 'INSERT' THEN
+        NEW.generation := bnpl.merchant_point_channel_generation(NEW.external_merchant_id, NEW.external_sales_channel_id) + 1;
+        IF NEW.released_decision_id IS NOT NULL OR NEW.released_at IS NOT NULL OR NOT EXISTS (
+            SELECT 1 FROM bnpl.merchant_acceptance_points p
+            JOIN LATERAL (
+                SELECT e.revision,e.to_status FROM bnpl.merchant_acceptance_point_lifecycle e
+                WHERE e.acceptance_point_id = p.id ORDER BY e.revision DESC LIMIT 1
+            ) latest ON true
+            JOIN bnpl.decisions d ON d.id = NEW.decision_id
+            WHERE p.id = NEW.acceptance_point_id AND p.merchant_profile_id = NEW.merchant_profile_id
+              AND p.external_merchant_id = NEW.external_merchant_id AND p.external_sales_channel_id = NEW.external_sales_channel_id
+              AND latest.revision = NEW.point_revision AND latest.to_status = 'suspended'
+              AND EXISTS (SELECT 1 FROM bnpl.merchant_acceptance_point_lifecycle h WHERE h.acceptance_point_id=p.id AND h.to_status='active')
+              AND d.target_type = 'merchant_acceptance_point' AND d.target_id = p.id
+              AND d.type = 'restriction' AND d.outcome = 'restricted' AND d.actor_type = 'admin'
+              AND d.actor_id = NEW.actor_subject_id AND d.decided_at = NEW.created_at
+              AND d.policy_id = 'merchant-acceptance-point-lifecycle' AND d.policy_version = '1'
+              AND d.reason_codes = ARRAY['POINT_SUSPENDED']
+        ) THEN
+            RAISE EXCEPTION 'channel suspension requires exact Point and admin Decision'
+                USING ERRCODE = '23514', CONSTRAINT = 'guard_point_channel_suspension';
+        END IF;
+    ELSE
+        IF OLD.released_decision_id IS NOT NULL OR NEW.released_decision_id IS NULL
+            OR (to_jsonb(NEW) - ARRAY['released_decision_id', 'released_at']) IS DISTINCT FROM
+                (to_jsonb(OLD) - ARRAY['released_decision_id', 'released_at'])
+            OR NOT EXISTS (
+                SELECT 1 FROM bnpl.merchant_point_suspension_reviews r
+                WHERE r.suspension_decision_id = OLD.decision_id AND r.resolution = 'approved'
+                  AND r.resolution_decision_id = NEW.released_decision_id AND r.resolved_at = NEW.released_at
+            ) THEN
+            RAISE EXCEPTION 'channel suspension release requires its approved review'
+                USING ERRCODE = '23514', CONSTRAINT = 'guard_point_channel_suspension';
+        END IF;
+    END IF;
+    RETURN NEW;
+END;
+$body$;
+CREATE TRIGGER guard_point_channel_suspension BEFORE INSERT OR UPDATE OR DELETE ON merchant_point_channel_suspensions
+FOR EACH ROW EXECUTE FUNCTION bnpl.guard_point_channel_suspension();
+
+CREATE OR REPLACE FUNCTION bnpl.guard_point_suspension_review() RETURNS trigger
+LANGUAGE plpgsql SET search_path = pg_catalog, bnpl AS $body$
+DECLARE
+    hold bnpl.merchant_point_channel_suspensions%ROWTYPE;
+BEGIN
+    IF TG_OP = 'DELETE' THEN
+        RAISE EXCEPTION 'point suspension review history is immutable' USING ERRCODE = '23514';
+    END IF;
+    SELECT * INTO hold FROM bnpl.merchant_point_channel_suspensions s
+    WHERE s.decision_id = NEW.suspension_decision_id;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'review requires an existing suspension' USING ERRCODE = '23514';
+    END IF;
+    PERFORM 1 FROM bnpl.merchant_profiles WHERE id = hold.merchant_profile_id FOR NO KEY UPDATE;
+    SELECT * INTO hold FROM bnpl.merchant_point_channel_suspensions s
+    WHERE s.decision_id = NEW.suspension_decision_id AND s.released_decision_id IS NULL FOR UPDATE;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'review requires the exact open suspension' USING ERRCODE = '23514';
+    END IF;
+    IF TG_OP = 'INSERT' THEN
+        IF NEW.resolution_decision_id IS NOT NULL OR NEW.requested_at < hold.created_at THEN
+            RAISE EXCEPTION 'review must start as an open request' USING ERRCODE = '23514';
+        END IF;
+    ELSE
+        IF OLD.resolution_decision_id IS NOT NULL OR NEW.resolution_decision_id IS NULL
+            OR (to_jsonb(NEW) - ARRAY['resolution_decision_id', 'resolution', 'reviewer_subject_id', 'reviewer_tenant_id',
+                'reviewer_context_id', 'public_reason', 'internal_note', 'resolved_at']) IS DISTINCT FROM
+                (to_jsonb(OLD) - ARRAY['resolution_decision_id', 'resolution', 'reviewer_subject_id', 'reviewer_tenant_id',
+                'reviewer_context_id', 'public_reason', 'internal_note', 'resolved_at'])
+            OR NOT EXISTS (
+                SELECT 1 FROM bnpl.decisions d
+                WHERE d.id = NEW.resolution_decision_id AND d.target_type = 'merchant_acceptance_point'
+                  AND d.target_id = hold.acceptance_point_id AND d.actor_type = 'admin'
+                  AND d.actor_id = NEW.reviewer_subject_id AND d.decided_at = NEW.resolved_at
+                  AND d.prior_decision_id = hold.decision_id
+                  AND d.policy_id = 'merchant-acceptance-point-lifecycle' AND d.policy_version = '1'
+                  AND ((NEW.resolution = 'approved' AND d.type = 'restriction' AND d.outcome = 'unrestricted'
+                        AND d.reason_codes = ARRAY['POINT_RESUMED'])
+                    OR (NEW.resolution = 'rejected' AND d.type = 'eligibility' AND d.outcome = 'denied'
+                        AND d.reason_codes = ARRAY['POINT_RESUMPTION_REJECTED']))
+            ) THEN
+            RAISE EXCEPTION 'review resolution requires its exact governing Decision'
+                USING ERRCODE = '23514', CONSTRAINT = 'guard_point_suspension_review';
+        END IF;
+    END IF;
+    RETURN NEW;
+END;
+$body$;
+CREATE TRIGGER guard_point_suspension_review BEFORE INSERT OR UPDATE OR DELETE ON merchant_point_suspension_reviews
+FOR EACH ROW EXECUTE FUNCTION bnpl.guard_point_suspension_review();
 
 -- Accountable BNPL approval of a single published plan version and purchase
 -- channel on one Acceptance Point. A Merchant channel observation is not a grant.
@@ -2073,6 +2299,13 @@ BEGIN
         END IF;
         RETURN NEW;
     END IF;
+    IF NEW.selected_channel_id IS NOT NULL THEN
+        PERFORM 1 FROM bnpl.merchant_profiles WHERE external_merchant_id = NEW.external_merchant_id FOR NO KEY UPDATE;
+        IF bnpl.merchant_point_channel_held(NEW.external_merchant_id, NEW.selected_channel_id) THEN
+            RAISE EXCEPTION 'administrative channel suspension prevents onboarding selection or seal'
+                USING ERRCODE = '23514', CONSTRAINT = 'guard_merchant_onboarding_draft';
+        END IF;
+    END IF;
     IF OLD.sealed_at IS NOT NULL THEN
         RAISE EXCEPTION 'sealed onboarding draft is immutable' USING ERRCODE = '23514';
     END IF;
@@ -2115,6 +2348,10 @@ CREATE TABLE merchant_onboarding_reviews (
     actor_context_id uuid NOT NULL CHECK (actor_context_id <> '00000000-0000-0000-0000-000000000000'::uuid),
     command_id uuid NOT NULL UNIQUE CHECK (command_id <> '00000000-0000-0000-0000-000000000000'::uuid),
     occurred_at timestamptz NOT NULL,
+    decision_id uuid UNIQUE REFERENCES decisions (id),
+    CONSTRAINT chk_onboarding_review_decision CHECK (
+        (status IN ('review_required', 'retry_approved', 'rejected')) = (decision_id IS NOT NULL)
+    ),
     PRIMARY KEY (draft_id, revision),
     UNIQUE (draft_id, external_merchant_id, revision),
     FOREIGN KEY (draft_id, external_merchant_id) REFERENCES merchant_onboarding_drafts (id, external_merchant_id),
@@ -2137,6 +2374,19 @@ BEGIN
           AND d.sealed_at IS NOT NULL AND d.sealed_at <= NEW.occurred_at
     ) THEN
         RAISE EXCEPTION 'onboarding review requires exact sealed application' USING ERRCODE = '23514';
+    END IF;
+    IF NEW.decision_id IS NOT NULL AND NOT EXISTS (
+        SELECT 1 FROM bnpl.decisions d
+        WHERE d.id = NEW.decision_id AND d.target_type = 'merchant_onboarding_draft'
+          AND d.target_id = NEW.draft_id AND d.type = 'eligibility' AND d.actor_type = NEW.actor_type
+          AND d.actor_id IS NOT DISTINCT FROM (CASE WHEN NEW.actor_type = 'system' THEN NULL ELSE NEW.actor_subject_id END)
+          AND d.decided_at = NEW.occurred_at AND d.reason_codes = ARRAY[NEW.reason_code]
+          AND d.policy_id = 'merchant-onboarding-review' AND d.policy_version = '1'
+          AND ((NEW.status = 'review_required' AND d.outcome = 'conditional')
+            OR (NEW.status = 'retry_approved' AND d.outcome = 'approved')
+            OR (NEW.status = 'rejected' AND d.outcome = 'denied'))
+    ) THEN
+        RAISE EXCEPTION 'application review requires the exact governing Decision' USING ERRCODE = '23514';
     END IF;
     IF NEW.revision = 1 THEN
         IF NEW.status NOT IN ('retryable', 'review_required') THEN
@@ -2984,7 +3234,10 @@ LANGUAGE sql STABLE SET search_path = pg_catalog, bnpl AS $body$
     ) approval ON approval.status='approved' AND approval.revision::text=annex.terms_snapshot->>'point_approval_revision'
     WHERE active.to_status='active' AND active.revision=security_revision AND active.occurred_at <= at_time
       AND profile.status IN ('active','pending_review') AND profile.commercial_status IN ('','ACTIVE')
-      AND point.sales_channel_status='active' AND annex.terms_snapshot #>> '{merchant_terms,0,purchase_channel}'='payment_link'
+      AND point.sales_channel_status='active' AND NOT bnpl.merchant_point_channel_held(point.external_merchant_id, point.external_sales_channel_id)
+      AND COALESCE((active.activation_evidence->>'channel_suspension_generation')::bigint,0)
+            = bnpl.merchant_point_channel_generation(point.external_merchant_id,point.external_sales_channel_id)
+      AND annex.terms_snapshot #>> '{merchant_terms,0,purchase_channel}'='payment_link'
       AND NOT bnpl.point_plan_blocked(point.id,fp.id);
 $body$;
 
@@ -3018,10 +3271,26 @@ BEGIN
         RAISE EXCEPTION 'point lifecycle requires the exact governing Decision'
             USING ERRCODE = '23514', CONSTRAINT = 'guard_merchant_acceptance_point_lifecycle';
     END IF;
+    IF NEW.to_status IN ('active', 'pending_readiness') AND EXISTS (
+        SELECT 1 FROM bnpl.merchant_acceptance_points p
+        WHERE p.id = NEW.acceptance_point_id AND bnpl.merchant_point_channel_held(p.external_merchant_id, p.external_sales_channel_id)
+    ) THEN
+        RAISE EXCEPTION 'administrative channel suspension prevents Point activation or resume'
+            USING ERRCODE = '23514', CONSTRAINT = 'guard_merchant_acceptance_point_lifecycle';
+    END IF;
     IF NEW.to_status <> 'active' OR NEW.activation_evidence IS NULL THEN
         RETURN NEW;
     END IF;
 
+    IF NOT EXISTS (
+        SELECT 1 FROM bnpl.merchant_acceptance_points p
+        WHERE p.id = NEW.acceptance_point_id
+          AND COALESCE((NEW.activation_evidence->>'channel_suspension_generation')::bigint,0)
+            = bnpl.merchant_point_channel_generation(p.external_merchant_id,p.external_sales_channel_id)
+    ) THEN
+        RAISE EXCEPTION 'point activation requires the current channel suspension generation'
+            USING ERRCODE = '23514', CONSTRAINT = 'guard_merchant_acceptance_point_lifecycle';
+    END IF;
     IF jsonb_typeof(NEW.activation_evidence->'plans') IS DISTINCT FROM 'array'
         OR jsonb_array_length(NEW.activation_evidence->'plans') = 0 THEN
         RAISE EXCEPTION 'point activation requires a nonempty plan bundle'
@@ -5608,6 +5877,17 @@ SET search_path = pg_catalog, bnpl
 AS $body$
 BEGIN
     IF TG_OP = 'INSERT' THEN
+        IF NEW.merchant_acceptance_point_id IS NOT NULL THEN
+            PERFORM 1 FROM bnpl.merchant_profiles WHERE id = NEW.merchant_profile_id FOR NO KEY UPDATE;
+            IF EXISTS (
+                SELECT 1 FROM bnpl.merchant_acceptance_points p
+                WHERE p.id = NEW.merchant_acceptance_point_id
+                  AND bnpl.merchant_point_channel_held(p.external_merchant_id, p.external_sales_channel_id)
+            ) THEN
+                RAISE EXCEPTION 'administrative channel suspension prevents Point link creation'
+                    USING ERRCODE = '23514', CONSTRAINT = 'enforce_merchant_payment_link_lifecycle';
+            END IF;
+        END IF;
         IF NEW.point_activation_revision IS NOT NULL THEN
             -- Serialize with lifecycle and eligibility commands using the same profile fence.
             PERFORM 1 FROM bnpl.merchant_profiles WHERE id = NEW.merchant_profile_id FOR NO KEY UPDATE;
@@ -8812,6 +9092,16 @@ GRANT EXECUTE ON FUNCTION bnpl.guard_merchant_commercial_terms() TO bnpl;
 
 GRANT SELECT, INSERT ON bnpl.merchant_profiles TO bnpl;
 GRANT SELECT, INSERT ON bnpl.merchant_acceptance_points, bnpl.merchant_acceptance_point_lifecycle TO bnpl;
+GRANT SELECT, INSERT ON bnpl.merchant_point_channel_suspensions, bnpl.merchant_point_suspension_reviews TO bnpl;
+GRANT UPDATE (released_decision_id, released_at) ON bnpl.merchant_point_channel_suspensions TO bnpl;
+GRANT UPDATE (
+    resolution_decision_id, resolution, reviewer_subject_id, reviewer_tenant_id, reviewer_context_id,
+    public_reason, internal_note, resolved_at
+) ON bnpl.merchant_point_suspension_reviews TO bnpl;
+GRANT EXECUTE ON FUNCTION bnpl.merchant_point_channel_held(uuid, text),
+bnpl.merchant_point_channel_generation(uuid, text),
+bnpl.guard_point_channel_binding(),
+bnpl.guard_point_channel_suspension(), bnpl.guard_point_suspension_review() TO bnpl;
 GRANT SELECT, INSERT ON bnpl.merchant_point_eligibility_history TO bnpl;
 GRANT SELECT, INSERT ON bnpl.merchant_point_plan_controls TO bnpl;
 GRANT EXECUTE ON FUNCTION bnpl.guard_merchant_point_plan_control(), bnpl.point_plan_blocked(uuid, uuid) TO bnpl;

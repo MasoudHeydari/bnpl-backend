@@ -90,6 +90,7 @@ type OnboardingWizardStatus struct {
 // OnboardingReviewSummary exposes only stage, state and stable reason code
 // to the Merchant. The operator audit is returned only from the admin read.
 type OnboardingReviewSummary struct {
+	DecisionID *model.DecisionID            `json:"decision_id,omitempty"`
 	Revision   int64                        `json:"revision"`
 	Stage      string                       `json:"stage"`
 	Status     model.OnboardingReviewStatus `json:"status"`
@@ -112,16 +113,18 @@ type OnboardingWizardDocument struct {
 }
 
 type OnboardingWizardPoint struct {
-	ID                 model.MerchantAcceptancePointID     `json:"id"`
-	Channel            model.ExternalSalesChannelID        `json:"sales_channel_id"`
-	Status             model.MerchantAcceptancePointStatus `json:"status"`
-	LifecycleRevision  int64                               `json:"lifecycle_revision"`
-	Selected           bool                                `json:"selected"`
-	Eligibility        []repo.OnboardingWizardEligibility  `json:"eligibility"`
-	Annexes            []OnboardingWizardDocument          `json:"annexes"`
-	EverActivated      bool                                `json:"ever_activated"`
-	OnboardingComplete bool                                `json:"onboarding_complete"`
-	PaymentLinks       repo.OnboardingWizardPaymentLinks   `json:"payment_links"`
+	ID                     model.MerchantAcceptancePointID     `json:"id"`
+	Channel                model.ExternalSalesChannelID        `json:"sales_channel_id"`
+	Status                 model.MerchantAcceptancePointStatus `json:"status"`
+	LifecycleRevision      int64                               `json:"lifecycle_revision"`
+	Selected               bool                                `json:"selected"`
+	Eligibility            []repo.OnboardingWizardEligibility  `json:"eligibility"`
+	Annexes                []OnboardingWizardDocument          `json:"annexes"`
+	ChannelSuspended       bool                                `json:"administratively_suspended"`
+	ChannelActivationStale bool                                `json:"channel_activation_stale"`
+	EverActivated          bool                                `json:"ever_activated"`
+	OnboardingComplete     bool                                `json:"onboarding_complete"`
+	PaymentLinks           repo.OnboardingWizardPaymentLinks   `json:"payment_links"`
 }
 
 type OnboardingWizardReadiness struct {
@@ -240,9 +243,10 @@ func projectOnboardingWizard(facts repo.OnboardingWizardSnapshot, at time.Time) 
 		point := OnboardingWizardPoint{
 			ID: p.ID, Channel: p.Channel, Status: p.Status, LifecycleRevision: p.LifecycleRevision,
 			Selected: p.Selected, Eligibility: append([]repo.OnboardingWizardEligibility{}, p.Eligibility...),
-			Annexes:       []OnboardingWizardDocument{},
-			EverActivated: p.EverActivated || p.Status == model.ActiveAcceptancePointStatus,
-			PaymentLinks:  p.PaymentLinks,
+			Annexes:          []OnboardingWizardDocument{},
+			EverActivated:    p.EverActivated || p.Status == model.ActiveAcceptancePointStatus,
+			ChannelSuspended: p.ChannelSuspended, ChannelActivationStale: p.ChannelActivationStale,
+			PaymentLinks: p.PaymentLinks,
 		}
 		point.OnboardingComplete = point.EverActivated
 		for _, raw := range p.Annexes {
@@ -274,7 +278,7 @@ func projectOnboardingWizard(facts repo.OnboardingWizardSnapshot, at time.Time) 
 	}
 
 	if facts.Review != nil {
-		out.Review = &OnboardingReviewSummary{Revision: facts.Review.Revision, Stage: facts.Review.Stage, Status: facts.Review.Status, ReasonCode: facts.Review.ReasonCode}
+		out.Review = &OnboardingReviewSummary{DecisionID: facts.Review.DecisionID, Revision: facts.Review.Revision, Stage: facts.Review.Stage, Status: facts.Review.Status, ReasonCode: facts.Review.ReasonCode}
 		if facts.Review.Status.BlocksAdvance() {
 			if facts.Review.Status == model.RejectedOnboardingReviewStatus {
 				out.addBlocker("ONBOARDING_APPLICATION_REJECTED")
@@ -367,6 +371,14 @@ func deriveWizardStage(out *OnboardingWizardStatus, selected int) {
 
 	point := out.Points[selected]
 	out.complete("acceptance_point_bound")
+	if point.ChannelSuspended {
+		out.stopAt("acceptance_point_blocked", "POINT_CHANNEL_ADMINISTRATIVELY_SUSPENDED", "")
+		return
+	}
+	if point.ChannelActivationStale {
+		out.stopAt("acceptance_point_blocked", "POINT_CHANNEL_REACTIVATION_REQUIRED", "")
+		return
+	}
 	if point.Status != model.PendingReadinessAcceptancePointStatus && point.Status != model.ActiveAcceptancePointStatus {
 		out.stopAt("acceptance_point_blocked", string(merchantadmission.PointReadinessLocalDenied), "")
 		return
@@ -504,7 +516,7 @@ func (u *OnboardingWizardReader) applyPublicationCapability(
 		}
 	}
 
-	if selected == nil || selected.Status != model.ActiveAcceptancePointStatus || selected.LifecycleRevision <= 0 {
+	if selected == nil || selected.ChannelSuspended || selected.ChannelActivationStale || selected.Status != model.ActiveAcceptancePointStatus || selected.LifecycleRevision <= 0 {
 		return
 	}
 
@@ -642,7 +654,7 @@ func (u *OnboardingWizardReader) applyAnnexTerms(ctx context.Context, owner mode
 	}
 	for i := range facts.Points {
 		point := &facts.Points[i]
-		if !point.Selected || (point.Status != model.ActiveAcceptancePointStatus && point.Status != model.PendingReadinessAcceptancePointStatus) {
+		if !point.Selected || point.ChannelSuspended || point.ChannelActivationStale || (point.Status != model.ActiveAcceptancePointStatus && point.Status != model.PendingReadinessAcceptancePointStatus) {
 			continue
 		}
 		inputs := []agreementuc.EnsureOnboardingAnnexInput{}

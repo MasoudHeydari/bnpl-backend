@@ -161,6 +161,10 @@ func (u *OnboardingDrafts) bindSealedPoint(
 				}
 				existing, err := pointsQ.GetByChannel(ctx, profile.ID, channel.ID, channel.DestinationRevision)
 				if err == nil {
+					if existing.ChannelSuspended {
+						return model.MerchantAcceptancePoint{}, cerr.Conflict(model.ErrAdministrativePointSuspension)
+					}
+
 					if err := existing.ValidateCurrentSalesChannel(channel); err != nil {
 						return model.MerchantAcceptancePoint{}, cerr.Conflict(err)
 					}

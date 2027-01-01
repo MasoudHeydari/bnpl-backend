@@ -440,3 +440,9 @@ success.merchant_onboarding_plans_selected: "انتخاب طرح‌های ثبت
 checkout.sep_retry_disclosure: "پرداخت دوباره ممکن است باعث کسر موقت مجدد وجه شود. مجوز جایگزینی فقط با مرجع مالی است و وضعیت پرداخت قبلی همچنان باید بررسی شود."
 
 success.merchant_onboarding_sales_channels_returned: "کانال‌های فروش پذیرنده دریافت شدند."
+
+success.merchant_point_governance_returned: "تاریخچه و وضعیت نقطهٔ پذیرش دریافت شد."
+success.merchant_point_suspension_review_requested: "درخواست بررسی رفع تعلیق ثبت شد."
+success.merchant_point_suspension_review_resolved: "نتیجه بررسی رفع تعلیق ثبت شد."
+
+error.point_channel_administratively_suspended: "کانال فروش توسط ادمین تعلیق شده است و نیاز به بررسی مجدد دارد."

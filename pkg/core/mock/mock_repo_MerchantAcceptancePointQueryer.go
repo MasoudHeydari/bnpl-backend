@@ -6,9 +6,12 @@ package mock
 
 import (
 	"context"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
+	"github.com/parstis/bnpl-backend/pkg/core/pagination"
+	"github.com/parstis/bnpl-backend/pkg/core/repo"
 	mock "github.com/stretchr/testify/mock"
 )
 
@@ -107,6 +110,360 @@ func (_c *MerchantAcceptancePointQueryer_GetByID_Call) Return(merchantAcceptance
 }
 
 func (_c *MerchantAcceptancePointQueryer_GetByID_Call) RunAndReturn(run func(ctx context.Context, profileID model.MerchantProfileID, pointID model.MerchantAcceptancePointID) (model.MerchantAcceptancePoint, error)) *MerchantAcceptancePointQueryer_GetByID_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// GetChannelSuspension provides a mock function for the type MerchantAcceptancePointQueryer
+func (_mock *MerchantAcceptancePointQueryer) GetChannelSuspension(ctx context.Context, owner model.ExternalMerchantID, id model.DecisionID) (model.PointChannelSuspension, error) {
+	ret := _mock.Called(ctx, owner, id)
+
+	if len(ret) == 0 {
+		panic("no return value specified for GetChannelSuspension")
+	}
+
+	var r0 model.PointChannelSuspension
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, model.ExternalMerchantID, model.DecisionID) (model.PointChannelSuspension, error)); ok {
+		return returnFunc(ctx, owner, id)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, model.ExternalMerchantID, model.DecisionID) model.PointChannelSuspension); ok {
+		r0 = returnFunc(ctx, owner, id)
+	} else {
+		r0 = ret.Get(0).(model.PointChannelSuspension)
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, model.ExternalMerchantID, model.DecisionID) error); ok {
+		r1 = returnFunc(ctx, owner, id)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MerchantAcceptancePointQueryer_GetChannelSuspension_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'GetChannelSuspension'
+type MerchantAcceptancePointQueryer_GetChannelSuspension_Call struct {
+	*mock.Call
+}
+
+// GetChannelSuspension is a helper method to define mock.On call
+//   - ctx context.Context
+//   - owner model.ExternalMerchantID
+//   - id model.DecisionID
+func (_e *MerchantAcceptancePointQueryer_Expecter) GetChannelSuspension(ctx any, owner any, id any) *MerchantAcceptancePointQueryer_GetChannelSuspension_Call {
+	return &MerchantAcceptancePointQueryer_GetChannelSuspension_Call{Call: _e.mock.On("GetChannelSuspension", ctx, owner, id)}
+}
+
+func (_c *MerchantAcceptancePointQueryer_GetChannelSuspension_Call) Run(run func(ctx context.Context, owner model.ExternalMerchantID, id model.DecisionID)) *MerchantAcceptancePointQueryer_GetChannelSuspension_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 model.ExternalMerchantID
+		if args[1] != nil {
+			arg1 = args[1].(model.ExternalMerchantID)
+		}
+		var arg2 model.DecisionID
+		if args[2] != nil {
+			arg2 = args[2].(model.DecisionID)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+		)
+	})
+	return _c
+}
+
+func (_c *MerchantAcceptancePointQueryer_GetChannelSuspension_Call) Return(pointChannelSuspension model.PointChannelSuspension, err error) *MerchantAcceptancePointQueryer_GetChannelSuspension_Call {
+	_c.Call.Return(pointChannelSuspension, err)
+	return _c
+}
+
+func (_c *MerchantAcceptancePointQueryer_GetChannelSuspension_Call) RunAndReturn(run func(ctx context.Context, owner model.ExternalMerchantID, id model.DecisionID) (model.PointChannelSuspension, error)) *MerchantAcceptancePointQueryer_GetChannelSuspension_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// GetLatestChannelSuspension provides a mock function for the type MerchantAcceptancePointQueryer
+func (_mock *MerchantAcceptancePointQueryer) GetLatestChannelSuspension(ctx context.Context, owner model.ExternalMerchantID, channel model.ExternalSalesChannelID) (model.PointChannelSuspension, error) {
+	ret := _mock.Called(ctx, owner, channel)
+
+	if len(ret) == 0 {
+		panic("no return value specified for GetLatestChannelSuspension")
+	}
+
+	var r0 model.PointChannelSuspension
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, model.ExternalMerchantID, model.ExternalSalesChannelID) (model.PointChannelSuspension, error)); ok {
+		return returnFunc(ctx, owner, channel)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, model.ExternalMerchantID, model.ExternalSalesChannelID) model.PointChannelSuspension); ok {
+		r0 = returnFunc(ctx, owner, channel)
+	} else {
+		r0 = ret.Get(0).(model.PointChannelSuspension)
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, model.ExternalMerchantID, model.ExternalSalesChannelID) error); ok {
+		r1 = returnFunc(ctx, owner, channel)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MerchantAcceptancePointQueryer_GetLatestChannelSuspension_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'GetLatestChannelSuspension'
+type MerchantAcceptancePointQueryer_GetLatestChannelSuspension_Call struct {
+	*mock.Call
+}
+
+// GetLatestChannelSuspension is a helper method to define mock.On call
+//   - ctx context.Context
+//   - owner model.ExternalMerchantID
+//   - channel model.ExternalSalesChannelID
+func (_e *MerchantAcceptancePointQueryer_Expecter) GetLatestChannelSuspension(ctx any, owner any, channel any) *MerchantAcceptancePointQueryer_GetLatestChannelSuspension_Call {
+	return &MerchantAcceptancePointQueryer_GetLatestChannelSuspension_Call{Call: _e.mock.On("GetLatestChannelSuspension", ctx, owner, channel)}
+}
+
+func (_c *MerchantAcceptancePointQueryer_GetLatestChannelSuspension_Call) Run(run func(ctx context.Context, owner model.ExternalMerchantID, channel model.ExternalSalesChannelID)) *MerchantAcceptancePointQueryer_GetLatestChannelSuspension_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 model.ExternalMerchantID
+		if args[1] != nil {
+			arg1 = args[1].(model.ExternalMerchantID)
+		}
+		var arg2 model.ExternalSalesChannelID
+		if args[2] != nil {
+			arg2 = args[2].(model.ExternalSalesChannelID)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+		)
+	})
+	return _c
+}
+
+func (_c *MerchantAcceptancePointQueryer_GetLatestChannelSuspension_Call) Return(pointChannelSuspension model.PointChannelSuspension, err error) *MerchantAcceptancePointQueryer_GetLatestChannelSuspension_Call {
+	_c.Call.Return(pointChannelSuspension, err)
+	return _c
+}
+
+func (_c *MerchantAcceptancePointQueryer_GetLatestChannelSuspension_Call) RunAndReturn(run func(ctx context.Context, owner model.ExternalMerchantID, channel model.ExternalSalesChannelID) (model.PointChannelSuspension, error)) *MerchantAcceptancePointQueryer_GetLatestChannelSuspension_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// GetOpenChannelSuspension provides a mock function for the type MerchantAcceptancePointQueryer
+func (_mock *MerchantAcceptancePointQueryer) GetOpenChannelSuspension(ctx context.Context, owner model.ExternalMerchantID, channel model.ExternalSalesChannelID) (model.PointChannelSuspension, error) {
+	ret := _mock.Called(ctx, owner, channel)
+
+	if len(ret) == 0 {
+		panic("no return value specified for GetOpenChannelSuspension")
+	}
+
+	var r0 model.PointChannelSuspension
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, model.ExternalMerchantID, model.ExternalSalesChannelID) (model.PointChannelSuspension, error)); ok {
+		return returnFunc(ctx, owner, channel)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, model.ExternalMerchantID, model.ExternalSalesChannelID) model.PointChannelSuspension); ok {
+		r0 = returnFunc(ctx, owner, channel)
+	} else {
+		r0 = ret.Get(0).(model.PointChannelSuspension)
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, model.ExternalMerchantID, model.ExternalSalesChannelID) error); ok {
+		r1 = returnFunc(ctx, owner, channel)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MerchantAcceptancePointQueryer_GetOpenChannelSuspension_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'GetOpenChannelSuspension'
+type MerchantAcceptancePointQueryer_GetOpenChannelSuspension_Call struct {
+	*mock.Call
+}
+
+// GetOpenChannelSuspension is a helper method to define mock.On call
+//   - ctx context.Context
+//   - owner model.ExternalMerchantID
+//   - channel model.ExternalSalesChannelID
+func (_e *MerchantAcceptancePointQueryer_Expecter) GetOpenChannelSuspension(ctx any, owner any, channel any) *MerchantAcceptancePointQueryer_GetOpenChannelSuspension_Call {
+	return &MerchantAcceptancePointQueryer_GetOpenChannelSuspension_Call{Call: _e.mock.On("GetOpenChannelSuspension", ctx, owner, channel)}
+}
+
+func (_c *MerchantAcceptancePointQueryer_GetOpenChannelSuspension_Call) Run(run func(ctx context.Context, owner model.ExternalMerchantID, channel model.ExternalSalesChannelID)) *MerchantAcceptancePointQueryer_GetOpenChannelSuspension_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 model.ExternalMerchantID
+		if args[1] != nil {
+			arg1 = args[1].(model.ExternalMerchantID)
+		}
+		var arg2 model.ExternalSalesChannelID
+		if args[2] != nil {
+			arg2 = args[2].(model.ExternalSalesChannelID)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+		)
+	})
+	return _c
+}
+
+func (_c *MerchantAcceptancePointQueryer_GetOpenChannelSuspension_Call) Return(pointChannelSuspension model.PointChannelSuspension, err error) *MerchantAcceptancePointQueryer_GetOpenChannelSuspension_Call {
+	_c.Call.Return(pointChannelSuspension, err)
+	return _c
+}
+
+func (_c *MerchantAcceptancePointQueryer_GetOpenChannelSuspension_Call) RunAndReturn(run func(ctx context.Context, owner model.ExternalMerchantID, channel model.ExternalSalesChannelID) (model.PointChannelSuspension, error)) *MerchantAcceptancePointQueryer_GetOpenChannelSuspension_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// GetSuspensionReview provides a mock function for the type MerchantAcceptancePointQueryer
+func (_mock *MerchantAcceptancePointQueryer) GetSuspensionReview(ctx context.Context, suspension model.DecisionID, id uuid.UUID) (model.PointSuspensionReview, error) {
+	ret := _mock.Called(ctx, suspension, id)
+
+	if len(ret) == 0 {
+		panic("no return value specified for GetSuspensionReview")
+	}
+
+	var r0 model.PointSuspensionReview
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, model.DecisionID, uuid.UUID) (model.PointSuspensionReview, error)); ok {
+		return returnFunc(ctx, suspension, id)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, model.DecisionID, uuid.UUID) model.PointSuspensionReview); ok {
+		r0 = returnFunc(ctx, suspension, id)
+	} else {
+		r0 = ret.Get(0).(model.PointSuspensionReview)
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, model.DecisionID, uuid.UUID) error); ok {
+		r1 = returnFunc(ctx, suspension, id)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MerchantAcceptancePointQueryer_GetSuspensionReview_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'GetSuspensionReview'
+type MerchantAcceptancePointQueryer_GetSuspensionReview_Call struct {
+	*mock.Call
+}
+
+// GetSuspensionReview is a helper method to define mock.On call
+//   - ctx context.Context
+//   - suspension model.DecisionID
+//   - id uuid.UUID
+func (_e *MerchantAcceptancePointQueryer_Expecter) GetSuspensionReview(ctx any, suspension any, id any) *MerchantAcceptancePointQueryer_GetSuspensionReview_Call {
+	return &MerchantAcceptancePointQueryer_GetSuspensionReview_Call{Call: _e.mock.On("GetSuspensionReview", ctx, suspension, id)}
+}
+
+func (_c *MerchantAcceptancePointQueryer_GetSuspensionReview_Call) Run(run func(ctx context.Context, suspension model.DecisionID, id uuid.UUID)) *MerchantAcceptancePointQueryer_GetSuspensionReview_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 model.DecisionID
+		if args[1] != nil {
+			arg1 = args[1].(model.DecisionID)
+		}
+		var arg2 uuid.UUID
+		if args[2] != nil {
+			arg2 = args[2].(uuid.UUID)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+		)
+	})
+	return _c
+}
+
+func (_c *MerchantAcceptancePointQueryer_GetSuspensionReview_Call) Return(pointSuspensionReview model.PointSuspensionReview, err error) *MerchantAcceptancePointQueryer_GetSuspensionReview_Call {
+	_c.Call.Return(pointSuspensionReview, err)
+	return _c
+}
+
+func (_c *MerchantAcceptancePointQueryer_GetSuspensionReview_Call) RunAndReturn(run func(ctx context.Context, suspension model.DecisionID, id uuid.UUID) (model.PointSuspensionReview, error)) *MerchantAcceptancePointQueryer_GetSuspensionReview_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// HasOpenSuspensionReview provides a mock function for the type MerchantAcceptancePointQueryer
+func (_mock *MerchantAcceptancePointQueryer) HasOpenSuspensionReview(ctx context.Context, suspension model.DecisionID) (bool, error) {
+	ret := _mock.Called(ctx, suspension)
+
+	if len(ret) == 0 {
+		panic("no return value specified for HasOpenSuspensionReview")
+	}
+
+	var r0 bool
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, model.DecisionID) (bool, error)); ok {
+		return returnFunc(ctx, suspension)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, model.DecisionID) bool); ok {
+		r0 = returnFunc(ctx, suspension)
+	} else {
+		r0 = ret.Get(0).(bool)
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, model.DecisionID) error); ok {
+		r1 = returnFunc(ctx, suspension)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MerchantAcceptancePointQueryer_HasOpenSuspensionReview_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'HasOpenSuspensionReview'
+type MerchantAcceptancePointQueryer_HasOpenSuspensionReview_Call struct {
+	*mock.Call
+}
+
+// HasOpenSuspensionReview is a helper method to define mock.On call
+//   - ctx context.Context
+//   - suspension model.DecisionID
+func (_e *MerchantAcceptancePointQueryer_Expecter) HasOpenSuspensionReview(ctx any, suspension any) *MerchantAcceptancePointQueryer_HasOpenSuspensionReview_Call {
+	return &MerchantAcceptancePointQueryer_HasOpenSuspensionReview_Call{Call: _e.mock.On("HasOpenSuspensionReview", ctx, suspension)}
+}
+
+func (_c *MerchantAcceptancePointQueryer_HasOpenSuspensionReview_Call) Run(run func(ctx context.Context, suspension model.DecisionID)) *MerchantAcceptancePointQueryer_HasOpenSuspensionReview_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 model.DecisionID
+		if args[1] != nil {
+			arg1 = args[1].(model.DecisionID)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *MerchantAcceptancePointQueryer_HasOpenSuspensionReview_Call) Return(b bool, err error) *MerchantAcceptancePointQueryer_HasOpenSuspensionReview_Call {
+	_c.Call.Return(b, err)
+	return _c
+}
+
+func (_c *MerchantAcceptancePointQueryer_HasOpenSuspensionReview_Call) RunAndReturn(run func(ctx context.Context, suspension model.DecisionID) (bool, error)) *MerchantAcceptancePointQueryer_HasOpenSuspensionReview_Call {
 	_c.Call.Return(run)
 	return _c
 }
@@ -331,6 +688,338 @@ func (_c *MerchantAcceptancePointQueryer_LifecycleCommand_Call) Return(uUID uuid
 }
 
 func (_c *MerchantAcceptancePointQueryer_LifecycleCommand_Call) RunAndReturn(run func(ctx context.Context, profileID model.MerchantProfileID, pointID model.MerchantAcceptancePointID, revision int64) (uuid.UUID, error)) *MerchantAcceptancePointQueryer_LifecycleCommand_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// ListAdminSuspensionReviews provides a mock function for the type MerchantAcceptancePointQueryer
+func (_mock *MerchantAcceptancePointQueryer) ListAdminSuspensionReviews(ctx context.Context, filter repo.PointSuspensionReviewFilter, page pagination.KeysetRequest) ([]repo.PointSuspensionReviewRow, error) {
+	ret := _mock.Called(ctx, filter, page)
+
+	if len(ret) == 0 {
+		panic("no return value specified for ListAdminSuspensionReviews")
+	}
+
+	var r0 []repo.PointSuspensionReviewRow
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, repo.PointSuspensionReviewFilter, pagination.KeysetRequest) ([]repo.PointSuspensionReviewRow, error)); ok {
+		return returnFunc(ctx, filter, page)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, repo.PointSuspensionReviewFilter, pagination.KeysetRequest) []repo.PointSuspensionReviewRow); ok {
+		r0 = returnFunc(ctx, filter, page)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).([]repo.PointSuspensionReviewRow)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, repo.PointSuspensionReviewFilter, pagination.KeysetRequest) error); ok {
+		r1 = returnFunc(ctx, filter, page)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MerchantAcceptancePointQueryer_ListAdminSuspensionReviews_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ListAdminSuspensionReviews'
+type MerchantAcceptancePointQueryer_ListAdminSuspensionReviews_Call struct {
+	*mock.Call
+}
+
+// ListAdminSuspensionReviews is a helper method to define mock.On call
+//   - ctx context.Context
+//   - filter repo.PointSuspensionReviewFilter
+//   - page pagination.KeysetRequest
+func (_e *MerchantAcceptancePointQueryer_Expecter) ListAdminSuspensionReviews(ctx any, filter any, page any) *MerchantAcceptancePointQueryer_ListAdminSuspensionReviews_Call {
+	return &MerchantAcceptancePointQueryer_ListAdminSuspensionReviews_Call{Call: _e.mock.On("ListAdminSuspensionReviews", ctx, filter, page)}
+}
+
+func (_c *MerchantAcceptancePointQueryer_ListAdminSuspensionReviews_Call) Run(run func(ctx context.Context, filter repo.PointSuspensionReviewFilter, page pagination.KeysetRequest)) *MerchantAcceptancePointQueryer_ListAdminSuspensionReviews_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 repo.PointSuspensionReviewFilter
+		if args[1] != nil {
+			arg1 = args[1].(repo.PointSuspensionReviewFilter)
+		}
+		var arg2 pagination.KeysetRequest
+		if args[2] != nil {
+			arg2 = args[2].(pagination.KeysetRequest)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+		)
+	})
+	return _c
+}
+
+func (_c *MerchantAcceptancePointQueryer_ListAdminSuspensionReviews_Call) Return(pointSuspensionReviewRows []repo.PointSuspensionReviewRow, err error) *MerchantAcceptancePointQueryer_ListAdminSuspensionReviews_Call {
+	_c.Call.Return(pointSuspensionReviewRows, err)
+	return _c
+}
+
+func (_c *MerchantAcceptancePointQueryer_ListAdminSuspensionReviews_Call) RunAndReturn(run func(ctx context.Context, filter repo.PointSuspensionReviewFilter, page pagination.KeysetRequest) ([]repo.PointSuspensionReviewRow, error)) *MerchantAcceptancePointQueryer_ListAdminSuspensionReviews_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// ListChannelSuspensions provides a mock function for the type MerchantAcceptancePointQueryer
+func (_mock *MerchantAcceptancePointQueryer) ListChannelSuspensions(ctx context.Context, owner model.ExternalMerchantID, channel model.ExternalSalesChannelID, beforeGeneration int64, limit int) ([]model.PointChannelSuspension, error) {
+	ret := _mock.Called(ctx, owner, channel, beforeGeneration, limit)
+
+	if len(ret) == 0 {
+		panic("no return value specified for ListChannelSuspensions")
+	}
+
+	var r0 []model.PointChannelSuspension
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, model.ExternalMerchantID, model.ExternalSalesChannelID, int64, int) ([]model.PointChannelSuspension, error)); ok {
+		return returnFunc(ctx, owner, channel, beforeGeneration, limit)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, model.ExternalMerchantID, model.ExternalSalesChannelID, int64, int) []model.PointChannelSuspension); ok {
+		r0 = returnFunc(ctx, owner, channel, beforeGeneration, limit)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).([]model.PointChannelSuspension)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, model.ExternalMerchantID, model.ExternalSalesChannelID, int64, int) error); ok {
+		r1 = returnFunc(ctx, owner, channel, beforeGeneration, limit)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MerchantAcceptancePointQueryer_ListChannelSuspensions_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ListChannelSuspensions'
+type MerchantAcceptancePointQueryer_ListChannelSuspensions_Call struct {
+	*mock.Call
+}
+
+// ListChannelSuspensions is a helper method to define mock.On call
+//   - ctx context.Context
+//   - owner model.ExternalMerchantID
+//   - channel model.ExternalSalesChannelID
+//   - beforeGeneration int64
+//   - limit int
+func (_e *MerchantAcceptancePointQueryer_Expecter) ListChannelSuspensions(ctx any, owner any, channel any, beforeGeneration any, limit any) *MerchantAcceptancePointQueryer_ListChannelSuspensions_Call {
+	return &MerchantAcceptancePointQueryer_ListChannelSuspensions_Call{Call: _e.mock.On("ListChannelSuspensions", ctx, owner, channel, beforeGeneration, limit)}
+}
+
+func (_c *MerchantAcceptancePointQueryer_ListChannelSuspensions_Call) Run(run func(ctx context.Context, owner model.ExternalMerchantID, channel model.ExternalSalesChannelID, beforeGeneration int64, limit int)) *MerchantAcceptancePointQueryer_ListChannelSuspensions_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 model.ExternalMerchantID
+		if args[1] != nil {
+			arg1 = args[1].(model.ExternalMerchantID)
+		}
+		var arg2 model.ExternalSalesChannelID
+		if args[2] != nil {
+			arg2 = args[2].(model.ExternalSalesChannelID)
+		}
+		var arg3 int64
+		if args[3] != nil {
+			arg3 = args[3].(int64)
+		}
+		var arg4 int
+		if args[4] != nil {
+			arg4 = args[4].(int)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+			arg3,
+			arg4,
+		)
+	})
+	return _c
+}
+
+func (_c *MerchantAcceptancePointQueryer_ListChannelSuspensions_Call) Return(pointChannelSuspensions []model.PointChannelSuspension, err error) *MerchantAcceptancePointQueryer_ListChannelSuspensions_Call {
+	_c.Call.Return(pointChannelSuspensions, err)
+	return _c
+}
+
+func (_c *MerchantAcceptancePointQueryer_ListChannelSuspensions_Call) RunAndReturn(run func(ctx context.Context, owner model.ExternalMerchantID, channel model.ExternalSalesChannelID, beforeGeneration int64, limit int) ([]model.PointChannelSuspension, error)) *MerchantAcceptancePointQueryer_ListChannelSuspensions_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// ListPointLifecycle provides a mock function for the type MerchantAcceptancePointQueryer
+func (_mock *MerchantAcceptancePointQueryer) ListPointLifecycle(ctx context.Context, profile model.MerchantProfileID, point model.MerchantAcceptancePointID, beforeRevision int64, limit int) ([]repo.PointLifecycleHistoryRow, error) {
+	ret := _mock.Called(ctx, profile, point, beforeRevision, limit)
+
+	if len(ret) == 0 {
+		panic("no return value specified for ListPointLifecycle")
+	}
+
+	var r0 []repo.PointLifecycleHistoryRow
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, model.MerchantProfileID, model.MerchantAcceptancePointID, int64, int) ([]repo.PointLifecycleHistoryRow, error)); ok {
+		return returnFunc(ctx, profile, point, beforeRevision, limit)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, model.MerchantProfileID, model.MerchantAcceptancePointID, int64, int) []repo.PointLifecycleHistoryRow); ok {
+		r0 = returnFunc(ctx, profile, point, beforeRevision, limit)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).([]repo.PointLifecycleHistoryRow)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, model.MerchantProfileID, model.MerchantAcceptancePointID, int64, int) error); ok {
+		r1 = returnFunc(ctx, profile, point, beforeRevision, limit)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MerchantAcceptancePointQueryer_ListPointLifecycle_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ListPointLifecycle'
+type MerchantAcceptancePointQueryer_ListPointLifecycle_Call struct {
+	*mock.Call
+}
+
+// ListPointLifecycle is a helper method to define mock.On call
+//   - ctx context.Context
+//   - profile model.MerchantProfileID
+//   - point model.MerchantAcceptancePointID
+//   - beforeRevision int64
+//   - limit int
+func (_e *MerchantAcceptancePointQueryer_Expecter) ListPointLifecycle(ctx any, profile any, point any, beforeRevision any, limit any) *MerchantAcceptancePointQueryer_ListPointLifecycle_Call {
+	return &MerchantAcceptancePointQueryer_ListPointLifecycle_Call{Call: _e.mock.On("ListPointLifecycle", ctx, profile, point, beforeRevision, limit)}
+}
+
+func (_c *MerchantAcceptancePointQueryer_ListPointLifecycle_Call) Run(run func(ctx context.Context, profile model.MerchantProfileID, point model.MerchantAcceptancePointID, beforeRevision int64, limit int)) *MerchantAcceptancePointQueryer_ListPointLifecycle_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 model.MerchantProfileID
+		if args[1] != nil {
+			arg1 = args[1].(model.MerchantProfileID)
+		}
+		var arg2 model.MerchantAcceptancePointID
+		if args[2] != nil {
+			arg2 = args[2].(model.MerchantAcceptancePointID)
+		}
+		var arg3 int64
+		if args[3] != nil {
+			arg3 = args[3].(int64)
+		}
+		var arg4 int
+		if args[4] != nil {
+			arg4 = args[4].(int)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+			arg3,
+			arg4,
+		)
+	})
+	return _c
+}
+
+func (_c *MerchantAcceptancePointQueryer_ListPointLifecycle_Call) Return(pointLifecycleHistoryRows []repo.PointLifecycleHistoryRow, err error) *MerchantAcceptancePointQueryer_ListPointLifecycle_Call {
+	_c.Call.Return(pointLifecycleHistoryRows, err)
+	return _c
+}
+
+func (_c *MerchantAcceptancePointQueryer_ListPointLifecycle_Call) RunAndReturn(run func(ctx context.Context, profile model.MerchantProfileID, point model.MerchantAcceptancePointID, beforeRevision int64, limit int) ([]repo.PointLifecycleHistoryRow, error)) *MerchantAcceptancePointQueryer_ListPointLifecycle_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// ListSuspensionReviews provides a mock function for the type MerchantAcceptancePointQueryer
+func (_mock *MerchantAcceptancePointQueryer) ListSuspensionReviews(ctx context.Context, suspension model.DecisionID, before *time.Time, beforeID uuid.UUID, limit int) ([]model.PointSuspensionReview, error) {
+	ret := _mock.Called(ctx, suspension, before, beforeID, limit)
+
+	if len(ret) == 0 {
+		panic("no return value specified for ListSuspensionReviews")
+	}
+
+	var r0 []model.PointSuspensionReview
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, model.DecisionID, *time.Time, uuid.UUID, int) ([]model.PointSuspensionReview, error)); ok {
+		return returnFunc(ctx, suspension, before, beforeID, limit)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, model.DecisionID, *time.Time, uuid.UUID, int) []model.PointSuspensionReview); ok {
+		r0 = returnFunc(ctx, suspension, before, beforeID, limit)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).([]model.PointSuspensionReview)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, model.DecisionID, *time.Time, uuid.UUID, int) error); ok {
+		r1 = returnFunc(ctx, suspension, before, beforeID, limit)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MerchantAcceptancePointQueryer_ListSuspensionReviews_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ListSuspensionReviews'
+type MerchantAcceptancePointQueryer_ListSuspensionReviews_Call struct {
+	*mock.Call
+}
+
+// ListSuspensionReviews is a helper method to define mock.On call
+//   - ctx context.Context
+//   - suspension model.DecisionID
+//   - before *time.Time
+//   - beforeID uuid.UUID
+//   - limit int
+func (_e *MerchantAcceptancePointQueryer_Expecter) ListSuspensionReviews(ctx any, suspension any, before any, beforeID any, limit any) *MerchantAcceptancePointQueryer_ListSuspensionReviews_Call {
+	return &MerchantAcceptancePointQueryer_ListSuspensionReviews_Call{Call: _e.mock.On("ListSuspensionReviews", ctx, suspension, before, beforeID, limit)}
+}
+
+func (_c *MerchantAcceptancePointQueryer_ListSuspensionReviews_Call) Run(run func(ctx context.Context, suspension model.DecisionID, before *time.Time, beforeID uuid.UUID, limit int)) *MerchantAcceptancePointQueryer_ListSuspensionReviews_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 model.DecisionID
+		if args[1] != nil {
+			arg1 = args[1].(model.DecisionID)
+		}
+		var arg2 *time.Time
+		if args[2] != nil {
+			arg2 = args[2].(*time.Time)
+		}
+		var arg3 uuid.UUID
+		if args[3] != nil {
+			arg3 = args[3].(uuid.UUID)
+		}
+		var arg4 int
+		if args[4] != nil {
+			arg4 = args[4].(int)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+			arg3,
+			arg4,
+		)
+	})
+	return _c
+}
+
+func (_c *MerchantAcceptancePointQueryer_ListSuspensionReviews_Call) Return(pointSuspensionReviews []model.PointSuspensionReview, err error) *MerchantAcceptancePointQueryer_ListSuspensionReviews_Call {
+	_c.Call.Return(pointSuspensionReviews, err)
+	return _c
+}
+
+func (_c *MerchantAcceptancePointQueryer_ListSuspensionReviews_Call) RunAndReturn(run func(ctx context.Context, suspension model.DecisionID, before *time.Time, beforeID uuid.UUID, limit int) ([]model.PointSuspensionReview, error)) *MerchantAcceptancePointQueryer_ListSuspensionReviews_Call {
 	_c.Call.Return(run)
 	return _c
 }

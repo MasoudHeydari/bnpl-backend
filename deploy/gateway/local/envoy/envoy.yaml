@@ -889,7 +889,7 @@ static_resources:
                               - name: ":method"
                                 string_match:
                                   safe_regex:
-                                    regex: "^(POST|OPTIONS)$"
+                                    regex: "^(GET|POST|OPTIONS)$"
                           route:
                             cluster: "bnpl_backend"
                             timeout: 30s
@@ -922,7 +922,39 @@ static_resources:
                               - name: ":method"
                                 string_match:
                                   safe_regex:
+                                    regex: "^(GET|POST|OPTIONS)$"
+                          route:
+                            cluster: "bnpl_backend"
+                            timeout: 30s
+                        - match:
+                            safe_regex:
+                              regex: "^/api/v1/merchant/acceptance-points/[^/]+/suspension-reviews$"
+                            headers:
+                              - name: ":method"
+                                string_match:
+                                  safe_regex:
                                     regex: "^(POST|OPTIONS)$"
+                          route:
+                            cluster: "bnpl_backend"
+                            timeout: 30s
+                        - match:
+                            safe_regex:
+                              regex: "^/api/v1/admin/merchant/acceptance-points/[^/]+/suspension-reviews/[^/]+/decision$"
+                            headers:
+                              - name: ":method"
+                                string_match:
+                                  safe_regex:
+                                    regex: "^(POST|OPTIONS)$"
+                          route:
+                            cluster: "bnpl_backend"
+                            timeout: 30s
+                        - match:
+                            path: "/api/v1/admin/merchant/acceptance-point-suspension-reviews"
+                            headers:
+                              - name: ":method"
+                                string_match:
+                                  safe_regex:
+                                    regex: "^(GET|OPTIONS)$"
                           route:
                             cluster: "bnpl_backend"
                             timeout: 30s

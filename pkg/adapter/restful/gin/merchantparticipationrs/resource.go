@@ -2,6 +2,7 @@ package merchantparticipationrs
 
 import (
 	"context"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
@@ -47,9 +48,10 @@ type developmentOnboardingResource struct {
 
 // DevelopmentPointRepositories holds the exact persistence dependencies for binding a point.
 type DevelopmentPointRepositories struct {
-	Profiles repo.MerchantProfile
-	Points   repo.MerchantAcceptancePoint
-	Plans    repo.FinancingPlan
+	Profiles            repo.MerchantProfile
+	Points              repo.MerchantAcceptancePoint
+	Plans               repo.FinancingPlan
+	SchedulePointResume func(context.Context, repo.Tx, model.MerchantAcceptancePoint, time.Time) error
 }
 
 // RegisterDevelopmentPointBinding exposes the administrative binding command under the existing permission checks.
@@ -166,6 +168,14 @@ type pointLifecycleResource struct {
 	repositories DevelopmentPointRepositories
 }
 
+func (rs pointLifecycleResource) suspensionSources() merchantparticipationuc.PointSuspensionSources {
+	return merchantparticipationuc.PointSuspensionSources{
+		Profiles:       rs.repositories.Profiles,
+		Points:         rs.repositories.Points,
+		ScheduleResume: rs.repositories.SchedulePointResume,
+	}
+}
+
 type applicationCommandResource struct {
 	drafts      *merchantparticipationuc.OnboardingDrafts
 	reader      *merchantparticipationuc.OnboardingWizardReader
@@ -194,6 +204,35 @@ func RegisterPointLifecycle(router *gin.RouterGroup, drafts *merchantparticipati
 
 	rs := pointLifecycleResource{drafts: drafts, repositories: repositories}
 	auth := middleware.AuthContext()
+	router.GET(
+		"/admin/merchant/acceptance-point-suspension-reviews",
+		auth.RequireAny(permission.MerchantParticipationsReadAny),
+		rs.listPointSuspensionReviewsAdmin,
+	)
+	router.GET(
+		"/merchant/acceptance-points/:acceptance_point_id/lifecycle",
+		auth.RequireAny(permission.MerchantParticipationsReadMerchant),
+		auth.RequireMerchantWorkspace(),
+		auth.RequireAllMerchantOutlets(),
+		rs.merchantPointGovernance,
+	)
+	router.GET(
+		"/admin/merchant/acceptance-points/:acceptance_point_id/lifecycle",
+		auth.RequireAny(permission.MerchantParticipationsReadAny),
+		rs.adminPointGovernance,
+	)
+	router.POST(
+		"/merchant/acceptance-points/:acceptance_point_id/suspension-reviews",
+		auth.RequireAny(permission.MerchantParticipationsSubmitMerchant),
+		auth.RequireMerchantWorkspace(),
+		auth.RequireAllMerchantOutlets(),
+		rs.requestPointSuspensionReview,
+	)
+	router.POST(
+		"/admin/merchant/acceptance-points/:acceptance_point_id/suspension-reviews/:review_id/decision",
+		auth.RequireAny(permission.MerchantParticipationsManageAny),
+		rs.resolvePointSuspensionReview,
+	)
 	router.POST(
 		"/merchant/acceptance-points/:acceptance_point_id/lifecycle",
 		auth.RequireAny(permission.MerchantParticipationsSubmitMerchant),

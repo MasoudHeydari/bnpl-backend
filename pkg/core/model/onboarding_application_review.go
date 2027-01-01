@@ -39,6 +39,7 @@ type OnboardingApplicationReview struct {
 	Actor      SubjectID                 `db:"actor_subject_id" json:"actor_subject_id"`
 	Tenant     TenantID                  `db:"actor_tenant_id" json:"actor_tenant_id"`
 	Context    ContextID                 `db:"actor_context_id" json:"actor_context_id"`
+	DecisionID *DecisionID               `db:"decision_id" json:"decision_id,omitempty"`
 	CommandID  uuid.UUID                 `db:"command_id" json:"command_id"`
 	OccurredAt time.Time                 `db:"occurred_at" json:"occurred_at"`
 }
@@ -61,4 +62,22 @@ func (s OnboardingReviewStatus) AllowsTransition(to OnboardingReviewStatus, acto
 		return s == RetryableOnboardingReviewStatus || s == RequiredOnboardingReviewStatus
 	}
 	return false
+}
+
+// DecisionOutcome distinguishes meaningful application governance from
+// technical retry and resolution bookkeeping.
+func (event OnboardingApplicationReview) DecisionOutcome() (DecisionOutcome, bool) {
+	switch event.Status {
+	case RequiredOnboardingReviewStatus:
+		return ConditionalDecisionOutcome, true
+
+	case ApprovedRetryOnboardingReviewStatus:
+		return ApprovedDecisionOutcome, true
+
+	case RejectedOnboardingReviewStatus:
+		return DeniedDecisionOutcome, true
+
+	default:
+		return "", false
+	}
 }

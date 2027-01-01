@@ -68,7 +68,7 @@ func (uc *UseCase) preparePointLinkTx(
 		return model.MerchantPointPaymentLink{}, err
 	}
 
-	if point.Status != model.PendingReadinessAcceptancePointStatus {
+	if point.ChannelSuspended || point.Status != model.PendingReadinessAcceptancePointStatus {
 		return model.MerchantPointPaymentLink{}, paymentLinkCreateNotAllowedError(fmt.Errorf("point is %q", point.Status))
 	}
 

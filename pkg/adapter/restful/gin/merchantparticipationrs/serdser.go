@@ -610,6 +610,7 @@ func toStatusBlockerResponse(in merchantparticipationuc.StatusBlocker) statusBlo
 }
 
 type onboardingReviewSummaryResponse struct {
+	DecisionID *model.DecisionID            `json:"decision_id,omitempty" swaggertype:"string" format:"uuid"`
 	Revision   int64                        `json:"revision"`
 	Stage      string                       `json:"stage"`
 	Status     model.OnboardingReviewStatus `json:"status" enums:"retryable,review_required,retry_approved,rejected,resolved"`
@@ -617,7 +618,7 @@ type onboardingReviewSummaryResponse struct {
 } // @name merchantparticipationrs.OnboardingReviewSummaryResponseSchema
 
 func toOnboardingReviewSummaryResponse(in merchantparticipationuc.OnboardingReviewSummary) onboardingReviewSummaryResponse {
-	return onboardingReviewSummaryResponse{Revision: in.Revision, Stage: in.Stage, Status: in.Status, ReasonCode: in.ReasonCode}
+	return onboardingReviewSummaryResponse{DecisionID: in.DecisionID, Revision: in.Revision, Stage: in.Stage, Status: in.Status, ReasonCode: in.ReasonCode}
 }
 
 type publicationReadyPlanResponse struct {
@@ -703,20 +704,23 @@ func toOnboardingWizardDocumentResponse(in merchantparticipationuc.OnboardingWiz
 }
 
 type onboardingWizardPointResponse struct {
-	ID                 model.MerchantAcceptancePointID       `json:"id" swaggertype:"string" format:"uuid"`
-	Channel            model.ExternalSalesChannelID          `json:"sales_channel_id" swaggertype:"string"`
-	Status             model.MerchantAcceptancePointStatus   `json:"status"`
-	LifecycleRevision  int64                                 `json:"lifecycle_revision"`
-	Selected           bool                                  `json:"selected"`
-	Eligibility        []onboardingWizardEligibilityResponse `json:"financing_plan_eligibilities"`
-	Annexes            []onboardingWizardDocumentResponse    `json:"annexes"`
-	EverActivated      bool                                  `json:"ever_activated"`
-	OnboardingComplete bool                                  `json:"onboarding_complete"`
-	PaymentLinks       onboardingWizardPaymentLinksResponse  `json:"payment_links"`
+	ID                     model.MerchantAcceptancePointID       `json:"id" swaggertype:"string" format:"uuid"`
+	Channel                model.ExternalSalesChannelID          `json:"sales_channel_id" swaggertype:"string"`
+	Status                 model.MerchantAcceptancePointStatus   `json:"status"`
+	LifecycleRevision      int64                                 `json:"lifecycle_revision"`
+	Selected               bool                                  `json:"selected"`
+	Eligibility            []onboardingWizardEligibilityResponse `json:"financing_plan_eligibilities"`
+	Annexes                []onboardingWizardDocumentResponse    `json:"annexes"`
+	ChannelSuspended       bool                                  `json:"administratively_suspended"`
+	ChannelActivationStale bool                                  `json:"channel_activation_stale"`
+	EverActivated          bool                                  `json:"ever_activated"`
+	OnboardingComplete     bool                                  `json:"onboarding_complete"`
+	PaymentLinks           onboardingWizardPaymentLinksResponse  `json:"payment_links"`
 } // @name merchantparticipationrs.OnboardingPointResponseSchema
 
 func toOnboardingWizardPointResponse(in merchantparticipationuc.OnboardingWizardPoint) onboardingWizardPointResponse {
 	return onboardingWizardPointResponse{
+		ChannelSuspended: in.ChannelSuspended, ChannelActivationStale: in.ChannelActivationStale,
 		ID:                 in.ID,
 		Channel:            in.Channel,
 		Status:             in.Status,
@@ -1112,6 +1116,7 @@ type pointLifecycleRequest struct {
 // adminPointLifecycleRequest identifies an explicit merchant scope. It is
 // accepted only by the independently authorized administrative endpoint.
 type adminPointLifecycleRequest struct {
+	InternalNote     string                              `json:"internal_note,omitempty" binding:"max=500"`
 	MerchantID       model.ExternalMerchantID            `json:"external_merchant_id" binding:"required" swaggertype:"string" format:"uuid"`
 	ExpectedRevision *int64                              `json:"expected_revision" binding:"required,gte=0"`
 	Status           model.MerchantAcceptancePointStatus `json:"status" binding:"required,oneof=suspended pending_readiness terminated" enums:"suspended,pending_readiness,terminated"`
@@ -1119,6 +1124,7 @@ type adminPointLifecycleRequest struct {
 }
 
 type pointLifecycleResponse struct {
+	DecisionID model.DecisionID                    `json:"decision_id" swaggertype:"string" format:"uuid"`
 	PointID    model.MerchantAcceptancePointID     `json:"acceptance_point_id" swaggertype:"string" format:"uuid"`
 	MerchantID model.ExternalMerchantID            `json:"external_merchant_id" swaggertype:"string" format:"uuid"`
 	Revision   int64                               `json:"revision"`
@@ -1134,7 +1140,7 @@ type pointLifecycleResponse struct {
 
 func toPointLifecycleResponse(in merchantparticipationuc.PointLifecycleOutput, actorType string) pointLifecycleResponse {
 	return pointLifecycleResponse{
-		PointID: in.PointID, MerchantID: in.MerchantID, Revision: in.Revision,
+		DecisionID: in.DecisionID, PointID: in.PointID, MerchantID: in.MerchantID, Revision: in.Revision,
 		From: in.From, Status: in.To, Actor: in.Actor, Tenant: in.Tenant,
 		Context: in.Context, ActorType: actorType, Reason: in.Reason, OccurredAt: in.OccurredAt,
 	}
@@ -1199,6 +1205,7 @@ func toPointLifecycleInput(c *gin.Context, admin bool) (merchantparticipationuc.
 		out.ExpectedRevision = *request.ExpectedRevision
 		out.To = request.Status
 		out.Reason = request.Reason
+		out.InternalNote = request.InternalNote
 	} else {
 		var request pointLifecycleRequest
 		if !serdser.Bind(c, &request, onboardingCommandJSON{}) {
@@ -1266,6 +1273,7 @@ func toAdminOnboardingListInput(c *gin.Context) (merchantparticipationuc.AdminLi
 }
 
 type adminOnboardingApplicationReviewResponse struct {
+	DecisionID *model.DecisionID               `json:"decision_id,omitempty" swaggertype:"string" format:"uuid"`
 	DraftID    model.MerchantOnboardingDraftID `json:"application_id" swaggertype:"string" format:"uuid"`
 	MerchantID model.ExternalMerchantID        `json:"external_merchant_id" swaggertype:"string" format:"uuid"`
 	Revision   int64                           `json:"revision"`
@@ -1283,7 +1291,8 @@ type adminOnboardingApplicationReviewResponse struct {
 
 func toAdminOnboardingReviewResponse(in model.OnboardingApplicationReview) adminOnboardingApplicationReviewResponse {
 	return adminOnboardingApplicationReviewResponse{
-		DraftID: in.DraftID, MerchantID: in.MerchantID, Revision: in.Revision,
+		DecisionID: in.DecisionID,
+		DraftID:    in.DraftID, MerchantID: in.MerchantID, Revision: in.Revision,
 		Stage: in.Stage, Status: in.Status, ReasonCode: in.ReasonCode, Reason: in.Reason,
 		ActorType: in.ActorType, Actor: in.Actor, Tenant: in.Tenant, Context: in.Context,
 		CommandID: in.CommandID, OccurredAt: in.OccurredAt,
@@ -1616,4 +1625,305 @@ func toOnboardingSalesChannelsResponse(page merchant.ListSalesChannelsResult) on
 	return onboardingSalesChannelsResponse{
 		Items: items, NextPageToken: page.NextPageToken, ObservedAt: page.ObservedAt,
 	}
+}
+
+type pointGovernanceQuery struct {
+	MerchantID        string `form:"external_merchant_id"`
+	SuspensionID      string `form:"suspension_decision_id"`
+	BeforeGeneration  int64  `form:"before_generation" binding:"min=0"`
+	BeforeRevision    int64  `form:"before_revision" binding:"min=0"`
+	BeforeRequestedAt string `form:"before_requested_at"`
+	BeforeID          string `form:"before_id"`
+	Limit             int    `form:"limit" binding:"min=0"`
+}
+
+type requestPointSuspensionReviewBody struct {
+	SuspensionID model.DecisionID `json:"suspension_decision_id" binding:"required" swaggertype:"string" format:"uuid"`
+	Explanation  string           `json:"explanation" binding:"required,max=500"`
+}
+
+type resolvePointSuspensionReviewBody struct {
+	MerchantID       model.ExternalMerchantID        `json:"external_merchant_id" binding:"required" swaggertype:"string" format:"uuid"`
+	SuspensionID     model.DecisionID                `json:"suspension_decision_id" binding:"required" swaggertype:"string" format:"uuid"`
+	ExpectedRevision *int64                          `json:"expected_revision" binding:"required,gte=1"`
+	Resolution       model.PointSuspensionResolution `json:"resolution" binding:"required,oneof=approved rejected" enums:"approved,rejected"`
+	PublicReason     string                          `json:"public_reason" binding:"required,max=500"`
+	InternalNote     string                          `json:"internal_note,omitempty" binding:"max=500"`
+}
+
+type pointGovernanceEventResponse struct {
+	DecisionID         model.DecisionID                    `json:"decision_id" swaggertype:"string" format:"uuid"`
+	Revision           int64                               `json:"revision"`
+	PreviousStatus     model.MerchantAcceptancePointStatus `json:"previous_status"`
+	Status             model.MerchantAcceptancePointStatus `json:"status"`
+	ActorType          model.DecisionActorType             `json:"actor_type"`
+	Actor              *model.SubjectID                    `json:"actor_subject_id,omitempty" swaggertype:"string" format:"uuid"`
+	Tenant             *model.TenantID                     `json:"actor_tenant_id,omitempty" swaggertype:"string" format:"uuid"`
+	Context            *model.ContextID                    `json:"actor_context_id,omitempty" swaggertype:"string" format:"uuid"`
+	ReasonCode         string                              `json:"reason_code"`
+	PublicReason       string                              `json:"public_reason"`
+	InternalNote       *string                             `json:"internal_note,omitempty"`
+	OccurredAt         time.Time                           `json:"occurred_at"`
+	ActivationEvidence json.RawMessage                     `json:"activation_evidence,omitempty" swaggertype:"object"`
+}
+
+type pointChannelSuspensionResponse struct {
+	DecisionID        model.DecisionID                `json:"decision_id" swaggertype:"string" format:"uuid"`
+	PointID           model.MerchantAcceptancePointID `json:"acceptance_point_id" swaggertype:"string" format:"uuid"`
+	ChannelID         model.ExternalSalesChannelID    `json:"sales_channel_id"`
+	PointRevision     int64                           `json:"point_revision"`
+	Generation        int64                           `json:"generation"`
+	PublicReason      string                          `json:"public_reason"`
+	InternalNote      *string                         `json:"internal_note,omitempty"`
+	Actor             *model.SubjectID                `json:"actor_subject_id,omitempty" swaggertype:"string" format:"uuid"`
+	ActorTenant       *model.TenantID                 `json:"actor_tenant_id,omitempty" swaggertype:"string" format:"uuid"`
+	ActorContext      *model.ContextID                `json:"actor_context_id,omitempty" swaggertype:"string" format:"uuid"`
+	CreatedAt         time.Time                       `json:"created_at"`
+	ReleaseDecisionID *model.DecisionID               `json:"release_decision_id,omitempty" swaggertype:"string" format:"uuid"`
+	ReleasedAt        *time.Time                      `json:"released_at,omitempty"`
+}
+
+type pointSuspensionReviewResponse struct {
+	ID                   uuid.UUID         `json:"id"`
+	SuspensionDecisionID model.DecisionID  `json:"suspension_decision_id" swaggertype:"string" format:"uuid"`
+	Explanation          string            `json:"explanation"`
+	RequestedAt          time.Time         `json:"requested_at"`
+	Status               string            `json:"status" enums:"pending,approved,rejected"`
+	ResolutionDecisionID *model.DecisionID `json:"resolution_decision_id,omitempty" swaggertype:"string" format:"uuid"`
+	PublicReason         *string           `json:"public_reason,omitempty"`
+	InternalNote         *string           `json:"internal_note,omitempty"`
+	Requester            *model.SubjectID  `json:"requester_subject_id,omitempty" swaggertype:"string" format:"uuid"`
+	RequesterTenant      *model.TenantID   `json:"requester_tenant_id,omitempty" swaggertype:"string" format:"uuid"`
+	RequesterContext     *model.ContextID  `json:"requester_context_id,omitempty" swaggertype:"string" format:"uuid"`
+	Reviewer             *model.SubjectID  `json:"reviewer_subject_id,omitempty" swaggertype:"string" format:"uuid"`
+	ReviewerTenant       *model.TenantID   `json:"reviewer_tenant_id,omitempty" swaggertype:"string" format:"uuid"`
+	ReviewerContext      *model.ContextID  `json:"reviewer_context_id,omitempty" swaggertype:"string" format:"uuid"`
+	ResolvedAt           *time.Time        `json:"resolved_at,omitempty"`
+}
+
+type pointGovernanceResponse struct {
+	PointID               model.MerchantAcceptancePointID     `json:"acceptance_point_id" swaggertype:"string" format:"uuid"`
+	ChannelID             model.ExternalSalesChannelID        `json:"sales_channel_id"`
+	Status                model.MerchantAcceptancePointStatus `json:"status"`
+	Revision              int64                               `json:"lifecycle_revision"`
+	EverActivated         bool                                `json:"ever_activated"`
+	ChannelSuspended      bool                                `json:"administratively_suspended"`
+	Suspension            *pointChannelSuspensionResponse     `json:"suspension"`
+	Suspensions           []pointChannelSuspensionResponse    `json:"suspensions"`
+	CanRequestReview      bool                                `json:"can_request_suspension_review"`
+	NextBeforeGeneration  *int64                              `json:"next_before_generation,omitempty"`
+	History               []pointGovernanceEventResponse      `json:"history"`
+	Reviews               []pointSuspensionReviewResponse     `json:"suspension_reviews"`
+	NextBeforeRevision    *int64                              `json:"next_before_revision,omitempty"`
+	NextBeforeRequestedAt *time.Time                          `json:"next_before_requested_at,omitempty"`
+	NextBeforeID          *uuid.UUID                          `json:"next_before_id,omitempty"`
+}
+
+func toPointGovernanceReadInput(c *gin.Context, admin bool) (merchantparticipationuc.PointGovernanceReadInput, bool) {
+	auth, ok := authFromContext(c)
+	if !ok {
+		return merchantparticipationuc.PointGovernanceReadInput{}, false
+	}
+	point, err := model.ParseMerchantAcceptancePointID(c.Param("acceptance_point_id"))
+	if err != nil || point.IsZero() {
+		serdser.SerErr(c, cerr.InvalidArgument(model.ErrInvalidAcceptancePoint))
+		return merchantparticipationuc.PointGovernanceReadInput{}, false
+	}
+	var query pointGovernanceQuery
+	if !serdser.Bind(c, &query, binding.Query) {
+		return merchantparticipationuc.PointGovernanceReadInput{}, false
+	}
+	out := merchantparticipationuc.PointGovernanceReadInput{Auth: auth, Point: point, BeforeRevision: query.BeforeRevision, BeforeGeneration: query.BeforeGeneration, Limit: query.Limit}
+	if admin {
+		owner, parseErr := model.ParseExternalMerchantID(query.MerchantID)
+		if parseErr != nil || owner.IsZero() {
+			serdser.SerErr(c, cerr.InvalidArgument(model.ErrInvalidAcceptancePoint))
+			return merchantparticipationuc.PointGovernanceReadInput{}, false
+		}
+		out.AdminMerchant = owner
+	} else if query.MerchantID != "" {
+		serdser.SerErr(c, cerr.InvalidArgument(model.ErrInvalidAcceptancePoint))
+		return merchantparticipationuc.PointGovernanceReadInput{}, false
+	}
+	if query.SuspensionID != "" {
+		id, parseErr := model.ParseDecisionID(query.SuspensionID)
+		if parseErr != nil || id.IsZero() {
+			serdser.SerErr(c, cerr.InvalidArgument(model.ErrInvalidAcceptancePointTransition))
+			return merchantparticipationuc.PointGovernanceReadInput{}, false
+		}
+		out.Suspension = id
+	}
+	if query.BeforeRequestedAt != "" || query.BeforeID != "" {
+		at, atErr := time.Parse(time.RFC3339Nano, query.BeforeRequestedAt)
+		id, idErr := uuid.Parse(query.BeforeID)
+		if atErr != nil || idErr != nil || id == uuid.Nil {
+			serdser.SerErr(c, cerr.InvalidArgument(model.ErrInvalidAcceptancePointTransition))
+			return merchantparticipationuc.PointGovernanceReadInput{}, false
+		}
+		out.BeforeRequestedAt = &at
+		out.BeforeID = id
+	}
+	return out, true
+}
+
+func toRequestPointSuspensionReviewInput(c *gin.Context) (merchantparticipationuc.RequestPointSuspensionReviewInput, bool) {
+	auth, ok := authFromContext(c)
+	if !ok {
+		return merchantparticipationuc.RequestPointSuspensionReviewInput{}, false
+	}
+	point, err := model.ParseMerchantAcceptancePointID(c.Param("acceptance_point_id"))
+	if err != nil || point.IsZero() {
+		serdser.SerErr(c, cerr.InvalidArgument(model.ErrInvalidAcceptancePoint))
+		return merchantparticipationuc.RequestPointSuspensionReviewInput{}, false
+	}
+	command, ok := serdser.RequireCommandID(c)
+	if !ok {
+		return merchantparticipationuc.RequestPointSuspensionReviewInput{}, false
+	}
+	var body requestPointSuspensionReviewBody
+	if !serdser.Bind(c, &body, onboardingCommandJSON{}) {
+		return merchantparticipationuc.RequestPointSuspensionReviewInput{}, false
+	}
+	return merchantparticipationuc.RequestPointSuspensionReviewInput{Auth: auth, CommandID: command, PointID: point, SuspensionDecisionID: body.SuspensionID, Explanation: body.Explanation}, true
+}
+
+func toResolvePointSuspensionReviewInput(c *gin.Context) (merchantparticipationuc.ResolvePointSuspensionReviewInput, bool) {
+	auth, ok := authFromContext(c)
+	if !ok {
+		return merchantparticipationuc.ResolvePointSuspensionReviewInput{}, false
+	}
+	point, err := model.ParseMerchantAcceptancePointID(c.Param("acceptance_point_id"))
+	if err != nil || point.IsZero() {
+		serdser.SerErr(c, cerr.InvalidArgument(model.ErrInvalidAcceptancePoint))
+		return merchantparticipationuc.ResolvePointSuspensionReviewInput{}, false
+	}
+	review, err := uuid.Parse(c.Param("review_id"))
+	if err != nil || review == uuid.Nil {
+		serdser.SerErr(c, cerr.InvalidArgument(model.ErrInvalidAcceptancePointTransition))
+		return merchantparticipationuc.ResolvePointSuspensionReviewInput{}, false
+	}
+	command, ok := serdser.RequireCommandID(c)
+	if !ok {
+		return merchantparticipationuc.ResolvePointSuspensionReviewInput{}, false
+	}
+	var body resolvePointSuspensionReviewBody
+	if !serdser.Bind(c, &body, onboardingCommandJSON{}) {
+		return merchantparticipationuc.ResolvePointSuspensionReviewInput{}, false
+	}
+	return merchantparticipationuc.ResolvePointSuspensionReviewInput{Auth: auth, CommandID: command, MerchantID: body.MerchantID, PointID: point, ReviewID: review,
+		SuspensionDecisionID: body.SuspensionID, ExpectedRevision: *body.ExpectedRevision, Resolution: body.Resolution, PublicReason: body.PublicReason, InternalNote: body.InternalNote}, true
+}
+
+func toPointSuspensionReviewResponse(review model.PointSuspensionReview, admin bool) pointSuspensionReviewResponse {
+	out := pointSuspensionReviewResponse{ID: review.ID, SuspensionDecisionID: review.SuspensionDecision, Explanation: review.Explanation, RequestedAt: review.RequestedAt,
+		Status: "pending", ResolutionDecisionID: review.ResolutionDecision, PublicReason: review.PublicReason, ResolvedAt: review.ResolvedAt}
+	if review.Resolution != nil {
+		out.Status = string(*review.Resolution)
+	}
+	if admin {
+		out.InternalNote = review.InternalNote
+		out.Requester = &review.Requester
+		out.RequesterTenant, out.RequesterContext = &review.RequesterTenant, &review.RequesterContext
+		out.Reviewer = review.Reviewer
+		out.ReviewerTenant, out.ReviewerContext = review.ReviewerTenant, review.ReviewerContext
+	}
+	return out
+}
+
+func toPointGovernanceResponse(in merchantparticipationuc.PointGovernanceReadOutput, admin bool) pointGovernanceResponse {
+	out := pointGovernanceResponse{PointID: in.Point.ID, ChannelID: in.Point.SalesChannel.ID, Status: in.Point.Status, Revision: in.Point.LifecycleRevision,
+		EverActivated: in.Point.EverActivated, ChannelSuspended: in.Point.ChannelSuspended, History: []pointGovernanceEventResponse{}, Reviews: []pointSuspensionReviewResponse{},
+		NextBeforeRevision: in.NextBeforeRevision, NextBeforeRequestedAt: in.NextBeforeRequestedAt, NextBeforeID: in.NextBeforeID}
+	out.CanRequestReview = in.CanRequestReview
+	out.NextBeforeGeneration = in.NextBeforeGeneration
+	out.Suspensions = []pointChannelSuspensionResponse{}
+	for _, hold := range in.Suspensions {
+		out.Suspensions = append(out.Suspensions, toPointSuspensionResponse(hold, admin))
+	}
+	if in.Suspension != nil {
+		item := toPointSuspensionResponse(*in.Suspension, admin)
+		out.Suspension = &item
+	}
+	for _, event := range in.History {
+		item := pointGovernanceEventResponse{DecisionID: event.DecisionID, Revision: event.Revision, PreviousStatus: event.PreviousStatus, Status: event.Status,
+			ActorType: event.ActorType, ReasonCode: event.ReasonCode, PublicReason: event.PublicReason, OccurredAt: event.OccurredAt}
+		if admin {
+			item.Actor = &event.Actor
+			item.Tenant = &event.Tenant
+			item.Context = &event.Context
+			item.InternalNote = &event.InternalNote
+			item.ActivationEvidence = event.ActivationEvidence
+		}
+		out.History = append(out.History, item)
+	}
+	for _, review := range in.Reviews {
+		out.Reviews = append(out.Reviews, toPointSuspensionReviewResponse(review, admin))
+	}
+	return out
+}
+
+func toPointSuspensionResponse(hold model.PointChannelSuspension, admin bool) pointChannelSuspensionResponse {
+	item := pointChannelSuspensionResponse{DecisionID: hold.DecisionID, PointID: hold.PointID, ChannelID: hold.ChannelID, PointRevision: hold.PointRevision,
+		Generation: hold.Generation, PublicReason: hold.PublicReason, CreatedAt: hold.CreatedAt, ReleaseDecisionID: hold.ReleaseDecision, ReleasedAt: hold.ReleasedAt}
+	if admin {
+		item.InternalNote = &hold.InternalNote
+		item.Actor = &hold.Actor
+		item.ActorTenant, item.ActorContext = &hold.Tenant, &hold.Context
+	}
+	return item
+}
+
+type adminPointSuspensionReviewFilter struct {
+	MerchantID string                       `form:"external_merchant_id"`
+	PointID    string                       `form:"acceptance_point_id"`
+	ChannelID  model.ExternalSalesChannelID `form:"sales_channel_id"`
+	ReviewID   string                       `form:"review_id"`
+	Status     string                       `form:"status" binding:"omitempty,oneof=pending approved rejected"`
+}
+
+func toAdminPointSuspensionReviewFilter(c *gin.Context) (repo.PointSuspensionReviewFilter, bool) {
+	var query adminPointSuspensionReviewFilter
+	if !serdser.Bind(c, &query, binding.Query) {
+		return repo.PointSuspensionReviewFilter{}, false
+	}
+	out := repo.PointSuspensionReviewFilter{ChannelID: query.ChannelID, Status: query.Status}
+	if query.MerchantID != "" {
+		id, err := model.ParseExternalMerchantID(query.MerchantID)
+		if err != nil || id.IsZero() {
+			serdser.SerErr(c, cerr.InvalidArgument(model.ErrInvalidAcceptancePoint))
+			return out, false
+		}
+		out.MerchantID = &id
+	}
+	if query.PointID != "" {
+		id, err := model.ParseMerchantAcceptancePointID(query.PointID)
+		if err != nil || id.IsZero() {
+			serdser.SerErr(c, cerr.InvalidArgument(model.ErrInvalidAcceptancePoint))
+			return out, false
+		}
+		out.PointID = &id
+	}
+	if query.ReviewID != "" {
+		id, err := uuid.Parse(query.ReviewID)
+		if err != nil || id == uuid.Nil {
+			serdser.SerErr(c, cerr.InvalidArgument(model.ErrInvalidAcceptancePointTransition))
+			return out, false
+		}
+		out.ReviewID = &id
+	}
+	return out, true
+}
+
+type adminPointSuspensionReviewItemResponse struct {
+	MerchantID model.ExternalMerchantID        `json:"external_merchant_id" swaggertype:"string" format:"uuid"`
+	PointID    model.MerchantAcceptancePointID `json:"acceptance_point_id" swaggertype:"string" format:"uuid"`
+	ChannelID  model.ExternalSalesChannelID    `json:"sales_channel_id"`
+	Review     pointSuspensionReviewResponse   `json:"review"`
+}
+
+func toAdminPointSuspensionReviewPage(in corepagination.KeysetPage[repo.PointSuspensionReviewRow]) corepagination.KeysetPage[adminPointSuspensionReviewItemResponse] {
+	return corepagination.KeysetPage[adminPointSuspensionReviewItemResponse]{Meta: in.Meta,
+		Data: serdser.MapSlice(in.Data, func(row repo.PointSuspensionReviewRow) adminPointSuspensionReviewItemResponse {
+			return adminPointSuspensionReviewItemResponse{MerchantID: row.MerchantID, PointID: row.PointID, ChannelID: row.ChannelID, Review: toPointSuspensionReviewResponse(row.PointSuspensionReview, true)}
+		})}
 }

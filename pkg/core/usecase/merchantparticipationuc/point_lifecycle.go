@@ -57,8 +57,7 @@ type PointLifecycleOutput struct {
 // Neither route can directly transition a point to active.
 func (u *OnboardingDrafts) TransitionPoint(
 	ctx context.Context,
-	profiles repo.MerchantProfile,
-	points repo.MerchantAcceptancePoint,
+	sources PointSuspensionSources,
 	in PointLifecycleInput,
 ) (PointLifecycleOutput, error) {
 	const op = "merchantparticipationuc.OnboardingDrafts.TransitionPoint"
@@ -80,7 +79,7 @@ func (u *OnboardingDrafts) TransitionPoint(
 		return PointLifecycleOutput{}, cerr.InvalidArgument(fmt.Errorf("%s: point, revision, reason and valid lifecycle action are required", op))
 	}
 
-	if profiles == nil || points == nil {
+	if sources.Profiles == nil || sources.Points == nil || sources.ScheduleResume == nil {
 		return PointLifecycleOutput{}, fmt.Errorf("%s: profile and point repositories required", op)
 	}
 
@@ -103,13 +102,13 @@ func (u *OnboardingDrafts) TransitionPoint(
 		operation,
 		intent,
 		func(ctx context.Context, tx repo.Tx) (PointLifecycleOutput, error) {
-			profilesQ := profiles.Tx(tx)
+			profilesQ := sources.Profiles.Tx(tx)
 			profile, err := profilesQ.LockByMerchantID(ctx, owner)
 			if err != nil {
 				return PointLifecycleOutput{}, err
 			}
 
-			pointsQ := points.Tx(tx)
+			pointsQ := sources.Points.Tx(tx)
 			point, err := pointsQ.GetByID(ctx, profile.ID, in.PointID)
 			if err != nil {
 				return PointLifecycleOutput{}, err
@@ -119,6 +118,18 @@ func (u *OnboardingDrafts) TransitionPoint(
 				return PointLifecycleOutput{}, cerr.Conflict(model.ErrInvalidAcceptancePointTransition)
 			}
 
+			if (in.To == model.PendingReadinessAcceptancePointStatus || in.To == model.SuspendedAcceptancePointStatus) && point.ChannelSuspended {
+				return PointLifecycleOutput{}, cerr.Conflict(model.ErrAdministrativePointSuspension)
+			}
+
+			if in.To == model.SuspendedAcceptancePointStatus && !point.EverActivated {
+				// Pending initial applications have their own review path.
+				return PointLifecycleOutput{}, cerr.Conflict(model.ErrInvalidAcceptancePointTransition)
+			}
+
+			escalation := operation == adminPointLifecycleOperation && in.To == model.SuspendedAcceptancePointStatus &&
+				point.Status == model.SuspendedAcceptancePointStatus
+
 			if in.To == model.PendingReadinessAcceptancePointStatus {
 				err = u.requirePointResumeAuthority(ctx, tx, pointsQ, profile, point, operation)
 				if err != nil {
@@ -126,9 +137,21 @@ func (u *OnboardingDrafts) TransitionPoint(
 				}
 			}
 
-			event, err := point.NewTransition(in.To, in.Auth.SubjectID, in.CommandID, u.clock.Now().UTC().Truncate(time.Microsecond))
-			if err != nil {
-				return PointLifecycleOutput{}, cerr.Conflict(err)
+			now := u.clock.Now().UTC().Truncate(time.Microsecond)
+			var event model.MerchantAcceptancePointTransition
+			if escalation {
+				// The Point was already voluntarily suspended. A new admin
+				// Decision changes the channel authority, not the Point status.
+				event = model.MerchantAcceptancePointTransition{
+					PointID: point.ID, MerchantProfileID: profile.ID, Revision: point.LifecycleRevision,
+					From: point.Status, To: point.Status, Actor: in.Auth.SubjectID,
+					CommandID: in.CommandID, OccurredAt: now,
+				}
+			} else {
+				event, err = point.NewTransition(in.To, in.Auth.SubjectID, in.CommandID, now)
+				if err != nil {
+					return PointLifecycleOutput{}, cerr.Conflict(err)
+				}
 			}
 
 			actorType := model.MerchantDecisionActorType
@@ -150,9 +173,31 @@ func (u *OnboardingDrafts) TransitionPoint(
 				return PointLifecycleOutput{}, err
 			}
 
-			err = pointsQ.RecordTransition(ctx, event)
-			if err != nil {
-				return PointLifecycleOutput{}, err
+			if !escalation {
+				err = pointsQ.RecordTransition(ctx, event)
+				if err != nil {
+					return PointLifecycleOutput{}, err
+				}
+			}
+
+			if operation == adminPointLifecycleOperation && in.To == model.SuspendedAcceptancePointStatus {
+				err = pointsQ.RecordChannelSuspension(ctx, model.PointChannelSuspension{
+					DecisionID: event.DecisionID, PointID: point.ID, ProfileID: profile.ID,
+					MerchantID: owner, ChannelID: point.SalesChannel.ID, PointRevision: event.Revision,
+					Actor: event.Actor, Tenant: event.ActorTenant, Context: event.ActorContext,
+					PublicReason: event.PublicReason, InternalNote: event.InternalNote, CreatedAt: event.OccurredAt,
+				})
+				if err != nil {
+					return PointLifecycleOutput{}, err
+				}
+			}
+
+			if in.To == model.PendingReadinessAcceptancePointStatus {
+				point.Status = event.To
+				point.LifecycleRevision = event.Revision
+				if err := sources.ScheduleResume(ctx, tx, point, now); err != nil {
+					return PointLifecycleOutput{}, err
+				}
 			}
 
 			return PointLifecycleOutput{

@@ -128,63 +128,41 @@ func TestBindOnboardingPointRequiresExactSealAndStaysPending(t *testing.T) {
 	require.NoError(t, err)
 	require.NotEqual(t, point.ID, sibling.ID)
 
+	sources := merchantparticipationuc.PointSuspensionSources{Profiles: profiles, Points: points, ScheduleResume: merchantonboardingdraftrp.SchedulePointResumeContinuation}
 	pause := merchantparticipationuc.PointLifecycleInput{
 		CommandID: uuid.New(), PointID: point.ID, ExpectedRevision: 0,
 		To: model.SuspendedAcceptancePointStatus, Reason: "voluntary pause", Auth: actor,
 	}
 	forged := pause
 	forged.AdminMerchant = owner
-	_, err = uc.TransitionPoint(merchantCtx, profiles, points, forged)
+	_, err = uc.TransitionPoint(merchantCtx, sources, forged)
 	require.True(t, cerr.IsCode(err, cerr.CodeForbidden), "%v", err)
-
-	suspended, err := uc.TransitionPoint(merchantCtx, profiles, points, pause)
-	require.NoError(t, err)
-	require.Equal(t, model.SuspendedAcceptancePointStatus, suspended.To)
-	require.EqualValues(t, 1, suspended.Revision)
-	require.Equal(t, actor.SubjectID, suspended.Actor)
-	require.Equal(t, pause.Reason, suspended.Reason)
-	pausedAgain, err := uc.TransitionPoint(merchantCtx, profiles, points, pause)
-	require.NoError(t, err)
-	require.Equal(t, suspended, pausedAgain)
-	changed := pause
-	changed.Reason = "another reason"
-	_, err = uc.TransitionPoint(merchantCtx, profiles, points, changed)
-	require.True(t, cerr.IsCode(err, cerr.CodeIdempotencyConflict), "%v", err)
-	changed.CommandID = uuid.New()
-	_, err = uc.TransitionPoint(merchantCtx, profiles, points, changed)
+	// An application that has never been activated uses application review,
+	// not Point suspension. The actual active lifecycle is covered by HTTP E2E.
+	_, err = uc.TransitionPoint(merchantCtx, sources, pause)
 	require.True(t, cerr.IsCode(err, cerr.CodeConflict), "%v", err)
-
-	resume := merchantparticipationuc.PointLifecycleInput{
-		CommandID: uuid.New(), PointID: point.ID, ExpectedRevision: suspended.Revision,
-		To: model.PendingReadinessAcceptancePointStatus, Reason: "resume after pause", Auth: actor,
-	}
-	resumed, err := uc.TransitionPoint(merchantCtx, profiles, points, resume)
-	require.NoError(t, err)
-	require.Equal(t, model.PendingReadinessAcceptancePointStatus, resumed.To)
-	require.EqualValues(t, 2, resumed.Revision)
 
 	adminHold := pause
 	adminHold.Auth, adminHold.AdminMerchant = admin, owner
-	adminHold.Reason, adminHold.CommandID, adminHold.ExpectedRevision = "review required", uuid.New(), resumed.Revision
-	held, err := uc.TransitionPoint(adminCtx, profiles, points, adminHold)
-	require.NoError(t, err)
-	require.EqualValues(t, 3, held.Revision)
-	resume.CommandID, resume.ExpectedRevision = uuid.New(), held.Revision
-	_, err = uc.TransitionPoint(merchantCtx, profiles, points, resume)
-	require.True(t, cerr.IsCode(err, cerr.CodeForbidden), "%v", err)
-	resume.Auth, resume.AdminMerchant = admin, owner
-	resume.CommandID = uuid.New()
-	adminResumed, err := uc.TransitionPoint(adminCtx, profiles, points, resume)
-	require.NoError(t, err)
-	require.EqualValues(t, 4, adminResumed.Revision)
-	require.Equal(t, model.PendingReadinessAcceptancePointStatus, adminResumed.To)
+	adminHold.CommandID = uuid.New()
+	_, err = uc.TransitionPoint(adminCtx, sources, adminHold)
+	require.True(t, cerr.IsCode(err, cerr.CodeConflict), "%v", err)
 
-	// Explicit administrative approval of a resume must never synthesize an
-	// active event; the ordinary activation still needs legal and FC evidence.
+	resume := pause
+	resume.To = model.PendingReadinessAcceptancePointStatus
+	resume.CommandID = uuid.New()
+	_, err = uc.TransitionPoint(merchantCtx, sources, resume)
+	require.True(t, cerr.IsCode(err, cerr.CodeConflict), "%v", err)
+
+	resume.Auth, resume.AdminMerchant = admin, owner
 	resume.To = model.ActiveAcceptancePointStatus
-	resume.CommandID, resume.ExpectedRevision = uuid.New(), adminResumed.Revision
-	_, err = uc.TransitionPoint(adminCtx, profiles, points, resume)
+	resume.CommandID = uuid.New()
+	_, err = uc.TransitionPoint(adminCtx, sources, resume)
 	require.True(t, cerr.IsCode(err, cerr.CodeInvalidArgument), "%v", err)
+	var pointEvents int
+	err = f.runtime.Pool.QueryRow(f.ctx, `SELECT count(*) FROM merchant_acceptance_point_lifecycle WHERE acceptance_point_id=$1`, point.ID).Scan(&pointEvents)
+	require.NoError(t, err)
+	require.Zero(t, pointEvents)
 	var siblingEvents int
 	err = f.runtime.Pool.QueryRow(f.ctx, `SELECT count(*) FROM merchant_acceptance_point_lifecycle WHERE acceptance_point_id=$1`, sibling.ID).Scan(&siblingEvents)
 	require.NoError(t, err)

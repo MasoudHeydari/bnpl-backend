@@ -221,7 +221,7 @@ func (u *OnboardingDrafts) activatePoint(
 			proofs := make([]model.PointActivationPlanEvidence, 0, len(current))
 			for index, plan := range current {
 				baseline := local[index]
-				if plan.Master != baseline.Master || plan.Annex != baseline.Annex || plan.Legal != baseline.Legal ||
+				if plan.Point.ChannelSuspensionGeneration != baseline.Point.ChannelSuspensionGeneration || plan.Master != baseline.Master || plan.Annex != baseline.Annex || plan.Legal != baseline.Legal ||
 					plan.PlanVersionID != baseline.PlanVersionID || plan.ApprovalRevision != baseline.ApprovalRevision ||
 					plan.AcceptedPurchaseLimits != baseline.AcceptedPurchaseLimits || plan.CurrentPurchaseLimits != baseline.CurrentPurchaseLimits ||
 					plan.CommissionPolicy != baseline.CommissionPolicy || plan.SettlementPolicy != baseline.SettlementPolicy {
@@ -249,7 +249,8 @@ func (u *OnboardingDrafts) activatePoint(
 
 			event, err := selected.Point.NewActivation(model.PointActivationEvidence{
 				Plans: proofs, Master: selected.Master,
-				MasterConsentCommandID: selected.Legal.MasterConsentCommandID,
+				ChannelSuspensionGeneration: selected.Point.ChannelSuspensionGeneration,
+				MasterConsentCommandID:      selected.Legal.MasterConsentCommandID,
 
 				Channel: observed.Channel(), SettlementDestination: observed.Destination(),
 				MerchantReferenceVersion: merchantVersion, MerchantObservedAt: merchantObservedAt,

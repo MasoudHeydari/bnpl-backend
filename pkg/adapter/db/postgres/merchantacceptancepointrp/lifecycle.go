@@ -124,7 +124,10 @@ func (*Repo) ReadCurrentActivation(
 			FROM merchant_acceptance_point_lifecycle e WHERE e.acceptance_point_id = p.id
 			ORDER BY e.revision DESC LIMIT 1
 		) latest ON latest.to_status = 'active'
-		WHERE p.id = $1 AND p.merchant_profile_id = $2 AND p.external_merchant_id = $3`
+		WHERE p.id = $1 AND p.merchant_profile_id = $2 AND p.external_merchant_id = $3
+		AND NOT bnpl.merchant_point_channel_held(p.external_merchant_id,p.external_sales_channel_id)
+		AND COALESCE((latest.activation_evidence->>'channel_suspension_generation')::bigint,0)
+			= bnpl.merchant_point_channel_generation(p.external_merchant_id,p.external_sales_channel_id)`
 
 	type activationRow struct {
 		Evidence json.RawMessage `db:"activation_evidence"`

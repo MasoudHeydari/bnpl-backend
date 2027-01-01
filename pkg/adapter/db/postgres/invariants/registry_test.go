@@ -45,7 +45,7 @@ func TestRegistryMatchesInitialSchema(t *testing.T) {
 		require.True(t, triggers[v.Trigger])
 	}
 
-	require.Len(t, seen, 66)
+	require.Len(t, seen, 69)
 	require.Contains(t, seen, "payment_attempt_sep_retry_lineage")
 	require.Contains(t, seen, "guard_repayment_batch_snapshot")
 	require.Contains(t, seen, "guard_merchant_point_plan_control")
@@ -70,8 +70,8 @@ func TestRuntimeReadFunctionRegistryMatchesSchema(t *testing.T) {
 	sql, err := os.ReadFile("../migrationsrp/" + Migration)
 	require.NoError(t, err)
 	entries := RuntimeReadFunctions()
-	require.Len(t, entries, 2)
-	allowed := map[string]string{"point_plan_blocked": "uuid, uuid", "point_live_plan_evidence": "uuid, bigint, timestamp with time zone"}
+	require.Len(t, entries, 4)
+	allowed := map[string]string{"point_plan_blocked": "uuid, uuid", "merchant_point_channel_held": "uuid, text", "merchant_point_channel_generation": "uuid, text", "point_live_plan_evidence": "uuid, bigint, timestamp with time zone"}
 	for _, entry := range entries {
 		require.Equal(t, allowed[entry.Name], entry.Arguments)
 		delete(allowed, entry.Name)

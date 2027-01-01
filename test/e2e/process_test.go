@@ -715,6 +715,8 @@ var mutableE2ETables = []string{
 	"merchant_point_plan_controls",
 	"merchant_acceptance_point_lifecycle",
 	"merchant_acceptance_points",
+	"merchant_point_channel_suspensions",
+	"merchant_point_suspension_reviews",
 	"merchant_commission_quotes",
 	"merchant_commissions",
 	"merchant_financing_eligibilities",

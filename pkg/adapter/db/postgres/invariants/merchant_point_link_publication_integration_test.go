@@ -511,6 +511,108 @@ func TestPointPaymentLinkPublicationRequiresExactCurrentActivation(t *testing.T)
 
 	verifyConfirmedPointTerminalUpfrontFailureRecovery(t, f, financialConfirmation, withTx)
 	verifyConcurrentPublishedPointRotateAndRevoke(t, f, links, scope, nextRevision, proof.Plans[0].PointActivationPlanSelection, withTx)
+	t.Run("administrative channel restriction is atomic and destination independent", func(t *testing.T) {
+		var baseline model.MerchantAcceptancePoint
+		require.NoError(t, f.runtime.Conn(f.ctx, func(ctx context.Context, conn repo.Conn) error {
+			var readErr error
+			baseline, readErr = points.Conn(conn).GetByID(ctx, owner.ID, pointID)
+			return readErr
+		}))
+		observed := baseline.SalesChannel
+		observed.DestinationRevision += "-next"
+		replacement, err := model.NewMerchantAcceptancePoint(model.MerchantAcceptancePointID(uuid.New()), owner, observed.ID, observed)
+		require.NoError(t, err)
+		// A previously bound sibling is still fenced if the channel is held.
+		require.NoError(t, withTx(func(ctx context.Context, tx repo.Tx) error {
+			_, err := points.Tx(tx).Insert(ctx, replacement)
+			return err
+		}))
+		blockedToken := uuid.NewString()
+		_, err = create(scope, nextRevision, time.Now().UTC(), model.MerchantPaymentLinkID(uuid.New()), blockedToken)
+		require.NoError(t, err)
+		hold := func(wrongRevision bool) (model.DecisionID, error) {
+			var decision model.DecisionID
+			err := withTx(func(ctx context.Context, tx repo.Tx) error {
+				q := points.Tx(tx)
+				current, err := q.GetByID(ctx, owner.ID, pointID)
+				if err != nil {
+					return err
+				}
+				event, err := current.NewTransition(model.SuspendedAcceptancePointStatus, signer, uuid.New(), time.Now().UTC().Truncate(time.Microsecond))
+				if err != nil {
+					return err
+				}
+				event, err = pointfixture.WithDecision(ctx, tx, event)
+				if err != nil {
+					return err
+				}
+				decision = event.DecisionID
+				if err = q.RecordTransition(ctx, event); err != nil {
+					return err
+				}
+				revision := event.Revision
+				if wrongRevision {
+					revision++
+				}
+				return q.RecordChannelSuspension(ctx, model.PointChannelSuspension{
+					DecisionID: event.DecisionID, PointID: pointID, ProfileID: owner.ID, MerchantID: owner.ExternalMerchantID, ChannelID: baseline.SalesChannel.ID, PointRevision: revision,
+					Actor: event.Actor, Tenant: event.ActorTenant, Context: event.ActorContext, PublicReason: event.PublicReason, CreatedAt: event.OccurredAt,
+				})
+			})
+			return decision, err
+		}
+		failedDecision, err := hold(true)
+		requireConstraint(t, err, "23514", "guard_point_channel_suspension")
+		var count int
+		require.NoError(t, f.runtime.Pool.QueryRow(f.ctx, "SELECT count(*) FROM decisions WHERE id=$1", failedDecision).Scan(&count))
+		require.Zero(t, count, "failed hold must roll back its decision")
+		_, err = read(blockedToken, time.Now().UTC())
+		require.NoError(t, err, "failed hold must roll back lifecycle too")
+		decision, err := hold(false)
+		require.NoError(t, err)
+		require.NoError(t, f.runtime.Conn(f.ctx, func(ctx context.Context, conn repo.Conn) error {
+			q := points.Conn(conn)
+			sibling, err := q.GetByID(ctx, owner.ID, replacement.ID)
+			if err != nil {
+				return err
+			}
+			require.True(t, sibling.ChannelSuspended)
+			require.EqualValues(t, 1, sibling.ChannelSuspensionGeneration)
+			return nil
+		}))
+		replacement.ID = model.MerchantAcceptancePointID(uuid.New())
+		replacement.SalesChannel.DestinationRevision += "-bypass"
+		requireConstraint(t, withTx(func(ctx context.Context, tx repo.Tx) error {
+			_, err := points.Tx(tx).Insert(ctx, replacement)
+			return err
+		}), "23514", "guard_point_channel_binding")
+		independent := replacement
+		independent.ID = model.MerchantAcceptancePointID(uuid.New())
+		independent.SalesChannel.ID = model.ExternalSalesChannelID(uuid.NewString())
+		require.NoError(t, withTx(func(ctx context.Context, tx repo.Tx) error {
+			row, err := points.Tx(tx).Insert(ctx, independent)
+			require.NoError(t, err)
+			require.False(t, row.ChannelSuspended)
+			return nil
+		}), "independent channel is unaffected")
+		_, err = read(blockedToken, time.Now().UTC())
+		require.True(t, cerr.IsCode(err, cerr.CodeResourceNotFound), "%v", err)
+		_, err = create(scope, nextRevision, time.Now().UTC(), model.MerchantPaymentLinkID(uuid.New()), uuid.NewString())
+		require.Error(t, err)
+		requireConstraint(t, withTx(func(ctx context.Context, tx repo.Tx) error {
+			return points.Tx(tx).ReleaseChannelSuspension(ctx, decision, model.DecisionID(uuid.New()), time.Now().UTC())
+		}), "23514", "guard_point_channel_suspension")
+		var held model.PointChannelSuspension
+		require.NoError(t, f.runtime.Conn(f.ctx, func(ctx context.Context, conn repo.Conn) error {
+			var err error
+			held, err = points.Conn(conn).GetOpenChannelSuspension(ctx, owner.ExternalMerchantID, baseline.SalesChannel.ID)
+			require.NoError(t, err)
+			require.Equal(t, decision, held.DecisionID)
+			require.Nil(t, held.ReleaseDecision)
+			return nil
+		}))
+		explainPointSuspensionReads(t, f, held, withTx)
+	})
 }
 
 func verifyConcurrentPublishedPointRotateAndRevoke(

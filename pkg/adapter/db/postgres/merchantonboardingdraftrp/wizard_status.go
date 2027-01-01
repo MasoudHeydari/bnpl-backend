@@ -140,6 +140,9 @@ point_facts AS (
     SELECT p.*, COALESCE(l.to_status, p.status) AS current_status,
         COALESCE(l.revision, 0) AS lifecycle_revision,
         l.activation_evidence->'settlement_destination' AS settlement_destination,
+        bnpl.merchant_point_channel_held(p.external_merchant_id, p.external_sales_channel_id) AS channel_suspended,
+        COALESCE(l.to_status, p.status) = 'active' AND
+            COALESCE((l.activation_evidence->>'channel_suspension_generation')::bigint, 0) <> bnpl.merchant_point_channel_generation(p.external_merchant_id, p.external_sales_channel_id) AS channel_activation_stale,
         EXISTS (
             SELECT 1 FROM merchant_acceptance_point_lifecycle h
             WHERE h.acceptance_point_id = p.id AND h.merchant_profile_id = p.merchant_profile_id
@@ -155,7 +158,7 @@ point_facts AS (
 ),
 point_link_facts AS (
     SELECT p.id AS point_id, l.root_link_id, l.point_activation_revision,
-        p.current_status = 'active' AND l.point_activation_revision = p.lifecycle_revision
+        p.current_status = 'active' AND NOT p.channel_suspended AND NOT p.channel_activation_stale AND l.point_activation_revision = p.lifecycle_revision
           AND l.valid_from <= (SELECT at FROM input)
           AND (l.status = 'active' OR (l.status = 'retiring' AND l.valid_until > (SELECT at FROM input))) AS valid
     FROM point_facts p
@@ -180,6 +183,8 @@ owned_points AS (
         'status', p.current_status,
         'lifecycle_revision', p.lifecycle_revision,
         'ever_activated', p.ever_activated,
+        'administratively_suspended', p.channel_suspended,
+        'channel_activation_stale', p.channel_activation_stale,
         'settlement_destination', p.settlement_destination,
         'payment_links', jsonb_build_object(
             'prepared_count', COALESCE(links.prepared_count, 0),
@@ -225,7 +230,7 @@ owned_points AS (
     ) a ON true
 )
 SELECT jsonb_build_object(
-    'review', (SELECT jsonb_build_object('draft_id', r.draft_id, 'merchant_id', r.external_merchant_id, 'revision', r.revision, 'stage', r.stage, 'status', r.status, 'reason_code', r.reason_code, 'reason', r.reason, 'actor_type', r.actor_type, 'actor_subject_id', r.actor_subject_id, 'actor_tenant_id', r.actor_tenant_id, 'actor_context_id', r.actor_context_id, 'command_id', r.command_id, 'occurred_at', r.occurred_at) FROM merchant_onboarding_reviews r JOIN draft d ON d.id=r.draft_id AND d.external_merchant_id=r.external_merchant_id ORDER BY r.revision DESC LIMIT 1),
+    'review', (SELECT jsonb_build_object('draft_id', r.draft_id, 'merchant_id', r.external_merchant_id, 'revision', r.revision, 'stage', r.stage, 'status', r.status, 'reason_code', r.reason_code, 'reason', r.reason, 'actor_type', r.actor_type, 'actor_subject_id', r.actor_subject_id, 'actor_tenant_id', r.actor_tenant_id, 'actor_context_id', r.actor_context_id, 'command_id', r.command_id, 'occurred_at', r.occurred_at, 'decision_id', r.decision_id) FROM merchant_onboarding_reviews r JOIN draft d ON d.id=r.draft_id AND d.external_merchant_id=r.external_merchant_id ORDER BY r.revision DESC LIMIT 1),
     'draft', (SELECT jsonb_build_object('id', id, 'revision', revision, 'sales_channel_id', COALESCE(selected_channel_id, ''),
                     'sealed', sealed_at IS NOT NULL) FROM draft),
     'profile', (SELECT jsonb_build_object('id', id, 'status', status, 'commercial_status', commercial_status) FROM profile),

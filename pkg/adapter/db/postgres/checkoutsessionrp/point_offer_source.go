@@ -97,6 +97,7 @@ LEFT JOIN LATERAL (
 	WHERE e.acceptance_point_id = p.id ORDER BY e.revision DESC LIMIT 1
 ) lifecycle ON true
 WHERE l.id = $1 AND p.id = $2 AND p.merchant_profile_id = $3
+	AND NOT bnpl.merchant_point_channel_held(p.external_merchant_id,p.external_sales_channel_id)
 	AND ($4::bigint IS NULL OR COALESCE(l.point_activation_revision, 0) = $4)
 	AND (
 		(l.point_activation_revision IS NULL AND COALESCE(lifecycle.to_status, p.status) = 'pending_readiness')

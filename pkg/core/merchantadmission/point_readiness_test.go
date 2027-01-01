@@ -47,6 +47,7 @@ func TestPointReadinessNeverTreatsCommercialObservationAsActivation(t *testing.T
 		{name: "foreign channel owner", mutate: func(f *PointReadinessFacts) { f.Channel.ExternalMerchantID = model.ExternalMerchantID{2} }, want: PointReadinessChannelUnavailable},
 		{name: "retired channel", mutate: func(f *PointReadinessFacts) { f.Channel.Status = model.RetiredSalesChannel }, want: PointReadinessChannelUnavailable},
 		{name: "material change", mutate: func(f *PointReadinessFacts) { f.Channel.DestinationRevision = "new-material" }, want: PointReadinessDestinationChanged},
+		{name: "administrative channel hold", mutate: func(f *PointReadinessFacts) { f.Point.ChannelSuspended = true }, want: PointReadinessLocalDenied},
 		{name: "local suspension", mutate: func(f *PointReadinessFacts) { f.Point.Status = model.SuspendedAcceptancePointStatus }, want: PointReadinessLocalDenied},
 		{name: "local termination", mutate: func(f *PointReadinessFacts) { f.Point.Status = model.TerminatedAcceptancePointStatus }, want: PointReadinessLocalDenied},
 		{name: "no points", mutate: func(f *PointReadinessFacts) { f.Point = nil }, want: PointReadinessPointRequired},

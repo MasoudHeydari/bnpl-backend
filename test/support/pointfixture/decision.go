@@ -55,3 +55,47 @@ func WithDecision(ctx context.Context, tx repo.Tx, event model.MerchantAcceptanc
 	event.DecisionID = decision.ID
 	return event, nil
 }
+
+// WithApplicationDecision creates the real governance envelope for a material
+// fixture review. Technical events deliberately carry no Decision.
+func WithApplicationDecision(ctx context.Context, tx repo.Tx, event model.OnboardingApplicationReview) (model.OnboardingApplicationReview, error) {
+	outcome, governed := event.DecisionOutcome()
+	if !governed {
+		event.DecisionID = nil
+		return event, nil
+	}
+
+	var actorID *uuid.UUID
+	if event.ActorType == model.AdminDecisionActorType {
+		id := event.Actor.UUID()
+		actorID = &id
+	}
+
+	q := decisionrp.New().Tx(tx)
+	decision, err := q.Create(
+		ctx,
+		model.EligibilityDecisionType,
+		model.MerchantOnboardingDraftDecisionTargetType,
+		event.DraftID.UUID(),
+		outcome,
+		[]string{event.ReasonCode},
+		"merchant-onboarding-review",
+		"1",
+		model.IRJurisdiction,
+		event.ActorType,
+		actorID,
+		nil,
+		nil,
+		nil,
+		event.OccurredAt,
+		event.OccurredAt,
+		"",
+		"",
+	)
+	if err != nil {
+		return event, err
+	}
+
+	event.DecisionID = &decision.ID
+	return event, nil
+}

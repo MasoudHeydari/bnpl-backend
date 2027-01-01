@@ -20,6 +20,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/pagination"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
+	"github.com/parstis/bnpl-backend/test/support/pointfixture"
 )
 
 func TestWizardSnapshotAsRuntimeRole(t *testing.T) {
@@ -179,6 +180,8 @@ func TestWizardSnapshotAsRuntimeRole(t *testing.T) {
 			approved.ReasonCode = "RETRY_APPROVED"
 			approved.Reason = "dependency restored"
 			approved.OccurredAt = event.OccurredAt.Add(time.Second)
+			approved, err = pointfixture.WithApplicationDecision(ctx, tx, approved)
+			require.NoError(t, err)
 			require.NoError(t, draftQ.AppendReview(ctx, approved))
 			resolved := event
 			resolved.Revision = 3
@@ -193,6 +196,8 @@ func TestWizardSnapshotAsRuntimeRole(t *testing.T) {
 			failure.Stage = "eligibility_pending"
 			failure.Status = model.RequiredOnboardingReviewStatus
 			failure.OccurredAt = resolved.OccurredAt.Add(time.Second)
+			failure, err = pointfixture.WithApplicationDecision(ctx, tx, failure)
+			require.NoError(t, err)
 			require.NoError(t, draftQ.AppendReview(ctx, failure))
 			rejected := approved
 			rejected.Revision = 5
@@ -201,6 +206,8 @@ func TestWizardSnapshotAsRuntimeRole(t *testing.T) {
 			rejected.Status = model.RejectedOnboardingReviewStatus
 			rejected.ReasonCode = "APPLICATION_REJECTED"
 			rejected.OccurredAt = failure.OccurredAt.Add(time.Second)
+			rejected, err = pointfixture.WithApplicationDecision(ctx, tx, rejected)
+			require.NoError(t, err)
 			require.NoError(t, draftQ.AppendReview(ctx, rejected))
 			forged = failure
 			forged.Revision = 6

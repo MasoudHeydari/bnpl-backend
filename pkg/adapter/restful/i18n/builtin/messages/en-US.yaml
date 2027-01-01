@@ -449,3 +449,9 @@ success.merchant_onboarding_plans_selected: "Onboarding plan choices recorded."
 checkout.sep_retry_disclosure: "Payment again can temporarily debit you twice. Only Financial Core can authorize replacement; the previous payment must still be reconciled."
 
 success.merchant_onboarding_sales_channels_returned: "Merchant sales channels returned."
+
+success.merchant_point_governance_returned: "Acceptance point governance returned."
+success.merchant_point_suspension_review_requested: "Suspension review requested."
+success.merchant_point_suspension_review_resolved: "Suspension review resolved."
+
+error.point_channel_administratively_suspended: "The sales channel is administratively suspended and requires review."

@@ -7,7 +7,7 @@ const Migration = "000_schema.sql"
 const policyRevisionTrigger = "bump_managed_policy_assignment_revision"
 
 // MigrationSHA256 fingerprints the reviewed baseline schema SQL.
-const MigrationSHA256 = "sha256:2bac5aee1458411899dfc3d825021683020e3cea0e8d50dff7de570e9701cca9"
+const MigrationSHA256 = "sha256:53d119bc24c40c09bac0b99fe32815ba1878ca346f9021fdedfe5f0a8423d223"
 
 var managed = []Invariant{
 	{
@@ -52,11 +52,32 @@ var managed = []Invariant{
 		FunctionSHA256: "3dd9763feb12605618d1bbe6fcba375c8388a75ce29b20c386d15d3ea102080f", Guidance: "Restore the immutable merchant governance Decision guard.",
 	},
 	{
+		Name: "guard_point_channel_binding", Description: "Hold blocks a new Point for the exact authoritative channel.",
+		Owner: "MerchantParticipation", Schema: "bnpl", Table: "merchant_acceptance_points",
+		Trigger: "guard_point_channel_binding", Function: "guard_point_channel_binding", Migration: Migration,
+		Code: "pkg/adapter/db/postgres/merchantacceptancepointrp", EnabledState: "O", TriggerType: 7,
+		FunctionSHA256: "8d0fb0edf6f0630093d572c19a8ae6cbebea5b80469f48daaad3e7bbd864d00b", Guidance: "Restore the reviewed Point suspension and Decision fence.",
+	},
+	{
+		Name: "guard_point_channel_suspension", Description: "Administrative channel suspension and its exact release are fenced.",
+		Owner: "MerchantParticipation", Schema: "bnpl", Table: "merchant_point_channel_suspensions",
+		Trigger: "guard_point_channel_suspension", Function: "guard_point_channel_suspension", Migration: Migration,
+		Code: "pkg/adapter/db/postgres/merchantacceptancepointrp", EnabledState: "O", TriggerType: 31,
+		FunctionSHA256: "3ce6d8ea366218c28ea107a66579fd45c189d9f01179992cd93e20d5c48a8b0b", Guidance: "Restore the reviewed Point suspension and Decision fence.",
+	},
+	{
+		Name: "guard_point_suspension_review", Description: "One immutable review request and its specific terminal Decision.",
+		Owner: "MerchantParticipation", Schema: "bnpl", Table: "merchant_point_suspension_reviews",
+		Trigger: "guard_point_suspension_review", Function: "guard_point_suspension_review", Migration: Migration,
+		Code: "pkg/adapter/db/postgres/merchantacceptancepointrp", EnabledState: "O", TriggerType: 31,
+		FunctionSHA256: "42893cccf0369d564d70eb5006ac25041c1e8d256d64d0b24f6c2897d72744fe", Guidance: "Restore the reviewed Point suspension and Decision fence.",
+	},
+	{
 		Name: "merchant_acceptance_point_lifecycle", Description: "Point activation binds the exact consent, eligibility, policies and provider observations; lifecycle history is immutable.",
 		Owner: "MerchantParticipation", Schema: "bnpl", Table: "merchant_acceptance_point_lifecycle",
 		Trigger: "guard_merchant_acceptance_point_lifecycle", Function: "guard_merchant_acceptance_point_lifecycle", Migration: Migration,
 		Code: "pkg/adapter/db/postgres/merchantacceptancepointrp", EnabledState: "O", TriggerType: 31,
-		FunctionSHA256: "32300c089ff9aaf2d5314334761f054aae4763b60c579aad17a002c9f5e1f271",
+		FunctionSHA256: "1494217ec542517e89de437f590554a7d644a7a9e1c49d0929a193fdfaf829d6",
 		Guidance:       "Restore the reviewed acceptance point activation and append-only lifecycle guard.",
 	},
 	{
@@ -96,7 +117,7 @@ var managed = []Invariant{
 		Owner: "MerchantParticipation", Schema: "bnpl", Table: "merchant_onboarding_drafts",
 		Trigger: "guard_merchant_onboarding_draft", Function: "guard_merchant_onboarding_draft", Migration: Migration,
 		Code: "pkg/core/usecase/merchantparticipationuc", EnabledState: "O", TriggerType: 23,
-		FunctionSHA256: "c9b1f7d1c3a4cabd10acfedca36a2f0d78ca565b2b4c44ae2634ad7990c4f88e",
+		FunctionSHA256: "b8217c79d13f8453c25cfcab75d72ba0aedca22a7158e9f983e92f6e24b581d4",
 		Guidance:       "Restore the reviewed guard with a reviewed schema change.",
 	},
 	{
@@ -113,7 +134,7 @@ var managed = []Invariant{
 		Function: "enforce_merchant_payment_link_lifecycle", Migration: Migration,
 		Guidance: "Inspect Payment Link source and lifecycle invariants; restore with a reviewed migration.",
 		Code:     "pkg/core/usecase/merchantpaymentlinkuc", EnabledState: "O",
-		TriggerType: 23, Deferred: false, FunctionSHA256: "04b62b70fd49af7d386e9d0c8333c80bdc50cecbad5425c1359f93b7a44fd42f",
+		TriggerType: 23, Deferred: false, FunctionSHA256: "4d5bd4cf9dd70a42b108c89d705b49d33dc4bf02949dd23a802b05698117035c",
 	},
 	{
 		Name: "guard_financial_command_execution", Description: "Financial command identity, dispatched tokens and evidence are immutable; conflict observations preserve the exact ordered prefix and success cannot reopen.", Owner: "FinancialCommand",
@@ -362,7 +383,7 @@ var managed = []Invariant{
 		EnabledState:   "O",
 		TriggerType:    7,
 		Deferred:       false,
-		FunctionSHA256: "a00c7c0a595c2e7328deb966d50d0de6ae48e72283398b17e875fde17658df4f",
+		FunctionSHA256: "240235b7d18d78f504230d0a7e2e47cfa136282ea635cd37790a4c5835c722e6",
 	},
 	{
 		Name:           "agreement_handoff_atomic",

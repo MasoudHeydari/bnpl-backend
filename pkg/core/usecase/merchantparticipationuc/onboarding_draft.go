@@ -2,6 +2,7 @@ package merchantparticipationuc
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -297,6 +298,11 @@ func (u *OnboardingDrafts) SealInitial(ctx context.Context, in SealOnboardingDra
 				}
 
 				current, err = draftsQ.Seal(ctx, snapshot, in.Auth.SubjectID, now)
+				if errors.Is(err, model.ErrAdministrativePointSuspension) {
+					// The trigger aborted this transaction; this is not a stale
+					// revision race that can be recovered by rereading the draft.
+					return model.MerchantOnboardingDraft{}, err
+				}
 				if cerr.IsCode(err, cerr.CodeConflict) {
 					// The draft may have been sealed by a concurrent command.
 					current, err = draftsQ.GetByID(ctx, owner, in.DraftID)

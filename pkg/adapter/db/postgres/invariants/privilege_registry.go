@@ -64,6 +64,8 @@ var privileges = []TablePrivilegePolicy{
 		Description: "Append-only evidence for BNPL-owned point participation transitions.",
 		Operations:  []Operation{SelectOperation, InsertOperation},
 	},
+	{Schema: "bnpl", Table: "merchant_point_channel_suspensions", Migration: PrivilegeMigration, Description: "Exact administrative channel suspension; only a reviewed release may update its result.", Operations: []Operation{SelectOperation, InsertOperation}, UpdateColumns: []string{"released_decision_id", "released_at"}},
+	{Schema: "bnpl", Table: "merchant_point_suspension_reviews", Migration: PrivilegeMigration, Description: "Immutable suspension review request with a single terminal decision.", Operations: []Operation{SelectOperation, InsertOperation}, UpdateColumns: []string{"resolution_decision_id", "resolution", "reviewer_subject_id", "reviewer_tenant_id", "reviewer_context_id", "public_reason", "internal_note", "resolved_at"}},
 	{Schema: "bnpl", Table: "merchant_acceptance_points", Migration: PrivilegeMigration, Description: "Immutable Merchant channel binding and initial evidence; Runtime cannot alter status or attribution.", Operations: []Operation{SelectOperation, InsertOperation}},
 	{Schema: "bnpl", Table: "credit_allocation_control", Migration: PrivilegeMigration, Description: "Credit allocation configuration and durable request processing; immutable identity and history are not writable.", Operations: []Operation{SelectOperation}, UpdateColumns: []string{"revision"}},
 	{Schema: "bnpl", Table: "credit_groups", Migration: PrivilegeMigration, Description: "Credit allocation configuration and durable request processing; immutable identity and history are not writable.", Operations: []Operation{SelectOperation, InsertOperation}, UpdateColumns: []string{"enabled", "name", "updated_at", "updated_by"}},
@@ -386,12 +388,12 @@ var privileges = []TablePrivilegePolicy{
 }
 
 // PrivilegeMigrationSHA256 fingerprints the reviewed baseline privilege grants.
-const PrivilegeMigrationSHA256 = "sha256:2bac5aee1458411899dfc3d825021683020e3cea0e8d50dff7de570e9701cca9"
+const PrivilegeMigrationSHA256 = "sha256:53d119bc24c40c09bac0b99fe32815ba1878ca346f9021fdedfe5f0a8423d223"
 
 const PermissionHistoryMigration = "000_schema.sql"
 
 // PermissionHistoryMigrationSHA256 pins the canonical baseline and grant definitions.
-const PermissionHistoryMigrationSHA256 = "sha256:2bac5aee1458411899dfc3d825021683020e3cea0e8d50dff7de570e9701cca9"
+const PermissionHistoryMigrationSHA256 = "sha256:53d119bc24c40c09bac0b99fe32815ba1878ca346f9021fdedfe5f0a8423d223"
 
 // RuntimeReadFunction identifies a reviewed, unprivileged SQL projection
 // whose execution is required by the Runtime query path. All other non-trigger
@@ -406,7 +408,9 @@ type RuntimeReadFunction struct {
 
 func RuntimeReadFunctions() []RuntimeReadFunction {
 	return []RuntimeReadFunction{
+		{Name: "merchant_point_channel_held", Arguments: "uuid, text", ReturnType: "boolean", ReturnsSet: false, BodySHA256: "5de8baf05eaebe16ef8def4922a11512e5a4426a262f67e049fb22a348ce53fb"},
+		{Name: "merchant_point_channel_generation", Arguments: "uuid, text", ReturnType: "bigint", ReturnsSet: false, BodySHA256: "4f6e39ee9886d8c8c47b936ee88e50419da44b74b3058efacdc4248a3efac571"},
 		{Name: "point_plan_blocked", Arguments: "uuid, uuid", ReturnType: "boolean", ReturnsSet: false, BodySHA256: "235d9839634e16b3e4802e871201f955d8e23a42f98a26312d429f369fec5196"},
-		{Name: "point_live_plan_evidence", Arguments: "uuid, bigint, timestamp with time zone", ReturnType: "record", ReturnsSet: true, BodySHA256: "6cc4d087d918ccd163ecd5cb8a7ae7c428e10adc8f976e0fd92a69370b3dd4ac"},
+		{Name: "point_live_plan_evidence", Arguments: "uuid, bigint, timestamp with time zone", ReturnType: "record", ReturnsSet: true, BodySHA256: "9831e332409fc24895deda811912f9747df1f9eceb59ec9d8cb9b7e0667eb316"},
 	}
 }

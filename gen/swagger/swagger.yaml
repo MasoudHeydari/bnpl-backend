@@ -3570,10 +3570,14 @@ definitions:
     type: object
   merchantparticipationrs.OnboardingPointResponseSchema:
     properties:
+      administratively_suspended:
+        type: boolean
       annexes:
         items:
           $ref: '#/definitions/merchantparticipationrs.OnboardingDocumentResponseSchema'
         type: array
+      channel_activation_stale:
+        type: boolean
       ever_activated:
         type: boolean
       financing_plan_eligibilities:
@@ -3634,6 +3638,9 @@ definitions:
     type: object
   merchantparticipationrs.OnboardingReviewSummaryResponseSchema:
     properties:
+      decision_id:
+        format: uuid
+        type: string
       reason_code:
         type: string
       revision:
@@ -3802,6 +3809,9 @@ definitions:
       command_id:
         format: uuid
         type: string
+      decision_id:
+        format: uuid
+        type: string
       external_merchant_id:
         format: uuid
         type: string
@@ -3916,6 +3926,9 @@ definitions:
       external_merchant_id:
         format: uuid
         type: string
+      internal_note:
+        maxLength: 500
+        type: string
       reason:
         maxLength: 500
         type: string
@@ -3950,6 +3963,28 @@ definitions:
     - expected_revision
     - external_merchant_id
     - reason
+    type: object
+  merchantparticipationrs.adminPointSuspensionReviewItemResponse:
+    properties:
+      acceptance_point_id:
+        format: uuid
+        type: string
+      external_merchant_id:
+        format: uuid
+        type: string
+      review:
+        $ref: '#/definitions/merchantparticipationrs.pointSuspensionReviewResponse'
+      sales_channel_id:
+        type: string
+    type: object
+  merchantparticipationrs.adminPointSuspensionReviewListEnvelope:
+    properties:
+      data:
+        items:
+          $ref: '#/definitions/merchantparticipationrs.adminPointSuspensionReviewItemResponse'
+        type: array
+      meta:
+        $ref: '#/definitions/serdser.SuccessMetaKeyset'
     type: object
   merchantparticipationrs.adminRequestResponse:
     properties:
@@ -4370,6 +4405,41 @@ definitions:
     required:
     - expected_revision
     type: object
+  merchantparticipationrs.pointChannelSuspensionResponse:
+    properties:
+      acceptance_point_id:
+        format: uuid
+        type: string
+      actor_context_id:
+        format: uuid
+        type: string
+      actor_subject_id:
+        format: uuid
+        type: string
+      actor_tenant_id:
+        format: uuid
+        type: string
+      created_at:
+        type: string
+      decision_id:
+        format: uuid
+        type: string
+      generation:
+        type: integer
+      internal_note:
+        type: string
+      point_revision:
+        type: integer
+      public_reason:
+        type: string
+      release_decision_id:
+        format: uuid
+        type: string
+      released_at:
+        type: string
+      sales_channel_id:
+        type: string
+    type: object
   merchantparticipationrs.pointEligibilityEnvelope:
     properties:
       data:
@@ -4428,6 +4498,86 @@ definitions:
         - approved
         - revoked
     type: object
+  merchantparticipationrs.pointGovernanceEnvelope:
+    properties:
+      data:
+        $ref: '#/definitions/merchantparticipationrs.pointGovernanceResponse'
+      meta:
+        $ref: '#/definitions/serdser.SuccessMetaNoPagination'
+    type: object
+  merchantparticipationrs.pointGovernanceEventResponse:
+    properties:
+      activation_evidence:
+        type: object
+      actor_context_id:
+        format: uuid
+        type: string
+      actor_subject_id:
+        format: uuid
+        type: string
+      actor_tenant_id:
+        format: uuid
+        type: string
+      actor_type:
+        $ref: '#/definitions/model.DecisionActorType'
+      decision_id:
+        format: uuid
+        type: string
+      internal_note:
+        type: string
+      occurred_at:
+        type: string
+      previous_status:
+        $ref: '#/definitions/model.MerchantAcceptancePointStatus'
+      public_reason:
+        type: string
+      reason_code:
+        type: string
+      revision:
+        type: integer
+      status:
+        $ref: '#/definitions/model.MerchantAcceptancePointStatus'
+    type: object
+  merchantparticipationrs.pointGovernanceResponse:
+    properties:
+      acceptance_point_id:
+        format: uuid
+        type: string
+      administratively_suspended:
+        type: boolean
+      can_request_suspension_review:
+        type: boolean
+      ever_activated:
+        type: boolean
+      history:
+        items:
+          $ref: '#/definitions/merchantparticipationrs.pointGovernanceEventResponse'
+        type: array
+      lifecycle_revision:
+        type: integer
+      next_before_generation:
+        type: integer
+      next_before_id:
+        type: string
+      next_before_requested_at:
+        type: string
+      next_before_revision:
+        type: integer
+      sales_channel_id:
+        type: string
+      status:
+        $ref: '#/definitions/model.MerchantAcceptancePointStatus'
+      suspension:
+        $ref: '#/definitions/merchantparticipationrs.pointChannelSuspensionResponse'
+      suspension_reviews:
+        items:
+          $ref: '#/definitions/merchantparticipationrs.pointSuspensionReviewResponse'
+        type: array
+      suspensions:
+        items:
+          $ref: '#/definitions/merchantparticipationrs.pointChannelSuspensionResponse'
+        type: array
+    type: object
   merchantparticipationrs.pointLifecycleEnvelope:
     properties:
       data:
@@ -4469,6 +4619,9 @@ definitions:
         - admin
         type: string
       context_id:
+        format: uuid
+        type: string
+      decision_id:
         format: uuid
         type: string
       external_merchant_id:
@@ -4525,6 +4678,58 @@ definitions:
       merchant_paused:
         type: boolean
     type: object
+  merchantparticipationrs.pointSuspensionReviewEnvelope:
+    properties:
+      data:
+        $ref: '#/definitions/merchantparticipationrs.pointSuspensionReviewResponse'
+      meta:
+        $ref: '#/definitions/serdser.SuccessMetaNoPagination'
+    type: object
+  merchantparticipationrs.pointSuspensionReviewResponse:
+    properties:
+      explanation:
+        type: string
+      id:
+        type: string
+      internal_note:
+        type: string
+      public_reason:
+        type: string
+      requested_at:
+        type: string
+      requester_context_id:
+        format: uuid
+        type: string
+      requester_subject_id:
+        format: uuid
+        type: string
+      requester_tenant_id:
+        format: uuid
+        type: string
+      resolution_decision_id:
+        format: uuid
+        type: string
+      resolved_at:
+        type: string
+      reviewer_context_id:
+        format: uuid
+        type: string
+      reviewer_subject_id:
+        format: uuid
+        type: string
+      reviewer_tenant_id:
+        format: uuid
+        type: string
+      status:
+        enum:
+        - pending
+        - approved
+        - rejected
+        type: string
+      suspension_decision_id:
+        format: uuid
+        type: string
+    type: object
   merchantparticipationrs.publicationReadyPlanResponse:
     properties:
       financing_plan_id:
@@ -4533,6 +4738,48 @@ definitions:
       financing_plan_version_id:
         format: uuid
         type: string
+    type: object
+  merchantparticipationrs.requestPointSuspensionReviewBody:
+    properties:
+      explanation:
+        maxLength: 500
+        type: string
+      suspension_decision_id:
+        format: uuid
+        type: string
+    required:
+    - explanation
+    - suspension_decision_id
+    type: object
+  merchantparticipationrs.resolvePointSuspensionReviewBody:
+    properties:
+      expected_revision:
+        minimum: 1
+        type: integer
+      external_merchant_id:
+        format: uuid
+        type: string
+      internal_note:
+        maxLength: 500
+        type: string
+      public_reason:
+        maxLength: 500
+        type: string
+      resolution:
+        allOf:
+        - $ref: '#/definitions/model.PointSuspensionResolution'
+        enum:
+        - approved
+        - rejected
+      suspension_decision_id:
+        format: uuid
+        type: string
+    required:
+    - expected_revision
+    - external_merchant_id
+    - public_reason
+    - resolution
+    - suspension_decision_id
     type: object
   merchantparticipationrs.reviewRequest:
     properties:
@@ -5878,10 +6125,12 @@ definitions:
     enum:
     - system
     - admin
+    - merchant
     type: string
     x-enum-varnames:
     - SystemDecisionActorType
     - AdminDecisionActorType
+    - MerchantDecisionActorType
   model.EligibilityStatus:
     enum:
     - requested
@@ -5963,16 +6212,16 @@ definitions:
     - IRJurisdiction
   model.MerchantAcceptancePointStatus:
     enum:
+    - pending_readiness
     - active
     - suspended
     - terminated
-    - pending_readiness
     type: string
     x-enum-varnames:
+    - PendingReadinessAcceptancePointStatus
     - ActiveAcceptancePointStatus
     - SuspendedAcceptancePointStatus
     - TerminatedAcceptancePointStatus
-    - PendingReadinessAcceptancePointStatus
   model.MerchantCommercialStatus:
     enum:
     - ""
@@ -6150,6 +6399,14 @@ definitions:
     - PointEligibilityAdministrator
     - PointEligibilityGovernedSelection
     - PointEligibilityMerchantWithdrawal
+  model.PointSuspensionResolution:
+    enum:
+    - approved
+    - rejected
+    type: string
+    x-enum-varnames:
+    - ApprovedPointSuspensionReview
+    - RejectedPointSuspensionReview
   model.PurchaseChannel:
     enum:
     - pos
@@ -17270,6 +17527,174 @@ paths:
       summary: Issue an initial Merchant Master (Development only)
       tags:
       - Merchant Master Development
+  /api/v1/admin/merchant/acceptance-point-suspension-reviews:
+    get:
+      parameters:
+      - description: Merchant UUID
+        format: uuid
+        in: query
+        name: external_merchant_id
+        type: string
+      - description: Point UUID
+        format: uuid
+        in: query
+        name: acceptance_point_id
+        type: string
+      - description: Exact sales channel identity
+        in: query
+        name: sales_channel_id
+        type: string
+      - description: Exact review UUID
+        format: uuid
+        in: query
+        name: review_id
+        type: string
+      - description: Review status
+        enum:
+        - pending
+        - approved
+        - rejected
+        in: query
+        name: status
+        type: string
+      - description: Page size
+        in: query
+        maximum: 100
+        minimum: 1
+        name: limit
+        type: integer
+      - description: Last review UUID
+        format: uuid
+        in: query
+        name: after_id
+        type: string
+      - description: Last review request time RFC3339Nano
+        in: query
+        name: after_created_at
+        type: string
+      - description: Keyset order
+        enum:
+        - asc
+        - desc
+        in: query
+        name: order
+        type: string
+      - description: Trusted subject UUID
+        format: uuid
+        in: header
+        name: x-auth-subject-id
+        required: true
+        type: string
+      - description: Trusted tenant UUID
+        format: uuid
+        in: header
+        name: x-auth-tenant-id
+        required: true
+        type: string
+      - description: Trusted context UUID
+        format: uuid
+        in: header
+        name: x-auth-context-id
+        required: true
+        type: string
+      - description: Trusted permissions
+        example: bnpl:merchant:participations:read:any
+        in: header
+        name: x-auth-permissions
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          headers:
+            X-Correlation-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Request-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Trace-Id:
+              description: Returned by the trace middleware
+              type: string
+          schema:
+            $ref: '#/definitions/merchantparticipationrs.adminPointSuspensionReviewListEnvelope'
+        "400":
+          description: Bad Request
+          headers:
+            X-Correlation-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Request-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Trace-Id:
+              description: Returned by the trace middleware
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "401":
+          description: Unauthorized
+          headers:
+            X-Correlation-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Request-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Trace-Id:
+              description: Returned by the trace middleware
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "403":
+          description: Forbidden
+          headers:
+            X-Correlation-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Request-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Trace-Id:
+              description: Returned by the trace middleware
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "422":
+          description: Unprocessable Entity
+          headers:
+            X-Correlation-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Request-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Trace-Id:
+              description: Returned by the trace middleware
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          headers:
+            X-Correlation-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Request-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Trace-Id:
+              description: Returned by the trace middleware
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+      security:
+      - PermissionAuth: []
+      summary: List administrative Point suspension reviews
+      tags:
+      - Merchant Onboarding
   /api/v1/admin/merchant/acceptance-points/{acceptance_point_id}/financing-plans/{financing_plan_id}/lifecycle:
     post:
       consumes:
@@ -17461,6 +17886,176 @@ paths:
       tags:
       - Merchant Onboarding
   /api/v1/admin/merchant/acceptance-points/{acceptance_point_id}/lifecycle:
+    get:
+      parameters:
+      - description: Exact Point UUID
+        format: uuid
+        in: path
+        name: acceptance_point_id
+        required: true
+        type: string
+      - description: Exact Merchant UUID
+        format: uuid
+        in: query
+        name: external_merchant_id
+        required: true
+        type: string
+      - description: Exact historical suspension Decision UUID
+        format: uuid
+        in: query
+        name: suspension_decision_id
+        type: string
+      - description: Previous suspension generation
+        in: query
+        name: before_generation
+        type: integer
+      - description: Previous lifecycle revision
+        in: query
+        name: before_revision
+        type: integer
+      - description: Review pagination time
+        in: query
+        name: before_requested_at
+        type: string
+      - description: Review pagination ID
+        format: uuid
+        in: query
+        name: before_id
+        type: string
+      - description: Page size
+        in: query
+        name: limit
+        type: integer
+      - description: Trusted subject UUID
+        format: uuid
+        in: header
+        name: x-auth-subject-id
+        required: true
+        type: string
+      - description: Trusted tenant UUID
+        format: uuid
+        in: header
+        name: x-auth-tenant-id
+        required: true
+        type: string
+      - description: Trusted context UUID
+        format: uuid
+        in: header
+        name: x-auth-context-id
+        required: true
+        type: string
+      - description: Trusted permissions
+        example: bnpl:merchant:participations:read:any
+        in: header
+        name: x-auth-permissions
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          headers:
+            X-Correlation-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Request-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Trace-Id:
+              description: Returned by the trace middleware
+              type: string
+          schema:
+            $ref: '#/definitions/merchantparticipationrs.pointGovernanceEnvelope'
+        "400":
+          description: Bad Request
+          headers:
+            X-Correlation-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Request-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Trace-Id:
+              description: Returned by the trace middleware
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "401":
+          description: Unauthorized
+          headers:
+            X-Correlation-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Request-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Trace-Id:
+              description: Returned by the trace middleware
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "403":
+          description: Forbidden
+          headers:
+            X-Correlation-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Request-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Trace-Id:
+              description: Returned by the trace middleware
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "404":
+          description: Not Found
+          headers:
+            X-Correlation-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Request-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Trace-Id:
+              description: Returned by the trace middleware
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "409":
+          description: Conflict
+          headers:
+            X-Correlation-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Request-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Trace-Id:
+              description: Returned by the trace middleware
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          headers:
+            X-Correlation-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Request-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Trace-Id:
+              description: Returned by the trace middleware
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+      security:
+      - PermissionAuth: []
+      summary: Read the governed acceptance point lifecycle and suspension reviews
+      tags:
+      - Merchant Onboarding
     post:
       consumes:
       - application/json
@@ -17643,6 +18238,193 @@ paths:
       security:
       - PermissionAuth: []
       summary: Change the exact Acceptance Point lifecycle
+      tags:
+      - Merchant Onboarding
+  /api/v1/admin/merchant/acceptance-points/{acceptance_point_id}/suspension-reviews/{review_id}/decision:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Exact Point UUID
+        format: uuid
+        in: path
+        name: acceptance_point_id
+        required: true
+        type: string
+      - description: Exact review UUID
+        format: uuid
+        in: path
+        name: review_id
+        required: true
+        type: string
+      - description: Stable command UUID
+        format: uuid
+        in: header
+        name: Idempotency-Key
+        required: true
+        type: string
+      - description: Exact suspension generation and review input
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/merchantparticipationrs.resolvePointSuspensionReviewBody'
+      - description: Trusted subject UUID
+        format: uuid
+        in: header
+        name: x-auth-subject-id
+        required: true
+        type: string
+      - description: Trusted tenant UUID
+        format: uuid
+        in: header
+        name: x-auth-tenant-id
+        required: true
+        type: string
+      - description: Trusted context UUID
+        format: uuid
+        in: header
+        name: x-auth-context-id
+        required: true
+        type: string
+      - description: Trusted permissions
+        example: bnpl:merchant:participations:manage:any
+        in: header
+        name: x-auth-permissions
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          headers:
+            X-Correlation-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Request-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Trace-Id:
+              description: Returned by the trace middleware
+              type: string
+          schema:
+            $ref: '#/definitions/merchantparticipationrs.pointSuspensionReviewEnvelope'
+        "400":
+          description: Bad Request
+          headers:
+            X-Correlation-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Request-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Trace-Id:
+              description: Returned by the trace middleware
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "401":
+          description: Unauthorized
+          headers:
+            X-Correlation-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Request-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Trace-Id:
+              description: Returned by the trace middleware
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "403":
+          description: Forbidden
+          headers:
+            X-Correlation-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Request-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Trace-Id:
+              description: Returned by the trace middleware
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "404":
+          description: Not Found
+          headers:
+            X-Correlation-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Request-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Trace-Id:
+              description: Returned by the trace middleware
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "409":
+          description: Conflict
+          headers:
+            X-Correlation-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Request-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Trace-Id:
+              description: Returned by the trace middleware
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "413":
+          description: Request Entity Too Large
+          headers:
+            X-Correlation-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Request-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Trace-Id:
+              description: Returned by the trace middleware
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "422":
+          description: Unprocessable Entity
+          headers:
+            X-Correlation-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Request-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Trace-Id:
+              description: Returned by the trace middleware
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          headers:
+            X-Correlation-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Request-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Trace-Id:
+              description: Returned by the trace middleware
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+      security:
+      - PermissionAuth: []
+      summary: Resolve an acceptance point suspension review
       tags:
       - Merchant Onboarding
   /api/v1/admin/merchant/financing-eligibilities/{merchant_profile_id}/financing-plans/{financing_plan_id}/approve:
@@ -28457,6 +29239,170 @@ paths:
       tags:
       - Merchant Onboarding
   /api/v1/merchant/acceptance-points/{acceptance_point_id}/lifecycle:
+    get:
+      parameters:
+      - description: Exact Point UUID
+        format: uuid
+        in: path
+        name: acceptance_point_id
+        required: true
+        type: string
+      - description: Exact historical suspension Decision UUID
+        format: uuid
+        in: query
+        name: suspension_decision_id
+        type: string
+      - description: Previous suspension generation
+        in: query
+        name: before_generation
+        type: integer
+      - description: Previous lifecycle revision
+        in: query
+        name: before_revision
+        type: integer
+      - description: Review pagination time
+        in: query
+        name: before_requested_at
+        type: string
+      - description: Review pagination ID
+        format: uuid
+        in: query
+        name: before_id
+        type: string
+      - description: Page size
+        in: query
+        name: limit
+        type: integer
+      - description: Trusted subject UUID
+        format: uuid
+        in: header
+        name: x-auth-subject-id
+        required: true
+        type: string
+      - description: Trusted tenant UUID
+        format: uuid
+        in: header
+        name: x-auth-tenant-id
+        required: true
+        type: string
+      - description: Trusted context UUID
+        format: uuid
+        in: header
+        name: x-auth-context-id
+        required: true
+        type: string
+      - description: Trusted permissions
+        example: bnpl:merchant:participations:read:merchant
+        in: header
+        name: x-auth-permissions
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          headers:
+            X-Correlation-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Request-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Trace-Id:
+              description: Returned by the trace middleware
+              type: string
+          schema:
+            $ref: '#/definitions/merchantparticipationrs.pointGovernanceEnvelope'
+        "400":
+          description: Bad Request
+          headers:
+            X-Correlation-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Request-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Trace-Id:
+              description: Returned by the trace middleware
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "401":
+          description: Unauthorized
+          headers:
+            X-Correlation-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Request-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Trace-Id:
+              description: Returned by the trace middleware
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "403":
+          description: Forbidden
+          headers:
+            X-Correlation-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Request-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Trace-Id:
+              description: Returned by the trace middleware
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "404":
+          description: Not Found
+          headers:
+            X-Correlation-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Request-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Trace-Id:
+              description: Returned by the trace middleware
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "409":
+          description: Conflict
+          headers:
+            X-Correlation-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Request-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Trace-Id:
+              description: Returned by the trace middleware
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          headers:
+            X-Correlation-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Request-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Trace-Id:
+              description: Returned by the trace middleware
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+      security:
+      - PermissionAuth: []
+      summary: Read the acceptance point lifecycle and suspension reviews
+      tags:
+      - Merchant Onboarding
     post:
       consumes:
       - application/json
@@ -28640,6 +29586,187 @@ paths:
       security:
       - PermissionAuth: []
       summary: Change the exact Acceptance Point lifecycle
+      tags:
+      - Merchant Onboarding
+  /api/v1/merchant/acceptance-points/{acceptance_point_id}/suspension-reviews:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Exact Point UUID
+        format: uuid
+        in: path
+        name: acceptance_point_id
+        required: true
+        type: string
+      - description: Stable command UUID
+        format: uuid
+        in: header
+        name: Idempotency-Key
+        required: true
+        type: string
+      - description: Exact suspension generation and review input
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/merchantparticipationrs.requestPointSuspensionReviewBody'
+      - description: Trusted subject UUID
+        format: uuid
+        in: header
+        name: x-auth-subject-id
+        required: true
+        type: string
+      - description: Trusted tenant UUID
+        format: uuid
+        in: header
+        name: x-auth-tenant-id
+        required: true
+        type: string
+      - description: Trusted context UUID
+        format: uuid
+        in: header
+        name: x-auth-context-id
+        required: true
+        type: string
+      - description: Trusted permissions
+        example: bnpl:merchant:participations:submit:merchant
+        in: header
+        name: x-auth-permissions
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          headers:
+            X-Correlation-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Request-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Trace-Id:
+              description: Returned by the trace middleware
+              type: string
+          schema:
+            $ref: '#/definitions/merchantparticipationrs.pointSuspensionReviewEnvelope'
+        "400":
+          description: Bad Request
+          headers:
+            X-Correlation-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Request-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Trace-Id:
+              description: Returned by the trace middleware
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "401":
+          description: Unauthorized
+          headers:
+            X-Correlation-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Request-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Trace-Id:
+              description: Returned by the trace middleware
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "403":
+          description: Forbidden
+          headers:
+            X-Correlation-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Request-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Trace-Id:
+              description: Returned by the trace middleware
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "404":
+          description: Not Found
+          headers:
+            X-Correlation-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Request-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Trace-Id:
+              description: Returned by the trace middleware
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "409":
+          description: Conflict
+          headers:
+            X-Correlation-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Request-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Trace-Id:
+              description: Returned by the trace middleware
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "413":
+          description: Request Entity Too Large
+          headers:
+            X-Correlation-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Request-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Trace-Id:
+              description: Returned by the trace middleware
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "422":
+          description: Unprocessable Entity
+          headers:
+            X-Correlation-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Request-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Trace-Id:
+              description: Returned by the trace middleware
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          headers:
+            X-Correlation-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Request-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Trace-Id:
+              description: Returned by the trace middleware
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+      security:
+      - PermissionAuth: []
+      summary: Request an acceptance point suspension review
       tags:
       - Merchant Onboarding
   /api/v1/merchant/agreements:

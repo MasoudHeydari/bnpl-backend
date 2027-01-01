@@ -135,11 +135,14 @@ const PendingReadinessAcceptancePointStatus MerchantAcceptancePointStatus = "pen
 // MerchantAcceptancePoint binds a BNPL merchant profile to a specific
 // Merchant-owned sales channel and material destination. It is not an Outlet.
 type MerchantAcceptancePoint struct {
-	ID                MerchantAcceptancePointID
-	MerchantProfileID MerchantProfileID
-	SalesChannel      SalesChannelSnapshot
-	Status            MerchantAcceptancePointStatus
-	LifecycleRevision int64
+	ID                          MerchantAcceptancePointID
+	MerchantProfileID           MerchantProfileID
+	SalesChannel                SalesChannelSnapshot
+	Status                      MerchantAcceptancePointStatus
+	LifecycleRevision           int64
+	EverActivated               bool
+	ChannelSuspended            bool
+	ChannelSuspensionGeneration int64
 }
 
 // NewMerchantAcceptancePoint records a validated binding with no sales authority.

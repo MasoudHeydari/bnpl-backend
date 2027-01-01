@@ -49,7 +49,7 @@ func (uc *UseCase) RotatePreparedPointLink(
 						return err
 					}
 
-					if point.Status != model.PendingReadinessAcceptancePointStatus {
+					if point.ChannelSuspended || point.Status != model.PendingReadinessAcceptancePointStatus {
 						return paymentLinkCreateNotAllowedError(fmt.Errorf("point is %q", point.Status))
 					}
 

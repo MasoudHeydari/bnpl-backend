@@ -35,13 +35,16 @@ const (
 	SuccessCodeMerchantOnboardingPointActivated SuccessCode = "MERCHANT_ONBOARDING_POINT_ACTIVATED"
 	SuccessCodeMerchantPointEligibilityDecided  SuccessCode = "MERCHANT_POINT_ELIGIBILITY_DECIDED"
 	// SuccessCodeMerchantOnboardingDraft indicates private draft progress was returned.
-	SuccessCodeMerchantOnboardingDraft         SuccessCode = "MERCHANT_ONBOARDING_DRAFT_RETURNED"
-	SuccessCodeMerchantOnboardingStatus        SuccessCode = "MERCHANT_ONBOARDING_STATUS_RETURNED"
-	SuccessCodeMerchantOnboardingSalesChannels SuccessCode = "MERCHANT_ONBOARDING_SALES_CHANNELS_RETURNED"
-	SuccessCodeMerchantPointLifecycleUpdated   SuccessCode = "MERCHANT_POINT_LIFECYCLE_UPDATED"
-	SuccessCodeMerchantOnboardingAdvanced      SuccessCode = "MERCHANT_ONBOARDING_ADVANCED"
-	SuccessCodeMerchantOnboardingReviewed      SuccessCode = "MERCHANT_ONBOARDING_REVIEWED"
-	SuccessCodeMerchantOnboardingPlansSelected SuccessCode = "MERCHANT_ONBOARDING_PLANS_SELECTED"
+	SuccessCodeMerchantOnboardingDraft                SuccessCode = "MERCHANT_ONBOARDING_DRAFT_RETURNED"
+	SuccessCodeMerchantOnboardingStatus               SuccessCode = "MERCHANT_ONBOARDING_STATUS_RETURNED"
+	SuccessCodeMerchantOnboardingSalesChannels        SuccessCode = "MERCHANT_ONBOARDING_SALES_CHANNELS_RETURNED"
+	SuccessCodeMerchantPointLifecycleUpdated          SuccessCode = "MERCHANT_POINT_LIFECYCLE_UPDATED"
+	SuccessCodeMerchantPointGovernanceReturned        SuccessCode = "MERCHANT_POINT_GOVERNANCE_RETURNED"
+	SuccessCodeMerchantPointSuspensionReviewRequested SuccessCode = "MERCHANT_POINT_SUSPENSION_REVIEW_REQUESTED"
+	SuccessCodeMerchantPointSuspensionReviewResolved  SuccessCode = "MERCHANT_POINT_SUSPENSION_REVIEW_RESOLVED"
+	SuccessCodeMerchantOnboardingAdvanced             SuccessCode = "MERCHANT_ONBOARDING_ADVANCED"
+	SuccessCodeMerchantOnboardingReviewed             SuccessCode = "MERCHANT_ONBOARDING_REVIEWED"
+	SuccessCodeMerchantOnboardingPlansSelected        SuccessCode = "MERCHANT_ONBOARDING_PLANS_SELECTED"
 	// SuccessCodeMerchantParticipationSubmitted indicates a participation request was submitted.
 	SuccessCodeMerchantParticipationSubmitted SuccessCode = "MERCHANT_PARTICIPATION_SUBMITTED"
 	// SuccessCodeMerchantParticipationRetrieved indicates a participation read succeeded.
@@ -643,27 +646,30 @@ var (
 	SuccessMessageFinancingPlanConfigured       = SuccessMessageKey{value: "success.financing_plan_configured"}
 	SuccessMessageFinancingPlanRetrieved        = SuccessMessageKey{value: "success.financing_plan_retrieved"}
 
-	SuccessMessageMerchantParticipationSubmitted   = SuccessMessageKey{value: "success.merchant_participation_submitted"}
-	SuccessMessageMerchantOnboardingPointBound     = SuccessMessageKey{value: "success.merchant_onboarding_point_bound"}
-	SuccessMessageMerchantOnboardingPointActivated = SuccessMessageKey{value: "success.merchant_onboarding_point_activated"}
-	SuccessMessageMerchantPointEligibilityDecided  = SuccessMessageKey{value: "success.merchant_point_eligibility_decided"}
-	SuccessMessageMerchantOnboardingDraft          = SuccessMessageKey{value: "success.merchant_onboarding_draft_returned"}
-	SuccessMessageMerchantOnboardingStatus         = SuccessMessageKey{value: "success.merchant_onboarding_status_returned"}
-	SuccessMessageMerchantOnboardingSalesChannels  = SuccessMessageKey{value: "success.merchant_onboarding_sales_channels_returned"}
-	SuccessMessageMerchantPointLifecycleUpdated    = SuccessMessageKey{value: "success.merchant_point_lifecycle_updated"}
-	SuccessMessageMerchantOnboardingAdvanced       = SuccessMessageKey{value: "success.merchant_onboarding_advanced"}
-	SuccessMessageMerchantOnboardingReviewed       = SuccessMessageKey{value: "success.merchant_onboarding_reviewed"}
-	SuccessMessageMerchantOnboardingPlansSelected  = SuccessMessageKey{value: "success.merchant_onboarding_plans_selected"}
-	SuccessMessageMerchantParticipationRetrieved   = SuccessMessageKey{value: "success.merchant_participation_retrieved"}
-	SuccessMessageMerchantParticipationReviewed    = SuccessMessageKey{value: "success.merchant_participation_reviewed"}
-	SuccessMessageMerchantEligibilityRequested     = SuccessMessageKey{value: "success.merchant_eligibility_requested"}
-	SuccessMessageMerchantEligibilityRetrieved     = SuccessMessageKey{value: "success.merchant_eligibility_retrieved"}
-	SuccessMessageMerchantEligibilityDecided       = SuccessMessageKey{value: "success.merchant_eligibility_decided"}
-	SuccessMessageMerchantCommercialTermsProposed  = SuccessMessageKey{value: "success.merchant_commercial_terms_proposed"}
-	SuccessMessageMerchantCommercialTermsReviewed  = SuccessMessageKey{value: "success.merchant_commercial_terms_reviewed"}
-	SuccessMessageAgreementRetrieved               = SuccessMessageKey{value: "success.agreement_retrieved"}
-	SuccessMessageAgreementConfigured              = SuccessMessageKey{value: "success.agreement_configured"}
-	SuccessMessageAgreementAccepted                = SuccessMessageKey{value: "success.agreement_accepted"}
+	SuccessMessageMerchantParticipationSubmitted         = SuccessMessageKey{value: "success.merchant_participation_submitted"}
+	SuccessMessageMerchantOnboardingPointBound           = SuccessMessageKey{value: "success.merchant_onboarding_point_bound"}
+	SuccessMessageMerchantOnboardingPointActivated       = SuccessMessageKey{value: "success.merchant_onboarding_point_activated"}
+	SuccessMessageMerchantPointEligibilityDecided        = SuccessMessageKey{value: "success.merchant_point_eligibility_decided"}
+	SuccessMessageMerchantOnboardingDraft                = SuccessMessageKey{value: "success.merchant_onboarding_draft_returned"}
+	SuccessMessageMerchantOnboardingStatus               = SuccessMessageKey{value: "success.merchant_onboarding_status_returned"}
+	SuccessMessageMerchantOnboardingSalesChannels        = SuccessMessageKey{value: "success.merchant_onboarding_sales_channels_returned"}
+	SuccessMessageMerchantPointLifecycleUpdated          = SuccessMessageKey{value: "success.merchant_point_lifecycle_updated"}
+	SuccessMessageMerchantPointGovernanceReturned        = SuccessMessageKey{value: "success.merchant_point_governance_returned"}
+	SuccessMessageMerchantPointSuspensionReviewRequested = SuccessMessageKey{value: "success.merchant_point_suspension_review_requested"}
+	SuccessMessageMerchantPointSuspensionReviewResolved  = SuccessMessageKey{value: "success.merchant_point_suspension_review_resolved"}
+	SuccessMessageMerchantOnboardingAdvanced             = SuccessMessageKey{value: "success.merchant_onboarding_advanced"}
+	SuccessMessageMerchantOnboardingReviewed             = SuccessMessageKey{value: "success.merchant_onboarding_reviewed"}
+	SuccessMessageMerchantOnboardingPlansSelected        = SuccessMessageKey{value: "success.merchant_onboarding_plans_selected"}
+	SuccessMessageMerchantParticipationRetrieved         = SuccessMessageKey{value: "success.merchant_participation_retrieved"}
+	SuccessMessageMerchantParticipationReviewed          = SuccessMessageKey{value: "success.merchant_participation_reviewed"}
+	SuccessMessageMerchantEligibilityRequested           = SuccessMessageKey{value: "success.merchant_eligibility_requested"}
+	SuccessMessageMerchantEligibilityRetrieved           = SuccessMessageKey{value: "success.merchant_eligibility_retrieved"}
+	SuccessMessageMerchantEligibilityDecided             = SuccessMessageKey{value: "success.merchant_eligibility_decided"}
+	SuccessMessageMerchantCommercialTermsProposed        = SuccessMessageKey{value: "success.merchant_commercial_terms_proposed"}
+	SuccessMessageMerchantCommercialTermsReviewed        = SuccessMessageKey{value: "success.merchant_commercial_terms_reviewed"}
+	SuccessMessageAgreementRetrieved                     = SuccessMessageKey{value: "success.agreement_retrieved"}
+	SuccessMessageAgreementConfigured                    = SuccessMessageKey{value: "success.agreement_configured"}
+	SuccessMessageAgreementAccepted                      = SuccessMessageKey{value: "success.agreement_accepted"}
 
 	SuccessMessageBusinessPartnerMembershipUpdated   = SuccessMessageKey{value: "success.business_partner_membership_updated"}
 	SuccessMessageBusinessPartnerMembershipRetrieved = SuccessMessageKey{value: "success.business_partner_membership_retrieved"}

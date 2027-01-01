@@ -94,6 +94,10 @@ func (u *OnboardingDrafts) ReviewApplication(ctx context.Context, sources Onboar
 				return model.OnboardingApplicationReview{}, cerr.Conflict(model.ErrInvalidOnboardingReview)
 			}
 			event := model.OnboardingApplicationReview{DraftID: in.DraftID, MerchantID: in.MerchantID, Revision: prior.Revision + 1, Stage: prior.Stage, Status: to, ReasonCode: code, Reason: in.Reason, ActorType: model.AdminDecisionActorType, Actor: auth.SubjectID, Tenant: auth.TenantID, Context: auth.ContextID, CommandID: in.CommandID, OccurredAt: u.clock.Now().UTC().Truncate(time.Microsecond)}
+			if err := u.recordApplicationReviewDecision(ctx, tx, &event, prior); err != nil {
+				return model.OnboardingApplicationReview{}, err
+			}
+
 			draftsQ := u.drafts.Tx(tx)
 			if err := draftsQ.AppendReview(ctx, event); err != nil {
 				return model.OnboardingApplicationReview{}, err
@@ -215,6 +219,10 @@ func (u *OnboardingDrafts) recordAdvanceOutcome(
 			return onboardingOutcomeReceipt{}, nil
 		}
 		event := model.OnboardingApplicationReview{DraftID: id, MerchantID: owner, Revision: prior.Revision + 1, Stage: stage, Status: to, ReasonCode: code, ActorType: model.SystemDecisionActorType, Actor: auth.SubjectID, Tenant: auth.Tenant, Context: auth.Context, CommandID: commandID, OccurredAt: u.clock.Now().UTC().Truncate(time.Microsecond)}
+		if err := u.recordApplicationReviewDecision(ctx, tx, &event, prior); err != nil {
+			return onboardingOutcomeReceipt{}, err
+		}
+
 		draftsQ := u.drafts.Tx(tx)
 		if err := draftsQ.AppendReview(ctx, event); err != nil {
 			return onboardingOutcomeReceipt{}, err
