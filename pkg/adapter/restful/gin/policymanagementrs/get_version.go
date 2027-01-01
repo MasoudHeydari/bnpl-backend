@@ -4,7 +4,7 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-// getVersion handles GET /api/v1/admin/policies/{policy_id}/versions/{version_id}.
+// getVersion handles GET /api/v1/admin/policies/{policy_id}/versions/{policy_version_id}.
 //
 // @Summary Get a version
 // @Description Requires bnpl:policies:read:any.
@@ -19,7 +19,7 @@ import (
 // @Param X-Request-Id header string false "Optional correlation header"
 // @Param X-Correlation-Id header string false "Optional correlation header"
 // @Param policy_id path string true "policy_id"
-// @Param version_id path string true "version_id"
+// @Param policy_version_id path string true "policy_version_id"
 // @Success 200 {object} serdser.SuccessResponse{data=managedPolicyVersionResponse}
 // @Header 200 {string} X-Trace-Id "Always returned"
 // @Header 200 {string} X-Request-Id "Always returned"
@@ -52,14 +52,14 @@ import (
 // @Header 500 {string} X-Trace-Id "Always returned"
 // @Header 500 {string} X-Request-Id "Always returned"
 // @Header 500 {string} X-Correlation-Id "Always returned"
-// @Router /api/v1/admin/policies/{policy_id}/versions/{version_id} [get]
+// @Router /api/v1/admin/policies/{policy_id}/versions/{policy_version_id} [get]
 func (r *resource) getVersion(c *gin.Context) {
 	p, ok := id(c, "policy_id")
 	if !ok {
 		return
 	}
 
-	i, ok := id(c, "version_id")
+	i, ok := id(c, "policy_version_id")
 	if !ok {
 		return
 	}

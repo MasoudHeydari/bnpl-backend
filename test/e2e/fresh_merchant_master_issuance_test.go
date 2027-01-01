@@ -89,14 +89,14 @@ func TestE2E_FreshMerchantMasterIssuanceUsesSealedApplication(t *testing.T) {
 		client.decode(client.post(openPath, withNewCommand(headers), nil, http.StatusOK), &draft)
 		require.False(t, draft.Data.Sealed)
 		selection, err := json.Marshal(map[string]any{
-			"draft_id": draft.Data.ID, "expected_revision": draft.Data.Revision, "sales_channel_id": channel,
+			"application_id": draft.Data.ID, "expected_revision": draft.Data.Revision, "sales_channel_id": channel,
 		})
 		require.NoError(t, err)
 		client.decode(callFakePartnerCheckout(t, router, fakePartnerRequest{
 			method: http.MethodPut, path: "/api/v1" + draftPath + "/sales-channel", headers: withNewCommand(headers), body: string(selection), status: http.StatusOK,
 		}), &draft)
 		client.decode(client.post(draftPath+"/seal", withNewCommand(headers), map[string]any{
-			"draft_id": draft.Data.ID, "expected_revision": draft.Data.Revision,
+			"application_id": draft.Data.ID, "expected_revision": draft.Data.Revision,
 		}, http.StatusOK), &draft)
 		require.True(t, draft.Data.Sealed)
 		return agreementuc.EnsureOnboardingMasterInput{MerchantID: merchant, DraftID: draft.Data.ID, DraftRevision: draft.Data.Revision}
@@ -369,7 +369,7 @@ func TestE2E_FreshMerchantMasterIssuanceUsesSealedApplication(t *testing.T) {
 	require.Zero(t, premature)
 	readReview := func(id model.MerchantOnboardingDraftID) wireOnboardingReviewSummary {
 		t.Helper()
-		response := callFakePartnerCheckout(t, router, fakePartnerRequest{method: http.MethodGet, path: "/api/v1/merchant/onboarding/status?draft_id=" + id.String(), headers: headers, status: http.StatusOK})
+		response := callFakePartnerCheckout(t, router, fakePartnerRequest{method: http.MethodGet, path: "/api/v1/merchant/onboarding/status?application_id=" + id.String(), headers: headers, status: http.StatusOK})
 		require.NotContains(t, response.Body.String(), "admin_review")
 		var state struct {
 			Data struct {

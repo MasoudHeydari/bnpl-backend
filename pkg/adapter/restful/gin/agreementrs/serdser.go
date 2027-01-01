@@ -20,7 +20,7 @@ import (
 
 type issueMasterRequest struct {
 	MerchantID    model.ExternalMerchantID        `json:"external_merchant_id" binding:"required" swaggertype:"string" format:"uuid"`
-	DraftID       model.MerchantOnboardingDraftID `json:"draft_id" binding:"required" swaggertype:"string" format:"uuid"`
+	DraftID       model.MerchantOnboardingDraftID `json:"application_id" binding:"required" swaggertype:"string" format:"uuid"`
 	DraftRevision int64                           `json:"expected_draft_revision" binding:"required,gt=0"`
 	TemplateCode  string                          `json:"template_code" binding:"required"`
 }
@@ -727,9 +727,9 @@ type reviewAuthorityRequest struct {
 }
 
 func authorityIDParam(c *gin.Context) (model.SigningAuthorityID, bool) {
-	id, err := model.ParseSigningAuthorityID(c.Param("authority_id"))
+	id, err := model.ParseSigningAuthorityID(c.Param("signing_authority_id"))
 	if err != nil || id.IsZero() {
-		serdser.SerErr(c, cerr.InvalidArgument(errInvalid("authority_id")))
+		serdser.SerErr(c, cerr.InvalidArgument(errInvalid("signing_authority_id")))
 		return model.SigningAuthorityID{}, false
 	}
 
@@ -1052,7 +1052,7 @@ func toMasterDocuments(items []model.Agreement) []masterDocumentResponse {
 
 type signingAuthorityResponse struct {
 	ID                model.SigningAuthorityID     `json:"id"`
-	SubjectID         model.SubjectID              `json:"subject_id"`
+	SubjectID         model.SubjectID              `json:"signer_subject_id"`
 	PartyType         model.AgreementPartyType     `json:"party_type"`
 	PartyID           uuid.UUID                    `json:"party_id"`
 	Title             string                       `json:"title" i18n:"verbatim"`

@@ -7,7 +7,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
 )
 
-// activate handles POST /api/v1/admin/financing-plans/{financing_plan_id}/versions/{version_id}/activate.
+// activate handles POST /api/v1/admin/financing-plans/{financing_plan_id}/versions/{financing_plan_version_id}/activate.
 //
 //	@Summary		Activate a plan on a published version
 //	@Description	Sets the plan current version and marks the plan active. Repeat with a newer published version to move an active plan. Draft versions and retired plans are rejected with 409.
@@ -15,7 +15,7 @@ import (
 //	@Tags			Financing Plans Admin
 //	@Produce		json
 //	@Param			financing_plan_id	path	string	true	"Financing plan UUID"	format(uuid)
-//	@Param			version_id	path	string	true	"Financing plan version UUID"	format(uuid)
+//	@Param			financing_plan_version_id	path	string	true	"Financing plan version UUID"	format(uuid)
 //	@Param			x-auth-subject-id	header	string	true	"Authenticated administrator subject UUID issued by Identity Service"	format(uuid)
 //	@Param			x-auth-tenant-id	header	string	true	"Authenticated tenant UUID"	format(uuid)
 //	@Param			x-auth-context-id	header	string	true	"Authenticated business-context UUID"	format(uuid)
@@ -57,7 +57,7 @@ import (
 //	@Header		500	{string}	X-Correlation-Id	"Always set: reuse inbound value or generate"
 //	@Security		PermissionAuth
 //	@Param			Idempotency-Key	header	string	true	"Canonical nonzero command UUID; reuse on retries"	format(uuid)
-//	@Router			/api/v1/admin/financing-plans/{financing_plan_id}/versions/{version_id}/activate [post]
+//	@Router			/api/v1/admin/financing-plans/{financing_plan_id}/versions/{financing_plan_version_id}/activate [post]
 func (rs *resource) activate(c *gin.Context) {
 	input, ok := toActivateInput(c)
 	if !ok {

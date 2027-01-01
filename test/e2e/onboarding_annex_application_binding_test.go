@@ -182,10 +182,10 @@ func sealOnboardingBinding(t *testing.T, f onboardingConsentFixture, headers map
 	}
 	f.client.decode(f.client.post(path+"?start_new=true", withNewCommand(headers), nil, http.StatusOK), &draft)
 	require.False(t, draft.Data.Sealed)
-	selection, err := json.Marshal(map[string]any{"draft_id": draft.Data.ID, "expected_revision": draft.Data.Revision, "sales_channel_id": channel})
+	selection, err := json.Marshal(map[string]any{"application_id": draft.Data.ID, "expected_revision": draft.Data.Revision, "sales_channel_id": channel})
 	require.NoError(t, err)
 	f.client.decode(callFakePartnerCheckout(t, f.router, fakePartnerRequest{method: http.MethodPut, path: "/api/v1" + path + "/sales-channel", headers: withNewCommand(headers), body: string(selection), status: http.StatusOK}), &draft)
-	f.client.decode(f.client.post(path+"/seal", withNewCommand(headers), map[string]any{"draft_id": draft.Data.ID, "expected_revision": draft.Data.Revision}, http.StatusOK), &draft)
+	f.client.decode(f.client.post(path+"/seal", withNewCommand(headers), map[string]any{"application_id": draft.Data.ID, "expected_revision": draft.Data.Revision}, http.StatusOK), &draft)
 	require.True(t, draft.Data.Sealed)
 	return draft.Data
 }
@@ -251,7 +251,7 @@ func TestE2E_ManualAnnexConsentWithoutOriginPreservesLegalReuse(t *testing.T) {
 			ID model.MerchantAcceptancePointID `json:"id"`
 		} `json:"data"`
 	}
-	f.client.decode(f.client.post("/admin/merchant/onboarding/acceptance-points/bind", withNewCommand(f.adminHeaders), map[string]any{"external_merchant_id": f.merchant, "draft_id": f.draftID, "expected_draft_revision": f.draftRevision}, http.StatusOK), &bound)
+	f.client.decode(f.client.post("/admin/merchant/onboarding/acceptance-points/bind", withNewCommand(f.adminHeaders), map[string]any{"external_merchant_id": f.merchant, "application_id": f.draftID, "expected_draft_revision": f.draftRevision}, http.StatusOK), &bound)
 	require.False(t, bound.Data.ID.IsZero())
 	var plan model.FinancingPlanID
 	var version model.FinancingPlanVersionID

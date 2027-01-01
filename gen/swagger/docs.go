@@ -12940,7 +12940,7 @@ const docTemplate = `{
                 }
             }
         },
-        "/api/v1/admin/financing-plans/{financing_plan_id}/versions/{version_id}": {
+        "/api/v1/admin/financing-plans/{financing_plan_id}/versions/{financing_plan_version_id}": {
             "get": {
                 "security": [
                     {
@@ -12968,7 +12968,7 @@ const docTemplate = `{
                         "type": "string",
                         "format": "uuid",
                         "description": "Financing plan version UUID",
-                        "name": "version_id",
+                        "name": "financing_plan_version_id",
                         "in": "path",
                         "required": true
                     },
@@ -13187,7 +13187,7 @@ const docTemplate = `{
                 }
             }
         },
-        "/api/v1/admin/financing-plans/{financing_plan_id}/versions/{version_id}/activate": {
+        "/api/v1/admin/financing-plans/{financing_plan_id}/versions/{financing_plan_version_id}/activate": {
             "post": {
                 "security": [
                     {
@@ -13215,7 +13215,7 @@ const docTemplate = `{
                         "type": "string",
                         "format": "uuid",
                         "description": "Financing plan version UUID",
-                        "name": "version_id",
+                        "name": "financing_plan_version_id",
                         "in": "path",
                         "required": true
                     },
@@ -13442,7 +13442,7 @@ const docTemplate = `{
                 }
             }
         },
-        "/api/v1/admin/financing-plans/{financing_plan_id}/versions/{version_id}/publish": {
+        "/api/v1/admin/financing-plans/{financing_plan_id}/versions/{financing_plan_version_id}/publish": {
             "post": {
                 "security": [
                     {
@@ -13470,7 +13470,7 @@ const docTemplate = `{
                         "type": "string",
                         "format": "uuid",
                         "description": "Financing plan version UUID",
-                        "name": "version_id",
+                        "name": "financing_plan_version_id",
                         "in": "path",
                         "required": true
                     },
@@ -24851,7 +24851,7 @@ const docTemplate = `{
                 }
             }
         },
-        "/api/v1/admin/policies/{policy_id}/versions/{version_id}": {
+        "/api/v1/admin/policies/{policy_id}/versions/{policy_version_id}": {
             "get": {
                 "security": [
                     {
@@ -24926,8 +24926,8 @@ const docTemplate = `{
                     },
                     {
                         "type": "string",
-                        "description": "version_id",
-                        "name": "version_id",
+                        "description": "policy_version_id",
+                        "name": "policy_version_id",
                         "in": "path",
                         "required": true
                     }
@@ -25184,8 +25184,8 @@ const docTemplate = `{
                     },
                     {
                         "type": "string",
-                        "description": "version_id",
-                        "name": "version_id",
+                        "description": "policy_version_id",
+                        "name": "policy_version_id",
                         "in": "path",
                         "required": true
                     },
@@ -25375,7 +25375,7 @@ const docTemplate = `{
                 }
             }
         },
-        "/api/v1/admin/policies/{policy_id}/versions/{version_id}/publish": {
+        "/api/v1/admin/policies/{policy_id}/versions/{policy_version_id}/publish": {
             "post": {
                 "security": [
                     {
@@ -25453,8 +25453,8 @@ const docTemplate = `{
                     },
                     {
                         "type": "string",
-                        "description": "version_id",
-                        "name": "version_id",
+                        "description": "policy_version_id",
+                        "name": "policy_version_id",
                         "in": "path",
                         "required": true
                     },
@@ -26095,7 +26095,7 @@ const docTemplate = `{
                 }
             }
         },
-        "/api/v1/admin/signing-authorities/{authority_id}": {
+        "/api/v1/admin/signing-authorities/{signing_authority_id}": {
             "get": {
                 "security": [
                     {
@@ -26115,7 +26115,7 @@ const docTemplate = `{
                         "type": "string",
                         "format": "uuid",
                         "description": "Signing authority version UUID",
-                        "name": "authority_id",
+                        "name": "signing_authority_id",
                         "in": "path",
                         "required": true
                     },
@@ -26294,7 +26294,7 @@ const docTemplate = `{
                 }
             }
         },
-        "/api/v1/admin/signing-authorities/{authority_id}/document": {
+        "/api/v1/admin/signing-authorities/{signing_authority_id}/document": {
             "get": {
                 "security": [
                     {
@@ -26314,7 +26314,7 @@ const docTemplate = `{
                         "type": "string",
                         "format": "uuid",
                         "description": "Signing authority version UUID",
-                        "name": "authority_id",
+                        "name": "signing_authority_id",
                         "in": "path",
                         "required": true
                     },
@@ -26521,7 +26521,7 @@ const docTemplate = `{
                 }
             }
         },
-        "/api/v1/admin/signing-authorities/{authority_id}/{action}": {
+        "/api/v1/admin/signing-authorities/{signing_authority_id}/{action}": {
             "post": {
                 "security": [
                     {
@@ -26544,7 +26544,7 @@ const docTemplate = `{
                         "type": "string",
                         "format": "uuid",
                         "description": "Signing authority version UUID",
-                        "name": "authority_id",
+                        "name": "signing_authority_id",
                         "in": "path",
                         "required": true
                     },
@@ -34290,7 +34290,7 @@ const docTemplate = `{
                         "type": "string",
                         "format": "uuid",
                         "description": "Resume an exact application belonging to the current merchant",
-                        "name": "draft_id",
+                        "name": "application_id",
                         "in": "query"
                     }
                 ],
@@ -35346,7 +35346,7 @@ const docTemplate = `{
                         "type": "string",
                         "format": "uuid",
                         "description": "Read an exact application belonging to the current merchant",
-                        "name": "draft_id",
+                        "name": "application_id",
                         "in": "query"
                     }
                 ],
@@ -44861,13 +44861,13 @@ const docTemplate = `{
         "agreementrs.issueMasterRequest": {
             "type": "object",
             "required": [
-                "draft_id",
+                "application_id",
                 "expected_draft_revision",
                 "external_merchant_id",
                 "template_code"
             ],
             "properties": {
-                "draft_id": {
+                "application_id": {
                     "type": "string",
                     "format": "uuid"
                 },
@@ -45125,11 +45125,11 @@ const docTemplate = `{
                 "scope": {
                     "type": "object"
                 },
+                "signer_subject_id": {
+                    "type": "string"
+                },
                 "status": {
                     "$ref": "#/definitions/model.SigningAuthorityStatus"
-                },
-                "subject_id": {
-                    "type": "string"
                 },
                 "submitted_by": {
                     "type": "string"
@@ -50238,12 +50238,12 @@ const docTemplate = `{
         "merchantparticipationrs.bindDevelopmentPointRequest": {
             "type": "object",
             "required": [
-                "draft_id",
+                "application_id",
                 "expected_draft_revision",
                 "external_merchant_id"
             ],
             "properties": {
-                "draft_id": {
+                "application_id": {
                     "type": "string",
                     "format": "uuid"
                 },
@@ -50368,12 +50368,12 @@ const docTemplate = `{
         "merchantparticipationrs.onboardingChannelRequest": {
             "type": "object",
             "required": [
-                "draft_id",
+                "application_id",
                 "expected_revision",
                 "sales_channel_id"
             ],
             "properties": {
-                "draft_id": {
+                "application_id": {
                     "type": "string",
                     "format": "uuid"
                 },
@@ -50417,11 +50417,11 @@ const docTemplate = `{
         "merchantparticipationrs.onboardingDraftRevision": {
             "type": "object",
             "required": [
-                "draft_id",
+                "application_id",
                 "expected_revision"
             ],
             "properties": {
-                "draft_id": {
+                "application_id": {
                     "type": "string",
                     "format": "uuid"
                 },

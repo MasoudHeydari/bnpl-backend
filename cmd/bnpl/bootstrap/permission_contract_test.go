@@ -457,19 +457,19 @@ func protectedRoutePermissions() []protectedRoutePermission {
 		{
 			Method:      http.MethodGet,
 			GinPath:     "/api/v1/admin/policies/" + uuid.NewString() + "/versions/" + uuid.NewString(),
-			SwaggerPath: "/api/v1/admin/policies/{policy_id}/versions/{version_id}",
+			SwaggerPath: "/api/v1/admin/policies/{policy_id}/versions/{policy_version_id}",
 			Permission:  permission.PoliciesReadAny,
 		},
 		{
 			Method:      http.MethodPut,
 			GinPath:     "/api/v1/admin/policies/" + uuid.NewString() + "/versions/" + uuid.NewString(),
-			SwaggerPath: "/api/v1/admin/policies/{policy_id}/versions/{version_id}",
+			SwaggerPath: "/api/v1/admin/policies/{policy_id}/versions/{policy_version_id}",
 			Permission:  permission.PoliciesManageAny,
 		},
 		{
 			Method:      http.MethodPost,
 			GinPath:     "/api/v1/admin/policies/" + uuid.NewString() + "/versions/" + uuid.NewString() + "/publish",
-			SwaggerPath: "/api/v1/admin/policies/{policy_id}/versions/{version_id}/publish",
+			SwaggerPath: "/api/v1/admin/policies/{policy_id}/versions/{policy_version_id}/publish",
 			Permission:  permission.PoliciesPublishAny,
 		},
 		{
@@ -523,19 +523,19 @@ func protectedRoutePermissions() []protectedRoutePermission {
 		{
 			Method:      http.MethodGet,
 			GinPath:     "/api/v1/admin/financing-plans/" + uuid.NewString() + "/versions/" + uuid.NewString() + "",
-			SwaggerPath: "/api/v1/admin/financing-plans/{financing_plan_id}/versions/{version_id}",
+			SwaggerPath: "/api/v1/admin/financing-plans/{financing_plan_id}/versions/{financing_plan_version_id}",
 			Permission:  permission.FinancingPlansReadAny,
 		},
 		{
 			Method:      http.MethodPost,
 			GinPath:     "/api/v1/admin/financing-plans/" + uuid.NewString() + "/versions/" + uuid.NewString() + "/publish",
-			SwaggerPath: "/api/v1/admin/financing-plans/{financing_plan_id}/versions/{version_id}/publish",
+			SwaggerPath: "/api/v1/admin/financing-plans/{financing_plan_id}/versions/{financing_plan_version_id}/publish",
 			Permission:  permission.FinancingPlansManageAny,
 		},
 		{
 			Method:      http.MethodPost,
 			GinPath:     "/api/v1/admin/financing-plans/" + uuid.NewString() + "/versions/" + uuid.NewString() + "/activate",
-			SwaggerPath: "/api/v1/admin/financing-plans/{financing_plan_id}/versions/{version_id}/activate",
+			SwaggerPath: "/api/v1/admin/financing-plans/{financing_plan_id}/versions/{financing_plan_version_id}/activate",
 			Permission:  permission.FinancingPlansManageAny,
 		},
 		{
@@ -944,19 +944,19 @@ func protectedRoutePermissions() []protectedRoutePermission {
 		{
 			Method:      http.MethodGet,
 			GinPath:     "/api/v1/admin/signing-authorities/" + uuid.NewString(),
-			SwaggerPath: "/api/v1/admin/signing-authorities/{authority_id}",
+			SwaggerPath: "/api/v1/admin/signing-authorities/{signing_authority_id}",
 			Permission:  permission.SigningAuthoritiesReadAny,
 		},
 		{
 			Method:      http.MethodGet,
 			GinPath:     "/api/v1/admin/signing-authorities/" + uuid.NewString() + "/document",
-			SwaggerPath: "/api/v1/admin/signing-authorities/{authority_id}/document",
+			SwaggerPath: "/api/v1/admin/signing-authorities/{signing_authority_id}/document",
 			Permission:  permission.SigningAuthoritiesReadAny,
 		},
 		{
 			Method:      http.MethodPost,
 			GinPath:     "/api/v1/admin/signing-authorities/" + uuid.NewString() + "/validate",
-			SwaggerPath: "/api/v1/admin/signing-authorities/{authority_id}/{action}",
+			SwaggerPath: "/api/v1/admin/signing-authorities/{signing_authority_id}/{action}",
 			Permission:  permission.SigningAuthoritiesReviewAny,
 		},
 		{

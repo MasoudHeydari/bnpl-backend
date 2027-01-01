@@ -200,9 +200,9 @@ func planIDParam(c *gin.Context) (model.FinancingPlanID, bool) {
 }
 
 func versionIDParam(c *gin.Context) (model.FinancingPlanVersionID, bool) {
-	id, err := model.ParseFinancingPlanVersionID(c.Param("version_id"))
+	id, err := model.ParseFinancingPlanVersionID(c.Param("financing_plan_version_id"))
 	if err != nil || id.IsZero() {
-		serdser.SerErr(c, cerr.InvalidArgument(errInvalid("version_id")))
+		serdser.SerErr(c, cerr.InvalidArgument(errInvalid("financing_plan_version_id")))
 
 		return model.FinancingPlanVersionID{}, false
 	}

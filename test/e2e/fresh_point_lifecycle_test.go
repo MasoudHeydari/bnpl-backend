@@ -282,7 +282,7 @@ func verifyFreshPointLifecycle(t *testing.T, ctx context.Context, app *bootstrap
 	const draftPath = "/merchant/onboarding/draft"
 	client.decode(client.post(draftPath+"?start_new=true", withNewCommand(headers), nil, http.StatusOK), &laterDraft)
 	selectChannel := func(channel model.ExternalSalesChannelID, status int) *httptest.ResponseRecorder {
-		body, err := json.Marshal(map[string]any{"draft_id": laterDraft.Data.ID, "expected_revision": laterDraft.Data.Revision, "sales_channel_id": channel})
+		body, err := json.Marshal(map[string]any{"application_id": laterDraft.Data.ID, "expected_revision": laterDraft.Data.Revision, "sales_channel_id": channel})
 		require.NoError(t, err)
 		return callFakePartnerCheckout(t, client.router, fakePartnerRequest{method: http.MethodPut, path: "/api/v1" + draftPath + "/sales-channel", headers: withNewCommand(headers), body: string(body), status: status})
 	}
@@ -333,7 +333,7 @@ func verifyFreshPointLifecycle(t *testing.T, ctx context.Context, app *bootstrap
 	}
 	require.EqualValues(t, 8, secondHold.Data.Revision)
 	require.NotEqual(t, held.DecisionID, secondHold.Data.DecisionID)
-	blockedSeal := client.post(draftPath+"/seal", withNewCommand(headers), map[string]any{"draft_id": laterDraft.Data.ID, "expected_revision": laterDraft.Data.Revision}, http.StatusConflict)
+	blockedSeal := client.post(draftPath+"/seal", withNewCommand(headers), map[string]any{"application_id": laterDraft.Data.ID, "expected_revision": laterDraft.Data.Revision}, http.StatusConflict)
 	require.Contains(t, blockedSeal.Body.String(), "POINT_CHANNEL_ADMINISTRATIVELY_SUSPENDED")
 	blockedSelection := selectChannel(firstStatus.Draft.Channel, http.StatusConflict)
 	require.Contains(t, blockedSelection.Body.String(), "POINT_CHANNEL_ADMINISTRATIVELY_SUSPENDED")

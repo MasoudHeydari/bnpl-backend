@@ -19,7 +19,7 @@ import (
 //	@Param x-auth-tenant-id header string true "Trusted tenant UUID" format(uuid)
 //	@Param x-auth-context-id header string true "Trusted context UUID" format(uuid)
 //	@Param x-auth-permissions header string true "Trusted permissions" example(bnpl:merchant:participations:read:merchant)
-//	@Param draft_id query string false "Read an exact application belonging to the current merchant" format(uuid)
+//	@Param application_id query string false "Read an exact application belonging to the current merchant" format(uuid)
 //	@Success 200 {object} onboardingWizardStatusEnvelope
 //	@Failure 400 {object} serdser.ErrorResponse
 //	@Failure 404 {object} serdser.ErrorResponse

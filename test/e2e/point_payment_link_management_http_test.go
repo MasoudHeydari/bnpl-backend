@@ -393,7 +393,7 @@ func activatePublishedPointLinkFixtureWithClock(t *testing.T, validity time.Dura
 		}
 	}
 	client.decode(client.post("/admin/master-agreements/issue", onboardingCommand(admin), map[string]any{
-		"external_merchant_id": merchant, "draft_id": draft.ID, "expected_draft_revision": draft.Revision, "template_code": tmpl.Code,
+		"external_merchant_id": merchant, "application_id": draft.ID, "expected_draft_revision": draft.Revision, "template_code": tmpl.Code,
 	}, http.StatusCreated), &issued)
 
 	scope := model.MerchantOutletScope{Kind: model.AllMerchantOutlets}

@@ -51,7 +51,7 @@ func TestE2E_DevelopmentMerchantOnboardingDraftUsesMerchantReference(t *testing.
 	})
 
 	selection, err := json.Marshal(map[string]any{
-		"draft_id": draft.Data.ID, "expected_revision": draft.Data.Revision, "sales_channel_id": "synthetic-social-channel",
+		"application_id": draft.Data.ID, "expected_revision": draft.Data.Revision, "sales_channel_id": "synthetic-social-channel",
 	})
 	require.NoError(t, err)
 	client.decode(callFakePartnerCheckout(t, router, fakePartnerRequest{
@@ -62,7 +62,7 @@ func TestE2E_DevelopmentMerchantOnboardingDraftUsesMerchantReference(t *testing.
 	require.Equal(t, "synthetic-social-channel", draft.Data.ChannelID)
 
 	sealHeaders := withNewCommand(headers)
-	seal := map[string]any{"draft_id": draft.Data.ID, "expected_revision": draft.Data.Revision}
+	seal := map[string]any{"application_id": draft.Data.ID, "expected_revision": draft.Data.Revision}
 	client.decode(client.post(path+"/seal", sealHeaders, seal, http.StatusOK), &draft)
 	require.True(t, draft.Data.Sealed)
 	client.post(path+"/seal", sealHeaders, seal, http.StatusOK)
@@ -85,7 +85,7 @@ func TestE2E_DevelopmentMerchantOnboardingDraftUsesMerchantReference(t *testing.
 
 	admin := localFakeProviderActor(permission.MerchantParticipationsManageAny)
 	const bindPath = "/admin/merchant/onboarding/acceptance-points/bind"
-	bindBody := map[string]any{"external_merchant_id": social, "draft_id": draft.Data.ID, "expected_draft_revision": draft.Data.Revision}
+	bindBody := map[string]any{"external_merchant_id": social, "application_id": draft.Data.ID, "expected_draft_revision": draft.Data.Revision}
 	client.post(bindPath, onboardingCommand(actor), bindBody, http.StatusForbidden)
 
 	var point struct {
@@ -124,7 +124,7 @@ func TestE2E_DevelopmentMerchantOnboardingDraftUsesMerchantReference(t *testing.
 	require.False(t, draft.Data.Sealed)
 	secondDraftID := draft.Data.ID
 	secondSelection, err := json.Marshal(map[string]any{
-		"draft_id": secondDraftID, "expected_revision": draft.Data.Revision, "sales_channel_id": "synthetic-website-channel-active",
+		"application_id": secondDraftID, "expected_revision": draft.Data.Revision, "sales_channel_id": "synthetic-website-channel-active",
 	})
 	require.NoError(t, err)
 	client.decode(callFakePartnerCheckout(t, router, fakePartnerRequest{
@@ -132,24 +132,24 @@ func TestE2E_DevelopmentMerchantOnboardingDraftUsesMerchantReference(t *testing.
 		headers: withNewCommand(headers), body: string(secondSelection), status: http.StatusOK,
 	}), &draft)
 	client.decode(client.post(path+"/seal", withNewCommand(headers), map[string]any{
-		"draft_id": secondDraftID, "expected_revision": draft.Data.Revision,
+		"application_id": secondDraftID, "expected_revision": draft.Data.Revision,
 	}, http.StatusOK), &draft)
 	require.True(t, draft.Data.Sealed)
 	client.decode(client.post(bindPath, onboardingCommand(admin), map[string]any{
-		"external_merchant_id": social, "draft_id": draft.Data.ID, "expected_draft_revision": draft.Data.Revision,
+		"external_merchant_id": social, "application_id": draft.Data.ID, "expected_draft_revision": draft.Data.Revision,
 	}, http.StatusOK), &point)
 	require.NotEqual(t, firstPointID, point.Data.ID)
 	require.Equal(t, model.PendingReadinessAcceptancePointStatus, point.Data.Status)
 
 	client.decode(callFakePartnerCheckout(t, router, fakePartnerRequest{
-		method: http.MethodGet, path: "/api/v1" + path + "?draft_id=" + firstDraftID,
+		method: http.MethodGet, path: "/api/v1" + path + "?application_id=" + firstDraftID,
 		headers: headers, status: http.StatusOK,
 	}), &draft)
 	require.Equal(t, firstDraftID, draft.Data.ID)
 	require.Equal(t, "synthetic-social-channel", draft.Data.ChannelID)
 	require.True(t, draft.Data.Sealed)
 	callFakePartnerCheckout(t, router, fakePartnerRequest{
-		method: http.MethodGet, path: "/api/v1" + path + "?draft_id=" + firstDraftID,
+		method: http.MethodGet, path: "/api/v1" + path + "?application_id=" + firstDraftID,
 		headers: other, status: http.StatusNotFound,
 	})
 	var applications, profiles, pointCount int
@@ -170,7 +170,7 @@ func TestE2E_DevelopmentMerchantOnboardingDraftUsesMerchantReference(t *testing.
 		{firstDraftID, firstPointID},
 		{secondDraftID, point.Data.ID},
 	} {
-		path := "/api/v1/merchant/onboarding/status?draft_id=" + target.draftID
+		path := "/api/v1/merchant/onboarding/status?application_id=" + target.draftID
 		var wizard struct {
 			Data struct {
 				Draft struct {

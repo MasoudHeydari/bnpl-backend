@@ -147,7 +147,7 @@ func (rs *resource) registerSigningAuthorities(router *gin.RouterGroup) {
 	review := auth.RequireAny(permission.SigningAuthoritiesReviewAny)
 	router.GET("/admin/signing-authorities", read, rs.listSigningAuthorities)
 	router.POST("/admin/signing-authorities", submit, rs.submitSigningAuthority)
-	router.GET("/admin/signing-authorities/:authority_id", read, rs.getSigningAuthority)
-	router.GET("/admin/signing-authorities/:authority_id/document", read, rs.signingAuthorityDocument)
-	router.POST("/admin/signing-authorities/:authority_id/:action", review, rs.reviewSigningAuthority)
+	router.GET("/admin/signing-authorities/:signing_authority_id", read, rs.getSigningAuthority)
+	router.GET("/admin/signing-authorities/:signing_authority_id/document", read, rs.signingAuthorityDocument)
+	router.POST("/admin/signing-authorities/:signing_authority_id/:action", review, rs.reviewSigningAuthority)
 }

@@ -217,7 +217,7 @@ func verifyOnboardingOutletVariations(t *testing.T, corporate bool) {
 		}
 		client.decode(client.post(open, withNewCommand(headers), nil, http.StatusOK), &draft)
 		require.False(t, draft.Data.Sealed)
-		body, err := json.Marshal(map[string]any{"draft_id": draft.Data.ID, "expected_revision": draft.Data.Revision, "sales_channel_id": channel})
+		body, err := json.Marshal(map[string]any{"application_id": draft.Data.ID, "expected_revision": draft.Data.Revision, "sales_channel_id": channel})
 		require.NoError(t, err)
 		client.decode(callFakePartnerCheckout(t, router, fakePartnerRequest{method: http.MethodPut, path: "/api/v1" + path + "/sales-channel", headers: withNewCommand(headers), body: string(body), status: http.StatusOK}), &draft)
 		return draft.Data
@@ -227,7 +227,7 @@ func verifyOnboardingOutletVariations(t *testing.T, corporate bool) {
 		var out struct {
 			Data draftData `json:"data"`
 		}
-		client.decode(client.post(path+"/seal", withNewCommand(headers), map[string]any{"draft_id": draft.ID, "expected_revision": draft.Revision}, http.StatusOK), &out)
+		client.decode(client.post(path+"/seal", withNewCommand(headers), map[string]any{"application_id": draft.ID, "expected_revision": draft.Revision}, http.StatusOK), &out)
 		require.True(t, out.Data.Sealed)
 		return out.Data
 	}
@@ -236,7 +236,7 @@ func verifyOnboardingOutletVariations(t *testing.T, corporate bool) {
 		var out struct {
 			Data wireOnboardingStatus `json:"data"`
 		}
-		client.decode(callFakePartnerCheckout(t, router, fakePartnerRequest{method: http.MethodGet, path: "/api/v1/merchant/onboarding/status?draft_id=" + id.String(), headers: headers, status: http.StatusOK}), &out)
+		client.decode(callFakePartnerCheckout(t, router, fakePartnerRequest{method: http.MethodGet, path: "/api/v1/merchant/onboarding/status?application_id=" + id.String(), headers: headers, status: http.StatusOK}), &out)
 		return out.Data
 	}
 	assertOutlets := func(count int, firstClosed bool) {

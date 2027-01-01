@@ -142,7 +142,7 @@ func verifyDevelopmentMerchantMasterHTTPFlow(t *testing.T, planCode string) {
 	client := onboardingHTTP{t: t, router: newFakeProviderEngine(t, app)}
 	issueHeaders := onboardingCommand(actor)
 	issueBody := map[string]any{
-		"external_merchant_id": merchant, "draft_id": draft.ID, "expected_draft_revision": draft.Revision, "template_code": tmpl.Code,
+		"external_merchant_id": merchant, "application_id": draft.ID, "expected_draft_revision": draft.Revision, "template_code": tmpl.Code,
 	}
 	const issuePath = "/admin/master-agreements/issue"
 	client.post(issuePath, onboardingCommand(localFakeProviderActor(permission.AgreementsReadAny)), issueBody, http.StatusForbidden)

@@ -156,8 +156,8 @@ func TestSwaggerDocumentsTraceHeadersAndRealisticFailures(t *testing.T) {
 
 		"/api/v1/admin/merchant/participation-requests/{request_id}/activate": {},
 		"/api/v1/admin/signing-authorities":                                   {},
-		"/api/v1/admin/signing-authorities/{authority_id}/{action}":           {},
-		"/api/v1/admin/signing-authorities/{authority_id}/document":           {},
+		"/api/v1/admin/signing-authorities/{signing_authority_id}/{action}":   {},
+		"/api/v1/admin/signing-authorities/{signing_authority_id}/document":   {},
 		"/api/v1/admin/policies/families/{family_code}/simulate-runtime":      {}, // unsupported evaluator or invalid durable snapshot
 		"/healthz/live":                                       {},
 		"/healthz/ready":                                      {},

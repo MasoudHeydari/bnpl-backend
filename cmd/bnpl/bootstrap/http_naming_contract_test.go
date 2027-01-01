@@ -95,6 +95,30 @@ func TestHTTPNamingContract(t *testing.T) {
 		require.NotContains(t, definition.Properties, "public_token", schema)
 	}
 
+	for _, path := range []string{
+		"/api/v1/admin/financing-plans/{financing_plan_id}/versions/{financing_plan_version_id}",
+		"/api/v1/admin/policies/{policy_id}/versions/{policy_version_id}",
+		"/api/v1/admin/signing-authorities/{signing_authority_id}",
+	} {
+		require.Contains(t, spec.Paths, path)
+	}
+
+	for _, path := range []string{
+		"/api/v1/merchant/onboarding/status",
+		"/api/v1/merchant/onboarding/draft",
+	} {
+		operation, ok := spec.Paths[path]["get"]
+		require.True(t, ok, path)
+		var queryNames []string
+		for _, parameter := range operation.Parameters {
+			if parameter.In == "query" {
+				queryNames = append(queryNames, parameter.Name)
+			}
+		}
+		require.Contains(t, queryNames, "application_id", path)
+		require.NotContains(t, queryNames, "draft_id", path)
+	}
+
 	for schema, definition := range spec.Definitions {
 		for field := range definition.Properties {
 			require.Regexp(t, snake, field, schema)

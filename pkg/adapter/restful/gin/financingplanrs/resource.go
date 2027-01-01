@@ -30,8 +30,8 @@ func Register(router *gin.RouterGroup, uc *financingplanuc.UseCase) {
 	router.POST("/admin/financing-plans", manage, rs.create)
 	router.GET("/admin/financing-plans/:financing_plan_id", read, rs.get)
 	router.POST("/admin/financing-plans/:financing_plan_id/versions", manage, rs.createVersion)
-	router.GET("/admin/financing-plans/:financing_plan_id/versions/:version_id", read, rs.getVersion)
-	router.POST("/admin/financing-plans/:financing_plan_id/versions/:version_id/publish", manage, rs.publish)
-	router.POST("/admin/financing-plans/:financing_plan_id/versions/:version_id/activate", manage, rs.activate)
+	router.GET("/admin/financing-plans/:financing_plan_id/versions/:financing_plan_version_id", read, rs.getVersion)
+	router.POST("/admin/financing-plans/:financing_plan_id/versions/:financing_plan_version_id/publish", manage, rs.publish)
+	router.POST("/admin/financing-plans/:financing_plan_id/versions/:financing_plan_version_id/activate", manage, rs.activate)
 	router.POST("/admin/financing-plans/:financing_plan_id/retire", manage, rs.retire)
 }

@@ -399,7 +399,7 @@ definitions:
     type: object
   agreementrs.issueMasterRequest:
     properties:
-      draft_id:
+      application_id:
         format: uuid
         type: string
       expected_draft_revision:
@@ -410,7 +410,7 @@ definitions:
       template_code:
         type: string
     required:
-    - draft_id
+    - application_id
     - expected_draft_revision
     - external_merchant_id
     - template_code
@@ -582,10 +582,10 @@ definitions:
         type: string
       scope:
         type: object
+      signer_subject_id:
+        type: string
       status:
         $ref: '#/definitions/model.SigningAuthorityStatus'
-      subject_id:
-        type: string
       submitted_by:
         type: string
       supersedes_authority_id:
@@ -4106,7 +4106,7 @@ definitions:
     type: object
   merchantparticipationrs.bindDevelopmentPointRequest:
     properties:
-      draft_id:
+      application_id:
         format: uuid
         type: string
       expected_draft_revision:
@@ -4115,7 +4115,7 @@ definitions:
         format: uuid
         type: string
     required:
-    - draft_id
+    - application_id
     - expected_draft_revision
     - external_merchant_id
     type: object
@@ -4196,7 +4196,7 @@ definitions:
     type: object
   merchantparticipationrs.onboardingChannelRequest:
     properties:
-      draft_id:
+      application_id:
         format: uuid
         type: string
       expected_revision:
@@ -4204,7 +4204,7 @@ definitions:
       sales_channel_id:
         type: string
     required:
-    - draft_id
+    - application_id
     - expected_revision
     - sales_channel_id
     type: object
@@ -4229,13 +4229,13 @@ definitions:
     type: object
   merchantparticipationrs.onboardingDraftRevision:
     properties:
-      draft_id:
+      application_id:
         format: uuid
         type: string
       expected_revision:
         type: integer
     required:
-    - draft_id
+    - application_id
     - expected_revision
     type: object
   merchantparticipationrs.onboardingPlanOptionResponse:
@@ -16636,7 +16636,7 @@ paths:
       summary: Create the next draft version of a plan
       tags:
       - Financing Plans Admin
-  /api/v1/admin/financing-plans/{financing_plan_id}/versions/{version_id}:
+  /api/v1/admin/financing-plans/{financing_plan_id}/versions/{financing_plan_version_id}:
     get:
       description: Requires bnpl:financingplans:read:any.
       parameters:
@@ -16649,7 +16649,7 @@ paths:
       - description: Financing plan version UUID
         format: uuid
         in: path
-        name: version_id
+        name: financing_plan_version_id
         required: true
         type: string
       - description: Authenticated administrator subject UUID issued by Identity Service
@@ -16808,7 +16808,7 @@ paths:
       summary: Get one financing plan version
       tags:
       - Financing Plans Admin
-  /api/v1/admin/financing-plans/{financing_plan_id}/versions/{version_id}/activate:
+  /api/v1/admin/financing-plans/{financing_plan_id}/versions/{financing_plan_version_id}/activate:
     post:
       description: |-
         Sets the plan current version and marks the plan active. Repeat with a newer published version to move an active plan. Draft versions and retired plans are rejected with 409.
@@ -16823,7 +16823,7 @@ paths:
       - description: Financing plan version UUID
         format: uuid
         in: path
-        name: version_id
+        name: financing_plan_version_id
         required: true
         type: string
       - description: Authenticated administrator subject UUID issued by Identity Service
@@ -16988,7 +16988,7 @@ paths:
       summary: Activate a plan on a published version
       tags:
       - Financing Plans Admin
-  /api/v1/admin/financing-plans/{financing_plan_id}/versions/{version_id}/publish:
+  /api/v1/admin/financing-plans/{financing_plan_id}/versions/{financing_plan_version_id}/publish:
     post:
       description: |-
         Publication is one-time; publishing again returns 409. It does not change which version financing uses.
@@ -17003,7 +17003,7 @@ paths:
       - description: Financing plan version UUID
         format: uuid
         in: path
-        name: version_id
+        name: financing_plan_version_id
         required: true
         type: string
       - description: Authenticated administrator subject UUID issued by Identity Service
@@ -23520,7 +23520,7 @@ paths:
       summary: Create a draft version
       tags:
       - Policy Maker
-  /api/v1/admin/policies/{policy_id}/versions/{version_id}:
+  /api/v1/admin/policies/{policy_id}/versions/{policy_version_id}:
     get:
       description: Requires bnpl:policies:read:any.
       parameters:
@@ -23565,9 +23565,9 @@ paths:
         name: policy_id
         required: true
         type: string
-      - description: version_id
+      - description: policy_version_id
         in: path
-        name: version_id
+        name: policy_version_id
         required: true
         type: string
       produces:
@@ -23741,9 +23741,9 @@ paths:
         name: policy_id
         required: true
         type: string
-      - description: version_id
+      - description: policy_version_id
         in: path
-        name: version_id
+        name: policy_version_id
         required: true
         type: string
       - description: Request body
@@ -23877,7 +23877,7 @@ paths:
       summary: Edit a draft version
       tags:
       - Policy Maker
-  /api/v1/admin/policies/{policy_id}/versions/{version_id}/publish:
+  /api/v1/admin/policies/{policy_id}/versions/{policy_version_id}/publish:
     post:
       consumes:
       - application/json
@@ -23924,9 +23924,9 @@ paths:
         name: policy_id
         required: true
         type: string
-      - description: version_id
+      - description: policy_version_id
         in: path
-        name: version_id
+        name: policy_version_id
         required: true
         type: string
       - description: Request body
@@ -25812,7 +25812,7 @@ paths:
       summary: Submit a signing authority version
       tags:
       - Signing Authorities
-  /api/v1/admin/signing-authorities/{authority_id}:
+  /api/v1/admin/signing-authorities/{signing_authority_id}:
     get:
       description: |-
         Returns the specified version, with validation and approval provenance but no private storage key.
@@ -25821,7 +25821,7 @@ paths:
       - description: Signing authority version UUID
         format: uuid
         in: path
-        name: authority_id
+        name: signing_authority_id
         required: true
         type: string
       - description: Authenticated subject UUID
@@ -25959,7 +25959,7 @@ paths:
       summary: Get a signing authority version
       tags:
       - Signing Authorities
-  /api/v1/admin/signing-authorities/{authority_id}/{action}:
+  /api/v1/admin/signing-authorities/{signing_authority_id}/{action}:
     post:
       consumes:
       - application/json
@@ -25971,7 +25971,7 @@ paths:
       - description: Signing authority version UUID
         format: uuid
         in: path
-        name: authority_id
+        name: signing_authority_id
         required: true
         type: string
       - description: Lifecycle action
@@ -26171,7 +26171,7 @@ paths:
       summary: Review or change a signing authority
       tags:
       - Signing Authorities
-  /api/v1/admin/signing-authorities/{authority_id}/document:
+  /api/v1/admin/signing-authorities/{signing_authority_id}/document:
     get:
       description: |-
         Downloads the exact private supporting PDF if bytes match the version digest. No public object URL, cache, or storage key is returned.
@@ -26180,7 +26180,7 @@ paths:
       - description: Signing authority version UUID
         format: uuid
         in: path
-        name: authority_id
+        name: signing_authority_id
         required: true
         type: string
       - description: Authenticated subject UUID
@@ -31659,7 +31659,7 @@ paths:
       - description: Resume an exact application belonging to the current merchant
         format: uuid
         in: query
-        name: draft_id
+        name: application_id
         type: string
       produces:
       - application/json
@@ -32405,7 +32405,7 @@ paths:
       - description: Read an exact application belonging to the current merchant
         format: uuid
         in: query
-        name: draft_id
+        name: application_id
         type: string
       produces:
       - application/json

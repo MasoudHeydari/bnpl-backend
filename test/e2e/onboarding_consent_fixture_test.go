@@ -126,10 +126,10 @@ func newOnboardingConsentFixture(t *testing.T) onboardingConsentFixture {
 	}
 	client.decode(client.post(draftPath, withNewCommand(merchantHeaders), nil, http.StatusOK), &draft)
 	require.False(t, draft.Data.Sealed)
-	selection, err := json.Marshal(map[string]any{"draft_id": draft.Data.ID, "expected_revision": draft.Data.Revision, "sales_channel_id": "synthetic-social-channel"})
+	selection, err := json.Marshal(map[string]any{"application_id": draft.Data.ID, "expected_revision": draft.Data.Revision, "sales_channel_id": "synthetic-social-channel"})
 	require.NoError(t, err)
 	client.decode(callFakePartnerCheckout(t, router, fakePartnerRequest{method: http.MethodPut, path: "/api/v1" + draftPath + "/sales-channel", headers: withNewCommand(merchantHeaders), body: string(selection), status: http.StatusOK}), &draft)
-	client.decode(client.post(draftPath+"/seal", withNewCommand(merchantHeaders), map[string]any{"draft_id": draft.Data.ID, "expected_revision": draft.Data.Revision}, http.StatusOK), &draft)
+	client.decode(client.post(draftPath+"/seal", withNewCommand(merchantHeaders), map[string]any{"application_id": draft.Data.ID, "expected_revision": draft.Data.Revision}, http.StatusOK), &draft)
 	require.True(t, draft.Data.Sealed)
 
 	applicationPath := "/merchant/onboarding/applications/" + draft.Data.ID.String()
@@ -167,7 +167,7 @@ func newOnboardingConsentFixture(t *testing.T) onboardingConsentFixture {
 		var out struct {
 			Data wireOnboardingStatus
 		}
-		response := callFakePartnerCheckout(t, router, fakePartnerRequest{method: http.MethodGet, path: "/api/v1/merchant/onboarding/status?draft_id=" + draft.Data.ID.String(), headers: merchantHeaders, status: http.StatusOK})
+		response := callFakePartnerCheckout(t, router, fakePartnerRequest{method: http.MethodGet, path: "/api/v1/merchant/onboarding/status?application_id=" + draft.Data.ID.String(), headers: merchantHeaders, status: http.StatusOK})
 		client.decode(response, &out)
 		return out.Data
 	}

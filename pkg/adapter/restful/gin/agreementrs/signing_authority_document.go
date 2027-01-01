@@ -8,14 +8,14 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
 )
 
-// signingAuthorityDocument handles GET /api/v1/admin/signing-authorities/{authority_id}/document.
+// signingAuthorityDocument handles GET /api/v1/admin/signing-authorities/{signing_authority_id}/document.
 //
 //	@Summary Download signing authority evidence
 //	@Description Downloads the exact private supporting PDF if bytes match the version digest. No public object URL, cache, or storage key is returned.
 //	@Description Requires bnpl:signingauthorities:read:any.
 //	@Tags Signing Authorities
 //	@Produce application/pdf
-//	@Param authority_id path string true "Signing authority version UUID" format(uuid)
+//	@Param signing_authority_id path string true "Signing authority version UUID" format(uuid)
 //	@Param x-auth-subject-id header string true "Authenticated subject UUID" format(uuid)
 //	@Param x-auth-tenant-id header string true "Authenticated tenant UUID" format(uuid)
 //	@Param x-auth-context-id header string true "Authenticated security context UUID" format(uuid)
@@ -56,7 +56,7 @@ import (
 //
 // @Security PermissionAuth
 //
-//	@Router /api/v1/admin/signing-authorities/{authority_id}/document [get]
+//	@Router /api/v1/admin/signing-authorities/{signing_authority_id}/document [get]
 func (rs *resource) signingAuthorityDocument(c *gin.Context) {
 	id, ok := authorityIDParam(c)
 	if !ok {

@@ -36,7 +36,7 @@ func openOnboardingDraftStartNew(c *gin.Context) (bool, bool) {
 }
 
 type readOnboardingDraftQuery struct {
-	DraftID string `form:"draft_id"`
+	DraftID string `form:"application_id"`
 }
 
 func onboardingDraftIDQuery(c *gin.Context) (model.MerchantOnboardingDraftID, bool) {
@@ -59,12 +59,12 @@ func onboardingDraftIDQuery(c *gin.Context) (model.MerchantOnboardingDraftID, bo
 }
 
 type onboardingDraftRevision struct {
-	DraftID          model.MerchantOnboardingDraftID `json:"draft_id" binding:"required" swaggertype:"string" format:"uuid"`
+	DraftID          model.MerchantOnboardingDraftID `json:"application_id" binding:"required" swaggertype:"string" format:"uuid"`
 	ExpectedRevision int64                           `json:"expected_revision" binding:"required,gt=0"`
 }
 
 type onboardingChannelRequest struct {
-	DraftID          model.MerchantOnboardingDraftID `json:"draft_id" binding:"required" swaggertype:"string" format:"uuid"`
+	DraftID          model.MerchantOnboardingDraftID `json:"application_id" binding:"required" swaggertype:"string" format:"uuid"`
 	ExpectedRevision int64                           `json:"expected_revision" binding:"required,gt=0"`
 	ChannelID        model.ExternalSalesChannelID    `json:"sales_channel_id" binding:"required" swaggertype:"string"`
 }
@@ -92,7 +92,7 @@ func sendOnboardingDraft(c *gin.Context, draft model.MerchantOnboardingDraft, er
 
 type bindDevelopmentPointRequest struct {
 	MerchantID    model.ExternalMerchantID        `json:"external_merchant_id" binding:"required" swaggertype:"string" format:"uuid"`
-	DraftID       model.MerchantOnboardingDraftID `json:"draft_id" binding:"required" swaggertype:"string" format:"uuid"`
+	DraftID       model.MerchantOnboardingDraftID `json:"application_id" binding:"required" swaggertype:"string" format:"uuid"`
 	DraftRevision int64                           `json:"expected_draft_revision" binding:"required,gt=0"`
 }
 

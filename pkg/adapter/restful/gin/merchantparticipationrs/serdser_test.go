@@ -214,3 +214,12 @@ func TestPointSuspensionReviewExplanationPreservesMerchantEvidence(t *testing.T)
 	require.Equal(t, submitted, toPointSuspensionReviewResponse(review, false).Explanation)
 	require.Equal(t, submitted, toPointSuspensionReviewResponse(review, true).Explanation)
 }
+
+func TestOnboardingApplicationQueryReferencesDraftIdentity(t *testing.T) {
+	id := uuid.NewString()
+	c, _ := gin.CreateTestContext(httptest.NewRecorder())
+	c.Request = httptest.NewRequest(http.MethodGet, "/?application_id="+id, nil)
+	got, ok := onboardingDraftIDQuery(c)
+	require.True(t, ok)
+	require.Equal(t, id, got.String())
+}

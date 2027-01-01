@@ -82,7 +82,7 @@ func TestE2E_DevelopmentMerchantOnboardingStatusResumesFromServer(t *testing.T) 
 	require.NotEmpty(t, outcome.Data.ID)
 
 	selection, err := json.Marshal(map[string]any{
-		"draft_id": outcome.Data.ID, "expected_revision": outcome.Data.Revision, "sales_channel_id": "synthetic-social-channel",
+		"application_id": outcome.Data.ID, "expected_revision": outcome.Data.Revision, "sales_channel_id": "synthetic-social-channel",
 	})
 	require.NoError(t, err)
 	client.decode(callFakePartnerCheckout(t, router, fakePartnerRequest{
@@ -95,7 +95,7 @@ func TestE2E_DevelopmentMerchantOnboardingStatusResumesFromServer(t *testing.T) 
 	require.Equal(t, "seal_draft", selected.Data.CurrentStage)
 	require.Contains(t, string(selected.Data.Draft), outcome.Data.ID)
 
-	seal, err := json.Marshal(map[string]any{"draft_id": outcome.Data.ID, "expected_revision": outcome.Data.Revision})
+	seal, err := json.Marshal(map[string]any{"application_id": outcome.Data.ID, "expected_revision": outcome.Data.Revision})
 	require.NoError(t, err)
 	const concurrentSeals = 6
 	responses := make(chan *httptest.ResponseRecorder, concurrentSeals)

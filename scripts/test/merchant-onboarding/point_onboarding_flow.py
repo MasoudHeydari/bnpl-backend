@@ -23,10 +23,10 @@ OPERATIONS = {
     "open": Operation("POST", DRAFT, "merchant", idempotent=True),
     "new": Operation("POST", DRAFT + "?start_new=true", "merchant", idempotent=True),
     "select": Operation("PUT", DRAFT + "/sales-channel", "merchant", idempotent=True,
-                        required=("draft_id", "expected_revision", "sales_channel_id")),
+                        required=("application_id", "expected_revision", "sales_channel_id")),
     "seal": Operation("POST", DRAFT + "/seal", "merchant", idempotent=True,
-                      required=("draft_id", "expected_revision")),
-    "status": Operation("GET", MERCHANT + "/onboarding/status", "merchant", query=("draft_id",)),
+                      required=("application_id", "expected_revision")),
+    "status": Operation("GET", MERCHANT + "/onboarding/status", "merchant", query=("application_id",)),
     "advance": Operation("POST", APPLICATION + "/advance", "merchant"),
     "plans": Operation("POST", APPLICATION + "/financing-plans", "merchant", idempotent=True,
                        required=("financing_plan_version_ids",)),
@@ -92,16 +92,16 @@ def execute(session: FlowSession, action: str, args: argparse.Namespace) -> dict
     params = body = query = None
     output = None
     if action in ("select", "seal"):
-        body = {"draft_id": nonzero_uuid(args.draft_id, "draft_id"), "expected_revision": revision(args.revision)}
+        body = {"application_id": nonzero_uuid(args.application_id, "application_id"), "expected_revision": revision(args.revision)}
         if action == "select":
             channel = args.channel_id
             if not channel or channel != channel.strip() or any(c in channel for c in "\r\n"):
                 raise FlowError("provide the authoritative Merchant sales channel ID")
             body["sales_channel_id"] = channel
-    elif action == "status" and args.draft_id:
-        query = {"draft_id": nonzero_uuid(args.draft_id, "draft_id")}
+    elif action == "status" and args.application_id:
+        query = {"application_id": nonzero_uuid(args.application_id, "application_id")}
     elif action in ("advance", "plans"):
-        params = {"application_id": nonzero_uuid(args.draft_id, "draft_id")}
+        params = {"application_id": nonzero_uuid(args.application_id, "application_id")}
         if action == "plans":
             versions = [nonzero_uuid(value, "plan_version_id") for value in (args.plan_version_id or [])]
             if not versions or len(set(versions)) != len(versions):
@@ -109,7 +109,7 @@ def execute(session: FlowSession, action: str, args: argparse.Namespace) -> dict
             body = {"financing_plan_version_ids": versions}
     elif action in ("admin-list", "admin-detail", "admin-history", "admin-review"):
         if action != "admin-list":
-            params = {"application_id": nonzero_uuid(args.draft_id, "draft_id")}
+            params = {"application_id": nonzero_uuid(args.application_id, "application_id")}
         if action == "admin-review":
             body = {"external_merchant_id": nonzero_uuid(args.merchant_id, "merchant_id"),
                     "expected_review_revision": revision(args.revision),
@@ -174,7 +174,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     add_common_options(parser)
     parser.add_argument("action", choices=tuple(OPERATIONS))
-    for key in ("draft-id", "channel-id", "agreement-id", "template-id", "document-sha256", "reviewed-pdf",
+    for key in ("application-id", "channel-id", "agreement-id", "template-id", "document-sha256", "reviewed-pdf",
                 "point-id", "output", "token-output", "replay-key", "plan-id", "merchant-id",
                 "stage", "status", "after-id", "after-created-at", "order", "decision", "reason"):
         parser.add_argument("--" + key)

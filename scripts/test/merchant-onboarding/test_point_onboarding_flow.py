@@ -25,7 +25,7 @@ class Session:
 class PointOnboardingTests(unittest.TestCase):
     def args(self, **kwargs):
         return argparse.Namespace(**({key: None for key in (
-            "draft_id", "channel_id", "agreement_id", "template_id", "document_sha256", "reviewed_pdf",
+            "application_id", "channel_id", "agreement_id", "template_id", "document_sha256", "reviewed_pdf",
             "point_id", "output", "token_output", "replay_key", "revision", "template_version",
             "plan_id", "plan_version_id", "merchant_id", "stage", "status", "reason", "decision",
             "limit", "before_revision", "after_id", "after_created_at", "order")}
@@ -34,11 +34,11 @@ class PointOnboardingTests(unittest.TestCase):
     def test_select_and_seal_are_exact_and_outletless(self):
         session = Session()
         draft = uid()
-        execute(session, "select", self.args(draft_id=draft, channel_id="synthetic-channel", revision=1))
+        execute(session, "select", self.args(application_id=draft, channel_id="synthetic-channel", revision=1))
         op, call = session.calls[0]
-        self.assertEqual(call["body"], {"draft_id": draft, "expected_revision": 1, "sales_channel_id": "synthetic-channel"})
+        self.assertEqual(call["body"], {"application_id": draft, "expected_revision": 1, "sales_channel_id": "synthetic-channel"})
         self.assertTrue(op.idempotent)
-        execute(session, "seal", self.args(draft_id=draft, revision=2))
+        execute(session, "seal", self.args(application_id=draft, revision=2))
         self.assertNotIn("external_outlet_id", session.calls[1][1]["body"])
 
     def test_accept_requires_exact_reviewed_pdf(self):
@@ -74,23 +74,23 @@ class PointOnboardingTests(unittest.TestCase):
     def test_status_exact_query_and_resume_activation_revision_zero(self):
         session = Session()
         draft, point = uid(), uid()
-        execute(session, "status", self.args(draft_id=draft))
-        self.assertEqual(session.calls[0][1]["query"], {"draft_id": draft})
+        execute(session, "status", self.args(application_id=draft))
+        self.assertEqual(session.calls[0][1]["query"], {"application_id": draft})
         execute(session, "activate-point", self.args(point_id=point, revision=0))
         self.assertEqual(session.calls[1][1]["body"], {"expected_revision": 0})
 
     def test_plans_and_advance_use_actual_merchant_application_routes(self):
         session = Session()
         draft, version1, version2 = uid(), uid(), uid()
-        execute(session, "advance", self.args(draft_id=draft))
+        execute(session, "advance", self.args(application_id=draft))
         op, call = session.calls[0]
         self.assertEqual(op.actor, "merchant")
         self.assertIsNone(call["body"])
         self.assertEqual(call["params"], {"application_id": draft})
         with self.assertRaises(FlowError):
-            execute(session, "plans", self.args(draft_id=draft, plan_version_id=[version1, version1]))
+            execute(session, "plans", self.args(application_id=draft, plan_version_id=[version1, version1]))
         self.assertEqual(len(session.calls), 1)
-        execute(session, "plans", self.args(draft_id=draft, plan_version_id=[version1, version2]))
+        execute(session, "plans", self.args(application_id=draft, plan_version_id=[version1, version2]))
         op, call = session.calls[1]
         self.assertTrue(op.idempotent)
         self.assertEqual(call["body"], {"financing_plan_version_ids": [version1, version2]})
@@ -109,9 +109,9 @@ class PointOnboardingTests(unittest.TestCase):
         op, call = session.calls[1]
         self.assertEqual(op.actor, "admin")
         self.assertEqual(call["body"]["external_merchant_id"], merchant)
-        execute(session, "admin-review", self.args(draft_id=draft, merchant_id=merchant, revision=1,
+        execute(session, "admin-review", self.args(application_id=draft, merchant_id=merchant, revision=1,
                                                     decision="retry", reason="reviewed"))
         self.assertEqual(session.calls[2][1]["body"], {"external_merchant_id": merchant, "expected_review_revision": 1,
                                                         "action": "retry", "reason": "reviewed"})
-        execute(session, "admin-history", self.args(draft_id=draft, merchant_id=merchant, before_revision=2, limit=3))
+        execute(session, "admin-history", self.args(application_id=draft, merchant_id=merchant, before_revision=2, limit=3))
         self.assertEqual(session.calls[3][1]["query"], {"external_merchant_id": merchant, "before_revision": 2, "limit": 3})
