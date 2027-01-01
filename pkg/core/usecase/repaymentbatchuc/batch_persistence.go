@@ -298,7 +298,21 @@ func validateAggregateObservation(row repo.RepaymentBatchRow, result extcollecti
 	return nil
 }
 
+// collectionConflictFinalizer records an exact notification's terminal Inbox
+// outcome within the same transaction as its contradictory financial evidence.
+// Polling does not own an Inbox and passes no finalizer.
+type collectionConflictFinalizer func(context.Context, repo.Tx) error
+
 func (uc *UseCase) observeStatus(ctx context.Context, row repo.RepaymentBatchRow, result extcollection.Result) (repo.RepaymentBatchRow, error) {
+	return uc.observeStatusWithConflictFinalizer(ctx, row, result, nil)
+}
+
+func (uc *UseCase) observeStatusWithConflictFinalizer(
+	ctx context.Context,
+	row repo.RepaymentBatchRow,
+	result extcollection.Result,
+	finalize collectionConflictFinalizer,
+) (repo.RepaymentBatchRow, error) {
 	row, err := uc.validateAndBindSnapshot(ctx, row, result)
 	if err != nil {
 		return row, err
@@ -317,7 +331,15 @@ func (uc *UseCase) observeStatus(ctx context.Context, row repo.RepaymentBatchRow
 			}
 			if result.HasReversalEvidence() {
 				row, semanticErr, err = uc.recordCollectionReversal(ctx, q, current, result)
-				return err
+				if err != nil {
+					return err
+				}
+
+				if finalize != nil && errors.Is(semanticErr, errDurableCollectionReversalConflict) {
+					return finalize(ctx, tx)
+				}
+
+				return nil
 			}
 
 			if err := validateAggregateObservation(current, result); err != nil {

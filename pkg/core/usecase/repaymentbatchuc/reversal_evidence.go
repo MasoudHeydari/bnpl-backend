@@ -20,6 +20,10 @@ const (
 	collectionReversalConflictReason = "collection_reversal_evidence_conflict"
 )
 
+// errDurableCollectionReversalConflict identifies an immutable contradiction
+// recorded in the reversal transaction, not a generic reconciliation conflict.
+var errDurableCollectionReversalConflict = errors.New("durable collection reversal evidence conflict")
+
 func isCollectionReversalReview(row repo.RepaymentBatchRow) bool {
 	if row.LastReasonCode == nil {
 		return false
@@ -230,6 +234,12 @@ func (uc *UseCase) recordCollectionReversal(
 		if err != nil {
 			return row, nil, err
 		}
+	}
+
+	// This marker is only returned to callers after the transaction that
+	// recorded the contradictory evidence has successfully committed.
+	if evidenceConflict != nil {
+		evidenceConflict = cerr.Conflict(errors.Join(errDurableCollectionReversalConflict, evidenceConflict))
 	}
 
 	return row, errors.Join(stale, evidenceConflict), nil

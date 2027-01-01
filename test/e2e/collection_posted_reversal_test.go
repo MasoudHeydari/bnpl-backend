@@ -45,17 +45,24 @@ import (
 // accepted snapshot. No monetary RPC can silently succeed against this server.
 type reversalCollectionServer struct {
 	pb.UnimplementedCollectionPaymentServiceServer
-	response           atomic.Pointer[pb.CollectionPaymentStatusResponse]
-	unavailable        atomic.Bool
-	blocked            atomic.Bool
-	ready              chan struct{}
-	proceed            chan struct{}
-	unexpectedCommands atomic.Int32
+	response            atomic.Pointer[pb.CollectionPaymentStatusResponse]
+	additionalResponses map[string]*pb.CollectionPaymentStatusResponse
+	unavailable         atomic.Bool
+	blocked             atomic.Bool
+	ready               chan struct{}
+	proceed             chan struct{}
+	unexpectedCommands  atomic.Int32
+	getCalls            atomic.Int32
 }
 
 func (s *reversalCollectionServer) GetCollectionPayment(ctx context.Context, request *pb.GetCollectionPaymentRequest) (*pb.CollectionPaymentStatusResponse, error) {
+	s.getCalls.Add(1)
 	response := s.response.Load()
-	if request.GetCollectionPaymentId() != response.GetSnapshot().GetCollectionPaymentId() || len(metadata.ValueFromIncomingContext(ctx, "x-correlation-id")) != 1 {
+	if request.GetCollectionPaymentId() != response.GetSnapshot().GetCollectionPaymentId() {
+		response = s.additionalResponses[request.GetCollectionPaymentId()]
+	}
+
+	if response == nil || len(metadata.ValueFromIncomingContext(ctx, "x-correlation-id")) != 1 {
 		return nil, status.Error(codes.InvalidArgument, "wrong snapshot or correlation identity")
 	}
 
@@ -79,10 +86,14 @@ func (s *reversalCollectionServer) GetCollectionPayment(ctx context.Context, req
 	return response, nil
 }
 
-func connectReversalObservationServer(t *testing.T, fx fakeProviderCheckoutFixture, response *pb.CollectionPaymentStatusResponse) *reversalCollectionServer {
+func connectReversalObservationServer(t *testing.T, fx fakeProviderCheckoutFixture, response *pb.CollectionPaymentStatusResponse, additional ...*pb.CollectionPaymentStatusResponse) *reversalCollectionServer {
 	t.Helper()
 	localServer := &reversalCollectionServer{ready: make(chan struct{}, 2), proceed: make(chan struct{})}
 	localServer.response.Store(response)
+	localServer.additionalResponses = make(map[string]*pb.CollectionPaymentStatusResponse, len(additional))
+	for _, other := range additional {
+		localServer.additionalResponses[other.GetSnapshot().GetCollectionPaymentId()] = other
+	}
 	listener := bufconn.Listen(1024 * 1024)
 	server := grpcclient.NewServer(grpcclient.UnaryInterceptor(func(ctx context.Context, req any, info *grpcclient.UnaryServerInfo, handler grpcclient.UnaryHandler) (any, error) {
 		if info.FullMethod != pb.CollectionPaymentService_GetCollectionPayment_FullMethodName {

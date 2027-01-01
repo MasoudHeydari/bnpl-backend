@@ -8,7 +8,6 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/log"
 	"github.com/parstis/bnpl-backend/pkg/core/messaging"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
@@ -92,7 +91,7 @@ func (h *Handler) Handle(ctx context.Context, msg messaging.Message) error {
 
 	err = h.processor.Process(ctx, in)
 	if err != nil {
-		if cerr.IsCode(err, cerr.CodeInvalidArgument) {
+		if repaymentbatchuc.IsTerminalAccountedNotification(err) {
 			// Invalid evidence goes to the existing durable quarantine before
 			// the offset is marked. Infrastructure and correlation races retry.
 			return messaging.NonRetryable(err)

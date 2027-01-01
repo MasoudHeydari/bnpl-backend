@@ -179,8 +179,14 @@ type earlyPaymentDelivery struct {
 func (b earlyPaymentBroker) subscribe(
 	t *testing.T,
 	handler messaging.Handler,
+	quarantinePublisher ...messaging.Publisher,
 ) (<-chan earlyPaymentDelivery, func()) {
 	t.Helper()
+
+	var publisher messaging.Publisher = b.producer
+	if len(quarantinePublisher) > 0 {
+		publisher = quarantinePublisher[0]
+	}
 
 	subscriber, err := adapterkafka.NewConsumer(
 		[]string{b.addr},
@@ -193,7 +199,7 @@ func (b earlyPaymentBroker) subscribe(
 			RetryInitialBackoff: 10 * time.Millisecond,
 			RetryMaxBackoff:     time.Second,
 			QuarantineTopic:     b.quarantineTopic,
-			QuarantinePublisher: b.producer,
+			QuarantinePublisher: publisher,
 		},
 	)
 	require.NoError(t, err)

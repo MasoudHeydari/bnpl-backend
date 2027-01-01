@@ -151,8 +151,22 @@ the previously recorded incident.
 
 The existing accounted notification is only a wake-up to canonical Get. It
 can safely record reversal evidence when that authoritative response arrives;
-mismatched event identity does not become successful processing. Dependency
-or transaction failure is retryable and duplicate delivery is idempotent.
+mismatched event identity does not become successful processing. In the
+accounted notification path, an immutable reversal identity/money conflict
+or contradictory historical posting evidence is terminal only after both
+the new evidence and the exact event's failed Inbox disposition commit in the
+same local transaction. The normal posting or exposure effects remain
+unchanged. A rollback, a lost commit acknowledgement, an Inbox finalization
+failure or a transient FC/DB error does not authorize an early offset ACK.
+A later retry discovers the committed failed Inbox even if FC now reports a
+clean result. A stale aggregate revision alone is not a durable contradiction
+and remains retryable; a general conflict code is not a quarantine classifier.
+The subscriber uses the existing quarantine publisher and acknowledges the
+source offset only after successful publication. If publication succeeds but
+the acknowledgement is lost, a repeated quarantine has the same deterministic
+source group/topic/partition/offset identity. This is at-least-once delivery,
+not a distributed exactly-once claim.
+
 The official contract defines response evidence but does not demonstrate a
 dedicated post-posting reversal notification or guaranteed runtime delivery.
 No new event type, financial compensation, debt reopening, refund, collection

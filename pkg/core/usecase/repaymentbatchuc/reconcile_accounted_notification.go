@@ -2,6 +2,7 @@ package repaymentbatchuc
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/google/uuid"
@@ -37,10 +38,22 @@ func (in CollectionAccountedNotification) Validate() error {
 	return nil
 }
 
+// errCollectionNotificationMismatch is restricted to contradictory notification
+// identity/economics, not database errors that happen to use InvalidArgument.
+var errCollectionNotificationMismatch = errors.New("collection notification evidence mismatch")
+
 // ReconcileAccountedNotification shares the authoritative snapshot observation
 // and posted applier with polling. It never initiates Prepare, Start, Release,
 // admission or replacement merely because a notification arrived.
 func (uc *UseCase) ReconcileAccountedNotification(ctx context.Context, in CollectionAccountedNotification) error {
+	return uc.reconcileAccountedNotification(ctx, in, nil)
+}
+
+func (uc *UseCase) reconcileAccountedNotification(
+	ctx context.Context,
+	in CollectionAccountedNotification,
+	finalize collectionConflictFinalizer,
+) error {
 	const op = "repaymentbatchuc.UseCase.ReconcileAccountedNotification"
 	if err := in.Validate(); err != nil {
 		return err
@@ -58,7 +71,7 @@ func (uc *UseCase) ReconcileAccountedNotification(ctx context.Context, in Collec
 	}
 
 	if result.SnapshotRevision != in.SnapshotRevision || result.AcceptedSnapshot.AmountMinor != in.AmountMinor || result.AcceptedSnapshot.Currency != in.Currency {
-		return cerr.InvalidArgument(fmt.Errorf("%s: notification differs from accepted snapshot", op))
+		return cerr.InvalidArgument(fmt.Errorf("%s: %w: notification differs from accepted snapshot", op, errCollectionNotificationMismatch))
 	}
 
 	row, err := uc.load(ctx, result.SourceID)
@@ -74,7 +87,7 @@ func (uc *UseCase) ReconcileAccountedNotification(ctx context.Context, in Collec
 	}
 
 	if row.TotalAmountMinor != in.AmountMinor || row.Currency != in.Currency {
-		return cerr.InvalidArgument(fmt.Errorf("%s: notification differs from local immutable economics", op))
+		return cerr.InvalidArgument(fmt.Errorf("%s: %w: notification differs from local immutable economics", op, errCollectionNotificationMismatch))
 	}
 
 	if !result.IsAuthoritativelySettled() && !result.HasReversalEvidence() {
@@ -90,18 +103,18 @@ func (uc *UseCase) ReconcileAccountedNotification(ctx context.Context, in Collec
 
 	matchedAttempt := intent == in.PaymentIntentID.String() && attempt == in.PaymentAttemptID.String()
 	if !matchedAttempt && !result.HasReversalEvidence() {
-		return cerr.InvalidArgument(fmt.Errorf("%s: notification does not identify the authoritative applied attempt", op))
+		return cerr.InvalidArgument(fmt.Errorf("%s: %w: notification does not identify the authoritative applied attempt", op, errCollectionNotificationMismatch))
 	}
 
 	// The notification is only a wake-up. A reversal obtained by authoritative
 	// Get is independent evidence, even when the notification is inconsistent.
-	row, err = uc.observeStatus(ctx, row, result)
+	row, err = uc.observeStatusWithConflictFinalizer(ctx, row, result, finalize)
 	if err != nil {
 		return err
 	}
 
 	if !matchedAttempt {
-		return cerr.InvalidArgument(fmt.Errorf("%s: notification does not identify the authoritative applied attempt", op))
+		return cerr.InvalidArgument(fmt.Errorf("%s: %w: notification does not identify the authoritative applied attempt", op, errCollectionNotificationMismatch))
 	}
 
 	if result.HasReversalEvidence() {
