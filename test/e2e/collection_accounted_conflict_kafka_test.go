@@ -372,4 +372,64 @@ func TestE2E_CollectionDurableConflictDoesNotBlockPartition(t *testing.T) {
 	require.NoError(t, fx.db.QueryRow(ctx, `SELECT a.exposure_amount_minor FROM bnpl.credit_accounts a JOIN bnpl.contracts c ON c.credit_account_id=a.id WHERE c.id=$1`, fx.contractID).Scan(&exposure))
 	require.Equal(t, before-installments[0].principal-installments[1].principal-installments[2].principal, exposure)
 	require.Zero(t, server.unexpectedCommands.Load())
+
+	// Rebalance a real consumer group across two partitions. While quarantine
+	// publication for the failed record is unavailable, a fresh healthy
+	// notification on the other partition must commit independently.
+	stop()
+	require.NoError(t, broker.admin.CreatePartitions(broker.inputTopic, 2, nil, false))
+	release.Store(false)
+	_, firstStop := broker.subscribe(t, registry.Handle, faultPublisher)
+	defer firstStop()
+	_, secondStop := broker.subscribe(t, registry.Handle, faultPublisher)
+	defer secondStop()
+	require.Eventually(t, func() bool {
+		groups, err := broker.admin.DescribeConsumerGroups([]string{broker.groupID})
+		return err == nil && len(groups) == 1 && groups[0].State == "Stable" && len(groups[0].Members) == 2
+	}, 30*time.Second, 100*time.Millisecond)
+
+	producerConfig := sarama.NewConfig()
+	producerConfig.Producer.Return.Successes = true
+	producerConfig.Producer.RequiredAcks = sarama.WaitForAll
+	producerConfig.Producer.Partitioner = sarama.NewManualPartitioner
+	manual, err := sarama.NewSyncProducer([]string{broker.addr}, producerConfig)
+	require.NoError(t, err)
+	defer func() { require.NoError(t, manual.Close()) }()
+	publishPartition := func(partition int32, msg messaging.Message) int64 {
+		record := &sarama.ProducerMessage{Topic: broker.inputTopic, Partition: partition, Value: sarama.ByteEncoder(msg.Value)}
+		for k, v := range msg.Headers {
+			record.Headers = append(record.Headers, sarama.RecordHeader{Key: []byte(k), Value: v})
+		}
+		got, offset, err := manual.SendMessage(record)
+		require.NoError(t, err)
+		require.Equal(t, partition, got)
+		return offset
+	}
+	blockedOffset := publishPartition(0, concurrent)
+	require.EqualValues(t, 6, blockedOffset)
+	healthy := batches[1].message
+	healthy.Headers = map[string][]byte{"x-event-id": []byte(uuid.NewString()), "x-event-type": []byte(collectionaccounted.EventType)}
+	require.EqualValues(t, 0, publishPartition(1, healthy))
+	offsets := func() (int64, int64, bool) {
+		result, err := broker.admin.ListConsumerGroupOffsets(broker.groupID, map[string][]int32{broker.inputTopic: {0, 1}})
+		if err != nil {
+			return 0, 0, false
+		}
+		p0, p1 := result.GetBlock(broker.inputTopic, 0), result.GetBlock(broker.inputTopic, 1)
+		if p0 == nil || p1 == nil || p0.Err != sarama.ErrNoError || p1.Err != sarama.ErrNoError {
+			return 0, 0, false
+		}
+		return p0.Offset, p1.Offset, true
+	}
+	require.Eventually(t, func() bool { p0, p1, ok := offsets(); return ok && p0 == blockedOffset && p1 == 1 }, 30*time.Second, 100*time.Millisecond)
+	require.NoError(t, fx.db.QueryRow(ctx, "SELECT status FROM bnpl.integration_inbox WHERE event_id=$1", string(healthy.Headers["x-event-id"])).Scan(&inbox))
+	require.Equal(t, "processed", inbox)
+	// Removing one group member causes another rebalance while the blocked
+	// offset remains uncommitted. Retry of that exact source record is safe.
+	secondStop()
+	release.Store(true)
+	require.Eventually(t, func() bool { p0, p1, ok := offsets(); return ok && p0 == blockedOffset+1 && p1 == 1 }, 30*time.Second, 100*time.Millisecond)
+	require.NoError(t, fx.db.QueryRow(ctx, `SELECT a.exposure_amount_minor FROM bnpl.credit_accounts a JOIN bnpl.contracts c ON c.credit_account_id=a.id WHERE c.id=$1`, fx.contractID).Scan(&exposure))
+	require.Equal(t, before-installments[0].principal-installments[1].principal-installments[2].principal, exposure)
+	require.Zero(t, server.unexpectedCommands.Load())
 }
