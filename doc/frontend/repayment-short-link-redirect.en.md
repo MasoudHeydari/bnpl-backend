@@ -178,83 +178,28 @@ Notes:
 - `customer_payable_amount_minor` may be `null` when the server amount is not yet known.
 - Paging is keyset: use `meta.pagination.keyset.next_after_id` and `next_after_due_at` as the next request's `after_id` / `after_due_at` while `has_next` is true.
 
-### 4.2 Start one installment payment
+### Unified repayment (one or more installments)
+
+The customer submits only BNPL installment identifiers. Provider, URLs, amounts, currency and FC economic allocations are server-owned. Single and multiple installments use the same public endpoint and the same durable initial Collection Create command.
 
 ~~~http
-POST /api/v1/contracts/{contract_id}/installments/{installment_id}/pay HTTP/1.1
-Host: <api-origin>
-Authorization: Bearer <identity-access-token>
+POST /api/v1/repayments
+Authorization: Bearer <access-token>
+Idempotency-Key: repayment-unique-intention
 Content-Type: application/json
-Idempotency-Key: <stable-unique-key-for-this-intention>
-Accept-Language: fa-IR
 
-{ "payment_channel": "gateway" }
+{"installment_ids":["0a1b2c3d-4e5f-6789-abcd-ef0123456789"]}
 ~~~
 
-Permission: `bnpl:payments:start:self`. `Idempotency-Key` is **required** (max 256 chars); reuse the same key when retrying the same user intention.
+Success is HTTP **202**, including for exact replay. The stable BNPL payment ID is in `data.payment.id`. The payment object includes `amount_minor`, `currency`, `status`, `next_action`, optional `expires_at` and optional `redirect_url`. A redirect is allowed only while the current authoritative payment action is valid. No FC technical identifiers are exposed.
 
-Response: `202 Accepted` returns the durable BNPL Collection (including exact replay). No legacy payment attempt is created.
+- Accepts 1–100 distinct installments and an actual payment amount up to and including 2,000,000,000 IRR. No limit is applied to the entire contract or credit value by this endpoint.
+- Chronology applies to the whole customer across contracts, products, merchants and accounts; every earlier outstanding day must be settled or included before a later day. Any subset of the same business day is independent. An unresolved A does not block same-day B/C, but blocks a later day. Larger same-day sets can be paid in independent batches.
+- `GET /api/v1/payments/{payment_id}` reads the same durable payment. `processing`, `requires_customer_action`, `pending_review`, `succeeded`, `released`, `failed`, `expired` describe BNPL's projection. Only `succeeded` confirms authoritative FC posting applied locally; 202, a redirect and provider success alone do not.
+- `POST /api/v1/payments/{payment_id}/retry` with the original Create idempotency key and empty body requests exact recovery; it cannot create a different payment. Explicit SEP replacement consent uses the versioned `sep_retry` selection and its own stable key. Never replace the key or selection on a timeout.
+- Active claims persist on unknown/failed/expired observations until authoritative posting or a matching FC release receipt. There is no public Start or Release endpoint, no legacy fallback and no alternate payment route. After verified Release, the same economic IDs may be used in a new valid selection.
 
-~~~json
-{
-  "data": {
-    "collection_id": "3fa85f64-5717-4562-b3fc-2c963f66afa6",
-    "installment_id": "0a1b2c3d-4e5f-6789-abcd-ef0123456789",
-    "amount_minor": 25000000,
-    "currency": "IRR",
-    "status": "reconciling",
-    "payment_channel": "gateway",
-    "redirect_url": "https://pay.example/session/abc"
-  },
-  "meta": { "status": "success", "code": "REPAYMENT_COLLECTION_ACCEPTED", "http_status_code": 202 }
-}
-~~~
-
-Rules:
-
-- `redirect_url` is optional and represents only a current authorized customer action. If absent, do **not** navigate. Poll `GET /api/v1/repayment-batches/{collection_id}`. Only `posted` means settled.
-- Only the server's **globally selected priority installment** may be paid: that is exactly `data.repayment.next_payable`. Per-contract sequence is enforced too. Any other installment is rejected with `409`; ownership, sequence, and active Collection claim conflicts are rejected. Re-read instead of retrying through another path.
-- `payment_channel` must be one of `gateway`, `bank_transfer`, `wallet`.
-- Do not retry financial `POST`s blindly; reuse the `Idempotency-Key`, and after an ambiguous result re-read the installments endpoint.
-
-### 4.3 Settle several installments at once (repayment batch)
-
-This is the intended repayment flow for one or more eligible installments. **Current availability:** BNPL now resolves recognized principal under the approved FC V10 contract without a funding share, for both single and batch repayment. Unsupported charges fail closed. The candidate FC runtime still rejects new Start calls until accounting authority/readiness is available; neither route falls back to legacy. Do not retry through a different payment path after an ambiguous financial result.
-
-~~~http
-POST /api/v1/repayment-batches HTTP/1.1
-Host: <api-origin>
-Authorization: Bearer <identity-access-token>
-Content-Type: application/json
-Idempotency-Key: <stable-unique-key-for-this-intention>
-
-{ "installment_ids": ["<installment-id>", "<installment-id>"] }
-~~~
-
-Permission: `bnpl:payments:start:self`. Response: `202` with `{ "id", "status", "total_amount_minor", "currency" }`.
-
-The server validates the selection and rejects violations with `409`:
-
-1. Every **overdue** installment of the customer — across both credit products and all merchants — must be included.
-2. Within one contract you cannot skip an earlier unpaid installment.
-3. `scheduled`/`due` installments that are not yet overdue are optional.
-
-Then start the batch:
-
-~~~http
-POST /api/v1/repayment-batches/{batch_id}/start HTTP/1.1
-Authorization: Bearer <identity-access-token>
-Idempotency-Key: <stable-unique-key-for-this-start>
-~~~
-
-`202` with `{ "id", "status", "redirect_url"? }`. Navigate to `redirect_url` when present; `status` in the start response uses the Financial Core collection vocabulary, not the BNPL status enum.
-
-Poll `GET /api/v1/repayment-batches/{batch_id}` for the durable BNPL status: `created`, `prepared`, `starting`, `requires_action`, `reconciling`, `accounting_pending`, `posted`, `failed`, `expired`, `released`, `manual_review`. Only `posted` means settled — `202`, a redirect, or the provider's “succeeded” are not settlement.
-
-Two practical points:
-
-- An active Collection claim sets `has_pending_payment` in `GET /api/v1/installments` for the reserved installment. Track the batch id and status as well; do not start overlapping payments while the claim remains active.
-- In the other direction, once a batch claims an installment, single-pay for it is rejected (`409`/`422`), so do not retry the same installment through the other path.
+The CollectionPayment 2.0.0 candidate is integrated from the supplied v1 Proto. Its actual deployment/enablement in Financial Core is an external acceptance gate. Unsupported economic instructions fail closed. Existing token-scoped checkout APIs retain their own authorization boundary. Initial checkout payment IDs are stable indexed IDs derived from the BNPL contract, not technical attempts. The authenticated generic GET can observe checkout financial status only with exact customer ownership and matching Subject/Tenant/Context, without disclosing the action URL. Checkout retry still requires the original authorized Confirm (token, OTP where applicable, offer generation and explicit SEP consent). A generic Retry request that lacks checkout confirmation authority returns 409 with `CHECKOUT_CONFIRMATION_REQUIRED`; it never dispatches a replacement attempt. Payment and purchase status remain separate.
 
 ## 5. Money, dates, statuses
 
@@ -351,6 +296,6 @@ Also required from deployment/ops:
 
 ### Collection SEP retry and unstarted snapshot release
 
-The authenticated batch GET may additionally return `redirect_url` for an authorized current customer action and `sep_retry: {selection_id, disclosures:[{mode,disclosure_version,disclosure}]}`. The opaque BNPL selection and versioned disclosure are not an eligibility guarantee; display the selected warning, require explicit customer confirmation, and submit `POST /api/v1/repayment-batches/{batch_id}/retry` with a stable `Idempotency-Key` and body `{"selection_id":"<uuid>","mode":"never_dispatched","disclosure_version":"sep-never-dispatched-v1","retry_confirmed":true}`. The alternative is `unresolved_after_window` with `sep-unknown-after-window-v1`. Do not automatically retry after a time window, change the request/key on unknown results, or interpret `202` or an accepted replacement as accounting. Poll the durable batch; only `posted` confirms local settlement. No FC attempt/intent identifiers are sent to the browser.
+The authenticated batch GET may additionally return `redirect_url` for an authorized current customer action and `sep_retry: {selection_id, disclosures:[{mode,disclosure_version,disclosure}]}`. The opaque BNPL selection and versioned disclosure are not an eligibility guarantee; display the selected warning, require explicit customer confirmation, and submit `POST /api/v1/payments/{payment_id}/retry` with a stable `Idempotency-Key` and body `{"selection_id":"<uuid>","mode":"never_dispatched","disclosure_version":"sep-never-dispatched-v1","retry_confirmed":true}`. The alternative is `unresolved_after_window` with `sep-unknown-after-window-v1`. Do not automatically retry after a time window, change the request/key on unknown results, or interpret `202` or an accepted replacement as accounting. Poll the durable batch; only `succeeded` confirms local settlement. No FC attempt/intent identifiers are sent to the browser.
 
-`POST /api/v1/repayment-batches/{batch_id}/release` is idempotent by accepted snapshot identity; it returns `200` only after a matching FC release receipt. It is not cancellation of a started payment. After `released`, a fresh root may be prepared for the same unpaid installment IDs. The accepted snapshot and economic item sources remain immutable.
+There is no public Release command. A matching authoritative FC release observation is required before a new selection.

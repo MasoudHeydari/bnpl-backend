@@ -67,12 +67,9 @@ Entry: `cmd/bnpl/command/root.go` → `bootstrap.Boot`.
 | `/api/v1/merchant` | `GET` | `merchantuc.Get` | Authenticated merchant profile |
 | `/api/v1/merchant/outlets` | `GET` | `merchantuc.ListOutlets` | Merchant outlets |
 | `/api/v1/merchant/sales` | `GET` | `merchantuc.ListSales` | Merchant sales |
-| `/api/v1/contracts/:contract_id/installments/:installment_id/pay` | `POST` | `repaymentbatchuc.PaySingleForCustomer` | Creates/starts the same durable Collection for the globally prioritized installment; `202` with local `collection_id`; requires `Idempotency-Key` |
-| `/api/v1/repayment-batches` | `POST` | `repaymentbatchuc.CreateForCustomer` | Creates a batch for one or more eligible installments; requires `Idempotency-Key` and recognized-principal authority under FC V10; unsupported charges fail closed; candidate runtime Start readiness is unresolved |
-| `/api/v1/repayment-batches/:batch_id/start` | `POST` | `repaymentbatchuc.StartForCustomer` | Starts a previously prepared customer batch; requires `Idempotency-Key` |
-| `/api/v1/repayment-batches/:batch_id` | `GET` | `repaymentbatchuc.GetForCustomer` | Reads the authenticated customer's durable batch state and optional current FC action/disclosures |
-| `/api/v1/repayment-batches/:batch_id/retry` | `POST` | `repaymentbatchuc.RetryForCustomer` | Explicit versioned customer consent, stable Idempotency-Key, FC admission and exact replacement |
-| `/api/v1/repayment-batches/:batch_id/release` | `POST` | `repaymentbatchuc.ReleaseForCustomer` | Retires an unstarted snapshot only on matching FC release receipt |
+| `/api/v1/repayments` | `POST` | `repaymentbatchuc.CreateForCustomer` | Creates one durable Collection payment for 1–100 installments, 202, Idempotency-Key |
+| `/api/v1/payments/:payment_id` | `GET` | `repaymentbatchuc.GetForCustomer` | Reads the authenticated customer’s durable payment status and action |
+| `/api/v1/payments/:payment_id/retry` | `POST` | `repaymentbatchuc.RetryInitialForCustomer / RetryPaymentForCustomer` | Exact Create recovery or explicit SEP consent |
 
 Health routes are registered only when `usecases.health.enabled` is true (`HEALTH_ENABLED`).
 
@@ -234,27 +231,28 @@ Idempotent replay returns `result: "already_exists"` with the same Decision, pur
 
 Direct `POST /api/v1/checkout-decisions` and `POST /api/v1/checkout-decisions/{decision_id}/contracts` are not registered. Online and POS use Partner Checkout Session; Hosted `PUT .../selection` prepares the Decision/Offer and `POST .../confirm` confirms the purchase. Direct authenticated Contract cancellation remains independent and supported.
 
-Both single-installment repayment and Repayment Batch use the same durable Collection. Bootstrap configures the FC V10 recognized-principal financial instructions resolver; unsupported economic components fail closed. Financial Core Start readiness remains an external deployment prerequisite, not a reason to recreate legacy APIs. See [API consolidation prerequisites](api-consolidation-prerequisites.md).
+### Unified repayment (one or more installments)
 
-### Single-installment repayment
+The customer submits only BNPL installment identifiers. Provider, URLs, amounts, currency and FC economic allocations are server-owned. Single and multiple installments use the same public endpoint and the same durable initial Collection Create command.
 
-`POST /api/v1/contracts/{contract_id}/installments/{installment_id}/pay`
+~~~http
+POST /api/v1/repayments
+Authorization: Bearer <access-token>
+Idempotency-Key: repayment-unique-intention
+Content-Type: application/json
 
-Headers:
+{"installment_ids":["0a1b2c3d-4e5f-6789-abcd-ef0123456789"]}
+~~~
 
-- `Idempotency-Key` (required)
+Success is HTTP **202**, including for exact replay. The stable BNPL payment ID is in `data.payment.id`. The payment object includes `amount_minor`, `currency`, `status`, `next_action`, optional `expires_at` and optional `redirect_url`. A redirect is allowed only while the current authoritative payment action is valid. No FC technical identifiers are exposed.
 
-Request body:
+- Accepts 1–100 distinct installments and an actual payment amount up to and including 2,000,000,000 IRR. No limit is applied to the entire contract or credit value by this endpoint.
+- Chronology applies to the whole customer across contracts, products, merchants and accounts; every earlier outstanding day must be settled or included before a later day. Any subset of the same business day is independent. An unresolved A does not block same-day B/C, but blocks a later day. Larger same-day sets can be paid in independent batches.
+- `GET /api/v1/payments/{payment_id}` reads the same durable payment. `processing`, `requires_customer_action`, `pending_review`, `succeeded`, `released`, `failed`, `expired` describe BNPL's projection. Only `succeeded` confirms authoritative FC posting applied locally; 202, a redirect and provider success alone do not.
+- `POST /api/v1/payments/{payment_id}/retry` with the original Create idempotency key and empty body requests exact recovery; it cannot create a different payment. Explicit SEP replacement consent uses the versioned `sep_retry` selection and its own stable key. Never replace the key or selection on a timeout.
+- Active claims persist on unknown/failed/expired observations until authoritative posting or a matching FC release receipt. There is no public Start or Release endpoint, no legacy fallback and no alternate payment route. After verified Release, the same economic IDs may be used in a new valid selection.
 
-```json
-{
-  "payment_channel": "gateway"
-}
-```
-
-The authenticated subject determines the customer; do not send `customer_id`, amount, currency, provider selection, or return URL. The backend enforces the globally prioritized installment and earliest-payable ordering.
-
-Both new and exact idempotent replay return HTTP `202` with `data.collection_id`, `installment_id`, `amount_minor`, `currency`, `status`, `payment_channel` and optional `redirect_url`. Poll `GET /api/v1/repayment-batches/{batch_id}` using the returned Collection ID; only authoritative posting confirms repayment. A redirect is not evidence of payment success. Historical PaymentAttempt records remain readable; this endpoint does not start a legacy PaymentAttempt.
+The CollectionPayment 2.0.0 candidate is integrated from the supplied v1 Proto. Its actual deployment/enablement in Financial Core is an external acceptance gate. Unsupported economic instructions fail closed. Existing token-scoped checkout APIs retain their own authorization boundary. Initial checkout payment IDs are stable indexed IDs derived from the BNPL contract, not technical attempts. The authenticated generic GET can observe checkout financial status only with exact customer ownership and matching Subject/Tenant/Context, without disclosing the action URL. Checkout retry still requires the original authorized Confirm (token, OTP where applicable, offer generation and explicit SEP consent). A generic Retry request that lacks checkout confirmation authority returns 409 with `CHECKOUT_CONFIRMATION_REQUIRED`; it never dispatches a replacement attempt. Payment and purchase status remain separate.
 
 ### Health probe semantics
 
@@ -335,7 +333,7 @@ The route list above describes registered public HTTP endpoints. The sections be
 
 ### Payments (PaymentAttempt)
 
-- ~~Initiate installment payment~~ — **Implemented** for payable scheduled installments via `/api/v1/contracts/:contract_id/installments/:installment_id/pay`
+- ~~Initiate installment payment~~ — **Implemented** for payable scheduled installments via `/api/v1/repayments`
 - Payment gateway webhook/callback — Financial Core responsibility; BNPL consumes payment-result events via Kafka + integration inbox
 - Payment-result processing: inbound **succeeded** → BNPL emits `bnpl.payment_application_result.v1` (`applied` / `already_applied` / `reconciliation_required`); inbound **failed/canceled** → local terminal state only, no outbound application event
 - Kafka adapter validates minimum trusted envelope (`source_service`, `event_id`, `event_type`, `event_version`); compatibility defaults are isolated in `envelope_compatibility.go`; business fields validated after inbox acquisition

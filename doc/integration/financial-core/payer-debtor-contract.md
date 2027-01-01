@@ -97,3 +97,15 @@ When FC is ready, BNPL must in one change: map the payer in the
 `CreateCheckoutPayment` / `Prepare` adapters, relax
 `ValidateFinancialCoreRepaymentPayer`, and remove the explicit not-ready gate
 in `installmentrepaymentuc.validateFinancialCoreRepaymentPayer`.
+
+## Current CollectionPayment 2.0.0 cutover
+
+The Phase 4 attempt persistence and 15-minute expiration description above
+documents historical behavior. New Business Partner payment initiation now
+fails closed **before** creating an attempt, payer journal entry, installment
+claim, or FC command because the supplied CollectionPayment contract only
+authorizes payer equal to obligor. The partner-scoped HTTP route remains for
+independent partner authorization and historical exact retries; it does not
+misrepresent a Business Partner as the debtor. Financial Core must publish
+valid organizational-payer authority before new partner financial operations
+can be admitted.

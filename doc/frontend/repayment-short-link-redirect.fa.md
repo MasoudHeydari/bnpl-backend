@@ -178,83 +178,28 @@ GET /api/v1/installments?limit=20&after_id=<uuid>&after_due_at=<RFC3339Nano>
 - `customer_payable_amount_minor` ممکن است `null` باشد وقتی مبلغ سمت سرور هنوز قطعی نیست.
 - صفحه‌بندی keyset است: تا وقتی `has_next` درست است، `meta.pagination.keyset.next_after_id` و `next_after_due_at` را به‌عنوان `after_id` و `after_due_at` درخواست بعدی بفرستید.
 
-### ۴.۲ شروع پرداخت یک قسط
+### بازپرداخت یکپارچه (یک یا چند قسط)
+
+فرانت صرفاً شناسهٔ اقساط BNPL را ارسال می‌کند. مبلغ، ارز، Provider، URLهای بازگشت و تخصیص مالی از سمت سرور تعیین می‌شوند. پرداخت یک قسط و چند قسط یک API و یک فرمان Create ماندگار دارند.
 
 ~~~http
-POST /api/v1/contracts/{contract_id}/installments/{installment_id}/pay HTTP/1.1
-Host: <api-origin>
-Authorization: Bearer <identity-access-token>
+POST /api/v1/repayments
+Authorization: Bearer <access-token>
+Idempotency-Key: repayment-unique-intention
 Content-Type: application/json
-Idempotency-Key: <stable-unique-key-for-this-intention>
-Accept-Language: fa-IR
 
-{ "payment_channel": "gateway" }
+{"installment_ids":["0a1b2c3d-4e5f-6789-abcd-ef0123456789"]}
 ~~~
 
-مجوز: `bnpl:payments:start:self`. هدر `Idempotency-Key` **الزامی** است (حداکثر ۲۵۶ کاراکتر)؛ برای retry همان قصد کاربر، همان key را دوباره بفرستید.
+پاسخ موفق `202` است؛ در replay دقیق نیز شناسه ثابت می‌ماند. شناسهٔ پرداخت در `data.payment.id` و مبلغ، ارز، وضعیت و اقدام بعدی در `data.payment` قرار دارند: `amount_minor`، `currency`، `status`، `next_action`، `expires_at?` و `redirect_url?`. اگر URL معتبر وجود ندارد، مرورگر را هدایت نکنید. شناسه‌های فنی FC منتشر نمی‌شوند.
 
-پاسخ: `202 Accepted` شامل شناسهٔ ماندگار Collection خود BNPL است (در replay دقیق نیز همان شناسه). تلاش پرداخت Legacy ایجاد نمی‌شود.
+- ۱ تا ۱۰۰ قسط متمایز و حداکثر مبلغ واقعی پرداخت **۲٬۰۰۰٬۰۰۰٬۰۰۰ ریال، شامل خود سقف**؛ این سقف به ارزش کل قرارداد یا اعتبار مربوط نیست.
+- روز سررسید در سطح کل مشتری، مستقل از قرارداد، محصول، پذیرنده و حساب اعتبار ملاک است. قبل از روز بعد، همهٔ بدهی روزهای قبل باید تسویه یا انتخاب شوند؛ اقساط هم‌روز اولویت داخلی ندارند. نامعلوم بودن A مانع B/C هم‌روز نیست ولی مانع D روز بعد است. بیش از ۱۰۰ قسط هم‌روز را می‌توان در چند پرداخت مستقل پرداخت کرد.
+- `GET /api/v1/payments/{payment_id}` برای خواندن وضعیت همان پرداخت: `processing`، `requires_customer_action`، `pending_review`، `succeeded`، `released`، `failed`، `expired`. فقط `succeeded` نشان‌دهنده ثبت تسویهٔ معتبر FC در BNPL است؛ ۲۰۲، ریدایرکت یا موفقیت درگاه به‌تنهایی تسویه نیست.
+- `POST /api/v1/payments/{payment_id}/retry` بدون بدنه و با همان کلید Create برای Recovery دقیق است. جایگزینی SEP نیازمند رضایت صریح، `sep_retry` و کلید پایدار مخصوص همان عملیات است. هنگام timeout کلید یا ترکیب را تغییر ندهید.
+- Claim فعال در وضعیت نامعلوم/ناموفق/منقضی حفظ می‌شود، مگر ثبت تسویه یا رسید Release معتبر FC. API عمومی Start و Release یا مسیر Legacy جایگزین وجود ندارد. بعد از Release معتبر، شناسه‌های اقتصادی ثابت در ترکیب جدید قابل استفاده‌اند.
 
-~~~json
-{
-  "data": {
-    "collection_id": "3fa85f64-5717-4562-b3fc-2c963f66afa6",
-    "installment_id": "0a1b2c3d-4e5f-6789-abcd-ef0123456789",
-    "amount_minor": 25000000,
-    "currency": "IRR",
-    "status": "reconciling",
-    "payment_channel": "gateway",
-    "redirect_url": "https://pay.example/session/abc"
-  },
-  "meta": { "status": "success", "code": "REPAYMENT_COLLECTION_ACCEPTED", "http_status_code": 202 }
-}
-~~~
-
-قواعد:
-
-- `redirect_url` اختیاری و صرفاً برای اقدام فعلی مجاز است. اگر وجود نداشت ناوبری **نکنید**؛ وضعیت را از `GET /api/v1/repayment-batches/{collection_id}` بخوانید. فقط `posted` به معنای تسویه است.
-- هر قسط مستقل در اولین روز تجاری بدهی‌های پرداخت‌نشده می‌تواند انتخاب شود. `data.repayment.next_payable_installments[]` نامزدهای هم‌روز و `payment_block_reason` را نشان می‌دهد؛ `next_payable` صرفاً یک نماینده برای نمایش است. مالکیت، ترتیب سراسری و تداخل claim فعال نیز در سرور بررسی می‌شوند. وضعیت را دوباره بخوانید، از مسیر دیگری retry نکنید.
-- `payment_channel` یکی از `gateway`، `bank_transfer` یا `wallet` است.
-- `POST`های مالی را کورکورانه retry نکنید؛ همان `Idempotency-Key` را دوباره بفرستید و بعد از نتیجهٔ مبهم، read endpoint را دوباره بخوانید.
-
-### ۴.۳ تسویهٔ چند قسط با هم (repayment batch)
-
-این مسیر برای پرداخت یک یا چند قسط مجاز طراحی شده است. **محدودیت فعلی:** Resolver واقعی اصل بدهی مطابق قرارداد FC V10 بدون Funding Share در هر دو مسیر فعال است. هزینه‌های فاقد مرجع معتبر رد می‌شوند. Runtime کاندیدای FC هنوز Start جدید را تا تکمیل readiness/اختیار حسابداری رد می‌کند؛ هیچ مسیر Legacy جایگزین نیست. در صورت نتیجهٔ مبهم، از مسیر دیگری اقدام نکنید.
-
-~~~http
-POST /api/v1/repayment-batches HTTP/1.1
-Host: <api-origin>
-Authorization: Bearer <identity-access-token>
-Content-Type: application/json
-Idempotency-Key: <stable-unique-key-for-this-intention>
-
-{ "installment_ids": ["<installment-id>", "<installment-id>"] }
-~~~
-
-مجوز: `bnpl:payments:start:self`. پاسخ: `202` با `{ "id", "status", "total_amount_minor", "currency" }`.
-
-سرور انتخاب را اعتبارسنجی می‌کند و تخلف را با `409` رد می‌کند:
-
-۱. تمام بدهی‌های روزهای تجاری زودتر از آخرین روز انتخاب‌شده باید پرداخت یا در همان درخواست انتخاب شده باشند.
-۲. انتخاب زیرمجموعهٔ اقساط هم‌روز مجاز است.
-۳. اقساط آینده نیز طبق همین ترتیب قابل انتخاب‌اند؛ بدهی نامشخص روزهای زودتر مانع است.
-
-سپس batch را start کنید:
-
-~~~http
-POST /api/v1/repayment-batches/{batch_id}/start HTTP/1.1
-Authorization: Bearer <identity-access-token>
-Idempotency-Key: <stable-unique-key-for-this-start>
-~~~
-
-`202` با `{ "id", "status", "redirect_url"? }`. اگر `redirect_url` بود مرورگر را به آن ببرید؛ `status` در پاسخ start با واژگان Financial Core است، نه enum وضعیت BNPL.
-
-برای وضعیت ماندگار BNPL، `GET /api/v1/repayment-batches/{batch_id}` را poll کنید: `created`، `prepared`، `starting`، `requires_action`، `reconciling`، `accounting_pending`، `posted`، `failed`، `expired`، `released`، `manual_review`. فقط `posted` یعنی تسویه؛ `202`، ریدایرکت یا «succeeded» سمت provider تسویه نیست.
-
-دو نکتهٔ عملی:
-
-- Claim فعال Collection در `GET /api/v1/installments` برای قسط رزروشده فلگ `has_pending_payment` را روشن می‌کند. شناسه و وضعیت batch را نیز دنبال کنید و تا زمان آزاد شدن Claim، پرداخت هم‌پوشان را آغاز نکنید.
-- در جهت عکس، وقتی batch روی قسطی claim دارد، single-pay برای همان قسط رد می‌شود (`409`/`422`)؛ پس همان قسط را از مسیر دیگر retry نکنید.
+CollectionPayment 2.0.0 کاندیدا از Proto تحویلی v1 پیاده شده؛ فعال بودن آن در محیط واقعی FC همچنان معیار پذیرش خارجی است. اجزای فاقد اختیار مالی رد می‌شوند. مسیرهای Checkout مبتنی بر Token مرز مجوز مستقل دارند. شناسهٔ پرداخت اولیه از قرارداد به‌صورت ثابت و ایندکس‌شده مشتق می‌شود، نه از Attempt. GET عمومی فقط با تطبیق دقیق Subject/Tenant/Context و مالکیت قرارداد، مبلغ و نتیجه مالی Checkout را بدون لینک پرداخت نمایش می‌دهد. برای retry خرید باید همان Confirm مجاز (شامل Token، OTP، نسل Offer و رضایت SEP در صورت نیاز) استفاده شود؛ Retry عمومی در صورت نبود این اختیار، خطای ۴۰۹ با violation `CHECKOUT_CONFIRMATION_REQUIRED` برمی‌گرداند. وضعیت مالی پرداخت را از وضعیت خرید جدا نگه دارید.
 
 ## ۵. پول، تاریخ و وضعیت‌ها
 
@@ -351,6 +296,6 @@ Originهای مجاز فعلی (طبق کانفیگ Envoy):
 
 ### تلاش مجدد SEP و آزادسازی Snapshot شروع‌نشده
 
-در GET احرازشدهٔ Batch ممکن است `redirect_url` برای اقدام فعلی مجاز و `sep_retry: {selection_id, disclosures:[{mode,disclosure_version,disclosure}]}` برگردد. شناسهٔ انتخاب opaque متعلق به BNPL و متن هشدار به معنی مجوز قطعی پرداخت دوباره نیست. متن هشدار انتخاب‌شده را نمایش دهید و فقط پس از تأیید صریح مشتری، `POST /api/v1/repayment-batches/{batch_id}/retry` را با `Idempotency-Key` پایدار و بدنهٔ `{"selection_id":"<uuid>","mode":"never_dispatched","disclosure_version":"sep-never-dispatched-v1","retry_confirmed":true}` ارسال کنید. حالت دیگر `unresolved_after_window` و نسخهٔ هشدار `sep-unknown-after-window-v1` است. گذشت زمان مجوز خودکار نیست؛ در پاسخ مبهم همان کلید و بدنه را تکرار کنید. فقط وضعیت ماندگار `posted` تأیید تسویهٔ BNPL است، نه پاسخ ۲۰۲ یا ساخت تلاش جایگزین. شناسه‌های داخلی FC در مرورگر منتشر نمی‌شوند.
+در GET احرازشدهٔ Batch ممکن است `redirect_url` برای اقدام فعلی مجاز و `sep_retry: {selection_id, disclosures:[{mode,disclosure_version,disclosure}]}` برگردد. شناسهٔ انتخاب opaque متعلق به BNPL و متن هشدار به معنی مجوز قطعی پرداخت دوباره نیست. متن هشدار انتخاب‌شده را نمایش دهید و فقط پس از تأیید صریح مشتری، `POST /api/v1/payments/{payment_id}/retry` را با `Idempotency-Key` پایدار و بدنهٔ `{"selection_id":"<uuid>","mode":"never_dispatched","disclosure_version":"sep-never-dispatched-v1","retry_confirmed":true}` ارسال کنید. حالت دیگر `unresolved_after_window` و نسخهٔ هشدار `sep-unknown-after-window-v1` است. گذشت زمان مجوز خودکار نیست؛ در پاسخ مبهم همان کلید و بدنه را تکرار کنید. فقط وضعیت ماندگار `succeeded` تأیید تسویهٔ BNPL است، نه پاسخ ۲۰۲ یا ساخت تلاش جایگزین. شناسه‌های داخلی FC در مرورگر منتشر نمی‌شوند.
 
-`POST /api/v1/repayment-batches/{batch_id}/release` طبق هویت Snapshot پذیرفته‌شده idempotent است و فقط پس از دریافت رسید منطبق FC پاسخ ۲۰۰ دارد؛ این عملیات لغو پرداخت شروع‌شده نیست. پس از `released` می‌توان برای همان اقساط پرداخت‌نشده Root تازه ساخت و Source اقتصادی اقلام ثابت می‌ماند.
+فرمان عمومی Release وجود ندارد. فقط پس از ثبت شاهد معتبر Release از FC می‌توان ترکیب جدید ساخت.

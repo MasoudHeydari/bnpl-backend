@@ -143,12 +143,9 @@ Accept-Language: fa-IR
 | `GET` | `/api/v1/contracts` | `bnpl:contracts:read:self` | `200` |
 | `GET` | `/api/v1/contracts/{contract_id}/installments` | `bnpl:installments:read:self` | `200` |
 | `GET` | `/api/v1/installments` | `bnpl:installments:read:self` | `200` |
-| `POST` | `/api/v1/contracts/{contract_id}/installments/{installment_id}/pay` | `bnpl:payments:start:self` | `202` |
-| `POST` | `/api/v1/repayment-batches` | `bnpl:payments:start:self` | `202` |
-| `POST` | `/api/v1/repayment-batches/{batch_id}/start` | `bnpl:payments:start:self` | `202` |
-| `GET` | `/api/v1/repayment-batches/{batch_id}` | `bnpl:payments:read:self` | `200` |
-| `POST` | `/api/v1/repayment-batches/{batch_id}/retry` | `bnpl:payments:start:self` | `202` |
-| `POST` | `/api/v1/repayment-batches/{batch_id}/release` | `bnpl:payments:start:self` | `200` |
+| `POST` | `/api/v1/repayments` | `bnpl:payments:start:self` | `202` |
+| `GET` | `/api/v1/payments/{payment_id}` | `bnpl:payments:read:self` | `200` |
+| `POST` | `/api/v1/payments/{payment_id}/retry` | `bnpl:payments:start:self` | `202` |
 | `GET` | `/api/v1/payments` | `bnpl:payments:read:self` | `200` |
 
 ## ۵. اعتبار مشتری و شروع استفاده
@@ -264,25 +261,28 @@ online هر دو از **Partner Checkout Session** + **Hosted Checkout** است�
 
 لیست خالی با `200` عادی است. جریمه و next-payable را سمت کلاینت حساب نکنید.
 
-### پرداخت تک‌قسط
+### بازپرداخت یکپارچه (یک یا چند قسط)
 
-`POST /api/v1/contracts/{contract_id}/installments/{installment_id}/pay` با `Idempotency-Key` و `{"payment_channel":"gateway"|"bank_transfer"|"wallet"}`. ترتیب اقساط را سرور enforce می‌کند. پاسخ `202` شامل `data.collection_id`، `installment_id`، `amount_minor`، `currency`، `status` BNPL، `payment_channel` و `redirect_url?` است؛ DTO قدیمی PaymentAttempt حذف شده است. وضعیت را از `GET /api/v1/repayment-batches/{collection_id}` بخوانید؛ فقط posted یعنی تسویه.
+فرانت صرفاً شناسهٔ اقساط BNPL را ارسال می‌کند. مبلغ، ارز، Provider، URLهای بازگشت و تخصیص مالی از سمت سرور تعیین می‌شوند. پرداخت یک قسط و چند قسط یک API و یک فرمان Create ماندگار دارند.
 
-### Repayment Batch (یک یا چند قسط)
+~~~http
+POST /api/v1/repayments
+Authorization: Bearer <access-token>
+Idempotency-Key: repayment-unique-intention
+Content-Type: application/json
 
-**محدودیت فعلی:** Resolver معتبر اصل بدهی مطابق FC V10 برای تک‌قسط و Batch متصل است. هزینهٔ فاقد مرجع معتبر رد می‌شود. در Runtime کاندیدای FC، Start جدید تا تکمیل readiness و اختیار حسابداری رد می‌شود؛ مسیر Legacy جایگزین نداریم. Batch می‌تواند شامل یک یا چند قسط مجاز باشد؛ قواعد انتخاب زیر برقرارند.
+{"installment_ids":["0a1b2c3d-4e5f-6789-abcd-ef0123456789"]}
+~~~
 
-قوانین انتخاب سرور:
+پاسخ موفق `202` است؛ در replay دقیق نیز شناسه ثابت می‌ماند. شناسهٔ پرداخت در `data.payment.id` و مبلغ، ارز، وضعیت و اقدام بعدی در `data.payment` قرار دارند: `amount_minor`، `currency`، `status`، `next_action`، `expires_at?` و `redirect_url?`. اگر URL معتبر وجود ندارد، مرورگر را هدایت نکنید. شناسه‌های فنی FC منتشر نمی‌شوند.
 
-۱. تمام بدهی‌های پرداخت‌نشده با روز تجاری سررسید زودتر از آخرین روز انتخاب‌شده، در همه محصولات، پذیرندگان، قراردادها و حساب‌های مشتری باید پرداخت یا در همان درخواست انتخاب شده باشند.
-۲. انتخاب هر زیرمجموعه از اقساط هم‌روز مجاز است؛ ساعت و UUID اولویت ایجاد نمی‌کنند.
-۳. انتخاب اقساط آینده مجاز است، اما بدهی تعیین‌تکلیف‌نشدهٔ روزهای زودتر همچنان مانع انتخاب روز بعد است.
+- ۱ تا ۱۰۰ قسط متمایز و حداکثر مبلغ واقعی پرداخت **۲٬۰۰۰٬۰۰۰٬۰۰۰ ریال، شامل خود سقف**؛ این سقف به ارزش کل قرارداد یا اعتبار مربوط نیست.
+- روز سررسید در سطح کل مشتری، مستقل از قرارداد، محصول، پذیرنده و حساب اعتبار ملاک است. قبل از روز بعد، همهٔ بدهی روزهای قبل باید تسویه یا انتخاب شوند؛ اقساط هم‌روز اولویت داخلی ندارند. نامعلوم بودن A مانع B/C هم‌روز نیست ولی مانع D روز بعد است. بیش از ۱۰۰ قسط هم‌روز را می‌توان در چند پرداخت مستقل پرداخت کرد.
+- `GET /api/v1/payments/{payment_id}` برای خواندن وضعیت همان پرداخت: `processing`، `requires_customer_action`، `pending_review`، `succeeded`، `released`، `failed`، `expired`. فقط `succeeded` نشان‌دهنده ثبت تسویهٔ معتبر FC در BNPL است؛ ۲۰۲، ریدایرکت یا موفقیت درگاه به‌تنهایی تسویه نیست.
+- `POST /api/v1/payments/{payment_id}/retry` بدون بدنه و با همان کلید Create برای Recovery دقیق است. جایگزینی SEP نیازمند رضایت صریح، `sep_retry` و کلید پایدار مخصوص همان عملیات است. هنگام timeout کلید یا ترکیب را تغییر ندهید.
+- Claim فعال در وضعیت نامعلوم/ناموفق/منقضی حفظ می‌شود، مگر ثبت تسویه یا رسید Release معتبر FC. API عمومی Start و Release یا مسیر Legacy جایگزین وجود ندارد. بعد از Release معتبر، شناسه‌های اقتصادی ثابت در ترکیب جدید قابل استفاده‌اند.
 
-`POST /api/v1/repayment-batches` — body `{"installment_ids":[...]}` (۱..۱۰۰)، header `Idempotency-Key` اجباری، موفقیت **`202`** با `{id,status,total_amount_minor,currency}`.
-
-`POST /api/v1/repayment-batches/{batch_id}/start` — `Idempotency-Key` اجباری، **`202`** با `{id,status,redirect_url?}`. provider/return URL فقط سمت سرور است. **توجه:** `status` در Start واژگان **FC collection** است (مثلاً `requires_customer_action`، `succeeded`)، نه لزوماً همان enum BNPL در Create/Get.
-
-`GET /api/v1/repayment-batches/{batch_id}` — وضعیت durable با واژگان **BNPL**: `created`, `prepared`, `starting`, `requires_action`, `reconciling`, `accounting_pending`, `posted`, `failed`, `expired`, `released`, `manual_review`. تکمیل UX فقط وقتی Get برابر **`posted`** است (یا وضعیت اقساط authoritative را دوباره بخوانید). `202`/redirect/`requires_action`/FC `succeeded` به‌تنهایی تسویه قطعی نیست. نبودن `redirect_url` در صورت نامعتبر شدن اقدام پرداخت عمدی است؛ لینک قبلی را کنار بگذارید و همان Collection را دوباره بخوانید. صرف timeout یا تأخیر اعلان مجوز ایجاد بازپرداخت جدید نیست. Claim فعال تا تسویه یا آزادسازی معتبر باقی می‌ماند.
+CollectionPayment 2.0.0 کاندیدا از Proto تحویلی v1 پیاده شده؛ فعال بودن آن در محیط واقعی FC همچنان معیار پذیرش خارجی است. اجزای فاقد اختیار مالی رد می‌شوند. مسیرهای Checkout مبتنی بر Token مرز مجوز مستقل دارند. شناسهٔ پرداخت اولیه از قرارداد به‌صورت ثابت و ایندکس‌شده مشتق می‌شود، نه از Attempt. GET عمومی فقط با تطبیق دقیق Subject/Tenant/Context و مالکیت قرارداد، مبلغ و نتیجه مالی Checkout را بدون لینک پرداخت نمایش می‌دهد. برای retry خرید باید همان Confirm مجاز (شامل Token، OTP، نسل Offer و رضایت SEP در صورت نیاز) استفاده شود؛ Retry عمومی در صورت نبود این اختیار، خطای ۴۰۹ با violation `CHECKOUT_CONFIRMATION_REQUIRED` برمی‌گرداند. وضعیت مالی پرداخت را از وضعیت خرید جدا نگه دارید.
 
 ### لغو Contract
 
