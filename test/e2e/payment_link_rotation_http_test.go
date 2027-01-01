@@ -328,7 +328,7 @@ func TestE2E_PaymentLink_ConfirmedCheckoutSurvivesTokenExpiry(t *testing.T) {
 }
 
 type merchantPaymentLinkRotateData struct {
-	PublicToken string `json:"public_token"`
+	PublicToken string `json:"payment_link_token"`
 	Replayed    bool   `json:"replayed"`
 	Retiring    *struct {
 		LinkID     model.MerchantPaymentLinkID `json:"id"`

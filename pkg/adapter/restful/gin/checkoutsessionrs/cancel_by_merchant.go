@@ -5,7 +5,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
 )
 
-// CancelByMerchant handles POST /api/v1/partner/checkout-sessions/{checkout_session_id}/cancel.
+// CancelByMerchant handles POST /api/v1/partner/checkout-sessions/{checkout_session_token}/cancel.
 //
 //	@Summary		Cancel partner checkout session
 //	@Description	Idempotently cancels an open checkout owned by the merchant. A checkout with submitted or ambiguous payment cannot be canceled until Financial Core resolves it.
@@ -16,7 +16,7 @@ import (
 //	@Param			X-Trace-Id			header		string				false	"Optional; reused when present otherwise generated. Always returned."
 //	@Param			X-Request-Id		header		string				false	"Optional; reused when present otherwise generated. Always returned."
 //	@Param			X-Correlation-Id	header		string				false	"Optional; reused when present otherwise generated. Always returned."
-//	@Param			checkout_session_id	path		string				true	"Public checkout session token (cs_<64 hex>)"
+//	@Param			checkout_session_token	path		string				true	"Public checkout session token (cs_<64 hex>)"
 //	@Success		200					{object}	checkoutprojection.CancelSuccessSchema	"Success"
 //	@Failure		400					{object}	serdser.ErrorResponse
 //	@Failure		401					{object}	serdser.ErrorResponse
@@ -46,7 +46,7 @@ import (
 //	@Header			500					{string}	X-Request-Id		"Always set: reuse inbound value or generate"
 //	@Header			500					{string}	X-Correlation-Id	"Always set: reuse inbound value or generate"
 //	@Security		TerminalID && TerminalAPIKey
-//	@Router			/api/v1/partner/checkout-sessions/{checkout_session_id}/cancel [post]
+//	@Router			/api/v1/partner/checkout-sessions/{checkout_session_token}/cancel [post]
 func (rs *resource) CancelByMerchant(c *gin.Context) {
 	input, ok := toCancelByMerchantInput(c)
 	if !ok {

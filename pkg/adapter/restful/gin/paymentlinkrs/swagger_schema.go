@@ -4,7 +4,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
 )
 
-// ResolvePublicSuccessSchema documents GET /api/v1/payment-links/{token}.
+// ResolvePublicSuccessSchema documents GET /api/v1/payment-links/{payment_link_token}.
 type ResolvePublicSuccessSchema struct {
 	Data resolvePublicResponse           `json:"data"`
 	Meta serdser.SuccessMetaNoPagination `json:"meta"`
@@ -16,7 +16,7 @@ type CreateCheckoutSessionSuccessSchema struct {
 	Meta serdser.SuccessMetaNoPagination `json:"meta"`
 }
 
-// GetCheckoutSessionSuccessSchema documents GET .../checkout-sessions/{session_token}.
+// GetCheckoutSessionSuccessSchema documents GET .../checkout-sessions/{checkout_session_token}.
 type GetCheckoutSessionSuccessSchema struct {
 	Data getCheckoutSessionResponse      `json:"data"`
 	Meta serdser.SuccessMetaNoPagination `json:"meta"`

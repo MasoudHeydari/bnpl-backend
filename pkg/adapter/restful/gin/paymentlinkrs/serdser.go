@@ -311,9 +311,9 @@ func toConfirmResponse(ctx context.Context, output checkoutsessionuc.ConfirmOutp
 }
 
 func resolvePublicParams(c *gin.Context) (token, clientIP, proxyProof string, ok bool) {
-	token = c.Param("token")
+	token = c.Param("payment_link_token")
 	if token == "" {
-		serdser.SerValidationErr(c, "token", "validation.payment_link_token_required")
+		serdser.SerValidationErr(c, "payment_link_token", "validation.payment_link_token_required")
 		return "", "", "", false
 	}
 	return token, singleHeaderValue(c, header.InternalPaymentLinkClientIP), singleHeaderValue(c, header.InternalPaymentLinkProxyProof), true
@@ -331,10 +331,10 @@ func checkoutAuth(c *gin.Context, op string) (permission.AuthContext, bool) {
 	return auth, ok
 }
 
-func publicLinkToken(c *gin.Context) string { return c.Param("token") }
+func publicLinkToken(c *gin.Context) string { return c.Param("payment_link_token") }
 
 func ownedSessionToken(c *gin.Context) (model.CheckoutSessionToken, bool) {
-	token, err := model.ParseCheckoutSessionToken(c.Param("session_token"))
+	token, err := model.ParseCheckoutSessionToken(c.Param("checkout_session_token"))
 	if err != nil {
 		serdser.SerErr(c, errInvalidSessionToken(err))
 		return "", false
@@ -431,7 +431,7 @@ func toPointCreateInput(c *gin.Context, input checkoutsessionuc.CreateFromPaymen
 	}
 
 	return checkoutsessionuc.PointCheckoutFromLinkInput{
-		LinkToken: c.Param("token"), Subject: input.ExternalSubjectID,
+		LinkToken: c.Param("payment_link_token"), Subject: input.ExternalSubjectID,
 		CommandID:   checkoutCommand("bnpl:point-checkout:create:"+input.ExternalSubjectID.String(), input.IdempotencyKey),
 		AmountMinor: input.RequestedAmountMinor, Currency: input.Currency, Description: input.Description,
 	}, nil
@@ -443,7 +443,7 @@ func toPointBuyerSession(c *gin.Context, op string) (PointBuyerSession, bool) {
 		return PointBuyerSession{}, false
 	}
 	return PointBuyerSession{
-		Token:     model.CheckoutSessionToken(c.Param("session_token")),
+		Token:     model.CheckoutSessionToken(c.Param("checkout_session_token")),
 		Subject:   auth.SubjectID.AsExternalSubjectID(),
 		LinkToken: publicLinkToken(c),
 	}, true

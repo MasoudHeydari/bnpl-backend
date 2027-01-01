@@ -157,7 +157,7 @@ def execute(session: FlowSession, action: str, args: argparse.Namespace) -> dict
     if action == "publish":
         data = result.get("data", {})
         if args.token_output:
-            token = data.get("public_token")
+            token = data.get("payment_link_token")
             if not isinstance(token, str) or not token or "\n" in token or "\r" in token:
                 raise FlowError("API did not return a usable token")
             secure_output(Path(args.token_output), token.encode("utf-8") + b"\n")

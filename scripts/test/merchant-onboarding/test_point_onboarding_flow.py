@@ -19,7 +19,7 @@ class Session:
 
     def perform(self, op, **kwargs):
         self.calls.append((op, kwargs))
-        return {"data": {"id": uid(), "version": 1, "public_token": "fixture-token"}}
+        return {"data": {"id": uid(), "version": 1, "payment_link_token": "fixture-token"}}
 
 
 class PointOnboardingTests(unittest.TestCase):
@@ -68,7 +68,7 @@ class PointOnboardingTests(unittest.TestCase):
         self.assertEqual(session.calls[0][1]["body"], {"acceptance_point_id": point, "expected_activation_revision": 1})
         self.assertNotIn("financing_plan_id", session.calls[0][1]["body"])
         self.assertNotIn("financing_plan_version_id", session.calls[0][1]["body"])
-        self.assertNotIn("public_token", result["data"])
+        self.assertNotIn("payment_link_token", result["data"])
         self.assertTrue(session.calls[0][0].sensitive_response)
 
     def test_status_exact_query_and_resume_activation_revision_zero(self):

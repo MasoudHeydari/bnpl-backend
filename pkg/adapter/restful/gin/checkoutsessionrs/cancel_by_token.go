@@ -5,17 +5,17 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
 )
 
-// CancelByToken handles POST /api/v1/checkout-sessions/{token}/cancel.
+// CancelByToken handles POST /api/v1/checkout-sessions/{checkout_session_token}/cancel.
 //
 //	@Summary		Cancel hosted checkout
 //	@Description	Cancels an open checkout when no submitted or ambiguous payment prevents cancellation.
-//	@Description	Returns the pre-registered merchant return URL with checkout_session_id and merchant state.
+//	@Description	Returns the pre-registered merchant return URL with checkout_session_token and merchant state.
 //	@Tags			Checkout Sessions
 //	@Produce		json
 //	@Param			X-Trace-Id			header		string				false	"Optional; reused when present otherwise generated. Always returned."
 //	@Param			X-Request-Id		header		string				false	"Optional; reused when present otherwise generated. Always returned."
 //	@Param			X-Correlation-Id	header		string				false	"Optional; reused when present otherwise generated. Always returned."
-//	@Param			token				path		string				true	"Public checkout session token (cs_<64 hex>)"
+//	@Param			checkout_session_token				path		string				true	"Public checkout session token (cs_<64 hex>)"
 //	@Success		200					{object}	checkoutprojection.CancelSuccessSchema	"Success"
 //	@Failure		400					{object}	serdser.ErrorResponse
 //	@Failure		404					{object}	serdser.ErrorResponse
@@ -36,7 +36,7 @@ import (
 //	@Header			500					{string}	X-Trace-Id			"Always set: reuse inbound value or generate"
 //	@Header			500					{string}	X-Request-Id		"Always set: reuse inbound value or generate"
 //	@Header			500					{string}	X-Correlation-Id	"Always set: reuse inbound value or generate"
-//	@Router			/api/v1/checkout-sessions/{token}/cancel [post]
+//	@Router			/api/v1/checkout-sessions/{checkout_session_token}/cancel [post]
 func (rs *resource) CancelByToken(c *gin.Context) {
 	input, ok := toCancelByTokenInput(c)
 	if !ok {

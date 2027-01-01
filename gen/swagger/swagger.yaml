@@ -1181,7 +1181,7 @@ definitions:
     type: object
   checkoutsessionrs.CancelResponseSchema:
     properties:
-      checkout_session_id:
+      checkout_session_token:
         example: cs_0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
         type: string
       return_url:
@@ -1294,7 +1294,7 @@ definitions:
     type: object
   checkoutsessionrs.HostedConfirmationStatusResponseSchema:
     properties:
-      checkout_session_id:
+      checkout_session_token:
         example: cs_0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
         type: string
       confirmation_status:
@@ -1429,7 +1429,7 @@ definitions:
     type: object
   checkoutsessionrs.HostedExternalConfirmResponseSchema:
     properties:
-      checkout_session_id:
+      checkout_session_token:
         example: cs_0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
         type: string
       contract:
@@ -1475,7 +1475,7 @@ definitions:
       amount_minor:
         example: 120000000
         type: integer
-      checkout_session_id:
+      checkout_session_token:
         example: cs_0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
         type: string
       credit_options:
@@ -1547,7 +1547,7 @@ definitions:
     type: object
   checkoutsessionrs.HostedExternalOTPResponseSchema:
     properties:
-      checkout_session_id:
+      checkout_session_token:
         example: cs_0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
         type: string
       evaluation_generation:
@@ -1652,10 +1652,9 @@ definitions:
     type: object
   checkoutsessionrs.PartnerCreateResponseSchema:
     properties:
-      checkout_session_id:
-        description: |-
-          CheckoutSessionID is the public opaque token (cs_<64 hex>), not the
-          internal UUID. The JSON field name stays checkout_session_id for partners.
+      checkout_session_token:
+        description: CheckoutSessionToken is the public opaque token (cs_<64 hex>),
+          not the internal UUID.
         example: cs_0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
         type: string
       checkout_url:
@@ -1723,7 +1722,7 @@ definitions:
     type: object
   checkoutsessionrs.SelectCreditKindResponseSchema:
     properties:
-      checkout_session_id:
+      checkout_session_token:
         example: cs_0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
         type: string
       evaluation_generation:
@@ -1761,7 +1760,7 @@ definitions:
       amount_minor:
         example: 120000000
         type: integer
-      checkout_session_id:
+      checkout_session_token:
         example: cs_0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
         type: string
       completed_at:
@@ -1825,7 +1824,7 @@ definitions:
     type: object
   checkoutsessionrs.VerifyByMerchantResponseSchema:
     properties:
-      checkout_session_id:
+      checkout_session_token:
         example: cs_0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
         type: string
       merchant_order_id:
@@ -1891,7 +1890,7 @@ definitions:
     type: object
   checkoutsessionrs.selectSelectionResponse:
     properties:
-      checkout_session_id:
+      checkout_session_token:
         example: cs_0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
         type: string
       evaluation_generation:
@@ -4918,12 +4917,12 @@ definitions:
         example: 7f3d9a10-2b4c-4e5f-9a6b-1c2d3e4f5a6b
         format: uuid
         type: string
+      payment_link_token:
+        example: mpl_example
+        type: string
       preview_only:
         example: false
         type: boolean
-      public_token:
-        example: mpl_example
-        type: string
       purchase_channel:
         allOf:
         - $ref: '#/definitions/model.PurchaseChannel'
@@ -5081,12 +5080,12 @@ definitions:
         example: 7f3d9a10-2b4c-4e5f-9a6b-1c2d3e4f5a6b
         format: uuid
         type: string
+      payment_link_token:
+        example: mpl_example
+        type: string
       preview_only:
         example: false
         type: boolean
-      public_token:
-        example: mpl_example
-        type: string
       replayed:
         example: false
         type: boolean
@@ -26721,7 +26720,7 @@ paths:
       summary: List my business partner obligations
       tags:
       - Business Partner Panel
-  /api/v1/checkout-sessions/{token}:
+  /api/v1/checkout-sessions/{checkout_session_token}:
     get:
       description: Unauthenticated read-only hosted page projection. Returns merchant
         display name, amount, evaluation_generation, the prepared privacy-safe offer
@@ -26730,7 +26729,7 @@ paths:
       parameters:
       - description: Public checkout session token (cs_<64 hex>)
         in: path
-        name: token
+        name: checkout_session_token
         required: true
         type: string
       produces:
@@ -26795,11 +26794,11 @@ paths:
       summary: Get hosted external checkout
       tags:
       - Checkout Sessions
-  /api/v1/checkout-sessions/{token}/cancel:
+  /api/v1/checkout-sessions/{checkout_session_token}/cancel:
     post:
       description: |-
         Cancels an open checkout when no submitted or ambiguous payment prevents cancellation.
-        Returns the pre-registered merchant return URL with checkout_session_id and merchant state.
+        Returns the pre-registered merchant return URL with checkout_session_token and merchant state.
       parameters:
       - description: Optional; reused when present otherwise generated. Always returned.
         in: header
@@ -26815,7 +26814,7 @@ paths:
         type: string
       - description: Public checkout session token (cs_<64 hex>)
         in: path
-        name: token
+        name: checkout_session_token
         required: true
         type: string
       produces:
@@ -26894,7 +26893,7 @@ paths:
       summary: Cancel hosted checkout
       tags:
       - Checkout Sessions
-  /api/v1/checkout-sessions/{token}/confirm:
+  /api/v1/checkout-sessions/{checkout_session_token}/confirm:
     post:
       consumes:
       - application/json
@@ -26904,7 +26903,7 @@ paths:
       parameters:
       - description: Public checkout session token (cs_<64 hex>)
         in: path
-        name: token
+        name: checkout_session_token
         required: true
         type: string
       - description: Stable buyer command key; reuse after a network error; new explicit
@@ -27023,7 +27022,7 @@ paths:
       summary: Confirm hosted external checkout
       tags:
       - Checkout Sessions
-  /api/v1/checkout-sessions/{token}/confirmation-status:
+  /api/v1/checkout-sessions/{checkout_session_token}/confirmation-status:
     get:
       description: Unauthenticated token API. Read-only projection of durable confirmation
         state after an inconclusive Confirm. Never starts a Saga, creates a Contract/PaymentAttempt,
@@ -27032,7 +27031,7 @@ paths:
       parameters:
       - description: Public checkout session token (cs_<64 hex>)
         in: path
-        name: token
+        name: checkout_session_token
         required: true
         type: string
       produces:
@@ -27097,7 +27096,7 @@ paths:
       summary: Poll hosted checkout confirmation status
       tags:
       - Checkout Sessions
-  /api/v1/checkout-sessions/{token}/otp-challenges:
+  /api/v1/checkout-sessions/{checkout_session_token}/otp-challenges:
     post:
       consumes:
       - application/json
@@ -27109,7 +27108,7 @@ paths:
       parameters:
       - description: Public checkout session token (cs_<64 hex>)
         in: path
-        name: token
+        name: checkout_session_token
         required: true
         type: string
       - description: Offer generation the OTP must authorize
@@ -27194,7 +27193,7 @@ paths:
       summary: Request hosted checkout OTP
       tags:
       - Checkout Sessions
-  /api/v1/checkout-sessions/{token}/return:
+  /api/v1/checkout-sessions/{checkout_session_token}/return:
     get:
       description: Unauthenticated browser navigation only. Redirects to the merchant
         ReturnURL persisted at checkout creation. Never accepts a destination URL
@@ -27203,7 +27202,7 @@ paths:
       parameters:
       - description: Public checkout session token (cs_<64 hex>)
         in: path
-        name: token
+        name: checkout_session_token
         required: true
         type: string
       produces:
@@ -27268,7 +27267,7 @@ paths:
       summary: Return from hosted external checkout
       tags:
       - Checkout Sessions
-  /api/v1/checkout-sessions/{token}/selection:
+  /api/v1/checkout-sessions/{checkout_session_token}/selection:
     put:
       consumes:
       - application/json
@@ -27278,7 +27277,7 @@ paths:
       parameters:
       - description: Public checkout session token (cs_<64 hex>)
         in: path
-        name: token
+        name: checkout_session_token
         required: true
         type: string
       - description: Selected credit kind and expected evaluation generation
@@ -33941,7 +33940,7 @@ paths:
     get:
       description: |-
         Returns current payment-link versions for authorized Outlets and published Point links for the same merchant with ALL_OUTLETS scope. Point drafts and unpublished preview links are excluded. Optional point_id filters only the exact Point with ALL_OUTLETS scope. Empty results return 200.
-        Requires bnpl:merchantpaymentlinks:read:merchant. Never returns public_token plaintext.
+        Requires bnpl:merchantpaymentlinks:read:merchant. Never returns payment_link_token plaintext.
       parameters:
       - description: Stable authenticated subject identifier issued by Identity Service
           (merchant_profiles.external_merchant_id)
@@ -34069,7 +34068,7 @@ paths:
       description: |-
         Creates a payment link for either an authorized Outlet, or an exact active Acceptance Point when outlet-free checkout is available.
         Merchant and ownership come from the trusted workspace, not the actor subject or request body. For a Point supply acceptance_point_id and expected_activation_revision only; omit external_outlet_id and plan identifiers. Point requires ALL_OUTLETS scope and at least one valid current governed plan. For an Outlet supply external_outlet_id only and omit both Point fields. A published Point link is not a preview; financial confirmation separately checks current eligibility and readiness.
-        Requires bnpl:merchantpaymentlinks:manage:merchant. No terminal/API key; public_token is show-once.
+        Requires bnpl:merchantpaymentlinks:manage:merchant. No terminal/API key; payment_link_token is show-once.
         Idempotent per merchant and Idempotency-Key within the replay window; authorization and readiness are rechecked. Published Point links use the same List, Get, Rotate, Revoke and History routes with ALL_OUTLETS scope. Rotation inherits the exact published Point activation revision and revalidates readiness; it never binds a plan.
       parameters:
       - description: Authenticated Identity Service actor UUID; merchant ownership
@@ -34098,7 +34097,7 @@ paths:
         required: true
         type: string
       - description: Idempotency token; retries with the same key return the same
-          public_token
+          payment_link_token
         in: header
         name: Idempotency-Key
         required: true
@@ -34273,7 +34272,7 @@ paths:
   /api/v1/merchant/payment-links/{payment_link_id}:
     get:
       description: |-
-        Returns one authorized Outlet link version or published Point link version of the authenticated merchant. Point requires ALL_OUTLETS scope; unpublished Point links are excluded. Never returns public_token plaintext.
+        Returns one authorized Outlet link version or published Point link version of the authenticated merchant. Point requires ALL_OUTLETS scope; unpublished Point links are excluded. Never returns payment_link_token plaintext.
         Requires bnpl:merchantpaymentlinks:read:merchant.
       parameters:
       - description: Payment link id
@@ -34401,7 +34400,7 @@ paths:
     get:
       description: |-
         Returns version history for the authorized Outlet or published Point root chain. Point requires ALL_OUTLETS scope; unpublished Point links are excluded. Empty list is 200 when history is empty.
-        Requires bnpl:merchantpaymentlinks:read:merchant. Never returns public_token plaintext.
+        Requires bnpl:merchantpaymentlinks:read:merchant. Never returns payment_link_token plaintext.
       parameters:
       - description: Payment link id (any version in the root chain)
         format: uuid
@@ -34656,8 +34655,8 @@ paths:
       consumes:
       - application/json
       description: |-
-        Issues a new public_token version of the authorized Outlet or published Point link; previous active version becomes retiring for the grace window. Point requires ALL_OUTLETS scope and inherits the exact activation revision of the existing chain. Current publication prerequisites are rechecked; no plan is supplied or bound.
-        Show-once public_token. Idempotent per logical link and Idempotency-Key; grace mismatch on same key is 409.
+        Issues a new payment_link_token version of the authorized Outlet or published Point link; previous active version becomes retiring for the grace window. Point requires ALL_OUTLETS scope and inherits the exact activation revision of the existing chain. Current publication prerequisites are rechecked; no plan is supplied or bound.
+        Show-once payment_link_token. Idempotent per logical link and Idempotency-Key; grace mismatch on same key is 409.
         Requires bnpl:merchantpaymentlinks:manage:merchant.
       parameters:
       - description: Payment link id (any version in the root chain)
@@ -34692,7 +34691,7 @@ paths:
         required: true
         type: string
       - description: Idempotency token; retries with the same key return the same
-          public_token
+          payment_link_token
         in: header
         name: Idempotency-Key
         required: true
@@ -35478,11 +35477,11 @@ paths:
       summary: Create partner checkout session
       tags:
       - Checkout Sessions
-  /api/v1/partner/checkout-sessions/{checkout_session_id}:
+  /api/v1/partner/checkout-sessions/{checkout_session_token}:
     get:
       description: |-
         Authoritative BNPL outcome inquiry for a checkout owned by the authenticated merchant.
-        Returns checkout_session_id, merchant_order_id, status, amount_minor, currency, verification_deadline_at when verify_pending, and completed_at/completion_method when completed (verified_at only for merchant_verified).
+        Returns checkout_session_token, merchant_order_id, status, amount_minor, currency, verification_deadline_at when verify_pending, and completed_at/completion_method when completed (verified_at only for merchant_verified).
         Read-only: never mutates checkout state, never verifies, and never enqueues lifecycle events. Browser return parameters are never payment confirmation.
         Does not expose customer credit, installment offers, provider selection, or Financial Core payment identifiers.
       parameters:
@@ -35510,7 +35509,7 @@ paths:
         type: string
       - description: Public checkout session token (cs_<64 hex>)
         in: path
-        name: checkout_session_id
+        name: checkout_session_token
         required: true
         type: string
       produces:
@@ -35620,7 +35619,7 @@ paths:
       summary: Get partner checkout status
       tags:
       - Checkout Sessions
-  /api/v1/partner/checkout-sessions/{checkout_session_id}/cancel:
+  /api/v1/partner/checkout-sessions/{checkout_session_token}/cancel:
     post:
       description: Idempotently cancels an open checkout owned by the merchant. A
         checkout with submitted or ambiguous payment cannot be canceled until Financial
@@ -35650,7 +35649,7 @@ paths:
         type: string
       - description: Public checkout session token (cs_<64 hex>)
         in: path
-        name: checkout_session_id
+        name: checkout_session_token
         required: true
         type: string
       produces:
@@ -35760,13 +35759,13 @@ paths:
       summary: Cancel partner checkout session
       tags:
       - Checkout Sessions
-  /api/v1/partner/checkout-sessions/{checkout_session_id}/credit-kind:
+  /api/v1/partner/checkout-sessions/{checkout_session_token}/credit-kind:
     put:
       consumes:
       - application/json
       description: Stores PreferredCreditKind only. Never bumps evaluation_generation,
         clears a Decision, or prepares an Offer. Path kept for Partner API stability;
-        customer selection is PUT /api/v1/checkout-sessions/{token}/selection.
+        customer selection is PUT /api/v1/checkout-sessions/{checkout_session_token}/selection.
       parameters:
       - description: Public numeric terminal identifier of the partner
         in: header
@@ -35792,7 +35791,7 @@ paths:
         type: string
       - description: Public checkout session token (cs_<64 hex>)
         in: path
-        name: checkout_session_id
+        name: checkout_session_token
         required: true
         type: string
       - description: Preferred credit kind
@@ -35908,7 +35907,7 @@ paths:
       summary: Set partner preferred checkout credit kind
       tags:
       - Checkout Sessions
-  /api/v1/partner/checkout-sessions/{checkout_session_id}/verify:
+  /api/v1/partner/checkout-sessions/{checkout_session_token}/verify:
     post:
       consumes:
       - application/json
@@ -35941,7 +35940,7 @@ paths:
         type: string
       - description: Public checkout session token (cs_<64 hex>)
         in: path
-        name: checkout_session_id
+        name: checkout_session_token
         required: true
         type: string
       - description: Merchant verification request
@@ -36184,7 +36183,7 @@ paths:
       summary: Upsert merchant return destination
       tags:
       - Checkout Sessions
-  /api/v1/payment-links/{token}:
+  /api/v1/payment-links/{payment_link_token}:
     get:
       description: |-
         Returns merchant/presence display info for a usable payment link token.
@@ -36192,7 +36191,7 @@ paths:
       parameters:
       - description: Public payment-link token
         in: path
-        name: token
+        name: payment_link_token
         required: true
         type: string
       - description: Optional; reused when present otherwise generated. Always returned.
@@ -36300,7 +36299,7 @@ paths:
       summary: Resolve public payment link
       tags:
       - Payment Links
-  /api/v1/payment-links/{token}/checkout-sessions:
+  /api/v1/payment-links/{payment_link_token}/checkout-sessions:
     post:
       consumes:
       - application/json
@@ -36310,7 +36309,7 @@ paths:
       parameters:
       - description: Public payment-link token
         in: path
-        name: token
+        name: payment_link_token
         required: true
         type: string
       - description: Authenticated Identity Service subject UUID
@@ -36496,7 +36495,7 @@ paths:
       summary: Create payment-link checkout session
       tags:
       - Payment Links
-  /api/v1/payment-links/{token}/checkout-sessions/{session_token}:
+  /api/v1/payment-links/{payment_link_token}/checkout-sessions/{checkout_session_token}:
     get:
       description: JWT customer loads their checkout, exact available Point plan versions
         and any frozen Offer terms. A completed automatic Point purchase includes
@@ -36504,12 +36503,12 @@ paths:
       parameters:
       - description: Public payment-link token
         in: path
-        name: token
+        name: payment_link_token
         required: true
         type: string
       - description: Checkout session public token (cs_...)
         in: path
-        name: session_token
+        name: checkout_session_token
         required: true
         type: string
       - description: Authenticated Identity Service subject UUID
@@ -36626,7 +36625,7 @@ paths:
       summary: Get payment-link checkout session
       tags:
       - Payment Links
-  /api/v1/payment-links/{token}/checkout-sessions/{session_token}/cancel:
+  /api/v1/payment-links/{payment_link_token}/checkout-sessions/{checkout_session_token}/cancel:
     post:
       description: Idempotently cancel when no financial commitment remains unresolved.
         A finalized sale or uncertain payment cannot be canceled using this route.
@@ -36634,12 +36633,12 @@ paths:
       parameters:
       - description: Original public payment-link token
         in: path
-        name: token
+        name: payment_link_token
         required: true
         type: string
       - description: Checkout session public token (cs_...)
         in: path
-        name: session_token
+        name: checkout_session_token
         required: true
         type: string
       - description: Authenticated Identity Service subject UUID
@@ -36786,7 +36785,7 @@ paths:
       summary: Cancel an owned Payment Link checkout
       tags:
       - Payment Links
-  /api/v1/payment-links/{token}/checkout-sessions/{session_token}/confirm:
+  /api/v1/payment-links/{payment_link_token}/checkout-sessions/{checkout_session_token}/confirm:
     post:
       consumes:
       - application/json
@@ -36797,12 +36796,12 @@ paths:
       parameters:
       - description: Public payment-link token
         in: path
-        name: token
+        name: payment_link_token
         required: true
         type: string
       - description: Checkout session public token (cs_...)
         in: path
-        name: session_token
+        name: checkout_session_token
         required: true
         type: string
       - description: Authenticated Identity Service subject UUID
@@ -36959,7 +36958,7 @@ paths:
       summary: Confirm payment-link checkout
       tags:
       - Payment Links
-  /api/v1/payment-links/{token}/checkout-sessions/{session_token}/selection:
+  /api/v1/payment-links/{payment_link_token}/checkout-sessions/{checkout_session_token}/selection:
     put:
       consumes:
       - application/json
@@ -36973,12 +36972,12 @@ paths:
       parameters:
       - description: Public payment-link token
         in: path
-        name: token
+        name: payment_link_token
         required: true
         type: string
       - description: Checkout session public token (cs_...)
         in: path
-        name: session_token
+        name: checkout_session_token
         required: true
         type: string
       - description: Authenticated Identity Service subject UUID
@@ -37144,14 +37143,14 @@ paths:
       summary: Select payment-link financing
       tags:
       - Payment Links
-  /api/v1/payment-links/checkout-sessions/{session_token}:
+  /api/v1/payment-links/checkout-sessions/{checkout_session_token}:
     get:
       description: Load the original checkout after return or refresh, even after
         the source link is retired. The gateway supplies normal customer authentication.
       parameters:
       - description: Checkout session public token (cs_...)
         in: path
-        name: session_token
+        name: checkout_session_token
         required: true
         type: string
       - description: Authenticated Identity Service subject UUID
@@ -37242,7 +37241,7 @@ paths:
       summary: Read authenticated Payment Link checkout
       tags:
       - Payment Links
-  /api/v1/payment-links/checkout-sessions/{session_token}/cancel:
+  /api/v1/payment-links/checkout-sessions/{checkout_session_token}/cancel:
     post:
       description: Same cancellation and financial-safety rules as the original nested
         route, including after link retirement. A retry of a prior successful cancellation
@@ -37250,7 +37249,7 @@ paths:
       parameters:
       - description: Checkout session public token (cs_...)
         in: path
-        name: session_token
+        name: checkout_session_token
         required: true
         type: string
       - description: Authenticated Identity Service subject UUID
@@ -37397,7 +37396,7 @@ paths:
       summary: Cancel an existing authenticated Payment Link checkout
       tags:
       - Payment Links
-  /api/v1/payment-links/checkout-sessions/{session_token}/confirm:
+  /api/v1/payment-links/checkout-sessions/{checkout_session_token}/confirm:
     post:
       consumes:
       - application/json
@@ -37407,7 +37406,7 @@ paths:
       parameters:
       - description: Checkout session public token (cs_...)
         in: path
-        name: session_token
+        name: checkout_session_token
         required: true
         type: string
       - description: Current offer generation
@@ -37524,7 +37523,7 @@ paths:
       summary: Confirm or recover an existing Payment Link checkout
       tags:
       - Payment Links
-  /api/v1/payment-links/checkout-sessions/{session_token}/selection:
+  /api/v1/payment-links/checkout-sessions/{checkout_session_token}/selection:
     put:
       consumes:
       - application/json
@@ -37537,7 +37536,7 @@ paths:
       parameters:
       - description: Checkout session public token (cs_...)
         in: path
-        name: session_token
+        name: checkout_session_token
         required: true
         type: string
       - description: 'Point: plan_version_id only; Outlet: credit_kind only; expected_evaluation_generation

@@ -7,11 +7,11 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
 )
 
-// GetPartnerStatus handles GET /api/v1/partner/checkout-sessions/{checkout_session_id}.
+// GetPartnerStatus handles GET /api/v1/partner/checkout-sessions/{checkout_session_token}.
 //
 //	@Summary		Get partner checkout status
 //	@Description	Authoritative BNPL outcome inquiry for a checkout owned by the authenticated merchant.
-//	@Description	Returns checkout_session_id, merchant_order_id, status, amount_minor, currency, verification_deadline_at when verify_pending, and completed_at/completion_method when completed (verified_at only for merchant_verified).
+//	@Description	Returns checkout_session_token, merchant_order_id, status, amount_minor, currency, verification_deadline_at when verify_pending, and completed_at/completion_method when completed (verified_at only for merchant_verified).
 //	@Description	Read-only: never mutates checkout state, never verifies, and never enqueues lifecycle events. Browser return parameters are never payment confirmation.
 //	@Description	Does not expose customer credit, installment offers, provider selection, or Financial Core payment identifiers.
 //	@Tags			Checkout Sessions
@@ -21,7 +21,7 @@ import (
 //	@Param			X-Trace-Id			header		string				false	"Optional; reused when present otherwise generated. Always returned."
 //	@Param			X-Request-Id		header		string				false	"Optional; reused when present otherwise generated. Always returned."
 //	@Param			X-Correlation-Id	header		string				false	"Optional; reused when present otherwise generated. Always returned."
-//	@Param			checkout_session_id	path		string				true	"Public checkout session token (cs_<64 hex>)"
+//	@Param			checkout_session_token	path		string				true	"Public checkout session token (cs_<64 hex>)"
 //	@Success		200					{object}	StatusSuccessSchema	"Success"
 //	@Failure		400					{object}	serdser.ErrorResponse
 //	@Failure		401					{object}	serdser.ErrorResponse
@@ -51,7 +51,7 @@ import (
 //	@Header			500					{string}	X-Request-Id		"Always set: reuse inbound value or generate"
 //	@Header			500					{string}	X-Correlation-Id	"Always set: reuse inbound value or generate"
 //	@Security		TerminalID && TerminalAPIKey
-//	@Router			/api/v1/partner/checkout-sessions/{checkout_session_id} [get]
+//	@Router			/api/v1/partner/checkout-sessions/{checkout_session_token} [get]
 func (rs *resource) GetPartnerStatus(c *gin.Context) {
 	input, ok := toGetPartnerStatusInput(c)
 	if !ok {

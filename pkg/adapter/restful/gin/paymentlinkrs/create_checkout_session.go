@@ -9,7 +9,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/checkoutsessionuc"
 )
 
-// CreateCheckoutSession handles POST /api/v1/payment-links/{token}/checkout-sessions.
+// CreateCheckoutSession handles POST /api/v1/payment-links/{payment_link_token}/checkout-sessions.
 //
 //	@Summary		Create payment-link checkout session
 //	@Description	Authenticated customer creates a Checkout Session bound to themselves. A Point link accepts an optional purchase description (maximum 512 characters); no plan is chosen during creation.
@@ -17,7 +17,7 @@ import (
 //	@Tags			Payment Links
 //	@Accept			json
 //	@Produce		json
-//	@Param			token					path		string								true	"Public payment-link token"
+//	@Param			payment_link_token					path		string								true	"Public payment-link token"
 //	@Param			x-auth-subject-id		header		string								true	"Authenticated Identity Service subject UUID"	format(uuid)
 //	@Param			x-auth-tenant-id		header		string								true	"Authenticated tenant UUID"					format(uuid)
 //	@Param			x-auth-context-id		header		string								true	"Authenticated business-context UUID"		format(uuid)
@@ -64,7 +64,7 @@ import (
 //	@Header			500						{string}	X-Request-Id		"Always set: reuse inbound value or generate"
 //	@Header			500						{string}	X-Correlation-Id	"Always set: reuse inbound value or generate"
 //	@Security		PermissionAuth
-//	@Router			/api/v1/payment-links/{token}/checkout-sessions [post]
+//	@Router			/api/v1/payment-links/{payment_link_token}/checkout-sessions [post]
 func (rs *resource) CreateCheckoutSession(c *gin.Context) {
 	input, ok := toCreateCheckoutSessionInput(c)
 	if !ok {

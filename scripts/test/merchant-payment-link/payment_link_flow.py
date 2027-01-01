@@ -63,7 +63,7 @@ def execute(
         issued = valid_uuid(data.get("id"))
         session.remember(STATE_LINK, issued)
         if token_output:
-            token = data.get("public_token")
+            token = data.get("payment_link_token")
             if not isinstance(token, str) or not token or "\n" in token or "\r" in token:
                 raise FlowError("The API did not return a usable payment link token.")
             secure_output(Path(token_output), token.encode("utf-8") + b"\n")

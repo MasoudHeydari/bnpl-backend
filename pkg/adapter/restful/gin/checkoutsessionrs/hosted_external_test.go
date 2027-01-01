@@ -21,20 +21,20 @@ func TestRegisterCustomerToken_RoutesAreRegisteredWithoutAuthMiddleware(t *testi
 
 	routes := engine.Routes()
 	want := []string{
-		"GET /api/v1/checkout-sessions/:token",
-		"PUT /api/v1/checkout-sessions/:token/selection",
-		"GET /api/v1/checkout-sessions/:token/return",
-		"GET /api/v1/checkout-sessions/:token/confirmation-status",
-		"POST /api/v1/checkout-sessions/:token/otp-challenges",
-		"POST /api/v1/checkout-sessions/:token/confirm",
-		"POST /api/v1/checkout-sessions/:token/cancel",
+		"GET /api/v1/checkout-sessions/:checkout_session_token",
+		"PUT /api/v1/checkout-sessions/:checkout_session_token/selection",
+		"GET /api/v1/checkout-sessions/:checkout_session_token/return",
+		"GET /api/v1/checkout-sessions/:checkout_session_token/confirmation-status",
+		"POST /api/v1/checkout-sessions/:checkout_session_token/otp-challenges",
+		"POST /api/v1/checkout-sessions/:checkout_session_token/confirm",
+		"POST /api/v1/checkout-sessions/:checkout_session_token/cancel",
 	}
 
 	for _, route := range want {
 		require.True(t, hasRoute(routes, route), "missing route %s", route)
 	}
 
-	require.False(t, hasRoute(routes, "POST /api/v1/checkout-sessions/:token/start"))
+	require.False(t, hasRoute(routes, "POST /api/v1/checkout-sessions/:checkout_session_token/start"))
 }
 
 func TestRegisterCustomerToken_ConfirmRejectsMissingOTPBeforeUseCase(t *testing.T) {

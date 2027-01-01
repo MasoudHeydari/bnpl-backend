@@ -80,7 +80,7 @@ func TestBind_ValidationErrorsUseJSONFieldNames(t *testing.T) {
 
 	type partnerShapeRequest struct {
 		ExternalOutletID string `json:"external_outlet_id" binding:"required"`
-		MerchantOrderID       string `json:"merchant_order_id" binding:"required"`
+		MerchantOrderID  string `json:"merchant_order_id" binding:"required"`
 	}
 
 	c, w := newBindContext(`{"merchant_order_id":"order-1"}`, "trace-bind-json")
@@ -493,4 +493,26 @@ func TestSerErr_RateLimitSetsRetryAfter(t *testing.T) {
 	require.NotNil(t, response.Details)
 	require.NotNil(t, response.Details.RetryAfterSeconds)
 	require.Equal(t, seconds, *response.Details.RetryAfterSeconds)
+}
+
+func TestSerErr_CheckoutNotFoundUsesAddressedIdentifier(t *testing.T) {
+	for _, name := range []string{"checkout_session_token", "checkout_session_id"} {
+		t.Run(name, func(t *testing.T) {
+			c, w := newBindContext("", "trace-identifier")
+			c.Params = gin.Params{{Key: name, Value: "synthetic-address"}}
+			err := cerr.NewPublic(
+				cerr.CodeResourceNotFound,
+				"error.checkout_session_not_found",
+				nil,
+				cerr.Details{Fields: []string{"checkout_session_id"}},
+			)
+			SerErr(c, err)
+
+			require.Equal(t, http.StatusNotFound, w.Code)
+			var response ErrorResponse
+			require.NoError(t, json.Unmarshal(w.Body.Bytes(), &response))
+			require.Equal(t, []string{name}, response.Details.Fields)
+			require.Equal(t, []string{"checkout_session_id"}, err.Details.Fields)
+		})
+	}
 }

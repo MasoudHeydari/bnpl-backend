@@ -61,7 +61,7 @@ type createResponse struct {
 	PurchaseChannel    model.PurchaseChannel           `json:"purchase_channel" example:"payment_link"`
 	Version            int64                           `json:"version" example:"1"`
 	Status             model.MerchantPaymentLinkStatus `json:"status" example:"active"`
-	PublicToken        string                          `json:"public_token" example:"mpl_example"`
+	PublicToken        string                          `json:"payment_link_token" example:"mpl_example"`
 	ValidFrom          time.Time                       `json:"valid_from" example:"2026-08-09T12:00:00Z"`
 	ExpiresAt          time.Time                       `json:"token_replayable_until" example:"2026-08-10T12:00:00Z"`
 	Replayed           bool                            `json:"replayed" example:"false"`
@@ -83,7 +83,7 @@ type rotateResponse struct {
 	ExternalMerchantID model.ExternalMerchantID        `json:"external_merchant_id" example:"8e1a2b3c-4d5e-4f6a-8b7c-9d0e1f2a3b4c" format:"uuid"`
 	Version            int64                           `json:"version" example:"2"`
 	Status             model.MerchantPaymentLinkStatus `json:"status" example:"active"`
-	PublicToken        string                          `json:"public_token" example:"mpl_example"`
+	PublicToken        string                          `json:"payment_link_token" example:"mpl_example"`
 	ValidFrom          time.Time                       `json:"valid_from" example:"2026-08-09T12:00:00Z"`
 	Retiring           *retiringLinkResponse           `json:"retiring,omitempty"`
 	ExpiresAt          time.Time                       `json:"token_replayable_until" example:"2026-08-10T12:00:00Z"`

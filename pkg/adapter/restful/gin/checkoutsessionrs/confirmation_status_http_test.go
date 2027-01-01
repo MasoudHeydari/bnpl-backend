@@ -30,7 +30,7 @@ func TestGetHostedConfirmationStatus_HTTPEnvelope(t *testing.T) {
 	engine := gin.New()
 	group := engine.Group("/api/v1/checkout-sessions")
 	group.Use(middleware.HostedExternalHardening())
-	group.GET("/:token/confirmation-status", func(c *gin.Context) {
+	group.GET("/:checkout_session_token/confirmation-status", func(c *gin.Context) {
 		parsed, ok := checkoutTokenParam(c)
 		if !ok {
 			return
@@ -69,7 +69,7 @@ func TestGetHostedConfirmationStatus_HTTPEnvelope(t *testing.T) {
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &envelope))
 	data, ok := envelope["data"].(map[string]any)
 	require.True(t, ok)
-	require.Equal(t, token.String(), data["checkout_session_id"])
+	require.Equal(t, token.String(), data["checkout_session_token"])
 	require.Equal(t, "processing", data["status"])
 	require.Equal(t, "processing", data["confirmation_status"])
 	require.Equal(t, "wait", data["next_action"])
@@ -105,5 +105,9 @@ func TestGetHostedConfirmationStatus_RejectsMalformedToken(t *testing.T) {
 	engine.ServeHTTP(rec, req)
 
 	require.Equal(t, http.StatusUnprocessableEntity, rec.Code)
+	var response serdser.ErrorResponse
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &response))
+	require.Equal(t, []string{"checkout_session_token"}, response.Details.Fields)
+	require.Equal(t, []string{"checkout_session_token"}, response.Details.Violations[0].Fields)
 	require.Equal(t, "no-store", rec.Header().Get("Cache-Control"))
 }

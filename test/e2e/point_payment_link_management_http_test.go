@@ -65,7 +65,7 @@ func TestE2E_PointPaymentLinkManagementHTTP(t *testing.T) {
 	require.False(t, list.Data[0].PreviewOnly)
 	require.Contains(t, listed.Body.String(), `"preview_only":false`)
 	require.Nil(t, list.Data[0].ExternalOutletID)
-	require.NotContains(t, listed.Body.String(), "public_token")
+	require.NotContains(t, listed.Body.String(), "payment_link_token")
 
 	got := fx.getJSON(t, "/api/v1/merchant/payment-links/"+fx.linkID.String(), read, http.StatusOK)
 	var current merchantpaymentlinkrs.GetSuccessSchema
@@ -74,7 +74,7 @@ func TestE2E_PointPaymentLinkManagementHTTP(t *testing.T) {
 	require.False(t, current.Data.PreviewOnly)
 	require.Contains(t, got.Body.String(), `"preview_only":false`)
 	require.Equal(t, fx.revision, current.Data.ActivationRevision)
-	require.NotContains(t, got.Body.String(), "public_token")
+	require.NotContains(t, got.Body.String(), "payment_link_token")
 
 	fx.getJSON(t, "/api/v1/merchant/payment-links?acceptance_point_id="+fx.point.String(), selected, http.StatusForbidden)
 	fx.getJSON(t, "/api/v1/merchant/payment-links/"+fx.linkID.String(), selected, http.StatusForbidden)
@@ -126,7 +126,7 @@ func TestE2E_PointPaymentLinkManagementHTTP(t *testing.T) {
 	for _, version := range versions.Data {
 		require.False(t, version.PreviewOnly)
 	}
-	require.NotContains(t, history.Body.String(), "public_token")
+	require.NotContains(t, history.Body.String(), "payment_link_token")
 	require.Contains(t, history.Body.String(), `"preview_only":false`)
 
 	revoked := fx.postJSON(
@@ -172,7 +172,7 @@ func TestE2E_PointPaymentLinkManagementHTTP(t *testing.T) {
 	for _, version := range versions.Data {
 		require.False(t, version.PreviewOnly)
 	}
-	require.NotContains(t, historyAfter.Body.String(), "public_token")
+	require.NotContains(t, historyAfter.Body.String(), "payment_link_token")
 	require.Contains(t, historyAfter.Body.String(), `"preview_only":false`)
 
 	reissued := fx.postJSON(

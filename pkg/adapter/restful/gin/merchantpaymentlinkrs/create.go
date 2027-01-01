@@ -12,7 +12,7 @@ import (
 //	@Summary		Create merchant payment link
 //	@Description	Creates a payment link for either an authorized Outlet, or an exact active Acceptance Point when outlet-free checkout is available.
 //	@Description	Merchant and ownership come from the trusted workspace, not the actor subject or request body. For a Point supply acceptance_point_id and expected_activation_revision only; omit external_outlet_id and plan identifiers. Point requires ALL_OUTLETS scope and at least one valid current governed plan. For an Outlet supply external_outlet_id only and omit both Point fields. A published Point link is not a preview; financial confirmation separately checks current eligibility and readiness.
-//	@Description	Requires bnpl:merchantpaymentlinks:manage:merchant. No terminal/API key; public_token is show-once.
+//	@Description	Requires bnpl:merchantpaymentlinks:manage:merchant. No terminal/API key; payment_link_token is show-once.
 //	@Description	Idempotent per merchant and Idempotency-Key within the replay window; authorization and readiness are rechecked. Published Point links use the same List, Get, Rotate, Revoke and History routes with ALL_OUTLETS scope. Rotation inherits the exact published Point activation revision and revalidates readiness; it never binds a plan.
 //	@Tags			Merchant Payment Links
 //	@Accept			json
@@ -21,7 +21,7 @@ import (
 //	@Param			x-auth-tenant-id	header		string					true	"Authenticated tenant UUID"																						format(uuid)
 //	@Param			x-auth-context-id	header		string					true	"Authenticated business-context UUID"																			format(uuid)
 //	@Param			x-auth-permissions	header		string					true	"Comma-separated gateway permissions"																			example(bnpl:merchantpaymentlinks:manage:merchant)
-//	@Param			Idempotency-Key		header		string					true	"Idempotency token; retries with the same key return the same public_token"
+//	@Param			Idempotency-Key		header		string					true	"Idempotency token; retries with the same key return the same payment_link_token"
 //	@Param			X-Trace-Id			header		string					false	"Optional; reused when present otherwise generated. Always returned."
 //	@Param			X-Request-Id		header		string					false	"Optional; reused when present otherwise generated. Always returned."
 //	@Param			X-Correlation-Id	header		string					false	"Optional; reused when present otherwise generated. Always returned."

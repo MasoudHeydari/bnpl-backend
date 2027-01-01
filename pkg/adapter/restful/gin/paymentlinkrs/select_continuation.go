@@ -11,7 +11,7 @@ import (
 //	@Tags		Payment Links
 //	@Accept		json
 //	@Produce		json
-//	@Param		session_token	path	string			true	"Checkout session public token (cs_...)"
+//	@Param		checkout_session_token	path	string			true	"Checkout session public token (cs_...)"
 //	@Param		body		body	selectSelectionRequest	true	"Point: plan_version_id only; Outlet: credit_kind only; expected_evaluation_generation required"
 //	@Param		x-auth-subject-id	header	string	true	"Authenticated Identity Service subject UUID"	format(uuid)
 //	@Param		x-auth-tenant-id	header	string	true	"Authenticated tenant UUID"	format(uuid)
@@ -42,7 +42,7 @@ import (
 //	@Header		422	{string}	X-Request-Id	"Always set: reuse inbound value or generate"
 //	@Header		422	{string}	X-Correlation-Id	"Always set: reuse inbound value or generate"
 //	@Security		PermissionAuth
-//	@Router		/api/v1/payment-links/checkout-sessions/{session_token}/selection [put]
+//	@Router		/api/v1/payment-links/checkout-sessions/{checkout_session_token}/selection [put]
 func (rs *resource) SelectContinuation(c *gin.Context) {
 	rs.SelectSelection(c)
 }

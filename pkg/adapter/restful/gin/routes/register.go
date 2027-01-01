@@ -57,7 +57,7 @@ import (
 //     the authenticated terminal (online|pos). Gateway-provided
 //     SubjectID/Permissions never control Partner Merchant identity or
 //     permissions. The full AuthContext.Attach chain is not applied.
-//   - /api/v1/checkout-sessions/:token is the unauthenticated customer checkout
+//   - /api/v1/checkout-sessions/:checkout_session_token is the unauthenticated customer checkout
 //     surface (sibling of AuthContext.Attach, not nested under it). The public
 //     checkout token and SMS OTP are the credentials.
 //   - every other /api/v1 route is guarded by the gateway AuthContext.Attach

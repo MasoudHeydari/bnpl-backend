@@ -11,7 +11,7 @@ import (
 //
 //	@Summary		List merchant payment link history
 //	@Description	Returns version history for the authorized Outlet or published Point root chain. Point requires ALL_OUTLETS scope; unpublished Point links are excluded. Empty list is 200 when history is empty.
-//	@Description	Requires bnpl:merchantpaymentlinks:read:merchant. Never returns public_token plaintext.
+//	@Description	Requires bnpl:merchantpaymentlinks:read:merchant. Never returns payment_link_token plaintext.
 //	@Tags			Merchant Payment Links
 //	@Produce		json
 //	@Param			payment_link_id					path		string					true	"Payment link id (any version in the root chain)"																	format(uuid)

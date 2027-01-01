@@ -35,12 +35,12 @@ def main(argv: list[str] | None = None) -> None:
         if name == "idempotent-replay":
             original, payload = prepare(args, client, headers)
             replay = data(client, "POST", PARTNER, payload, headers, (200,))
-            if session(original.get("checkout_session_id")) != session(replay.get("checkout_session_id")):
+            if session(original.get("checkout_session_token")) != session(replay.get("checkout_session_token")):
                 raise CheckoutError("replay changed the checkout session")
         elif name in {"denied-plan", "insufficient-credit", "over-merchant-cap"}:
             kind = credit_kind(args)
             created, _ = prepare(args, client, headers)
-            token = session(created.get("checkout_session_id"))
+            token = session(created.get("checkout_session_token"))
             response = choose(client, HOSTED + token, kind, gen(created))
             offer = response.get("offer") or {}
             reason = offer.get("reason") or {}

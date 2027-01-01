@@ -7,15 +7,15 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
 )
 
-// SelectSelection handles PUT .../checkout-sessions/{session_token}/selection.
+// SelectSelection handles PUT .../checkout-sessions/{checkout_session_token}/selection.
 //
 //	@Summary		Select payment-link financing
 //	@Description	Authenticated Point: send only plan_version_id (exact current eligible UUID); Outlet: send only credit_kind (pay_in_installments or pay_next_month). Both require expected_evaluation_generation from the latest session response. A success returns an Offer or safe denial; Point selection consumes the generation and exact replay returns the same Decision. A stale generation or unavailable plan conflicts (409); ambiguous or incomplete selection fails validation (422). Unknown fields or malformed JSON fail (400). No OTP.
 //	@Tags			Payment Links
 //	@Accept			json
 //	@Produce		json
-//	@Param			token					path		string						true	"Public payment-link token"
-//	@Param			session_token			path		string						true	"Checkout session public token (cs_...)"
+//	@Param			payment_link_token					path		string						true	"Public payment-link token"
+//	@Param			checkout_session_token			path		string						true	"Checkout session public token (cs_...)"
 //	@Param			x-auth-subject-id		header		string						true	"Authenticated Identity Service subject UUID"	format(uuid)
 //	@Param			x-auth-tenant-id		header		string						true	"Authenticated tenant UUID"					format(uuid)
 //	@Param			x-auth-context-id		header		string						true	"Authenticated business-context UUID"		format(uuid)
@@ -57,7 +57,7 @@ import (
 //	@Header			500						{string}	X-Request-Id		"Always set: reuse inbound value or generate"
 //	@Header			500						{string}	X-Correlation-Id	"Always set: reuse inbound value or generate"
 //	@Security		PermissionAuth
-//	@Router			/api/v1/payment-links/{token}/checkout-sessions/{session_token}/selection [put]
+//	@Router			/api/v1/payment-links/{payment_link_token}/checkout-sessions/{checkout_session_token}/selection [put]
 func (rs *resource) SelectSelection(c *gin.Context) {
 	if rs.trySelectPointCheckout(c) {
 		return

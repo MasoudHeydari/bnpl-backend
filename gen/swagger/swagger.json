@@ -27333,7 +27333,7 @@
                 }
             }
         },
-        "/api/v1/checkout-sessions/{token}": {
+        "/api/v1/checkout-sessions/{checkout_session_token}": {
             "get": {
                 "description": "Unauthenticated read-only hosted page projection. Returns merchant display name, amount, evaluation_generation, the prepared privacy-safe offer (when available), and the masked verification destination. Never creates a Decision, binds a customer, sends OTP, or calls Financial Core.",
                 "produces": [
@@ -27347,7 +27347,7 @@
                     {
                         "type": "string",
                         "description": "Public checkout session token (cs_\u003c64 hex\u003e)",
-                        "name": "token",
+                        "name": "checkout_session_token",
                         "in": "path",
                         "required": true
                     }
@@ -27436,9 +27436,9 @@
                 }
             }
         },
-        "/api/v1/checkout-sessions/{token}/cancel": {
+        "/api/v1/checkout-sessions/{checkout_session_token}/cancel": {
             "post": {
-                "description": "Cancels an open checkout when no submitted or ambiguous payment prevents cancellation.\nReturns the pre-registered merchant return URL with checkout_session_id and merchant state.",
+                "description": "Cancels an open checkout when no submitted or ambiguous payment prevents cancellation.\nReturns the pre-registered merchant return URL with checkout_session_token and merchant state.",
                 "produces": [
                     "application/json"
                 ],
@@ -27468,7 +27468,7 @@
                     {
                         "type": "string",
                         "description": "Public checkout session token (cs_\u003c64 hex\u003e)",
-                        "name": "token",
+                        "name": "checkout_session_token",
                         "in": "path",
                         "required": true
                     }
@@ -27577,7 +27577,7 @@
                 }
             }
         },
-        "/api/v1/checkout-sessions/{token}/confirm": {
+        "/api/v1/checkout-sessions/{checkout_session_token}/confirm": {
             "post": {
                 "description": "Unauthenticated. Verifies the SMS code, then runs Confirm \u0026 Pay for the customer bound to the checkout. A stale evaluation_generation returns reconfirm_required with the refreshed offer.",
                 "consumes": [
@@ -27594,7 +27594,7 @@
                     {
                         "type": "string",
                         "description": "Public checkout session token (cs_\u003c64 hex\u003e)",
-                        "name": "token",
+                        "name": "checkout_session_token",
                         "in": "path",
                         "required": true
                     },
@@ -27759,7 +27759,7 @@
                 }
             }
         },
-        "/api/v1/checkout-sessions/{token}/confirmation-status": {
+        "/api/v1/checkout-sessions/{checkout_session_token}/confirmation-status": {
             "get": {
                 "description": "Unauthenticated token API. Read-only projection of durable confirmation state after an inconclusive Confirm. Never starts a Saga, creates a Contract/PaymentAttempt, calls Financial Core, or mutates state. Does not expose payment URLs, Contract IDs, Saga IDs, or Financial Core identifiers.",
                 "produces": [
@@ -27773,7 +27773,7 @@
                     {
                         "type": "string",
                         "description": "Public checkout session token (cs_\u003c64 hex\u003e)",
-                        "name": "token",
+                        "name": "checkout_session_token",
                         "in": "path",
                         "required": true
                     }
@@ -27862,7 +27862,7 @@
                 }
             }
         },
-        "/api/v1/checkout-sessions/{token}/otp-challenges": {
+        "/api/v1/checkout-sessions/{checkout_session_token}/otp-challenges": {
             "post": {
                 "description": "Unauthenticated token API. Issues or idempotently returns the current SMS OTP for initial verification or payment continuation. Never prepares offers, never creates financial operations, and never calls Financial Core. Does not send SMS while an unused OTP is valid or while the original issuance window is still active.",
                 "consumes": [
@@ -27879,7 +27879,7 @@
                     {
                         "type": "string",
                         "description": "Public checkout session token (cs_\u003c64 hex\u003e)",
-                        "name": "token",
+                        "name": "checkout_session_token",
                         "in": "path",
                         "required": true
                     },
@@ -27997,7 +27997,7 @@
                 }
             }
         },
-        "/api/v1/checkout-sessions/{token}/return": {
+        "/api/v1/checkout-sessions/{checkout_session_token}/return": {
             "get": {
                 "description": "Unauthenticated browser navigation only. Redirects to the merchant ReturnURL persisted at checkout creation. Never accepts a destination URL from the request. Browser arrival is NOT payment or order-fulfillment authority — merchants must trust Partner Inquiry status=completed.",
                 "produces": [
@@ -28011,7 +28011,7 @@
                     {
                         "type": "string",
                         "description": "Public checkout session token (cs_\u003c64 hex\u003e)",
-                        "name": "token",
+                        "name": "checkout_session_token",
                         "in": "path",
                         "required": true
                     }
@@ -28100,7 +28100,7 @@
                 }
             }
         },
-        "/api/v1/checkout-sessions/{token}/selection": {
+        "/api/v1/checkout-sessions/{checkout_session_token}/selection": {
             "put": {
                 "description": "Customer selection that resolves the financing plan, creates the Decision/Offer, and sets SelectedCreditKind. Same-kind PUT is idempotent; a different kind bumps evaluation_generation once.",
                 "consumes": [
@@ -28117,7 +28117,7 @@
                     {
                         "type": "string",
                         "description": "Public checkout session token (cs_\u003c64 hex\u003e)",
-                        "name": "token",
+                        "name": "checkout_session_token",
                         "in": "path",
                         "required": true
                     },
@@ -37458,7 +37458,7 @@
                         "PermissionAuth": []
                     }
                 ],
-                "description": "Returns current payment-link versions for authorized Outlets and published Point links for the same merchant with ALL_OUTLETS scope. Point drafts and unpublished preview links are excluded. Optional point_id filters only the exact Point with ALL_OUTLETS scope. Empty results return 200.\nRequires bnpl:merchantpaymentlinks:read:merchant. Never returns public_token plaintext.",
+                "description": "Returns current payment-link versions for authorized Outlets and published Point links for the same merchant with ALL_OUTLETS scope. Point drafts and unpublished preview links are excluded. Optional point_id filters only the exact Point with ALL_OUTLETS scope. Empty results return 200.\nRequires bnpl:merchantpaymentlinks:read:merchant. Never returns payment_link_token plaintext.",
                 "produces": [
                     "application/json"
                 ],
@@ -37634,7 +37634,7 @@
                         "PermissionAuth": []
                     }
                 ],
-                "description": "Creates a payment link for either an authorized Outlet, or an exact active Acceptance Point when outlet-free checkout is available.\nMerchant and ownership come from the trusted workspace, not the actor subject or request body. For a Point supply acceptance_point_id and expected_activation_revision only; omit external_outlet_id and plan identifiers. Point requires ALL_OUTLETS scope and at least one valid current governed plan. For an Outlet supply external_outlet_id only and omit both Point fields. A published Point link is not a preview; financial confirmation separately checks current eligibility and readiness.\nRequires bnpl:merchantpaymentlinks:manage:merchant. No terminal/API key; public_token is show-once.\nIdempotent per merchant and Idempotency-Key within the replay window; authorization and readiness are rechecked. Published Point links use the same List, Get, Rotate, Revoke and History routes with ALL_OUTLETS scope. Rotation inherits the exact published Point activation revision and revalidates readiness; it never binds a plan.",
+                "description": "Creates a payment link for either an authorized Outlet, or an exact active Acceptance Point when outlet-free checkout is available.\nMerchant and ownership come from the trusted workspace, not the actor subject or request body. For a Point supply acceptance_point_id and expected_activation_revision only; omit external_outlet_id and plan identifiers. Point requires ALL_OUTLETS scope and at least one valid current governed plan. For an Outlet supply external_outlet_id only and omit both Point fields. A published Point link is not a preview; financial confirmation separately checks current eligibility and readiness.\nRequires bnpl:merchantpaymentlinks:manage:merchant. No terminal/API key; payment_link_token is show-once.\nIdempotent per merchant and Idempotency-Key within the replay window; authorization and readiness are rechecked. Published Point links use the same List, Get, Rotate, Revoke and History routes with ALL_OUTLETS scope. Rotation inherits the exact published Point activation revision and revalidates readiness; it never binds a plan.",
                 "consumes": [
                     "application/json"
                 ],
@@ -37680,7 +37680,7 @@
                     },
                     {
                         "type": "string",
-                        "description": "Idempotency token; retries with the same key return the same public_token",
+                        "description": "Idempotency token; retries with the same key return the same payment_link_token",
                         "name": "Idempotency-Key",
                         "in": "header",
                         "required": true
@@ -37924,7 +37924,7 @@
                         "PermissionAuth": []
                     }
                 ],
-                "description": "Returns one authorized Outlet link version or published Point link version of the authenticated merchant. Point requires ALL_OUTLETS scope; unpublished Point links are excluded. Never returns public_token plaintext.\nRequires bnpl:merchantpaymentlinks:read:merchant.",
+                "description": "Returns one authorized Outlet link version or published Point link version of the authenticated merchant. Point requires ALL_OUTLETS scope; unpublished Point links are excluded. Never returns payment_link_token plaintext.\nRequires bnpl:merchantpaymentlinks:read:merchant.",
                 "produces": [
                     "application/json"
                 ],
@@ -38103,7 +38103,7 @@
                         "PermissionAuth": []
                     }
                 ],
-                "description": "Returns version history for the authorized Outlet or published Point root chain. Point requires ALL_OUTLETS scope; unpublished Point links are excluded. Empty list is 200 when history is empty.\nRequires bnpl:merchantpaymentlinks:read:merchant. Never returns public_token plaintext.",
+                "description": "Returns version history for the authorized Outlet or published Point root chain. Point requires ALL_OUTLETS scope; unpublished Point links are excluded. Empty list is 200 when history is empty.\nRequires bnpl:merchantpaymentlinks:read:merchant. Never returns payment_link_token plaintext.",
                 "produces": [
                     "application/json"
                 ],
@@ -38461,7 +38461,7 @@
                         "PermissionAuth": []
                     }
                 ],
-                "description": "Issues a new public_token version of the authorized Outlet or published Point link; previous active version becomes retiring for the grace window. Point requires ALL_OUTLETS scope and inherits the exact activation revision of the existing chain. Current publication prerequisites are rechecked; no plan is supplied or bound.\nShow-once public_token. Idempotent per logical link and Idempotency-Key; grace mismatch on same key is 409.\nRequires bnpl:merchantpaymentlinks:manage:merchant.",
+                "description": "Issues a new payment_link_token version of the authorized Outlet or published Point link; previous active version becomes retiring for the grace window. Point requires ALL_OUTLETS scope and inherits the exact activation revision of the existing chain. Current publication prerequisites are rechecked; no plan is supplied or bound.\nShow-once payment_link_token. Idempotent per logical link and Idempotency-Key; grace mismatch on same key is 409.\nRequires bnpl:merchantpaymentlinks:manage:merchant.",
                 "consumes": [
                     "application/json"
                 ],
@@ -38515,7 +38515,7 @@
                     },
                     {
                         "type": "string",
-                        "description": "Idempotency token; retries with the same key return the same public_token",
+                        "description": "Idempotency token; retries with the same key return the same payment_link_token",
                         "name": "Idempotency-Key",
                         "in": "header",
                         "required": true
@@ -39615,7 +39615,7 @@
                 }
             }
         },
-        "/api/v1/partner/checkout-sessions/{checkout_session_id}": {
+        "/api/v1/partner/checkout-sessions/{checkout_session_token}": {
             "get": {
                 "security": [
                     {
@@ -39623,7 +39623,7 @@
                         "TerminalID": []
                     }
                 ],
-                "description": "Authoritative BNPL outcome inquiry for a checkout owned by the authenticated merchant.\nReturns checkout_session_id, merchant_order_id, status, amount_minor, currency, verification_deadline_at when verify_pending, and completed_at/completion_method when completed (verified_at only for merchant_verified).\nRead-only: never mutates checkout state, never verifies, and never enqueues lifecycle events. Browser return parameters are never payment confirmation.\nDoes not expose customer credit, installment offers, provider selection, or Financial Core payment identifiers.",
+                "description": "Authoritative BNPL outcome inquiry for a checkout owned by the authenticated merchant.\nReturns checkout_session_token, merchant_order_id, status, amount_minor, currency, verification_deadline_at when verify_pending, and completed_at/completion_method when completed (verified_at only for merchant_verified).\nRead-only: never mutates checkout state, never verifies, and never enqueues lifecycle events. Browser return parameters are never payment confirmation.\nDoes not expose customer credit, installment offers, provider selection, or Financial Core payment identifiers.",
                 "produces": [
                     "application/json"
                 ],
@@ -39667,7 +39667,7 @@
                     {
                         "type": "string",
                         "description": "Public checkout session token (cs_\u003c64 hex\u003e)",
-                        "name": "checkout_session_id",
+                        "name": "checkout_session_token",
                         "in": "path",
                         "required": true
                     }
@@ -39816,7 +39816,7 @@
                 }
             }
         },
-        "/api/v1/partner/checkout-sessions/{checkout_session_id}/cancel": {
+        "/api/v1/partner/checkout-sessions/{checkout_session_token}/cancel": {
             "post": {
                 "security": [
                     {
@@ -39868,7 +39868,7 @@
                     {
                         "type": "string",
                         "description": "Public checkout session token (cs_\u003c64 hex\u003e)",
-                        "name": "checkout_session_id",
+                        "name": "checkout_session_token",
                         "in": "path",
                         "required": true
                     }
@@ -40017,7 +40017,7 @@
                 }
             }
         },
-        "/api/v1/partner/checkout-sessions/{checkout_session_id}/credit-kind": {
+        "/api/v1/partner/checkout-sessions/{checkout_session_token}/credit-kind": {
             "put": {
                 "security": [
                     {
@@ -40025,7 +40025,7 @@
                         "TerminalID": []
                     }
                 ],
-                "description": "Stores PreferredCreditKind only. Never bumps evaluation_generation, clears a Decision, or prepares an Offer. Path kept for Partner API stability; customer selection is PUT /api/v1/checkout-sessions/{token}/selection.",
+                "description": "Stores PreferredCreditKind only. Never bumps evaluation_generation, clears a Decision, or prepares an Offer. Path kept for Partner API stability; customer selection is PUT /api/v1/checkout-sessions/{checkout_session_token}/selection.",
                 "consumes": [
                     "application/json"
                 ],
@@ -40072,7 +40072,7 @@
                     {
                         "type": "string",
                         "description": "Public checkout session token (cs_\u003c64 hex\u003e)",
-                        "name": "checkout_session_id",
+                        "name": "checkout_session_token",
                         "in": "path",
                         "required": true
                     },
@@ -40230,7 +40230,7 @@
                 }
             }
         },
-        "/api/v1/partner/checkout-sessions/{checkout_session_id}/verify": {
+        "/api/v1/partner/checkout-sessions/{checkout_session_token}/verify": {
             "post": {
                 "security": [
                     {
@@ -40285,7 +40285,7 @@
                     {
                         "type": "string",
                         "description": "Public checkout session token (cs_\u003c64 hex\u003e)",
-                        "name": "checkout_session_id",
+                        "name": "checkout_session_token",
                         "in": "path",
                         "required": true
                     },
@@ -40618,7 +40618,7 @@
                 }
             }
         },
-        "/api/v1/payment-links/checkout-sessions/{session_token}": {
+        "/api/v1/payment-links/checkout-sessions/{checkout_session_token}": {
             "get": {
                 "security": [
                     {
@@ -40637,7 +40637,7 @@
                     {
                         "type": "string",
                         "description": "Checkout session public token (cs_...)",
-                        "name": "session_token",
+                        "name": "checkout_session_token",
                         "in": "path",
                         "required": true
                     },
@@ -40758,7 +40758,7 @@
                 }
             }
         },
-        "/api/v1/payment-links/checkout-sessions/{session_token}/cancel": {
+        "/api/v1/payment-links/checkout-sessions/{checkout_session_token}/cancel": {
             "post": {
                 "security": [
                     {
@@ -40777,7 +40777,7 @@
                     {
                         "type": "string",
                         "description": "Checkout session public token (cs_...)",
-                        "name": "session_token",
+                        "name": "checkout_session_token",
                         "in": "path",
                         "required": true
                     },
@@ -40978,7 +40978,7 @@
                 }
             }
         },
-        "/api/v1/payment-links/checkout-sessions/{session_token}/confirm": {
+        "/api/v1/payment-links/checkout-sessions/{checkout_session_token}/confirm": {
             "post": {
                 "security": [
                     {
@@ -41000,7 +41000,7 @@
                     {
                         "type": "string",
                         "description": "Checkout session public token (cs_...)",
-                        "name": "session_token",
+                        "name": "checkout_session_token",
                         "in": "path",
                         "required": true
                     },
@@ -41157,7 +41157,7 @@
                 }
             }
         },
-        "/api/v1/payment-links/checkout-sessions/{session_token}/selection": {
+        "/api/v1/payment-links/checkout-sessions/{checkout_session_token}/selection": {
             "put": {
                 "security": [
                     {
@@ -41179,7 +41179,7 @@
                     {
                         "type": "string",
                         "description": "Checkout session public token (cs_...)",
-                        "name": "session_token",
+                        "name": "checkout_session_token",
                         "in": "path",
                         "required": true
                     },
@@ -41349,7 +41349,7 @@
                 }
             }
         },
-        "/api/v1/payment-links/{token}": {
+        "/api/v1/payment-links/{payment_link_token}": {
             "get": {
                 "description": "Returns merchant/presence display info for a usable payment link token.\nNo customer credit facts. Only published links resolve; preview_only is false. Publication does not guarantee purchase eligibility or financial readiness. Active and retiring-within-grace tokens resolve; revoked/expired return 404.",
                 "produces": [
@@ -41363,7 +41363,7 @@
                     {
                         "type": "string",
                         "description": "Public payment-link token",
-                        "name": "token",
+                        "name": "payment_link_token",
                         "in": "path",
                         "required": true
                     },
@@ -41514,7 +41514,7 @@
                 }
             }
         },
-        "/api/v1/payment-links/{token}/checkout-sessions": {
+        "/api/v1/payment-links/{payment_link_token}/checkout-sessions": {
             "post": {
                 "security": [
                     {
@@ -41536,7 +41536,7 @@
                     {
                         "type": "string",
                         "description": "Public payment-link token",
-                        "name": "token",
+                        "name": "payment_link_token",
                         "in": "path",
                         "required": true
                     },
@@ -41791,7 +41791,7 @@
                 }
             }
         },
-        "/api/v1/payment-links/{token}/checkout-sessions/{session_token}": {
+        "/api/v1/payment-links/{payment_link_token}/checkout-sessions/{checkout_session_token}": {
             "get": {
                 "security": [
                     {
@@ -41810,14 +41810,14 @@
                     {
                         "type": "string",
                         "description": "Public payment-link token",
-                        "name": "token",
+                        "name": "payment_link_token",
                         "in": "path",
                         "required": true
                     },
                     {
                         "type": "string",
                         "description": "Checkout session public token (cs_...)",
-                        "name": "session_token",
+                        "name": "checkout_session_token",
                         "in": "path",
                         "required": true
                     },
@@ -41976,7 +41976,7 @@
                 }
             }
         },
-        "/api/v1/payment-links/{token}/checkout-sessions/{session_token}/cancel": {
+        "/api/v1/payment-links/{payment_link_token}/checkout-sessions/{checkout_session_token}/cancel": {
             "post": {
                 "security": [
                     {
@@ -41995,14 +41995,14 @@
                     {
                         "type": "string",
                         "description": "Original public payment-link token",
-                        "name": "token",
+                        "name": "payment_link_token",
                         "in": "path",
                         "required": true
                     },
                     {
                         "type": "string",
                         "description": "Checkout session public token (cs_...)",
-                        "name": "session_token",
+                        "name": "checkout_session_token",
                         "in": "path",
                         "required": true
                     },
@@ -42203,7 +42203,7 @@
                 }
             }
         },
-        "/api/v1/payment-links/{token}/checkout-sessions/{session_token}/confirm": {
+        "/api/v1/payment-links/{payment_link_token}/checkout-sessions/{checkout_session_token}/confirm": {
             "post": {
                 "security": [
                     {
@@ -42225,14 +42225,14 @@
                     {
                         "type": "string",
                         "description": "Public payment-link token",
-                        "name": "token",
+                        "name": "payment_link_token",
                         "in": "path",
                         "required": true
                     },
                     {
                         "type": "string",
                         "description": "Checkout session public token (cs_...)",
-                        "name": "session_token",
+                        "name": "checkout_session_token",
                         "in": "path",
                         "required": true
                     },
@@ -42447,7 +42447,7 @@
                 }
             }
         },
-        "/api/v1/payment-links/{token}/checkout-sessions/{session_token}/selection": {
+        "/api/v1/payment-links/{payment_link_token}/checkout-sessions/{checkout_session_token}/selection": {
             "put": {
                 "security": [
                     {
@@ -42469,14 +42469,14 @@
                     {
                         "type": "string",
                         "description": "Public payment-link token",
-                        "name": "token",
+                        "name": "payment_link_token",
                         "in": "path",
                         "required": true
                     },
                     {
                         "type": "string",
                         "description": "Checkout session public token (cs_...)",
-                        "name": "session_token",
+                        "name": "checkout_session_token",
                         "in": "path",
                         "required": true
                     },
@@ -45937,7 +45937,7 @@
         "checkoutsessionrs.CancelResponseSchema": {
             "type": "object",
             "properties": {
-                "checkout_session_id": {
+                "checkout_session_token": {
                     "type": "string",
                     "example": "cs_0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
                 },
@@ -46085,7 +46085,7 @@
         "checkoutsessionrs.HostedConfirmationStatusResponseSchema": {
             "type": "object",
             "properties": {
-                "checkout_session_id": {
+                "checkout_session_token": {
                     "type": "string",
                     "example": "cs_0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
                 },
@@ -46265,7 +46265,7 @@
         "checkoutsessionrs.HostedExternalConfirmResponseSchema": {
             "type": "object",
             "properties": {
-                "checkout_session_id": {
+                "checkout_session_token": {
                     "type": "string",
                     "example": "cs_0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
                 },
@@ -46331,7 +46331,7 @@
                     "type": "integer",
                     "example": 120000000
                 },
-                "checkout_session_id": {
+                "checkout_session_token": {
                     "type": "string",
                     "example": "cs_0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
                 },
@@ -46446,7 +46446,7 @@
         "checkoutsessionrs.HostedExternalOTPResponseSchema": {
             "type": "object",
             "properties": {
-                "checkout_session_id": {
+                "checkout_session_token": {
                     "type": "string",
                     "example": "cs_0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
                 },
@@ -46603,8 +46603,8 @@
         "checkoutsessionrs.PartnerCreateResponseSchema": {
             "type": "object",
             "properties": {
-                "checkout_session_id": {
-                    "description": "CheckoutSessionID is the public opaque token (cs_\u003c64 hex\u003e), not the\ninternal UUID. The JSON field name stays checkout_session_id for partners.",
+                "checkout_session_token": {
+                    "description": "CheckoutSessionToken is the public opaque token (cs_\u003c64 hex\u003e), not the internal UUID.",
                     "type": "string",
                     "example": "cs_0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
                 },
@@ -46707,7 +46707,7 @@
         "checkoutsessionrs.SelectCreditKindResponseSchema": {
             "type": "object",
             "properties": {
-                "checkout_session_id": {
+                "checkout_session_token": {
                     "type": "string",
                     "example": "cs_0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
                 },
@@ -46765,7 +46765,7 @@
                     "type": "integer",
                     "example": 120000000
                 },
-                "checkout_session_id": {
+                "checkout_session_token": {
                     "type": "string",
                     "example": "cs_0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
                 },
@@ -46862,7 +46862,7 @@
         "checkoutsessionrs.VerifyByMerchantResponseSchema": {
             "type": "object",
             "properties": {
-                "checkout_session_id": {
+                "checkout_session_token": {
                     "type": "string",
                     "example": "cs_0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
                 },
@@ -46966,7 +46966,7 @@
         "checkoutsessionrs.selectSelectionResponse": {
             "type": "object",
             "properties": {
-                "checkout_session_id": {
+                "checkout_session_token": {
                     "type": "string",
                     "example": "cs_0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
                 },
@@ -51408,13 +51408,13 @@
                     "format": "uuid",
                     "example": "7f3d9a10-2b4c-4e5f-9a6b-1c2d3e4f5a6b"
                 },
+                "payment_link_token": {
+                    "type": "string",
+                    "example": "mpl_example"
+                },
                 "preview_only": {
                     "type": "boolean",
                     "example": false
-                },
-                "public_token": {
-                    "type": "string",
-                    "example": "mpl_example"
                 },
                 "purchase_channel": {
                     "allOf": [
@@ -51646,13 +51646,13 @@
                     "format": "uuid",
                     "example": "7f3d9a10-2b4c-4e5f-9a6b-1c2d3e4f5a6b"
                 },
+                "payment_link_token": {
+                    "type": "string",
+                    "example": "mpl_example"
+                },
                 "preview_only": {
                     "type": "boolean",
                     "example": false
-                },
-                "public_token": {
-                    "type": "string",
-                    "example": "mpl_example"
                 },
                 "replayed": {
                     "type": "boolean",

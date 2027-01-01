@@ -64,7 +64,7 @@ func TestMerchantPointLinkCreateAndReplay(t *testing.T) {
 		require.NotContains(t, result.Data, "financing_plan_version_id")
 		require.Equal(t, float64(2), result.Data["activation_revision"])
 		require.Equal(t, workspace.MerchantID.String(), result.Data["external_merchant_id"])
-		require.Equal(t, "test-point-token", result.Data["public_token"])
+		require.Equal(t, "test-point-token", result.Data["payment_link_token"])
 		require.Equal(t, status == http.StatusOK, result.Data["replayed"])
 		require.NotContains(t, result.Data, "external_outlet_id")
 		require.Equal(t, false, result.Data["preview_only"], "published type is independent of financial readiness")
@@ -128,7 +128,7 @@ func TestMerchantPointLinkRejectsAmbiguousAndUnauthorizedInputs(t *testing.T) {
 
 			rs.Create(c)
 			require.Equal(t, tt.want, w.Code, w.Body.String())
-			require.NotContains(t, w.Body.String(), "public_token")
+			require.NotContains(t, w.Body.String(), "payment_link_token")
 		})
 	}
 }

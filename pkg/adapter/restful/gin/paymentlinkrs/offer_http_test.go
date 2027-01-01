@@ -79,9 +79,9 @@ func offerHTTPRouter(t *testing.T, checkout *offerHTTPCheckout) (*gin.Engine, mo
 		c.Request = c.Request.WithContext(ctx)
 		c.Next()
 	})
-	engine.GET("/payment-links/:token/checkout-sessions/:session_token", rs.GetCheckoutSession)
-	engine.PUT("/payment-links/:token/checkout-sessions/:session_token/selection", rs.SelectSelection)
-	engine.POST("/payment-links/:token/checkout-sessions/:session_token/confirm", rs.Confirm)
+	engine.GET("/payment-links/:payment_link_token/checkout-sessions/:checkout_session_token", rs.GetCheckoutSession)
+	engine.PUT("/payment-links/:payment_link_token/checkout-sessions/:checkout_session_token/selection", rs.SelectSelection)
+	engine.POST("/payment-links/:payment_link_token/checkout-sessions/:checkout_session_token/confirm", rs.Confirm)
 
 	return engine, link.ID
 }

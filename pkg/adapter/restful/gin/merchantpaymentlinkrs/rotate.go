@@ -10,8 +10,8 @@ import (
 // Rotate handles POST /api/v1/merchant/payment-links/{payment_link_id}/rotate.
 //
 //	@Summary		Rotate merchant payment link token
-//	@Description	Issues a new public_token version of the authorized Outlet or published Point link; previous active version becomes retiring for the grace window. Point requires ALL_OUTLETS scope and inherits the exact activation revision of the existing chain. Current publication prerequisites are rechecked; no plan is supplied or bound.
-//	@Description	Show-once public_token. Idempotent per logical link and Idempotency-Key; grace mismatch on same key is 409.
+//	@Description	Issues a new payment_link_token version of the authorized Outlet or published Point link; previous active version becomes retiring for the grace window. Point requires ALL_OUTLETS scope and inherits the exact activation revision of the existing chain. Current publication prerequisites are rechecked; no plan is supplied or bound.
+//	@Description	Show-once payment_link_token. Idempotent per logical link and Idempotency-Key; grace mismatch on same key is 409.
 //	@Description	Requires bnpl:merchantpaymentlinks:manage:merchant.
 //	@Tags			Merchant Payment Links
 //	@Accept			json
@@ -21,7 +21,7 @@ import (
 //	@Param			x-auth-tenant-id	header		string					true	"Authenticated tenant UUID"																						format(uuid)
 //	@Param			x-auth-context-id	header		string					true	"Authenticated business-context UUID"																			format(uuid)
 //	@Param			x-auth-permissions	header		string					true	"Comma-separated gateway permissions"																			example(bnpl:merchantpaymentlinks:manage:merchant)
-//	@Param			Idempotency-Key		header		string					true	"Idempotency token; retries with the same key return the same public_token"
+//	@Param			Idempotency-Key		header		string					true	"Idempotency token; retries with the same key return the same payment_link_token"
 //	@Param			X-Trace-Id			header		string					false	"Optional; reused when present otherwise generated. Always returned."
 //	@Param			X-Request-Id		header		string					false	"Optional; reused when present otherwise generated. Always returned."
 //	@Param			X-Correlation-Id	header		string					false	"Optional; reused when present otherwise generated. Always returned."

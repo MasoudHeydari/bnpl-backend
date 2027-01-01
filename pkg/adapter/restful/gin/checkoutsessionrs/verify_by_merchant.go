@@ -7,7 +7,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
 )
 
-// VerifyByMerchant handles POST /api/v1/partner/checkout-sessions/{checkout_session_id}/verify.
+// VerifyByMerchant handles POST /api/v1/partner/checkout-sessions/{checkout_session_token}/verify.
 //
 //	@Summary		Verify partner checkout session
 //	@Description	Records explicit merchant acceptance after durable Financial Core success (status verify_pending).
@@ -21,7 +21,7 @@ import (
 //	@Param			X-Trace-Id			header		string							false	"Optional; reused when present otherwise generated. Always returned."
 //	@Param			X-Request-Id		header		string							false	"Optional; reused when present otherwise generated. Always returned."
 //	@Param			X-Correlation-Id	header		string							false	"Optional; reused when present otherwise generated. Always returned."
-//	@Param			checkout_session_id	path		string							true	"Public checkout session token (cs_<64 hex>)"
+//	@Param			checkout_session_token	path		string							true	"Public checkout session token (cs_<64 hex>)"
 //	@Param			body				body		VerifyByMerchantRequestSchema	true	"Merchant verification request"
 //	@Success		200					{object}	VerifyByMerchantSuccessSchema	"Checkout verified by merchant"
 //	@Failure		400					{object}	serdser.ErrorResponse
@@ -52,7 +52,7 @@ import (
 //	@Header			500					{string}	X-Request-Id		"Always set: reuse inbound value or generate"
 //	@Header			500					{string}	X-Correlation-Id	"Always set: reuse inbound value or generate"
 //	@Security		TerminalID && TerminalAPIKey
-//	@Router			/api/v1/partner/checkout-sessions/{checkout_session_id}/verify [post]
+//	@Router			/api/v1/partner/checkout-sessions/{checkout_session_token}/verify [post]
 func (rs *resource) VerifyByMerchant(c *gin.Context) {
 	input, ok := toVerifyByMerchantInput(c)
 	if !ok {

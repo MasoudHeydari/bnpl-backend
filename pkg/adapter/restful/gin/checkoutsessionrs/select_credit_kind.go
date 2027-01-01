@@ -7,10 +7,10 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
 )
 
-// SelectCreditKind handles PUT /api/v1/partner/checkout-sessions/{checkout_session_id}/credit-kind.
+// SelectCreditKind handles PUT /api/v1/partner/checkout-sessions/{checkout_session_token}/credit-kind.
 //
 //	@Summary		Set partner preferred checkout credit kind
-//	@Description	Stores PreferredCreditKind only. Never bumps evaluation_generation, clears a Decision, or prepares an Offer. Path kept for Partner API stability; customer selection is PUT /api/v1/checkout-sessions/{token}/selection.
+//	@Description	Stores PreferredCreditKind only. Never bumps evaluation_generation, clears a Decision, or prepares an Offer. Path kept for Partner API stability; customer selection is PUT /api/v1/checkout-sessions/{checkout_session_token}/selection.
 //	@Tags			Checkout Sessions
 //	@Accept			json
 //	@Produce		json
@@ -19,7 +19,7 @@ import (
 //	@Param			X-Trace-Id			header		string							false	"Optional; reused when present otherwise generated. Always returned."
 //	@Param			X-Request-Id		header		string							false	"Optional; reused when present otherwise generated. Always returned."
 //	@Param			X-Correlation-Id	header		string							false	"Optional; reused when present otherwise generated. Always returned."
-//	@Param			checkout_session_id	path		string							true	"Public checkout session token (cs_<64 hex>)"
+//	@Param			checkout_session_token	path		string							true	"Public checkout session token (cs_<64 hex>)"
 //	@Param			body				body		SelectCreditKindRequestSchema	true	"Preferred credit kind"
 //	@Success		200					{object}	SelectCreditKindSuccessSchema	"Preferred credit kind stored"
 //	@Failure		400					{object}	serdser.ErrorResponse
@@ -50,7 +50,7 @@ import (
 //	@Header			500					{string}	X-Request-Id		"Always set: reuse inbound value or generate"
 //	@Header			500					{string}	X-Correlation-Id	"Always set: reuse inbound value or generate"
 //	@Security		TerminalID && TerminalAPIKey
-//	@Router			/api/v1/partner/checkout-sessions/{checkout_session_id}/credit-kind [put]
+//	@Router			/api/v1/partner/checkout-sessions/{checkout_session_token}/credit-kind [put]
 func (rs *resource) SelectCreditKind(c *gin.Context) {
 	input, ok := toSelectCreditKindInput(c)
 	if !ok {

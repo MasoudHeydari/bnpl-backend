@@ -35,7 +35,7 @@ func TestMerchantReturnURL_AppendsCheckoutIdentityAndState(t *testing.T) {
 	require.Equal(
 		t,
 		"https://shop.example/bnpl/return?"+
-			"checkout_session_id="+token.String()+"&source=bnpl&state=cart-42",
+			"checkout_session_token="+token.String()+"&source=bnpl&state=cart-42",
 		returnURL,
 	)
 }
@@ -56,7 +56,7 @@ func TestMerchantReturnURL_OmitsEmptyMerchantState(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(
 		t,
-		"https://shop.example/bnpl/return?checkout_session_id="+token.String(),
+		"https://shop.example/bnpl/return?checkout_session_token="+token.String(),
 		returnURL,
 	)
 }

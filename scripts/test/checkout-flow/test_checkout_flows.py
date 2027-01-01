@@ -162,7 +162,7 @@ class CheckoutFlowTests(unittest.TestCase):
             def get(self, pair, default):
                 if pair == ("POST", PARTNER):
                     seen[0] += 1
-                    return (201 if seen[0] == 1 else 200, {"data": {"checkout_session_id": TOKEN}})
+                    return (201 if seen[0] == 1 else 200, {"data": {"checkout_session_token": TOKEN}})
                 return super().get(pair, default)
         seen = [0]
         args = ["idempotent-replay", "--outlet-id", OUTLET, "--amount-minor", "1000",

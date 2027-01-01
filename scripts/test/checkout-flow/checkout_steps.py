@@ -54,7 +54,7 @@ def data(client: Any, method: str, path: str, body: dict[str, Any] | None = None
 
 def create(client: Any, headers: dict[str, str], body: dict[str, Any]) -> dict[str, Any]:
     result = data(client, "POST", PARTNER, body, headers, (200, 201))
-    session(result.get("checkout_session_id"))
+    session(result.get("checkout_session_token"))
     return result
 
 def choose(client: Any, path: str, kind: str, evaluation_generation: int,

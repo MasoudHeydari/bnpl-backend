@@ -7,14 +7,14 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
 )
 
-// ConfirmHostedExternal handles POST /api/v1/checkout-sessions/{token}/confirm.
+// ConfirmHostedExternal handles POST /api/v1/checkout-sessions/{checkout_session_token}/confirm.
 //
 //	@Summary		Confirm hosted external checkout
 //	@Description	Unauthenticated. Verifies the SMS code, then runs Confirm & Pay for the customer bound to the checkout. A stale evaluation_generation returns reconfirm_required with the refreshed offer.
 //	@Tags			Checkout Sessions
 //	@Accept			json
 //	@Produce		json
-//	@Param			token	path		string								true	"Public checkout session token (cs_<64 hex>)"
+//	@Param			checkout_session_token	path		string								true	"Public checkout session token (cs_<64 hex>)"
 //	@Param			Idempotency-Key	header	string	true	"Stable buyer command key; reuse after a network error; new explicit retry uses a new key"
 //	@Param			body	body		HostedExternalConfirmRequestSchema	true	"Offer version and SMS verification code"
 //	@Success		200		{object}	HostedExternalConfirmSuccessSchema	"Success"
@@ -45,7 +45,7 @@ import (
 //	@Header			500		{string}	X-Trace-Id			"Always set: reuse inbound value or generate"
 //	@Header			500		{string}	X-Request-Id		"Always set: reuse inbound value or generate"
 //	@Header			500		{string}	X-Correlation-Id	"Always set: reuse inbound value or generate"
-//	@Router			/api/v1/checkout-sessions/{token}/confirm [post]
+//	@Router			/api/v1/checkout-sessions/{checkout_session_token}/confirm [post]
 func (rs *resource) ConfirmHostedExternal(c *gin.Context) {
 	input, ok := toConfirmHostedExternalInput(c)
 	if !ok {

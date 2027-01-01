@@ -151,7 +151,7 @@ func TestE2E_ConfirmationStatus_HTTPBoundary(t *testing.T) {
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &envelope))
 	data, ok := envelope["data"].(map[string]any)
 	require.True(t, ok)
-	require.Equal(t, seed.Session.PublicToken.String(), data["checkout_session_id"])
+	require.Equal(t, seed.Session.PublicToken.String(), data["checkout_session_token"])
 	require.Equal(t, "open", data["status"])
 	require.Equal(t, "not_started", data["confirmation_status"])
 	require.Equal(t, "start_confirm", data["next_action"])

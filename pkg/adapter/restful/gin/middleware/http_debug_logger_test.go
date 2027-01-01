@@ -375,7 +375,7 @@ func newHTTPDebugEngine(
 	e := gin.New()
 	e.Use(TraceID(provider), HTTPDebugLogger(logger, opts))
 	e.Any("/", handler)
-	e.GET("/api/v1/checkout-sessions/:token", handler)
+	e.GET("/api/v1/checkout-sessions/:checkout_session_token", handler)
 
 	return e
 }
@@ -395,7 +395,7 @@ func TestHTTPDebugLogger_DoesNotCapturePaymentLinkExchanges(t *testing.T) {
 			engine := gin.New()
 			engine.Use(HTTPDebugLogger(logger, HTTPDebugLoggerOptions{}))
 			engine.Any(path, func(c *gin.Context) {
-				c.JSON(http.StatusOK, gin.H{"public_token": "mpl_example"})
+				c.JSON(http.StatusOK, gin.H{"payment_link_token": "mpl_example"})
 			})
 
 			req := httptest.NewRequest(http.MethodPost, path, nil)
@@ -430,7 +430,7 @@ func TestHTTPDebugLogger_DoesNotCaptureMerchantTerminalKeys(t *testing.T) {
 		},
 		{
 			method: http.MethodGet,
-			route:  "/api/v1/partner/checkout-sessions/:session_id",
+			route:  "/api/v1/partner/checkout-sessions/:checkout_session_token",
 			path:   "/api/v1/partner/checkout-sessions/test-session",
 			apiKey: key,
 		},

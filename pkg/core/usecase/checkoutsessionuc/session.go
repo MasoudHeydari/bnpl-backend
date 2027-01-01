@@ -464,7 +464,7 @@ func merchantReturnURL(session model.CheckoutSession) (string, error) {
 	}
 
 	query := parsed.Query()
-	query.Set("checkout_session_id", session.PublicToken.String())
+	query.Set("checkout_session_token", session.PublicToken.String())
 
 	if session.MerchantState != "" {
 		query.Set("state", session.MerchantState)

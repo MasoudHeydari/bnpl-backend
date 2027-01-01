@@ -2,6 +2,7 @@ package paymentlinkrs
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -97,8 +98,8 @@ func TestPaymentLinkCancellationDispatch(t *testing.T) {
 				}
 				c.Next()
 			})
-			engine.POST("/payment-links/:token/checkout-sessions/:session_token/cancel", rs.Cancel)
-			engine.POST("/payment-links/checkout-sessions/:session_token/cancel", rs.CancelContinuation)
+			engine.POST("/payment-links/:payment_link_token/checkout-sessions/:checkout_session_token/cancel", rs.Cancel)
+			engine.POST("/payment-links/checkout-sessions/:checkout_session_token/cancel", rs.CancelContinuation)
 			path := "/payment-links/checkout-sessions/" + string(offerHTTPToken) + "/cancel"
 			if tc.nested {
 				path = offerHTTPPath + "/cancel"
@@ -117,6 +118,12 @@ func TestPaymentLinkCancellationDispatch(t *testing.T) {
 			default:
 				require.Equal(t, 200, rec.Code, rec.Body.String())
 				require.Contains(t, rec.Body.String(), "canceled")
+				var response struct {
+					Data map[string]any `json:"data"`
+				}
+				require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &response))
+				require.Equal(t, string(offerHTTPToken), response.Data["checkout_session_token"])
+				require.NotContains(t, response.Data, "checkout_session_id")
 				require.Equal(t, 1, pointCalls)
 				if tc.point {
 					require.Zero(t, outletCalls)

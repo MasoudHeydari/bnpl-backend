@@ -7,14 +7,14 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
 )
 
-// ResolvePublic handles GET /api/v1/payment-links/{token}.
+// ResolvePublic handles GET /api/v1/payment-links/{payment_link_token}.
 //
 //	@Summary		Resolve public payment link
 //	@Description	Returns merchant/presence display info for a usable payment link token.
 //	@Description	No customer credit facts. Only published links resolve; preview_only is false. Publication does not guarantee purchase eligibility or financial readiness. Active and retiring-within-grace tokens resolve; revoked/expired return 404.
 //	@Tags			Payment Links
 //	@Produce		json
-//	@Param			token				path		string						true	"Public payment-link token"
+//	@Param			payment_link_token				path		string						true	"Public payment-link token"
 //	@Param			X-Trace-Id			header		string						false	"Optional; reused when present otherwise generated. Always returned."
 //	@Param			X-Request-Id		header		string						false	"Optional; reused when present otherwise generated. Always returned."
 //	@Param			X-Correlation-Id	header		string						false	"Optional; reused when present otherwise generated. Always returned."
@@ -43,7 +43,7 @@ import (
 //	@Header			503					{string}	X-Trace-Id			"Always set: reuse inbound value or generate"
 //	@Header			503					{string}	X-Request-Id		"Always set: reuse inbound value or generate"
 //	@Header			503					{string}	X-Correlation-Id	"Always set: reuse inbound value or generate"
-//	@Router			/api/v1/payment-links/{token} [get]
+//	@Router			/api/v1/payment-links/{payment_link_token} [get]
 func (rs *resource) ResolvePublic(c *gin.Context) {
 	token, clientIP, proxyProof, ok := resolvePublicParams(c)
 	if !ok {

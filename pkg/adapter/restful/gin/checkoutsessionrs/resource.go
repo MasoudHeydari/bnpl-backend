@@ -47,22 +47,22 @@ func RegisterPartner(
 		rs.CreatePartner,
 	)
 	sessions.GET(
-		"/:checkout_session_id",
+		"/:checkout_session_token",
 		middleware.RequirePartnerTerminalAny(permission.CheckoutSessionsReadMerchant),
 		rs.GetPartnerStatus,
 	)
 	sessions.PUT(
-		"/:checkout_session_id/credit-kind",
+		"/:checkout_session_token/credit-kind",
 		middleware.RequirePartnerTerminalAny(permission.CheckoutSessionsCreateMerchant),
 		rs.SelectCreditKind,
 	)
 	sessions.POST(
-		"/:checkout_session_id/cancel",
+		"/:checkout_session_token/cancel",
 		middleware.RequirePartnerTerminalAny(permission.CheckoutSessionsCreateMerchant),
 		rs.CancelByMerchant,
 	)
 	sessions.POST(
-		"/:checkout_session_id/verify",
+		"/:checkout_session_token/verify",
 		middleware.RequirePartnerTerminalAny(permission.CheckoutSessionsCreateMerchant),
 		rs.VerifyByMerchant,
 	)
@@ -100,11 +100,11 @@ func RegisterCustomerToken(
 
 	sessions := router.Group("/checkout-sessions")
 	sessions.Use(middleware.HostedExternalHardening())
-	sessions.GET("/:token", rs.GetHostedExternal)
-	sessions.PUT("/:token/selection", rs.SelectSelection)
-	sessions.POST("/:token/otp-challenges", rs.RequestHostedExternalOTP)
-	sessions.POST("/:token/confirm", rs.ConfirmHostedExternal)
-	sessions.GET("/:token/confirmation-status", rs.GetHostedConfirmationStatus)
-	sessions.GET("/:token/return", rs.ReturnHostedExternal)
-	sessions.POST("/:token/cancel", rs.CancelByToken)
+	sessions.GET("/:checkout_session_token", rs.GetHostedExternal)
+	sessions.PUT("/:checkout_session_token/selection", rs.SelectSelection)
+	sessions.POST("/:checkout_session_token/otp-challenges", rs.RequestHostedExternalOTP)
+	sessions.POST("/:checkout_session_token/confirm", rs.ConfirmHostedExternal)
+	sessions.GET("/:checkout_session_token/confirmation-status", rs.GetHostedConfirmationStatus)
+	sessions.GET("/:checkout_session_token/return", rs.ReturnHostedExternal)
+	sessions.POST("/:checkout_session_token/cancel", rs.CancelByToken)
 }

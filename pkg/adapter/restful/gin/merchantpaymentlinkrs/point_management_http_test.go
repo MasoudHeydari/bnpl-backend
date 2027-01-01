@@ -20,5 +20,5 @@ func TestMerchantPaymentLinkListRejectsInvalidPointID(t *testing.T) {
 	rs := &resource{}
 	rs.List(c)
 	require.Equal(t, http.StatusBadRequest, w.Code, w.Body.String())
-	require.NotContains(t, w.Body.String(), "public_token")
+	require.NotContains(t, w.Body.String(), "payment_link_token")
 }

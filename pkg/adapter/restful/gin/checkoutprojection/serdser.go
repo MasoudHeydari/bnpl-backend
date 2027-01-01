@@ -108,9 +108,9 @@ type OfferSchema struct {
 
 // CancelResponseSchema is the shared checkout cancellation response.
 type CancelResponseSchema struct {
-	CheckoutSessionID string                      `json:"checkout_session_id" example:"cs_0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"`
-	Status            model.CheckoutSessionStatus `json:"status" enums:"canceled"`
-	ReturnURL         string                      `json:"return_url"`
+	CheckoutSessionToken string                      `json:"checkout_session_token" example:"cs_0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"`
+	Status               model.CheckoutSessionStatus `json:"status" enums:"canceled"`
+	ReturnURL            string                      `json:"return_url"`
 } // @name checkoutsessionrs.CancelResponseSchema
 
 func HostedCreditOption(option checkoutsessionuc.CreditOption) HostedCreditOptionSchema {
@@ -288,8 +288,8 @@ func FinancingPlan(plan model.FinancingPlanPresentation) *FinancingPlanSchema {
 
 func CancelResponse(output checkoutsessionuc.CancelOutput) CancelResponseSchema {
 	return CancelResponseSchema{
-		CheckoutSessionID: output.Session.PublicToken.String(),
-		Status:            output.Session.Status,
-		ReturnURL:         output.ReturnURL,
+		CheckoutSessionToken: output.Session.PublicToken.String(),
+		Status:               output.Session.Status,
+		ReturnURL:            output.ReturnURL,
 	}
 }

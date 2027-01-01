@@ -45,7 +45,7 @@ func checkoutSessionIDRequiredError() error {
 func checkoutSessionTokenInvalidError(cause error) error {
 	_ = cause
 
-	return validationError("INVALID", "checkout_session_id", "error.checkout_session_id_invalid")
+	return validationError("INVALID", "checkout_session_token", "error.checkout_session_id_invalid")
 }
 
 func outletIDRequiredError() error {

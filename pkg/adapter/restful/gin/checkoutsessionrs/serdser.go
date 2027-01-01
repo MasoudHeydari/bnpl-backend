@@ -32,7 +32,7 @@ func serCancel(c *gin.Context, output checkoutsessionuc.CancelOutput) {
 
 // hostedConfirmationStatusResponse is the privacy-safe hosted confirmation poll.
 type hostedConfirmationStatusResponse struct {
-	CheckoutSessionID     string                                      `json:"checkout_session_id" example:"cs_0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"`
+	CheckoutSessionToken  string                                      `json:"checkout_session_token" example:"cs_0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"`
 	Status                string                                      `json:"status" example:"processing"`
 	ConfirmationStatus    string                                      `json:"confirmation_status" example:"processing" enums:"not_started,processing,payment_action_required,payment_processing,reconfirm_required,retry_available,awaiting_merchant_verification,cancellation_pending,completed,needs_attention,canceled,expired,unavailable"`
 	NextAction            string                                      `json:"next_action" example:"wait" enums:"none,wait,resume_payment,wait_payment_result,retry_payment,reconfirm,show_success,complete_hosted_return,show_cancellation_pending,show_pending_review,show_canceled,show_expired,show_unavailable,start_confirm"`
@@ -49,7 +49,7 @@ func toHostedConfirmationStatusResponse(
 	output checkoutsessionuc.GetExternalConfirmationStatusOutput,
 ) hostedConfirmationStatusResponse {
 	return hostedConfirmationStatusResponse{
-		CheckoutSessionID:     output.Token.String(),
+		CheckoutSessionToken:  output.Token.String(),
 		Status:                string(output.Status),
 		ConfirmationStatus:    output.ConfirmationStatus,
 		NextAction:            output.NextAction,
@@ -77,7 +77,7 @@ type hostedExternalVerificationResponse struct {
 // hostedExternalGetResponse projects prepared terms without exposing customer
 // ids, internal checkout UUID, or the full phone number.
 type hostedExternalGetResponse struct {
-	CheckoutSessionID    string                                        `json:"checkout_session_id" example:"cs_0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"`
+	CheckoutSessionToken string                                        `json:"checkout_session_token" example:"cs_0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"`
 	Status               model.CheckoutSessionStatus                   `json:"status" enums:"open,confirming,processing,completed,canceled,expired,unavailable"`
 	Merchant             hostedExternalMerchantResponse                `json:"merchant"`
 	AmountMinor          uint64                                        `json:"amount_minor" example:"120000000"`
@@ -108,7 +108,7 @@ type hostedExternalConfirmRequest struct {
 // checkout by its public token instead of the internal UUID. Offer uses the
 // credit-safe hosted projection (no available_credit_minor).
 type hostedExternalConfirmResponse struct {
-	CheckoutSessionID    string                                `json:"checkout_session_id" example:"cs_0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"`
+	CheckoutSessionToken string                                `json:"checkout_session_token" example:"cs_0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"`
 	Status               model.CheckoutSessionStatus           `json:"status" enums:"open,confirming,processing,completed,canceled,expired,unavailable"`
 	ReconfirmRequired    bool                                  `json:"reconfirm_required" example:"false"`
 	EvaluationGeneration int                                   `json:"evaluation_generation" example:"2"`
@@ -121,7 +121,7 @@ type hostedExternalConfirmResponse struct {
 
 func toHostedExternalGetResponse(output checkoutsessionuc.GetExternalOutput) hostedExternalGetResponse {
 	resp := hostedExternalGetResponse{
-		CheckoutSessionID:    output.Token.String(),
+		CheckoutSessionToken: output.Token.String(),
 		Status:               output.Status,
 		Merchant:             hostedExternalMerchantResponse{DisplayName: output.MerchantDisplayName},
 		AmountMinor:          output.AmountMinor,
@@ -164,7 +164,7 @@ func toHostedExternalConfirmResponse(output checkoutsessionuc.ConfirmOutput) hos
 	}
 
 	return hostedExternalConfirmResponse{
-		CheckoutSessionID:    output.Session.PublicToken.String(),
+		CheckoutSessionToken: output.Session.PublicToken.String(),
 		Status:               base.Status,
 		ReconfirmRequired:    base.ReconfirmRequired,
 		EvaluationGeneration: base.EvaluationGeneration,
@@ -183,7 +183,7 @@ type hostedExternalOTPRequest struct {
 
 // hostedExternalOTPResponse is the privacy-safe OTP issuance result.
 type hostedExternalOTPResponse struct {
-	CheckoutSessionID    string                      `json:"checkout_session_id" example:"cs_0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"`
+	CheckoutSessionToken string                      `json:"checkout_session_token" example:"cs_0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"`
 	Status               model.CheckoutSessionStatus `json:"status" enums:"open,confirming,processing"`
 	EvaluationGeneration int                         `json:"evaluation_generation" example:"1"`
 	OTPSent              bool                        `json:"otp_sent" example:"true"`
@@ -196,7 +196,7 @@ func toHostedExternalOTPResponse(
 	output checkoutsessionuc.RequestExternalOTPOutput,
 ) hostedExternalOTPResponse {
 	return hostedExternalOTPResponse{
-		CheckoutSessionID:    output.Token.String(),
+		CheckoutSessionToken: output.Token.String(),
 		Status:               output.Status,
 		EvaluationGeneration: output.EvaluationGeneration,
 		OTPSent:              output.OTPSent,
@@ -208,7 +208,7 @@ func toHostedExternalOTPResponse(
 
 func toSelectSelectionResponse(output checkoutsessionuc.SelectSelectionOutput) selectSelectionResponse {
 	resp := selectSelectionResponse{
-		CheckoutSessionID:    output.Session.PublicToken.String(),
+		CheckoutSessionToken: output.Session.PublicToken.String(),
 		Status:               output.Session.Status,
 		SelectedCreditKind:   output.Session.SelectedCreditKind,
 		EvaluationGeneration: output.EvaluationGeneration,
@@ -256,12 +256,11 @@ type createPartnerRequest struct {
 }
 
 type partnerCreateResponse struct {
-	// CheckoutSessionID is the public opaque token (cs_<64 hex>), not the
-	// internal UUID. The JSON field name stays checkout_session_id for partners.
-	CheckoutSessionID string                      `json:"checkout_session_id" example:"cs_0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"`
-	Status            model.CheckoutSessionStatus `json:"status" enums:"open,confirming,processing,completed,canceled,expired,unavailable"`
-	CheckoutURL       string                      `json:"checkout_url"`
-	PurchaseChannel   model.PurchaseChannel       `json:"purchase_channel" enums:"online,pos"`
+	// CheckoutSessionToken is the public opaque token (cs_<64 hex>), not the internal UUID.
+	CheckoutSessionToken string                      `json:"checkout_session_token" example:"cs_0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"`
+	Status               model.CheckoutSessionStatus `json:"status" enums:"open,confirming,processing,completed,canceled,expired,unavailable"`
+	CheckoutURL          string                      `json:"checkout_url"`
+	PurchaseChannel      model.PurchaseChannel       `json:"purchase_channel" enums:"online,pos"`
 	// EvaluationGeneration starts at 1. Customer selection (not Partner
 	// preference) fences mutations with this value.
 	EvaluationGeneration int       `json:"evaluation_generation" example:"1"`
@@ -274,7 +273,7 @@ type selectCreditKindRequest struct {
 }
 
 type selectCreditKindResponse struct {
-	CheckoutSessionID    string                      `json:"checkout_session_id" example:"cs_0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"`
+	CheckoutSessionToken string                      `json:"checkout_session_token" example:"cs_0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"`
 	Status               model.CheckoutSessionStatus `json:"status" enums:"open,confirming,processing,completed,canceled,expired,unavailable"`
 	PreferredCreditKind  model.CreditKind            `json:"preferred_credit_kind" enums:"pay_in_installments,pay_next_month"`
 	EvaluationGeneration int                         `json:"evaluation_generation" example:"1"`
@@ -287,7 +286,7 @@ type selectSelectionRequest struct {
 }
 
 type selectSelectionResponse struct {
-	CheckoutSessionID    string                                `json:"checkout_session_id" example:"cs_0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"`
+	CheckoutSessionToken string                                `json:"checkout_session_token" example:"cs_0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"`
 	Status               model.CheckoutSessionStatus           `json:"status" enums:"open,confirming,processing,completed,canceled,expired,unavailable"`
 	SelectedCreditKind   model.CreditKind                      `json:"selected_credit_kind" enums:"pay_in_installments,pay_next_month"`
 	EvaluationGeneration int                                   `json:"evaluation_generation" example:"1"`
@@ -300,7 +299,7 @@ type selectSelectionResponse struct {
 // It never includes customer credit, installment offer details, provider
 // selection, or Financial Core payment identifiers.
 type statusResponse struct {
-	CheckoutSessionID      string                          `json:"checkout_session_id" example:"cs_0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"`
+	CheckoutSessionToken   string                          `json:"checkout_session_token" example:"cs_0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"`
 	MerchantOrderID        string                          `json:"merchant_order_id"`
 	Status                 model.CheckoutSessionStatus     `json:"status" enums:"open,confirming,processing,verify_pending,completed,cancellation_pending,canceled,expired,unavailable"`
 	AmountMinor            uint64                          `json:"amount_minor" example:"120000000"`
@@ -317,10 +316,10 @@ type verifyByMerchantRequest struct {
 }
 
 type verifyByMerchantResponse struct {
-	CheckoutSessionID string                      `json:"checkout_session_id" example:"cs_0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"`
-	MerchantOrderID   string                      `json:"merchant_order_id"`
-	Status            model.CheckoutSessionStatus `json:"status" enums:"completed"`
-	VerifiedAt        time.Time                   `json:"verified_at"`
+	CheckoutSessionToken string                      `json:"checkout_session_token" example:"cs_0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"`
+	MerchantOrderID      string                      `json:"merchant_order_id"`
+	Status               model.CheckoutSessionStatus `json:"status" enums:"completed"`
+	VerifiedAt           time.Time                   `json:"verified_at"`
 }
 
 // confirmRequest carries the offer version (evaluation_generation) the customer
@@ -357,7 +356,7 @@ type confirmResponse struct {
 
 // returnResponse is the customer-facing browser-return projection.
 //
-// return_url carries only checkout_session_id and the opaque merchant state.
+// return_url carries only checkout_session_token and the opaque merchant state.
 // Neither it nor merchant_state is payment truth; merchants confirm outcomes via
 // the status endpoint.
 type returnResponse struct {
@@ -486,22 +485,22 @@ func checkoutSessionIDParam(c *gin.Context) (model.CheckoutSessionID, bool) {
 }
 
 // checkoutSessionTokenParam parses the merchant/browser-facing public token
-// from the checkout_session_id path parameter.
+// from the checkout_session_token path parameter.
 func checkoutSessionTokenParam(c *gin.Context) (model.CheckoutSessionToken, bool) {
-	token, err := model.ParseCheckoutSessionToken(c.Param("checkout_session_id"))
+	token, err := model.ParseCheckoutSessionToken(c.Param("checkout_session_token"))
 	if err != nil || token.IsZero() {
-		serdser.SerValidationErr(c, "checkout_session_id", "validation.checkout_session_id_invalid")
+		serdser.SerValidationErr(c, "checkout_session_token", "validation.checkout_session_id_invalid")
 		return "", false
 	}
 
 	return token, true
 }
 
-// checkoutTokenParam parses the customer-facing public token from :token.
+// checkoutTokenParam parses the customer-facing public token from :checkout_session_token.
 func checkoutTokenParam(c *gin.Context) (model.CheckoutSessionToken, bool) {
-	token, err := model.ParseCheckoutSessionToken(c.Param("token"))
+	token, err := model.ParseCheckoutSessionToken(c.Param("checkout_session_token"))
 	if err != nil || token.IsZero() {
-		serdser.SerValidationErr(c, "token", "validation.checkout_session_id_invalid")
+		serdser.SerValidationErr(c, "checkout_session_token", "validation.checkout_session_id_invalid")
 		return "", false
 	}
 
@@ -510,7 +509,7 @@ func checkoutTokenParam(c *gin.Context) (model.CheckoutSessionToken, bool) {
 
 func toPartnerCreateResponse(output checkoutsessionuc.CreatePartnerOutput) partnerCreateResponse {
 	return partnerCreateResponse{
-		CheckoutSessionID:    output.Session.PublicToken.String(),
+		CheckoutSessionToken: output.Session.PublicToken.String(),
 		Status:               output.Session.Status,
 		CheckoutURL:          output.CheckoutURL,
 		PurchaseChannel:      output.Session.PurchaseChannel,
@@ -521,7 +520,7 @@ func toPartnerCreateResponse(output checkoutsessionuc.CreatePartnerOutput) partn
 
 func toSelectCreditKindResponse(output checkoutsessionuc.SelectCreditKindOutput) selectCreditKindResponse {
 	resp := selectCreditKindResponse{
-		CheckoutSessionID:    output.Session.PublicToken.String(),
+		CheckoutSessionToken: output.Session.PublicToken.String(),
 		Status:               output.Session.Status,
 		PreferredCreditKind:  output.Session.PreferredCreditKind,
 		EvaluationGeneration: output.Session.EvaluationGeneration,
@@ -533,7 +532,7 @@ func toSelectCreditKindResponse(output checkoutsessionuc.SelectCreditKindOutput)
 
 func toStatusResponse(output checkoutsessionuc.GetPartnerStatusOutput) statusResponse {
 	return statusResponse{
-		CheckoutSessionID:      output.CheckoutSessionToken.String(),
+		CheckoutSessionToken:   output.CheckoutSessionToken.String(),
 		MerchantOrderID:        output.MerchantOrderID,
 		Status:                 output.Status,
 		AmountMinor:            output.AmountMinor,
@@ -593,10 +592,10 @@ func toVerifyByMerchantResponse(
 	output checkoutsessionuc.VerifyByMerchantOutput,
 ) verifyByMerchantResponse {
 	return verifyByMerchantResponse{
-		CheckoutSessionID: output.CheckoutSessionToken.String(),
-		MerchantOrderID:   output.MerchantOrderID,
-		Status:            output.Status,
-		VerifiedAt:        output.VerifiedAt.UTC(),
+		CheckoutSessionToken: output.CheckoutSessionToken.String(),
+		MerchantOrderID:      output.MerchantOrderID,
+		Status:               output.Status,
+		VerifiedAt:           output.VerifiedAt.UTC(),
 	}
 }
 

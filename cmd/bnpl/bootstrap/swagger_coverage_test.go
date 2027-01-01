@@ -171,10 +171,10 @@ func TestSwaggerDocumentsTraceHeadersAndRealisticFailures(t *testing.T) {
 		"/api/v1/contracts/{contract_id}/cancel":                            {},
 		"/api/v1/credit-requests":                                           {},
 		"/api/v1/business-partners/{business_partner_id}/contracts/{contract_id}/installments/{installment_id}/pay": {},
-		"/api/v1/payment-links/{token}": {},
+		"/api/v1/payment-links/{payment_link_token}":                                                                {},
 	}
 	pathsWith429 := map[string]struct{}{
-		"/api/v1/payment-links/{token}": {},
+		"/api/v1/payment-links/{payment_link_token}": {},
 	}
 
 	for path, item := range spec.Paths {
@@ -269,11 +269,11 @@ type swaggerResponseDoc struct {
 
 // customerTokenCheckoutPathPrefix prefixes unauthenticated customer-token
 // checkout routes (public token in path; no gateway auth).
-const customerTokenCheckoutPathPrefix = "/api/v1/checkout-sessions/{token}"
+const customerTokenCheckoutPathPrefix = "/api/v1/checkout-sessions/{checkout_session_token}"
 
 // publicPaymentLinkResolvePath is the unauthenticated payment-link landing
 // resolve route (public token in path; display-only, no gateway auth).
-const publicPaymentLinkResolvePath = "/api/v1/payment-links/{token}"
+const publicPaymentLinkResolvePath = "/api/v1/payment-links/{payment_link_token}"
 
 func TestSwaggerAuthContractAndInitialCreditHasNoBody(t *testing.T) {
 	t.Parallel()

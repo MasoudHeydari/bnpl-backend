@@ -11,7 +11,7 @@ import (
 //	@Tags		Payment Links
 //	@Accept		json
 //	@Produce		json
-//	@Param		session_token	path	string		true	"Checkout session public token (cs_...)"
+//	@Param		checkout_session_token	path	string		true	"Checkout session public token (cs_...)"
 //	@Param		body		body	confirmRequest	true	"Current offer generation"
 //	@Param		Idempotency-Key	header	string	true	"Stable buyer command key; network replay keeps the same key; new explicit retry uses a new key"
 //	@Param		x-auth-subject-id	header	string	true	"Authenticated Identity Service subject UUID"	format(uuid)
@@ -39,7 +39,7 @@ import (
 //	@Header		422	{string}	X-Request-Id	"Always set: reuse inbound value or generate"
 //	@Header		422	{string}	X-Correlation-Id	"Always set: reuse inbound value or generate"
 //	@Security		PermissionAuth
-//	@Router		/api/v1/payment-links/checkout-sessions/{session_token}/confirm [post]
+//	@Router		/api/v1/payment-links/checkout-sessions/{checkout_session_token}/confirm [post]
 func (rs *resource) ConfirmContinuation(c *gin.Context) {
 	rs.Confirm(c)
 }

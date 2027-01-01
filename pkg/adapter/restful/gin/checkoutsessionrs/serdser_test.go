@@ -197,7 +197,7 @@ func TestToStatusResponse_EnrichedMerchantInquiry(t *testing.T) {
 
 	var decoded map[string]any
 	require.NoError(t, json.Unmarshal(raw, &decoded))
-	require.Equal(t, token.String(), decoded["checkout_session_id"])
+	require.Equal(t, token.String(), decoded["checkout_session_token"])
 	require.Equal(t, "DAMZ-ORDER-1001", decoded["merchant_order_id"])
 	require.Equal(t, "completed", decoded["status"])
 	require.EqualValues(t, 120_000_000, decoded["amount_minor"])

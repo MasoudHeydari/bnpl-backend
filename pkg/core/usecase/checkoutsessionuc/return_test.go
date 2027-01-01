@@ -138,8 +138,8 @@ func TestGetReturn_CompletedReturnURLCarriesOnlyCheckoutIdentityAndState(t *test
 	sort.Strings(keys)
 
 	// Browser return is UX only: no payment truth, contract, or status leaks.
-	require.Equal(t, []string{"checkout_session_id", "state"}, keys)
-	require.Equal(t, h.publicToken.String(), parsed.Query().Get("checkout_session_id"))
+	require.Equal(t, []string{"checkout_session_token", "state"}, keys)
+	require.Equal(t, h.publicToken.String(), parsed.Query().Get("checkout_session_token"))
 	require.Equal(t, "cart-42", parsed.Query().Get("state"))
 	require.NotContains(t, output.ReturnURL, h.contractID.String())
 	require.NotContains(t, output.ReturnURL, "completed")

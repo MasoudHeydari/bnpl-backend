@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -48,6 +49,52 @@ func TestHTTPNamingContract(t *testing.T) {
 			require.ElementsMatch(t, expected, names, "%s %s", method, path)
 		}
 	}
+	// Opaque tokens and UUIDs are distinct public concepts even though both
+	// serialize as JSON strings.
+	for path := range spec.Paths {
+		if strings.HasPrefix(path, "/api/v1/partner/checkout-sessions/{") ||
+			strings.HasPrefix(path, "/api/v1/checkout-sessions/{") {
+			require.Contains(t, path, "{checkout_session_token}")
+		}
+
+		if strings.HasPrefix(path, "/api/v1/payment-links/{") {
+			require.Contains(t, path, "{payment_link_token}")
+		}
+
+		if strings.HasPrefix(path, "/api/v1/payment-links/") && strings.Contains(path, "/checkout-sessions/{") {
+			require.Contains(t, path, "{checkout_session_token}")
+		}
+	}
+
+	for _, schema := range []string{
+		"checkoutsessionrs.CancelResponseSchema",
+		"checkoutsessionrs.HostedConfirmationStatusResponseSchema",
+		"checkoutsessionrs.HostedExternalConfirmResponseSchema",
+		"checkoutsessionrs.HostedExternalGetResponseSchema",
+		"checkoutsessionrs.HostedExternalOTPResponseSchema",
+		"checkoutsessionrs.PartnerCreateResponseSchema",
+		"checkoutsessionrs.SelectCreditKindResponseSchema",
+		"checkoutsessionrs.StatusResponseSchema",
+		"checkoutsessionrs.VerifyByMerchantResponseSchema",
+		"checkoutsessionrs.selectSelectionResponse",
+		"paymentlinkrs.confirmResponse",
+		"paymentlinkrs.createCheckoutSessionResponse",
+		"paymentlinkrs.getCheckoutSessionResponse",
+		"paymentlinkrs.selectSelectionResponse",
+	} {
+		definition, ok := spec.Definitions[schema]
+		require.True(t, ok, schema)
+		require.Contains(t, definition.Properties, "checkout_session_token", schema)
+		require.NotContains(t, definition.Properties, "checkout_session_id", schema)
+	}
+
+	for _, schema := range []string{"merchantpaymentlinkrs.CreateResponseSchema", "merchantpaymentlinkrs.RotateResponseSchema"} {
+		definition, ok := spec.Definitions[schema]
+		require.True(t, ok, schema)
+		require.Contains(t, definition.Properties, "payment_link_token", schema)
+		require.NotContains(t, definition.Properties, "public_token", schema)
+	}
+
 	for schema, definition := range spec.Definitions {
 		for field := range definition.Properties {
 			require.Regexp(t, snake, field, schema)

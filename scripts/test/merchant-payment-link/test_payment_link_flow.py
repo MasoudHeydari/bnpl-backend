@@ -10,7 +10,7 @@ LINK = "22222222-2222-4222-8222-222222222222"
 class PaymentLinkTest(unittest.TestCase):
     def setUp(self):
         self.session = Mock()
-        self.session.perform.return_value = {"data": {"id": LINK, "public_token": "private-test-token", "replayed": True}}
+        self.session.perform.return_value = {"data": {"id": LINK, "payment_link_token": "private-test-token", "replayed": True}}
 
     def test_create_replay_and_private_token_delivery(self):
         with patch.object(flow, "secure_output") as writer:
@@ -24,7 +24,7 @@ class PaymentLinkTest(unittest.TestCase):
         self.assertEqual(kwargs["body"], {"external_outlet_id": OUTLET})
         self.assertEqual(kwargs["replay_key"], "same-command")
         self.assertEqual(writer.call_args.args[1], b"private-test-token\n")
-        self.assertNotIn("public_token", result["data"])
+        self.assertNotIn("payment_link_token", result["data"])
         self.session.remember.assert_called_once_with("payment_link_id", LINK)
 
     def test_rotation_and_four_read_or_revoke_paths(self):

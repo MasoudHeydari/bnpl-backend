@@ -7,14 +7,14 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
 )
 
-// GetCheckoutSession handles GET .../checkout-sessions/{session_token}.
+// GetCheckoutSession handles GET .../checkout-sessions/{checkout_session_token}.
 //
 //	@Summary		Get payment-link checkout session
 //	@Description	JWT customer loads their checkout, exact available Point plan versions and any frozen Offer terms. A completed automatic Point purchase includes the matching receipt. No OTP.
 //	@Tags			Payment Links
 //	@Produce		json
-//	@Param			token					path		string							true	"Public payment-link token"
-//	@Param			session_token			path		string							true	"Checkout session public token (cs_...)"
+//	@Param			payment_link_token					path		string							true	"Public payment-link token"
+//	@Param			checkout_session_token			path		string							true	"Checkout session public token (cs_...)"
 //	@Param			x-auth-subject-id		header		string							true	"Authenticated Identity Service subject UUID"	format(uuid)
 //	@Param			x-auth-tenant-id		header		string							true	"Authenticated tenant UUID"					format(uuid)
 //	@Param			x-auth-context-id		header		string							true	"Authenticated business-context UUID"		format(uuid)
@@ -43,7 +43,7 @@ import (
 //	@Header			500						{string}	X-Request-Id		"Always set: reuse inbound value or generate"
 //	@Header			500						{string}	X-Correlation-Id	"Always set: reuse inbound value or generate"
 //	@Security		PermissionAuth
-//	@Router			/api/v1/payment-links/{token}/checkout-sessions/{session_token} [get]
+//	@Router			/api/v1/payment-links/{payment_link_token}/checkout-sessions/{checkout_session_token} [get]
 func (rs *resource) GetCheckoutSession(c *gin.Context) {
 	if rs.tryGetPointCheckout(c) {
 		return

@@ -66,7 +66,7 @@ def main(argv: list[str] | None = None) -> None:
             phone = client.secret("BNPL_CUSTOMER_PHONE", "Customer phone") if args.fake_otp_template else None
         else:
             initial, body = prepare(args, client, headers)
-            token = session(initial.get("checkout_session_id"))
+            token = session(initial.get("checkout_session_token"))
             if args.save_checkout_token:
                 private_handoff("checkout-token", token)
             phone = body["customer_phone_number"]

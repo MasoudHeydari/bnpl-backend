@@ -86,7 +86,7 @@ func TestPointConfirmHTTPReusesSameCommandAndDoesNotFallback(t *testing.T) {
 		ctx := permission.WithAuthContext(c.Request.Context(), permission.AuthContext{SubjectID: subject})
 		c.Request = c.Request.WithContext(ctx)
 	})
-	engine.POST("/payment-links/checkout-sessions/:session_token/confirm", rs.ConfirmContinuation)
+	engine.POST("/payment-links/checkout-sessions/:checkout_session_token/confirm", rs.ConfirmContinuation)
 	path := "/payment-links/checkout-sessions/" + offerHTTPToken.String() + "/confirm"
 	for _, key := range []string{"same-command", "same-command", "distinct-command"} {
 		request := httptest.NewRequest(http.MethodPost, path, strings.NewReader(`{"expected_evaluation_generation":1}`))
@@ -154,7 +154,7 @@ func TestPublishedPointCheckoutCreateHTTPIsNotPreview(t *testing.T) {
 		ctx := permission.WithAuthContext(c.Request.Context(), permission.AuthContext{SubjectID: subject})
 		c.Request = c.Request.WithContext(ctx)
 	})
-	engine.POST("/payment-links/:token/checkout-sessions", rs.CreateCheckoutSession)
+	engine.POST("/payment-links/:payment_link_token/checkout-sessions", rs.CreateCheckoutSession)
 	for _, status := range []int{http.StatusCreated, http.StatusOK} {
 		request := httptest.NewRequest(http.MethodPost, path, strings.NewReader(`{"requested_amount_minor":100000,"currency":"IRR"}`))
 		request.Header.Set("Content-Type", "application/json")
@@ -199,7 +199,7 @@ func TestPointSelectionRequiresExactPlanVersion(t *testing.T) {
 		ctx := permission.WithAuthContext(c.Request.Context(), permission.AuthContext{SubjectID: subject, Permissions: []string{permission.CheckoutSessionsReadSelf.Code, permission.CheckoutSessionsStartSelf.Code}})
 		c.Request = c.Request.WithContext(ctx)
 	})
-	engine.PUT("/checkout-sessions/:session_token/selection", rs.SelectSelection)
+	engine.PUT("/checkout-sessions/:checkout_session_token/selection", rs.SelectSelection)
 	path := "/checkout-sessions/" + offerHTTPToken.String() + "/selection"
 	for _, tc := range []struct {
 		body   string
