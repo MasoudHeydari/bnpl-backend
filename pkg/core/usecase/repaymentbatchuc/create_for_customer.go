@@ -9,6 +9,7 @@ import (
 
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/collectionpayment"
+	extcollection "github.com/parstis/bnpl-backend/pkg/core/external/collectionpayment"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	paymentlimitsv1 "github.com/parstis/bnpl-backend/pkg/core/policy/staticpolicy/paymentlimits/v1"
 	"github.com/parstis/bnpl-backend/pkg/core/policy/staticpolicy/repaymentselection"
@@ -69,11 +70,11 @@ func sameInstallmentSelection(plan collectionpayment.Plan, requested []model.Ins
 	return slices.Equal(a, b)
 }
 
-// CreateForCustomer prepares exactly the customer's selected installments as
+// CreateForCustomer creates exactly the customer's selected installments as
 // ONE immutable Financial batch. The HTTP boundary supplies only IDs and an
 // idempotency key; all amounts and entitlement references come from BNPL/FC.
 //
-// Every DB read finishes before the Financial resolver or Prepare RPC is called.
+// Every DB read finishes before the Financial resolver or Create RPC is called.
 // The repository revalidates selected installments under SQL row locks when
 // writing the immutable snapshot and claims. A concurrent legacy payment cannot
 // bypass those claims.
@@ -81,9 +82,9 @@ func (uc *UseCase) CreateForCustomer(
 	ctx context.Context,
 	subject model.ExternalSubjectID,
 	selected []model.InstallmentID,
-	key string,
+	key, provider string, urls extcollection.ReturnURLs,
 ) (repo.RepaymentBatchRow, error) {
-	return uc.createForCustomer(ctx, subject, selected, key, nil)
+	return uc.createForCustomer(ctx, subject, selected, key, provider, urls, nil)
 }
 
 type singlePaymentSelection struct {
@@ -107,7 +108,7 @@ func (uc *UseCase) createForCustomer(
 	ctx context.Context,
 	subject model.ExternalSubjectID,
 	selected []model.InstallmentID,
-	key string,
+	key, provider string, urls extcollection.ReturnURLs,
 	single *singlePaymentSelection,
 ) (repo.RepaymentBatchRow, error) {
 	const op = "repaymentbatchuc.UseCase.createForCustomer"
@@ -194,71 +195,89 @@ func (uc *UseCase) createForCustomer(
 			return err
 		}
 
-		obligations = make([]Obligation, 0, len(selected))
-		contractsByID := make(map[model.ContractID]model.Contract)
-		accountsByID := make(map[model.CreditAccountID]model.CreditAccount)
-		merchantsByID := make(map[model.MerchantProfileID]model.MerchantProfile)
-		for _, id := range selected {
-			installment, getErr := installmentsQ.GetByID(ctx, id)
-			if getErr != nil {
-				return getErr
+		installmentsByID := make(map[model.InstallmentID]model.Installment, len(selected))
+		for _, obligation := range outstanding {
+			if _, ok := unique[obligation.Installment.ID]; ok {
+				installmentsByID[obligation.Installment.ID] = obligation.Installment
 			}
-
-			if !installment.Status.IsActive() || installment.ContractID == nil ||
-				installment.CustomerID != profile.ID {
+		}
+		contractIDs := make([]model.ContractID, 0, len(selected))
+		seenContracts := make(map[model.ContractID]struct{})
+		for _, id := range selected {
+			installment, exists := installmentsByID[id]
+			if !exists || !installment.Status.IsActive() || installment.ContractID == nil || installment.CustomerID != profile.ID {
 				return cerr.Conflict(fmt.Errorf("%s: selected installment is not payable by customer", op))
 			}
 			if single != nil && *installment.ContractID != single.contractID {
 				return cerr.Conflict(fmt.Errorf("%s: installment does not belong to the requested contract", op))
 			}
-			contract, loaded := contractsByID[*installment.ContractID]
-			if !loaded {
-				contract, getErr = contractsQ.GetByID(ctx, *installment.ContractID)
-				if getErr != nil {
-					return getErr
-				}
+			if _, ok := seenContracts[*installment.ContractID]; !ok {
+				seenContracts[*installment.ContractID] = struct{}{}
+				contractIDs = append(contractIDs, *installment.ContractID)
 			}
-
-			if contract.CustomerID != profile.ID || contract.Status != model.ActiveContractStatus ||
-				contract.Currency != installment.Currency {
+		}
+		contractRows, err := contractsQ.GetByIDs(ctx, contractIDs)
+		if err != nil {
+			return err
+		}
+		contractsByID := make(map[model.ContractID]model.Contract, len(contractRows))
+		accountIDs := make([]model.CreditAccountID, 0, len(contractRows))
+		merchantIDs := make([]model.MerchantProfileID, 0, len(contractRows))
+		seenAccounts := make(map[model.CreditAccountID]struct{})
+		seenMerchants := make(map[model.MerchantProfileID]struct{})
+		for _, contract := range contractRows {
+			if contract.CustomerID != profile.ID || contract.Status != model.ActiveContractStatus {
 				return cerr.Conflict(fmt.Errorf("%s: contract is not a payable customer obligation", op))
 			}
 			contractsByID[contract.ID] = contract
-
-			account, loaded := accountsByID[contract.CreditAccountID]
-			if !loaded {
-				account, getErr = accountsQ.GetByID(ctx, contract.CreditAccountID)
-				if getErr != nil {
-					return getErr
-				}
-				accountsByID[account.ID] = account
+			if _, exists := seenAccounts[contract.CreditAccountID]; !exists {
+				seenAccounts[contract.CreditAccountID] = struct{}{}
+				accountIDs = append(accountIDs, contract.CreditAccountID)
 			}
-
-			if !model.CreditBelongsToCustomer(account, profile, installment.Currency) {
+			if _, exists := seenMerchants[contract.MerchantProfileID]; !exists {
+				seenMerchants[contract.MerchantProfileID] = struct{}{}
+				merchantIDs = append(merchantIDs, contract.MerchantProfileID)
+			}
+		}
+		accounts, err := accountsQ.GetByIDs(ctx, accountIDs)
+		if err != nil {
+			return err
+		}
+		accountsByID := make(map[model.CreditAccountID]model.CreditAccount, len(accounts))
+		for _, account := range accounts {
+			accountsByID[account.ID] = account
+		}
+		merchants, err := merchantsQ.GetByIDs(ctx, merchantIDs)
+		if err != nil {
+			return err
+		}
+		merchantsByID := make(map[model.MerchantProfileID]model.MerchantProfile, len(merchants))
+		for _, merchant := range merchants {
+			merchantsByID[merchant.ID] = merchant
+		}
+		obligations = make([]Obligation, 0, len(selected))
+		for _, id := range selected {
+			installment := installmentsByID[id]
+			contract, exists := contractsByID[*installment.ContractID]
+			if !exists || contract.Currency != installment.Currency {
+				return cerr.Conflict(fmt.Errorf("%s: contract is not a payable customer obligation", op))
+			}
+			account, exists := accountsByID[contract.CreditAccountID]
+			if !exists || !model.CreditBelongsToCustomer(account, profile, installment.Currency) {
 				return cerr.Conflict(fmt.Errorf("%s: credit account/contract identity mismatch", op))
 			}
-
-			merchant, loaded := merchantsByID[contract.MerchantProfileID]
-			if !loaded {
-				merchant, getErr = merchantsQ.GetByID(ctx, contract.MerchantProfileID)
-				if getErr != nil {
-					return getErr
-				}
-				merchantsByID[merchant.ID] = merchant
+			merchant, exists := merchantsByID[contract.MerchantProfileID]
+			if !exists {
+				return cerr.Conflict(fmt.Errorf("%s: merchant profile missing for selected obligation", op))
 			}
-
-			if contract.FinancialMerchantEntitlementID == nil ||
-				contract.FinancialMerchantEntitlementID.IsZero() {
+			if contract.FinancialMerchantEntitlementID == nil || contract.FinancialMerchantEntitlementID.IsZero() {
 				return cerr.ServiceUnavailable(fmt.Errorf("%s: existing entitlement is not bound by FC", op))
 			}
-
 			obligations = append(obligations, Obligation{
-				Installment:   installment,
-				Contract:      contract,
-				CreditAccount: account,
-				Merchant:      merchant,
+				Installment: installment, Contract: contract, CreditAccount: account, Merchant: merchant,
 			})
 		}
+
 		// Read authorized installments' charges in one query, only after all
 		// selected installment and contract ownership checks have succeeded.
 		// The claim transaction still locks and revalidates each economic row.
@@ -290,9 +309,9 @@ func (uc *UseCase) createForCustomer(
 
 	if replayed {
 		// A retry never produces new item IDs or a second FC source. Reconcile
-		// handles a previously lost Prepare response using the persisted ID.
-		if existing.FinancialCollectionPaymentID == nil && prepareNeedsExplicitRetry(existing.LastReasonCode) {
-			return repo.RepaymentBatchRow{}, prepareReviewError()
+		// handles a previously lost Create response using the persisted ID.
+		if existing.FinancialCollectionPaymentID == nil && createNeedsExplicitRetry(existing.LastReasonCode) {
+			return repo.RepaymentBatchRow{}, createReviewError()
 		}
 
 		return existing, nil
@@ -386,18 +405,18 @@ func (uc *UseCase) createForCustomer(
 
 	// Claims are committed before the network call. If FC is unavailable
 	// afterwards, return the durable batch ID for safe future reconciliation.
-	_, prepareErr := uc.PrepareDurably(ctx, plan, key)
+	_, createErr := uc.CreateDurably(ctx, extcollection.CreateInput{Plan: plan, IdempotencyKey: key, ProviderCode: provider, URLs: urls})
 	row, loadErr := uc.load(ctx, batchID)
 	if loadErr == nil {
-		if row.FinancialCollectionPaymentID == nil && (prepareNeedsExplicitRetry(row.LastReasonCode) ||
-			(prepareErr != nil && collectionCommandFailureClass(prepareErr).RequiresOperationalIntervention())) {
-			return repo.RepaymentBatchRow{}, prepareReviewError()
+		if row.FinancialCollectionPaymentID == nil && (createNeedsExplicitRetry(row.LastReasonCode) ||
+			(createErr != nil && collectionCommandFailureClass(createErr).RequiresOperationalIntervention())) {
+			return repo.RepaymentBatchRow{}, createReviewError()
 		}
 
 		return row, nil
 	}
 
-	if prepareErr != nil {
+	if createErr != nil {
 		// Two concurrent requests may both miss the preflight idempotency
 		// lookup. The unique (customer,idempotency_key) index selects one
 		// winner. A loser resolves that persisted winner and verifies that
@@ -420,14 +439,14 @@ func (uc *UseCase) createForCustomer(
 				return repo.RepaymentBatchRow{}, cerr.Conflict(fmt.Errorf("%s: idempotency key reused for another installment selection", op))
 			}
 
-			if winner.FinancialCollectionPaymentID == nil && prepareNeedsExplicitRetry(winner.LastReasonCode) {
-				return repo.RepaymentBatchRow{}, prepareReviewError()
+			if winner.FinancialCollectionPaymentID == nil && createNeedsExplicitRetry(winner.LastReasonCode) {
+				return repo.RepaymentBatchRow{}, createReviewError()
 			}
 
 			return winner, nil
 		}
 
-		return repo.RepaymentBatchRow{}, prepareErr
+		return repo.RepaymentBatchRow{}, createErr
 	}
 
 	return repo.RepaymentBatchRow{}, loadErr

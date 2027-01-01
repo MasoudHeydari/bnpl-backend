@@ -108,4 +108,17 @@ func TestCollectionReleasedRequiresDefinitiveUnstartedEvidence(t *testing.T) {
 	wire.PaymentIntentId = &intent
 	_, err = parseResult(wire)
 	require.Error(t, err)
+	attempt, session := uuid.NewString(), uuid.NewString()
+	wire.PaymentAttemptId = &attempt
+	wire.PaymentSessionId = &session
+	_, err = parseResult(wire)
+	require.Error(t, err, "all handles without authoritative reason are insufficient")
+	reason := "collection_token_not_sent"
+	wire.ReasonCode = &reason
+	result, err = parseResult(wire)
+	require.NoError(t, err)
+	require.Equal(t, intent, result.PaymentIntentID)
+	require.Equal(t, attempt, result.PaymentAttemptID)
+	require.Equal(t, session, result.PaymentSessionID)
+
 }

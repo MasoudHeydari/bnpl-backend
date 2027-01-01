@@ -12,6 +12,7 @@ import (
 
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/collectionpayment"
+	extcollection "github.com/parstis/bnpl-backend/pkg/core/external/collectionpayment"
 	"github.com/parstis/bnpl-backend/pkg/core/mock"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
@@ -176,7 +177,7 @@ func TestDeferredFinancialInstructionsPreserveReplayAndRejectNewPreparation(t *t
 				require.NoError(t, err)
 				existing := repo.RepaymentBatchRow{ID: plan.ID, CustomerID: plan.CustomerID, ExternalCustomerID: plan.ExternalCustomerID, Currency: plan.Currency, TotalAmountMinor: plan.TotalMinor, Snapshot: snapshot}
 				batchesQ.EXPECT().GetByCustomerAndIdempotencyKey(ctx, profile.ID, key).Return(existing, nil).Once()
-				actual, err := u.CreateForCustomer(ctx, subject, []model.InstallmentID{installment.ID}, key)
+				actual, err := u.CreateForCustomer(ctx, subject, []model.InstallmentID{installment.ID}, key, "sep", extcollection.ReturnURLs{Success: "https://local.test/success", Failure: "https://local.test/failure", Cancel: "https://local.test/cancel"})
 				require.NoError(t, err)
 				require.Equal(t, existing, actual)
 				return
@@ -185,12 +186,11 @@ func TestDeferredFinancialInstructionsPreserveReplayAndRejectNewPreparation(t *t
 			batchesQ.EXPECT().GetByCustomerAndIdempotencyKey(ctx, profile.ID, key).Return(repo.RepaymentBatchRow{}, cerr.ResourceNotFound(nil)).Once()
 			d.clock.(*mock.Clock).EXPECT().BusinessLocation().Return(time.UTC).Once()
 			installmentsQ.EXPECT().ListCollectionsObligationsByCustomerID(ctx, profile.ID).Return([]repo.CollectionsObligation{{Installment: installment}}, nil).Once()
-			installmentsQ.EXPECT().GetByID(ctx, installment.ID).Return(installment, nil).Once()
-			contractsQ.EXPECT().GetByID(ctx, contractID).Return(model.Contract{ID: contractID, CustomerID: profile.ID, Currency: model.IRRCurrency, Status: model.ActiveContractStatus, CreditAccountID: accountID, MerchantProfileID: merchantID, FinancialMerchantEntitlementID: &entitlement}, nil).Once()
-			accountsQ.EXPECT().GetByID(ctx, accountID).Return(model.CreditAccount{ID: accountID, CreditOwnerID: owner, Currency: model.IRRCurrency}, nil).Once()
-			merchantsQ.EXPECT().GetByID(ctx, merchantID).Return(model.MerchantProfile{ID: merchantID}, nil).Once()
+			contractsQ.EXPECT().GetByIDs(ctx, []model.ContractID{contractID}).Return([]model.Contract{{ID: contractID, CustomerID: profile.ID, Currency: model.IRRCurrency, Status: model.ActiveContractStatus, CreditAccountID: accountID, MerchantProfileID: merchantID, FinancialMerchantEntitlementID: &entitlement}}, nil).Once()
+			accountsQ.EXPECT().GetByIDs(ctx, []model.CreditAccountID{accountID}).Return([]model.CreditAccount{{ID: accountID, CreditOwnerID: owner, Currency: model.IRRCurrency}}, nil).Once()
+			merchantsQ.EXPECT().GetByIDs(ctx, []model.MerchantProfileID{merchantID}).Return([]model.MerchantProfile{{ID: merchantID}}, nil).Once()
 			chargesQ.EXPECT().ListByInstallmentIDs(ctx, []model.InstallmentID{installment.ID}).Return(nil, nil).Once()
-			actual, err := u.CreateForCustomer(ctx, subject, []model.InstallmentID{installment.ID}, key)
+			actual, err := u.CreateForCustomer(ctx, subject, []model.InstallmentID{installment.ID}, key, "sep", extcollection.ReturnURLs{Success: "https://local.test/success", Failure: "https://local.test/failure", Cancel: "https://local.test/cancel"})
 			require.True(t, cerr.IsCode(err, cerr.CodeServiceUnavailable))
 			require.ErrorContains(t, err, "FC financial provisioning resolver is not configured")
 			require.Zero(t, actual)

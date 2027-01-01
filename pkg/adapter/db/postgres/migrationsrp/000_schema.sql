@@ -4059,6 +4059,11 @@ CREATE INDEX IF NOT EXISTS idx_credit_transactions_account_occurred ON credit_tr
 -- recognition (no PaymentAttempt). No credit exposure is consumed until active.
 CREATE TABLE IF NOT EXISTS contracts (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    -- Stable public logical checkout payment identity, distinct from every attempt.
+    -- Computed from the contract; zero-down contracts never expose a payment.
+    checkout_payment_id uuid GENERATED ALWAYS AS (
+        overlay(overlay(substr(encode(sha256(('bnpl:checkout:payment:v1:' || id::text)::bytea), 'hex'), 1, 32) placing '8' from 13 for 1) placing '8' from 17 for 1)::uuid
+    ) STORED UNIQUE,
     decision_id uuid NOT NULL REFERENCES decisions (id),
     checkout_key text NOT NULL,
     customer_id uuid NOT NULL REFERENCES customer_profiles (id),
@@ -6395,6 +6400,7 @@ CREATE TABLE IF NOT EXISTS repayment_batches (
     financial_collection_payment_id text NULL,
     snapshot_revision bigint NOT NULL DEFAULT 0,
     last_aggregate_revision bigint NOT NULL DEFAULT 0,
+    positive_evidence_observed boolean NOT NULL DEFAULT false,
     snapshot_fingerprint text NULL,
     snapshot_accepted_at timestamptz NULL,
     snapshot_expires_at timestamptz NULL,
@@ -6404,10 +6410,10 @@ CREATE TABLE IF NOT EXISTS repayment_batches (
     reconciliation_consecutive_failures bigint NOT NULL DEFAULT 0 CHECK (reconciliation_consecutive_failures >= 0),
     reconciliation_retry_reason text NULL,
     last_reason_code text NULL,
-    -- First StartCollectionPayment parameters are immutable across retries.
-    start_idempotency_key text NULL,
-    start_fingerprint text NULL,
-    start_request jsonb NULL,
+    -- The exact initial Create command is immutable from local admission.
+    create_fingerprint text NOT NULL,
+    create_request jsonb NOT NULL,
+    release_evidence jsonb NULL,
     version bigint NOT NULL DEFAULT 1,
     created_at timestamptz NOT NULL,
     updated_at timestamptz NOT NULL,
@@ -6434,22 +6440,26 @@ CREATE TABLE IF NOT EXISTS repayment_batches (
         'created', 'prepared', 'starting', 'requires_action', 'reconciling',
         'accounting_pending', 'posted', 'failed', 'expired', 'released', 'manual_review'
     )),
-    CONSTRAINT chk_batch_start_pair CHECK (
-        (start_idempotency_key IS NULL) = (start_fingerprint IS NULL)
-        AND (start_idempotency_key IS NULL) = (start_request IS NULL)
-        AND (start_request IS NULL OR jsonb_typeof(start_request) = 'object')
+    CONSTRAINT chk_batch_create_command CHECK (
+        create_fingerprint ~ '^sha256:[0-9a-f]{64}$' AND jsonb_typeof(create_request) = 'object'
     ),
-    CONSTRAINT chk_batch_release_receipt CHECK ((status = 'released') = (released_at IS NOT NULL))
+    CONSTRAINT chk_batch_release_receipt CHECK (
+        (status = 'released') = (released_at IS NOT NULL)
+        AND (released_at IS NULL) = (release_evidence IS NULL)
+        AND (release_evidence IS NULL OR jsonb_typeof(release_evidence) = 'object')
+    )
 );
 
--- After first FC acceptance the snapshot identity and first Start identity
--- are immutable. Aggregate/provider observations do not revise the debt.
+-- The initial Create command and accepted FC snapshot identity are immutable. Aggregate/provider observations do not revise the debt.
 CREATE FUNCTION bnpl.guard_repayment_batch_snapshot()
 RETURNS TRIGGER
 LANGUAGE plpgsql
 SET search_path = pg_catalog, bnpl
 AS $body$
 BEGIN
+    IF OLD.positive_evidence_observed AND NOT NEW.positive_evidence_observed THEN
+        RAISE EXCEPTION USING ERRCODE = 'BN004', CONSTRAINT = 'repayment_batch_positive_evidence_immutable', MESSAGE = 'Positive financial evidence cannot be cleared';
+    END IF;
     IF NEW.last_aggregate_revision < OLD.last_aggregate_revision THEN
         RAISE EXCEPTION USING ERRCODE = 'BN004', CONSTRAINT = 'repayment_batch_aggregate_monotonic', MESSAGE = 'Collection aggregate revision cannot decrease';
     END IF;
@@ -6463,15 +6473,14 @@ BEGIN
         RAISE EXCEPTION
             USING ERRCODE = 'BN004', CONSTRAINT = 'repayment_batch_snapshot_immutable', MESSAGE = 'Accepted collection snapshot identity cannot change';
     END IF;
-    IF OLD.start_idempotency_key IS NOT NULL AND (
-        NEW.start_idempotency_key IS DISTINCT FROM OLD.start_idempotency_key
-        OR NEW.start_fingerprint IS DISTINCT FROM OLD.start_fingerprint
-        OR NEW.start_request IS DISTINCT FROM OLD.start_request
-    ) THEN
-        RAISE EXCEPTION
-            USING ERRCODE = 'BN004', CONSTRAINT = 'repayment_batch_start_immutable', MESSAGE = 'First collection start identity cannot change';
+    IF NEW.create_fingerprint IS DISTINCT FROM OLD.create_fingerprint
+        OR NEW.create_request IS DISTINCT FROM OLD.create_request THEN
+        RAISE EXCEPTION USING ERRCODE = 'BN004', CONSTRAINT = 'repayment_batch_create_immutable', MESSAGE = 'Initial collection create identity cannot change';
     END IF;
-    IF OLD.released_at IS NOT NULL AND NEW.released_at IS DISTINCT FROM OLD.released_at THEN
+    IF OLD.released_at IS NOT NULL AND (
+        NEW.released_at IS DISTINCT FROM OLD.released_at
+        OR NEW.release_evidence IS DISTINCT FROM OLD.release_evidence
+    ) THEN
         RAISE EXCEPTION USING ERRCODE = 'BN004', CONSTRAINT = 'repayment_batch_release_immutable', MESSAGE = 'Collection release receipt cannot change';
     END IF;
     RETURN NEW;
@@ -9380,14 +9389,13 @@ GRANT UPDATE (
     reconciliation_consecutive_failures,
     reconciliation_generation,
     reconciliation_retry_reason,
+    positive_evidence_observed,
     released_at,
     snapshot_accepted_at,
     snapshot_expires_at,
     snapshot_fingerprint,
     snapshot_revision,
-    start_fingerprint,
-    start_idempotency_key,
-    start_request,
+    release_evidence,
     status,
     updated_at,
     version

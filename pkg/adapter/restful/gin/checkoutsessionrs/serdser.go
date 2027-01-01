@@ -32,6 +32,7 @@ func serCancel(c *gin.Context, output checkoutsessionuc.CancelOutput) {
 
 // hostedConfirmationStatusResponse is the privacy-safe hosted confirmation poll.
 type hostedConfirmationStatusResponse struct {
+	Payment               *checkoutprojection.PaymentSchema           `json:"payment,omitempty"`
 	CheckoutSessionToken  string                                      `json:"checkout_session_token" example:"cs_0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"`
 	Status                string                                      `json:"status" example:"processing"`
 	ConfirmationStatus    string                                      `json:"confirmation_status" example:"processing" enums:"not_started,processing,payment_action_required,payment_processing,reconfirm_required,retry_available,awaiting_merchant_verification,cancellation_pending,completed,needs_attention,canceled,expired,unavailable"`
@@ -49,6 +50,7 @@ func toHostedConfirmationStatusResponse(
 	output checkoutsessionuc.GetExternalConfirmationStatusOutput,
 ) hostedConfirmationStatusResponse {
 	return hostedConfirmationStatusResponse{
+		Payment:               checkoutprojection.Payment(output.Payment),
 		CheckoutSessionToken:  output.Token.String(),
 		Status:                string(output.Status),
 		ConfirmationStatus:    output.ConfirmationStatus,
@@ -117,6 +119,7 @@ type hostedExternalConfirmResponse struct {
 	PaymentRequired      bool                                  `json:"payment_required" example:"true"`
 	RedirectURL          string                                `json:"redirect_url,omitempty" example:"https://pay.example/session/abc"`
 	ExpiresAt            string                                `json:"expires_at,omitempty" example:"2026-08-09T12:30:00Z"`
+	Payment              *checkoutprojection.PaymentSchema     `json:"payment,omitempty"`
 }
 
 func toHostedExternalGetResponse(output checkoutsessionuc.GetExternalOutput) hostedExternalGetResponse {
@@ -171,6 +174,7 @@ func toHostedExternalConfirmResponse(output checkoutsessionuc.ConfirmOutput) hos
 		Offer:                offer,
 		Contract:             base.Contract,
 		PaymentRequired:      base.PaymentRequired,
+		Payment:              base.Payment,
 		RedirectURL:          base.RedirectURL,
 		ExpiresAt:            base.ExpiresAt,
 	}
@@ -343,15 +347,16 @@ type confirmContractResponse struct {
 // customer-action continuation fields. Financial Core / PSP identifiers are
 // never exposed on this public boundary.
 type confirmResponse struct {
-	CheckoutSessionID    uuid.UUID                       `json:"checkout_session_id" format:"uuid"`
-	Status               model.CheckoutSessionStatus     `json:"status" enums:"open,confirming,processing,completed,canceled,expired,unavailable"`
-	ReconfirmRequired    bool                            `json:"reconfirm_required" example:"false"`
-	EvaluationGeneration int                             `json:"evaluation_generation" example:"2"`
-	Offer                *checkoutprojection.OfferSchema `json:"offer,omitempty"`
-	Contract             *confirmContractResponse        `json:"contract,omitempty"`
-	PaymentRequired      bool                            `json:"payment_required" example:"true"`
-	RedirectURL          string                          `json:"redirect_url,omitempty" example:"https://pay.example/session/abc"`
-	ExpiresAt            string                          `json:"expires_at,omitempty" example:"2026-08-09T12:30:00Z"`
+	CheckoutSessionID    uuid.UUID                         `json:"checkout_session_id" format:"uuid"`
+	Status               model.CheckoutSessionStatus       `json:"status" enums:"open,confirming,processing,completed,canceled,expired,unavailable"`
+	ReconfirmRequired    bool                              `json:"reconfirm_required" example:"false"`
+	EvaluationGeneration int                               `json:"evaluation_generation" example:"2"`
+	Offer                *checkoutprojection.OfferSchema   `json:"offer,omitempty"`
+	Contract             *confirmContractResponse          `json:"contract,omitempty"`
+	PaymentRequired      bool                              `json:"payment_required" example:"true"`
+	RedirectURL          string                            `json:"redirect_url,omitempty" example:"https://pay.example/session/abc"`
+	ExpiresAt            string                            `json:"expires_at,omitempty" example:"2026-08-09T12:30:00Z"`
+	Payment              *checkoutprojection.PaymentSchema `json:"payment,omitempty"`
 }
 
 // returnResponse is the customer-facing browser-return projection.
@@ -619,6 +624,7 @@ func toConfirmResponse(output checkoutsessionuc.ConfirmOutput) confirmResponse {
 		Status: output.Contract.Status,
 	}
 	response.PaymentRequired = output.PaymentRequired
+	response.Payment = checkoutprojection.CheckoutPayment(output)
 
 	if output.PaymentRequired {
 		response.RedirectURL = strings.TrimSpace(output.Payment.PaymentLink)

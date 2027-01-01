@@ -20,7 +20,6 @@ import (
 	collectiongrpc "github.com/parstis/bnpl-backend/pkg/adapter/external/services/financialcore/collectionpayment/grpc"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/header"
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
-	"github.com/parstis/bnpl-backend/pkg/core/collectionpayment"
 	extcollection "github.com/parstis/bnpl-backend/pkg/core/external/collectionpayment"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/permission"
@@ -36,13 +35,13 @@ type collectionPrepareRefusalBarrier struct {
 	sourceCalls    atomic.Int32
 }
 
-func (b *collectionPrepareRefusalBarrier) Prepare(ctx context.Context, plan collectionpayment.Plan, key string) (extcollection.Result, error) {
+func (b *collectionPrepareRefusalBarrier) Create(ctx context.Context, input extcollection.CreateInput) (extcollection.Result, error) {
 	if b.prepareCalls.Add(1) != 1 {
-		return b.Client.Prepare(ctx, plan, key)
+		return b.Client.Create(ctx, input)
 	}
 
 	select {
-	case b.prepareEntered <- plan.ID:
+	case b.prepareEntered <- input.Plan.ID:
 	case <-ctx.Done():
 		return extcollection.Result{}, ctx.Err()
 	}
@@ -91,7 +90,7 @@ func TestE2E_CollectionPrepareDefinitiveRefusalAfterWorkerLookup(t *testing.T) {
 	auth[header.IdempotencyKey] = uuid.NewString()
 	ctx, cancel := context.WithTimeout(fx.ctx, 25*time.Second)
 	defer cancel()
-	request := httptest.NewRequest(http.MethodPost, "/api/v1/repayment-batches", strings.NewReader(fmt.Sprintf(`{"installment_ids":[%q]}`, installment.String()))).WithContext(ctx)
+	request := httptest.NewRequest(http.MethodPost, "/api/v1/repayments", strings.NewReader(fmt.Sprintf(`{"installment_ids":[%q]}`, installment.String()))).WithContext(ctx)
 	for key, value := range auth {
 		request.Header.Set(key, value)
 	}
@@ -132,7 +131,7 @@ func TestE2E_CollectionPrepareDefinitiveRefusalAfterWorkerLookup(t *testing.T) {
 	var firstReason *string
 	require.NoError(t, fx.db.QueryRow(ctx, `SELECT last_reason_code FROM bnpl.repayment_batches WHERE id=$1`, batchID).Scan(&firstReason))
 	require.NotNil(t, firstReason)
-	require.Equal(t, "prepare_permanent_failed_precondition", *firstReason)
+	require.Equal(t, "create_permanent_failed_precondition", *firstReason)
 
 	close(fault.resumeSource)
 	if !workerFinished {

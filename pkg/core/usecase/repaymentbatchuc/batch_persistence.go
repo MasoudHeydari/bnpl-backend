@@ -227,7 +227,7 @@ func (uc *UseCase) scheduleReconciliationObservation(
 	claim *repo.CollectionReconciliationClaim,
 ) error {
 	delay := defaultReconciliationInterval
-	if startNeedsExplicitRetry(reason) {
+	if createNeedsExplicitRetry(reason) {
 		delay = maxReconciliationBackoff
 	}
 	poll := uc.now().Add(delay)
@@ -248,46 +248,6 @@ func (uc *UseCase) scheduleReconciliationObservation(
 // queue reservation or another authoritative observation may have superseded
 // that response since observeStatus committed; this must not turn a valid FC
 // acknowledgement into an HTTP conflict or overwrite the newer poll.
-func (uc *UseCase) scheduleAcceptedStart(ctx context.Context, row repo.RepaymentBatchRow) error {
-	return uc.pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
-		return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
-			batchesQ := uc.batches.Tx(tx)
-			current, err := batchesQ.LockByID(ctx, row.ID)
-			if err != nil {
-				return err
-			}
-
-			if current.Version != row.Version || current.Status.IsTerminal() ||
-				current.Status == model.ManualReviewRepaymentBatchStatus ||
-				current.Status == model.AccountingPendingRepaymentBatchStatus {
-				// The newer row's reconciliation deadline or terminal evidence
-				// wins. customerActionResult re-reads it before exposing a URL.
-				return nil
-			}
-
-			delay := defaultReconciliationInterval
-			if startNeedsExplicitRetry(current.LastReasonCode) {
-				delay = maxReconciliationBackoff
-			}
-			now := uc.now()
-			poll := now.Add(delay)
-			_, err = batchesQ.Advance(
-				ctx,
-				current.ID,
-				current.Version,
-				model.ReconcilingRepaymentBatchStatus,
-				current.FinancialCollectionPaymentID,
-				current.SnapshotRevision,
-				&poll,
-				current.LastReasonCode,
-				now,
-				true,
-			)
-			return err
-		})
-	})
-}
-
 // validateAggregateObservation distinguishes the mutable FC lifecycle revision
 // from the immutable accepted snapshot revision. Prepare has no lifecycle
 // revision on the wire and is never passed through this status-only check.
@@ -329,6 +289,7 @@ func (uc *UseCase) observeStatusWithConflictFinalizer(
 			if err := validateCollectionSnapshotIdentity(current, result); err != nil {
 				return err
 			}
+
 			if result.HasReversalEvidence() {
 				row, semanticErr, err = uc.recordCollectionReversal(ctx, q, current, result)
 				if err != nil {
@@ -342,13 +303,22 @@ func (uc *UseCase) observeStatusWithConflictFinalizer(
 				return nil
 			}
 
+			if current.Status == model.ReleasedRepaymentBatchStatus && result.Status != extcollection.Released {
+				return cerr.Conflict(fmt.Errorf("authoritative release contradicts later collection evidence"))
+			}
+			if result.Status == extcollection.Released {
+				row, err = uc.recordReleasedInTx(ctx, q, current, result)
+				return err
+			}
+
 			if err := validateAggregateObservation(current, result); err != nil {
 				return err
 			}
 
 			row = current
-			if result.AggregateRevision > current.LastAggregateRevision {
-				observed, err := q.ObserveAggregate(ctx, current.ID, current.Version, result.AggregateRevision, uc.now())
+			positive := collectionPositiveEvidence(result)
+			if result.AggregateRevision > current.LastAggregateRevision || (positive && !current.PositiveEvidenceObserved) {
+				observed, err := q.ObserveAggregate(ctx, current.ID, current.Version, result.AggregateRevision, positive, uc.now())
 				if err != nil {
 					return err
 				}

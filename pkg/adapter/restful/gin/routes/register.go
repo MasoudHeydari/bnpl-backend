@@ -17,7 +17,6 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/customerrs"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/decisionrs"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/healthrs"
-	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/installmentpaymentrs"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/merchantcommercialtermsrs"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/merchanteligibilityrs"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/merchantparticipationrs"
@@ -113,10 +112,8 @@ func Register(
 	decisionrs.Register(v1, decisionUseCase, opts.Decision)
 	contractrs.Register(v1, contractUseCase, opts.Contract)
 	merchantrs.Register(v1, merchantUseCase, opts.Merchant)
-	installmentpaymentrs.Register(v1, repaymentBatch, installmentpaymentrs.RegisterOptions{
-		ProviderCode: opts.RepaymentBatchProviderCode, ReturnURL: opts.RepaymentBatchReturnURL,
-	})
-	repaymentbatchrs.Register(v1, repaymentBatch, repaymentbatchrs.RegisterOptions{
+
+	repaymentbatchrs.Register(v1, repaymentBatch, checkoutSessionUseCase, repaymentbatchrs.RegisterOptions{
 		ProviderCode: opts.RepaymentBatchProviderCode, ReturnURL: opts.RepaymentBatchReturnURL,
 	})
 

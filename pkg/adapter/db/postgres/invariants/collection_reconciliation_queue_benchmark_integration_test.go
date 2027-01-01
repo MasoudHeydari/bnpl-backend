@@ -24,12 +24,12 @@ func TestCollectionReconciliationQueueExplain(t *testing.T) {
 	ctx := f.ctx
 	// Due, future due, terminal, manual review, live reservation, expired
 	// reservation, retry backoff; financial effects are never triggered here.
-	f.exec(t, `INSERT INTO repayment_batches(id,customer_id,external_customer_id,idempotency_key,snapshot,currency,total_amount_minor,status,next_reconciliation_at,reconciliation_generation,created_at,updated_at)
+	f.exec(t, `INSERT INTO repayment_batches(id,customer_id,external_customer_id,idempotency_key,snapshot,currency,total_amount_minor,status,next_reconciliation_at,reconciliation_generation,created_at,updated_at,create_request,create_fingerprint)
 SELECT gen_random_uuid(),$1,$2,'bench-'||i,'{}','IRR',100,
 CASE i%7 WHEN 2 THEN 'failed' WHEN 3 THEN 'manual_review' WHEN 6 THEN 'reconciling' ELSE 'created' END,
 CASE i%7 WHEN 0 THEN $3::timestamptz-interval '5 minutes' WHEN 5 THEN $3::timestamptz-interval '2 minutes'
 WHEN 2 THEN NULL WHEN 3 THEN NULL ELSE $3::timestamptz+interval '5 minutes' END,
-CASE WHEN i%7 IN (4,5,6) THEN 1 ELSE 0 END,$3,$3
+CASE WHEN i%7 IN (4,5,6) THEN 1 ELSE 0 END,$3,$3,'{}','sha256:'||repeat('a',64)
 FROM generate_series(1,100000) i`, f.customer, seed.externalCustomer, now)
 	// Confirm the actual production index is the measured candidate before
 	// comparing against the previous index in this disposable schema.
@@ -77,7 +77,7 @@ FROM generate_series(1,100000) i`, f.customer, seed.externalCustomer, now)
 	require.NotEmpty(t, sql)
 	// Prior SELECT is captured from the exact baseline query, before the
 	// scheduler used a reservation. It did no write or locking.
-	const baseline = `SELECT id,customer_id,external_customer_id,idempotency_key,snapshot,currency,total_amount_minor,status,financial_collection_payment_id,snapshot_revision,last_aggregate_revision,next_reconciliation_at,last_reason_code,version,created_at,updated_at,start_idempotency_key,start_fingerprint,start_request,snapshot_fingerprint,snapshot_accepted_at,snapshot_expires_at,released_at FROM repayment_batches WHERE next_reconciliation_at <= $1 AND status IN ('created','prepared','starting','requires_action','reconciling','accounting_pending') ORDER BY next_reconciliation_at,id LIMIT $2`
+	const baseline = `SELECT id,customer_id,external_customer_id,idempotency_key,snapshot,currency,total_amount_minor,status,financial_collection_payment_id,snapshot_revision,last_aggregate_revision,next_reconciliation_at,last_reason_code,version,created_at,updated_at,create_fingerprint,create_request,snapshot_fingerprint,snapshot_accepted_at,snapshot_expires_at,released_at FROM repayment_batches WHERE next_reconciliation_at <= $1 AND status IN ('created','prepared','starting','requires_action','reconciling','accounting_pending') ORDER BY next_reconciliation_at,id LIMIT $2`
 	explain := func(label, query string, bindings ...any) {
 		tx, err := f.pool.Pool.Begin(ctx)
 		require.NoError(t, err)

@@ -52,6 +52,15 @@ const creditTransactionColumns = `
 	created_at
 `
 
+// GetByIDs reads only the requested credit accounts.
+func GetByIDs[Q postgres.Queryer](ctx context.Context, q Q, ids []model.CreditAccountID) ([]model.CreditAccount, error) {
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	const query = `SELECT` + creditAccountColumns + ` FROM credit_accounts WHERE id=ANY($1) ORDER BY id`
+	return postgres.QueryAll[model.CreditAccount](ctx, q, "get credit accounts by ids", query, ids)
+}
+
 func GetByID[Q postgres.Queryer](ctx context.Context, q Q, id model.CreditAccountID) (model.CreditAccount, error) {
 	const query = `SELECT` + creditAccountColumns + `
 FROM credit_accounts
@@ -105,6 +114,15 @@ WHERE last_limit_decision_id = $1
 		query,
 		decisionID,
 	)
+}
+
+// LockByIDs locks credit accounts in stable identifier order.
+func LockByIDs[Q postgres.Queryer](ctx context.Context, q Q, ids []model.CreditAccountID) ([]model.CreditAccount, error) {
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	const query = `SELECT` + creditAccountColumns + ` FROM credit_accounts WHERE id=ANY($1) ORDER BY id FOR UPDATE`
+	return postgres.QueryAll[model.CreditAccount](ctx, q, "lock credit accounts by ids", query, ids)
 }
 
 func LockByID[Q postgres.Queryer](ctx context.Context, q Q, id model.CreditAccountID) (model.CreditAccount, error) {

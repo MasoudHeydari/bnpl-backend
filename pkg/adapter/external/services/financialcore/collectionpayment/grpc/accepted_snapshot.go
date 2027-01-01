@@ -29,9 +29,11 @@ func ExpectedSnapshotFingerprint(plan collectionpayment.Plan) (string, error) {
 
 // economicFingerprint binds all economic fields, sorting only unordered
 // identity-addressed sets and removing transport idempotency/legacy alias.
-func economicFingerprint(in *pb.PrepareCollectionPaymentRequest) (string, error) {
-	r := proto.Clone(in).(*pb.PrepareCollectionPaymentRequest)
+func economicFingerprint(in *pb.CreateCollectionPaymentRequest) (string, error) {
+	r := proto.Clone(in).(*pb.CreateCollectionPaymentRequest)
 	r.IdempotencyKey = ""
+	r.ProviderCode = ""
+	r.ReturnUrls = nil
 	if r.CustomerId != "" && r.CustomerId != r.ObligorCustomerId {
 		return "", fmt.Errorf("conflicting legacy obligor")
 	}
@@ -77,7 +79,7 @@ func snapshotEvidence(s *pb.CollectionPaymentSnapshot) (external.AcceptedSnapsho
 	if err != nil || id == uuid.Nil || id.String() != s.CollectionPaymentId {
 		return external.AcceptedSnapshot{}, fmt.Errorf("invalid collection identity")
 	}
-	fingerprint, err := economicFingerprint(&pb.PrepareCollectionPaymentRequest{Source: s.Source, CustomerId: s.CustomerId, Items: s.Items, PaymentAmount: s.PaymentAmount, Description: s.Description, PayerCustomerId: s.PayerCustomerId, ObligorCustomerId: s.ObligorCustomerId})
+	fingerprint, err := economicFingerprint(&pb.CreateCollectionPaymentRequest{Source: s.Source, CustomerId: s.CustomerId, Items: s.Items, PaymentAmount: s.PaymentAmount, Description: s.Description, PayerCustomerId: s.PayerCustomerId, ObligorCustomerId: s.ObligorCustomerId})
 	if err != nil {
 		return external.AcceptedSnapshot{}, err
 	}

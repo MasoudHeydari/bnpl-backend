@@ -8,6 +8,7 @@ import (
 
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
+	"github.com/parstis/bnpl-backend/pkg/core/paymentview"
 )
 
 func TestGetExternalConfirmationStatus_NotStartedBeforeConfirm(t *testing.T) {
@@ -31,13 +32,21 @@ func TestGetExternalConfirmationStatus_Completed(t *testing.T) {
 	t.Parallel()
 
 	h := newHarness(t)
-	h.expectPool(1, 0)
+	h.expectPool(4, 0)
 
 	session := h.session(withStatus(model.CompletedCheckoutSessionStatus), withContract(h.contractID))
 	h.sessionCQ.EXPECT().GetByPublicToken(h.ctx, h.publicToken).Return(session, nil).Once()
 
+	h.contractCQ.EXPECT().GetByID(h.ctx, h.contractID).Return(model.Contract{ID: h.contractID, DecisionID: h.decisionID, Status: model.ActiveContractStatus}, nil).Once()
+	h.decisionCQ.EXPECT().GetByID(h.ctx, h.decisionID).Return(model.Decision{ID: h.decisionID, PolicyID: "checkout_contract_approval", PolicyVersion: "v1"}, nil).Once()
+	h.attemptCQ.EXPECT().GetByContractIDAndPurposeWithItems(h.ctx, h.contractID, model.CheckoutFirstInstallmentFinancialCorePaymentPurpose).Return(model.PaymentAttempt{ID: h.attemptID, ContractID: h.contractID, Purpose: model.CheckoutFirstInstallmentFinancialCorePaymentPurpose, AmountMinor: 100, Currency: model.IRRCurrency, State: model.SucceededPaymentAttemptState, FinancialOutcomeResolved: true}, nil).Once()
+
 	got, err := h.uc.GetExternalConfirmationStatus(h.ctx, GetExternalConfirmationStatusInput{Token: h.publicToken})
 	require.NoError(t, err)
+	require.NotNil(t, got.Payment)
+	require.Equal(t, paymentview.Succeeded, got.Payment.Status)
+	require.Equal(t, paymentview.CheckoutID(h.contractID), got.Payment.ID)
+	require.Empty(t, got.Payment.RedirectURL)
 	require.Equal(t, ConfirmationStatusCompleted, got.ConfirmationStatus)
 	require.Equal(t, ConfirmationNextActionShowSuccess, got.NextAction)
 }
@@ -46,13 +55,21 @@ func TestGetExternalConfirmationStatus_VerifyPendingCompletesHostedReturn(t *tes
 	t.Parallel()
 
 	h := newHarness(t)
-	h.expectPool(1, 0)
+	h.expectPool(4, 0)
 
 	session := h.verifyPendingSession(withContract(h.contractID))
 	h.sessionCQ.EXPECT().GetByPublicToken(h.ctx, h.publicToken).Return(session, nil).Once()
 
+	h.contractCQ.EXPECT().GetByID(h.ctx, h.contractID).Return(model.Contract{ID: h.contractID, DecisionID: h.decisionID, Status: model.ActiveContractStatus}, nil).Once()
+	h.decisionCQ.EXPECT().GetByID(h.ctx, h.decisionID).Return(model.Decision{ID: h.decisionID, PolicyID: "checkout_contract_approval", PolicyVersion: "v1"}, nil).Once()
+	h.attemptCQ.EXPECT().GetByContractIDAndPurposeWithItems(h.ctx, h.contractID, model.CheckoutFirstInstallmentFinancialCorePaymentPurpose).Return(model.PaymentAttempt{ID: h.attemptID, ContractID: h.contractID, Purpose: model.CheckoutFirstInstallmentFinancialCorePaymentPurpose, AmountMinor: 100, Currency: model.IRRCurrency, State: model.SucceededPaymentAttemptState, FinancialOutcomeResolved: true}, nil).Once()
+
 	got, err := h.uc.GetExternalConfirmationStatus(h.ctx, GetExternalConfirmationStatusInput{Token: h.publicToken})
 	require.NoError(t, err)
+	require.NotNil(t, got.Payment)
+	require.Equal(t, paymentview.Succeeded, got.Payment.Status)
+	require.Equal(t, paymentview.CheckoutID(h.contractID), got.Payment.ID)
+	require.Empty(t, got.Payment.RedirectURL)
 	require.Equal(t, model.VerifyPendingCheckoutSessionStatus, got.Status)
 	require.Equal(t, ConfirmationStatusAwaitingMerchant, got.ConfirmationStatus)
 	require.Equal(t, ConfirmationNextActionCompleteHostedReturn, got.NextAction)

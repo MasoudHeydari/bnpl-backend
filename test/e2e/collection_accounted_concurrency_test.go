@@ -93,17 +93,17 @@ func TestE2E_CollectionAccountedConcurrentDeliveryAndPolling(t *testing.T) {
 	auth[header.IdempotencyKey] = uuid.NewString()
 	body, err := json.Marshal(map[string]any{"installment_ids": ids})
 	require.NoError(t, err)
-	res := callFakePartnerCheckout(t, fx.engine, fakePartnerRequest{method: http.MethodPost, path: "/api/v1/repayment-batches", headers: auth, body: string(body), status: http.StatusAccepted})
+	res := callFakePartnerCheckout(t, fx.engine, fakePartnerRequest{method: http.MethodPost, path: "/api/v1/repayments", headers: auth, body: string(body), status: http.StatusAccepted})
 	var created struct {
 		Data struct {
-			ID uuid.UUID `json:"id"`
+			Payment struct {
+				ID uuid.UUID `json:"id"`
+			} `json:"payment"`
 		} `json:"data"`
 	}
 	require.NoError(t, json.Unmarshal(res.Body.Bytes(), &created))
-	require.NotEqual(t, uuid.Nil, created.Data.ID)
-	auth[header.IdempotencyKey] = uuid.NewString()
-	callFakePartnerCheckout(t, fx.engine, fakePartnerRequest{method: http.MethodPost, path: "/api/v1/repayment-batches/" + created.Data.ID.String() + "/start", headers: auth, status: http.StatusAccepted})
-	remote, err := fx.fc.GetBySource(fx.ctx, created.Data.ID)
+	require.NotEqual(t, uuid.Nil, created.Data.Payment.ID)
+	remote, err := fx.fc.GetBySource(fx.ctx, created.Data.Payment.ID)
 	require.NoError(t, err)
 	require.NoError(t, fx.fc.SetCollectionOutcome(remote.CollectionPaymentID, extcollection.Succeeded))
 	payload, err := json.Marshal(map[string]any{"snapshot_id": remote.CollectionPaymentID, "snapshot_revision": remote.SnapshotRevision, "payment_intent_id": remote.PaymentIntentID, "payment_attempt_id": remote.PaymentAttemptID, "journal_entry_id": uuid.NewString(), "amount_minor": principal, "currency": "IRR"})
@@ -114,9 +114,9 @@ func TestE2E_CollectionAccountedConcurrentDeliveryAndPolling(t *testing.T) {
 		t.Helper()
 		var settlements, allocations, liveClaims, paid, effects int
 		var exposure, remaining uint64
-		require.NoError(t, fx.db.QueryRow(fx.ctx, `SELECT count(*) FROM bnpl.repayment_batch_settlements WHERE batch_id=$1`, created.Data.ID).Scan(&settlements))
-		require.NoError(t, fx.db.QueryRow(fx.ctx, `SELECT count(*) FROM bnpl.repayment_batch_settlement_allocations a JOIN bnpl.repayment_batch_settlements s ON s.id=a.settlement_id WHERE s.batch_id=$1`, created.Data.ID).Scan(&allocations))
-		require.NoError(t, fx.db.QueryRow(fx.ctx, `SELECT count(*) FROM bnpl.repayment_batch_installment_claims WHERE batch_id=$1 AND released_at IS NULL`, created.Data.ID).Scan(&liveClaims))
+		require.NoError(t, fx.db.QueryRow(fx.ctx, `SELECT count(*) FROM bnpl.repayment_batch_settlements WHERE batch_id=$1`, created.Data.Payment.ID).Scan(&settlements))
+		require.NoError(t, fx.db.QueryRow(fx.ctx, `SELECT count(*) FROM bnpl.repayment_batch_settlement_allocations a JOIN bnpl.repayment_batch_settlements s ON s.id=a.settlement_id WHERE s.batch_id=$1`, created.Data.Payment.ID).Scan(&allocations))
+		require.NoError(t, fx.db.QueryRow(fx.ctx, `SELECT count(*) FROM bnpl.repayment_batch_installment_claims WHERE batch_id=$1 AND released_at IS NULL`, created.Data.Payment.ID).Scan(&liveClaims))
 		require.NoError(t, fx.db.QueryRow(fx.ctx, `SELECT count(*) FROM bnpl.installments WHERE id IN ($1,$2) AND status='paid'`, ids[0], ids[1]).Scan(&paid))
 		require.NoError(t, fx.db.QueryRow(fx.ctx, `SELECT count(*) FROM bnpl.credit_transactions WHERE credit_account_id=$1 AND type='exposure_decreased' AND reference_id IN ($2,$3)`, account, ids[0], ids[1]).Scan(&effects))
 		require.NoError(t, fx.db.QueryRow(fx.ctx, `SELECT exposure_amount_minor FROM bnpl.credit_accounts WHERE id=$1`, account).Scan(&exposure))
@@ -174,7 +174,7 @@ func TestE2E_CollectionAccountedConcurrentDeliveryAndPolling(t *testing.T) {
 	}
 	t.Cleanup(remove)
 	transport.unavailable.Store(false)
-	_, err = fx.app.UseCases.RepaymentBatch.Reconcile(fx.ctx, created.Data.ID)
+	_, err = fx.app.UseCases.RepaymentBatch.Reconcile(fx.ctx, created.Data.Payment.ID)
 	require.Error(t, err)
 	assertEconomicState(t, false)
 
@@ -186,7 +186,10 @@ func TestE2E_CollectionAccountedConcurrentDeliveryAndPolling(t *testing.T) {
 	defer cancel()
 	directDone, pollDone := make(chan error, 1), make(chan error, 1)
 	go func() { directDone <- registry.Handle(raceCtx, msg) }()
-	go func() { _, e := fx.app.UseCases.RepaymentBatch.Reconcile(raceCtx, created.Data.ID); pollDone <- e }()
+	go func() {
+		_, e := fx.app.UseCases.RepaymentBatch.Reconcile(raceCtx, created.Data.Payment.ID)
+		pollDone <- e
+	}()
 	for i := 0; i < 3; i++ {
 		select {
 		case <-transport.ready:

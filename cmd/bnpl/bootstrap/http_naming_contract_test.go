@@ -135,6 +135,8 @@ func TestHTTPNamingContract(t *testing.T) {
 	}
 
 	for schema, fields := range map[string][]string{
+		"checkoutprojection.PaymentSchema":                           {"id", "status", "amount_minor", "currency", "next_action"},
+		"repaymentbatchrs.CreateRepaymentRequestSchema":              {"installment_ids"},
 		"checkoutsessionrs.CreatePartnerRequestSchema":               {"external_outlet_id", "customer_phone_number", "return_destination_name"},
 		"checkoutsessionrs.HostedExternalConfirmRequestSchema":       {"expected_evaluation_generation", "otp_code"},
 		"checkoutprojection.SepRetryRequest":                         {"retry_confirmed"},
@@ -143,8 +145,6 @@ func TestHTTPNamingContract(t *testing.T) {
 		"policymanagementrs.termsResponse":                           {"limits", "funding_models", "settlement_models", "risk_tier", "credit_kinds"},
 		"businesspartnerrs.PayObligationRequestSchema":               {"payment_channel"},
 		"businesspartnerrs.obligationPaymentAttemptResponse":         {"payment_channel"},
-		"installmentpaymentrs.CreatePaymentAttemptRequestSchema":     {"payment_channel"},
-		"installmentpaymentrs.collectionResponse":                    {"payment_channel"},
 		"merchantsettlementrs.adminSettlementInstallmentResponse":    {"claim_owner_id", "claim_expires_at", "payout_review_required"},
 		"merchantsettlementrs.merchantSettlementInstallmentResponse": {"payout_review_required"},
 		"merchantterminalrs.GetResponseSchema":                       {"retiring_credential"},

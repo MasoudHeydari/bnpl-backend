@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	"github.com/parstis/bnpl-backend/pkg/core/model"
+	"github.com/parstis/bnpl-backend/pkg/core/paymentview"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/decisionuc"
 )
 
@@ -56,6 +57,7 @@ func (uc *UseCase) GetPublishedPointCheckoutSession(
 		}
 		if required && attempt != nil && attempt.ID == *stored.CurrentPaymentAttemptID {
 			out.ReplacementCreated = checkoutSepReplacementCreated(*attempt)
+			out.Payment = paymentview.Checkout(contract.ID, *attempt)
 			if stored.SourceUsable && stored.SelectedPlanUsable && financialConfigured {
 				out.SepRetryPredecessor, err = uc.checkoutSepDisclosureCandidate(ctx, contract, *attempt, uc.clock.Now().UTC())
 				if err != nil {

@@ -6,6 +6,7 @@ import (
 
 	"github.com/parstis/bnpl-backend/pkg/core/merchantadmission"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
+	"github.com/parstis/bnpl-backend/pkg/core/paymentview"
 )
 
 // GetPaymentLinkSessionInput reads a payment-link checkout for the JWT customer.
@@ -28,6 +29,7 @@ type GetPaymentLinkSessionOutput struct {
 	RetryPaymentAvailable bool
 	SepRetryPredecessor   *model.PaymentAttemptID
 	ReplacementCreated    bool
+	Payment               *paymentview.View
 	// PaymentActionAttemptID is internal; it fences a Point Confirm response against current state.
 	PaymentActionAttemptID *model.PaymentAttemptID
 	// PointConfirmationObservation carries the first server observation during
@@ -89,6 +91,7 @@ func (uc *UseCase) GetPaymentLinkSession(
 
 		if paymentRequired && attempt != nil {
 			output.ReplacementCreated = checkoutSepReplacementCreated(*attempt)
+			output.Payment = paymentview.Checkout(contract.ID, *attempt)
 			if model.CheckoutSEPPredecessorHasUnresolvedEvidence(*attempt) {
 				sourceErr := uc.checkPaymentLinkSnapshot(ctx, session)
 				if sourceErr != nil && !errors.Is(sourceErr, merchantadmission.ErrDenied) {

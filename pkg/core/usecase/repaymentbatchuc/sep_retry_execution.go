@@ -142,7 +142,7 @@ func (uc *UseCase) requireCollectionDispatch(ctx context.Context, tx repo.Tx, co
 		row.SnapshotExpiresAt == nil || !uc.now().Before(*row.SnapshotExpiresAt) {
 		return generation, cerr.Conflict(fmt.Errorf("new collection retry is not currently authorized"))
 	}
-	initial, err := startCommandFromRow(row)
+	initial, err := createCommandFromRow(row)
 	if err != nil || initial.Provider != "sep" {
 		return generation, cerr.Conflict(fmt.Errorf("collection predecessor is not a durable SEP payment"))
 	}
@@ -259,9 +259,9 @@ func (uc *UseCase) runCollectionSepReplacement(ctx context.Context, command coll
 			if err != nil {
 				return err
 			}
-			original, err := startCommandFromRow(row)
+			original, err := createCommandFromRow(row)
 			if err != nil || original.URLs != input.URLs {
-				return cerr.Conflict(fmt.Errorf("replacement return destinations differ from first collection start"))
+				return cerr.Conflict(fmt.Errorf("replacement return destinations differ from initial collection create"))
 			}
 			return nil
 		},

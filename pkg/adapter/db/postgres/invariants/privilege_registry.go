@@ -254,8 +254,8 @@ var privileges = []TablePrivilegePolicy{
 		UpdateColumns: []string{
 			"financial_collection_payment_id", "last_aggregate_revision", "last_reason_code", "next_reconciliation_at",
 			"reconciliation_consecutive_failures", "reconciliation_generation", "reconciliation_retry_reason",
-			"released_at", "snapshot_accepted_at", "snapshot_expires_at", "snapshot_fingerprint",
-			"snapshot_revision", "start_fingerprint", "start_idempotency_key", "start_request", "status",
+			"positive_evidence_observed", "release_evidence", "released_at", "snapshot_accepted_at", "snapshot_expires_at", "snapshot_fingerprint",
+			"snapshot_revision", "status",
 			"updated_at", "version",
 		},
 	},

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"math"
 	"strings"
 	"time"
 
@@ -22,9 +23,9 @@ import (
 
 const columns = `
 	id, customer_id, external_customer_id, idempotency_key, snapshot, currency,
-	total_amount_minor, status, financial_collection_payment_id, snapshot_revision, last_aggregate_revision,
+	total_amount_minor, status, financial_collection_payment_id, snapshot_revision, last_aggregate_revision, positive_evidence_observed,
 next_reconciliation_at, reconciliation_generation, reconciliation_consecutive_failures, last_reason_code, version, created_at, updated_at,
-	start_idempotency_key, start_fingerprint, start_request, snapshot_fingerprint, snapshot_accepted_at, snapshot_expires_at, released_at
+	create_fingerprint, create_request, snapshot_fingerprint, snapshot_accepted_at, snapshot_expires_at, released_at, release_evidence
 `
 
 // GetByID loads the durable snapshot without advancing its lifecycle.
@@ -132,7 +133,7 @@ func Create[Q postgres.Queryer](
 	ctx context.Context, q Q, row repo.RepaymentBatchRow, installments []model.InstallmentID, businessLocation *time.Location,
 ) (repo.RepaymentBatchRow, error) {
 	if row.ID == uuid.Nil || row.CustomerID.IsZero() || row.ExternalCustomerID.IsZero() ||
-		row.IdempotencyKey == "" || len(row.Snapshot) == 0 || row.TotalAmountMinor == 0 ||
+		row.IdempotencyKey == "" || len(row.Snapshot) == 0 || len(row.CreateRequest) == 0 || row.CreateFingerprint == "" || row.TotalAmountMinor == 0 ||
 		!row.Currency.IsValid() || row.Status != model.CreatedRepaymentBatchStatus ||
 		len(installments) == 0 || row.CreatedAt.IsZero() || row.UpdatedAt.IsZero() {
 		return repo.RepaymentBatchRow{}, cerr.InvalidArgument(fmt.Errorf("invalid repayment batch creation"))
@@ -159,13 +160,13 @@ func Create[Q postgres.Queryer](
 	const query = `
 	INSERT INTO repayment_batches(
 		id,customer_id,external_customer_id,idempotency_key,snapshot,currency,
-		total_amount_minor,status,next_reconciliation_at,created_at,updated_at
-	) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
+		total_amount_minor,status,next_reconciliation_at,created_at,updated_at,create_request,create_fingerprint
+	) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
 	RETURNING` + columns
 	stored, err := postgres.QueryOne[repo.RepaymentBatchRow](
 		ctx, q, "create repayment batch", query, row.ID, row.CustomerID, row.ExternalCustomerID,
 		row.IdempotencyKey, row.Snapshot, row.Currency, row.TotalAmountMinor, row.Status,
-		row.NextReconciliationAt, row.CreatedAt, row.UpdatedAt,
+		row.NextReconciliationAt, row.CreatedAt, row.UpdatedAt, row.CreateRequest, row.CreateFingerprint,
 	)
 	if err != nil {
 		return repo.RepaymentBatchRow{}, err
@@ -207,45 +208,46 @@ func Create[Q postgres.Queryer](
 	}
 
 	seen = make(map[model.InstallmentID]struct{}, len(installments))
-	// Active claims are rows with released_at IS NULL. The partial unique index
-	// enforces at most one active claim per installment without Runtime DELETE.
-	const claim = `INSERT INTO repayment_batch_installment_claims(
-		installment_id,batch_id,created_at,released_at
-	) VALUES($1,$2,$3,NULL)`
+	// Validate the complete ordered selection before taking any economic locks.
 	for index, id := range installments {
 		if id.IsZero() {
 			return repo.RepaymentBatchRow{}, cerr.InvalidArgument(fmt.Errorf("missing installment id"))
 		}
-
 		if _, ok := seen[id]; ok {
 			return repo.RepaymentBatchRow{}, cerr.InvalidArgument(fmt.Errorf("duplicate installment claim"))
 		}
-
 		seen[id] = struct{}{}
-		item := plan.Items[index]
-		if item.InstallmentID != id {
+		if plan.Items[index].InstallmentID != id {
 			return repo.RepaymentBatchRow{}, cerr.InvalidArgument(fmt.Errorf("installment order mismatch"))
 		}
+	}
+	if err := validateCurrentObligations(ctx, q, plan, installments); err != nil {
+		return repo.RepaymentBatchRow{}, err
+	}
 
-		if err := validateCurrentObligation(ctx, q, plan, item); err != nil {
-			return repo.RepaymentBatchRow{}, err
+	// The partial unique index continues to enforce one active claim per
+	// installment. A single INSERT reserves the entire validated selection;
+	// any conflicting item aborts this transaction, including the root.
+	const claim = `INSERT INTO repayment_batch_installment_claims(
+		installment_id,batch_id,created_at,released_at
+	) SELECT installment_id,$2,$3,NULL FROM unnest($1::uuid[]) AS selected(installment_id) ORDER BY installment_id`
+	affected, err := q.Exec(ctx, claim, installments, stored.ID, row.CreatedAt)
+	if err != nil {
+		if postgres.IsUniqueViolation(err, "uq_repayment_batch_claims_active_installment") {
+			return repo.RepaymentBatchRow{}, cerr.Conflict(fmt.Errorf("an unresolved collection already owns installment"))
 		}
-
-		if _, err := q.Exec(ctx, claim, id, stored.ID, row.CreatedAt); err != nil {
-			if postgres.IsUniqueViolation(err, "uq_repayment_batch_claims_active_installment") {
-				return repo.RepaymentBatchRow{}, cerr.Conflict(fmt.Errorf("an unresolved collection already owns installment"))
-			}
-			return repo.RepaymentBatchRow{}, fmt.Errorf("reserve installment for batch: %w", postgres.MapError(err))
-		}
+		return repo.RepaymentBatchRow{}, fmt.Errorf("reserve installments for batch: %w", postgres.MapError(err))
+	}
+	if affected != int64(len(installments)) {
+		return repo.RepaymentBatchRow{}, cerr.Conflict(fmt.Errorf("collection installment claims incomplete"))
 	}
 	return stored, nil
 }
 
-// validateCurrentObligation is shared by initial claims and first Start.
+// validateCurrentObligations is shared by initial claims and first Create.
 // The customer lock is held by both callers. Replays of already authorized
 // financial commands never re-evaluate the historical accepted debt.
-func validateCurrentObligation[Q postgres.Queryer](ctx context.Context, q Q, plan collectionpayment.Plan, item collectionpayment.Item) error {
-	id := item.InstallmentID
+func validateCurrentObligations[Q postgres.Queryer](ctx context.Context, q Q, plan collectionpayment.Plan, ids []model.InstallmentID) error {
 	type lockedInstallment struct {
 		ID                   model.InstallmentID                  `db:"id"`
 		PrincipalAmountMinor uint64                               `db:"principal_amount_minor"`
@@ -265,16 +267,15 @@ func validateCurrentObligation[Q postgres.Queryer](ctx context.Context, q Q, pla
 	JOIN contracts c ON c.id=i.contract_id
 	JOIN merchant_profiles m ON m.id=c.merchant_profile_id
 	JOIN credit_accounts a ON a.id=c.credit_account_id
-	WHERE i.id=$1 AND i.status IN ('scheduled','due','overdue') AND c.status='active'
+	WHERE i.id=ANY($1) AND i.status IN ('scheduled','due','overdue') AND c.status='active'
 	AND i.customer_id=c.customer_id AND i.merchant_profile_id=c.merchant_profile_id
 	AND i.currency=c.currency AND c.currency=a.currency
-	FOR UPDATE OF i,c,a`
+	ORDER BY i.id FOR UPDATE OF i,c,a`
 	type blockingRow struct {
-		Blocked bool `db:"blocked"`
+		ID model.InstallmentID `db:"installment_id"`
 	}
-	const blocking = `SELECT EXISTS (
-		SELECT 1 FROM payment_attempts
-		WHERE installment_id=$1 AND (
+	const blocking = `SELECT DISTINCT installment_id FROM payment_attempts
+		WHERE installment_id=ANY($1) AND (
 			state IN ('created','submitted','reconciliation_required','manual_review_required','succeeded')
 			OR (state IN ('failed','canceled','expired') AND NOT financial_outcome_resolved AND NOT (
 				(state='canceled' AND purpose='installment_repayment' AND COALESCE(failure_code,'')='session_creation_retry_exhausted'
@@ -283,69 +284,86 @@ func validateCurrentObligation[Q postgres.Queryer](ctx context.Context, q Q, pla
 					AND (payment_url IS NULL OR btrim(payment_url)='')
 					AND (financial_payment_session_id IS NULL OR btrim(financial_payment_session_id)=''))
 			))
-		)
-	) AS blocked`
+		)`
 
-	actual, err := postgres.QueryOne[lockedInstallment](ctx, q, "lock selected installment", lock, id)
+	// Lock every selected installment, contract and account in stable
+	// installment order under the same customer lock. Keep subsequent charge
+	// and attempt reads separate so they observe the post-lock database state.
+	actualRows, err := postgres.QueryAll[lockedInstallment](ctx, q, "lock selected installments", lock, ids)
 	if err != nil {
 		return err
 	}
-
-	if actual.CustomerID != plan.CustomerID || actual.ContractID != item.ContractID ||
-		actual.CreditAccountID != item.CreditAccountID || actual.CreditKind != item.CreditKind ||
-		actual.ExternalMerchantID != item.MerchantID || actual.Currency != plan.Currency ||
-		actual.EntitlementID == nil || *actual.EntitlementID != item.MerchantEntitlementID ||
-		actual.PaidAmountMinor != 0 {
-		return cerr.Conflict(fmt.Errorf("batch item does not match an active customer obligation"))
+	if len(actualRows) != len(ids) {
+		return cerr.Conflict(fmt.Errorf("a selected installment is not an active obligation"))
 	}
-	// A principal component must match the installment's recognized
-	// principal in full; no user-selected partial or invented principal.
-	var principal, net uint64
-	for _, component := range item.Components {
-		net += component.NetMinor
-		if component.Kind == collectionpayment.PrincipalComponent {
-			principal += component.GrossMinor
-		}
+	actualByID := make(map[model.InstallmentID]lockedInstallment, len(actualRows))
+	for _, actual := range actualRows {
+		actualByID[actual.ID] = actual
 	}
-
-	if principal != actual.PrincipalAmountMinor {
-		return cerr.Conflict(fmt.Errorf("batch principal differs from installment"))
-	}
-
-	// The installment lock serializes charge changes. Re-read the governed
-	// charge rows in the claim transaction, not the earlier API projection.
-	chargeRows, err := installmentchargerp.LockByInstallmentIDs(ctx, q, []model.InstallmentID{id})
+	charges, err := installmentchargerp.LockByInstallmentIDs(ctx, q, ids)
 	if err != nil {
 		return err
 	}
-	if len(item.FundingShares) == 0 {
-		for _, charge := range chargeRows {
-			if model.IsCustomerPayableCharge(charge) {
-				return cerr.Conflict(fmt.Errorf("principal-only batch requires separate charge allocation authority"))
-			}
-		}
+	chargesByID := make(map[model.InstallmentID][]model.InstallmentCharge, len(ids))
+	for _, charge := range charges {
+		chargesByID[charge.InstallmentID] = append(chargesByID[charge.InstallmentID], charge)
 	}
-
-	payable, ok, err := model.CustomerPayableAmount(model.Installment{
-		ID: id, PrincipalAmountMinor: actual.PrincipalAmountMinor,
-		UpfrontAmountMinor: actual.UpfrontAmountMinor,
-	}, chargeRows)
+	blocked, err := postgres.QueryAll[blockingRow](ctx, q, "check active installment payments", blocking, ids)
 	if err != nil {
 		return err
 	}
-	if !ok || payable != net {
-		return cerr.Conflict(fmt.Errorf("batch payable amount changed before claim"))
-	}
-
-	blocked, err := postgres.QueryOne[blockingRow](ctx, q, "check active installment payment", blocking, id)
-	if err != nil {
-		return err
-	}
-
-	if blocked.Blocked {
+	if len(blocked) != 0 {
 		return cerr.Conflict(fmt.Errorf("an unresolved payment already owns installment"))
 	}
+	for _, item := range plan.Items {
+		id := item.InstallmentID
+		actual, ok := actualByID[id]
+		if !ok {
+			return cerr.Conflict(fmt.Errorf("selected installment is not locked"))
+		}
 
+		if actual.CustomerID != plan.CustomerID || actual.ContractID != item.ContractID ||
+			actual.CreditAccountID != item.CreditAccountID || actual.CreditKind != item.CreditKind ||
+			actual.ExternalMerchantID != item.MerchantID || actual.Currency != plan.Currency ||
+			actual.EntitlementID == nil || *actual.EntitlementID != item.MerchantEntitlementID ||
+			actual.PaidAmountMinor != 0 {
+			return cerr.Conflict(fmt.Errorf("batch item does not match an active customer obligation"))
+		}
+		// A principal component must match the installment's recognized
+		// principal in full; no user-selected partial or invented principal.
+		var principal, net uint64
+		for _, component := range item.Components {
+			net += component.NetMinor
+			if component.Kind == collectionpayment.PrincipalComponent {
+				principal += component.GrossMinor
+			}
+		}
+
+		if principal != actual.PrincipalAmountMinor {
+			return cerr.Conflict(fmt.Errorf("batch principal differs from installment"))
+		}
+
+		chargeRows := chargesByID[id]
+		if len(item.FundingShares) == 0 {
+			for _, charge := range chargeRows {
+				if model.IsCustomerPayableCharge(charge) {
+					return cerr.Conflict(fmt.Errorf("principal-only batch requires separate charge allocation authority"))
+				}
+			}
+		}
+
+		payable, ok, err := model.CustomerPayableAmount(model.Installment{
+			ID: id, PrincipalAmountMinor: actual.PrincipalAmountMinor,
+			UpfrontAmountMinor: actual.UpfrontAmountMinor,
+		}, chargeRows)
+		if err != nil {
+			return err
+		}
+		if !ok || payable != net {
+			return cerr.Conflict(fmt.Errorf("batch payable amount changed before claim"))
+		}
+
+	}
 	return nil
 }
 
@@ -398,8 +416,8 @@ func Advance[Q postgres.Queryer](
 }
 
 // ReleaseClaims is permitted only after FC's terminal outcome was durably
-// recorded and local application has succeeded (for posted) or failure is
-// definitive. Unknown outcomes retain claims and prohibit duplicate payment.
+// recorded and local application has succeeded (for posted) or FC supplied authoritative
+// release evidence. Failed/expired/unknown outcomes retain claims.
 // Release is logical (released_at); Runtime never receives DELETE privilege.
 func ReleaseClaims[Q postgres.Queryer](ctx context.Context, q Q, id uuid.UUID, at time.Time) error {
 	if at.IsZero() {
@@ -412,7 +430,7 @@ func ReleaseClaims[Q postgres.Queryer](ctx context.Context, q Q, id uuid.UUID, a
 	  AND released_at IS NULL
 	  AND EXISTS (
 		SELECT 1 FROM repayment_batches WHERE id=$1
-		AND status IN ('posted','failed','expired','released')
+		AND status IN ('posted','released')
 	  )`
 	_, err := q.Exec(ctx, query, id, at.UTC())
 	if err != nil {
@@ -509,12 +527,19 @@ INSERT INTO repayment_batch_settlements(
 	const insertAlloc = `
 INSERT INTO repayment_batch_settlement_allocations(
 	id, settlement_id, installment_id, amount_minor, currency, posting_reference, created_at
-) VALUES ($1,$2,$3,$4,$5,$6,$7)`
+) SELECT a.id,$1,a.installment_id,a.amount_minor,a.currency,a.posting_reference,$2
+FROM unnest($3::uuid[],$4::uuid[],$5::bigint[],$6::text[],$7::text[])
+AS a(id,installment_id,amount_minor,currency,posting_reference)`
+	ids := make([]uuid.UUID, 0, len(allocations))
+	installmentIDs := make([]model.InstallmentID, 0, len(allocations))
+	amounts := make([]int64, 0, len(allocations))
+	currencies := make([]string, 0, len(allocations))
+	references := make([]string, 0, len(allocations))
 	seenInstallments := make(map[model.InstallmentID]struct{}, len(allocations))
 	seenPostings := make(map[string]struct{}, len(allocations))
 	for _, alloc := range allocations {
 		if alloc.ID == uuid.Nil || alloc.InstallmentID.IsZero() ||
-			alloc.AmountMinor == 0 || !alloc.Currency.IsValid() ||
+			alloc.AmountMinor == 0 || alloc.AmountMinor > math.MaxInt64 || !alloc.Currency.IsValid() ||
 			strings.TrimSpace(alloc.PostingReference) == "" {
 			return cerr.InvalidArgument(fmt.Errorf("%s: incomplete settlement allocation", op))
 		}
@@ -529,103 +554,70 @@ INSERT INTO repayment_batch_settlement_allocations(
 
 		seenInstallments[alloc.InstallmentID] = struct{}{}
 		seenPostings[alloc.PostingReference] = struct{}{}
-		if _, err := q.Exec(
-			ctx, insertAlloc,
-			alloc.ID, settlementID, alloc.InstallmentID, alloc.AmountMinor,
-			alloc.Currency, alloc.PostingReference, createdAt.UTC(),
-		); err != nil {
-			return fmt.Errorf("%s: insert allocation: %w", op, postgres.MapError(err))
-		}
+		ids = append(ids, alloc.ID)
+		installmentIDs = append(installmentIDs, alloc.InstallmentID)
+		amounts = append(amounts, int64(alloc.AmountMinor))
+		currencies = append(currencies, string(alloc.Currency))
+		references = append(references, alloc.PostingReference)
+	}
+	// Insert all immutable evidence before applying any individual installment.
+	// PostgreSQL still checks foreign keys, uniqueness and row-level triggers.
+	affected, err := q.Exec(ctx, insertAlloc, settlementID, createdAt.UTC(), ids, installmentIDs, amounts, currencies, references)
+	if err != nil {
+		return fmt.Errorf("%s: insert allocations: %w", op, postgres.MapError(err))
+	}
+	if affected != int64(len(allocations)) {
+		return cerr.Conflict(fmt.Errorf("%s: incomplete settlement allocation insert", op))
 	}
 
 	return nil
 }
 
-// BindStart is the durable compare-and-set fence before any external Start
-// RPC. Another idempotency key/provider/return URL fingerprint is a conflict.
-func BindStart[Q postgres.Queryer](
-	ctx context.Context, q Q, id uuid.UUID, key, fingerprint string, request []byte, at, pollAt time.Time,
-) (repo.RepaymentBatchRow, error) {
-	if id == uuid.Nil || key == "" || fingerprint == "" || len(request) == 0 || at.IsZero() || pollAt.IsZero() {
-		return repo.RepaymentBatchRow{}, cerr.InvalidArgument(fmt.Errorf("invalid initial collection Start intent"))
-	}
-
-	// Serialize against posting/release, then lock the customer and current
-	// debt only for the first authorization. The durable command boundary
-	// remains before network I/O; exact historical recovery is unchanged.
+// AuthorizeCreate checks the current debtor and the exact reserved obligations
+// before the first command dispatch. Previously authorized exact recovery
+// bypasses this dynamic gate: the journal retains its original authority.
+func AuthorizeCreate[Q postgres.Queryer](ctx context.Context, q Q, id uuid.UUID) error {
 	current, err := LockByID(ctx, q, id)
 	if err != nil {
-		return repo.RepaymentBatchRow{}, err
+		return err
 	}
-	if current.StartIdempotencyKey == nil && current.Status == model.PreparedRepaymentBatchStatus &&
-		current.SnapshotExpiresAt != nil && at.Before(*current.SnapshotExpiresAt) {
-		var plan collectionpayment.Plan
-		if err := json.Unmarshal(current.Snapshot, &plan); err != nil {
-			return repo.RepaymentBatchRow{}, err
-		}
-		if err := plan.Validate(); err != nil {
-			return repo.RepaymentBatchRow{}, err
-		}
-		if plan.ID != id || plan.CustomerID != current.CustomerID || plan.ExternalCustomerID != current.ExternalCustomerID ||
-			plan.Currency != current.Currency || plan.TotalMinor != current.TotalAmountMinor {
-			return repo.RepaymentBatchRow{}, cerr.Conflict(fmt.Errorf("accepted collection snapshot identity changed"))
-		}
-		profile, err := customerprofilerp.LockByID(ctx, q, current.CustomerID)
-		if err != nil {
-			return repo.RepaymentBatchRow{}, err
-		}
-		if !profile.IsActive() || profile.ExternalCustomerID != current.ExternalCustomerID {
-			return repo.RepaymentBatchRow{}, cerr.Conflict(fmt.Errorf("collection customer is no longer authorized"))
-		}
-		for _, item := range plan.Items {
-			if err := validateCurrentObligation(ctx, q, plan, item); err != nil {
-				return repo.RepaymentBatchRow{}, err
-			}
-			const claim = `SELECT EXISTS(SELECT 1 FROM repayment_batch_installment_claims
-WHERE batch_id=$1 AND installment_id=$2 AND released_at IS NULL) AS active`
-			owned, err := postgres.QueryOne[struct {
-				Active bool `db:"active"`
-			}](ctx, q, "check collection claim before first Start", claim, id, item.InstallmentID)
-			if err != nil {
-				return repo.RepaymentBatchRow{}, err
-			}
-			if !owned.Active {
-				return repo.RepaymentBatchRow{}, cerr.Conflict(fmt.Errorf("collection no longer owns selected installment"))
-			}
-		}
+	var plan collectionpayment.Plan
+	if err := json.Unmarshal(current.Snapshot, &plan); err != nil {
+		return err
+	}
+	if err := plan.Validate(); err != nil {
+		return err
+	}
+	if plan.ID != id || plan.CustomerID != current.CustomerID || plan.ExternalCustomerID != current.ExternalCustomerID ||
+		plan.Currency != current.Currency || plan.TotalMinor != current.TotalAmountMinor {
+		return cerr.Conflict(fmt.Errorf("collection snapshot identity changed"))
+	}
+	profile, err := customerprofilerp.LockByID(ctx, q, current.CustomerID)
+	if err != nil {
+		return err
+	}
+	if !profile.IsActive() || profile.ExternalCustomerID != current.ExternalCustomerID {
+		return cerr.Conflict(fmt.Errorf("collection customer is no longer authorized"))
+	}
+	ids := make([]model.InstallmentID, 0, len(plan.Items))
+	for _, item := range plan.Items {
+		ids = append(ids, item.InstallmentID)
+	}
+	if err := validateCurrentObligations(ctx, q, plan, ids); err != nil {
+		return err
+	}
+	const claim = `SELECT count(*) AS count FROM repayment_batch_installment_claims WHERE batch_id=$1 AND installment_id=ANY($2) AND released_at IS NULL`
+	owned, err := postgres.QueryOne[struct {
+		Count int64 `db:"count"`
+	}](ctx, q, "check collection claims before first Create", claim, id, ids)
+	if err != nil {
+		return err
+	}
+	if owned.Count != int64(len(ids)) {
+		return cerr.Conflict(fmt.Errorf("collection no longer owns selected installments"))
 	}
 
-	const query = `
-UPDATE repayment_batches SET
-	status='starting',
-	start_idempotency_key=COALESCE(start_idempotency_key,$2),
-	start_fingerprint=COALESCE(start_fingerprint,$3),
-	start_request=COALESCE(start_request,$5::jsonb),
-	last_reason_code=NULL,
-	next_reconciliation_at=$6,
-	version=version+1,
-	updated_at=$4
-WHERE id=$1 AND snapshot_expires_at > $4
- AND ((status='prepared' AND start_idempotency_key IS NULL)
-  OR (status IN ('starting','reconciling') AND start_idempotency_key=$2 AND start_fingerprint=$3 AND start_request=$5::jsonb))
-RETURNING` + columns
-	row, err := postgres.QueryOne[repo.RepaymentBatchRow](
-		ctx,
-		q,
-		"bind FC collection start intent",
-		query,
-		id,
-		key,
-		fingerprint,
-		at,
-		string(request),
-		pollAt,
-	)
-	if cerr.IsCode(err, cerr.CodeResourceNotFound) {
-		return repo.RepaymentBatchRow{}, cerr.Conflict(fmt.Errorf("collection Start intent conflicts with existing operation"))
-	}
-
-	return row, err
+	return nil
 }
 
 // BindAcceptance persists the immutable first FC snapshot before any local
@@ -634,7 +626,7 @@ func BindAcceptance[Q postgres.Queryer](ctx context.Context, q Q, id uuid.UUID, 
 	const query = `
  UPDATE repayment_batches SET financial_collection_payment_id=$3,snapshot_revision=$4,
  snapshot_fingerprint=$5,snapshot_accepted_at=$6,snapshot_expires_at=$7,version=version+1,updated_at=$8
- WHERE id=$1 AND version=$2 AND financial_collection_payment_id IS NULL AND status IN ('created','reconciling')
+ WHERE id=$1 AND version=$2 AND financial_collection_payment_id IS NULL AND status IN ('created','starting','reconciling')
  RETURNING` + columns
 	row, err := postgres.QueryOne[repo.RepaymentBatchRow](ctx, q, "bind FC collection acceptance", query, id, version, financialID, revision, fingerprint, acceptedAt.UTC(), expiresAt.UTC(), at.UTC())
 	if cerr.IsCode(err, cerr.CodeResourceNotFound) {
@@ -644,13 +636,16 @@ func BindAcceptance[Q postgres.Queryer](ctx context.Context, q Q, id uuid.UUID, 
 }
 
 // RecordRelease binds the FC release receipt before releasing the local claim.
-func RecordRelease[Q postgres.Queryer](ctx context.Context, q Q, id uuid.UUID, version int64, financialID string, revision int64, releasedAt, at time.Time) (repo.RepaymentBatchRow, error) {
+func RecordRelease[Q postgres.Queryer](ctx context.Context, q Q, id uuid.UUID, version int64, financialID string, revision, aggregateRevision int64, evidence []byte, releasedAt, at time.Time) (repo.RepaymentBatchRow, error) {
+	if aggregateRevision < 1 || !json.Valid(evidence) || releasedAt.IsZero() {
+		return repo.RepaymentBatchRow{}, cerr.InvalidArgument(fmt.Errorf("incomplete FC release receipt"))
+	}
 	const query = `
- UPDATE repayment_batches SET status='released',released_at=$5,next_reconciliation_at=NULL,reconciliation_consecutive_failures=0,reconciliation_retry_reason=NULL,version=version+1,updated_at=$6
+ UPDATE repayment_batches SET status='released',released_at=$6,release_evidence=$7,last_aggregate_revision=$5,next_reconciliation_at=NULL,reconciliation_consecutive_failures=0,reconciliation_retry_reason=NULL,version=version+1,updated_at=$8
  WHERE id=$1 AND version=$2 AND financial_collection_payment_id=$3 AND snapshot_revision=$4
- AND status IN ('created','prepared','starting','reconciling','requires_action')
+ AND last_aggregate_revision<=$5 AND NOT positive_evidence_observed AND status IN ('created','prepared','starting','reconciling','requires_action')
  AND released_at IS NULL RETURNING` + columns
-	row, err := postgres.QueryOne[repo.RepaymentBatchRow](ctx, q, "record FC collection release", query, id, version, financialID, revision, releasedAt.UTC(), at.UTC())
+	row, err := postgres.QueryOne[repo.RepaymentBatchRow](ctx, q, "record FC collection release", query, id, version, financialID, revision, aggregateRevision, releasedAt.UTC(), evidence, at.UTC())
 	if cerr.IsCode(err, cerr.CodeResourceNotFound) {
 		return row, cerr.Conflict(fmt.Errorf("collection release conflicts with local state"))
 	}
@@ -659,10 +654,10 @@ func RecordRelease[Q postgres.Queryer](ctx context.Context, q Q, id uuid.UUID, v
 
 // ObserveAggregate advances only a real FC status observation. It does not
 // modify the immutable accepted snapshot or perform any economic transition.
-func ObserveAggregate[Q postgres.Queryer](ctx context.Context, q Q, id uuid.UUID, expectedVersion, revision int64, at time.Time) (repo.RepaymentBatchRow, error) {
-	const query = `UPDATE repayment_batches SET last_aggregate_revision=$3, version=version+1, updated_at=$4
-		WHERE id=$1 AND version=$2 AND last_aggregate_revision<$3 RETURNING` + columns
-	row, err := postgres.QueryOne[repo.RepaymentBatchRow](ctx, q, "observe collection aggregate", query, id, expectedVersion, revision, at)
+func ObserveAggregate[Q postgres.Queryer](ctx context.Context, q Q, id uuid.UUID, expectedVersion, revision int64, positiveEvidence bool, at time.Time) (repo.RepaymentBatchRow, error) {
+	const query = `UPDATE repayment_batches SET last_aggregate_revision=$3, positive_evidence_observed=positive_evidence_observed OR $5, version=version+1, updated_at=$4
+		WHERE id=$1 AND version=$2 AND (last_aggregate_revision<$3 OR (last_aggregate_revision=$3 AND $5 AND NOT positive_evidence_observed)) RETURNING` + columns
+	row, err := postgres.QueryOne[repo.RepaymentBatchRow](ctx, q, "observe collection aggregate", query, id, expectedVersion, revision, at, positiveEvidence)
 	if cerr.IsCode(err, cerr.CodeResourceNotFound) {
 		return row, cerr.Conflict(fmt.Errorf("collection aggregate observation changed"))
 	}

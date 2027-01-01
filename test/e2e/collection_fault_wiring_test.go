@@ -20,7 +20,6 @@ import (
 
 	collectiongrpc "github.com/parstis/bnpl-backend/pkg/adapter/external/services/financialcore/collectionpayment/grpc"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/header"
-	"github.com/parstis/bnpl-backend/pkg/core/collectionpayment"
 	extcollection "github.com/parstis/bnpl-backend/pkg/core/external/collectionpayment"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/permission"
@@ -31,26 +30,13 @@ import (
 type collectionTransportFault struct {
 	extcollection.Client
 	prepareCalls atomic.Int32
-	startCalls   atomic.Int32
 }
 
-func (f *collectionTransportFault) Prepare(ctx context.Context, plan collectionpayment.Plan, key string) (extcollection.Result, error) {
-	f.prepareCalls.Add(1)
-	result, err := f.Client.Prepare(ctx, plan, key)
-	if err == nil && f.prepareCalls.Load() == 1 {
-		return extcollection.Result{}, collectiongrpc.MapCollectionCommandError(nil, "test.prepare", status.Error(codes.DeadlineExceeded, "synthetic lost acknowledgement"))
-	}
-	return result, err
-}
-
-func (f *collectionTransportFault) Start(ctx context.Context, id, key, provider string, urls extcollection.ReturnURLs, revision int64) (extcollection.Result, error) {
-	n := f.startCalls.Add(1)
-	if n == 1 {
-		return extcollection.Result{}, collectiongrpc.MapCollectionCommandError(nil, "test.start", status.Error(codes.FailedPrecondition, "synthetic readiness unavailable"))
-	}
-	result, err := f.Client.Start(ctx, id, key, provider, urls, revision)
-	if err == nil && n == 2 {
-		return extcollection.Result{}, collectiongrpc.MapCollectionCommandError(nil, "test.start", status.Error(codes.DeadlineExceeded, "synthetic lost acknowledgement"))
+func (f *collectionTransportFault) Create(ctx context.Context, input extcollection.CreateInput) (extcollection.Result, error) {
+	n := f.prepareCalls.Add(1)
+	result, err := f.Client.Create(ctx, input)
+	if err == nil && n == 1 {
+		return extcollection.Result{}, collectiongrpc.MapCollectionCommandError(nil, "test.create", status.Error(codes.DeadlineExceeded, "synthetic lost acknowledgement"))
 	}
 	return result, err
 }
@@ -73,53 +59,39 @@ func TestE2E_CollectionTransportFaultRecovery(t *testing.T) {
 	require.NoError(t, fx.db.QueryRow(fx.ctx, `SELECT i.id,i.principal_amount_minor,c.credit_account_id,a.exposure_amount_minor FROM bnpl.installments i JOIN bnpl.contracts c ON c.id=i.contract_id JOIN bnpl.credit_accounts a ON a.id=c.credit_account_id WHERE i.contract_id=$1 AND i.status IN ('scheduled','due','overdue') ORDER BY i.installment_order LIMIT 1`, fx.contractID).Scan(&installment, &principal, &account, &before))
 	auth := withHeader(fx.auth, header.AuthPermissions, strings.Join([]string{permission.PaymentsStartSelf.Code, permission.PaymentsReadSelf.Code}, ","))
 	auth[header.IdempotencyKey] = uuid.NewString()
-	const base = "/api/v1/repayment-batches"
+	const base = "/api/v1/repayments"
 	body := fmt.Sprintf(`{"installment_ids":[%q]}`, installment.String())
 	res := callFakePartnerCheckout(t, fx.engine, fakePartnerRequest{method: http.MethodPost, path: base, headers: auth, body: body, status: http.StatusAccepted})
 	var created struct {
 		Data struct {
-			ID     uuid.UUID `json:"id"`
-			Status string    `json:"status"`
+			Payment struct {
+				ID     uuid.UUID `json:"id"`
+				Status string    `json:"status"`
+			} `json:"payment"`
 		} `json:"data"`
 	}
 	require.NoError(t, json.Unmarshal(res.Body.Bytes(), &created))
-	require.NotEqual(t, uuid.Nil, created.Data.ID)
-	require.Equal(t, "reconciling", created.Data.Status)
-	remote, err := fx.fc.GetBySource(fx.ctx, created.Data.ID)
+	require.NotEqual(t, uuid.Nil, created.Data.Payment.ID)
+	require.Contains(t, []string{"processing", "requires_customer_action"}, created.Data.Payment.Status)
+	remote, err := fx.fc.GetBySource(fx.ctx, created.Data.Payment.ID)
 	require.NoError(t, err)
 	require.NotEmpty(t, remote.CollectionPaymentID)
-	replayed := callFakePartnerCheckout(t, fx.engine, fakePartnerRequest{method: http.MethodPost, path: base, headers: auth, body: body, status: http.StatusAccepted})
-	require.Contains(t, replayed.Body.String(), created.Data.ID.String())
-	_, err = fx.app.UseCases.RepaymentBatch.Reconcile(fx.ctx, created.Data.ID)
-	require.NoError(t, err)
-	require.EqualValues(t, 1, fault.prepareCalls.Load())
-	path := base + "/" + created.Data.ID.String()
-	auth[header.IdempotencyKey] = uuid.NewString()
-	callFakePartnerCheckout(t, fx.engine, fakePartnerRequest{method: http.MethodPost, path: path + "/start", headers: auth, status: http.StatusConflict})
-	var claims, attempts int
-	require.NoError(t, fx.db.QueryRow(fx.ctx, "SELECT count(*) FROM bnpl.repayment_batch_installment_claims WHERE batch_id=$1 AND released_at IS NULL", created.Data.ID).Scan(&claims))
-	require.Equal(t, 1, claims)
-	_, err = fx.app.UseCases.RepaymentBatch.Reconcile(fx.ctx, created.Data.ID)
-	require.NoError(t, err)
-	require.EqualValues(t, 1, fault.startCalls.Load())
-	remote, err = fx.fc.GetBySource(fx.ctx, created.Data.ID)
-	require.NoError(t, err)
-	require.Empty(t, remote.PaymentIntentID)
-	// Explicit exact retry: FC commits one intent, but its acknowledgement is lost.
-	callFakePartnerCheckout(t, fx.engine, fakePartnerRequest{method: http.MethodPost, path: path + "/start", headers: auth, status: http.StatusInternalServerError})
-	require.EqualValues(t, 2, fault.startCalls.Load())
-	remote, err = fx.fc.GetBySource(fx.ctx, created.Data.ID)
-	require.NoError(t, err)
 	require.NotEmpty(t, remote.PaymentIntentID)
 	require.NotEmpty(t, remote.PaymentAttemptID)
-	_, err = fx.app.UseCases.RepaymentBatch.Reconcile(fx.ctx, created.Data.ID)
+	replayed := callFakePartnerCheckout(t, fx.engine, fakePartnerRequest{method: http.MethodPost, path: base, headers: auth, body: body, status: http.StatusAccepted})
+	require.Contains(t, replayed.Body.String(), created.Data.Payment.ID.String())
+	_, err = fx.app.UseCases.RepaymentBatch.Reconcile(fx.ctx, created.Data.Payment.ID)
 	require.NoError(t, err)
+	require.EqualValues(t, 1, fault.prepareCalls.Load())
+	path := "/api/v1/payments/" + created.Data.Payment.ID.String()
+	var claims, attempts int
+	require.NoError(t, fx.db.QueryRow(fx.ctx, "SELECT count(*) FROM bnpl.repayment_batch_installment_claims WHERE batch_id=$1 AND released_at IS NULL", created.Data.Payment.ID).Scan(&claims))
+	require.Equal(t, 1, claims)
 	view := callFakePartnerCheckout(t, fx.engine, fakePartnerRequest{method: http.MethodGet, path: path, headers: auth, status: http.StatusOK})
 	require.Contains(t, view.Body.String(), "redirect_url")
-	require.EqualValues(t, 2, fault.startCalls.Load())
 	other := withHeader(auth, header.IdempotencyKey, uuid.NewString())
-	callFakePartnerCheckout(t, fx.engine, fakePartnerRequest{method: http.MethodPost, path: path + "/start", headers: other, status: http.StatusConflict})
-	require.EqualValues(t, 2, fault.startCalls.Load())
+	callFakePartnerCheckout(t, fx.engine, fakePartnerRequest{method: http.MethodPost, path: path + "/retry", headers: other, status: http.StatusConflict})
+	require.EqualValues(t, 1, fault.prepareCalls.Load())
 	require.NoError(t, fx.db.QueryRow(fx.ctx, "SELECT count(*) FROM bnpl.payment_attempts WHERE installment_id=$1 AND purpose='installment_repayment'", installment).Scan(&attempts))
 	require.Zero(t, attempts)
 	var exposure uint64
@@ -127,14 +99,14 @@ func TestE2E_CollectionTransportFaultRecovery(t *testing.T) {
 	require.Equal(t, before, exposure)
 	require.NoError(t, fx.fc.SetCollectionOutcome(remote.CollectionPaymentID, extcollection.Succeeded))
 	for i := 0; i < 2; i++ {
-		_, err = fx.app.UseCases.RepaymentBatch.Reconcile(fx.ctx, created.Data.ID)
+		_, err = fx.app.UseCases.RepaymentBatch.Reconcile(fx.ctx, created.Data.Payment.ID)
 		require.NoError(t, err)
 	}
 	require.NoError(t, fx.db.QueryRow(fx.ctx, "SELECT exposure_amount_minor FROM bnpl.credit_accounts WHERE id=$1", account).Scan(&exposure))
 	require.Equal(t, before-principal, exposure)
 	var roots, settlements int
 	require.NoError(t, fx.db.QueryRow(fx.ctx, "SELECT count(*) FROM bnpl.repayment_batches WHERE customer_id=$1", fx.customerID).Scan(&roots))
-	require.NoError(t, fx.db.QueryRow(fx.ctx, "SELECT count(*) FROM bnpl.repayment_batch_settlements WHERE batch_id=$1", created.Data.ID).Scan(&settlements))
+	require.NoError(t, fx.db.QueryRow(fx.ctx, "SELECT count(*) FROM bnpl.repayment_batch_settlements WHERE batch_id=$1", created.Data.Payment.ID).Scan(&settlements))
 	require.Equal(t, 1, roots)
 	require.Equal(t, 1, settlements)
 }
@@ -149,8 +121,8 @@ type collectionDelayedStart struct {
 	calls  atomic.Int32
 }
 
-func (f *collectionDelayedStart) Start(ctx context.Context, id, key, provider string, urls extcollection.ReturnURLs, revision int64) (extcollection.Result, error) {
-	result, err := f.Client.Start(ctx, id, key, provider, urls, revision)
+func (f *collectionDelayedStart) Create(ctx context.Context, input extcollection.CreateInput) (extcollection.Result, error) {
+	result, err := f.Client.Create(ctx, input)
 	if err != nil || f.calls.Add(1) != 1 {
 		return result, err
 	}
@@ -182,19 +154,11 @@ func TestE2E_CollectionLateStartAfterRecovery(t *testing.T) {
 	require.NoError(t, fx.db.QueryRow(fx.ctx, `SELECT i.id,i.principal_amount_minor,c.credit_account_id,a.exposure_amount_minor FROM bnpl.installments i JOIN bnpl.contracts c ON c.id=i.contract_id JOIN bnpl.credit_accounts a ON a.id=c.credit_account_id WHERE i.contract_id=$1 AND i.status IN ('scheduled','due','overdue') ORDER BY i.installment_order LIMIT 1`, fx.contractID).Scan(&installment, &principal, &account, &before))
 	auth := withHeader(fx.auth, header.AuthPermissions, strings.Join([]string{permission.PaymentsStartSelf.Code, permission.PaymentsReadSelf.Code}, ","))
 	auth[header.IdempotencyKey] = uuid.NewString()
-	const base = "/api/v1/repayment-batches"
-	response := callFakePartnerCheckout(t, fx.engine, fakePartnerRequest{method: http.MethodPost, path: base, headers: auth, body: fmt.Sprintf(`{"installment_ids":[%q]}`, installment.String()), status: http.StatusAccepted})
-	var created struct {
-		Data struct {
-			ID uuid.UUID `json:"id"`
-		} `json:"data"`
-	}
-	require.NoError(t, json.Unmarshal(response.Body.Bytes(), &created))
-	require.NotEqual(t, uuid.Nil, created.Data.ID)
-	auth[header.IdempotencyKey] = uuid.NewString()
+	const base = "/api/v1/repayments"
 	ctx, cancel := context.WithTimeout(fx.ctx, 25*time.Second)
 	defer cancel()
-	request := httptest.NewRequest(http.MethodPost, base+"/"+created.Data.ID.String()+"/start", nil).WithContext(ctx)
+	request := httptest.NewRequest(http.MethodPost, base, strings.NewReader(fmt.Sprintf(`{"installment_ids":[%q]}`, installment.String()))).WithContext(ctx)
+	request.Header.Set("Content-Type", "application/json")
 	for key, value := range auth {
 		request.Header.Set(key, value)
 	}
@@ -210,13 +174,15 @@ func TestE2E_CollectionLateStartAfterRecovery(t *testing.T) {
 	case <-ctx.Done():
 		t.Fatal("Start did not reach the deterministic response barrier")
 	}
+	var batchID uuid.UUID
+	require.NoError(t, fx.db.QueryRow(ctx, "SELECT id FROM bnpl.repayment_batches WHERE customer_id=$1", fx.customerID).Scan(&batchID))
 	require.NotEmpty(t, accepted.PaymentIntentID)
 	// A remote response is still held. Recovery on a separate connection must
 	// complete, which also proves the outgoing RPC did not hold the local claim lock.
-	_, err = fx.app.UseCases.RepaymentBatch.Reconcile(ctx, created.Data.ID)
+	_, err = fx.app.UseCases.RepaymentBatch.Reconcile(ctx, batchID)
 	require.NoError(t, err)
 	require.NoError(t, fx.fc.SetCollectionOutcome(accepted.CollectionPaymentID, extcollection.Succeeded))
-	_, err = fx.app.UseCases.RepaymentBatch.Reconcile(ctx, created.Data.ID)
+	_, err = fx.app.UseCases.RepaymentBatch.Reconcile(ctx, batchID)
 	require.NoError(t, err)
 	type state struct {
 		status              model.RepaymentBatchStatus
@@ -229,10 +195,10 @@ func TestE2E_CollectionLateStartAfterRecovery(t *testing.T) {
 	read := func() state {
 		t.Helper()
 		var s state
-		require.NoError(t, fx.db.QueryRow(fx.ctx, `SELECT status,last_aggregate_revision,version,reconciliation_generation,last_reason_code FROM bnpl.repayment_batches WHERE id=$1`, created.Data.ID).Scan(&s.status, &s.aggregate, &s.version, &s.generation, &s.reason))
+		require.NoError(t, fx.db.QueryRow(fx.ctx, `SELECT status,last_aggregate_revision,version,reconciliation_generation,last_reason_code FROM bnpl.repayment_batches WHERE id=$1`, batchID).Scan(&s.status, &s.aggregate, &s.version, &s.generation, &s.reason))
 		require.NoError(t, fx.db.QueryRow(fx.ctx, `SELECT exposure_amount_minor FROM bnpl.credit_accounts WHERE id=$1`, account).Scan(&s.exposure))
-		require.NoError(t, fx.db.QueryRow(fx.ctx, `SELECT count(*) FROM bnpl.repayment_batch_settlements WHERE batch_id=$1`, created.Data.ID).Scan(&s.settlements))
-		require.NoError(t, fx.db.QueryRow(fx.ctx, `SELECT count(*) FROM bnpl.repayment_batch_installment_claims WHERE batch_id=$1 AND released_at IS NULL`, created.Data.ID).Scan(&s.claims))
+		require.NoError(t, fx.db.QueryRow(fx.ctx, `SELECT count(*) FROM bnpl.repayment_batch_settlements WHERE batch_id=$1`, batchID).Scan(&s.settlements))
+		require.NoError(t, fx.db.QueryRow(fx.ctx, `SELECT count(*) FROM bnpl.repayment_batch_installment_claims WHERE batch_id=$1 AND released_at IS NULL`, batchID).Scan(&s.claims))
 		return s
 	}
 	posted := read()
@@ -266,16 +232,9 @@ type collectionStartClaimRace struct {
 	getCalls     atomic.Int32
 }
 
-func (f *collectionStartClaimRace) Start(ctx context.Context, id, key, provider string, urls extcollection.ReturnURLs, revision int64) (extcollection.Result, error) {
+func (f *collectionStartClaimRace) Create(ctx context.Context, input extcollection.CreateInput) (extcollection.Result, error) {
 	if f.startCalls.Add(1) != 1 {
-		return f.Client.Start(
-			ctx,
-			id,
-			key,
-			provider,
-			urls,
-			revision,
-		)
+		return f.Client.Create(ctx, input)
 	}
 
 	close(f.startEntered)
@@ -287,20 +246,17 @@ func (f *collectionStartClaimRace) Start(ctx context.Context, id, key, provider 
 	}
 }
 
-func (f *collectionStartClaimRace) GetByID(ctx context.Context, id string) (extcollection.Result, error) {
-	result, err := f.Client.GetByID(ctx, id)
-	if err != nil {
-		return result, err
-	}
+func (f *collectionStartClaimRace) GetBySource(ctx context.Context, id uuid.UUID) (extcollection.Result, error) {
+	result, err := f.Client.GetBySource(ctx, id)
 
 	if f.startCalls.Load() == 0 || f.getCalls.Add(1) != 1 {
-		return result, nil
+		return result, err
 	}
 
 	close(f.getEntered)
 	select {
 	case <-f.resumeGet:
-		return result, nil
+		return result, err
 	case <-ctx.Done():
 		return extcollection.Result{}, ctx.Err()
 	}
@@ -324,20 +280,11 @@ func TestE2E_CollectionStartDefinitiveRejectionAfterWorkerClaim(t *testing.T) {
 	require.NoError(t, fx.db.QueryRow(fx.ctx, `SELECT id FROM bnpl.installments WHERE contract_id=$1 AND status IN ('scheduled','due','overdue') ORDER BY installment_order LIMIT 1`, fx.contractID).Scan(&installment))
 	auth := withHeader(fx.auth, header.AuthPermissions, strings.Join([]string{permission.PaymentsStartSelf.Code, permission.PaymentsReadSelf.Code}, ","))
 	auth[header.IdempotencyKey] = uuid.NewString()
-	const base = "/api/v1/repayment-batches"
-	response := callFakePartnerCheckout(t, fx.engine, fakePartnerRequest{method: http.MethodPost, path: base, headers: auth, body: fmt.Sprintf(`{"installment_ids":[%q]}`, installment.String()), status: http.StatusAccepted})
-	var created struct {
-		Data struct {
-			ID uuid.UUID `json:"id"`
-		} `json:"data"`
-	}
-	require.NoError(t, json.Unmarshal(response.Body.Bytes(), &created))
-	require.NotEqual(t, uuid.Nil, created.Data.ID)
-
+	const base = "/api/v1/repayments"
 	ctx, cancel := context.WithTimeout(fx.ctx, 25*time.Second)
 	defer cancel()
-	auth[header.IdempotencyKey] = uuid.NewString()
-	request := httptest.NewRequest(http.MethodPost, base+"/"+created.Data.ID.String()+"/start", nil).WithContext(ctx)
+	request := httptest.NewRequest(http.MethodPost, base, strings.NewReader(fmt.Sprintf(`{"installment_ids":[%q]}`, installment.String()))).WithContext(ctx)
+	request.Header.Set("Content-Type", "application/json")
 	for key, value := range auth {
 		request.Header.Set(key, value)
 	}
@@ -353,8 +300,10 @@ func TestE2E_CollectionStartDefinitiveRejectionAfterWorkerClaim(t *testing.T) {
 		t.Fatal("first Start did not reach the transport barrier")
 	}
 
+	var batchID uuid.UUID
+	require.NoError(t, fx.db.QueryRow(ctx, "SELECT id FROM bnpl.repayment_batches WHERE customer_id=$1", fx.customerID).Scan(&batchID))
 	var startingVersion, startingGeneration int64
-	require.NoError(t, fx.db.QueryRow(ctx, `SELECT version,reconciliation_generation FROM bnpl.repayment_batches WHERE id=$1`, created.Data.ID).Scan(&startingVersion, &startingGeneration))
+	require.NoError(t, fx.db.QueryRow(ctx, `SELECT version,reconciliation_generation FROM bnpl.repayment_batches WHERE id=$1`, batchID).Scan(&startingVersion, &startingGeneration))
 	workerDone := make(chan error, 1)
 	go func() {
 		workerDone <- fx.app.UseCases.RepaymentBatch.ReconcileDue(ctx, 10)
@@ -365,7 +314,7 @@ func TestE2E_CollectionStartDefinitiveRejectionAfterWorkerClaim(t *testing.T) {
 	select {
 	case <-fault.getEntered:
 		var claimedVersion, claimedGeneration int64
-		require.NoError(t, fx.db.QueryRow(ctx, `SELECT version,reconciliation_generation FROM bnpl.repayment_batches WHERE id=$1`, created.Data.ID).Scan(&claimedVersion, &claimedGeneration))
+		require.NoError(t, fx.db.QueryRow(ctx, `SELECT version,reconciliation_generation FROM bnpl.repayment_batches WHERE id=$1`, batchID).Scan(&claimedVersion, &claimedGeneration))
 		require.Greater(t, claimedGeneration, startingGeneration)
 		require.GreaterOrEqual(t, claimedVersion, startingVersion)
 	case err := <-workerDone:
@@ -378,12 +327,12 @@ func TestE2E_CollectionStartDefinitiveRejectionAfterWorkerClaim(t *testing.T) {
 	close(fault.rejectStart)
 	select {
 	case rec := <-apiDone:
-		require.Equal(t, http.StatusConflict, rec.Code, rec.Body.String())
+		require.Equal(t, http.StatusServiceUnavailable, rec.Code, rec.Body.String())
 	case <-ctx.Done():
 		t.Fatal("first Start rejection did not complete")
 	}
 	var reason *string
-	require.NoError(t, fx.db.QueryRow(ctx, `SELECT last_reason_code FROM bnpl.repayment_batches WHERE id=$1`, created.Data.ID).Scan(&reason))
+	require.NoError(t, fx.db.QueryRow(ctx, `SELECT last_reason_code FROM bnpl.repayment_batches WHERE id=$1`, batchID).Scan(&reason))
 	close(fault.resumeGet)
 	if !workerFinished {
 		select {
@@ -392,13 +341,12 @@ func TestE2E_CollectionStartDefinitiveRejectionAfterWorkerClaim(t *testing.T) {
 			t.Fatal("worker did not complete")
 		}
 	}
-	if reason == nil || *reason != "start_permanent_failed_precondition" || fault.startCalls.Load() != 1 {
+	if reason == nil || *reason != "create_permanent_failed_precondition" || fault.startCalls.Load() != 1 {
 		t.Errorf("definitive rejection lost or Start replayed: reason=%v start_calls=%d", reason, fault.startCalls.Load())
 	}
-	remote, err := fx.fc.GetBySource(ctx, created.Data.ID)
-	require.NoError(t, err)
-	require.Empty(t, remote.PaymentIntentID)
+	_, err = fx.fc.GetBySource(ctx, batchID)
+	require.Error(t, err)
 	var claims int
-	require.NoError(t, fx.db.QueryRow(ctx, `SELECT count(*) FROM bnpl.repayment_batch_installment_claims WHERE batch_id=$1 AND released_at IS NULL`, created.Data.ID).Scan(&claims))
+	require.NoError(t, fx.db.QueryRow(ctx, `SELECT count(*) FROM bnpl.repayment_batch_installment_claims WHERE batch_id=$1 AND released_at IS NULL`, batchID).Scan(&claims))
 	require.Equal(t, 1, claims)
 }

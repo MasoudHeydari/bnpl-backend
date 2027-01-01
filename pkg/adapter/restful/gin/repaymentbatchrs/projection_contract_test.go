@@ -3,7 +3,6 @@ package repaymentbatchrs
 import (
 	"context"
 	"encoding/json"
-	"math"
 	"testing"
 
 	"github.com/google/uuid"
@@ -14,22 +13,20 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestBatchProjectionPreservesWireContract(t *testing.T) {
-	row := repo.RepaymentBatchRow{ID: uuid.New(), Status: model.RepaymentBatchStatus("processing"), TotalAmountMinor: math.MaxUint64, Currency: model.Currency("IRR")}
-	want, err := json.Marshal(statusResponse{ID: row.ID, Status: string(row.Status), TotalAmountMinor: row.TotalAmountMinor, Currency: string(row.Currency)})
+func TestPaymentProjectionPreservesWireContract(t *testing.T) {
+	row := repo.RepaymentBatchRow{ID: uuid.New(), Status: model.RequiresActionRepaymentBatchStatus, TotalAmountMinor: ^uint64(0), Currency: model.IRRCurrency}
+	actual, err := json.Marshal(toCustomerPaymentResponse(context.Background(), repaymentbatchuc.CustomerPaymentObservation{Batch: row, RedirectURL: "https://example.test/opaque"}))
 	require.NoError(t, err)
-	actual, err := json.Marshal(toStatusResponse(row))
-	require.NoError(t, err)
-	require.Equal(t, string(want), string(actual))
-	require.Contains(t, string(actual), "18446744073709551615")
-	for _, link := range []string{"", "https://example.test/opaque"} {
-		result := extcollection.Result{PaymentLink: link}
-		want, err := json.Marshal(startResponse{ID: row.ID, Status: string(result.Status), RedirectURL: link})
-		require.NoError(t, err)
-		actual, err := json.Marshal(toStartResponse(row.ID, result))
-		require.NoError(t, err)
-		require.Equal(t, string(want), string(actual))
-	}
+	require.Contains(t, string(actual), `"payment":{`)
+	require.Contains(t, string(actual), `"id":"`+row.ID.String()+`"`)
+	require.Contains(t, string(actual), `"amount_minor":18446744073709551615`)
+	require.Contains(t, string(actual), `"status":"requires_customer_action"`)
+	require.Contains(t, string(actual), `"next_action":"resume_payment"`)
+	require.NotContains(t, string(actual), "collection_payment_id")
+	require.NotContains(t, string(actual), "payment_attempt_id")
+	absent := toCustomerPaymentResponse(context.Background(), repaymentbatchuc.CustomerPaymentObservation{Batch: row})
+	require.Equal(t, "processing", absent.Payment.Status)
+	require.Empty(t, absent.Payment.RedirectURL)
 }
 
 func TestBatchProjectionDistinguishesProviderAndAccounting(t *testing.T) {
@@ -38,7 +35,7 @@ func TestBatchProjectionDistinguishesProviderAndAccounting(t *testing.T) {
 	out := toCustomerPaymentResponse(context.Background(), repaymentbatchuc.CustomerPaymentObservation{
 		Batch: row, ProviderOutcome: extcollection.ProviderSucceeded, PostingOutcome: extcollection.PostingPending, ReplacementCreated: &replacement,
 	})
-	require.Equal(t, string(model.AccountingPendingRepaymentBatchStatus), out.Status)
+	require.Equal(t, "processing", out.Payment.Status)
 	require.Equal(t, extcollection.ProviderSucceeded, out.ProviderOutcome)
 	require.Equal(t, extcollection.PostingPending, out.PostingOutcome)
 	require.Equal(t, &replacement, out.ReplacementCreated)
@@ -47,7 +44,7 @@ func TestBatchProjectionDistinguishesProviderAndAccounting(t *testing.T) {
 	out = toCustomerPaymentResponse(context.Background(), repaymentbatchuc.CustomerPaymentObservation{
 		Batch: row, ProviderOutcome: extcollection.ProviderUnknown, PostingOutcome: extcollection.NotPosted, SelectionID: uuid.New(),
 	})
-	require.Equal(t, string(row.Status), out.Status)
+	require.Equal(t, "processing", out.Payment.Status)
 	require.Equal(t, extcollection.ProviderUnknown, out.ProviderOutcome)
 	require.NotNil(t, out.SepRetry)
 	require.True(t, out.SepRetry.AdmissionRequired)

@@ -99,12 +99,6 @@ func parseCollectionV10Evidence(response *collectionpb.CollectionPaymentStatusRe
 		at := raw.AsTime().UTC()
 		result.ReservationReleasedAt = &at
 	}
-	if result.Status == external.Released && (result.ReservationReleasedAt == nil ||
-		result.ProviderOutcome != external.ProviderNotStarted || result.PostingOutcome != external.NotPosted ||
-		result.PaymentIntentID != "" || result.PaymentAttemptID != "" || result.PaymentSessionID != "" || result.PaymentLink != "" ||
-		response.GetSepRetryLineage() != nil || response.GetReceiptFirstAccounting() != nil || len(result.PostedAllocations) != 0 || result.HasReversalEvidence()) {
-		return fmt.Errorf("%s: released reservation lacks conclusive unstarted evidence", op)
-	}
 
 	if raw := response.GetSepRetryLineage(); raw != nil {
 		lineage := external.SepRetryLineage{
@@ -135,6 +129,9 @@ func parseCollectionV10Evidence(response *collectionpb.CollectionPaymentStatusRe
 			return err
 		}
 		result.ReceiptFirstAccounting = &receipt
+	}
+	if result.Status == external.Released {
+		return result.ValidateReleaseEvidence()
 	}
 	return nil
 }

@@ -100,6 +100,7 @@ func toPointPurchaseReceipt(receipt *model.PointPurchaseReceipt) *pointPurchaseR
 }
 
 type getCheckoutSessionResponse struct {
+	Payment               *checkoutprojection.PaymentSchema             `json:"payment,omitempty"`
 	Receipt               *pointPurchaseReceiptResponse                 `json:"receipt,omitempty"`
 	SelectedPlanID        *model.FinancingPlanID                        `json:"selected_financing_plan_id,omitempty" swaggertype:"string" format:"uuid"`
 	SelectedPlanVersionID *model.FinancingPlanVersionID                 `json:"selected_financing_plan_version_id,omitempty" swaggertype:"string" format:"uuid"`
@@ -142,6 +143,7 @@ type confirmResponse struct {
 	RedirectURL          string                                `json:"redirect_url,omitempty"`
 	ExpiresAt            string                                `json:"expires_at,omitempty"`
 	Offer                *checkoutprojection.HostedOfferSchema `json:"offer,omitempty"`
+	Payment              *checkoutprojection.PaymentSchema     `json:"payment,omitempty"`
 }
 
 func singleHeaderValue(c *gin.Context, name string) string {
@@ -231,6 +233,7 @@ func toGetCheckoutSessionResponse(
 	}
 
 	resp := getCheckoutSessionResponse{
+		Payment:               checkoutprojection.Payment(output.Payment),
 		Receipt:               toPointPurchaseReceipt(output.Receipt),
 		Description:           output.Session.PointPurchaseDescription,
 		RetryPaymentAvailable: output.RetryPaymentAvailable,
@@ -302,6 +305,7 @@ func toConfirmResponse(ctx context.Context, output checkoutsessionuc.ConfirmOutp
 	}
 
 	resp.PaymentRequired = output.PaymentRequired
+	resp.Payment = checkoutprojection.CheckoutPayment(output)
 	if output.PaymentRequired {
 		resp.RedirectURL = strings.TrimSpace(output.Payment.PaymentLink)
 		resp.ExpiresAt = strings.TrimSpace(output.Payment.ExpiresAt)

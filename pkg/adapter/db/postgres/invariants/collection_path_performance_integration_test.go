@@ -25,6 +25,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/identifier/uuidgen"
 	extcollection "github.com/parstis/bnpl-backend/pkg/core/external/collectionpayment"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
+	"github.com/parstis/bnpl-backend/pkg/core/repo"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/repaymentbatchuc"
 )
 
@@ -52,11 +53,30 @@ func (p *collectionPathPerfPort) GetByID(ctx context.Context, id string) (extcol
 // for one logical collection. Fixture creation, simulated FC state changes,
 // correctness assertions, and state reads are excluded from the measurements.
 func TestCollectionPathPerformance(t *testing.T) {
-	for _, n := range []int{1, 3, 50} {
+	testCollectionPathPerformance(t, false)
+}
+
+func TestCollectionPathPerformanceDistinctMerchants(t *testing.T) {
+	testCollectionPathPerformance(t, true)
+}
+
+func testCollectionPathPerformance(t *testing.T, distinctMerchants bool) {
+	t.Helper()
+	for _, n := range []int{1, 3, 10, 50, 99, 100} {
 		t.Run(fmt.Sprintf("items-%d", n), func(t *testing.T) {
-			seed := seedMonthlyCollectionFixtures(t, n)
+			seed := seedMonthlyCollectionFixturesByMerchant(t, n, "", distinctMerchants)
 			f, clk, fc := seed.f, seed.clk, seed.fc
 			ctx := f.ctx
+			var accountsVersion, initialExposure int64
+			var merchantCount int
+			require.NoError(t, f.pool.Pool.QueryRow(ctx, `SELECT version,exposure_amount_minor FROM credit_accounts WHERE id=(SELECT credit_account_id FROM contracts WHERE id=$1)`, f.contract).Scan(&accountsVersion, &initialExposure))
+			require.EqualValues(t, n*100, initialExposure)
+			require.NoError(t, f.pool.Pool.QueryRow(ctx, `SELECT count(DISTINCT merchant_profile_id) FROM contracts WHERE customer_id=$1`, f.customer).Scan(&merchantCount))
+			if distinctMerchants {
+				require.Equal(t, n, merchantCount)
+			} else {
+				require.Equal(t, 1, merchantCount)
+			}
 			trace := &collectionPerfTrace{}
 			cfg := f.pool.Config()
 			cfg.ConnConfig.Tracer = trace
@@ -99,10 +119,10 @@ func TestCollectionPathPerformance(t *testing.T) {
 			uc.WithFinancialInstructionsResolver(resolver)
 
 			owner := model.ExternalSubjectID(seed.subject)
-			row, err := uc.CreateForCustomer(ctx, owner, seed.selected, uuid.NewString())
-			require.NoError(t, err)
-			require.Equal(t, model.PreparedRepaymentBatchStatus, row.Status)
+			var row repo.RepaymentBatchRow
 
+			var creationLockQuery string
+			var creationLockArgs []any
 			var reversalQuery string
 			var reversalArgs []any
 			measure := func(path string, run func() error) (int32, error) {
@@ -125,6 +145,9 @@ func TestCollectionPathPerformance(t *testing.T) {
 						locks++
 					}
 
+					if path == "create" && strings.Contains(upper, "FOR UPDATE OF I,C,A") {
+						creationLockQuery, creationLockArgs = q.SQL, q.Args
+					}
 					if strings.Contains(upper, "INSERT INTO REPAYMENT_BATCH_REVERSAL_OBSERVATIONS") {
 						reversalStatements++
 						if path == "reversal-first" {
@@ -166,30 +189,37 @@ func TestCollectionPathPerformance(t *testing.T) {
 				require.NoError(t, f.pool.Pool.QueryRow(ctx, "SELECT count(*) FROM repayment_batch_installment_claims WHERE batch_id=$1 AND released_at IS NULL", row.ID).Scan(&active))
 				require.Equal(t, want, active)
 			}
-			urls := extcollection.ReturnURLs{
-				Success: "https://local.test/success",
-				Failure: "https://local.test/failure",
-				Cancel:  "https://local.test/cancel",
-			}
-			var started extcollection.Result
-			calls, err := measure("start", func() error {
-				var startErr error
-				started, startErr = uc.StartForCustomer(
-					ctx,
-					owner,
-					row.ID,
-					"perf-start",
-					"sep",
-					urls,
-				)
-				return startErr
+			calls, err := measure("create", func() error {
+				var createErr error
+				row, createErr = uc.CreateForCustomer(ctx, owner, seed.selected, uuid.NewString(), "sep", fixtureCollectionURLs())
+				return createErr
 			})
+			require.NoError(t, err)
+			require.Equal(t, model.RequiresActionRepaymentBatchStatus, row.Status)
+			require.EqualValues(t, 1, calls)
+			started, err := fc.GetByID(ctx, *row.FinancialCollectionPaymentID)
 			require.NoError(t, err)
 			require.NotEmpty(t, started.PaymentLink)
 			require.NotEmpty(t, started.PaymentIntentID)
 			require.NotEmpty(t, started.PaymentAttemptID)
-			require.GreaterOrEqual(t, calls, int32(1))
 			checkClaims(n)
+
+			// Explain the actual ordered economic lock while the selected
+			// obligations remain payable, in a separate rollback-only TX.
+			// Do not count explain instrumentation as application activity.
+			require.NotEmpty(t, creationLockQuery)
+			lockTx, err := f.pool.Pool.Begin(ctx)
+			require.NoError(t, err)
+			var lockPlan []byte
+			lockErr := lockTx.QueryRow(ctx, "EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) "+creationLockQuery, creationLockArgs...).Scan(&lockPlan)
+			require.NoError(t, lockTx.Rollback(ctx))
+			require.NoError(t, lockErr)
+			t.Logf("COLLECTION_ECONOMIC_LOCK_EXPLAIN items=%d %s", n, lockPlan)
+			var selectedRows, distinctContracts, distinctAccounts int
+			require.NoError(t, f.pool.Pool.QueryRow(ctx, `SELECT count(*),count(DISTINCT i.contract_id),count(DISTINCT c.credit_account_id)
+FROM installments i JOIN contracts c ON c.id=i.contract_id WHERE i.id=ANY($1)`, seed.selected).Scan(&selectedRows, &distinctContracts, &distinctAccounts))
+			require.Equal(t, n, selectedRows)
+			t.Logf("COLLECTION_ECONOMIC_LOCK_SET items=%d installment_rows=%d contract_rows=%d account_rows=%d unique_economic_rows=%d", n, selectedRows, distinctContracts, distinctAccounts, selectedRows+distinctContracts+distinctAccounts)
 
 			ensureDue()
 			calls, err = measure("healthy-reconcile-due", func() error { return uc.ReconcileDue(ctx, 1) })
@@ -216,6 +246,18 @@ func TestCollectionPathPerformance(t *testing.T) {
 			var status model.RepaymentBatchStatus
 			require.NoError(t, f.pool.Pool.QueryRow(ctx, "SELECT status FROM repayment_batches WHERE id=$1", row.ID).Scan(&status))
 			require.Equal(t, model.PostedRepaymentBatchStatus, status)
+			var finalVersion, finalExposure int64
+			var paid, ledger, settled int
+			require.NoError(t, f.pool.Pool.QueryRow(ctx, `SELECT version,exposure_amount_minor FROM credit_accounts WHERE id=(SELECT credit_account_id FROM contracts WHERE id=$1)`, f.contract).Scan(&finalVersion, &finalExposure))
+			require.Zero(t, finalExposure)
+			require.EqualValues(t, accountsVersion+int64(n), finalVersion, "each installment retains its account version effect")
+			require.NoError(t, f.pool.Pool.QueryRow(ctx, `SELECT count(*) FROM installments WHERE customer_id=$1 AND status='paid'`, f.customer).Scan(&paid))
+			require.Equal(t, n, paid)
+			require.NoError(t, f.pool.Pool.QueryRow(ctx, `SELECT count(*) FROM credit_transactions WHERE reason_code='installment_paid' AND credit_account_id=(SELECT credit_account_id FROM contracts WHERE id=$1)`, f.contract).Scan(&ledger))
+			require.Equal(t, n, ledger, "one immutable journal fact per installment")
+			require.NoError(t, f.pool.Pool.QueryRow(ctx, `SELECT count(*) FROM contracts WHERE customer_id=$1 AND remaining_principal_amount_minor=0 AND status='completed'`, f.customer).Scan(&settled))
+			require.Equal(t, n, settled)
+			t.Logf("COLLECTION_EFFECTS merchants=%d installments=%d version_delta=%d journal_rows=%d completed_contracts=%d", merchantCount, n, finalVersion-accountsVersion, ledger, settled)
 
 			calls, err = measure("posted-clean-observation", func() error { _, err := uc.Reconcile(ctx, row.ID); return err })
 			require.NoError(t, err)

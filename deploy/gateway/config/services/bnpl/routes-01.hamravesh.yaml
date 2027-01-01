@@ -54,20 +54,8 @@
       num_retries: 1
       per_try_timeout: 15s
 - match:
-    path_separated_prefix: "/api/v1/repayment-batches"
-    headers:
-      - name: ":method"
-        string_match:
-          exact: "GET"
-  route:
-    cluster: "bnpl_backend"
-    timeout: 30s
-    retry_policy:
-      retry_on: "connect-failure,refused-stream,reset,gateway-error"
-      num_retries: 1
-      per_try_timeout: 15s
-- match:
-    path_separated_prefix: "/api/v1/payments"
+    safe_regex:
+      regex: "^/api/v1/payments(/[^/]+)?$"
     headers:
       - name: ":method"
         string_match:
@@ -128,15 +116,23 @@
   route:
     cluster: "bnpl_backend"
     timeout: 30s
-# Repayment Batch writes must not be retried by Envoy.
-# New batch creation remains fail-closed until FC provisioning is wired.
+# Initial repayment and explicit retry writes never receive gateway retries.
 - match:
-    path_separated_prefix: "/api/v1/repayment-batches"
+    path: "/api/v1/repayments"
+    headers:
+      - name: ":method"
+        string_match:
+          exact: "POST"
   route:
     cluster: "bnpl_backend"
     timeout: 30s
 - match:
-    path_separated_prefix: "/api/v1/payments"
+    safe_regex:
+      regex: "^/api/v1/payments/[^/]+/retry$"
+    headers:
+      - name: ":method"
+        string_match:
+          exact: "POST"
   route:
     cluster: "bnpl_backend"
     timeout: 30s

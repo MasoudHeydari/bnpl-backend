@@ -470,10 +470,9 @@ func contractNotLinkedToBusinessPartnerError(cause error) error {
 	)
 }
 
-// financialCoreBusinessPartnerPayerNotReadyError reports that BNPL accepted
-// and persisted a business partner repayment attempt, but Financial Core does
-// not yet accept an organizational payer. No FC call was made, no session
-// exists, and nothing was paid; the attempt stays created until it expires.
+// financialCoreBusinessPartnerPayerNotReadyError indicates that Financial Core
+// does not accept an organizational payer. New attempts fail closed before
+// persistence or FC dispatch; exact historical replays remain separate.
 func financialCoreBusinessPartnerPayerNotReadyError(cause error) error {
 	return cerr.NewPublic(
 		cerr.CodeServiceUnavailable,

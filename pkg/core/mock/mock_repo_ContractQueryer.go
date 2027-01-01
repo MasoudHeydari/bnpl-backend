@@ -7,6 +7,7 @@ package mock
 import (
 	"context"
 
+	"github.com/google/uuid"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/pagination"
 	mock "github.com/stretchr/testify/mock"
@@ -185,6 +186,78 @@ func (_c *ContractQueryer_GetByCheckoutKey_Call) Return(contract model.Contract,
 }
 
 func (_c *ContractQueryer_GetByCheckoutKey_Call) RunAndReturn(run func(ctx context.Context, checkoutKey string) (model.Contract, error)) *ContractQueryer_GetByCheckoutKey_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// GetByCheckoutPaymentIDAndCustomerID provides a mock function for the type ContractQueryer
+func (_mock *ContractQueryer) GetByCheckoutPaymentIDAndCustomerID(ctx context.Context, id uuid.UUID, customerID model.CustomerID) (model.Contract, error) {
+	ret := _mock.Called(ctx, id, customerID)
+
+	if len(ret) == 0 {
+		panic("no return value specified for GetByCheckoutPaymentIDAndCustomerID")
+	}
+
+	var r0 model.Contract
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, uuid.UUID, model.CustomerID) (model.Contract, error)); ok {
+		return returnFunc(ctx, id, customerID)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, uuid.UUID, model.CustomerID) model.Contract); ok {
+		r0 = returnFunc(ctx, id, customerID)
+	} else {
+		r0 = ret.Get(0).(model.Contract)
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, uuid.UUID, model.CustomerID) error); ok {
+		r1 = returnFunc(ctx, id, customerID)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// ContractQueryer_GetByCheckoutPaymentIDAndCustomerID_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'GetByCheckoutPaymentIDAndCustomerID'
+type ContractQueryer_GetByCheckoutPaymentIDAndCustomerID_Call struct {
+	*mock.Call
+}
+
+// GetByCheckoutPaymentIDAndCustomerID is a helper method to define mock.On call
+//   - ctx context.Context
+//   - id uuid.UUID
+//   - customerID model.CustomerID
+func (_e *ContractQueryer_Expecter) GetByCheckoutPaymentIDAndCustomerID(ctx any, id any, customerID any) *ContractQueryer_GetByCheckoutPaymentIDAndCustomerID_Call {
+	return &ContractQueryer_GetByCheckoutPaymentIDAndCustomerID_Call{Call: _e.mock.On("GetByCheckoutPaymentIDAndCustomerID", ctx, id, customerID)}
+}
+
+func (_c *ContractQueryer_GetByCheckoutPaymentIDAndCustomerID_Call) Run(run func(ctx context.Context, id uuid.UUID, customerID model.CustomerID)) *ContractQueryer_GetByCheckoutPaymentIDAndCustomerID_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 uuid.UUID
+		if args[1] != nil {
+			arg1 = args[1].(uuid.UUID)
+		}
+		var arg2 model.CustomerID
+		if args[2] != nil {
+			arg2 = args[2].(model.CustomerID)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+		)
+	})
+	return _c
+}
+
+func (_c *ContractQueryer_GetByCheckoutPaymentIDAndCustomerID_Call) Return(contract model.Contract, err error) *ContractQueryer_GetByCheckoutPaymentIDAndCustomerID_Call {
+	_c.Call.Return(contract, err)
+	return _c
+}
+
+func (_c *ContractQueryer_GetByCheckoutPaymentIDAndCustomerID_Call) RunAndReturn(run func(ctx context.Context, id uuid.UUID, customerID model.CustomerID) (model.Contract, error)) *ContractQueryer_GetByCheckoutPaymentIDAndCustomerID_Call {
 	_c.Call.Return(run)
 	return _c
 }

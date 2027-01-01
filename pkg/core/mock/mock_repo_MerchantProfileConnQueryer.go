@@ -104,6 +104,74 @@ func (_c *MerchantProfileConnQueryer_GetByID_Call) RunAndReturn(run func(ctx con
 	return _c
 }
 
+// GetByIDs provides a mock function for the type MerchantProfileConnQueryer
+func (_mock *MerchantProfileConnQueryer) GetByIDs(ctx context.Context, ids []model.MerchantProfileID) ([]model.MerchantProfile, error) {
+	ret := _mock.Called(ctx, ids)
+
+	if len(ret) == 0 {
+		panic("no return value specified for GetByIDs")
+	}
+
+	var r0 []model.MerchantProfile
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, []model.MerchantProfileID) ([]model.MerchantProfile, error)); ok {
+		return returnFunc(ctx, ids)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, []model.MerchantProfileID) []model.MerchantProfile); ok {
+		r0 = returnFunc(ctx, ids)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).([]model.MerchantProfile)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, []model.MerchantProfileID) error); ok {
+		r1 = returnFunc(ctx, ids)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MerchantProfileConnQueryer_GetByIDs_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'GetByIDs'
+type MerchantProfileConnQueryer_GetByIDs_Call struct {
+	*mock.Call
+}
+
+// GetByIDs is a helper method to define mock.On call
+//   - ctx context.Context
+//   - ids []model.MerchantProfileID
+func (_e *MerchantProfileConnQueryer_Expecter) GetByIDs(ctx any, ids any) *MerchantProfileConnQueryer_GetByIDs_Call {
+	return &MerchantProfileConnQueryer_GetByIDs_Call{Call: _e.mock.On("GetByIDs", ctx, ids)}
+}
+
+func (_c *MerchantProfileConnQueryer_GetByIDs_Call) Run(run func(ctx context.Context, ids []model.MerchantProfileID)) *MerchantProfileConnQueryer_GetByIDs_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 []model.MerchantProfileID
+		if args[1] != nil {
+			arg1 = args[1].([]model.MerchantProfileID)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *MerchantProfileConnQueryer_GetByIDs_Call) Return(merchantProfiles []model.MerchantProfile, err error) *MerchantProfileConnQueryer_GetByIDs_Call {
+	_c.Call.Return(merchantProfiles, err)
+	return _c
+}
+
+func (_c *MerchantProfileConnQueryer_GetByIDs_Call) RunAndReturn(run func(ctx context.Context, ids []model.MerchantProfileID) ([]model.MerchantProfile, error)) *MerchantProfileConnQueryer_GetByIDs_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // GetByMerchantID provides a mock function for the type MerchantProfileConnQueryer
 func (_mock *MerchantProfileConnQueryer) GetByMerchantID(ctx context.Context, merchantID model.ExternalMerchantID) (model.MerchantProfile, error) {
 	ret := _mock.Called(ctx, merchantID)

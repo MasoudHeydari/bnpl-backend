@@ -42,23 +42,25 @@ func TestE2E_CollectionPrincipalProductionWiring(t *testing.T) {
 	auth := withHeader(fx.auth, header.AuthPermissions, strings.Join([]string{permission.PaymentsStartSelf.Code, permission.PaymentsReadSelf.Code}, ","))
 	auth[header.IdempotencyKey] = uuid.NewString()
 	body := fmt.Sprintf(`{"installment_ids":[%q]}`, installment.String())
-	const base = "/api/v1/repayment-batches"
+	const base = "/api/v1/repayments"
 	response := callFakePartnerCheckout(t, fx.engine, fakePartnerRequest{method: http.MethodPost, path: base, headers: auth, body: body, status: http.StatusAccepted})
 	var created struct {
 		Data struct {
-			ID     uuid.UUID `json:"id"`
-			Status string    `json:"status"`
-			Total  uint64    `json:"total_amount_minor"`
+			Payment struct {
+				ID     uuid.UUID `json:"id"`
+				Status string    `json:"status"`
+				Total  uint64    `json:"amount_minor"`
+			} `json:"payment"`
 		} `json:"data"`
 	}
 	require.NoError(t, json.Unmarshal(response.Body.Bytes(), &created))
-	require.NotEqual(t, uuid.Nil, created.Data.ID)
-	require.Equal(t, "prepared", created.Data.Status)
-	require.Equal(t, principal, created.Data.Total)
+	require.NotEqual(t, uuid.Nil, created.Data.Payment.ID)
+	require.Equal(t, "requires_customer_action", created.Data.Payment.Status)
+	require.Equal(t, principal, created.Data.Payment.Total)
 
 	var snapshot []byte
 	var remoteID, fingerprint string
-	require.NoError(t, fx.db.QueryRow(fx.ctx, `SELECT snapshot,financial_collection_payment_id,snapshot_fingerprint FROM bnpl.repayment_batches WHERE id=$1`, created.Data.ID).Scan(&snapshot, &remoteID, &fingerprint))
+	require.NoError(t, fx.db.QueryRow(fx.ctx, `SELECT snapshot,financial_collection_payment_id,snapshot_fingerprint FROM bnpl.repayment_batches WHERE id=$1`, created.Data.Payment.ID).Scan(&snapshot, &remoteID, &fingerprint))
 	var plan collectionpayment.Plan
 	require.NoError(t, json.Unmarshal(snapshot, &plan))
 	require.NoError(t, plan.Validate())
@@ -74,26 +76,25 @@ func TestE2E_CollectionPrincipalProductionWiring(t *testing.T) {
 	require.NotEmpty(t, fingerprint)
 
 	replayed := callFakePartnerCheckout(t, fx.engine, fakePartnerRequest{method: http.MethodPost, path: base, headers: auth, body: body, status: http.StatusAccepted})
-	require.Contains(t, replayed.Body.String(), created.Data.ID.String())
+	require.Contains(t, replayed.Body.String(), created.Data.Payment.ID.String())
 	var claims int
 	require.NoError(t, fx.db.QueryRow(fx.ctx, `SELECT count(*) FROM bnpl.repayment_batch_installment_claims WHERE installment_id=$1 AND released_at IS NULL`, installment).Scan(&claims))
 	require.Equal(t, 1, claims)
 
-	path := base + "/" + created.Data.ID.String()
-	auth[header.IdempotencyKey] = uuid.NewString()
-	started := callFakePartnerCheckout(t, fx.engine, fakePartnerRequest{method: http.MethodPost, path: path + "/start", headers: auth, status: http.StatusAccepted})
+	path := "/api/v1/payments/" + created.Data.Payment.ID.String()
+	started := callFakePartnerCheckout(t, fx.engine, fakePartnerRequest{method: http.MethodGet, path: path, headers: auth, status: http.StatusOK})
 	require.Contains(t, started.Body.String(), "redirect_url")
 	require.NoError(t, fx.fc.SetCollectionOutcome(remoteID, extcollection.AccountingPending))
-	_, err := fx.app.UseCases.RepaymentBatch.Reconcile(fx.ctx, created.Data.ID)
+	_, err := fx.app.UseCases.RepaymentBatch.Reconcile(fx.ctx, created.Data.Payment.ID)
 	require.NoError(t, err)
 	var installmentStatus model.InstallmentStatus
 	require.NoError(t, fx.db.QueryRow(fx.ctx, "SELECT status FROM bnpl.installments WHERE id=$1", installment).Scan(&installmentStatus))
 	require.NotEqual(t, model.PaidInstallmentStatus, installmentStatus)
 
 	require.NoError(t, fx.fc.SetCollectionOutcome(remoteID, extcollection.Succeeded))
-	_, err = fx.app.UseCases.RepaymentBatch.Reconcile(fx.ctx, created.Data.ID)
+	_, err = fx.app.UseCases.RepaymentBatch.Reconcile(fx.ctx, created.Data.Payment.ID)
 	require.NoError(t, err)
-	_, err = fx.app.UseCases.RepaymentBatch.Reconcile(fx.ctx, created.Data.ID)
+	_, err = fx.app.UseCases.RepaymentBatch.Reconcile(fx.ctx, created.Data.Payment.ID)
 	require.NoError(t, err)
 	require.NoError(t, fx.db.QueryRow(fx.ctx, "SELECT status FROM bnpl.installments WHERE id=$1", installment).Scan(&installmentStatus))
 	require.Equal(t, model.PaidInstallmentStatus, installmentStatus)
@@ -133,25 +134,25 @@ func TestE2E_SingleInstallmentUsesCollection(t *testing.T) {
 	require.NoError(t, fx.db.QueryRow(fx.ctx, `SELECT id,principal_amount_minor FROM bnpl.installments WHERE contract_id=$1 AND status IN ('scheduled','due','overdue') ORDER BY installment_order LIMIT 1`, fx.contractID).Scan(&installment, &principal))
 	auth := withHeader(fx.auth, header.AuthPermissions, strings.Join([]string{permission.PaymentsStartSelf.Code, permission.PaymentsReadSelf.Code, permission.InstallmentsReadSelf.Code}, ","))
 	auth[header.IdempotencyKey] = uuid.NewString()
-	path := fmt.Sprintf("/api/v1/contracts/%s/installments/%s/pay", fx.contractID.String(), installment.String())
-	body := `{"payment_channel":"gateway"}`
+	path := "/api/v1/repayments"
+	body := fmt.Sprintf(`{"installment_ids":[%q]}`, installment.String())
 	response := callFakePartnerCheckout(t, fx.engine, fakePartnerRequest{method: http.MethodPost, path: path, headers: auth, body: body, status: http.StatusAccepted})
 	var decoded struct {
 		Data struct {
-			CollectionID  uuid.UUID           `json:"collection_id"`
-			InstallmentID model.InstallmentID `json:"installment_id"`
-			RedirectURL   string              `json:"redirect_url"`
+			Payment struct {
+				ID          uuid.UUID `json:"id"`
+				RedirectURL string    `json:"redirect_url"`
+			} `json:"payment"`
 		} `json:"data"`
 	}
 	require.NoError(t, json.Unmarshal(response.Body.Bytes(), &decoded))
-	require.NotEqual(t, uuid.Nil, decoded.Data.CollectionID, "single repayment must return the durable Collection identity")
-	require.Equal(t, installment, decoded.Data.InstallmentID)
-	require.NotEmpty(t, decoded.Data.RedirectURL)
+	require.NotEqual(t, uuid.Nil, decoded.Data.Payment.ID, "single repayment must return the durable Collection identity")
+	require.NotEmpty(t, decoded.Data.Payment.RedirectURL)
 
 	var attempts, claims int
 	require.NoError(t, fx.db.QueryRow(fx.ctx, `SELECT count(*) FROM bnpl.payment_attempts WHERE installment_id=$1 AND purpose='installment_repayment'`, installment).Scan(&attempts))
 	require.Zero(t, attempts, "no parallel legacy payment attempt")
-	require.NoError(t, fx.db.QueryRow(fx.ctx, `SELECT count(*) FROM bnpl.repayment_batch_installment_claims WHERE installment_id=$1 AND batch_id=$2 AND released_at IS NULL`, installment, decoded.Data.CollectionID).Scan(&claims))
+	require.NoError(t, fx.db.QueryRow(fx.ctx, `SELECT count(*) FROM bnpl.repayment_batch_installment_claims WHERE installment_id=$1 AND batch_id=$2 AND released_at IS NULL`, installment, decoded.Data.Payment.ID).Scan(&claims))
 	require.Equal(t, 1, claims)
 	pending := callFakePartnerCheckout(t, fx.engine, fakePartnerRequest{method: http.MethodGet, path: "/api/v1/installments", headers: auth, status: http.StatusOK})
 	var overview struct {
@@ -176,44 +177,41 @@ func TestE2E_SingleInstallmentUsesCollection(t *testing.T) {
 	}
 	require.True(t, found)
 	var snapshot []byte
-	require.NoError(t, fx.db.QueryRow(fx.ctx, "SELECT snapshot FROM bnpl.repayment_batches WHERE id=$1", decoded.Data.CollectionID).Scan(&snapshot))
+	require.NoError(t, fx.db.QueryRow(fx.ctx, "SELECT snapshot FROM bnpl.repayment_batches WHERE id=$1", decoded.Data.Payment.ID).Scan(&snapshot))
 	var plan collectionpayment.Plan
 	require.NoError(t, json.Unmarshal(snapshot, &plan))
 	require.Equal(t, principal, plan.TotalMinor)
 	require.Len(t, plan.Items, 1)
 	require.Equal(t, installment, plan.Items[0].InstallmentID)
-	require.NotNil(t, plan.SinglePaymentChannel)
-	require.Equal(t, model.GatewayPaymentChannel, *plan.SinglePaymentChannel)
+	require.Nil(t, plan.SinglePaymentChannel)
 	replayed := callFakePartnerCheckout(t, fx.engine, fakePartnerRequest{method: http.MethodPost, path: path, headers: auth, body: body, status: http.StatusAccepted})
-	require.Contains(t, replayed.Body.String(), decoded.Data.CollectionID.String())
-	// The same key does not authorize a different payment channel or contract.
-	callFakePartnerCheckout(t, fx.engine, fakePartnerRequest{method: http.MethodPost, path: path, headers: auth, body: `{"payment_channel":"wallet"}`, status: http.StatusConflict})
-	other := fmt.Sprintf("/api/v1/contracts/%s/installments/%s/pay", uuid.NewString(), installment.String())
-	callFakePartnerCheckout(t, fx.engine, fakePartnerRequest{method: http.MethodPost, path: other, headers: auth, body: body, status: http.StatusConflict})
+	require.Contains(t, replayed.Body.String(), decoded.Data.Payment.ID.String())
+	// The same key does not authorize a different installment selection.
+	callFakePartnerCheckout(t, fx.engine, fakePartnerRequest{method: http.MethodPost, path: path, headers: auth, body: fmt.Sprintf(`{"installment_ids":[%q]}`, uuid.NewString()), status: http.StatusConflict})
 	// The shared database claim prevents the batch entrypoint from collecting
 	// this exact already-reserved debt with a different idempotency key.
 	batchAuth := withHeader(auth, header.IdempotencyKey, uuid.NewString())
-	callFakePartnerCheckout(t, fx.engine, fakePartnerRequest{method: http.MethodPost, path: "/api/v1/repayment-batches", headers: batchAuth, body: fmt.Sprintf(`{"installment_ids":[%q]}`, installment.String()), status: http.StatusConflict})
+	callFakePartnerCheckout(t, fx.engine, fakePartnerRequest{method: http.MethodPost, path: "/api/v1/repayments", headers: batchAuth, body: fmt.Sprintf(`{"installment_ids":[%q]}`, installment.String()), status: http.StatusConflict})
 
 	var remoteID string
-	require.NoError(t, fx.db.QueryRow(fx.ctx, "SELECT financial_collection_payment_id FROM bnpl.repayment_batches WHERE id=$1", decoded.Data.CollectionID).Scan(&remoteID))
+	require.NoError(t, fx.db.QueryRow(fx.ctx, "SELECT financial_collection_payment_id FROM bnpl.repayment_batches WHERE id=$1", decoded.Data.Payment.ID).Scan(&remoteID))
 	require.NoError(t, fx.fc.SetCollectionOutcome(remoteID, extcollection.AccountingPending))
-	_, err := fx.app.UseCases.RepaymentBatch.Reconcile(fx.ctx, decoded.Data.CollectionID)
+	_, err := fx.app.UseCases.RepaymentBatch.Reconcile(fx.ctx, decoded.Data.Payment.ID)
 	require.NoError(t, err)
 	var installmentStatus model.InstallmentStatus
 	require.NoError(t, fx.db.QueryRow(fx.ctx, "SELECT status FROM bnpl.installments WHERE id=$1", installment).Scan(&installmentStatus))
 	require.NotEqual(t, model.PaidInstallmentStatus, installmentStatus)
 	require.NoError(t, fx.fc.SetCollectionOutcome(remoteID, extcollection.Succeeded))
-	_, err = fx.app.UseCases.RepaymentBatch.Reconcile(fx.ctx, decoded.Data.CollectionID)
+	_, err = fx.app.UseCases.RepaymentBatch.Reconcile(fx.ctx, decoded.Data.Payment.ID)
 	require.NoError(t, err)
-	_, err = fx.app.UseCases.RepaymentBatch.Reconcile(fx.ctx, decoded.Data.CollectionID)
+	_, err = fx.app.UseCases.RepaymentBatch.Reconcile(fx.ctx, decoded.Data.Payment.ID)
 	require.NoError(t, err)
 	require.NoError(t, fx.db.QueryRow(fx.ctx, "SELECT status FROM bnpl.installments WHERE id=$1", installment).Scan(&installmentStatus))
 	require.Equal(t, model.PaidInstallmentStatus, installmentStatus)
-	require.NoError(t, fx.db.QueryRow(fx.ctx, "SELECT count(*) FROM bnpl.repayment_batch_settlements WHERE batch_id=$1", decoded.Data.CollectionID).Scan(&claims))
+	require.NoError(t, fx.db.QueryRow(fx.ctx, "SELECT count(*) FROM bnpl.repayment_batch_settlements WHERE batch_id=$1", decoded.Data.Payment.ID).Scan(&claims))
 	require.Equal(t, 1, claims)
 	var receiptID uuid.UUID
-	require.NoError(t, fx.db.QueryRow(fx.ctx, "SELECT id FROM bnpl.repayment_batch_settlements WHERE batch_id=$1", decoded.Data.CollectionID).Scan(&receiptID))
+	require.NoError(t, fx.db.QueryRow(fx.ctx, "SELECT id FROM bnpl.repayment_batch_settlements WHERE batch_id=$1", decoded.Data.Payment.ID).Scan(&receiptID))
 	history := callFakePartnerCheckout(t, fx.engine, fakePartnerRequest{method: http.MethodGet, path: "/api/v1/payments", headers: auth, status: http.StatusOK})
 	var paymentHistory struct {
 		Data []struct {
@@ -235,7 +233,7 @@ func TestE2E_SingleInstallmentUsesCollection(t *testing.T) {
 			assert.Equal(t, "succeeded", item.Status)
 			assert.Equal(t, principal, item.AmountMinor)
 			if assert.NotNil(t, item.CollectionID) {
-				assert.Equal(t, decoded.Data.CollectionID, *item.CollectionID)
+				assert.Equal(t, decoded.Data.Payment.ID, *item.CollectionID)
 			}
 			if assert.NotNil(t, item.ReceiptID) {
 				assert.Equal(t, receiptID, *item.ReceiptID)
@@ -247,11 +245,11 @@ func TestE2E_SingleInstallmentUsesCollection(t *testing.T) {
 	require.NotContains(t, history.Body.String(), remoteID, "history must not disclose FC technical identities")
 	foreign := withHeader(auth, header.AuthSubjectID, uuid.NewString())
 	foreignHistory := callFakePartnerCheckout(t, fx.engine, fakePartnerRequest{method: http.MethodGet, path: "/api/v1/payments", headers: foreign, status: http.StatusOK})
-	require.NotContains(t, foreignHistory.Body.String(), decoded.Data.CollectionID.String())
+	require.NotContains(t, foreignHistory.Body.String(), decoded.Data.Payment.ID.String())
 	require.NotContains(t, foreignHistory.Body.String(), receiptID.String())
 	terminal := callFakePartnerCheckout(t, fx.engine, fakePartnerRequest{method: http.MethodPost, path: path, headers: auth, body: body, status: http.StatusAccepted})
-	require.Contains(t, terminal.Body.String(), decoded.Data.CollectionID.String())
-	require.Contains(t, terminal.Body.String(), "posted")
+	require.Contains(t, terminal.Body.String(), decoded.Data.Payment.ID.String())
+	require.Contains(t, terminal.Body.String(), "succeeded")
 	require.NotContains(t, terminal.Body.String(), "redirect_url")
 }
 
@@ -294,21 +292,23 @@ func collectRecognizedInstallments(t *testing.T, fx fakeProviderCheckoutFixture,
 	auth[header.IdempotencyKey] = uuid.NewString()
 	encoded, err := json.Marshal(map[string][]string{"installment_ids": selected})
 	require.NoError(t, err)
-	const base = "/api/v1/repayment-batches"
+	const base = "/api/v1/repayments"
 	res := callFakePartnerCheckout(t, fx.engine, fakePartnerRequest{method: http.MethodPost, path: base, body: string(encoded), headers: auth, status: http.StatusAccepted})
 	var created struct {
 		Data struct {
-			ID    uuid.UUID `json:"id"`
-			Total uint64    `json:"total_amount_minor"`
+			Payment struct {
+				ID    uuid.UUID `json:"id"`
+				Total uint64    `json:"amount_minor"`
+			} `json:"payment"`
 		} `json:"data"`
 	}
 	require.NoError(t, json.Unmarshal(res.Body.Bytes(), &created))
-	require.NotEqual(t, uuid.Nil, created.Data.ID)
-	require.Equal(t, total, created.Data.Total)
+	require.NotEqual(t, uuid.Nil, created.Data.Payment.ID)
+	require.Equal(t, total, created.Data.Payment.Total)
 
 	var snapshot []byte
 	var remoteID, fingerprint string
-	require.NoError(t, fx.db.QueryRow(fx.ctx, "SELECT snapshot,financial_collection_payment_id,snapshot_fingerprint FROM bnpl.repayment_batches WHERE id=$1", created.Data.ID).Scan(&snapshot, &remoteID, &fingerprint))
+	require.NoError(t, fx.db.QueryRow(fx.ctx, "SELECT snapshot,financial_collection_payment_id,snapshot_fingerprint FROM bnpl.repayment_batches WHERE id=$1", created.Data.Payment.ID).Scan(&snapshot, &remoteID, &fingerprint))
 	var plan collectionpayment.Plan
 	require.NoError(t, json.Unmarshal(snapshot, &plan))
 	require.NoError(t, plan.Validate())
@@ -327,7 +327,7 @@ func collectRecognizedInstallments(t *testing.T, fx fakeProviderCheckoutFixture,
 		require.Equal(t, "bnpl.principal.receivable_recovery", allocation.RuleReference)
 		require.Equal(t, "1", allocation.RuleVersion)
 	}
-	observation, err := fx.fc.GetBySource(fx.ctx, created.Data.ID)
+	observation, err := fx.fc.GetBySource(fx.ctx, created.Data.Payment.ID)
 	require.NoError(t, err)
 	require.Equal(t, remoteID, observation.CollectionPaymentID)
 	require.NotNil(t, observation.AcceptedSnapshot)
@@ -335,11 +335,11 @@ func collectRecognizedInstallments(t *testing.T, fx fakeProviderCheckoutFixture,
 	require.Equal(t, total, observation.AcceptedSnapshot.AmountMinor)
 
 	auth[header.IdempotencyKey] = uuid.NewString()
-	path := base + "/" + created.Data.ID.String()
-	response := callFakePartnerCheckout(t, fx.engine, fakePartnerRequest{method: http.MethodPost, path: path + "/start", headers: auth, status: http.StatusAccepted})
+	path := "/api/v1/payments/" + created.Data.Payment.ID.String()
+	response := callFakePartnerCheckout(t, fx.engine, fakePartnerRequest{method: http.MethodGet, path: path, headers: auth, status: http.StatusOK})
 	require.Contains(t, response.Body.String(), "redirect_url")
 	require.NoError(t, fx.fc.SetCollectionOutcome(remoteID, extcollection.AccountingPending))
-	_, err = fx.app.UseCases.RepaymentBatch.Reconcile(fx.ctx, created.Data.ID)
+	_, err = fx.app.UseCases.RepaymentBatch.Reconcile(fx.ctx, created.Data.Payment.ID)
 	require.NoError(t, err)
 	var outstanding uint64
 	require.NoError(t, fx.db.QueryRow(fx.ctx, "SELECT exposure_amount_minor FROM bnpl.credit_accounts WHERE id=$1", account).Scan(&outstanding))
@@ -347,13 +347,13 @@ func collectRecognizedInstallments(t *testing.T, fx fakeProviderCheckoutFixture,
 
 	require.NoError(t, fx.fc.SetCollectionOutcome(remoteID, extcollection.Succeeded))
 	for i := 0; i < 2; i++ {
-		_, err = fx.app.UseCases.RepaymentBatch.Reconcile(fx.ctx, created.Data.ID)
+		_, err = fx.app.UseCases.RepaymentBatch.Reconcile(fx.ctx, created.Data.Payment.ID)
 		require.NoError(t, err)
 	}
 	var settlements, paidAllocations, activeClaims int
-	require.NoError(t, fx.db.QueryRow(fx.ctx, "SELECT count(*) FROM bnpl.repayment_batch_settlements WHERE batch_id=$1", created.Data.ID).Scan(&settlements))
-	require.NoError(t, fx.db.QueryRow(fx.ctx, `SELECT count(*) FROM bnpl.repayment_batch_settlement_allocations a JOIN bnpl.repayment_batch_settlements s ON s.id=a.settlement_id JOIN bnpl.installments i ON a.installment_id=i.id WHERE s.batch_id=$1 AND i.status='paid'`, created.Data.ID).Scan(&paidAllocations))
-	require.NoError(t, fx.db.QueryRow(fx.ctx, "SELECT count(*) FROM bnpl.repayment_batch_installment_claims WHERE batch_id=$1 AND released_at IS NULL", created.Data.ID).Scan(&activeClaims))
+	require.NoError(t, fx.db.QueryRow(fx.ctx, "SELECT count(*) FROM bnpl.repayment_batch_settlements WHERE batch_id=$1", created.Data.Payment.ID).Scan(&settlements))
+	require.NoError(t, fx.db.QueryRow(fx.ctx, `SELECT count(*) FROM bnpl.repayment_batch_settlement_allocations a JOIN bnpl.repayment_batch_settlements s ON s.id=a.settlement_id JOIN bnpl.installments i ON a.installment_id=i.id WHERE s.batch_id=$1 AND i.status='paid'`, created.Data.Payment.ID).Scan(&paidAllocations))
+	require.NoError(t, fx.db.QueryRow(fx.ctx, "SELECT count(*) FROM bnpl.repayment_batch_installment_claims WHERE batch_id=$1 AND released_at IS NULL", created.Data.Payment.ID).Scan(&activeClaims))
 	require.NoError(t, fx.db.QueryRow(fx.ctx, "SELECT exposure_amount_minor FROM bnpl.credit_accounts WHERE id=$1", account).Scan(&outstanding))
 	require.Equal(t, 1, settlements)
 	require.Equal(t, count, paidAllocations)

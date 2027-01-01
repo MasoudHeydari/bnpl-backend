@@ -86,6 +86,8 @@ type PaymentAttemptConnQueryer interface {
 
 // PaymentAttemptTxQueryer exposes transaction-scoped payment attempt operations.
 type PaymentAttemptTxQueryer interface {
+	ListContractsWithBlockingAttempts(ctx context.Context, ids []model.ContractID) ([]model.ContractID, error)
+
 	// PaymentAttemptQueryer provides shared payment attempt query operations.
 	PaymentAttemptQueryer
 

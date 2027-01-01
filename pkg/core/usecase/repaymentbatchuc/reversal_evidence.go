@@ -192,6 +192,7 @@ func (uc *UseCase) recordCollectionReversal(
 			row.ID,
 			row.Version,
 			result.AggregateRevision,
+			true,
 			uc.now(),
 		)
 		if err != nil {

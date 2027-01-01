@@ -52,17 +52,17 @@ func TestE2E_CollectionAccountedCommitAckLossAndPollingFirst(t *testing.T) {
 		require.NoError(t, fx.db.QueryRow(fx.ctx, `SELECT id,principal_amount_minor FROM bnpl.installments WHERE contract_id=$1 AND status IN ('scheduled','due','overdue') ORDER BY installment_order LIMIT 1`, fx.contractID).Scan(&p.installment, &p.principal))
 		auth := withHeader(fx.auth, header.AuthPermissions, strings.Join([]string{permission.PaymentsStartSelf.Code, permission.PaymentsReadSelf.Code}, ","))
 		auth[header.IdempotencyKey] = uuid.NewString()
-		response := callFakePartnerCheckout(t, fx.engine, fakePartnerRequest{method: http.MethodPost, path: "/api/v1/repayment-batches", headers: auth, body: fmt.Sprintf(`{"installment_ids":[%q]}`, p.installment.String()), status: http.StatusAccepted})
+		response := callFakePartnerCheckout(t, fx.engine, fakePartnerRequest{method: http.MethodPost, path: "/api/v1/repayments", headers: auth, body: fmt.Sprintf(`{"installment_ids":[%q]}`, p.installment.String()), status: http.StatusAccepted})
 		var created struct {
 			Data struct {
-				ID uuid.UUID `json:"id"`
+				Payment struct {
+					ID uuid.UUID `json:"id"`
+				} `json:"payment"`
 			} `json:"data"`
 		}
 		require.NoError(t, json.Unmarshal(response.Body.Bytes(), &created))
-		p.id = created.Data.ID
+		p.id = created.Data.Payment.ID
 		require.NotEqual(t, uuid.Nil, p.id)
-		auth[header.IdempotencyKey] = uuid.NewString()
-		callFakePartnerCheckout(t, fx.engine, fakePartnerRequest{method: http.MethodPost, path: "/api/v1/repayment-batches/" + p.id.String() + "/start", headers: auth, status: http.StatusAccepted})
 		remote, err := fx.fc.GetBySource(fx.ctx, p.id)
 		require.NoError(t, err)
 		require.NoError(t, fx.fc.SetCollectionOutcome(remote.CollectionPaymentID, extcollection.Succeeded))

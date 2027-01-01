@@ -8,6 +8,7 @@ import (
 
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
+	"github.com/parstis/bnpl-backend/pkg/core/paymentview"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/otp"
 )
@@ -89,6 +90,7 @@ type GetExternalConfirmationStatusOutput struct {
 	OTPAvailability     string
 	SepRetryPredecessor *model.PaymentAttemptID
 	ReplacementCreated  bool
+	Payment             *paymentview.View
 }
 
 // GetExternalConfirmationStatus projects durable checkout confirmation state for
@@ -143,6 +145,19 @@ func (uc *UseCase) GetExternalConfirmationStatus(
 		return GetExternalConfirmationStatusOutput{}, projectErr
 	}
 
+	// Linked terminal/early-return states may have a separate durable initial
+	// payment outcome. Read it instead of inferring payment success from Checkout.
+	if projection.payment == nil && session.ContractID != nil && !session.ContractID.IsZero() &&
+		(status == model.CompletedCheckoutSessionStatus || status == model.VerifyPendingCheckoutSessionStatus || status == model.CanceledCheckoutSessionStatus || status == model.CancellationPendingCheckoutSessionStatus || status == model.ExpiredCheckoutSessionStatus) {
+		contract, attempt, required, err := uc.loadCheckoutPaymentContext(ctx, session)
+		if err != nil {
+			return GetExternalConfirmationStatusOutput{}, err
+		}
+		if required && attempt != nil {
+			projection.payment = paymentview.Checkout(contract.ID, *attempt)
+		}
+	}
+
 	// Align OTP availability with POST /otp business blockers (manual_review,
 	// reconciliation, expired/ineligible contract, ineligible PA). Prefer the
 	// shared evaluateOTPIssuanceBlockersOutsideTx path over confirmation_status
@@ -177,6 +192,7 @@ func (uc *UseCase) GetExternalConfirmationStatus(
 		OTPAvailability:     otpOut.Availability,
 		SepRetryPredecessor: projection.sepRetryPredecessor,
 		ReplacementCreated:  projection.replacementCreated,
+		Payment:             projection.payment,
 	}
 
 	return output, nil
@@ -188,6 +204,7 @@ type confirmationStatusProjection struct {
 	retryAfterSeconds   *int
 	sepRetryPredecessor *model.PaymentAttemptID
 	replacementCreated  bool
+	payment             *paymentview.View
 }
 
 func (uc *UseCase) projectConfirmationStatus(
@@ -312,6 +329,7 @@ func (uc *UseCase) projectOpenConfirmation(
 			return
 		}
 		projection.replacementCreated = checkoutSepReplacementCreated(*attempt)
+		projection.payment = paymentview.Checkout(contract.ID, *attempt)
 		projection.sepRetryPredecessor, err = uc.checkoutSepDisclosureCandidate(ctx, contract, *attempt, now)
 	}()
 	if !paymentRequired {
@@ -374,6 +392,7 @@ func (uc *UseCase) projectProcessingConfirmation(
 			return
 		}
 		projection.replacementCreated = checkoutSepReplacementCreated(*attempt)
+		projection.payment = paymentview.Checkout(contract.ID, *attempt)
 		projection.sepRetryPredecessor, err = uc.checkoutSepDisclosureCandidate(ctx, contract, *attempt, now)
 	}()
 	if !paymentRequired {

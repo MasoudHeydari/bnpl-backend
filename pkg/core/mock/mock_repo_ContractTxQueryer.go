@@ -8,8 +8,10 @@ import (
 	"context"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/pagination"
+	"github.com/parstis/bnpl-backend/pkg/core/repo"
 	mock "github.com/stretchr/testify/mock"
 )
 
@@ -912,6 +914,78 @@ func (_c *ContractTxQueryer_GetByCheckoutKey_Call) RunAndReturn(run func(ctx con
 	return _c
 }
 
+// GetByCheckoutPaymentIDAndCustomerID provides a mock function for the type ContractTxQueryer
+func (_mock *ContractTxQueryer) GetByCheckoutPaymentIDAndCustomerID(ctx context.Context, id uuid.UUID, customerID model.CustomerID) (model.Contract, error) {
+	ret := _mock.Called(ctx, id, customerID)
+
+	if len(ret) == 0 {
+		panic("no return value specified for GetByCheckoutPaymentIDAndCustomerID")
+	}
+
+	var r0 model.Contract
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, uuid.UUID, model.CustomerID) (model.Contract, error)); ok {
+		return returnFunc(ctx, id, customerID)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, uuid.UUID, model.CustomerID) model.Contract); ok {
+		r0 = returnFunc(ctx, id, customerID)
+	} else {
+		r0 = ret.Get(0).(model.Contract)
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, uuid.UUID, model.CustomerID) error); ok {
+		r1 = returnFunc(ctx, id, customerID)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// ContractTxQueryer_GetByCheckoutPaymentIDAndCustomerID_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'GetByCheckoutPaymentIDAndCustomerID'
+type ContractTxQueryer_GetByCheckoutPaymentIDAndCustomerID_Call struct {
+	*mock.Call
+}
+
+// GetByCheckoutPaymentIDAndCustomerID is a helper method to define mock.On call
+//   - ctx context.Context
+//   - id uuid.UUID
+//   - customerID model.CustomerID
+func (_e *ContractTxQueryer_Expecter) GetByCheckoutPaymentIDAndCustomerID(ctx any, id any, customerID any) *ContractTxQueryer_GetByCheckoutPaymentIDAndCustomerID_Call {
+	return &ContractTxQueryer_GetByCheckoutPaymentIDAndCustomerID_Call{Call: _e.mock.On("GetByCheckoutPaymentIDAndCustomerID", ctx, id, customerID)}
+}
+
+func (_c *ContractTxQueryer_GetByCheckoutPaymentIDAndCustomerID_Call) Run(run func(ctx context.Context, id uuid.UUID, customerID model.CustomerID)) *ContractTxQueryer_GetByCheckoutPaymentIDAndCustomerID_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 uuid.UUID
+		if args[1] != nil {
+			arg1 = args[1].(uuid.UUID)
+		}
+		var arg2 model.CustomerID
+		if args[2] != nil {
+			arg2 = args[2].(model.CustomerID)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+		)
+	})
+	return _c
+}
+
+func (_c *ContractTxQueryer_GetByCheckoutPaymentIDAndCustomerID_Call) Return(contract model.Contract, err error) *ContractTxQueryer_GetByCheckoutPaymentIDAndCustomerID_Call {
+	_c.Call.Return(contract, err)
+	return _c
+}
+
+func (_c *ContractTxQueryer_GetByCheckoutPaymentIDAndCustomerID_Call) RunAndReturn(run func(ctx context.Context, id uuid.UUID, customerID model.CustomerID) (model.Contract, error)) *ContractTxQueryer_GetByCheckoutPaymentIDAndCustomerID_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // GetByDecisionID provides a mock function for the type ContractTxQueryer
 func (_mock *ContractTxQueryer) GetByDecisionID(ctx context.Context, decisionID model.DecisionID) (model.Contract, error) {
 	ret := _mock.Called(ctx, decisionID)
@@ -1792,6 +1866,74 @@ func (_c *ContractTxQueryer_LockByID_Call) RunAndReturn(run func(ctx context.Con
 	return _c
 }
 
+// LockByIDs provides a mock function for the type ContractTxQueryer
+func (_mock *ContractTxQueryer) LockByIDs(ctx context.Context, ids []model.ContractID) ([]model.Contract, error) {
+	ret := _mock.Called(ctx, ids)
+
+	if len(ret) == 0 {
+		panic("no return value specified for LockByIDs")
+	}
+
+	var r0 []model.Contract
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, []model.ContractID) ([]model.Contract, error)); ok {
+		return returnFunc(ctx, ids)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, []model.ContractID) []model.Contract); ok {
+		r0 = returnFunc(ctx, ids)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).([]model.Contract)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, []model.ContractID) error); ok {
+		r1 = returnFunc(ctx, ids)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// ContractTxQueryer_LockByIDs_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'LockByIDs'
+type ContractTxQueryer_LockByIDs_Call struct {
+	*mock.Call
+}
+
+// LockByIDs is a helper method to define mock.On call
+//   - ctx context.Context
+//   - ids []model.ContractID
+func (_e *ContractTxQueryer_Expecter) LockByIDs(ctx any, ids any) *ContractTxQueryer_LockByIDs_Call {
+	return &ContractTxQueryer_LockByIDs_Call{Call: _e.mock.On("LockByIDs", ctx, ids)}
+}
+
+func (_c *ContractTxQueryer_LockByIDs_Call) Run(run func(ctx context.Context, ids []model.ContractID)) *ContractTxQueryer_LockByIDs_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 []model.ContractID
+		if args[1] != nil {
+			arg1 = args[1].([]model.ContractID)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *ContractTxQueryer_LockByIDs_Call) Return(contracts []model.Contract, err error) *ContractTxQueryer_LockByIDs_Call {
+	_c.Call.Return(contracts, err)
+	return _c
+}
+
+func (_c *ContractTxQueryer_LockByIDs_Call) RunAndReturn(run func(ctx context.Context, ids []model.ContractID) ([]model.Contract, error)) *ContractTxQueryer_LockByIDs_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // MarkActive provides a mock function for the type ContractTxQueryer
 func (_mock *ContractTxQueryer) MarkActive(ctx context.Context, id model.ContractID, paymentReference *string, paymentID *model.PaymentAttemptID, successfulFinancialPaymentAttemptID *string, remainingPrincipalAmountMinor uint64, activatedAt time.Time, updatedAt time.Time) (model.Contract, error) {
 	ret := _mock.Called(ctx, id, paymentReference, paymentID, successfulFinancialPaymentAttemptID, remainingPrincipalAmountMinor, activatedAt, updatedAt)
@@ -2164,6 +2306,75 @@ func (_c *ContractTxQueryer_MarkCanceling_Call) RunAndReturn(run func(ctx contex
 	return _c
 }
 
+// MarkCollectionContractsCompleted provides a mock function for the type ContractTxQueryer
+func (_mock *ContractTxQueryer) MarkCollectionContractsCompleted(ctx context.Context, ids []model.ContractID, completedAt time.Time, updatedAt time.Time) error {
+	ret := _mock.Called(ctx, ids, completedAt, updatedAt)
+
+	if len(ret) == 0 {
+		panic("no return value specified for MarkCollectionContractsCompleted")
+	}
+
+	var r0 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, []model.ContractID, time.Time, time.Time) error); ok {
+		r0 = returnFunc(ctx, ids, completedAt, updatedAt)
+	} else {
+		r0 = ret.Error(0)
+	}
+	return r0
+}
+
+// ContractTxQueryer_MarkCollectionContractsCompleted_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'MarkCollectionContractsCompleted'
+type ContractTxQueryer_MarkCollectionContractsCompleted_Call struct {
+	*mock.Call
+}
+
+// MarkCollectionContractsCompleted is a helper method to define mock.On call
+//   - ctx context.Context
+//   - ids []model.ContractID
+//   - completedAt time.Time
+//   - updatedAt time.Time
+func (_e *ContractTxQueryer_Expecter) MarkCollectionContractsCompleted(ctx any, ids any, completedAt any, updatedAt any) *ContractTxQueryer_MarkCollectionContractsCompleted_Call {
+	return &ContractTxQueryer_MarkCollectionContractsCompleted_Call{Call: _e.mock.On("MarkCollectionContractsCompleted", ctx, ids, completedAt, updatedAt)}
+}
+
+func (_c *ContractTxQueryer_MarkCollectionContractsCompleted_Call) Run(run func(ctx context.Context, ids []model.ContractID, completedAt time.Time, updatedAt time.Time)) *ContractTxQueryer_MarkCollectionContractsCompleted_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 []model.ContractID
+		if args[1] != nil {
+			arg1 = args[1].([]model.ContractID)
+		}
+		var arg2 time.Time
+		if args[2] != nil {
+			arg2 = args[2].(time.Time)
+		}
+		var arg3 time.Time
+		if args[3] != nil {
+			arg3 = args[3].(time.Time)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+			arg3,
+		)
+	})
+	return _c
+}
+
+func (_c *ContractTxQueryer_MarkCollectionContractsCompleted_Call) Return(err error) *ContractTxQueryer_MarkCollectionContractsCompleted_Call {
+	_c.Call.Return(err)
+	return _c
+}
+
+func (_c *ContractTxQueryer_MarkCollectionContractsCompleted_Call) RunAndReturn(run func(ctx context.Context, ids []model.ContractID, completedAt time.Time, updatedAt time.Time) error) *ContractTxQueryer_MarkCollectionContractsCompleted_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // MarkCompleted provides a mock function for the type ContractTxQueryer
 func (_mock *ContractTxQueryer) MarkCompleted(ctx context.Context, contractID model.ContractID, completedAt time.Time, updatedAt time.Time) (model.Contract, error) {
 	ret := _mock.Called(ctx, contractID, completedAt, updatedAt)
@@ -2310,6 +2521,80 @@ func (_c *ContractTxQueryer_MarkExpired_Call) Return(contract model.Contract, er
 }
 
 func (_c *ContractTxQueryer_MarkExpired_Call) RunAndReturn(run func(ctx context.Context, contractID model.ContractID, updatedAt time.Time) (model.Contract, error)) *ContractTxQueryer_MarkExpired_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// ReduceCollectionPrincipal provides a mock function for the type ContractTxQueryer
+func (_mock *ContractTxQueryer) ReduceCollectionPrincipal(ctx context.Context, postings []repo.CollectionInstallmentPosting, updatedAt time.Time) ([]model.Contract, error) {
+	ret := _mock.Called(ctx, postings, updatedAt)
+
+	if len(ret) == 0 {
+		panic("no return value specified for ReduceCollectionPrincipal")
+	}
+
+	var r0 []model.Contract
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, []repo.CollectionInstallmentPosting, time.Time) ([]model.Contract, error)); ok {
+		return returnFunc(ctx, postings, updatedAt)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, []repo.CollectionInstallmentPosting, time.Time) []model.Contract); ok {
+		r0 = returnFunc(ctx, postings, updatedAt)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).([]model.Contract)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, []repo.CollectionInstallmentPosting, time.Time) error); ok {
+		r1 = returnFunc(ctx, postings, updatedAt)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// ContractTxQueryer_ReduceCollectionPrincipal_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ReduceCollectionPrincipal'
+type ContractTxQueryer_ReduceCollectionPrincipal_Call struct {
+	*mock.Call
+}
+
+// ReduceCollectionPrincipal is a helper method to define mock.On call
+//   - ctx context.Context
+//   - postings []repo.CollectionInstallmentPosting
+//   - updatedAt time.Time
+func (_e *ContractTxQueryer_Expecter) ReduceCollectionPrincipal(ctx any, postings any, updatedAt any) *ContractTxQueryer_ReduceCollectionPrincipal_Call {
+	return &ContractTxQueryer_ReduceCollectionPrincipal_Call{Call: _e.mock.On("ReduceCollectionPrincipal", ctx, postings, updatedAt)}
+}
+
+func (_c *ContractTxQueryer_ReduceCollectionPrincipal_Call) Run(run func(ctx context.Context, postings []repo.CollectionInstallmentPosting, updatedAt time.Time)) *ContractTxQueryer_ReduceCollectionPrincipal_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 []repo.CollectionInstallmentPosting
+		if args[1] != nil {
+			arg1 = args[1].([]repo.CollectionInstallmentPosting)
+		}
+		var arg2 time.Time
+		if args[2] != nil {
+			arg2 = args[2].(time.Time)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+		)
+	})
+	return _c
+}
+
+func (_c *ContractTxQueryer_ReduceCollectionPrincipal_Call) Return(contracts []model.Contract, err error) *ContractTxQueryer_ReduceCollectionPrincipal_Call {
+	_c.Call.Return(contracts, err)
+	return _c
+}
+
+func (_c *ContractTxQueryer_ReduceCollectionPrincipal_Call) RunAndReturn(run func(ctx context.Context, postings []repo.CollectionInstallmentPosting, updatedAt time.Time) ([]model.Contract, error)) *ContractTxQueryer_ReduceCollectionPrincipal_Call {
 	_c.Call.Return(run)
 	return _c
 }

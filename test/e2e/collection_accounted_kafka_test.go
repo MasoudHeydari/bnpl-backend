@@ -40,16 +40,16 @@ func TestE2E_CollectionAccountedKafkaAndPolling(t *testing.T) {
 	require.NoError(t, fx.db.QueryRow(fx.ctx, `SELECT i.id,i.principal_amount_minor,c.credit_account_id,a.exposure_amount_minor FROM bnpl.installments i JOIN bnpl.contracts c ON c.id=i.contract_id JOIN bnpl.credit_accounts a ON a.id=c.credit_account_id WHERE i.contract_id=$1 AND i.status IN ('scheduled','due','overdue') ORDER BY i.installment_order LIMIT 1`, fx.contractID).Scan(&installment, &principal, &account, &before))
 	auth := withHeader(fx.auth, header.AuthPermissions, strings.Join([]string{permission.PaymentsStartSelf.Code, permission.PaymentsReadSelf.Code}, ","))
 	auth[header.IdempotencyKey] = uuid.NewString()
-	response := callFakePartnerCheckout(t, fx.engine, fakePartnerRequest{method: http.MethodPost, path: "/api/v1/repayment-batches", headers: auth, body: fmt.Sprintf(`{"installment_ids":[%q]}`, installment.String()), status: http.StatusAccepted})
+	response := callFakePartnerCheckout(t, fx.engine, fakePartnerRequest{method: http.MethodPost, path: "/api/v1/repayments", headers: auth, body: fmt.Sprintf(`{"installment_ids":[%q]}`, installment.String()), status: http.StatusAccepted})
 	var created struct {
 		Data struct {
-			ID uuid.UUID `json:"id"`
+			Payment struct {
+				ID uuid.UUID `json:"id"`
+			} `json:"payment"`
 		} `json:"data"`
 	}
 	require.NoError(t, json.Unmarshal(response.Body.Bytes(), &created))
-	auth[header.IdempotencyKey] = uuid.NewString()
-	callFakePartnerCheckout(t, fx.engine, fakePartnerRequest{method: http.MethodPost, path: "/api/v1/repayment-batches/" + created.Data.ID.String() + "/start", headers: auth, status: http.StatusAccepted})
-	result, err := fx.fc.GetBySource(fx.ctx, created.Data.ID)
+	result, err := fx.fc.GetBySource(fx.ctx, created.Data.Payment.ID)
 	require.NoError(t, err)
 	require.NoError(t, fx.fc.SetCollectionOutcome(result.CollectionPaymentID, extcollection.AccountingPending))
 	payload, err := json.Marshal(map[string]any{"snapshot_id": result.CollectionPaymentID, "snapshot_revision": result.SnapshotRevision, "payment_intent_id": result.PaymentIntentID, "payment_attempt_id": result.PaymentAttemptID, "journal_entry_id": uuid.NewString(), "amount_minor": principal, "currency": "IRR"})
@@ -61,7 +61,7 @@ func TestE2E_CollectionAccountedKafkaAndPolling(t *testing.T) {
 	require.False(t, messaging.IsNonRetryable(first.err))
 	var settlements, claims int
 	var exposure uint64
-	require.NoError(t, fx.db.QueryRow(fx.ctx, `SELECT count(*) FROM bnpl.repayment_batch_settlements WHERE batch_id=$1`, created.Data.ID).Scan(&settlements))
+	require.NoError(t, fx.db.QueryRow(fx.ctx, `SELECT count(*) FROM bnpl.repayment_batch_settlements WHERE batch_id=$1`, created.Data.Payment.ID).Scan(&settlements))
 	require.Zero(t, settlements)
 	require.NoError(t, fx.db.QueryRow(fx.ctx, `SELECT exposure_amount_minor FROM bnpl.credit_accounts WHERE id=$1`, account).Scan(&exposure))
 	require.Equal(t, before, exposure)
@@ -77,7 +77,7 @@ func TestE2E_CollectionAccountedKafkaAndPolling(t *testing.T) {
 			t.Fatalf("accounting wake-up did not recover: %v", delivery.err)
 		}
 	}
-	_, err = fx.app.UseCases.RepaymentBatch.Reconcile(fx.ctx, created.Data.ID)
+	_, err = fx.app.UseCases.RepaymentBatch.Reconcile(fx.ctx, created.Data.Payment.ID)
 	require.NoError(t, err)
 	// Same and distinct event IDs, after polling, must not duplicate effects.
 	require.NoError(t, broker.producer.Publish(fx.ctx, broker.inputTopic, msg))
@@ -165,9 +165,9 @@ func TestE2E_CollectionAccountedKafkaAndPolling(t *testing.T) {
 	require.NoError(t, broker.producer.Publish(fx.ctx, broker.inputTopic, msg))
 	require.NoError(t, awaitEarlyPaymentDelivery(t, deliveries).err)
 	require.Eventually(t, func() bool { return broker.committedOffset(t) >= 16 }, 10*time.Second, 100*time.Millisecond)
-	require.NoError(t, fx.db.QueryRow(fx.ctx, `SELECT count(*) FROM bnpl.repayment_batch_settlements WHERE batch_id=$1`, created.Data.ID).Scan(&settlements))
+	require.NoError(t, fx.db.QueryRow(fx.ctx, `SELECT count(*) FROM bnpl.repayment_batch_settlements WHERE batch_id=$1`, created.Data.Payment.ID).Scan(&settlements))
 	require.Equal(t, 1, settlements)
-	require.NoError(t, fx.db.QueryRow(fx.ctx, `SELECT count(*) FROM bnpl.repayment_batch_installment_claims WHERE batch_id=$1 AND released_at IS NULL`, created.Data.ID).Scan(&claims))
+	require.NoError(t, fx.db.QueryRow(fx.ctx, `SELECT count(*) FROM bnpl.repayment_batch_installment_claims WHERE batch_id=$1 AND released_at IS NULL`, created.Data.Payment.ID).Scan(&claims))
 	require.Zero(t, claims)
 	require.NoError(t, fx.db.QueryRow(fx.ctx, `SELECT exposure_amount_minor FROM bnpl.credit_accounts WHERE id=$1`, account).Scan(&exposure))
 	require.Equal(t, before-principal, exposure)
@@ -251,7 +251,7 @@ func TestE2E_CollectionAccountedKafkaAndPolling(t *testing.T) {
 	require.NoError(t, fx.db.QueryRow(fx.ctx, `SELECT status FROM bnpl.integration_inbox WHERE source_service='financial-core' AND event_id=$1`, unknownID).Scan(&unknownStatus))
 	require.Equal(t, "received", unknownStatus)
 	stop()
-	require.NoError(t, fx.db.QueryRow(fx.ctx, `SELECT count(*) FROM bnpl.repayment_batch_settlements WHERE batch_id=$1`, created.Data.ID).Scan(&settlements))
+	require.NoError(t, fx.db.QueryRow(fx.ctx, `SELECT count(*) FROM bnpl.repayment_batch_settlements WHERE batch_id=$1`, created.Data.Payment.ID).Scan(&settlements))
 	require.Equal(t, 1, settlements)
 	require.NoError(t, fx.db.QueryRow(fx.ctx, `SELECT exposure_amount_minor FROM bnpl.credit_accounts WHERE id=$1`, account).Scan(&exposure))
 	require.Equal(t, before-principal, exposure)

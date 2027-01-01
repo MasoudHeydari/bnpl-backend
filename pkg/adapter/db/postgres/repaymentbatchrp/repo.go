@@ -76,17 +76,8 @@ func (q txQueryer) ReleaseClaims(ctx context.Context, id uuid.UUID, at time.Time
 	return ReleaseClaims(ctx, q.Tx, id, at)
 }
 
-func (q txQueryer) BindStart(ctx context.Context, id uuid.UUID, key, fingerprint string, request []byte, at, pollAt time.Time) (repo.RepaymentBatchRow, error) {
-	return BindStart(
-		ctx,
-		q.Tx,
-		id,
-		key,
-		fingerprint,
-		request,
-		at,
-		pollAt,
-	)
+func (q txQueryer) AuthorizeCreate(ctx context.Context, id uuid.UUID) error {
+	return AuthorizeCreate(ctx, q.Tx, id)
 }
 
 func (q txQueryer) VerifySettlementEvidence(ctx context.Context, batchID uuid.UUID, financialID string, revision int64,
@@ -137,12 +128,12 @@ func (q txQueryer) RecordSettlement(
 func (q txQueryer) BindAcceptance(ctx context.Context, id uuid.UUID, version int64, financialID string, revision int64, fingerprint string, acceptedAt, expiresAt, at time.Time) (repo.RepaymentBatchRow, error) {
 	return BindAcceptance(ctx, q.Tx, id, version, financialID, revision, fingerprint, acceptedAt, expiresAt, at)
 }
-func (q txQueryer) RecordRelease(ctx context.Context, id uuid.UUID, version int64, financialID string, revision int64, releasedAt, at time.Time) (repo.RepaymentBatchRow, error) {
-	return RecordRelease(ctx, q.Tx, id, version, financialID, revision, releasedAt, at)
+func (q txQueryer) RecordRelease(ctx context.Context, id uuid.UUID, version int64, financialID string, revision, aggregateRevision int64, evidence []byte, releasedAt, at time.Time) (repo.RepaymentBatchRow, error) {
+	return RecordRelease(ctx, q.Tx, id, version, financialID, revision, aggregateRevision, evidence, releasedAt, at)
 }
 
-func (q txQueryer) ObserveAggregate(ctx context.Context, id uuid.UUID, expectedVersion, revision int64, at time.Time) (repo.RepaymentBatchRow, error) {
-	return ObserveAggregate(ctx, q.Tx, id, expectedVersion, revision, at)
+func (q txQueryer) ObserveAggregate(ctx context.Context, id uuid.UUID, expectedVersion, revision int64, positiveEvidence bool, at time.Time) (repo.RepaymentBatchRow, error) {
+	return ObserveAggregate(ctx, q.Tx, id, expectedVersion, revision, positiveEvidence, at)
 }
 
 func (q txQueryer) RecordReversalObservations(

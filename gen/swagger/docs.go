@@ -28961,292 +28961,6 @@ const docTemplate = `{
                 }
             }
         },
-        "/api/v1/contracts/{contract_id}/installments/{installment_id}/pay": {
-            "post": {
-                "security": [
-                    {
-                        "PermissionAuth": []
-                    }
-                ],
-                "description": "Creates or replays a durable BNPL Collection for one installment. The optional redirect_url is only an observed current customer action; poll GET /api/v1/repayment-batches/{collection_id} for accounting state.\nx-auth-subject-id is the stable Identity Service subject ID (customer_profiles.external_subject_id). Do not send customer_id or payment provider selection in the body.\nInstallments must be paid in sequence: only the earliest unpaid schedule installment for the contract may be paid.\nPayment success is determined by authoritative backend processing, never by browser redirect alone. Requires Idempotency-Key.\nReturns 202 for a durable Collection, including idempotent replay; payment is not confirmed by this response.\nPublic response never includes Financial Core payment identifiers.",
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "Payments"
-                ],
-                "summary": "Pay one installment by Collection",
-                "parameters": [
-                    {
-                        "type": "string",
-                        "format": "uuid",
-                        "description": "Stable authenticated subject identifier issued by Identity Service (customer_profiles.external_subject_id)",
-                        "name": "x-auth-subject-id",
-                        "in": "header",
-                        "required": true
-                    },
-                    {
-                        "type": "string",
-                        "format": "uuid",
-                        "description": "Authenticated tenant UUID",
-                        "name": "x-auth-tenant-id",
-                        "in": "header",
-                        "required": true
-                    },
-                    {
-                        "type": "string",
-                        "format": "uuid",
-                        "description": "Authenticated business-context UUID",
-                        "name": "x-auth-context-id",
-                        "in": "header",
-                        "required": true
-                    },
-                    {
-                        "type": "string",
-                        "example": "bnpl:payments:start:self",
-                        "description": "Comma-separated gateway permissions",
-                        "name": "x-auth-permissions",
-                        "in": "header",
-                        "required": true
-                    },
-                    {
-                        "type": "string",
-                        "description": "Client idempotency token (max 256 characters)",
-                        "name": "Idempotency-Key",
-                        "in": "header",
-                        "required": true
-                    },
-                    {
-                        "type": "string",
-                        "description": "Optional; reused when present otherwise generated. Always returned.",
-                        "name": "X-Trace-Id",
-                        "in": "header"
-                    },
-                    {
-                        "type": "string",
-                        "description": "Optional; reused when present otherwise generated. Always returned.",
-                        "name": "X-Request-Id",
-                        "in": "header"
-                    },
-                    {
-                        "type": "string",
-                        "description": "Optional; reused when present otherwise generated. Always returned.",
-                        "name": "X-Correlation-Id",
-                        "in": "header"
-                    },
-                    {
-                        "type": "string",
-                        "format": "uuid",
-                        "description": "Contract ID",
-                        "name": "contract_id",
-                        "in": "path",
-                        "required": true
-                    },
-                    {
-                        "type": "string",
-                        "format": "uuid",
-                        "description": "Installment ID",
-                        "name": "installment_id",
-                        "in": "path",
-                        "required": true
-                    },
-                    {
-                        "description": "Installment payment request",
-                        "name": "body",
-                        "in": "body",
-                        "required": true,
-                        "schema": {
-                            "$ref": "#/definitions/installmentpaymentrs.CreatePaymentAttemptRequestSchema"
-                        }
-                    }
-                ],
-                "responses": {
-                    "202": {
-                        "description": "Collection accepted",
-                        "schema": {
-                            "$ref": "#/definitions/installmentpaymentrs.SingleCollectionSuccessSchema"
-                        },
-                        "headers": {
-                            "X-Correlation-Id": {
-                                "type": "string",
-                                "description": "Always set: reuse inbound value or generate"
-                            },
-                            "X-Request-Id": {
-                                "type": "string",
-                                "description": "Always set: reuse inbound value or generate"
-                            },
-                            "X-Trace-Id": {
-                                "type": "string",
-                                "description": "Always set: reuse inbound value or generate"
-                            }
-                        }
-                    },
-                    "400": {
-                        "description": "Bad Request",
-                        "schema": {
-                            "$ref": "#/definitions/serdser.ErrorResponse"
-                        },
-                        "headers": {
-                            "X-Correlation-Id": {
-                                "type": "string",
-                                "description": "Always set: reuse inbound value or generate"
-                            },
-                            "X-Request-Id": {
-                                "type": "string",
-                                "description": "Always set: reuse inbound value or generate"
-                            },
-                            "X-Trace-Id": {
-                                "type": "string",
-                                "description": "Always set: reuse inbound value or generate"
-                            }
-                        }
-                    },
-                    "401": {
-                        "description": "Unauthorized",
-                        "schema": {
-                            "$ref": "#/definitions/serdser.ErrorResponse"
-                        },
-                        "headers": {
-                            "X-Correlation-Id": {
-                                "type": "string",
-                                "description": "Always set: reuse inbound value or generate"
-                            },
-                            "X-Request-Id": {
-                                "type": "string",
-                                "description": "Always set: reuse inbound value or generate"
-                            },
-                            "X-Trace-Id": {
-                                "type": "string",
-                                "description": "Always set: reuse inbound value or generate"
-                            }
-                        }
-                    },
-                    "403": {
-                        "description": "Forbidden",
-                        "schema": {
-                            "$ref": "#/definitions/serdser.ErrorResponse"
-                        },
-                        "headers": {
-                            "X-Correlation-Id": {
-                                "type": "string",
-                                "description": "Always set: reuse inbound value or generate"
-                            },
-                            "X-Request-Id": {
-                                "type": "string",
-                                "description": "Always set: reuse inbound value or generate"
-                            },
-                            "X-Trace-Id": {
-                                "type": "string",
-                                "description": "Always set: reuse inbound value or generate"
-                            }
-                        }
-                    },
-                    "404": {
-                        "description": "Not Found",
-                        "schema": {
-                            "$ref": "#/definitions/serdser.ErrorResponse"
-                        },
-                        "headers": {
-                            "X-Correlation-Id": {
-                                "type": "string",
-                                "description": "Always set: reuse inbound value or generate"
-                            },
-                            "X-Request-Id": {
-                                "type": "string",
-                                "description": "Always set: reuse inbound value or generate"
-                            },
-                            "X-Trace-Id": {
-                                "type": "string",
-                                "description": "Always set: reuse inbound value or generate"
-                            }
-                        }
-                    },
-                    "409": {
-                        "description": "Conflict",
-                        "schema": {
-                            "$ref": "#/definitions/serdser.ErrorResponse"
-                        },
-                        "headers": {
-                            "X-Correlation-Id": {
-                                "type": "string",
-                                "description": "Always set: reuse inbound value or generate"
-                            },
-                            "X-Request-Id": {
-                                "type": "string",
-                                "description": "Always set: reuse inbound value or generate"
-                            },
-                            "X-Trace-Id": {
-                                "type": "string",
-                                "description": "Always set: reuse inbound value or generate"
-                            }
-                        }
-                    },
-                    "422": {
-                        "description": "Unprocessable Entity",
-                        "schema": {
-                            "$ref": "#/definitions/serdser.ErrorResponse"
-                        },
-                        "headers": {
-                            "X-Correlation-Id": {
-                                "type": "string",
-                                "description": "Always set: reuse inbound value or generate"
-                            },
-                            "X-Request-Id": {
-                                "type": "string",
-                                "description": "Always set: reuse inbound value or generate"
-                            },
-                            "X-Trace-Id": {
-                                "type": "string",
-                                "description": "Always set: reuse inbound value or generate"
-                            }
-                        }
-                    },
-                    "500": {
-                        "description": "Internal Server Error",
-                        "schema": {
-                            "$ref": "#/definitions/serdser.ErrorResponse"
-                        },
-                        "headers": {
-                            "X-Correlation-Id": {
-                                "type": "string",
-                                "description": "Always set: reuse inbound value or generate"
-                            },
-                            "X-Request-Id": {
-                                "type": "string",
-                                "description": "Always set: reuse inbound value or generate"
-                            },
-                            "X-Trace-Id": {
-                                "type": "string",
-                                "description": "Always set: reuse inbound value or generate"
-                            }
-                        }
-                    },
-                    "503": {
-                        "description": "Service Unavailable",
-                        "schema": {
-                            "$ref": "#/definitions/serdser.ErrorResponse"
-                        },
-                        "headers": {
-                            "X-Correlation-Id": {
-                                "type": "string",
-                                "description": "Always set: reuse inbound value or generate"
-                            },
-                            "X-Request-Id": {
-                                "type": "string",
-                                "description": "Always set: reuse inbound value or generate"
-                            },
-                            "X-Trace-Id": {
-                                "type": "string",
-                                "description": "Always set: reuse inbound value or generate"
-                            }
-                        }
-                    }
-                }
-            }
-        },
         "/api/v1/credit-requests": {
             "post": {
                 "security": [
@@ -42913,7 +42627,466 @@ const docTemplate = `{
                 }
             }
         },
-        "/api/v1/repayment-batches": {
+        "/api/v1/payments/{payment_id}": {
+            "get": {
+                "security": [
+                    {
+                        "PermissionAuth": []
+                    }
+                ],
+                "description": "Authenticated customer endpoint; internal Financial identifiers and accounting references are never exposed.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Payments"
+                ],
+                "summary": "Get customer payment",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Stable Identity subject id",
+                        "name": "x-auth-subject-id",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Authenticated tenant",
+                        "name": "x-auth-tenant-id",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Authenticated context",
+                        "name": "x-auth-context-id",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "example": "bnpl:payments:read:self",
+                        "description": "Gateway permissions",
+                        "name": "x-auth-permissions",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Trace ID",
+                        "name": "X-Trace-Id",
+                        "in": "header"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Request ID",
+                        "name": "X-Request-Id",
+                        "in": "header"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Correlation ID",
+                        "name": "X-Correlation-Id",
+                        "in": "header"
+                    },
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "BNPL logical payment UUID",
+                        "name": "payment_id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/repaymentbatchrs.PaymentSuccessSchema"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always set"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always set"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always set"
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always set"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always set"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always set"
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always set"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always set"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always set"
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always set"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always set"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always set"
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always set"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always set"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always set"
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always set"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always set"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always set"
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always set"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always set"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always set"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/payments/{payment_id}/retry": {
+            "post": {
+                "security": [
+                    {
+                        "PermissionAuth": []
+                    }
+                ],
+                "description": "Explicit versioned customer disclosure and FC-owned admission for one accepted collection snapshot.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Payments"
+                ],
+                "summary": "Retry customer payment",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Stable Identity subject id",
+                        "name": "x-auth-subject-id",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Authenticated tenant",
+                        "name": "x-auth-tenant-id",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Authenticated context",
+                        "name": "x-auth-context-id",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "example": "bnpl:payments:start:self",
+                        "description": "Gateway permissions",
+                        "name": "x-auth-permissions",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Trace ID",
+                        "name": "X-Trace-Id",
+                        "in": "header"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Request ID",
+                        "name": "X-Request-Id",
+                        "in": "header"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Correlation ID",
+                        "name": "X-Correlation-Id",
+                        "in": "header"
+                    },
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "BNPL logical payment UUID",
+                        "name": "payment_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Idempotency token",
+                        "name": "Idempotency-Key",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "description": "Customer SEP retry consent",
+                        "name": "body",
+                        "in": "body",
+                        "schema": {
+                            "$ref": "#/definitions/repaymentbatchrs.RetryPaymentRequestSchema"
+                        }
+                    }
+                ],
+                "responses": {
+                    "202": {
+                        "description": "Accepted",
+                        "schema": {
+                            "$ref": "#/definitions/repaymentbatchrs.PaymentSuccessSchema"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always set"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always set"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always set"
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always set"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always set"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always set"
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always set"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always set"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always set"
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always set"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always set"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always set"
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always set"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always set"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always set"
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always set"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always set"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always set"
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always set"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always set"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always set"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/repayments": {
             "post": {
                 "security": [
                     {
@@ -42930,7 +43103,7 @@ const docTemplate = `{
                 "tags": [
                     "Payments"
                 ],
-                "summary": "Create repayment batch",
+                "summary": "Create repayment",
                 "parameters": [
                     {
                         "type": "string",
@@ -42995,7 +43168,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/repaymentbatchrs.CreateBatchRequestSchema"
+                            "$ref": "#/definitions/repaymentbatchrs.CreateRepaymentRequestSchema"
                         }
                     }
                 ],
@@ -43003,7 +43176,7 @@ const docTemplate = `{
                     "202": {
                         "description": "Accepted",
                         "schema": {
-                            "$ref": "#/definitions/repaymentbatchrs.BatchSuccessSchema"
+                            "$ref": "#/definitions/repaymentbatchrs.PaymentSuccessSchema"
                         },
                         "headers": {
                             "X-Correlation-Id": {
@@ -43142,917 +43315,6 @@ const docTemplate = `{
                     },
                     "503": {
                         "description": "Service Unavailable",
-                        "schema": {
-                            "$ref": "#/definitions/serdser.ErrorResponse"
-                        },
-                        "headers": {
-                            "X-Correlation-Id": {
-                                "type": "string",
-                                "description": "Always set"
-                            },
-                            "X-Request-Id": {
-                                "type": "string",
-                                "description": "Always set"
-                            },
-                            "X-Trace-Id": {
-                                "type": "string",
-                                "description": "Always set"
-                            }
-                        }
-                    }
-                }
-            }
-        },
-        "/api/v1/repayment-batches/{batch_id}": {
-            "get": {
-                "security": [
-                    {
-                        "PermissionAuth": []
-                    }
-                ],
-                "description": "Authenticated customer endpoint; internal Financial identifiers and accounting references are never exposed.",
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "Payments"
-                ],
-                "summary": "Get repayment batch",
-                "parameters": [
-                    {
-                        "type": "string",
-                        "format": "uuid",
-                        "description": "Stable Identity subject id",
-                        "name": "x-auth-subject-id",
-                        "in": "header",
-                        "required": true
-                    },
-                    {
-                        "type": "string",
-                        "format": "uuid",
-                        "description": "Authenticated tenant",
-                        "name": "x-auth-tenant-id",
-                        "in": "header",
-                        "required": true
-                    },
-                    {
-                        "type": "string",
-                        "format": "uuid",
-                        "description": "Authenticated context",
-                        "name": "x-auth-context-id",
-                        "in": "header",
-                        "required": true
-                    },
-                    {
-                        "type": "string",
-                        "example": "bnpl:payments:read:self",
-                        "description": "Gateway permissions",
-                        "name": "x-auth-permissions",
-                        "in": "header",
-                        "required": true
-                    },
-                    {
-                        "type": "string",
-                        "description": "Trace ID",
-                        "name": "X-Trace-Id",
-                        "in": "header"
-                    },
-                    {
-                        "type": "string",
-                        "description": "Request ID",
-                        "name": "X-Request-Id",
-                        "in": "header"
-                    },
-                    {
-                        "type": "string",
-                        "description": "Correlation ID",
-                        "name": "X-Correlation-Id",
-                        "in": "header"
-                    },
-                    {
-                        "type": "string",
-                        "format": "uuid",
-                        "description": "Repayment batch UUID",
-                        "name": "batch_id",
-                        "in": "path",
-                        "required": true
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "$ref": "#/definitions/repaymentbatchrs.BatchSuccessSchema"
-                        },
-                        "headers": {
-                            "X-Correlation-Id": {
-                                "type": "string",
-                                "description": "Always set"
-                            },
-                            "X-Request-Id": {
-                                "type": "string",
-                                "description": "Always set"
-                            },
-                            "X-Trace-Id": {
-                                "type": "string",
-                                "description": "Always set"
-                            }
-                        }
-                    },
-                    "400": {
-                        "description": "Bad Request",
-                        "schema": {
-                            "$ref": "#/definitions/serdser.ErrorResponse"
-                        },
-                        "headers": {
-                            "X-Correlation-Id": {
-                                "type": "string",
-                                "description": "Always set"
-                            },
-                            "X-Request-Id": {
-                                "type": "string",
-                                "description": "Always set"
-                            },
-                            "X-Trace-Id": {
-                                "type": "string",
-                                "description": "Always set"
-                            }
-                        }
-                    },
-                    "401": {
-                        "description": "Unauthorized",
-                        "schema": {
-                            "$ref": "#/definitions/serdser.ErrorResponse"
-                        },
-                        "headers": {
-                            "X-Correlation-Id": {
-                                "type": "string",
-                                "description": "Always set"
-                            },
-                            "X-Request-Id": {
-                                "type": "string",
-                                "description": "Always set"
-                            },
-                            "X-Trace-Id": {
-                                "type": "string",
-                                "description": "Always set"
-                            }
-                        }
-                    },
-                    "403": {
-                        "description": "Forbidden",
-                        "schema": {
-                            "$ref": "#/definitions/serdser.ErrorResponse"
-                        },
-                        "headers": {
-                            "X-Correlation-Id": {
-                                "type": "string",
-                                "description": "Always set"
-                            },
-                            "X-Request-Id": {
-                                "type": "string",
-                                "description": "Always set"
-                            },
-                            "X-Trace-Id": {
-                                "type": "string",
-                                "description": "Always set"
-                            }
-                        }
-                    },
-                    "404": {
-                        "description": "Not Found",
-                        "schema": {
-                            "$ref": "#/definitions/serdser.ErrorResponse"
-                        },
-                        "headers": {
-                            "X-Correlation-Id": {
-                                "type": "string",
-                                "description": "Always set"
-                            },
-                            "X-Request-Id": {
-                                "type": "string",
-                                "description": "Always set"
-                            },
-                            "X-Trace-Id": {
-                                "type": "string",
-                                "description": "Always set"
-                            }
-                        }
-                    },
-                    "409": {
-                        "description": "Conflict",
-                        "schema": {
-                            "$ref": "#/definitions/serdser.ErrorResponse"
-                        },
-                        "headers": {
-                            "X-Correlation-Id": {
-                                "type": "string",
-                                "description": "Always set"
-                            },
-                            "X-Request-Id": {
-                                "type": "string",
-                                "description": "Always set"
-                            },
-                            "X-Trace-Id": {
-                                "type": "string",
-                                "description": "Always set"
-                            }
-                        }
-                    },
-                    "500": {
-                        "description": "Internal Server Error",
-                        "schema": {
-                            "$ref": "#/definitions/serdser.ErrorResponse"
-                        },
-                        "headers": {
-                            "X-Correlation-Id": {
-                                "type": "string",
-                                "description": "Always set"
-                            },
-                            "X-Request-Id": {
-                                "type": "string",
-                                "description": "Always set"
-                            },
-                            "X-Trace-Id": {
-                                "type": "string",
-                                "description": "Always set"
-                            }
-                        }
-                    }
-                }
-            }
-        },
-        "/api/v1/repayment-batches/{batch_id}/release": {
-            "post": {
-                "security": [
-                    {
-                        "PermissionAuth": []
-                    }
-                ],
-                "description": "Retires a never-bound accepted snapshot only after an authoritative FC release receipt.",
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "Payments"
-                ],
-                "summary": "Release unstarted repayment batch",
-                "parameters": [
-                    {
-                        "type": "string",
-                        "format": "uuid",
-                        "description": "Stable Identity subject id",
-                        "name": "x-auth-subject-id",
-                        "in": "header",
-                        "required": true
-                    },
-                    {
-                        "type": "string",
-                        "format": "uuid",
-                        "description": "Authenticated tenant",
-                        "name": "x-auth-tenant-id",
-                        "in": "header",
-                        "required": true
-                    },
-                    {
-                        "type": "string",
-                        "format": "uuid",
-                        "description": "Authenticated context",
-                        "name": "x-auth-context-id",
-                        "in": "header",
-                        "required": true
-                    },
-                    {
-                        "type": "string",
-                        "example": "bnpl:payments:start:self",
-                        "description": "Gateway permissions",
-                        "name": "x-auth-permissions",
-                        "in": "header",
-                        "required": true
-                    },
-                    {
-                        "type": "string",
-                        "description": "Trace ID",
-                        "name": "X-Trace-Id",
-                        "in": "header"
-                    },
-                    {
-                        "type": "string",
-                        "description": "Request ID",
-                        "name": "X-Request-Id",
-                        "in": "header"
-                    },
-                    {
-                        "type": "string",
-                        "description": "Correlation ID",
-                        "name": "X-Correlation-Id",
-                        "in": "header"
-                    },
-                    {
-                        "type": "string",
-                        "format": "uuid",
-                        "description": "Repayment batch UUID",
-                        "name": "batch_id",
-                        "in": "path",
-                        "required": true
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "$ref": "#/definitions/repaymentbatchrs.BatchSuccessSchema"
-                        },
-                        "headers": {
-                            "X-Correlation-Id": {
-                                "type": "string",
-                                "description": "Always set"
-                            },
-                            "X-Request-Id": {
-                                "type": "string",
-                                "description": "Always set"
-                            },
-                            "X-Trace-Id": {
-                                "type": "string",
-                                "description": "Always set"
-                            }
-                        }
-                    },
-                    "400": {
-                        "description": "Bad Request",
-                        "schema": {
-                            "$ref": "#/definitions/serdser.ErrorResponse"
-                        },
-                        "headers": {
-                            "X-Correlation-Id": {
-                                "type": "string",
-                                "description": "Always set"
-                            },
-                            "X-Request-Id": {
-                                "type": "string",
-                                "description": "Always set"
-                            },
-                            "X-Trace-Id": {
-                                "type": "string",
-                                "description": "Always set"
-                            }
-                        }
-                    },
-                    "401": {
-                        "description": "Unauthorized",
-                        "schema": {
-                            "$ref": "#/definitions/serdser.ErrorResponse"
-                        },
-                        "headers": {
-                            "X-Correlation-Id": {
-                                "type": "string",
-                                "description": "Always set"
-                            },
-                            "X-Request-Id": {
-                                "type": "string",
-                                "description": "Always set"
-                            },
-                            "X-Trace-Id": {
-                                "type": "string",
-                                "description": "Always set"
-                            }
-                        }
-                    },
-                    "403": {
-                        "description": "Forbidden",
-                        "schema": {
-                            "$ref": "#/definitions/serdser.ErrorResponse"
-                        },
-                        "headers": {
-                            "X-Correlation-Id": {
-                                "type": "string",
-                                "description": "Always set"
-                            },
-                            "X-Request-Id": {
-                                "type": "string",
-                                "description": "Always set"
-                            },
-                            "X-Trace-Id": {
-                                "type": "string",
-                                "description": "Always set"
-                            }
-                        }
-                    },
-                    "404": {
-                        "description": "Not Found",
-                        "schema": {
-                            "$ref": "#/definitions/serdser.ErrorResponse"
-                        },
-                        "headers": {
-                            "X-Correlation-Id": {
-                                "type": "string",
-                                "description": "Always set"
-                            },
-                            "X-Request-Id": {
-                                "type": "string",
-                                "description": "Always set"
-                            },
-                            "X-Trace-Id": {
-                                "type": "string",
-                                "description": "Always set"
-                            }
-                        }
-                    },
-                    "409": {
-                        "description": "Conflict",
-                        "schema": {
-                            "$ref": "#/definitions/serdser.ErrorResponse"
-                        },
-                        "headers": {
-                            "X-Correlation-Id": {
-                                "type": "string",
-                                "description": "Always set"
-                            },
-                            "X-Request-Id": {
-                                "type": "string",
-                                "description": "Always set"
-                            },
-                            "X-Trace-Id": {
-                                "type": "string",
-                                "description": "Always set"
-                            }
-                        }
-                    },
-                    "500": {
-                        "description": "Internal Server Error",
-                        "schema": {
-                            "$ref": "#/definitions/serdser.ErrorResponse"
-                        },
-                        "headers": {
-                            "X-Correlation-Id": {
-                                "type": "string",
-                                "description": "Always set"
-                            },
-                            "X-Request-Id": {
-                                "type": "string",
-                                "description": "Always set"
-                            },
-                            "X-Trace-Id": {
-                                "type": "string",
-                                "description": "Always set"
-                            }
-                        }
-                    }
-                }
-            }
-        },
-        "/api/v1/repayment-batches/{batch_id}/retry": {
-            "post": {
-                "security": [
-                    {
-                        "PermissionAuth": []
-                    }
-                ],
-                "description": "Explicit versioned customer disclosure and FC-owned admission for one accepted collection snapshot.",
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "Payments"
-                ],
-                "summary": "Retry SEP collection",
-                "parameters": [
-                    {
-                        "type": "string",
-                        "format": "uuid",
-                        "description": "Stable Identity subject id",
-                        "name": "x-auth-subject-id",
-                        "in": "header",
-                        "required": true
-                    },
-                    {
-                        "type": "string",
-                        "format": "uuid",
-                        "description": "Authenticated tenant",
-                        "name": "x-auth-tenant-id",
-                        "in": "header",
-                        "required": true
-                    },
-                    {
-                        "type": "string",
-                        "format": "uuid",
-                        "description": "Authenticated context",
-                        "name": "x-auth-context-id",
-                        "in": "header",
-                        "required": true
-                    },
-                    {
-                        "type": "string",
-                        "example": "bnpl:payments:start:self",
-                        "description": "Gateway permissions",
-                        "name": "x-auth-permissions",
-                        "in": "header",
-                        "required": true
-                    },
-                    {
-                        "type": "string",
-                        "description": "Trace ID",
-                        "name": "X-Trace-Id",
-                        "in": "header"
-                    },
-                    {
-                        "type": "string",
-                        "description": "Request ID",
-                        "name": "X-Request-Id",
-                        "in": "header"
-                    },
-                    {
-                        "type": "string",
-                        "description": "Correlation ID",
-                        "name": "X-Correlation-Id",
-                        "in": "header"
-                    },
-                    {
-                        "type": "string",
-                        "format": "uuid",
-                        "description": "Repayment batch UUID",
-                        "name": "batch_id",
-                        "in": "path",
-                        "required": true
-                    },
-                    {
-                        "type": "string",
-                        "description": "Idempotency token",
-                        "name": "Idempotency-Key",
-                        "in": "header",
-                        "required": true
-                    },
-                    {
-                        "description": "Customer SEP retry consent",
-                        "name": "body",
-                        "in": "body",
-                        "required": true,
-                        "schema": {
-                            "$ref": "#/definitions/repaymentbatchrs.RetryBatchRequestSchema"
-                        }
-                    }
-                ],
-                "responses": {
-                    "202": {
-                        "description": "Accepted",
-                        "schema": {
-                            "$ref": "#/definitions/repaymentbatchrs.StartBatchSuccessSchema"
-                        },
-                        "headers": {
-                            "X-Correlation-Id": {
-                                "type": "string",
-                                "description": "Always set"
-                            },
-                            "X-Request-Id": {
-                                "type": "string",
-                                "description": "Always set"
-                            },
-                            "X-Trace-Id": {
-                                "type": "string",
-                                "description": "Always set"
-                            }
-                        }
-                    },
-                    "400": {
-                        "description": "Bad Request",
-                        "schema": {
-                            "$ref": "#/definitions/serdser.ErrorResponse"
-                        },
-                        "headers": {
-                            "X-Correlation-Id": {
-                                "type": "string",
-                                "description": "Always set"
-                            },
-                            "X-Request-Id": {
-                                "type": "string",
-                                "description": "Always set"
-                            },
-                            "X-Trace-Id": {
-                                "type": "string",
-                                "description": "Always set"
-                            }
-                        }
-                    },
-                    "401": {
-                        "description": "Unauthorized",
-                        "schema": {
-                            "$ref": "#/definitions/serdser.ErrorResponse"
-                        },
-                        "headers": {
-                            "X-Correlation-Id": {
-                                "type": "string",
-                                "description": "Always set"
-                            },
-                            "X-Request-Id": {
-                                "type": "string",
-                                "description": "Always set"
-                            },
-                            "X-Trace-Id": {
-                                "type": "string",
-                                "description": "Always set"
-                            }
-                        }
-                    },
-                    "403": {
-                        "description": "Forbidden",
-                        "schema": {
-                            "$ref": "#/definitions/serdser.ErrorResponse"
-                        },
-                        "headers": {
-                            "X-Correlation-Id": {
-                                "type": "string",
-                                "description": "Always set"
-                            },
-                            "X-Request-Id": {
-                                "type": "string",
-                                "description": "Always set"
-                            },
-                            "X-Trace-Id": {
-                                "type": "string",
-                                "description": "Always set"
-                            }
-                        }
-                    },
-                    "404": {
-                        "description": "Not Found",
-                        "schema": {
-                            "$ref": "#/definitions/serdser.ErrorResponse"
-                        },
-                        "headers": {
-                            "X-Correlation-Id": {
-                                "type": "string",
-                                "description": "Always set"
-                            },
-                            "X-Request-Id": {
-                                "type": "string",
-                                "description": "Always set"
-                            },
-                            "X-Trace-Id": {
-                                "type": "string",
-                                "description": "Always set"
-                            }
-                        }
-                    },
-                    "409": {
-                        "description": "Conflict",
-                        "schema": {
-                            "$ref": "#/definitions/serdser.ErrorResponse"
-                        },
-                        "headers": {
-                            "X-Correlation-Id": {
-                                "type": "string",
-                                "description": "Always set"
-                            },
-                            "X-Request-Id": {
-                                "type": "string",
-                                "description": "Always set"
-                            },
-                            "X-Trace-Id": {
-                                "type": "string",
-                                "description": "Always set"
-                            }
-                        }
-                    },
-                    "500": {
-                        "description": "Internal Server Error",
-                        "schema": {
-                            "$ref": "#/definitions/serdser.ErrorResponse"
-                        },
-                        "headers": {
-                            "X-Correlation-Id": {
-                                "type": "string",
-                                "description": "Always set"
-                            },
-                            "X-Request-Id": {
-                                "type": "string",
-                                "description": "Always set"
-                            },
-                            "X-Trace-Id": {
-                                "type": "string",
-                                "description": "Always set"
-                            }
-                        }
-                    }
-                }
-            }
-        },
-        "/api/v1/repayment-batches/{batch_id}/start": {
-            "post": {
-                "security": [
-                    {
-                        "PermissionAuth": []
-                    }
-                ],
-                "description": "Authenticated customer endpoint; internal Financial identifiers and accounting references are never exposed.",
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "Payments"
-                ],
-                "summary": "Start repayment batch",
-                "parameters": [
-                    {
-                        "type": "string",
-                        "format": "uuid",
-                        "description": "Stable Identity subject id",
-                        "name": "x-auth-subject-id",
-                        "in": "header",
-                        "required": true
-                    },
-                    {
-                        "type": "string",
-                        "format": "uuid",
-                        "description": "Authenticated tenant",
-                        "name": "x-auth-tenant-id",
-                        "in": "header",
-                        "required": true
-                    },
-                    {
-                        "type": "string",
-                        "format": "uuid",
-                        "description": "Authenticated context",
-                        "name": "x-auth-context-id",
-                        "in": "header",
-                        "required": true
-                    },
-                    {
-                        "type": "string",
-                        "example": "bnpl:payments:start:self",
-                        "description": "Gateway permissions",
-                        "name": "x-auth-permissions",
-                        "in": "header",
-                        "required": true
-                    },
-                    {
-                        "type": "string",
-                        "description": "Trace ID",
-                        "name": "X-Trace-Id",
-                        "in": "header"
-                    },
-                    {
-                        "type": "string",
-                        "description": "Request ID",
-                        "name": "X-Request-Id",
-                        "in": "header"
-                    },
-                    {
-                        "type": "string",
-                        "description": "Correlation ID",
-                        "name": "X-Correlation-Id",
-                        "in": "header"
-                    },
-                    {
-                        "type": "string",
-                        "format": "uuid",
-                        "description": "Repayment batch UUID",
-                        "name": "batch_id",
-                        "in": "path",
-                        "required": true
-                    },
-                    {
-                        "type": "string",
-                        "description": "Idempotency token",
-                        "name": "Idempotency-Key",
-                        "in": "header",
-                        "required": true
-                    }
-                ],
-                "responses": {
-                    "202": {
-                        "description": "Accepted",
-                        "schema": {
-                            "$ref": "#/definitions/repaymentbatchrs.StartBatchSuccessSchema"
-                        },
-                        "headers": {
-                            "X-Correlation-Id": {
-                                "type": "string",
-                                "description": "Always set"
-                            },
-                            "X-Request-Id": {
-                                "type": "string",
-                                "description": "Always set"
-                            },
-                            "X-Trace-Id": {
-                                "type": "string",
-                                "description": "Always set"
-                            }
-                        }
-                    },
-                    "400": {
-                        "description": "Bad Request",
-                        "schema": {
-                            "$ref": "#/definitions/serdser.ErrorResponse"
-                        },
-                        "headers": {
-                            "X-Correlation-Id": {
-                                "type": "string",
-                                "description": "Always set"
-                            },
-                            "X-Request-Id": {
-                                "type": "string",
-                                "description": "Always set"
-                            },
-                            "X-Trace-Id": {
-                                "type": "string",
-                                "description": "Always set"
-                            }
-                        }
-                    },
-                    "401": {
-                        "description": "Unauthorized",
-                        "schema": {
-                            "$ref": "#/definitions/serdser.ErrorResponse"
-                        },
-                        "headers": {
-                            "X-Correlation-Id": {
-                                "type": "string",
-                                "description": "Always set"
-                            },
-                            "X-Request-Id": {
-                                "type": "string",
-                                "description": "Always set"
-                            },
-                            "X-Trace-Id": {
-                                "type": "string",
-                                "description": "Always set"
-                            }
-                        }
-                    },
-                    "403": {
-                        "description": "Forbidden",
-                        "schema": {
-                            "$ref": "#/definitions/serdser.ErrorResponse"
-                        },
-                        "headers": {
-                            "X-Correlation-Id": {
-                                "type": "string",
-                                "description": "Always set"
-                            },
-                            "X-Request-Id": {
-                                "type": "string",
-                                "description": "Always set"
-                            },
-                            "X-Trace-Id": {
-                                "type": "string",
-                                "description": "Always set"
-                            }
-                        }
-                    },
-                    "404": {
-                        "description": "Not Found",
-                        "schema": {
-                            "$ref": "#/definitions/serdser.ErrorResponse"
-                        },
-                        "headers": {
-                            "X-Correlation-Id": {
-                                "type": "string",
-                                "description": "Always set"
-                            },
-                            "X-Request-Id": {
-                                "type": "string",
-                                "description": "Always set"
-                            },
-                            "X-Trace-Id": {
-                                "type": "string",
-                                "description": "Always set"
-                            }
-                        }
-                    },
-                    "409": {
-                        "description": "Conflict",
-                        "schema": {
-                            "$ref": "#/definitions/serdser.ErrorResponse"
-                        },
-                        "headers": {
-                            "X-Correlation-Id": {
-                                "type": "string",
-                                "description": "Always set"
-                            },
-                            "X-Request-Id": {
-                                "type": "string",
-                                "description": "Always set"
-                            },
-                            "X-Trace-Id": {
-                                "type": "string",
-                                "description": "Always set"
-                            }
-                        }
-                    },
-                    "500": {
-                        "description": "Internal Server Error",
                         "schema": {
                             "$ref": "#/definitions/serdser.ErrorResponse"
                         },
@@ -45863,6 +45125,48 @@ const docTemplate = `{
                 }
             }
         },
+        "checkoutprojection.PaymentSchema": {
+            "type": "object",
+            "properties": {
+                "amount_minor": {
+                    "type": "integer"
+                },
+                "currency": {
+                    "$ref": "#/definitions/model.Currency"
+                },
+                "expires_at": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string",
+                    "format": "uuid"
+                },
+                "next_action": {
+                    "type": "string",
+                    "enum": [
+                        "wait",
+                        "resume_payment",
+                        "none",
+                        "review_retry"
+                    ]
+                },
+                "redirect_url": {
+                    "type": "string"
+                },
+                "status": {
+                    "type": "string",
+                    "enum": [
+                        "processing",
+                        "requires_customer_action",
+                        "succeeded",
+                        "released",
+                        "failed",
+                        "expired",
+                        "pending_review"
+                    ]
+                }
+            }
+        },
         "checkoutprojection.SepRetryCandidateSchema": {
             "type": "object",
             "properties": {
@@ -46151,6 +45455,9 @@ const docTemplate = `{
                     "type": "string",
                     "example": "2026-10-18T12:02:00Z"
                 },
+                "payment": {
+                    "$ref": "#/definitions/checkoutprojection.PaymentSchema"
+                },
                 "payment_retry_available": {
                     "type": "boolean"
                 },
@@ -46289,6 +45596,9 @@ const docTemplate = `{
                 },
                 "offer": {
                     "$ref": "#/definitions/checkoutsessionrs.HostedOfferSchema"
+                },
+                "payment": {
+                    "$ref": "#/definitions/checkoutprojection.PaymentSchema"
                 },
                 "payment_required": {
                     "type": "boolean",
@@ -48633,62 +47943,6 @@ const docTemplate = `{
                 "status": {
                     "type": "string",
                     "example": "UP"
-                }
-            }
-        },
-        "installmentpaymentrs.CreatePaymentAttemptRequestSchema": {
-            "type": "object",
-            "required": [
-                "payment_channel"
-            ],
-            "properties": {
-                "payment_channel": {
-                    "type": "string",
-                    "enum": [
-                        "gateway",
-                        "bank_transfer",
-                        "wallet"
-                    ],
-                    "example": "gateway"
-                }
-            }
-        },
-        "installmentpaymentrs.SingleCollectionSuccessSchema": {
-            "type": "object",
-            "properties": {
-                "data": {
-                    "$ref": "#/definitions/installmentpaymentrs.collectionResponse"
-                },
-                "meta": {
-                    "$ref": "#/definitions/serdser.SuccessMetaNoPagination"
-                }
-            }
-        },
-        "installmentpaymentrs.collectionResponse": {
-            "type": "object",
-            "properties": {
-                "amount_minor": {
-                    "type": "integer"
-                },
-                "collection_id": {
-                    "type": "string",
-                    "format": "uuid"
-                },
-                "currency": {
-                    "$ref": "#/definitions/model.Currency"
-                },
-                "installment_id": {
-                    "type": "string",
-                    "format": "uuid"
-                },
-                "payment_channel": {
-                    "$ref": "#/definitions/model.PaymentChannel"
-                },
-                "redirect_url": {
-                    "type": "string"
-                },
-                "status": {
-                    "$ref": "#/definitions/model.RepaymentBatchStatus"
                 }
             }
         },
@@ -53474,19 +52728,6 @@ const docTemplate = `{
                 "TerminatedOutletStatus"
             ]
         },
-        "model.PaymentChannel": {
-            "type": "string",
-            "enum": [
-                "gateway",
-                "bank_transfer",
-                "wallet"
-            ],
-            "x-enum-varnames": [
-                "GatewayPaymentChannel",
-                "BankTransferPaymentChannel",
-                "WalletPaymentChannel"
-            ]
-        },
         "model.PaymentHistoryRecordType": {
             "type": "string",
             "enum": [
@@ -53542,35 +52783,6 @@ const docTemplate = `{
             ],
             "x-enum-varnames": [
                 "MaxRateBPS"
-            ]
-        },
-        "model.RepaymentBatchStatus": {
-            "type": "string",
-            "enum": [
-                "created",
-                "prepared",
-                "starting",
-                "requires_action",
-                "reconciling",
-                "accounting_pending",
-                "posted",
-                "failed",
-                "expired",
-                "released",
-                "manual_review"
-            ],
-            "x-enum-varnames": [
-                "CreatedRepaymentBatchStatus",
-                "PreparedRepaymentBatchStatus",
-                "StartingRepaymentBatchStatus",
-                "RequiresActionRepaymentBatchStatus",
-                "ReconcilingRepaymentBatchStatus",
-                "AccountingPendingRepaymentBatchStatus",
-                "PostedRepaymentBatchStatus",
-                "FailedRepaymentBatchStatus",
-                "ExpiredRepaymentBatchStatus",
-                "ReleasedRepaymentBatchStatus",
-                "ManualReviewRepaymentBatchStatus"
             ]
         },
         "model.RiskTier": {
@@ -53757,6 +52969,9 @@ const docTemplate = `{
                 "offer": {
                     "$ref": "#/definitions/checkoutsessionrs.HostedOfferSchema"
                 },
+                "payment": {
+                    "$ref": "#/definitions/checkoutprojection.PaymentSchema"
+                },
                 "payment_required": {
                     "type": "boolean"
                 },
@@ -53867,6 +53082,9 @@ const docTemplate = `{
                 },
                 "offer": {
                     "$ref": "#/definitions/checkoutsessionrs.HostedOfferSchema"
+                },
+                "payment": {
+                    "$ref": "#/definitions/checkoutprojection.PaymentSchema"
                 },
                 "payment_retry_available": {
                     "type": "boolean"
@@ -54752,14 +53970,27 @@ const docTemplate = `{
                 }
             }
         },
-        "repaymentbatchrs.BatchStatusSchema": {
+        "repaymentbatchrs.CreateRepaymentRequestSchema": {
+            "type": "object",
+            "required": [
+                "installment_ids"
+            ],
+            "properties": {
+                "installment_ids": {
+                    "type": "array",
+                    "maxItems": 100,
+                    "minItems": 1,
+                    "items": {
+                        "type": "string"
+                    }
+                }
+            }
+        },
+        "repaymentbatchrs.PaymentStatusSchema": {
             "type": "object",
             "properties": {
-                "currency": {
-                    "type": "string"
-                },
-                "id": {
-                    "type": "string"
+                "payment": {
+                    "$ref": "#/definitions/checkoutprojection.PaymentSchema"
                 },
                 "posting_outcome": {
                     "type": "string",
@@ -54782,51 +54013,26 @@ const docTemplate = `{
                         "reversed"
                     ]
                 },
-                "redirect_url": {
-                    "type": "string"
-                },
                 "replacement_attempt_created": {
                     "type": "boolean"
                 },
                 "sep_retry": {
                     "$ref": "#/definitions/repaymentbatchrs.sepRetrySelectionResponse"
-                },
-                "status": {
-                    "type": "string"
-                },
-                "total_amount_minor": {
-                    "type": "integer"
                 }
             }
         },
-        "repaymentbatchrs.BatchSuccessSchema": {
+        "repaymentbatchrs.PaymentSuccessSchema": {
             "type": "object",
             "properties": {
                 "data": {
-                    "$ref": "#/definitions/repaymentbatchrs.BatchStatusSchema"
+                    "$ref": "#/definitions/repaymentbatchrs.PaymentStatusSchema"
                 },
                 "meta": {
                     "$ref": "#/definitions/serdser.SuccessMeta"
                 }
             }
         },
-        "repaymentbatchrs.CreateBatchRequestSchema": {
-            "type": "object",
-            "required": [
-                "installment_ids"
-            ],
-            "properties": {
-                "installment_ids": {
-                    "type": "array",
-                    "maxItems": 100,
-                    "minItems": 1,
-                    "items": {
-                        "type": "string"
-                    }
-                }
-            }
-        },
-        "repaymentbatchrs.RetryBatchRequestSchema": {
+        "repaymentbatchrs.RetryPaymentRequestSchema": {
             "type": "object",
             "required": [
                 "disclosure_version",
@@ -54846,31 +54052,6 @@ const docTemplate = `{
                 },
                 "selection_id": {
                     "type": "string"
-                }
-            }
-        },
-        "repaymentbatchrs.StartBatchSchema": {
-            "type": "object",
-            "properties": {
-                "id": {
-                    "type": "string"
-                },
-                "redirect_url": {
-                    "type": "string"
-                },
-                "status": {
-                    "type": "string"
-                }
-            }
-        },
-        "repaymentbatchrs.StartBatchSuccessSchema": {
-            "type": "object",
-            "properties": {
-                "data": {
-                    "$ref": "#/definitions/repaymentbatchrs.StartBatchSchema"
-                },
-                "meta": {
-                    "$ref": "#/definitions/serdser.SuccessMeta"
                 }
             }
         },

@@ -702,12 +702,12 @@ var managed = []Invariant{
 		FunctionSHA256: "5555324860ef29a29b427b7cef9609b7e9d8d1acdf50b85bd765bd0163ad69d2",
 	},
 	{
-		Name: "guard_repayment_batch_snapshot", Description: "An accepted collection snapshot and first Start command cannot change.",
+		Name: "guard_repayment_batch_snapshot", Description: "An accepted collection snapshot, initial Create command and verified release receipt cannot change.",
 		Owner: "RepaymentBatch", Schema: "bnpl", Table: "repayment_batches",
 		Trigger: "guard_repayment_batch_snapshot", Function: "guard_repayment_batch_snapshot", Migration: Migration,
-		Guidance: "Inspect immutable collection source and first Start identity; restore through a reviewed migration.",
+		Guidance: "Inspect immutable collection source, initial Create identity and release evidence; restore through a reviewed migration.",
 		Code:     "pkg/adapter/db/postgres/repaymentbatchrp", EnabledState: "O", TriggerType: 19,
-		FunctionSHA256: "515e48dddccc96c753f8df4ca703b3e6d8dff1337795396896463c368ffda027",
+		FunctionSHA256: "1a7fab65f0632bd6edf09d86ccbbf07e7b95a6d313a7ca848f33c41ba228e884",
 	},
 	{
 		Name: "payment_attempt_sep_retry_lineage", Description: "Immutable checkout SEP admission and technical predecessor lineage.",

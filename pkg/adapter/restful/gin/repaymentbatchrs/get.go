@@ -5,9 +5,10 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
+	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 )
 
-//	@Summary		Get repayment batch
+//	@Summary		Get customer payment
 //	@Description	Authenticated customer endpoint; internal Financial identifiers and accounting references are never exposed.
 //	@Tags			Payments
 //	@Accept			json
@@ -19,8 +20,8 @@ import (
 //	@Param			X-Trace-Id			header		string	false	"Trace ID"
 //	@Param			X-Request-Id		header		string	false	"Request ID"
 //	@Param			X-Correlation-Id	header		string	false	"Correlation ID"
-//	@Param			batch_id					path		string	true	"Repayment batch UUID"	Format(uuid)
-//	@Success		200					{object}	BatchSuccessSchema
+//	@Param			payment_id					path		string	true	"BNPL logical payment UUID"	Format(uuid)
+//	@Success		200					{object}	PaymentSuccessSchema
 //	@Failure		400					{object}	serdser.ErrorResponse
 //	@Failure		401					{object}	serdser.ErrorResponse
 //	@Failure		403					{object}	serdser.ErrorResponse
@@ -49,7 +50,7 @@ import (
 //	@Header			500					{string}	X-Request-Id		"Always set"
 //	@Header			500					{string}	X-Correlation-Id	"Always set"
 //	@Security		PermissionAuth
-//	@Router			/api/v1/repayment-batches/{batch_id} [get]
+//	@Router			/api/v1/payments/{payment_id} [get]
 //
 // Get reports BNPL's durable local status without exposing FC internal IDs.
 // Optional current action and versioned retry disclosure are read from FC.
@@ -61,6 +62,18 @@ func (rs *resource) Get(c *gin.Context) {
 	}
 
 	view, err := rs.uc.GetForCustomer(c.Request.Context(), auth.SubjectID.AsExternalSubjectID(), id)
+	if cerr.IsCode(err, cerr.CodeResourceNotFound) {
+		// One typed fallback for an owned checkout logical ID. This read
+		// cannot grant checkout continuation, OTP or retry authority.
+		checkoutInput := toLogicalCheckoutPaymentInput(id, auth)
+		checkoutView, checkoutErr := rs.checkout.GetLogicalPaymentForCustomer(c.Request.Context(), checkoutInput)
+		if checkoutErr != nil {
+			serdser.SerErr(c, checkoutErr)
+			return
+		}
+		serdser.Ser(c, http.StatusOK, "PAYMENT_RETRIEVED", serdser.SuccessMessagePaymentRetrieved, toLogicalCheckoutPaymentResponse(checkoutView))
+		return
+	}
 	if err != nil {
 		serdser.SerErr(c, err)
 		return
@@ -69,8 +82,8 @@ func (rs *resource) Get(c *gin.Context) {
 	serdser.Ser(
 		c,
 		http.StatusOK,
-		"REPAYMENT_BATCH_RETRIEVED",
-		serdser.SuccessMessageRepaymentBatchRetrieved,
+		"PAYMENT_RETRIEVED",
+		serdser.SuccessMessagePaymentRetrieved,
 		toCustomerPaymentResponse(c.Request.Context(), view),
 	)
 }

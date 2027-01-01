@@ -16,9 +16,6 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 )
 
-func ReleaseRequest(i external.ReleaseInput) *pb.ReleaseUnstartedCollectionPaymentRequest {
-	return &pb.ReleaseUnstartedCollectionPaymentRequest{CollectionPaymentId: i.CollectionPaymentID, ExpectedSnapshotRevision: i.SnapshotRevision}
-}
 func wireCollectionMode(m model.SepRetryMode) pb.CollectionSepRetryMode {
 	switch m {
 	case model.SepRetryNeverDispatched:
@@ -74,29 +71,6 @@ func MapCollectionCommandError(logger log.Logger, op string, err error) error {
 }
 func ambiguous(err error) error { return checkout.NewFailure(checkout.FailureClassAmbiguous, err) }
 
-func (c *Client) ReleaseUnstarted(ctx context.Context, i external.ReleaseInput) (external.ReleaseReceipt, error) {
-	const op = "collectionpayment/grpc.ReleaseUnstarted"
-	if err := i.Validate(); err != nil {
-		return external.ReleaseReceipt{}, cerr.InvalidArgument(err)
-	}
-	ctx, cancel, err := c.rpc(ctx)
-	if err != nil {
-		return external.ReleaseReceipt{}, err
-	}
-	defer cancel()
-	r, err := c.api.ReleaseUnstartedCollectionPayment(ctx, ReleaseRequest(i))
-	if err != nil {
-		return external.ReleaseReceipt{}, MapCollectionCommandError(c.logger, op, err)
-	}
-	if r.GetReleasedAt() == nil || r.GetReleasedAt().CheckValid() != nil {
-		return external.ReleaseReceipt{}, ambiguous(fmt.Errorf("%s: invalid release timestamp", op))
-	}
-	out := external.ReleaseReceipt{CollectionPaymentID: r.GetCollectionPaymentId(), SnapshotRevision: r.GetSnapshotRevision(), ReleasedAt: r.GetReleasedAt().AsTime().UTC()}
-	if err := out.Validate(i); err != nil {
-		return external.ReleaseReceipt{}, ambiguous(err)
-	}
-	return out, nil
-}
 func (c *Client) AdmitCollectionSepRetry(ctx context.Context, i external.AdmitSepRetryInput) (external.SepRetryAdmission, error) {
 	const op = "collectionpayment/grpc.AdmitCollectionSepRetry"
 	if err := i.Validate(); err != nil {

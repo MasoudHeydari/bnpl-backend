@@ -207,42 +207,56 @@ func TestE2E_DualCreditCheckoutForOneNewMerchantThroughHTTP(t *testing.T) {
 	require.Equal(t, 3, contracts)
 	require.Equal(t, 1, attempts, "only the up-front plan creates a payment attempt")
 
-	// A monthly purchase uses the same authoritative Collection notification
-	// path, while the independently recognized installment exposure is intact.
-	matrix.collectMonthlyThroughKafka(broker, monthlyPayment)
+	// The three genuine plans share one Collection: the three remaining
+	// upfront installments, all three deferred installments and the monthly one.
+	matrix.collectMixedThroughKafka(broker, []model.ContractID{payment.fixture.contractID, deferPayment, monthlyPayment})
 }
 
-func (m dualCreditHTTP) collectMonthlyThroughKafka(broker earlyPaymentBroker, contract model.ContractID) {
+func (m dualCreditHTTP) collectMixedThroughKafka(broker earlyPaymentBroker, contracts []model.ContractID) {
 	t := m.c.t
 	t.Helper()
 
 	fx := m.merchant
 	before := m.accounts()
-	var installment model.InstallmentID
 	var principal uint64
-	require.NoError(t, fx.db.QueryRow(fx.ctx, `SELECT id,principal_amount_minor FROM bnpl.installments WHERE contract_id=$1 AND status IN ('scheduled','due','overdue')`, contract).Scan(&installment, &principal))
-	require.Equal(t, before[dualCreditMonthly.kind].exposure, principal)
+	var selection []string
+	rows, err := fx.db.Query(fx.ctx, `SELECT i.id,i.principal_amount_minor FROM bnpl.installments i JOIN bnpl.contracts c ON c.id=i.contract_id
+WHERE c.customer_id=$1 AND c.id=ANY($2) AND i.status IN ('scheduled','due','overdue') ORDER BY i.due_at,i.id`, fx.customer.id, contracts)
+	require.NoError(t, err)
+	for rows.Next() {
+		var id model.InstallmentID
+		var amount uint64
+		require.NoError(t, rows.Scan(&id, &amount))
+		selection = append(selection, id.String())
+		principal += amount
+	}
+	require.NoError(t, rows.Err())
+	rows.Close()
+	require.Len(t, selection, 7, "three genuine product schedules have seven outstanding installments")
+	require.Equal(t, before[dualCreditMonthly.kind].exposure+before[dualCreditUpfront.kind].exposure, principal)
+	request, err := json.Marshal(map[string][]string{"installment_ids": selection})
+	require.NoError(t, err)
 	actor := localFakeProviderActor(permission.PaymentsStartSelf, permission.PaymentsReadSelf)
 	actor.SubjectID = fx.customer.subjectID
 	auth := onboardingHeaders(actor)
 	auth[header.IdempotencyKey] = uuid.NewString()
-	response := callFakePartnerCheckout(t, fx.engine, fakePartnerRequest{method: http.MethodPost, path: "/api/v1/repayment-batches", headers: auth, body: fmt.Sprintf(`{"installment_ids":[%q]}`, installment.String()), status: http.StatusAccepted})
+	response := callFakePartnerCheckout(t, fx.engine, fakePartnerRequest{method: http.MethodPost, path: "/api/v1/repayments", headers: auth, body: string(request), status: http.StatusAccepted})
 	var created struct {
 		Data struct {
-			ID uuid.UUID `json:"id"`
+			Payment struct {
+				ID uuid.UUID `json:"id"`
+			} `json:"payment"`
 		} `json:"data"`
 	}
 	require.NoError(t, json.Unmarshal(response.Body.Bytes(), &created))
-	require.NotEqual(t, uuid.Nil, created.Data.ID)
-	auth[header.IdempotencyKey] = uuid.NewString()
-	callFakePartnerCheckout(t, fx.engine, fakePartnerRequest{method: http.MethodPost, path: "/api/v1/repayment-batches/" + created.Data.ID.String() + "/start", headers: auth, status: http.StatusAccepted})
+	require.NotEqual(t, uuid.Nil, created.Data.Payment.ID)
 	fc, ok := fx.app.External.CollectionPaymentClient.(*financialcorefake.Client)
 	require.True(t, ok)
-	remote, err := fc.GetBySource(fx.ctx, created.Data.ID)
+	remote, err := fc.GetBySource(fx.ctx, created.Data.Payment.ID)
 	require.NoError(t, err)
 	// The original payment-results topic remains registered. Add the separate
 	// Collection topic to the same disposable broker and actual registry.
-	broker.inputTopic = "fc-collection-accounted-monthly-e2e"
+	broker.inputTopic = "fc-collection-accounted-mixed-e2e"
 	require.NoError(t, broker.admin.CreateTopic(broker.inputTopic, &sarama.TopicDetail{NumPartitions: 1, ReplicationFactor: 1}, false))
 	fx.app.Config.Infrastructure.Messaging.Kafka.Topics.FinancialEvents = broker.inputTopic
 	fx.app.Config.Infrastructure.Messaging.Kafka.Consumer.FinancialEventsTopic = broker.inputTopic
@@ -266,26 +280,30 @@ func (m dualCreditHTTP) collectMonthlyThroughKafka(broker earlyPaymentBroker, co
 			break
 		}
 		if i == 19 {
-			t.Fatalf("monthly Collection did not recover: %v", delivery.err)
+			t.Fatalf("mixed Collection did not recover: %v", delivery.err)
 		}
 	}
-	_, err = fx.app.UseCases.RepaymentBatch.Reconcile(fx.ctx, created.Data.ID)
+	_, err = fx.app.UseCases.RepaymentBatch.Reconcile(fx.ctx, created.Data.Payment.ID)
 	require.NoError(t, err)
 	require.NoError(t, broker.producer.Publish(fx.ctx, broker.inputTopic, message))
 	require.NoError(t, awaitEarlyPaymentDelivery(t, deliveries).err)
 	require.Eventually(t, func() bool { return broker.committedOffset(t) == 2 }, 15*time.Second, 100*time.Millisecond)
 	after := m.accounts()
-	require.Equal(t, before[dualCreditUpfront.kind], after[dualCreditUpfront.kind])
-	require.Equal(t, before[dualCreditMonthly.kind].id, after[dualCreditMonthly.kind].id)
-	require.Zero(t, after[dualCreditMonthly.kind].exposure)
-	var status model.InstallmentStatus
-	var settlements, claims int
-	require.NoError(t, fx.db.QueryRow(fx.ctx, "SELECT status FROM bnpl.installments WHERE id=$1", installment).Scan(&status))
-	require.Equal(t, model.PaidInstallmentStatus, status)
-	require.NoError(t, fx.db.QueryRow(fx.ctx, "SELECT count(*) FROM bnpl.repayment_batch_settlements WHERE batch_id=$1", created.Data.ID).Scan(&settlements))
+	for _, kind := range []model.CreditKind{dualCreditUpfront.kind, dualCreditMonthly.kind} {
+		require.Equal(t, before[kind].id, after[kind].id)
+		require.Zero(t, after[kind].exposure)
+	}
+	var paid, settlements, claims, journals, completed int
+	require.NoError(t, fx.db.QueryRow(fx.ctx, `SELECT count(*) FROM bnpl.installments WHERE contract_id=ANY($1) AND status='paid'`, contracts).Scan(&paid))
+	require.Equal(t, 8, paid, "includes the already-paid original upfront")
+	require.NoError(t, fx.db.QueryRow(fx.ctx, "SELECT count(*) FROM bnpl.repayment_batch_settlements WHERE batch_id=$1", created.Data.Payment.ID).Scan(&settlements))
 	require.Equal(t, 1, settlements)
-	require.NoError(t, fx.db.QueryRow(fx.ctx, "SELECT count(*) FROM bnpl.repayment_batch_installment_claims WHERE installment_id=$1 AND released_at IS NULL", installment).Scan(&claims))
+	require.NoError(t, fx.db.QueryRow(fx.ctx, "SELECT count(*) FROM bnpl.repayment_batch_installment_claims WHERE batch_id=$1 AND released_at IS NULL", created.Data.Payment.ID).Scan(&claims))
 	require.Zero(t, claims)
+	require.NoError(t, fx.db.QueryRow(fx.ctx, `SELECT count(*) FROM bnpl.credit_transactions ct JOIN bnpl.installments i ON i.id=ct.reference_id WHERE i.contract_id=ANY($1) AND ct.reason_code='installment_paid'`, contracts).Scan(&journals))
+	require.Equal(t, 7, journals)
+	require.NoError(t, fx.db.QueryRow(fx.ctx, `SELECT count(*) FROM bnpl.contracts WHERE id=ANY($1) AND status='completed' AND remaining_principal_amount_minor=0`, contracts).Scan(&completed))
+	require.Equal(t, 3, completed)
 	broker.assertNoQuarantine(t)
 }
 

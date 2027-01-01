@@ -6,7 +6,9 @@ import (
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 
+	"github.com/parstis/bnpl-backend/pkg/core/collectionpayment"
 	extcollection "github.com/parstis/bnpl-backend/pkg/core/external/collectionpayment"
+	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 )
 
@@ -46,31 +48,35 @@ func TestCollectionSnapshotIdentityCannotFollowAggregateRevision(t *testing.T) {
 	require.Error(t, validateCollectionSnapshotIdentity(row, result))
 }
 
-func TestDurableCollectionStartCommandCannotBeRebound(t *testing.T) {
+func TestDurableCollectionCreateCommandCannotBeRebound(t *testing.T) {
 	t.Parallel()
-	id := uuid.NewString()
-	cmd := startCommand{
-		CollectionID: id, Revision: 1, Key: "a|b", Provider: "sep",
-		URLs: extcollection.ReturnURLs{Success: "https://local.test/success", Failure: "https://local.test/fail", Cancel: "https://local.test/cancel"},
-	}
+	obligation := recognizedPrincipalObligation()
+	instructions, err := NewPrincipalFinancialInstructionsResolver().Resolve(t.Context(), []Obligation{obligation})
+	require.NoError(t, err)
+	plan := collectionpayment.Plan{ID: uuid.New(), CustomerID: obligation.Contract.CustomerID, ExternalCustomerID: model.ExternalCustomerID(uuid.New()), Currency: model.IRRCurrency, TotalMinor: obligation.PayableMinor, Description: "repayment", Items: []collectionpayment.Item{{
+		ID: collectionpayment.ItemIDForInstallment(obligation.Installment.ID), InstallmentID: obligation.Installment.ID, ContractID: obligation.Contract.ID, CreditAccountID: obligation.CreditAccount.ID, CreditKind: obligation.CreditAccount.CreditKind, MerchantID: obligation.Merchant.ExternalMerchantID, MerchantEntitlementID: *obligation.Contract.FinancialMerchantEntitlementID,
+		Components: instructions[0].Components, FundingShares: instructions[0].FundingShares,
+	}}}
+	cmd, err := newCreateCommand(extcollection.CreateInput{Plan: plan, IdempotencyKey: "a|b", ProviderCode: "sep", URLs: extcollection.ReturnURLs{Success: "https://local.test/success", Failure: "https://local.test/failure", Cancel: "https://local.test/cancel"}})
+	require.NoError(t, err)
 	body, fingerprint, err := cmd.encode()
 	require.NoError(t, err)
-	row := repo.RepaymentBatchRow{
-		FinancialCollectionPaymentID: &id, SnapshotRevision: 1, StartIdempotencyKey: &cmd.Key,
-		StartRequest: body, StartFingerprint: &fingerprint,
-	}
-	replayed, err := startCommandFromRow(row)
+	snapshot, err := plan.CanonicalSnapshot()
+	require.NoError(t, err)
+	row := repo.RepaymentBatchRow{ID: plan.ID, CustomerID: plan.CustomerID, ExternalCustomerID: plan.ExternalCustomerID, Currency: plan.Currency, TotalAmountMinor: plan.TotalMinor, IdempotencyKey: cmd.Key, Snapshot: snapshot, CreateRequest: body, CreateFingerprint: fingerprint}
+	replayed, err := createCommandFromRow(row)
 	require.NoError(t, err)
 	require.Equal(t, cmd, replayed)
-
-	for _, change := range []func(*startCommand){
-		func(c *startCommand) { c.Key = "a" },
-		func(c *startCommand) { c.Provider = "b|sep" },
-		func(c *startCommand) { c.Revision++ },
-		func(c *startCommand) { c.URLs.Success += "/other" },
-		func(c *startCommand) { c.URLs.Failure += "/other" },
-		func(c *startCommand) { c.URLs.Cancel += "/other" },
-		func(c *startCommand) { c.CollectionID = uuid.NewString() },
+	for _, change := range []func(*createCommand){
+		func(c *createCommand) { c.Key = "a" },
+		func(c *createCommand) { c.Provider = "b|sep" },
+		func(c *createCommand) {
+			c.SnapshotSHA256 = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+		},
+		func(c *createCommand) { c.URLs.Success += "/other" },
+		func(c *createCommand) { c.URLs.Failure += "/other" },
+		func(c *createCommand) { c.URLs.Cancel += "/other" },
+		func(c *createCommand) { c.BatchID = uuid.New() },
 	} {
 		modified := cmd
 		change(&modified)
@@ -78,29 +84,8 @@ func TestDurableCollectionStartCommandCannotBeRebound(t *testing.T) {
 		require.NoError(t, err)
 		require.NotEqual(t, fingerprint, changedFingerprint)
 		changedRow := row
-		changedRow.StartRequest = changedBody
-		_, err = startCommandFromRow(changedRow)
+		changedRow.CreateRequest = changedBody
+		_, err = createCommandFromRow(changedRow)
 		require.Error(t, err)
-	}
-}
-
-func TestReleaseRequiresAbsenceOfAllProviderAndAccountingEvidence(t *testing.T) {
-	t.Parallel()
-	result := extcollection.Result{ProviderOutcome: extcollection.ProviderNotStarted, PostingOutcome: extcollection.NotPosted}
-	require.True(t, collectionNeverBound(result))
-	for _, change := range []func(*extcollection.Result){
-		func(r *extcollection.Result) { r.ProviderOutcome = extcollection.ProviderUnknown },
-		func(r *extcollection.Result) { r.ProviderOutcome = extcollection.ProviderSucceeded },
-		func(r *extcollection.Result) { r.PostingOutcome = extcollection.PostingPending },
-		func(r *extcollection.Result) { r.PaymentIntentID = uuid.NewString() },
-		func(r *extcollection.Result) { r.PaymentAttemptID = uuid.NewString() },
-		func(r *extcollection.Result) { r.PaymentSessionID = uuid.NewString() },
-		func(r *extcollection.Result) { r.ReceiptFirstAccounting = &extcollection.ReceiptFirstAccounting{} },
-		func(r *extcollection.Result) { r.SepRetryLineage = &extcollection.SepRetryLineage{} },
-		func(r *extcollection.Result) { r.PostedAllocations = []extcollection.PostedAllocation{{}} },
-	} {
-		changed := result
-		change(&changed)
-		require.False(t, collectionNeverBound(changed))
 	}
 }

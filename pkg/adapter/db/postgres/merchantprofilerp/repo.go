@@ -39,6 +39,10 @@ type connQueryer struct {
 var _ repo.MerchantProfileConnQueryer = (*connQueryer)(nil)
 
 // GetByID returns the merchant profile identified by id.
+func (q connQueryer) GetByIDs(ctx context.Context, ids []model.MerchantProfileID) ([]model.MerchantProfile, error) {
+	return GetByIDs(ctx, q.Conn, ids)
+}
+
 func (q connQueryer) GetByID(
 	ctx context.Context,
 	id model.MerchantProfileID,

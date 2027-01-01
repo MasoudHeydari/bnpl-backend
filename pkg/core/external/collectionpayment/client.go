@@ -105,8 +105,8 @@ func (r Result) IsAuthoritativelySettled() bool {
 	return r.SepRetryLineage == nil && r.ProviderOutcome == ProviderSucceeded
 }
 
-// ReturnURLs are pre-registered caller destinations, not arbitrary URLs
-// supplied by an unauthenticated user. FC binds them to the first Start.
+// ReturnURLs are pre-registered caller destinations, never arbitrary user URLs.
+// FC binds them to the immutable initial Create command.
 type ReturnURLs struct {
 	Success string
 	Failure string
@@ -117,15 +117,16 @@ func (u ReturnURLs) IsComplete() bool {
 	return u.Success != "" && u.Failure != "" && u.Cancel != ""
 }
 
-// Client is the agreed command/query boundary. GetBySource permits recovery
-// when Prepare succeeded remotely but BNPL lost the response. Replaying Start
-// must never create a second provider charge.
+// Client is the CollectionPayment 2.0.0 command/query boundary. GetBySource
+// recovers a lost Create acknowledgement. An exact Create replay must never
+// create a second provider attempt.
 type Client interface {
 	// ExpectedSnapshotFingerprint is a pure adapter encoding of the exact accepted plan.
 	ExpectedSnapshotFingerprint(plan collectionpayment.Plan) (string, error)
-	Prepare(ctx context.Context, plan collectionpayment.Plan, idempotencyKey string) (Result, error)
-	Start(ctx context.Context, collectionPaymentID, idempotencyKey, providerCode string, urls ReturnURLs, revision int64) (Result, error)
-	ReleaseUnstarted(ctx context.Context, input ReleaseInput) (ReleaseReceipt, error)
+	// ValidateCreate verifies the exact complete serialized request before
+	// reserving local debt. It is pure and never calls FC.
+	ValidateCreate(input CreateInput) error
+	Create(ctx context.Context, input CreateInput) (Result, error)
 	AdmitCollectionSepRetry(ctx context.Context, input AdmitSepRetryInput) (SepRetryAdmission, error)
 	StartCollectionSepReplacement(ctx context.Context, input StartSepReplacementInput) (ReplacementReceipt, error)
 	GetByID(ctx context.Context, collectionPaymentID string) (Result, error)

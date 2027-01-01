@@ -13,22 +13,20 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	extcollection "github.com/parstis/bnpl-backend/pkg/core/external/collectionpayment"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
+	"github.com/parstis/bnpl-backend/pkg/core/paymentview"
 	"github.com/parstis/bnpl-backend/pkg/core/permission"
 	paymentlimitsv1 "github.com/parstis/bnpl-backend/pkg/core/policy/staticpolicy/paymentlimits/v1"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
+	"github.com/parstis/bnpl-backend/pkg/core/usecase/checkoutsessionuc"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/repaymentbatchuc"
 )
 
 type statusResponse struct {
-	ID                 uuid.UUID                     `json:"id"`
-	Status             string                        `json:"status"`
-	TotalAmountMinor   uint64                        `json:"total_amount_minor"`
-	Currency           string                        `json:"currency"`
-	RedirectURL        string                        `json:"redirect_url,omitempty"`
-	SepRetry           *sepRetrySelectionResponse    `json:"sep_retry,omitempty"`
-	ProviderOutcome    extcollection.ProviderOutcome `json:"provider_outcome,omitempty" swaggertype:"string" enums:"not_started,pending,unknown,succeeded,failed,reversed"`
-	PostingOutcome     extcollection.PostingOutcome  `json:"posting_outcome,omitempty" swaggertype:"string" enums:"not_posted,pending,posted,reversal_pending,reversed"`
-	ReplacementCreated *bool                         `json:"replacement_attempt_created,omitempty"`
+	Payment            checkoutprojection.PaymentSchema `json:"payment"`
+	SepRetry           *sepRetrySelectionResponse       `json:"sep_retry,omitempty"`
+	ProviderOutcome    extcollection.ProviderOutcome    `json:"provider_outcome,omitempty" swaggertype:"string" enums:"not_started,pending,unknown,succeeded,failed,reversed"`
+	PostingOutcome     extcollection.PostingOutcome     `json:"posting_outcome,omitempty" swaggertype:"string" enums:"not_posted,pending,posted,reversal_pending,reversed"`
+	ReplacementCreated *bool                            `json:"replacement_attempt_created,omitempty"`
 }
 
 type sepRetrySelectionResponse struct {
@@ -48,21 +46,22 @@ type retryRequest struct {
 
 func toCustomerPaymentResponse(ctx context.Context, view repaymentbatchuc.CustomerPaymentObservation) statusResponse {
 	out := toStatusResponse(view.Batch)
-	out.RedirectURL = view.RedirectURL
+	out.Payment.RedirectURL = view.RedirectURL
+	if view.RedirectURL != "" {
+		out.Payment.Status = "requires_customer_action"
+		out.Payment.NextAction = "resume_payment"
+	}
 	out.ProviderOutcome = view.ProviderOutcome
 	out.PostingOutcome = view.PostingOutcome
 	out.ReplacementCreated = view.ReplacementCreated
 	if view.SelectionID != uuid.Nil {
 		out.SepRetry = &sepRetrySelectionResponse{SelectionID: view.SelectionID, AdmissionRequired: true, CustomerConsentRequired: true}
 		out.SepRetry.Disclosures = checkoutprojection.ProjectSepRetryDisclosures(ctx)
+		if out.Payment.RedirectURL == "" {
+			out.Payment.NextAction = "review_retry"
+		}
 	}
 	return out
-}
-
-type startResponse struct {
-	ID          uuid.UUID `json:"id"`
-	Status      string    `json:"status"`
-	RedirectURL string    `json:"redirect_url,omitempty"`
 }
 
 func input(c *gin.Context) (uuid.UUID, permission.AuthContext, bool) {
@@ -72,9 +71,9 @@ func input(c *gin.Context) (uuid.UUID, permission.AuthContext, bool) {
 		return uuid.Nil, permission.AuthContext{}, false
 	}
 
-	id, err := uuid.Parse(c.Param("batch_id"))
+	id, err := uuid.Parse(c.Param("payment_id"))
 	if err != nil || id == uuid.Nil {
-		serdser.SerValidationErr(c, "batch_id", "validation.repayment_batch_id_invalid")
+		serdser.SerValidationErr(c, "payment_id", "validation.repayment_batch_id_invalid")
 		return uuid.Nil, permission.AuthContext{}, false
 	}
 
@@ -89,20 +88,8 @@ type createRequest struct {
 }
 
 func toStatusResponse(row repo.RepaymentBatchRow) statusResponse {
-	return statusResponse{
-		ID:               row.ID,
-		Status:           string(row.Status),
-		TotalAmountMinor: row.TotalAmountMinor,
-		Currency:         string(row.Currency),
-	}
-}
-
-func toStartResponse(id uuid.UUID, result extcollection.Result) startResponse {
-	return startResponse{
-		ID:          id,
-		Status:      string(result.Status),
-		RedirectURL: result.PaymentLink,
-	}
+	payment := paymentview.Collection(row.ID, row.TotalAmountMinor, row.Currency, row.Status, row.SnapshotExpiresAt)
+	return statusResponse{Payment: *checkoutprojection.Payment(&payment)}
 }
 
 func toCreateParams(c *gin.Context) (model.ExternalSubjectID, []model.InstallmentID, string, bool) {
@@ -163,4 +150,12 @@ func repaymentKey(c *gin.Context) (string, bool) {
 	}
 
 	return key, true
+}
+
+func toLogicalCheckoutPaymentInput(id uuid.UUID, auth permission.AuthContext) checkoutsessionuc.GetLogicalPaymentInput {
+	return checkoutsessionuc.GetLogicalPaymentInput{PaymentID: id, Subject: auth.SubjectID.AsExternalSubjectID(), Tenant: auth.TenantID, Context: auth.ContextID}
+}
+
+func toLogicalCheckoutPaymentResponse(view paymentview.View) statusResponse {
+	return statusResponse{Payment: *checkoutprojection.Payment(&view)}
 }

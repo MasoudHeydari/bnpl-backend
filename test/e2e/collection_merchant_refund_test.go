@@ -32,12 +32,12 @@ type collectionRefundPrepareHook struct {
 	before func(collectionpayment.Plan)
 }
 
-func (f *collectionRefundPrepareHook) Prepare(ctx context.Context, plan collectionpayment.Plan, key string) (extcollection.Result, error) {
+func (f *collectionRefundPrepareHook) Create(ctx context.Context, input extcollection.CreateInput) (extcollection.Result, error) {
 	if f.before != nil {
-		f.before(plan)
+		f.before(input.Plan)
 		f.before = nil
 	}
-	return f.Client.Prepare(ctx, plan, key)
+	return f.Client.Create(ctx, input)
 }
 
 // Merchant refund notifications govern merchant settlement economics only.
@@ -122,20 +122,20 @@ func exerciseCollectionMerchantRefund(t *testing.T, full bool) {
 	}
 	auth := withHeader(fx.auth, header.AuthPermissions, strings.Join([]string{permission.PaymentsStartSelf.Code, permission.PaymentsReadSelf.Code}, ","))
 	auth[header.IdempotencyKey] = uuid.NewString()
-	response := callFakePartnerCheckout(t, fx.engine, fakePartnerRequest{method: http.MethodPost, path: "/api/v1/repayment-batches", headers: auth, body: fmt.Sprintf(`{"installment_ids":[%q]}`, installment.String()), status: http.StatusAccepted})
+	response := callFakePartnerCheckout(t, fx.engine, fakePartnerRequest{method: http.MethodPost, path: "/api/v1/repayments", headers: auth, body: fmt.Sprintf(`{"installment_ids":[%q]}`, installment.String()), status: http.StatusAccepted})
 	var decoded struct {
 		Data struct {
-			ID uuid.UUID `json:"id"`
+			Payment struct {
+				ID uuid.UUID `json:"id"`
+			} `json:"payment"`
 		} `json:"data"`
 	}
 	require.NoError(t, json.Unmarshal(response.Body.Bytes(), &decoded))
-	batch = decoded.Data.ID
+	batch = decoded.Data.Payment.ID
 	require.NotEqual(t, uuid.Nil, batch)
 	if !full {
 		refund(gross-3*step, exposureBefore)
 	}
-	auth[header.IdempotencyKey] = uuid.NewString()
-	callFakePartnerCheckout(t, fx.engine, fakePartnerRequest{method: http.MethodPost, path: "/api/v1/repayment-batches/" + batch.String() + "/start", headers: auth, status: http.StatusAccepted})
 	result, err := fx.fc.GetBySource(fx.ctx, batch)
 	require.NoError(t, err)
 	if !full {

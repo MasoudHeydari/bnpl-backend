@@ -12,10 +12,12 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	paymentlimitsv1 "github.com/parstis/bnpl-backend/pkg/core/policy/staticpolicy/paymentlimits/v1"
 	grpcclient "google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/status"
+	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
@@ -187,7 +189,7 @@ func fundingModel(m collectionpayment.FundingModel) (collectionpb.CollectionFund
 }
 
 // WirePlan encodes an existing collection plan for the Financial Core contract.
-func WirePlan(plan collectionpayment.Plan, key string) (*collectionpb.PrepareCollectionPaymentRequest, error) {
+func WirePlan(plan collectionpayment.Plan, key string) (*collectionpb.CreateCollectionPaymentRequest, error) {
 	if err := plan.Validate(); err != nil {
 		return nil, err
 	}
@@ -323,7 +325,7 @@ func WirePlan(plan collectionpayment.Plan, key string) (*collectionpb.PrepareCol
 		return nil, err
 	}
 
-	return &collectionpb.PrepareCollectionPaymentRequest{
+	return &collectionpb.CreateCollectionPaymentRequest{
 		Source:         source("bnpl_repayment_batch", plan.ID.String(), 1),
 		IdempotencyKey: key, Items: items, PaymentAmount: m, Description: plan.Description,
 		PayerCustomerId:   plan.ExternalCustomerID.String(),
@@ -497,64 +499,55 @@ func parseResult(s *collectionpb.CollectionPaymentStatusResponse) (external.Resu
 	}
 	return r, nil
 }
-func (c *Client) Prepare(ctx context.Context, plan collectionpayment.Plan, key string) (external.Result, error) {
-	req, err := WirePlan(plan, key)
+
+// WireCreate encodes the complete immutable operation. WirePlan alone is
+// used only for canonical economics comparison and is never sent to FC.
+func WireCreate(input external.CreateInput) (*collectionpb.CreateCollectionPaymentRequest, error) {
+	if err := input.Validate(); err != nil {
+		return nil, err
+	}
+	req, err := WirePlan(input.Plan, input.IdempotencyKey)
+	if err != nil {
+		return nil, err
+	}
+	req.ProviderCode = input.ProviderCode
+	req.ReturnUrls = &commonpb.PaymentReturnUrls{SuccessUrl: input.URLs.Success, FailureUrl: input.URLs.Failure, CancelUrl: input.URLs.Cancel}
+	if err := paymentlimitsv1.ValidateRequestBytes(proto.Size(req)); err != nil {
+		return nil, err
+	}
+	return req, nil
+}
+
+func (c *Client) ValidateCreate(input external.CreateInput) error {
+	_, err := WireCreate(input)
+	return err
+}
+
+func (c *Client) Create(ctx context.Context, input external.CreateInput) (external.Result, error) {
+	const op = "collectionpayment/grpc.Create"
+	req, err := WireCreate(input)
 	if err != nil {
 		return external.Result{}, extcheckout.NewFailure(extcheckout.FailureClassPermanentInvalidInput, err)
 	}
-
 	ctx, cancel, err := c.rpc(ctx)
 	if err != nil {
 		return external.Result{}, extcheckout.NewFailure(extcheckout.FailureClassPermanentFailedPrecondition, err)
 	}
-
 	defer cancel()
-	s, err := c.api.PrepareCollectionPayment(ctx, req)
+	response, err := c.api.CreateCollectionPayment(ctx, req)
 	if err != nil {
-		return external.Result{}, MapCollectionCommandError(c.logger, "collectionpayment/grpc.Prepare", err)
+		return external.Result{}, MapCollectionCommandError(c.logger, op, err)
 	}
-
-	r := resultFromSnapshot(s)
-	proof, err := snapshotEvidence(s)
+	result, err := parseResult(response)
 	if err != nil {
 		return external.Result{}, extcheckout.NewFailure(extcheckout.FailureClassPermanentConflict, err)
 	}
-	expected, err := c.ExpectedSnapshotFingerprint(plan)
-	if err != nil || proof.Fingerprint != expected {
-		return external.Result{}, extcheckout.NewFailure(extcheckout.FailureClassPermanentConflict, fmt.Errorf("FC accepted different collection economics"))
+	expected, err := c.ExpectedSnapshotFingerprint(input.Plan)
+	if err != nil || result.AcceptedSnapshot == nil || result.AcceptedSnapshot.Fingerprint != expected ||
+		result.SourceID != input.Plan.ID || result.CollectionPaymentID == "" || result.SnapshotRevision < 1 {
+		return external.Result{}, extcheckout.NewFailure(extcheckout.FailureClassPermanentConflict, fmt.Errorf("FC Create did not return matching durable economics"))
 	}
-	r.AcceptedSnapshot = &proof
-	if r.CollectionPaymentID == "" || r.SourceID != plan.ID || r.SnapshotRevision < 1 {
-		return external.Result{}, extcheckout.NewFailure(extcheckout.FailureClassPermanentConflict, fmt.Errorf("FC Prepare did not return matching durable snapshot"))
-	}
-
-	return r, nil
-}
-func (c *Client) Start(ctx context.Context, id, key, provider string, urls external.ReturnURLs, revision int64) (external.Result, error) {
-	if id == "" || key == "" || provider == "" || revision < 1 || !urls.IsComplete() {
-		return external.Result{}, fmt.Errorf("invalid FC start parameters")
-	}
-
-	req := StartRequest(id, key, provider, urls, revision)
-	ctx, cancel, metaErr := c.rpc(ctx)
-	if metaErr != nil {
-		return external.Result{}, metaErr
-	}
-
-	defer cancel()
-	res, err := c.api.StartCollectionPayment(ctx, req)
-	if err != nil {
-		return external.Result{}, MapCollectionCommandError(c.logger, "collectionpayment/grpc.Start", err)
-	}
-
-	r, err := parseResult(res)
-	if err != nil {
-		return external.Result{}, err
-	}
-	if r.CollectionPaymentID != id || r.SnapshotRevision != revision {
-		return external.Result{}, fmt.Errorf("FC Start returned another snapshot")
-	}
-	return r, nil
+	return result, nil
 }
 func (c *Client) GetByID(ctx context.Context, id string) (external.Result, error) {
 	if id == "" {

@@ -202,23 +202,21 @@ func TestE2E_CollectionPostedReversalEvidence(t *testing.T) {
 	require.Positive(t, principal)
 	auth := withHeader(fx.auth, header.AuthPermissions, strings.Join([]string{permission.PaymentsStartSelf.Code, permission.PaymentsReadSelf.Code}, ","))
 	auth[header.IdempotencyKey] = uuid.NewString()
-	const base = "/api/v1/repayment-batches"
+	const base = "/api/v1/repayments"
 	created := callFakePartnerCheckout(t, fx.engine, fakePartnerRequest{
 		method: http.MethodPost, path: base, headers: auth,
 		body: fmt.Sprintf(`{"installment_ids":[%q]}`, installment.String()), status: http.StatusAccepted,
 	})
 	var decoded struct {
 		Data struct {
-			ID uuid.UUID `json:"id"`
+			Payment struct {
+				ID uuid.UUID `json:"id"`
+			} `json:"payment"`
 		} `json:"data"`
 	}
 	require.NoError(t, json.Unmarshal(created.Body.Bytes(), &decoded))
-	batchID := decoded.Data.ID
+	batchID := decoded.Data.Payment.ID
 	require.NotEqual(t, uuid.Nil, batchID)
-	auth[header.IdempotencyKey] = uuid.NewString()
-	callFakePartnerCheckout(t, fx.engine, fakePartnerRequest{
-		method: http.MethodPost, path: base + "/" + batchID.String() + "/start", headers: auth, status: http.StatusAccepted,
-	})
 	var raw []byte
 	var collectionID, key string
 	require.NoError(t, fx.db.QueryRow(
@@ -563,23 +561,21 @@ func TestE2E_CollectionReversalBeforePosting(t *testing.T) {
 	require.NoError(t, fx.db.QueryRow(ctx, `SELECT i.id,i.principal_amount_minor,c.credit_account_id,a.exposure_amount_minor FROM bnpl.installments i JOIN bnpl.contracts c ON c.id=i.contract_id JOIN bnpl.credit_accounts a ON a.id=c.credit_account_id WHERE i.contract_id=$1 AND i.status IN ('scheduled','due','overdue') ORDER BY i.installment_order LIMIT 1`, fx.contractID).Scan(&installment, &principal, &account, &before))
 	auth := withHeader(fx.auth, header.AuthPermissions, strings.Join([]string{permission.PaymentsStartSelf.Code, permission.PaymentsReadSelf.Code}, ","))
 	auth[header.IdempotencyKey] = uuid.NewString()
-	const base = "/api/v1/repayment-batches"
+	const base = "/api/v1/repayments"
 	created := callFakePartnerCheckout(t, fx.engine, fakePartnerRequest{
 		method: http.MethodPost, path: base, headers: auth,
 		body: fmt.Sprintf(`{"installment_ids":[%q]}`, installment.String()), status: http.StatusAccepted,
 	})
 	var decoded struct {
 		Data struct {
-			ID uuid.UUID `json:"id"`
+			Payment struct {
+				ID uuid.UUID `json:"id"`
+			} `json:"payment"`
 		} `json:"data"`
 	}
 	require.NoError(t, json.Unmarshal(created.Body.Bytes(), &decoded))
-	batchID := decoded.Data.ID
+	batchID := decoded.Data.Payment.ID
 	require.NotEqual(t, uuid.Nil, batchID)
-	auth[header.IdempotencyKey] = uuid.NewString()
-	callFakePartnerCheckout(t, fx.engine, fakePartnerRequest{
-		method: http.MethodPost, path: base + "/" + batchID.String() + "/start", headers: auth, status: http.StatusAccepted,
-	})
 	var raw []byte
 	var collectionID, key string
 	require.NoError(t, fx.db.QueryRow(ctx, "SELECT snapshot,financial_collection_payment_id,idempotency_key FROM bnpl.repayment_batches WHERE id=$1", batchID).Scan(&raw, &collectionID, &key))

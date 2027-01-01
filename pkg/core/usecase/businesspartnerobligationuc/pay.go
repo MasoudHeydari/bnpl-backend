@@ -48,9 +48,9 @@ type PayInput struct {
 // exposure only after Financial Core confirms success and never reactivates
 // an expired credit account.
 //
-// Until Financial Core accepts an organizational payer, the attempt is
-// persisted and the call fails with a service-unavailable "financial core
-// business partner payer not ready" error. Nothing is paid.
+// Until Financial Core accepts an organizational payer, new payment initiation
+// fails closed before creating an attempt or outbox command. Historical exact
+// replay remains available under the original authorization.
 func (uc *UseCase) Pay(
 	ctx context.Context,
 	input PayInput,

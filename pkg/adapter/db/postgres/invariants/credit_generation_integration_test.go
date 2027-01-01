@@ -272,8 +272,8 @@ func TestCreditOwnerObligationsIncludeUnresolvedRepaymentBatch(t *testing.T) {
 	}
 	require.False(t, obligations().HasOpen())
 	batch := uuid.New()
-	f.exec(t, `INSERT INTO repayment_batches(id,customer_id,external_customer_id,idempotency_key,snapshot,currency,total_amount_minor,status,created_at,updated_at)
- SELECT $1,id,external_customer_id,'scope-fence-test','{}'::jsonb,'IRR',100,'manual_review',now(),now() FROM customer_profiles WHERE id=$2`, batch, customer)
+	f.exec(t, `INSERT INTO repayment_batches(id,customer_id,external_customer_id,idempotency_key,snapshot,currency,total_amount_minor,status,created_at,updated_at,create_request,create_fingerprint)
+ SELECT $1,id,external_customer_id,'scope-fence-test','{}'::jsonb,'IRR',100,'manual_review',now(),now(),'{}','sha256:'||repeat('a',64) FROM customer_profiles WHERE id=$2`, batch, customer)
 	result := obligations()
 	require.EqualValues(t, 1, result.OpenRepaymentBatches)
 	require.True(t, result.HasOpen())

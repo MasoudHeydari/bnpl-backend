@@ -109,7 +109,7 @@ func TestE2E_CollectionScheduledReconciliationWithGRPCMetadata(t *testing.T) {
 	).Scan(&installment, &principal, &account, &before))
 	auth := withHeader(fx.auth, header.AuthPermissions, strings.Join([]string{permission.PaymentsStartSelf.Code, permission.PaymentsReadSelf.Code}, ","))
 	auth[header.IdempotencyKey] = uuid.NewString()
-	const base = "/api/v1/repayment-batches"
+	const base = "/api/v1/repayments"
 	created := callFakePartnerCheckout(t, fx.engine, fakePartnerRequest{
 		method:  http.MethodPost,
 		path:    base,
@@ -119,30 +119,25 @@ func TestE2E_CollectionScheduledReconciliationWithGRPCMetadata(t *testing.T) {
 	})
 	var decoded struct {
 		Data struct {
-			ID uuid.UUID `json:"id"`
+			Payment struct {
+				ID uuid.UUID `json:"id"`
+			} `json:"payment"`
 		} `json:"data"`
 	}
 	require.NoError(t, json.Unmarshal(created.Body.Bytes(), &decoded))
-	require.NotEqual(t, uuid.Nil, decoded.Data.ID)
-	auth[header.IdempotencyKey] = uuid.NewString()
-	callFakePartnerCheckout(t, fx.engine, fakePartnerRequest{
-		method:  http.MethodPost,
-		path:    base + "/" + decoded.Data.ID.String() + "/start",
-		headers: auth,
-		status:  http.StatusAccepted,
-	})
+	require.NotEqual(t, uuid.Nil, decoded.Data.Payment.ID)
 	var raw []byte
 	var collectionID, key string
 	var revisionBefore int64
 	require.NoError(t, fx.db.QueryRow(
 		fx.ctx,
 		"SELECT snapshot, financial_collection_payment_id, idempotency_key, last_aggregate_revision FROM bnpl.repayment_batches WHERE id=$1",
-		decoded.Data.ID,
+		decoded.Data.Payment.ID,
 	).Scan(&raw, &collectionID, &key, &revisionBefore))
 	var plan collectionpayment.Plan
 	require.NoError(t, json.Unmarshal(raw, &plan))
 	require.NoError(t, fx.fc.SetCollectionOutcome(collectionID, extcollection.Succeeded))
-	remote, err := fx.fc.GetBySource(fx.ctx, decoded.Data.ID)
+	remote, err := fx.fc.GetBySource(fx.ctx, decoded.Data.Payment.ID)
 	require.NoError(t, err)
 	require.NotNil(t, remote.AcceptedSnapshot)
 	require.Equal(t, extcollection.Succeeded, remote.Status)
@@ -229,7 +224,7 @@ func TestE2E_CollectionScheduledReconciliationWithGRPCMetadata(t *testing.T) {
 
 	// The isolated E2E database already holds the legitimately created batch.
 	// Make it scheduler-due without changing any accepted money or outcome.
-	_, err = fx.db.Exec(fx.ctx, "UPDATE bnpl.repayment_batches SET next_reconciliation_at=$2 WHERE id=$1", decoded.Data.ID, fx.app.Infrastructure.Clock.Now().Add(-time.Second))
+	_, err = fx.db.Exec(fx.ctx, "UPDATE bnpl.repayment_batches SET next_reconciliation_at=$2 WHERE id=$1", decoded.Data.Payment.ID, fx.app.Infrastructure.Clock.Now().Add(-time.Second))
 	require.NoError(t, err)
 
 	fx.app.Config.Infrastructure.Task.Scheduled = config.ScheduledTasks{
@@ -272,7 +267,7 @@ func TestE2E_CollectionScheduledReconciliationWithGRPCMetadata(t *testing.T) {
 		func() bool {
 			var aggregate int64
 			var state string
-			if err := fx.db.QueryRow(fx.ctx, "SELECT last_aggregate_revision, status FROM bnpl.repayment_batches WHERE id=$1", decoded.Data.ID).Scan(&aggregate, &state); err != nil {
+			if err := fx.db.QueryRow(fx.ctx, "SELECT last_aggregate_revision, status FROM bnpl.repayment_batches WHERE id=$1", decoded.Data.Payment.ID).Scan(&aggregate, &state); err != nil {
 				return false
 			}
 			return aggregate == remote.AggregateRevision && state == "posted"
@@ -287,10 +282,10 @@ func TestE2E_CollectionScheduledReconciliationWithGRPCMetadata(t *testing.T) {
 		var settlements, allocations, effects, claims int
 		var exposure uint64
 		var installmentStatus model.InstallmentStatus
-		require.NoError(t, fx.db.QueryRow(fx.ctx, `SELECT count(*) FROM bnpl.repayment_batch_settlements WHERE batch_id=$1`, decoded.Data.ID).Scan(&settlements))
-		require.NoError(t, fx.db.QueryRow(fx.ctx, `SELECT count(*) FROM bnpl.repayment_batch_settlement_allocations a JOIN bnpl.repayment_batch_settlements s ON s.id=a.settlement_id WHERE s.batch_id=$1 AND a.installment_id=$2`, decoded.Data.ID, installment).Scan(&allocations))
+		require.NoError(t, fx.db.QueryRow(fx.ctx, `SELECT count(*) FROM bnpl.repayment_batch_settlements WHERE batch_id=$1`, decoded.Data.Payment.ID).Scan(&settlements))
+		require.NoError(t, fx.db.QueryRow(fx.ctx, `SELECT count(*) FROM bnpl.repayment_batch_settlement_allocations a JOIN bnpl.repayment_batch_settlements s ON s.id=a.settlement_id WHERE s.batch_id=$1 AND a.installment_id=$2`, decoded.Data.Payment.ID, installment).Scan(&allocations))
 		require.NoError(t, fx.db.QueryRow(fx.ctx, `SELECT count(*) FROM bnpl.credit_transactions WHERE credit_account_id=$1 AND type='exposure_decreased' AND reference_id=$2`, account, installment).Scan(&effects))
-		require.NoError(t, fx.db.QueryRow(fx.ctx, `SELECT count(*) FROM bnpl.repayment_batch_installment_claims WHERE batch_id=$1 AND released_at IS NULL`, decoded.Data.ID).Scan(&claims))
+		require.NoError(t, fx.db.QueryRow(fx.ctx, `SELECT count(*) FROM bnpl.repayment_batch_installment_claims WHERE batch_id=$1 AND released_at IS NULL`, decoded.Data.Payment.ID).Scan(&claims))
 		require.NoError(t, fx.db.QueryRow(fx.ctx, `SELECT exposure_amount_minor FROM bnpl.credit_accounts WHERE id=$1`, account).Scan(&exposure))
 		require.NoError(t, fx.db.QueryRow(fx.ctx, `SELECT status FROM bnpl.installments WHERE id=$1`, installment).Scan(&installmentStatus))
 		require.Equal(t, 1, settlements)

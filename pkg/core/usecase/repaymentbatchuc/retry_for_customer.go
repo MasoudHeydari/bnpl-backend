@@ -65,12 +65,12 @@ func (uc *UseCase) RetryForCustomer(ctx context.Context, subject model.ExternalS
 	if err != nil {
 		return extcollection.Result{}, err
 	}
-	initial, err := startCommandFromRow(row)
+	initial, err := createCommandFromRow(row)
 	if err != nil || initial.Provider != "sep" {
 		return extcollection.Result{}, cerr.Conflict(fmt.Errorf("collection predecessor is not a durable SEP payment"))
 	}
 	if initial.URLs != urls {
-		return extcollection.Result{}, cerr.Conflict(fmt.Errorf("replacement return destinations differ from first collection start"))
+		return extcollection.Result{}, cerr.Conflict(fmt.Errorf("replacement return destinations differ from initial collection create"))
 	}
 	commandID := commandreceipt.CollectionSepRetryAdmissionCommandID(selection.SelectionID, key)
 	prior, found, err := uc.collectionExecution(ctx, commandID)

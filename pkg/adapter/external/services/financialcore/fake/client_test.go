@@ -137,72 +137,41 @@ func TestCollectionDoesNotReportProviderSuccessAsPosted(t *testing.T) {
 	require.NoError(t, err)
 	plan := collectionPlan(t, client, clk.Now())
 
-	prepared, err := client.Prepare(ctx, plan, "prepare-1")
-	require.NoError(t, err)
-	require.Equal(t, external.Prepared, prepared.Status)
-	require.EqualValues(t, 1, prepared.SnapshotRevision)
-
-	urls := external.ReturnURLs{
-		Success: "http://localhost/success",
-		Failure: "http://localhost/failure",
-		Cancel:  "http://localhost/cancel",
-	}
-	_, err = client.Start(
-		ctx,
-		prepared.CollectionPaymentID,
-		"start-1",
-		"test",
-		urls,
-		1,
-	)
+	input := external.CreateInput{Plan: plan, IdempotencyKey: "create-1", ProviderCode: "test", URLs: collectionURLs()}
+	_, err = client.Create(ctx, input)
 	require.ErrorIs(t, err, context.DeadlineExceeded)
-
 	started, err := client.GetBySource(ctx, plan.ID)
 	require.NoError(t, err)
 	require.Equal(t, external.RequiresCustomerAction, started.Status)
 	require.EqualValues(t, 1, started.SnapshotRevision)
-	require.EqualValues(t, 2, started.AggregateRevision)
+	require.Positive(t, started.AggregateRevision)
 	require.NotEmpty(t, started.PaymentAttemptID)
 	require.NotEqual(t, started.PaymentIntentID, started.PaymentAttemptID)
 	require.NotEqual(t, started.PaymentSessionID, started.PaymentAttemptID)
-
-	replayed, err := client.Start(
-		ctx,
-		prepared.CollectionPaymentID,
-		"start-1",
-		"test",
-		urls,
-		1,
-	)
+	replayed, err := client.Create(ctx, input)
 	require.NoError(t, err)
 	require.Equal(t, started, replayed)
-	urls.Success = "http://localhost/changed"
-	_, err = client.Start(
-		ctx,
-		prepared.CollectionPaymentID,
-		"start-1",
-		"test",
-		urls,
-		1,
-	)
+	changed := input
+	changed.URLs.Success = "http://localhost/changed"
+	_, err = client.Create(ctx, changed)
 	require.True(t, cerr.IsCode(err, cerr.CodeConflict))
 
-	err = client.SetCollectionOutcome(prepared.CollectionPaymentID, external.AccountingPending)
+	err = client.SetCollectionOutcome(started.CollectionPaymentID, external.AccountingPending)
 	require.NoError(t, err)
-	pending, err := client.GetByID(ctx, prepared.CollectionPaymentID)
+	pending, err := client.GetByID(ctx, started.CollectionPaymentID)
 	require.NoError(t, err)
 	require.EqualValues(t, 1, pending.SnapshotRevision)
-	require.EqualValues(t, 3, pending.AggregateRevision)
+	require.Equal(t, started.AggregateRevision+1, pending.AggregateRevision)
 	require.Equal(t, external.ProviderSucceeded, pending.ProviderOutcome)
 	require.False(t, pending.IsAuthoritativelySettled())
 	require.Empty(t, pending.PostedAllocations)
 
-	err = client.SetCollectionOutcome(prepared.CollectionPaymentID, external.Succeeded)
+	err = client.SetCollectionOutcome(started.CollectionPaymentID, external.Succeeded)
 	require.NoError(t, err)
-	posted, err := client.GetByID(ctx, prepared.CollectionPaymentID)
+	posted, err := client.GetByID(ctx, started.CollectionPaymentID)
 	require.NoError(t, err)
 	require.EqualValues(t, 1, posted.SnapshotRevision)
-	require.EqualValues(t, 4, posted.AggregateRevision)
+	require.Equal(t, pending.AggregateRevision+1, posted.AggregateRevision)
 	require.Equal(t, started.PaymentAttemptID, posted.PaymentAttemptID)
 	require.Equal(t, started.PaymentIntentID, posted.PaymentIntentID)
 	require.Equal(t, started.PaymentSessionID, posted.PaymentSessionID)
@@ -211,7 +180,7 @@ func TestCollectionDoesNotReportProviderSuccessAsPosted(t *testing.T) {
 
 	posted.PostedAllocations[0].AmountMinor = 1
 	*posted.PostedAt = time.Time{}
-	stored, err := client.GetByID(ctx, prepared.CollectionPaymentID)
+	stored, err := client.GetByID(ctx, started.CollectionPaymentID)
 	require.NoError(t, err)
 	require.NoError(t, external.VerifyPostedAllocations(plan, stored))
 }

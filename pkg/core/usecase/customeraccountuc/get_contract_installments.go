@@ -87,8 +87,9 @@ func (uc *UseCase) GetContractInstallments(
 
 				var nextPayable *NextPayableInstallmentView
 				if contract.Status.IsActive() {
+					attemptQ := uc.paymentAttempt.Tx(tx)
 					summary, _, err := buildRepaymentSummary(
-						ctx, installmentQ, uc.paymentAttempt.Tx(tx), installmentChargeQ,
+						ctx, installmentQ, attemptQ, installmentChargeQ,
 						profile.ID, uc.clock.Now().UTC(), uc.clock.BusinessLocation(), nil,
 					)
 					if err != nil {

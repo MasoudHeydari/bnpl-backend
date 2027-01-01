@@ -49,6 +49,7 @@ type paymentLinkAcceptanceRequest struct {
 }
 
 type paymentLinkAcceptanceData struct {
+	Payment               *checkoutprojection.PaymentSchema             `json:"payment,omitempty"`
 	NewCommitmentAllowed  bool                                          `json:"new_commitment_allowed"`
 	Receipt               *wirePointPurchaseReceipt                     `json:"receipt"`
 	Description           string                                        `json:"description"`

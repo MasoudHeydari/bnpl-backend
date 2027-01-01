@@ -699,3 +699,10 @@ func pointCheckoutNotReadyError(cause error) error {
 		cerr.Details{},
 	)
 }
+
+// checkoutPaymentConfirmationRequiredError keeps the public retry response
+// independent of any internal provider or existing token credential.
+func checkoutPaymentConfirmationRequiredError() error {
+	return cerr.NewPublic(cerr.CodeConflict, "error.checkout_payment_confirmation_required",
+		fmt.Errorf("checkout payment retry requires the original checkout confirmation authority"), cerr.Details{Violations: []cerr.Violation{{Code: "CHECKOUT_CONFIRMATION_REQUIRED", MessageKey: "error.checkout_payment_confirmation_required"}}})
+}

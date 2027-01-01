@@ -8,12 +8,12 @@ import (
 	"fmt"
 	"math"
 	"slices"
-	"strings"
 	"time"
 
 	"github.com/google/uuid"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
+	"google.golang.org/protobuf/proto"
 
 	collectionv1 "github.com/parstis/bnpl-backend/gen/proto/financial/collectionpayment/v1"
 	collectiongrpc "github.com/parstis/bnpl-backend/pkg/adapter/external/services/financialcore/collectionpayment/grpc"
@@ -32,9 +32,8 @@ type collection struct {
 	expiresAt     time.Time
 	installments  []model.InstallmentID
 	snapshot      external.Result
-	prepareDigest [32]byte
+	createDigest  [32]byte
 	startKey      string
-	startDigest   [32]byte
 	postings      []external.PostedAllocation
 	outcome       string
 	startSettings collectionStart
@@ -48,65 +47,46 @@ func (c *Client) ExpectedSnapshotFingerprint(plan collectionpayment.Plan) (strin
 	return collectiongrpc.ExpectedSnapshotFingerprint(plan)
 }
 
-// Prepare records the validated immutable plan and its posting identity.
-func (c *Client) Prepare(ctx context.Context, plan collectionpayment.Plan, key string) (external.Result, error) {
-	const op = "financialcorefake.Client.Prepare"
+// ValidateCreate uses the identical wire encoding and size check as the
+// network adapter. It has no simulator side effects.
+func (c *Client) ValidateCreate(input external.CreateInput) error {
+	_, err := collectiongrpc.WireCreate(input)
+	return err
+}
 
+// Create accepts economics, reserves principal, binds provider settings and
+// installs one intent/attempt/session atomically under the simulator mutex.
+// Lost response happens only after the committed operation is discoverable.
+func (c *Client) Create(ctx context.Context, input external.CreateInput) (external.Result, error) {
+	const op = "financialcorefake.Client.Create"
 	if err := c.rpcDependencyFailure(ctx, c.config.CollectionOutcome); err != nil {
 		return external.Result{}, err
 	}
-
-	if strings.TrimSpace(key) == "" {
-		return external.Result{}, invalid(op, "prepare idempotency key is required")
-	}
-
-	if err := plan.Validate(); err != nil {
-		return external.Result{}, invalid(op, "invalid collection plan")
-	}
-
-	if err := external.ValidateFinancialCoreCollectionPayer(plan.Payer); err != nil {
+	request, err := collectiongrpc.WireCreate(input)
+	if err != nil {
 		return external.Result{}, err
 	}
-
-	payload, err := plan.CanonicalSnapshot()
+	payload, err := proto.MarshalOptions{Deterministic: true}.Marshal(request)
 	if err != nil {
 		return external.Result{}, err
 	}
 	digest := sha256.Sum256(payload)
-
+	plan, key := input.Plan, input.IdempotencyKey
 	c.mu.Lock()
 	defer c.mu.Unlock()
-
-	if existing, ok := c.collectionPrepareKeys[key]; ok {
-		if existing.prepareDigest != digest {
+	if existing := c.collectionCreateKeys[key]; existing != nil {
+		if existing.createDigest != digest {
 			return external.Result{}, conflict(op)
 		}
-
 		c.expireCollection(existing)
-
 		return copySnapshot(existing.snapshot), nil
 	}
-
-	if existing, ok := c.collections[plan.ID]; ok {
-		if existing.prepareDigest != digest {
-			return external.Result{}, conflict(op)
-		}
-
-		c.collectionPrepareKeys[key] = existing
-		c.expireCollection(existing)
-
-		return copySnapshot(existing.snapshot), nil
+	if c.collections[plan.ID] != nil {
+		return external.Result{}, conflict(op)
 	}
-
-	if c.rules != nil {
-		request, err := collectiongrpc.WirePlan(plan, key)
-		if err != nil {
-			return external.Result{}, err
-		}
-
-		if _, err := c.rules.Simulate(ctx, collectionv1.CollectionPaymentService_PrepareCollectionPayment_FullMethodName, request); err != nil {
-			return external.Result{}, fmt.Errorf("prepare FC collection: %w", err)
-		}
+	outcome, err := fakerules.Select(ctx, c.rules, collectionv1.CollectionPaymentService_CreateCollectionPayment_FullMethodName, request, c.config.CollectionOutcome)
+	if err != nil {
+		return external.Result{}, fmt.Errorf("create FC collection: %w", err)
 	}
 
 	expected, err := c.ExpectedSnapshotFingerprint(plan)
@@ -115,16 +95,16 @@ func (c *Client) Prepare(ctx context.Context, plan collectionpayment.Plan, key s
 	}
 	now := c.clock.Now().UTC()
 	entry := &collection{
-		prepareDigest: digest,
-		debits:        make(map[*entitlement]int64),
-		expiresAt:     now.Add(collectionSnapshotTTL),
+		createDigest: digest,
+		debits:       make(map[*entitlement]int64),
+		expiresAt:    now.Add(collectionSnapshotTTL),
 		snapshot: external.Result{
 			CollectionPaymentID: externalID(),
 			SourceID:            plan.ID,
 			SnapshotRevision:    1,
 			AggregateRevision:   1,
 			AcceptedSnapshot:    &external.AcceptedSnapshot{Fingerprint: expected, AcceptedAt: now, ExpiresAt: now.Add(collectionSnapshotTTL), AmountMinor: plan.TotalMinor, Currency: plan.Currency},
-			Status:              external.Prepared,
+			Status:              external.Starting,
 			ProviderOutcome:     external.ProviderNotStarted,
 			PostingOutcome:      external.NotPosted,
 		},
@@ -172,25 +152,51 @@ func (c *Client) Prepare(ctx context.Context, plan collectionpayment.Plan, key s
 		}
 	}
 
+	for _, existing := range c.collectionsByID {
+		c.expireCollection(existing)
+	}
+	c.expireCheckouts(c.clock.Now().UTC())
 	for ent, amount := range entry.debits {
-		if amount > ent.outstanding {
-			return external.Result{}, precondition(op, "collection exceeds outstanding recognized receivable")
+		if amount > ent.outstanding-ent.reserved {
+			return external.Result{}, precondition(op, "insufficient unreserved receivable")
 		}
 	}
-
 	for _, id := range entry.installments {
-		if existing := c.collectionClaims[id]; existing != nil {
+		if c.collectionClaims[id] != nil {
 			return external.Result{}, precondition(op, "installment already belongs to an unreleased or posted collection")
 		}
+	}
+	// All rejections precede the atomic simulator reservation.
+	for ent, amount := range entry.debits {
+		ent.reserved += amount
 	}
 	for _, id := range entry.installments {
 		c.collectionClaims[id] = entry
 	}
-
+	entry.startSettings = collectionStart{entry.snapshot.CollectionPaymentID, input.ProviderCode, input.URLs, 1}
+	entry.startedAt = now
+	entry.startKey = key
+	entry.outcome = outcome
+	entry.snapshot.Status = external.RequiresCustomerAction
+	entry.snapshot.ProviderOutcome = external.ProviderPending
+	entry.snapshot.PaymentIntentID = externalID()
+	entry.snapshot.PaymentAttemptID = externalID()
+	entry.snapshot.PaymentSessionID = externalID()
+	entry.snapshot.PaymentLink = c.paymentURL(entry.snapshot.PaymentSessionID)
+	if outcome == string(external.Starting) {
+		entry.snapshot.Status = external.Starting
+		entry.snapshot.ProviderOutcome = external.ProviderNotStarted
+		entry.snapshot.PaymentLink = ""
+	}
 	c.collections[plan.ID] = entry
 	c.collectionsByID[entry.snapshot.CollectionPaymentID] = entry
-	c.collectionPrepareKeys[key] = entry
-
+	c.collectionCreateKeys[key] = entry
+	switch outcome {
+	case "collection_never_dispatched", "collection_token_not_sent", "collection_token_rejected":
+		c.releaseCollection(entry, outcome)
+	case lostResponse:
+		return external.Result{}, lostResponseFailure()
+	}
 	return copySnapshot(entry.snapshot), nil
 }
 
@@ -201,107 +207,25 @@ type collectionStart struct {
 	Revision int64
 }
 
-// Start accepts one provider session against the prepared revision.
-func (c *Client) Start(
-	ctx context.Context,
-	id string,
-	key string,
-	provider string,
-	urls external.ReturnURLs,
-	revision int64,
-) (external.Result, error) {
-	const op = "financialcorefake.Client.Start"
-
-	if err := c.rpcDependencyFailure(ctx, c.config.CollectionOutcome); err != nil {
-		return external.Result{}, err
-	}
-
-	if strings.TrimSpace(key) == "" || strings.TrimSpace(id) == "" ||
-		strings.TrimSpace(provider) == "" || !urls.IsComplete() || revision < 1 {
-		return external.Result{}, invalid(op, "start requires id, idempotency key, provider, return URLs, and revision")
-	}
-
-	digest, err := fingerprint(collectionStart{id, provider, urls, revision})
-	if err != nil {
-		return external.Result{}, err
-	}
-
-	c.mu.Lock()
-	defer c.mu.Unlock()
-
-	if existing, ok := c.collectionStartKeys[key]; ok {
-		if existing.startDigest != digest {
-			return external.Result{}, conflict(op)
-		}
-
-		c.expireCollection(existing)
-
-		return copySnapshot(existing.snapshot), nil
-	}
-
-	outcome, err := fakerules.Select(ctx, c.rules, collectionv1.CollectionPaymentService_StartCollectionPayment_FullMethodName,
-		collectiongrpc.StartRequest(id, key, provider, urls, revision), c.config.CollectionOutcome)
-	if err != nil {
-		return external.Result{}, fmt.Errorf("start FC collection: %w", err)
-	}
-
-	entry, ok := c.collectionsByID[id]
-	if !ok {
-		return external.Result{}, notFound(op)
-	}
-
-	c.expireCollection(entry)
-	if entry.startKey != "" || entry.snapshot.Status != external.Prepared || entry.snapshot.SnapshotRevision != revision {
-		return external.Result{}, precondition(op, "prepared revision is no longer startable")
-	}
-
-	for _, id := range entry.installments {
-		if existing, claimed := c.collectionClaims[id]; claimed && existing != entry {
-			c.advanceCollection(existing)
-			if c.collectionClaims[id] != nil {
-				return external.Result{}, precondition(op, "installment already belongs to an unresolved or posted collection")
-			}
-		}
-	}
-
-	for _, existing := range c.collectionsByID {
-		c.expireCollection(existing)
-	}
-
-	c.expireCheckouts(c.clock.Now().UTC())
-	for ent, amount := range entry.debits {
-		if amount > ent.outstanding-ent.reserved {
-			return external.Result{}, precondition(op, "insufficient unreserved receivable")
-		}
-	}
-
-	for ent, amount := range entry.debits {
-		ent.reserved += amount
-	}
-
-	for _, id := range entry.installments {
-		c.collectionClaims[id] = entry
-	}
-
-	entry.startSettings = collectionStart{id, provider, urls, revision}
-	entry.startedAt = c.clock.Now().UTC()
-	entry.startDigest = digest
-	entry.startKey = key
-	entry.outcome = outcome
+// releaseCollection records a simulator-authoritative covered no-dispatch
+// outcome. It retains technical handles and releases only this reservation.
+func (c *Client) releaseCollection(entry *collection, reason string) {
+	now := c.clock.Now().UTC()
+	entry.snapshot.Status = external.Released
+	entry.snapshot.ProviderOutcome = external.ProviderNotStarted
+	entry.snapshot.PostingOutcome = external.NotPosted
+	entry.snapshot.ReservationReleasedAt = &now
+	entry.snapshot.ReasonCode = reason
+	entry.snapshot.PaymentLink = ""
 	entry.snapshot.AggregateRevision++
-	entry.snapshot.Status = external.RequiresCustomerAction
-	entry.snapshot.ProviderOutcome = external.ProviderPending
-	entry.snapshot.PaymentIntentID = externalID()
-	entry.snapshot.PaymentAttemptID = externalID()
-	entry.snapshot.PaymentSessionID = externalID()
-	entry.snapshot.PaymentLink = c.paymentURL(entry.snapshot.PaymentSessionID)
-	c.collectionStartKeys[key] = entry
-
-	if outcome == lostResponse {
-		return external.Result{}, lostResponseFailure()
+	for ent, amount := range entry.debits {
+		ent.reserved -= amount
 	}
-
-	return copySnapshot(entry.snapshot), nil
+	for _, id := range entry.installments {
+		if c.collectionClaims[id] == entry {
+			delete(c.collectionClaims, id)
+		}
+	}
 }
 
 // GetByID returns the current authoritative collection snapshot.
@@ -389,10 +313,8 @@ func (c *Client) expireCollection(entry *collection) {
 	}
 
 	switch entry.snapshot.Status {
-	case external.Prepared:
-		entry.snapshot.Status = external.Expired
-		entry.snapshot.AggregateRevision++
-		entry.snapshot.ProviderOutcome = external.ProviderNotStarted
+	case external.Starting:
+		c.releaseCollection(entry, "collection_never_dispatched")
 	case external.RequiresCustomerAction:
 		if entry.startSettings.Provider == "sep" {
 			entry.snapshot.Status = external.ReconciliationRequired
@@ -485,17 +407,6 @@ func (c *Client) setCollectionOutcome(entry *collection, status external.Collect
 		entry.snapshot.ReasonCode = "payment_expired"
 	}
 
-	if (status == external.Failed || status == external.Expired) && entry.startKey != "" {
-		for ent, amount := range entry.debits {
-			ent.reserved -= amount
-		}
-
-		for _, id := range entry.installments {
-			if c.collectionClaims[id] == entry {
-				delete(c.collectionClaims, id)
-			}
-		}
-	}
 }
 
 func copySnapshot(result external.Result) external.Result {

@@ -26,7 +26,7 @@ local access_log_route_families = {
   "/api/v1/admin/acceptance-point-annexes",
   "/api/v1/credits",
   "/api/v1/credit-requests",
-  "/api/v1/repayment-batches",
+  "/api/v1/repayments",
   "/api/v1/payout-destinations",
   "/api/v1/installments",
   "/api/v1/contracts",

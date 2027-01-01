@@ -434,6 +434,12 @@ WHERE id = ANY($4)
 }
 
 // CountUnpaidCustomerDebitChargesByContractID counts unpaid customer debit charges on contract installments.
+const unpaidCustomerDebitChargesByContract = `
+  AND ic.payer_type = $2
+  AND ic.charge_type NOT IN ($3, $4)
+  AND ic.charge_status IN ($5, $6)
+`
+
 func CountUnpaidCustomerDebitChargesByContractID[Q postgres.Queryer](
 	ctx context.Context,
 	q Q,
@@ -443,11 +449,7 @@ func CountUnpaidCustomerDebitChargesByContractID[Q postgres.Queryer](
 SELECT COUNT(*) AS count
 FROM installment_charges ic
 INNER JOIN installments i ON i.id = ic.installment_id
-WHERE i.contract_id = $1
-  AND ic.payer_type = $2
-  AND ic.charge_type NOT IN ($3, $4)
-  AND ic.charge_status IN ($5, $6)
-`
+WHERE i.contract_id = $1` + unpaidCustomerDebitChargesByContract
 
 	type result struct {
 		Count int64 `db:"count"`

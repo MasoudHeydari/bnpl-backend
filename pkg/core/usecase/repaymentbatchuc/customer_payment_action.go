@@ -2,13 +2,13 @@ package repaymentbatchuc
 
 import (
 	"context"
-	"net/url"
 	"strings"
 	"time"
 
 	"github.com/google/uuid"
 	extcollection "github.com/parstis/bnpl-backend/pkg/core/external/collectionpayment"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
+	"github.com/parstis/bnpl-backend/pkg/core/paymentview"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 )
 
@@ -22,7 +22,7 @@ func customerPaymentAction(row repo.RepaymentBatchRow, result extcollection.Resu
 		return ""
 	}
 
-	if row.StartIdempotencyKey == nil || row.SnapshotExpiresAt == nil || !now.Before(*row.SnapshotExpiresAt) ||
+	if row.CreateFingerprint == "" || row.SnapshotExpiresAt == nil || !now.Before(*row.SnapshotExpiresAt) ||
 		row.FinancialCollectionPaymentID == nil || validateCollectionSnapshotIdentity(row, result) != nil ||
 		validateAggregateObservation(row, result) != nil || result.Status != extcollection.RequiresCustomerAction ||
 		result.ProviderOutcome != extcollection.ProviderPending || collectionPositiveEvidence(result) ||
@@ -43,12 +43,7 @@ func customerPaymentAction(row repo.RepaymentBatchRow, result extcollection.Resu
 		}
 	}
 
-	link, err := url.Parse(result.PaymentLink)
-	if err != nil || link.Host == "" || (link.Scheme != "https" && link.Scheme != "http") || link.User != nil {
-		return ""
-	}
-
-	return result.PaymentLink
+	return paymentview.SafeRedirectURL(result.PaymentLink)
 }
 
 // customerActionResult re-reads the local fence after a remote observation or

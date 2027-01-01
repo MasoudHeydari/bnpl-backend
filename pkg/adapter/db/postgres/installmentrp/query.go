@@ -685,6 +685,15 @@ LIMIT $8
 }
 
 // LockByID returns and locks an installment row for update.
+// LockByIDs locks installments in stable identifier order.
+func LockByIDs[Q postgres.Queryer](ctx context.Context, q Q, ids []model.InstallmentID) ([]model.Installment, error) {
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	const query = `SELECT` + installmentColumns + ` FROM installments WHERE id=ANY($1) ORDER BY id FOR UPDATE`
+	return postgres.QueryAll[model.Installment](ctx, q, "lock installments by ids", query, ids)
+}
+
 func LockByID[Q postgres.Queryer](
 	ctx context.Context,
 	q Q,

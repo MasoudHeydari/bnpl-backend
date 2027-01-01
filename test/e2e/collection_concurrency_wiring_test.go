@@ -37,11 +37,11 @@ func verifyConcurrentCollectionEntry(t *testing.T, bothSingle bool) {
 	auth := withHeader(fx.auth, header.AuthPermissions, strings.Join([]string{permission.PaymentsStartSelf.Code, permission.PaymentsReadSelf.Code}, ","))
 	single := withHeader(auth, header.IdempotencyKey, uuid.NewString())
 	batch := withHeader(auth, header.IdempotencyKey, uuid.NewString())
-	singlePath := fmt.Sprintf("/api/v1/contracts/%s/installments/%s/pay", fx.contractID.String(), installment.String())
+	singlePath := "/api/v1/repayments"
 	// Extra client amount must not influence the server-owned obligation.
 	calls := []fakePartnerRequest{
-		{method: http.MethodPost, path: singlePath, headers: single, body: `{"payment_channel":"gateway","amount_minor":1}`},
-		{method: http.MethodPost, path: "/api/v1/repayment-batches", headers: batch, body: fmt.Sprintf(`{"installment_ids":[%q],"amount_minor":1}`, installment.String())},
+		{method: http.MethodPost, path: singlePath, headers: single, body: fmt.Sprintf(`{"installment_ids":[%q]}`, installment.String())},
+		{method: http.MethodPost, path: "/api/v1/repayments", headers: batch, body: fmt.Sprintf(`{"installment_ids":[%q],"amount_minor":1}`, installment.String())},
 	}
 	if bothSingle {
 		calls[1].path = singlePath
@@ -100,10 +100,6 @@ func verifyConcurrentCollectionEntry(t *testing.T, bothSingle bool) {
 	require.Equal(t, 1, claims)
 	require.NoError(t, fx.db.QueryRow(fx.ctx, "SELECT count(*) FROM bnpl.payment_attempts WHERE installment_id=$1 AND purpose='installment_repayment'", installment).Scan(&attempts))
 	require.Zero(t, attempts)
-	if status == "prepared" {
-		auth[header.IdempotencyKey] = uuid.NewString()
-		callFakePartnerCheckout(t, fx.engine, fakePartnerRequest{method: http.MethodPost, path: "/api/v1/repayment-batches/" + root.String() + "/start", headers: auth, status: http.StatusAccepted})
-	}
 	remote, err := fx.fc.GetBySource(fx.ctx, root)
 	require.NoError(t, err)
 	require.Equal(t, remoteID, remote.CollectionPaymentID)
@@ -121,9 +117,9 @@ func verifyConcurrentCollectionEntry(t *testing.T, bothSingle bool) {
 	require.Equal(t, 1, settlements)
 	// Paying again after authoritative posting cannot create any new root.
 	auth[header.IdempotencyKey] = uuid.NewString()
-	callFakePartnerCheckout(t, fx.engine, fakePartnerRequest{method: http.MethodPost, path: singlePath, headers: auth, body: `{"payment_channel":"gateway"}`, status: http.StatusConflict})
+	callFakePartnerCheckout(t, fx.engine, fakePartnerRequest{method: http.MethodPost, path: singlePath, headers: auth, body: fmt.Sprintf(`{"installment_ids":[%q]}`, installment.String()), status: http.StatusConflict})
 	auth[header.IdempotencyKey] = uuid.NewString()
-	callFakePartnerCheckout(t, fx.engine, fakePartnerRequest{method: http.MethodPost, path: "/api/v1/repayment-batches", headers: auth, body: fmt.Sprintf(`{"installment_ids":[%q]}`, installment.String()), status: http.StatusConflict})
+	callFakePartnerCheckout(t, fx.engine, fakePartnerRequest{method: http.MethodPost, path: "/api/v1/repayments", headers: auth, body: fmt.Sprintf(`{"installment_ids":[%q]}`, installment.String()), status: http.StatusConflict})
 	require.NoError(t, fx.db.QueryRow(fx.ctx, "SELECT count(*) FROM bnpl.repayment_batches WHERE customer_id=$1", fx.customerID).Scan(&roots))
 	require.Equal(t, 1, roots, "already paid debt cannot create another collection")
 }

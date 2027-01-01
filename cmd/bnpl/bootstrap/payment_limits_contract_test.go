@@ -29,7 +29,7 @@ func TestPaymentLimitSwaggerContract(t *testing.T) {
 	}
 	require.NoError(t, json.Unmarshal(data, &spec))
 
-	ids := spec.Definitions["repaymentbatchrs.CreateBatchRequestSchema"].Properties["installment_ids"]
+	ids := spec.Definitions["repaymentbatchrs.CreateRepaymentRequestSchema"].Properties["installment_ids"]
 	require.Equal(t, paymentlimitsv1.MaxCollectionItems, ids.MaxItems)
 	require.Equal(t, 1, ids.MinItems)
 }

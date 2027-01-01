@@ -4,6 +4,9 @@ package invariants
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -37,25 +40,22 @@ import (
 // Exercises the actual BNPL usecase, journal, repository and posted applier
 // against isolated PostgreSQL and the FC in-process simulator. No live funds.
 func TestCollectionSepLifecycleHistoricalReceiptAppliesOnce(t *testing.T) {
-	for _, loss := range []string{"none", "admission", "replacement", "penalty-waiver", "batch", "monthly", "prepare", "start", "prepare-denied", "reconciliation-backoff", "expired-action-replay", "overlap-single-batch", "overlap-batch-batch", "release-start-race", "allocation-mismatch", "stale-entitlement", "stale-customer", "stale-currency", "stale-charge", "post-prepare-charge", "post-prepare-customer", "post-prepare-principal", "post-prepare-installment-status", "post-prepare-invariants", "start-denied", "start-unavailable-no-intent", "receipt-conflict", "post-replacement-reversal", "aggregate-stale", "receipt-race-exact", "receipt-race-conflict", "legacy-block-canceled", "legacy-block-failed", "legacy-abandoned-cancel"} {
+	for _, loss := range []string{"none", "admission", "replacement", "penalty-waiver", "batch", "monthly", "create-lost-response", "create-denied", "reconciliation-backoff", "expired-action-replay", "overlap-single-batch", "overlap-batch-batch", "release-observation-race", "allocation-mismatch", "stale-entitlement", "stale-customer", "stale-currency", "stale-charge", "post-claim-charge", "post-claim-customer", "post-claim-principal", "post-claim-installment-status", "post-claim-invariants", "create-explicit-retry", "create-ambiguous-no-intent", "receipt-conflict", "post-replacement-reversal", "aggregate-stale", "receipt-race-exact", "receipt-race-conflict", "legacy-block-canceled", "legacy-block-failed", "legacy-abandoned-cancel"} {
 		t.Run(loss, func(t *testing.T) { exerciseCollectionSepLifecycle(t, loss) })
 	}
 }
 
 type lostCollectionCommand struct {
 	extcollection.Client
-	prepareError      error
-	prepareCalls      atomic.Int32
+	createError       error
+	createCalls       atomic.Int32
 	sourceCalls       atomic.Int32
 	getCalls          atomic.Int32
 	lateAction        *extcollection.Result
-	losePrepare       bool
-	loseStart         bool
+	loseCreate        bool
 	loseAdmission     bool
 	loseReplacement   bool
 	corruptPosting    string
-	startError        error
-	startCalls        int
 	failGet           bool
 	aggregateOverride int64
 }
@@ -105,28 +105,14 @@ func (c *lostCollectionCommand) GetBySource(ctx context.Context, id uuid.UUID) (
 	return c.Client.GetBySource(ctx, id)
 }
 
-func (c *lostCollectionCommand) Prepare(ctx context.Context, plan collectionpayment.Plan, key string) (extcollection.Result, error) {
-	c.prepareCalls.Add(1)
-	if c.prepareError != nil {
-		return extcollection.Result{}, c.prepareError
+func (c *lostCollectionCommand) Create(ctx context.Context, input extcollection.CreateInput) (extcollection.Result, error) {
+	c.createCalls.Add(1)
+	if c.createError != nil {
+		return extcollection.Result{}, c.createError
 	}
-
-	result, err := c.Client.Prepare(ctx, plan, key)
-	if err == nil && c.losePrepare {
-		c.losePrepare = false
-		return extcollection.Result{}, context.DeadlineExceeded
-	}
-	return result, err
-}
-
-func (c *lostCollectionCommand) Start(ctx context.Context, id, key, provider string, urls extcollection.ReturnURLs, revision int64) (extcollection.Result, error) {
-	c.startCalls++
-	if c.startError != nil {
-		return extcollection.Result{}, c.startError
-	}
-	result, err := c.Client.Start(ctx, id, key, provider, urls, revision)
-	if err == nil && c.loseStart {
-		c.loseStart = false
+	result, err := c.Client.Create(ctx, input)
+	if err == nil && c.loseCreate {
+		c.loseCreate = false
 		return extcollection.Result{}, context.DeadlineExceeded
 	}
 	return result, err
@@ -175,40 +161,35 @@ func (c concurrentCollectionObservation) GetByID(ctx context.Context, id string)
 	}
 }
 
-// releaseStartBarrier pauses both distinct financial RPCs at the external
-// boundary. FC, not request goroutine ordering, arbitrates the winner.
-type releaseStartBarrier struct {
-	extcollection.Client
-	ready   chan<- struct{}
-	proceed <-chan struct{}
-}
-
-func (c releaseStartBarrier) wait(ctx context.Context) error {
-	select {
-	case c.ready <- struct{}{}:
-	case <-ctx.Done():
-		return ctx.Err()
+// seedLocalCollectionClaim simulates a crash after the real local admission
+// transaction and before the first dispatch token is committed. The fixture
+// constructs the same immutable command; it does not create an FC payment.
+func seedLocalCollectionClaim(t *testing.T, f *fixture, plan collectionpayment.Plan, key string, at time.Time) {
+	t.Helper()
+	snapshot, err := plan.CanonicalSnapshot()
+	require.NoError(t, err)
+	digest := sha256.Sum256(snapshot)
+	command := struct {
+		BatchID        uuid.UUID                `json:"batch_id"`
+		Key            string                   `json:"key"`
+		SnapshotSHA256 string                   `json:"snapshot_sha256"`
+		Provider       string                   `json:"provider"`
+		URLs           extcollection.ReturnURLs `json:"urls"`
+	}{plan.ID, key, hex.EncodeToString(digest[:]), "sep", fixtureCollectionURLs()}
+	body, err := json.Marshal(command)
+	require.NoError(t, err)
+	hash := sha256.Sum256(body)
+	row := repo.RepaymentBatchRow{ID: plan.ID, CustomerID: plan.CustomerID, ExternalCustomerID: plan.ExternalCustomerID, IdempotencyKey: key, Snapshot: snapshot, Currency: plan.Currency, TotalAmountMinor: plan.TotalMinor, Status: model.CreatedRepaymentBatchStatus, NextReconciliationAt: &at, CreatedAt: at, UpdatedAt: at, CreateRequest: body, CreateFingerprint: "sha256:" + hex.EncodeToString(hash[:])}
+	ids := make([]model.InstallmentID, 0, len(plan.Items))
+	for _, item := range plan.Items {
+		ids = append(ids, item.InstallmentID)
 	}
-	select {
-	case <-c.proceed:
-		return nil
-	case <-ctx.Done():
-		return ctx.Err()
-	}
-}
-
-func (c releaseStartBarrier) Start(ctx context.Context, id, key, provider string, urls extcollection.ReturnURLs, revision int64) (extcollection.Result, error) {
-	if err := c.wait(ctx); err != nil {
-		return extcollection.Result{}, err
-	}
-	return c.Client.Start(ctx, id, key, provider, urls, revision)
-}
-
-func (c releaseStartBarrier) ReleaseUnstarted(ctx context.Context, in extcollection.ReleaseInput) (extcollection.ReleaseReceipt, error) {
-	if err := c.wait(ctx); err != nil {
-		return extcollection.ReleaseReceipt{}, err
-	}
-	return c.Client.ReleaseUnstarted(ctx, in)
+	require.NoError(t, f.pool.Conn(f.ctx, func(ctx context.Context, conn repo.Conn) error {
+		return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
+			_, err := repaymentbatchrp.New().Tx(tx).Create(ctx, row, ids, time.UTC)
+			return err
+		})
+	}))
 }
 
 func exerciseCollectionSepLifecycle(t *testing.T, loss string) {
@@ -233,7 +214,11 @@ FROM contracts c JOIN customer_profiles p ON p.id=c.customer_id JOIN merchant_pr
 	// the same authorized fixture economics into simulated FC recognition.
 	commission := (principal*300 + 5000) / 10000
 	f.exec(t, insertPayoutQuoteSQL, f.contract, commission)
-	fc, err := financialcorefake.New(financialcorefake.Config{}, clk)
+	outcome := ""
+	if strings.HasPrefix(loss, "overlap-") || loss == "release-observation-race" {
+		outcome = "starting"
+	}
+	fc, err := financialcorefake.New(financialcorefake.Config{CollectionOutcome: outcome}, clk)
 	require.NoError(t, err)
 	entitlement, err := fc.RecordMerchantEntitlement(ctx, extcheckout.RecordMerchantEntitlementInput{
 		SourceType: "bnpl_contract", SourceID: f.contract.String(), ExternalMerchantID: merchant.String(),
@@ -317,7 +302,7 @@ VALUES($1,$2,$3,'applied',$4,'IRR','customer','platform','collection-policy','1'
 		installmentchargerp.New(), creditaccountrp.New(), paymentattemptrp.New(), batches, ids, clk)
 	require.NoError(t, err)
 	reassessments := 0
-	client := &lostCollectionCommand{Client: fc, losePrepare: loss == "prepare", loseStart: loss == "start", loseAdmission: loss == "admission", loseReplacement: loss == "replacement"}
+	client := &lostCollectionCommand{Client: fc, loseCreate: loss == "create-lost-response", loseAdmission: loss == "admission", loseReplacement: loss == "replacement"}
 	uc, err := repaymentbatchuc.New(f.pool, batches, client, financialcommandexecutionrp.New(), customerprofilerp.New(),
 		installmentrp.New(), contractrp.New(), creditaccountrp.New(), merchantprofilerp.New(), installmentchargerp.New(),
 		ids, applier, clk, func(context.Context, model.CustomerID) error { reassessments++; return nil })
@@ -348,11 +333,11 @@ VALUES($1,$2,$3,'applied',$4,'IRR','customer','platform','collection-policy','1'
 		}))
 		if loss == "legacy-abandoned-cancel" {
 			require.Empty(t, pending)
-			_, err := uc.PrepareDurably(ctx, plan, "legacy-claim")
+			_, err := uc.CreateDurably(ctx, fixtureCollectionInput(plan, "legacy-claim"))
 			require.NoError(t, err, "the existing conclusive never-dispatched exception remains valid")
 		} else {
 			assert.Equal(t, []model.InstallmentID{model.InstallmentID(f.installment)}, pending)
-			_, err := uc.PrepareDurably(ctx, plan, "legacy-claim")
+			_, err := uc.CreateDurably(ctx, fixtureCollectionInput(plan, "legacy-claim"))
 			assert.Error(t, err, "unresolved legacy attempt must block new Collection")
 			var active int
 			require.NoError(t, f.pool.Pool.QueryRow(ctx, "SELECT count(*) FROM repayment_batch_installment_claims WHERE batch_id=$1 AND released_at IS NULL", plan.ID).Scan(&active))
@@ -386,7 +371,7 @@ VALUES($1,$2,'late_fee','applied',20,'IRR','customer','platform','collection-pol
 		allocation.EntitlementReference = item.MerchantEntitlementID.String()
 		allocation.RecognitionReference = item.MerchantEntitlementID.String()
 		require.NoError(t, plan.Validate())
-		_, err := uc.PrepareDurably(ctx, plan, loss)
+		_, err := uc.CreateDurably(ctx, fixtureCollectionInput(plan, loss))
 		require.Error(t, err)
 		var batches, claims int
 		require.NoError(t, f.pool.Pool.QueryRow(ctx, "SELECT count(*) FROM repayment_batches WHERE id=$1", plan.ID).Scan(&batches))
@@ -398,17 +383,17 @@ VALUES($1,$2,'late_fee','applied',20,'IRR','customer','platform','collection-pol
 		return
 	}
 	if strings.HasPrefix(loss, "overlap-") {
-		verifyOverlappingCollectionPlans(t, f, uc, fc, plan, model.ExternalSubjectID(subject), loss == "overlap-single-batch")
+		verifyOverlappingCollectionPlans(t, f, uc, fc, plan, clk, loss == "overlap-single-batch")
 		return
 	}
-	if loss == "prepare-denied" {
+	if loss == "create-denied" {
 		resolver := repaymentbatchuc.NewPrincipalFinancialInstructionsResolver()
 		uc.WithFinancialInstructionsResolver(resolver)
-		client.prepareError = extcheckout.NewFailure(extcheckout.FailureClassPermanentInvalidInput, cerr.InvalidArgument(assert.AnError))
-		_, createErr := uc.CreateForCustomer(ctx, model.ExternalSubjectID(subject), []model.InstallmentID{model.InstallmentID(f.installment)}, "denied-prepare")
-		assert.Error(t, createErr, "a deterministic invalid Prepare must not become an API success")
+		client.createError = extcheckout.NewFailure(extcheckout.FailureClassPermanentInvalidInput, cerr.InvalidArgument(assert.AnError))
+		_, createErr := uc.CreateForCustomer(ctx, model.ExternalSubjectID(subject), []model.InstallmentID{model.InstallmentID(f.installment)}, "denied-create", "sep", fixtureCollectionURLs())
+		assert.Error(t, createErr, "a deterministic invalid Create must not become an API success")
 		var id uuid.UUID
-		require.NoError(t, f.pool.Pool.QueryRow(ctx, "SELECT id FROM repayment_batches WHERE idempotency_key='denied-prepare'").Scan(&id))
+		require.NoError(t, f.pool.Pool.QueryRow(ctx, "SELECT id FROM repayment_batches WHERE idempotency_key='denied-create'").Scan(&id))
 		var due time.Time
 		var generation, failureCount int64
 		var reason string
@@ -427,7 +412,7 @@ VALUES($1,$2,'late_fee','applied',20,'IRR','customer','platform','collection-pol
 		require.Zero(t, generation)
 		require.Zero(t, failureCount)
 		require.Nil(t, retryReason)
-		require.Equal(t, "prepare_permanent_invalid_input", reason)
+		require.Equal(t, "create_permanent_invalid_input", reason)
 		require.True(t, due.Equal(now.Add(5*time.Minute)))
 		sourceCalls := client.sourceCalls.Load()
 
@@ -443,8 +428,8 @@ VALUES($1,$2,'late_fee','applied',20,'IRR','customer','platform','collection-pol
 			require.Equal(t, principal, exposure)
 			require.Zero(t, settlements)
 			require.Nil(t, financialID)
-			require.EqualValues(t, 1, client.prepareCalls.Load())
-			require.Equal(t, "prepare_permanent_invalid_input", reason)
+			require.EqualValues(t, 1, client.createCalls.Load())
+			require.Equal(t, "create_permanent_invalid_input", reason)
 		}
 		assertUnresolved()
 		for attempt := int64(1); attempt <= 2; attempt++ {
@@ -474,56 +459,92 @@ VALUES($1,$2,'late_fee','applied',20,'IRR','customer','platform','collection-pol
 		}
 		return
 	}
-	var preparedEvidence extcollection.Result
-	if loss == "prepare" {
-		_, err := uc.PrepareDurably(ctx, plan, "prepare-operation")
-		require.Error(t, err)
-		preparedEvidence, err = fc.GetBySource(ctx, plan.ID)
-		require.NoError(t, err)
-		require.NotEmpty(t, preparedEvidence.CollectionPaymentID)
-		uc = restart()
-		recovered, err := uc.Reconcile(ctx, plan.ID)
-		require.NoError(t, err)
-		require.Equal(t, preparedEvidence.CollectionPaymentID, recovered.CollectionPaymentID)
-	}
-	prepared, err := uc.PrepareDurably(ctx, plan, "prepare-operation")
-	require.NoError(t, err)
-	replay, err := uc.PrepareDurably(ctx, plan, "prepare-operation")
-	require.NoError(t, err)
-	require.Equal(t, prepared.CollectionPaymentID, replay.CollectionPaymentID)
-	if loss == "prepare" {
-		require.Equal(t, preparedEvidence.CollectionPaymentID, prepared.CollectionPaymentID)
-		require.Equal(t, preparedEvidence.SnapshotRevision, prepared.SnapshotRevision)
-	}
-	urls := extcollection.ReturnURLs{Success: "https://local.test/success", Failure: "https://local.test/failure", Cancel: "https://local.test/cancel"}
 	owner := model.ExternalSubjectID(subject)
-	if strings.HasPrefix(loss, "post-prepare-") && loss != "post-prepare-invariants" {
+	urls := fixtureCollectionURLs()
+	key := "create-operation"
+	input := fixtureCollectionInput(plan, key)
+	if strings.HasPrefix(loss, "post-claim-") && loss != "post-claim-invariants" {
+		seedLocalCollectionClaim(t, f, plan, key, fixed.Now())
 		switch loss {
-		case "post-prepare-charge":
+		case "post-claim-charge":
 			f.exec(t, `INSERT INTO installment_charges(id,installment_id,charge_type,charge_status,amount_minor,currency,payer_type,recipient_type,policy_id,policy_version,assessed_at,metadata)
 VALUES($1,$2,'late_fee','applied',20,'IRR','customer','platform','collection-policy','1',$3,'{}')`, uuid.New(), f.installment, now)
-		case "post-prepare-customer":
+		case "post-claim-customer":
 			f.exec(t, `UPDATE customer_profiles SET status='deactivated' WHERE id=$1`, f.customer)
-		case "post-prepare-principal":
+		case "post-claim-principal":
 			f.exec(t, `UPDATE installments SET principal_amount_minor=principal_amount_minor+1,total_amount_minor=total_amount_minor+1 WHERE id=$1`, f.installment)
-		case "post-prepare-installment-status":
+		case "post-claim-installment-status":
 			f.exec(t, `UPDATE installments SET status='canceled' WHERE id=$1`, f.installment)
-		default:
-			t.Fatal("unrecognized post-Prepare mutation")
 		}
-		result, startErr := uc.StartForCustomer(ctx, owner, plan.ID, "first-start", "sep", urls)
-		assert.Error(t, startErr, "changed financial or eligibility facts must not authorize first Start")
-		assert.Empty(t, result.PaymentLink)
-		assert.Zero(t, client.startCalls, "no financial Start dispatch on stale facts")
-		var key *string
+		result, err := uc.Reconcile(ctx, plan.ID)
+		require.Error(t, err, "changed facts cannot authorize first Create")
+		require.Empty(t, result.PaymentLink)
+		require.Zero(t, client.createCalls.Load())
 		var active int
-		require.NoError(t, f.pool.Pool.QueryRow(ctx, "SELECT start_idempotency_key FROM repayment_batches WHERE id=$1", plan.ID).Scan(&key))
-		require.Nil(t, key, "must not persist dispatch authority for stale debt")
 		require.NoError(t, f.pool.Pool.QueryRow(ctx, "SELECT count(*) FROM repayment_batch_installment_claims WHERE batch_id=$1 AND released_at IS NULL", plan.ID).Scan(&active))
 		require.Equal(t, 1, active, "no local release without FC proof")
 		return
 	}
-	if loss == "post-prepare-invariants" {
+	if loss == "create-explicit-retry" || loss == "create-ambiguous-no-intent" {
+		class := extcheckout.FailureClassPermanentFailedPrecondition
+		if loss == "create-ambiguous-no-intent" {
+			class = extcheckout.FailureClassAmbiguous
+		}
+		client.createError = extcheckout.NewFailure(class, context.DeadlineExceeded)
+		_, err := uc.CreateDurably(ctx, input)
+		require.Error(t, err)
+		var reason, status string
+		var claims, settlements, exposure int
+		require.NoError(t, f.pool.Pool.QueryRow(ctx, `SELECT status,COALESCE(last_reason_code,'') FROM repayment_batches WHERE id=$1`, plan.ID).Scan(&status, &reason))
+		require.Equal(t, "reconciling", status)
+		require.Equal(t, "create_"+string(class), reason)
+		require.NoError(t, f.pool.Pool.QueryRow(ctx, `SELECT count(*) FROM repayment_batch_installment_claims WHERE batch_id=$1 AND released_at IS NULL`, plan.ID).Scan(&claims))
+		require.Equal(t, 1, claims)
+		require.NoError(t, f.pool.Pool.QueryRow(ctx, `SELECT count(*) FROM repayment_batch_settlements WHERE batch_id=$1`, plan.ID).Scan(&settlements))
+		require.Zero(t, settlements)
+		require.NoError(t, f.pool.Pool.QueryRow(ctx, `SELECT exposure_amount_minor FROM credit_accounts WHERE id=$1`, account).Scan(&exposure))
+		require.Equal(t, principal, exposure)
+		_, err = fc.GetBySource(ctx, plan.ID)
+		require.Error(t, err)
+		client.createError = nil
+		if loss == "create-explicit-retry" {
+			_, err = uc.Reconcile(ctx, plan.ID)
+			require.Error(t, err)
+			require.EqualValues(t, 1, client.createCalls.Load())
+			_, err = uc.RetryInitialForCustomer(ctx, owner, plan.ID, "other-key")
+			require.Error(t, err)
+			result, err := uc.RetryInitialForCustomer(ctx, owner, plan.ID, key)
+			require.NoError(t, err)
+			require.NotEmpty(t, result.PaymentIntentID)
+		} else {
+			result, err := uc.Reconcile(ctx, plan.ID)
+			require.NoError(t, err)
+			require.NotEmpty(t, result.PaymentIntentID)
+		}
+		require.EqualValues(t, 2, client.createCalls.Load())
+		return
+	}
+	var original extcollection.Result
+	if loss == "create-lost-response" {
+		_, err := uc.CreateDurably(ctx, input)
+		require.Error(t, err)
+		accepted, err := fc.GetBySource(ctx, plan.ID)
+		require.NoError(t, err)
+		uc = restart()
+		original, err = uc.Reconcile(ctx, plan.ID)
+		require.NoError(t, err)
+		require.Equal(t, accepted.CollectionPaymentID, original.CollectionPaymentID)
+		require.Equal(t, accepted.PaymentIntentID, original.PaymentIntentID)
+		require.Equal(t, accepted.PaymentAttemptID, original.PaymentAttemptID)
+	} else {
+		original, err = uc.CreateDurably(ctx, input)
+		require.NoError(t, err)
+	}
+	replay, err := uc.CreateDurably(ctx, input)
+	require.NoError(t, err)
+	require.Equal(t, original.CollectionPaymentID, replay.CollectionPaymentID)
+	require.Equal(t, original.PaymentIntentID, replay.PaymentIntentID)
+	if loss == "post-claim-invariants" {
 		// Existing schema guards forbid changing these authoritative facts;
 		// no trigger or privilege is disabled to simulate an impossible state.
 		for _, statement := range []struct {
@@ -541,22 +562,13 @@ VALUES($1,$2,'late_fee','applied',20,'IRR','customer','platform','collection-pol
 		// Nonfinancial presentation changes remain permitted. The accepted
 		// amount, identity and eligibility have not changed.
 		f.exec(t, `UPDATE merchant_profiles SET display_name='updated presentation' WHERE external_merchant_id=$1`, merchant)
-		result, err := uc.StartForCustomer(ctx, owner, plan.ID, "first-start", "sep", urls)
+		view, err := uc.GetForCustomer(ctx, owner, plan.ID)
 		require.NoError(t, err)
-		require.NotEmpty(t, result.PaymentLink)
-		require.Equal(t, 1, client.startCalls)
+		require.NotEmpty(t, view.RedirectURL)
+		require.EqualValues(t, 1, client.createCalls.Load())
 		return
 	}
 	if loss == "reconciliation-backoff" {
-		original, err := uc.StartForCustomer(
-			ctx,
-			owner,
-			plan.ID,
-			"backoff-start",
-			"sep",
-			urls,
-		)
-		require.NoError(t, err)
 		require.NotEmpty(t, original.PaymentLink)
 		client.failGet = true
 		var due time.Time
@@ -616,145 +628,58 @@ VALUES($1,$2,'late_fee','applied',20,'IRR','customer','platform','collection-pol
 		return
 	}
 	if loss == "expired-action-replay" {
-		result, err := uc.StartForCustomer(ctx, owner, plan.ID, "first-start", "sep", urls)
-		require.NoError(t, err)
-		require.NotEmpty(t, result.PaymentLink, "a genuine current action must remain visible")
-		// Simulate an already fetched FC observation returning late. Its exact
-		// accepted snapshot, financial identity and aggregate revision are real.
-		client.lateAction = &result
+		require.NotEmpty(t, original.PaymentLink)
+		client.lateAction = &original
 		fixed.Time = fixed.Time.Add(11 * time.Minute)
 		view, err := uc.GetForCustomer(ctx, owner, plan.ID)
 		require.NoError(t, err)
-		require.Empty(t, view.RedirectURL, "GET already suppresses the expired action")
-		replayed, err := uc.StartForCustomer(ctx, owner, plan.ID, "first-start", "sep", urls)
+		require.Empty(t, view.RedirectURL)
+		replay, err := uc.CreateDurably(ctx, input)
 		require.NoError(t, err)
-		assert.Empty(t, replayed.PaymentLink, "exact Start replay must apply the same expiry gate as GET")
-		require.Equal(t, 1, client.startCalls, "the previous authorized Start must not be sent again")
+		require.Empty(t, replay.PaymentLink)
+		require.EqualValues(t, 1, client.createCalls.Load())
 		return
 	}
-	if loss == "release-start-race" {
+	if loss == "release-observation-race" {
+		fixed.Time = fixed.Time.Add(10 * time.Minute)
 		ready, proceed := make(chan struct{}, 2), make(chan struct{})
-		shared := releaseStartBarrier{Client: fc, ready: ready, proceed: proceed}
-		racingUC, err := repaymentbatchuc.New(f.pool, batches, shared, financialcommandexecutionrp.New(), customerprofilerp.New(),
-			installmentrp.New(), contractrp.New(), creditaccountrp.New(), merchantprofilerp.New(), installmentchargerp.New(),
-			ids, applier, clk, func(context.Context, model.CustomerID) error { return nil })
+		shared := concurrentCollectionObservation{Client: fc, ready: ready, proceed: proceed}
+		racingUC, err := repaymentbatchuc.New(f.pool, batches, shared, financialcommandexecutionrp.New(), customerprofilerp.New(), installmentrp.New(), contractrp.New(), creditaccountrp.New(), merchantprofilerp.New(), installmentchargerp.New(), ids, applier, clk, func(context.Context, model.CustomerID) error { return nil })
 		require.NoError(t, err)
 		raceCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
 		defer cancel()
-		startDone, releaseDone := make(chan error, 1), make(chan error, 1)
-		go func() {
-			_, err := racingUC.StartForCustomer(raceCtx, owner, plan.ID, "race-start", "sep", urls)
-			startDone <- err
-		}()
-		go func() { _, err := racingUC.ReleaseForCustomer(raceCtx, owner, plan.ID); releaseDone <- err }()
+		done := make(chan error, 2)
+		for i := 0; i < 2; i++ {
+			go func() { _, err := racingUC.Reconcile(raceCtx, plan.ID); done <- err }()
+		}
 		for i := 0; i < 2; i++ {
 			select {
 			case <-ready:
 			case <-raceCtx.Done():
-				t.Fatal("both financial operations must reach the barrier")
+				t.Fatal("both observations must reach barrier")
 			}
 		}
 		close(proceed)
-		startErr, releaseErr := <-startDone, <-releaseDone
-		require.True(t, startErr == nil || releaseErr == nil, "at least one FC operation succeeds: start=%v release=%v", startErr, releaseErr)
-		remote, err := fc.GetByID(ctx, prepared.CollectionPaymentID)
+		require.NoError(t, <-done)
+		require.NoError(t, <-done)
+		remote, err := fc.GetByID(ctx, original.CollectionPaymentID)
 		require.NoError(t, err)
-		_, err = uc.Reconcile(ctx, plan.ID)
-		require.NoError(t, err)
+		require.NoError(t, remote.ValidateReleaseEvidence())
+		require.Equal(t, original.PaymentIntentID, remote.PaymentIntentID)
 		var claims, settlements, exposure int
 		require.NoError(t, f.pool.Pool.QueryRow(ctx, `SELECT count(*) FROM repayment_batch_installment_claims WHERE batch_id=$1 AND released_at IS NULL`, plan.ID).Scan(&claims))
 		require.NoError(t, f.pool.Pool.QueryRow(ctx, `SELECT count(*) FROM repayment_batch_settlements WHERE batch_id=$1`, plan.ID).Scan(&settlements))
 		require.NoError(t, f.pool.Pool.QueryRow(ctx, `SELECT exposure_amount_minor FROM credit_accounts WHERE id=$1`, account).Scan(&exposure))
-		if remote.Status == extcollection.Released {
-			require.Error(t, startErr)
-			require.Empty(t, remote.PaymentIntentID)
-			require.Zero(t, claims)
-		} else {
-			require.Error(t, releaseErr)
-			require.NotEmpty(t, remote.PaymentIntentID)
-			require.Equal(t, 1, claims)
-		}
-		require.Equal(t, 0, settlements)
-		require.Equal(t, principal, exposure)
-		return
-	}
-	if loss == "start-denied" || loss == "start-unavailable-no-intent" {
-		class := extcheckout.FailureClassPermanentFailedPrecondition
-		if loss == "start-unavailable-no-intent" {
-			class = extcheckout.FailureClassAmbiguous
-		}
-		client.startError = extcheckout.NewFailure(class, context.DeadlineExceeded)
-		_, err := uc.StartForCustomer(ctx, owner, plan.ID, "start-operation", "sep", urls)
-		require.Error(t, err)
-		var reason, status string
-		var claims, settlements, exposure int
-		require.NoError(t, f.pool.Pool.QueryRow(ctx, `SELECT status,COALESCE(last_reason_code,'') FROM repayment_batches WHERE id=$1`, plan.ID).Scan(&status, &reason))
-		require.Equal(t, "reconciling", status)
-		require.Equal(t, "start_"+string(class), reason)
-		require.NoError(t, f.pool.Pool.QueryRow(ctx, `SELECT count(*) FROM repayment_batch_installment_claims WHERE batch_id=$1 AND released_at IS NULL`, plan.ID).Scan(&claims))
-		require.Equal(t, 1, claims)
-		require.NoError(t, f.pool.Pool.QueryRow(ctx, `SELECT count(*) FROM repayment_batch_settlements WHERE batch_id=$1`, plan.ID).Scan(&settlements))
+		require.Zero(t, claims)
 		require.Zero(t, settlements)
-		require.NoError(t, f.pool.Pool.QueryRow(ctx, `SELECT exposure_amount_minor FROM credit_accounts WHERE id=$1`, account).Scan(&exposure))
 		require.Equal(t, principal, exposure)
-		observed, observedErr := fc.GetByID(ctx, prepared.CollectionPaymentID)
-		require.NoError(t, observedErr)
-		require.Empty(t, observed.PaymentIntentID)
-		if loss == "start-denied" {
-			_, err = uc.Reconcile(ctx, plan.ID)
-			require.NoError(t, err)
-			require.Equal(t, 1, client.startCalls, "permanent dependency rejection must not automatically send another Start")
-			// Explicit same-key retry after correcting runtime readiness is allowed;
-			// a different identity is not.
-			client.startError = nil
-			_, err = uc.StartForCustomer(ctx, owner, plan.ID, "other-key", "sep", urls)
-			require.Error(t, err)
-			result, err := uc.StartForCustomer(ctx, owner, plan.ID, "start-operation", "sep", urls)
-			require.NoError(t, err)
-			require.NotEmpty(t, result.PaymentIntentID)
-			require.Equal(t, 2, client.startCalls)
-			_, err = uc.ReleaseForCustomer(ctx, owner, plan.ID)
-			require.Error(t, err)
-		} else {
-			// A timeout alone cannot release; a separate authoritative Get and
-			// successful atomic Release of a never-bound snapshot can.
-			client.startError = nil
-			client.failGet = true
-			_, err := uc.ReleaseForCustomer(ctx, owner, plan.ID)
-			require.Error(t, err)
-			require.NoError(t, f.pool.Pool.QueryRow(ctx, `SELECT count(*) FROM repayment_batch_installment_claims WHERE batch_id=$1 AND released_at IS NULL`, plan.ID).Scan(&claims))
-			require.Equal(t, 1, claims, "timeout does not establish absence of an FC intent")
-			client.failGet = false
-			released, err := uc.ReleaseForCustomer(ctx, owner, plan.ID)
-			require.NoError(t, err)
-			require.Equal(t, model.ReleasedRepaymentBatchStatus, released.Status)
-			require.NoError(t, f.pool.Pool.QueryRow(ctx, `SELECT count(*) FROM repayment_batch_installment_claims WHERE batch_id=$1 AND released_at IS NULL`, plan.ID).Scan(&claims))
-			require.Zero(t, claims)
-		}
 		return
 	}
-	var startedEvidence extcollection.Result
-	if loss == "start" {
-		_, err := uc.StartForCustomer(ctx, owner, plan.ID, "start-operation", "sep", urls)
-		require.Error(t, err)
-		startedEvidence, err = fc.GetBySource(ctx, plan.ID)
-		require.NoError(t, err)
-		require.NotEmpty(t, startedEvidence.PaymentIntentID)
-		uc = restart()
-		recovered, err := uc.Reconcile(ctx, plan.ID)
-		require.NoError(t, err)
-		require.Equal(t, startedEvidence.PaymentIntentID, recovered.PaymentIntentID)
-		require.Equal(t, startedEvidence.PaymentAttemptID, recovered.PaymentAttemptID)
-	}
-	original, err := uc.StartForCustomer(ctx, owner, plan.ID, "start-operation", "sep", urls)
+	// An active, bound payment cannot be released by local inference.
+	observed, err := uc.Reconcile(ctx, plan.ID)
 	require.NoError(t, err)
-	if loss == "start" {
-		require.Equal(t, startedEvidence.PaymentIntentID, original.PaymentIntentID)
-		require.Equal(t, startedEvidence.PaymentAttemptID, original.PaymentAttemptID)
-	}
-	// An already started snapshot cannot be released, even with the same owner.
-	_, err = uc.ReleaseForCustomer(ctx, owner, plan.ID)
-	require.Error(t, err)
+	require.NotEqual(t, extcollection.Released, observed.Status)
+
 	require.NoError(t, fc.SetCollectionSEPVerifyEvidence(original.CollectionPaymentID, original.PaymentIntentID,
 		original.PaymentAttemptID, financialcorefake.SEPVerifyEvidence{NeverDispatched: true}))
 	selection := repaymentbatchuc.SepRetrySelection{SelectionID: repaymentbatchuc.CollectionRetrySelectionID(original),
@@ -787,8 +712,9 @@ VALUES($1,$2,'late_fee','applied',20,'IRR','customer','platform','collection-pol
 	require.NotEqual(t, original.PaymentIntentID, replacement.PaymentIntentID)
 	_, err = uc.RetryForCustomer(ctx, owner, plan.ID, "competing", selection, urls)
 	require.Error(t, err)
-	_, err = uc.ReleaseForCustomer(ctx, owner, plan.ID)
-	require.Error(t, err)
+	observed, err = uc.Reconcile(ctx, plan.ID)
+	require.NoError(t, err)
+	require.NotEqual(t, extcollection.Released, observed.Status)
 	var exposure uint64
 	require.NoError(t, f.pool.Pool.QueryRow(ctx, "SELECT exposure_amount_minor FROM credit_accounts WHERE id=$1", account).Scan(&exposure))
 	require.EqualValues(t, principal, exposure, "replacement alone is not accounting")
@@ -990,7 +916,7 @@ JOIN repayment_batch_settlements s ON s.batch_id=b.id WHERE b.id=$1`, plan.ID).S
 // Concurrent roots contend for the same actual installment. Only the winner
 // persists claims and reaches FC; a committed release allows the losing root
 // to prepare later without changing the debt or creating a payment intent.
-func verifyOverlappingCollectionPlans(t *testing.T, f *fixture, uc *repaymentbatchuc.UseCase, fc *financialcorefake.Client, plan collectionpayment.Plan, owner model.ExternalSubjectID, single bool) {
+func verifyOverlappingCollectionPlans(t *testing.T, f *fixture, uc *repaymentbatchuc.UseCase, fc *financialcorefake.Client, plan collectionpayment.Plan, clk *clock.Fixed, single bool) {
 	t.Helper()
 	other := plan
 	other.ID = uuid.New()
@@ -1009,7 +935,7 @@ func verifyOverlappingCollectionPlans(t *testing.T, f *fixture, uc *repaymentbat
 	for _, candidate := range []outcome{{plan: plan, key: "first-root"}, {plan: other, key: "second-root"}} {
 		go func(candidate outcome) {
 			<-start
-			candidate.value, candidate.err = uc.PrepareDurably(f.ctx, candidate.plan, candidate.key)
+			candidate.value, candidate.err = uc.CreateDurably(f.ctx, fixtureCollectionInput(candidate.plan, candidate.key))
 			done <- candidate
 		}(candidate)
 	}
@@ -1028,21 +954,22 @@ func verifyOverlappingCollectionPlans(t *testing.T, f *fixture, uc *repaymentbat
 	require.Equal(t, 1, durableRoots)
 	require.NoError(t, f.pool.Pool.QueryRow(f.ctx, `SELECT count(*) FROM repayment_batch_installment_claims WHERE released_at IS NULL AND batch_id IN($1,$2)`, plan.ID, other.ID).Scan(&activeClaims))
 	require.Equal(t, len(a.plan.Items), activeClaims)
-	released, err := uc.ReleaseForCustomer(f.ctx, owner, a.plan.ID)
+	clk.Time = clk.Time.Add(10 * time.Minute)
+	released, err := uc.Reconcile(f.ctx, a.plan.ID)
 	require.NoError(t, err)
-	require.Equal(t, model.ReleasedRepaymentBatchStatus, released.Status)
-	replayed, err := uc.ReleaseForCustomer(f.ctx, owner, a.plan.ID)
-	require.NoError(t, err)
-	require.Equal(t, released.Status, replayed.Status)
-	prepared, err := uc.PrepareDurably(f.ctx, b.plan, b.key)
+	require.NoError(t, released.ValidateReleaseEvidence())
+	require.Equal(t, a.value.PaymentIntentID, released.PaymentIntentID)
+	prepared, err := uc.CreateDurably(f.ctx, fixtureCollectionInput(b.plan, b.key))
 	require.NoError(t, err)
 	require.NotEmpty(t, prepared.CollectionPaymentID)
 	require.NotEqual(t, a.value.CollectionPaymentID, prepared.CollectionPaymentID)
-	require.Empty(t, prepared.PaymentIntentID)
+	require.NotEqual(t, a.value.PaymentIntentID, prepared.PaymentIntentID)
 	require.NoError(t, f.pool.Pool.QueryRow(f.ctx, `SELECT count(*) FROM repayment_batch_installment_claims WHERE released_at IS NULL AND batch_id IN($1,$2)`, plan.ID, other.ID).Scan(&activeClaims))
 	require.Equal(t, len(b.plan.Items), activeClaims)
-	_, err = uc.ReleaseForCustomer(f.ctx, owner, b.plan.ID)
+	clk.Time = clk.Time.Add(10 * time.Minute)
+	retired, err := uc.Reconcile(f.ctx, b.plan.ID)
 	require.NoError(t, err)
+	require.NoError(t, retired.ValidateReleaseEvidence())
 
 	// Reverse the committed order: the cancellation state wins before a new
 	// repayment claim. The fixture only seeds the already committed state.
@@ -1051,7 +978,7 @@ cancellation_reason='customer_requested',cancellation_request_fingerprint=$2,can
 cancellation_financial_core_idempotency_key='cancel-before-claim',cancellation_tenant_id=$3,cancellation_context_id=$4 WHERE id=$1`, f.contract, "sha256:"+strings.Repeat("b", 64), uuid.New(), uuid.New())
 	candidate := plan
 	candidate.ID = uuid.New()
-	_, err = uc.PrepareDurably(f.ctx, candidate, "cancel-before-claim")
+	_, err = uc.CreateDurably(f.ctx, fixtureCollectionInput(candidate, "cancel-before-claim"))
 	require.Error(t, err)
 	_, err = fc.GetBySource(f.ctx, candidate.ID)
 	require.Error(t, err, "a committed cancellation must prevent new FC preparation")

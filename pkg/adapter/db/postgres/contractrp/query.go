@@ -6,6 +6,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/google/uuid"
+
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres"
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
@@ -297,6 +299,22 @@ RETURNING` + contractColumns
 }
 
 // GetByID returns a contract by id.
+// GetByIDs reads only the requested contracts.
+func GetByIDs[Q postgres.Queryer](ctx context.Context, q Q, ids []model.ContractID) ([]model.Contract, error) {
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	const query = `SELECT` + contractColumns + ` FROM contracts WHERE id=ANY($1) ORDER BY id`
+	return postgres.QueryAll[model.Contract](ctx, q, "get contracts by ids", query, ids)
+}
+
+// GetByCheckoutPaymentIDAndCustomerID returns a contract through the indexed
+// derived logical payment identifier without accepting unscoped identifiers.
+func GetByCheckoutPaymentIDAndCustomerID[Q postgres.Queryer](ctx context.Context, q Q, id uuid.UUID, customerID model.CustomerID) (model.Contract, error) {
+	const query = `SELECT` + contractColumns + ` FROM contracts WHERE checkout_payment_id=$1 AND customer_id=$2`
+	return postgres.QueryOne[model.Contract](ctx, q, "get owned contract by checkout payment id", query, id, customerID)
+}
+
 func GetByID[Q postgres.Queryer](
 	ctx context.Context,
 	q Q,
@@ -460,6 +478,15 @@ WHERE checkout_key = $1
 }
 
 // LockByID returns and locks a contract row for update.
+// LockByIDs locks contracts in stable identifier order.
+func LockByIDs[Q postgres.Queryer](ctx context.Context, q Q, ids []model.ContractID) ([]model.Contract, error) {
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	const query = `SELECT` + contractColumns + ` FROM contracts WHERE id=ANY($1) ORDER BY id FOR UPDATE`
+	return postgres.QueryAll[model.Contract](ctx, q, "lock contracts by ids", query, ids)
+}
+
 func LockByID[Q postgres.Queryer](
 	ctx context.Context,
 	q Q,

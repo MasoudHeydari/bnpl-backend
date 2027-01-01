@@ -86,13 +86,6 @@ func protectedRoutePermissions() []protectedRoutePermission {
 			Permission:  permission.CheckoutReturnDestinationsManageMerchant,
 		},
 		{
-			Method: http.MethodPost,
-			GinPath: "/api/v1/contracts/" + uuid.NewString() + "/installments/" +
-				uuid.NewString() + "/pay",
-			SwaggerPath: "/api/v1/contracts/{contract_id}/installments/{installment_id}/pay",
-			Permission:  permission.PaymentsStartSelf,
-		},
-		{
 			Method:      http.MethodGet,
 			GinPath:     "/api/v1/contracts",
 			SwaggerPath: "/api/v1/contracts",
@@ -112,32 +105,20 @@ func protectedRoutePermissions() []protectedRoutePermission {
 		},
 		{
 			Method:      http.MethodPost,
-			GinPath:     "/api/v1/repayment-batches",
-			SwaggerPath: "/api/v1/repayment-batches",
+			GinPath:     "/api/v1/repayments",
+			SwaggerPath: "/api/v1/repayments",
 			Permission:  permission.PaymentsStartSelf,
 		},
 		{
 			Method:      http.MethodGet,
-			GinPath:     "/api/v1/repayment-batches/" + uuid.NewString(),
-			SwaggerPath: "/api/v1/repayment-batches/{batch_id}",
+			GinPath:     "/api/v1/payments/" + uuid.NewString(),
+			SwaggerPath: "/api/v1/payments/{payment_id}",
 			Permission:  permission.PaymentsReadSelf,
 		},
 		{
 			Method:      http.MethodPost,
-			GinPath:     "/api/v1/repayment-batches/" + uuid.NewString() + "/start",
-			SwaggerPath: "/api/v1/repayment-batches/{batch_id}/start",
-			Permission:  permission.PaymentsStartSelf,
-		},
-		{
-			Method:      http.MethodPost,
-			GinPath:     "/api/v1/repayment-batches/" + uuid.NewString() + "/retry",
-			SwaggerPath: "/api/v1/repayment-batches/{batch_id}/retry",
-			Permission:  permission.PaymentsStartSelf,
-		},
-		{
-			Method:      http.MethodPost,
-			GinPath:     "/api/v1/repayment-batches/" + uuid.NewString() + "/release",
-			SwaggerPath: "/api/v1/repayment-batches/{batch_id}/release",
+			GinPath:     "/api/v1/payments/" + uuid.NewString() + "/retry",
+			SwaggerPath: "/api/v1/payments/{payment_id}/retry",
 			Permission:  permission.PaymentsStartSelf,
 		},
 		{

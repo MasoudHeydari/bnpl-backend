@@ -1161,6 +1161,74 @@ func (_c *InstallmentTxQueryer_ListByContractID_Call) RunAndReturn(run func(ctx 
 	return _c
 }
 
+// ListByContractIDs provides a mock function for the type InstallmentTxQueryer
+func (_mock *InstallmentTxQueryer) ListByContractIDs(ctx context.Context, ids []model.ContractID) ([]model.Installment, error) {
+	ret := _mock.Called(ctx, ids)
+
+	if len(ret) == 0 {
+		panic("no return value specified for ListByContractIDs")
+	}
+
+	var r0 []model.Installment
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, []model.ContractID) ([]model.Installment, error)); ok {
+		return returnFunc(ctx, ids)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, []model.ContractID) []model.Installment); ok {
+		r0 = returnFunc(ctx, ids)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).([]model.Installment)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, []model.ContractID) error); ok {
+		r1 = returnFunc(ctx, ids)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// InstallmentTxQueryer_ListByContractIDs_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ListByContractIDs'
+type InstallmentTxQueryer_ListByContractIDs_Call struct {
+	*mock.Call
+}
+
+// ListByContractIDs is a helper method to define mock.On call
+//   - ctx context.Context
+//   - ids []model.ContractID
+func (_e *InstallmentTxQueryer_Expecter) ListByContractIDs(ctx any, ids any) *InstallmentTxQueryer_ListByContractIDs_Call {
+	return &InstallmentTxQueryer_ListByContractIDs_Call{Call: _e.mock.On("ListByContractIDs", ctx, ids)}
+}
+
+func (_c *InstallmentTxQueryer_ListByContractIDs_Call) Run(run func(ctx context.Context, ids []model.ContractID)) *InstallmentTxQueryer_ListByContractIDs_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 []model.ContractID
+		if args[1] != nil {
+			arg1 = args[1].([]model.ContractID)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *InstallmentTxQueryer_ListByContractIDs_Call) Return(installments []model.Installment, err error) *InstallmentTxQueryer_ListByContractIDs_Call {
+	_c.Call.Return(installments, err)
+	return _c
+}
+
+func (_c *InstallmentTxQueryer_ListByContractIDs_Call) RunAndReturn(run func(ctx context.Context, ids []model.ContractID) ([]model.Installment, error)) *InstallmentTxQueryer_ListByContractIDs_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // ListByDecisionID provides a mock function for the type InstallmentTxQueryer
 func (_mock *InstallmentTxQueryer) ListByDecisionID(ctx context.Context, decisionID model.DecisionID) ([]model.Installment, error) {
 	ret := _mock.Called(ctx, decisionID)
@@ -2025,6 +2093,143 @@ func (_c *InstallmentTxQueryer_LockByID_Call) Return(installment model.Installme
 }
 
 func (_c *InstallmentTxQueryer_LockByID_Call) RunAndReturn(run func(ctx context.Context, installmentID model.InstallmentID) (model.Installment, error)) *InstallmentTxQueryer_LockByID_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// LockByIDs provides a mock function for the type InstallmentTxQueryer
+func (_mock *InstallmentTxQueryer) LockByIDs(ctx context.Context, ids []model.InstallmentID) ([]model.Installment, error) {
+	ret := _mock.Called(ctx, ids)
+
+	if len(ret) == 0 {
+		panic("no return value specified for LockByIDs")
+	}
+
+	var r0 []model.Installment
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, []model.InstallmentID) ([]model.Installment, error)); ok {
+		return returnFunc(ctx, ids)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, []model.InstallmentID) []model.Installment); ok {
+		r0 = returnFunc(ctx, ids)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).([]model.Installment)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, []model.InstallmentID) error); ok {
+		r1 = returnFunc(ctx, ids)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// InstallmentTxQueryer_LockByIDs_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'LockByIDs'
+type InstallmentTxQueryer_LockByIDs_Call struct {
+	*mock.Call
+}
+
+// LockByIDs is a helper method to define mock.On call
+//   - ctx context.Context
+//   - ids []model.InstallmentID
+func (_e *InstallmentTxQueryer_Expecter) LockByIDs(ctx any, ids any) *InstallmentTxQueryer_LockByIDs_Call {
+	return &InstallmentTxQueryer_LockByIDs_Call{Call: _e.mock.On("LockByIDs", ctx, ids)}
+}
+
+func (_c *InstallmentTxQueryer_LockByIDs_Call) Run(run func(ctx context.Context, ids []model.InstallmentID)) *InstallmentTxQueryer_LockByIDs_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 []model.InstallmentID
+		if args[1] != nil {
+			arg1 = args[1].([]model.InstallmentID)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *InstallmentTxQueryer_LockByIDs_Call) Return(installments []model.Installment, err error) *InstallmentTxQueryer_LockByIDs_Call {
+	_c.Call.Return(installments, err)
+	return _c
+}
+
+func (_c *InstallmentTxQueryer_LockByIDs_Call) RunAndReturn(run func(ctx context.Context, ids []model.InstallmentID) ([]model.Installment, error)) *InstallmentTxQueryer_LockByIDs_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// MarkCollectionPaid provides a mock function for the type InstallmentTxQueryer
+func (_mock *InstallmentTxQueryer) MarkCollectionPaid(ctx context.Context, postings []repo.CollectionInstallmentPosting, paidAt time.Time, updatedAt time.Time) error {
+	ret := _mock.Called(ctx, postings, paidAt, updatedAt)
+
+	if len(ret) == 0 {
+		panic("no return value specified for MarkCollectionPaid")
+	}
+
+	var r0 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, []repo.CollectionInstallmentPosting, time.Time, time.Time) error); ok {
+		r0 = returnFunc(ctx, postings, paidAt, updatedAt)
+	} else {
+		r0 = ret.Error(0)
+	}
+	return r0
+}
+
+// InstallmentTxQueryer_MarkCollectionPaid_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'MarkCollectionPaid'
+type InstallmentTxQueryer_MarkCollectionPaid_Call struct {
+	*mock.Call
+}
+
+// MarkCollectionPaid is a helper method to define mock.On call
+//   - ctx context.Context
+//   - postings []repo.CollectionInstallmentPosting
+//   - paidAt time.Time
+//   - updatedAt time.Time
+func (_e *InstallmentTxQueryer_Expecter) MarkCollectionPaid(ctx any, postings any, paidAt any, updatedAt any) *InstallmentTxQueryer_MarkCollectionPaid_Call {
+	return &InstallmentTxQueryer_MarkCollectionPaid_Call{Call: _e.mock.On("MarkCollectionPaid", ctx, postings, paidAt, updatedAt)}
+}
+
+func (_c *InstallmentTxQueryer_MarkCollectionPaid_Call) Run(run func(ctx context.Context, postings []repo.CollectionInstallmentPosting, paidAt time.Time, updatedAt time.Time)) *InstallmentTxQueryer_MarkCollectionPaid_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 []repo.CollectionInstallmentPosting
+		if args[1] != nil {
+			arg1 = args[1].([]repo.CollectionInstallmentPosting)
+		}
+		var arg2 time.Time
+		if args[2] != nil {
+			arg2 = args[2].(time.Time)
+		}
+		var arg3 time.Time
+		if args[3] != nil {
+			arg3 = args[3].(time.Time)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+			arg3,
+		)
+	})
+	return _c
+}
+
+func (_c *InstallmentTxQueryer_MarkCollectionPaid_Call) Return(err error) *InstallmentTxQueryer_MarkCollectionPaid_Call {
+	_c.Call.Return(err)
+	return _c
+}
+
+func (_c *InstallmentTxQueryer_MarkCollectionPaid_Call) RunAndReturn(run func(ctx context.Context, postings []repo.CollectionInstallmentPosting, paidAt time.Time, updatedAt time.Time) error) *InstallmentTxQueryer_MarkCollectionPaid_Call {
 	_c.Call.Return(run)
 	return _c
 }

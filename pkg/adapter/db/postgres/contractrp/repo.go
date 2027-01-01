@@ -4,6 +4,8 @@ import (
 	"context"
 	"time"
 
+	"github.com/google/uuid"
+
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/pagination"
@@ -36,6 +38,13 @@ type connQueryer struct {
 
 var _ repo.ContractConnQueryer = (*connQueryer)(nil)
 
+func (q connQueryer) GetByIDs(ctx context.Context, ids []model.ContractID) ([]model.Contract, error) {
+	return GetByIDs(ctx, q.Conn, ids)
+}
+
+func (q connQueryer) GetByCheckoutPaymentIDAndCustomerID(ctx context.Context, id uuid.UUID, customerID model.CustomerID) (model.Contract, error) {
+	return GetByCheckoutPaymentIDAndCustomerID(ctx, q.Conn, id, customerID)
+}
 func (q connQueryer) GetByID(ctx context.Context, id model.ContractID) (model.Contract, error) {
 	return GetByID(ctx, q.Conn, id)
 }
@@ -129,6 +138,9 @@ type txQueryer struct {
 
 var _ repo.ContractTxQueryer = (*txQueryer)(nil)
 
+func (q txQueryer) GetByCheckoutPaymentIDAndCustomerID(ctx context.Context, id uuid.UUID, customerID model.CustomerID) (model.Contract, error) {
+	return GetByCheckoutPaymentIDAndCustomerID(ctx, q.Tx, id, customerID)
+}
 func (q txQueryer) GetByID(ctx context.Context, id model.ContractID) (model.Contract, error) {
 	return GetByID(ctx, q.Tx, id)
 }
@@ -214,6 +226,10 @@ func (q txQueryer) CountSalesByMerchantProfileID(
 		purchaseChannel,
 		receiptID,
 	)
+}
+
+func (q txQueryer) LockByIDs(ctx context.Context, ids []model.ContractID) ([]model.Contract, error) {
+	return LockByIDs(ctx, q.Tx, ids)
 }
 
 func (q txQueryer) LockByID(ctx context.Context, id model.ContractID) (model.Contract, error) {

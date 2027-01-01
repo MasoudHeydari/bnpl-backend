@@ -26,14 +26,10 @@ import (
 
 type collectionCommandServer struct {
 	pb.UnimplementedCollectionPaymentServiceServer
-	release func(*pb.ReleaseUnstartedCollectionPaymentRequest) (*pb.ReleaseUnstartedCollectionPaymentResponse, error)
 	admit   func(*pb.AdmitCollectionSepRetryRequest) (*pb.CollectionSepRetryAdmission, error)
 	replace func(*pb.StartCollectionSepReplacementRequest) (*pb.StartCollectionSepReplacementResponse, error)
 }
 
-func (s *collectionCommandServer) ReleaseUnstartedCollectionPayment(_ context.Context, r *pb.ReleaseUnstartedCollectionPaymentRequest) (*pb.ReleaseUnstartedCollectionPaymentResponse, error) {
-	return s.release(r)
-}
 func (s *collectionCommandServer) AdmitCollectionSepRetry(_ context.Context, r *pb.AdmitCollectionSepRetryRequest) (*pb.CollectionSepRetryAdmission, error) {
 	return s.admit(r)
 }
@@ -41,7 +37,7 @@ func (s *collectionCommandServer) StartCollectionSepReplacement(_ context.Contex
 	return s.replace(r)
 }
 
-func TestCollectionV10CommandsThroughGeneratedGRPC(t *testing.T) {
+func TestCollectionSEPCommandsThroughGeneratedGRPC(t *testing.T) {
 	ctx := trace.WithCorrelationID(context.Background(), uuid.NewString())
 	listener := bufconn.Listen(1024 * 1024)
 	server := grpcclient.NewServer()
@@ -49,12 +45,6 @@ func TestCollectionV10CommandsThroughGeneratedGRPC(t *testing.T) {
 	now := time.Now().UTC()
 	consent := model.SepRetryConsent{OperationID: uuid.New(), Mode: model.SepRetryNeverDispatched, DisclosureVersion: model.SepRetryNeverDispatched.DisclosureVersion(), Confirmed: true, EvidenceSHA256: strings.Repeat("f", 64)}
 	h := &collectionCommandServer{}
-	h.release = func(r *pb.ReleaseUnstartedCollectionPaymentRequest) (*pb.ReleaseUnstartedCollectionPaymentResponse, error) {
-		if r.CollectionPaymentId != id || r.ExpectedSnapshotRevision != 3 {
-			return nil, status.Error(codes.InvalidArgument, "bad release")
-		}
-		return &pb.ReleaseUnstartedCollectionPaymentResponse{CollectionPaymentId: id, SnapshotRevision: 3, ReleasedAt: timestamppb.New(now)}, nil
-	}
 	h.admit = func(r *pb.AdmitCollectionSepRetryRequest) (*pb.CollectionSepRetryAdmission, error) {
 		if r.CollectionPaymentId != id || r.ExpectedSnapshotRevision != 3 || r.PreviousPaymentIntentId != oldIntent || r.PreviousPaymentAttemptId != oldAttempt || r.OperationId != consent.OperationID.String() || r.ConsentEvidenceSha256 != consent.EvidenceSHA256 || !r.CustomerConfirmedRetry || r.DisclosureVersion != consent.DisclosureVersion {
 			return nil, status.Error(codes.InvalidArgument, "bad scope")
@@ -77,9 +67,6 @@ func TestCollectionV10CommandsThroughGeneratedGRPC(t *testing.T) {
 	c, err := New(conn, time.Second, lognoop.New())
 	require.NoError(t, err)
 	identity := external.ReleaseInput{CollectionPaymentID: id, SnapshotRevision: 3}
-	released, err := c.ReleaseUnstarted(ctx, identity)
-	require.NoError(t, err)
-	require.True(t, now.Equal(released.ReleasedAt))
 	grantResult, err := c.AdmitCollectionSepRetry(ctx, external.AdmitSepRetryInput{ReleaseInput: identity, PreviousPaymentIntentID: oldIntent, PreviousPaymentAttemptID: oldAttempt, Consent: consent})
 	require.NoError(t, err)
 	require.Equal(t, grant, grantResult.ID)

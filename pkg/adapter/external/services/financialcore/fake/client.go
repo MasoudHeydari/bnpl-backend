@@ -75,8 +75,7 @@ type Client struct {
 
 	collections                map[uuid.UUID]*collection
 	collectionsByID            map[string]*collection
-	collectionPrepareKeys      map[string]*collection
-	collectionStartKeys        map[string]*collection
+	collectionCreateKeys       map[string]*collection
 	collectionClaims           map[model.InstallmentID]*collection
 	collectionAdmissions       map[string]*collectionSepAdmission
 	collectionReplacementKeys  map[string]bool
@@ -135,7 +134,7 @@ func New(config Config, clk clock.Clock) (*Client, error) {
 	}
 
 	switch config.CollectionOutcome {
-	case "", "requires_customer_action", "accounting_pending", "succeeded", "failed", "expired", unavailable, timeout, lostResponse:
+	case "", "starting", "requires_customer_action", "accounting_pending", "succeeded", "failed", "expired", "collection_never_dispatched", "collection_token_not_sent", "collection_token_rejected", unavailable, timeout, lostResponse:
 
 	default:
 		return nil, fmt.Errorf("%s: unsupported collection outcome", op)
@@ -171,8 +170,7 @@ func New(config Config, clk clock.Clock) (*Client, error) {
 
 		collections:                make(map[uuid.UUID]*collection),
 		collectionsByID:            make(map[string]*collection),
-		collectionPrepareKeys:      make(map[string]*collection),
-		collectionStartKeys:        make(map[string]*collection),
+		collectionCreateKeys:       make(map[string]*collection),
 		collectionClaims:           make(map[model.InstallmentID]*collection),
 		collectionAdmissions:       make(map[string]*collectionSepAdmission),
 		collectionReplacementKeys:  make(map[string]bool),

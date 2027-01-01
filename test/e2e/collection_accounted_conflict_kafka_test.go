@@ -58,7 +58,7 @@ func TestE2E_CollectionDurableConflictDoesNotBlockPartition(t *testing.T) {
 	}
 	var batches []prepared
 	auth := withHeader(fx.auth, header.AuthPermissions, strings.Join([]string{permission.PaymentsStartSelf.Code, permission.PaymentsReadSelf.Code}, ","))
-	const base = "/api/v1/repayment-batches"
+	const base = "/api/v1/repayments"
 	for i, item := range installments {
 		auth[header.IdempotencyKey] = uuid.NewString()
 		created := callFakePartnerCheckout(t, fx.engine, fakePartnerRequest{
@@ -67,28 +67,26 @@ func TestE2E_CollectionDurableConflictDoesNotBlockPartition(t *testing.T) {
 		})
 		var decoded struct {
 			Data struct {
-				ID uuid.UUID `json:"id"`
+				Payment struct {
+					ID uuid.UUID `json:"id"`
+				} `json:"payment"`
 			} `json:"data"`
 		}
 		require.NoError(t, json.Unmarshal(created.Body.Bytes(), &decoded))
-		auth[header.IdempotencyKey] = uuid.NewString()
-		callFakePartnerCheckout(t, fx.engine, fakePartnerRequest{
-			method: http.MethodPost, path: base + "/" + decoded.Data.ID.String() + "/start", headers: auth, status: http.StatusAccepted,
-		})
 		var raw []byte
 		var collectionID, key string
-		require.NoError(t, fx.db.QueryRow(ctx, `SELECT snapshot,financial_collection_payment_id,idempotency_key FROM bnpl.repayment_batches WHERE id=$1`, decoded.Data.ID).Scan(&raw, &collectionID, &key))
+		require.NoError(t, fx.db.QueryRow(ctx, `SELECT snapshot,financial_collection_payment_id,idempotency_key FROM bnpl.repayment_batches WHERE id=$1`, decoded.Data.Payment.ID).Scan(&raw, &collectionID, &key))
 		var plan collectionpayment.Plan
 		require.NoError(t, json.Unmarshal(raw, &plan))
 		require.NoError(t, fx.fc.SetCollectionOutcome(collectionID, extcollection.Succeeded))
-		remote, err := fx.fc.GetBySource(ctx, decoded.Data.ID)
+		remote, err := fx.fc.GetBySource(ctx, decoded.Data.Payment.ID)
 		require.NoError(t, err)
 		require.True(t, remote.IsAuthoritativelySettled())
 		// The same customer can have only one live collection claim. A and B
 		// are independently posted through the normal path; C remains unposted
 		// until its healthy Kafka notification is applied.
 		if i < 2 {
-			_, err = fx.app.UseCases.RepaymentBatch.Reconcile(ctx, decoded.Data.ID)
+			_, err = fx.app.UseCases.RepaymentBatch.Reconcile(ctx, decoded.Data.Payment.ID)
 			require.NoError(t, err)
 		}
 
@@ -107,7 +105,7 @@ func TestE2E_CollectionDurableConflictDoesNotBlockPartition(t *testing.T) {
 			"journal_entry_id": uuid.NewString(), "amount_minor": plan.TotalMinor, "currency": string(plan.Currency),
 		})
 		require.NoError(t, err)
-		batches = append(batches, prepared{id: decoded.Data.ID, response: response, message: messaging.Message{
+		batches = append(batches, prepared{id: decoded.Data.Payment.ID, response: response, message: messaging.Message{
 			Value: payload, Headers: map[string][]byte{"x-event-id": []byte(uuid.NewString()), "x-event-type": []byte(collectionaccounted.EventType)},
 		}})
 	}

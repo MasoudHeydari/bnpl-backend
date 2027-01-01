@@ -15,20 +15,11 @@ import "financial/common/v1/common.proto";
 // stored artifacts. No customer bearer token or caller-selected ledger account is
 // required/accepted. Service authorization does not grant wallet-debit authority.
 service CollectionPaymentService {
-  // Authorizes and durably reserves a complete immutable snapshot. Product-side
-  // calculation remains upstream; no provider call or cash posting occurs here.
-  rpc PrepareCollectionPayment(PrepareCollectionPaymentRequest)
-      returns (CollectionPaymentSnapshot);
-
-  // Starts at most one active provider attempt for the accepted snapshot. Safe
-  // replay returns its existing outcome, including UNKNOWN, never another charge.
-  rpc StartCollectionPayment(StartCollectionPaymentRequest)
+  // Atomically accepts and reserves the economic snapshot, creates one local payment
+  // intent/attempt/session and commits the provider start outbox command. Provider I/O
+  // occurs after commit; a replay recovers the same operation and may return STARTING.
+  rpc CreateCollectionPayment(CreateCollectionPaymentRequest)
       returns (CollectionPaymentStatusResponse);
-
-  // Explicitly retires a never-bound snapshot. It does not amend or cancel a
-  // provider payment. A replacement uses a fresh root and the same item sources.
-  rpc ReleaseUnstartedCollectionPayment(ReleaseUnstartedCollectionPaymentRequest)
-      returns (ReleaseUnstartedCollectionPaymentResponse);
 
   // Explicit risk consent and one immutable replacement grant for the frozen aggregate.
   rpc AdmitCollectionSepRetry(AdmitCollectionSepRetryRequest)
@@ -214,7 +205,7 @@ message CollectionItem {
 // Item, component, adjustment, allocation and funding-share IDs are UUIDs.
 // BusinessSourceReference.version remains optional and, when present, positive;
 // changing only a version does not create another logical item or payment.
-message PrepareCollectionPaymentRequest {
+message CreateCollectionPaymentRequest {
   parstis.financial.common.v1.BusinessSourceReference source = 1;
   string idempotency_key = 2;
   // Customer-service identity, not Identity subject_id.
@@ -226,6 +217,8 @@ message PrepareCollectionPaymentRequest {
   string description = 6;
   string payer_customer_id = 7;
   string obligor_customer_id = 8;
+  string provider_code = 9;
+  parstis.financial.common.v1.PaymentReturnUrls return_urls = 10;
 }
 
 message CollectionPaymentSnapshot {
@@ -258,17 +251,6 @@ message StartCollectionPaymentRequest {
   parstis.financial.common.v1.PaymentReturnUrls return_urls = 4;
   // Optimistic check of the accepted snapshot, not permission to change it.
   int64 expected_snapshot_revision = 5;
-}
-
-message ReleaseUnstartedCollectionPaymentRequest {
-  string collection_payment_id = 1;
-  int64 expected_snapshot_revision = 2;
-}
-
-message ReleaseUnstartedCollectionPaymentResponse {
-  string collection_payment_id = 1;
-  int64 snapshot_revision = 2;
-  google.protobuf.Timestamp released_at = 3;
 }
 
 message GetCollectionPaymentRequest {

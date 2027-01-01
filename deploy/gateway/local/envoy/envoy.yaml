@@ -374,20 +374,8 @@ static_resources:
                               num_retries: 1
                               per_try_timeout: 15s
                         - match:
-                            path_separated_prefix: "/api/v1/repayment-batches"
-                            headers:
-                              - name: ":method"
-                                string_match:
-                                  exact: "GET"
-                          route:
-                            cluster: "bnpl_backend"
-                            timeout: 30s
-                            retry_policy:
-                              retry_on: "connect-failure,refused-stream,reset,gateway-error"
-                              num_retries: 1
-                              per_try_timeout: 15s
-                        - match:
-                            path_separated_prefix: "/api/v1/payments"
+                            safe_regex:
+                              regex: "^/api/v1/payments(/[^/]+)?$"
                             headers:
                               - name: ":method"
                                 string_match:
@@ -448,15 +436,23 @@ static_resources:
                           route:
                             cluster: "bnpl_backend"
                             timeout: 30s
-                        # Repayment Batch writes must not be retried by Envoy.
-                        # New batch creation remains fail-closed until FC provisioning is wired.
+                        # Initial repayment and explicit retry writes never receive gateway retries.
                         - match:
-                            path_separated_prefix: "/api/v1/repayment-batches"
+                            path: "/api/v1/repayments"
+                            headers:
+                              - name: ":method"
+                                string_match:
+                                  exact: "POST"
                           route:
                             cluster: "bnpl_backend"
                             timeout: 30s
                         - match:
-                            path_separated_prefix: "/api/v1/payments"
+                            safe_regex:
+                              regex: "^/api/v1/payments/[^/]+/retry$"
+                            headers:
+                              - name: ":method"
+                                string_match:
+                                  exact: "POST"
                           route:
                             cluster: "bnpl_backend"
                             timeout: 30s
@@ -3003,7 +2999,7 @@ static_resources:
                             "/api/v1/admin/acceptance-point-annexes",
                             "/api/v1/credits",
                             "/api/v1/credit-requests",
-                            "/api/v1/repayment-batches",
+                            "/api/v1/repayments",
                             "/api/v1/payout-destinations",
                             "/api/v1/installments",
                             "/api/v1/contracts",

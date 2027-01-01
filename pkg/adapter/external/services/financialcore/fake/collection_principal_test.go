@@ -47,11 +47,11 @@ func TestCollectionOfficialPrincipalWithoutFundingShare(t *testing.T) {
 	require.Equal(t, item.MerchantEntitlementID.String(), wireAllocation.GetRecognitionReference())
 	require.EqualValues(t, component.NetMinor, wireAllocation.Amount.AmountMinor)
 
-	first, err := client.Prepare(t.Context(), plan, "principal-prepare")
+	first, err := client.Create(t.Context(), extcollection.CreateInput{Plan: plan, IdempotencyKey: "principal-create", ProviderCode: "test", URLs: collectionURLs()})
 	require.NoError(t, err)
-	require.Equal(t, extcollection.Prepared, first.Status)
+	require.Equal(t, extcollection.RequiresCustomerAction, first.Status)
 	item.FundingShares = []collectiondomain.FundingShare{}
-	replayed, err := client.Prepare(t.Context(), plan, "principal-prepare")
+	replayed, err := client.Create(t.Context(), extcollection.CreateInput{Plan: plan, IdempotencyKey: "principal-create", ProviderCode: "test", URLs: collectionURLs()})
 	require.NoError(t, err)
 	require.Equal(t, first, replayed, "absent and empty repeated shares are the same accepted debt")
 }

@@ -63,7 +63,7 @@ func (uc *UseCase) GetForCustomer(ctx context.Context, subject model.ExternalSub
 		return out, nil
 	}
 	out.RedirectURL = customerPaymentAction(row, result, uc.now())
-	if initial, err := startCommandFromRow(row); err == nil && initial.Provider == "sep" {
+	if initial, err := createCommandFromRow(row); err == nil && initial.Provider == "sep" {
 		out.SelectionID = CollectionRetrySelectionID(result)
 	}
 	return out, nil

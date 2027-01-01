@@ -43,12 +43,12 @@ func TestCollectionReconciliationQueueProgress(t *testing.T) {
 			resolver := repaymentbatchuc.NewPrincipalFinancialInstructionsResolver()
 			uc.WithFinancialInstructionsResolver(resolver)
 			now := clk.Now()
-			// Healthy durable claims and actual FC preparations with lost ACK.
+			// Healthy durable claims and actual FC Create operations with lost ACK.
 			// Use legitimate distinct obligations so no active claim overlaps.
 			healthy := make([]uuid.UUID, 0, 3)
 			for _, installment := range seed.selected {
-				client.losePrepare = true
-				row, err := uc.CreateForCustomer(ctx, model.ExternalSubjectID(seed.subject), []model.InstallmentID{installment}, uuid.NewString())
+				client.loseCreate = true
+				row, err := uc.CreateForCustomer(ctx, model.ExternalSubjectID(seed.subject), []model.InstallmentID{installment}, uuid.NewString(), "sep", fixtureCollectionURLs())
 				require.NoError(t, err)
 				require.Nil(t, row.FinancialCollectionPaymentID)
 				healthy = append(healthy, row.ID)
@@ -58,7 +58,7 @@ func TestCollectionReconciliationQueueProgress(t *testing.T) {
 			// JSON objects; Reconcile must isolate the invalid plan before RPC.
 			poison := []uuid.UUID{uuid.New(), uuid.New()}
 			for i, id := range poison {
-				f.exec(t, `INSERT INTO repayment_batches(id,customer_id,external_customer_id,idempotency_key,snapshot,currency,total_amount_minor,status,next_reconciliation_at,created_at,updated_at) VALUES ($1,$2,$3,$4,'{}','IRR',100,'created',$5,$5,$5)`, id, f.customer, seed.externalCustomer, uuid.NewString(), now.Add(time.Duration(i-10)*time.Minute))
+				f.exec(t, `INSERT INTO repayment_batches(id,customer_id,external_customer_id,idempotency_key,snapshot,currency,total_amount_minor,status,next_reconciliation_at,created_at,updated_at,create_request,create_fingerprint) VALUES ($1,$2,$3,$4,'{}','IRR',100,'created',$5,$5,$5,'{}','sha256:'||repeat('a',64))`, id, f.customer, seed.externalCustomer, uuid.NewString(), now.Add(time.Duration(i-10)*time.Minute))
 			}
 			clk.Time = now.Add(time.Minute)
 			failurePasses := 0
@@ -74,7 +74,7 @@ func TestCollectionReconciliationQueueProgress(t *testing.T) {
 			}
 			require.Equal(t, expectedFailurePasses, failurePasses)
 			var bound int
-			require.NoError(t, f.pool.Pool.QueryRow(ctx, `SELECT count(*) FROM repayment_batches WHERE id=ANY($1) AND financial_collection_payment_id IS NOT NULL AND status='prepared'`, healthy).Scan(&bound))
+			require.NoError(t, f.pool.Pool.QueryRow(ctx, `SELECT count(*) FROM repayment_batches WHERE id=ANY($1) AND financial_collection_payment_id IS NOT NULL AND status='requires_action'`, healthy).Scan(&bound))
 			assert.Equal(t, 3, bound, "healthy rows must progress despite oldest poison rows")
 			var active int
 			require.NoError(t, f.pool.Pool.QueryRow(ctx, `SELECT count(*) FROM repayment_batch_installment_claims WHERE batch_id=ANY($1) AND released_at IS NULL`, healthy).Scan(&active))
@@ -92,7 +92,7 @@ FROM repayment_batches WHERE id=$1`, id).Scan(&due, &generation, &reason))
 				require.Equal(t, "integrity_conflict", reason)
 				require.True(t, due.Equal(clk.Now().Add(5*time.Minute)))
 			}
-			require.EqualValues(t, 3, client.prepareCalls.Load(), "bound healthy preparations must recover by lookup, not new Prepare")
+			require.EqualValues(t, 3, client.createCalls.Load(), "bound healthy collections must recover by lookup, not new Create")
 		})
 	}
 }
@@ -105,7 +105,7 @@ func TestCollectionReconciliationClaimFencing(t *testing.T) {
 	ctx := f.ctx
 	ids := []uuid.UUID{uuid.New(), uuid.New()}
 	for i, id := range ids {
-		f.exec(t, `INSERT INTO repayment_batches(id,customer_id,external_customer_id,idempotency_key,snapshot,currency,total_amount_minor,status,next_reconciliation_at,created_at,updated_at) VALUES ($1,$2,$3,$4,'{}','IRR',100,'created',$5,$5,$5)`, id, f.customer, seed.externalCustomer, uuid.NewString(), now.Add(time.Duration(i-10)*time.Minute))
+		f.exec(t, `INSERT INTO repayment_batches(id,customer_id,external_customer_id,idempotency_key,snapshot,currency,total_amount_minor,status,next_reconciliation_at,created_at,updated_at,create_request,create_fingerprint) VALUES ($1,$2,$3,$4,'{}','IRR',100,'created',$5,$5,$5,'{}','sha256:'||repeat('a',64))`, id, f.customer, seed.externalCustomer, uuid.NewString(), now.Add(time.Duration(i-10)*time.Minute))
 	}
 	batchRepo := repaymentbatchrp.New()
 	firstClaim, release, firstDone := make(chan repo.CollectionReconciliationClaim, 1), make(chan struct{}), make(chan error, 1)

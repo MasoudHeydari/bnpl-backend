@@ -14,8 +14,8 @@ func businessPartnerPayerNotSupportedError(cause error) error {
 
 // The provider received BNPL-generated financial input. A provider refusal is
 // not a validation error attributed to the customer or a reason to log out.
-func prepareReviewError() error {
-	return cerr.ServiceUnavailable(errors.New("collection preparation requires operational review"))
+func createReviewError() error {
+	return cerr.ServiceUnavailable(errors.New("collection creation requires operational review"))
 }
 
 func terminalAccountedNotificationConflict() error {

@@ -26,18 +26,29 @@ type RepaymentBatchRow struct {
 	SnapshotAcceptedAt           *time.Time                 `db:"snapshot_accepted_at"`
 	SnapshotExpiresAt            *time.Time                 `db:"snapshot_expires_at"`
 	ReleasedAt                   *time.Time                 `db:"released_at"`
-	StartRequest                 []byte                     `db:"start_request"`
+	CreateRequest                []byte                     `db:"create_request"`
+	ReleaseEvidence              []byte                     `db:"release_evidence"`
+	PositiveEvidenceObserved     bool                       `db:"positive_evidence_observed"`
 	LastAggregateRevision        int64                      `db:"last_aggregate_revision"`
 	SnapshotRevision             int64                      `db:"snapshot_revision"`
 	NextReconciliationAt         *time.Time                 `db:"next_reconciliation_at"`
 	ReconciliationGeneration     int64                      `db:"reconciliation_generation"`
 	ReconciliationFailures       int64                      `db:"reconciliation_consecutive_failures"`
 	LastReasonCode               *string                    `db:"last_reason_code"`
-	StartIdempotencyKey          *string                    `db:"start_idempotency_key"`
-	StartFingerprint             *string                    `db:"start_fingerprint"`
+	CreateFingerprint            string                     `db:"create_fingerprint"`
 	Version                      int64                      `db:"version"`
 	CreatedAt                    time.Time                  `db:"created_at"`
 	UpdatedAt                    time.Time                  `db:"updated_at"`
+}
+
+// CollectionInstallmentPosting is one authorized, locked installment effect.
+type CollectionInstallmentPosting struct {
+	InstallmentID        model.InstallmentID
+	ContractID           model.ContractID
+	CreditAccountID      model.CreditAccountID
+	PaidAmountMinor      uint64
+	PrincipalAmountMinor uint64
+	Currency             model.Currency
 }
 
 // RepaymentBatchQueryer loads batches without a network request.
@@ -71,7 +82,7 @@ type RepaymentBatchTxQueryer interface {
 	ClaimReconciliationDue(ctx context.Context, now, claimUntil time.Time, limit int) ([]CollectionReconciliationClaim, error)
 	ScheduleReconciliationClaim(ctx context.Context, claim CollectionReconciliationClaim, retryAt time.Time, reason string) (applied bool, err error)
 	LockByID(ctx context.Context, id uuid.UUID) (RepaymentBatchRow, error)
-	ObserveAggregate(ctx context.Context, id uuid.UUID, expectedVersion, revision int64, at time.Time) (RepaymentBatchRow, error)
+	ObserveAggregate(ctx context.Context, id uuid.UUID, expectedVersion, revision int64, positiveEvidence bool, at time.Time) (RepaymentBatchRow, error)
 	// RecordReversalObservations requires the batch row lock. Append-only facts
 	// are independent of the mutable provider lifecycle and economic posting.
 	RecordReversalObservations(
@@ -88,11 +99,10 @@ type RepaymentBatchTxQueryer interface {
 	Advance(
 		ctx context.Context, id uuid.UUID, expectedVersion int64, status model.RepaymentBatchStatus,
 		financialID *string, revision int64, nextPoll *time.Time, reason *string, at time.Time, resetReconciliation bool) (RepaymentBatchRow, error)
-	// BindStart writes the first immutable Start intent and transitions the
-	// local row to starting atomically; only identical retries can proceed.
+	// BindAcceptance records exact first FC snapshot identity.
 	BindAcceptance(ctx context.Context, id uuid.UUID, expectedVersion int64, financialID string, revision int64, fingerprint string, acceptedAt, expiresAt, at time.Time) (RepaymentBatchRow, error)
-	RecordRelease(ctx context.Context, id uuid.UUID, expectedVersion int64, financialID string, revision int64, releasedAt, at time.Time) (RepaymentBatchRow, error)
-	BindStart(ctx context.Context, id uuid.UUID, key, fingerprint string, request []byte, at, pollAt time.Time) (RepaymentBatchRow, error)
+	RecordRelease(ctx context.Context, id uuid.UUID, expectedVersion int64, financialID string, revision, aggregateRevision int64, evidence []byte, releasedAt, at time.Time) (RepaymentBatchRow, error)
+	AuthorizeCreate(ctx context.Context, id uuid.UUID) error
 	// ReleaseClaims logically releases active installment claims for a terminal
 	// batch. Runtime never deletes claim history.
 	ReleaseClaims(ctx context.Context, id uuid.UUID, at time.Time) error

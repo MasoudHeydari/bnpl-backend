@@ -169,6 +169,14 @@ type InstallmentConnQueryer interface {
 
 // InstallmentTxQueryer exposes transaction-scoped installment operations.
 type InstallmentTxQueryer interface {
+	ListByContractIDs(ctx context.Context, ids []model.ContractID) ([]model.Installment, error)
+
+	// MarkCollectionPaid applies the exact posted installment set atomically.
+	MarkCollectionPaid(ctx context.Context, postings []CollectionInstallmentPosting, paidAt, updatedAt time.Time) error
+
+	// LockByIDs locks the exact requested rows in ascending identifier order.
+	LockByIDs(ctx context.Context, ids []model.InstallmentID) ([]model.Installment, error)
+
 	// CancelUnpaidByContractID cancels the locked unpaid schedule after a verified financing receipt.
 	CancelUnpaidByContractID(context.Context, model.ContractID, time.Time) (int64, error)
 	HasUnreleasedRepaymentClaims(context.Context, model.ContractID) (bool, error)

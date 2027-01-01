@@ -24,6 +24,9 @@ type MerchantProfileQueryer interface {
 
 // MerchantProfileConnQueryer exposes merchant profile operations on a connection.
 type MerchantProfileConnQueryer interface {
+	// GetByIDs loads the exact requested identifiers in one read.
+	GetByIDs(ctx context.Context, ids []model.MerchantProfileID) ([]model.MerchantProfile, error)
+
 	// MerchantProfileQueryer provides shared merchant profile query operations.
 	MerchantProfileQueryer
 }

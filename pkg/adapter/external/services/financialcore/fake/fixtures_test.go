@@ -79,13 +79,8 @@ func TestFixtureCollectionRequiresAccountingEvidence(t *testing.T) {
 	client, err := financialcorefake.NewWithFixtures(financialcorefake.Config{}, clk, sampleFixture, "")
 	require.NoError(t, err)
 	plan := collectionPlan(t, client, clk.Now())
-	prepared, err := client.Prepare(ctx, plan, "prepare-1")
-	require.NoError(t, err)
-	require.Equal(t, external.Prepared, prepared.Status)
-	urls := external.ReturnURLs{
-		Success: "http://localhost/success", Failure: "http://localhost/failure", Cancel: "http://localhost/cancel",
-	}
-	started, err := client.Start(ctx, prepared.CollectionPaymentID, "start-1", "bnpl-local-accounting-pending", urls, prepared.SnapshotRevision)
+	input := external.CreateInput{Plan: plan, IdempotencyKey: "create-1", ProviderCode: "bnpl-local-accounting-pending", URLs: collectionURLs()}
+	started, err := client.Create(ctx, input)
 	require.NoError(t, err)
 	require.Equal(t, external.RequiresCustomerAction, started.Status)
 	pending, err := client.GetBySource(ctx, plan.ID)
@@ -96,12 +91,12 @@ func TestFixtureCollectionRequiresAccountingEvidence(t *testing.T) {
 	require.Empty(t, pending.PostedAllocations)
 	require.False(t, pending.IsAuthoritativelySettled())
 
-	require.NoError(t, client.SetCollectionOutcome(prepared.CollectionPaymentID, external.Succeeded))
-	posted, err := client.GetByID(ctx, prepared.CollectionPaymentID)
+	require.NoError(t, client.SetCollectionOutcome(started.CollectionPaymentID, external.Succeeded))
+	posted, err := client.GetByID(ctx, started.CollectionPaymentID)
 	require.NoError(t, err)
 	require.True(t, posted.IsAuthoritativelySettled())
 	require.NoError(t, external.VerifyPostedAllocations(plan, posted))
-	replay, err := client.Start(ctx, prepared.CollectionPaymentID, "start-1", "bnpl-local-accounting-pending", urls, prepared.SnapshotRevision)
+	replay, err := client.Create(ctx, input)
 	require.NoError(t, err)
 	require.Equal(t, posted, replay)
 }

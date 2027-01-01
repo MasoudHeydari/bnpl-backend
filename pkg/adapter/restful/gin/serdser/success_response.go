@@ -362,6 +362,9 @@ var (
 	SuccessMessageUnpaidInstallmentsListed = SuccessMessageKey{value: "success.unpaid_installments_listed"}
 	// SuccessMessageRepaymentBatchRetrieved reports a successful repayment-batch status lookup.
 	SuccessMessageRepaymentBatchRetrieved = SuccessMessageKey{value: "success.repayment_batch_retrieved"}
+
+	// SuccessMessagePaymentRetrieved covers the shared logical payment read.
+	SuccessMessagePaymentRetrieved = SuccessMessageKey{value: "success.payment_retrieved"}
 	// SuccessMessageRepaymentBatchStarted reports a repayment payment session was started.
 	SuccessMessageRepaymentBatchStarted        = SuccessMessageKey{value: "success.repayment_batch_started"}
 	SuccessMessageRepaymentBatchRetryRequested = SuccessMessageKey{value: "success.repayment_batch_retry_requested"}

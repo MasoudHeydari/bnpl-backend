@@ -166,10 +166,9 @@ func TestSwaggerDocumentsTraceHeadersAndRealisticFailures(t *testing.T) {
 		"/api/v1/admin/agreements/{agreement_id}/document":    {},
 		"/api/v1/merchant/agreements/{agreement_id}/document": {},
 		"/api/v1/admin/business-partners/{business_partner_id}/agreements/{agreement_id}/document": {},
-		"/api/v1/repayment-batches":                                         {},
-		"/api/v1/contracts/{contract_id}/installments/{installment_id}/pay": {}, // recognized collection prerequisites may be unavailable
-		"/api/v1/contracts/{contract_id}/cancel":                            {},
-		"/api/v1/credit-requests":                                           {},
+		"/api/v1/repayments":                     {},
+		"/api/v1/contracts/{contract_id}/cancel": {},
+		"/api/v1/credit-requests":                {},
 		"/api/v1/business-partners/{business_partner_id}/contracts/{contract_id}/installments/{installment_id}/pay": {},
 		"/api/v1/payment-links/{payment_link_token}":                                                                {},
 	}

@@ -22,8 +22,8 @@ func TestRepaymentBatchAcceptedSnapshotIdentity(t *testing.T) {
 	batchID := uuid.New()
 	financialID := uuid.NewString()
 	f.exec(t, `INSERT INTO repayment_batches (
-		id, customer_id, external_customer_id, idempotency_key, snapshot, currency, total_amount_minor, status, created_at, updated_at
-	) SELECT $1, id, external_customer_id, 'immutable-snapshot-test', '{}'::jsonb, 'IRR', 100, 'created', now(), now()
+		id, customer_id, external_customer_id, idempotency_key, snapshot, currency, total_amount_minor, status, created_at, updated_at,create_request,create_fingerprint
+	) SELECT $1, id, external_customer_id, 'immutable-snapshot-test', '{}'::jsonb, 'IRR', 100, 'created', now(), now(),'{}','sha256:'||repeat('a',64)
 	FROM customer_profiles WHERE id=$2`, batchID, f.customer)
 
 	batches := repaymentbatchrp.New()
@@ -95,22 +95,16 @@ func TestRepaymentBatchAcceptedSnapshotIdentity(t *testing.T) {
 		assertViolation(t, err, "BN004")
 	}
 
-	f.exec(t, "UPDATE repayment_batches SET start_idempotency_key='first',start_fingerprint='original',start_request='{}'::jsonb WHERE id=$1", batchID)
-	_, err = f.pool.Pool.Exec(f.ctx, "UPDATE repayment_batches SET start_idempotency_key='second' WHERE id=$1", batchID)
+	_, err = f.pool.Pool.Exec(f.ctx, "UPDATE repayment_batches SET create_fingerprint='sha256:'||repeat('b',64) WHERE id=$1", batchID)
 	assertViolation(t, err, "BN004")
-	_, err = f.pool.Pool.Exec(f.ctx, "UPDATE repayment_batches SET start_fingerprint='changed' WHERE id=$1", batchID)
+	_, err = f.pool.Pool.Exec(f.ctx, `UPDATE repayment_batches SET create_request='{"changed":true}'::jsonb WHERE id=$1`, batchID)
 	assertViolation(t, err, "BN004")
-	_, err = f.pool.Pool.Exec(f.ctx, "UPDATE repayment_batches SET start_request='{\"changed\":true}'::jsonb WHERE id=$1", batchID)
-	assertViolation(t, err, "BN004")
-
 	var storedRevision int64
-	var storedFinancialID, storedStartKey, storedFingerprint string
-	require.NoError(t, f.pool.Pool.QueryRow(f.ctx, `SELECT snapshot_revision, financial_collection_payment_id, start_idempotency_key, start_fingerprint
-FROM repayment_batches WHERE id=$1`, batchID).Scan(&storedRevision, &storedFinancialID, &storedStartKey, &storedFingerprint))
+	var storedFinancialID, storedFingerprint string
+	require.NoError(t, f.pool.Pool.QueryRow(f.ctx, `SELECT snapshot_revision,financial_collection_payment_id,create_fingerprint FROM repayment_batches WHERE id=$1`, batchID).Scan(&storedRevision, &storedFinancialID, &storedFingerprint))
 	require.EqualValues(t, 1, storedRevision)
 	require.Equal(t, financialID, storedFinancialID)
-	require.Equal(t, "first", storedStartKey)
-	require.Equal(t, "original", storedFingerprint)
+	require.Equal(t, "sha256:"+strings.Repeat("a", 64), storedFingerprint)
 
 	terminal, err := advance(next.Version, 1, &financialID, model.FailedRepaymentBatchStatus)
 	require.NoError(t, err)
@@ -126,8 +120,8 @@ func TestRepaymentBatchReleaseAndReceiptEvidence(t *testing.T) {
 		t.Helper()
 		id := uuid.New()
 		f.exec(t, `INSERT INTO repayment_batches (
-			id, customer_id, external_customer_id, idempotency_key, snapshot, currency, total_amount_minor, status, created_at, updated_at
-		) SELECT $1, id, external_customer_id, $2, '{}'::jsonb, 'IRR', 100, 'created', now(), now()
+			id, customer_id, external_customer_id, idempotency_key, snapshot, currency, total_amount_minor, status, created_at, updated_at,create_request,create_fingerprint
+		) SELECT $1, id, external_customer_id, $2, '{}'::jsonb, 'IRR', 100, 'created', now(), now(),'{}','sha256:'||repeat('a',64)
 		FROM customer_profiles WHERE id=$3`, id, key, f.customer)
 		var row repo.RepaymentBatchRow
 		require.NoError(t, f.pool.Conn(f.ctx, func(ctx context.Context, conn repo.Conn) error {
@@ -145,7 +139,7 @@ func TestRepaymentBatchReleaseAndReceiptEvidence(t *testing.T) {
 		return f.pool.Conn(f.ctx, func(ctx context.Context, conn repo.Conn) error {
 			return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
 				q := batches.Tx(tx)
-				if _, err := q.RecordRelease(ctx, id, row.Version, financialID, revision, now, now); err != nil {
+				if _, err := q.RecordRelease(ctx, id, row.Version, financialID, revision, 2, []byte(`{"reason":"collection_never_dispatched"}`), now, now); err != nil {
 					return err
 				}
 				return q.ReleaseClaims(ctx, id, now)
@@ -161,6 +155,8 @@ func TestRepaymentBatchReleaseAndReceiptEvidence(t *testing.T) {
 	require.NoError(t, f.pool.Pool.QueryRow(f.ctx, "SELECT count(*) FROM repayment_batch_installment_claims WHERE batch_id=$1 AND released_at IS NULL", id).Scan(&claims))
 	require.Zero(t, claims)
 	_, err := f.pool.Pool.Exec(f.ctx, "UPDATE repayment_batches SET released_at=released_at+interval '1 second' WHERE id=$1", id)
+	assertViolation(t, err, "BN004")
+	_, err = f.pool.Pool.Exec(f.ctx, `UPDATE repayment_batches SET release_evidence='{"reason":"different"}'::jsonb WHERE id=$1`, id)
 	assertViolation(t, err, "BN004")
 
 	id, row = createBound("settlement")

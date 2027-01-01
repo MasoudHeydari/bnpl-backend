@@ -23,13 +23,16 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/adapter/config"
 	financialcorefake "github.com/parstis/bnpl-backend/pkg/adapter/external/services/financialcore/fake"
 	tracenoop "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/trace/noop"
+	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/checkoutprojection"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/merchantpaymentlinkrs"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/middleware"
+	"github.com/parstis/bnpl-backend/pkg/adapter/restful/header"
 	resti18n "github.com/parstis/bnpl-backend/pkg/adapter/restful/i18n"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/i18n/builtin"
 	"github.com/parstis/bnpl-backend/pkg/core/external/checkoutpayment"
 	"github.com/parstis/bnpl-backend/pkg/core/messaging"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
+	"github.com/parstis/bnpl-backend/pkg/core/paymentview"
 	"github.com/parstis/bnpl-backend/pkg/core/permission"
 	configuredcheckout "github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/checkout/configured"
 	collectionsv3 "github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/collections/v3"
@@ -172,6 +175,11 @@ func confirmOnboardedFakeProviderCheckout(t *testing.T, options ...func(*config.
 		WHERE s.public_token = $1 AND cp.external_customer_id = $2 AND c.customer_id = $3
 	`, created.Token, customer.externalID, customer.id).Scan(&attemptID, &contractID, &contractStatus, &paymentIntentID, &invoiceID)
 	require.NoError(t, err)
+	require.NotNil(t, confirmed.Payment)
+	require.Equal(t, paymentview.CheckoutID(contractID), confirmed.Payment.ID)
+	require.NotEqual(t, attemptID.UUID(), confirmed.Payment.ID)
+	require.Equal(t, "requires_customer_action", confirmed.Payment.Status)
+	require.Equal(t, confirmed.RedirectURL, confirmed.Payment.RedirectURL)
 	require.NotEmpty(t, invoiceID, "an actionable payment needs its own authoritative provider invoice")
 	require.NotEqual(t, model.ActiveContractStatus, contractStatus, "provider redirect is not financial evidence")
 
@@ -410,6 +418,35 @@ func TestE2E_FakeProviderCheckoutAndAuthoritativeActivation(t *testing.T) {
 	fc := fixture.fc
 	var contractStatus model.ContractStatus
 
+	logicalID := paymentview.CheckoutID(contractID)
+	publicPath := "/api/v1/payments/" + logicalID.String()
+	paymentAuth := withHeader(fixture.auth, header.AuthPermissions, strings.Join([]string{permission.PaymentsReadSelf.Code, permission.PaymentsStartSelf.Code}, ","))
+	readPayment := func() checkoutprojection.PaymentSchema {
+		t.Helper()
+		response := callFakePartnerCheckout(t, fixture.engine, fakePartnerRequest{method: http.MethodGet, path: publicPath, headers: paymentAuth, status: http.StatusOK})
+		var out struct {
+			Data struct {
+				Payment checkoutprojection.PaymentSchema `json:"payment"`
+			} `json:"data"`
+		}
+		require.NoError(t, json.Unmarshal(response.Body.Bytes(), &out))
+		require.Equal(t, logicalID, out.Data.Payment.ID)
+		require.Empty(t, out.Data.Payment.RedirectURL, "generic read does not grant checkout continuation")
+		require.NotContains(t, response.Body.String(), paymentIntentID)
+		return out.Data.Payment
+	}
+	require.Equal(t, "processing", readPayment().Status)
+	for _, name := range []string{header.AuthSubjectID, header.AuthTenantID, header.AuthContextID} {
+		foreign := withHeader(paymentAuth, name, uuid.NewString())
+		callFakePartnerCheckout(t, fixture.engine, fakePartnerRequest{method: http.MethodGet, path: publicPath, headers: foreign, status: http.StatusNotFound})
+	}
+	retryAuth := withHeader(paymentAuth, header.IdempotencyKey, uuid.NewString())
+	rejected := callFakePartnerCheckout(t, fixture.engine, fakePartnerRequest{method: http.MethodPost, path: publicPath + "/retry", headers: retryAuth, status: http.StatusConflict})
+	require.Contains(t, rejected.Body.String(), "CHECKOUT_CONFIRMATION_REQUIRED")
+	var attemptsBefore int
+	require.NoError(t, db.QueryRow(ctx, "SELECT count(*) FROM bnpl.payment_attempts WHERE contract_id=$1", contractID).Scan(&attemptsBefore))
+	require.Equal(t, 1, attemptsBefore, "generic retry cannot create a new checkout attempt")
+
 	observer := app.UseCases.FinancialCorePaymentResult
 	inFlight, err := observer.RecoverByGetPaymentStatus(
 		ctx,
@@ -456,6 +493,7 @@ func TestE2E_FakeProviderCheckoutAndAuthoritativeActivation(t *testing.T) {
 		method: http.MethodGet, path: fixture.path, auth: fixture.auth, status: http.StatusOK,
 	})
 	require.Equal(t, model.CompletedCheckoutSessionStatus, finished.Status)
+	require.Equal(t, "succeeded", readPayment().Status)
 }
 
 type fakeProviderPaymentPublisher func(context.Context, string, messaging.Message) error

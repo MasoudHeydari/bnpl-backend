@@ -49,11 +49,7 @@ services:
             message: No BNPL adapter consumes this RPC
   parstis.financial.collectionpayment.v1.CollectionPaymentService:
     methods:
-      PrepareCollectionPayment:
-        otherwise:
-          simulate:
-            outcome: state
-      StartCollectionPayment:
+      CreateCollectionPayment:
         rules:
           - match:
               provider_code: bnpl-local-lost-response
@@ -67,10 +63,6 @@ services:
           simulate:
             outcome: requires_customer_action
       GetCollectionPayment:
-        otherwise:
-          simulate:
-            outcome: state
-      ReleaseUnstartedCollectionPayment:
         otherwise:
           simulate:
             outcome: state

@@ -20,121 +20,65 @@ type advancingClock struct {
 	clock.Fixed
 }
 
-func TestCollectionDeadlineDoesNotRenewOnPrepareOrStartReplay(t *testing.T) {
+func TestCollectionDeadlineDoesNotRenewOnCreateReplay(t *testing.T) {
 	t.Parallel()
-
-	const provider = "simulated"
 	ctx := context.Background()
 	clk := &advancingClock{fixedClock()}
 	client, err := financialcorefake.New(financialcorefake.Config{CollectionOutcome: "succeeded"}, clk)
 	require.NoError(t, err)
 	plan := collectionPlan(t, client, clk.Now())
-	prepared, err := client.Prepare(ctx, plan, "prepare-1")
-	require.NoError(t, err)
-	urls := collectionURLs()
-
-	clk.Time = clk.Time.Add(9 * time.Minute)
-	_, err = client.Start(
-		ctx,
-		prepared.CollectionPaymentID,
-		"start-1",
-		"",
-		urls,
-		1,
-	)
+	input := collectionpayment.CreateInput{Plan: plan, IdempotencyKey: "create-1", ProviderCode: "simulated", URLs: collectionURLs()}
+	invalid := input
+	invalid.ProviderCode = ""
+	_, err = client.Create(ctx, invalid)
 	require.Error(t, err)
-
-	started, err := client.Start(
-		ctx,
-		prepared.CollectionPaymentID,
-		"start-1",
-		provider,
-		urls,
-		1,
-	)
+	_, err = client.GetBySource(ctx, plan.ID)
+	require.Error(t, err, "no accepted collection on invalid settings")
+	started, err := client.Create(ctx, input)
 	require.NoError(t, err)
-	require.NotEmpty(t, started.PaymentSessionID)
 	require.Equal(t, collectionpayment.RequiresCustomerAction, started.Status)
-
+	require.NotEmpty(t, started.PaymentSessionID)
+	clk.Time = clk.Time.Add(9 * time.Minute)
+	replayed, err := client.Create(ctx, input)
+	require.NoError(t, err)
+	require.Equal(t, started.AcceptedSnapshot, replayed.AcceptedSnapshot)
 	clk.Time = clk.Time.Add(time.Minute)
-	replayed, err := client.Start(
-		ctx,
-		prepared.CollectionPaymentID,
-		"start-1",
-		provider,
-		urls,
-		1,
-	)
+	replayed, err = client.Create(ctx, input)
 	require.NoError(t, err)
 	require.Equal(t, collectionpayment.Expired, replayed.Status)
 	require.Equal(t, started.PaymentSessionID, replayed.PaymentSessionID)
+	require.Equal(t, started.AcceptedSnapshot, replayed.AcceptedSnapshot)
 	require.False(t, replayed.IsAuthoritativelySettled())
-
-	preparedReplay, err := client.Prepare(ctx, plan, "prepare-1")
-	require.NoError(t, err)
-	require.Equal(t, replayed.SnapshotRevision, preparedReplay.SnapshotRevision)
-	require.Equal(t, collectionpayment.Expired, preparedReplay.Status)
-
-	_, err = client.Start(
-		ctx,
-		prepared.CollectionPaymentID,
-		"start-2",
-		provider,
-		urls,
-		preparedReplay.SnapshotRevision,
-	)
+	input.IdempotencyKey = "create-2"
+	_, err = client.Create(ctx, input)
 	require.Error(t, err)
 }
 
 func TestCollectionReservesAndDebitsReceivableAcrossDistinctPlans(t *testing.T) {
 	t.Parallel()
-
-	const provider = "simulated"
 	ctx := context.Background()
 	clk := &advancingClock{fixedClock()}
 	client, err := financialcorefake.New(financialcorefake.Config{}, clk)
 	require.NoError(t, err)
 	plan := collectionPlan(t, client, clk.Now())
-
-	first, err := client.Prepare(ctx, plan, "prepare-1")
+	input := collectionpayment.CreateInput{Plan: plan, IdempotencyKey: "create-1", ProviderCode: "simulated", URLs: collectionURLs()}
+	first, err := client.Create(ctx, input)
 	require.NoError(t, err)
-	urls := collectionURLs()
-
-	_, err = client.Start(
-		ctx,
-		first.CollectionPaymentID,
-		"start-1",
-		provider,
-		urls,
-		1,
-	)
-	require.NoError(t, err)
-
-	// A different collection source with a different installment still cannot
-	// spend the same aggregate receivable.
 	plan.ID = uuid.New()
 	plan.Items[0].InstallmentID = model.InstallmentID(uuid.New())
-	competing, err := client.Prepare(ctx, plan, "prepare-2")
-	require.NoError(t, err)
-	_, err = client.Start(
-		ctx,
-		competing.CollectionPaymentID,
-		"start-2",
-		provider,
-		urls,
-		1,
-	)
+	input.Plan = plan
+	input.IdempotencyKey = "create-2"
+	_, err = client.Create(ctx, input)
 	require.Error(t, err)
-
-	err = client.SetCollectionOutcome(first.CollectionPaymentID, collectionpayment.AccountingPending)
-	require.NoError(t, err)
+	_, err = client.GetBySource(ctx, plan.ID)
+	require.Error(t, err, "reservation rejection is atomic")
+	require.NoError(t, client.SetCollectionOutcome(first.CollectionPaymentID, collectionpayment.AccountingPending))
 	clk.Time = clk.Time.Add(time.Hour)
-	err = client.SetCollectionOutcome(first.CollectionPaymentID, collectionpayment.Succeeded)
-	require.NoError(t, err)
-
-	plan.ID = uuid.New()
-	_, err = client.Prepare(ctx, plan, "prepare-3")
-	require.ErrorContains(t, err, "exceeds outstanding")
+	require.NoError(t, client.SetCollectionOutcome(first.CollectionPaymentID, collectionpayment.Succeeded))
+	input.Plan.ID = uuid.New()
+	input.IdempotencyKey = "create-3"
+	_, err = client.Create(ctx, input)
+	require.ErrorContains(t, err, "insufficient unreserved receivable")
 }
 
 func collectionURLs() collectionpayment.ReturnURLs {
@@ -155,11 +99,11 @@ func TestCollectionRejectsInventedFinancialEvidence(t *testing.T) {
 	plan := collectionPlan(t, client, clk.Now())
 
 	plan.Items[0].Components[0].Allocations[0].RecognitionReference = uuid.NewString()
-	_, err = client.Prepare(ctx, plan, "invalid-evidence")
+	_, err = client.Create(ctx, collectionpayment.CreateInput{Plan: plan, IdempotencyKey: "invalid-evidence", ProviderCode: "simulated", URLs: collectionURLs()})
 	require.ErrorContains(t, err, "matching recognized receivable")
 
 	plan = collectionPlan(t, client, clk.Now())
 	plan.Items[0].Components[0].FinancialClaimID = ""
-	_, err = client.Prepare(ctx, plan, "invalid-claim")
+	_, err = client.Create(ctx, collectionpayment.CreateInput{Plan: plan, IdempotencyKey: "invalid-claim", ProviderCode: "simulated", URLs: collectionURLs()})
 	require.ErrorContains(t, err, "matching recognized receivable")
 }

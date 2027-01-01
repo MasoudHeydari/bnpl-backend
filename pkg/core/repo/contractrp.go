@@ -4,12 +4,18 @@ import (
 	"context"
 	"time"
 
+	"github.com/google/uuid"
+
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/pagination"
 )
 
 // ContractQueryer defines read-only contract operations.
 type ContractQueryer interface {
+	// GetByCheckoutPaymentIDAndCustomerID resolves a logical checkout payment
+	// only in the authenticated customer's contract scope.
+	GetByCheckoutPaymentIDAndCustomerID(ctx context.Context, id uuid.UUID, customerID model.CustomerID) (model.Contract, error)
+
 	// GetByID returns a contract by id.
 	GetByID(ctx context.Context, id model.ContractID) (model.Contract, error)
 
@@ -87,12 +93,24 @@ type ContractQueryer interface {
 
 // ContractConnQueryer exposes contract operations on a connection.
 type ContractConnQueryer interface {
+
+	// GetByIDs loads the exact requested identifiers in one read.
+	GetByIDs(ctx context.Context, ids []model.ContractID) ([]model.Contract, error)
+
 	// ContractQueryer provides shared contract query operations.
 	ContractQueryer
 }
 
 // ContractTxQueryer exposes transaction-scoped contract operations.
 type ContractTxQueryer interface {
+	MarkCollectionContractsCompleted(ctx context.Context, ids []model.ContractID, completedAt, updatedAt time.Time) error
+
+	// ReduceCollectionPrincipal applies the aggregated principal for each locked contract.
+	ReduceCollectionPrincipal(ctx context.Context, postings []CollectionInstallmentPosting, updatedAt time.Time) ([]model.Contract, error)
+
+	// LockByIDs locks the exact requested rows in ascending identifier order.
+	LockByIDs(ctx context.Context, ids []model.ContractID) ([]model.Contract, error)
+
 	// ContractQueryer provides shared contract query operations.
 	ContractQueryer
 

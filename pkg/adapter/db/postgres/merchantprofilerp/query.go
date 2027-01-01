@@ -99,6 +99,15 @@ RETURNING` + merchantProfileColumns
 }
 
 // GetByID returns a merchant profile by id.
+// GetByIDs reads only the requested merchant profiles.
+func GetByIDs[Q postgres.Queryer](ctx context.Context, q Q, ids []model.MerchantProfileID) ([]model.MerchantProfile, error) {
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	const query = `SELECT` + merchantProfileColumns + ` FROM merchant_profiles WHERE id=ANY($1) ORDER BY id`
+	return postgres.QueryAll[model.MerchantProfile](ctx, q, "get merchant profiles by ids", query, ids)
+}
+
 func GetByID[Q postgres.Queryer](
 	ctx context.Context,
 	q Q,

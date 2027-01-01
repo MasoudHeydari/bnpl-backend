@@ -3,8 +3,7 @@ package repaymentbatchuc
 import (
 	"bytes"
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -13,51 +12,43 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
-	"github.com/parstis/bnpl-backend/pkg/core/collectionpayment"
 	"github.com/parstis/bnpl-backend/pkg/core/commandreceipt"
 	extcheckout "github.com/parstis/bnpl-backend/pkg/core/external/checkoutpayment"
 	extcollection "github.com/parstis/bnpl-backend/pkg/core/external/collectionpayment"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 )
 
-const collectionPrepareOperation = "collection.prepare"
+const collectionCreateOperation = "collection.create"
 
-var errPrepareAlreadyAccepted = errors.New("collection Prepare already accepted")
+var errReconciliationClaimSuperseded = errors.New("collection reconciliation claim superseded")
+var errCreateAlreadyAccepted = errors.New("collection Create already accepted")
 
-type collectionPrepareIntent struct {
-	BatchID        uuid.UUID `json:"batch_id"`
-	Key            string    `json:"key"`
-	SnapshotSHA256 string    `json:"snapshot_sha256"`
-}
-
-type collectionPrepareAcknowledgement struct {
+type collectionCreateAcknowledgement struct {
 	CollectionID string `json:"collection_id"`
 	Revision     int64  `json:"revision"`
 }
 
-// executePrepare gives independently running API and recovery workers one
+// executeCreate gives independently running API and recovery workers one
 // dispatch lease for the exact immutable snapshot and FC idempotency key.
 // The fresh admission check and dispatch token commit before the remote call.
-func (uc *UseCase) executePrepare(
+func (uc *UseCase) executeCreate(
 	ctx context.Context,
 	row repo.RepaymentBatchRow,
-	plan collectionpayment.Plan,
-	claim *repo.CollectionReconciliationClaim,
+	claim *repo.CollectionReconciliationClaim, explicitRetry bool,
 ) (extcollection.Result, error) {
-	const op = "repaymentbatchuc.UseCase.executePrepare"
+	const op = "repaymentbatchuc.UseCase.executeCreate"
 
-	snapshot, err := plan.CanonicalSnapshot()
+	intent, err := createCommandFromRow(row)
 	if err != nil {
 		return extcollection.Result{}, err
 	}
-
-	digest := sha256.Sum256(snapshot)
-	intent := collectionPrepareIntent{
-		BatchID:        row.ID,
-		Key:            row.IdempotencyKey,
-		SnapshotSHA256: hex.EncodeToString(digest[:]),
+	plan, err := planFromRow(row)
+	if err != nil {
+		return extcollection.Result{}, err
 	}
-	commandID := uuid.NewSHA1(uuid.NameSpaceOID, []byte("bnpl.collection.prepare.v1:"+row.ID.String()))
+	input := extcollection.CreateInput{Plan: plan, IdempotencyKey: intent.Key, ProviderCode: intent.Provider, URLs: intent.URLs}
+
+	commandID := uuid.NewSHA1(uuid.NameSpaceOID, []byte("bnpl.collection.create.v1:"+row.ID.String()))
 	var result extcollection.Result
 	var dispatched bool
 	var dispatchGeneration int64
@@ -68,7 +59,7 @@ func (uc *UseCase) executePrepare(
 		uc.executions,
 		commandreceipt.ExecutionRequest{
 			CommandID: commandID,
-			Operation: collectionPrepareOperation,
+			Operation: collectionCreateOperation,
 			Intent:    intent,
 			Policy:    commandreceipt.ReplayExactIdempotent,
 			Clock:     uc.clock,
@@ -86,22 +77,22 @@ func (uc *UseCase) executePrepare(
 					return err
 				}
 
-				if current.IdempotencyKey != row.IdempotencyKey || !bytes.Equal(current.Snapshot, row.Snapshot) {
-					return cerr.Conflict(fmt.Errorf("%s: immutable collection Prepare identity changed", op))
+				if current.IdempotencyKey != row.IdempotencyKey || current.CreateFingerprint != row.CreateFingerprint || !bytes.Equal(current.Snapshot, row.Snapshot) {
+					return cerr.Conflict(fmt.Errorf("%s: immutable collection Create identity changed", op))
 				}
 
 				if current.FinancialCollectionPaymentID != nil {
-					return errPrepareAlreadyAccepted
+					return errCreateAlreadyAccepted
 				}
 
 				if current.Status.IsTerminal() {
-					return cerr.Conflict(fmt.Errorf("%s: collection Prepare is no longer authorized", op))
+					return cerr.Conflict(fmt.Errorf("%s: collection Create is no longer authorized", op))
 				}
 
-				if prepareNeedsExplicitRetry(current.LastReasonCode) {
+				if createNeedsExplicitRetry(current.LastReasonCode) && (!explicitRetry || current.Version != row.Version) {
 					return extcheckout.NewFailure(
-						extcheckout.FailureClass(strings.TrimPrefix(*current.LastReasonCode, "prepare_")),
-						prepareReviewError(),
+						extcheckout.FailureClass(strings.TrimPrefix(*current.LastReasonCode, "create_")),
+						createReviewError(),
 					)
 				}
 
@@ -109,10 +100,29 @@ func (uc *UseCase) executePrepare(
 					return errReconciliationClaimSuperseded
 				}
 
+				// Only a command with a committed earlier dispatch token may
+				// recover without rechecking mutable customer authorization.
+				var tokens map[string]json.RawMessage
+				if len(execution.DispatchTokens) > 0 {
+					if err := json.Unmarshal(execution.DispatchTokens, &tokens); err != nil {
+						return err
+					}
+				}
+				if len(tokens) == 0 {
+					if err := batchesQ.AuthorizeCreate(ctx, current.ID); err != nil {
+						return err
+					}
+				}
+				if explicitRetry && createNeedsExplicitRetry(current.LastReasonCode) {
+					_, err := batchesQ.Advance(ctx, current.ID, current.Version, current.Status, nil, 0, current.NextReconciliationAt, nil, uc.now(), false)
+					if err != nil {
+						return err
+					}
+				}
 				return nil
 			},
 			PersistDispatchFailure: func(ctx context.Context, tx repo.Tx, cause error) error {
-				return uc.recordPrepareFailureInTx(
+				return uc.recordCreateFailureInTx(
 					ctx,
 					tx,
 					row,
@@ -121,30 +131,30 @@ func (uc *UseCase) executePrepare(
 				)
 			},
 		},
-		func(ctx context.Context) (collectionPrepareAcknowledgement, error) {
+		func(ctx context.Context) (collectionCreateAcknowledgement, error) {
 			dispatched = true
 			var err error
-			result, err = uc.financial.Prepare(ctx, plan, row.IdempotencyKey)
+			result, err = uc.financial.Create(ctx, input)
 			sendErr = err
 			if err != nil {
-				return collectionPrepareAcknowledgement{}, err
+				return collectionCreateAcknowledgement{}, err
 			}
 
 			if _, err := uc.validateAndBindSnapshot(ctx, row, result); err != nil {
-				return collectionPrepareAcknowledgement{}, prepareAcceptanceFailure(err)
+				return collectionCreateAcknowledgement{}, createAcceptanceFailure(err)
 			}
 
-			return collectionPrepareAcknowledgement{CollectionID: result.CollectionPaymentID, Revision: result.SnapshotRevision}, nil
+			return collectionCreateAcknowledgement{CollectionID: result.CollectionPaymentID, Revision: result.SnapshotRevision}, nil
 		},
 		nil,
 	)
-	if errors.Is(err, errPrepareAlreadyAccepted) {
+	if errors.Is(err, errCreateAlreadyAccepted) {
 		return uc.financial.GetBySource(ctx, row.ID)
 	}
 
 	if err != nil {
-		if dispatched && sendErr != nil && prepareNeedsExplicitRetry(collectionCommandFailureReason("prepare_", sendErr)) {
-			err = errors.Join(err, uc.recordLatePrepareRefusal(
+		if dispatched && sendErr != nil && createNeedsExplicitRetry(collectionCommandFailureReason("create_", sendErr)) {
+			err = errors.Join(err, uc.recordLateCreateRefusal(
 				ctx,
 				row,
 				commandID,
@@ -164,7 +174,7 @@ func (uc *UseCase) executePrepare(
 	}
 
 	if result.CollectionPaymentID != ack.CollectionID || result.SnapshotRevision != ack.Revision {
-		return extcollection.Result{}, cerr.Conflict(fmt.Errorf("%s: collection Prepare acknowledgement differs", op))
+		return extcollection.Result{}, cerr.Conflict(fmt.Errorf("%s: collection Create acknowledgement differs", op))
 	}
 
 	return result, nil
@@ -172,7 +182,7 @@ func (uc *UseCase) executePrepare(
 
 // A stale definitive rejection may still prevent another automatic replay
 // when the same command has a newer but unacknowledged generation.
-func (uc *UseCase) recordLatePrepareRefusal(
+func (uc *UseCase) recordLateCreateRefusal(
 	ctx context.Context,
 	row repo.RepaymentBatchRow,
 	commandID uuid.UUID,
@@ -194,7 +204,7 @@ func (uc *UseCase) recordLatePrepareRefusal(
 				return nil
 			}
 
-			return uc.recordPrepareFailureInTx(
+			return uc.recordCreateFailureInTx(
 				ctx,
 				tx,
 				row,

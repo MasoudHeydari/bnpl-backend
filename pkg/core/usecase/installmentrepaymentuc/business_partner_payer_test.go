@@ -192,8 +192,8 @@ func (h *businessPartnerRepaymentHarness) link(
 	return link
 }
 
-// expectValidatedFlow sets up every ownership, link, sequence, priority, and
-// cash read of a fresh business partner attempt. No write expectation is set:
+// expectValidatedFlow sets up ownership, historical link and installment
+// identity before the payer authorization gate. No write expectation is set:
 // any persistence call fails the test.
 func (h *businessPartnerRepaymentHarness) expectValidatedFlow(link model.BusinessPartnerContractLink) {
 	h.obligationTx.EXPECT().GetContractLink(testifymock.Anything, h.partnerID, h.contract.ID).Return(link, nil).Once()
@@ -206,18 +206,6 @@ func (h *businessPartnerRepaymentHarness) expectValidatedFlow(link model.Busines
 	).Return(model.PaymentAttempt{}, cerr.ResourceNotFound(errors.New("not found"))).Once()
 	h.contractTx.EXPECT().LockByID(testifymock.Anything, h.contract.ID).Return(h.contract, nil).Once()
 	h.installmentTx.EXPECT().LockByID(testifymock.Anything, h.installment.ID).Return(h.installment, nil).Once()
-	h.installmentTx.EXPECT().ListByContractID(testifymock.Anything, h.contract.ID).Return(
-		[]model.Installment{h.installment},
-		nil,
-	).Once()
-	h.installmentTx.EXPECT().ListNextPayablePerContractByCustomerID(testifymock.Anything, h.debtorID).Return(
-		[]model.Installment{h.installment},
-		nil,
-	).Once()
-	h.installmentChargeTx.EXPECT().ListByInstallmentIDs(
-		testifymock.Anything,
-		[]model.InstallmentID{h.installment.ID},
-	).Return(nil, nil).Once()
 }
 
 func businessPartnerTestContext() context.Context {

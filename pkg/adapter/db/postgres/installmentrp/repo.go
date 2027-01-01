@@ -226,6 +226,10 @@ func (q txQueryer) ListReminderCandidatePage(
 	)
 }
 
+func (q txQueryer) LockByIDs(ctx context.Context, ids []model.InstallmentID) ([]model.Installment, error) {
+	return LockByIDs(ctx, q.Tx, ids)
+}
+
 func (q txQueryer) LockByID(
 	ctx context.Context,
 	installmentID model.InstallmentID,

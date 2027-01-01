@@ -44,43 +44,6 @@ func collectionSepFailure(op string, code codes.Code, reason string) error {
 	}
 	return collectiongrpc.MapCollectionCommandError(lognoop.New(), op, st.Err())
 }
-func (c *Client) ReleaseUnstarted(ctx context.Context, i external.ReleaseInput) (external.ReleaseReceipt, error) {
-	const op = "financialcorefake.ReleaseUnstarted"
-	if err := i.Validate(); err != nil {
-		return external.ReleaseReceipt{}, invalid(op, "invalid snapshot")
-	}
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	e := c.collectionsByID[i.CollectionPaymentID]
-	if e == nil {
-		return external.ReleaseReceipt{}, notFound(op)
-	}
-	if e.snapshot.SnapshotRevision != i.SnapshotRevision || e.startKey != "" || e.snapshot.PaymentIntentID != "" {
-		return external.ReleaseReceipt{}, precondition(op, "started collection cannot be released")
-	}
-	if e.snapshot.ReservationReleasedAt != nil {
-		return external.ReleaseReceipt{CollectionPaymentID: i.CollectionPaymentID, SnapshotRevision: i.SnapshotRevision, ReleasedAt: *e.snapshot.ReservationReleasedAt}, nil
-	}
-	outcome, err := fakerules.Select(ctx, c.rules, pb.CollectionPaymentService_ReleaseUnstartedCollectionPayment_FullMethodName, collectiongrpc.ReleaseRequest(i), "state")
-	if err != nil {
-		return external.ReleaseReceipt{}, collectiongrpc.MapCollectionCommandError(lognoop.New(), op, err)
-	}
-	now := c.clock.Now().UTC()
-	e.snapshot.Status = external.Released
-	e.snapshot.ProviderOutcome = external.ProviderNotStarted
-	e.snapshot.PostingOutcome = external.NotPosted
-	e.snapshot.ReservationReleasedAt = &now
-	e.snapshot.AggregateRevision++
-	for _, id := range e.installments {
-		if c.collectionClaims[id] == e {
-			delete(c.collectionClaims, id)
-		}
-	}
-	if outcome == lostResponse {
-		return external.ReleaseReceipt{}, lostResponseFailure()
-	}
-	return external.ReleaseReceipt{CollectionPaymentID: i.CollectionPaymentID, SnapshotRevision: i.SnapshotRevision, ReleasedAt: now}, nil
-}
 
 // SetCollectionSEPVerifyEvidence is a Development-only fixture control for the
 // exact selected attempt; clock expiry alone never creates retry eligibility.
@@ -207,7 +170,7 @@ func (c *Client) StartCollectionSepReplacement(ctx context.Context, i external.S
 		out.ReusedIdempotentResult = true
 		return out, nil
 	}
-	if collectionPositive(e) || i.ProviderCode != e.startSettings.Provider || i.URLs != e.startSettings.URLs || i.IdempotencyKey == e.startKey || c.collectionStartKeys[i.IdempotencyKey] != nil || c.collectionReplacementKeys[i.IdempotencyKey] {
+	if collectionPositive(e) || i.ProviderCode != e.startSettings.Provider || i.URLs != e.startSettings.URLs || i.IdempotencyKey == e.startKey || c.collectionCreateKeys[i.IdempotencyKey] != nil || c.collectionReplacementKeys[i.IdempotencyKey] {
 		return external.ReplacementReceipt{}, collectionSepFailure(op, codes.FailedPrecondition, "not_eligible")
 	}
 	if i.Mode == model.SepRetryUnresolvedAfterWindow && !e.sepEvidence.RiskPolicyEnabled {
