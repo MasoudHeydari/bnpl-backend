@@ -49,8 +49,9 @@ func (uc *UseCase) GetPublishedPointCheckoutSession(
 	financialConfigured := sources.RequireNewConfirmation != nil && sources.RequireNewConfirmation() == nil
 	out.NewCommitmentAllowed = sourceOpen && !stored.FinancialClaim && stored.Session.ContractID == nil && stored.SourceUsable && financialConfigured
 	out.RetryPaymentAvailable = stored.RetryPaymentAvailable && stored.SourceUsable && stored.SelectedPlanUsable && financialConfigured
-	if stored.Session.ContractID != nil && stored.CurrentPaymentAttemptID != nil &&
-		(stored.Session.Status == model.OpenCheckoutSessionStatus || stored.Session.Status == model.ProcessingCheckoutSessionStatus) {
+	paymentActionAllowed := sourceOpen || stored.Session.Status == model.ProcessingCheckoutSessionStatus
+	// Historical financial status remains visible after the session completes.
+	if stored.Session.ContractID != nil && stored.CurrentPaymentAttemptID != nil {
 		contract, attempt, required, err := uc.loadCheckoutPaymentContext(ctx, stored.Session)
 		if err != nil {
 			return GetPaymentLinkSessionOutput{}, err
@@ -58,7 +59,7 @@ func (uc *UseCase) GetPublishedPointCheckoutSession(
 		if required && attempt != nil && attempt.ID == *stored.CurrentPaymentAttemptID {
 			out.ReplacementCreated = checkoutSepReplacementCreated(*attempt)
 			out.Payment = paymentview.Checkout(contract.ID, *attempt)
-			if stored.SourceUsable && stored.SelectedPlanUsable && financialConfigured {
+			if paymentActionAllowed && stored.SourceUsable && stored.SelectedPlanUsable && financialConfigured {
 				out.SepRetryPredecessor, err = uc.checkoutSepDisclosureCandidate(ctx, contract, *attempt, uc.clock.Now().UTC())
 				if err != nil {
 					return GetPaymentLinkSessionOutput{}, err

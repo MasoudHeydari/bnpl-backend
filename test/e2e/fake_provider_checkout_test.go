@@ -435,14 +435,34 @@ func TestE2E_FakeProviderCheckoutAndAuthoritativeActivation(t *testing.T) {
 		require.NotContains(t, response.Body.String(), paymentIntentID)
 		return out.Data.Payment
 	}
-	require.Equal(t, "processing", readPayment().Status)
+	// Point confirmations may have no Gateway tenant/context recorded. Never
+	// infer either from the currently authenticated session or the owner.
+	var tenant, contextID *string
+	require.NoError(t, db.QueryRow(ctx, "SELECT tenant_id,context_id FROM bnpl.payment_attempts WHERE id=$1", attemptID).Scan(&tenant, &contextID))
+	scoped := tenant != nil && contextID != nil && *tenant == fixture.auth[header.AuthTenantID] && *contextID == fixture.auth[header.AuthContextID]
+	if scoped {
+		require.Equal(t, "processing", readPayment().Status)
+	} else {
+		callFakePartnerCheckout(t, fixture.engine, fakePartnerRequest{method: http.MethodGet, path: publicPath, headers: paymentAuth, status: http.StatusNotFound})
+	}
 	for _, name := range []string{header.AuthSubjectID, header.AuthTenantID, header.AuthContextID} {
 		foreign := withHeader(paymentAuth, name, uuid.NewString())
 		callFakePartnerCheckout(t, fixture.engine, fakePartnerRequest{method: http.MethodGet, path: publicPath, headers: foreign, status: http.StatusNotFound})
 	}
+	current := callPaymentLinkAcceptance(t, fixture.engine, paymentLinkAcceptanceRequest{
+		method: http.MethodGet, path: fixture.path, auth: fixture.auth, status: http.StatusOK,
+	})
+	require.NotNil(t, current.Payment)
+	require.Equal(t, logicalID, current.Payment.ID)
+	require.Empty(t, current.Payment.RedirectURL)
+	require.Equal(t, "processing", current.Payment.Status)
 	retryAuth := withHeader(paymentAuth, header.IdempotencyKey, uuid.NewString())
-	rejected := callFakePartnerCheckout(t, fixture.engine, fakePartnerRequest{method: http.MethodPost, path: publicPath + "/retry", headers: retryAuth, status: http.StatusConflict})
-	require.Contains(t, rejected.Body.String(), "CHECKOUT_CONFIRMATION_REQUIRED")
+	if scoped {
+		rejected := callFakePartnerCheckout(t, fixture.engine, fakePartnerRequest{method: http.MethodPost, path: publicPath + "/retry", headers: retryAuth, status: http.StatusConflict})
+		require.Contains(t, rejected.Body.String(), "CHECKOUT_CONFIRMATION_REQUIRED")
+	} else {
+		callFakePartnerCheckout(t, fixture.engine, fakePartnerRequest{method: http.MethodPost, path: publicPath + "/retry", headers: retryAuth, status: http.StatusNotFound})
+	}
 	var attemptsBefore int
 	require.NoError(t, db.QueryRow(ctx, "SELECT count(*) FROM bnpl.payment_attempts WHERE contract_id=$1", contractID).Scan(&attemptsBefore))
 	require.Equal(t, 1, attemptsBefore, "generic retry cannot create a new checkout attempt")
@@ -493,7 +513,14 @@ func TestE2E_FakeProviderCheckoutAndAuthoritativeActivation(t *testing.T) {
 		method: http.MethodGet, path: fixture.path, auth: fixture.auth, status: http.StatusOK,
 	})
 	require.Equal(t, model.CompletedCheckoutSessionStatus, finished.Status)
-	require.Equal(t, "succeeded", readPayment().Status)
+	require.NotNil(t, finished.Payment)
+	require.Equal(t, logicalID, finished.Payment.ID)
+	require.Equal(t, "succeeded", finished.Payment.Status)
+	if scoped {
+		require.Equal(t, "succeeded", readPayment().Status)
+	} else {
+		callFakePartnerCheckout(t, fixture.engine, fakePartnerRequest{method: http.MethodGet, path: publicPath, headers: paymentAuth, status: http.StatusNotFound})
+	}
 }
 
 type fakeProviderPaymentPublisher func(context.Context, string, messaging.Message) error

@@ -83,7 +83,8 @@ func (uc *UseCase) GetPaymentLinkSession(
 		}
 	}
 
-	if (output.Session.Status == model.OpenCheckoutSessionStatus || output.Session.Status == model.ProcessingCheckoutSessionStatus) && session.ContractID != nil {
+	paymentActionAllowed := output.Session.Status == model.OpenCheckoutSessionStatus || output.Session.Status == model.ProcessingCheckoutSessionStatus
+	if (paymentActionAllowed || output.Session.Status == model.CompletedCheckoutSessionStatus) && session.ContractID != nil {
 		contract, attempt, paymentRequired, loadErr := uc.loadCheckoutPaymentContext(ctx, session)
 		if loadErr != nil {
 			return GetPaymentLinkSessionOutput{}, loadErr
@@ -92,7 +93,7 @@ func (uc *UseCase) GetPaymentLinkSession(
 		if paymentRequired && attempt != nil {
 			output.ReplacementCreated = checkoutSepReplacementCreated(*attempt)
 			output.Payment = paymentview.Checkout(contract.ID, *attempt)
-			if model.CheckoutSEPPredecessorHasUnresolvedEvidence(*attempt) {
+			if paymentActionAllowed && model.CheckoutSEPPredecessorHasUnresolvedEvidence(*attempt) {
 				sourceErr := uc.checkPaymentLinkSnapshot(ctx, session)
 				if sourceErr != nil && !errors.Is(sourceErr, merchantadmission.ErrDenied) {
 					return GetPaymentLinkSessionOutput{}, sourceErr
