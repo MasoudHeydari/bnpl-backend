@@ -19,7 +19,7 @@ the checker or attempt to recreate already approved initial terms.
 | propose | POST admin/merchants/profile/commercial-terms/proposals |
 | approve; reject | POST same collection/item/review with fixed Boolean approve |
 
-The proposal body is `command_id,agreement_id,financing_plan_version_id,channel,
+The proposal body is `command_id,agreement_id,financing_plan_version_id,purchase_channel,
 reason,terms`. The review takes a separate stable `command_id` and `reason`.
 Proposal success is 201, or 200 on replay; review success is 200.
 After the decision verify readiness using the dedicated readiness script.

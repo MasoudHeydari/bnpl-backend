@@ -153,7 +153,7 @@ GOMAXPROCS=2 go test -p 1 -tags 'go_json nomsgpack development e2e' \
 - Merchant: begin without a BNPL merchant row, use the Merchant lifecycle,
   obtain a signed agreement, activate participation, and provision a
   terminal through the outlet-scoped HTTP endpoint. Send
-  `{"channel":"online"}` or `{"channel":"pos"}` explicitly. The terminal API
+  `{"purchase_channel":"online"}` or `{"purchase_channel":"pos"}` explicitly. The terminal API
   does not add commercial pricing, funding, limits, or currency to a new merchant.
 - Hosted OTP: request through the real checkout HTTP handler, read the
   generated test code once from the adapter, verify rejection of a wrong

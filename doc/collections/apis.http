@@ -14,9 +14,9 @@
 #
 # Suggested partner → hosted checkout flow:
 #   Merchant terminal Provision → Partner return destination →
-#   Partner Create → Hosted GET → Hosted Start → Hosted Confirm (+ OTP) →
+#   Partner Create → Hosted GET → Hosted Selection → OTP → Hosted Confirm →
 #   Hosted Return (UX only) → Partner Get status (verify_pending) →
-#   Partner Verify → Partner Get status (verified_by_merchant).
+#   Partner Verify → Partner Get status (completed).
 #   No x-auth-* on Hosted or Partner routes.
 
 ### Health — Liveness
@@ -142,7 +142,7 @@ X-API-Key: {{merchant.api_key}}
 
 ### Partner checkout — Create session
 # Terminal and external outlet must belong to the authenticated merchant.
-# Copy the returned public checkout_session_id into runtime.checkout_session_id.
+# Copy the returned public checkout_session_token (cs_…) into runtime.checkout_session_id (local collection variable, not a UUID).
 POST {{base_url}}/api/v1/partner/checkout-sessions
 Accept: application/json
 Content-Type: application/json
@@ -235,11 +235,12 @@ Content-Type: application/json
   "otp_code": "{{runtime.checkout_otp}}"
 }
 
+### Hosted checkout — Confirmation status
 # UX only — merchant backend must Inquire and Verify; never fulfill from redirect.
 # Unauthenticated. Read-only projection; never starts a Saga or calls Financial Core.
 # Use after Confirm HTTP timeout / ambiguous result. Poll while confirmation_status=processing.
 # completed/show_success only when CheckoutSession is completed. reconfirm_required after
-# compensation (generation bumped, attempt cleared) — call Start, OTP, then Confirm with new gen.
+# compensation (generation bumped, attempt cleared) — call selection, OTP, then Confirm with new gen.
 # otp_next_issue_at / otp_availability drive the Frontend countdown (Backend still enforces).
 # Never returns payment_url / Contract / Saga / ConfirmationAttempt / FC identifiers.
 GET {{base_url}}/api/v1/checkout-sessions/{{runtime.checkout_session_id}}/confirmation-status
@@ -272,7 +273,7 @@ x-auth-permissions: bnpl:creditlimits:read:self
 ### Customer credit — Initiate
 # Ensures customer profile exists and assigns initial credit limit (or already_assigned).
 # Why: decisions/checkout need an active limit; empty body — subject is the customer.
-# Prerequisite: none beyond auth. Call before Decision create / Hosted Start as needed.
+# Prerequisite: none beyond auth. Call before Hosted selection as needed.
 POST {{base_url}}/api/v1/credit-requests
 Accept: application/json
 x-auth-subject-id: {{customer.subject_id}}
@@ -280,76 +281,14 @@ x-auth-tenant-id: {{auth.tenant_id}}
 x-auth-context-id: {{auth.context_id}}
 x-auth-permissions: bnpl:creditlimits:create:self
 
-### Decision — Create POS
-# Evaluates checkout feasibility at a POS terminal; may return installment_offer.
-# Why: in-store customer-app flow without partner checkout session.
-# Prerequisite: Customer credit — Initiate; pos_gps_id must be a registered terminal.
-# After success (approved): paste decision id → runtime.decision_id
-### REMOVED Phase 5 — use Partner Checkout Session
-# POST {{base_url}}/api/v1/checkout-decisions
-Accept: application/json
-Content-Type: application/json
-Idempotency-Key: checkout-pos-{{$timestamp}}
-x-auth-subject-id: {{customer.subject_id}}
-x-auth-tenant-id: {{auth.tenant_id}}
-x-auth-context-id: {{auth.context_id}}
-x-auth-permissions: bnpl:decisions:create:self
-
-{
-  "purchase_context": {
-    "type": "pos",
-    "pos_gps_id": "{{merchant.pos_gps_id}}"
-  },
-  "requested_amount_minor": {{merchant.requested_amount_minor}},
-  "currency": "{{merchant.currency}}"
-}
-
-### Decision — Create online
-# Same as POS decision, but for an online_store_id (+ optional merchant_order_id).
-# Why: online customer-app checkout without partner session.
-# Prerequisite: Customer credit — Initiate; online_store_id registered for a merchant.
-# After success (approved): paste decision id → runtime.decision_id
-### REMOVED Phase 5 — use Partner Checkout Session
-# POST {{base_url}}/api/v1/checkout-decisions
-Accept: application/json
-Content-Type: application/json
-Idempotency-Key: checkout-online-{{$timestamp}}
-x-auth-subject-id: {{customer.subject_id}}
-x-auth-tenant-id: {{auth.tenant_id}}
-x-auth-context-id: {{auth.context_id}}
-x-auth-permissions: bnpl:decisions:create:self
-
-{
-  "purchase_context": {
-    "type": "online",
-    "online_store_id": "{{merchant.online_store_id}}",
-    "merchant_order_id": "{{merchant.merchant_order_id_prefix}}-DEC-{{$timestamp}}"
-  },
-  "requested_amount_minor": {{merchant.requested_amount_minor}},
-  "currency": "{{merchant.currency}}"
-}
-
-### Contract — Create from decision
-# Creates a contract from an approved decision (idempotent on decision).
-# Why: customer-app confirm path when not using checkout-session Confirm.
-# Prerequisite: Decision — Create POS/online (approved); set runtime.decision_id.
-# Body must be empty — provider selection is not accepted.
-# After success: paste contract id → runtime.contract_id
-### REMOVED Phase 5 — confirm via Partner Checkout Session
-# POST {{base_url}}/api/v1/checkout-decisions/{{runtime.decision_id}}/contracts
-Accept: application/json
-Content-Type: application/json
-x-auth-subject-id: {{customer.subject_id}}
-x-auth-tenant-id: {{auth.tenant_id}}
-x-auth-context-id: {{auth.context_id}}
-x-auth-permissions: bnpl:contracts:create:self
-
-{}
+### Purchase origination
+# Phase 5 removed direct Decision and Contract creation. Use Partner Checkout
+# Session, Hosted selection, OTP and confirmation above. No direct requests.
 
 ### Contract — Cancel
 # Requests cancellation of an owned contract (async canceling → canceled).
 # Why: customer abandons after contract creation / before full repayment lifecycle.
-# Prerequisite: Contract — Create (or Confirm that created a contract);
+# Prerequisite: Hosted Confirm that created a contract;
 # set runtime.contract_id. Idempotency-Key required.
 POST {{base_url}}/api/v1/contracts/{{runtime.contract_id}}/cancel
 Accept: application/json
@@ -365,11 +304,11 @@ x-auth-permissions: bnpl:contracts:cancel:self
 }
 
 ### Payment — Pay installment
-# Starts a payment attempt for one installment (returns redirect / attempt state).
+# Creates or replays a durable Collection for one installment (202; optional redirect_url).
 # Why: repay a due (or payable) installment via gateway/wallet/bank_transfer.
-# Prerequisite: active contract with installments — Contract create / Confirm;
+# Prerequisite: active contract with installments — Hosted Confirm;
 # set runtime.contract_id and runtime.installment_id (from Get contract installments
-# or Decision offer / List unpaid). Idempotency-Key required.
+# or List unpaid). Idempotency-Key required.
 POST {{base_url}}/api/v1/contracts/{{runtime.contract_id}}/installments/{{runtime.installment_id}}/pay
 Accept: application/json
 Content-Type: application/json
@@ -380,7 +319,7 @@ x-auth-context-id: {{auth.context_id}}
 x-auth-permissions: bnpl:payments:start:self
 
 {
-  "channel": "gateway"
+  "payment_channel": "gateway"
 }
 
 ### Customer account — List active contracts
@@ -397,7 +336,7 @@ x-auth-permissions: bnpl:contracts:read:self
 ### Customer account — Get contract installments
 # Returns installment schedule for one owned contract.
 # Why: pick installment_id before Payment — Pay installment.
-# Prerequisite: Contract — Create / Confirm; set runtime.contract_id.
+# Prerequisite: Hosted Confirm; set runtime.contract_id.
 # After success: paste an installment id → runtime.installment_id if paying.
 GET {{base_url}}/api/v1/contracts/{{runtime.contract_id}}/installments
 Accept: application/json

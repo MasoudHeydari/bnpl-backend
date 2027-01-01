@@ -20,9 +20,9 @@
 ### اصول مسئولیت‌ها
 
 1. **Merchant Backend** فقط `/api/v1/partner/**` را با `X-Terminal-Id` و `X-API-Key` صدا می‌زند و هرگز این اسرار را در Browser قرار نمی‌دهد.
-2. **فروشگاه Merchant** لیست `credit_kinds[]` را به مشتری نشان می‌دهد و انتخاب را از طریق Backend با `PUT .../credit-kind` ثبت می‌کند.
-3. **Frontend Merchant** کاربر را فقط به `checkout_url` شفاف/opaque برمی‌گرداند؛ محصول را داخل Hosted انتخاب نمی‌کند.
-4. **Hosted Checkout BNPL** مسیرهای توکن عمومی را اجرا می‌کند و نمی‌تواند `credit_kind` انتخاب‌شده توسط Partner را عوض کند.
+2. **Backend پذیرنده** می‌تواند به‌صورت اختیاری Preference را با `PUT .../credit-kind` ثبت کند؛ انتخاب نهایی و Offer در Hosted انجام می‌شود.
+3. **Frontend Merchant** کاربر را فقط به `checkout_url` شفاف/opaque برمی‌گرداند؛ انتخاب نهایی محصول در Hosted است.
+4. **Hosted Checkout BNPL** مسیرهای توکن عمومی را اجرا می‌کند؛ مشتری از `credit_options[]` انتخاب می‌کند و Preference الزام‌آور نیست.
 5. **تکمیل سفارش** با Partner `POST .../verify` در وضعیت `verify_pending` و سپس Inquiry با `status=completed` قطعی است؛ Redirect مرورگر یا PSP کافی نیست و جایگزین Verify نیست.
 6. اعمال fulfillment سمت Merchant باید **idempotent** باشد.
 
@@ -32,10 +32,10 @@
 Merchant Backend -- X-Terminal-Id / X-API-Key --> BNPL /api/v1/partner/
           |
           +-- POST /partner/checkout-sessions
-          |    <-- cs_ token, checkout_url, evaluation_generation, credit_kinds[]
+          |    <-- cs_ token, checkout_url, evaluation_generation, purchase_channel
           |        (Create محصول را انتخاب و Offer را آماده نمی‌کند)
           |
-فروشگاه Merchant -- نمایش credit_kinds[] --> مشتری محصول را انتخاب می‌کند
+اختیاری: Backend پذیرنده Preference ثبت می‌کند
           |
           +-- PUT /partner/checkout-sessions/{checkout_session_token}/credit-kind
           |    body: {credit_kind}
@@ -43,7 +43,7 @@ Merchant Backend -- X-Terminal-Id / X-API-Key --> BNPL /api/v1/partner/
           |
 Merchant Frontend -- checkout_url --> BNPL Hosted Checkout
                                        |
-                                       | GET/START/OTP/CONFIRM/...
+                                       | GET/SELECTION/OTP/CONFIRM/...
                                        | GET .../return  (فقط UX)
                                        |
 Merchant Backend -- GET Inquiry ------> BNPL  (تا verify_pending)
@@ -66,7 +66,7 @@ Merchant Backend -- POST .../verify --> BNPL  (merchant_order_id؛ سپس Fulfil
 
 | Method | Endpoint | کاربرد |
 | --- | --- | --- |
-| `POST` | `/api/v1/merchant/outlets/{external_outlet_id}/terminal` | ایجاد ترمینال شعبه و نخستین API Key؛ نیازمند `Idempotency-Key` و `{"channel":"online"}` یا `{"channel":"pos"}` (بدون پیش‌فرض) |
+| `POST` | `/api/v1/merchant/outlets/{external_outlet_id}/terminal` | ایجاد ترمینال شعبه و نخستین API Key؛ نیازمند `Idempotency-Key` و `{"purchase_channel":"online"}` یا `{"purchase_channel":"pos"}` (بدون پیش‌فرض) |
 | `GET` | `/api/v1/merchant/outlets/{external_outlet_id}/terminal` | خواندن metadata؛ **بدون API Key خام** |
 | `POST` | `/api/v1/merchant/outlets/{external_outlet_id}/terminal/credentials/rotate` | صدور کلید جدید و دورهٔ Grace برای کلید قبلی |
 | `POST` | `/api/v1/merchant/outlets/{external_outlet_id}/terminal/credentials/{credential_id}/retire` | پایان‌دادن به اعتبار کلید درحال بازنشستگی |
@@ -174,42 +174,16 @@ HTTP: `201` جدید؛ `200` replay.
     "checkout_url": "https://checkout.example/checkout/cs_…",
     "evaluation_generation": 1,
     "expires_at": "2026-11-04T13:00:00Z",
-    "credit_kinds": [
-      {
-        "kind": "pay_in_installments",
-        "available": true,
-        "financing_plan": {"code": "pay_in_3", "version": 1, "installment_count": 3, "initial_payment_required": false},
-        "installment_count": 3
-      },
-      {
-        "kind": "pay_next_month",
-        "available": false,
-        "reason": {
-          "code": "INSUFFICIENT_AVAILABLE_CREDIT",
-          "message": "Insufficient available credit for this purchase."
-        },
-        "installment_count": 1
-      }
-    ]
+    "purchase_channel": "online"
   }
 }
 ~~~
 
-### پیش‌نمایش `credit_kinds[]` (حریم‌خصوصی)
+### گزینه‌های اعتبار در Hosted
 
-| فیلد | معنا |
-| --- | --- |
-| `kind` | `pay_in_installments` یا `pay_next_month` |
-| `available` | آیا UI باید این گزینه را برای این مبلغ/مشتری فعال کند |
-| `reason.code` / `reason.message` | علت غیرفعال بودن (پیام محلی‌سازی‌شده) |
-| `financing_plan` | طرح ثابتِ اختیاری: کد، نسخه، تعداد اقساط و نیاز به پرداخت اولیه؛ از تعداد اقساط کد نسازید. |
-| `installment_count` | طول سیاست (۱ برای ماهانه) |
+Create فقط توکن Session، URL، وضعیت، نسل، انقضا و `purchase_channel` را برمی‌گرداند؛ نه Offer و نه فهرست گزینه‌های اعتبار. مشتری گزینه‌ها را در Hosted GET از `credit_options[]` دریافت می‌کند.
 
-کدهای رایج (مقادیر واقعی runtime): `MERCHANT_CREDIT_KIND_DISABLED`, `CUSTOMER_NOT_RESOLVED`, `MERCHANT_OUTLET_NOT_ACTIVE`, `CREDIT_NOT_ASSIGNED`, `CREDIT_ACCOUNT_UNUSABLE`, `INSUFFICIENT_AVAILABLE_CREDIT`, `NEW_CREDIT_USAGE_RESTRICTED`, `MONTHLY_PREVIOUS_CYCLE_UNPAID`, `CUSTOMER_NOT_ACTIVE`, `CHECKOUT_UPFRONT_PAYMENT_UNAVAILABLE`. (`reason.message` برای نمایش محلی‌سازی می‌شود.)
-
-پیش‌نمایش فیلدهای پولی سطح حساب (`available_credit_amount_minor` و سقف) را افشا نمی‌کند. Create **هرگز Offer آماده نمی‌کند**؛ `offer` روی Create غایب است. `evaluation_generation` از ۱ شروع می‌شود.
-
-## ۵.۵ انتخاب credit kind (الزامی قبل از Hosted START)
+## ۵.۵ ثبت اختیاری Preference
 
 ~~~http
 PUT /api/v1/partner/checkout-sessions/{checkout_session_token}/credit-kind
@@ -218,51 +192,21 @@ X-Terminal-Id: ...
 X-API-Key: ...
 
 {
-  "credit_kind": "pay_next_month",
-  "expected_evaluation_generation": 1
+  "credit_kind": "pay_next_month"
 }
 ~~~
 
-**متد PUT است، نه POST.** Permission ساخت Session. `expected_evaluation_generation` حتی در اولین انتخاب اجباری است.
+Permission: `bnpl:checkoutsessions:create:merchant`. پاسخ ۲۰۰ شامل `checkout_session_token`، `status`، `preferred_credit_kind`، `evaluation_generation` و `expires_at` است. این PUT فقط Preference را ثبت می‌کند، generation را تغییر نمی‌دهد و Offer نمی‌سازد. حتی Preference بعد از انتخاب مشتری، ارزیابی موجود را تغییر نمی‌دهد. مرورگر می‌تواند بدون این PUT به `checkout_url` برود.
 
-رفتار:
+## ۶. انتخاب و گیت‌های محصول
 
-| حالت | نتیجه |
-| --- | --- |
-| اولین انتخاب | kind ثبت می‌شود؛ generation افزایش نمی‌یابد (معمولاً روی `1` می‌ماند) |
-| Retry همان kind | بدون افزایش generation؛ حتی اگر expected generation کهنه باشد |
-| تعویض kind روی session قابل‌ویرایش `open` | Decision فعلی قطع، generation دقیقاً یک‌بار جلو می‌رود، Offer قبلی باطل می‌شود |
-| تعویض kind با generation کهنه | Conflict/stale — generation تازه را بخوانید و دوباره بزنید |
-| kind غیرفعال merchant / session منقضی / confirming | خطا |
-
-پس از موفقیت، مرورگر را به همان `checkout_url` ببرید. Hosted محصول را دوباره انتخاب نمی‌کند. `offer` فقط وقتی mode شعبه `on_create` باشد ممکن است برگردد.
-
-اگر `offer.outcome=denied` به‌خاطر کمبود ظرفیت اعتبار باشد، فیلد `offer.available_credit_amount_minor` هم برمی‌گردد تا UI Merchant بتواند کمبود اعتبار را توضیح دهد. برای رد شدن به‌خاطر سیاست (مثلاً collections یا محدودیت Merchant) این فیلد عمداً غایب است حتی اگر موجودی اعتبار مثبت باشد.
-
-
-
-> **جایگزینی فاز ۵:** `offer_preparation_mode` / `on_create` / `on_start` / Hosted `POST .../start` **حذف** شده‌اند. انتخاب مشتری `PUT .../selection` است. Partner `PUT .../credit-kind` فقط Preference است. جزئیات: [checkout-architecture.fa.md](../architecture/checkout-architecture.fa.md) و [bnpl-frontend.fa.md](../frontend/bnpl-frontend.fa.md) §۱۰. بخش‌هایی که هنوز START یا mode Offer را ذکر می‌کنند تاریخی‌اند.
-## ۶. حالت‌های آماده‌سازی Offer بعد از dual-credit: `on_create` / `on_start`
-
-| رفتار | `on_create` | `on_start` |
-| --- | --- | --- |
-| Partner Create | فقط Session + `credit_kinds[]` | همان |
-| Partner SelectCreditKind | ممکن است Offer همان kind را بسازد | فقط kind را ثبت می‌کند |
-| Hosted START | Offer انتخاب‌شده را بازخوانی/اعتبارسنجی می‌کند | Offer را برای kind انتخاب‌شده می‌سازد |
-| START بدون Select | شکست | شکست |
-
-### تنظیم admin محصولات (نه Terminal)
-
-- `GET /api/v1/admin/merchants/{merchant_profile_id}/credit-kinds`
-- `PUT .../credit-kinds/{credit_kind}` با `{"enabled":true|false}`
-
-پیش‌فرض: اقساطی فعال مگر disable؛ `pay_next_month` تا enable صریح خاموش. Partner Terminal این APIها را صدا نمی‌زند.
+در فاز ۵ `offer_preparation_mode`، `on_create`، `on_start` و Hosted `POST .../start` حذف شده‌اند. انتخاب واقعی با Hosted `PUT .../selection` و نسل مشاهده‌شده انجام می‌شود؛ OTP مسیر جداگانه دارد. مسیرهای قدیمی Admin credit-kinds حذف شده‌اند؛ گیت‌های موجود Financing Plan و Purchase Channel Eligibility مبنا هستند. Terminal این APIهای مدیریتی را صدا نمی‌زند. [راهنمای فعال‌سازی پذیرنده](../frontend/merchant-bnpl-enablement.fa.md) و [قرارداد Hosted](../frontend/bnpl-frontend.fa.md) را ببینید.
 
 ## ۷. فلو Hosted UI: `GET → SELECTION → OTP → CONFIRM`
 
 این بخش برای تیم Frontend میزبانی‌شدهٔ BNPL و برای آگاهی QA/Backend Merchant است؛ Merchant Backend این Endpointها را صدا نمی‌زند.
 
-1. **GET** `/checkout-sessions/{checkout_session_token}`: وضعیت، `merchant.display_name`، مبلغ، `evaluation_generation`، `credit_kind` اختیاری (انتخاب Partner)، `supported_credit_kinds[]` (فعال‌بودن merchant ≠ واجدشرایطی مشتری)، `offer` حریم‌خصوصی‌محور در صورت آماده‌بودن، OTP مقصد ماسک‌شده. GET فقط‌خواندنی است؛ Decision/OTP/FC نمی‌سازد و credit kind را عوض نمی‌کند. `available_credit_amount_minor` و هویت کامل مشتری در Hosted نیست.
+1. **GET** `/checkout-sessions/{checkout_session_token}`: وضعیت، `merchant.display_name`، مبلغ، `evaluation_generation`، `preferred_credit_kind`، `default_credit_kind` و `selected_credit_kind` اختیاری، `credit_options[]`، `offer` حریم‌خصوصی‌محور در صورت آماده‌بودن، OTP مقصد ماسک‌شده. GET فقط‌خواندنی است؛ Decision/OTP/FC نمی‌سازد و credit kind را عوض نمی‌کند. `available_credit_amount_minor` و هویت کامل مشتری در Hosted نیست.
 2. **SELECTION**: `PUT .../selection` با `{"credit_kind":"pay_in_installments","expected_evaluation_generation":N}`؛ مشتری نوع اعتبار مجاز را انتخاب می‌کند. انتخاب Partner صرفاً Preference است. Offer آماده می‌شود و **SMS نمی‌فرستد**.
 3. **OTP**: `POST .../otp-challenges` با `{"expected_evaluation_generation":N}`؛ پاسخ شامل `otp_sent` و محدودیت‌های صدور مجدد است.
 4. **CONFIRM**: `POST .../confirm` با `{"expected_evaluation_generation":N,"otp_code":"123456"}`. `reconfirm_required=true` یعنی Offer تازه + OTP نسل جدید.
@@ -422,11 +366,11 @@ Task زمان‌بندی‌شدهٔ `checkout_verification_expiry` (بازهٔ �
 | --- | --- |
 | یک Create دوبار با Key و Body یکسان | `201` سپس `200`؛ همان توکن |
 | همان Key با مبلغ/شماره/Store متفاوت | Conflict، بدون ایجاد Checkout جدید |
-| `on_create` و `on_start` | Create هرگز Offer ندارد؛ Select ممکن است در `on_create` Offer بسازد؛ START در `on_start` |
-| SelectCreditKind قبل از START | بدون PUT موفق، Hosted START ادامه نمی‌دهد |
-| Retry همان kind با generation کهنه | موفق بدون افزایش generation |
+| Create و Preference | هیچ‌کدام Offer نمی‌سازند |
+| بدون Preference | مشتری در Hosted از گزینه‌های موجود انتخاب می‌کند |
+| Replay همان Preference | بدون افزایش generation |
 | GET Hosted | بدون ارسال SMS یا ایجاد Decision |
-| START Hosted | آماده‌سازی/بازیابی Offer، **بدون OTP** |
+| SELECTION Hosted | آماده‌سازی/بازیابی Offer، **بدون OTP** |
 | OTP دوباره در Challenge معتبر | رفتار محدود و Idempotent، نه SMS بی‌قیدوشرط |
 | Confirm با OTP/Generation نادرست | رد یا درخواست Reconfirm، بدون نهایی‌سازی غیرمجاز |
 | Confirm Timeout | `confirmation-status` برای وضعیت؛ نه فرض Success |
@@ -464,14 +408,13 @@ CREATE=$(curl -sS -X POST "$BNPL_API_BASE/api/v1/partner/checkout-sessions" \
   }')
 
 CHECKOUT_SESSION_TOKEN=$(jq -r '.data.checkout_session_token' <<<"$CREATE")
-EVAL_GEN=$(jq -r '.data.evaluation_generation' <<<"$CREATE")
 CHECKOUT_URL=$(jq -r '.data.checkout_url' <<<"$CREATE")
 
-# فروشگاه گزینه‌های data.credit_kinds[] را نشان می‌دهد؛ سپس:
+# در صورت نیاز، Preference اختیاری پذیرنده را ثبت کنید:
 curl -sS -X PUT "$BNPL_API_BASE/api/v1/partner/checkout-sessions/$CHECKOUT_SESSION_TOKEN/credit-kind" \
   -H "X-Terminal-Id: $TERMINAL_ID" -H "X-API-Key: $API_KEY" \
   -H "Content-Type: application/json" \
-  -d "{\"credit_kind\":\"pay_in_installments\",\"expected_evaluation_generation\":$EVAL_GEN}"
+  -d '{"credit_kind":"pay_in_installments"}'
 
 # پس از پرداخت Hosted و Inquiry با status=verify_pending:
 curl -sS -X POST "$BNPL_API_BASE/api/v1/partner/checkout-sessions/$CHECKOUT_SESSION_TOKEN/verify" \
@@ -500,7 +443,7 @@ window.location.assign(checkout_url); // returned by BNPL; do not reconstruct
 - [ ] Permissionهای ترمینال برای Create/Read/Verify/Return Destination روشن‌اند.
 - [ ] `external_outlet_id` و `return_destination_name` درست Provision شده‌اند.
 - [ ] `customer_phone_number` در Create از منبع قابل اعتماد سفارش می‌آید؛ `customer_reference` هویت مشتری نیست.
-- [ ] حالت `on_create` و `on_start` را بدون hardcode کردن نوع Merchant تحمل می‌کند.
+- [ ] Create و Preference هیچ Offer یا OTP ایجاد نمی‌کنند.
 - [ ] Idempotency Key/توکن/مبلغ/ارز سفارش را پایدار ذخیره می‌کند.
 - [ ] فقط با Partner Verify و Inquiry `completed` (با تطبیق کامل) سفارش را Fulfill می‌کند؛ Browser Return فقط UX است.
 - [ ] Verify را در `verify_pending` و قبل از `verification_deadline_at` با `merchant_order_id` منطبق صدا می‌زند.
@@ -515,8 +458,8 @@ window.location.assign(checkout_url); // returned by BNPL; do not reconstruct
 
 **BNPL Hosted Frontend**
 
-- [ ] نمایش Offer و نسل آن طبق Mode شعبه انجام می‌شود.
-- [ ] START فقط Offer تهیه می‌کند؛ OTP از Endpoint مستقل `/otp-challenges` است.
+- [ ] مشتری از credit_options انتخاب می‌کند و Offer و نسل واقعی را نمایش می‌دهد.
+- [ ] SELECTION فقط Offer تهیه می‌کند؛ OTP از Endpoint مستقل `/otp-challenges` است.
 - [ ] Generation/OTP به Confirm ارسال می‌شود و Reconfirm با OTP تازه انجام می‌شود.
 - [ ] بعد از Timeout وضعیت Confirm Poll می‌شود؛ Poll عملیات مالی جدید ایجاد نمی‌کند.
 
@@ -526,15 +469,15 @@ window.location.assign(checkout_url); // returned by BNPL; do not reconstruct
 
 - آدرس API در Sandbox/Production و Origin صفحهٔ Hosted Checkout.
 - Terminal ID و روش تحویل امن API Key، مشخصات Merchant Panel و Provision.
-- `external_outlet_id`های واقعی و Mode هر Branch (`on_create` یا `on_start`).
+- `external_outlet_id`های واقعی و purchase_channel ترمینال.
 - Return URL و نام Destination مورد توافق.
 - اکانت‌های تست، شماره‌های مجاز تست OTP و دادهٔ آزمون مناسب محیط.
 - پنجرهٔ ۳۰ دقیقه‌ای Verify Merchant (`checkout_merchant_verification/v1`) و رفتار Job `checkout_verification_expiry`.
-- سیاست دسترسی به `data.offer.available_credit_amount_minor` در پاسخ Partner `on_create`؛ این فیلد **اکنون در کد وجود دارد** و تصمیم تغییر آن، موضوعی مستقل از مستندسازی است.
+- Partner Create و Preference اطلاعات Offer یا مانده اعتبار مشتری را برنمی‌گردانند.
 
 ## ۱۵. نقشهٔ سورس برای نگه‌داری قرارداد
 
-ارجاع‌های کلیدی dual-credit: `checkoutsessionrs/select_credit_kind.go`، `checkoutsessionuc/partner_select_credit_kind.go`، `checkoutsessionuc/credit_kinds_preview.go`، `merchantrs/list_credit_kinds.go`، `merchantrs/set_credit_kind.go`.
+ارجاع‌های کلیدی dual-credit: `checkoutsessionrs/select_credit_kind.go`، `checkoutsessionuc/partner_select_credit_kind.go`، `checkoutsessionuc/select_selection.go`، `merchanteligibilityrs/resource.go`.
 
 
 | بخش سند | مرجع پیاده‌سازی |
@@ -543,8 +486,8 @@ window.location.assign(checkout_url); // returned by BNPL; do not reconstruct
 | Terminal Auth و Permission | `middleware/partner_terminal_auth.go`؛ `merchantterminaluc/authenticate.go`؛ `merchantterminal/permissions.go` |
 | Terminal lifecycle | `merchantterminalrs/resource.go`؛ `merchantterminaluc/provision.go` |
 | Create، Schema و Offer | `checkoutsessionrs/create_partner.go`؛ `checkoutsessionrs/serdser.go`؛ `checkoutsessionrs/swagger_schema.go`؛ `checkoutsessionuc/create_partner.go`؛ `checkoutsessionuc/session.go` |
-| Mode و Customer Resolution | `model/merchant_outlet.go`؛ `checkoutsessionuc/external_prepare.go` |
-| Hosted GET/START/OTP/Confirm/Status/Return | `checkoutsessionrs/hosted_external.go`؛ `checkoutsessionrs/request_otp.go`؛ `checkoutsessionrs/confirmation_status.go`؛ `checkoutsessionuc/external_start.go`؛ `checkoutsessionuc/request_external_otp.go` |
+| انتخاب و Customer Resolution | `checkoutsessionuc/select_selection.go` |
+| Hosted GET/SELECTION/OTP/Confirm/Status/Return | `checkoutsessionrs/get_hosted_external.go`؛ `checkoutsessionrs/select_selection.go`؛ `checkoutsessionrs/request_hosted_external_otp.go`؛ `checkoutsessionrs/get_hosted_confirmation_status.go` |
 | Inquiry/Cancel | `checkoutsessionuc/get_partner_status.go`؛ `checkoutsessionrs/cancel.go` |
 | Merchant Verify | `checkoutsessionrs/verify_by_merchant.go`؛ `checkoutsessionuc/verify_by_merchant.go`؛ `policy/checkoutverification/v1` |
 | Job انقضای Verify | `task/jobs/checkoutsession/verification_expiry.go`؛ `checkoutsessionuc/expire_pending_merchant_verifications.go` |

@@ -32,7 +32,7 @@ sequenceDiagram
   participant UC as merchantterminaluc
   participant DB as Postgres
 
-  UI->>API: POST /merchant/outlets/{external_outlet_id}/terminal + Idempotency-Key + channel
+  UI->>API: POST /merchant/outlets/{external_outlet_id}/terminal + Idempotency-Key + purchase_channel
   API->>UC: Provision(external_merchant_id, external_outlet_id, channel, key)
   UC->>DB: Tx begin
   UC->>DB: Load active merchant profile
@@ -57,7 +57,7 @@ sequenceDiagram
 
 ## Idempotent Replay
 
-اگر شعبه از قبل Terminal دارد **و** همان `Idempotency-Key` و همان `channel` به delivery همان Provision اشاره کنند **و** هنوز داخل `issuance_delivery_ttl` باشد **و** credential مربوطه هنوز `active` باشد:
+اگر شعبه از قبل Terminal دارد **و** همان `Idempotency-Key` و همان `purchase_channel` به delivery همان Provision اشاره کنند **و** هنوز داخل `issuance_delivery_ttl` باشد **و** credential مربوطه هنوز `active` باشد:
 
 - همان `terminal_id` و همان `api_key` برمی‌گردد.
 - فیلد `replayed=true`.

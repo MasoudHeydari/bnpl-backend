@@ -16,7 +16,7 @@ Supply an explicit stable Idempotency-Key for replaying the request.
 | Operations | Route under /api/v1 | Permission |
 | --- | --- | --- |
 | list; request | GET/POST merchant/purchase-channel-eligibilities | Merchant `bnpl:merchant:purchasechanneleligibilities:read:merchant` or `request:merchant`; mutation requires ALL_OUTLETS |
-| approve; reject; suspend; revoke | POST admin/merchant/purchase-channel-eligibilities/profile/channels/channel/action | Checker `bnpl:merchant:purchasechanneleligibilities:manage:any` |
+| approve; reject; suspend; revoke | POST admin/merchants/{merchant_profile_id}/purchase-channels/{purchase_channel}/eligibility/{action} | Checker `bnpl:merchant:purchasechanneleligibilities:manage:any` |
 
 Admin decisions require path profile and channel, and a stable command ID in
 the body. Channel approval does not replace outlet or financing approval.

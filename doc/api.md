@@ -52,7 +52,7 @@ Entry: `cmd/bnpl/command/root.go` → `bootstrap.Boot`.
 | `/api/v1/checkout-sessions/:checkout_session_token/cancel` | `POST` | `checkoutsessionuc.CancelByToken` | Customer cancellation via public token |
 | `/api/v1/checkout-sessions/:checkout_session_token/return` | `GET` | `checkoutsessionuc.ReturnExternal` | Browser redirect to the pre-registered merchant return URL |
 | `/api/v1/merchant/outlets/{external_outlet_id}/terminal` | `GET` | `merchantterminaluc.Get` | Lists the selected outlet's terminal and credential metadata; empty list is `200` (not `404`); never returns plaintext `api_key`; requires `bnpl:merchantterminals:read:merchant` |
-| `/api/v1/merchant/outlets/{external_outlet_id}/terminal` | `POST` | `merchantterminaluc.Provision` | Issues the partner terminal and first API key (plaintext `api_key` shown once — store it immediately); requires `bnpl:merchantterminals:manage:merchant`, `Idempotency-Key`, and JSON with required `channel` (`online` or `pos`) |
+| `/api/v1/merchant/outlets/{external_outlet_id}/terminal` | `POST` | `merchantterminaluc.Provision` | Issues the partner terminal and first API key (plaintext `api_key` shown once — store it immediately); requires `bnpl:merchantterminals:manage:merchant`, `Idempotency-Key`, and JSON with required `purchase_channel` (`online` or `pos`) |
 | `/api/v1/merchant/outlets/{external_outlet_id}/terminal/credentials/rotate` | `POST` | `merchantterminaluc.Rotate` | Issues a new partner API key (plaintext shown once — store it immediately); requires `bnpl:merchantterminals:manage:merchant` and `Idempotency-Key`; previous key stays valid for the grace period |
 | `/api/v1/merchant/outlets/{external_outlet_id}/terminal/credentials/:credential_id/retire` | `POST` | `merchantterminaluc.Retire` | Ends the grace period of a retiring credential at once; requires `bnpl:merchantterminals:manage:merchant` |
 | ~~`/api/v1/checkout-decisions`~~ | ~~`POST`~~ | — | **Removed (Phase 5)** — use Partner Checkout Session for online and POS |
@@ -65,7 +65,7 @@ Entry: `cmd/bnpl/command/root.go` → `bootstrap.Boot`.
 | `/api/v1/installments` | `GET` | `customeraccountuc.ListUnpaidInstallments` | Customer unpaid installments |
 | `/api/v1/payments` | `GET` | `customeraccountuc.ListPayments` | Customer payment history: finalized attempts and posted Collection allocations |
 | `/api/v1/merchant` | `GET` | `merchantuc.Get` | Authenticated merchant profile |
-| `/api/v1/merchant/branches` | `GET` | `merchantuc.ListOutlets` | Merchant branches |
+| `/api/v1/merchant/outlets` | `GET` | `merchantuc.ListOutlets` | Merchant outlets |
 | `/api/v1/merchant/sales` | `GET` | `merchantuc.ListSales` | Merchant sales |
 | `/api/v1/contracts/:contract_id/installments/:installment_id/pay` | `POST` | `repaymentbatchuc.PaySingleForCustomer` | Creates/starts the same durable Collection for the globally prioritized installment; `202` with local `collection_id`; requires `Idempotency-Key` |
 | `/api/v1/repayment-batches` | `POST` | `repaymentbatchuc.CreateForCustomer` | Creates a batch for one or more eligible installments; requires `Idempotency-Key` and recognized-principal authority under FC V10; unsupported charges fail closed; candidate runtime Start readiness is unresolved |
@@ -121,7 +121,7 @@ Partner integration contract (the **same API and authentication** for Damz, Digi
 
 BNPL-owned frontend integration (customer dashboard, merchant management UI, and Hosted Checkout): [English](frontend/bnpl-frontend.en.md) / [فارسی](frontend/bnpl-frontend.fa.md). Hosted selection prepares the Offer; the separate `POST .../otp-challenges` requests SMS OTP.
 
-**Create checkout decision** — `POST /api/v1/checkout-decisions` (**removed in Phase 5**)
+**Historical pre-Phase-5 checkout decision contract (not callable)** — `POST /api/v1/checkout-decisions` (**removed in Phase 5**)
 
 Use Partner Checkout Session for online and POS. The historical request shape below is retained only as migration context; the route is no longer registered. The request declared the purchase channel explicitly; BNPL never inferred it from missing fields and never accepted merchant/branch identifiers directly from the checkout client.
 
@@ -154,7 +154,7 @@ Online request:
 
 `merchant_order_id` is optional and is only a correlation reference owned by the merchant. `external_outlet_id` identifies the registered BNPL outlet and is used to resolve the virtual selling point and parent merchant. For POS purchases, `external_pos_gps_id` resolves the registered terminal, physical outlet, and merchant.
 
-**`purchase_context` field naming.** The customer Decision API uses `purchase_context.external_outlet_id` (online) and `purchase_context.external_pos_gps_id` (POS). The Partner API likewise uses `external_outlet_id` for the same Merchant-owned outlet identity (`model.ExternalOutletID`).
+**`purchase_context` field naming.** The historical customer Decision request used `purchase_context.external_outlet_id` (online) and `purchase_context.external_pos_gps_id` (POS). The Partner API likewise uses `external_outlet_id` for the same Merchant-owned outlet identity (`model.ExternalOutletID`).
 
 **New-origination admission.** Before a **new** Decision is persisted (POS, Hosted checkout start / offer preparation / re-evaluation), BNPL asks Merchant Reference `GetOutlet` — outside any database transaction — and requires `new_checkout_allowed` and not order-preparation-only. A denial returns `403` `error.new_checkout_not_allowed`; an unreachable/open-circuit Merchant Reference fails closed with an external-service-unavailable error. Idempotent replay of an existing Decision, repayment, Financial Core payment-result processing, reconciliation, safe cancellation, credential retirement and historical status reads are never gated.
 
@@ -230,15 +230,15 @@ For a direct-activation checkout, `checkout_action.type` is `confirm_purchase`, 
 
 Idempotent replay returns `result: "already_exists"` with the same Decision, purchase-source snapshot, checkout action, and persisted installments.
 
-### Repayment entry points and removal prerequisites
+### Repayment entry points and removed purchase routes
 
-The direct Decision and Contract creation routes remain registered because the POS purchase context is currently available only through the direct Decision route. Hosted Checkout creates Decisions with the `online` channel. Do not remove either direct purchase route until the physical flow has an equivalent authenticated Checkout Session contract and preserves device ownership validation. Direct Contract cancellation is independent and remains supported.
+Direct `POST /api/v1/checkout-decisions` and `POST /api/v1/checkout-decisions/{decision_id}/contracts` are not registered. Online and POS use Partner Checkout Session; Hosted `PUT .../selection` prepares the Decision/Offer and `POST .../confirm` confirms the purchase. Direct authenticated Contract cancellation remains independent and supported.
 
-Repayment Batch is the intended public entry point for new repayments of one or more installments. The current bootstrap deliberately does not configure `FinancialInstructionsResolver`: a valid new batch request fails closed with HTTP `503` before creating a batch or reserving installments. The existing single-installment payment route must remain available until an authoritative Financial Core provisioning contract supplies the required funding shares, recognition references and distribution rules. Do not fabricate those values or bypass the existing guard. See [API consolidation prerequisites](api-consolidation-prerequisites.md).
+Both single-installment repayment and Repayment Batch use the same durable Collection. Bootstrap configures the FC V10 recognized-principal financial instructions resolver; unsupported economic components fail closed. Financial Core Start readiness remains an external deployment prerequisite, not a reason to recreate legacy APIs. See [API consolidation prerequisites](api-consolidation-prerequisites.md).
 
-### Installment payment attempt
+### Single-installment repayment
 
-`POST /api/v1/contracts/:contract_id/installments/:installment_id/pay`
+`POST /api/v1/contracts/{contract_id}/installments/{installment_id}/pay`
 
 Headers:
 
@@ -248,23 +248,13 @@ Request body:
 
 ```json
 {
-  "customer_id": "...",
   "payment_channel": "gateway"
 }
 ```
 
-The payment return URL is configured server-side (`external.financial_core.payment_return_url`), not supplied by the client.
+The authenticated subject determines the customer; do not send `customer_id`, amount, currency, provider selection, or return URL. The backend enforces the globally prioritized installment and earliest-payable ordering.
 
-Amount and currency are resolved from the persisted installment principal plus **customer-payable** charges — not accepted from the client. The attempt persists an immutable snapshot (`payment_attempt_items`) atomically with the parent `PaymentAttempt`: principal uses `PrincipalAmountMinor` only; fees/penalties are debit charge items; discounts/waivers are credit items. Merchant/platform-paid charges are excluded.
-
-Responses:
-
-- `201` with `"result": "created"` when a new attempt is created and submitted to Financial Core
-- `200` with `"result": "already_exists"` on idempotent replay
-
-The response includes local `PaymentAttempt` state (`submitted` after Financial Core session is persisted) and optional `payment_url` / `expires_at` from Financial Core. Requested gateway-session `expires_at` for installment repayment is `PaymentAttempt.CreatedAt + DefaultPaymentSessionTTL` (stable across retries of the same attempt; independent of installment `DueAt`). The persisted `expires_at` on the response is Financial Core’s authoritative session expiry when returned. This is BNPL orchestration state, not Financial Core provider-attempt lifecycle. The same `Idempotency-Key` may run the sync CreateCheckoutPayment path at most three times while the attempt stays `created` (1 initial + 2 retries). After the third unsuccessful invocation the PaymentAttempt is locally `canceled` with `failure_code=session_creation_retry_exhausted` (`financial_outcome_resolved=false`); a fourth call is rejected and a new customer attempt requires a new key. Abandoned `created` attempts past `InstallmentRepaymentPaymentSessionTTL` are locally `expired` by the payment-attempt expiration job without automatic session rediscovery.
-
-See ADR [0016](adr/0016-bnpl-payment-attempt-ownership.md).
+Both new and exact idempotent replay return HTTP `202` with `data.collection_id`, `installment_id`, `amount_minor`, `currency`, `status`, `payment_channel` and optional `redirect_url`. Poll `GET /api/v1/repayment-batches/{batch_id}` using the returned Collection ID; only authoritative posting confirms repayment. A redirect is not evidence of payment success. Historical PaymentAttempt records remain readable; this endpoint does not start a legacy PaymentAttempt.
 
 ### Health probe semantics
 
@@ -328,7 +318,7 @@ Pagination query parsing: `pkg/adapter/restful/gin/pagination` (ready for list e
 | Code | When |
 | --- | --- |
 | 200 | Health probes succeed; idempotent replays (`already_exists`) |
-| 201 | New checkout decision created |
+| 201 | New resource created (for example, Partner Checkout Session) |
 | 404 | Unknown paths (Gin default) |
 | 409 | Idempotency conflict |
 | 500 | Panic in middleware chain if recovery enabled; unclassified errors from `SerErr` |

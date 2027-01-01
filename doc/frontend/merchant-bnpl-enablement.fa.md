@@ -677,7 +677,7 @@ PDF را در حافظه/نمایش امن نشان دهید و در LocalStorag
 }
 ```
 
-برای طرح، `eligibility` شامل `financing_plan_id` و `financing_plan_version_id` است. برای کانال، `channel` دارد.
+برای طرح، `eligibility` شامل `financing_plan_id` و `financing_plan_version_id` است. برای کانال، `purchase_channel` دارد.
 
 ---
 

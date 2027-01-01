@@ -245,7 +245,7 @@ online هر دو از **Partner Checkout Session** + **Hosted Checkout** است�
 
 مسیر خلاصه:
 
-1. Backend پذیرنده Session می‌سازد (`POST /partner/checkout-sessions`)؛ Channel از Terminal می‌آید؛ POS شامل `external_pos_gps_id` است.
+1. Backend پذیرنده Session می‌سازد (`POST /partner/checkout-sessions`)؛ Channel از Terminal می‌آید؛ نگاشت دستگاه POS از Outlet احرازشده در سمت سرور خوانده می‌شود.
 2. `PUT .../credit-kind` اختیاری فقط **Preference** است (پیش‌فرض UI) — Offer نمی‌سازد.
 3. مشتری در Hosted: GET گزینه‌ها → `PUT .../selection` → OTP → Confirm (بخش ۱۰).
 4. Backend پذیرنده Inquiry را Poll می‌کند و `POST .../verify` می‌زند.

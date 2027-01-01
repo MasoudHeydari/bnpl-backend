@@ -41,7 +41,7 @@ See [Payment Link architecture](payment-link.md).
 
 1. Partner Create (`POST /api/v1/partner/checkout-sessions`) with terminal auth.
    `purchase_channel` is derived from `merchant_terminals.channel` (`online`|`pos`);
-   POS also carries `external_pos_gps_id` → PHYSICAL outlet mapping.
+   BNPL resolves the enabled POS/GPS mapping from the authenticated Outlet server-side; `external_pos_gps_id` is not a Partner Create body field.
 2. Optional Partner `PUT .../credit-kind` stores **preferred** credit kind only
    (UI default). No Decision, no Offer, no generation bump.
 3. Customer opens Hosted Checkout (`/api/v1/checkout-sessions/{checkout_session_token}`), binds

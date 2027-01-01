@@ -28,7 +28,7 @@ Audit: [`checkout-phase5-audit.fa.md`](checkout-phase5-audit.fa.md).
 ## جریان هدف
 
 1. Partner Create با Terminal Auth؛ `purchase_channel` از کانال ترمینال
-   (`online`|`pos`)؛ برای POS نگاشت `external_pos_gps_id`.
+   (`online`|`pos`)؛ BNPL نگاشت POS/GPS را از Outlet احرازشده در سرور می‌خواند؛ `external_pos_gps_id` فیلد بدنه Partner Create نیست.
 2. PUT پذیرنده فقط **PreferredCreditKind** (پیش‌فرض UI) — بدون Decision/Offer.
 3. مشتری در Hosted Checkout احراز هویت می‌شود (شماره + OTP برای online/POS).
 4. GET گزینه‌های CreditKind را با مبلغ باقی‌مانده/spendable نشان می‌دهد.

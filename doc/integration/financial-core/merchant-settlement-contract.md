@@ -99,7 +99,7 @@ replacement and unsupported recovery writes are not part of BusinessSettlement
 v1. Previously dispatched historical recovery observations remain read-only.
 
 The merchant API exposes `payout_status`, `payout_status_changed_at`,
-`payout_needs_review` per installment; the plan payout summary distinguishes
+`payout_review_required` per installment; the plan payout summary distinguishes
 `historical_paid_amount_minor`, `authoritatively_paid_amount_minor`,
 `reversed_amount_minor`, `residual_payable_amount_minor`, and
 `effective_recoverable_amount_minor`. Historical plan/contract lifecycle status

@@ -10,7 +10,7 @@ import (
 // List handles GET /api/v1/merchant/payment-links.
 //
 //	@Summary		List merchant payment links
-//	@Description	Returns current payment-link versions for authorized Outlets and published Point links for the same merchant with ALL_OUTLETS scope. Point drafts and unpublished preview links are excluded. Optional point_id filters only the exact Point with ALL_OUTLETS scope. Empty results return 200.
+//	@Description	Returns current payment-link versions for authorized Outlets and published Point links for the same merchant with ALL_OUTLETS scope. Point drafts and unpublished preview links are excluded. Optional acceptance_point_id filters only the exact Point with ALL_OUTLETS scope. Empty results return 200.
 //	@Description	Requires bnpl:merchantpaymentlinks:read:merchant. Never returns payment_link_token plaintext.
 //	@Tags			Merchant Payment Links
 //	@Produce		json

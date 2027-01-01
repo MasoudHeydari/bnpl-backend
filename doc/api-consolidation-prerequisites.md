@@ -6,34 +6,25 @@ PaymentAttempt, financial result processing, cancellation, and reconciliation
 remain Core capabilities. Do not register replacement direct endpoints under
 new names.
 
-## Current removal gates
+## Current HTTP status
 
-| Operation | Current removal gate | Required replacement |
+| Operation | Status | Current entry point |
 | --- | --- | --- |
-| `POST /api/v1/checkout-decisions` | Direct Decision accepts POS purchase context; Checkout Session currently evaluates only the online channel. | An agreed, authenticated physical Checkout Session flow with validated device-to-outlet mapping. |
-| `POST /api/v1/checkout-decisions/{decision_id}/contracts` | The direct POS Decision flow still requires a way to complete contract origination. | Physical Checkout Session confirmation must prepare and submit the Contract through the existing Saga. |
-| `POST /api/v1/contracts/{contract_id}/installments/{installment_id}/pay` | Single endpoint retained as thin Collection adapter; no legacy initiation. | Same durable Collection ownership, preparation, start, status and posting; FC candidate Start readiness remains a deployment blocker. |
+| `POST /api/v1/checkout-decisions` | Removed in Phase 5 | Partner Checkout Session followed by Hosted selection |
+| `POST /api/v1/checkout-decisions/{decision_id}/contracts` | Removed in Phase 5 | Hosted confirmation through the existing Saga |
+| `POST /api/v1/contracts/{contract_id}/installments/{installment_id}/pay` | Retained as thin Collection adapter; no legacy initiation | Same durable Collection ownership, preparation, start, status and posting |
 
-The three routes, their exclusive permissions, Swagger definitions and live
-integration examples must remain until the respective removal gates are met.
-`POST /api/v1/contracts/{contract_id}/cancel` is explicitly retained and is not
-part of this cleanup.
+`POST /api/v1/contracts/{contract_id}/cancel` is explicitly retained.
 
 ## Physical purchase
 
-- `pkg/core/usecase/decisionuc/purchase_context.go` distinguishes `pos` and
-  `online`. POS requires `ExternalPosGpsID`, forbids the online outlet/order
-  fields and resolves the physical outlet via the existing device mapping.
-- `pkg/core/usecase/checkoutsessionuc/evaluate.go` always constructs a Decision
-  with `OnlinePurchaseChannel`. The current Partner request does not carry a
-  physical device identity.
-- The replacement must preserve authenticated customer and Merchant ownership,
-  validated POS device mapping, current Merchant Reference admission, credit
-  selection, idempotency, both activation modes and authoritative payment
-  handling. A device identifier alone is not authentication.
-- The existing direct Contract origination path also needs current Merchant
-  admission while it remains exposed; removing its HTTP entry point later does
-  not remove the need for safe admission inside the confirmation flow.
+Online and POS use the authenticated Partner Checkout Session. The terminal
+supplies the trusted purchase channel; physical POS uses validated external
+device-to-outlet mapping. Hosted selection and confirmation preserve customer
+and Merchant ownership, Merchant Reference admission, credit selection,
+idempotency, both activation modes and authoritative payment handling. A device
+identifier alone is not authentication. The removed direct routes must not be
+reintroduced.
 
 ## Repayment
 

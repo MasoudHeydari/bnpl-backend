@@ -35878,7 +35878,7 @@ const docTemplate = `{
                         "PermissionAuth": []
                     }
                 ],
-                "description": "Creates the partner terminal for the selected outlet together with its first API key.\nx-auth-subject-id identifies the Identity Service actor. The target merchant comes from the trusted Merchant Workspace.\nThe JSON body must explicitly select channel online or pos. No channel is inferred or defaulted; payment_link does not use a terminal.\nRequires bnpl:merchantterminals:manage:merchant together with the standard gateway tenant and context headers.\nALL_OUTLETS and SELECTED_OUTLETS grants may call this endpoint when outlet_id is inside the granted scope.\nShow-once: the plaintext api_key is returned only by this issuance response and by an idempotent replay of the same Idempotency-Key within the configured replay window.\nIt is never exposed by read APIs (GET) because BNPL persists only a keyed hash. Store it securely immediately.\nAn exact retry for the same outlet, key, and channel returns the same terminal and API key within the replay window. Reusing the key with a different channel conflicts.\nThis endpoint issues credentials to the merchant; it does not accept a partner API key and does not take external_merchant_id from the path.",
+                "description": "Creates the partner terminal for the selected outlet together with its first API key.\nx-auth-subject-id identifies the Identity Service actor. The target merchant comes from the trusted Merchant Workspace.\nThe JSON body must explicitly select purchase_channel online or pos. No channel is inferred or defaulted; payment_link does not use a terminal.\nRequires bnpl:merchantterminals:manage:merchant together with the standard gateway tenant and context headers.\nALL_OUTLETS and SELECTED_OUTLETS grants may call this endpoint when external_outlet_id resolves to an outlet inside the granted scope.\nShow-once: the plaintext api_key is returned only by this issuance response and by an idempotent replay of the same Idempotency-Key within the configured replay window.\nIt is never exposed by read APIs (GET) because BNPL persists only a keyed hash. Store it securely immediately.\nAn exact retry for the same outlet, key, and channel returns the same terminal and API key within the replay window. Reusing the key with a different channel conflicts.\nThis endpoint issues credentials to the merchant; it does not accept a partner API key and does not take external_merchant_id from the path.",
                 "consumes": [
                     "application/json"
                 ],
@@ -37465,7 +37465,7 @@ const docTemplate = `{
                         "PermissionAuth": []
                     }
                 ],
-                "description": "Returns current payment-link versions for authorized Outlets and published Point links for the same merchant with ALL_OUTLETS scope. Point drafts and unpublished preview links are excluded. Optional point_id filters only the exact Point with ALL_OUTLETS scope. Empty results return 200.\nRequires bnpl:merchantpaymentlinks:read:merchant. Never returns payment_link_token plaintext.",
+                "description": "Returns current payment-link versions for authorized Outlets and published Point links for the same merchant with ALL_OUTLETS scope. Point drafts and unpublished preview links are excluded. Optional acceptance_point_id filters only the exact Point with ALL_OUTLETS scope. Empty results return 200.\nRequires bnpl:merchantpaymentlinks:read:merchant. Never returns payment_link_token plaintext.",
                 "produces": [
                     "application/json"
                 ],
@@ -39424,7 +39424,7 @@ const docTemplate = `{
                         "TerminalID": []
                     }
                 ],
-                "description": "Creates an idempotent merchant checkout handoff authenticated by terminal credentials (X-Terminal-Id, X-API-Key). Requires customer_phone. purchase_channel is derived from the authenticated terminal (online|pos) and frozen on the session. Never returns Offer or customer credit facts. Merchant may PUT .../credit-kind as an advisory preference; the customer selects and prices a kind on the hosted surface.",
+                "description": "Creates an idempotent merchant checkout handoff authenticated by terminal credentials (X-Terminal-Id, X-API-Key). Requires customer_phone_number. purchase_channel is derived from the authenticated terminal (online|pos) and frozen on the session. Never returns Offer or customer credit facts. Merchant may PUT .../credit-kind as an advisory preference; the customer selects and prices a kind on the hosted surface.",
                 "consumes": [
                     "application/json"
                 ],
@@ -53269,16 +53269,16 @@ const docTemplate = `{
         "model.MerchantAcceptancePointStatus": {
             "type": "string",
             "enum": [
+                "pending_readiness",
                 "active",
                 "suspended",
-                "terminated",
-                "pending_readiness"
+                "terminated"
             ],
             "x-enum-varnames": [
+                "PendingReadinessAcceptancePointStatus",
                 "ActiveAcceptancePointStatus",
                 "SuspendedAcceptancePointStatus",
-                "TerminatedAcceptancePointStatus",
-                "PendingReadinessAcceptancePointStatus"
+                "TerminatedAcceptancePointStatus"
             ]
         },
         "model.MerchantCommercialStatus": {

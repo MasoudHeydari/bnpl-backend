@@ -23,7 +23,7 @@ first item or assuming previous version IDs remain valid.
 | Operations | Route under /api/v1 | Permission |
 | --- | --- | --- |
 | catalog; request | GET/POST merchant/financing-eligibilities | Merchant `bnpl:merchant:financingeligibilities:read:merchant` or `request:merchant`; mutation requires ALL_OUTLETS |
-| approve; reject; suspend; revoke | POST admin/merchant/financing-eligibilities/profile/plans/plan/action | Checker `bnpl:merchant:financingeligibilities:manage:any` |
+| approve; reject; suspend; revoke | POST admin/merchants/{merchant_profile_id}/financing-plans/{financing_plan_id}/eligibility/{action} | Checker `bnpl:merchant:financingeligibilities:manage:any` |
 
 Admin operations require path parameters `merchant_profile_id` and
 `financing_plan_id`, plus the exact version in the JSON body.

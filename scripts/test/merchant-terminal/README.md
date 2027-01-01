@@ -62,4 +62,4 @@ Use `--quiet` to suppress that. ANSI colors are always on; nothing is redacted.
 
 Supply the browser return URL with `BNPL_RETURN_URL` or the concealed
 prompt. The command only invokes
-`PUT /api/v1/merchant/terminals/{terminal_id}/return-destination`.
+`PUT /api/v1/partner/return-destinations/{return_destination_name}`.

@@ -12,9 +12,9 @@ import (
 //	@Summary		Provision partner terminal for the authenticated merchant
 //	@Description	Creates the partner terminal for the selected outlet together with its first API key.
 //	@Description	x-auth-subject-id identifies the Identity Service actor. The target merchant comes from the trusted Merchant Workspace.
-//	@Description	The JSON body must explicitly select channel online or pos. No channel is inferred or defaulted; payment_link does not use a terminal.
+//	@Description	The JSON body must explicitly select purchase_channel online or pos. No channel is inferred or defaulted; payment_link does not use a terminal.
 //	@Description	Requires bnpl:merchantterminals:manage:merchant together with the standard gateway tenant and context headers.
-//	@Description	ALL_OUTLETS and SELECTED_OUTLETS grants may call this endpoint when outlet_id is inside the granted scope.
+//	@Description	ALL_OUTLETS and SELECTED_OUTLETS grants may call this endpoint when external_outlet_id resolves to an outlet inside the granted scope.
 //	@Description	Show-once: the plaintext api_key is returned only by this issuance response and by an idempotent replay of the same Idempotency-Key within the configured replay window.
 //	@Description	It is never exposed by read APIs (GET) because BNPL persists only a keyed hash. Store it securely immediately.
 //	@Description	An exact retry for the same outlet, key, and channel returns the same terminal and API key within the replay window. Reusing the key with a different channel conflicts.

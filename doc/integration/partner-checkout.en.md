@@ -37,7 +37,7 @@ Merchant Frontend -- navigate to checkout_url --> BNPL Hosted Checkout
                                                    |
                                                    | GET  /checkout-sessions/{checkout_session_token}   (credit_options)
                                                    | PUT  .../selection                (Decision/Offer)
-                                                   | POST .../otp
+                                                   | POST .../otp-challenges
                                                    | POST .../confirm
                                                    | GET  .../confirmation-status
                                                    | GET  .../return  (UX only)
@@ -64,7 +64,7 @@ An authenticated Merchant management client, with gateway permission `bnpl:merch
 
 | Method | Path | Behavior |
 | --- | --- | --- |
-| `POST` | `/api/v1/merchant/outlets/{external_outlet_id}/terminal` | Provision the outlet terminal and initial API key; requires `Idempotency-Key` and JSON `{"channel":"online"}` or `{"channel":"pos"}` (no default) |
+| `POST` | `/api/v1/merchant/outlets/{external_outlet_id}/terminal` | Provision the outlet terminal and initial API key; requires `Idempotency-Key` and JSON `{"purchase_channel":"online"}` or `{"purchase_channel":"pos"}` (no default) |
 | `GET` | `/api/v1/merchant/outlets/{external_outlet_id}/terminal` | Return a terminal metadata array **without** plaintext keys |
 | `POST` | `/api/v1/merchant/outlets/{external_outlet_id}/terminal/credentials/rotate` | Issue a new key, optionally grace-period the previous key |
 | `POST` | `/api/v1/merchant/outlets/{external_outlet_id}/terminal/credentials/{credential_id}/retire` | Retire a previous credential |
@@ -166,9 +166,9 @@ X-API-Key: ...
 | `requested_amount_minor` | Required positive integer in minor units |
 | `currency` | Required wire enum `IRR` / `EUR` / `USD` |
 
-**Create does not accept or select `credit_kind`.** Product selection is a separate Partner PUT after the merchant UI presents `credit_kinds[]`.
+**Create does not accept or select `credit_kind`.** Partner may optionally store a preference; the customer selects from Hosted `credit_options[]`.
 
-Do not send `external_merchant_id`, `external_outlet_id`, `identity_subject_id`, `offer_preparation_mode`, or an arbitrary return URL.
+Do not send `external_merchant_id`, `identity_subject_id`, `offer_preparation_mode`, or an arbitrary return URL.
 
 **HTTP:** `201` new checkout; `200` idempotent replay.
 
@@ -180,23 +180,7 @@ Do not send `external_merchant_id`, `external_outlet_id`, `identity_subject_id`,
     "checkout_url": "https://checkout.example/checkout/cs_0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
     "evaluation_generation": 1,
     "expires_at": "2026-11-04T13:00:00Z",
-    "credit_kinds": [
-      {
-        "kind": "pay_in_installments",
-        "available": true,
-        "financing_plan": {"code": "pay_in_3", "version": 1, "installment_count": 3, "initial_payment_required": false},
-        "installment_count": 3
-      },
-      {
-        "kind": "pay_next_month",
-        "available": false,
-        "reason": {
-          "code": "INSUFFICIENT_AVAILABLE_CREDIT",
-          "message": "Insufficient available credit for this purchase."
-        },
-        "installment_count": 1
-      }
-    ]
+    "purchase_channel": "online"
   },
   "meta": {
     "status": "success",
@@ -206,27 +190,11 @@ Do not send `external_merchant_id`, `external_outlet_id`, `identity_subject_id`,
 }
 ~~~
 
-### `credit_kinds[]` preview (privacy-safe)
+### Hosted credit options
 
-Each entry:
+Create returns only the session token, URL, status, generation, expiry and `purchase_channel`; it does not return an Offer or a credit-options list. The customer reads `credit_options[]` from Hosted GET.
 
-| Field | Meaning |
-| --- | --- |
-| `kind` | `pay_in_installments` or `pay_next_month` |
-| `available` | Whether the merchant UI should enable that choice for **this** amount/customer |
-| `reason.code` / `reason.message` | Present when unavailable (localized message) |
-| `financing_plan` | Optional frozen plan: `code`, `version`, `installment_count`, `initial_payment_required`; do not guess this identity from the schedule. |
-| `installment_count` | Optional policy length (1 for monthly) |
-
-Common reason codes (exact runtime values): `MERCHANT_CREDIT_KIND_DISABLED`, `CUSTOMER_NOT_RESOLVED`, `MERCHANT_OUTLET_NOT_ACTIVE`, `CREDIT_NOT_ASSIGNED`, `CREDIT_ACCOUNT_UNUSABLE`, `INSUFFICIENT_AVAILABLE_CREDIT`, `NEW_CREDIT_USAGE_RESTRICTED`, `MONTHLY_PREVIOUS_CYCLE_UNPAID`, `CUSTOMER_NOT_ACTIVE`, `CHECKOUT_UPFRONT_PAYMENT_UNAVAILABLE`. (`reason.message` is localized for display.)
-
-**Privacy:** the preview does **not** expose account-level monetary fields (`available_credit_amount_minor`, limits, customer IDs). Disable unavailable choices in the merchant UI; do not invent balances.
-
-`evaluation_generation` starts at **1**. Echo it on the first SelectCreditKind PUT. Create itself **never prepares financing offers** — `data.offer` is absent on Create.
-
-`checkout_url` is opaque. `checkout_session_token` is the public `cs_` token (not an internal UUID).
-
-## 5.5 Select credit kind (required before Hosted START)
+## 5.5 Optional Partner credit-kind preference
 
 ~~~http
 PUT /api/v1/partner/checkout-sessions/{checkout_session_token}/credit-kind
@@ -235,19 +203,11 @@ X-Terminal-Id: ...
 X-API-Key: ...
 ~~~
 
-**Method is PUT (not POST).** Permission: `bnpl:checkoutsessions:create:merchant`.
+Permission: `bnpl:checkoutsessions:create:merchant`.
 
 ~~~json
-{
-  "credit_kind": "pay_next_month",
-  "expected_evaluation_generation": 1
-}
+{"credit_kind":"pay_next_month"}
 ~~~
-
-| Field | Contract |
-| --- | --- |
-| `credit_kind` | Required; `pay_in_installments` or `pay_next_month` |
-| `expected_evaluation_generation` | Required on **every** selection, including the first; must be ≥ 1. Echo Create (or previous Select) `evaluation_generation` |
 
 Success `200`:
 
@@ -256,65 +216,18 @@ Success `200`:
   "data": {
     "checkout_session_token": "cs_0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
     "status": "open",
-    "credit_kind": "pay_next_month",
+    "preferred_credit_kind": "pay_next_month",
     "evaluation_generation": 1,
-    "expires_at": "2026-11-04T13:00:00Z",
-    "offer": null
+    "expires_at": "2026-11-04T13:00:00Z"
   }
 }
 ~~~
 
-`offer` is present only when the branch `offer_preparation_mode` is `on_create` **and** preparation runs after selection. Under `on_start`, offer remains deferred until Hosted START.
+The PUT only records a preference; it never advances the evaluation generation or creates an Offer. A preference stored after customer selection does not affect the evaluation. It is optional: navigate to the existing `checkout_url` with or without it.
 
-When `offer.outcome=denied` because of a capacity shortfall, `offer.available_credit_amount_minor` is also returned so the merchant UI can explain insufficient credit. Policy/eligibility denials intentionally omit that field even if the customer still has a positive balance.
+## 6. Customer selection and product gates
 
-When `offer.outcome=denied` because of a capacity shortfall, Partner may also receive `offer.available_credit_amount_minor` so the merchant UI can explain insufficient credit. Policy/eligibility denials intentionally omit that balance even when the customer still has available credit.
-
-### Selection behavior
-
-| Case | Behavior |
-| --- | --- |
-| First selection | Records kind; generation is **not** bumped (stays at Create value, typically `1`) when fencing matches |
-| Same-kind retry (idempotent) | Returns current state **without** advancing generation; **even if** `expected_evaluation_generation` is stale — delayed retries of a successful PUT must not fail after commit |
-| Different kind on editable `open` session | Clears Decision linkage, advances `evaluation_generation` exactly once, invalidates prior prepared offer for this session; prior Decisions remain immutable history |
-| Stale generation on a **kind change** | Conflict / stale-selection error — re-GET or re-read last Select response and retry |
-| Merchant kind disabled | Validation error (`credit_kind` not enabled) |
-| Session expired / not `open` / confirmation in progress / contract already linked | Not continuable / expired errors — do not force Hosted START |
-
-Race/retry scenario: two parallel PUTs with the same kind and generation — both may succeed as same-kind replays without double-increment. A parallel PUT with a **different** kind after the first committed change must send the **new** generation.
-
-After selection, the merchant frontend navigates to the existing `checkout_url`. Hosted Checkout must not re-choose the product.
-
-
-
-> **Phase 5 supersession:** `offer_preparation_mode` / `on_create` / `on_start` / Hosted `POST .../start` are **removed**. Customer selection is Hosted `PUT .../selection`. Partner `PUT .../credit-kind` is preference-only. See [checkout-architecture.md](../architecture/checkout-architecture.md) and [bnpl-frontend.en.md](../frontend/bnpl-frontend.en.md) §10 for the current Hosted contract. Sections below that still mention START or offer modes are historical and must not be implemented.
-## 6. Offer preparation modes after dual-credit selection: `on_create` / `on_start`
-
-Both modes are **branch** configuration. Product selection always happens via Partner PUT **before** Hosted START.
-
-| Behavior | `on_create` | `on_start` (typical default) |
-| --- | --- | --- |
-| Partner Create | Session + `credit_kinds[]` preview only; **no** Offer | Same |
-| Partner SelectCreditKind | May prepare Decision/Offer for the selected kind | Records kind only; defers Offer |
-| Hosted GET before START | May show prepared Offer when Select already ran under `on_create` | May have kind set but no Offer yet |
-| Hosted START | Revalidate/read Offer for Partner-selected kind | Prepare Offer for Partner-selected kind |
-| Hosted START without prior Select | Fails — credit kind required | Same |
-| SMS OTP / Confirm | Shared Hosted workflow | Same |
-
-### What an optional Partner `offer` contains (after Select, `on_create`)
-
-For approved offers: financing amounts, schedule (`installment_count`, installments), optional `credit_kind` / frozen `financing_plan`, `checkout_action`. Denied offers expose `outcome` without a usable schedule. Treat Offer as a financing proposal, **not** fulfillment evidence.
-
-**Data minimization on Hosted public token:** Hosted GET/START never expose `available_credit_amount_minor` or full customer identity. Partner Select/`on_create` responses are merchant-backend confidential.
-
-## 5.7 Admin merchant credit-kind configuration (not Partner Terminal)
-
-Authenticated admin APIs (gateway identity + admin permissions):
-
-- `GET /api/v1/admin/merchants/{merchant_profile_id}/credit-kinds`
-- `PUT /api/v1/admin/merchants/{merchant_profile_id}/credit-kinds/{credit_kind}` with `{"enabled":true|false}`
-
-Defaults: installment kind enabled unless disabled; `pay_next_month` disabled until explicitly enabled. Partner Terminal credentials must **not** call these routes. Ops/admin tooling owns merchant product enablement; Partner checkout only consumes the resulting eligibility.
+Phase 5 removed `offer_preparation_mode`, `on_create`, `on_start` and Hosted `POST .../start`. Actual customer selection is Hosted `PUT .../selection` with the observed generation; OTP has a separate endpoint. Legacy Admin credit-kind routes are removed. Merchant readiness uses the existing Financing Plan and Purchase Channel Eligibility gates, not a per-kind toggle. Partner Terminal credentials do not call management APIs. See [merchant enablement](../frontend/merchant-bnpl-enablement.fa.md) and the [Hosted contract](../frontend/bnpl-frontend.en.md).
 
 ## 7. BNPL-owned Hosted Checkout flow — for coordination only
 
@@ -330,7 +243,7 @@ Merchant **backend** must **not** call these methods (except Partner Create / Se
 | `GET` | `/api/v1/checkout-sessions/{checkout_session_token}/return` | Browser `302` to registered merchant destination; UX only |
 | `POST` | `/api/v1/checkout-sessions/{checkout_session_token}/cancel` | Customer token cancellation if state permits |
 
-1. GET returns `status`, `merchant.display_name`, `amount_minor`, `currency`, `evaluation_generation`, optional Partner-selected `credit_kind`, `supported_credit_kinds[]` (merchant-enabled kinds ≠ customer eligibility), optional privacy-safe `offer`, masked OTP destination and `expires_at`. GET never issues OTP, creates Decisions, or calls FC. Hosted GET cannot change credit kind.
+1. GET returns `status`, `merchant.display_name`, `amount_minor`, `currency`, `evaluation_generation`, optional `preferred_credit_kind`, `default_credit_kind`, `selected_credit_kind`, `credit_options[]`, optional privacy-safe `offer`, masked OTP destination and `expires_at`. GET never issues OTP, creates Decisions, or calls FC. Hosted GET cannot change credit kind.
 2. Selection requires `PUT .../selection` with `{"credit_kind":"pay_in_installments","expected_evaluation_generation":N}`. The customer chooses an available kind; Partner credit-kind is only a preference. **It does not send OTP.**
 3. OTP requires `{"expected_evaluation_generation":N}`, returns `otp_sent`, `otp_expires_at?`, `otp_next_issue_at?` and `otp_availability?`. Current valid challenges can be replayed without another SMS. Respect cooldown/lockouts.
 4. CONFIRM requires `{"expected_evaluation_generation":N,"otp_code":"123456"}`. A changed or stale Offer may return `reconfirm_required=true` and a new generation. The user must see/reaccept refreshed terms and obtain a new OTP.
@@ -481,12 +394,12 @@ Errors are **not** nested inside `data/meta`:
 | --- | --- |
 | Same Create body + idempotency key twice | `201` then `200`; same checkout token |
 | Same key but changed amount / store / phone | Conflict, no second checkout |
-| Branch `on_create` vs `on_start` | Create never prepares Offer; Select may prepare under `on_create`; START prepares under `on_start` |
-| Missing SelectCreditKind before START | Hosted START fails; merchant must PUT credit-kind first |
-| Same-kind Select retry with stale generation | Succeeds without advancing generation |
-| Kind change with stale generation | Conflict; refresh generation and retry |
+| Create and optional preference | Neither prepares an Offer |
+| No Partner preference | Hosted customer selects from available options |
+| Same preference retry | Succeeds without advancing generation |
+| Hosted selection with stale generation | Conflict; refresh generation and retry |
 | Hosted GET | No OTP or Decision creation |
-| Hosted START | Offer only; **no SMS** |
+| Hosted SELECTION | Offer only; **no SMS** |
 | Hosted OTP replay during valid challenge | Controlled/idempotent; no unlimited SMS |
 | Hosted Confirm with invalid/stale generation | Denied or reconfirm; no unapproved purchase |
 | Ambiguous Confirm | Read-only status poll, no automatic double confirmation |
@@ -549,9 +462,9 @@ After return it requests the result from its own backend, not from a guessed sta
 - [ ] Terminal ID and API key stored securely; HTTPS and required permissions in place.
 - [ ] `external_outlet_id` and Return Destination provisioned.
 - [ ] Customer phone comes from the actual order; `customer_reference` is not treated as identity.
-- [ ] `on_create` and `on_start` are both supported without merchant-name conditionals.
-- [ ] Merchant UI presents `credit_kinds[]`, disables unavailable options, and PUTs selected kind with `expected_evaluation_generation`.
-- [ ] Hosted redirect happens only after successful SelectCreditKind.
+- [ ] Create and optional preference never prepare an Offer.
+- [ ] Hosted UI presents `credit_options[]` and selects using `expected_evaluation_generation`.
+- [ ] Hosted redirect uses the returned URL; Partner preference is optional.
 - [ ] Order ID, create idempotency key, checkout token, evaluation generation, selected kind, amount and currency are durably stored.
 - [ ] Only Partner Verify (and Inquiry `completed`) can authorize fulfillment; browser return is UX only.
 - [ ] Verify is called while Inquiry shows `verify_pending`, within `verification_deadline_at`, with matching `merchant_order_id`.
@@ -563,14 +476,14 @@ After return it requests the result from its own backend, not from a guessed sta
 - [ ] Shows pending after Browser Return until merchant backend verifies the order.
 
 **BNPL Hosted UI**
-- [ ] Knows that START does not send OTP.
+- [ ] Knows that SELECTION does not send OTP.
 - [ ] Uses `evaluation_generation` when requesting OTP and confirming.
 - [ ] Requires fresh consent/OTP after `reconfirm_required`.
 - [ ] Polls `confirmation-status` on ambiguous Confirm without creating additional financial requests.
 
 ## 14. Environment handoff and implementation reference
 
-Request from BNPL per environment: API Gateway origin, Hosted Checkout origin, Terminal ID/secure API Key issuance, registered `external_outlet_id` and branch mode, Return Destination, safe testing OTP/checkout data, the 30-minute merchant verify window (`checkout_merchant_verification/v1`), and instructions for any `available_credit_amount_minor` confidentiality restrictions.
+Request from BNPL per environment: API Gateway origin, Hosted Checkout origin, Terminal ID/secure API Key issuance, registered `external_outlet_id` and terminal purchase channel, Return Destination, safe testing OTP/checkout data, the 30-minute merchant verify window (`checkout_merchant_verification/v1`), and merchant-safe response handling.
 
 Backend code reference map:
 
@@ -579,11 +492,11 @@ Backend code reference map:
 | Auth groups, routes | `pkg/adapter/restful/gin/routes/register.go`; `checkoutsessionrs/resource.go` |
 | Partner terminal authentication and permissions | `middleware/partner_terminal_auth.go`; `merchantterminaluc/authenticate.go`; `merchantterminal/permissions.go` |
 | Terminal lifecycle | `merchantterminalrs/resource.go`; `merchantterminaluc/provision.go` |
-| Create + credit_kinds preview | `checkoutsessionrs/create_partner.go`; `checkoutsessionrs/serdser.go`; `checkoutsessionuc/credit_kinds_preview.go` |
+| Create | `checkoutsessionrs/create_partner.go`; `checkoutsessionrs/serdser.go` |
 | Select credit kind (PUT) | `checkoutsessionrs/select_credit_kind.go`; `checkoutsessionuc/partner_select_credit_kind.go` |
-| Offer timing after selection | `checkoutsessionuc/partner_select_credit_kind.go`; `checkoutsessionuc/external_prepare.go`; `model/merchant_outlet.go` |
-| Admin merchant credit-kinds | `merchantrs/list_credit_kinds.go`; `merchantrs/set_credit_kind.go` |
-| Hosted GET/START/OTP/CONFIRM | `checkoutsessionrs/hosted_external.go`; `checkoutsessionrs/request_otp.go`; `checkoutsessionuc/external_start.go` |
+| Offer timing after selection | `checkoutsessionuc/select_selection.go` |
+| Merchant eligibility | `merchanteligibilityrs/resource.go` |
+| Hosted GET/SELECTION/OTP/CONFIRM | `checkoutsessionrs/get_hosted_external.go`; `checkoutsessionrs/select_selection.go`; `checkoutsessionrs/request_hosted_external_otp.go`; `checkoutsessionrs/confirm_hosted_external.go` |
 | Inquiry / cancellation | `checkoutsessionuc/get_partner_status.go`; `checkoutsessionrs/cancel.go` |
 | Merchant Verify | `checkoutsessionrs/verify_by_merchant.go`; `checkoutsessionuc/verify_by_merchant.go`; `policy/checkoutverification/v1` |
 | Verification expiry job | `task/jobs/checkoutsession/verification_expiry.go`; `checkoutsessionuc/expire_pending_merchant_verifications.go` |

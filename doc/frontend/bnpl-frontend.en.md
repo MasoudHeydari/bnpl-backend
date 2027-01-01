@@ -364,8 +364,7 @@ use **Partner Checkout Session** (merchant backend) + **BNPL Hosted Checkout**
 High-level path:
 
 1. Merchant backend creates a session (`POST /api/v1/partner/checkout-sessions`)
-   with terminal auth. Channel comes from the terminal (`online`|`pos`); POS
-   also sends `external_pos_gps_id`.
+   with terminal auth. Channel comes from the terminal (`online`|`pos`); BNPL resolves the POS device mapping from the authenticated outlet server-side.
 2. Optional Partner `PUT .../credit-kind` stores a **preferred** kind only
    (Hosted UI default). It does not build an Offer.
 3. Customer opens Hosted Checkout with the public `cs_…` token (section 10):
@@ -411,7 +410,7 @@ Content-Type: application/json
 
 `payment_channel` must be one of `gateway`, `bank_transfer` or `wallet`; availability is subject to backend policy. The backend enforces the globally prioritized installment and the earliest-payable order within its contract.
 
-`202` for both new and exact replay, with `data.collection_id`, `installment_id`, `amount_minor`, `currency`, BNPL `status`, `channel` and optional `redirect_url`. The old payment-attempt projection is removed. Poll `GET /api/v1/repayment-batches/{collection_id}`; only `posted` means settled.
+`202` for both new and exact replay, with `data.collection_id`, `installment_id`, `amount_minor`, `currency`, BNPL `status`, `payment_channel` and optional `redirect_url`. The old payment-attempt projection is removed. Poll `GET /api/v1/repayment-batches/{collection_id}`; only `posted` means settled.
 
 ### Repayment batches (one or more installments)
 
