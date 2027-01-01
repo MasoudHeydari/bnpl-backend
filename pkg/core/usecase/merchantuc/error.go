@@ -131,3 +131,16 @@ func paginationViolationFields(cause error) []string {
 
 	return fields
 }
+
+// purchaseChannelInvalidError describes an invalid sale channel without changing the existing public details.
+func purchaseChannelInvalidError() error {
+	return cerr.NewPublic(
+		cerr.CodeInvalidArgument,
+		"error.purchase_channel_invalid",
+		nil,
+		cerr.Details{
+			Fields:     []string{"purchase_channel"},
+			Violations: []cerr.Violation{{Code: "INVALID", MessageKey: "error.purchase_channel_invalid", Fields: []string{"purchase_channel"}}},
+		},
+	)
+}

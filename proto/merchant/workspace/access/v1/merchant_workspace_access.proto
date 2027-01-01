@@ -1,0 +1,30 @@
+syntax = "proto3";
+
+package parstis.merchant.workspace.access.v1;
+
+option go_package = "github.com/parstis/bnpl-backend/gen/proto/merchant/workspace/access/v1;accessv1";
+
+// Gateway-authenticated user context only. This RPC is not an operation grant.
+service MerchantWorkspaceAccessService {
+  rpc ResolveMerchantWorkspace(ResolveMerchantWorkspaceRequest) returns (ResolveMerchantWorkspaceResponse);
+}
+
+// An authenticated subject, session, tenant, context and membership are derived
+// from Envoy's verified principal. Client-supplied identities are not accepted.
+message ResolveMerchantWorkspaceRequest {}
+
+enum OutletScope {
+  OUTLET_SCOPE_UNSPECIFIED = 0;
+  OUTLET_SCOPE_ALL_OUTLETS = 1;
+  OUTLET_SCOPE_SELECTED_OUTLETS = 2;
+}
+
+message ResolveMerchantWorkspaceResponse {
+  string merchant_id = 1;
+  string context_id = 2;
+  string membership_id = 3;
+  string tenant_id = 4;
+  OutletScope outlet_scope = 5;
+  // Populated only for SELECTED_OUTLETS. Empty SELECTED_OUTLETS means no outlets.
+  repeated string outlet_ids = 6;
+}

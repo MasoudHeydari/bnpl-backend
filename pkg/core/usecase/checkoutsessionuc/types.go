@@ -2,11 +2,13 @@ package checkoutsessionuc
 
 import (
 	"math"
+	"strings"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/otpcode"
-	returndestination "github.com/parstis/bnpl-backend/pkg/core/policy/returndestination"
+	returndestination "github.com/parstis/bnpl-backend/pkg/core/policy/staticpolicy/returndestination"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/contractuc"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/decisionuc"
 )
@@ -42,8 +44,8 @@ type CheckoutSessionRequest struct {
 	// ExternalMerchantID is the authenticated merchant identity.
 	ExternalMerchantID model.ExternalMerchantID
 
-	// ExternalOnlineStoreID addresses the merchant storefront this checkout belongs to.
-	ExternalOnlineStoreID model.ExternalOnlineStoreID
+	// ExternalOutletID addresses the merchant storefront this checkout belongs to.
+	ExternalOutletID model.ExternalOutletID
 
 	// MerchantOrderID is the merchant-owned business order reference.
 	MerchantOrderID string
@@ -85,115 +87,6 @@ func (r CheckoutSessionRequest) EffectiveIdempotencyKey() string {
 	return r.MerchantOrderID
 }
 
-// CreatePartnerInput carries an external merchant hosted-handoff request.
-//
-// It deliberately has no customer field. An external merchant can never name a
-// BNPL customer; Partner Create resolves the Merchant-asserted verified phone
-// through Identity and prepares the offer. Hosted OTP happens later and proves
-// possession / authorizes that exact offer generation.
-type CreatePartnerInput struct {
-	CheckoutSessionRequest
-
-	// CustomerPhone is the raw merchant-asserted customer phone. Accepted format
-	// is determined by MerchantProfile.Jurisdiction after the merchant profile
-	// is loaded; this field is not yet canonical. It is canonicalized, then
-	// encrypted at rest, and later proven by OTP on the hosted page.
-	CustomerPhone string
-}
-
-// CreatePartnerOutput returns the merchant-safe hosted handoff.
-//
-// Offer is populated only when the snapshotted offer_preparation_mode is
-// on_create and preparation produced a durable Decision. Merchants configured
-// for on_start receive handoff metadata without offer economics.
-type CreatePartnerOutput struct {
-	// Result reports whether the session was created or replayed.
-	Result CreateResult
-
-	// Session is the persisted checkout session.
-	Session model.CheckoutSession
-
-	// CheckoutURL is the hosted BNPL page the merchant redirects the browser to.
-	CheckoutURL string
-
-	// Offer is set only when a prior selection already prepared a Decision
-	// (idempotent replay). Partner Create itself does not prepare offers.
-	Offer *Offer
-
-	// CreditKinds is the merchant-safe dual-kind eligibility preview.
-	CreditKinds []CreditKindPreview
-}
-
-// StartInput carries an authenticated customer's request to evaluate a checkout.
-type StartInput struct {
-	// CheckoutSessionID identifies the hosted checkout being started.
-	CheckoutSessionID model.CheckoutSessionID
-
-	// ExternalCustomerID is the authenticated customer identity.
-	ExternalCustomerID model.ExternalCustomerID
-}
-
-// StartOutput returns the evaluated checkout state and offer.
-type StartOutput struct {
-	// Session is the checkout session after evaluation.
-	Session model.CheckoutSession
-
-	// Offer is the financing projection for the bound customer.
-	Offer Offer
-}
-
-// GetPartnerStatusInput carries a merchant status poll.
-type GetPartnerStatusInput struct {
-	// CheckoutSessionToken is the public token of the checkout being polled.
-	CheckoutSessionToken model.CheckoutSessionToken
-
-	// ExternalMerchantID is the authenticated merchant identity.
-	ExternalMerchantID model.ExternalMerchantID
-}
-
-// GetPartnerStatusOutput is the authoritative merchant inquiry projection.
-//
-// It never includes customer credit, installment offers, provider selection,
-// or Financial Core payment identifiers.
-type GetPartnerStatusOutput struct {
-	// CheckoutSessionToken is the merchant-visible checkout identifier.
-	CheckoutSessionToken model.CheckoutSessionToken
-
-	// MerchantOrderID is the merchant-owned order reference.
-	MerchantOrderID string
-
-	// Status is the effective merchant-facing checkout status. Open sessions
-	// past expires_at are projected as expired without a write.
-	Status model.CheckoutSessionStatus
-
-	// AmountMinor is the checkout requested amount in minor units.
-	AmountMinor uint64
-
-	// Currency is the checkout currency.
-	Currency model.Currency
-
-	// VerificationDeadlineAt is set when Status is verify_pending.
-	VerificationDeadlineAt *time.Time
-
-	// VerifiedAt is set when Status is verified_by_merchant.
-	VerifiedAt *time.Time
-}
-
-// CancelByMerchantInput carries a merchant cancellation.
-type CancelByMerchantInput struct {
-	// CheckoutSessionToken is the public token of the checkout being canceled.
-	CheckoutSessionToken model.CheckoutSessionToken
-
-	// ExternalMerchantID is the authenticated merchant identity.
-	ExternalMerchantID model.ExternalMerchantID
-}
-
-// CancelByTokenInput carries a browser cancellation using the public token.
-type CancelByTokenInput struct {
-	// Token is the public checkout session token from the hosted URL.
-	Token model.CheckoutSessionToken
-}
-
 // CancelOutput returns the canceled session and the browser return target.
 type CancelOutput struct {
 	// Session is the canceled checkout session.
@@ -203,28 +96,12 @@ type CancelOutput struct {
 	ReturnURL string
 }
 
-// ConfirmInput carries an authenticated customer's Confirm & Pay request.
-//
-// Decision and Contract identifiers are never supplied by the client; Confirm
-// reads them from the CheckoutSession. EvaluationGeneration is the offer version
-// the customer actually saw (returned by /start) and must match the session.
-type ConfirmInput struct {
-	// CheckoutSessionID identifies the hosted checkout being confirmed.
-	CheckoutSessionID model.CheckoutSessionID
+func (i ConfirmInput) commandIdentity() uuid.UUID {
+	if strings.TrimSpace(i.IdempotencyKey) == "" {
+		return uuid.Nil
+	}
 
-	// ExternalCustomerID is the authenticated customer identity.
-	ExternalCustomerID model.ExternalCustomerID
-
-	// TenantID optionally identifies the Financial Core tenant when supplied by
-	// a trusted gateway caller. Token-based Confirm leaves both scope fields zero.
-	TenantID model.TenantID
-
-	// ContextID optionally identifies the Financial Core context when supplied
-	// by a trusted gateway caller.
-	ContextID model.ContextID
-
-	// EvaluationGeneration is the offer/evaluation version presented to the customer.
-	EvaluationGeneration int
+	return uuid.NewSHA1(uuid.NameSpaceOID, []byte("bnpl:checkout-confirm:"+i.CheckoutSessionID.String()+":"+i.ExternalCustomerID.String()+":"+i.IdempotencyKey))
 }
 
 // ConfirmOutput returns the linked contract and payment continuation data, or a
@@ -256,50 +133,6 @@ type ConfirmOutput struct {
 	Payment contractuc.CheckoutPaymentOutput
 }
 
-// GetReturnInput carries a customer's request for the browser-return projection.
-type GetReturnInput struct {
-	// CheckoutSessionID identifies the checkout the customer is returning from.
-	CheckoutSessionID model.CheckoutSessionID
-
-	// ExternalCustomerID is the authenticated customer identity.
-	ExternalCustomerID model.ExternalCustomerID
-}
-
-// GetReturnOutput is the customer-facing browser-return projection.
-//
-// ReturnURL carries only checkout_session_id and the opaque merchant state.
-// It never encodes payment truth; merchants must confirm outcomes through the
-// status endpoint.
-type GetReturnOutput struct {
-	// Session is the checkout session the customer is bound to.
-	Session model.CheckoutSession
-
-	// ReturnURL is the pre-registered merchant URL with checkout_session_id and state.
-	ReturnURL string
-}
-
-// ExpireDueOpenSessionsOutput reports how many open sessions one expiry sweep closed.
-type ExpireDueOpenSessionsOutput struct {
-	// ExpiredCount is the number of sessions transitioned to expired.
-	ExpiredCount int
-}
-
-// UpsertReturnDestinationInput registers a browser return destination.
-type UpsertReturnDestinationInput struct {
-	ExternalMerchantID model.ExternalMerchantID
-	DestinationName    string
-	ReturnURL          string
-
-	// Enabled is optional. Nil preserves the stored value on update and defaults
-	// to true on create, so omitting it never silently disables a destination.
-	Enabled *bool
-}
-
-// UpsertReturnDestinationOutput returns the persisted return destination.
-type UpsertReturnDestinationOutput struct {
-	Destination model.MerchantReturnDestination
-}
-
 // OfferInstallment is one installment in the projected schedule.
 type OfferInstallment struct {
 	// InstallmentOrder is the 1-based position in the schedule.
@@ -308,24 +141,29 @@ type OfferInstallment struct {
 	// DueAt is when the installment becomes payable.
 	DueAt time.Time
 
+	// PrincipalAmountMinor and BaseFeeAmountMinor are the frozen customer obligation components.
+	PrincipalAmountMinor uint64
+	BaseFeeAmountMinor   uint64
+
 	// TotalAmountMinor is the full installment amount in minor currency units.
 	TotalAmountMinor uint64
 }
 
 // Offer projects the checkout Decision economics for a bound customer.
 //
-// Risk reason codes are intentionally absent: a denied outcome reports that
-// financing is unavailable without explaining why.
+// Internal risk reasons are never exposed. Reason, when set, contains only
+// a customer-safe reason for the authenticated Payment Link projection.
 type Offer struct {
+	PointPlan model.PointActivationPlanSelection
 	// Outcome reports whether BNPL can finance this checkout.
 	Outcome OfferOutcome
+	Reason  *CreditKindPreviewReason
 
 	// CreditKind identifies the independent credit account used for this offer.
 	CreditKind model.CreditKind
 
-	// RepaymentPlan identifies the installment arrangement derived from the
-	// governing Checkout Policy. Empty for monthly credit.
-	RepaymentPlan model.RepaymentPlanKind
+	// FinancingPlan is the immutable selected plan, not a label derived from count.
+	FinancingPlan model.FinancingPlanPresentation
 
 	// AvailableCreditMinor is the evaluation-time available credit in minor units.
 	AvailableCreditMinor uint64
@@ -360,6 +198,9 @@ type Offer struct {
 	// TotalPayableAmountMinor is the total payable amount in minor units.
 	TotalPayableAmountMinor uint64
 
+	// CustomerFinancingFeeAmountMinor is the sum of the frozen installment base fees.
+	CustomerFinancingFeeAmountMinor uint64
+
 	// Installments lists the projected schedule.
 	Installments []OfferInstallment
 
@@ -372,8 +213,8 @@ func (r CheckoutSessionRequest) validate() error {
 		return merchantIDRequiredError()
 	}
 
-	if r.ExternalOnlineStoreID.IsZero() {
-		return onlineStoreIDRequiredError()
+	if r.ExternalOutletID.IsZero() {
+		return outletIDRequiredError()
 	}
 
 	if r.MerchantOrderID == "" {
@@ -428,6 +269,14 @@ func (i CreatePartnerInput) validate() error {
 		return customerPhoneInvalidError()
 	}
 
+	if err := model.ValidateMerchantTerminalChannel(i.PurchaseChannel); err != nil {
+		return validationError("INVALID", "purchase_channel", "error.purchase_channel_invalid")
+	}
+
+	if i.MerchantTerminalID.IsZero() {
+		return validationError("REQUIRED", "merchant_terminal_id", "error.merchant_terminal_id_required")
+	}
+
 	// Jurisdiction-specific syntax and canonicalization run after
 	// MerchantProfile.Jurisdiction is known (createOrReplaySessionTx).
 
@@ -463,17 +312,19 @@ func (i ConfirmInput) validate() error {
 		)
 	}
 
+	if i.SepRetry != nil {
+		if i.IdempotencyKey == "" {
+			return validationError("REQUIRED", "idempotency_key", "validation.required")
+		}
+
+		return i.SepRetry.Validate()
+	}
+
 	return nil
 }
 
 // VerificationTypeSMSOTP identifies phone verification by an SMS one-time code.
 const VerificationTypeSMSOTP = "sms_otp"
-
-// GetExternalInput carries the hosted page read of an external checkout.
-type GetExternalInput struct {
-	// Token is the public checkout session token from the hosted URL.
-	Token model.CheckoutSessionToken
-}
 
 func (i GetExternalInput) validate() error {
 	return validateCheckoutSessionToken(i.Token)
@@ -488,137 +339,27 @@ type ExternalVerification struct {
 	Destination string
 }
 
-// GetExternalOutput is the read-only hosted checkout projection.
+// CreditOption is one customer-facing financing choice on Hosted GET.
 //
-// For a prepared open checkout it includes the safe purchase offer the customer
-// must see before Continue → START. It never includes the full phone, internal
-// identifiers, customer ids, available_credit_minor, or customer_reference.
-type GetExternalOutput struct {
-	// Token is the public checkout identifier.
-	Token model.CheckoutSessionToken
-
-	// Status is the effective status. Open sessions past expires_at are
-	// projected as expired without a write.
-	Status model.CheckoutSessionStatus
-
-	// MerchantDisplayName is the merchant's public trade name.
-	MerchantDisplayName string
-
-	// AmountMinor is the requested checkout amount in minor units.
-	AmountMinor uint64
-
-	// Currency is the checkout currency.
-	Currency model.Currency
-
-	// EvaluationGeneration is the offer version Hosted START/Confirm must echo.
-	EvaluationGeneration int
-
-	// CreditKind is the Partner-selected financing kind when set. Empty before
-	// Partner SelectCreditKind. Hosted surfaces must never accept a browser
-	// override of this value.
-	CreditKind model.CreditKind
-
-	// SupportedCreditKinds are enabled products for this merchant only,
-	// never a representation of the customer's credit balances.
-	SupportedCreditKinds []model.CreditKind
-
-	// Offer is the persisted financing projection when a Decision is linked.
-	// Nil when preparation has not produced a projectable offer yet.
-	Offer *Offer
-
-	// Verification describes the phone possession proof step (mask only).
-	Verification ExternalVerification
-
-	// ExpiresAt is when the open handoff stops being usable.
-	ExpiresAt time.Time
-}
-
-// ReturnExternalInput carries the hosted browser-return navigation request.
-type ReturnExternalInput struct {
-	// Token is the public checkout session token from the hosted URL.
-	Token model.CheckoutSessionToken
+// Amounts are included only after the customer is bound. No Decision is created
+// by listing options.
+type CreditOption struct {
+	PointPlan                     model.PointActivationPlanSelection
+	PlanDisplayName               string
+	PreviewFinancedAmountMinor    *uint64
+	PreviewDownPaymentAmountMinor *uint64
+	CreditKind                    model.CreditKind
+	Available                     bool
+	Reason                        *CreditKindPreviewReason
+	RemainingAmountMinor          uint64
+	SpendableAmountMinor          uint64
+	PurchaseAllowed               bool
+	FinancingPlan                 model.FinancingPlanPresentation
+	InstallmentCount              int
 }
 
 func (i ReturnExternalInput) validate() error {
 	return validateCheckoutSessionToken(i.Token)
-}
-
-// ReturnExternalOutput carries the server-built merchant return URL.
-//
-// RedirectURL is constructed only from the persisted ReturnURL and safe query
-// parameters (public token, optional merchant state). Callers must never treat
-// browser arrival at this URL as payment or fulfillment authority.
-type ReturnExternalOutput struct {
-	// RedirectURL is the absolute merchant return destination.
-	RedirectURL string
-}
-
-// StartExternalInput carries the hosted customer checkout-preparation request.
-//
-// When the offer was already prepared (on_create, or a prior START),
-// EvaluationGeneration must match the value returned by GET.
-//
-// When the offer is still deferred (on_start, first START), EvaluationGeneration
-// may be zero: START prepares the offer and returns both the Offer and
-// evaluation_generation. START never issues or sends OTP.
-type StartExternalInput struct {
-	// Token is the public checkout session token from the hosted URL.
-	Token model.CheckoutSessionToken
-
-	// EvaluationGeneration is the offer version presented by GET, or zero when
-	// the client has not yet seen a prepared offer (deferred preparation).
-	EvaluationGeneration int
-}
-
-func (i StartExternalInput) validate() error {
-	if err := validateCheckoutSessionToken(i.Token); err != nil {
-		return err
-	}
-
-	if i.EvaluationGeneration < 0 {
-		return validationError(
-			"INVALID",
-			"evaluation_generation",
-			"error.evaluation_generation_invalid",
-		)
-	}
-
-	return nil
-}
-
-// StartExternalOutput returns the prepared offer for Hosted Checkout.
-//
-// Offer is always included when preparation succeeded so the customer can
-// review terms before requesting OTP (especially after deferred on_start
-// preparation). START never issues or sends OTP.
-type StartExternalOutput struct {
-	// Session is the checkout session after offer preparation.
-	Session model.CheckoutSession
-
-	// EvaluationGeneration is the authoritative offer version.
-	EvaluationGeneration int
-
-	// Offer is the financing terms bound to EvaluationGeneration.
-	Offer Offer
-
-	// ReconfirmRequired is true when the client presented a stale generation for
-	// the same credit product. The response still carries the authoritative
-	// generation and offer so the client can refresh without a hard Conflict.
-	// Legitimate product selection that itself advances the generation returns
-	// false with the new offer.
-	ReconfirmRequired bool
-}
-
-// ConfirmExternalInput carries the hosted external Confirm & Pay request.
-type ConfirmExternalInput struct {
-	// Token is the public checkout session token from the hosted URL.
-	Token model.CheckoutSessionToken
-
-	// OTP is the six-digit code the customer received by SMS.
-	OTP string
-
-	// EvaluationGeneration is the offer version presented to the customer.
-	EvaluationGeneration int
 }
 
 func (i ConfirmExternalInput) validate() error {
@@ -640,6 +381,13 @@ func (i ConfirmExternalInput) validate() error {
 			"evaluation_generation",
 			"error.evaluation_generation_required",
 		)
+	}
+
+	if i.SepRetry != nil {
+		if i.IdempotencyKey == "" {
+			return validationError("REQUIRED", "idempotency_key", "validation.required")
+		}
+		return i.SepRetry.Validate()
 	}
 
 	return nil

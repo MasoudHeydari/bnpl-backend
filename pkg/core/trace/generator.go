@@ -31,9 +31,10 @@ type Provider interface {
 }
 
 type (
-	traceIDKey       struct{}
-	requestIDKey     struct{}
-	correlationIDKey struct{}
+	traceIDKey             struct{}
+	requestIDKey           struct{}
+	correlationIDKey       struct{}
+	workerCorrelationIDKey struct{}
 )
 
 // WithTraceID returns a child context containing traceID.
@@ -68,7 +69,14 @@ func RequestID(ctx context.Context) string {
 
 // WithCorrelationID returns a child context containing correlationID.
 func WithCorrelationID(ctx context.Context, correlationID string) context.Context {
-	return context.WithValue(ctx, correlationIDKey{}, correlationID)
+	ctx = context.WithValue(ctx, correlationIDKey{}, correlationID)
+	if ctx.Value(workerCorrelationIDKey{}) != nil {
+		// An explicit setter owns the resulting correlation even when it
+		// happens to reuse the generated fallback's string.
+		ctx = context.WithValue(ctx, workerCorrelationIDKey{}, "")
+	}
+
+	return ctx
 }
 
 // CorrelationID returns the correlation ID stored in ctx.
@@ -104,4 +112,25 @@ func EnsureIdentifiers(ctx context.Context, provider Provider) context.Context {
 	}
 
 	return ctx
+}
+
+// EnsureWorkerIdentifiers guarantees execution-scoped identifiers and marks
+// only a generated worker correlation as a fallback. An existing caller or
+// event correlation is preserved and must not be replaced by a job.
+func EnsureWorkerIdentifiers(ctx context.Context, provider Provider) context.Context {
+	missingCorrelation := strings.TrimSpace(CorrelationID(ctx)) == ""
+	ctx = EnsureIdentifiers(ctx, provider)
+	if missingCorrelation && strings.TrimSpace(CorrelationID(ctx)) != "" {
+		ctx = context.WithValue(ctx, workerCorrelationIDKey{}, CorrelationID(ctx))
+	}
+
+	return ctx
+}
+
+// IsWorkerGeneratedCorrelationID reports whether the current correlation is
+// the generated execution fallback. A durable operation can replace that
+// fallback with its original correlation without overriding caller metadata.
+func IsWorkerGeneratedCorrelationID(ctx context.Context) bool {
+	generated, ok := ctx.Value(workerCorrelationIDKey{}).(string)
+	return ok && generated != "" && generated == CorrelationID(ctx)
 }

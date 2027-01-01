@@ -19,7 +19,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/mock"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/otpcode"
-	otppolicy "github.com/parstis/bnpl-backend/pkg/core/policy/otp"
+	otppolicy "github.com/parstis/bnpl-backend/pkg/core/policy/staticpolicy/otp"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/otp"
 )

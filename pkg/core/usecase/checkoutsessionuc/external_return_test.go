@@ -40,8 +40,8 @@ func TestReturnExternal_CompletedRedirectsToRegisteredMerchantURL(t *testing.T) 
 	}
 	sort.Strings(keys)
 
-	require.Equal(t, []string{"checkout_session_id", "state"}, keys)
-	require.Equal(t, h.publicToken.String(), parsed.Query().Get("checkout_session_id"))
+	require.Equal(t, []string{"checkout_session_token", "state"}, keys)
+	require.Equal(t, h.publicToken.String(), parsed.Query().Get("checkout_session_token"))
 	require.Equal(t, "cart-42", parsed.Query().Get("state"))
 }
 
@@ -62,8 +62,8 @@ func TestReturnExternal_OmitsStateQueryWhenMerchantStateEmpty(t *testing.T) {
 
 	parsed, err := url.Parse(output.RedirectURL)
 	require.NoError(t, err)
-	require.Equal(t, []string{"checkout_session_id"}, sortedQueryKeys(parsed))
-	require.Equal(t, h.publicToken.String(), parsed.Query().Get("checkout_session_id"))
+	require.Equal(t, []string{"checkout_session_token"}, sortedQueryKeys(parsed))
+	require.Equal(t, h.publicToken.String(), parsed.Query().Get("checkout_session_token"))
 	require.Empty(t, parsed.Query().Get("state"))
 }
 

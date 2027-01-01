@@ -7,3 +7,5 @@ type Response struct {
 	Status string `json:"status" example:"UP" i18n:"canonical"`
 	Error  string `json:"error,omitempty" i18n:"canonical"`
 }
+
+func upResponse() Response { return Response{Status: "UP"} }

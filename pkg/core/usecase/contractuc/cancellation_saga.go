@@ -8,10 +8,12 @@ import (
 	"time"
 
 	"github.com/parstis/bnpl-backend/pkg/core/clock"
+	"github.com/parstis/bnpl-backend/pkg/core/commandreceipt"
 	extcontractcancellation "github.com/parstis/bnpl-backend/pkg/core/external/contractcancellation"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 	"github.com/parstis/bnpl-backend/pkg/core/saga"
+	"github.com/parstis/bnpl-backend/pkg/core/trace"
 )
 
 const (
@@ -23,6 +25,7 @@ const (
 	contractCancellationExternalAcceptedStep model.SagaStep = "contract_cancellation_external_accepted"
 
 	contractCancellationSagaSubjectType = "contract"
+	maxFinancingCancellationDispatches  = 3
 )
 
 // CancellationSagaDefinition describes the durable contract-cancellation
@@ -50,6 +53,11 @@ func NewCancellationSagaDefinition(
 	clk clock.Clock,
 	retryBaseDelay time.Duration,
 	retryMaxDelay time.Duration,
+	merchantSettlement MerchantSettlementPlanner,
+	profiles repo.CustomerProfile,
+	financialExecutions repo.FinancialCommandExecutions,
+	installments repo.Installment,
+	charges repo.InstallmentCharge,
 ) (*CancellationSagaDefinition, error) {
 	const op = "contractuc.NewCancellationSagaDefinition"
 
@@ -81,22 +89,44 @@ func NewCancellationSagaDefinition(
 		return nil, fmt.Errorf("%s: contract cancellation saga retry max delay must be greater than or equal to retry base delay", op)
 	}
 
+	if missingDependency(merchantSettlement) {
+		return nil, fmt.Errorf("%s: merchant settlement planner is required", op)
+	}
+
+	if missingDependency(profiles) {
+		return nil, fmt.Errorf("%s: customer profile repository is required", op)
+	}
+
+	if missingDependency(financialExecutions) || missingDependency(installments) || missingDependency(charges) {
+		return nil, fmt.Errorf("%s: cancellation financial journal and obligation repositories are required", op)
+	}
+
 	local := &cancellationLocalStartedStep{
 		contract: contractRepo,
 		clock:    clk,
+		profiles: profiles,
 	}
 	external := &cancellationExternalRequestStep{
-		pool:           pool,
-		contract:       contractRepo,
-		client:         client,
-		clock:          clk,
-		retryBaseDelay: retryBaseDelay,
-		retryMaxDelay:  retryMaxDelay,
+		pool:                pool,
+		contract:            contractRepo,
+		client:              client,
+		installments:        installments,
+		financialExecutions: financialExecutions,
+		clock:               clk,
+		retryBaseDelay:      retryBaseDelay,
+		retryMaxDelay:       retryMaxDelay,
 	}
 	accepted := &cancellationExternalAcceptedStep{
-		contract:      contractRepo,
-		creditAccount: creditAccount,
-		clock:         clk,
+		financialExecutions: financialExecutions,
+		installments:        installments,
+		charges:             charges,
+		contract:            contractRepo,
+		creditAccount:       creditAccount,
+		clock:               clk,
+		retryBaseDelay:      retryBaseDelay,
+		retryMaxDelay:       retryMaxDelay,
+		merchantSettlement:  merchantSettlement,
+		profiles:            profiles,
 	}
 
 	return &CancellationSagaDefinition{
@@ -303,12 +333,14 @@ func (s *cancellationLocalStartedStep) CompensateTx(
 }
 
 type cancellationExternalRequestStep struct {
-	pool           repo.Pool
-	contract       repo.Contract
-	client         extcontractcancellation.Client
-	clock          clock.Clock
-	retryBaseDelay time.Duration
-	retryMaxDelay  time.Duration
+	installments        repo.Installment
+	pool                repo.Pool
+	contract            repo.Contract
+	client              extcontractcancellation.Client
+	financialExecutions repo.FinancialCommandExecutions
+	clock               clock.Clock
+	retryBaseDelay      time.Duration
+	retryMaxDelay       time.Duration
 }
 
 var _ saga.ExternalStep = (*cancellationExternalRequestStep)(nil)
@@ -338,46 +370,51 @@ func (s *cancellationExternalRequestStep) Execute(
 	}
 
 	if contractRow.CancellationFinancialCoreIdempotencyKey == nil ||
-		contractRow.CancellationTenantID == nil ||
-		contractRow.CancellationContextID == nil ||
-		contractRow.CancellationReason == nil {
+		contractRow.CancellationReason == nil ||
+		(*contractRow.CancellationReason == model.CustomerRequestedContractCancellationReason && (contractRow.CancellationTenantID == nil || contractRow.CancellationContextID == nil)) {
 		return saga.StepResult{}, fmt.Errorf("%s: canceling contract %s has incomplete cancellation metadata", op, contractRow.ID)
 	}
 
-	// The concrete Financial Core command is intentionally represented by the
-	// transport-neutral port. When the Financial Core API is finalized, this
-	// request is expected to ask that service to perform its authoritative bundle:
-	//
-	//   1. validate that the cancellation can be accepted against current
-	//      financial state;
-	//   2. perform the required financial reversal/refund/settlement operations;
-	//   3. durably complete the authoritative cancellation operation using the
-	//      same stable idempotency identity.
-	//
-	// The exact monetary operations belong to Financial Core and are therefore
-	// not implemented or inferred in this Saga step.
-	result, err := s.client.RequestCancellation(
-		ctx,
-		extcontractcancellation.RequestCancellationInput{
-			IdempotencyKey: *contractRow.CancellationFinancialCoreIdempotencyKey,
-			TenantID:       contractRow.CancellationTenantID.String(),
-			ContextID:      contractRow.CancellationContextID.String(),
-			ContractID:     contractRow.ID,
-			CustomerID:     contractRow.CustomerID,
-			Reason:         *contractRow.CancellationReason,
-		},
-	)
-	if err == nil {
-		if result.Accepted {
-			next := contractCancellationExternalAcceptedStep
-			return saga.StepResult{
-				Outcome:  saga.StepOutcomeCompleted,
-				NextStep: &next,
-			}, nil
+	var command extcontractcancellation.FinancingCancellationCommand
+	err = s.pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
+		return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
+			var readErr error
+			installmentQ := s.installments.Tx(tx)
+			activeClaims, claimErr := installmentQ.HasUnreleasedRepaymentClaims(ctx, contractRow.ID)
+			if claimErr != nil {
+				return claimErr
+			}
+			if activeClaims {
+				return fmt.Errorf("unreleased repayment batch claims require financial reconciliation")
+			}
+			command, readErr = cancellationCommandTx(ctx, tx, s.financialExecutions, contractRow)
+			return readErr
+		})
+	})
+	if err != nil {
+		reason := boundedCancellationSagaReason(err.Error())
+		return saga.StepResult{Outcome: saga.StepOutcomeReconcile, Reason: &reason}, nil
+	}
+	ctx = cancellationCorrelationContext(ctx, instance.CorrelationID, financingCancellationCommandID(contractRow).String())
+	// Persist immutable operation before external dispatch, and always probe
+	// the exact receipt first. A missing receipt permits exact replay only.
+	_, err = commandreceipt.RunExclusive(ctx, s.pool, s.financialExecutions, commandreceipt.ExecutionRequest{
+		CommandID: financingCancellationCommandID(contractRow), Operation: financingCancellationOperation,
+		Intent: command, Policy: commandreceipt.ReplayExactIdempotent, Clock: s.clock,
+		MaxDispatches: maxFinancingCancellationDispatches, Lease: 2 * time.Minute,
+	}, func(ctx context.Context) (extcontractcancellation.FinancingCancellationReceipt, error) {
+		receipt, lookupErr := s.client.GetFinancingCancellationStatus(ctx, command)
+		if errors.Is(lookupErr, extcontractcancellation.ErrReceiptNotFound) {
+			receipt, lookupErr = s.client.ApplyFinancingCancellation(ctx, command)
 		}
-
-		reason := "external cancellation request was definitively rejected"
-		return saga.StepResult{Outcome: saga.StepOutcomeCompensate, Reason: &reason}, nil
+		if lookupErr != nil {
+			return receipt, lookupErr
+		}
+		return receipt, receipt.Validate(command)
+	})
+	if err == nil {
+		next := contractCancellationExternalAcceptedStep
+		return saga.StepResult{Outcome: saga.StepOutcomeCompleted, NextStep: &next}, nil
 	}
 
 	if errors.Is(err, context.Canceled) {
@@ -386,7 +423,8 @@ func (s *cancellationExternalRequestStep) Execute(
 
 	switch {
 	case errors.Is(err, context.DeadlineExceeded),
-		errors.Is(err, extcontractcancellation.ErrRetryableFailure):
+		errors.Is(err, extcontractcancellation.ErrRetryableFailure),
+		errors.Is(err, commandreceipt.ErrExecutionInProgress):
 		retryAt := s.clock.Now().UTC().Add(
 			cancellationSagaRetryDelay(
 				instance.StepAttemptCount,
@@ -400,15 +438,6 @@ func (s *cancellationExternalRequestStep) Execute(
 		return saga.StepResult{
 			Outcome: saga.StepOutcomeRetry,
 			RetryAt: &retryAt,
-			Reason:  &reason,
-		}, nil
-
-	case errors.Is(err, extcontractcancellation.ErrPermanentFailure),
-		errors.Is(err, extcontractcancellation.ErrNotSupported):
-		reason := boundedCancellationSagaReason(err.Error())
-
-		return saga.StepResult{
-			Outcome: saga.StepOutcomeCompensate,
 			Reason:  &reason,
 		}, nil
 
@@ -434,10 +463,16 @@ func (s *cancellationExternalRequestStep) Execute(
 }
 
 type cancellationExternalAcceptedStep struct {
-	profiles      repo.CustomerProfile
-	contract      repo.Contract
-	creditAccount repo.CreditAccount
-	clock         clock.Clock
+	financialExecutions repo.FinancialCommandExecutions
+	installments        repo.Installment
+	charges             repo.InstallmentCharge
+	profiles            repo.CustomerProfile
+	contract            repo.Contract
+	creditAccount       repo.CreditAccount
+	clock               clock.Clock
+	retryBaseDelay      time.Duration
+	retryMaxDelay       time.Duration
+	merchantSettlement  MerchantSettlementPlanner
 }
 
 var _ saga.TransactionalStep = (*cancellationExternalAcceptedStep)(nil)
@@ -481,23 +516,89 @@ func (s *cancellationExternalAcceptedStep) ExecuteTx(
 		}, nil
 	}
 
+	receipt, err := committedCancellationReceiptTx(ctx, tx, s.financialExecutions, contractRow)
+	if err != nil {
+		reason := boundedCancellationSagaReason(err.Error())
+		return saga.StepResult{Outcome: saga.StepOutcomeReconcile, Reason: &reason}, nil
+	}
+	installmentQ := s.installments.Tx(tx)
+	rows, err := installmentQ.LockByContractID(ctx, contractID)
+	if err != nil {
+		return saga.StepResult{}, err
+	}
+	var unpaid uint64
+	var count int64
+	for _, row := range rows {
+		switch row.Status {
+		case model.ScheduledInstallmentStatus, model.DueInstallmentStatus, model.OverdueInstallmentStatus:
+			if row.PaidAmountMinor != 0 || row.Currency != contractRow.Currency {
+				reason := "unpaid installment has unexpected payment or currency evidence"
+				return saga.StepResult{Outcome: saga.StepOutcomeReconcile, Reason: &reason}, nil
+			}
+			unpaid, err = model.AddAmountMinor(unpaid, row.PrincipalAmountMinor)
+			if err != nil {
+				return saga.StepResult{}, err
+			}
+			count++
+		case model.PaidInstallmentStatus:
+			cash, cashErr := model.AddAmountMinor(row.PrincipalAmountMinor, row.UpfrontAmountMinor)
+			if cashErr != nil || row.InstallmentOrder != 1 || receipt.WalletRefund == nil || cash != receipt.WalletRefund.RefundedMinor || row.PaidAmountMinor < cash {
+				reason := "paid principal or unrefunded cash prevents complete cancellation"
+				return saga.StepResult{Outcome: saga.StepOutcomeReconcile, Reason: &reason}, nil
+			}
+		default:
+			reason := "unexpected installment state prevents complete cancellation"
+			return saga.StepResult{Outcome: saga.StepOutcomeReconcile, Reason: &reason}, nil
+		}
+	}
+	if unpaid != receipt.DebtAdjustment.PrincipalMinor || count == 0 {
+		reason := "unpaid installments do not match committed principal reduction"
+		return saga.StepResult{Outcome: saga.StepOutcomeReconcile, Reason: &reason}, nil
+	}
+
+	activeClaims, err := installmentQ.HasUnreleasedRepaymentClaims(ctx, contractID)
+	if err != nil {
+		return saga.StepResult{}, err
+	}
+	if activeClaims {
+		reason := "unreleased repayment batch claims prevent local cancellation"
+		return saga.StepResult{Outcome: saga.StepOutcomeReconcile, Reason: &reason}, nil
+	}
+	accountQ := s.creditAccount.Tx(tx)
+	account, err := accountQ.LockByID(ctx, contractRow.CreditAccountID)
+	if err != nil {
+		return saga.StepResult{}, err
+	}
+	if account.ExposureAmountMinor < receipt.DebtAdjustment.PrincipalMinor {
+		reason := fmt.Sprintf("contract %s remaining principal exceeds credit exposure", contractID)
+		return saga.StepResult{Outcome: saga.StepOutcomeReconcile, Reason: &reason}, nil
+	}
+
 	now := s.clock.Now().UTC()
+
+	// Settlement is canceled first: a worker-held claim writes nothing and
+	// retries the whole step, so the contract never becomes canceled while a
+	// payout is being executed.
+	settlement, err := s.merchantSettlement.CancelForContractTx(ctx, tx, contractID)
+	if err != nil {
+		return saga.StepResult{}, err
+	}
+
+	if settlement.Blocked {
+		retryAt := now.Add(cancellationSagaRetryDelay(instance.StepAttemptCount, s.retryBaseDelay, s.retryMaxDelay))
+		reason := boundedCancellationSagaReason(settlement.Reason)
+
+		return saga.StepResult{
+			Outcome: saga.StepOutcomeRetry,
+			RetryAt: &retryAt,
+			Reason:  &reason,
+		}, nil
+	}
 
 	// Financial Core has authoritatively accepted the cancellation, so the
 	// remaining principal no longer consumes BNPL capacity. Release it in the
 	// same transaction that finalizes the contract and Saga step.
 	if contractRow.RemainingPrincipalAmountMinor > 0 {
-		accountQ := s.creditAccount.Tx(tx)
-		account, lockErr := accountQ.LockByID(ctx, contractRow.CreditAccountID)
-		if lockErr != nil {
-			return saga.StepResult{}, lockErr
-		}
-
-		if account.ExposureAmountMinor < contractRow.RemainingPrincipalAmountMinor {
-			reason := fmt.Sprintf("contract %s remaining principal exceeds credit exposure", contractID)
-			return saga.StepResult{Outcome: saga.StepOutcomeReconcile, Reason: &reason}, nil
-		}
-
 		// TODO: Define a separate notification contract for credit restoration.
 		// When exposure decreases due to contract cancellation or other
 		// credit-restoring events, consider notifying the customer.
@@ -520,6 +621,18 @@ func (s *cancellationExternalAcceptedStep) ExecuteTx(
 		); err != nil {
 			return saga.StepResult{}, err
 		}
+	}
+
+	installmentChargeQ := s.charges.Tx(tx)
+	if _, err = installmentChargeQ.CancelUnpaidByContractID(ctx, contractID, now); err != nil {
+		return saga.StepResult{}, err
+	}
+	canceled, err := installmentQ.CancelUnpaidByContractID(ctx, contractID, now)
+	if err != nil {
+		return saga.StepResult{}, err
+	}
+	if canceled != count {
+		return saga.StepResult{}, fmt.Errorf("cancellation installment count changed under lock")
 	}
 
 	if _, err = contractQ.MarkCanceledAfterCancellation(
@@ -619,19 +732,9 @@ func boundedCancellationSagaReason(value string) string {
 	return value
 }
 
-// WithCustomerSynchronization is wired before the executor starts. Cancellation
-// replays read existing state without locking an existing Saga under a customer
-// lock, so transactional Saga steps can safely acquire customer before contract.
-func (d *CancellationSagaDefinition) WithCustomerSynchronization(profiles repo.CustomerProfile) *CancellationSagaDefinition {
-	d.localStep.profiles = profiles
-	d.acceptedStep.profiles = profiles
-	return d
-}
+// Cancellation replays read existing state without locking an existing Saga
+// under a customer lock, so Saga steps acquire customer before Contract.
 func lockCancellationCustomer(ctx context.Context, tx repo.Tx, profiles repo.CustomerProfile, contracts repo.ContractTxQueryer, id model.ContractID) error {
-	if profiles == nil {
-		return nil
-	}
-
 	contract, err := contracts.GetByID(ctx, id)
 	if err != nil {
 		return err
@@ -639,5 +742,20 @@ func lockCancellationCustomer(ctx context.Context, tx repo.Tx, profiles repo.Cus
 
 	profileQ := profiles.Tx(tx)
 	_, err = profileQ.LockByID(ctx, contract.CustomerID)
+
 	return err
+}
+
+// cancellationCorrelationContext preserves the original durable cancellation
+// correlation unless a valid explicit caller correlation takes precedence.
+func cancellationCorrelationContext(ctx context.Context, persisted *string, fallback string) context.Context {
+	if strings.TrimSpace(trace.CorrelationID(ctx)) != "" && !trace.IsWorkerGeneratedCorrelationID(ctx) {
+		return ctx
+	}
+
+	if persisted != nil && strings.TrimSpace(*persisted) != "" {
+		return trace.WithCorrelationID(ctx, *persisted)
+	}
+
+	return trace.WithCorrelationID(ctx, fallback)
 }

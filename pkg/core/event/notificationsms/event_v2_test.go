@@ -9,8 +9,8 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/parstis/bnpl-backend/pkg/core/event/notificationsms"
-	defaultnotificationv1 "github.com/parstis/bnpl-backend/pkg/core/policy/defaultnotification/v1"
-	reminderv1 "github.com/parstis/bnpl-backend/pkg/core/policy/repaymentreminder/v1"
+	defaultnotificationv1 "github.com/parstis/bnpl-backend/pkg/core/policy/staticpolicy/defaultnotification/v1"
+	reminderv1 "github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/repaymentreminder/v1"
 )
 
 func TestNewEventV2_JSONShapeAndCustomerMapping(t *testing.T) {

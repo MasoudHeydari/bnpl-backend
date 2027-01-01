@@ -235,3 +235,38 @@ generic reversal/noncash semantics and funding allocation with FC, then apply
 only on authoritative confirmation. Until then the implemented safe lifecycle
 is reject new incompatible issuance, inventory/quarantine existing cases and
 explicitly reconcile; no automatic principal release or fabricated paid status.
+
+## Policy Maker publication invariant
+
+The `guard_policy_version_update` trigger protects published business policy configuration and optimistic draft revision. Published versions are therefore immutable, which is what lets historical resolution (`Runtime.Historical`) read an exact `family` + policy id + version independently of current assignments and cache the row. See [Policy Maker architecture](policy-maker.md) for composition, scope/priority resolution, revision fencing, historical resolution, runtime wiring and the remaining rollout requirements.
+
+Policy Maker uses `policy_family_revisions` (one durable counter per family)
+and `policy_command_receipts` (the immutable result and request fingerprint of a
+successful command). Authoritative readers take a shared family advisory lock;
+application lifecycle writers take the exclusive lock before reading or writing
+assignment rows. The database trigger `bump_managed_policy_assignment_revision`
+owns the revision write. A managed insert or delete of a nonempty interval, or
+an actual expiration change, advances the matching family counter in the same
+transaction. Legacy and no-op writes do not invalidate managed snapshots.
+
+An alternate SQL writer that reaches the trigger with a row lock uses a
+nonblocking attempt at the same family fence. If another transaction owns the
+fence, the writer receives a retryable database error instead of waiting with
+inverted lock order. Re-run the entire mutation after taking the family fence.
+The protected counter is read-only to the runtime role. The narrowly scoped
+owner-bound trigger alone can write it, with a fixed search path, qualified
+target table and no caller or PUBLIC execute grant. Startup verifies the
+trigger body, shape, privileges and ownership.
+
+Composition, priority and the 1,000-row snapshot limit remain application
+rules under the exclusive family fence; the database does not reimplement the
+policy engine. Capacity includes future nonempty intervals and ignores already
+expired ones, exactly like the snapshot loader. Reorder first closes the old
+intervals, then checks the total replacement count in the same transaction.
+See [performance verification](policy-maker-performance.md) for query plans.
+
+This pre-release schema change is in the reviewed initial baseline, not an
+online migration. Verify on a fresh isolated database first. An existing
+development database stamped with the former baseline needs a separately
+approved rebuild after protecting any data that must be kept; startup does
+not repair triggers or reset data.

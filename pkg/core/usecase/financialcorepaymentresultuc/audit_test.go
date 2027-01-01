@@ -89,7 +89,7 @@ func TestBuildCheckoutActivationAuditEvent(t *testing.T) {
 	decisionID := model.DecisionID(uuid.New())
 	customerID := model.CustomerID(uuid.New())
 	merchantProfileID := model.MerchantProfileID(uuid.New())
-	branchProfileID := model.MerchantBranchProfileID(uuid.New())
+	branchProfileID := model.MerchantOutletID(uuid.New())
 	firstID := model.InstallmentID(uuid.New())
 	remainingScheduledID := model.InstallmentID(uuid.New())
 	remainingDueID := model.InstallmentID(uuid.New())
@@ -107,7 +107,7 @@ func TestBuildCheckoutActivationAuditEvent(t *testing.T) {
 				DecisionID:                    decisionID,
 				CustomerID:                    customerID,
 				MerchantProfileID:             merchantProfileID,
-				MerchantBranchProfileID:       &branchProfileID,
+				MerchantOutletID:       &branchProfileID,
 				Status:                        model.ActiveContractStatus,
 				RemainingPrincipalAmountMinor: 9000,
 				ActivatedAt:                   &activatedAt,

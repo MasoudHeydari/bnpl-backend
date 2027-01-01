@@ -414,6 +414,81 @@ func activePaymentAttemptExistsError(cause error) error {
 	)
 }
 
+// payerRefInvalidError returns a public validation error when payer identity is inconsistent.
+func payerRefInvalidError() error {
+	return cerr.NewPublic(
+		cerr.CodeInvalidArgument,
+		"error.payer_invalid",
+		nil,
+		cerr.Details{
+			Fields: []string{"payer"},
+			Violations: []cerr.Violation{{
+				Code:       "INVALID",
+				MessageKey: "error.payer_invalid",
+				Fields:     []string{"payer"},
+			}},
+		},
+	)
+}
+
+// actorSubjectIDRequiredError reports a business partner repayment started
+// without the authenticated operator subject.
+//
+// Detected locally from input, so cause is intentionally nil.
+func actorSubjectIDRequiredError() error {
+	return cerr.NewPublic(
+		cerr.CodeInvalidArgument,
+		"error.actor_subject_id_required",
+		nil,
+		cerr.Details{
+			Fields: []string{"actor_subject_id"},
+			Violations: []cerr.Violation{{
+				Code:       "REQUIRED",
+				MessageKey: "error.actor_subject_id_required",
+				Fields:     []string{"actor_subject_id"},
+			}},
+		},
+	)
+}
+
+// contractNotLinkedToBusinessPartnerError reports a contract that the business
+// partner never stood behind. A foreign contract and a missing contract are
+// deliberately indistinguishable.
+func contractNotLinkedToBusinessPartnerError(cause error) error {
+	return cerr.NewPublic(
+		cerr.CodeForbidden,
+		"error.contract_is_not_linked_to_business_partner",
+		cause,
+		cerr.Details{
+			Fields: []string{"contract_id"},
+			Violations: []cerr.Violation{{
+				Code:       "FORBIDDEN",
+				MessageKey: "error.contract_is_not_linked_to_business_partner",
+				Fields:     []string{"contract_id"},
+			}},
+		},
+	)
+}
+
+// financialCoreBusinessPartnerPayerNotReadyError indicates that Financial Core
+// does not accept an organizational payer. New attempts fail closed before
+// persistence or FC dispatch; exact historical replays remain separate.
+func financialCoreBusinessPartnerPayerNotReadyError(cause error) error {
+	return cerr.NewPublic(
+		cerr.CodeServiceUnavailable,
+		"error.financial_core_business_partner_payer_not_ready",
+		cause,
+		cerr.Details{
+			Fields: []string{"payer"},
+			Violations: []cerr.Violation{{
+				Code:       "UNAVAILABLE",
+				MessageKey: "error.financial_core_business_partner_payer_not_ready",
+				Fields:     []string{"payer"},
+			}},
+		},
+	)
+}
+
 // providerCodeTooLongError returns a public validation error when provider_code exceeds the supported length.
 func providerCodeTooLongError() error {
 	return cerr.NewPublic(
@@ -554,4 +629,9 @@ func installmentPaymentSessionRequestExpiredError(cause error) error {
 			}},
 		},
 	)
+}
+
+// cashAdjustmentRequiredError retains the existing conflict contract for an obligation requiring adjustment.
+func cashAdjustmentRequiredError(cause error) error {
+	return cerr.NewPublic(cerr.CodeConflict, "error.installment_financial_adjustment_required", cause, cerr.Details{})
 }

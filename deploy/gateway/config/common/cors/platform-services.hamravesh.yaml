@@ -1,0 +1,27 @@
+name: platform_services
+domains: ["*"]
+typed_per_filter_config:
+  envoy.filters.http.cors:
+    "@type": type.googleapis.com/envoy.extensions.filters.http.cors.v3.CorsPolicy
+    allow_origin_string_match:
+      - exact: https://dev.dlend.ir
+      - exact: https://api.dev.dlend.ir
+      - exact: https://dlend.darkube.ir
+      - exact: https://dlend.ir
+      - exact: http://localhost:5173
+      - exact: http://127.0.0.1:5173
+      - exact: http://localhost:3000
+      - exact: http://localhost:3333
+      - exact: http://127.0.0.1:3000
+      - exact: http://localhost:8080
+      - exact: https://frontend.bnpl.test:5173
+      - prefix: http://192.168.
+      - prefix: https://192.168.
+    allow_methods: "GET, POST, PUT, PATCH, DELETE, OPTIONS"
+    allow_headers: >-
+      authorization, content-type, accept, accept-language, x-request-id, x-trace-id, x-correlation-id, x-client-id, x-device-id, idempotency-key, x-idempotency-key, x-signup-continuation, x-applicant-credential, x-document-kind, x-signatory-national-code
+    expose_headers: >-
+      x-request-id, x-trace-id, x-correlation-id, x-applicant-credential-idle-expires-at, x-applicant-credential-absolute-expires-at
+    allow_credentials: true
+    max_age: "86400"
+    forward_not_matching_preflights: false

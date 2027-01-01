@@ -185,7 +185,7 @@ services:
 
 - Gateway برای APIهای Customer و Merchant Panel باید JWT را بررسی و هدرهای قابل‌اعتماد `X-Auth-*` را پس از حذف نسخهٔ Client تزریق کند.
 - `/api/v1/partner/**` توسط Terminal ID/API Key در BNPL احراز هویت می‌شود و نیاز به Gateway JWT ندارد.
-- `/api/v1/checkout-sessions/{token}/**` در Hosted Checkout با Token/OTP کار می‌کند؛ نباید JWT Gateway الزامی باشد.
+- `/api/v1/checkout-sessions/{checkout_session_token}/**` در Hosted Checkout با Token/OTP کار می‌کند؛ نباید JWT Gateway الزامی باشد.
 - روت Short Link در Gin روی `GET /s/:code` و **فقط Host تعریف‌شده در `SHORT_LINK_PUBLIC_HOST`** فعال می‌شود. برای `dpay.ir` یک Route/Virtual Host با مسیر `^/s/[A-Za-z0-9_-]+$` در Envoy در نظر بگیرید، بدون اینکه Host/Authority قبل از رسیدن به BNPL تغییر کند.
 - Origin دقیق Frontend در Development، مثلاً `https://dpay.ir:5173`، باید در CORS Gateway باشد؛ Origin شامل پورت است. به خاطر توسعه، CORS/JWT سایر سرویس‌ها را باز نکنید.
 - برای Gateway و API حتماً HTTPS برقرار کنید. درخواست Frontend HTTPS به API HTTP ممکن است توسط Browser به‌عنوان Mixed Content مسدود شود.

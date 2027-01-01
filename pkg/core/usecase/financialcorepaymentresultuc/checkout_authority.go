@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	extcheckoutpayment "github.com/parstis/bnpl-backend/pkg/core/external/checkoutpayment"
@@ -32,16 +33,28 @@ func (uc *UseCase) resolveAuthoritativeCheckoutResult(
 	}
 
 	var attempt model.PaymentAttempt
+	var contract model.Contract
 	err := uc.pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
 		var loadErr error
 		paymentAttemptQ := uc.paymentAttempt.Conn(conn)
-		// TODO(fc-early-payment-result): A Financial Core payment-result event
-		// may arrive before BNPL durably saves the PaymentIntentID returned by
-		// CreateCheckoutPayment. Cover with an E2E that proves temporary
-		// GetByFinancialPaymentIntentID failure does not permanently lose the
-		// event and that retry/ack semantics eventually apply the authoritative
-		// result. Do not change this consumer path merely to satisfy that test.
+		// Keep a missing intent retryable: Financial Core can emit the result
+		// before BNPL durably persists the CreateCheckoutPayment response.
+		// The Kafka consumer leaves the offset uncommitted in that case.
 		attempt, loadErr = paymentAttemptQ.GetByFinancialPaymentIntentID(ctx, paymentIntentID)
+		if loadErr != nil {
+			return loadErr
+		}
+
+		// First reject malformed ownership and source information. An unrelated
+		// inbound contract need not be queried.
+		if attempt.Purpose != model.CheckoutFirstInstallmentFinancialCorePaymentPurpose ||
+			attempt.ContractID.IsZero() || (!input.ContractID.IsZero() && input.ContractID != attempt.ContractID) {
+			return nil
+		}
+
+		contractQ := uc.contract.Conn(conn)
+		contract, loadErr = contractQ.GetByID(ctx, attempt.ContractID)
+
 		return loadErr
 	})
 	if err != nil {
@@ -51,7 +64,6 @@ func (uc *UseCase) resolveAuthoritativeCheckoutResult(
 	if attempt.Purpose != model.CheckoutFirstInstallmentFinancialCorePaymentPurpose {
 		return ProcessInput{}, cerr.Conflict(
 			fmt.Errorf("%s: payment intent is not a checkout-first-installment attempt", op),
-			map[string]any{"payment_intent_id": paymentIntentID},
 		)
 	}
 
@@ -81,10 +93,11 @@ func (uc *UseCase) resolveAuthoritativeCheckoutResult(
 
 	sourceVersion := int64(1)
 	status, err := uc.checkoutPaymentClient.GetPaymentStatus(ctx, extcheckoutpayment.GetPaymentStatusInput{
-		SourceType:      financialCoreBNPLContractType,
-		SourceID:        attempt.ContractID.String(),
-		SourceVersion:   &sourceVersion,
-		PaymentIntentID: paymentIntentID,
+		SourceType:       financialCoreBNPLContractType,
+		SourceID:         attempt.ContractID.String(),
+		SourceVersion:    &sourceVersion,
+		PaymentIntentID:  paymentIntentID,
+		PaymentAttemptID: attempt.FinancialPaymentAttemptID,
 	})
 	if err != nil {
 		return ProcessInput{}, err
@@ -93,17 +106,60 @@ func (uc *UseCase) resolveAuthoritativeCheckoutResult(
 	if strings.TrimSpace(status.PaymentIntentID) != paymentIntentID {
 		return ProcessInput{}, cerr.Conflict(
 			fmt.Errorf("%s: Financial Core returned a different payment intent id", op),
-			map[string]any{"payment_intent_id": paymentIntentID},
 		)
+	}
+
+	if status.ReceiptFirstAccounting != nil {
+		return checkoutAccountingInput(input, attempt, status)
+	}
+
+	if checkoutPositiveWithoutAccounting(status) {
+		if status.PaymentAttemptID != nil && *status.PaymentAttemptID != storedPaymentIdentifier(attempt.FinancialPaymentAttemptID) {
+			return ProcessInput{}, cerr.Conflict(fmt.Errorf("%s: selected positive attempt conflicts", op))
+		}
+		if err := uc.recordCheckoutPositiveEvidence(ctx, attempt); err != nil {
+			return ProcessInput{}, err
+		}
+		return ProcessInput{}, fmt.Errorf("%s: %w (positive evidence awaiting accounting)", op, ErrPaymentStillInFlight)
+	}
+
+	if attempt.FinancialAccountingReceiptID != nil || (attempt.FinancialPositiveObservedAt != nil && status.Status != extcheckoutpayment.SucceededPaymentStatus) {
+		// Absence of a previously committed receipt is not proof of failure.
+		return ProcessInput{}, fmt.Errorf("%s: %w (recorded accounting evidence omitted)", op, ErrPaymentStillInFlight)
+	}
+
+	if err := validateCheckoutAttemptObservation(attempt, status); err != nil {
+		return ProcessInput{}, err
 	}
 
 	// Use the persisted relation for checkout payment-result serialization.
 	// Do not trust the optional contract_id supplied by a Kafka producer.
 	input.ContractID = attempt.ContractID
+	reported := input.reportedCheckoutIdentity()
+	input.checkoutReportedIdentity = &reported
+	identity, identityErr := resolveCheckoutPaymentIdentity(input, attempt, contract)
+	if identityErr == nil {
+		input.applyCheckoutIdentity(identity)
+	}
+
+	// Non-success event hints used to contribute to the v1 envelope hash.
+	// Retain them only there, not in the normalized authoritative result.
+	if status.Status != extcheckoutpayment.SucceededPaymentStatus {
+		input.checkoutReportedMoney = &checkoutReportedMoney{
+			amount:   input.PaidAmountMinor,
+			currency: input.Currency,
+			paidAt:   input.PaidAt,
+		}
+	}
+
+	// Take monetary values only from Financial Core, not the wake-up payload.
+	input.PaidAmountMinor = 0
+	input.Currency = ""
+	input.PaidAt = time.Time{}
 
 	switch status.Status {
 	case extcheckoutpayment.RequiresActionPaymentStatus, extcheckoutpayment.ProcessingPaymentStatus:
-		return ProcessInput{}, fmt.Errorf("%s: Financial Core checkout payment is still %s", op, status.Status)
+		return ProcessInput{}, fmt.Errorf("%s: %w (%s)", op, ErrPaymentStillInFlight, status.Status)
 
 	case extcheckoutpayment.SucceededPaymentStatus:
 		if status.AmountMinor <= 0 {

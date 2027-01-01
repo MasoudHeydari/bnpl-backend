@@ -2,7 +2,6 @@ package customeraccountuc
 
 import (
 	"context"
-	"fmt"
 	"time"
 
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
@@ -59,28 +58,17 @@ func (uc *UseCase) ListActiveContracts(ctx context.Context, input ListActiveCont
 
 			contracts = make([]ActiveContract, 0, len(rows))
 			for _, row := range rows {
-				creditKind, repaymentPlan, identityErr := model.FinancingIdentityFromInstallmentCount(
-					row.InstallmentCount,
-				)
-				if identityErr != nil {
-					return fmt.Errorf(
-						"customeraccountuc.ListActiveContracts: contract %s financing identity: %w",
-						row.ID,
-						identityErr,
-					)
-				}
-
 				contracts = append(contracts, ActiveContract{
-					ID:                      row.ID,
-					MerchantProfileID:       row.MerchantProfileID,
-					MerchantBranchProfileID: row.MerchantBranchProfileID,
-					RequestedAmountMinor:    row.RequestedAmountMinor,
-					Currency:                row.Currency,
-					CreditKind:              creditKind,
-					RepaymentPlan:           repaymentPlan,
-					InstallmentCount:        row.InstallmentCount,
-					Status:                  row.Status,
-					CreatedAt:               row.CreatedAt,
+					ID:                   row.ID,
+					MerchantProfileID:    row.MerchantProfileID,
+					MerchantOutletID:     row.MerchantOutletID,
+					RequestedAmountMinor: row.RequestedAmountMinor,
+					Currency:             row.Currency,
+					CreditKind:           model.EffectiveCreditKind(row.CreditKind),
+					FinancingPlan:        contractFinancingPlan(row),
+					InstallmentCount:     row.InstallmentCount,
+					Status:               row.Status,
+					CreatedAt:            row.CreatedAt,
 				})
 			}
 
@@ -114,4 +102,38 @@ func (uc *UseCase) ListActiveContracts(ctx context.Context, input ListActiveCont
 		Contracts: contracts,
 		Page:      meta,
 	}, nil
+}
+
+func contractFinancingPlan(contract model.Contract) model.FinancingPlanPresentation {
+	count := contract.FinancingPlanInstallmentCount
+	if contract.FinancingPlanVersion == 0 {
+		count = contract.InstallmentCount
+	}
+
+	return model.FinancingPlanPresentation{
+		Code:                   contract.FinancingPlanCode,
+		Version:                contract.FinancingPlanVersion,
+		InstallmentCount:       count,
+		InitialPaymentRequired: contract.FinancingInitialPayment,
+	}
+}
+
+// ListActiveContractsInput identifies the authenticated external customer and keyset page.
+//
+// ExternalSubjectID is the Identity Service subject ID (x-auth-subject-id /
+// customer_profiles.external_subject_id), not customer_profiles.id and not
+// ExternalCustomerID.
+type ListActiveContractsInput struct {
+	// ExternalSubjectID is the Identity Service subject mapped to customer_profiles.external_subject_id.
+	ExternalSubjectID model.ExternalSubjectID
+	// Page carries pagination request or response metadata.
+	Page pagination.KeysetRequest
+}
+
+// ListActiveContractsOutput carries the current contract page and keyset pagination metadata.
+type ListActiveContractsOutput struct {
+	// Contracts lists the matching contracts.
+	Contracts []ActiveContract
+	// Page carries pagination request or response metadata.
+	Page pagination.KeysetMeta
 }

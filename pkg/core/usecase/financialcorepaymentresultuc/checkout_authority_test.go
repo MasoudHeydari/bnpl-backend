@@ -42,6 +42,10 @@ func TestResolveAuthoritativeCheckoutResult_BackfillsContractForSettlementLock(t
 		State:                    model.SubmittedPaymentAttemptState,
 		FinancialPaymentIntentID: &intentID,
 	}, nil).Once()
+	contractRepo := mock.NewContract(t)
+	contractQ := mock.NewContractConnQueryer(t)
+	contractRepo.EXPECT().Conn(conn).Return(contractQ).Once()
+	contractQ.EXPECT().GetByID(ctx, contractID).Return(model.Contract{ID: contractID}, nil).Once()
 	checkoutClient.EXPECT().GetPaymentStatus(ctx, extcheckoutpayment.GetPaymentStatusInput{
 		SourceType:      financialCoreBNPLContractType,
 		SourceID:        contractID.String(),
@@ -51,7 +55,7 @@ func TestResolveAuthoritativeCheckoutResult_BackfillsContractForSettlementLock(t
 		PaymentIntentID: intentID,
 		Status:          extcheckoutpayment.FailedPaymentStatus,
 	}, nil).Once()
-	uc := &UseCase{pool: pool, paymentAttempt: paymentAttempt, checkoutPaymentClient: checkoutClient}
+	uc := &UseCase{pool: pool, paymentAttempt: paymentAttempt, contract: contractRepo, checkoutPaymentClient: checkoutClient}
 
 	out, err := uc.resolveAuthoritativeCheckoutResult(ctx, ProcessInput{
 		PaymentIntentID: intentID,
@@ -124,6 +128,10 @@ func TestResolveAuthoritativeCheckoutResult_ProcessingIsNotFailure(t *testing.T)
 		FinancialPaymentIntentID: &intentID,
 	}, nil).Once()
 
+	contractRepo := mock.NewContract(t)
+	contractQ := mock.NewContractConnQueryer(t)
+	contractRepo.EXPECT().Conn(conn).Return(contractQ).Once()
+	contractQ.EXPECT().GetByID(ctx, contractID).Return(model.Contract{ID: contractID}, nil).Once()
 	checkoutClient.EXPECT().GetPaymentStatus(ctx, extcheckoutpayment.GetPaymentStatusInput{
 		SourceType:      financialCoreBNPLContractType,
 		SourceID:        contractID.String(),
@@ -137,6 +145,7 @@ func TestResolveAuthoritativeCheckoutResult_ProcessingIsNotFailure(t *testing.T)
 	uc := &UseCase{
 		pool:                  pool,
 		paymentAttempt:        paymentAttempt,
+		contract:              contractRepo,
 		checkoutPaymentClient: checkoutClient,
 	}
 

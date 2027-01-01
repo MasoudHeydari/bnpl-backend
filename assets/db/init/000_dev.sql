@@ -1,1 +1,1 @@
-/home/masoud-dev/Documents/projects/golang/bnpl-backend/pkg/adapter/db/postgres/migrationsrp/000_dev.sql
+../../../pkg/adapter/db/postgres/migrationsrp/000_dev.sql

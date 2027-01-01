@@ -66,7 +66,7 @@ func TestConfirm_MatchingGenerationClaimsSessionAndLinksContract(t *testing.T) {
 				// Preparation cannot activate the Contract. Only the subsequent
 				// FC recognition may return ACTIVE plus durable entitlement IDs.
 				h.contracts.output.Contract.Status = model.PaymentPendingContractStatus
-				merchantEntitlementID, receivableID := "fc-entitlement", "fc-receivable"
+				merchantEntitlementID, receivableID := model.ExternalMerchantEntitlementID(uuid.MustParse("5238b70a-f02b-5d87-975c-3b6be32bc5d0")), "fc-receivable"
 				recognized := h.createdContract(false)
 				recognized.Contract.DecisionID = h.decisionID
 				recognized.Contract.FinancialMerchantEntitlementID = &merchantEntitlementID
@@ -104,6 +104,7 @@ func TestConfirm_MatchingGenerationClaimsSessionAndLinksContract(t *testing.T) {
 					PolicyID: "checkout_contract_approval", PolicyVersion: "v1",
 				}, nil).Once()
 				h.expectCheckoutPaymentAttemptLoad(true)
+				h.expectSubmittedPaymentProjection(processing)
 			}
 
 			output, err := h.uc.Confirm(h.ctx, h.confirmInput(1))
@@ -245,7 +246,7 @@ func TestConfirm_RetryWhileConfirmingWithContractResumesLinkageAndPayment(t *tes
 
 	// Begin: already confirming with a linked contract, so no MarkConfirming.
 	h.sessionTx.EXPECT().LockByID(h.ctx, h.sessionID).Return(confirming, nil).Once()
-	h.expectCustomerLock()
+	h.expectCustomerIdentityRead()
 
 	h.contractCQ.EXPECT().GetByID(h.ctx, h.contractID).Return(prepared.Contract, nil).Once()
 	h.decisionCQ.EXPECT().GetByID(h.ctx, h.decisionID).Return(model.Decision{
@@ -258,6 +259,7 @@ func TestConfirm_RetryWhileConfirmingWithContractResumesLinkageAndPayment(t *tes
 	h.sessionTx.EXPECT().UpdateStatus(h.ctx, h.sessionID, model.ProcessingCheckoutSessionStatus, h.now).
 		Return(processing, nil).Once()
 
+	h.expectSubmittedPaymentProjection(processing)
 	output, err := h.uc.Confirm(h.ctx, h.confirmInput(1))
 	require.NoError(t, err)
 	require.Equal(t, h.contractID, output.Contract.ID)
@@ -344,8 +346,8 @@ func TestConfirm_RetryAfterProcessingOrFinancialSuccessReplaysExistingContract(t
 			policyVersion:   "",
 		},
 		{
-			name:            "verified_by_merchant is read-only terminal success",
-			status:          model.VerifiedByMerchantCheckoutSessionStatus,
+			name:            "completed is read-only terminal success",
+			status:          model.CompletedCheckoutSessionStatus,
 			paymentRequired: false,
 			connOnly:        1,
 			txCalls:         1,
@@ -365,7 +367,7 @@ func TestConfirm_RetryAfterProcessingOrFinancialSuccessReplaysExistingContract(t
 			prepared.Contract.DecisionID = h.decisionID
 
 			h.sessionTx.EXPECT().LockByID(h.ctx, h.sessionID).Return(existing, nil).Once()
-			h.expectCustomerLock()
+			h.expectCustomerIdentityRead()
 
 			h.contractCQ.EXPECT().GetByID(h.ctx, h.contractID).Return(prepared.Contract, nil).Once()
 			if tt.policyVersion != "" {
@@ -375,6 +377,9 @@ func TestConfirm_RetryAfterProcessingOrFinancialSuccessReplaysExistingContract(t
 			}
 
 			h.expectCheckoutPaymentAttemptLoad(tt.paymentRequired)
+			if tt.paymentRequired {
+				h.expectSubmittedPaymentProjection(existing)
+			}
 
 			output, err := h.uc.Confirm(h.ctx, h.confirmInput(1))
 			require.NoError(t, err)
@@ -401,7 +406,7 @@ func TestConfirm_RetryByAnotherCustomerIsRejected(t *testing.T) {
 	)
 
 	h.sessionTx.EXPECT().LockByID(h.ctx, h.sessionID).Return(existing, nil).Once()
-	h.expectCustomerLock()
+	h.expectCustomerIdentityRead()
 
 	_, err := h.uc.Confirm(h.ctx, h.confirmInput(1))
 	requireCerr(
@@ -483,7 +488,7 @@ func TestConfirm_ReplayNormalActiveDoesNotSubmitDirectEntitlement(t *testing.T) 
 	contract := h.createdContract(false).Contract
 	contract.DecisionID = h.decisionID
 	h.sessionTx.EXPECT().LockByID(h.ctx, h.sessionID).Return(processing, nil).Once()
-	h.expectCustomerLock()
+	h.expectCustomerIdentityRead()
 	h.contractCQ.EXPECT().GetByID(h.ctx, h.contractID).Return(contract, nil).Once()
 	h.decisionCQ.EXPECT().GetByID(h.ctx, h.decisionID).Return(model.Decision{
 		PolicyID: "checkout_contract_approval", PolicyVersion: "v1",

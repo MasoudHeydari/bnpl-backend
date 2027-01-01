@@ -31,6 +31,13 @@ type checkoutSessionPaymentHook interface {
 		contractID model.ContractID,
 		now time.Time,
 	) error
+
+	ApplyPointUpfrontPaymentTerminalFailure(
+		ctx context.Context,
+		tx repo.Tx,
+		contractID model.ContractID,
+		now time.Time,
+	) error
 }
 
 // noopCheckoutSessionPaymentHook ignores session transitions. Unit tests that
@@ -56,6 +63,15 @@ func (noopCheckoutSessionPaymentHook) ApplyPaymentRetryableFailure(
 }
 
 func (noopCheckoutSessionPaymentHook) ApplyPaymentPendingContractCanceled(
+	context.Context,
+	repo.Tx,
+	model.ContractID,
+	time.Time,
+) error {
+	return nil
+}
+
+func (noopCheckoutSessionPaymentHook) ApplyPointUpfrontPaymentTerminalFailure(
 	context.Context,
 	repo.Tx,
 	model.ContractID,

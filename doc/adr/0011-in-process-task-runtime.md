@@ -16,6 +16,7 @@ Define `pkg/core/task.Runtime` with `Register`, `Start`, `Dispatch`, and `Stop`.
 | --- | --- | --- |
 | `noop` | `pkg/adapter/infrastructure/task/noop` | Logs and ignores registration/dispatch |
 | `inprocess` | `pkg/adapter/infrastructure/task/inprocess` | Cron, interval, manual, and event triggers in-process |
+| `temporal` | `pkg/adapter/infrastructure/task/temporal` | Durable schedule/workflow/activity execution |
 
 Scheduled tasks known at startup are declared under `infrastructure.task.scheduled` in YAML:
 
@@ -24,7 +25,28 @@ Scheduled tasks known at startup are declared under `infrastructure.task.schedul
 
 `cmd/bnpl/bootstrap.RegisterTasks` reads enabled tasks from config, resolves handlers via `pkg/adapter/infrastructure/task/jobs.Registry`, and registers them with the runtime. `StartTasks` launches `Runtime.Start` in a background goroutine during HTTP server bootstrap.
 
-On-demand work (future user-triggered jobs) should use `Runtime.Dispatch`, not the scheduled registry.
+On-demand work should use `Runtime.Dispatch`, not the scheduled registry.
+
+### Execution context and metadata
+
+The common registered job boundary generates missing trace, request and
+correlation identifiers with the configured trace provider on each execution.
+It preserves legitimate identifiers already attached to the operation. InProcess
+dispatch retains caller values and the earliest deadline and is canceled when
+either the caller or runtime stops. Temporal transports the existing identifiers
+in an optional workflow/activity context header; durable execution retains the
+configured activity timeout rather than carrying an ephemeral HTTP deadline.
+Scheduled activities with no incoming metadata generate execution identifiers
+at the same boundary.
+
+A persisted operation correlation (for example, a cancellation saga) may replace
+a generated worker fallback without replacing an explicit caller correlation.
+Trace, request, correlation, event, idempotency and financial command identities
+are distinct. Generating execution metadata never changes a financial payload
+or replay key. The real gRPC adapter continues to reject missing required
+correlation metadata; the fake adapter is not proof of production propagation.
+Scheduler transport integration must start with an ordinary context and assert
+received metadata on an isolated official-Proto gRPC server.
 
 ## Consequences
 

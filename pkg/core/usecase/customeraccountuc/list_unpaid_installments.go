@@ -8,7 +8,8 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/pagination"
-	repaymentpriorityv1 "github.com/parstis/bnpl-backend/pkg/core/policy/repaymentpriority/v1"
+	paymentlimitsv1 "github.com/parstis/bnpl-backend/pkg/core/policy/staticpolicy/paymentlimits/v1"
+	"github.com/parstis/bnpl-backend/pkg/core/policy/staticpolicy/repaymentselection"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 )
 
@@ -77,8 +78,8 @@ func (uc *UseCase) ListUnpaidInstallments(
 				}
 
 				pageCharges := map[model.InstallmentID][]model.InstallmentCharge{}
+				ids := make([]model.InstallmentID, 0, len(rows))
 				if len(rows) > 0 {
-					ids := make([]model.InstallmentID, 0, len(rows))
 					for _, r := range rows {
 						ids = append(ids, r.ID)
 					}
@@ -100,18 +101,23 @@ func (uc *UseCase) ListUnpaidInstallments(
 					installments = append(installments, item)
 				}
 
-				built, summaryErr := buildRepaymentSummary(
+				built, pendingByID, summaryErr := buildRepaymentSummary(
 					ctx,
 					installmentQ,
 					paymentAttemptQ,
 					installmentChargeQ,
 					profile.ID,
 					now,
+					uc.clock.BusinessLocation(),
+					ids,
 				)
 				if summaryErr != nil {
 					return summaryErr
 				}
 
+				for i := range installments {
+					installments[i].HasPendingPayment = pendingByID[installments[i].ID]
+				}
 				summary = built
 				return nil
 			})
@@ -149,11 +155,12 @@ func (uc *UseCase) ListUnpaidInstallments(
 
 func emptyRepaymentSummary() RepaymentSummary {
 	return RepaymentSummary{
-		DueInstallments:   []RepaymentDueInstallment{},
-		DueCount:          0,
-		UnpaidCount:       0,
-		NextPayable:       nil,
-		HasPendingPayment: false,
+		DueInstallments:         []RepaymentDueInstallment{},
+		DueCount:                0,
+		UnpaidCount:             0,
+		NextPayable:             nil,
+		NextPayableInstallments: []RepaymentNextPayable{},
+		HasPendingPayment:       false,
 	}
 }
 
@@ -164,38 +171,55 @@ func buildRepaymentSummary(
 	installmentChargeQ repo.InstallmentChargeQueryer,
 	customerID model.CustomerID,
 	now time.Time,
-) (RepaymentSummary, error) {
+	businessLocation *time.Location,
+	pageIDs []model.InstallmentID,
+) (RepaymentSummary, map[model.InstallmentID]bool, error) {
 	unpaidCount, countErr := installmentQ.CountUnpaidByCustomerID(ctx, customerID)
 	if countErr != nil {
-		return RepaymentSummary{}, countErr
+		return RepaymentSummary{}, nil, countErr
 	}
 
 	dueRows, dueErr := installmentQ.ListDueUnpaidByCustomerID(ctx, customerID, now)
 	if dueErr != nil {
-		return RepaymentSummary{}, dueErr
+		return RepaymentSummary{}, nil, dueErr
 	}
 
-	nextRows, nextErr := installmentQ.ListNextPayablePerContractByCustomerID(ctx, customerID)
-	if nextErr != nil {
-		return RepaymentSummary{}, nextErr
+	outstanding, err := installmentQ.ListCollectionsObligationsByCustomerID(ctx, customerID)
+	if err != nil {
+		return RepaymentSummary{}, nil, err
+	}
+	debt := make([]model.Installment, 0, len(outstanding))
+	for _, obligation := range outstanding {
+		debt = append(debt, obligation.Installment)
+	}
+	earliest, err := repaymentselection.EarliestOutstandingDueDate(debt, businessLocation)
+	if err != nil {
+		return RepaymentSummary{}, nil, err
+	}
+	nextRows := make([]repo.CollectionsObligation, 0)
+	for _, obligation := range outstanding {
+		if obligation.Installment.Status.IsActive() &&
+			repaymentselection.BusinessDueDate(obligation.Installment.DueAt, businessLocation).Equal(earliest) {
+			nextRows = append(nextRows, obligation)
+		}
 	}
 
 	candidateIDs := make([]model.InstallmentID, 0, len(nextRows)+len(dueRows))
 	for _, row := range nextRows {
-		candidateIDs = append(candidateIDs, row.ID)
+		candidateIDs = append(candidateIDs, row.Installment.ID)
 	}
 
 	for _, row := range dueRows {
 		candidateIDs = append(candidateIDs, row.ID)
 	}
 
-	pendingIDs, pendingErr := paymentAttemptQ.ListInstallmentIDsWithNonTerminalAttempts(
+	pendingIDs, pendingErr := paymentAttemptQ.ListInstallmentIDsWithUnresolvedRepayment(
 		ctx,
 		customerID,
-		uniqueInstallmentIDs(candidateIDs),
+		uniqueInstallmentIDs(append(append([]model.InstallmentID(nil), candidateIDs...), pageIDs...)),
 	)
 	if pendingErr != nil {
-		return RepaymentSummary{}, pendingErr
+		return RepaymentSummary{}, nil, pendingErr
 	}
 
 	pendingByID := make(map[model.InstallmentID]bool, len(pendingIDs))
@@ -203,20 +227,16 @@ func buildRepaymentSummary(
 		pendingByID[id] = true
 	}
 
-	candidates := make([]repaymentpriorityv1.Candidate, 0, len(nextRows))
-	for _, row := range nextRows {
-		candidates = append(candidates, repaymentpriorityv1.Candidate{
-			Installment:          row,
-			HasUnresolvedPayment: pendingByID[row.ID],
-		})
+	for _, obligation := range nextRows {
+		if obligation.HasUnresolvedPayment {
+			pendingByID[obligation.Installment.ID] = true
+		}
 	}
-
-	selection := repaymentpriorityv1.New().Select(candidates, now)
 	candidateCharges := map[model.InstallmentID][]model.InstallmentCharge{}
 	if ids := uniqueInstallmentIDs(candidateIDs); len(ids) > 0 {
 		all, e := installmentChargeQ.ListByInstallmentIDs(ctx, ids)
 		if e != nil {
-			return RepaymentSummary{}, e
+			return RepaymentSummary{}, nil, e
 		}
 		for _, c := range all {
 			candidateCharges[c.InstallmentID] = append(candidateCharges[c.InstallmentID], c)
@@ -243,59 +263,70 @@ func buildRepaymentSummary(
 	}
 
 	summary := RepaymentSummary{
-		DueInstallments:   dueViews,
-		DueCount:          len(dueViews),
-		UnpaidCount:       unpaidCount,
-		NextPayable:       nil,
-		HasPendingPayment: selection.HasUnresolvedPayment,
+		DueInstallments:         dueViews,
+		DueCount:                len(dueViews),
+		UnpaidCount:             unpaidCount,
+		NextPayable:             nil,
+		NextPayableInstallments: []RepaymentNextPayable{},
+		HasPendingPayment:       false,
 	}
 
-	if selection.Selected == nil || selection.Selected.ContractID == nil {
-		return summary, nil
-	}
-
-	selected := *selection.Selected
-	charges := candidateCharges[selected.ID]
-
-	payableAmount, payableOK, payableErr := model.CustomerPayableAmount(selected, charges)
-	if payableErr != nil || model.ValidateCustomerPaymentComponents(selected, charges) != nil {
-		payableAmount = 0
-		payableOK = false
-	}
-
-	var amountMinor uint64
-	if payableOK && payableAmount > 0 {
-		amountMinor = payableAmount
-	} else {
-		payableOK = false
-	}
-
-	summary.NextPayable = &RepaymentNextPayable{
-		InstallmentID:          selected.ID,
-		ContractID:             *selected.ContractID,
-		InstallmentOrder:       selected.InstallmentOrder,
-		PayableAmountMinor:     amountMinor,
-		Currency:               selected.Currency,
-		DueAt:                  selected.DueAt,
-		Status:                 selected.Status,
-		HasPendingPayment:      selection.HasUnresolvedPayment,
-		PayableAmountKnown:     payableOK,
-		OutstandingAmountMinor: payableAmount,
-	}
-
-	if !payableOK {
-		switch model.ClassifyCustomerCash(selected, charges).Kind {
-		case model.ZeroCashObligation:
-			summary.NextPayable.PaymentBlockReason = "noncash_settlement_required"
-
-		case model.NegativeCashObligation:
-			summary.NextPayable.PaymentBlockReason = "negative_net_adjustment_required"
-
-		default:
-			summary.NextPayable.PaymentBlockReason = "financial_adjustment_required"
+	for _, obligation := range nextRows {
+		selected := obligation.Installment
+		if selected.ContractID == nil {
+			continue
+		}
+		charges := candidateCharges[selected.ID]
+		payableAmount, payableOK, payableErr := model.CustomerPayableAmount(selected, charges)
+		if payableErr != nil || model.ValidateCustomerPaymentComponents(selected, charges) != nil {
+			payableAmount = 0
+			payableOK = false
+		}
+		var amountMinor uint64
+		if payableOK && payableAmount > 0 {
+			amountMinor = payableAmount
+		} else {
+			payableOK = false
+		}
+		pending := pendingByID[selected.ID]
+		next := RepaymentNextPayable{
+			InstallmentID:          selected.ID,
+			ContractID:             *selected.ContractID,
+			InstallmentOrder:       selected.InstallmentOrder,
+			PayableAmountMinor:     amountMinor,
+			Currency:               selected.Currency,
+			DueAt:                  selected.DueAt,
+			Status:                 selected.Status,
+			HasPendingPayment:      pending,
+			PayableAmountKnown:     payableOK,
+			OutstandingAmountMinor: payableAmount,
+		}
+		switch {
+		case obligation.HasUnresolvedCancellation:
+			next.PaymentBlockReason = "cancellation_pending"
+		case pending:
+			next.PaymentBlockReason = "payment_pending"
+		case !payableOK:
+			switch model.ClassifyCustomerCash(selected, charges).Kind {
+			case model.ZeroCashObligation:
+				next.PaymentBlockReason = "noncash_settlement_required"
+			case model.NegativeCashObligation:
+				next.PaymentBlockReason = "negative_net_adjustment_required"
+			default:
+				next.PaymentBlockReason = "financial_adjustment_required"
+			}
+		case paymentlimitsv1.ValidateAmount(selected.Currency, amountMinor) != nil:
+			next.PaymentBlockReason = "payment_limit_exceeded"
+		}
+		summary.HasPendingPayment = summary.HasPendingPayment || pending
+		summary.NextPayableInstallments = append(summary.NextPayableInstallments, next)
+		// Keep the singular field as a display representative only. Prefer
+		// an unblocked item of the same day over an unresolved representative.
+		if summary.NextPayable == nil || (summary.NextPayable.PaymentBlockReason != "" && next.PaymentBlockReason == "") {
+			summary.NextPayable = &next
 		}
 	}
-	return summary, nil
+	return summary, pendingByID, nil
 }
 
 func uniqueInstallmentIDs(ids []model.InstallmentID) []model.InstallmentID {
@@ -357,7 +388,7 @@ func toUnpaidInstallment(
 		ID:                         row.ID,
 		ContractID:                 *row.ContractID,
 		MerchantProfileID:          row.MerchantProfileID,
-		MerchantBranchProfileID:    row.MerchantBranchProfileID,
+		MerchantOutletID:           row.MerchantOutletID,
 		InstallmentOrder:           row.InstallmentOrder,
 		PrincipalAmountMinor:       row.PrincipalAmountMinor,
 		TotalAmountMinor:           row.TotalAmountMinor,
@@ -376,4 +407,27 @@ func customerPayableView(i model.Installment, charges []model.InstallmentCharge)
 		return nil
 	}
 	return &assessment.AmountMinor
+}
+
+// ListUnpaidInstallmentsInput identifies the authenticated external customer and keyset page.
+//
+// ExternalSubjectID is the Identity Service subject ID (x-auth-subject-id /
+// customer_profiles.external_subject_id), not customer_profiles.id and not
+// ExternalCustomerID.
+type ListUnpaidInstallmentsInput struct {
+	// ExternalSubjectID is the Identity Service subject mapped to customer_profiles.external_subject_id.
+	ExternalSubjectID model.ExternalSubjectID
+	// Page carries pagination request or response metadata.
+	Page pagination.KeysetRequest
+}
+
+// ListUnpaidInstallmentsOutput carries the unpaid installment page, customer-wide
+// repayment summary, and keyset pagination metadata.
+type ListUnpaidInstallmentsOutput struct {
+	// Installments lists the installment views or records for the current page.
+	Installments []UnpaidInstallment
+	// Repayment is the customer-wide repayment position (not page-scoped).
+	Repayment RepaymentSummary
+	// Page carries pagination request or response metadata.
+	Page pagination.KeysetMeta
 }

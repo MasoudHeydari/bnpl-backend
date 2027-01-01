@@ -2,14 +2,19 @@ package checkoutsessionuc
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
+	"github.com/parstis/bnpl-backend/pkg/core/commandreceipt"
 	"github.com/parstis/bnpl-backend/pkg/core/event/checkoutlifecycle"
+	extmerchant "github.com/parstis/bnpl-backend/pkg/core/external/merchant"
+	"github.com/parstis/bnpl-backend/pkg/core/merchantadmission"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
-	"github.com/parstis/bnpl-backend/pkg/core/policy"
-	"github.com/parstis/bnpl-backend/pkg/core/policy/checkout"
+	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/checkout"
+	"github.com/parstis/bnpl-backend/pkg/core/purchasegate"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/contractuc"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/decisionuc"
@@ -145,7 +150,20 @@ func (uc *UseCase) beginConfirm(
 						return nil
 					}
 
-					profile, profileErr := customerProfileQ.LockByExternalCustomerID(ctx, input.ExternalCustomerID)
+					var (
+						profile    model.CustomerProfile
+						profileErr error
+					)
+					if locked.ContractID != nil {
+						// Linked replay only checks the immutable customer identity;
+						// it does not admit a fresh purchase here. The session lock
+						// protects the association. PaymentResult takes CustomerProfile
+						// before CheckoutSession for Collections coordination.
+						profile, profileErr = customerProfileQ.GetByExternalCustomerID(ctx, input.ExternalCustomerID)
+					} else {
+						profile, profileErr = customerProfileQ.LockByExternalCustomerID(ctx, input.ExternalCustomerID)
+					}
+
 					if profileErr != nil {
 						return profileErr
 					}
@@ -154,10 +172,18 @@ func (uc *UseCase) beginConfirm(
 						return bindingErr
 					}
 
+					if input.SepRetry != nil && (locked.ContractID == nil || input.initialOnly) {
+						return checkoutSessionNotContinuableError(fmt.Errorf("%s: SEP retry requires a prior linked checkout", op))
+					}
+
+					if locked.ContractID != nil && input.IdempotencyKey != "" && locked.EvaluationGeneration != input.EvaluationGeneration {
+						return checkoutOfferReconfirmRequiredError(fmt.Errorf("%s: linked checkout generation does not match command", op))
+					}
+
 					switch locked.Status {
 					case model.ProcessingCheckoutSessionStatus,
 						model.VerifyPendingCheckoutSessionStatus,
-						model.VerifiedByMerchantCheckoutSessionStatus,
+						model.CompletedCheckoutSessionStatus,
 						model.CancellationPendingCheckoutSessionStatus:
 						if locked.ContractID == nil {
 							return checkoutSessionNotContinuableError(
@@ -208,6 +234,19 @@ func (uc *UseCase) beginConfirm(
 						)
 					}
 
+					// Fresh confirm starts NEW financing. Re-check the credit
+					// scope gate under the transaction so a suspension or
+					// termination that landed after the offer was shown blocks
+					// it. Replays and resumes above never reach this gate.
+					allowed, blockReason, gateErr := uc.purchaseGate.PurchaseAllowed(ctx, tx, profile.CreditOwnerID)
+					if gateErr != nil {
+						return gateErr
+					}
+
+					if !allowed {
+						return purchasegate.NewBlockedError(blockReason)
+					}
+
 					if locked.EvaluationGeneration != input.EvaluationGeneration {
 						// Client presented a superseded generation. Check this
 						// before Decision presence so a bump that cleared the
@@ -221,7 +260,7 @@ func (uc *UseCase) beginConfirm(
 
 					if locked.DecisionID == nil || locked.DecisionID.IsZero() {
 						return checkoutOfferNotReadyError(
-							fmt.Errorf("%s: checkout session has no decision; call start first", op),
+							fmt.Errorf("%s: checkout session has no decision; call selection first", op),
 						)
 					}
 
@@ -354,7 +393,16 @@ func (uc *UseCase) claimConfirmingAfterRevalidation(
 		}, nil
 	}
 
-	return uc.claimConfirmingWithSaga(ctx, session)
+	// The confirming claim is not a permanent origination grant. Admission
+	// here fences the new claim; the subsequent Contract insertion independently
+	// refreshes external evidence and enforces today's local merchant rules.
+	// An already-created Contract is serviced using its historical snapshot.
+	evidence, err := uc.admitSessionOrigination(ctx, session)
+	if err != nil {
+		return beginConfirmResult{}, err
+	}
+
+	return uc.claimConfirmingWithSaga(ctx, session, evidence, input.commandIdentity())
 }
 
 // claimConfirmingWithSaga claims open → confirming and creates the confirmation
@@ -362,6 +410,8 @@ func (uc *UseCase) claimConfirmingAfterRevalidation(
 func (uc *UseCase) claimConfirmingWithSaga(
 	ctx context.Context,
 	session model.CheckoutSession,
+	evidence extmerchant.AdmissionEvidence,
+	command ...uuid.UUID,
 ) (beginConfirmResult, error) {
 	const op = "checkoutsessionuc.UseCase.claimConfirmingWithSaga"
 
@@ -422,7 +472,53 @@ func (uc *UseCase) claimConfirmingWithSaga(
 				)
 			}
 
-			claimed, startedSagaID, startErr := uc.startConfirmSagaTx(ctx, tx, locked, now)
+			// A new claim must still satisfy local account ownership/status and
+			// the durable floors, even if lifecycle advanced after the RPC.
+			outletQ := uc.merchantOutlet.Tx(tx)
+			profileQ := uc.merchantProfile.Tx(tx)
+			profile, err := profileQ.LockByID(ctx, locked.MerchantProfileID)
+			if err != nil {
+				return fmt.Errorf("%s: lock merchant profile: %w", op, err)
+			}
+
+			outlet, err := outletQ.LockByID(ctx, locked.MerchantOutletID)
+			if err != nil {
+				return fmt.Errorf("%s: lock outlet: %w", op, err)
+			}
+
+			if err := merchantadmission.CheckLocalOutlet(profile, outlet); err != nil {
+				return newCheckoutNotAllowedError(err)
+			}
+
+			if !evidence.Covers(profile.ExternalMerchantID, outlet.ExternalOutletID) {
+				return newCheckoutNotAllowedError(fmt.Errorf("%s: admission belongs to another merchant or outlet", op))
+			}
+
+			versionsQ := uc.versions.Tx(tx)
+			if err := evidence.RequireCurrent(ctx, versionsQ); err != nil {
+				return cerr.ExternalServiceUnavailable(fmt.Errorf("%s: verify merchant admission: %w", op, err))
+			}
+
+			if locked.PurchaseChannel == model.PaymentLinkPurchaseChannel {
+				if locked.MerchantPaymentLinkID == nil || locked.MerchantPaymentLinkID.IsZero() {
+					return newCheckoutNotAllowedError(fmt.Errorf("%s: missing payment link source", op))
+				}
+
+				if err := uc.paymentLinkAdmission.CheckUsable(ctx, tx, *locked.MerchantPaymentLinkID, profile, outlet); err != nil {
+					if errors.Is(err, merchantadmission.ErrDenied) {
+						return newCheckoutNotAllowedError(err)
+					}
+
+					return err
+				}
+
+				now = uc.clock.Now().UTC()
+				if locked.IsExpiredAt(now) {
+					return checkoutSessionExpiredError()
+				}
+			}
+
+			claimed, startedSagaID, startErr := uc.startConfirmSagaTx(ctx, tx, locked, now, command...)
 			if startErr != nil {
 				return startErr
 			}
@@ -453,7 +549,7 @@ func (uc *UseCase) markConfirmingOpenSession(
 	ctx context.Context,
 	session model.CheckoutSession,
 ) (model.CheckoutSession, error) {
-	result, err := uc.claimConfirmingWithSaga(ctx, session)
+	result, err := uc.claimConfirmingWithSaga(ctx, session, extmerchant.AdmissionEvidence{})
 	if err != nil {
 		return model.CheckoutSession{}, err
 	}
@@ -849,6 +945,10 @@ func (uc *UseCase) replayConfirm(
 		return ConfirmOutput{}, modeErr
 	}
 
+	if input.SepRetry != nil && !paymentRequired {
+		return ConfirmOutput{}, checkoutSessionNotContinuableError(fmt.Errorf("%s: SEP retry requires initial payment", op))
+	}
+
 	// An already-active initial-payment contract has finished customer payment.
 	// Do not re-enter payment submission or mistake it for merchant funding.
 	if paymentRequired && contract.Status == model.ActiveContractStatus {
@@ -871,7 +971,29 @@ func (uc *UseCase) replayConfirm(
 			return ConfirmOutput{}, attemptErr
 		}
 
+		// Paid evidence may precede contract activation and the session transition.
+		// Such a replay is a read, not another customer payment action.
+		if attempt.State == model.SucceededPaymentAttemptState || attempt.FinancialPaidAt != nil || attempt.AppliedAt != nil {
+			return ConfirmOutput{Session: session, Contract: contract, PaymentRequired: false}, nil
+		}
+
 		prepared.PaymentAttempt = attempt
+		commandID := input.commandIdentity()
+		if commandID != uuid.Nil {
+			original := session.ConfirmationAttemptID != nil && session.ConfirmationAttemptID.UUID() == commandID
+			if input.initialOnly && !original {
+				return ConfirmOutput{}, checkoutConfirmationInProgressError(fmt.Errorf("%s: initial confirmation belongs to another buyer command", op))
+			}
+
+			prepared.BuyerPaymentCommand = contractuc.CheckoutBuyerPaymentCommand{
+				ID: commandID, Original: original, ExpectedPredecessor: input.expectedPredecessor,
+				SessionID: session.ID, EvaluationGeneration: input.EvaluationGeneration,
+				SepRetry: input.SepRetry,
+			}
+			if input.SepRetry != nil {
+				prepared.BuyerPaymentCommand.AuthenticatedCustomerID = input.ExternalCustomerID
+			}
+		}
 	}
 
 	// confirming+contract means LinkContract may have committed before status
@@ -899,18 +1021,7 @@ func (uc *UseCase) replayConfirm(
 			return ConfirmOutput{}, submitErr
 		}
 
-		awaiting, awaitErr := uc.markOpenCheckoutAwaitingPaymentResult(ctx, session)
-		if awaitErr != nil {
-			return ConfirmOutput{}, awaitErr
-		}
-
-		return ConfirmOutput{
-			Session:         awaiting,
-			Contract:        submitted.Contract,
-			PaymentRequired: true,
-			PaymentAttempt:  submitted.PaymentAttempt,
-			Payment:         submitted.Payment,
-		}, nil
+		return uc.projectSubmittedCheckout(ctx, session, submitted)
 	}
 
 	// An ACTIVE payment-based contract is never an instruction to issue a
@@ -992,7 +1103,7 @@ func (uc *UseCase) isMerchantFundingContract(ctx context.Context, contract model
 // payment_pending alone: merchant-funding contracts also use that status with
 // no PaymentAttempt.
 func (uc *UseCase) contractRequiresInitialPayment(ctx context.Context, contract model.Contract) (bool, error) {
-	var ref policy.Ref
+	var selected checkout.Policy
 	err := uc.pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
 		decisionQ := uc.decisionRepo.Conn(conn)
 		decision, getErr := decisionQ.GetByID(ctx, contract.DecisionID)
@@ -1000,15 +1111,10 @@ func (uc *UseCase) contractRequiresInitialPayment(ctx context.Context, contract 
 			return getErr
 		}
 
-		ref = policy.Ref{ID: decision.PolicyID, Version: decision.PolicyVersion}
-
-		return nil
+		var resolveErr error
+		selected, resolveErr = uc.managedRuntime.HistoricalCheckoutForDecision(ctx, conn, uc.checkoutPolicies, decision)
+		return resolveErr
 	})
-	if err != nil {
-		return false, err
-	}
-
-	selected, err := uc.checkoutPolicies.Resolve(ref)
 	if err != nil {
 		return false, err
 	}
@@ -1021,7 +1127,7 @@ func (uc *UseCase) contractRequiresInitialPayment(ctx context.Context, contract 
 func hasFinancialRecognition(contract model.Contract) bool {
 	return contract.FinancialMerchantEntitlementID != nil &&
 		contract.FinancialReceivableID != nil &&
-		*contract.FinancialMerchantEntitlementID != "" &&
+		!contract.FinancialMerchantEntitlementID.IsZero() &&
 		*contract.FinancialReceivableID != ""
 }
 
@@ -1039,7 +1145,7 @@ func (uc *UseCase) completeRecognizedCheckout(
 	if contract.Status != model.ActiveContractStatus ||
 		contract.FinancialMerchantEntitlementID == nil ||
 		contract.FinancialReceivableID == nil ||
-		*contract.FinancialMerchantEntitlementID == "" ||
+		contract.FinancialMerchantEntitlementID.IsZero() ||
 		*contract.FinancialReceivableID == "" {
 		return model.CheckoutSession{}, checkoutConfirmationInProgressError(
 			fmt.Errorf("%s: financial core recognition is not durably recorded", op),
@@ -1058,7 +1164,7 @@ func (uc *UseCase) completeRecognizedCheckout(
 			if current.Status != model.ActiveContractStatus ||
 				current.FinancialMerchantEntitlementID == nil ||
 				current.FinancialReceivableID == nil ||
-				*current.FinancialMerchantEntitlementID == "" ||
+				current.FinancialMerchantEntitlementID.IsZero() ||
 				*current.FinancialReceivableID == "" {
 				return checkoutConfirmationInProgressError(fmt.Errorf("%s: contract not authoritatively activated", op))
 			}
@@ -1094,26 +1200,17 @@ func (uc *UseCase) loadCheckoutPaymentAttempt(
 
 	var attempt model.PaymentAttempt
 
-	err := uc.pool.Conn(
-		ctx,
-		func(ctx context.Context, conn repo.Conn) error {
-			return conn.Tx(
-				ctx,
-				func(ctx context.Context, tx repo.Tx) error {
-					paymentAttemptQ := uc.paymentAttempt.Tx(tx)
-
-					var loadErr error
-					attempt, loadErr = paymentAttemptQ.GetByContractIDAndPurposeWithItems(
-						ctx,
-						contractID,
-						model.CheckoutFirstInstallmentFinancialCorePaymentPurpose,
-					)
-
-					return loadErr
-				},
-			)
-		},
-	)
+	// The attempt and its immutable items are only observed here. Mutation
+	// and dispatch acquire the authoritative locks separately; no row lock
+	// or repeatable-read guarantee existed in this read-committed lookup.
+	err := uc.pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
+		paymentAttemptQ := uc.paymentAttempt.Conn(conn)
+		var loadErr error
+		attempt, loadErr = paymentAttemptQ.GetByContractIDAndPurposeWithItems(
+			ctx, contractID, model.CheckoutFirstInstallmentFinancialCorePaymentPurpose,
+		)
+		return loadErr
+	})
 	if err != nil {
 		return model.PaymentAttempt{}, fmt.Errorf("%s: load checkout payment attempt: %w", op, err)
 	}
@@ -1202,7 +1299,6 @@ func (uc *UseCase) finishConfirm(
 	return linked, nil
 }
 
-
 // ApplyPaymentRetryableFailure returns a processing checkout to open after a
 // terminal FAILED/CANCELED payment attempt while keeping the same Decision and
 // payment_pending Contract so Confirm can mint a new PaymentAttempt.
@@ -1227,7 +1323,7 @@ func (uc *UseCase) ApplyPaymentRetryableFailure(
 
 	switch locked.Status {
 	case model.VerifyPendingCheckoutSessionStatus,
-		model.VerifiedByMerchantCheckoutSessionStatus,
+		model.CompletedCheckoutSessionStatus,
 		model.CancellationPendingCheckoutSessionStatus:
 		// Authoritative success already won; stale failure must not regress.
 		return nil
@@ -1288,58 +1384,99 @@ func (uc *UseCase) recordCheckoutPaymentStateConflict(
 	return nil
 }
 
-// markOpenCheckoutAwaitingPaymentResult moves a linked open checkout back to
-// processing after a replacement payment has been submitted. Open cannot stay
-// open while an authoritative result is outstanding: cancel and expiry would
-// otherwise race the payment, and success could not complete the session.
-func (uc *UseCase) markOpenCheckoutAwaitingPaymentResult(
-	ctx context.Context,
-	session model.CheckoutSession,
-) (model.CheckoutSession, error) {
-	const op = "checkoutsessionuc.UseCase.markOpenCheckoutAwaitingPaymentResult"
-
-	if session.Status != model.OpenCheckoutSessionStatus || session.ContractID == nil || session.ContractID.IsZero() {
-		return session, nil
-	}
-
-	var updated model.CheckoutSession
+// projectSubmittedCheckout is a current payment-action snapshot, not an
+// instruction to dispatch. The caller has already submitted the exact command.
+// A concurrent authoritative result wins before the UI receives a redirect.
+// Lock order matches financial result handling: Contract -> Attempts -> Session.
+func (uc *UseCase) projectSubmittedCheckout(ctx context.Context, session model.CheckoutSession, submitted contractuc.CreateContractOutput) (ConfirmOutput, error) {
+	const op = "checkoutsessionuc.UseCase.projectSubmittedCheckout"
+	var output ConfirmOutput
 	err := uc.pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
 		return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
-			sessionQ := uc.checkoutSession.Tx(tx)
-
-			locked, lockErr := sessionQ.LockByID(ctx, session.ID)
-			if lockErr != nil {
-				return lockErr
+			contractQ := uc.contract.Tx(tx)
+			contract, err := contractQ.LockByID(ctx, submitted.Contract.ID)
+			if err != nil {
+				return err
 			}
 
-			if locked.Status != model.OpenCheckoutSessionStatus ||
-				locked.ContractID == nil ||
-				*locked.ContractID != *session.ContractID {
-				updated = locked
+			attemptQ := uc.paymentAttempt.Tx(tx)
+			attempts, err := attemptQ.LockAllByContractID(ctx, contract.ID)
+			if err != nil {
+				return err
+			}
 
+			sessionQ := uc.checkoutSession.Tx(tx)
+			locked, err := sessionQ.LockByID(ctx, session.ID)
+			if err != nil {
+				return err
+			}
+
+			if locked.ContractID == nil || *locked.ContractID != contract.ID {
+				return checkoutSessionNotContinuableError(fmt.Errorf("%s: checkout contract binding changed", op))
+			}
+
+			output = ConfirmOutput{Session: locked, Contract: contract}
+			now := uc.clock.Now().UTC()
+			if !contract.AllowsCheckoutPaymentInitiationAt(now) || locked.Status.IsFinanciallySuccessful() || locked.Status.IsTerminal() {
 				return nil
 			}
 
-			now := uc.clock.Now().UTC()
-			if transitionErr := locked.Status.ValidateTransitionTo(model.ProcessingCheckoutSessionStatus); transitionErr != nil {
-				return cerr.InternalError(fmt.Errorf("%s: %w", op, transitionErr))
+			var exact *model.PaymentAttempt
+			allFailed := len(attempts) > 0
+			for i := range attempts {
+				a := &attempts[i]
+				if a.State == model.SucceededPaymentAttemptState || a.FinancialPaidAt != nil || a.AppliedAt != nil {
+					return nil
+				}
+
+				allFailed = allFailed && resolvedCheckoutPaymentFailure(*a)
+				if a.ID == submitted.PaymentAttempt.ID {
+					exact = a
+				}
 			}
 
-			row, statusErr := sessionQ.UpdateStatus(ctx, locked.ID, model.ProcessingCheckoutSessionStatus, now)
-			if statusErr != nil {
-				return statusErr
+			if allFailed && locked.Status == model.ProcessingCheckoutSessionStatus {
+				row, err := sessionQ.UpdateStatus(ctx, locked.ID, model.OpenCheckoutSessionStatus, now)
+				if err != nil {
+					return err
+				}
+
+				output.Session = row
+				return nil
 			}
 
-			updated = row
+			if exact == nil || exact.State != model.SubmittedPaymentAttemptState || exact.FinancialOutcomeResolved ||
+				!model.CheckoutPaymentSessionUsableAt(contract, *exact, now) ||
+				(locked.Status != model.ProcessingCheckoutSessionStatus && locked.Status != model.OpenCheckoutSessionStatus) {
+				return nil
+			}
 
+			if model.CheckoutSEPAdmissionMayExist(*exact) {
+				blocked, err := uc.contractUC.CheckoutSepActionBlocked(ctx, tx, exact.ID)
+				if err != nil {
+					return err
+				}
+				if blocked {
+					return nil
+				}
+			}
+
+			if locked.Status == model.OpenCheckoutSessionStatus {
+				row, err := sessionQ.UpdateStatus(ctx, locked.ID, model.ProcessingCheckoutSessionStatus, now)
+				if err != nil {
+					return err
+				}
+
+				output.Session = row
+			}
+
+			output.PaymentRequired = true
+			output.PaymentAttempt = *exact
+			output.Payment = contractuc.CheckoutPaymentProjection(contract)
 			return nil
 		})
 	})
-	if err != nil {
-		return model.CheckoutSession{}, err
-	}
-
-	return updated, nil
+	return output, err
 }
 
 // externalFulfillmentPausedBySaga reports whether the confirmation Saga has
@@ -1384,4 +1521,34 @@ func sameDecisionLink(a, b *model.DecisionID) bool {
 	}
 
 	return *a == *b
+}
+
+// ConfirmInput carries an authenticated customer's Confirm & Pay request.
+//
+// Decision and Contract identifiers are never supplied by the client; Confirm
+// reads them from the CheckoutSession. EvaluationGeneration is the offer version
+// the customer actually saw (returned by /start) and must match the session.
+type ConfirmInput struct {
+	// CheckoutSessionID identifies the hosted checkout being confirmed.
+	CheckoutSessionID model.CheckoutSessionID
+
+	// ExternalCustomerID is the authenticated customer identity.
+	ExternalCustomerID model.ExternalCustomerID
+
+	// TenantID optionally identifies the Financial Core tenant when supplied by
+	// a trusted gateway caller. Token-based Confirm leaves both scope fields zero.
+	TenantID model.TenantID
+
+	// ContextID optionally identifies the Financial Core context when supplied
+	// by a trusted gateway caller.
+	ContextID model.ContextID
+
+	// EvaluationGeneration is the offer/evaluation version presented to the customer.
+	EvaluationGeneration int
+	// IdempotencyKey identifies the buyer command across transport retries.
+	IdempotencyKey string
+	SepRetry       *commandreceipt.CheckoutSepRetrySelection
+	// expectedPredecessor fences the attempt observed under OTP continuation locks.
+	expectedPredecessor *model.PaymentAttemptID
+	initialOnly         bool
 }

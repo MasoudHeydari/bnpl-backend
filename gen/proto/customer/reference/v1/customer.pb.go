@@ -115,10 +115,12 @@ func (x *ResolveCustomerByMobileRequest) GetMobileNumber() string {
 }
 
 type ResolveCustomerByMobileResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	CustomerId    string                 `protobuf:"bytes,1,opt,name=customer_id,json=customerId,proto3" json:"customer_id,omitempty"`
-	Status        CustomerStatus         `protobuf:"varint,2,opt,name=status,proto3,enum=parstis.customer.reference.v1.CustomerStatus" json:"status,omitempty"`
-	NationalCode  string                 `protobuf:"bytes,3,opt,name=national_code,json=nationalCode,proto3" json:"national_code,omitempty"`
+	state      protoimpl.MessageState `protogen:"open.v1"`
+	CustomerId string                 `protobuf:"bytes,1,opt,name=customer_id,json=customerId,proto3" json:"customer_id,omitempty"`
+	Status     CustomerStatus         `protobuf:"varint,2,opt,name=status,proto3,enum=parstis.customer.reference.v1.CustomerStatus" json:"status,omitempty"`
+	// Required in every OK response: verified ten-digit code for the active customer.
+	// Without verified evidence, the RPC returns an error, not an OK with an absent field.
+	NationalCode  string `protobuf:"bytes,3,opt,name=national_code,json=nationalCode,proto3" json:"national_code,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -174,6 +176,113 @@ func (x *ResolveCustomerByMobileResponse) GetNationalCode() string {
 	return ""
 }
 
+type ResolveCustomerBySubjectRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Canonical Identity subject UUID, not a Customer ID.
+	SubjectId     string `protobuf:"bytes,1,opt,name=subject_id,json=subjectId,proto3" json:"subject_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ResolveCustomerBySubjectRequest) Reset() {
+	*x = ResolveCustomerBySubjectRequest{}
+	mi := &file_customer_reference_v1_customer_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ResolveCustomerBySubjectRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ResolveCustomerBySubjectRequest) ProtoMessage() {}
+
+func (x *ResolveCustomerBySubjectRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_customer_reference_v1_customer_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ResolveCustomerBySubjectRequest.ProtoReflect.Descriptor instead.
+func (*ResolveCustomerBySubjectRequest) Descriptor() ([]byte, []int) {
+	return file_customer_reference_v1_customer_proto_rawDescGZIP(), []int{2}
+}
+
+func (x *ResolveCustomerBySubjectRequest) GetSubjectId() string {
+	if x != nil {
+		return x.SubjectId
+	}
+	return ""
+}
+
+type ResolveCustomerBySubjectResponse struct {
+	state      protoimpl.MessageState `protogen:"open.v1"`
+	CustomerId string                 `protobuf:"bytes,1,opt,name=customer_id,json=customerId,proto3" json:"customer_id,omitempty"`
+	Status     CustomerStatus         `protobuf:"varint,2,opt,name=status,proto3,enum=parstis.customer.reference.v1.CustomerStatus" json:"status,omitempty"`
+	// Sensitive. Present only for an active subject with current verified evidence.
+	// Never log, forward to the browser, or treat absence as a verified mismatch.
+	NationalCode  *string `protobuf:"bytes,3,opt,name=national_code,json=nationalCode,proto3,oneof" json:"national_code,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ResolveCustomerBySubjectResponse) Reset() {
+	*x = ResolveCustomerBySubjectResponse{}
+	mi := &file_customer_reference_v1_customer_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ResolveCustomerBySubjectResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ResolveCustomerBySubjectResponse) ProtoMessage() {}
+
+func (x *ResolveCustomerBySubjectResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_customer_reference_v1_customer_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ResolveCustomerBySubjectResponse.ProtoReflect.Descriptor instead.
+func (*ResolveCustomerBySubjectResponse) Descriptor() ([]byte, []int) {
+	return file_customer_reference_v1_customer_proto_rawDescGZIP(), []int{3}
+}
+
+func (x *ResolveCustomerBySubjectResponse) GetCustomerId() string {
+	if x != nil {
+		return x.CustomerId
+	}
+	return ""
+}
+
+func (x *ResolveCustomerBySubjectResponse) GetStatus() CustomerStatus {
+	if x != nil {
+		return x.Status
+	}
+	return CustomerStatus_CUSTOMER_STATUS_UNSPECIFIED
+}
+
+func (x *ResolveCustomerBySubjectResponse) GetNationalCode() string {
+	if x != nil && x.NationalCode != nil {
+		return *x.NationalCode
+	}
+	return ""
+}
+
 type GetCustomerRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	CustomerId    string                 `protobuf:"bytes,1,opt,name=customer_id,json=customerId,proto3" json:"customer_id,omitempty"`
@@ -183,7 +292,7 @@ type GetCustomerRequest struct {
 
 func (x *GetCustomerRequest) Reset() {
 	*x = GetCustomerRequest{}
-	mi := &file_customer_reference_v1_customer_proto_msgTypes[2]
+	mi := &file_customer_reference_v1_customer_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -195,7 +304,7 @@ func (x *GetCustomerRequest) String() string {
 func (*GetCustomerRequest) ProtoMessage() {}
 
 func (x *GetCustomerRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_customer_reference_v1_customer_proto_msgTypes[2]
+	mi := &file_customer_reference_v1_customer_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -208,7 +317,7 @@ func (x *GetCustomerRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetCustomerRequest.ProtoReflect.Descriptor instead.
 func (*GetCustomerRequest) Descriptor() ([]byte, []int) {
-	return file_customer_reference_v1_customer_proto_rawDescGZIP(), []int{2}
+	return file_customer_reference_v1_customer_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *GetCustomerRequest) GetCustomerId() string {
@@ -228,7 +337,7 @@ type GetCustomerResponse struct {
 
 func (x *GetCustomerResponse) Reset() {
 	*x = GetCustomerResponse{}
-	mi := &file_customer_reference_v1_customer_proto_msgTypes[3]
+	mi := &file_customer_reference_v1_customer_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -240,7 +349,7 @@ func (x *GetCustomerResponse) String() string {
 func (*GetCustomerResponse) ProtoMessage() {}
 
 func (x *GetCustomerResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_customer_reference_v1_customer_proto_msgTypes[3]
+	mi := &file_customer_reference_v1_customer_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -253,7 +362,7 @@ func (x *GetCustomerResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetCustomerResponse.ProtoReflect.Descriptor instead.
 func (*GetCustomerResponse) Descriptor() ([]byte, []int) {
-	return file_customer_reference_v1_customer_proto_rawDescGZIP(), []int{3}
+	return file_customer_reference_v1_customer_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *GetCustomerResponse) GetCustomerId() string {
@@ -270,6 +379,58 @@ func (x *GetCustomerResponse) GetStatus() CustomerStatus {
 	return CustomerStatus_CUSTOMER_STATUS_UNSPECIFIED
 }
 
+type GetNotificationContactResponse struct {
+	state             protoimpl.MessageState `protogen:"open.v1"`
+	CustomerId        string                 `protobuf:"bytes,1,opt,name=customer_id,json=customerId,proto3" json:"customer_id,omitempty"`
+	VerifiedSmsNumber string                 `protobuf:"bytes,2,opt,name=verified_sms_number,json=verifiedSmsNumber,proto3" json:"verified_sms_number,omitempty"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
+}
+
+func (x *GetNotificationContactResponse) Reset() {
+	*x = GetNotificationContactResponse{}
+	mi := &file_customer_reference_v1_customer_proto_msgTypes[6]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetNotificationContactResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetNotificationContactResponse) ProtoMessage() {}
+
+func (x *GetNotificationContactResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_customer_reference_v1_customer_proto_msgTypes[6]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetNotificationContactResponse.ProtoReflect.Descriptor instead.
+func (*GetNotificationContactResponse) Descriptor() ([]byte, []int) {
+	return file_customer_reference_v1_customer_proto_rawDescGZIP(), []int{6}
+}
+
+func (x *GetNotificationContactResponse) GetCustomerId() string {
+	if x != nil {
+		return x.CustomerId
+	}
+	return ""
+}
+
+func (x *GetNotificationContactResponse) GetVerifiedSmsNumber() string {
+	if x != nil {
+		return x.VerifiedSmsNumber
+	}
+	return ""
+}
+
 var File_customer_reference_v1_customer_proto protoreflect.FileDescriptor
 
 const file_customer_reference_v1_customer_proto_rawDesc = "" +
@@ -281,20 +442,35 @@ const file_customer_reference_v1_customer_proto_rawDesc = "" +
 	"\vcustomer_id\x18\x01 \x01(\tR\n" +
 	"customerId\x12E\n" +
 	"\x06status\x18\x02 \x01(\x0e2-.parstis.customer.reference.v1.CustomerStatusR\x06status\x12#\n" +
-	"\rnational_code\x18\x03 \x01(\tR\fnationalCode\"5\n" +
+	"\rnational_code\x18\x03 \x01(\tR\fnationalCode\"@\n" +
+	"\x1fResolveCustomerBySubjectRequest\x12\x1d\n" +
+	"\n" +
+	"subject_id\x18\x01 \x01(\tR\tsubjectId\"\xc6\x01\n" +
+	" ResolveCustomerBySubjectResponse\x12\x1f\n" +
+	"\vcustomer_id\x18\x01 \x01(\tR\n" +
+	"customerId\x12E\n" +
+	"\x06status\x18\x02 \x01(\x0e2-.parstis.customer.reference.v1.CustomerStatusR\x06status\x12(\n" +
+	"\rnational_code\x18\x03 \x01(\tH\x00R\fnationalCode\x88\x01\x01B\x10\n" +
+	"\x0e_national_code\"5\n" +
 	"\x12GetCustomerRequest\x12\x1f\n" +
 	"\vcustomer_id\x18\x01 \x01(\tR\n" +
 	"customerId\"}\n" +
 	"\x13GetCustomerResponse\x12\x1f\n" +
 	"\vcustomer_id\x18\x01 \x01(\tR\n" +
 	"customerId\x12E\n" +
-	"\x06status\x18\x02 \x01(\x0e2-.parstis.customer.reference.v1.CustomerStatusR\x06status*l\n" +
+	"\x06status\x18\x02 \x01(\x0e2-.parstis.customer.reference.v1.CustomerStatusR\x06status\"q\n" +
+	"\x1eGetNotificationContactResponse\x12\x1f\n" +
+	"\vcustomer_id\x18\x01 \x01(\tR\n" +
+	"customerId\x12.\n" +
+	"\x13verified_sms_number\x18\x02 \x01(\tR\x11verifiedSmsNumber*l\n" +
 	"\x0eCustomerStatus\x12\x1f\n" +
 	"\x1bCUSTOMER_STATUS_UNSPECIFIED\x10\x00\x12\x1a\n" +
 	"\x16CUSTOMER_STATUS_ACTIVE\x10\x01\x12\x1d\n" +
-	"\x19CUSTOMER_STATUS_SUSPENDED\x10\x022\xab\x02\n" +
-	"\x18CustomerReferenceService\x12\x98\x01\n" +
-	"\x17ResolveCustomerByMobile\x12=.parstis.customer.reference.v1.ResolveCustomerByMobileRequest\x1a>.parstis.customer.reference.v1.ResolveCustomerByMobileResponse\x12t\n" +
+	"\x19CUSTOMER_STATUS_SUSPENDED\x10\x022\xd6\x04\n" +
+	"\x18CustomerReferenceService\x12\x8a\x01\n" +
+	"\x16GetNotificationContact\x121.parstis.customer.reference.v1.GetCustomerRequest\x1a=.parstis.customer.reference.v1.GetNotificationContactResponse\x12\x98\x01\n" +
+	"\x17ResolveCustomerByMobile\x12=.parstis.customer.reference.v1.ResolveCustomerByMobileRequest\x1a>.parstis.customer.reference.v1.ResolveCustomerByMobileResponse\x12\x9b\x01\n" +
+	"\x18ResolveCustomerBySubject\x12>.parstis.customer.reference.v1.ResolveCustomerBySubjectRequest\x1a?.parstis.customer.reference.v1.ResolveCustomerBySubjectResponse\x12t\n" +
 	"\vGetCustomer\x121.parstis.customer.reference.v1.GetCustomerRequest\x1a2.parstis.customer.reference.v1.GetCustomerResponseBLZJgithub.com/parstis/bnpl-backend/gen/proto/customer/reference/v1;customerv1b\x06proto3"
 
 var (
@@ -310,26 +486,34 @@ func file_customer_reference_v1_customer_proto_rawDescGZIP() []byte {
 }
 
 var file_customer_reference_v1_customer_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_customer_reference_v1_customer_proto_msgTypes = make([]protoimpl.MessageInfo, 4)
+var file_customer_reference_v1_customer_proto_msgTypes = make([]protoimpl.MessageInfo, 7)
 var file_customer_reference_v1_customer_proto_goTypes = []any{
-	(CustomerStatus)(0),                     // 0: parstis.customer.reference.v1.CustomerStatus
-	(*ResolveCustomerByMobileRequest)(nil),  // 1: parstis.customer.reference.v1.ResolveCustomerByMobileRequest
-	(*ResolveCustomerByMobileResponse)(nil), // 2: parstis.customer.reference.v1.ResolveCustomerByMobileResponse
-	(*GetCustomerRequest)(nil),              // 3: parstis.customer.reference.v1.GetCustomerRequest
-	(*GetCustomerResponse)(nil),             // 4: parstis.customer.reference.v1.GetCustomerResponse
+	(CustomerStatus)(0),                      // 0: parstis.customer.reference.v1.CustomerStatus
+	(*ResolveCustomerByMobileRequest)(nil),   // 1: parstis.customer.reference.v1.ResolveCustomerByMobileRequest
+	(*ResolveCustomerByMobileResponse)(nil),  // 2: parstis.customer.reference.v1.ResolveCustomerByMobileResponse
+	(*ResolveCustomerBySubjectRequest)(nil),  // 3: parstis.customer.reference.v1.ResolveCustomerBySubjectRequest
+	(*ResolveCustomerBySubjectResponse)(nil), // 4: parstis.customer.reference.v1.ResolveCustomerBySubjectResponse
+	(*GetCustomerRequest)(nil),               // 5: parstis.customer.reference.v1.GetCustomerRequest
+	(*GetCustomerResponse)(nil),              // 6: parstis.customer.reference.v1.GetCustomerResponse
+	(*GetNotificationContactResponse)(nil),   // 7: parstis.customer.reference.v1.GetNotificationContactResponse
 }
 var file_customer_reference_v1_customer_proto_depIdxs = []int32{
 	0, // 0: parstis.customer.reference.v1.ResolveCustomerByMobileResponse.status:type_name -> parstis.customer.reference.v1.CustomerStatus
-	0, // 1: parstis.customer.reference.v1.GetCustomerResponse.status:type_name -> parstis.customer.reference.v1.CustomerStatus
-	1, // 2: parstis.customer.reference.v1.CustomerReferenceService.ResolveCustomerByMobile:input_type -> parstis.customer.reference.v1.ResolveCustomerByMobileRequest
-	3, // 3: parstis.customer.reference.v1.CustomerReferenceService.GetCustomer:input_type -> parstis.customer.reference.v1.GetCustomerRequest
-	2, // 4: parstis.customer.reference.v1.CustomerReferenceService.ResolveCustomerByMobile:output_type -> parstis.customer.reference.v1.ResolveCustomerByMobileResponse
-	4, // 5: parstis.customer.reference.v1.CustomerReferenceService.GetCustomer:output_type -> parstis.customer.reference.v1.GetCustomerResponse
-	4, // [4:6] is the sub-list for method output_type
-	2, // [2:4] is the sub-list for method input_type
-	2, // [2:2] is the sub-list for extension type_name
-	2, // [2:2] is the sub-list for extension extendee
-	0, // [0:2] is the sub-list for field type_name
+	0, // 1: parstis.customer.reference.v1.ResolveCustomerBySubjectResponse.status:type_name -> parstis.customer.reference.v1.CustomerStatus
+	0, // 2: parstis.customer.reference.v1.GetCustomerResponse.status:type_name -> parstis.customer.reference.v1.CustomerStatus
+	5, // 3: parstis.customer.reference.v1.CustomerReferenceService.GetNotificationContact:input_type -> parstis.customer.reference.v1.GetCustomerRequest
+	1, // 4: parstis.customer.reference.v1.CustomerReferenceService.ResolveCustomerByMobile:input_type -> parstis.customer.reference.v1.ResolveCustomerByMobileRequest
+	3, // 5: parstis.customer.reference.v1.CustomerReferenceService.ResolveCustomerBySubject:input_type -> parstis.customer.reference.v1.ResolveCustomerBySubjectRequest
+	5, // 6: parstis.customer.reference.v1.CustomerReferenceService.GetCustomer:input_type -> parstis.customer.reference.v1.GetCustomerRequest
+	7, // 7: parstis.customer.reference.v1.CustomerReferenceService.GetNotificationContact:output_type -> parstis.customer.reference.v1.GetNotificationContactResponse
+	2, // 8: parstis.customer.reference.v1.CustomerReferenceService.ResolveCustomerByMobile:output_type -> parstis.customer.reference.v1.ResolveCustomerByMobileResponse
+	4, // 9: parstis.customer.reference.v1.CustomerReferenceService.ResolveCustomerBySubject:output_type -> parstis.customer.reference.v1.ResolveCustomerBySubjectResponse
+	6, // 10: parstis.customer.reference.v1.CustomerReferenceService.GetCustomer:output_type -> parstis.customer.reference.v1.GetCustomerResponse
+	7, // [7:11] is the sub-list for method output_type
+	3, // [3:7] is the sub-list for method input_type
+	3, // [3:3] is the sub-list for extension type_name
+	3, // [3:3] is the sub-list for extension extendee
+	0, // [0:3] is the sub-list for field type_name
 }
 
 func init() { file_customer_reference_v1_customer_proto_init() }
@@ -337,13 +521,14 @@ func file_customer_reference_v1_customer_proto_init() {
 	if File_customer_reference_v1_customer_proto != nil {
 		return
 	}
+	file_customer_reference_v1_customer_proto_msgTypes[3].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_customer_reference_v1_customer_proto_rawDesc), len(file_customer_reference_v1_customer_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   4,
+			NumMessages:   7,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

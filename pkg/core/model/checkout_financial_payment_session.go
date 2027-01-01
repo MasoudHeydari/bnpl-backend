@@ -73,7 +73,7 @@ func CheckoutContractSessionMatchesAttempt(contractRow Contract, attempt Payment
 // PaymentSession expiry when present). An FC link that outlives the BNPL
 // contract deadline is not customer-actionable.
 func CheckoutPaymentSessionUsableAt(contractRow Contract, attempt PaymentAttempt, now time.Time) bool {
-	if !CheckoutContractSessionMatchesAttempt(contractRow, attempt) {
+	if attempt.ClosedBySepAdmissionCommandID != nil || attempt.FinancialPositiveObservedAt != nil || attempt.FinancialAccountingReceiptID != nil || !CheckoutContractSessionMatchesAttempt(contractRow, attempt) {
 		return false
 	}
 
@@ -90,4 +90,75 @@ func (c Contract) AllowsCheckoutPaymentInitiationAt(now time.Time) bool {
 	}
 
 	return c.EffectivePaymentDeadline().After(now.UTC())
+}
+
+// AllowsCheckoutSEPAdmissionAt is the local commercial deadline for an
+// explicit, consent-bound request to Financial Core. Expiry of the previous
+// bank session ends its customer action, not the original Contract lifetime.
+// This is NOT an admission, payment authorization, grant extension, or
+// permission to reopen an old link. All FC and local evidence fences remain.
+func (c Contract) AllowsCheckoutSEPAdmissionAt(now time.Time) bool {
+	return c.Status.AllowsCustomerPaymentContinuation() && c.ExpiresAt.After(now.UTC())
+}
+
+// CheckoutSEPPredecessorHasUnresolvedEvidence permits requesting authoritative
+// admission only for a known checkout payment with no local positive or integrity
+// conflict. It never establishes FC retry eligibility or bank finality.
+func CheckoutSEPPredecessorHasUnresolvedEvidence(attempt PaymentAttempt) bool {
+	if attempt.Purpose != CheckoutFirstInstallmentFinancialCorePaymentPurpose || attempt.FinancialOutcomeResolved ||
+		attempt.FinancialPositiveObservedAt != nil || attempt.FinancialPaidAt != nil || attempt.AppliedAt != nil || attempt.FinancialPaymentIntentID == nil ||
+		strings.TrimSpace(*attempt.FinancialPaymentIntentID) == "" || attempt.FinancialPaymentAttemptID == nil ||
+		strings.TrimSpace(*attempt.FinancialPaymentAttemptID) == "" || attempt.FinancialCollectionObligationID == nil ||
+		strings.TrimSpace(*attempt.FinancialCollectionObligationID) == "" {
+		return false
+	}
+
+	if attempt.State == ReconciliationRequiredPaymentAttemptState && attempt.ReconciliationReason == nil {
+		return false
+	}
+
+	if attempt.ReconciliationReason != nil {
+		switch *attempt.ReconciliationReason {
+		case PaymentResultTimeoutPaymentReconciliationReason, FinancialCoreStatusStillUnknownPaymentReconciliationReason, PaymentSessionCreationTimeoutPaymentReconciliationReason:
+		default:
+			return false
+		}
+	}
+
+	switch attempt.State {
+	case SubmittedPaymentAttemptState, ReconciliationRequiredPaymentAttemptState, FailedPaymentAttemptState, CanceledPaymentAttemptState:
+		return true
+	default:
+		return false
+	}
+}
+
+// CheckoutSEPAdmissionMayExist restricts journal projection work to checkout
+// payments with the durable original Create command or a replacement lineage.
+func CheckoutSEPAdmissionMayExist(attempt PaymentAttempt) bool {
+	return attempt.Purpose == CheckoutFirstInstallmentFinancialCorePaymentPurpose &&
+		(attempt.ClosedBySepAdmissionCommandID != nil || attempt.ReplacementSepAdmissionCommandID != nil ||
+			(len(attempt.FinancialSessionCreateRequest) != 0 && attempt.FinancialPaymentIntentID != nil && attempt.FinancialPaymentAttemptID != nil))
+}
+
+// CheckoutSEPHistoryBlocksLocalTermination protects the old financial exposure
+// after an admitted successor has become the selected attempt. Closure of
+// customer action is not financial clearance of the historical payment.
+func CheckoutSEPHistoryBlocksLocalTermination(current PaymentAttempt, attempts []PaymentAttempt) bool {
+	if current.FinancialPositiveObservedAt != nil || current.FinancialAccountingReceiptID != nil {
+		return true
+	}
+	if current.ReplacementSepAdmissionCommandID == nil {
+		return false
+	}
+	for _, attempt := range attempts {
+		if attempt.ID == current.ID {
+			continue
+		}
+		if attempt.Purpose == CheckoutFirstInstallmentFinancialCorePaymentPurpose &&
+			(!attempt.FinancialOutcomeResolved || attempt.FinancialPositiveObservedAt != nil || attempt.FinancialPaidAt != nil || attempt.AppliedAt != nil || attempt.State == SucceededPaymentAttemptState) {
+			return true
+		}
+	}
+	return false
 }

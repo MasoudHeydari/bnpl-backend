@@ -8,7 +8,7 @@ Accepted (amended)
 
 Container deployments need a deterministic way to start the long-running BNPL
 HTTP process. The `Dockerfile` copies the binary, `configs/`, and
-`scripts/runtime/entrypoint.sh`, running as non-root user `bnpluser`.
+`deploy/bnpl/entrypoint.sh`, running as non-root user `bnpluser`.
 
 Database bootstrap and schema evolution are separate operator commands
 (`bnpl db init-dev`, `bnpl db init-prod`, `bnpl db migrate`) and must not run
@@ -16,7 +16,7 @@ implicitly on every process start.
 
 ## Decision
 
-Use `scripts/runtime/entrypoint.sh` as `CMD` with a **single** responsibility:
+Use `deploy/bnpl/entrypoint.sh` as `CMD` with a **single** responsibility:
 
 1. **Application start** — `exec "${APP_EXECUTABLE:-./bnpl}"` (replaces shell as PID 1)
 

@@ -1,0 +1,79 @@
+# Emit one diagnostic record even for local replies and requests rejected
+# before Lua runs. Only the path field depends on safe route metadata.
+- name: envoy.access_loggers.stdout
+  typed_config:
+    "@type": type.googleapis.com/envoy.extensions.access_loggers.stream.v3.StdoutAccessLog
+    log_format:
+      json_format:
+        timestamp: "%START_TIME%"
+        # Request
+        method: "%REQ(:METHOD)%"
+        path: "%DYNAMIC_METADATA(bnpl.safe_access_log:path)%"
+        client_url: "%DYNAMIC_METADATA(bnpl.dev_body_log:client_url)%"
+        protocol: "%PROTOCOL%"
+        scheme: "%REQ(:SCHEME)%"
+        authority: "%REQ(:AUTHORITY)%"
+        # CORS / content negotiation
+        origin: "%REQ(ORIGIN)%"
+        access_control_request_method: "%REQ(ACCESS-CONTROL-REQUEST-METHOD)%"
+        access_control_request_headers: "%REQ(ACCESS-CONTROL-REQUEST-HEADERS)%"
+        access_control_allow_origin: "%RESP(ACCESS-CONTROL-ALLOW-ORIGIN)%"
+        access_control_allow_methods: "%RESP(ACCESS-CONTROL-ALLOW-METHODS)%"
+        access_control_allow_headers: "%RESP(ACCESS-CONTROL-ALLOW-HEADERS)%"
+        access_control_allow_credentials: "%RESP(ACCESS-CONTROL-ALLOW-CREDENTIALS)%"
+        accept: "%REQ(ACCEPT)%"
+        accept_language: "%REQ(ACCEPT-LANGUAGE)%"
+        request_content_type: "%REQ(CONTENT-TYPE)%"
+        response_content_type: "%RESP(CONTENT-TYPE)%"
+        # TLS / connection
+        requested_server_name: "%REQUESTED_SERVER_NAME%"
+        downstream_tls_version: "%DOWNSTREAM_TLS_VERSION%"
+        downstream_tls_cipher: "%DOWNSTREAM_TLS_CIPHER%"
+        # Request identity / tracing
+        request_id: "%REQ(X-REQUEST-ID)%"
+        trace_id: "%REQ(X-TRACE-ID)%"
+        correlation_id: "%REQ(X-CORRELATION-ID)%"
+        # Client information
+        user_agent: "%REQ(USER-AGENT)%"
+        downstream_remote_address: "%DOWNSTREAM_REMOTE_ADDRESS%"
+        downstream_direct_remote_address: "%DOWNSTREAM_DIRECT_REMOTE_ADDRESS%"
+        downstream_local_address: "%DOWNSTREAM_LOCAL_ADDRESS%"
+        # Routing
+        route_name: "%ROUTE_NAME%"
+        upstream_cluster: "%UPSTREAM_CLUSTER%"
+        upstream_host: "%UPSTREAM_HOST%"
+        upstream_local_address: "%UPSTREAM_LOCAL_ADDRESS%"
+        upstream_protocol: "%UPSTREAM_PROTOCOL%"
+        # Response
+        response_code: "%RESPONSE_CODE%"
+        response_status_text: "%DYNAMIC_METADATA(envoy.filters.http.lua:response_status_text)%"
+        response_code_details: "%RESPONSE_CODE_DETAILS%"
+        response_flags: "%RESPONSE_FLAGS%"
+        # Timing
+        duration_ms: "%DURATION%"
+        request_duration_ms: "%REQUEST_DURATION%"
+        request_tx_duration_ms: "%REQUEST_TX_DURATION%"
+        response_duration_ms: "%RESPONSE_DURATION%"
+        response_tx_duration_ms: "%RESPONSE_TX_DURATION%"
+        # Development payloads: readable UTF-8 or reversible base64.
+        request_body: "%DYNAMIC_METADATA(bnpl.dev_body_log:request_body)%"
+        response_body: "%DYNAMIC_METADATA(bnpl.dev_body_log:response_body)%"
+        request_body_encoding: "%DYNAMIC_METADATA(bnpl.dev_body_log:request_body_encoding)%"
+        response_body_encoding: "%DYNAMIC_METADATA(bnpl.dev_body_log:response_body_encoding)%"
+        request_body_omitted: "%DYNAMIC_METADATA(bnpl.dev_body_log:request_body_omitted)%"
+        response_body_omitted: "%DYNAMIC_METADATA(bnpl.dev_body_log:response_body_omitted)%"
+        # Payload size
+        request_body_bytes: "%BYTES_RECEIVED%"
+        response_body_bytes: "%BYTES_SENT%"
+        request_headers_bytes: "%REQUEST_HEADERS_BYTES%"
+        response_headers_bytes: "%RESPONSE_HEADERS_BYTES%"
+        # Retry / upstream attempts
+        upstream_request_attempt_count: "%UPSTREAM_REQUEST_ATTEMPT_COUNT%"
+        # Failure diagnostics
+        upstream_transport_failure_reason: "%UPSTREAM_TRANSPORT_FAILURE_REASON%"
+        connection_termination_details: "%CONNECTION_TERMINATION_DETAILS%"
+        # Useful response/request headers
+        upstream_service_time_ms: "%RESP(X-ENVOY-UPSTREAM-SERVICE-TIME)%"
+        # Connection / stream identifiers
+        connection_id: "%CONNECTION_ID%"
+        stream_id: "%STREAM_ID%"

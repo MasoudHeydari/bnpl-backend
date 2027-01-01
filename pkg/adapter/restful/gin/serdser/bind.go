@@ -3,6 +3,7 @@ package serdser
 import (
 	"errors"
 	"net/http"
+	"strconv"
 
 	"github.com/gin-gonic/gin"
 	"github.com/gin-gonic/gin/binding"
@@ -145,9 +146,21 @@ func SerErr(c *gin.Context, err error) {
 	}
 
 	details := localizedDetails(c, ce.Details)
+	// The shared Core missing-session error also serves internal UUID lookups.
+	// Project only that reference to the opaque token for token-addressed HTTP routes.
+	if ce.MessageKey == "error.checkout_session_not_found" &&
+		c.Param("checkout_session_token") != "" &&
+		len(details.Fields) == 1 && details.Fields[0] == "checkout_session_id" {
+		details.Fields = []string{"checkout_session_token"}
+	}
+
 	if code == cerr.CodeInternalError {
 		messageKey = cerr.DefaultMessageKey(cerr.CodeInternalError)
 		details = emptyDetails()
+	}
+
+	if statusCode == http.StatusTooManyRequests && details.RetryAfterSeconds != nil && *details.RetryAfterSeconds > 0 {
+		c.Header("Retry-After", strconv.Itoa(*details.RetryAfterSeconds))
 	}
 
 	c.JSON(

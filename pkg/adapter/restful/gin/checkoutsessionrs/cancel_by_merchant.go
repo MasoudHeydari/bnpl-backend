@@ -1,0 +1,66 @@
+package checkoutsessionrs
+
+import (
+	"github.com/gin-gonic/gin"
+	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
+)
+
+// CancelByMerchant handles POST /api/v1/partner/checkout-sessions/{checkout_session_token}/cancel.
+//
+//	@Summary		Cancel partner checkout session
+//	@Description	Idempotently cancels an open checkout owned by the merchant. A checkout with submitted or ambiguous payment cannot be canceled until Financial Core resolves it.
+//	@Tags			Checkout Sessions
+//	@Produce		json
+//	@Param			X-Terminal-Id		header		string				true	"Public numeric terminal identifier of the partner"
+//	@Param			X-API-Key			header		string				true	"Secret API key of the partner terminal"
+//	@Param			X-Trace-Id			header		string				false	"Optional; reused when present otherwise generated. Always returned."
+//	@Param			X-Request-Id		header		string				false	"Optional; reused when present otherwise generated. Always returned."
+//	@Param			X-Correlation-Id	header		string				false	"Optional; reused when present otherwise generated. Always returned."
+//	@Param			checkout_session_token	path		string				true	"Public checkout session token (cs_<64 hex>)"
+//	@Success		200					{object}	checkoutprojection.CancelSuccessSchema	"Success"
+//	@Failure		400					{object}	serdser.ErrorResponse
+//	@Failure		401					{object}	serdser.ErrorResponse
+//	@Failure		403					{object}	serdser.ErrorResponse
+//	@Failure		404					{object}	serdser.ErrorResponse
+//	@Failure		409					{object}	serdser.ErrorResponse
+//	@Failure		500					{object}	serdser.ErrorResponse
+//	@Header			200					{string}	X-Trace-Id			"Always set: reuse inbound value or generate"
+//	@Header			200					{string}	X-Request-Id		"Always set: reuse inbound value or generate"
+//	@Header			200					{string}	X-Correlation-Id	"Always set: reuse inbound value or generate"
+//	@Header			400					{string}	X-Trace-Id			"Always set: reuse inbound value or generate"
+//	@Header			400					{string}	X-Request-Id		"Always set: reuse inbound value or generate"
+//	@Header			400					{string}	X-Correlation-Id	"Always set: reuse inbound value or generate"
+//	@Header			401					{string}	X-Trace-Id			"Always set: reuse inbound value or generate"
+//	@Header			401					{string}	X-Request-Id		"Always set: reuse inbound value or generate"
+//	@Header			401					{string}	X-Correlation-Id	"Always set: reuse inbound value or generate"
+//	@Header			403					{string}	X-Trace-Id			"Always set: reuse inbound value or generate"
+//	@Header			403					{string}	X-Request-Id		"Always set: reuse inbound value or generate"
+//	@Header			403					{string}	X-Correlation-Id	"Always set: reuse inbound value or generate"
+//	@Header			404					{string}	X-Trace-Id			"Always set: reuse inbound value or generate"
+//	@Header			404					{string}	X-Request-Id		"Always set: reuse inbound value or generate"
+//	@Header			404					{string}	X-Correlation-Id	"Always set: reuse inbound value or generate"
+//	@Header			409					{string}	X-Trace-Id			"Always set: reuse inbound value or generate"
+//	@Header			409					{string}	X-Request-Id		"Always set: reuse inbound value or generate"
+//	@Header			409					{string}	X-Correlation-Id	"Always set: reuse inbound value or generate"
+//	@Header			500					{string}	X-Trace-Id			"Always set: reuse inbound value or generate"
+//	@Header			500					{string}	X-Request-Id		"Always set: reuse inbound value or generate"
+//	@Header			500					{string}	X-Correlation-Id	"Always set: reuse inbound value or generate"
+//	@Security		TerminalID && TerminalAPIKey
+//	@Router			/api/v1/partner/checkout-sessions/{checkout_session_token}/cancel [post]
+func (rs *resource) CancelByMerchant(c *gin.Context) {
+	input, ok := toCancelByMerchantInput(c)
+	if !ok {
+		return
+	}
+
+	output, err := rs.checkoutSession.CancelByMerchant(
+		c.Request.Context(),
+		input,
+	)
+	if err != nil {
+		serdser.SerErr(c, err)
+		return
+	}
+
+	serCancel(c, output)
+}

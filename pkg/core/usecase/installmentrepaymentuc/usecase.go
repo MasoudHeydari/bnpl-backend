@@ -18,24 +18,27 @@ import (
 // definition lives in model.InstallmentRepaymentPaymentSessionTTL.
 const DefaultPaymentSessionTTL = model.InstallmentRepaymentPaymentSessionTTL
 
-// UseCase orchestrates customer-initiated installment repayment.
+// UseCase orchestrates installment repayment initiated by the debtor customer
+// or, on the debtor's behalf, by an operator of a business partner payer.
 type UseCase struct {
-	pool                  repo.Pool
-	customerProfile       repo.CustomerProfile
-	merchantProfile       repo.MerchantProfile
-	contract              repo.Contract
-	installment           repo.Installment
-	installmentCharge     repo.InstallmentCharge
-	paymentAttempt        repo.PaymentAttempt
-	outbox                repo.Outbox
-	checkoutPaymentClient extcheckoutpayment.Client
-	clock                 clock.Clock
-	logger                log.Logger
-	observer              Observer
-	auditDestination      string
-	idGenerator           identifier.Generator
-	paymentReturnURL      string
-	paymentSessionTTL     time.Duration
+	pool                      repo.Pool
+	customerProfile           repo.CustomerProfile
+	merchantProfile           repo.MerchantProfile
+	contract                  repo.Contract
+	installment               repo.Installment
+	installmentCharge         repo.InstallmentCharge
+	paymentAttempt            repo.PaymentAttempt
+	outbox                    repo.Outbox
+	businessPartnerObligation repo.BusinessPartnerObligation
+	paymentAttemptPayer       repo.PaymentAttemptPayer
+	checkoutPaymentClient     extcheckoutpayment.Client
+	clock                     clock.Clock
+	logger                    log.Logger
+	observer                  Observer
+	auditDestination          string
+	idGenerator               identifier.Generator
+	paymentReturnURL          string
+	paymentSessionTTL         time.Duration
 }
 
 // New constructs an installment repayment use case.
@@ -48,6 +51,8 @@ func New(
 	installmentCharge repo.InstallmentCharge,
 	paymentAttempt repo.PaymentAttempt,
 	outbox repo.Outbox,
+	businessPartnerObligation repo.BusinessPartnerObligation,
+	paymentAttemptPayer repo.PaymentAttemptPayer,
 	checkoutPaymentClient extcheckoutpayment.Client,
 	clk clock.Clock,
 	logger log.Logger,
@@ -90,6 +95,14 @@ func New(
 		return nil, fmt.Errorf("%s: outbox repository is required", op)
 	}
 
+	if businessPartnerObligation == nil {
+		return nil, fmt.Errorf("%s: business partner obligation repository is required", op)
+	}
+
+	if paymentAttemptPayer == nil {
+		return nil, fmt.Errorf("%s: payment attempt payer repository is required", op)
+	}
+
 	if checkoutPaymentClient == nil {
 		return nil, fmt.Errorf("%s: checkout payment client is required", op)
 	}
@@ -119,21 +132,23 @@ func New(
 	}
 
 	return &UseCase{
-		pool:                  pool,
-		customerProfile:       customerProfile,
-		merchantProfile:       merchantProfile,
-		contract:              contractRepo,
-		installment:           installment,
-		installmentCharge:     installmentCharge,
-		paymentAttempt:        paymentAttempt,
-		outbox:                outbox,
-		checkoutPaymentClient: checkoutPaymentClient,
-		clock:                 clk,
-		logger:                logger,
-		observer:              observer,
-		auditDestination:      auditDestination,
-		idGenerator:           idGenerator,
-		paymentReturnURL:      strings.TrimSpace(paymentReturnURL),
-		paymentSessionTTL:     DefaultPaymentSessionTTL,
+		pool:                      pool,
+		customerProfile:           customerProfile,
+		merchantProfile:           merchantProfile,
+		contract:                  contractRepo,
+		installment:               installment,
+		installmentCharge:         installmentCharge,
+		paymentAttempt:            paymentAttempt,
+		outbox:                    outbox,
+		businessPartnerObligation: businessPartnerObligation,
+		paymentAttemptPayer:       paymentAttemptPayer,
+		checkoutPaymentClient:     checkoutPaymentClient,
+		clock:                     clk,
+		logger:                    logger,
+		observer:                  observer,
+		auditDestination:          auditDestination,
+		idGenerator:               idGenerator,
+		paymentReturnURL:          strings.TrimSpace(paymentReturnURL),
+		paymentSessionTTL:         DefaultPaymentSessionTTL,
 	}, nil
 }

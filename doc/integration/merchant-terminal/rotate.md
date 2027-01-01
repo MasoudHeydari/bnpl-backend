@@ -10,9 +10,9 @@
 
 | | |
 | --- | --- |
-| Method / Path | `POST /api/v1/merchant/terminal/credentials/rotate` |
+| Method / Path | `POST /api/v1/merchant/outlets/{external_outlet_id}/terminal/credentials/rotate` |
 | Auth | Gateway JWT → `external_merchant_id` |
-| Permission | `bnpl:merchant-terminals:manage:merchant` |
+| Permission | `bnpl:merchantterminals:manage:merchant` |
 | Header الزامی | `Idempotency-Key` |
 | Body اختیاری | `{"grace_period_seconds": 3600}` |
 
@@ -22,7 +22,7 @@
 | --- | --- |
 | Body خالی / بدون فیلد | `DefaultGrace` (local: **۲۴ ساعت**) |
 | `grace_period_seconds: N` | `N` ثانیه، باید `0 ≤ N ≤ MaxGrace` (local max: **۱۶۸ ساعت**) |
-| `0` | کلید قبلی **فوراً** `retired` می‌شود؛ در پاسخ `retiring` نیست |
+| `0` | کلید قبلی **فوراً** `retired` می‌شود؛ در پاسخ `retiring_credential` نیست |
 
 حذف فیلد و ارسال صریح همان Default از نظر Idempotency یک درخواست محسوب می‌شوند (fingerprint روی effective grace است).
 
@@ -75,7 +75,7 @@ sequenceDiagram
   "credential_version": 2,
   "api_key": "bnpl_…",
   "activated_at": "2026-08-10T12:00:00Z",
-  "retiring": {
+  "retiring_credential": {
     "credential_id": "…",
     "version": 1,
     "retire_at": "2026-08-11T12:00:00Z"

@@ -1,0 +1,33 @@
+syntax = "proto3";
+
+package parstis.merchant.reference.v1;
+
+option java_package = "ir.parstis.merchant.contracts.reference.v1";
+option java_multiple_files = true;
+option go_package = "parstis/merchant/reference/v1;referencev1";
+
+// Proposed Merchant Reference extension for stable presence identities.
+//
+// Presence is owned by Merchant Service. BNPL projects a minimal local copy
+// and fails closed when a presence cannot be attributed to the requested
+// merchant and outlet. This file is a contract proposal; generate into
+// gen/proto only after Merchant Service ships the RPC.
+service MerchantPresenceService {
+  rpc GetPresence(GetPresenceRequest) returns (PresenceReference);
+}
+
+message GetPresenceRequest {
+  string merchant_id = 1;
+  string presence_id = 2;
+}
+
+message PresenceReference {
+  string presence_id = 1;
+  string merchant_id = 2;
+  string outlet_id = 3;
+  // PHYSICAL or VIRTUAL sales surface (OutletPresence).
+  OutletPresence kind = 4;
+  OperationalStatus status = 5;
+  string display_name = 6;
+  int64 aggregate_version = 7;
+}

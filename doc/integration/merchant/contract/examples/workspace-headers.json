@@ -1,0 +1,17 @@
+{
+  "all": {
+    "x-auth-merchant-id": "c4f139c9-8a44-42dd-9aad-6a0f60200b6d",
+    "x-auth-outlet-scope": "ALL_OUTLETS",
+    "x-auth-outlet-ids": "[]"
+  },
+  "selected": {
+    "x-auth-merchant-id": "c4f139c9-8a44-42dd-9aad-6a0f60200b6d",
+    "x-auth-outlet-scope": "SELECTED_OUTLETS",
+    "x-auth-outlet-ids": "[\"30ab606c-469f-4c4d-8fed-8a557c65bafe\"]"
+  },
+  "none": {
+    "x-auth-merchant-id": "c4f139c9-8a44-42dd-9aad-6a0f60200b6d",
+    "x-auth-outlet-scope": "SELECTED_OUTLETS",
+    "x-auth-outlet-ids": "[]"
+  }
+}

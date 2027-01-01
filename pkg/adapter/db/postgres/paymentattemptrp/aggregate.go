@@ -123,6 +123,7 @@ func CreateCheckoutWithItems[Q postgres.Queryer](
 	failureReturnURL string,
 	cancelReturnURL string,
 	items []model.PaymentAttemptItem,
+	retryOf *model.PaymentAttemptID,
 	createdAt time.Time,
 	updatedAt time.Time,
 ) (model.PaymentAttempt, error) {
@@ -142,6 +143,7 @@ func CreateCheckoutWithItems[Q postgres.Queryer](
 		successReturnURL,
 		failureReturnURL,
 		cancelReturnURL,
+		retryOf,
 		createdAt,
 		updatedAt,
 	)
@@ -222,6 +224,13 @@ func CreateWithItems[Q postgres.Queryer](
 }
 
 // HasBlockingAttemptForContract reports whether the contract has a blocking payment attempt.
+const blockingAttemptForContractPredicate = `
+	  AND (state IN ($2, $3, $4, $5) OR (state IN ('failed','canceled','expired') AND NOT financial_outcome_resolved AND NOT (
+      (state = 'canceled' AND purpose = 'installment_repayment' AND failure_code = 'session_creation_retry_exhausted' AND submitted_at IS NULL AND (payment_url IS NULL OR btrim(payment_url) = ''))
+      OR (state = 'expired' AND purpose = 'installment_repayment' AND submitted_at IS NULL AND (payment_url IS NULL OR btrim(payment_url) = '') AND (financial_payment_session_id IS NULL OR btrim(financial_payment_session_id) = ''))
+    )))
+`
+
 func HasBlockingAttemptForContract[Q postgres.Queryer](
 	ctx context.Context,
 	q Q,
@@ -231,12 +240,7 @@ func HasBlockingAttemptForContract[Q postgres.Queryer](
 SELECT EXISTS (
 	SELECT 1
 	FROM payment_attempts
-	WHERE contract_id = $1
-	  AND (state IN ($2, $3, $4, $5) OR (state IN ('failed','canceled','expired') AND NOT financial_outcome_resolved AND NOT (
-      (state = 'canceled' AND purpose = 'installment_repayment' AND failure_code = 'session_creation_retry_exhausted' AND submitted_at IS NULL AND (payment_url IS NULL OR btrim(payment_url) = ''))
-      OR (state = 'expired' AND purpose = 'installment_repayment' AND submitted_at IS NULL AND (payment_url IS NULL OR btrim(payment_url) = '') AND (financial_payment_session_id IS NULL OR btrim(financial_payment_session_id) = ''))
-    )))
-) AS exists
+	WHERE contract_id = $1` + blockingAttemptForContractPredicate + `) AS exists
 `
 
 	type result struct {

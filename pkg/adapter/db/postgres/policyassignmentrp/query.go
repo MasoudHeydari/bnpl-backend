@@ -36,7 +36,7 @@ func GetActive[Q postgres.Queryer](
 ) (model.PolicyAssignment, error) {
 	const query = `SELECT` + policyAssignmentColumns + `
 FROM policy_assignments
-WHERE subject_type = $1
+WHERE managed_version_id IS NULL AND subject_type = $1
   AND subject_id = $2
   AND policy_family = $3
   AND valid_from <= $4
@@ -66,7 +66,7 @@ func LockActive[Q postgres.Queryer](
 ) (model.PolicyAssignment, error) {
 	const query = `SELECT` + policyAssignmentColumns + `
 FROM policy_assignments
-WHERE subject_type = $1
+WHERE managed_version_id IS NULL AND subject_type = $1
   AND subject_id = $2
   AND policy_family = $3
   AND valid_from <= $4
@@ -164,6 +164,7 @@ func CloseActive[Q postgres.Queryer](
 UPDATE policy_assignments
 SET valid_until = $2, updated_at = $3
 WHERE id = $1
+  AND managed_version_id IS NULL
   AND valid_until IS NULL
 RETURNING` + policyAssignmentColumns
 

@@ -72,14 +72,14 @@ func lifecycleAuditInstallment(
 	status model.InstallmentStatus,
 	dueAt time.Time,
 ) model.Installment {
-	branchID := model.MerchantBranchProfileID(uuid.New())
+	branchID := model.MerchantOutletID(uuid.New())
 	return model.Installment{
 		ID:                      model.InstallmentID(uuid.New()),
 		DecisionID:              model.DecisionID(uuid.New()),
 		ContractID:              &contractID,
 		CustomerID:              model.CustomerID(uuid.New()),
 		MerchantProfileID:       model.MerchantProfileID(uuid.New()),
-		MerchantBranchProfileID: &branchID,
+		MerchantOutletID: &branchID,
 		InstallmentOrder:        2,
 		Currency:                model.IRRCurrency,
 		PrincipalAmountMinor:    1_000_000,

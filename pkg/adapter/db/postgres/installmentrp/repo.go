@@ -54,6 +54,13 @@ func (q connQueryer) ListByDecisionID(
 	return ListByDecisionID(ctx, q.Conn, decisionID)
 }
 
+func (q connQueryer) ListUnpaidByContractIDs(
+	ctx context.Context,
+	contractIDs []model.ContractID,
+) ([]model.Installment, error) {
+	return ListUnpaidByContractIDs(ctx, q.Conn, contractIDs)
+}
+
 func (q connQueryer) ListUnpaidByCustomerID(
 	ctx context.Context,
 	customerID model.CustomerID,
@@ -145,6 +152,13 @@ func (q txQueryer) ListByDecisionID(
 	return ListByDecisionID(ctx, q.Tx, decisionID)
 }
 
+func (q txQueryer) ListUnpaidByContractIDs(
+	ctx context.Context,
+	contractIDs []model.ContractID,
+) ([]model.Installment, error) {
+	return ListUnpaidByContractIDs(ctx, q.Tx, contractIDs)
+}
+
 func (q txQueryer) ListUnpaidByCustomerID(
 	ctx context.Context,
 	customerID model.CustomerID,
@@ -210,6 +224,10 @@ func (q txQueryer) ListReminderCandidatePage(
 		customerLimit,
 		businessTimezone,
 	)
+}
+
+func (q txQueryer) LockByIDs(ctx context.Context, ids []model.InstallmentID) ([]model.Installment, error) {
+	return LockByIDs(ctx, q.Tx, ids)
 }
 
 func (q txQueryer) LockByID(
@@ -305,7 +323,7 @@ func (q txQueryer) Create(
 	contractID *model.ContractID,
 	customerID model.CustomerID,
 	merchantProfileID model.MerchantProfileID,
-	merchantBranchProfileID *model.MerchantBranchProfileID,
+	merchantOutletID *model.MerchantOutletID,
 	installmentOrder int,
 	currency model.Currency,
 	principalAmountMinor uint64,
@@ -330,7 +348,7 @@ func (q txQueryer) Create(
 		contractID,
 		customerID,
 		merchantProfileID,
-		merchantBranchProfileID,
+		merchantOutletID,
 		installmentOrder,
 		currency,
 		principalAmountMinor,
@@ -419,4 +437,11 @@ func (q txQueryer) ExpireOfferedByContractID(
 	updatedAt time.Time,
 ) (int64, error) {
 	return ExpireOfferedByContractID(ctx, q.Tx, contractID, updatedAt)
+}
+
+func (q txQueryer) CancelUnpaidByContractID(ctx context.Context, id model.ContractID, at time.Time) (int64, error) {
+	return CancelUnpaidByContractID(ctx, q.Tx, id, at)
+}
+func (q txQueryer) HasUnreleasedRepaymentClaims(ctx context.Context, id model.ContractID) (bool, error) {
+	return HasUnreleasedRepaymentClaims(ctx, q.Tx, id)
 }

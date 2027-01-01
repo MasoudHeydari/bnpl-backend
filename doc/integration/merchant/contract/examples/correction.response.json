@@ -1,0 +1,18 @@
+{
+  "data": {
+    "request_id": "0bb456eb-945a-401d-b5d7-d51a974a7426",
+    "code": "bnpl",
+    "status": "REQUESTED",
+    "owner_version": 2,
+    "external_account_reference": null,
+    "issues": [],
+    "credential_management_owner": "bnpl",
+    "declaration_revision": 2,
+    "self_declaration": {
+      "max_amount_minor": 50000000,
+      "currency": "IRR",
+      "max_tenure_months": 4
+    },
+    "aggregate_version": 5
+  }
+}

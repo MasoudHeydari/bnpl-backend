@@ -6,20 +6,32 @@ import (
 	"strings"
 	"time"
 
+	"github.com/google/uuid"
+
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres"
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/pagination"
 )
 
-const contractColumns = `
+const contractColumnsBase = `
 	id,
 	decision_id,
 	checkout_key,
 	customer_id,
 	credit_account_id,
+	credit_owner_id,
 	merchant_profile_id,
-	merchant_branch_profile_id,
+	merchant_outlet_id,
+	point_checkout_session_id,
+	purchase_channel,
+	credit_kind,
+	financing_plan_version_id,
+	financing_plan_code,
+	agreement_id,
+	guarantee_agreement_id,
+	agreement_template_id,
+	agreement_template_version,
 	currency,
 	requested_amount_minor,
 	approved_financed_amount_minor,
@@ -56,6 +68,14 @@ const contractColumns = `
 	updated_at
 `
 
+// Every row scanned as model.Contract has the same named columns. Mutation
+// paths do not need to join financing plans to populate the read projection.
+const contractColumns = contractColumnsBase + `,
+	0 AS plan_version,
+	0 AS plan_installment_count,
+	false AS plan_initial_payment
+`
+
 // Create inserts a contract row and returns the persisted row.
 func Create[Q postgres.Queryer](
 	ctx context.Context,
@@ -65,7 +85,12 @@ func Create[Q postgres.Queryer](
 	customerID model.CustomerID,
 	creditAccountID model.CreditAccountID,
 	merchantProfileID model.MerchantProfileID,
-	merchantBranchProfileID *model.MerchantBranchProfileID,
+	merchantOutletID *model.MerchantOutletID,
+	purchaseChannel model.PurchaseChannel,
+	creditKind model.CreditKind,
+	financingPlanVersionID model.FinancingPlanVersionID,
+	financingPlanCode string,
+	agreementFreeze model.CheckoutAgreementFreeze,
 	currency model.Currency,
 	requestedAmountMinor uint64,
 	approvedFinancedAmountMinor uint64,
@@ -78,12 +103,49 @@ func Create[Q postgres.Queryer](
 	createdAt time.Time,
 	updatedAt time.Time,
 ) (model.Contract, bool, error) {
+	const op = "contractrp.Create"
+
 	if err := postgres.RequiredTimes(map[string]time.Time{
 		"expires_at": expiresAt,
 		"created_at": createdAt,
 		"updated_at": updatedAt,
 	}); err != nil {
 		return model.Contract{}, false, err
+	}
+
+	if !purchaseChannel.IsValid() {
+		return model.Contract{}, false, cerr.InvalidArgument(
+			fmt.Errorf("%s: unsupported purchase channel %q", op, purchaseChannel),
+			map[string]any{"purchase_channel": purchaseChannel},
+		)
+	}
+
+	if !creditKind.IsValid() {
+		return model.Contract{}, false, cerr.InvalidArgument(
+			fmt.Errorf("%s: unsupported credit kind %q", op, creditKind),
+			map[string]any{"credit_kind": creditKind},
+		)
+	}
+
+	if financingPlanVersionID.IsZero() {
+		return model.Contract{}, false, cerr.InvalidArgument(
+			fmt.Errorf("%s: financing plan version id is required", op),
+			nil,
+		)
+	}
+
+	if err := model.ValidateFinancingPlanCode(financingPlanCode); err != nil {
+		return model.Contract{}, false, cerr.InvalidArgument(
+			fmt.Errorf("%s: financing plan code: %w", op, err),
+			nil,
+		)
+	}
+
+	if err := agreementFreeze.Validate(); err != nil {
+		return model.Contract{}, false, cerr.InvalidArgument(
+			fmt.Errorf("%s: agreement freeze: %w", op, err),
+			nil,
+		)
 	}
 
 	const query = `
@@ -93,7 +155,16 @@ INSERT INTO contracts (
 	customer_id,
 	credit_account_id,
 	merchant_profile_id,
-	merchant_branch_profile_id,
+	merchant_outlet_id,
+	point_checkout_session_id,
+	purchase_channel,
+	credit_kind,
+	financing_plan_version_id,
+	financing_plan_code,
+	agreement_id,
+	guarantee_agreement_id,
+	agreement_template_id,
+	agreement_template_version,
 	currency,
 	requested_amount_minor,
 	approved_financed_amount_minor,
@@ -106,7 +177,9 @@ INSERT INTO contracts (
 	created_at,
 	updated_at
 )
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
+VALUES ($1, $2, $3, $4, $5, $6,
+	(SELECT checkout_session_id FROM checkout_point_decision_sources WHERE decision_id = $1),
+	$7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25)
 ON CONFLICT DO NOTHING
 RETURNING` + contractColumns
 
@@ -120,7 +193,15 @@ RETURNING` + contractColumns
 		customerID,
 		creditAccountID,
 		merchantProfileID,
-		merchantBranchProfileID,
+		merchantOutletID,
+		purchaseChannel,
+		creditKind,
+		financingPlanVersionID,
+		financingPlanCode,
+		agreementFreeze.AgreementID,
+		postgres.Nullable(agreementFreeze.GuaranteeAgreementID),
+		agreementFreeze.AgreementTemplateID,
+		agreementFreeze.AgreementTemplateVersion,
 		currency,
 		requestedAmountMinor,
 		approvedFinancedAmountMinor,
@@ -149,10 +230,15 @@ func BindMerchantEntitlementIfAbsent[Q postgres.Queryer](
 	ctx context.Context,
 	q Q,
 	id model.ContractID,
-	merchantEntitlementID string,
+	merchantEntitlementID model.ExternalMerchantEntitlementID,
 	updatedAt time.Time,
 ) (model.Contract, error) {
 	const op = "contractrp.BindMerchantEntitlementIfAbsent"
+
+	if merchantEntitlementID.IsZero() {
+		return model.Contract{}, cerr.InvalidArgument(fmt.Errorf("%s: merchant entitlement id is required", op))
+	}
+
 	const query = `
 UPDATE contracts
 SET financial_merchant_entitlement_id = $2, updated_at = $3
@@ -213,6 +299,22 @@ RETURNING` + contractColumns
 }
 
 // GetByID returns a contract by id.
+// GetByIDs reads only the requested contracts.
+func GetByIDs[Q postgres.Queryer](ctx context.Context, q Q, ids []model.ContractID) ([]model.Contract, error) {
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	const query = `SELECT` + contractColumns + ` FROM contracts WHERE id=ANY($1) ORDER BY id`
+	return postgres.QueryAll[model.Contract](ctx, q, "get contracts by ids", query, ids)
+}
+
+// GetByCheckoutPaymentIDAndCustomerID returns a contract through the indexed
+// derived logical payment identifier without accepting unscoped identifiers.
+func GetByCheckoutPaymentIDAndCustomerID[Q postgres.Queryer](ctx context.Context, q Q, id uuid.UUID, customerID model.CustomerID) (model.Contract, error) {
+	const query = `SELECT` + contractColumns + ` FROM contracts WHERE checkout_payment_id=$1 AND customer_id=$2`
+	return postgres.QueryOne[model.Contract](ctx, q, "get owned contract by checkout payment id", query, id, customerID)
+}
+
 func GetByID[Q postgres.Queryer](
 	ctx context.Context,
 	q Q,
@@ -232,6 +334,23 @@ WHERE id = $1
 	)
 }
 
+// These customer read models resolve the exact version FK, not the active
+// version of the plan or a plan inferred from the number of installments.
+const customerContractPlanColumns = `,
+	COALESCE(plan_version, 0) AS plan_version,
+	COALESCE(plan_installment_count, 0) AS plan_installment_count,
+	COALESCE(plan_initial_payment, false) AS plan_initial_payment
+`
+
+const customerContractPlanJoin = `
+LEFT JOIN LATERAL (
+	SELECT v.version AS plan_version, v.installment_count AS plan_installment_count,
+	       v.initial_payment_required AS plan_initial_payment
+	FROM financing_plan_versions v
+	WHERE v.id = contracts.financing_plan_version_id
+) frozen_plan ON true
+`
+
 // GetByIDAndCustomerID returns a contract owned by the given customer profile.
 func GetByIDAndCustomerID[Q postgres.Queryer](
 	ctx context.Context,
@@ -239,8 +358,8 @@ func GetByIDAndCustomerID[Q postgres.Queryer](
 	id model.ContractID,
 	customerID model.CustomerID,
 ) (model.Contract, error) {
-	const query = `SELECT` + contractColumns + `
-FROM contracts
+	const query = `SELECT` + contractColumnsBase + customerContractPlanColumns + `
+FROM contracts` + customerContractPlanJoin + `
 WHERE id = $1
   AND customer_id = $2
 `
@@ -302,8 +421,8 @@ func ListActiveByCustomerID[Q postgres.Queryer](
 	limitSQL, limitArgs := postgres.Limit(page.Limit, len(args)+1)
 	args = append(args, limitArgs...)
 
-	query := `SELECT` + contractColumns + `
-FROM contracts
+	query := `SELECT` + contractColumnsBase + customerContractPlanColumns + `
+FROM contracts` + customerContractPlanJoin + `
 WHERE ` + strings.Join(conditions, `
   AND `) + `
 ORDER BY created_at DESC, id DESC
@@ -316,119 +435,6 @@ ORDER BY created_at DESC, id DESC
 		query,
 		args...,
 	)
-}
-
-// ListActiveByMerchantProfileID returns current contracts (active or canceling)
-// for a merchant profile using keyset pagination ordered by created_at DESC, id DESC.
-func ListActiveByMerchantProfileID[Q postgres.Queryer](
-	ctx context.Context,
-	q Q,
-	merchantProfileID model.MerchantProfileID,
-	page pagination.KeysetRequest,
-) ([]model.Contract, error) {
-	page.Order = pagination.OrderDesc
-	page.Normalize()
-	if err := page.Validate(); err != nil {
-		return nil, cerr.InvalidArgument(err)
-	}
-
-	args := []any{merchantProfileID, model.ActiveContractStatus, model.CancelingContractStatus}
-	var conditions []string
-	conditions = append(conditions, "merchant_profile_id = $1", "status IN ($2, $3)")
-
-	keysetWhere, keysetArgs, err := postgres.KeysetWhere("created_at", "id", page, len(args)+1)
-	if err != nil {
-		return nil, cerr.InvalidArgument(err)
-	}
-
-	if keysetWhere != "" {
-		conditions = append(conditions, keysetWhere)
-		args = append(args, keysetArgs...)
-	}
-
-	limitSQL, limitArgs := postgres.Limit(page.Limit, len(args)+1)
-	args = append(args, limitArgs...)
-
-	query := `SELECT` + contractColumns + `
-FROM contracts
-WHERE ` + strings.Join(conditions, `
-  AND `) + `
-ORDER BY created_at DESC, id DESC
-` + limitSQL
-
-	return postgres.QueryAll[model.Contract](
-		ctx,
-		q,
-		"list active contracts by merchant profile id",
-		query,
-		args...,
-	)
-}
-
-// ListActiveByMerchantProfileIDOffset returns one page of current contracts
-// (active or canceling) for a merchant profile using page/limit offset pagination.
-func ListActiveByMerchantProfileIDOffset[Q postgres.Queryer](
-	ctx context.Context,
-	q Q,
-	merchantProfileID model.MerchantProfileID,
-	page pagination.OffsetRequest,
-) ([]model.Contract, error) {
-	page.Order = pagination.OrderDesc
-	page.Sort = pagination.DefaultSort
-	page.Normalize()
-
-	args := []any{merchantProfileID, model.ActiveContractStatus, model.CancelingContractStatus}
-	limitOffsetSQL, limitOffsetArgs := postgres.LimitOffset(page, len(args)+1)
-	args = append(args, limitOffsetArgs...)
-
-	query := `SELECT` + contractColumns + `
-FROM contracts
-WHERE merchant_profile_id = $1
-  AND status IN ($2, $3)
-ORDER BY created_at DESC, id DESC
-` + limitOffsetSQL
-
-	return postgres.QueryAll[model.Contract](
-		ctx,
-		q,
-		"list active contracts by merchant profile id offset",
-		query,
-		args...,
-	)
-}
-
-// CountActiveByMerchantProfileID returns the number of current contracts
-// (active or canceling) for a merchant profile.
-func CountActiveByMerchantProfileID[Q postgres.Queryer](
-	ctx context.Context,
-	q Q,
-	merchantProfileID model.MerchantProfileID,
-) (int64, error) {
-	const query = `
-SELECT COUNT(*) AS count
-FROM contracts
-WHERE merchant_profile_id = $1
-  AND status IN ($2, $3)
-`
-
-	type countRow struct {
-		Count int64 `db:"count"`
-	}
-
-	row, err := postgres.QueryOne[countRow](
-		ctx,
-		q,
-		"count active contracts by merchant profile id",
-		query,
-		merchantProfileID,
-		model.ActiveContractStatus,
-		model.CancelingContractStatus,
-	)
-	if err != nil {
-		return 0, err
-	}
-
-	return row.Count, nil
 }
 
 // GetByDecisionID returns a contract by decision id.
@@ -472,6 +478,15 @@ WHERE checkout_key = $1
 }
 
 // LockByID returns and locks a contract row for update.
+// LockByIDs locks contracts in stable identifier order.
+func LockByIDs[Q postgres.Queryer](ctx context.Context, q Q, ids []model.ContractID) ([]model.Contract, error) {
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	const query = `SELECT` + contractColumns + ` FROM contracts WHERE id=ANY($1) ORDER BY id FOR UPDATE`
+	return postgres.QueryAll[model.Contract](ctx, q, "lock contracts by ids", query, ids)
+}
+
 func LockByID[Q postgres.Queryer](
 	ctx context.Context,
 	q Q,
@@ -850,7 +865,8 @@ WHERE c.status = $1
       ELSE c.expires_at
     END + ($2::bigint * interval '1 microsecond')
   ) <= $3
-ORDER BY c.expires_at ASC, c.created_at ASC
+  AND ` + pointPreConfirmationExpiryPredicate + `
+ORDER BY c.expires_at ASC, c.created_at ASC, c.id ASC
 LIMIT $4
 FOR UPDATE SKIP LOCKED
 `
@@ -993,8 +1009,8 @@ SET
 	cancellation_request_fingerprint = $5,
 	cancellation_requested_at = $6,
 	cancellation_financial_core_idempotency_key = $7,
-	cancellation_tenant_id = $8,
-	cancellation_context_id = $9,
+	cancellation_tenant_id = NULLIF($8::uuid,'00000000-0000-0000-0000-000000000000'::uuid),
+	cancellation_context_id = NULLIF($9::uuid,'00000000-0000-0000-0000-000000000000'::uuid),
 	cancellation_financial_core_accepted_at = NULL,
 	updated_at = $10
 WHERE id = $1
@@ -1055,6 +1071,7 @@ func MarkCanceledAfterCancellation[Q postgres.Queryer](
 UPDATE contracts
 SET
 	status = $2,
+	remaining_principal_amount_minor = 0,
 	canceled_at = COALESCE(canceled_at, $3),
 	cancellation_financial_core_accepted_at = COALESCE(cancellation_financial_core_accepted_at, $3),
 	updated_at = $4
@@ -1172,7 +1189,8 @@ WHERE c.status = $1
       ELSE c.expires_at
     END + ($2::bigint * interval '1 microsecond')
   ) <= $3
-ORDER BY c.expires_at ASC, c.created_at ASC
+  AND ` + pointPreConfirmationExpiryPredicate + `
+ORDER BY c.expires_at ASC, c.created_at ASC, c.id ASC
 LIMIT $4
 `
 

@@ -2,6 +2,7 @@ package repo
 
 import (
 	"context"
+	"encoding/json"
 	"time"
 
 	"github.com/google/uuid"
@@ -10,8 +11,36 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/pagination"
 )
 
-// PaymentAttemptQueryer defines read-only payment attempt operations.
+// InstallmentPaymentHistoryRow is a read projection, not a PaymentAttempt.
+// Collection IDs and settlement IDs refer only to durable local BNPL records.
+type InstallmentPaymentHistoryRow struct {
+	ID            uuid.UUID                         `db:"id"`
+	RecordType    model.PaymentHistoryRecordType    `db:"record_type"`
+	CollectionID  *uuid.UUID                        `db:"collection_id"`
+	ReceiptID     *uuid.UUID                        `db:"receipt_id"`
+	ContractID    model.ContractID                  `db:"contract_id"`
+	InstallmentID model.InstallmentID               `db:"installment_id"`
+	AmountMinor   uint64                            `db:"amount_minor"`
+	Currency      model.Currency                    `db:"currency"`
+	Purpose       model.FinancialCorePaymentPurpose `db:"purpose"`
+	State         model.PaymentAttemptState         `db:"state"`
+	CompletedAt   *time.Time                        `db:"completed_at"`
+	CreatedAt     time.Time                         `db:"created_at"`
+}
+
+// PaymentAttemptQueryer defines read-only payment attempt and history operations.
 type PaymentAttemptQueryer interface {
+	// GetByContractIDAndPurposeWithItems returns the payment attempt for a contract purpose.
+	GetByContractIDAndPurposeWithItems(
+		ctx context.Context,
+		contractID model.ContractID,
+		purpose model.FinancialCorePaymentPurpose,
+	) (model.PaymentAttempt, error)
+
+	// HasCheckoutPositiveEvidence reports whether any attempt on the exact
+	// stable checkout debt has positive or committed accounting evidence.
+	HasCheckoutPositiveEvidence(ctx context.Context, id model.PaymentAttemptID) (bool, error)
+
 	// GetByInstallmentIDAndIdempotencyKey returns a payment attempt by installment and key.
 	GetByInstallmentIDAndIdempotencyKey(
 		ctx context.Context,
@@ -26,26 +55,23 @@ type PaymentAttemptQueryer interface {
 	) (model.PaymentAttempt, error)
 
 	// ListFinalizedInstallmentPaymentsByCustomerID returns finalized installment
-	// payment attempts owned by the customer, newest first (created_at DESC, id DESC).
-	//
-	// Only states succeeded, failed, and canceled are included, and only purposes
-	// checkout_first_installment and installment_repayment. Ownership is resolved by
-	// joining installments.customer_id.
+	// payment attempts and committed Collection allocations owned by the customer,
+	// newest first (created_at DESC, id DESC). Pending Collection claims never
+	// appear as successful history. No provider identifiers are exposed.
 	ListFinalizedInstallmentPaymentsByCustomerID(
 		ctx context.Context,
 		customerID model.CustomerID,
 		page pagination.KeysetRequest,
-	) ([]model.PaymentAttempt, error)
+	) ([]InstallmentPaymentHistoryRow, error)
 
-	// ListInstallmentIDsWithNonTerminalAttempts returns the subset of
-	// installmentIDs owned by customerID that currently have a non-terminal
-	// payment attempt (created, submitted, or reconciliation_required) for
-	// checkout_first_installment or installment_repayment purposes.
+	// ListInstallmentIDsWithUnresolvedRepayment returns the subset of
+	// installmentIDs owned by customerID that have an unresolved payment attempt
+	// or an active Collection claim. Definitive payment failures do not block.
 	//
 	// An empty installmentIDs input returns an empty result. Ownership is
 	// enforced by joining installments.customer_id so callers cannot observe
 	// another customer's pending state.
-	ListInstallmentIDsWithNonTerminalAttempts(
+	ListInstallmentIDsWithUnresolvedRepayment(
 		ctx context.Context,
 		customerID model.CustomerID,
 		installmentIDs []model.InstallmentID,
@@ -60,6 +86,8 @@ type PaymentAttemptConnQueryer interface {
 
 // PaymentAttemptTxQueryer exposes transaction-scoped payment attempt operations.
 type PaymentAttemptTxQueryer interface {
+	ListContractsWithBlockingAttempts(ctx context.Context, ids []model.ContractID) ([]model.ContractID, error)
+
 	// PaymentAttemptQueryer provides shared payment attempt query operations.
 	PaymentAttemptQueryer
 
@@ -83,13 +111,6 @@ type PaymentAttemptTxQueryer interface {
 		ctx context.Context,
 		installmentID model.InstallmentID,
 		idempotencyKey string,
-	) (model.PaymentAttempt, error)
-
-	// GetByContractIDAndPurposeWithItems returns the payment attempt for a contract purpose.
-	GetByContractIDAndPurposeWithItems(
-		ctx context.Context,
-		contractID model.ContractID,
-		purpose model.FinancialCorePaymentPurpose,
 	) (model.PaymentAttempt, error)
 
 	// Create stores a payment attempt row inside the current transaction.
@@ -140,8 +161,28 @@ type PaymentAttemptTxQueryer interface {
 		failureReturnURL string,
 		cancelReturnURL string,
 		items []model.PaymentAttemptItem,
+		retryOf *model.PaymentAttemptID,
 		createdAt time.Time,
 		updatedAt time.Time,
+	) (model.PaymentAttempt, error)
+
+	// CloseCheckoutSepPredecessor binds the authoritative admission to the
+	// exact old attempt; the financial outcome and historical handles remain.
+	CloseCheckoutSepPredecessor(
+		ctx context.Context,
+		id model.PaymentAttemptID,
+		admissionCommandID uuid.UUID,
+		updatedAt time.Time,
+	) (model.PaymentAttempt, error)
+
+	// CreateSepReplacementWithItems copies the exact closed predecessor's
+	// economic snapshot and obligation under its one verified admission.
+	CreateSepReplacementWithItems(
+		ctx context.Context,
+		predecessorID model.PaymentAttemptID,
+		admissionCommandID uuid.UUID,
+		idempotencyKey string,
+		createdAt time.Time,
 	) (model.PaymentAttempt, error)
 
 	// BindCollectionObligationIfAbsent stores the prepared Financial Core collection obligation id without allowing a conflicting overwrite.
@@ -237,11 +278,34 @@ type PaymentAttemptTxQueryer interface {
 		updatedAt time.Time,
 	) (model.PaymentAttempt, error)
 
+	// RecordCheckoutPositiveEvidence retains a trusted positive observation
+	// without marking money accounted or any technical attempt resolved.
+	RecordCheckoutPositiveEvidence(ctx context.Context, id model.PaymentAttemptID, observedAt time.Time) error
+
+	// BindCheckoutAccountingReceipt records primary committed FC evidence on
+	// the actual attempt without yet declaring an economic application.
+	BindCheckoutAccountingReceipt(ctx context.Context, id model.PaymentAttemptID, receiptID uuid.UUID, accountedAt, updatedAt time.Time) (model.PaymentAttempt, error)
+
+	// RecordTerminalCheckoutSuccessEvidence preserves the first authoritative paid
+	// timestamp on an unsuccessful terminal checkout attempt for reconciliation.
+	// It must never reopen the attempt or mark a payment as locally applied.
+	RecordTerminalCheckoutSuccessEvidence(ctx context.Context, id model.PaymentAttemptID, paidAt, updatedAt time.Time) error
+
 	// IncrementFinancialSessionCreateAttemptCount reserves one sync CreateCheckoutPayment
 	// attempt while the payment attempt remains created and under the configured budget.
 	IncrementFinancialSessionCreateAttemptCount(
 		ctx context.Context,
 		id model.PaymentAttemptID,
+		maxAttempts int,
+		updatedAt time.Time,
+	) (model.PaymentAttempt, error)
+
+	// ReserveCheckoutFinancialSessionCreate binds the exact checkout request
+	// and reserves one legacy synchronous Create in the same write.
+	ReserveCheckoutFinancialSessionCreate(
+		ctx context.Context,
+		id model.PaymentAttemptID,
+		request json.RawMessage,
 		maxAttempts int,
 		updatedAt time.Time,
 	) (model.PaymentAttempt, error)
@@ -427,6 +491,9 @@ type PaymentAttemptTxQueryer interface {
 
 	// HasBlockingAttemptForContract reports whether the contract has a blocking payment attempt.
 	HasBlockingAttemptForContract(ctx context.Context, contractID model.ContractID) (bool, error)
+
+	// LockAllByContractID locks every payment attempt for a contract in id order.
+	LockAllByContractID(ctx context.Context, contractID model.ContractID) ([]model.PaymentAttempt, error)
 }
 
 // PaymentAttempt persists local BNPL repayment orchestration records.

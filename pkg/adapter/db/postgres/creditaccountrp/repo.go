@@ -20,11 +20,17 @@ func New() *Repo { return &Repo{} }
 func (r *Repo) Conn(c repo.Conn) repo.CreditAccountConnQueryer {
 	return connQueryer{Conn: postgres.MustConn(c)}
 }
-func (r *Repo) Tx(tx repo.Tx) repo.CreditAccountTxQueryer { return txQueryer{Tx: postgres.MustTx(tx)} }
+func (r *Repo) Tx(tx repo.Tx) repo.CreditAccountProductTxQueryer {
+	return txQueryer{Tx: postgres.MustTx(tx)}
+}
 
 type connQueryer struct{ *postgres.Conn }
 
 var _ repo.CreditAccountConnQueryer = (*connQueryer)(nil)
+
+func (q connQueryer) GetByIDs(ctx context.Context, ids []model.CreditAccountID) ([]model.CreditAccount, error) {
+	return GetByIDs(ctx, q.Conn, ids)
+}
 
 func (q connQueryer) GetByID(ctx context.Context, id model.CreditAccountID) (model.CreditAccount, error) {
 	return GetByID(ctx, q.Conn, id)
@@ -43,6 +49,9 @@ type txQueryer struct{ *postgres.Tx }
 
 var _ repo.CreditAccountTxQueryer = (*txQueryer)(nil)
 
+func (q txQueryer) GetByIDs(ctx context.Context, ids []model.CreditAccountID) ([]model.CreditAccount, error) {
+	return GetByIDs(ctx, q.Tx, ids)
+}
 func (q txQueryer) GetByID(ctx context.Context, id model.CreditAccountID) (model.CreditAccount, error) {
 	return GetByID(ctx, q.Tx, id)
 }
@@ -55,6 +64,10 @@ func (q txQueryer) GetByLastLimitDecisionID(ctx context.Context, decisionID mode
 func (q txQueryer) CountLimitSetTransactions(ctx context.Context, customerID model.CustomerID, currency model.Currency) (int64, error) {
 	return CountLimitSetTransactions(ctx, q.Tx, customerID, currency)
 }
+func (q txQueryer) LockByIDs(ctx context.Context, ids []model.CreditAccountID) ([]model.CreditAccount, error) {
+	return LockByIDs(ctx, q.Tx, ids)
+}
+
 func (q txQueryer) LockByID(ctx context.Context, id model.CreditAccountID) (model.CreditAccount, error) {
 	return LockByID(ctx, q.Tx, id)
 }

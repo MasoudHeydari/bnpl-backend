@@ -1,0 +1,57 @@
+- match:
+    path: /identity/swagger/auth-api.yaml
+  requires:
+    allow_missing_or_failed: {}
+- match:
+    path: /identity/swagger/auth-api.yaml
+  requires:
+    allow_missing_or_failed: {}
+- match:
+    path: /identity/swagger
+  requires:
+    allow_missing_or_failed: {}
+- match:
+    path: /identity/openapi
+  requires:
+    allow_missing_or_failed: {}
+- match:
+    path: /.well-known/jwks.json
+  requires:
+    allow_missing_or_failed: {}
+- match:
+    safe_regex:
+      regex: ^/api/v[0-9]+/auth/challenges/(start|verify|resend)$
+  requires:
+    allow_missing_or_failed: {}
+- match:
+    safe_regex:
+      regex: ^/api/v[0-9]+/auth/contexts(/.*)?$
+  requires:
+    allow_missing_or_failed: {}
+- match:
+    safe_regex:
+      regex: ^/api/v[0-9]+/auth/(sessions/issue|tokens/refresh)(/.*)?$
+  requires:
+    allow_missing_or_failed: {}
+- match:
+    safe_regex:
+      regex: ^/api/v[0-9]+/auth/sessions$
+    headers:
+      - name: :method
+        string_match:
+          exact: POST
+  requires:
+    allow_missing_or_failed: {}
+- match:
+    safe_regex:
+      regex: ^/api/v[0-9]+/auth/login-flows/complete-profile$
+    headers:
+      - name: :method
+        string_match:
+          exact: POST
+  requires:
+    allow_missing_or_failed: {}
+- match:
+    path: /api/v1/auth/jwks
+  requires:
+    allow_missing_or_failed: {}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -173,7 +174,7 @@ func (uc *UseCase) buildCheckoutPaymentInputFromAttempt(
 
 	if strings.TrimSpace(externalCustomerID.String()) == "" {
 		return extcheckoutpayment.CreateCheckoutPaymentInput{}, cerr.InternalError(
-			fmt.Errorf("%s: trusted customer reference id is required", op),
+			fmt.Errorf("%s: customer reference id is required", op),
 		)
 	}
 
@@ -183,8 +184,8 @@ func (uc *UseCase) buildCheckoutPaymentInputFromAttempt(
 		)
 	}
 
-	providerCode := ""
-	if attempt.ProviderCode != nil {
+	providerCode := uc.checkoutProviderCode
+	if attempt.ProviderCode != nil && strings.TrimSpace(*attempt.ProviderCode) != "" {
 		providerCode = strings.TrimSpace(*attempt.ProviderCode)
 	}
 
@@ -209,6 +210,7 @@ func (uc *UseCase) buildCheckoutPaymentInputFromAttempt(
 		Currency:    string(contractRow.Currency),
 
 		ProviderCode:           providerCode,
+		ProviderCodeFrozen:     true,
 		CollectionObligationID: collectionObligationID,
 
 		SuccessReturnURL: strings.TrimSpace(*attempt.SuccessReturnURL),
@@ -303,21 +305,19 @@ func (uc *UseCase) ensureCheckoutCollectionObligation(
 	// Always Prepare before CreateCheckoutPayment so payment_recipient_* is taken
 	// from Financial Core. Prepare is idempotent for the same source; when the
 	// attempt already stores an obligation id, it must match the Prepare result.
-	result, err := uc.checkoutPaymentClient.PrepareCollectionObligation(
-		ctx,
-		extcheckoutpayment.PrepareCollectionObligationInput{
-			SourceType:         financialSourceType,
-			SourceID:           contractRow.ID.String(),
-			SourceVersion:      financialSourceVersion(),
-			ExternalMerchantID: merchant.ExternalMerchantID.String(),
-			ExternalCustomerID: customer.ExternalCustomerID.String(),
-			Currency:           string(contractRow.Currency),
-			AmountMinor:        amountMinor,
-			Application:        extcheckoutpayment.PreRecognitionCashCollectionApplication,
-			Description:        fmt.Sprintf("BNPL checkout contract %s activation collection", contractRow.ID),
-			DueAt:              contractRow.ExpiresAt.UTC(),
-		},
-	)
+	prepareInput := extcheckoutpayment.PrepareCollectionObligationInput{
+		SourceType:         financialSourceType,
+		SourceID:           contractRow.ID.String(),
+		SourceVersion:      financialSourceVersion(),
+		ExternalMerchantID: merchant.ExternalMerchantID.String(),
+		ExternalCustomerID: customer.ExternalCustomerID.String(),
+		Currency:           string(contractRow.Currency),
+		AmountMinor:        amountMinor,
+		Application:        extcheckoutpayment.PreRecognitionCashCollectionApplication,
+		Description:        fmt.Sprintf("BNPL checkout contract %s activation collection", contractRow.ID),
+		DueAt:              contractRow.ExpiresAt.UTC(),
+	}
+	result, err := uc.prepareCheckoutCollectionObligation(ctx, contractRow, attempt, prepareInput)
 	if err != nil {
 		return model.PaymentAttempt{}, extcheckoutpayment.PrepareCollectionObligationResult{}, err
 	}
@@ -491,11 +491,82 @@ func validateConcurrentCheckoutPaymentSession(
 	return nil
 }
 
+// replayConcurrentlySubmittedCheckout only returns the original committed
+// session when current contract attribution and payment deadline still agree.
+func (uc *UseCase) replayConcurrentlySubmittedCheckout(
+	ctx context.Context,
+	contractID model.ContractID,
+	attempt model.PaymentAttempt,
+) (model.Contract, model.PaymentAttempt, CheckoutPaymentOutput, error) {
+	const op = "contractuc.UseCase.replayConcurrentlySubmittedCheckout"
+
+	var current model.Contract
+	err := uc.pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
+		contracts := uc.contract.Conn(conn)
+		var err error
+
+		current, err = contracts.GetByID(ctx, contractID)
+		return err
+	})
+	if err != nil {
+		return model.Contract{}, model.PaymentAttempt{}, CheckoutPaymentOutput{}, fmt.Errorf("%s: load current contract: %w", op, err)
+	}
+
+	if !checkoutContractSessionMatchesAttempt(current, attempt) {
+		return model.Contract{}, model.PaymentAttempt{}, CheckoutPaymentOutput{},
+			checkoutPaymentSessionConflictError("error.checkout_payment_attempt_superseded_by_newer_retry", nil, nil)
+	}
+
+	if !model.CheckoutPaymentSessionUsableAt(current, attempt, uc.clock.Now().UTC()) {
+		return model.Contract{}, model.PaymentAttempt{}, CheckoutPaymentOutput{},
+			checkoutPaymentSessionExpiredError(fmt.Errorf("%s: committed session is not usable", op))
+	}
+
+	return current, attempt, checkoutPaymentOutputFromContract(current), nil
+}
+
 func (uc *UseCase) ensureCheckoutPaymentSession(
 	ctx context.Context,
 	contractRow model.Contract,
 	attempt model.PaymentAttempt,
 ) (model.Contract, model.PaymentAttempt, CheckoutPaymentOutput, error) {
+	const op = "contractuc.UseCase.ensureCheckoutPaymentSession"
+
+	if attempt.ClosedBySepAdmissionCommandID != nil {
+		return model.Contract{}, model.PaymentAttempt{}, CheckoutPaymentOutput{}, cerr.Conflict(fmt.Errorf("%s: predecessor customer action was closed by SEP admission", op))
+	}
+
+	if model.CheckoutSEPAdmissionMayExist(attempt) {
+		blocked, err := uc.CheckoutSepActionBlocked(ctx, nil, attempt.ID)
+		if err != nil {
+			return model.Contract{}, model.PaymentAttempt{}, CheckoutPaymentOutput{}, err
+		}
+		if blocked {
+			return model.Contract{}, model.PaymentAttempt{}, CheckoutPaymentOutput{}, financialCoreCheckoutPaymentUnavailableError(fmt.Errorf("%s: SEP admission outcome requires reconciliation", op))
+		}
+	}
+
+	if attempt.ReplacementSepAdmissionCommandID != nil {
+		result, err := uc.recoverCheckoutSepReplacement(ctx, contractRow, attempt)
+		return result.Contract, result.PaymentAttempt, result.Payment, err
+	}
+
+	// Local preparation alone cannot authorize a Point payment. Existing
+	// financial work stays on its recovery path; before new dispatch, read the
+	// historical confirmation from the committed checkout.
+	if contractRow.PointCheckoutSessionID != nil &&
+		(attempt.FinancialSessionCreateAttemptCount == 0 ||
+			strings.TrimSpace(optionalStringValue(attempt.FinancialCollectionObligationID)) == "") {
+		err := uc.pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
+			_, claimErr := uc.pointEntitlementDestination(ctx, conn, contractRow)
+
+			return claimErr
+		})
+		if err != nil {
+			return model.Contract{}, model.PaymentAttempt{}, CheckoutPaymentOutput{}, err
+		}
+	}
+
 	attempt, err := uc.ensureActiveCheckoutPaymentAttempt(ctx, contractRow, attempt)
 	if err != nil {
 		return model.Contract{}, model.PaymentAttempt{}, CheckoutPaymentOutput{}, err
@@ -546,34 +617,17 @@ func (uc *UseCase) ensureCheckoutPaymentSession(
 			)
 	}
 
-	customer, merchant, err := uc.loadCheckoutFinancialParties(ctx, contractRow)
-	if err != nil {
-		return model.Contract{}, model.PaymentAttempt{}, CheckoutPaymentOutput{}, err
+	// A created Attempt or an inherited collection obligation does not
+	// authorize a new payment key. An already-reserved, bound attempt can
+	// still recover its exact FC outcome if the rollout setting changed.
+	if attempt.FinancialSessionCreateAttemptCount == 0 ||
+		strings.TrimSpace(optionalStringValue(attempt.FinancialCollectionObligationID)) == "" {
+		if _, err := uc.merchantSettlement.QuoteActivation(ctx, contractRow); err != nil {
+			return model.Contract{}, model.PaymentAttempt{}, CheckoutPaymentOutput{}, err
+		}
 	}
 
-	attempt, prepared, err := uc.ensureCheckoutCollectionObligation(
-		ctx,
-		contractRow,
-		attempt,
-		customer,
-		merchant,
-	)
-	if err != nil {
-		return model.Contract{}, model.PaymentAttempt{}, CheckoutPaymentOutput{}, err
-	}
-
-	payeeType, payeeID, err := extcheckoutpayment.CheckoutPayeeFromPrepare(prepared)
-	if err != nil {
-		return model.Contract{}, model.PaymentAttempt{}, CheckoutPaymentOutput{}, financialCoreCheckoutPaymentUnavailableError(err)
-	}
-
-	request, err := uc.buildCheckoutPaymentInputFromAttempt(
-		contractRow,
-		attempt,
-		customer.ExternalCustomerID,
-		payeeType,
-		payeeID,
-	)
+	attempt, request, err := uc.checkoutSessionCreateCommand(ctx, contractRow, attempt)
 	if err != nil {
 		return model.Contract{}, model.PaymentAttempt{}, CheckoutPaymentOutput{}, err
 	}
@@ -585,12 +639,49 @@ func (uc *UseCase) ensureCheckoutPaymentSession(
 	now = uc.clock.Now().UTC()
 	syncBudgetExhausted := false
 	sessionCreateInFlight := false
+	sessionSubmittedConcurrently := false
 	err = uc.pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
 		return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
+			// A Point command cannot reserve new provider work using stale
+			// contract state or a deadline checked before waiting on a lock.
+			var lockedPointContract model.Contract
+			if contractRow.PointCheckoutSessionID != nil {
+				contractQ := uc.contract.Tx(tx)
+				var lockErr error
+				lockedPointContract, lockErr = contractQ.LockByID(ctx, contractRow.ID)
+				if lockErr != nil {
+					return lockErr
+				}
+			}
+
 			paymentAttemptQ := uc.paymentAttempt.Tx(tx)
 			locked, lockErr := paymentAttemptQ.LockByID(ctx, attempt.ID)
 			if lockErr != nil {
 				return lockErr
+			}
+
+			// A concurrent request can publish this same session between the
+			// first read and reservation. Do not reserve or submit again.
+			if locked.State == model.SubmittedPaymentAttemptState {
+				attempt = locked
+				sessionSubmittedConcurrently = true
+
+				return nil
+			}
+
+			if contractRow.PointCheckoutSessionID != nil {
+				now = uc.clock.Now().UTC()
+				if !lockedPointContract.AllowsCheckoutPaymentInitiationAt(now) {
+					if !lockedPointContract.Status.AllowsCustomerPaymentContinuation() {
+						return contractStateCannotAcceptCheckoutPaymentSessionError(lockedPointContract.Status)
+					}
+
+					return checkoutPaymentSessionExpiredError(fmt.Errorf(
+						"%s: Point payment deadline passed at %s",
+						op,
+						lockedPointContract.EffectivePaymentDeadline().UTC(),
+					))
+				}
 			}
 
 			if !locked.CanReserveFinancialSessionCreate() {
@@ -632,9 +723,37 @@ func (uc *UseCase) ensureCheckoutPaymentSession(
 				return nil
 			}
 
-			reserved, reserveErr := paymentAttemptQ.IncrementFinancialSessionCreateAttemptCount(
+			// Another process may have bound the command while this request was
+			// preparing. The first committed request is the only replay body.
+			if len(locked.FinancialSessionCreateRequest) != 0 {
+				var decodeErr error
+				request, decodeErr = decodeCheckoutSessionCreateCommand(contractRow, locked)
+				if decodeErr != nil {
+					return decodeErr
+				}
+			} else if locked.FinancialSessionCreateAttemptCount != 0 {
+				return checkoutSessionCreateCommandUnavailable()
+			}
+
+			if err := validateCheckoutSessionCreateCommand(request, contractRow, locked); err != nil {
+				return err
+			}
+
+			if contractRow.PointCheckoutSessionID != nil && locked.FinancialSessionCreateAttemptCount == 0 {
+				if err := uc.requireNewPointFinancialDispatch(ctx, tx, lockedPointContract); err != nil {
+					return err
+				}
+			}
+
+			payload, marshalErr := json.Marshal(request)
+			if marshalErr != nil {
+				return marshalErr
+			}
+
+			reserved, reserveErr := paymentAttemptQ.ReserveCheckoutFinancialSessionCreate(
 				ctx,
 				locked.ID,
+				payload,
 				model.MaxFinancialSessionCreateAttempts,
 				now,
 			)
@@ -648,6 +767,10 @@ func (uc *UseCase) ensureCheckoutPaymentSession(
 	})
 	if err != nil {
 		return model.Contract{}, model.PaymentAttempt{}, CheckoutPaymentOutput{}, err
+	}
+
+	if sessionSubmittedConcurrently {
+		return uc.replayConcurrentlySubmittedCheckout(ctx, contractRow.ID, attempt)
 	}
 
 	if sessionCreateInFlight {
@@ -672,6 +795,20 @@ func (uc *UseCase) ensureCheckoutPaymentSession(
 		uc.observer.FinancialCoreFailed(ctx, contractRow.ID, attempt.ID, err)
 		return model.Contract{}, model.PaymentAttempt{}, CheckoutPaymentOutput{}, err
 	}
+
+	return uc.persistCheckoutPaymentCreateResult(ctx, contractRow, attempt, paymentResult)
+}
+
+// persistCheckoutPaymentCreateResult attaches the exact FC session evidence
+// for both ordinary Create and the explicit admitted replacement RPC.
+// It never treats a create reply or an idempotent replay as monetary success.
+func (uc *UseCase) persistCheckoutPaymentCreateResult(
+	ctx context.Context,
+	contractRow model.Contract,
+	attempt model.PaymentAttempt,
+	paymentResult extcheckoutpayment.CreateCheckoutPaymentResult,
+) (model.Contract, model.PaymentAttempt, CheckoutPaymentOutput, error) {
+	const op = "contractuc.UseCase.persistCheckoutPaymentCreateResult"
 
 	requestNow := uc.clock.Now().UTC()
 	if err := uc.validateCheckoutPaymentResult(paymentResult, contractRow, requestNow); err != nil {
@@ -706,7 +843,7 @@ func (uc *UseCase) ensureCheckoutPaymentSession(
 		auditPreviousAttemptState *model.PaymentAttemptState
 		postCommitErr             error
 	)
-	err = uc.pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
+	err := uc.pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
 		return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
 			contractQ := uc.contract.Tx(tx)
 			attemptQ := uc.paymentAttempt.Tx(tx)
@@ -826,6 +963,24 @@ func (uc *UseCase) ensureCheckoutPaymentSession(
 				return checkoutPaymentAttemptStateCannotAcceptSessionError(lockedAttempt.State)
 			}
 
+			// V10 requires the selected technical attempt identity, not merely
+			// the intent/session. Retain it even before a Kafka notification.
+			if paymentAttemptID != "" && (savedAttempt.FinancialPaymentAttemptID == nil ||
+				*savedAttempt.FinancialPaymentAttemptID != paymentAttemptID) {
+				enriched, enrichErr := attemptQ.EnrichFinancialPaymentIdentityIfAbsent(
+					ctx,
+					savedAttempt.ID,
+					paymentIntentID,
+					optionalTrimmedString(paymentSessionID),
+					optionalTrimmedString(paymentAttemptID),
+					requestNow,
+				)
+				if enrichErr != nil {
+					return enrichErr
+				}
+				savedAttempt = enriched
+			}
+
 			if auditPreviousAttemptState != nil {
 				if auditErr := uc.insertAttachCheckoutPaymentSessionAuditOutbox(
 					ctx,
@@ -850,7 +1005,7 @@ func (uc *UseCase) ensureCheckoutPaymentSession(
 				return currentErr
 			}
 
-			if currentAttempt.ID != lockedAttempt.ID {
+			if lockedAttempt.ClosedBySepAdmissionCommandID != nil || currentAttempt.ID != lockedAttempt.ID {
 				savedContract = lockedContract
 				if postCommitErr == nil {
 					postCommitErr = checkoutPaymentSessionConflictError(

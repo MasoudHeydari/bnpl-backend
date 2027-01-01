@@ -18,54 +18,6 @@ const checkoutSessionCanceledFailureCode = "checkout_session_canceled_before_pay
 // sessionAuthorizer reports whether the caller may act on a locked session.
 type sessionAuthorizer func(ctx context.Context, tx repo.Tx, session model.CheckoutSession) error
 
-// CancelByMerchant cancels a checkout the merchant owns.
-//
-// Cancellation is idempotent: an already-canceled checkout succeeds and returns
-// the same return URL. The cancellation reason is merchant_canceled for
-// integration events; merchant-facing status stays canceled.
-func (uc *UseCase) CancelByMerchant(
-	ctx context.Context,
-	input CancelByMerchantInput,
-) (CancelOutput, error) {
-	if err := input.CheckoutSessionToken.Validate(); err != nil {
-		return CancelOutput{}, checkoutSessionTokenInvalidError(err)
-	}
-
-	if input.ExternalMerchantID.IsZero() {
-		return CancelOutput{}, merchantIDRequiredError()
-	}
-
-	return uc.cancelByPublicToken(
-		ctx,
-		input.CheckoutSessionToken,
-		model.MerchantCanceledCheckoutReason,
-		uc.merchantAuthorizer(input.ExternalMerchantID),
-	)
-}
-
-// CancelByToken cancels a checkout abandoned from the hosted page.
-//
-// FIXME(checkout-cancel-attribution): Possession of the public checkout
-// token does not prove the caller is the customer; the merchant also
-// receives this token at Create. Therefore customer_canceled is currently
-// an inferred channel reason, not authenticated actor attribution.
-// Revisit cancellation authorization and audit semantics separately.
-func (uc *UseCase) CancelByToken(
-	ctx context.Context,
-	input CancelByTokenInput,
-) (CancelOutput, error) {
-	if err := input.Token.Validate(); err != nil {
-		return CancelOutput{}, checkoutSessionTokenInvalidError(err)
-	}
-
-	return uc.cancelByPublicToken(
-		ctx,
-		input.Token,
-		model.CustomerCanceledCheckoutReason,
-		uc.publicTokenAuthorizer(),
-	)
-}
-
 func (uc *UseCase) publicTokenAuthorizer() sessionAuthorizer {
 	const op = "checkoutsessionuc.UseCase.publicTokenAuthorizer"
 
@@ -92,7 +44,7 @@ func (uc *UseCase) cancelByPublicToken(
 ) (CancelOutput, error) {
 	const op = "checkoutsessionuc.UseCase.cancelByPublicToken"
 
-	var id model.CheckoutSessionID
+	var peeked model.CheckoutSession
 
 	err := uc.pool.Conn(
 		ctx,
@@ -108,7 +60,7 @@ func (uc *UseCase) cancelByPublicToken(
 				return findErr
 			}
 
-			id = found.ID
+			peeked = found
 
 			return nil
 		},
@@ -117,16 +69,16 @@ func (uc *UseCase) cancelByPublicToken(
 		return CancelOutput{}, err
 	}
 
-	if id.IsZero() {
+	if peeked.ID.IsZero() {
 		return CancelOutput{}, fmt.Errorf("%s: resolved checkout session id is zero", op)
 	}
 
-	return uc.cancel(ctx, id, reason, authorize)
+	return uc.cancel(ctx, peeked, reason, authorize)
 }
 
 func (uc *UseCase) cancel(
 	ctx context.Context,
-	id model.CheckoutSessionID,
+	peeked model.CheckoutSession,
 	reason model.CheckoutCancellationReason,
 	authorize sessionAuthorizer,
 ) (CancelOutput, error) {
@@ -145,7 +97,7 @@ func (uc *UseCase) cancel(
 				func(ctx context.Context, tx repo.Tx) error {
 					sessionQ := uc.checkoutSession.Tx(tx)
 
-					locked, lockErr := sessionQ.LockByID(ctx, id)
+					locked, lockErr := uc.lockSafeTerminationSession(ctx, tx, peeked)
 					if lockErr != nil {
 						if cerr.IsCode(lockErr, cerr.CodeResourceNotFound) {
 							return checkoutSessionNotFoundError(lockErr)
@@ -174,7 +126,7 @@ func (uc *UseCase) cancel(
 						if locked.ContractID != nil ||
 							locked.Status == model.ConfirmingCheckoutSessionStatus ||
 							locked.Status == model.ProcessingCheckoutSessionStatus {
-							result, termErr := uc.terminateCheckoutSafelyTx(
+							result, termErr := uc.terminateLockedCheckoutSafelyTx(
 								ctx,
 								tx,
 								TerminateCheckoutSafelyInput{
@@ -182,6 +134,7 @@ func (uc *UseCase) cancel(
 									Reason:         reason,
 									TerminalStatus: model.CanceledCheckoutSessionStatus,
 								},
+								locked,
 								now,
 							)
 							if termErr != nil {
@@ -257,8 +210,14 @@ func (uc *UseCase) cancel(
 	return CancelOutput{Session: session, ReturnURL: returnURL}, nil
 }
 
-func (uc *UseCase) merchantAuthorizer(merchantID model.ExternalMerchantID) sessionAuthorizer {
-	const op = "checkoutsessionuc.UseCase.merchantAuthorizer"
+// merchantOutletAuthorizer enforces that the locked session belongs to both the
+// authenticated merchant and the authenticated outlet. Cross-outlet access under
+// the same merchant is opaque not-found — never a leak of existence.
+func (uc *UseCase) merchantOutletAuthorizer(
+	merchantID model.ExternalMerchantID,
+	outletID model.MerchantOutletID,
+) sessionAuthorizer {
+	const op = "checkoutsessionuc.UseCase.merchantOutletAuthorizer"
 
 	return func(ctx context.Context, tx repo.Tx, session model.CheckoutSession) error {
 		merchantProfileQ := uc.merchantProfile.Tx(tx)
@@ -268,9 +227,9 @@ func (uc *UseCase) merchantAuthorizer(merchantID model.ExternalMerchantID) sessi
 			return err
 		}
 
-		if session.MerchantProfileID != profile.ID {
+		if session.MerchantProfileID != profile.ID || !session.OwnedByOutlet(outletID) {
 			return checkoutSessionNotFoundError(
-				fmt.Errorf("%s: checkout session is owned by another merchant", op),
+				fmt.Errorf("%s: checkout session is owned by another merchant or outlet", op),
 			)
 		}
 

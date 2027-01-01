@@ -1,0 +1,79 @@
+package merchantparticipationrs
+
+import (
+	"net/http"
+
+	"github.com/gin-gonic/gin"
+	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
+	"github.com/parstis/bnpl-backend/pkg/core/usecase/merchantparticipationuc"
+)
+
+// decidePointEligibility approves or revokes Payment Link eligibility for one exact point and plan version.
+//
+//	@Summary Decide point eligibility (Development only)
+//	@Description Requires both financing and purchase channel management permissions. Does not activate the point or authorize a sale.
+//	@Tags Merchant Onboarding Development
+//	@Accept json
+//	@Produce json
+//	@Param Idempotency-Key header string true "Stable command UUID" format(uuid)
+//	@Param request body pointEligibilityRequest true "Exact point and plan version"
+//	@Param x-auth-subject-id header string true "Trusted subject UUID" format(uuid)
+//	@Param x-auth-tenant-id header string true "Trusted tenant UUID" format(uuid)
+//	@Param x-auth-context-id header string true "Trusted context UUID" format(uuid)
+//	@Param x-auth-permissions header string true "Trusted financing and channel management permissions" example(bnpl:merchant:financingeligibilities:manage:any,bnpl:merchant:purchasechanneleligibilities:manage:any)
+//	@Success 200 {object} pointEligibilityEnvelope
+//	@Failure 400 {object} serdser.ErrorResponse
+//	@Failure 401 {object} serdser.ErrorResponse
+//	@Failure 403 {object} serdser.ErrorResponse
+//	@Failure 404 {object} serdser.ErrorResponse
+//	@Failure 409 {object} serdser.ErrorResponse
+//	@Failure 500 {object} serdser.ErrorResponse
+//	@Header 200 {string} X-Trace-Id "Returned by the trace middleware"
+//	@Header 200 {string} X-Request-Id "Returned by the trace middleware"
+//	@Header 200 {string} X-Correlation-Id "Returned by the trace middleware"
+//	@Header 400 {string} X-Trace-Id "Returned by the trace middleware"
+//	@Header 400 {string} X-Request-Id "Returned by the trace middleware"
+//	@Header 400 {string} X-Correlation-Id "Returned by the trace middleware"
+//	@Header 401 {string} X-Trace-Id "Returned by the trace middleware"
+//	@Header 401 {string} X-Request-Id "Returned by the trace middleware"
+//	@Header 401 {string} X-Correlation-Id "Returned by the trace middleware"
+//	@Header 403 {string} X-Trace-Id "Returned by the trace middleware"
+//	@Header 403 {string} X-Request-Id "Returned by the trace middleware"
+//	@Header 403 {string} X-Correlation-Id "Returned by the trace middleware"
+//	@Header 404 {string} X-Trace-Id "Returned by the trace middleware"
+//	@Header 404 {string} X-Request-Id "Returned by the trace middleware"
+//	@Header 404 {string} X-Correlation-Id "Returned by the trace middleware"
+//	@Header 409 {string} X-Trace-Id "Returned by the trace middleware"
+//	@Header 409 {string} X-Request-Id "Returned by the trace middleware"
+//	@Header 409 {string} X-Correlation-Id "Returned by the trace middleware"
+//	@Header 500 {string} X-Trace-Id "Returned by the trace middleware"
+//	@Header 500 {string} X-Request-Id "Returned by the trace middleware"
+//	@Header 500 {string} X-Correlation-Id "Returned by the trace middleware"
+//	@Security PermissionAuth
+//	@Router /api/v1/admin/merchant/onboarding/acceptance-points/eligibility [post]
+func (rs developmentPointResource) decidePointEligibility(c *gin.Context) {
+	input, ok := toDecidePointEligibilityInput(c)
+	if !ok {
+		return
+	}
+
+	decision, err := rs.drafts.DecidePointEligibility(
+		c.Request.Context(),
+		merchantparticipationuc.PointEligibilityRepositories{
+			Profiles: rs.repositories.Profiles, Points: rs.repositories.Points, Plans: rs.repositories.Plans,
+		},
+		input,
+	)
+	if err != nil {
+		serdser.SerErr(c, err)
+		return
+	}
+
+	serdser.Ser(
+		c,
+		http.StatusOK,
+		serdser.SuccessCodeMerchantPointEligibilityDecided,
+		serdser.SuccessMessageMerchantPointEligibilityDecided,
+		toPointEligibilityResponse(decision),
+	)
+}

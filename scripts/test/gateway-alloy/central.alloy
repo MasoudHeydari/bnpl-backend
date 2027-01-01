@@ -1,0 +1,34 @@
+loki.source.api "smoke" {
+  http {
+    listen_address = "0.0.0.0"
+    listen_port    = 3500
+  }
+  forward_to = [loki.process.smoke.receiver]
+}
+
+loki.process "smoke" {
+  stage.json {
+    expressions = {
+      request_id     = "request_id",
+      trace_id       = "trace_id",
+      correlation_id = "correlation_id",
+    }
+  }
+
+  stage.structured_metadata {
+    values = {
+      request_id     = "",
+      trace_id       = "",
+      correlation_id = "",
+    }
+  }
+
+  forward_to = [loki.write.disposable.receiver]
+}
+
+loki.write "disposable" {
+  endpoint {
+    url        = "http://loki:3100/loki/api/v1/push"
+    batch_wait = "1s"
+  }
+}

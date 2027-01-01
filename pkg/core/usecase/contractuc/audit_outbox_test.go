@@ -25,7 +25,7 @@ func TestBuildCreatePaymentPendingAuditEvent(t *testing.T) {
 		time.UTC,
 	)
 	externalSubjectID := model.ExternalSubjectID(uuid.New())
-	branchID := model.MerchantBranchProfileID(uuid.New())
+	branchID := model.MerchantOutletID(uuid.New())
 	contractID := model.ContractID(uuid.New())
 	decisionID := model.DecisionID(uuid.New())
 	customerID := model.CustomerID(uuid.New())
@@ -46,7 +46,7 @@ func TestBuildCreatePaymentPendingAuditEvent(t *testing.T) {
 				CheckoutKey:                   "checkout-1",
 				CustomerID:                    customerID,
 				MerchantProfileID:             merchantProfileID,
-				MerchantBranchProfileID:       &branchID,
+				MerchantOutletID:       &branchID,
 				Currency:                      model.Currency("IRR"),
 				RequestedAmountMinor:          1_200_000,
 				ApprovedFinancedAmountMinor:   1_000_000,
@@ -79,6 +79,6 @@ func TestBuildCreatePaymentPendingAuditEvent(t *testing.T) {
 	require.NotNil(t, event.Data.ReasonCode)
 	require.Equal(t, paymentPendingContractCreatedReasonCode, *event.Data.ReasonCode)
 	require.Equal(t, attemptID.String(), event.Data.Metadata["payment_attempt_id"])
-	require.Equal(t, branchID.String(), event.Data.Metadata["merchant_branch_profile_id"])
+	require.Equal(t, branchID.String(), event.Data.Metadata["merchant_outlet_id"])
 	require.Len(t, event.Data.Changes, 3)
 }

@@ -2,6 +2,7 @@ package paymentattemptrp
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"time"
 
@@ -21,14 +22,48 @@ func IncrementFinancialSessionCreateAttemptCount[Q postgres.Queryer](
 	maxAttempts int,
 	updatedAt time.Time,
 ) (model.PaymentAttempt, error) {
-	const op = "paymentattemptrp.IncrementFinancialSessionCreateAttemptCount"
+	return reserveFinancialSessionCreate(ctx, q, id, nil, maxAttempts, updatedAt)
+}
+
+// ReserveCheckoutFinancialSessionCreate binds the command before reserving the
+// existing checkout lease. A repeated reservation can only use the saved body.
+func ReserveCheckoutFinancialSessionCreate[Q postgres.Queryer](
+	ctx context.Context,
+	q Q,
+	id model.PaymentAttemptID,
+	request json.RawMessage,
+	maxAttempts int,
+	updatedAt time.Time,
+) (model.PaymentAttempt, error) {
+	if len(request) == 0 {
+		return model.PaymentAttempt{}, cerr.InvalidArgument(fmt.Errorf("checkout session create request is required"))
+	}
+
+	return reserveFinancialSessionCreate(ctx, q, id, request, maxAttempts, updatedAt)
+}
+
+func reserveFinancialSessionCreate[Q postgres.Queryer](
+	ctx context.Context,
+	q Q,
+	id model.PaymentAttemptID,
+	request json.RawMessage,
+	maxAttempts int,
+	updatedAt time.Time,
+) (model.PaymentAttempt, error) {
+	const op = "paymentattemptrp.reserveFinancialSessionCreate"
 
 	leaseUntil := updatedAt.UTC().Add(model.FinancialSessionCreateLeaseDuration)
+
+	var persistedRequest any
+	if len(request) > 0 {
+		persistedRequest = string(request)
+	}
 
 	const query = `
 UPDATE payment_attempts
 SET
 	financial_session_create_attempt_count = financial_session_create_attempt_count + 1,
+	financial_session_create_request = COALESCE(financial_session_create_request, $8::jsonb),
 	-- Lease until is computed in Go from
 	-- model.FinancialSessionCreateLeaseDuration so SQL has no magic interval.
 	-- The token is the reservation owner. A later verified FC session may
@@ -37,6 +72,13 @@ SET
 	financial_session_create_lease_token = gen_random_uuid(),
 	updated_at = $2
 WHERE id = $1
+  AND closed_by_sep_admission_command_id IS NULL
+  AND replacement_sep_admission_command_id IS NULL
+  AND (
+      (purpose = 'checkout_first_installment' AND $8::jsonb IS NOT NULL
+       AND (financial_session_create_request IS NULL OR financial_session_create_request = $8::jsonb))
+      OR (purpose <> 'checkout_first_installment' AND $8::jsonb IS NULL)
+  )
   AND financial_session_create_attempt_count < $4
   AND (
 	financial_session_create_lease_until IS NULL
@@ -74,6 +116,7 @@ RETURNING` + paymentAttemptColumns
 		model.InstallmentRepaymentFinancialCorePaymentPurpose,
 		model.ReconciliationRequiredPaymentAttemptState,
 		leaseUntil,
+		persistedRequest,
 	)
 	if err != nil {
 		if cerr.IsCode(err, cerr.CodeResourceNotFound) {

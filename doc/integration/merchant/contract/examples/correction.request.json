@@ -1,0 +1,9 @@
+{
+  "command_id": "9a393799-943e-401f-9b38-04ae784175e0",
+  "expected_declaration_revision": 1,
+  "self_declaration": {
+    "max_amount_minor": 50000000,
+    "currency": "IRR",
+    "max_tenure_months": 4
+  }
+}

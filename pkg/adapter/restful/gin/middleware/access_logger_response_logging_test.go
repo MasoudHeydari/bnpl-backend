@@ -53,7 +53,7 @@ func TestAccessLogger_ResponseLoggingAllowlistsApprovedFieldsOnly(t *testing.T) 
 	engine.Use(TraceID(provider), AccessLogger(logger, AccessLoggerOptions{
 		ResponseLogging: ResponseLoggingOptions{Enabled: true, MaxBodyBytes: 4096},
 	}))
-	engine.GET("/api/v1/customer-credit", func(c *gin.Context) {
+	engine.GET("/api/v1/credits", func(c *gin.Context) {
 		c.JSON(http.StatusOK, gin.H{
 			"data": gin.H{
 				"status":              "active",
@@ -68,7 +68,7 @@ func TestAccessLogger_ResponseLoggingAllowlistsApprovedFieldsOnly(t *testing.T) 
 	})
 
 	rec := httptest.NewRecorder()
-	engine.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/customer-credit", nil))
+	engine.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/credits", nil))
 
 	require.Equal(t, http.StatusOK, rec.Code)
 	require.Contains(t, rec.Body.String(), "MUST_NEVER_APPEAR_IN_LOGS")
@@ -270,7 +270,7 @@ func TestAccessLogger_ResponseLoggingErrorEnvelopeCodeOnly(t *testing.T) {
 	engine.Use(AccessLogger(logger, AccessLoggerOptions{
 		ResponseLogging: ResponseLoggingOptions{Enabled: true},
 	}))
-	engine.GET("/api/v1/customer-credit", func(c *gin.Context) {
+	engine.GET("/api/v1/credits", func(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{
 			"code":    "INVALID_ARGUMENT",
 			"message": "must not leak",
@@ -279,7 +279,7 @@ func TestAccessLogger_ResponseLoggingErrorEnvelopeCodeOnly(t *testing.T) {
 	})
 
 	rec := httptest.NewRecorder()
-	engine.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/customer-credit", nil))
+	engine.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/credits", nil))
 
 	body := attrMap(t, logger.snapshot()[0].attrs, "http.response_body")
 	assert.Equal(t, true, body["logged"])

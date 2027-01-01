@@ -1,0 +1,27 @@
+# The obsolete subdomain is not an alias for the configured backend host.
+# Keep it fail-closed; the current site and Local overlay use /s/<code>.
+- name: legacy_short_link_host_denied
+  match:
+    prefix: "/"
+    headers:
+      - name: ":authority"
+        string_match:
+          safe_regex:
+            regex: "^s[.]dev[.]dlend[.]ir(:443)?$"
+  direct_response:
+    status: 404
+    body:
+      inline_string: ""
+# Preserve :authority and exact /s path for BNPL's own host/code validation.
+# No API routes, private endpoints, legacy root codes or multi-segment paths.
+- name: bnpl_short_link_resolve
+  match:
+    safe_regex:
+      regex: "^/s/[A-Za-z0-9_-]+$"
+    headers:
+      - name: ":method"
+        string_match:
+          exact: "GET"
+  route:
+    cluster: "bnpl_backend"
+    timeout: 10s

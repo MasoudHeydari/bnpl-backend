@@ -20,12 +20,14 @@ func (uc *UseCase) ProcessDue(ctx context.Context) error {
 	const op = "paymentattemptreconciliationuc.UseCase.ProcessDue"
 
 	now := uc.clock.Now().UTC()
+	// Recover exact already-dispatched command receipts before polling
+	// payment intents. This cannot authorize a new customer action.
+	batchErr := uc.paymentStatus.RecoverCheckoutSepCommands(ctx, uc.batchSize)
 	attempts, err := uc.claimDueAttempts(ctx, now)
 	if err != nil {
-		return err
+		return errors.Join(batchErr, err)
 	}
 
-	var batchErr error
 	for _, attempt := range attempts {
 		if err := uc.processClaimedAttempt(ctx, attempt.ID, now); err != nil {
 			batchErr = errors.Join(batchErr, fmt.Errorf("%s: process payment attempt %s reconciliation: %w", op, attempt.ID, err))

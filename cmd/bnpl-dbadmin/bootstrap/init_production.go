@@ -19,7 +19,12 @@ func InitProd() error {
 			return e
 		}
 
-		if e = migrationsuc.NewInitDB(c, env, l).InitProd(ctx); e != nil {
+		initializer := migrationsuc.NewInitDB(c, env, l)
+		if e = initializer.Validate(); e != nil {
+			return e
+		}
+
+		if e = initializer.InitProd(ctx); e != nil {
 			return e
 		}
 		return migrateWithConfig(ctx, c, l)

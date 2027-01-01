@@ -10,13 +10,22 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 )
 
-// ListSales returns the authenticated merchant's active sales (active contracts).
+// ListSales returns the authenticated merchant's successful historical sales.
 //
 // An empty list is a successful result, including when no merchant profile exists
-// for the external subject ID.
+// for the external subject ID. Optional purchase_channel is applied in SQL so
+// keyset HasNext and page totals stay correct.
 func (uc *UseCase) ListSales(ctx context.Context, input ListSalesInput) (ListSalesOutput, error) {
 	if input.ExternalMerchantID.IsZero() {
 		return ListSalesOutput{}, merchantIDRequiredError()
+	}
+
+	if !input.OutletScope.IsValid() {
+		return ListSalesOutput{}, cerr.Forbidden(nil)
+	}
+
+	if input.PurchaseChannel != "" && !input.PurchaseChannel.IsValid() {
+		return ListSalesOutput{}, purchaseChannelInvalidError()
 	}
 
 	if !input.Mode.IsValid() {
@@ -43,16 +52,19 @@ func (uc *UseCase) listSalesKeyset(ctx context.Context, input ListSalesInput) (L
 		return ListSalesOutput{}, invalidPaginationError(err)
 	}
 
-	fetchLimit := page.Limit + 1
-	fetchPage := page
-	fetchPage.Limit = fetchLimit
-
 	sales, err := uc.loadSales(ctx, input.ExternalMerchantID, func(
 		ctx context.Context,
 		contractQ repo.ContractConnQueryer,
 		merchantProfileID model.MerchantProfileID,
-	) ([]model.Contract, error) {
-		return contractQ.ListActiveByMerchantProfileID(ctx, merchantProfileID, fetchPage)
+	) ([]model.MerchantSale, error) {
+		return contractQ.ListSalesByMerchantProfileID(
+			ctx,
+			merchantProfileID,
+			input.OutletScope,
+			input.PurchaseChannel,
+			input.ReceiptID,
+			page,
+		)
 	})
 	if err != nil {
 		return ListSalesOutput{}, err
@@ -95,37 +107,48 @@ func (uc *UseCase) listSalesPage(ctx context.Context, input ListSalesInput) (Lis
 	)
 
 	err := uc.pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
-		merchantProfileQ := uc.merchantProfile.Conn(conn)
-		profile, err := merchantProfileQ.GetByMerchantID(ctx, input.ExternalMerchantID)
-		if err != nil {
-			if cerr.IsCode(err, cerr.CodeResourceNotFound) {
-				sales = nil
-				total = 0
-				return nil
+		return conn.ReadSnapshot(ctx, func(ctx context.Context, tx repo.Tx) error {
+			merchantProfileQ := uc.merchantProfile.Tx(tx)
+			profile, err := merchantProfileQ.GetByMerchantID(ctx, input.ExternalMerchantID)
+			if err != nil {
+				if cerr.IsCode(err, cerr.CodeResourceNotFound) {
+					sales = nil
+					total = 0
+					return nil
+				}
+
+				return err
 			}
 
-			return err
-		}
+			contractQ := uc.contract.Tx(tx)
+			count, countErr := contractQ.CountSalesByMerchantProfileID(
+				ctx,
+				profile.ID,
+				input.OutletScope,
+				input.PurchaseChannel,
+				input.ReceiptID,
+			)
+			if countErr != nil {
+				return countErr
+			}
 
-		contractQ := uc.contract.Conn(conn)
-		count, countErr := contractQ.CountActiveByMerchantProfileID(ctx, profile.ID)
-		if countErr != nil {
-			return countErr
-		}
+			total = count
 
-		total = count
+			rows, listErr := contractQ.ListSalesByMerchantProfileIDOffset(
+				ctx,
+				profile.ID,
+				input.OutletScope,
+				input.PurchaseChannel,
+				input.ReceiptID,
+				page,
+			)
+			if listErr != nil {
+				return listErr
+			}
 
-		rows, listErr := contractQ.ListActiveByMerchantProfileIDOffset(
-			ctx,
-			profile.ID,
-			page,
-		)
-		if listErr != nil {
-			return listErr
-		}
-
-		sales = mapSales(rows)
-		return nil
+			sales = rows
+			return nil
+		})
 	})
 	if err != nil {
 		return ListSalesOutput{}, err
@@ -145,7 +168,7 @@ func (uc *UseCase) loadSales(
 		ctx context.Context,
 		contractQ repo.ContractConnQueryer,
 		merchantProfileID model.MerchantProfileID,
-	) ([]model.Contract, error),
+	) ([]model.MerchantSale, error),
 ) ([]Sale, error) {
 	var sales []Sale
 
@@ -167,7 +190,7 @@ func (uc *UseCase) loadSales(
 			return listErr
 		}
 
-		sales = mapSales(rows)
+		sales = rows
 		return nil
 	})
 	if err != nil {
@@ -177,22 +200,37 @@ func (uc *UseCase) loadSales(
 	return sales, nil
 }
 
-func mapSales(rows []model.Contract) []Sale {
-	sales := make([]Sale, 0, len(rows))
-	for _, row := range rows {
-		sales = append(sales, Sale{
-			ID:                            row.ID,
-			CustomerID:                    row.CustomerID,
-			MerchantBranchProfileID:       row.MerchantBranchProfileID,
-			RequestedAmountMinor:          row.RequestedAmountMinor,
-			RemainingPrincipalAmountMinor: row.RemainingPrincipalAmountMinor,
-			Currency:                      row.Currency,
-			InstallmentCount:              row.InstallmentCount,
-			Status:                        row.Status,
-			ActivatedAt:                   row.ActivatedAt,
-			CreatedAt:                     row.CreatedAt,
-		})
-	}
+// ListSalesInput identifies the authenticated external merchant and pagination mode.
+//
+// ExternalMerchantID is the Merchant Workspace identity (merchant_profiles.external_merchant_id), not merchant_profiles.id.
+//
+// Exactly one of Keyset or Offset is consumed according to Mode.
+type ListSalesInput struct {
+	// ExternalMerchantID is the resolved Merchant identity mapped to merchant_profiles.external_merchant_id.
+	ExternalMerchantID model.ExternalMerchantID
+	// OutletScope is the resolved authorization scope for the query.
+	OutletScope model.MerchantOutletScope
+	// PurchaseChannel optionally filters sales to one trusted channel
+	// (for example payment_link). Empty means all channels.
+	PurchaseChannel model.PurchaseChannel
+	// ReceiptID optionally matches the durable purchase reference.
+	ReceiptID *model.ContractID
+	// Mode selects the pagination mode.
+	Mode PaginationMode
+	// Keyset carries keyset pagination parameters or results.
+	Keyset pagination.KeysetRequest
+	// Offset carries offset pagination parameters or results.
+	Offset pagination.OffsetRequest
+}
 
-	return sales
+// ListSalesOutput carries the sales page and pagination metadata for the selected mode.
+//
+// Keyset is set when Mode is keyset. Page is set when Mode is page.
+type ListSalesOutput struct {
+	// Sales lists the sale records.
+	Sales []Sale
+	// Keyset carries keyset pagination parameters or results.
+	Keyset *pagination.KeysetMeta
+	// Page carries pagination request or response metadata.
+	Page *pagination.PageMeta
 }

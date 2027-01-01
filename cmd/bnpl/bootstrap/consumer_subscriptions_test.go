@@ -120,3 +120,20 @@ func TestValidateConsumerSubscriptions(t *testing.T) {
 		})
 	}
 }
+
+func TestValidateCollectionFinancialEventSubscription(t *testing.T) {
+	const payment = "payment-results"
+	const reconciliation = "payment-reconciliation"
+	const financial = "financial.events.v1"
+	cfg := &config.Config{Infrastructure: config.Infrastructure{Messaging: config.Messaging{Provider: adaptermessaging.KafkaProvider, Kafka: config.Kafka{
+		Topics:   config.Topics{PaymentResults: payment, InstallmentPaymentReconciliationResults: reconciliation, FinancialEvents: financial},
+		Consumer: config.Consumer{Topics: []string{payment, reconciliation}, FinancialEventsTopic: financial},
+	}}}}
+	require.NoError(t, validateConsumerSubscriptions(cfg))
+	require.Contains(t, cfg.ActiveConsumerSubscriptionTopics(), financial)
+	cfg.Infrastructure.Messaging.Kafka.Consumer.FinancialEventsTopic = "wrong-financial-topic"
+	require.ErrorContains(t, validateConsumerSubscriptions(cfg), "no matching handler")
+	cfg.Infrastructure.Messaging.Kafka.Consumer.FinancialEventsTopic = financial
+	cfg.Infrastructure.Messaging.Kafka.Topics.FinancialEvents = payment
+	require.ErrorContains(t, validateConsumerSubscriptions(cfg), "must be distinct")
+}

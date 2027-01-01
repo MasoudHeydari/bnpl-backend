@@ -3,6 +3,8 @@ package model
 import (
 	"testing"
 
+	"github.com/google/uuid"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -119,6 +121,28 @@ func TestPaymentAttempt_CanReserveFinancialSessionCreate_RejectsExpired(t *testi
 
 	attempt := PaymentAttempt{State: ExpiredPaymentAttemptState}
 	assert.False(t, attempt.CanReserveFinancialSessionCreate())
+}
+
+func TestPaymentAttempt_SepAdmissionClosesCustomerActionWithoutResolvingOutcome(t *testing.T) {
+	t.Parallel()
+
+	reason := PaymentSessionCreationTimeoutPaymentReconciliationReason
+	for _, attempt := range []PaymentAttempt{
+		{Purpose: CheckoutFirstInstallmentFinancialCorePaymentPurpose, State: CreatedPaymentAttemptState},
+		{Purpose: CheckoutFirstInstallmentFinancialCorePaymentPurpose, State: ReconciliationRequiredPaymentAttemptState, ReconciliationReason: &reason},
+	} {
+		require.True(t, attempt.CanReserveFinancialSessionCreate())
+		admission := uuid.New()
+		attempt.ClosedBySepAdmissionCommandID = &admission
+		require.False(t, attempt.CanReserveFinancialSessionCreate())
+		require.True(t, attempt.BlocksNewPaymentAttempt())
+		require.False(t, attempt.FinancialOutcomeResolved)
+
+		attempt.ClosedBySepAdmissionCommandID = nil
+		attempt.ReplacementSepAdmissionCommandID = &admission
+		require.False(t, attempt.CanReserveFinancialSessionCreate())
+		require.True(t, attempt.BlocksNewPaymentAttempt())
+	}
 }
 
 func TestPaymentAttempt_BlocksNewPaymentAttempt_ExpiredUnresolved(t *testing.T) {

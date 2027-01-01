@@ -23,12 +23,16 @@ func (uc *UseCase) startConfirmSagaTx(
 	tx repo.Tx,
 	session model.CheckoutSession,
 	now time.Time,
+	command ...uuid.UUID,
 ) (model.CheckoutSession, model.SagaID, error) {
 	const op = "checkoutsessionuc.UseCase.startConfirmSagaTx"
 
 	definition := uc.confirmationSagaDefinition
 
 	attemptID := model.ConfirmationAttemptID(uuid.New())
+	if len(command) > 0 && command[0] != uuid.Nil {
+		attemptID = model.ConfirmationAttemptID(command[0])
+	}
 
 	subjectType := checkoutConfirmationSagaSubjectType
 	subjectID := session.ID.String()

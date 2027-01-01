@@ -196,6 +196,7 @@ func (d *ContractCancellationSaga) ApplyDefaults() {
 	}
 }
 
+// ToUseCaseSettings configures retries for existing sagas without enabling initiation.
 func (d *ContractCancellationSaga) ToUseCaseSettings() contractuc.CancellationSagaSettings {
 	return contractuc.CancellationSagaSettings{
 		RetryBaseDelay: d.RetryBaseDelay,

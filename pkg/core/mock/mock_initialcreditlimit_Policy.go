@@ -6,7 +6,7 @@ package mock
 
 import (
 	"github.com/parstis/bnpl-backend/pkg/core/policy"
-	"github.com/parstis/bnpl-backend/pkg/core/policy/initialcreditlimit"
+	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/initialcreditlimit"
 	mock "github.com/stretchr/testify/mock"
 )
 

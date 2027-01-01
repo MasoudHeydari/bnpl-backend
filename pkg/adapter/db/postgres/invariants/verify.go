@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/jackc/pgx/v5"
+
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 )
@@ -19,7 +20,7 @@ type Invariant struct {
 	Name, Description, Owner, Schema, Table, Trigger, Function, Migration, Guidance, Code string
 	EnabledState                                                                          string
 	TriggerType                                                                           int16
-	Deferred                                                                              bool
+	Deferred, SecurityDefiner                                                             bool
 	FunctionSHA256                                                                        string
 }
 
@@ -40,20 +41,24 @@ func VerifySchema(ctx context.Context, pool repo.Pool, schema string) error {
 			}
 			column, e := postgres.QueryOne[compatibility](ctx, postgres.MustTx(tx), "verify installment parent revision", `SELECT EXISTS(SELECT 1 FROM pg_catalog.pg_attribute a JOIN pg_catalog.pg_class c ON c.oid=a.attrelid JOIN pg_catalog.pg_namespace n ON n.oid=c.relnamespace JOIN pg_catalog.pg_attrdef d ON d.adrelid=c.oid AND d.adnum=a.attnum WHERE n.nspname=$1 AND c.relname='installments' AND a.attname='financial_revision' AND NOT a.attisdropped AND a.atttypid='bigint'::regtype AND a.attnotnull AND pg_get_expr(d.adbin,d.adrelid) IN ('0','0::bigint')) AS compatible`, schema)
 			if e != nil || !column.Compatible {
-				return fmt.Errorf("managed invariants: incompatible installment financial revision schema: %v", e)
+				return fmt.Errorf("managed invariants: incompatible installment financial revision schema: %w", e)
 			}
+
 			marker, e := postgres.QueryOne[compatibility](ctx, postgres.MustTx(tx), "verify payment snapshot ownership", `SELECT EXISTS(SELECT 1 FROM pg_catalog.pg_attribute a JOIN pg_catalog.pg_class c ON c.oid=a.attrelid JOIN pg_catalog.pg_namespace n ON n.oid=c.relnamespace JOIN pg_catalog.pg_attrdef d ON d.adrelid=c.oid AND d.adnum=a.attnum WHERE n.nspname=$1 AND c.relname='payment_attempts' AND a.attname='snapshot_xid' AND NOT a.attisdropped AND a.atttypid='xid8'::regtype AND a.attnotnull AND pg_get_expr(d.adbin,d.adrelid)='pg_current_xact_id()') AS compatible`, schema)
 			if e != nil || !marker.Compatible {
-				return fmt.Errorf("managed invariants: incompatible payment snapshot ownership schema: %v", e)
+				return fmt.Errorf("managed invariants: incompatible payment snapshot ownership schema: %w", e)
 			}
+
 			authority, e := postgres.QueryOne[compatibility](ctx, postgres.MustTx(tx), "verify financial outcome metadata", `SELECT EXISTS(SELECT 1 FROM pg_catalog.pg_attribute a JOIN pg_catalog.pg_class c ON c.oid=a.attrelid JOIN pg_catalog.pg_namespace n ON n.oid=c.relnamespace JOIN pg_catalog.pg_attrdef d ON d.adrelid=c.oid AND d.adnum=a.attnum WHERE n.nspname=$1 AND c.relname='payment_attempts' AND a.attname='financial_outcome_resolved' AND NOT a.attisdropped AND a.atttypid='boolean'::regtype AND a.attnotnull AND pg_get_expr(d.adbin,d.adrelid) IN ('false','false::boolean')) AS compatible`, schema)
 			if e != nil || !authority.Compatible {
-				return fmt.Errorf("managed invariants: incompatible financial outcome metadata: %v", e)
+				return fmt.Errorf("managed invariants: incompatible financial outcome metadata: %w", e)
 			}
+
 			clean, e := postgres.QueryOne[compatibility](ctx, postgres.MustTx(tx), "verify clean migration chain", `SELECT NOT EXISTS(SELECT 1 FROM `+pgx.Identifier{schema}.Sanitize()+`.migrations WHERE dirty) AS compatible`)
 			if e != nil || !clean.Compatible {
-				return fmt.Errorf("managed invariants: migration chain is dirty/unreadable: %v", e)
+				return fmt.Errorf("managed invariants: migration chain is dirty/unreadable: %w", e)
 			}
+
 			var failures []error
 			for _, in := range managed {
 				row, e := postgres.QueryOne[catalog](ctx, postgres.MustTx(tx), "verify managed database invariant", catalogSQL, schema, in.Table, in.Trigger)
@@ -61,11 +66,21 @@ func VerifySchema(ctx context.Context, pool repo.Pool, schema string) error {
 					failures = append(failures, fmt.Errorf("%s: required trigger %s.%s missing/unreadable: %w", in.Name, schema, in.Trigger, e))
 					continue
 				}
+
 				sum := sha256.Sum256([]byte(strings.ReplaceAll(row.Body, schema+".", "bnpl.")))
-				if row.Enabled != in.EnabledState || row.TriggerType != in.TriggerType || row.Function != in.Function || row.FunctionSchema != schema || row.Deferred != in.Deferred || row.Deferrable != in.Deferred || row.Arguments != "" || row.Columns != "" || row.Qualified || row.SecurityDefiner || row.Language != "plpgsql" || row.NArgs != 0 || row.ReturnType != "trigger" || row.Volatility != "v" || row.Config != "search_path=pg_catalog, "+schema || hex.EncodeToString(sum[:]) != in.FunctionSHA256 {
+				searchPath := "search_path=pg_catalog, " + schema
+				if in.SecurityDefiner {
+					searchPath += ", pg_temp"
+				}
+
+				if row.Enabled != in.EnabledState || row.TriggerType != in.TriggerType || row.Function != in.Function || row.FunctionSchema != schema ||
+					row.Deferred != in.Deferred || row.Deferrable != in.Deferred || row.Arguments != "" || row.Columns != "" || row.Qualified ||
+					row.SecurityDefiner != in.SecurityDefiner || row.Language != "plpgsql" || row.NArgs != 0 || row.ReturnType != "trigger" ||
+					row.Volatility != "v" || row.Config != searchPath || hex.EncodeToString(sum[:]) != in.FunctionSHA256 {
 					failures = append(failures, fmt.Errorf("%s: trigger/function drift or disabled enforcement (%s.%s); inspect catalogs and restore through a reviewed migration", in.Name, schema, in.Trigger))
 				}
 			}
+
 			return errors.Join(failures...)
 		})
 	})

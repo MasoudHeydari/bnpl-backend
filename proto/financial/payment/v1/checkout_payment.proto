@@ -13,8 +13,8 @@ import "financial/common/v1/common.proto";
 //   package parstis.financial.payment.v1
 //   service CheckoutPaymentService
 // Artifact: contracts/external/checkout-payment/v1/
-// Contract version: 2.0.0
-// Compatibility: PRE_LAUNCH_BREAKING_RESET_NO_PUBLISHED_IN_REPO_CONSUMERS
+// Contract version: 2.3.0 (candidate; not enabled)
+// Compatibility: WIRE_ADDITIVE_FROM_2_0_0
 //
 // Public Financial authority is intentionally absent from this contract:
 // - FinancialScope is derived from the selected Financial target artifact
@@ -41,6 +41,17 @@ service CheckoutPaymentService {
   // status is returned.
   rpc GetPaymentStatus(GetPaymentStatusRequest)
       returns (GetPaymentStatusResponse);
+
+  // Explicit customer consent to a new SEP attempt. FC either proves Verify
+  // was never dispatched or evaluates its own elapsed window for a separately
+  // enabled unresolved-outcome risk policy; it permanently fences the predecessor. This is not
+  // proof of no debit. No provider I/O. Exact operation replay only.
+  rpc AdmitSepRetry(AdmitSepRetryRequest) returns (SepRetryAdmission);
+
+  // Separate RPC avoids an old server ignoring a new field on ordinary Create.
+  // Consumes the exact strict admission and creates one replacement checkout.
+  rpc CreateSepReplacementCheckout(CreateSepReplacementCheckoutRequest)
+      returns (CreateCheckoutPaymentResponse);
 }
 
 // Financial party used in checkout payment creation.
@@ -116,8 +127,7 @@ enum CheckoutPaymentStatus {
   CHECKOUT_PAYMENT_STATUS_FAILED = 3;
   CHECKOUT_PAYMENT_STATUS_EXPIRED = 4;
   CHECKOUT_PAYMENT_STATUS_CANCELLED = 5;
-  // Provider-verified Collection Obligation payment whose Financial
-  // accounting has not yet completed. Keep polling. Not a failure.
+  // Financial accounting pending or unresolved SEP outcome. Keep polling. Not failure.
   CHECKOUT_PAYMENT_STATUS_PROCESSING = 6;
 }
 
@@ -148,15 +158,33 @@ message CreateCheckoutPaymentResponse {
 message GetPaymentStatusRequest {
   parstis.financial.common.v1.BusinessSourceReference source = 1;
   string payment_intent_id = 2;
+  // Optional exact historical attempt owned by the same persisted intent.
+  optional string payment_attempt_id = 3;
+}
+
+enum CheckoutAttemptFinality {
+  CHECKOUT_ATTEMPT_FINALITY_UNSPECIFIED = 0;
+  CHECKOUT_ATTEMPT_FINALITY_PENDING = 1;
+  CHECKOUT_ATTEMPT_FINALITY_RECONCILIATION_REQUIRED = 2;
+  // FC recorded successful verification, not a guarantee of merchant payout.
+  CHECKOUT_ATTEMPT_FINALITY_SUCCEEDED_RECORDED = 3;
+}
+
+// Local Attempt lifecycle, not PSP financial finality.
+enum CheckoutAttemptStatus {
+  CHECKOUT_ATTEMPT_STATUS_UNSPECIFIED = 0;
+  CHECKOUT_ATTEMPT_STATUS_STARTED = 1;
+  CHECKOUT_ATTEMPT_STATUS_SUCCEEDED = 2;
+  CHECKOUT_ATTEMPT_STATUS_FAILED = 3;
+  CHECKOUT_ATTEMPT_STATUS_CANCELLED = 4;
 }
 
 // GetPaymentStatus success response.
 //
 // Failures must be returned through gRPC status, not as a successful payload.
 // completed_at is present only when status is SUCCEEDED.
-// PROCESSING means a Collection Obligation payment may already be
-// provider-verified while Financial accounting is still pending. It is not
-// failure. SUCCEEDED for Collection Obligation means provider verified and
+// PROCESSING means Financial accounting is pending or SEP outcome is
+// unresolved. It is not financial failure or permission to retry. SUCCEEDED for Collection Obligation means provider verified and
 // Financial accounting completed. Journal and ledger identifiers are not
 // exposed.
 message GetPaymentStatusResponse {
@@ -166,4 +194,78 @@ message GetPaymentStatusResponse {
   google.protobuf.Timestamp created_at = 4;
   google.protobuf.Timestamp expires_at = 5;
   google.protobuf.Timestamp completed_at = 6;
+  optional string payment_attempt_id = 7;
+  optional CheckoutAttemptFinality attempt_finality = 8;
+  // Absent if finality is not covered; never a grant to bypass FC admission.
+  optional bool retry_allowed = 9;
+  // The selected attempt's local lifecycle and completion, not the Intent's.
+  optional CheckoutAttemptStatus attempt_status = 10;
+  google.protobuf.Timestamp attempt_completed_at = 11;
+  // Unique verified successful attempt in this Intent, even if accounting is pending.
+  // Never interpret this field alone as permission to apply the commercial outcome.
+  optional string successful_attempt_id = 12;
+  // Present only when FC committed a strict admission for this predecessor.
+  // Absent is not permission to retry. retry_allowed retains its old meaning.
+  SepRetryAdmission sep_retry_admission = 13;
+  // Economic proof for the stable debt; independent of the selected attempt.
+  ReceiptFirstAccounting receipt_first_accounting = 14;
+}
+
+// Committed FC primary allocation from an independently verified earlier receipt.
+// Presence is definitive accounting, not bank finality of other attempts.
+message ReceiptFirstAccounting {
+  string receipt_id = 1;
+  string applied_payment_intent_id = 2;
+  string applied_payment_attempt_id = 3;
+  parstis.financial.common.v1.Money accounted_amount = 4;
+  google.protobuf.Timestamp accounted_at = 5;
+}
+
+// The authenticated workload attests that the customer explicitly accepted
+// the disclosure of possible temporary duplicate debit. Store its exact proof
+// digest, not free text or credentials. The operation id is stable across retry.
+message AdmitSepRetryRequest {
+  parstis.financial.common.v1.BusinessSourceReference source = 1;
+  string previous_payment_intent_id = 2;
+  string previous_payment_attempt_id = 3;
+  string operation_id = 4;
+  string consent_evidence_sha256 = 5;
+  bool customer_confirmed_retry = 6;
+  SepRetryMode retry_mode = 7;
+  // Exact disclosure shown and acknowledged by the customer. FC accepts only
+  // the version assigned to this mode and binds it to the operation proof.
+  string disclosure_version = 8;
+}
+
+enum SepRetryMode {
+  SEP_RETRY_MODE_UNSPECIFIED = 0;
+  SEP_RETRY_MODE_NEVER_DISPATCHED = 1;
+  // Not a no-debit finding. FC alone determines the local window and policy.
+  SEP_RETRY_MODE_UNRESOLVED_AFTER_WINDOW = 2;
+}
+
+enum SepRetryAdmissionStatus {
+  SEP_RETRY_ADMISSION_STATUS_UNSPECIFIED = 0;
+  // A durable command receipt, not a guarantee of bank finality or current payability.
+  SEP_RETRY_ADMISSION_STATUS_RECORDED_UNCONSUMED = 1;
+  SEP_RETRY_ADMISSION_STATUS_CONSUMED = 2;
+}
+
+message SepRetryAdmission {
+  string admission_id = 1;
+  string previous_payment_attempt_id = 2;
+  google.protobuf.Timestamp accepted_at = 3;
+  // Both replacement IDs are present only after exact consumption. A consumed
+  // admission must never initiate another payment. Replay the original request.
+  optional string replacement_payment_intent_id = 4;
+  optional string replacement_payment_attempt_id = 5;
+  SepRetryAdmissionStatus status = 6;
+  SepRetryMode retry_mode = 7;
+}
+
+message CreateSepReplacementCheckoutRequest {
+  CreateCheckoutPaymentRequest checkout = 1;
+  string previous_payment_intent_id = 2;
+  string admission_id = 3;
+  SepRetryMode retry_mode = 4;
 }

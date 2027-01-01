@@ -22,6 +22,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 	"github.com/parstis/bnpl-backend/pkg/core/trace"
+	"github.com/parstis/bnpl-backend/test/support/contractfixture"
 )
 
 type cancelDeps struct {
@@ -80,6 +81,7 @@ func (d cancelDeps) newUseCase(t *testing.T) *UseCase {
 	t.Helper()
 
 	settings := testCancellationSagaSettings()
+	settings.AllowInitiation = true
 	definition, err := NewCancellationSagaDefinition(
 		d.pool,
 		d.contract,
@@ -88,12 +90,16 @@ func (d cancelDeps) newUseCase(t *testing.T) *UseCase {
 		d.clock,
 		settings.RetryBaseDelay,
 		settings.RetryMaxDelay,
+		contractfixture.Settlement{},
+		d.customerProfile,
+		mock.NewFinancialCommandExecutions(t), mock.NewInstallment(t), mock.NewInstallmentCharge(t),
 	)
 	require.NoError(t, err)
 
 	uc, err := New(
 		d.pool,
 		d.customerProfile,
+		mock.NewCustomerSubjectResolver(t),
 		mock.NewMerchantProfile(t),
 		mock.NewCreditAccount(t),
 		mock.NewDecision(t),
@@ -112,6 +118,7 @@ func (d cancelDeps) newUseCase(t *testing.T) *UseCase {
 		"notification.commands.v1",
 		d.idGenerator,
 		"https://bnpl.example/payments/return",
+		"",
 		5*time.Minute,
 		100,
 		settings,
@@ -122,8 +129,14 @@ func (d cancelDeps) newUseCase(t *testing.T) *UseCase {
 		lognoop.New(),
 		metricsnoop.New(),
 		false,
-		AllowAllNewCreditUsage{},
+		contractfixture.PersonalCreditUsage{},
 		newTestObserver(t),
+		testManagedPolicies(t, d.clock),
+		contractfixture.Admission{},
+		contractfixture.UnusedPaymentLinkAdmission(t, mock.NewClock(t)),
+		contractfixture.Settlement{},
+		contractfixture.NoHostedCheckout{},
+		newEntitlementExecStore(),
 	)
 	if err != nil {
 		panic(err)
@@ -207,6 +220,10 @@ func (d cancelDeps) expectStartCancellationSaga(
 	}).Once()
 
 	d.contract.EXPECT().Tx(d.tx).Return(d.contractTx).Twice()
+	d.contractTx.EXPECT().GetByID(ctx, contractID).Return(canceling, nil).Once()
+	d.customerProfile.EXPECT().Tx(d.tx).Return(d.customerProfileTx).Once()
+	d.customerProfileTx.EXPECT().LockByID(ctx, canceling.CustomerID).
+		Return(model.CustomerProfile{ID: canceling.CustomerID}, nil).Once()
 	d.contractTx.EXPECT().LockByID(ctx, contractID).Return(canceling, nil).Once()
 	d.sagaTx.EXPECT().Update(
 		ctx,
@@ -347,6 +364,7 @@ func TestCancel_ActiveToCanceling(t *testing.T) {
 		Once()
 	deps.installment.EXPECT().Tx(deps.tx).Return(deps.installmentTx).Once()
 	deps.installmentTx.EXPECT().LockByContractID(ctx, contractID).Return(nil, nil).Once()
+	deps.installmentTx.EXPECT().HasUnreleasedRepaymentClaims(ctx, contractID).Return(false, nil).Once()
 
 	sagaID := model.SagaID(uuid.New())
 	deps.expectStartCancellationSaga(
@@ -471,6 +489,7 @@ func TestCancel_SagaExecuteByIDFailureReturnsUnavailable(t *testing.T) {
 		Once()
 	deps.installment.EXPECT().Tx(deps.tx).Return(deps.installmentTx).Once()
 	deps.installmentTx.EXPECT().LockByContractID(ctx, contractID).Return(nil, nil).Once()
+	deps.installmentTx.EXPECT().HasUnreleasedRepaymentClaims(ctx, contractID).Return(false, nil).Once()
 
 	sagaID := model.SagaID(uuid.New())
 	deps.expectStartCancellationSaga(

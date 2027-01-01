@@ -132,3 +132,27 @@ func ProjectAvailability(
 
 	return AvailabilityRequestAvailable
 }
+
+// AvailabilityInput projects privacy-safe OTP countdown / actionability state.
+// Terminal and BusinessBlocked are supplied by the calling application so this
+// package does not re-implement business eligibility.
+//
+// ContextVersion is the caller's current opaque binding (for hosted checkout,
+// the live evaluation generation). A challenge bound to a different version
+// must not project as awaiting_entry.
+type AvailabilityInput struct {
+	Purpose         model.OTPPurpose
+	SubjectKey      string
+	ContextVersion  string
+	Terminal        bool
+	BusinessBlocked bool
+}
+
+// AvailabilityOutput is a read-only OTP availability snapshot.
+type AvailabilityOutput struct {
+	Challenge      model.OTPChallenge
+	Found          bool
+	OTPExpiresAt   *time.Time
+	OTPNextIssueAt *time.Time
+	Availability   string
+}

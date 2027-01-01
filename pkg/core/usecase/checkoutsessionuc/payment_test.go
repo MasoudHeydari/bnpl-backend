@@ -44,6 +44,45 @@ func TestApplyPaymentSucceeded_AdvancesInFlightSessionsToVerifyPending(t *testin
 	}
 }
 
+func TestApplyPaymentSucceeded_PaymentLinkCompletesAutomatically(t *testing.T) {
+	t.Parallel()
+
+	h := newHarness(t)
+
+	linkID := model.MerchantPaymentLinkID(h.sessionID.UUID())
+	method := model.AutomaticCheckoutCompletionMethod
+	completedAt := h.now.UTC()
+	inFlight := h.session(
+		withStatus(model.ProcessingCheckoutSessionStatus),
+		withContract(h.contractID),
+		func(s *model.CheckoutSession) {
+			s.PurchaseChannel = model.PaymentLinkPurchaseChannel
+			s.MerchantPaymentLinkID = &linkID
+			s.MerchantTerminalID = nil
+			s.Origin = model.InternalCheckoutSessionOrigin
+		},
+	)
+	completed := h.session(
+		withStatus(model.CompletedCheckoutSessionStatus),
+		withContract(h.contractID),
+		func(s *model.CheckoutSession) {
+			s.PurchaseChannel = model.PaymentLinkPurchaseChannel
+			s.MerchantPaymentLinkID = &linkID
+			s.CompletionMethod = &method
+			s.CompletedAt = &completedAt
+			s.Origin = model.InternalCheckoutSessionOrigin
+		},
+	)
+
+	h.sessionTx.EXPECT().LockByContractID(h.ctx, h.contractID).Return(inFlight, nil).Once()
+	h.sessionTx.EXPECT().MarkCompletedAutomatic(h.ctx, h.sessionID, completedAt).Return(completed, nil).Once()
+	h.expectLifecycleEvent(completed, checkoutlifecycle.EventTypeCompleted)
+
+	require.NoError(t, h.uc.ApplyPaymentSucceeded(h.ctx, h.tx, h.contractID, h.now))
+	require.Equal(t, model.PaymentLinkPurchaseChannel, completed.PurchaseChannel)
+	require.Equal(t, model.AutomaticCheckoutCompletionMethod, *completed.CompletionMethod)
+}
+
 func TestApplyPaymentSucceeded_DuplicateSuccessIsIdempotent(t *testing.T) {
 	t.Parallel()
 
@@ -163,7 +202,7 @@ func TestApplyPaymentRetryableFailure_IgnoresStaleFailureOutsideProcessing(t *te
 	statuses := []model.CheckoutSessionStatus{
 		// Authoritative financial success already won; a stale FAILED must not regress it.
 		model.VerifyPendingCheckoutSessionStatus,
-		model.VerifiedByMerchantCheckoutSessionStatus,
+		model.CompletedCheckoutSessionStatus,
 		model.OpenCheckoutSessionStatus,
 		model.ConfirmingCheckoutSessionStatus,
 		model.CanceledCheckoutSessionStatus,

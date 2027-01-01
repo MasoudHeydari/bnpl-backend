@@ -80,11 +80,10 @@ func (uc *UseCase) Process(ctx context.Context, input ProcessInput) (ProcessOutp
 
 	err := uc.pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
 		return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
-			if uc.paymentResult != nil {
-				if err := uc.paymentResult.LockSettlementAttemptOnTx(ctx, tx, input.Data.BNPLPaymentAttemptID); err != nil {
-					return err
-				}
+			if err := uc.paymentResult.LockSettlementAttemptOnTx(ctx, tx, input.Data.BNPLPaymentAttemptID); err != nil {
+				return err
 			}
+
 			inboxQ := uc.inbox.Tx(tx)
 			outboxQ := uc.outbox.Tx(tx)
 			paymentAttemptQ := uc.paymentAttempt.Tx(tx)
@@ -345,11 +344,10 @@ func (uc *UseCase) Process(ctx context.Context, input ProcessInput) (ProcessOutp
 	// reassessment so a later failure cannot hide a durable outcome.
 	uc.observeCommitted(ctx, input, output)
 
-	if uc.paymentResult != nil {
-		if err := uc.paymentResult.ReassessSettledAttempt(ctx, input.Data.BNPLPaymentAttemptID); err != nil {
-			return output, err
-		}
+	if err := uc.paymentResult.ReassessSettledAttempt(ctx, input.Data.BNPLPaymentAttemptID); err != nil {
+		return output, err
 	}
+
 	return output, nil
 }
 
@@ -1075,18 +1073,8 @@ func (uc *UseCase) handleFailed(
 		return err
 	}
 
-	// FAILED closes only the PaymentAttempt. Keep payment_pending and reopen
-	// the hosted checkout so Confirm can mint a replacement attempt — same
-	// policy as the payment-result path.
-	if failedAttempt.Purpose == model.CheckoutFirstInstallmentFinancialCorePaymentPurpose {
-		if err := uc.paymentResult.SyncCheckoutAfterRetryablePaymentTerminal(
-			ctx,
-			tx,
-			failedAttempt.ContractID,
-			now,
-		); err != nil {
-			return err
-		}
+	if err := uc.syncResolvedCheckoutTerminal(ctx, tx, outboxQ, input, failedAttempt, previousState, now); err != nil {
+		return err
 	}
 
 	return uc.finishReconciliationAcknowledgement(
@@ -1183,7 +1171,7 @@ func (uc *UseCase) handleCanceled(
 		return err
 	}
 
-	if err := uc.finalizeCanceledCheckoutContract(ctx, tx, canceledAttempt, now); err != nil {
+	if err := uc.syncResolvedCheckoutTerminal(ctx, tx, outboxQ, input, canceledAttempt, previousState, now); err != nil {
 		return err
 	}
 
@@ -1219,29 +1207,30 @@ func (uc *UseCase) handleCanceled(
 	)
 }
 
-// finalizeCanceledCheckoutContract aligns local checkout state after Financial
-// Core authoritatively canceled a checkout PaymentAttempt.
-//
-// CANCELLED closes only that attempt — not the whole purchase. The
-// payment_pending Contract is kept and the CheckoutSession returns to open so
-// Confirm can mint a replacement attempt, matching the payment-result path.
-// Installment-repayment cancellations do not touch checkout lifecycle.
-func (uc *UseCase) finalizeCanceledCheckoutContract(
+// syncResolvedCheckoutTerminal applies the checkout policy after a definitive
+// failed or canceled reconciliation. A Point conflict must not discard the
+// authoritative attempt outcome or reopen an incompatible purchase. Record
+// the conflict in the same transaction, as the direct payment-result path does.
+func (uc *UseCase) syncResolvedCheckoutTerminal(
 	ctx context.Context,
 	tx repo.Tx,
+	outboxQ repo.OutboxTxQueryer,
+	input ProcessInput,
 	attempt model.PaymentAttempt,
+	previousState model.PaymentAttemptState,
 	now time.Time,
 ) error {
 	if attempt.Purpose != model.CheckoutFirstInstallmentFinancialCorePaymentPurpose {
 		return nil
 	}
 
-	return uc.paymentResult.SyncCheckoutAfterRetryablePaymentTerminal(
-		ctx,
-		tx,
-		attempt.ContractID,
-		now,
-	)
+	err := uc.paymentResult.SyncCheckoutAfterRetryablePaymentTerminal(ctx, tx, attempt.ContractID, now)
+	if cerr.IsCode(err, cerr.CodeConflict) {
+		return uc.insertResolutionAudit(ctx, outboxQ, input, attempt, previousState,
+			"payment_attempt.checkout_terminal_projection_conflict", "checkout_terminal_projection_conflict", false, now)
+	}
+
+	return err
 }
 
 func (uc *UseCase) handleNotFound(

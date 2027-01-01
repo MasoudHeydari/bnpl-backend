@@ -44,7 +44,7 @@ type CancelOutput struct {
 	Contract model.Contract
 }
 
-// Cancel starts cancellation for an active contract (active → canceling).
+// Cancel replays existing cancellations, or starts one only when initiation is allowed.
 //
 // The local canceling transition, Saga creation, forward-step completion, and
 // audit record are committed atomically. After commit, the request path
@@ -122,6 +122,16 @@ func (uc *UseCase) Cancel(
 
 					switch contractRow.Status {
 					case model.ActiveContractStatus:
+						// TODO(verification-cancellation): New active-contract cancellation
+						// remains disabled. The future timeout orchestration must use a
+						// durable cancellation identity, not impersonate this customer
+						// command. Review settlement, commission, refund, recovery and
+						// exposure before enabling it; never release credit or change
+						// obligations without authoritative Financial Core evidence.
+						if !uc.CancellationSaga.AllowInitiation {
+							return cerr.ServiceUnavailable(nil)
+						}
+
 						if err := contractRow.Status.ValidateTransitionTo(
 							model.CancelingContractStatus,
 						); err != nil {
@@ -147,6 +157,18 @@ func (uc *UseCase) Cancel(
 							ctx, contractRow.ID,
 						); lockInstallmentsErr != nil {
 							return lockInstallmentsErr
+						}
+
+						// The shared customer and installment locks also serialize Collection
+						// reservation. Do not mark the contract canceling while an already
+						// authorized repayment still needs its active obligation to settle.
+						activeClaims, claimErr := installmentQ.HasUnreleasedRepaymentClaims(ctx, contractRow.ID)
+						if claimErr != nil {
+							return claimErr
+						}
+
+						if activeClaims {
+							return contractCancellationBlockedByPaymentAttemptError()
 						}
 
 						var (
@@ -377,7 +399,7 @@ func validateCancelInput(input CancelInput) error {
 		return cancellationIdempotencyKeyRequiredError()
 	}
 
-	if !input.Reason.IsValid() {
+	if input.Reason != model.CustomerRequestedContractCancellationReason {
 		return cancellationReasonInvalidError()
 	}
 

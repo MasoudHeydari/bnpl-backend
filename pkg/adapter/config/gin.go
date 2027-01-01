@@ -6,6 +6,7 @@ import (
 
 	gingonic "github.com/gin-gonic/gin"
 
+	adaptertrace "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/trace"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/middleware"
 	resti18n "github.com/parstis/bnpl-backend/pkg/adapter/restful/i18n"
@@ -173,7 +174,8 @@ type ResponseLogging struct {
 // Registration order (outer → inner) is load-bearing for logging correctness:
 //
 //  1. PanicRecovery — outermost recover boundary; panics never reach net/http.
-//  2. TraceID — correlation IDs for subsequent middleware and handlers.
+//  2. Optional tracing span, then TraceID — authoritative correlation IDs for
+//     subsequent middleware and handlers.
 //  3. Language — REST locale negotiation.
 //  4. HTTPDebugLogger — Development-only; compile-time gated via appendHTTPDebugLogger.
 //  5. AccessLogger — optional; may wrap the writer for allowlisted response projection.
@@ -209,9 +211,14 @@ func (g Gin) newEngine(
 	// identifiers rather than letting the panic escape to net/http.
 	middlewares := []gin.HandlerFunc{
 		gingonic.CustomRecovery(middleware.PanicRecovery(logger, reporter)),
-		middleware.TraceID(provider),
-		middleware.Language(localizer, defaultLocale),
 	}
+	// The span starts before TraceID so the HTTP header, core context, logs and
+	// exported trace all use the same SDK-generated identity. PanicRecovery
+	// remains the outer boundary and retains ownership of recovery responses.
+	if instrumentation, ok := provider.(adaptertrace.Instrumentation); ok {
+		middlewares = append(middlewares, instrumentation.HTTPMiddleware())
+	}
+	middlewares = append(middlewares, middleware.TraceID(provider), middleware.Language(localizer, defaultLocale))
 
 	// Development builds may add the unredacted HTTP debug logger here. The
 	// production implementation is compiled as a no-op, so changing runtime

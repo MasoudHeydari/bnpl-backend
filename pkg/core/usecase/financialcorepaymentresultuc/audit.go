@@ -207,7 +207,7 @@ func putOptionalUUID(metadata map[string]any, key string, id optionalTypedID) {
 	metadata[key] = id.String()
 }
 
-func putOptionalUUIDPtr(metadata map[string]any, key string, id *model.MerchantBranchProfileID) {
+func putOptionalUUIDPtr(metadata map[string]any, key string, id *model.MerchantOutletID) {
 	if id == nil || id.IsZero() {
 		return
 	}

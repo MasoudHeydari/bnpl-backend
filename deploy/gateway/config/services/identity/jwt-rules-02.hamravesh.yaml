@@ -1,0 +1,32 @@
+# BNPL web Passkey rollout (keep this rule only while enabled in Identity).
+# No identity JWT required for the initial ceremony on the approved origin/client.
+# Passkey challenge and platform proof are still validated by Identity.
+- match:
+    safe_regex:
+      regex: '^/api/v1/auth/passkeys/login/(options|verify)$'
+    headers:
+      - name: ":method"
+        string_match:
+          exact: POST
+      - name: origin
+        string_match:
+          exact: https://dlend.ir
+      - name: x-client-id
+        string_match:
+          exact: bnpl-web
+  requires:
+    allow_missing: {}
+# Other public Identity ceremonies: exact v1 paths and POST only.
+- match:
+    path: /api/v1/auth/phone-recoveries
+    headers:
+      - name: ":method"
+        string_match:
+          exact: POST
+- match:
+    safe_regex:
+      regex: '^/api/v1/auth/phone-recoveries/[^/]+/(verify-email|start-new-phone|verify-new-phone)$'
+    headers:
+      - name: ":method"
+        string_match:
+          exact: POST

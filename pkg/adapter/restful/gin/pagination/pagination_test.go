@@ -346,26 +346,33 @@ func TestParseKeyset_InvalidOrder(t *testing.T) {
 }
 
 func TestParseKeyset_InvalidAfterPair(t *testing.T) {
-	tests := []string{
-		"/?after_id=aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
-		"/?after_created_at=2024-06-01T10:00:00Z",
-		"/?after_id=not-a-uuid&after_created_at=2024-06-01T10:00:00Z",
-		"/?after_id=aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee&after_created_at=not-a-time",
-		"/?after_id=aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee%27%3B%20DROP%20TABLE%20users%3B--&after_created_at=2024-06-01T10:00:00Z",
-		"/?after_id=aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee&after_created_at=2024-06-01T10:00:00Z%27%3B%20DROP%20TABLE%20users%3B--",
+	tests := []struct {
+		target string
+		field  string
+	}{
+		{"/?after_id=aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee", "after_created_at"},
+		{"/?after_created_at=2024-06-01T10:00:00Z", "after_id"},
+		{"/?after_id=not-a-uuid&after_created_at=2024-06-01T10:00:00Z", "after_id"},
+		{"/?after_id=aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee&after_created_at=not-a-time", "after_created_at"},
+		{"/?after_id=aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee%27%3B%20DROP%20TABLE%20users%3B--&after_created_at=2024-06-01T10:00:00Z", "after_id"},
+		{"/?after_id=aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee&after_created_at=2024-06-01T10:00:00Z%27%3B%20DROP%20TABLE%20users%3B--", "after_created_at"},
 	}
-
-	for _, target := range tests {
-		t.Run(target, func(t *testing.T) {
-			c, w := newTestContext(target)
-
+	for _, tc := range tests {
+		t.Run(tc.target, func(t *testing.T) {
+			c, w := newTestContext(tc.target)
 			got, ok := adapterpagination.ParseKeyset(c)
-
 			require.False(t, ok)
 			assert.Equal(t, corepagination.KeysetRequest{}, got)
-			assertValidationResponse(t, w, "after")
+			assertValidationResponse(t, w, tc.field)
 		})
 	}
+}
+
+func TestParseKeysetByDueAt_ReportsActualCursorField(t *testing.T) {
+	c, w := newTestContext("/?after_id=aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee")
+	_, ok := adapterpagination.ParseKeysetByDueAt(c)
+	require.False(t, ok)
+	assertValidationResponse(t, w, "after_due_at")
 }
 
 func newTestContext(target string) (*gin.Context, *httptest.ResponseRecorder) {

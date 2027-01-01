@@ -12,4 +12,8 @@ const (
 	// intended for local development and integration tests, not multi-node
 	// production archival.
 	FilesystemProvider Provider = "filesystem"
+
+	// S3Provider stores objects in an S3-compatible bucket (Amazon S3, MinIO,
+	// Ceph RGW). It is the production archival provider.
+	S3Provider Provider = "s3"
 )

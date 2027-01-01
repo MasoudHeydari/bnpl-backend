@@ -237,7 +237,7 @@ func (w *backgroundWorkers) FatalError() <-chan error {
 // Order is deliberate:
 //  1. drain_delay — readiness already failed; wait for LB propagation while
 //     HTTP still accepts (and can finish) requests against live dependencies.
-//  2. HTTP / metrics Shutdown — stop accepting; wait for in-flight work.
+//  2. HTTP / metrics / simulator Shutdown — stop accepting; wait for in-flight work.
 //  3. stopWorkers — cancel task/consumer runtime only after HTTP drained so
 //     in-flight requests never lose their dependencies mid-flight.
 //  4. wait for worker goroutines.
@@ -253,6 +253,7 @@ func (a *App) shutdown(
 	metricsServer httpServer,
 	workers *backgroundWorkers,
 	stopWorkers context.CancelFunc,
+	simulators ...httpServer,
 ) error {
 	logger := a.Infrastructure.Logger
 	logger.Info(log.Msg("shutdown started"))
@@ -280,6 +281,12 @@ func (a *App) shutdown(
 	record("http", server.shutdown(shutdownCtx))
 	if metricsServer != nil {
 		record("metrics_http", metricsServer.shutdown(shutdownCtx))
+	}
+
+	for _, simulator := range simulators {
+		if simulator != nil {
+			record("development_simulator", simulator.shutdown(shutdownCtx))
+		}
 	}
 
 	if stopWorkers != nil {
@@ -374,43 +381,83 @@ func (a *App) waitDrainDelay(ctx context.Context) error {
 	}
 }
 
-// waitForStop waits for the first process stop condition. listenerStopped /
-// metricsListenerStopped are true when this function consumed the corresponding
-// listener result, preventing a second read from the one-shot channel during
-// shutdown. metricsListenErr may be nil when the metrics server is disabled.
-//
-// Classification: http.ErrServerClosed is a normal shutdown result, not a fatal
-// process error. Unexpected listen/serve failures and fatal worker exits become
-// stopErr.
-func waitForStop(
-	ctx context.Context,
-	listenErr <-chan error,
-	metricsListenErr <-chan error,
-	fatalErr <-chan error,
-) (stopErr error, listenerResult error, listenerStopped bool, metricsResult error, metricsStopped bool) {
-	const op = "bootstrap.waitForStop"
+// listenerResults holds only listeners which started and have not yet been
+// observed by the supervisor. A disabled surface is represented by nil.
+type listenerResults struct {
+	business  <-chan error
+	metrics   <-chan error
+	simulator <-chan error
+}
 
+// waitForStop returns the first stop error and the listener results that still
+// need draining. It never waits on or creates a disabled listener.
+func waitForStop(ctx context.Context, pending listenerResults, fatalErr <-chan error) (listenerResults, error) {
 	select {
-	case err := <-listenErr:
-		if err != nil && !errors.Is(err, http.ErrServerClosed) {
-			stopErr = fmt.Errorf("%s: http server: %w", op, err)
-		}
+	case err := <-pending.business:
+		pending.business = nil
 
-		return stopErr, err, true, nil, false
+		return pending, listenerFailure("http server", err)
 
-	case err := <-metricsListenErr:
-		if err != nil && !errors.Is(err, http.ErrServerClosed) {
-			stopErr = fmt.Errorf("%s: metrics http server: %w", op, err)
-		}
+	case err := <-pending.metrics:
+		pending.metrics = nil
 
-		return stopErr, nil, false, err, true
+		return pending, listenerFailure("metrics http server", err)
+
+	case err := <-pending.simulator:
+		pending.simulator = nil
+
+		return pending, listenerFailure("development simulator", err)
 
 	case err := <-fatalErr:
-		return err, nil, false, nil, false
+		return pending, err
 
 	case <-ctx.Done():
-		return nil, nil, false, nil, false
+		return pending, nil
 	}
+}
+
+func (p listenerResults) await(ctx context.Context, logger log.Logger) error {
+	wait := func(component string, done <-chan error) error {
+		if done == nil {
+			return nil
+		}
+
+		var err error
+		select {
+		case err = <-done:
+
+		default:
+			select {
+			case err = <-done:
+
+			case <-ctx.Done():
+				err = ctx.Err()
+			}
+		}
+
+		if failure := listenerFailure(component, err); failure != nil {
+			logger.With("component", component, "error", err.Error()).Error(log.Msg("http listener stopped with error"))
+			return failure
+		}
+
+		return nil
+	}
+
+	return errors.Join(
+		wait("http server", p.business),
+		wait("metrics http server", p.metrics),
+		wait("development simulator", p.simulator),
+	)
+}
+
+func listenerFailure(component string, err error) error {
+	const op = "bootstrap.listenerFailure"
+
+	if err == nil || errors.Is(err, http.ErrServerClosed) {
+		return nil
+	}
+
+	return fmt.Errorf("%s: %s: %w", op, component, err)
 }
 
 func shutdownContext(parent context.Context, timeout time.Duration) (context.Context, context.CancelFunc) {
@@ -422,10 +469,4 @@ func shutdownContext(parent context.Context, timeout time.Duration) (context.Con
 	}
 
 	return context.WithTimeout(context.Background(), timeout)
-}
-
-func logListenError(logger log.Logger, component string, err error) {
-	if err != nil && !errors.Is(err, http.ErrServerClosed) {
-		logger.With("component", component, "error", err.Error()).Error(log.Msg("http listener stopped with error"))
-	}
 }

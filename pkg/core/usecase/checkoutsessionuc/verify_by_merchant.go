@@ -9,7 +9,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/event/checkoutlifecycle"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
-	checkoutverificationv1 "github.com/parstis/bnpl-backend/pkg/core/policy/checkoutverification/v1"
+	checkoutverificationv1 "github.com/parstis/bnpl-backend/pkg/core/policy/staticpolicy/checkoutverification/v1"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 )
 
@@ -17,8 +17,11 @@ import (
 type VerifyByMerchantInput struct {
 	CheckoutSessionToken model.CheckoutSessionToken
 	ExternalMerchantID   model.ExternalMerchantID
-	MerchantOrderID      string
-	TerminalID           model.MerchantTerminalID
+	// MerchantOutletID is the authenticated terminal's outlet. Required so a
+	// credential for Outlet A cannot verify Outlet B checkouts.
+	MerchantOutletID model.MerchantOutletID
+	MerchantOrderID  string
+	TerminalID       model.MerchantTerminalID
 }
 
 // VerifyByMerchantOutput returns the durable merchant verification receipt.
@@ -52,7 +55,10 @@ func (uc *UseCase) VerifyByMerchant(
 		return VerifyByMerchantOutput{}, cerr.InvalidArgument(fmt.Errorf("%s: merchant id is required", op))
 	}
 
-	now := uc.clock.Now().UTC()
+	if input.MerchantOutletID.IsZero() {
+		return VerifyByMerchantOutput{}, cerr.InvalidArgument(fmt.Errorf("%s: outlet id is required", op))
+	}
+
 	var output VerifyByMerchantOutput
 
 	err := uc.pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
@@ -75,9 +81,10 @@ func (uc *UseCase) VerifyByMerchant(
 				return err
 			}
 
-			if profile.ExternalMerchantID != input.ExternalMerchantID {
+			if profile.ExternalMerchantID != input.ExternalMerchantID ||
+				!session.OwnedByOutlet(input.MerchantOutletID) {
 				return checkoutSessionNotFoundError(
-					fmt.Errorf("%s: checkout session is owned by another merchant", op),
+					fmt.Errorf("%s: checkout session is owned by another merchant or outlet", op),
 				)
 			}
 
@@ -87,8 +94,8 @@ func (uc *UseCase) VerifyByMerchant(
 				)
 			}
 
-			if session.Status == model.VerifiedByMerchantCheckoutSessionStatus {
-				verifiedAt := now
+			if session.IsMerchantVerified() {
+				verifiedAt := uc.clock.Now().UTC()
 				if session.MerchantVerifiedAt != nil {
 					verifiedAt = session.MerchantVerifiedAt.UTC()
 				} else if session.CompletedAt != nil {
@@ -132,6 +139,8 @@ func (uc *UseCase) VerifyByMerchant(
 				return cerr.InternalError(fmt.Errorf("%s: verification deadline is missing", op))
 			}
 
+			// Eligibility is decided under the session lock, not at request arrival.
+			now := uc.clock.Now().UTC()
 			policy := checkoutverificationv1.New()
 			if !policy.AllowsVerifyAt(now, *session.VerificationDeadlineAt) {
 				return checkoutVerificationDeadlinePassedError(
@@ -139,7 +148,7 @@ func (uc *UseCase) VerifyByMerchant(
 				)
 			}
 
-			updated, err := sessionQ.MarkVerifiedByMerchant(ctx, session.ID, input.TerminalID, now)
+			updated, err := sessionQ.MarkCompletedByMerchant(ctx, session.ID, input.TerminalID, now)
 			if err != nil {
 				if cerr.IsCode(err, cerr.CodeConflict) {
 					replay, getErr := sessionQ.GetByID(ctx, session.ID)
@@ -147,7 +156,7 @@ func (uc *UseCase) VerifyByMerchant(
 						return getErr
 					}
 
-					if replay.Status == model.VerifiedByMerchantCheckoutSessionStatus {
+					if replay.IsMerchantVerified() {
 						verifiedAt := now
 						if replay.MerchantVerifiedAt != nil {
 							verifiedAt = replay.MerchantVerifiedAt.UTC()
@@ -173,7 +182,7 @@ func (uc *UseCase) VerifyByMerchant(
 				ctx,
 				tx,
 				updated,
-				checkoutlifecycle.EventTypeVerifiedByMerchant,
+				checkoutlifecycle.EventTypeCompleted,
 				now,
 			); err != nil {
 				return err

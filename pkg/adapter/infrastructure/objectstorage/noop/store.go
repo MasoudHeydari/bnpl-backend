@@ -43,3 +43,8 @@ func (s *Store) Head(context.Context, string) (coreobjectstorage.ObjectInfo, err
 func (s *Store) Close() error {
 	return nil
 }
+
+// Disabled reports that this provider never persists objects.
+func (s *Store) Disabled() bool {
+	return true
+}

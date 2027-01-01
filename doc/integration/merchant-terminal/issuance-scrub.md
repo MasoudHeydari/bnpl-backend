@@ -45,6 +45,6 @@ TTL پیش‌فرض local برای delivery: **۲۴ ساعت** (`MERCHANT_TERMIN
 
 ## مرجع کد
 
-- Use case: `pkg/core/usecase/merchantterminaluc/cleanup.go`
+- Use case: `pkg/core/usecase/merchantterminaluc/scrub_expired_issuance_deliveries.go`
 - Repo: `pkg/adapter/db/postgres/merchantterminalrp` → `ScrubExpiredIssuanceDeliveries`
 - Config task: `.env.example` بخش `TASK_MERCHANT_TERMINAL_ISSUANCE_SCRUB_*`

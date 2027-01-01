@@ -5,7 +5,7 @@ import (
 
 	"github.com/parstis/bnpl-backend/pkg/core/checkouturl"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
-	checkoutorigin "github.com/parstis/bnpl-backend/pkg/core/policy/checkoutorigin"
+	checkoutorigin "github.com/parstis/bnpl-backend/pkg/core/policy/staticpolicy/checkoutorigin"
 )
 
 // PublicOriginPolicyConfig is the YAML-facing host allowlist for validating

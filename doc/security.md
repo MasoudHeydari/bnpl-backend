@@ -12,7 +12,7 @@ This codebase implements three distinct authentication surfaces:
    `X-Auth-Permissions`; it does **not** independently parse or validate JWTs.
 2. **Partner checkout**: `/api/v1/partner` authenticates
    `X-Terminal-Id`/`X-API-Key`, independently of Gateway identity headers.
-3. **Hosted checkout**: `/api/v1/checkout-sessions/:token` uses its
+3. **Hosted checkout**: `/api/v1/checkout-sessions/:checkout_session_token` uses its
    public session token and OTP as appropriate. This surface is intentionally
    outside the Gateway-authenticated route group.
 
@@ -182,7 +182,7 @@ Partner runtime credentials (`X-Terminal-Id` / `X-API-Key`) follow a **show-once
 
 - Plaintext `api_key` is returned only from Merchant Admin Panel **Provision** and **Rotate** responses (`Cache-Control: no-store`), and from an idempotent replay of that same issuance request within the configured replay window.
 - Persistent storage keeps only an irreversible keyed HMAC verifier (`api_key_hash`). Plaintext is never written for long-term retrieval outside the short-lived encrypted issuance delivery used for idempotent replay.
-- `GET /api/v1/merchant/terminal` returns terminal and credential **metadata only** — never the secret.
+- `GET /api/v1/merchant/outlets/{external_outlet_id}/terminal` returns terminal and credential **metadata only** — never the secret.
 - Merchants must copy the issued key into their own secure store. Outside the issuance replay window a lost key cannot be recovered from BNPL; use **Rotate** (optionally `grace_period_seconds=0` for immediate retirement of the previous key).
 - API keys must not appear in logs, traces, metrics, or error messages.
 

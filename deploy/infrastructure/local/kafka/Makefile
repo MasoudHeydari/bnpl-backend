@@ -1,0 +1,4 @@
+IMAGE_VARIABLE := KAFKA_LOCAL_IMAGE
+BASE_VARIABLE := KAFKA_BASE_IMAGE
+BUILD_CONTEXT := .
+include ../../../common/make/service.mk

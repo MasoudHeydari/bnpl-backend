@@ -136,7 +136,7 @@ func TestEnsureFinancialCoreInstallmentPayment_SendsAggregateUsingExistingReceiv
 	contractID := model.ContractID(uuid.New())
 	installmentID := model.InstallmentID(uuid.New())
 	attemptID := model.PaymentAttemptID(uuid.New())
-	receivableID := "fc-receivable-60"
+	entitlementID := model.ExternalMerchantEntitlementID(uuid.MustParse("a50ce4d0-a75c-569b-ae39-40a2fc954a5e"))
 	tenantID := "tenant-1"
 	contextID := "context-1"
 	returnURL := "https://bnpl.example/return"
@@ -183,7 +183,7 @@ func TestEnsureFinancialCoreInstallmentPayment_SendsAggregateUsingExistingReceiv
 		MerchantProfileID:              merchantProfileID,
 		Status:                         model.ActiveContractStatus,
 		Currency:                       model.IRRCurrency,
-		FinancialMerchantEntitlementID: &receivableID,
+		FinancialMerchantEntitlementID: &entitlementID,
 	}, nil).Once()
 	customerProfile.EXPECT().Conn(conn).Return(customerCQ).Once()
 	customerCQ.EXPECT().GetByExternalSubjectID(ctx, externalSubjectID).Return(model.CustomerProfile{
@@ -207,7 +207,7 @@ func TestEnsureFinancialCoreInstallmentPayment_SendsAggregateUsingExistingReceiv
 	checkoutClient.EXPECT().PrepareCollectionObligation(ctx, testifymock.MatchedBy(
 		func(in extcheckoutpayment.PrepareCollectionObligationInput) bool {
 			return in.Application == extcheckoutpayment.ExistingReceivableCollectionApplication &&
-				in.MerchantEntitlementID == receivableID &&
+				in.MerchantEntitlementID == entitlementID &&
 				in.AmountMinor == 20 &&
 				in.ExternalMerchantID == merchantID.String() &&
 				in.ExternalCustomerID == externalSubjectID.String() &&
@@ -321,6 +321,8 @@ func TestEnsureFinancialCoreInstallmentPayment_SendsAggregateUsingExistingReceiv
 		mock.NewInstallmentCharge(t),
 		paymentAttemptRepo,
 		mock.NewOutbox(t),
+		mock.NewBusinessPartnerObligation(t),
+		mock.NewPaymentAttemptPayer(t),
 		checkoutClient,
 		adapterclock.NewFixed(now, time.UTC),
 		logger,
@@ -383,6 +385,8 @@ func TestEnsureFinancialCoreInstallmentPayment_RejectsMissingReceivable(t *testi
 		mock.NewInstallmentCharge(t),
 		mock.NewPaymentAttempt(t),
 		mock.NewOutbox(t),
+		mock.NewBusinessPartnerObligation(t),
+		mock.NewPaymentAttemptPayer(t),
 		mock.NewCheckoutPaymentClient(t),
 		adapterclock.NewFixed(now, time.UTC),
 		lognoop.New(),
@@ -445,7 +449,7 @@ func TestEnsureFinancialCoreInstallmentPayment_RejectsChargesAgainstPrincipalRec
 	merchantProfileID := model.MerchantProfileID(uuid.New())
 	contractID := model.ContractID(uuid.New())
 	installmentID := model.InstallmentID(uuid.New())
-	receivableID := "fc-receivable-60"
+	entitlementID := model.ExternalMerchantEntitlementID(uuid.MustParse("a50ce4d0-a75c-569b-ae39-40a2fc954a5e"))
 	tenantID := "tenant-1"
 	contextID := "context-1"
 	returnURL := "https://bnpl.example/return"
@@ -461,7 +465,7 @@ func TestEnsureFinancialCoreInstallmentPayment_RejectsChargesAgainstPrincipalRec
 		CustomerID:                     customerInternalID,
 		MerchantProfileID:              merchantProfileID,
 		Status:                         model.ActiveContractStatus,
-		FinancialMerchantEntitlementID: &receivableID,
+		FinancialMerchantEntitlementID: &entitlementID,
 	}, nil).Once()
 	customerProfile.EXPECT().Conn(conn).Return(customerCQ).Once()
 	customerCQ.EXPECT().GetByExternalSubjectID(ctx, externalSubjectID).Return(model.CustomerProfile{
@@ -491,6 +495,8 @@ func TestEnsureFinancialCoreInstallmentPayment_RejectsChargesAgainstPrincipalRec
 		mock.NewInstallmentCharge(t),
 		mock.NewPaymentAttempt(t),
 		mock.NewOutbox(t),
+		mock.NewBusinessPartnerObligation(t),
+		mock.NewPaymentAttemptPayer(t),
 		mock.NewCheckoutPaymentClient(t),
 		adapterclock.NewFixed(now, time.UTC),
 		lognoop.New(),

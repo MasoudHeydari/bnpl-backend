@@ -2,9 +2,11 @@ package paymentresult
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
+	"github.com/parstis/bnpl-backend/pkg/core/commandreceipt"
 	"github.com/parstis/bnpl-backend/pkg/core/log"
 	"github.com/parstis/bnpl-backend/pkg/core/messaging"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
@@ -97,7 +99,9 @@ func classifyHandlerError(err error) error {
 		return nil
 	}
 
-	if cerr.IsCode(err, cerr.CodeInvalidArgument) {
+	// The conflict sentinel is emitted only after the incident is durable.
+	// Route it to the existing DLQ instead of retrying an unresolvable incident.
+	if errors.Is(err, commandreceipt.ErrFinancialEvidenceConflict) || cerr.IsCode(err, cerr.CodeInvalidArgument) {
 		return messaging.NonRetryable(err)
 	}
 

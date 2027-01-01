@@ -11,6 +11,10 @@ for environment in development production; do
 		echo "Runtime imports privileged composition" >&2
 		exit 1
 	fi
+	if [ "$environment" = production ] && grep -Eq '/adapter/external/.*/(fake|fakereply|grpccompat)(/|$)|/devcontrol(/|$)' "$runtime_deps"; then
+		echo "Production imports development adapters or controls" >&2
+		exit 1
+	fi
 	if grep -Eq 'gin-gonic|IBM/sarama|redis/go-redis|/adapter/config$|/cmd/bnpl/bootstrap|/core/usecase/(checkout|contract|installment|collections)|/adapter/external/' "$admin_deps"; then
 		echo "DB Admin imports business runtime dependencies" >&2
 		exit 1

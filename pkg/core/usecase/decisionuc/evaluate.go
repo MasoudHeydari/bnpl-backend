@@ -4,11 +4,11 @@ import (
 	"time"
 
 	"github.com/parstis/bnpl-backend/pkg/core/model"
-	"github.com/parstis/bnpl-backend/pkg/core/policy/checkout"
+	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/checkout"
 )
 
 // evaluateCheckoutTerms runs the shared eligibility + financing pipeline used by
-// Create (persist) and RevalidateCheckoutOffer (read-only honorability check).
+// Create and RevalidateCheckoutOffer. Advisory Preview uses the same evaluator.
 //
 // Policy selection is the caller's responsibility: Create resolves the active
 // assignment, while revalidation resolves the Decision's persisted PolicyID /
@@ -20,29 +20,20 @@ func evaluateCheckoutTerms(
 	currency model.Currency,
 	customerProfile model.CustomerProfile,
 	merchantProfile model.MerchantProfile,
-	branchProfile *model.MerchantBranchProfile,
+	outletProfile *model.MerchantOutlet,
 	creditAccount model.CreditAccount,
 	hasCreditAccount bool,
 ) (checkout.EligibilityResult, checkout.FinancingResult) {
-	eligibility := selectedPolicy.EvaluateEligibility(checkout.EligibilityInput{
-		Now:                   now,
-		RequestedAmountMinor:  requestedAmountMinor,
-		Currency:              currency,
-		BranchRequested:       branchProfile != nil,
-		CustomerProfile:       customerProfile,
-		MerchantProfile:       merchantProfile,
-		MerchantBranchProfile: branchProfile,
-		CreditAccount:         creditAccount,
-		HasCreditAccount:      hasCreditAccount,
-	})
-
-	financing := selectedPolicy.EvaluateFinancing(checkout.FinancingInput{
+	return checkout.EvaluateTerms(selectedPolicy, checkout.EligibilityInput{
+		Now:                  now,
 		RequestedAmountMinor: requestedAmountMinor,
+		Currency:             currency,
+		CustomerProfile:      customerProfile,
+		MerchantProfile:      merchantProfile,
+		MerchantOutlet:       outletProfile,
 		CreditAccount:        creditAccount,
-		Eligibility:          eligibility,
+		HasCreditAccount:     hasCreditAccount,
 	})
-
-	return eligibility, financing
 }
 
 // materialOfferTermsMatch reports whether a fresh financing evaluation still

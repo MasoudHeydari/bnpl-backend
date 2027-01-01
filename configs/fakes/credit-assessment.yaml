@@ -1,0 +1,14 @@
+# Synthetic Development fixture. There is deliberately no RPC service envelope:
+# no authoritative credit assessment protobuf contract is available.
+customers:
+  - external_customer_id: "8a000001-0000-4000-8000-000000000001"
+    jurisdiction: IR
+    outcome: success
+    provider_reference_id: synthetic-checkout-preview
+    fetched_ago: 1m
+    ttl: 30m
+    signals:
+      - code: test_income_band
+        value: medium
+        source: synthetic-preview
+        expires_after: 25m

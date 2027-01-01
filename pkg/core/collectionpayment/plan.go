@@ -1,6 +1,7 @@
 package collectionpayment
 
 import (
+	"encoding/json"
 	"fmt"
 	"math"
 	"strings"
@@ -73,8 +74,9 @@ type Adjustment struct {
 	Assessment  Assessment
 }
 
-// Allocation contains an exact economic amount and an FC-provisioned rule.
-// EntitlementReference is opaque: BNPL must not invent Claim/Recognition IDs.
+// Allocation contains an exact economic amount and a versioned allocation rule.
+// For principal-only recovery FC V10 permits the persisted entitlement as the
+// opaque recognition reference. Other allocations require their own evidence.
 type Allocation struct {
 	ID                   uuid.UUID
 	Purpose              AllocationPurpose
@@ -85,7 +87,7 @@ type Allocation struct {
 	RuleVersion          string
 	EntitlementReference string
 	// RecognitionReference is distinct from the entitlement identifier.
-	// Only FC's resolved recognition reference is valid here.
+	// FC V10 permits the existing entitlement for principal-only recovery.
 	RecognitionReference string
 	FundingShareID       *uuid.UUID
 }
@@ -109,7 +111,7 @@ type Component struct {
 	Kind       ComponentKind
 	Assessment Assessment
 	GrossMinor uint64
-	// FinancialClaimID may be supplied only by FC's authoritative resolution.
+	// FinancialClaimID identifies the FC-recognized claim, not a generated BNPL ID.
 	FinancialClaimID string
 	TaxContext       *TaxContext
 	Adjustments      []Adjustment
@@ -150,7 +152,7 @@ type Item struct {
 	CreditAccountID       model.CreditAccountID
 	CreditKind            model.CreditKind
 	MerchantID            model.ExternalMerchantID
-	MerchantEntitlementID string
+	MerchantEntitlementID model.ExternalMerchantEntitlementID
 	FundingShares         []FundingShare
 	Components            []Component
 }
@@ -161,10 +163,30 @@ type Plan struct {
 	ID                 uuid.UUID
 	ExternalCustomerID model.ExternalCustomerID
 	CustomerID         model.CustomerID
-	Currency           model.Currency
-	Items              []Item
-	TotalMinor         uint64
-	Description        string
+	// Payer optionally identifies who funds the collection. Nil means the
+	// debtor customer (CustomerID) pays for themselves.
+	Payer *model.PayerRef
+	// SinglePaymentChannel preserves immutable historical snapshot bytes.
+	// New collection admissions reject this former single-payment mode.
+	SinglePaymentChannel *model.PaymentChannel `json:"SinglePaymentChannel,omitempty"`
+	Currency             model.Currency
+	Items                []Item
+	TotalMinor           uint64
+	Description          string
+}
+
+// CanonicalSnapshot normalizes absent and empty repeated funding shares for
+// JSON persistence and replay. FC Protobuf represents both as the same empty
+// repeated field; no caller-owned plan or persisted economic value is changed.
+func (p Plan) CanonicalSnapshot() ([]byte, error) {
+	p.Items = append([]Item(nil), p.Items...)
+	for i := range p.Items {
+		if len(p.Items[i].FundingShares) == 0 {
+			p.Items[i].FundingShares = []FundingShare{}
+		}
+	}
+
+	return json.Marshal(p)
 }
 
 // Validate checks immutable IDs and monetary conservation, not FC authority.
@@ -175,8 +197,18 @@ func (p Plan) Validate() error {
 		return fmt.Errorf("%s: invalid batch or customer identity", op)
 	}
 
+	if p.Payer != nil {
+		if err := p.Payer.Validate(); err != nil {
+			return fmt.Errorf("%s: invalid payer: %w", op, err)
+		}
+	}
+
 	if len(p.Items) == 0 || strings.TrimSpace(p.Description) == "" {
 		return fmt.Errorf("%s: items and description are required", op)
+	}
+
+	if p.SinglePaymentChannel != nil && (!p.SinglePaymentChannel.IsValid() || len(p.Items) != 1) {
+		return fmt.Errorf("%s: single repayment requires one installment and a valid channel", op)
 	}
 
 	seen := make(map[uuid.UUID]struct{})
@@ -186,9 +218,9 @@ func (p Plan) Validate() error {
 	for _, item := range p.Items {
 		if item.ID == uuid.Nil || item.InstallmentID.IsZero() || item.ContractID.IsZero() ||
 			item.CreditAccountID.IsZero() || !item.CreditKind.IsValid() ||
-			item.MerchantID.IsZero() || strings.TrimSpace(item.MerchantEntitlementID) == "" ||
-			len(item.FundingShares) == 0 || len(item.Components) == 0 {
-			return fmt.Errorf("%s: incomplete installment or financial relationship", op)
+			item.MerchantID.IsZero() || item.MerchantEntitlementID.IsZero() ||
+			len(item.Components) == 0 {
+			return fmt.Errorf("%s: incomplete installment or recognized entitlement", op)
 		}
 		if _, ok := installments[item.InstallmentID]; ok {
 			return fmt.Errorf("%s: duplicate installment", op)
@@ -228,6 +260,12 @@ func (p Plan) Validate() error {
 
 			if err := validateAssessment(component.Assessment); err != nil {
 				return err
+			}
+
+			if len(item.FundingShares) == 0 {
+				if err := validateUnfundedPrincipal(item, component); err != nil {
+					return err
+				}
 			}
 
 			if component.Kind == TaxComponent {
@@ -315,6 +353,28 @@ func (p Plan) Validate() error {
 
 	if total == 0 || total != p.TotalMinor {
 		return fmt.Errorf("%s: positive payment amount must equal all net components", op)
+	}
+
+	return nil
+}
+
+// validateUnfundedPrincipal enforces the current, explicitly agreed FC V10
+// no-funding-share rule. Charges and real funding relationships cannot borrow it.
+func validateUnfundedPrincipal(item Item, component Component) error {
+	const op = "collectionpayment.validateUnfundedPrincipal"
+
+	entitlement := item.MerchantEntitlementID.String()
+	if component.Kind != PrincipalComponent || component.FinancialClaimID != entitlement ||
+		len(component.Allocations) != 1 {
+		return fmt.Errorf("%s: principal requires the existing recognized claim and one allocation", op)
+	}
+
+	allocation := component.Allocations[0]
+	if allocation.Purpose != ReceivableRecoveryPurpose || allocation.BeneficiaryType != "platform" ||
+		allocation.BeneficiaryID != "" || allocation.FundingShareID != nil ||
+		allocation.EntitlementReference != entitlement || allocation.RecognitionReference != entitlement ||
+		allocation.AmountMinor != component.NetMinor {
+		return fmt.Errorf("%s: invalid principal receivable recovery allocation", op)
 	}
 
 	return nil

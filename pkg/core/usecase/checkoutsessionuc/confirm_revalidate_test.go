@@ -50,6 +50,7 @@ func TestConfirm_RevalidationHonorableContinuesWithoutGenerationBump(t *testing.
 	}, nil).Once()
 	h.expectCheckoutPaymentAttemptLoad(true)
 
+	h.expectSubmittedPaymentProjection(processing)
 	output, err := h.uc.Confirm(h.ctx, h.confirmInput(1))
 	require.NoError(t, err)
 	require.False(t, output.ReconfirmRequired)

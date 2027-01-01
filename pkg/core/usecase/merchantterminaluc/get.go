@@ -28,14 +28,34 @@ func (uc *UseCase) Get(ctx context.Context, input GetInput) (GetOutput, error) {
 		return GetOutput{}, merchantIDRequiredError()
 	}
 
+	if input.ExternalOutletID.IsZero() {
+		return GetOutput{}, outletIDRequiredError()
+	}
+
 	output := GetOutput{Items: []GetTerminal{}}
 
 	err := uc.pool.Conn(
 		ctx,
 		func(ctx context.Context, conn repo.Conn) error {
+			outletQ := uc.merchantOutlet.Conn(conn)
 			terminalQ := uc.merchantTerminal.Conn(conn)
 
-			terminal, err := terminalQ.GetByMerchantID(ctx, input.ExternalMerchantID)
+			outlet, err := outletQ.GetByOutletID(ctx, input.ExternalOutletID)
+			if err != nil {
+				if cerr.IsCode(err, cerr.CodeResourceNotFound) {
+					return nil
+				}
+
+				return fmt.Errorf("%s: load outlet: %w", op, err)
+			}
+
+			if outlet.ExternalMerchantID != input.ExternalMerchantID {
+				return outletOwnershipError(
+					fmt.Errorf("%s: outlet does not belong to merchant", op),
+				)
+			}
+
+			terminal, err := terminalQ.GetByOutletID(ctx, outlet.ID)
 			if err != nil {
 				if cerr.IsCode(err, cerr.CodeResourceNotFound) {
 					return nil
@@ -94,4 +114,22 @@ func (uc *UseCase) Get(ctx context.Context, input GetInput) (GetOutput, error) {
 	}
 
 	return output, nil
+}
+
+// GetInput identifies the outlet whose terminal should be loaded.
+type GetInput struct {
+	// ExternalMerchantID is the merchant taken from the gateway auth subject.
+	ExternalMerchantID model.ExternalMerchantID
+
+	// ExternalOutletID is the outlet that owns the terminal.
+	ExternalOutletID model.ExternalOutletID
+}
+
+// GetOutput is the merchant-facing terminal collection for the panel GET.
+//
+// Merchants currently own at most one terminal, so Items is either empty or a
+// single entry. A missing terminal is an empty list, not an error.
+type GetOutput struct {
+	// Items is the merchant's terminals (zero or one today). Never nil after Get.
+	Items []GetTerminal
 }

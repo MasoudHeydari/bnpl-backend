@@ -320,8 +320,8 @@ func TestWaitForStop_ErrServerClosedIsNotFatal(t *testing.T) {
 	listenErr := make(chan error, 1)
 	listenErr <- http.ErrServerClosed
 
-	stopErr, _, stopped, _, _ := waitForStop(context.Background(), listenErr, nil, make(chan error))
-	require.True(t, stopped)
+	pending, stopErr := waitForStop(context.Background(), listenerResults{business: listenErr}, make(chan error))
+	require.Nil(t, pending.business)
 	require.NoError(t, stopErr)
 }
 

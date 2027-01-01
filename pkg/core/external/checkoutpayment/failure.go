@@ -99,7 +99,9 @@ func (c FailureClass) RequiresOperationalIntervention() bool {
 // errors.As without importing gRPC status codes.
 type ClassifiedFailure struct {
 	Class FailureClass
-	Err   error
+	// SepRetryReason is populated only from documented structured FC ErrorInfo.
+	SepRetryReason SepRetryFailureReason
+	Err            error
 }
 
 // NewFailure returns a classified external failure. A nil cause becomes a

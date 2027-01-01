@@ -266,7 +266,7 @@ func TestGetExternalConfirmationStatus_SucceededAttemptWhileProcessingIsNotCompl
 		PaymentURL:                &url,
 		FinancialPaymentExpiresAt: &expires,
 	}
-	h.attemptTx.EXPECT().GetByContractIDAndPurposeWithItems(
+	h.attemptCQ.EXPECT().GetByContractIDAndPurposeWithItems(
 		h.ctx, h.contractID, model.CheckoutFirstInstallmentFinancialCorePaymentPurpose,
 	).Return(attempt, nil).Twice()
 
@@ -294,7 +294,7 @@ func TestGetExternalConfirmationStatus_ActiveContractWhileProcessingIsNotComplet
 		Status:     model.ActiveContractStatus,
 	}
 	h.contractCQ.EXPECT().GetByID(h.ctx, h.contractID).Return(contract, nil).Twice()
-	// Trusted / merchant-funding policy → payment not required.
+	// Merchant-funding policy → payment not required.
 	h.decisionCQ.EXPECT().GetByID(h.ctx, h.decisionID).Return(model.Decision{
 		ID:            h.decisionID,
 		PolicyID:      "checkout_contract_approval",
@@ -347,7 +347,7 @@ func TestGetExternalConfirmationStatus_PaymentActionRequiredWhenSessionConsisten
 		PaymentURL:                &url,
 		FinancialPaymentExpiresAt: &expires,
 	}
-	h.attemptTx.EXPECT().GetByContractIDAndPurposeWithItems(
+	h.attemptCQ.EXPECT().GetByContractIDAndPurposeWithItems(
 		h.ctx, h.contractID, model.CheckoutFirstInstallmentFinancialCorePaymentPurpose,
 	).Return(attempt, nil).Twice()
 
@@ -397,7 +397,7 @@ func TestGetExternalConfirmationStatus_MismatchedSessionNeedsAttention(t *testin
 		PaymentURL:                &url,
 		FinancialPaymentExpiresAt: &expires,
 	}
-	h.attemptTx.EXPECT().GetByContractIDAndPurposeWithItems(
+	h.attemptCQ.EXPECT().GetByContractIDAndPurposeWithItems(
 		h.ctx, h.contractID, model.CheckoutFirstInstallmentFinancialCorePaymentPurpose,
 	).Return(attempt, nil).Twice()
 
@@ -446,7 +446,7 @@ func TestGetExternalConfirmationStatus_ExpiredPaymentSessionIsNotResume(t *testi
 		PaymentURL:                &url,
 		FinancialPaymentExpiresAt: &expires,
 	}
-	h.attemptTx.EXPECT().GetByContractIDAndPurposeWithItems(
+	h.attemptCQ.EXPECT().GetByContractIDAndPurposeWithItems(
 		h.ctx, h.contractID, model.CheckoutFirstInstallmentFinancialCorePaymentPurpose,
 	).Return(attempt, nil).Twice()
 

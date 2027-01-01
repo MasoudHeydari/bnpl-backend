@@ -71,7 +71,7 @@ func otpIssuanceBlockedByConfirmation(confirmationStatus string, session model.C
 
 func isTerminalCheckoutStatus(status model.CheckoutSessionStatus) bool {
 	switch status {
-	case model.VerifiedByMerchantCheckoutSessionStatus,
+	case model.CompletedCheckoutSessionStatus,
 		model.CanceledCheckoutSessionStatus,
 		model.ExpiredCheckoutSessionStatus,
 		model.UnavailableCheckoutSessionStatus:

@@ -3,6 +3,7 @@ package merchantterminaluc
 import (
 	"context"
 	"fmt"
+	"time"
 
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
@@ -26,6 +27,10 @@ func (uc *UseCase) Retire(ctx context.Context, input RetireInput) (RetireOutput,
 		return RetireOutput{}, merchantIDRequiredError()
 	}
 
+	if input.ExternalOutletID.IsZero() {
+		return RetireOutput{}, outletIDRequiredError()
+	}
+
 	if input.CredentialID.IsZero() {
 		return RetireOutput{}, credentialIDRequiredError()
 	}
@@ -38,9 +43,25 @@ func (uc *UseCase) Retire(ctx context.Context, input RetireInput) (RetireOutput,
 			return conn.Tx(
 				ctx,
 				func(ctx context.Context, tx repo.Tx) error {
+					outletQ := uc.merchantOutlet.Tx(tx)
 					terminalQ := uc.merchantTerminal.Tx(tx)
 
-					terminal, err := terminalQ.LockByMerchantID(ctx, input.ExternalMerchantID)
+					outlet, err := outletQ.LockByOutletID(ctx, input.ExternalOutletID)
+					if err != nil {
+						if cerr.IsCode(err, cerr.CodeResourceNotFound) {
+							return outletNotFoundError(err)
+						}
+
+						return fmt.Errorf("%s: lock outlet: %w", op, err)
+					}
+
+					if outlet.ExternalMerchantID != input.ExternalMerchantID {
+						return outletOwnershipError(
+							fmt.Errorf("%s: outlet does not belong to merchant", op),
+						)
+					}
+
+					terminal, err := terminalQ.LockByOutletID(ctx, outlet.ID)
 					if err != nil {
 						if cerr.IsCode(err, cerr.CodeResourceNotFound) {
 							return terminalNotFoundError(err)
@@ -109,4 +130,28 @@ func retireOutput(credential model.MerchantTerminalCredential) RetireOutput {
 	}
 
 	return output
+}
+
+// RetireInput identifies a retiring credential to retire immediately.
+type RetireInput struct {
+	// ExternalMerchantID is the merchant taken from the gateway auth subject.
+	ExternalMerchantID model.ExternalMerchantID
+
+	// ExternalOutletID is the outlet that owns the terminal.
+	ExternalOutletID model.ExternalOutletID
+
+	// CredentialID is the credential to retire.
+	CredentialID model.MerchantTerminalCredentialID
+}
+
+// RetireOutput reports the retired credential.
+type RetireOutput struct {
+	// CredentialID identifies the retired credential.
+	CredentialID model.MerchantTerminalCredentialID
+
+	// Version is the retired credential version.
+	Version int64
+
+	// RetiredAt is when the credential was retired.
+	RetiredAt time.Time
 }

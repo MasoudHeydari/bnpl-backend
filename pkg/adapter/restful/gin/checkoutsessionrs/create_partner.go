@@ -4,7 +4,6 @@ import (
 	"net/http"
 
 	"github.com/gin-gonic/gin"
-
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/checkoutsessionuc"
 )
@@ -12,8 +11,7 @@ import (
 // CreatePartner handles POST /api/v1/partner/checkout-sessions.
 //
 //	@Summary		Create partner checkout session
-//	@Description	Creates an idempotent merchant checkout handoff authenticated by terminal credentials (X-Terminal-Id, X-API-Key). Requires customer_phone. JWT and gateway Subject/Tenant/Context headers are not required.
-//	@Description	Returns a dual credit_kinds eligibility preview and evaluation_generation. The merchant website selects a kind via PUT .../credit-kind (with expected_evaluation_generation) before Hosted START. Create itself does not prepare financing offers.
+//	@Description	Creates an idempotent merchant checkout handoff authenticated by terminal credentials (X-Terminal-Id, X-API-Key). Requires customer_phone_number. purchase_channel is derived from the authenticated terminal (online|pos) and frozen on the session. Never returns Offer or customer credit facts. Merchant may PUT .../credit-kind as an advisory preference; the customer selects and prices a kind on the hosted surface.
 //	@Tags			Checkout Sessions
 //	@Accept			json
 //	@Produce		json

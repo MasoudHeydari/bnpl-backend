@@ -9,8 +9,8 @@ const (
 	// EventTypeVerifyPending is published when durable FC success awaits merchant Verify.
 	EventTypeVerifyPending = "bnpl.checkout.verify_pending.v1"
 
-	// EventTypeVerifiedByMerchant is published when the merchant verified the purchase.
-	EventTypeVerifiedByMerchant = "bnpl.checkout.verified_by_merchant.v1"
+	// EventTypeCompleted is published when a checkout reaches successful terminal status.
+	EventTypeCompleted = "bnpl.checkout.completed.v1"
 
 	// EventTypeCancellationPending is published when the merchant missed the verify deadline.
 	EventTypeCancellationPending = "bnpl.checkout.cancellation_pending.v1"
@@ -86,8 +86,11 @@ type EventData struct {
 	// VerificationDeadlineAt is set for verify_pending events.
 	VerificationDeadlineAt *time.Time `json:"verification_deadline_at,omitempty"`
 
-	// VerifiedAt is set for verified_by_merchant events.
-	VerifiedAt *time.Time `json:"verified_at,omitempty"`
+	// CompletedAt is set for completed events.
+	CompletedAt *time.Time `json:"completed_at,omitempty"`
+
+	// CompletionMethod is set for completed events: merchant_verified | automatic.
+	CompletionMethod string `json:"completion_method,omitempty"`
 
 	// Reason elaborates cancellation when Status is canceled.
 	Reason string `json:"reason,omitempty"`
@@ -104,7 +107,7 @@ func NewEvent(eventID string, eventType string, occurredAt time.Time, data Event
 
 	switch eventType {
 	case EventTypeVerifyPending,
-		EventTypeVerifiedByMerchant,
+		EventTypeCompleted,
 		EventTypeCancellationPending,
 		EventTypeCanceled,
 		EventTypeExpired,

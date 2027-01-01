@@ -110,6 +110,7 @@ func TestManualRetireUsesNowAsRetiredAt(t *testing.T) {
 
 	out, err := h.uc.Retire(h.ctx, RetireInput{
 		ExternalMerchantID: h.merchantID,
+		ExternalOutletID:   h.outletID,
 		CredentialID:       first.CredentialID,
 	})
 	require.NoError(t, err)

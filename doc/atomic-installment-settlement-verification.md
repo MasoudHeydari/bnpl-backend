@@ -257,8 +257,8 @@ The following manifest is relative to the repository root:
 - `pkg/core/model/payment_attempt.go`
 - `pkg/core/model/payment_attempt_item.go`
 - `pkg/core/model/payment_attempt_test.go`
-- `pkg/core/policy/collections/policy.go`
-- `pkg/core/policy/repaymentpriority/v1/policy.go`
+- `pkg/core/policy/dynamicpolicy/collections/policy.go`
+- `pkg/core/policy/staticpolicy/repaymentpriority/v1/policy.go`
 - `pkg/core/repo/installmentrp.go`
 - `pkg/core/usecase/checkoutsessionuc/cancel.go`
 - `pkg/core/usecase/collectionsuc/assess.go`

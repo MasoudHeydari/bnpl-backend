@@ -2,6 +2,7 @@ package model
 
 import (
 	"database/sql/driver"
+	"encoding/json"
 	"fmt"
 	"strings"
 	"time"
@@ -246,6 +247,12 @@ func (r PaymentReconciliationReason) AllowsRecoveredPaymentSession() bool {
 // Checkout-first-installment may still reserve while reconciliation_required
 // for recoverable session-creation uncertainty.
 func (a PaymentAttempt) CanReserveFinancialSessionCreate() bool {
+	// Admitted predecessors are closed for new customer action; successors
+	// must use the distinct CreateSepReplacementCheckout command.
+	if a.ClosedBySepAdmissionCommandID != nil || a.ReplacementSepAdmissionCommandID != nil {
+		return false
+	}
+
 	if a.Purpose == InstallmentRepaymentFinancialCorePaymentPurpose {
 		return a.State == CreatedPaymentAttemptState
 	}
@@ -518,6 +525,28 @@ type PaymentAttempt struct {
 	// RequestFingerprint fingerprints the create-payment request for reuse detection.
 	RequestFingerprint string `db:"request_fingerprint" json:"-"`
 
+	// RetryOfAttemptID binds an explicit checkout retry to the failed attempt it replaced.
+	RetryOfAttemptID *PaymentAttemptID `db:"retry_of_attempt_id" json:"-"`
+
+	// ClosedBySepAdmissionCommandID records the authoritative grant whose
+	// predecessor can no longer be used for new customer action. It never
+	// changes the bank outcome or historical provider/session evidence.
+	ClosedBySepAdmissionCommandID *uuid.UUID `db:"closed_by_sep_admission_command_id" json:"-"`
+
+	// ReplacementSepAdmissionCommandID identifies the exact grant consumed
+	// by this technical successor; it is immutable and unique.
+	ReplacementSepAdmissionCommandID *uuid.UUID `db:"replacement_sep_admission_command_id" json:"-"`
+
+	// FinancialPositiveObservedAt is the first trusted observation of positive
+	// provider evidence on the stable checkout debt, not an accounting time or
+	// proof of a successful economic application.
+	FinancialPositiveObservedAt *time.Time `db:"financial_positive_observed_at" json:"-"`
+
+	// FinancialAccountingReceiptID and FinancialAccountedAt identify the immutable
+	// primary FC accounting receipt on the exact applied checkout attempt.
+	FinancialAccountingReceiptID *uuid.UUID `db:"financial_accounting_receipt_id" json:"-"`
+	FinancialAccountedAt         *time.Time `db:"financial_accounted_at" json:"-"`
+
 	// FinancialCollectionObligationID is the Financial Core collection obligation prepared before checkout.
 	FinancialCollectionObligationID *string `db:"financial_collection_obligation_id" json:"financial_collection_obligation_id,omitempty"`
 
@@ -542,6 +571,10 @@ type PaymentAttempt struct {
 	// FinancialSessionCreateAttemptCount counts sync CreateCheckoutPayment calls
 	// for this immutable attempt. Capped by MaxFinancialSessionCreateAttempts.
 	FinancialSessionCreateAttemptCount int `db:"financial_session_create_attempt_count" json:"financial_session_create_attempt_count,omitempty"`
+
+	// FinancialSessionCreateRequest is the immutable encoded checkout command
+	// reserved before the first FC call. It is not a payment receipt.
+	FinancialSessionCreateRequest json.RawMessage `db:"financial_session_create_request" json:"-"`
 
 	// FinancialSessionCreateLeaseUntil is when the current in-flight
 	// CreateCheckoutPayment reservation expires. A future value blocks another

@@ -52,6 +52,7 @@ func TestRetireDoesNotChangePermissions(t *testing.T) {
 	grace := time.Hour
 	rotated, err := h.uc.Rotate(h.ctx, RotateInput{
 		ExternalMerchantID: h.merchantID,
+		ExternalOutletID:   h.outletID,
 		GracePeriod:        &grace,
 		IdempotencyKey:     "rotate-1",
 	})
@@ -59,6 +60,7 @@ func TestRetireDoesNotChangePermissions(t *testing.T) {
 
 	_, err = h.uc.Retire(h.ctx, RetireInput{
 		ExternalMerchantID: h.merchantID,
+		ExternalOutletID:   h.outletID,
 		CredentialID:       first.CredentialID,
 	})
 	require.NoError(t, err)

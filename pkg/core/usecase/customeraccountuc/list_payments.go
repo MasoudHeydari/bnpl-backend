@@ -14,8 +14,8 @@ import (
 // ListPayments returns the authenticated customer's finalized installment payment history,
 // newest first.
 //
-// Only payment attempts in states succeeded, failed, or canceled with purposes
-// checkout_first_installment or installment_repayment are included.
+// Finalized legacy attempts and actual committed Collection allocations are
+// included. Pending Collections never become successful payment history.
 // An empty list is a successful result, including when no customer profile exists
 // for the external subject ID.
 func (uc *UseCase) ListPayments(ctx context.Context, input ListPaymentsInput) (ListPaymentsOutput, error) {
@@ -102,7 +102,7 @@ func (uc *UseCase) ListPayments(ctx context.Context, input ListPaymentsInput) (L
 	}, nil
 }
 
-func toPayment(row model.PaymentAttempt) (Payment, error) {
+func toPayment(row repo.InstallmentPaymentHistoryRow) (Payment, error) {
 	const op = "customeraccountuc.toPayment"
 
 	switch row.State {
@@ -127,7 +127,24 @@ func toPayment(row model.PaymentAttempt) (Payment, error) {
 		))
 	}
 
+	switch row.RecordType {
+	case model.PaymentAttemptHistoryRecordType:
+		if row.CollectionID != nil || row.ReceiptID != nil {
+			return Payment{}, cerr.InternalError(fmt.Errorf("%s: invalid attempt history identity", op))
+		}
+	case model.CollectionSettlementHistoryRecordType:
+		if row.CollectionID == nil || row.ReceiptID == nil || row.State != model.SucceededPaymentAttemptState ||
+			row.Purpose != model.InstallmentRepaymentFinancialCorePaymentPurpose || row.CompletedAt == nil {
+			return Payment{}, cerr.InternalError(fmt.Errorf("%s: invalid collection receipt history", op))
+		}
+	default:
+		return Payment{}, cerr.InternalError(fmt.Errorf("%s: unknown payment history record type", op))
+	}
+
 	return Payment{
+		RecordType:    row.RecordType,
+		CollectionID:  row.CollectionID,
+		ReceiptID:     row.ReceiptID,
 		ID:            row.ID,
 		ContractID:    row.ContractID,
 		InstallmentID: row.InstallmentID,
@@ -136,24 +153,26 @@ func toPayment(row model.PaymentAttempt) (Payment, error) {
 		Status:        row.State,
 		Purpose:       row.Purpose,
 		CreatedAt:     row.CreatedAt,
-		CompletedAt:   completedAt(row),
+		CompletedAt:   row.CompletedAt,
 	}, nil
 }
 
-// completedAt returns the state-specific finalization timestamp when present.
-// succeeded -> applied_at; failed -> failed_at; canceled -> canceled_at.
-func completedAt(row model.PaymentAttempt) *time.Time {
-	switch row.State {
-	case model.SucceededPaymentAttemptState:
-		return row.AppliedAt
+// ListPaymentsInput identifies the authenticated external customer and keyset page.
+//
+// ExternalSubjectID is the Identity Service subject ID (x-auth-subject-id /
+// customer_profiles.external_subject_id), not customer_profiles.id and not
+// ExternalCustomerID.
+type ListPaymentsInput struct {
+	// ExternalSubjectID is the Identity Service subject mapped to customer_profiles.external_subject_id.
+	ExternalSubjectID model.ExternalSubjectID
+	// Page carries pagination request or response metadata.
+	Page pagination.KeysetRequest
+}
 
-	case model.FailedPaymentAttemptState:
-		return row.FailedAt
-
-	case model.CanceledPaymentAttemptState:
-		return row.CanceledAt
-
-	default:
-		return nil
-	}
+// ListPaymentsOutput carries the payment page and keyset pagination metadata.
+type ListPaymentsOutput struct {
+	// Payments lists the payment records.
+	Payments []Payment
+	// Page carries pagination request or response metadata.
+	Page pagination.KeysetMeta
 }

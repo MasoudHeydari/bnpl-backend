@@ -3,7 +3,7 @@ package decisionuc
 import (
 	"fmt"
 
-	"github.com/parstis/bnpl-backend/pkg/core/policy/checkout"
+	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/checkout"
 )
 
 // CheckoutActionType identifies the semantic action the checkout client should offer next.

@@ -82,6 +82,44 @@ func TestCreditAccount_IsUsableAt(t *testing.T) {
 	})
 }
 
+// A confirmed repayment, including one funded by a business partner, only
+// lowers exposure. It never changes status or expiry, so expired credit stays
+// unusable however much of it is repaid.
+func TestCreditAccount_RepaymentDoesNotReviveExpiredCredit(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, 12, 6, 12, 0, 0, 0, time.UTC)
+	past := now.Add(-24 * time.Hour)
+
+	accounts := map[string]model.CreditAccount{
+		"expired status": {
+			Status:              model.ExpiredCreditAccountStatus,
+			LimitAmountMinor:    1_000,
+			ExposureAmountMinor: 600,
+		},
+		"active status past expiry": {
+			Status:              model.ActiveCreditAccountStatus,
+			LimitAmountMinor:    1_000,
+			ExposureAmountMinor: 600,
+			ExpiresAt:           &past,
+		},
+	}
+
+	for name, account := range accounts {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			require.False(t, account.IsUsableAt(now))
+
+			repaid := account
+			repaid.ExposureAmountMinor = 0
+
+			require.Equal(t, account.LimitAmountMinor, repaid.AvailableAmountMinor())
+			require.False(t, repaid.IsUsableAt(now), "repayment must not make expired credit usable")
+		})
+	}
+}
+
 func TestCreditTransaction_Validate_BusinessFactShape(t *testing.T) {
 	t.Parallel()
 

@@ -2,6 +2,7 @@ package paymentattemptrp
 
 import (
 	"context"
+	"encoding/json"
 	"time"
 
 	"github.com/google/uuid"
@@ -38,6 +39,18 @@ type connQueryer struct {
 
 var _ repo.PaymentAttemptConnQueryer = (*connQueryer)(nil)
 
+func (q connQueryer) GetByContractIDAndPurposeWithItems(
+	ctx context.Context,
+	contractID model.ContractID,
+	purpose model.FinancialCorePaymentPurpose,
+) (model.PaymentAttempt, error) {
+	return GetByContractIDAndPurposeWithItems(ctx, q.Conn, contractID, purpose)
+}
+
+func (q connQueryer) HasCheckoutPositiveEvidence(ctx context.Context, id model.PaymentAttemptID) (bool, error) {
+	return HasCheckoutPositiveEvidence(ctx, q.Conn, id)
+}
+
 func (q connQueryer) GetByInstallmentIDAndIdempotencyKey(
 	ctx context.Context,
 	installmentID model.InstallmentID,
@@ -57,16 +70,16 @@ func (q connQueryer) ListFinalizedInstallmentPaymentsByCustomerID(
 	ctx context.Context,
 	customerID model.CustomerID,
 	page pagination.KeysetRequest,
-) ([]model.PaymentAttempt, error) {
+) ([]repo.InstallmentPaymentHistoryRow, error) {
 	return ListFinalizedInstallmentPaymentsByCustomerID(ctx, q.Conn, customerID, page)
 }
 
-func (q connQueryer) ListInstallmentIDsWithNonTerminalAttempts(
+func (q connQueryer) ListInstallmentIDsWithUnresolvedRepayment(
 	ctx context.Context,
 	customerID model.CustomerID,
 	installmentIDs []model.InstallmentID,
 ) ([]model.InstallmentID, error) {
-	return ListInstallmentIDsWithNonTerminalAttempts(ctx, q.Conn, customerID, installmentIDs)
+	return ListInstallmentIDsWithUnresolvedRepayment(ctx, q.Conn, customerID, installmentIDs)
 }
 
 type txQueryer struct {
@@ -94,16 +107,16 @@ func (q txQueryer) ListFinalizedInstallmentPaymentsByCustomerID(
 	ctx context.Context,
 	customerID model.CustomerID,
 	page pagination.KeysetRequest,
-) ([]model.PaymentAttempt, error) {
+) ([]repo.InstallmentPaymentHistoryRow, error) {
 	return ListFinalizedInstallmentPaymentsByCustomerID(ctx, q.Tx, customerID, page)
 }
 
-func (q txQueryer) ListInstallmentIDsWithNonTerminalAttempts(
+func (q txQueryer) ListInstallmentIDsWithUnresolvedRepayment(
 	ctx context.Context,
 	customerID model.CustomerID,
 	installmentIDs []model.InstallmentID,
 ) ([]model.InstallmentID, error) {
-	return ListInstallmentIDsWithNonTerminalAttempts(ctx, q.Tx, customerID, installmentIDs)
+	return ListInstallmentIDsWithUnresolvedRepayment(ctx, q.Tx, customerID, installmentIDs)
 }
 
 func (q txQueryer) GetByIDWithItems(ctx context.Context, id model.PaymentAttemptID) (model.PaymentAttempt, error) {
@@ -217,6 +230,7 @@ func (q txQueryer) CreateCheckoutWithItems(
 	failureReturnURL string,
 	cancelReturnURL string,
 	items []model.PaymentAttemptItem,
+	retryOf *model.PaymentAttemptID,
 	createdAt time.Time,
 	updatedAt time.Time,
 ) (model.PaymentAttempt, error) {
@@ -237,9 +251,29 @@ func (q txQueryer) CreateCheckoutWithItems(
 		failureReturnURL,
 		cancelReturnURL,
 		items,
+		retryOf,
 		createdAt,
 		updatedAt,
 	)
+}
+
+func (q txQueryer) CloseCheckoutSepPredecessor(
+	ctx context.Context,
+	id model.PaymentAttemptID,
+	admissionCommandID uuid.UUID,
+	updatedAt time.Time,
+) (model.PaymentAttempt, error) {
+	return CloseCheckoutSepPredecessor(ctx, q.Tx, id, admissionCommandID, updatedAt)
+}
+
+func (q txQueryer) CreateSepReplacementWithItems(
+	ctx context.Context,
+	predecessorID model.PaymentAttemptID,
+	admissionCommandID uuid.UUID,
+	idempotencyKey string,
+	createdAt time.Time,
+) (model.PaymentAttempt, error) {
+	return CreateSepReplacementWithItems(ctx, q.Tx, predecessorID, admissionCommandID, idempotencyKey, createdAt)
 }
 
 func (q txQueryer) BindCollectionObligationIfAbsent(
@@ -419,6 +453,26 @@ func (q txQueryer) MarkReconciliationRequired(
 	)
 }
 
+func (q txQueryer) RecordCheckoutPositiveEvidence(ctx context.Context, id model.PaymentAttemptID, observedAt time.Time) error {
+	return RecordCheckoutPositiveEvidence(ctx, q.Tx, id, observedAt)
+}
+
+func (q txQueryer) HasCheckoutPositiveEvidence(ctx context.Context, id model.PaymentAttemptID) (bool, error) {
+	return HasCheckoutPositiveEvidence(ctx, q.Tx, id)
+}
+
+func (q txQueryer) BindCheckoutAccountingReceipt(ctx context.Context, id model.PaymentAttemptID, receiptID uuid.UUID, accountedAt, updatedAt time.Time) (model.PaymentAttempt, error) {
+	return BindCheckoutAccountingReceipt(ctx, q.Tx, id, receiptID, accountedAt, updatedAt)
+}
+
+func (q txQueryer) RecordTerminalCheckoutSuccessEvidence(
+	ctx context.Context,
+	id model.PaymentAttemptID,
+	paidAt, updatedAt time.Time,
+) error {
+	return RecordTerminalCheckoutSuccessEvidence(ctx, q.Tx, id, paidAt, updatedAt)
+}
+
 func (q txQueryer) IncrementFinancialSessionCreateAttemptCount(
 	ctx context.Context,
 	id model.PaymentAttemptID,
@@ -432,6 +486,16 @@ func (q txQueryer) IncrementFinancialSessionCreateAttemptCount(
 		maxAttempts,
 		updatedAt,
 	)
+}
+
+func (q txQueryer) ReserveCheckoutFinancialSessionCreate(
+	ctx context.Context,
+	id model.PaymentAttemptID,
+	request json.RawMessage,
+	maxAttempts int,
+	updatedAt time.Time,
+) (model.PaymentAttempt, error) {
+	return ReserveCheckoutFinancialSessionCreate(ctx, q.Tx, id, request, maxAttempts, updatedAt)
 }
 
 func (q txQueryer) ClaimExpiredSubmittedForReconciliation(
@@ -728,4 +792,11 @@ func (q txQueryer) HasBlockingAttemptForContract(
 	contractID model.ContractID,
 ) (bool, error) {
 	return HasBlockingAttemptForContract(ctx, q.Tx, contractID)
+}
+
+func (q txQueryer) LockAllByContractID(
+	ctx context.Context,
+	contractID model.ContractID,
+) ([]model.PaymentAttempt, error) {
+	return LockAllByContractID(ctx, q.Tx, contractID)
 }

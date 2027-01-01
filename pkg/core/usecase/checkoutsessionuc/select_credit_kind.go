@@ -3,43 +3,64 @@ package checkoutsessionuc
 import (
 	"context"
 
-	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
-	"github.com/parstis/bnpl-backend/pkg/core/repo"
 )
 
-// requireSelectedCreditKindForStart ensures Partner SelectCreditKind already
-// chose the financing kind. Hosted START cannot invent or override it.
-func (uc *UseCase) requireSelectedCreditKindForStart(
+// SelectCreditKindInput is the Partner continuation that records an advisory
+// PreferredCreditKind after the merchant-site selection UI. It never selects,
+// evaluates, or prices a credit kind for the customer.
+type SelectCreditKindInput struct {
+	// Token is the public checkout session token returned by CreatePartner.
+	Token model.CheckoutSessionToken
+	// ExternalMerchantID must match the terminal-authenticated merchant.
+	ExternalMerchantID model.ExternalMerchantID
+	// MerchantOutletID is the authenticated terminal's outlet. Required so a
+	// credential for Outlet A cannot set preference for Outlet B checkouts.
+	MerchantOutletID model.MerchantOutletID
+	// CreditKind is the merchant-communicated preference
+	// (pay_in_installments or pay_next_month).
+	CreditKind model.CreditKind
+}
+
+// SelectCreditKindOutput returns the session after the preference was stored.
+// Preferrence never creates a Decision or Offer.
+type SelectCreditKindOutput struct {
+	Session model.CheckoutSession
+}
+
+// SelectCreditKind stores PreferredCreditKind via SetPreferredCreditKind.
+//
+// The API path remains PUT .../credit-kind for Partner stability. It never
+// bumps evaluation_generation, clears a Decision, or prepares an Offer.
+// After the customer has selected a kind, a later preference PUT is still
+// stored but has no effect on evaluation.
+func (uc *UseCase) SelectCreditKind(
 	ctx context.Context,
-	token model.CheckoutSessionToken,
-) (model.CheckoutSession, error) {
-	const op = "checkoutsessionuc.UseCase.requireSelectedCreditKindForStart"
-
-	var session model.CheckoutSession
-
-	err := uc.pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
-		sessionQ := uc.checkoutSession.Conn(conn)
-		found, findErr := sessionQ.GetByPublicToken(ctx, token)
-		if findErr != nil {
-			if cerr.IsCode(findErr, cerr.CodeResourceNotFound) {
-				return checkoutSessionNotFoundError(findErr)
-			}
-
-			return findErr
-		}
-
-		if found.CreditKind == "" || !found.CreditKind.IsValid() {
-			return validationError("REQUIRED", "credit_kind", "error.credit_kind_required")
-		}
-
-		session = found
-		return nil
-	})
-	if err != nil {
-		return model.CheckoutSession{}, err
+	input SelectCreditKindInput,
+) (SelectCreditKindOutput, error) {
+	if err := input.validate(); err != nil {
+		return SelectCreditKindOutput{}, err
 	}
 
-	_ = op
-	return session, nil
+	if err := uc.assertPartnerOwnsOpenSession(
+		ctx,
+		input.Token,
+		input.ExternalMerchantID,
+		input.MerchantOutletID,
+	); err != nil {
+		return SelectCreditKindOutput{}, err
+	}
+
+	session, err := uc.setPartnerPreferredCreditKind(
+		ctx,
+		input.Token,
+		input.ExternalMerchantID,
+		input.MerchantOutletID,
+		input.CreditKind,
+	)
+	if err != nil {
+		return SelectCreditKindOutput{}, err
+	}
+
+	return SelectCreditKindOutput{Session: session}, nil
 }

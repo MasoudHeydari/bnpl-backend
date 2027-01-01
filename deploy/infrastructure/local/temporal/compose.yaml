@@ -1,0 +1,31 @@
+# Local development; image is built explicitly by this service Makefile.
+services:
+  temporal:
+    image: ${TEMPORAL_LOCAL_IMAGE:?set TEMPORAL_LOCAL_IMAGE}
+    pull_policy: never
+    container_name: bnpl-temporal
+    restart: unless-stopped
+
+    command:
+      - server
+      - start-dev
+      - --ip
+      - 0.0.0.0
+      # The standalone temporal-ui service below owns the local Web UI.
+      - --headless
+
+    ports:
+      - "${COMPOSE_PUBLISH_HOST}:${TEMPORAL_PORT:-7233}:7233"
+
+    healthcheck:
+      test: [
+        "CMD-SHELL",
+        "temporal operator cluster health --address 127.0.0.1:7233 >/dev/null 2>&1 || exit 1"
+      ]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+      start_period: 30s
+
+    networks:
+      - bnpl-net

@@ -3,7 +3,6 @@ package checkoutsessionuc
 import (
 	"context"
 	"fmt"
-	"strconv"
 
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/otpcode"
@@ -27,7 +26,7 @@ const (
 //
 //	Saga → Contract → PaymentAttempt → CheckoutSession → OTPChallenge → RL(phone) → RL(merchant)
 //
-// Open sessions lock CheckoutSession only. Continuation (confirming/processing)
+// Unlinked open sessions lock CheckoutSession only. Linked continuation
 // locks Saga/Contract/PA first, then CheckoutSession, so concurrent Saga steps
 // that already hold Saga cannot deadlock against OTP issuance waiting on Saga
 // while holding CS.
@@ -37,6 +36,9 @@ type hostedCheckoutOTPAuthorizer struct {
 	expectedGeneration int
 	merchantName       string
 	templateID         string
+	expectedCustomerID model.CustomerID
+	expectedPhone      string
+	sep                *otpSepRetryInstruction
 }
 
 func (a *hostedCheckoutOTPAuthorizer) AuthorizeIssuance(
@@ -53,8 +55,12 @@ func (a *hostedCheckoutOTPAuthorizer) AuthorizeIssuance(
 	var locked model.CheckoutSession
 	now := a.uc.clock.Now().UTC()
 
-	switch peeked.Status {
-	case model.OpenCheckoutSessionStatus:
+	switch {
+	case peeked.Status == model.OpenCheckoutSessionStatus && peeked.ContractID == nil:
+		if a.sep != nil {
+			return otp.AuthorizedIssuance{}, checkoutOTPIssuanceNotAllowedError(fmt.Errorf("%s: SEP retry requires linked checkout", op))
+		}
+
 		var expired bool
 		locked, expired, err = a.uc.lockExternalOpenForOTPIssuance(ctx, tx, a.token)
 		if err != nil {
@@ -69,9 +75,10 @@ func (a *hostedCheckoutOTPAuthorizer) AuthorizeIssuance(
 			return otp.AuthorizedIssuance{}, err
 		}
 
-	case model.ConfirmingCheckoutSessionStatus, model.ProcessingCheckoutSessionStatus:
+	case allowsExternalConfirmWithOTP(peeked.Status) && peeked.ContractID != nil:
 		// Canonical order: Saga → Contract → PA before CheckoutSession.
-		if _, err := a.uc.lockOTPContinuationDepsInTx(ctx, tx, peeked); err != nil {
+		deps, err := a.uc.lockOTPContinuationDepsInTx(ctx, tx, peeked, a.sep)
+		if err != nil {
 			return otp.AuthorizedIssuance{}, err
 		}
 
@@ -82,6 +89,10 @@ func (a *hostedCheckoutOTPAuthorizer) AuthorizeIssuance(
 
 		if err := assertContinuationSessionMatchesPeeked(locked, peeked, op); err != nil {
 			return otp.AuthorizedIssuance{}, err
+		}
+
+		if !checkoutOTPDeadlineAllows(deps.contract, a.uc.clock.Now().UTC(), a.sep) {
+			return otp.AuthorizedIssuance{}, checkoutOTPIssuanceNotAllowedError(fmt.Errorf("%s: checkout payment deadline has passed", op))
 		}
 
 		if locked.CustomerID == nil || locked.CustomerID.IsZero() {
@@ -112,13 +123,22 @@ func (a *hostedCheckoutOTPAuthorizer) AuthorizeIssuance(
 		return otp.AuthorizedIssuance{}, err
 	}
 
+	if locked.CustomerID == nil || *locked.CustomerID != a.expectedCustomerID || phone != a.expectedPhone {
+		return otp.AuthorizedIssuance{}, checkoutOTPIssuanceNotAllowedError(
+			fmt.Errorf("%s: checkout binding or phone changed since CRS preflight", op),
+		)
+	}
+
 	phoneFingerprint, err := a.uc.otpHasher.Hash(otpcode.PhoneRateLimitMaterial(phone))
 	if err != nil {
 		return otp.AuthorizedIssuance{}, fmt.Errorf("%s: hash phone rate-limit key: %w", op, err)
 	}
 
 	terms := a.uc.otp.Terms()
-	contextVersion := strconv.Itoa(locked.EvaluationGeneration)
+	contextVersion, err := checkoutOTPContextVersion(locked.EvaluationGeneration, a.sep)
+	if err != nil {
+		return otp.AuthorizedIssuance{}, err
+	}
 
 	return otp.AuthorizedIssuance{
 		Purpose:        model.OTPPurposeHostedCheckoutConfirm,

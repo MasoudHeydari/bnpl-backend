@@ -26,9 +26,8 @@ All other updates are column grants derived from the current SQL write paths.
 - `policy_assignment_imports`: SELECT, INSERT. UPDATE columns: `completed_at`, `failure_count`, `status`, `success_count`.
 - `policy_assignment_import_items`: SELECT, INSERT. UPDATE columns: `error_code`, `error_message`, `status`, `updated_at`.
 - `merchant_profiles`: SELECT, INSERT. UPDATE columns: `id`.
-- `merchant_branch_profiles`: SELECT, INSERT. UPDATE columns: `offer_preparation_mode`, `updated_at`.
+- `merchant_outlets`: SELECT, INSERT. UPDATE columns: `offer_preparation_mode`, `updated_at`.
 - `merchant_pos_terminals`: SELECT. UPDATE columns: `id`.
-- `merchant_online_stores`: SELECT. UPDATE columns: `id`.
 - `credit_accounts`: SELECT, INSERT. UPDATE columns: `effective_from`, `expires_at`, `exposure_amount_minor`, `last_limit_decision_id`, `limit_amount_minor`, `revoked_at`, `status`, `updated_at`, `version`.
 - `credit_transactions`: SELECT, INSERT.
 - `contracts`: SELECT, INSERT. UPDATE columns: `activated_at`, `canceled_at`, `cancellation_context_id`, `cancellation_financial_core_accepted_at`, `cancellation_financial_core_idempotency_key`, `cancellation_idempotency_key`, `cancellation_reason`, `cancellation_request_fingerprint`, `cancellation_requested_at`, `cancellation_tenant_id`, `completed_at`, `financial_invoice_id`, `financial_merchant_entitlement_id`, `financial_payment_attempt_id`, `financial_payment_expires_at`, `financial_payment_intent_id`, `financial_payment_link`, `financial_payment_reused_idempotent_result`, `financial_payment_session_id`, `financial_receivable_id`, `payment_id`, `payment_reference`, `remaining_principal_amount_minor`, `status`, `successful_financial_payment_attempt_id`, `updated_at`.
@@ -59,7 +58,7 @@ Decisions remain immutable by business convention; this ACL does not enforce
 that immutability. Do not add mutation repositories under cover of the exception.
 `checkout_decision_allocations` uses UPDATE(decision_id) solely to preserve its
 locking select. `merchant_profiles`, `merchant_terminals`, `repayment_reminders`,
-`merchant_pos_terminals` and `merchant_online_stores` similarly use UPDATE(id).
+`merchant_pos_terminals` similarly uses UPDATE(id).
 For permission replacement, merchant_terminals also writes id=id as a parent
 serialization boundary so an old repeatable-read snapshot fails instead of
 combining stale grants. No key value changes. These narrow key-column grants

@@ -53,6 +53,7 @@ func (uc *UseCase) Authenticate(
 		ctx,
 		func(ctx context.Context, conn repo.Conn) error {
 			terminalQ := uc.merchantTerminal.Conn(conn)
+			outletQ := uc.merchantOutlet.Conn(conn)
 
 			terminal, err := terminalQ.GetByTerminalID(ctx, terminalID)
 			if err != nil {
@@ -69,6 +70,29 @@ func (uc *UseCase) Authenticate(
 				uc.spendComparisonWork(apiKey)
 
 				return invalidCredentialsError(fmt.Errorf("%s: terminal is not active", op))
+			}
+
+			if terminal.MerchantOutletID.IsZero() {
+				uc.spendComparisonWork(apiKey)
+
+				return invalidCredentialsError(fmt.Errorf("%s: terminal has no outlet", op))
+			}
+
+			outlet, err := outletQ.GetByID(ctx, terminal.MerchantOutletID)
+			if err != nil {
+				if cerr.IsCode(err, cerr.CodeResourceNotFound) {
+					uc.spendComparisonWork(apiKey)
+
+					return invalidCredentialsError(fmt.Errorf("%s: outlet not found", op))
+				}
+
+				return fmt.Errorf("%s: load outlet: %w", op, err)
+			}
+
+			if outlet.ExternalMerchantID != terminal.ExternalMerchantID {
+				uc.spendComparisonWork(apiKey)
+
+				return invalidCredentialsError(fmt.Errorf("%s: outlet merchant mismatch", op))
 			}
 
 			now := uc.clock.Now().UTC()
@@ -100,8 +124,11 @@ func (uc *UseCase) Authenticate(
 
 			principal = merchantterminal.MerchantPrincipal{
 				ExternalMerchantID: terminal.ExternalMerchantID,
+				ExternalOutletID:   outlet.ExternalOutletID,
+				MerchantOutletID:   outlet.ID,
 				MerchantTerminalID: terminal.ID,
 				TerminalID:         terminal.TerminalID,
+				Channel:            terminal.Channel,
 				CredentialID:       matched.ID,
 				CredentialVersion:  matched.Version,
 				Permissions:        permission.FilterKnown(storedPermissions),
@@ -129,9 +156,10 @@ func (uc *UseCase) matchCredential(
 	now time.Time,
 ) (model.MerchantTerminalCredential, error) {
 	var (
-		matched     model.MerchantTerminalCredential
-		found       bool
-		pepperError error
+		matched          model.MerchantTerminalCredential
+		pepperCredential model.MerchantTerminalCredential
+		found            bool
+		pepperError      error
 	)
 
 	for _, credential := range credentials {
@@ -143,7 +171,7 @@ func (uc *UseCase) matchCredential(
 		if err != nil {
 			if errors.Is(err, fingerprint.ErrPepperKeyMissing) && pepperError == nil {
 				pepperError = err
-				matched = credential
+				pepperCredential = credential
 			}
 
 			continue
@@ -160,7 +188,7 @@ func (uc *UseCase) matchCredential(
 	}
 
 	if pepperError != nil {
-		return matched, pepperError
+		return pepperCredential, pepperError
 	}
 
 	return model.MerchantTerminalCredential{}, fmt.Errorf("no matching credential")

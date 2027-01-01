@@ -121,32 +121,37 @@ func (a *DefaultPostedApplier) ApplyPosted(
 	sort.Slice(accountIDs, func(i, j int) bool { return accountIDs[i].String() < accountIDs[j].String() })
 
 	lockedContracts := make(map[model.ContractID]model.Contract, len(contractIDs))
-	for _, id := range contractIDs {
-		c, err := cq.LockByID(ctx, id)
-		if err != nil {
-			return err
-		}
+	contracts, err := cq.LockByIDs(ctx, contractIDs)
+	if err != nil {
+		return err
+	}
+	if len(contracts) != len(contractIDs) {
+		return cerr.Conflict(fmt.Errorf("%s: selected contracts not found", op))
+	}
+	for _, c := range contracts {
 
 		if c.Status != model.ActiveContractStatus || c.CustomerID != plan.CustomerID ||
 			c.Currency != plan.Currency {
 			return cerr.Conflict(fmt.Errorf("%s: contract is not an active obligation", op))
 		}
 
-		lockedContracts[id] = c
+		lockedContracts[c.ID] = c
 	}
 
 	lockedInstallments := make(map[model.InstallmentID]model.Installment, len(installmentIDs))
-	for _, id := range installmentIDs {
-		inst, err := iq.LockByID(ctx, id)
-		if err != nil {
-			return err
-		}
+	installments, err := iq.LockByIDs(ctx, installmentIDs)
+	if err != nil {
+		return err
+	}
+	if len(installments) != len(installmentIDs) {
+		return cerr.Conflict(fmt.Errorf("%s: selected installments not found", op))
+	}
+	for _, inst := range installments {
 
-		// Idempotent replay: an already-paid installment from a prior successful
-		// application of this same FC posting must not fail the whole batch.
+		// A committed replay is handled at the batch transaction boundary.
+		// Already-paid debt here means a different local operation won.
 		if inst.Status == model.PaidInstallmentStatus {
-			lockedInstallments[id] = inst
-			continue
+			return cerr.Conflict(fmt.Errorf("%s: installment already settled by another operation", op))
 		}
 
 		if !inst.Status.IsActive() || inst.CustomerID != plan.CustomerID ||
@@ -154,7 +159,7 @@ func (a *DefaultPostedApplier) ApplyPosted(
 			return cerr.Conflict(fmt.Errorf("%s: installment is not payable", op))
 		}
 
-		lockedInstallments[id] = inst
+		lockedInstallments[inst.ID] = inst
 	}
 
 	lockedCharges, err := chq.LockByInstallmentIDs(ctx, installmentIDs)
@@ -168,17 +173,20 @@ func (a *DefaultPostedApplier) ApplyPosted(
 	}
 
 	lockedAccounts := make(map[model.CreditAccountID]model.CreditAccount, len(accountIDs))
-	for _, id := range accountIDs {
-		account, err := aq.LockByID(ctx, id)
-		if err != nil {
-			return err
-		}
+	accounts, err := aq.LockByIDs(ctx, accountIDs)
+	if err != nil {
+		return err
+	}
+	if len(accounts) != len(accountIDs) {
+		return cerr.Conflict(fmt.Errorf("%s: selected accounts not found", op))
+	}
+	for _, account := range accounts {
 
-		if account.CustomerID != plan.CustomerID || account.Currency != plan.Currency {
+		if !model.CreditBelongsToCustomer(account, profile, plan.Currency) {
 			return cerr.Conflict(fmt.Errorf("%s: credit account does not belong to customer", op))
 		}
 
-		lockedAccounts[id] = account
+		lockedAccounts[account.ID] = account
 	}
 
 	// posted_at is an accounting timestamp, not a synthetic provider_paid_at.
@@ -194,6 +202,10 @@ func (a *DefaultPostedApplier) ApplyPosted(
 		return plan.Items[i].InstallmentID.String() < plan.Items[j].InstallmentID.String()
 	})
 
+	postingReferences := make(map[uuid.UUID]string, len(result.PostedAllocations))
+	for _, posting := range result.PostedAllocations {
+		postingReferences[posting.AllocationID] = strings.TrimSpace(posting.PostingReference)
+	}
 	allocations := make([]repo.RepaymentBatchSettlementAllocation, 0, len(plan.Items))
 	payableByInstallment := make(map[model.InstallmentID]uint64, len(plan.Items))
 	for _, item := range plan.Items {
@@ -224,13 +236,8 @@ func (a *DefaultPostedApplier) ApplyPosted(
 
 			snapshotted += component.NetMinor
 			for _, allocation := range component.Allocations {
-				for _, posted := range result.PostedAllocations {
-					if posted.AllocationID == allocation.ID {
-						ref := strings.TrimSpace(posted.PostingReference)
-						if ref != "" {
-							postingRefs = append(postingRefs, ref)
-						}
-					}
+				if ref := postingReferences[allocation.ID]; ref != "" {
+					postingRefs = append(postingRefs, ref)
 				}
 			}
 		}
@@ -245,11 +252,10 @@ func (a *DefaultPostedApplier) ApplyPosted(
 		}
 
 		payableByInstallment[item.InstallmentID] = snapshotted
+		sort.Strings(postingRefs)
 		postingReference := strings.Join(postingRefs, "|")
 		if postingReference == "" {
-			// Deterministic fallback still binds evidence to this FC payment and
-			// installment so uniqueness and audit remain enforceable.
-			postingReference = fmt.Sprintf("%s:%s", result.CollectionPaymentID, item.InstallmentID.String())
+			return cerr.Conflict(fmt.Errorf("%s: missing FC posting reference", op))
 		}
 
 		allocID, idErr := uuid.Parse(a.ids.Generate())
@@ -267,6 +273,10 @@ func (a *DefaultPostedApplier) ApplyPosted(
 	}
 
 	if len(allocations) > 0 {
+		evidence, err := collectionSettlementEvidence(result)
+		if err != nil {
+			return err
+		}
 		settlementID, idErr := uuid.Parse(a.ids.Generate())
 		if idErr != nil {
 			return cerr.InternalError(fmt.Errorf("%s: generate settlement id: %w", op, idErr))
@@ -282,123 +292,112 @@ func (a *DefaultPostedApplier) ApplyPosted(
 			plan.TotalMinor,
 			*result.PostedAt,
 			now,
+			evidence,
 			allocations,
 		); err != nil {
 			return err
 		}
 	}
 
-	for _, item := range plan.Items {
-		installment := lockedInstallments[item.InstallmentID]
-		if installment.Status == model.PaidInstallmentStatus {
-			continue
+	var chargeIDs []model.InstallmentChargeID
+	for _, charge := range lockedCharges {
+		if model.IsCustomerPayableCharge(charge) {
+			chargeIDs = append(chargeIDs, charge.ID)
 		}
-
-		contract := lockedContracts[item.ContractID]
-		account := lockedAccounts[item.CreditAccountID]
-		charges := chargesByInstallment[item.InstallmentID]
-		snapshotted := payableByInstallment[item.InstallmentID]
-
-		var ids []model.InstallmentChargeID
-		for _, charge := range charges {
-			if model.IsCustomerPayableCharge(charge) {
-				ids = append(ids, charge.ID)
-			}
-		}
-
-		if len(ids) > 0 {
-			affected, err := chq.MarkSnapshottedChargeIDsPaid(ctx, ids, effectivePaidAt, now)
-			if err != nil {
-				return err
-			}
-
-			if affected != int64(len(ids)) {
-				return cerr.Conflict(fmt.Errorf("%s: charge settlement changed concurrently", op))
-			}
-		}
-
-		if _, err := iq.MarkPaid(ctx, installment.ID, contract.ID, snapshotted, effectivePaidAt, now); err != nil {
+	}
+	if len(chargeIDs) > 0 {
+		affected, err := chq.MarkSnapshottedChargeIDsPaid(ctx, chargeIDs, effectivePaidAt, now)
+		if err != nil {
 			return err
 		}
-
-		if installment.PrincipalAmountMinor > 0 {
-			updated, err := aq.ReduceExposureIfSufficient(ctx, account.ID, installment.PrincipalAmountMinor, now)
-			if err != nil {
-				return err
-			}
-
-			lockedAccounts[account.ID] = updated
-			if _, err := aq.AppendTransaction(ctx, account.ID,
-				model.ExposureDecreasedCreditTransactionType, installment.PrincipalAmountMinor,
-				contract.Currency, model.InstallmentPaidCreditTransactionReason,
-				model.InstallmentCreditTransactionReferenceType, installment.ID.UUID(),
-				effectivePaidAt, now); err != nil {
-				return err
-			}
-
-			updatedContract, err := cq.ReduceRemainingPrincipal(ctx, contract.ID, installment.PrincipalAmountMinor, now)
-			if err != nil {
-				return err
-			}
-
-			lockedContracts[contract.ID] = updatedContract
+		if affected != int64(len(chargeIDs)) {
+			return cerr.Conflict(fmt.Errorf("%s: charge settlement changed concurrently", op))
 		}
 	}
 
-	// Complete contracts only after every installment in the batch was marked
-	// paid. Multiple installments of one contract are settled atomically.
+	postings := make([]repo.CollectionInstallmentPosting, 0, len(plan.Items))
+	for _, item := range plan.Items {
+		installment := lockedInstallments[item.InstallmentID]
+		postings = append(postings, repo.CollectionInstallmentPosting{
+			InstallmentID: installment.ID, ContractID: item.ContractID, CreditAccountID: item.CreditAccountID,
+			PaidAmountMinor: payableByInstallment[item.InstallmentID], PrincipalAmountMinor: installment.PrincipalAmountMinor, Currency: plan.Currency,
+		})
+	}
+	if err := iq.MarkCollectionPaid(ctx, postings, effectivePaidAt, now); err != nil {
+		return err
+	}
+	if err := aq.ApplyCollectionPrincipal(ctx, postings, effectivePaidAt, now); err != nil {
+		return err
+	}
+	updatedContracts, err := cq.ReduceCollectionPrincipal(ctx, postings, now)
+	if err != nil {
+		return err
+	}
+	for _, contract := range updatedContracts {
+		lockedContracts[contract.ID] = contract
+	}
+
+	// Keep the original completion conditions in Core, read the complete
+	// candidate set once, then transition only the verified eligible subset.
+	var completionCandidates []model.ContractID
 	for _, id := range contractIDs {
-		contract, err := cq.GetByID(ctx, id)
-		if err != nil {
-			return err
+		if lockedContracts[id].RemainingPrincipalAmountMinor == 0 {
+			completionCandidates = append(completionCandidates, id)
 		}
-
-		if contract.RemainingPrincipalAmountMinor != 0 {
-			continue
+	}
+	all, err := iq.ListByContractIDs(ctx, completionCandidates)
+	if err != nil {
+		return err
+	}
+	counts := make(map[model.ContractID]int, len(completionCandidates))
+	blocked := make(map[model.ContractID]bool, len(completionCandidates))
+	for _, installment := range all {
+		if installment.ContractID == nil {
+			return cerr.Conflict(fmt.Errorf("%s: contract installment identity missing", op))
 		}
-
-		all, err := iq.ListByContractID(ctx, id)
-		if err != nil {
-			return err
+		id := *installment.ContractID
+		counts[id]++
+		if installment.Status != model.PaidInstallmentStatus {
+			blocked[id] = true
 		}
-
-		if len(all) != contract.InstallmentCount {
+	}
+	var eligible []model.ContractID
+	for _, id := range completionCandidates {
+		if counts[id] != lockedContracts[id].InstallmentCount {
 			return cerr.Conflict(fmt.Errorf("%s: contract installment count mismatch", op))
 		}
-
-		allPaid := true
-		for _, installment := range all {
-			if installment.Status != model.PaidInstallmentStatus {
-				allPaid = false
-				break
-			}
+		if !blocked[id] {
+			eligible = append(eligible, id)
 		}
-
-		if !allPaid {
-			continue
+	}
+	charges, err := chq.ListContractsWithUnpaidCustomerDebitCharges(ctx, eligible)
+	if err != nil {
+		return err
+	}
+	for _, id := range charges {
+		blocked[id] = true
+	}
+	withoutCharges := make([]model.ContractID, 0, len(eligible))
+	for _, id := range eligible {
+		if !blocked[id] {
+			withoutCharges = append(withoutCharges, id)
 		}
-
-		pendingCharges, err := chq.CountUnpaidCustomerDebitChargesByContractID(ctx, id)
-		if err != nil {
-			return err
+	}
+	attempts, err := pq.ListContractsWithBlockingAttempts(ctx, withoutCharges)
+	if err != nil {
+		return err
+	}
+	for _, id := range attempts {
+		blocked[id] = true
+	}
+	complete := make([]model.ContractID, 0, len(withoutCharges))
+	for _, id := range withoutCharges {
+		if !blocked[id] {
+			complete = append(complete, id)
 		}
-
-		if pendingCharges > 0 {
-			continue
-		}
-
-		blocking, err := pq.HasBlockingAttemptForContract(ctx, id)
-		if err != nil {
-			return err
-		}
-
-		if blocking {
-			continue
-		}
-
-		if _, err := cq.MarkCompleted(ctx, id, now, now); err != nil {
-			return err
-		}
+	}
+	if err := cq.MarkCollectionContractsCompleted(ctx, complete, now, now); err != nil {
+		return err
 	}
 
 	return nil

@@ -4,6 +4,8 @@ import (
 	"context"
 	"time"
 
+	"github.com/google/uuid"
+
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/pagination"
@@ -36,6 +38,13 @@ type connQueryer struct {
 
 var _ repo.ContractConnQueryer = (*connQueryer)(nil)
 
+func (q connQueryer) GetByIDs(ctx context.Context, ids []model.ContractID) ([]model.Contract, error) {
+	return GetByIDs(ctx, q.Conn, ids)
+}
+
+func (q connQueryer) GetByCheckoutPaymentIDAndCustomerID(ctx context.Context, id uuid.UUID, customerID model.CustomerID) (model.Contract, error) {
+	return GetByCheckoutPaymentIDAndCustomerID(ctx, q.Conn, id, customerID)
+}
 func (q connQueryer) GetByID(ctx context.Context, id model.ContractID) (model.Contract, error) {
 	return GetByID(ctx, q.Conn, id)
 }
@@ -68,27 +77,59 @@ func (q connQueryer) ListActiveByCustomerID(
 	return ListActiveByCustomerID(ctx, q.Conn, customerID, page)
 }
 
-func (q connQueryer) ListActiveByMerchantProfileID(
+func (q connQueryer) ListSalesByMerchantProfileID(
 	ctx context.Context,
 	merchantProfileID model.MerchantProfileID,
+	scope model.MerchantOutletScope,
+	purchaseChannel model.PurchaseChannel,
+	receiptID *model.ContractID,
 	page pagination.KeysetRequest,
-) ([]model.Contract, error) {
-	return ListActiveByMerchantProfileID(ctx, q.Conn, merchantProfileID, page)
+) ([]model.MerchantSale, error) {
+	return ListSalesByMerchantProfileID(
+		ctx,
+		q.Conn,
+		merchantProfileID,
+		scope,
+		purchaseChannel,
+		receiptID,
+		page,
+	)
 }
 
-func (q connQueryer) ListActiveByMerchantProfileIDOffset(
+func (q connQueryer) ListSalesByMerchantProfileIDOffset(
 	ctx context.Context,
 	merchantProfileID model.MerchantProfileID,
+	scope model.MerchantOutletScope,
+	purchaseChannel model.PurchaseChannel,
+	receiptID *model.ContractID,
 	page pagination.OffsetRequest,
-) ([]model.Contract, error) {
-	return ListActiveByMerchantProfileIDOffset(ctx, q.Conn, merchantProfileID, page)
+) ([]model.MerchantSale, error) {
+	return ListSalesByMerchantProfileIDOffset(
+		ctx,
+		q.Conn,
+		merchantProfileID,
+		scope,
+		purchaseChannel,
+		receiptID,
+		page,
+	)
 }
 
-func (q connQueryer) CountActiveByMerchantProfileID(
+func (q connQueryer) CountSalesByMerchantProfileID(
 	ctx context.Context,
 	merchantProfileID model.MerchantProfileID,
+	scope model.MerchantOutletScope,
+	purchaseChannel model.PurchaseChannel,
+	receiptID *model.ContractID,
 ) (int64, error) {
-	return CountActiveByMerchantProfileID(ctx, q.Conn, merchantProfileID)
+	return CountSalesByMerchantProfileID(
+		ctx,
+		q.Conn,
+		merchantProfileID,
+		scope,
+		purchaseChannel,
+		receiptID,
+	)
 }
 
 type txQueryer struct {
@@ -97,6 +138,9 @@ type txQueryer struct {
 
 var _ repo.ContractTxQueryer = (*txQueryer)(nil)
 
+func (q txQueryer) GetByCheckoutPaymentIDAndCustomerID(ctx context.Context, id uuid.UUID, customerID model.CustomerID) (model.Contract, error) {
+	return GetByCheckoutPaymentIDAndCustomerID(ctx, q.Tx, id, customerID)
+}
 func (q txQueryer) GetByID(ctx context.Context, id model.ContractID) (model.Contract, error) {
 	return GetByID(ctx, q.Tx, id)
 }
@@ -129,27 +173,63 @@ func (q txQueryer) ListActiveByCustomerID(
 	return ListActiveByCustomerID(ctx, q.Tx, customerID, page)
 }
 
-func (q txQueryer) ListActiveByMerchantProfileID(
+func (q txQueryer) ListSalesByMerchantProfileID(
 	ctx context.Context,
 	merchantProfileID model.MerchantProfileID,
+	scope model.MerchantOutletScope,
+	purchaseChannel model.PurchaseChannel,
+	receiptID *model.ContractID,
 	page pagination.KeysetRequest,
-) ([]model.Contract, error) {
-	return ListActiveByMerchantProfileID(ctx, q.Tx, merchantProfileID, page)
+) ([]model.MerchantSale, error) {
+	return ListSalesByMerchantProfileID(
+		ctx,
+		q.Tx,
+		merchantProfileID,
+		scope,
+		purchaseChannel,
+		receiptID,
+		page,
+	)
 }
 
-func (q txQueryer) ListActiveByMerchantProfileIDOffset(
+func (q txQueryer) ListSalesByMerchantProfileIDOffset(
 	ctx context.Context,
 	merchantProfileID model.MerchantProfileID,
+	scope model.MerchantOutletScope,
+	purchaseChannel model.PurchaseChannel,
+	receiptID *model.ContractID,
 	page pagination.OffsetRequest,
-) ([]model.Contract, error) {
-	return ListActiveByMerchantProfileIDOffset(ctx, q.Tx, merchantProfileID, page)
+) ([]model.MerchantSale, error) {
+	return ListSalesByMerchantProfileIDOffset(
+		ctx,
+		q.Tx,
+		merchantProfileID,
+		scope,
+		purchaseChannel,
+		receiptID,
+		page,
+	)
 }
 
-func (q txQueryer) CountActiveByMerchantProfileID(
+func (q txQueryer) CountSalesByMerchantProfileID(
 	ctx context.Context,
 	merchantProfileID model.MerchantProfileID,
+	scope model.MerchantOutletScope,
+	purchaseChannel model.PurchaseChannel,
+	receiptID *model.ContractID,
 ) (int64, error) {
-	return CountActiveByMerchantProfileID(ctx, q.Tx, merchantProfileID)
+	return CountSalesByMerchantProfileID(
+		ctx,
+		q.Tx,
+		merchantProfileID,
+		scope,
+		purchaseChannel,
+		receiptID,
+	)
+}
+
+func (q txQueryer) LockByIDs(ctx context.Context, ids []model.ContractID) ([]model.Contract, error) {
+	return LockByIDs(ctx, q.Tx, ids)
 }
 
 func (q txQueryer) LockByID(ctx context.Context, id model.ContractID) (model.Contract, error) {
@@ -167,7 +247,12 @@ func (q txQueryer) Create(
 	customerID model.CustomerID,
 	creditAccountID model.CreditAccountID,
 	merchantProfileID model.MerchantProfileID,
-	merchantBranchProfileID *model.MerchantBranchProfileID,
+	merchantOutletID *model.MerchantOutletID,
+	purchaseChannel model.PurchaseChannel,
+	creditKind model.CreditKind,
+	financingPlanVersionID model.FinancingPlanVersionID,
+	financingPlanCode string,
+	agreementFreeze model.CheckoutAgreementFreeze,
 	currency model.Currency,
 	requestedAmountMinor uint64,
 	approvedFinancedAmountMinor uint64,
@@ -188,7 +273,12 @@ func (q txQueryer) Create(
 		customerID,
 		creditAccountID,
 		merchantProfileID,
-		merchantBranchProfileID,
+		merchantOutletID,
+		purchaseChannel,
+		creditKind,
+		financingPlanVersionID,
+		financingPlanCode,
+		agreementFreeze,
 		currency,
 		requestedAmountMinor,
 		approvedFinancedAmountMinor,
@@ -227,7 +317,7 @@ func (q txQueryer) BindSuccessfulCheckoutPaymentIdentity(
 func (q txQueryer) BindMerchantEntitlementIfAbsent(
 	ctx context.Context,
 	id model.ContractID,
-	merchantEntitlementID string,
+	merchantEntitlementID model.ExternalMerchantEntitlementID,
 	updatedAt time.Time,
 ) (model.Contract, error) {
 	return BindMerchantEntitlementIfAbsent(

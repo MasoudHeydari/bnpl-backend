@@ -1,0 +1,35 @@
+identity_access_token:
+  issuer: "__DPAY_JWT_ISSUER__"
+  audiences:
+    - "__DPAY_JWT_AUDIENCE__"
+  from_headers:
+    - name: Authorization
+      value_prefix: 'Bearer '
+  forward: false
+  remote_jwks:
+    http_uri:
+      uri: http://identity.parstis-technology-dpay-dev.svc:8080/.well-known/jwks.json
+      cluster: identity_jwks
+      timeout: 5s
+    cache_duration:
+      seconds: 300
+  payload_in_metadata: verified_jwt
+  require_expiration: true
+merchant_scoped_identity_access_token:
+  issuer: "__DPAY_JWT_ISSUER__"
+  audiences:
+    - "merchant-services"
+    - "identity-admin-services"
+  from_headers:
+    - name: Authorization
+      value_prefix: 'Bearer '
+  forward: false
+  remote_jwks:
+    http_uri:
+      uri: http://identity.parstis-technology-dpay-dev.svc:8080/.well-known/jwks.json
+      cluster: identity_jwks
+      timeout: 5s
+    cache_duration:
+      seconds: 300
+  payload_in_metadata: verified_jwt
+  require_expiration: true

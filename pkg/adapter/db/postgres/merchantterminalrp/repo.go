@@ -54,6 +54,13 @@ func (q connQueryer) GetByMerchantID(
 	return GetByMerchantID(ctx, q.Conn, merchantID)
 }
 
+func (q connQueryer) GetByOutletID(
+	ctx context.Context,
+	outletID model.MerchantOutletID,
+) (model.MerchantTerminal, error) {
+	return GetByOutletID(ctx, q.Conn, outletID)
+}
+
 // GetActiveCredential returns the active credential of a terminal.
 func (q connQueryer) GetActiveCredential(
 	ctx context.Context,
@@ -119,6 +126,13 @@ func (q txQueryer) GetByMerchantID(
 	return GetByMerchantID(ctx, q.Tx, merchantID)
 }
 
+func (q txQueryer) GetByOutletID(
+	ctx context.Context,
+	outletID model.MerchantOutletID,
+) (model.MerchantTerminal, error) {
+	return GetByOutletID(ctx, q.Tx, outletID)
+}
+
 // GetActiveCredential returns the active credential of a terminal.
 func (q txQueryer) GetActiveCredential(
 	ctx context.Context,
@@ -177,11 +191,20 @@ func (q txQueryer) LockByMerchantID(
 	return LockByMerchantID(ctx, q.Tx, merchantID)
 }
 
+func (q txQueryer) LockByOutletID(
+	ctx context.Context,
+	outletID model.MerchantOutletID,
+) (model.MerchantTerminal, error) {
+	return LockByOutletID(ctx, q.Tx, outletID)
+}
+
 // CreateTerminal stores a new terminal inside the current transaction.
 func (q txQueryer) CreateTerminal(
 	ctx context.Context,
+	outletID model.MerchantOutletID,
 	merchantID model.ExternalMerchantID,
 	terminalID model.TerminalID,
+	channel model.PurchaseChannel,
 	status model.MerchantTerminalStatus,
 	createdAt time.Time,
 	updatedAt time.Time,
@@ -189,8 +212,10 @@ func (q txQueryer) CreateTerminal(
 	return CreateTerminal(
 		ctx,
 		q.Tx,
+		outletID,
 		merchantID,
 		terminalID,
+		channel,
 		status,
 		createdAt,
 		updatedAt,

@@ -38,17 +38,9 @@ var (
 		"checkout.customer.resolution_failed",
 		"checkout customer resolution failed",
 	)
-	CheckoutOfferPreparationStarted = define(
-		"checkout.offer.preparation_started",
-		"checkout offer preparation started",
-	)
 	CheckoutOfferPrepared = define(
 		"checkout.offer.prepared",
 		"checkout offer prepared",
-	)
-	CheckoutOfferPreparationFailed = define(
-		"checkout.offer.preparation_failed",
-		"checkout offer preparation failed",
 	)
 	CheckoutSessionStarted = define(
 		"checkout.session.started",

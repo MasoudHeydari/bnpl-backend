@@ -2,6 +2,7 @@ package checkoutsessionuc
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
@@ -9,18 +10,17 @@ import (
 )
 
 // CreatePartner creates a CheckoutSession for any merchant authenticated by
-// terminal credentials, resolves the merchant-asserted phone through CRS,
-// binds the BNPL customer when usable, and returns a read-only dual credit-kind
-// eligibility preview. The Merchant website selects a kind afterward via
-// SelectCreditKind.
+// terminal credentials, freezes purchase_channel and merchant_terminal_id from
+// that terminal, resolves the merchant-asserted phone through CRS, and binds
+// the BNPL customer when usable. It never creates a Decision/Offer or returns
+// customer credit facts.
 //
-// Create never sends OTP, creates a Decision/Contract/PaymentAttempt, or calls
-// Financial Core for money movement. Offer preparation runs after Partner
-// SelectCreditKind (and Hosted START when still deferred).
+// Create never sends OTP, creates a Contract/PaymentAttempt, or calls Financial
+// Core for money movement. The merchant may later PUT a PreferredCreditKind;
+// the customer selects and prices a kind on the hosted surface.
 //
 // Phone financing rejections (CRS miss/suspend or missing BNPL profile)
-// terminalize the session and return a public Forbidden error. Credit-kind
-// unavailability is reported in CreditKinds, not as a create failure.
+// terminalize the session and return a public Forbidden error.
 func (uc *UseCase) CreatePartner(
 	ctx context.Context,
 	input CreatePartnerInput,
@@ -30,19 +30,52 @@ func (uc *UseCase) CreatePartner(
 		return CreatePartnerOutput{}, err
 	}
 
-	// Partner Create must not accept a credit-kind selection. Selection is a
-	// separate authenticated Partner command after the merchant UI presents
-	// the eligibility preview.
+	// Partner Create must not accept a credit-kind selection. Preference is a
+	// separate authenticated Partner command; customer selection is hosted.
 	input.CreditKind = ""
 
 	uc.observer.SessionCreateRequested(ctx, input.ExternalMerchantID)
+
+	terminalID := input.MerchantTerminalID
+	admitted, err := uc.admitPartnerCreateIfOrigination(
+		ctx,
+		input.CheckoutSessionRequest,
+		input.PurchaseChannel,
+	)
+	if err != nil {
+		return CreatePartnerOutput{}, err
+	}
 
 	session, result, err := uc.createOrReplaySession(
 		ctx,
 		input.CheckoutSessionRequest,
 		nil,
 		input.CustomerPhone,
+		input.PurchaseChannel,
+		&terminalID,
+		admitted,
 	)
+	if errors.Is(err, errPartnerOriginationAdmissionRequired) {
+		admitted, err = uc.admitPartnerNewCheckout(
+			ctx,
+			input.ExternalMerchantID,
+			input.ExternalOutletID,
+			input.PurchaseChannel,
+		)
+		if err != nil {
+			return CreatePartnerOutput{}, err
+		}
+
+		session, result, err = uc.createOrReplaySession(
+			ctx,
+			input.CheckoutSessionRequest,
+			nil,
+			input.CustomerPhone,
+			input.PurchaseChannel,
+			&terminalID,
+			admitted,
+		)
+	}
 	if err != nil {
 		return CreatePartnerOutput{}, err
 	}
@@ -62,22 +95,16 @@ func (uc *UseCase) CreatePartner(
 		return CreatePartnerOutput{}, bindErr
 	}
 
-	previews, previewErr := uc.buildCreditKindsPreview(ctx, bound)
-	if previewErr != nil {
-		return CreatePartnerOutput{}, previewErr
-	}
-
 	return CreatePartnerOutput{
 		Result:      result,
 		Session:     bound,
 		CheckoutURL: uc.hostedCheckoutURL(bound.PublicToken),
-		CreditKinds: previews,
 	}, nil
 }
 
 // ensureExternalCustomerBoundForPreview resolves CRS and binds the customer
-// without creating a Decision. Used by Partner Create so eligibility preview
-// can inspect credit accounts. SelectCreditKind prepares the offer later.
+// without creating a Decision. Used by Partner Create so later hosted selection
+// and OTP already have a durable customer binding.
 func (uc *UseCase) ensureExternalCustomerBoundForPreview(
 	ctx context.Context,
 	session model.CheckoutSession,
@@ -101,6 +128,20 @@ func (uc *UseCase) ensureExternalCustomerBoundForPreview(
 	}
 
 	if session.CustomerID != nil && !session.CustomerID.IsZero() {
+		// Partner Create can replay a bound Checkout after the merchant's
+		// phone is reassigned. Do not keep a stale person binding.
+		if err := uc.ensureBoundSessionMobileOwnership(ctx, session); err != nil {
+			if terminateErr := uc.terminateReassignedCheckoutIfSafe(ctx, session, err); terminateErr != nil {
+				return model.CheckoutSession{}, terminateErr
+			}
+
+			if isOpaqueMobileOwnershipFailure(err) {
+				return model.CheckoutSession{}, checkoutCreditPurchaseUnavailableForPhoneError(err)
+			}
+
+			return model.CheckoutSession{}, err
+		}
+
 		return session, nil
 	}
 
@@ -135,7 +176,7 @@ func (uc *UseCase) ensureExternalCustomerBoundForPreview(
 		)
 	}
 
-	bound, err := uc.bindExternalCustomer(ctx, session.PublicToken, externalCustomerID)
+	bound, err := uc.bindExternalCustomer(ctx, session.PublicToken, externalCustomerID, phone)
 	if err != nil {
 		if isCreditPurchaseUnavailableForPhone(err) {
 			unavailable, unavailableErr := uc.persistExternalUnavailable(ctx, session.PublicToken)
@@ -150,4 +191,43 @@ func (uc *UseCase) ensureExternalCustomerBoundForPreview(
 	}
 
 	return bound, nil
+}
+
+// CreatePartnerInput carries an external merchant hosted-handoff request.
+//
+// It deliberately has no customer field. An external merchant can never name a
+// BNPL customer; Partner Create resolves the Merchant-asserted verified phone
+// through Identity. Hosted OTP happens later and proves possession / authorizes
+// the exact offer generation after customer selection.
+type CreatePartnerInput struct {
+	CheckoutSessionRequest
+
+	// CustomerPhone is the raw merchant-asserted customer phone. Accepted format
+	// is determined by MerchantProfile.Jurisdiction after the merchant profile
+	// is loaded; this field is not yet canonical. It is canonicalized, then
+	// encrypted at rest, and later proven by OTP on the hosted page.
+	CustomerPhone string
+
+	// PurchaseChannel is derived from the authenticated terminal (online|pos).
+	// Never taken from the request body.
+	PurchaseChannel model.PurchaseChannel
+
+	// MerchantTerminalID is the authenticated partner terminal that creates the
+	// session. Required for Partner Create; frozen onto the session.
+	MerchantTerminalID model.MerchantTerminalID
+}
+
+// CreatePartnerOutput returns the merchant-safe hosted handoff.
+//
+// Partner Create never returns Offer economics or customer credit facts.
+// Those belong to the hosted customer boundary after selection.
+type CreatePartnerOutput struct {
+	// Result reports whether the session was created or replayed.
+	Result CreateResult
+
+	// Session is the persisted checkout session.
+	Session model.CheckoutSession
+
+	// CheckoutURL is the hosted BNPL page the merchant redirects the browser to.
+	CheckoutURL string
 }

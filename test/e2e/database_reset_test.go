@@ -88,6 +88,7 @@ func TestResetTablePolicy_AcceptsCurrentConfiguration(t *testing.T) {
 
 	require.NoError(t, checkResetTablePolicy(actualTables, mutableE2ETables, preservedE2ETables))
 	assert.Contains(t, preservedE2ETables, "migrations", "migration metadata must always be configured as preserved")
+	assert.Contains(t, mutableE2ETables, "repayment_batch_reversal_observations", "test-owned financial evidence must always be removed during fixture reset")
 }
 
 // TestResetTablePolicy_DetectsUnclassifiedTable proves that a table present

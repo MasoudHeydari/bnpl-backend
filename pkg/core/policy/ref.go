@@ -3,9 +3,9 @@ package policy
 // Ref identifies a specific versioned policy implementation within a policy
 // family. Ref values are comparable and are used as registry keys.
 type Ref struct {
-	// ID is the stable policy family identifier.
+	// ID is the stable policy identifier.
 	ID string
-	// Version is the hard-coded policy version label within the family.
+	// Version is the immutable configuration or implementation version label.
 	Version string
 }
 

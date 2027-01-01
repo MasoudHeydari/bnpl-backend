@@ -98,16 +98,17 @@ func (l *LifecycleOutbox) Enqueue(
 			data.VerificationDeadlineAt = &deadline
 		}
 
-	case checkoutlifecycle.EventTypeVerifiedByMerchant:
-		if session.MerchantVerifiedAt != nil {
-			verifiedAt := session.MerchantVerifiedAt.UTC()
-			data.VerifiedAt = &verifiedAt
-		} else if session.CompletedAt != nil {
-			verifiedAt := session.CompletedAt.UTC()
-			data.VerifiedAt = &verifiedAt
-		} else {
-			verifiedAt := now.UTC()
-			data.VerifiedAt = &verifiedAt
+	case checkoutlifecycle.EventTypeCompleted:
+		completedAt := now.UTC()
+		if session.CompletedAt != nil {
+			completedAt = session.CompletedAt.UTC()
+		} else if session.MerchantVerifiedAt != nil {
+			completedAt = session.MerchantVerifiedAt.UTC()
+		}
+
+		data.CompletedAt = &completedAt
+		if session.CompletionMethod != nil {
+			data.CompletionMethod = string(*session.CompletionMethod)
 		}
 	}
 

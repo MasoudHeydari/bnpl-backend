@@ -83,6 +83,7 @@ type InboxConsumerName string
 // FinancialCorePaymentResultInboxConsumerName and related values name Financial Core inbox consumers.
 const (
 	FinancialCorePaymentResultInboxConsumerName                          InboxConsumerName = "financial_core_payment_result"
+	FinancialCoreCollectionAccountedInboxConsumerName                    InboxConsumerName = "financial_core_collection_accounted"
 	FinancialCoreInstallmentPaymentSessionInboxConsumerName              InboxConsumerName = "financial_core_installment_payment_session"
 	FinancialCoreInstallmentPaymentReconciliationResultInboxConsumerName InboxConsumerName = "financial_core_installment_payment_reconciliation_result"
 )

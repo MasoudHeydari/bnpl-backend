@@ -2,7 +2,6 @@ package bootstrap
 
 import (
 	"encoding/json"
-	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -133,12 +132,48 @@ func TestSwaggerDocumentsTraceHeadersAndRealisticFailures(t *testing.T) {
 
 	requiredHeaders := []string{header.TraceID, header.RequestID, header.CorrelationID}
 	pathsWith503 := map[string]struct{}{
-		"/healthz/live":  {},
-		"/healthz/ready": {},
-		"/api/v1/checkout-decisions/{decision_id}/contracts": {},
-		"/api/v1/repayment-batches":                          {},
-		"/api/v1/contracts/{contract_id}/cancel":             {},
-		"/api/v1/customer-credit/initiate":                   {},
+		"/api/v1/merchant/onboarding/applications/{application_id}/financing-plans": {},
+		"/api/v1/merchant/onboarding/applications/{application_id}/advance":         {},
+		"/api/v1/admin/merchant/onboarding/applications":                            {},
+		"/api/v1/admin/merchant/onboarding/applications/{application_id}/review":    {},
+		"/api/v1/merchant/acceptance-points/{acceptance_point_id}/activate":         {},
+		"/api/v1/admin/acceptance-point-annexes":                                    {},
+		"/api/v1/admin/acceptance-point-annexes/{agreement_id}/issue":               {},
+		"/api/v1/merchant/acceptance-point-annexes/{agreement_id}/accept":           {},
+		"/api/v1/admin/acceptance-point-annexes/{agreement_id}/activate":            {},
+
+		"/api/v1/admin/master-agreements/{agreement_id}/activate":     {},
+		"/api/v1/admin/merchant/onboarding/acceptance-points/bind":    {},
+		"/api/v1/merchant/onboarding/sales-channels":                  {}, // authoritative Merchant reference may be unavailable
+		"/api/v1/merchant/onboarding/draft/sales-channel":             {},
+		"/api/v1/merchant/onboarding/draft/seal":                      {},
+		"/api/v1/admin/master-agreements/issue":                       {},
+		"/api/v1/merchant/master-agreements/{agreement_id}/accept":    {},
+		"/api/v1/admin/agreement-templates/preview":                   {},
+		"/api/v1/admin/agreements/{agreement_id}/artifact-inspection": {},
+		"/api/v1/merchant/payment-links":                              {}, // mandatory Merchant and Outlet/Point references
+		"/api/v1/merchant/payment-links/{payment_link_id}/rotate":     {}, // point publication dependency unavailable
+
+		"/api/v1/admin/merchant/participation-requests/{request_id}/activate": {},
+		"/api/v1/admin/signing-authorities":                                   {},
+		"/api/v1/admin/signing-authorities/{signing_authority_id}/{action}":   {},
+		"/api/v1/admin/signing-authorities/{signing_authority_id}/document":   {},
+		"/api/v1/admin/policies/families/{family_code}/simulate-runtime":      {}, // unsupported evaluator or invalid durable snapshot
+		"/healthz/live":                                       {},
+		"/healthz/ready":                                      {},
+		"/api/v1/admin/business-partners":                     {},
+		"/api/v1/admin/agreements/generate":                   {},
+		"/api/v1/admin/agreements/{agreement_id}/document":    {},
+		"/api/v1/merchant/agreements/{agreement_id}/document": {},
+		"/api/v1/admin/business-partners/{business_partner_id}/agreements/{agreement_id}/document": {},
+		"/api/v1/repayments":                     {},
+		"/api/v1/contracts/{contract_id}/cancel": {},
+		"/api/v1/credit-requests":                {},
+		"/api/v1/business-partners/{business_partner_id}/contracts/{contract_id}/installments/{installment_id}/pay": {},
+		"/api/v1/payment-links/{payment_link_token}":                                                                {},
+	}
+	pathsWith429 := map[string]struct{}{
+		"/api/v1/payment-links/{payment_link_token}": {},
 	}
 
 	for path, item := range spec.Paths {
@@ -170,7 +205,17 @@ func TestSwaggerDocumentsTraceHeadersAndRealisticFailures(t *testing.T) {
 				}
 
 				switch status {
-				case "429", "502", "504":
+				case "429":
+					_, ok := pathsWith429[path]
+					require.Truef(
+						t,
+						ok,
+						"%s %s documents 429 but is not an endpoint that currently returns TOO_MANY_REQUESTS",
+						strings.ToUpper(method),
+						path,
+					)
+
+				case "502", "504":
 					t.Fatalf(
 						"%s %s documents unsupported status %s",
 						strings.ToUpper(method),
@@ -223,7 +268,11 @@ type swaggerResponseDoc struct {
 
 // customerTokenCheckoutPathPrefix prefixes unauthenticated customer-token
 // checkout routes (public token in path; no gateway auth).
-const customerTokenCheckoutPathPrefix = "/api/v1/checkout-sessions/{token}"
+const customerTokenCheckoutPathPrefix = "/api/v1/checkout-sessions/{checkout_session_token}"
+
+// publicPaymentLinkResolvePath is the unauthenticated payment-link landing
+// resolve route (public token in path; display-only, no gateway auth).
+const publicPaymentLinkResolvePath = "/api/v1/payment-links/{payment_link_token}"
 
 func TestSwaggerAuthContractAndInitialCreditHasNoBody(t *testing.T) {
 	t.Parallel()
@@ -288,19 +337,19 @@ func TestSwaggerAuthContractAndInitialCreditHasNoBody(t *testing.T) {
 					operationKey,
 				)
 
-				if path == customerTokenCheckoutPathPrefix+"/start" &&
-					strings.EqualFold(method, http.MethodPost) {
-					for _, param := range op.Parameters {
-						if param.In == "body" {
-							require.Falsef(
-								t,
-								param.Required,
-								"%s body must be optional (empty/{} valid on first START)",
-								operationKey,
-							)
-						}
-					}
-				}
+				continue
+			}
+
+			// Public payment-link resolve is unauthenticated: the public token
+			// is the only credential and responses never include credit facts.
+			if path == publicPaymentLinkResolvePath && strings.EqualFold(method, "get") {
+				require.Falsef(
+					t,
+					hasSwaggerSecurity(op.Security, "PermissionAuth") ||
+						hasSwaggerSecurity(op.Security, "TerminalID"),
+					"%s must not declare gateway or terminal authentication",
+					operationKey,
+				)
 
 				continue
 			}
@@ -371,7 +420,7 @@ func TestSwaggerAuthContractAndInitialCreditHasNoBody(t *testing.T) {
 				operationKey,
 			)
 
-			if path == "/api/v1/customer-credit/initiate" {
+			if path == "/api/v1/credit-requests" {
 				for _, param := range op.Parameters {
 					require.NotEqualf(t, "body", param.In, "initial credit must not document a body parameter")
 				}

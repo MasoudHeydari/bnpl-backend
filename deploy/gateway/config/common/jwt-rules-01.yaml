@@ -1,0 +1,20 @@
+- match:
+    prefix: /
+    headers:
+      - name: :method
+        string_match:
+          exact: OPTIONS
+  requires:
+    allow_missing_or_failed: {}
+- match:
+    path: /healthz
+  requires:
+    allow_missing_or_failed: {}
+- match:
+    path: /healthz/live
+  requires:
+    allow_missing_or_failed: {}
+- match:
+    path: /healthz/ready
+  requires:
+    allow_missing_or_failed: {}

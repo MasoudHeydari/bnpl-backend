@@ -1,0 +1,4 @@
+IMAGE_VARIABLE := TEMPORAL_UI_LOCAL_IMAGE
+BASE_VARIABLE := TEMPORAL_UI_BASE_IMAGE
+BUILD_CONTEXT := .
+include ../../../common/make/service.mk

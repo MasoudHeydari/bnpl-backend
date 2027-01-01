@@ -74,6 +74,11 @@ const (
 	// temporarily unavailable.
 	CodeServiceUnavailable Code = "SERVICE_UNAVAILABLE"
 
+	// CodePDFRendererUnavailable indicates that no suitable PDF rendering
+	// provider is configured (for example development noop). Agreement
+	// generation must fail closed; callers must not invent a document.
+	CodePDFRendererUnavailable Code = "PDF_RENDERER_UNAVAILABLE"
+
 	// CodeExternalServiceUnavailable indicates that an outbound external
 	// dependency (for example Financial Core, Customer, or Notification) could
 	// not be reached. Transports map this to Bad Gateway.
@@ -82,6 +87,9 @@ const (
 	// CodePayloadTooLarge indicates that the request body exceeds the
 	// transport safety limit configured by the serving application.
 	CodePayloadTooLarge Code = "PAYLOAD_TOO_LARGE"
+
+	// CodeUnsupportedMediaType indicates that the request representation is not supported.
+	CodeUnsupportedMediaType Code = "UNSUPPORTED_MEDIA_TYPE"
 
 	// CodeTooManyRequests indicates that the caller exceeded a rate or attempt
 	// budget for the requested operation.
@@ -289,11 +297,16 @@ func DefaultMessageKey(code Code) MessageKey {
 	case CodeServiceUnavailable:
 		return "error.default.service_unavailable"
 
+	case CodePDFRendererUnavailable:
+		return "error.pdf_renderer_unavailable"
+
 	case CodeExternalServiceUnavailable:
 		return "error.default.external_service_unavailable"
 
 	case CodePayloadTooLarge:
 		return "error.default.payload_too_large"
+	case CodeUnsupportedMediaType:
+		return "error.default.unsupported_media_type"
 
 	case CodeTooManyRequests:
 		return "error.default.too_many_requests"
@@ -383,9 +396,40 @@ func Conflict(err error, data ...any) *Error {
 	return newError(CodeConflict, err, data...)
 }
 
+// retryableConflict is private infrastructure disposition evidence. It does
+// not create a public error code or change the wrapped diagnostic.
+type retryableConflict struct{ cause error }
+
+func (e *retryableConflict) Error() string { return e.cause.Error() }
+func (e *retryableConflict) Unwrap() error { return e.cause }
+
+// MarkRetryableConflict marks an observed transient concurrency failure while
+// preserving its existing public code, message and underlying error chain.
+// Only a boundary that knows the failure is retryable should mark it.
+func MarkRetryableConflict(err error) error {
+	if err == nil || IsRetryableConflict(err) {
+		return err
+	}
+
+	return &retryableConflict{cause: err}
+}
+
+// IsRetryableConflict distinguishes proven transient concurrency failures from
+// ordinary domain conflicts, including wrapped or joined causes.
+func IsRetryableConflict(err error) bool {
+	var marker *retryableConflict
+	return errors.As(err, &marker)
+}
+
 // ServiceUnavailable indicates that a required dependency is temporarily unavailable.
 func ServiceUnavailable(err error, data ...any) *Error {
 	return newError(CodeServiceUnavailable, err, data...)
+}
+
+// PDFRendererUnavailable indicates that no suitable PDF rendering provider is
+// configured. The public message is stable; the cause remains private.
+func PDFRendererUnavailable(err error, data ...any) *Error {
+	return newError(CodePDFRendererUnavailable, err, data...)
 }
 
 // ExternalServiceUnavailable indicates that an outbound external dependency

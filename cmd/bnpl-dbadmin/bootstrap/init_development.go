@@ -19,7 +19,12 @@ func InitDev() error {
 			return e
 		}
 
-		if e = migrationsuc.NewInitDB(c, env, l).InitDev(ctx); e != nil {
+		initializer := migrationsuc.NewInitDB(c, env, l)
+		if e = initializer.Validate(); e != nil {
+			return e
+		}
+
+		if e = initializer.InitDev(ctx); e != nil {
 			return e
 		}
 		return migrateWithConfig(ctx, c, l)

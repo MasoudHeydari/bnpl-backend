@@ -5,6 +5,10 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/google/uuid"
+
+	"github.com/parstis/bnpl-backend/pkg/core/cerr"
+
 	"github.com/parstis/bnpl-backend/pkg/core/event/paymentapplication"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
@@ -40,20 +44,6 @@ func (uc *UseCase) processSucceededCheckoutPaymentResult(
 
 	ack := applicationAckContext{Purpose: purpose}
 	if err := validateCheckoutPaymentResultEnvelope(activateInput); err != nil {
-		return uc.persistCheckoutPaymentReconciliation(
-			ctx,
-			inboxQ,
-			outboxQ,
-			inboxRow.ID,
-			input,
-			ack,
-			model.PaymentReferenceMismatchPaymentReconciliationReason,
-			now,
-			output,
-		)
-	}
-
-	if err := validateSucceededCheckoutPaymentMetadata(activateInput); err != nil {
 		return uc.persistCheckoutPaymentReconciliation(
 			ctx,
 			inboxQ,
@@ -105,7 +95,21 @@ func (uc *UseCase) processSucceededCheckoutPaymentResult(
 	}
 
 	paymentAttemptQ := uc.paymentAttempt.Tx(tx)
-	resolvedAttempt, resolveErr := resolvePaymentAttemptForResult(ctx, paymentAttemptQ, input, purpose)
+	var resolvedAttempt *model.PaymentAttempt
+	var resolveErr error
+	if input.checkoutAccounting != nil {
+		var target model.PaymentAttempt
+		target, resolveErr = checkoutAccountingTarget(ctx, paymentAttemptQ, input)
+		if resolveErr != nil {
+			return resolveErr
+		}
+		if target.ContractID != contractID || target.Purpose != purpose {
+			return uc.persistCheckoutAccountingConflict(ctx, inboxQ, outboxQ, inboxRow.ID, input, ack, now, output)
+		}
+		resolvedAttempt = &target
+	} else {
+		resolvedAttempt, resolveErr = resolvePaymentAttemptForResult(ctx, paymentAttemptQ, input, purpose)
+	}
 	if resolveErr != nil {
 		return uc.persistCheckoutPaymentReconciliation(
 			ctx,
@@ -141,6 +145,59 @@ func (uc *UseCase) processSucceededCheckoutPaymentResult(
 
 	ack.Attempt = &attempt
 
+	// Recheck the read-only authority snapshot against the locked Contract and
+	// PaymentAttempt. A concurrent retry must not bind a stale session.
+	var identity checkoutPaymentIdentity
+	var identityErr error
+	if input.checkoutAccounting != nil {
+		identity, identityErr = checkoutAccountingIdentity(ctx, paymentAttemptQ, input, attempt, contractRow)
+		if identityErr != nil {
+			if cerr.IsCode(identityErr, cerr.CodeConflict) {
+				return uc.persistCheckoutAccountingConflict(ctx, inboxQ, outboxQ, inboxRow.ID, input, ack, now, output)
+			}
+			return identityErr
+		}
+	} else {
+		identity, identityErr = resolveCheckoutPaymentIdentity(input, attempt, contractRow)
+	}
+	if identityErr != nil {
+		// Preserve the original event in the Inbox, but do not copy any
+		// conflicting provider-attempt identifier into the locked aggregate.
+		input.PaymentAttemptID = ""
+
+		return uc.persistCheckoutAttemptReconciliation(
+			ctx,
+			inboxQ,
+			outboxQ,
+			paymentAttemptQ,
+			inboxRow.ID,
+			input,
+			ack,
+			model.PaymentReferenceMismatchPaymentReconciliationReason,
+			now,
+			output,
+		)
+	}
+
+	input.applyCheckoutIdentity(identity)
+	activateInput.InvoiceID = identity.invoice
+	activateInput.PaymentSessionID = identity.session
+	activateInput.FinancialPaymentAttemptID = optionalProviderAttemptID(identity.attempt)
+	if err := validateSucceededCheckoutPaymentMetadata(activateInput); err != nil {
+		return uc.persistCheckoutAttemptReconciliation(
+			ctx,
+			inboxQ,
+			outboxQ,
+			paymentAttemptQ,
+			inboxRow.ID,
+			input,
+			ack,
+			model.PaymentReferenceMismatchPaymentReconciliationReason,
+			now,
+			output,
+		)
+	}
+
 	if err := validateResultTargetsAttempt(attempt, input, purpose); err != nil ||
 		attempt.ContractID != contractID ||
 		attempt.AmountMinor != input.PaidAmountMinor ||
@@ -159,7 +216,55 @@ func (uc *UseCase) processSucceededCheckoutPaymentResult(
 		)
 	}
 
-	if attempt.State == model.FailedPaymentAttemptState || attempt.State == model.CanceledPaymentAttemptState {
+	if input.checkoutAccounting != nil {
+		receiptID, parseErr := uuid.Parse(input.checkoutAccounting.Receipt.ReceiptID)
+		if parseErr != nil {
+			return parseErr
+		}
+		bound, bindErr := paymentAttemptQ.BindCheckoutAccountingReceipt(ctx, attempt.ID, receiptID, input.PaidAt, now)
+		if bindErr != nil {
+			if cerr.IsCode(bindErr, cerr.CodeConflict) {
+				return uc.persistCheckoutAccountingConflict(ctx, inboxQ, outboxQ, inboxRow.ID, input, ack, now, output)
+			}
+			return bindErr
+		}
+		bound.Items = attempt.Items
+		attempt = bound
+		ack.Attempt = &attempt
+		activateInput.AccountingReceiptID = &receiptID
+	}
+
+	if (attempt.State == model.FailedPaymentAttemptState || attempt.State == model.CanceledPaymentAttemptState) &&
+		(input.checkoutAccounting == nil || attempt.FinancialOutcomeResolved) {
+		if contractRow.PointCheckoutSessionID != nil {
+			// The authoritative payment belongs to this exact intent and amount.
+			// Preserve its evidence under the existing aggregate lock before the
+			// reconciliation event is committed. A recovery worker must never
+			// subsequently treat the unsuccessful attempt as no collection.
+			if err := paymentAttemptQ.RecordTerminalCheckoutSuccessEvidence(ctx, attempt.ID, input.PaidAt, now); err != nil {
+				return err
+			}
+		}
+
+		return uc.persistCheckoutAttemptReconciliation(
+			ctx,
+			inboxQ,
+			outboxQ,
+			paymentAttemptQ,
+			inboxRow.ID,
+			input,
+			ack,
+			model.DuplicateSuccessfulPaymentPaymentReconciliationReason,
+			now,
+			output,
+		)
+	}
+
+	// A different authoritative collection timestamp under the same Point
+	// payment intent is not a harmless duplicate. PostgreSQL stores microsecond
+	// precision; preserve the first complete result and reconcile the new one.
+	if contractRow.PointCheckoutSessionID != nil && attempt.State == model.SucceededPaymentAttemptState &&
+		(attempt.FinancialPaidAt == nil || !attempt.FinancialPaidAt.Truncate(time.Microsecond).Equal(input.PaidAt.Truncate(time.Microsecond))) {
 		return uc.persistCheckoutAttemptReconciliation(
 			ctx,
 			inboxQ,

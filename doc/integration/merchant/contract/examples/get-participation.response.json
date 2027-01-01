@@ -1,0 +1,24 @@
+{
+  "merchantId": "c4f139c9-8a44-42dd-9aad-6a0f60200b6d",
+  "applicationId": "4d16a4fa-8bdc-4e50-9bb7-6d88fd7c1846",
+  "contractingSubjectId": "1453c0b6-4526-4d99-9e69-e21ada527ea9",
+  "tradeName": "فروشگاه نمونه",
+  "workspaceStatus": "READY",
+  "administratorStatus": "READY",
+  "commercialStatus": "inactive",
+  "baseApplicationStatus": "APPROVED",
+  "participation": {
+    "requestId": "0bb456eb-945a-401d-b5d7-d51a974a7426",
+    "businessLineCode": "bnpl",
+    "status": "PARTICIPATION_STATUS_REQUESTED",
+    "ownerVersion": "2",
+    "credentialManagementOwner": "bnpl",
+    "declarationRevision": "2",
+    "aggregateVersion": "5"
+  },
+  "selfDeclaration": {
+    "maxAmountMinor": "50000000",
+    "currency": "IRR",
+    "maxTenureMonths": 4
+  }
+}

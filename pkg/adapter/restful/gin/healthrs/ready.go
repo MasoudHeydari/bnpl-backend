@@ -4,7 +4,6 @@ import (
 	"net/http"
 
 	"github.com/gin-gonic/gin"
-
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
 )
 
@@ -34,5 +33,5 @@ func (rs *resource) Ready(c *gin.Context) {
 		return
 	}
 
-	c.JSON(http.StatusOK, Response{Status: "UP"})
+	c.JSON(http.StatusOK, upResponse())
 }

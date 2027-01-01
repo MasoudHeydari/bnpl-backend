@@ -15,8 +15,12 @@ import (
 const creditAccountColumns = `
 	id,
 	customer_id,
+	credit_owner_id,
 	currency,
 	credit_kind,
+	credit_scope,
+	scope_generation,
+	membership_id,
 	limit_amount_minor,
 	exposure_amount_minor,
 	status,
@@ -28,6 +32,12 @@ const creditAccountColumns = `
 	created_at,
 	updated_at
 `
+
+// A generation mismatch always removes an account from current-capacity
+// lookups; explicit account IDs continue to serve immutable obligations.
+const currentAccountGeneration = `scope_generation = (
+    SELECT co.scope_generation FROM credit_owners co WHERE co.id=credit_accounts.credit_owner_id
+)`
 
 const creditTransactionColumns = `
 	id,
@@ -41,6 +51,15 @@ const creditTransactionColumns = `
 	occurred_at,
 	created_at
 `
+
+// GetByIDs reads only the requested credit accounts.
+func GetByIDs[Q postgres.Queryer](ctx context.Context, q Q, ids []model.CreditAccountID) ([]model.CreditAccount, error) {
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	const query = `SELECT` + creditAccountColumns + ` FROM credit_accounts WHERE id=ANY($1) ORDER BY id`
+	return postgres.QueryAll[model.CreditAccount](ctx, q, "get credit accounts by ids", query, ids)
+}
 
 func GetByID[Q postgres.Queryer](ctx context.Context, q Q, id model.CreditAccountID) (model.CreditAccount, error) {
 	const query = `SELECT` + creditAccountColumns + `
@@ -64,7 +83,8 @@ func GetByCustomerIDAndCurrency[Q postgres.Queryer](
 ) (model.CreditAccount, error) {
 	const query = `SELECT` + creditAccountColumns + `
 FROM credit_accounts
-WHERE customer_id = $1
+WHERE id IN (SELECT credit_account_id FROM customer_credit_enrollments WHERE customer_id = $1)
+  AND ` + currentAccountGeneration + `
   AND currency = $2
   AND credit_kind = 'pay_in_installments'
 `
@@ -96,6 +116,15 @@ WHERE last_limit_decision_id = $1
 	)
 }
 
+// LockByIDs locks credit accounts in stable identifier order.
+func LockByIDs[Q postgres.Queryer](ctx context.Context, q Q, ids []model.CreditAccountID) ([]model.CreditAccount, error) {
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	const query = `SELECT` + creditAccountColumns + ` FROM credit_accounts WHERE id=ANY($1) ORDER BY id FOR UPDATE`
+	return postgres.QueryAll[model.CreditAccount](ctx, q, "lock credit accounts by ids", query, ids)
+}
+
 func LockByID[Q postgres.Queryer](ctx context.Context, q Q, id model.CreditAccountID) (model.CreditAccount, error) {
 	const query = `SELECT` + creditAccountColumns + `
 FROM credit_accounts
@@ -119,7 +148,8 @@ func LockByCustomerIDAndCurrency[Q postgres.Queryer](
 ) (model.CreditAccount, error) {
 	const query = `SELECT` + creditAccountColumns + `
 FROM credit_accounts
-WHERE customer_id = $1
+WHERE id IN (SELECT credit_account_id FROM customer_credit_enrollments WHERE customer_id = $1)
+  AND ` + currentAccountGeneration + `
   AND currency = $2
   AND credit_kind = 'pay_in_installments'
 FOR UPDATE
@@ -188,9 +218,9 @@ RETURNING` + creditAccountColumns
 		updatedAt,
 	)
 	if err != nil {
-		if postgres.IsUniqueViolation(err, "uq_credit_accounts_customer_currency_kind") {
+		if postgres.IsUniqueViolation(err, "uq_credit_accounts_owner_gen_currency_kind") {
 			return model.CreditAccount{}, cerr.Conflict(
-				fmt.Errorf("credit account already exists for customer and currency"),
+				fmt.Errorf("credit account already exists for credit owner, currency, and kind"),
 				map[string]any{"customer_id": customerID, "currency": currency},
 			)
 		}
@@ -222,7 +252,7 @@ SET
 	revoked_at = NULL,
 	version = version + 1,
 	updated_at = $6
-WHERE id = $1
+WHERE id = $1 AND ` + currentAccountGeneration + `
 RETURNING` + creditAccountColumns
 
 	return postgres.QueryOne[model.CreditAccount](
@@ -252,7 +282,8 @@ SET
 	status = 'expired',
 	version = version + 1,
 	updated_at = $3
-WHERE customer_id = $1
+WHERE id IN (SELECT credit_account_id FROM customer_credit_enrollments WHERE customer_id=$1)
+  AND ` + currentAccountGeneration + `
   AND currency = $2
   AND credit_kind = 'pay_in_installments'
   AND status = 'active'
@@ -350,7 +381,7 @@ func CountLimitSetTransactions[Q postgres.Queryer](
 SELECT COUNT(*) AS count
 FROM credit_transactions ct
 JOIN credit_accounts ca ON ca.id = ct.credit_account_id
-WHERE ca.customer_id = $1
+WHERE ca.id IN (SELECT credit_account_id FROM customer_credit_enrollments WHERE customer_id=$1)
   AND ca.currency = $2
   AND ca.credit_kind = 'pay_in_installments'
   AND ct.type = 'limit_set'

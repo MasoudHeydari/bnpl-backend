@@ -13,6 +13,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/header"
 	resti18n "github.com/parstis/bnpl-backend/pkg/adapter/restful/i18n"
 	i18nbuiltin "github.com/parstis/bnpl-backend/pkg/adapter/restful/i18n/builtin"
+	"github.com/parstis/bnpl-backend/pkg/core/language"
 )
 
 func TestLanguage_ResolvesAndPropagatesLocale(t *testing.T) {
@@ -28,6 +29,7 @@ func TestLanguage_ResolvesAndPropagatesLocale(t *testing.T) {
 		state, ok := resti18n.RequestStateFromContext(c.Request.Context())
 		require.True(t, ok)
 		assert.Equal(t, resti18n.LocaleFAIR, state.Locale)
+		assert.Equal(t, "fa-IR", language.AcceptLanguage(c.Request.Context()))
 		c.Status(http.StatusNoContent)
 	})
 

@@ -2,7 +2,6 @@ package checkoutsessionrs
 
 import (
 	"github.com/gin-gonic/gin"
-
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/middleware"
 	"github.com/parstis/bnpl-backend/pkg/core/permission"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/checkoutsessionuc"
@@ -40,39 +39,38 @@ func RegisterPartner(
 	}
 
 	rs := &resource{checkoutSession: checkoutSession}
-	authMW := middleware.AuthContext()
 
 	sessions := router.Group("/checkout-sessions")
 	sessions.POST(
 		"",
-		authMW.RequireAny(permission.CheckoutSessionsCreateMerchant),
+		middleware.RequirePartnerTerminalAny(permission.CheckoutSessionsCreateMerchant),
 		rs.CreatePartner,
 	)
 	sessions.GET(
-		"/:checkout_session_id",
-		authMW.RequireAny(permission.CheckoutSessionsReadMerchant),
+		"/:checkout_session_token",
+		middleware.RequirePartnerTerminalAny(permission.CheckoutSessionsReadMerchant),
 		rs.GetPartnerStatus,
 	)
 	sessions.PUT(
-		"/:checkout_session_id/credit-kind",
-		authMW.RequireAny(permission.CheckoutSessionsCreateMerchant),
+		"/:checkout_session_token/credit-kind",
+		middleware.RequirePartnerTerminalAny(permission.CheckoutSessionsCreateMerchant),
 		rs.SelectCreditKind,
 	)
 	sessions.POST(
-		"/:checkout_session_id/cancel",
-		authMW.RequireAny(permission.CheckoutSessionsCreateMerchant),
+		"/:checkout_session_token/cancel",
+		middleware.RequirePartnerTerminalAny(permission.CheckoutSessionsCreateMerchant),
 		rs.CancelByMerchant,
 	)
 	sessions.POST(
-		"/:checkout_session_id/verify",
-		authMW.RequireAny(permission.CheckoutSessionsCreateMerchant),
+		"/:checkout_session_token/verify",
+		middleware.RequirePartnerTerminalAny(permission.CheckoutSessionsCreateMerchant),
 		rs.VerifyByMerchant,
 	)
 
 	returnDestinations := router.Group("/return-destinations")
 	returnDestinations.PUT(
-		"/:destination_name",
-		authMW.RequireAny(permission.CheckoutReturnDestinationsManageMerchant),
+		"/:return_destination_name",
+		middleware.RequirePartnerTerminalAny(permission.CheckoutReturnDestinationsManageMerchant),
 		rs.UpsertReturnDestination,
 	)
 }
@@ -102,11 +100,11 @@ func RegisterCustomerToken(
 
 	sessions := router.Group("/checkout-sessions")
 	sessions.Use(middleware.HostedExternalHardening())
-	sessions.GET("/:token", rs.GetHostedExternal)
-	sessions.POST("/:token/start", rs.StartHostedExternal)
-	sessions.POST("/:token/otp", rs.RequestHostedExternalOTP)
-	sessions.POST("/:token/confirm", rs.ConfirmHostedExternal)
-	sessions.GET("/:token/confirmation-status", rs.GetHostedConfirmationStatus)
-	sessions.GET("/:token/return", rs.ReturnHostedExternal)
-	sessions.POST("/:token/cancel", rs.CancelByToken)
+	sessions.GET("/:checkout_session_token", rs.GetHostedExternal)
+	sessions.PUT("/:checkout_session_token/selection", rs.SelectSelection)
+	sessions.POST("/:checkout_session_token/otp-challenges", rs.RequestHostedExternalOTP)
+	sessions.POST("/:checkout_session_token/confirm", rs.ConfirmHostedExternal)
+	sessions.GET("/:checkout_session_token/confirmation-status", rs.GetHostedConfirmationStatus)
+	sessions.GET("/:checkout_session_token/return", rs.ReturnHostedExternal)
+	sessions.POST("/:checkout_session_token/cancel", rs.CancelByToken)
 }

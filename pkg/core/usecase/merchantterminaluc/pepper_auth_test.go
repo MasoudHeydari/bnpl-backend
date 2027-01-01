@@ -2,13 +2,16 @@ package merchantterminaluc
 
 import (
 	"errors"
+	"slices"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 
 	fingerprinthmac "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/fingerprint/hmac"
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/fingerprint"
+	"github.com/parstis/bnpl-backend/pkg/core/model"
 )
 
 func TestAuthenticateMissingPepperFailsClosedPublicly(t *testing.T) {
@@ -54,4 +57,35 @@ func TestAuthenticateStillAcceptsMatchingPepperVersion(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, issued.CredentialID, principal.CredentialID)
 	require.Equal(t, issued.TerminalID, principal.TerminalID)
+}
+
+func TestAuthenticateMissingOldPepperDoesNotReplaceMatchedCredential(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	h.provision()
+	ring, err := fingerprinthmac.NewKeyRing("v2", map[string][]byte{
+		"v1": []byte("0123456789abcdef0123456789abcdef"),
+		"v2": []byte("pepper-v2-0123456789abcdef01234567"),
+	})
+	require.NoError(t, err)
+	h.uc.hasher = ring
+	grace := time.Hour
+	rotated, err := h.uc.Rotate(h.ctx, rotateInput(h, "pepper-rotate", &grace))
+	require.NoError(t, err)
+	ring, err = fingerprinthmac.NewKeyRing("v2", map[string][]byte{"v2": []byte("pepper-v2-0123456789abcdef01234567")})
+	require.NoError(t, err)
+	h.uc.hasher = ring
+	credentials := slices.Clone(h.terminals.credentials)
+	slices.SortFunc(credentials, func(a, b model.MerchantTerminalCredential) int {
+		if a.Version > b.Version {
+			return -1
+		}
+		if a.Version < b.Version {
+			return 1
+		}
+		return 0
+	})
+	matched, err := h.uc.matchCredential(rotated.APIKey, credentials, h.now)
+	require.NoError(t, err)
+	require.Equal(t, rotated.CredentialID, matched.ID)
 }

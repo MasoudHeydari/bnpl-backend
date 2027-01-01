@@ -8,17 +8,23 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 )
 
-// SyncCheckoutAfterRetryablePaymentTerminal returns a processing CheckoutSession
-// to open after an authoritative FAILED/CANCELED PaymentAttempt. The
-// payment_pending Contract stays so the customer can Confirm again. Must run in
-// the same local transaction as the attempt transition.
+// SyncCheckoutAfterRetryablePaymentTerminal applies the same terminal policy
+// as the payment-result path. In particular, Point purchases must recheck the
+// exact claim, all attempts, and the payment deadline before reopening.
+// Run in the attempt transaction after LockSettlementAttemptOnTx.
 func (uc *UseCase) SyncCheckoutAfterRetryablePaymentTerminal(
 	ctx context.Context,
 	tx repo.Tx,
 	contractID model.ContractID,
 	now time.Time,
 ) error {
-	return uc.checkoutSessionUC.ApplyPaymentRetryableFailure(ctx, tx, contractID, now)
+	contractQ := uc.contract.Tx(tx)
+	contract, err := contractQ.GetByID(ctx, contractID)
+	if err != nil {
+		return err
+	}
+
+	return uc.applyCheckoutTerminalFailure(ctx, tx, contract, now)
 }
 
 // SyncCheckoutAfterPaymentPendingCanceled aligns the hosted CheckoutSession after

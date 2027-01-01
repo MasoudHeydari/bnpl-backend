@@ -13,7 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	lognoop "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/log/noop"
-	adaptertrace "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/trace"
+	adaptertrace "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/trace/ulid"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/header"
 	corelog "github.com/parstis/bnpl-backend/pkg/core/log"
 )
@@ -37,7 +37,7 @@ func TestGin_getReadHeaderTimeout(t *testing.T) {
 func TestGin_newEngine_MiddlewareCount(t *testing.T) {
 	t.Parallel()
 
-	provider := adaptertrace.NewULIDProvider()
+	provider := adaptertrace.New()
 	logger := lognoop.New()
 
 	tests := []struct {
@@ -109,7 +109,7 @@ func TestGin_newEngine_InvalidDefaultLanguage(t *testing.T) {
 	_, err := (Gin{
 		Mode: "test",
 		I18N: I18N{DefaultLanguage: "de"},
-	}).newEngine(adaptertrace.NewULIDProvider(), lognoop.New(), nil)
+	}).newEngine(adaptertrace.New(), lognoop.New(), nil)
 
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "gin.i18n.default_language")
@@ -119,7 +119,7 @@ func TestGin_newEngine_PanicRecoveryPreservesTraceIDs(t *testing.T) {
 	t.Parallel()
 
 	g := Gin{Mode: "test"}
-	engine, err := g.newEngine(adaptertrace.NewULIDProvider(), lognoop.New(), nil)
+	engine, err := g.newEngine(adaptertrace.New(), lognoop.New(), nil)
 	require.NoError(t, err)
 
 	engine.GET("/panic", func(c *going.Context) {
@@ -142,7 +142,7 @@ func TestGin_newEngine_InvalidTrustedProxyReturnsError(t *testing.T) {
 	_, err := (Gin{
 		Mode:           "test",
 		TrustedProxies: []string{"not-a-cidr"},
-	}).newEngine(adaptertrace.NewULIDProvider(), lognoop.New(), nil)
+	}).newEngine(adaptertrace.New(), lognoop.New(), nil)
 
 	require.Error(t, err)
 }

@@ -19,9 +19,10 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	CollectionPaymentService_PrepareCollectionPayment_FullMethodName = "/parstis.financial.collectionpayment.v1.CollectionPaymentService/PrepareCollectionPayment"
-	CollectionPaymentService_StartCollectionPayment_FullMethodName   = "/parstis.financial.collectionpayment.v1.CollectionPaymentService/StartCollectionPayment"
-	CollectionPaymentService_GetCollectionPayment_FullMethodName     = "/parstis.financial.collectionpayment.v1.CollectionPaymentService/GetCollectionPayment"
+	CollectionPaymentService_CreateCollectionPayment_FullMethodName       = "/parstis.financial.collectionpayment.v1.CollectionPaymentService/CreateCollectionPayment"
+	CollectionPaymentService_AdmitCollectionSepRetry_FullMethodName       = "/parstis.financial.collectionpayment.v1.CollectionPaymentService/AdmitCollectionSepRetry"
+	CollectionPaymentService_StartCollectionSepReplacement_FullMethodName = "/parstis.financial.collectionpayment.v1.CollectionPaymentService/StartCollectionSepReplacement"
+	CollectionPaymentService_GetCollectionPayment_FullMethodName          = "/parstis.financial.collectionpayment.v1.CollectionPaymentService/GetCollectionPayment"
 )
 
 // CollectionPaymentServiceClient is the client API for CollectionPaymentService service.
@@ -36,12 +37,14 @@ const (
 // stored artifacts. No customer bearer token or caller-selected ledger account is
 // required/accepted. Service authorization does not grant wallet-debit authority.
 type CollectionPaymentServiceClient interface {
-	// Authorizes and durably reserves a complete immutable snapshot. Product-side
-	// calculation remains upstream; no provider call or cash posting occurs here.
-	PrepareCollectionPayment(ctx context.Context, in *PrepareCollectionPaymentRequest, opts ...grpc.CallOption) (*CollectionPaymentSnapshot, error)
-	// Starts at most one active provider attempt for the accepted snapshot. Safe
-	// replay returns its existing outcome, including UNKNOWN, never another charge.
-	StartCollectionPayment(ctx context.Context, in *StartCollectionPaymentRequest, opts ...grpc.CallOption) (*CollectionPaymentStatusResponse, error)
+	// Atomically accepts and reserves the economic snapshot, creates one local payment
+	// intent/attempt/session and commits the provider start outbox command. Provider I/O
+	// occurs after commit; a replay recovers the same operation and may return STARTING.
+	CreateCollectionPayment(ctx context.Context, in *CreateCollectionPaymentRequest, opts ...grpc.CallOption) (*CollectionPaymentStatusResponse, error)
+	// Explicit risk consent and one immutable replacement grant for the frozen aggregate.
+	AdmitCollectionSepRetry(ctx context.Context, in *AdmitCollectionSepRetryRequest, opts ...grpc.CallOption) (*CollectionSepRetryAdmission, error)
+	// Replay the exact operation after an ambiguous response; Get separately for status.
+	StartCollectionSepReplacement(ctx context.Context, in *StartCollectionSepReplacementRequest, opts ...grpc.CallOption) (*StartCollectionSepReplacementResponse, error)
 	// Side-effect-free lookup. Source lookup recovers a lost initial response.
 	GetCollectionPayment(ctx context.Context, in *GetCollectionPaymentRequest, opts ...grpc.CallOption) (*CollectionPaymentStatusResponse, error)
 }
@@ -54,20 +57,30 @@ func NewCollectionPaymentServiceClient(cc grpc.ClientConnInterface) CollectionPa
 	return &collectionPaymentServiceClient{cc}
 }
 
-func (c *collectionPaymentServiceClient) PrepareCollectionPayment(ctx context.Context, in *PrepareCollectionPaymentRequest, opts ...grpc.CallOption) (*CollectionPaymentSnapshot, error) {
+func (c *collectionPaymentServiceClient) CreateCollectionPayment(ctx context.Context, in *CreateCollectionPaymentRequest, opts ...grpc.CallOption) (*CollectionPaymentStatusResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(CollectionPaymentSnapshot)
-	err := c.cc.Invoke(ctx, CollectionPaymentService_PrepareCollectionPayment_FullMethodName, in, out, cOpts...)
+	out := new(CollectionPaymentStatusResponse)
+	err := c.cc.Invoke(ctx, CollectionPaymentService_CreateCollectionPayment_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
 	return out, nil
 }
 
-func (c *collectionPaymentServiceClient) StartCollectionPayment(ctx context.Context, in *StartCollectionPaymentRequest, opts ...grpc.CallOption) (*CollectionPaymentStatusResponse, error) {
+func (c *collectionPaymentServiceClient) AdmitCollectionSepRetry(ctx context.Context, in *AdmitCollectionSepRetryRequest, opts ...grpc.CallOption) (*CollectionSepRetryAdmission, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(CollectionPaymentStatusResponse)
-	err := c.cc.Invoke(ctx, CollectionPaymentService_StartCollectionPayment_FullMethodName, in, out, cOpts...)
+	out := new(CollectionSepRetryAdmission)
+	err := c.cc.Invoke(ctx, CollectionPaymentService_AdmitCollectionSepRetry_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *collectionPaymentServiceClient) StartCollectionSepReplacement(ctx context.Context, in *StartCollectionSepReplacementRequest, opts ...grpc.CallOption) (*StartCollectionSepReplacementResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(StartCollectionSepReplacementResponse)
+	err := c.cc.Invoke(ctx, CollectionPaymentService_StartCollectionSepReplacement_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -96,12 +109,14 @@ func (c *collectionPaymentServiceClient) GetCollectionPayment(ctx context.Contex
 // stored artifacts. No customer bearer token or caller-selected ledger account is
 // required/accepted. Service authorization does not grant wallet-debit authority.
 type CollectionPaymentServiceServer interface {
-	// Authorizes and durably reserves a complete immutable snapshot. Product-side
-	// calculation remains upstream; no provider call or cash posting occurs here.
-	PrepareCollectionPayment(context.Context, *PrepareCollectionPaymentRequest) (*CollectionPaymentSnapshot, error)
-	// Starts at most one active provider attempt for the accepted snapshot. Safe
-	// replay returns its existing outcome, including UNKNOWN, never another charge.
-	StartCollectionPayment(context.Context, *StartCollectionPaymentRequest) (*CollectionPaymentStatusResponse, error)
+	// Atomically accepts and reserves the economic snapshot, creates one local payment
+	// intent/attempt/session and commits the provider start outbox command. Provider I/O
+	// occurs after commit; a replay recovers the same operation and may return STARTING.
+	CreateCollectionPayment(context.Context, *CreateCollectionPaymentRequest) (*CollectionPaymentStatusResponse, error)
+	// Explicit risk consent and one immutable replacement grant for the frozen aggregate.
+	AdmitCollectionSepRetry(context.Context, *AdmitCollectionSepRetryRequest) (*CollectionSepRetryAdmission, error)
+	// Replay the exact operation after an ambiguous response; Get separately for status.
+	StartCollectionSepReplacement(context.Context, *StartCollectionSepReplacementRequest) (*StartCollectionSepReplacementResponse, error)
 	// Side-effect-free lookup. Source lookup recovers a lost initial response.
 	GetCollectionPayment(context.Context, *GetCollectionPaymentRequest) (*CollectionPaymentStatusResponse, error)
 	mustEmbedUnimplementedCollectionPaymentServiceServer()
@@ -114,11 +129,14 @@ type CollectionPaymentServiceServer interface {
 // pointer dereference when methods are called.
 type UnimplementedCollectionPaymentServiceServer struct{}
 
-func (UnimplementedCollectionPaymentServiceServer) PrepareCollectionPayment(context.Context, *PrepareCollectionPaymentRequest) (*CollectionPaymentSnapshot, error) {
-	return nil, status.Error(codes.Unimplemented, "method PrepareCollectionPayment not implemented")
+func (UnimplementedCollectionPaymentServiceServer) CreateCollectionPayment(context.Context, *CreateCollectionPaymentRequest) (*CollectionPaymentStatusResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method CreateCollectionPayment not implemented")
 }
-func (UnimplementedCollectionPaymentServiceServer) StartCollectionPayment(context.Context, *StartCollectionPaymentRequest) (*CollectionPaymentStatusResponse, error) {
-	return nil, status.Error(codes.Unimplemented, "method StartCollectionPayment not implemented")
+func (UnimplementedCollectionPaymentServiceServer) AdmitCollectionSepRetry(context.Context, *AdmitCollectionSepRetryRequest) (*CollectionSepRetryAdmission, error) {
+	return nil, status.Error(codes.Unimplemented, "method AdmitCollectionSepRetry not implemented")
+}
+func (UnimplementedCollectionPaymentServiceServer) StartCollectionSepReplacement(context.Context, *StartCollectionSepReplacementRequest) (*StartCollectionSepReplacementResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method StartCollectionSepReplacement not implemented")
 }
 func (UnimplementedCollectionPaymentServiceServer) GetCollectionPayment(context.Context, *GetCollectionPaymentRequest) (*CollectionPaymentStatusResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method GetCollectionPayment not implemented")
@@ -145,38 +163,56 @@ func RegisterCollectionPaymentServiceServer(s grpc.ServiceRegistrar, srv Collect
 	s.RegisterService(&CollectionPaymentService_ServiceDesc, srv)
 }
 
-func _CollectionPaymentService_PrepareCollectionPayment_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(PrepareCollectionPaymentRequest)
+func _CollectionPaymentService_CreateCollectionPayment_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(CreateCollectionPaymentRequest)
 	if err := dec(in); err != nil {
 		return nil, err
 	}
 	if interceptor == nil {
-		return srv.(CollectionPaymentServiceServer).PrepareCollectionPayment(ctx, in)
+		return srv.(CollectionPaymentServiceServer).CreateCollectionPayment(ctx, in)
 	}
 	info := &grpc.UnaryServerInfo{
 		Server:     srv,
-		FullMethod: CollectionPaymentService_PrepareCollectionPayment_FullMethodName,
+		FullMethod: CollectionPaymentService_CreateCollectionPayment_FullMethodName,
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(CollectionPaymentServiceServer).PrepareCollectionPayment(ctx, req.(*PrepareCollectionPaymentRequest))
+		return srv.(CollectionPaymentServiceServer).CreateCollectionPayment(ctx, req.(*CreateCollectionPaymentRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
 
-func _CollectionPaymentService_StartCollectionPayment_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(StartCollectionPaymentRequest)
+func _CollectionPaymentService_AdmitCollectionSepRetry_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(AdmitCollectionSepRetryRequest)
 	if err := dec(in); err != nil {
 		return nil, err
 	}
 	if interceptor == nil {
-		return srv.(CollectionPaymentServiceServer).StartCollectionPayment(ctx, in)
+		return srv.(CollectionPaymentServiceServer).AdmitCollectionSepRetry(ctx, in)
 	}
 	info := &grpc.UnaryServerInfo{
 		Server:     srv,
-		FullMethod: CollectionPaymentService_StartCollectionPayment_FullMethodName,
+		FullMethod: CollectionPaymentService_AdmitCollectionSepRetry_FullMethodName,
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(CollectionPaymentServiceServer).StartCollectionPayment(ctx, req.(*StartCollectionPaymentRequest))
+		return srv.(CollectionPaymentServiceServer).AdmitCollectionSepRetry(ctx, req.(*AdmitCollectionSepRetryRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _CollectionPaymentService_StartCollectionSepReplacement_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(StartCollectionSepReplacementRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(CollectionPaymentServiceServer).StartCollectionSepReplacement(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: CollectionPaymentService_StartCollectionSepReplacement_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(CollectionPaymentServiceServer).StartCollectionSepReplacement(ctx, req.(*StartCollectionSepReplacementRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -207,12 +243,16 @@ var CollectionPaymentService_ServiceDesc = grpc.ServiceDesc{
 	HandlerType: (*CollectionPaymentServiceServer)(nil),
 	Methods: []grpc.MethodDesc{
 		{
-			MethodName: "PrepareCollectionPayment",
-			Handler:    _CollectionPaymentService_PrepareCollectionPayment_Handler,
+			MethodName: "CreateCollectionPayment",
+			Handler:    _CollectionPaymentService_CreateCollectionPayment_Handler,
 		},
 		{
-			MethodName: "StartCollectionPayment",
-			Handler:    _CollectionPaymentService_StartCollectionPayment_Handler,
+			MethodName: "AdmitCollectionSepRetry",
+			Handler:    _CollectionPaymentService_AdmitCollectionSepRetry_Handler,
+		},
+		{
+			MethodName: "StartCollectionSepReplacement",
+			Handler:    _CollectionPaymentService_StartCollectionSepReplacement_Handler,
 		},
 		{
 			MethodName: "GetCollectionPayment",

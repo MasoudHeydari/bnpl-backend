@@ -1,0 +1,215 @@
+openapi: 3.1.0
+info:
+  title: Merchant BNPL self-declaration
+  version: 1.0.0
+servers:
+- url: /
+paths:
+  /api/v1/merchant-onboarding/bnpl/participations/{requestId}/self-declaration:
+    put:
+      operationId: correctBnplDeclaration
+      summary: Correct or complete a BNPL declaration without making a second participation
+      description: ALL_OUTLETS and merchant:enrollment:manage:merchant are required.
+        The Merchant ID is resolved from authenticated context; never accepted from
+        the request.
+      security:
+      - UserBearer: []
+      parameters:
+      - name: requestId
+        in: path
+        required: true
+        schema: &id002
+          type: string
+          format: uuid
+          pattern: ^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Correction'
+            example:
+              command_id: 9a393799-943e-401f-9b38-04ae784175e0
+              expected_declaration_revision: 1
+              self_declaration: &id001
+                max_amount_minor: 50000000
+                currency: IRR
+                max_tenure_months: 4
+      responses:
+        '200':
+          description: Current snapshot. Replay of the same command/body cannot create
+            a second revision.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Participation'
+              example:
+                data:
+                  request_id: 0bb456eb-945a-401d-b5d7-d51a974a7426
+                  code: bnpl
+                  status: REQUESTED
+                  owner_version: 2
+                  external_account_reference: null
+                  issues: []
+                  credential_management_owner: bnpl
+                  declaration_revision: 2
+                  aggregate_version: 5
+                  self_declaration: *id001
+        '400':
+          description: Invalid request or declaration shape
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: User not authenticated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Invalid workspace, permission or outlet scope
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Participation not visible within this Merchant
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Revision conflict, duplicate command with different body, invalid
+            state or unchanged declaration
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: Workspace authority or dependency unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: Structurally invalid declaration or domain validation failed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+components:
+  securitySchemes:
+    UserBearer:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  schemas:
+    Correction:
+      type: object
+      additionalProperties: false
+      required:
+      - command_id
+      - expected_declaration_revision
+      - self_declaration
+      properties:
+        command_id: *id002
+        expected_declaration_revision: &id003
+          type: integer
+          minimum: 0
+          maximum: 9223372036854775807
+        self_declaration:
+          $ref: '#/components/schemas/SelfDeclaration'
+    SelfDeclaration:
+      type: object
+      additionalProperties: false
+      required:
+      - max_amount_minor
+      - currency
+      - max_tenure_months
+      properties:
+        max_amount_minor:
+          type: integer
+          minimum: 1
+          maximum: 9223372036854775807
+          format: int64
+        currency:
+          type: string
+          pattern: ^[A-Z]{3}$
+        max_tenure_months:
+          type: integer
+          minimum: 1
+          maximum: 2147483647
+          format: int32
+    Participation:
+      type: object
+      required:
+      - request_id
+      - code
+      - status
+      - owner_version
+      - external_account_reference
+      - issues
+      - credential_management_owner
+      - declaration_revision
+      - aggregate_version
+      - self_declaration
+      properties:
+        request_id: *id002
+        code:
+          const: bnpl
+        status:
+          enum:
+          - REQUESTED
+          - UNDER_REVIEW
+          - CHANGES_REQUESTED
+          - ACCEPTED
+          - PROVISIONING
+          - READY
+          - REJECTED
+          - SUSPENDED
+        owner_version:
+          type: integer
+          minimum: 0
+          maximum: 9223372036854775807
+        external_account_reference:
+          type:
+          - string
+          - 'null'
+        issues:
+          type: array
+          items:
+            type: object
+            required:
+            - field
+            - code
+            - message
+            properties:
+              field:
+                type: string
+              code:
+                type: string
+              message:
+                type: string
+        credential_management_owner:
+          const: bnpl
+        declaration_revision: *id003
+        aggregate_version:
+          type: integer
+          minimum: 1
+          maximum: 9223372036854775807
+          description: Merchant-owned Participation snapshot version; same as Lifecycle.
+        self_declaration:
+          $ref: '#/components/schemas/SelfDeclaration'
+    Error:
+      type: object
+      properties:
+        code:
+          type: string
+        message:
+          type: string

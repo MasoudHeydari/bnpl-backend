@@ -19,6 +19,16 @@ type InstallmentQueryer interface {
 	// ListByDecisionID returns installments for a decision ordered by installment_order.
 	ListByDecisionID(ctx context.Context, decisionID model.DecisionID) ([]model.Installment, error)
 
+	// ListUnpaidByContractIDs returns the unpaid (scheduled, due, overdue)
+	// installments of the given contracts ordered by contract_id, then
+	// installment_order. It does not filter by contract status.
+	//
+	// An empty contractIDs slice or an empty result is not an error.
+	ListUnpaidByContractIDs(
+		ctx context.Context,
+		contractIDs []model.ContractID,
+	) ([]model.Installment, error)
+
 	// ListUnpaidByCustomerID returns unpaid contract installments for a
 	// customer profile using keyset pagination ordered by due_at ASC, id ASC.
 	//
@@ -95,6 +105,22 @@ type InstallmentQueryer interface {
 		customerID model.CustomerID,
 	) ([]CollectionsObligation, error)
 
+	// ListCollectionsObligationsForCreditOwner loads unpaid obligations across
+	// every account of the requesting customer's legal person. Eligibility
+	// guard only — never expose through customer installment history APIs.
+	ListCollectionsObligationsForCreditOwner(
+		ctx context.Context,
+		requestingCustomer model.CustomerID,
+	) ([]CollectionsObligation, error)
+
+	// HasDueUnpaidForCreditOwner reports whether any account of the legal
+	// person has a due/overdue unpaid installment as of asOf.
+	HasDueUnpaidForCreditOwner(
+		ctx context.Context,
+		requestingCustomer model.CustomerID,
+		asOf time.Time,
+	) (bool, error)
+
 	// ListCollectionsAssessmentCustomerPage returns the next customerLimit
 	// distinct customer IDs that need collections assessment after
 	// afterCustomerID (exclusive keyset). Candidates include customers with
@@ -143,6 +169,17 @@ type InstallmentConnQueryer interface {
 
 // InstallmentTxQueryer exposes transaction-scoped installment operations.
 type InstallmentTxQueryer interface {
+	ListByContractIDs(ctx context.Context, ids []model.ContractID) ([]model.Installment, error)
+
+	// MarkCollectionPaid applies the exact posted installment set atomically.
+	MarkCollectionPaid(ctx context.Context, postings []CollectionInstallmentPosting, paidAt, updatedAt time.Time) error
+
+	// LockByIDs locks the exact requested rows in ascending identifier order.
+	LockByIDs(ctx context.Context, ids []model.InstallmentID) ([]model.Installment, error)
+
+	// CancelUnpaidByContractID cancels the locked unpaid schedule after a verified financing receipt.
+	CancelUnpaidByContractID(context.Context, model.ContractID, time.Time) (int64, error)
+	HasUnreleasedRepaymentClaims(context.Context, model.ContractID) (bool, error)
 	// InstallmentQueryer provides shared installment query operations.
 	InstallmentQueryer
 
@@ -203,7 +240,7 @@ type InstallmentTxQueryer interface {
 		contractID *model.ContractID,
 		customerID model.CustomerID,
 		merchantProfileID model.MerchantProfileID,
-		merchantBranchProfileID *model.MerchantBranchProfileID,
+		merchantOutletID *model.MerchantOutletID,
 		installmentOrder int,
 		currency model.Currency,
 		principalAmountMinor uint64,

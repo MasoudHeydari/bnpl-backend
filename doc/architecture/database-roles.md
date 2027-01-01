@@ -2,8 +2,7 @@
 
 Runtime is `cmd/bnpl`; database administration is `cmd/bnpl-dbadmin`. Both retain
 `development` and `production` build profiles. There is no dbadmin capability tag.
-Runtime has HTTP, business administration (`policy-assignment import-trusted`),
-workers and integrations. It does not import schema provisioning or migration
+Runtime has HTTP, workers and integrations. It does not import schema provisioning or migration
 orchestration. DB Admin imports only its own small config, PostgreSQL, logging,
 Clock and the existing migration/initialization use cases; it cannot serve traffic.
 See [privileges](database-privileges.md) and [deployment](database-deployment.md).

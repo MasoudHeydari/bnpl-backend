@@ -16,7 +16,7 @@ func TestGetReturnsTerminalWithoutSecret(t *testing.T) {
 	h := newHarness(t)
 	issued := h.provision()
 
-	out, err := h.uc.Get(h.ctx, GetInput{ExternalMerchantID: h.merchantID})
+	out, err := h.uc.Get(h.ctx, GetInput{ExternalMerchantID: h.merchantID, ExternalOutletID: h.outletID})
 	require.NoError(t, err)
 	require.Len(t, out.Items, 1)
 
@@ -39,12 +39,13 @@ func TestGetIncludesRetiringCredential(t *testing.T) {
 	grace := time.Hour
 	rotated, err := h.uc.Rotate(h.ctx, RotateInput{
 		ExternalMerchantID: h.merchantID,
+		ExternalOutletID:   h.outletID,
 		GracePeriod:        &grace,
 		IdempotencyKey:     "rotate-1",
 	})
 	require.NoError(t, err)
 
-	out, err := h.uc.Get(h.ctx, GetInput{ExternalMerchantID: h.merchantID})
+	out, err := h.uc.Get(h.ctx, GetInput{ExternalMerchantID: h.merchantID, ExternalOutletID: h.outletID})
 	require.NoError(t, err)
 	require.Len(t, out.Items, 1)
 
@@ -61,7 +62,7 @@ func TestGetMissingTerminalReturnsEmptyList(t *testing.T) {
 
 	h := newHarness(t)
 
-	out, err := h.uc.Get(h.ctx, GetInput{ExternalMerchantID: h.merchantID})
+	out, err := h.uc.Get(h.ctx, GetInput{ExternalMerchantID: h.merchantID, ExternalOutletID: h.outletID})
 	require.NoError(t, err)
 	require.NotNil(t, out.Items)
 	require.Empty(t, out.Items)
@@ -86,12 +87,13 @@ func TestGetOmitsRetiringAfterZeroGraceRotation(t *testing.T) {
 
 	rotated, err := h.uc.Rotate(h.ctx, RotateInput{
 		ExternalMerchantID: h.merchantID,
+		ExternalOutletID:   h.outletID,
 		GracePeriod:        &zero,
 		IdempotencyKey:     "rotate-1",
 	})
 	require.NoError(t, err)
 
-	out, err := h.uc.Get(h.ctx, GetInput{ExternalMerchantID: h.merchantID})
+	out, err := h.uc.Get(h.ctx, GetInput{ExternalMerchantID: h.merchantID, ExternalOutletID: h.outletID})
 	require.NoError(t, err)
 	require.Len(t, out.Items, 1)
 	require.NotNil(t, out.Items[0].ActiveCredential)

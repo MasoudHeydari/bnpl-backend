@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/parstis/bnpl-backend/pkg/core/clock"
+	"github.com/parstis/bnpl-backend/pkg/core/external/merchant"
 	"github.com/parstis/bnpl-backend/pkg/core/fingerprint"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 	"github.com/parstis/bnpl-backend/pkg/core/secretbox"
@@ -65,7 +66,11 @@ func (c Config) Validate() error {
 type UseCase struct {
 	pool             repo.Pool
 	merchantProfile  repo.MerchantProfile
+	merchantOutlet   repo.MerchantOutlet
+	channels         repo.MerchantPurchaseChannelEligibility
 	merchantTerminal repo.MerchantTerminal
+	reference        merchant.ReferenceClient
+	versions         repo.MerchantReferenceVersions
 	hasher           fingerprint.Hasher
 	box              secretbox.Box
 	clock            clock.Clock
@@ -79,7 +84,11 @@ type UseCase struct {
 func New(
 	pool repo.Pool,
 	merchantProfile repo.MerchantProfile,
+	merchantOutlet repo.MerchantOutlet,
+	channels repo.MerchantPurchaseChannelEligibility,
 	merchantTerminal repo.MerchantTerminal,
+	reference merchant.ReferenceClient,
+	versions repo.MerchantReferenceVersions,
 	hasher fingerprint.Hasher,
 	box secretbox.Box,
 	clk clock.Clock,
@@ -95,8 +104,24 @@ func New(
 		return nil, fmt.Errorf("%s: merchant profile repository is required", op)
 	}
 
+	if merchantOutlet == nil {
+		return nil, fmt.Errorf("%s: merchant outlet repository is required", op)
+	}
+
+	if channels == nil {
+		return nil, fmt.Errorf("%s: merchant purchase channel eligibility repository is required", op)
+	}
+
 	if merchantTerminal == nil {
 		return nil, fmt.Errorf("%s: merchant terminal repository is required", op)
+	}
+
+	if versions == nil {
+		return nil, fmt.Errorf("%s: merchant reference versions repository is required", op)
+	}
+
+	if reference == nil {
+		return nil, fmt.Errorf("%s: reference client is required", op)
 	}
 
 	if hasher == nil {
@@ -119,7 +144,11 @@ func New(
 	return &UseCase{
 		pool:             pool,
 		merchantProfile:  merchantProfile,
+		merchantOutlet:   merchantOutlet,
+		channels:         channels,
 		merchantTerminal: merchantTerminal,
+		reference:        reference,
+		versions:         versions,
 		hasher:           hasher,
 		box:              box,
 		clock:            clk,

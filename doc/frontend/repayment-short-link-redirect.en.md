@@ -97,7 +97,7 @@ On page load:
    | Blocked | `payment_block_reason` present | Explain the block; do not enable payment |
    | Not authenticated | `401` from the API | Login, then come back |
 
-5. **Start the payment.** Pick exactly one path and keep it per UX (see §4.2 and §4.3):
+5. **Start the payment.** Use the currently operational single-installment flow (§4.2). The target batch flow (§4.3) requires FC provisioning before it can create new batches:
    - one-tap “pay next”: `POST …/pay` for `data.repayment.next_payable` only;
    - “settle everything overdue in one payment”: create a repayment batch with every overdue installment, then start it.
 
@@ -125,7 +125,7 @@ Response (`200`):
         "id": "0a1b2c3d-4e5f-6789-abcd-ef0123456789",
         "contract_id": "3fa85f64-5717-4562-b3fc-2c963f66afa6",
         "merchant_profile_id": "8e1a2b3c-4d5e-4f6a-8b7c-9d0e1f2a3b4c",
-        "merchant_branch_profile_id": "9f2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
+        "merchant_outlet_id": "9f2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
         "installment_order": 2,
         "principal_amount_minor": 25000000,
         "total_amount_minor": 25000000,
@@ -159,10 +159,10 @@ Response (`200`):
   "meta": {
     "status": "success",
     "code": "UNPAID_INSTALLMENTS_LISTED",
-    "status_code": 200,
+    "http_status_code": 200,
     "pagination": {
       "type": "keyset",
-      "returned": 1,
+      "returned_count": 1,
       "has_next": false,
       "has_previous": false,
       "keyset": { "limit": 20 }
@@ -178,87 +178,28 @@ Notes:
 - `customer_payable_amount_minor` may be `null` when the server amount is not yet known.
 - Paging is keyset: use `meta.pagination.keyset.next_after_id` and `next_after_due_at` as the next request's `after_id` / `after_due_at` while `has_next` is true.
 
-### 4.2 Start one installment payment
+### Unified repayment (one or more installments)
+
+The customer submits only BNPL installment identifiers. Provider, URLs, amounts, currency and FC economic allocations are server-owned. Single and multiple installments use the same public endpoint and the same durable initial Collection Create command.
 
 ~~~http
-POST /api/v1/contracts/{contract_id}/installments/{installment_id}/pay HTTP/1.1
-Host: <api-origin>
-Authorization: Bearer <identity-access-token>
+POST /api/v1/repayments
+Authorization: Bearer <access-token>
+Idempotency-Key: repayment-unique-intention
 Content-Type: application/json
-Idempotency-Key: <stable-unique-key-for-this-intention>
-Accept-Language: fa-IR
 
-{ "channel": "gateway" }
+{"installment_ids":["0a1b2c3d-4e5f-6789-abcd-ef0123456789"]}
 ~~~
 
-Permission: `bnpl:payments:start:self`. `Idempotency-Key` is **required** (max 256 chars); reuse the same key when retrying the same user intention.
+Success is HTTP **202**, including for exact replay. The stable BNPL payment ID is in `data.payment.id`. The payment object includes `amount_minor`, `currency`, `status`, `next_action`, optional `expires_at` and optional `redirect_url`. A redirect is allowed only while the current authoritative payment action is valid. No FC technical identifiers are exposed.
 
-Response: `202 Accepted` for a newly queued attempt, `200 OK` for an idempotent replay.
+- Accepts 1–100 distinct installments and an actual payment amount up to and including 2,000,000,000 IRR. No limit is applied to the entire contract or credit value by this endpoint.
+- Chronology applies to the whole customer across contracts, products, merchants and accounts; every earlier outstanding day must be settled or included before a later day. Any subset of the same business day is independent. An unresolved A does not block same-day B/C, but blocks a later day. Larger same-day sets can be paid in independent batches.
+- `GET /api/v1/payments/{payment_id}` reads the same durable payment. `processing`, `requires_customer_action`, `pending_review`, `succeeded`, `released`, `failed`, `expired` describe BNPL's projection. Only `succeeded` confirms authoritative FC posting applied locally; 202, a redirect and provider success alone do not.
+- `POST /api/v1/payments/{payment_id}/retry` with the original Create idempotency key and empty body requests exact recovery; it cannot create a different payment. Explicit SEP replacement consent uses the versioned `sep_retry` selection and its own stable key. Never replace the key or selection on a timeout.
+- Active claims persist on unknown/failed/expired observations until authoritative posting or a matching FC release receipt. There is no public Start or Release endpoint, no legacy fallback and no alternate payment route. After verified Release, the same economic IDs may be used in a new valid selection.
 
-~~~json
-{
-  "data": {
-    "result": "queued",
-    "payment_attempt": {
-      "id": "3fa85f64-5717-4562-b3fc-2c963f66afa6",
-      "installment_id": "0a1b2c3d-4e5f-6789-abcd-ef0123456789",
-      "amount_minor": 25000000,
-      "currency": "IRR",
-      "state": "created",
-      "channel": "gateway",
-      "redirect_url": "https://pay.example/session/abc",
-      "expires_at": "2026-09-09T12:30:00Z"
-    }
-  },
-  "meta": { "status": "success", "code": "PAYMENT_INTENT_CREATED", "status_code": 202 }
-}
-~~~
-
-Rules:
-
-- `redirect_url` and `expires_at` are optional. If `redirect_url` is absent, do **not** navigate — show a pending state and re-read the installments endpoint.
-- Only the server's **globally selected priority installment** may be paid: that is exactly `data.repayment.next_payable`. Per-contract sequence is enforced too. Any other installment is rejected with `409` (`error.installment_is_not_the_current_priority_repayment_target` or `error.installment_is_not_the_next_payable_installment_in_sequence`). `error.installment_already_has_an_active_payment_attempt` means an attempt or an active batch claim already exists — re-read instead of retrying.
-- `channel` must be one of `gateway`, `bank_transfer`, `wallet`.
-- Do not retry financial `POST`s blindly; reuse the `Idempotency-Key`, and after an ambiguous result re-read the installments endpoint.
-
-### 4.3 Settle several installments at once (repayment batch)
-
-Use this path only when the product UX is “settle everything overdue in one payment”. Single-pay and batch are both supported contracts; choose per UX and never mix them for the same installment.
-
-~~~http
-POST /api/v1/repayment-batches HTTP/1.1
-Host: <api-origin>
-Authorization: Bearer <identity-access-token>
-Content-Type: application/json
-Idempotency-Key: <stable-unique-key-for-this-intention>
-
-{ "installment_ids": ["<installment-id>", "<installment-id>"] }
-~~~
-
-Permission: `bnpl:payments:start:self`. Response: `202` with `{ "id", "status", "total_amount_minor", "currency" }`.
-
-The server validates the selection and rejects violations with `409`:
-
-1. Every **overdue** installment of the customer — across both credit products and all merchants — must be included.
-2. Within one contract you cannot skip an earlier unpaid installment.
-3. `scheduled`/`due` installments that are not yet overdue are optional.
-
-Then start the batch:
-
-~~~http
-POST /api/v1/repayment-batches/{id}/start HTTP/1.1
-Authorization: Bearer <identity-access-token>
-Idempotency-Key: <stable-unique-key-for-this-start>
-~~~
-
-`202` with `{ "id", "status", "redirect_url"? }`. Navigate to `redirect_url` when present; `status` in the start response uses the Financial Core collection vocabulary, not the BNPL status enum.
-
-Poll `GET /api/v1/repayment-batches/{id}` for the durable BNPL status: `created`, `prepared`, `starting`, `requires_action`, `reconciling`, `accounting_pending`, `posted`, `failed`, `expired`, `manual_review`. Only `posted` means settled — `202`, a redirect, or the provider's “succeeded” are not settlement.
-
-Two practical points:
-
-- A pending batch does **not** set `has_pending_payment` in `GET /api/v1/installments` (that flag reflects payment attempts only). Track the batch id and its status yourself, and disable other pay actions until the batch is terminal.
-- In the other direction, once a batch claims an installment, single-pay for it is rejected (`409`/`422`), so do not retry the same installment through the other path.
+The CollectionPayment 2.0.0 candidate is integrated from the supplied v1 Proto. Its actual deployment/enablement in Financial Core is an external acceptance gate. Unsupported economic instructions fail closed. Existing token-scoped checkout APIs retain their own authorization boundary. Initial checkout payment IDs are stable indexed IDs derived from the BNPL contract, not technical attempts. The authenticated generic GET can observe checkout financial status only with exact customer ownership and matching Subject/Tenant/Context, without disclosing the action URL. Checkout attempts without that recorded scope return 404 on generic GET and Retry; use the original authorized checkout-session status route even after payment completes. Checkout retry still requires the original authorized Confirm (token, OTP where applicable, offer generation and explicit SEP consent). For a matching recorded scope, generic Retry without checkout confirmation authority returns 409 with `CHECKOUT_CONFIRMATION_REQUIRED`; it never dispatches a replacement attempt. Payment and purchase status remain separate.
 
 ## 5. Money, dates, statuses
 
@@ -278,7 +219,7 @@ Origins already allowed (see the Envoy configs):
 - **Local dev:** `http://localhost:5173`, `http://127.0.0.1:5173`, `http://localhost:3000`, `http://localhost:3333`, `http://127.0.0.1:3000`, `http://localhost:8080`, `https://frontend.bnpl.test:5173`, and any `http://192.168.*` / `https://192.168.*`.
 - **Hamravesh dev:** `https://dev.dlend.ir`, `https://api.dev.dlend.ir`, plus the localhost/`192.168.*` entries above.
 
-If your page origin is not in that list, CORS will fail before your code runs. Adding an origin is an **infrastructure change** (Envoy `allow_origin_string_match` in `deploy/gateway/envoy/envoy.yaml` / the local dev config), not a frontend fix. Alternatively, use a dev server proxy so API calls are same-origin during local work.
+If your page origin is not in that list, CORS will fail before your code runs. Adding an origin is an **infrastructure change** (Envoy `allow_origin_string_match` in `deploy/gateway/hamravesh/envoy/envoy.yaml` / the local dev config), not a frontend fix. Alternatively, use a dev server proxy so API calls are same-origin during local work.
 
 Also required from deployment/ops:
 
@@ -351,3 +292,10 @@ Also required from deployment/ops:
 - [ ] The payment path is chosen per UX (single-pay or batch) and not mixed for the same installment.
 - [ ] If batches are used, every overdue installment is included and the batch is polled until `posted`.
 - [ ] A return page exists at the configured URL and re-reads state without trusting query parameters.
+
+
+### Collection SEP retry and unstarted snapshot release
+
+The authenticated batch GET may additionally return `redirect_url` for an authorized current customer action and `sep_retry: {selection_id, disclosures:[{mode,disclosure_version,disclosure}]}`. The opaque BNPL selection and versioned disclosure are not an eligibility guarantee; display the selected warning, require explicit customer confirmation, and submit `POST /api/v1/payments/{payment_id}/retry` with a stable `Idempotency-Key` and body `{"selection_id":"<uuid>","mode":"never_dispatched","disclosure_version":"sep-never-dispatched-v1","retry_confirmed":true}`. The alternative is `unresolved_after_window` with `sep-unknown-after-window-v1`. Do not automatically retry after a time window, change the request/key on unknown results, or interpret `202` or an accepted replacement as accounting. Poll the durable batch; only `succeeded` confirms local settlement. No FC attempt/intent identifiers are sent to the browser.
+
+There is no public Release command. A matching authoritative FC release observation is required before a new selection.

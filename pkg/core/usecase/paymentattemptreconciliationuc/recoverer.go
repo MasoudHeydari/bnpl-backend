@@ -9,6 +9,7 @@ import (
 // PaymentStatusRecoverer recovers submitted-payment outcomes via Financial Core
 // GetPaymentStatus. It replaces the former Kafka reconciliation request path.
 type PaymentStatusRecoverer interface {
+	RecoverCheckoutSepCommands(ctx context.Context, limit int) error
 	RecoverByGetPaymentStatus(
 		ctx context.Context,
 		input financialcorepaymentresultuc.RecoverByGetPaymentStatusInput,

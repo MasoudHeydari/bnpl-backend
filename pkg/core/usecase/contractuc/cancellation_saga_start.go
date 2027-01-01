@@ -26,6 +26,10 @@ func (uc *UseCase) startContractCancellationSagaTx(
 
 	definition := uc.cancellationSagaDefinition
 
+	if err := uc.merchantSettlement.EnsureCancelableTx(ctx, tx, contractRow.ID); err != nil {
+		return model.Contract{}, model.SagaID{}, fmt.Errorf("%s: merchant settlement: %w", op, err)
+	}
+
 	subjectType := contractCancellationSagaSubjectType
 	subjectID := contractRow.ID.String()
 	businessKey := model.SagaBusinessKey(

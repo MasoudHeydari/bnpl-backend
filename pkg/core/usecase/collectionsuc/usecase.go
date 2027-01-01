@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	"github.com/google/uuid"
+
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 
 	"github.com/parstis/bnpl-backend/pkg/core/clock"
@@ -12,14 +13,17 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/identifier"
 	coremetrics "github.com/parstis/bnpl-backend/pkg/core/metrics"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
-	"github.com/parstis/bnpl-backend/pkg/core/policy/collections"
+	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/collections"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
+	"github.com/parstis/bnpl-backend/pkg/core/usecase/policymanagementuc"
 )
 
 // UseCase assesses collections default entry and recovery for customers.
 type UseCase struct {
+	managedRuntime      *policymanagementuc.Runtime
 	pool                repo.Pool
 	customerProfile     repo.CustomerProfile
+	sharedCredit        repo.SharedCredit
 	installment         repo.Installment
 	decision            repo.Decision
 	defaultEpisode      repo.DefaultEpisode
@@ -53,8 +57,14 @@ func New(
 	auditDestination string,
 	batchSize int,
 	policies *collections.Registry,
+	sharedCredit repo.SharedCredit,
+	managedRuntime *policymanagementuc.Runtime,
 ) (*UseCase, error) {
 	const op = "collectionsuc.New"
+
+	if err := managedRuntime.Validate(); err != nil {
+		return nil, fmt.Errorf("%s: managed policy runtime is required: %w", op, err)
+	}
 
 	if policies == nil {
 		return nil, fmt.Errorf("%s: collections policies are required", op)
@@ -66,6 +76,10 @@ func New(
 
 	if customerProfile == nil {
 		return nil, fmt.Errorf("%s: customer profile repository is required", op)
+	}
+
+	if sharedCredit == nil {
+		return nil, fmt.Errorf("%s: shared credit repository is required", op)
 	}
 
 	if installment == nil {
@@ -117,8 +131,10 @@ func New(
 	}
 
 	return &UseCase{
+		managedRuntime:      managedRuntime,
 		pool:                pool,
 		customerProfile:     customerProfile,
+		sharedCredit:        sharedCredit,
 		installment:         installment,
 		decision:            decision,
 		defaultEpisode:      defaultEpisode,

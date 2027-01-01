@@ -1,0 +1,24 @@
+{
+  "requestId": "0bb456eb-945a-401d-b5d7-d51a974a7426",
+  "eventId": "97b9df90-e252-470f-87e0-3ff227105d82",
+  "ownerVersion": "1",
+  "status": "PARTICIPATION_STATUS_CHANGES_REQUESTED",
+  "declarationRevision": "0",
+  "issues": [
+    {
+      "field": "max_amount_minor",
+      "code": "required",
+      "message": "تکمیل این فیلد الزامی است."
+    },
+    {
+      "field": "currency",
+      "code": "required",
+      "message": "تکمیل این فیلد الزامی است."
+    },
+    {
+      "field": "max_tenure_months",
+      "code": "required",
+      "message": "تکمیل این فیلد الزامی است."
+    }
+  ]
+}

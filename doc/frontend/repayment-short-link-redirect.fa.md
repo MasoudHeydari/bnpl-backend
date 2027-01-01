@@ -97,7 +97,7 @@ Short-link resolver در BNPL
    | مسدود | وجود `payment_block_reason` | دلیل مسدودی را توضیح دهید؛ پرداخت را فعال نکنید |
    | احراز هویت نشده | `401` از API | لاگین و بازگشت به همین صفحه |
 
-5. **شروع پرداخت.** دقیقاً یک مسیر را انتخاب کنید و همان را برای آن UX نگه دارید (بند ۴.۲ و ۴.۳):
+5. **شروع پرداخت.** فعلاً از مسیر عملیاتی تک‌قسط (بند ۴.۲) استفاده کنید. مسیر هدف Batch (بند ۴.۳) قبل از ساخت Batch جدید به قرارداد provisioning مالی FC نیاز دارد:
    - «پرداخت قسط بعدی» با یک تپ: `POST …/pay` فقط برای `data.repayment.next_payable`؛
    - «تسویهٔ همهٔ معوقات در یک پرداخت»: ساخت repayment batch با همهٔ اقساط معوق و سپس start کردن آن.
 
@@ -125,7 +125,7 @@ GET /api/v1/installments?limit=20&after_id=<uuid>&after_due_at=<RFC3339Nano>
         "id": "0a1b2c3d-4e5f-6789-abcd-ef0123456789",
         "contract_id": "3fa85f64-5717-4562-b3fc-2c963f66afa6",
         "merchant_profile_id": "8e1a2b3c-4d5e-4f6a-8b7c-9d0e1f2a3b4c",
-        "merchant_branch_profile_id": "9f2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
+        "merchant_outlet_id": "9f2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
         "installment_order": 2,
         "principal_amount_minor": 25000000,
         "total_amount_minor": 25000000,
@@ -159,10 +159,10 @@ GET /api/v1/installments?limit=20&after_id=<uuid>&after_due_at=<RFC3339Nano>
   "meta": {
     "status": "success",
     "code": "UNPAID_INSTALLMENTS_LISTED",
-    "status_code": 200,
+    "http_status_code": 200,
     "pagination": {
       "type": "keyset",
-      "returned": 1,
+      "returned_count": 1,
       "has_next": false,
       "has_previous": false,
       "keyset": { "limit": 20 }
@@ -178,87 +178,28 @@ GET /api/v1/installments?limit=20&after_id=<uuid>&after_due_at=<RFC3339Nano>
 - `customer_payable_amount_minor` ممکن است `null` باشد وقتی مبلغ سمت سرور هنوز قطعی نیست.
 - صفحه‌بندی keyset است: تا وقتی `has_next` درست است، `meta.pagination.keyset.next_after_id` و `next_after_due_at` را به‌عنوان `after_id` و `after_due_at` درخواست بعدی بفرستید.
 
-### ۴.۲ شروع پرداخت یک قسط
+### بازپرداخت یکپارچه (یک یا چند قسط)
+
+فرانت صرفاً شناسهٔ اقساط BNPL را ارسال می‌کند. مبلغ، ارز، Provider، URLهای بازگشت و تخصیص مالی از سمت سرور تعیین می‌شوند. پرداخت یک قسط و چند قسط یک API و یک فرمان Create ماندگار دارند.
 
 ~~~http
-POST /api/v1/contracts/{contract_id}/installments/{installment_id}/pay HTTP/1.1
-Host: <api-origin>
-Authorization: Bearer <identity-access-token>
+POST /api/v1/repayments
+Authorization: Bearer <access-token>
+Idempotency-Key: repayment-unique-intention
 Content-Type: application/json
-Idempotency-Key: <stable-unique-key-for-this-intention>
-Accept-Language: fa-IR
 
-{ "channel": "gateway" }
+{"installment_ids":["0a1b2c3d-4e5f-6789-abcd-ef0123456789"]}
 ~~~
 
-مجوز: `bnpl:payments:start:self`. هدر `Idempotency-Key` **الزامی** است (حداکثر ۲۵۶ کاراکتر)؛ برای retry همان قصد کاربر، همان key را دوباره بفرستید.
+پاسخ موفق `202` است؛ در replay دقیق نیز شناسه ثابت می‌ماند. شناسهٔ پرداخت در `data.payment.id` و مبلغ، ارز، وضعیت و اقدام بعدی در `data.payment` قرار دارند: `amount_minor`، `currency`، `status`، `next_action`، `expires_at?` و `redirect_url?`. اگر URL معتبر وجود ندارد، مرورگر را هدایت نکنید. شناسه‌های فنی FC منتشر نمی‌شوند.
 
-پاسخ: `202 Accepted` برای تلاش تازه و `200 OK` برای replay idempotent.
+- ۱ تا ۱۰۰ قسط متمایز و حداکثر مبلغ واقعی پرداخت **۲٬۰۰۰٬۰۰۰٬۰۰۰ ریال، شامل خود سقف**؛ این سقف به ارزش کل قرارداد یا اعتبار مربوط نیست.
+- روز سررسید در سطح کل مشتری، مستقل از قرارداد، محصول، پذیرنده و حساب اعتبار ملاک است. قبل از روز بعد، همهٔ بدهی روزهای قبل باید تسویه یا انتخاب شوند؛ اقساط هم‌روز اولویت داخلی ندارند. نامعلوم بودن A مانع B/C هم‌روز نیست ولی مانع D روز بعد است. بیش از ۱۰۰ قسط هم‌روز را می‌توان در چند پرداخت مستقل پرداخت کرد.
+- `GET /api/v1/payments/{payment_id}` برای خواندن وضعیت همان پرداخت: `processing`، `requires_customer_action`، `pending_review`، `succeeded`، `released`، `failed`، `expired`. فقط `succeeded` نشان‌دهنده ثبت تسویهٔ معتبر FC در BNPL است؛ ۲۰۲، ریدایرکت یا موفقیت درگاه به‌تنهایی تسویه نیست.
+- `POST /api/v1/payments/{payment_id}/retry` بدون بدنه و با همان کلید Create برای Recovery دقیق است. جایگزینی SEP نیازمند رضایت صریح، `sep_retry` و کلید پایدار مخصوص همان عملیات است. هنگام timeout کلید یا ترکیب را تغییر ندهید.
+- Claim فعال در وضعیت نامعلوم/ناموفق/منقضی حفظ می‌شود، مگر ثبت تسویه یا رسید Release معتبر FC. API عمومی Start و Release یا مسیر Legacy جایگزین وجود ندارد. بعد از Release معتبر، شناسه‌های اقتصادی ثابت در ترکیب جدید قابل استفاده‌اند.
 
-~~~json
-{
-  "data": {
-    "result": "queued",
-    "payment_attempt": {
-      "id": "3fa85f64-5717-4562-b3fc-2c963f66afa6",
-      "installment_id": "0a1b2c3d-4e5f-6789-abcd-ef0123456789",
-      "amount_minor": 25000000,
-      "currency": "IRR",
-      "state": "created",
-      "channel": "gateway",
-      "redirect_url": "https://pay.example/session/abc",
-      "expires_at": "2026-09-09T12:30:00Z"
-    }
-  },
-  "meta": { "status": "success", "code": "PAYMENT_INTENT_CREATED", "status_code": 202 }
-}
-~~~
-
-قواعد:
-
-- `redirect_url` و `expires_at` اختیاری‌اند. اگر `redirect_url` نبود، ناوبری **نکنید** — حالت «در انتظار» نشان دهید و دوباره اقساط را بخوانید.
-- فقط **قسطِ دارای اولویت سراسریِ انتخاب‌شده توسط سرور** قابل پرداخت است: همان `data.repayment.next_payable`. ترتیب داخل قرارداد هم اعمال می‌شود. پرداخت هر قسط دیگر با `409` رد می‌شود (`error.installment_is_not_the_current_priority_repayment_target` یا `error.installment_is_not_the_next_payable_installment_in_sequence`). `error.installment_already_has_an_active_payment_attempt` یعنی یک تلاش پرداخت یا claim یک batch فعال از قبل وجود دارد — به‌جای retry، وضعیت را دوباره بخوانید.
-- `channel` یکی از `gateway`، `bank_transfer` یا `wallet` است.
-- `POST`های مالی را کورکورانه retry نکنید؛ همان `Idempotency-Key` را دوباره بفرستید و بعد از نتیجهٔ مبهم، read endpoint را دوباره بخوانید.
-
-### ۴.۳ تسویهٔ چند قسط با هم (repayment batch)
-
-این مسیر را فقط وقتی استفاده کنید که UX محصول «تسویهٔ همهٔ معوقات در یک پرداخت» است. single-pay و batch هر دو قرارداد معتبرند؛ بر اساس UX یکی را انتخاب کنید و برای یک قسط هرگز هر دو را مخلوط نکنید.
-
-~~~http
-POST /api/v1/repayment-batches HTTP/1.1
-Host: <api-origin>
-Authorization: Bearer <identity-access-token>
-Content-Type: application/json
-Idempotency-Key: <stable-unique-key-for-this-intention>
-
-{ "installment_ids": ["<installment-id>", "<installment-id>"] }
-~~~
-
-مجوز: `bnpl:payments:start:self`. پاسخ: `202` با `{ "id", "status", "total_amount_minor", "currency" }`.
-
-سرور انتخاب را اعتبارسنجی می‌کند و تخلف را با `409` رد می‌کند:
-
-1. **همهٔ** اقساط معوق مشتری — در هر دو محصول و همهٔ merchantها — باید داخل انتخاب باشند.
-2. داخل یک قرارداد نمی‌توان قسط پرداخت‌نشدهٔ زودتر را رد کرد.
-3. اقساط `scheduled`/`due` که هنوز معوق نشده‌اند اختیاری‌اند.
-
-سپس batch را start کنید:
-
-~~~http
-POST /api/v1/repayment-batches/{id}/start HTTP/1.1
-Authorization: Bearer <identity-access-token>
-Idempotency-Key: <stable-unique-key-for-this-start>
-~~~
-
-`202` با `{ "id", "status", "redirect_url"? }`. اگر `redirect_url` بود مرورگر را به آن ببرید؛ `status` در پاسخ start با واژگان Financial Core است، نه enum وضعیت BNPL.
-
-برای وضعیت ماندگار BNPL، `GET /api/v1/repayment-batches/{id}` را poll کنید: `created`، `prepared`، `starting`، `requires_action`، `reconciling`، `accounting_pending`، `posted`، `failed`، `expired`، `manual_review`. فقط `posted` یعنی تسویه؛ `202`، ریدایرکت یا «succeeded» سمت provider تسویه نیست.
-
-دو نکتهٔ عملی:
-
-- یک batch در جریان، `has_pending_payment` را در `GET /api/v1/installments` روشن **نمی‌کند** (آن فلگ فقط payment attemptها را پوشش می‌دهد). شناسه و وضعیت batch را خودتان نگه دارید و تا terminal شدن آن، دکمه‌های پرداخت دیگر را غیرفعال کنید.
-- در جهت عکس، وقتی batch روی قسطی claim دارد، single-pay برای همان قسط رد می‌شود (`409`/`422`)؛ پس همان قسط را از مسیر دیگر retry نکنید.
+CollectionPayment 2.0.0 کاندیدا از Proto تحویلی v1 پیاده شده؛ فعال بودن آن در محیط واقعی FC همچنان معیار پذیرش خارجی است. اجزای فاقد اختیار مالی رد می‌شوند. مسیرهای Checkout مبتنی بر Token مرز مجوز مستقل دارند. شناسهٔ پرداخت اولیه از قرارداد به‌صورت ثابت و ایندکس‌شده مشتق می‌شود، نه از Attempt. GET عمومی فقط با تطبیق دقیق Subject/Tenant/Context و مالکیت قرارداد، مبلغ و نتیجه مالی Checkout را بدون لینک پرداخت نمایش می‌دهد. اگر محدودهٔ Tenant/Context در Attempt ثبت نشده باشد یا تطبیق نکند، GET و Retry عمومی خطای ۴۰۴ می‌دهند؛ حتی پس از تکمیل پرداخت از مسیر مجاز وضعیت همان Checkout استفاده کنید. برای retry خرید باید همان Confirm مجاز (شامل Token، OTP، نسل Offer و رضایت SEP در صورت نیاز) استفاده شود؛ در صورت تطبیق محدودهٔ ثبت‌شده، Retry عمومی بدون این اختیار خطای ۴۰۹ با violation `CHECKOUT_CONFIRMATION_REQUIRED` برمی‌گرداند. وضعیت مالی پرداخت را از وضعیت خرید جدا نگه دارید.
 
 ## ۵. پول، تاریخ و وضعیت‌ها
 
@@ -278,7 +219,7 @@ Originهای مجاز فعلی (طبق کانفیگ Envoy):
 - **Local dev:** `http://localhost:5173`، `http://127.0.0.1:5173`، `http://localhost:3000`، `http://localhost:3333`، `http://127.0.0.1:3000`، `http://localhost:8080`، `https://frontend.bnpl.test:5173` و هر `http://192.168.*` / `https://192.168.*`.
 - **Hamravesh dev:** `https://dev.dlend.ir`، `https://api.dev.dlend.ir` و همان موارد localhost/`192.168.*`.
 
-اگر Origin صفحهٔ شما در این لیست نیست، CORS قبل از اجرای کد شما fail می‌شود. اضافه کردن Origin یک **تغییر زیرساختی** است (فیلد `allow_origin_string_match` در `deploy/gateway/envoy/envoy.yaml` / کانفیگ لوکال)، نه اصلاح فرانت. در کار محلی می‌توانید از proxy سرور dev استفاده کنید تا فراخوانی API same-origin شود.
+اگر Origin صفحهٔ شما در این لیست نیست، CORS قبل از اجرای کد شما fail می‌شود. اضافه کردن Origin یک **تغییر زیرساختی** است (فیلد `allow_origin_string_match` در `deploy/gateway/hamravesh/envoy/envoy.yaml` / کانفیگ لوکال)، نه اصلاح فرانت. در کار محلی می‌توانید از proxy سرور dev استفاده کنید تا فراخوانی API same-origin شود.
 
 موارد لازم از سمت استقرار/ops:
 
@@ -349,5 +290,12 @@ Originهای مجاز فعلی (طبق کانفیگ Envoy):
 - [ ] CORS از Origin واقعی صفحه در هر محیط کار می‌کند.
 - [ ] فقط `/s/<code>` به‌عنوان URL ناوبری استفاده می‌شود و اپ آن را `fetch()` نمی‌کند.
 - [ ] مسیر پرداخت بر اساس UX انتخاب شده (single-pay یا batch) و برای یک قسط مخلوط نشده است.
-- [ ] اگر batch استفاده می‌شود، همهٔ اقساط معوق در آن هستند و batch تا `posted` شدن poll می‌شود.
+- [ ] اگر batch استفاده می‌شود، همهٔ بدهی‌های روزهای زودتر طبق ترتیب تجاری پوشش داده شده‌اند و batch تا `posted` شدن poll می‌شود.
 - [ ] صفحهٔ بازگشت روی URL تنظیم‌شده وجود دارد و بدون اتکا به query parameterها وضعیت را بازخوانی می‌کند.
+
+
+### تلاش مجدد SEP و آزادسازی Snapshot شروع‌نشده
+
+در GET احرازشدهٔ Batch ممکن است `redirect_url` برای اقدام فعلی مجاز و `sep_retry: {selection_id, disclosures:[{mode,disclosure_version,disclosure}]}` برگردد. شناسهٔ انتخاب opaque متعلق به BNPL و متن هشدار به معنی مجوز قطعی پرداخت دوباره نیست. متن هشدار انتخاب‌شده را نمایش دهید و فقط پس از تأیید صریح مشتری، `POST /api/v1/payments/{payment_id}/retry` را با `Idempotency-Key` پایدار و بدنهٔ `{"selection_id":"<uuid>","mode":"never_dispatched","disclosure_version":"sep-never-dispatched-v1","retry_confirmed":true}` ارسال کنید. حالت دیگر `unresolved_after_window` و نسخهٔ هشدار `sep-unknown-after-window-v1` است. گذشت زمان مجوز خودکار نیست؛ در پاسخ مبهم همان کلید و بدنه را تکرار کنید. فقط وضعیت ماندگار `succeeded` تأیید تسویهٔ BNPL است، نه پاسخ ۲۰۲ یا ساخت تلاش جایگزین. شناسه‌های داخلی FC در مرورگر منتشر نمی‌شوند.
+
+فرمان عمومی Release وجود ندارد. فقط پس از ثبت شاهد معتبر Release از FC می‌توان ترکیب جدید ساخت.

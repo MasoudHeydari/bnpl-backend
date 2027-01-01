@@ -4,7 +4,6 @@ import (
 	"net/http"
 
 	"github.com/gin-gonic/gin"
-
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/contractuc"
 )
@@ -12,10 +11,10 @@ import (
 // Cancel handles POST /api/v1/contracts/:contract_id/cancel.
 //
 //	@Summary		Start contract cancellation
-//	@Description	Starts cancellation of an active BNPL contract owned by the authenticated customer (active → canceling).
+//	@Description	New cancellation is deferred and returns 503 for an active contract owned by the authenticated customer.
 //	@Description	x-auth-subject-id is the stable Identity Service subject ID (customer_profiles.external_subject_id). Do not send customer identity in path or body.
 //	@Description	Financial Core remains authoritative for canceling → canceled. This endpoint never marks a contract canceled.
-//	@Description	Requires Idempotency-Key. A new request returns 202 only after Financial Core synchronously accepts the cancellation for processing; temporary handoff failures return 503 while durable retry remains scheduled. Exact replay returns 200.
+//	@Description	Requires Idempotency-Key. Exact replay of an existing cancellation remains available and returns 200.
 //	@Tags			Contracts
 //	@Accept			json
 //	@Produce		json

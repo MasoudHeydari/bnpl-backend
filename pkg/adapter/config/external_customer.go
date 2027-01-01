@@ -8,9 +8,11 @@ import (
 	"strings"
 	"time"
 
-	customerext "github.com/parstis/bnpl-backend/pkg/adapter/external/customer"
-	customergrpc "github.com/parstis/bnpl-backend/pkg/adapter/external/customer/grpc"
-	customernoop "github.com/parstis/bnpl-backend/pkg/adapter/external/customer/noop"
+	"google.golang.org/grpc"
+
+	customerext "github.com/parstis/bnpl-backend/pkg/adapter/external/services/customer"
+	customergrpc "github.com/parstis/bnpl-backend/pkg/adapter/external/services/customer/grpc"
+	customernoop "github.com/parstis/bnpl-backend/pkg/adapter/external/services/customer/noop"
 	"github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/grpcclient"
 	"github.com/parstis/bnpl-backend/pkg/core/circuitbreaker"
 	extcustomer "github.com/parstis/bnpl-backend/pkg/core/external/customer"
@@ -21,6 +23,9 @@ import (
 // ExternalCustomer configures the Customer Reference Service integration used
 // by Partner checkout for mobile → external customer_id resolution.
 type ExternalCustomer struct {
+	// Fake configures the development-only fixture-backed provider.
+	Fake ExternalFake `yaml:"fake"`
+
 	// Provider selects the Customer Reference Service client implementation.
 	Provider string `yaml:"provider"`
 
@@ -75,21 +80,34 @@ type ExternalCustomerGRPCTLS struct {
 func (c *Config) NewExternalCustomerClient(
 	breaker circuitbreaker.CircuitBreaker,
 	logger log.Logger,
-) (extcustomer.Resolver, io.Closer, error) {
-	return c.External.Customer.newClient(breaker, logger)
+	options ...grpc.DialOption,
+) (extcustomer.ReferenceResolver, io.Closer, error) {
+	if c.External.Customer.Provider == string(customerext.FakeProvider) {
+		path, err := c.externalFakePath(c.External.Customer.Fake)
+		if err != nil {
+			return nil, nil, err
+		}
+
+		client, err := newCustomerFake(path)
+
+		return client, nil, err
+	}
+
+	return c.External.Customer.newClient(breaker, logger, options...)
 }
 
 func (e ExternalCustomer) newClient(
 	breaker circuitbreaker.CircuitBreaker,
 	logger log.Logger,
-) (extcustomer.Resolver, io.Closer, error) {
+	options ...grpc.DialOption,
+) (extcustomer.ReferenceResolver, io.Closer, error) {
 	const op = "config.ExternalCustomer.newClient"
 
 	provider := customerext.Provider(e.Provider)
 
 	switch provider {
 	case customerext.GRPCProvider:
-		return e.newGRPCClient(breaker, logger)
+		return e.newGRPCClient(breaker, logger, options...)
 
 	case customerext.NoopProvider:
 		return customernoop.New(), nil, nil
@@ -102,7 +120,8 @@ func (e ExternalCustomer) newClient(
 func (e ExternalCustomer) newGRPCClient(
 	breaker circuitbreaker.CircuitBreaker,
 	logger log.Logger,
-) (extcustomer.Resolver, io.Closer, error) {
+	options ...grpc.DialOption,
+) (extcustomer.ReferenceResolver, io.Closer, error) {
 	const op = "config.ExternalCustomer.newGRPCClient"
 
 	if strings.TrimSpace(e.GRPC.Address) == "" {
@@ -114,7 +133,7 @@ func (e ExternalCustomer) newGRPCClient(
 		CertFile:   e.GRPC.TLS.CertFile,
 		KeyFile:    e.GRPC.TLS.KeyFile,
 		ServerName: e.GRPC.TLS.ServerName,
-	})
+	}, options...)
 	if err != nil {
 		return nil, nil, fmt.Errorf("%s: initialize external customer grpc client: %w", op, err)
 	}
@@ -148,6 +167,9 @@ func (e ExternalCustomer) validate(env model.RuntimeEnvironment) error {
 	provider := customerext.Provider(e.Provider)
 
 	switch provider {
+	case customerext.FakeProvider:
+		return e.Fake.validate(env)
+
 	case customerext.NoopProvider:
 		if isProductionMode(env) {
 			return fmt.Errorf("%s: external customer provider \"noop\" is not allowed in production", op)

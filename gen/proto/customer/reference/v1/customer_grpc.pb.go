@@ -19,8 +19,10 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	CustomerReferenceService_ResolveCustomerByMobile_FullMethodName = "/parstis.customer.reference.v1.CustomerReferenceService/ResolveCustomerByMobile"
-	CustomerReferenceService_GetCustomer_FullMethodName             = "/parstis.customer.reference.v1.CustomerReferenceService/GetCustomer"
+	CustomerReferenceService_GetNotificationContact_FullMethodName   = "/parstis.customer.reference.v1.CustomerReferenceService/GetNotificationContact"
+	CustomerReferenceService_ResolveCustomerByMobile_FullMethodName  = "/parstis.customer.reference.v1.CustomerReferenceService/ResolveCustomerByMobile"
+	CustomerReferenceService_ResolveCustomerBySubject_FullMethodName = "/parstis.customer.reference.v1.CustomerReferenceService/ResolveCustomerBySubject"
+	CustomerReferenceService_GetCustomer_FullMethodName              = "/parstis.customer.reference.v1.CustomerReferenceService/GetCustomer"
 )
 
 // CustomerReferenceServiceClient is the client API for CustomerReferenceService service.
@@ -30,7 +32,14 @@ const (
 // Customer-facing reference for services that must not see Identity subject ids.
 // Caller identity comes from mTLS, not from these messages.
 type CustomerReferenceServiceClient interface {
+	// Notification-only operation, separately enabled and authorized. Resolves current
+	// verified Identity contact; never returns a subject id or profile metadata.
+	// This authenticates the calling service, not the underlying BNPL sending decision.
+	GetNotificationContact(ctx context.Context, in *GetCustomerRequest, opts ...grpc.CallOption) (*GetNotificationContactResponse, error)
 	ResolveCustomerByMobile(ctx context.Context, in *ResolveCustomerByMobileRequest, opts ...grpc.CallOption) (*ResolveCustomerByMobileResponse, error)
+	// BNPL workload only (mTLS). BNPL must derive subject_id from its verified
+	// ingress principal and authorize the user operation before this read.
+	ResolveCustomerBySubject(ctx context.Context, in *ResolveCustomerBySubjectRequest, opts ...grpc.CallOption) (*ResolveCustomerBySubjectResponse, error)
 	GetCustomer(ctx context.Context, in *GetCustomerRequest, opts ...grpc.CallOption) (*GetCustomerResponse, error)
 }
 
@@ -42,10 +51,30 @@ func NewCustomerReferenceServiceClient(cc grpc.ClientConnInterface) CustomerRefe
 	return &customerReferenceServiceClient{cc}
 }
 
+func (c *customerReferenceServiceClient) GetNotificationContact(ctx context.Context, in *GetCustomerRequest, opts ...grpc.CallOption) (*GetNotificationContactResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GetNotificationContactResponse)
+	err := c.cc.Invoke(ctx, CustomerReferenceService_GetNotificationContact_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *customerReferenceServiceClient) ResolveCustomerByMobile(ctx context.Context, in *ResolveCustomerByMobileRequest, opts ...grpc.CallOption) (*ResolveCustomerByMobileResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(ResolveCustomerByMobileResponse)
 	err := c.cc.Invoke(ctx, CustomerReferenceService_ResolveCustomerByMobile_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *customerReferenceServiceClient) ResolveCustomerBySubject(ctx context.Context, in *ResolveCustomerBySubjectRequest, opts ...grpc.CallOption) (*ResolveCustomerBySubjectResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ResolveCustomerBySubjectResponse)
+	err := c.cc.Invoke(ctx, CustomerReferenceService_ResolveCustomerBySubject_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -69,7 +98,14 @@ func (c *customerReferenceServiceClient) GetCustomer(ctx context.Context, in *Ge
 // Customer-facing reference for services that must not see Identity subject ids.
 // Caller identity comes from mTLS, not from these messages.
 type CustomerReferenceServiceServer interface {
+	// Notification-only operation, separately enabled and authorized. Resolves current
+	// verified Identity contact; never returns a subject id or profile metadata.
+	// This authenticates the calling service, not the underlying BNPL sending decision.
+	GetNotificationContact(context.Context, *GetCustomerRequest) (*GetNotificationContactResponse, error)
 	ResolveCustomerByMobile(context.Context, *ResolveCustomerByMobileRequest) (*ResolveCustomerByMobileResponse, error)
+	// BNPL workload only (mTLS). BNPL must derive subject_id from its verified
+	// ingress principal and authorize the user operation before this read.
+	ResolveCustomerBySubject(context.Context, *ResolveCustomerBySubjectRequest) (*ResolveCustomerBySubjectResponse, error)
 	GetCustomer(context.Context, *GetCustomerRequest) (*GetCustomerResponse, error)
 	mustEmbedUnimplementedCustomerReferenceServiceServer()
 }
@@ -81,8 +117,14 @@ type CustomerReferenceServiceServer interface {
 // pointer dereference when methods are called.
 type UnimplementedCustomerReferenceServiceServer struct{}
 
+func (UnimplementedCustomerReferenceServiceServer) GetNotificationContact(context.Context, *GetCustomerRequest) (*GetNotificationContactResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetNotificationContact not implemented")
+}
 func (UnimplementedCustomerReferenceServiceServer) ResolveCustomerByMobile(context.Context, *ResolveCustomerByMobileRequest) (*ResolveCustomerByMobileResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method ResolveCustomerByMobile not implemented")
+}
+func (UnimplementedCustomerReferenceServiceServer) ResolveCustomerBySubject(context.Context, *ResolveCustomerBySubjectRequest) (*ResolveCustomerBySubjectResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ResolveCustomerBySubject not implemented")
 }
 func (UnimplementedCustomerReferenceServiceServer) GetCustomer(context.Context, *GetCustomerRequest) (*GetCustomerResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method GetCustomer not implemented")
@@ -109,6 +151,24 @@ func RegisterCustomerReferenceServiceServer(s grpc.ServiceRegistrar, srv Custome
 	s.RegisterService(&CustomerReferenceService_ServiceDesc, srv)
 }
 
+func _CustomerReferenceService_GetNotificationContact_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetCustomerRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(CustomerReferenceServiceServer).GetNotificationContact(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: CustomerReferenceService_GetNotificationContact_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(CustomerReferenceServiceServer).GetNotificationContact(ctx, req.(*GetCustomerRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _CustomerReferenceService_ResolveCustomerByMobile_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(ResolveCustomerByMobileRequest)
 	if err := dec(in); err != nil {
@@ -123,6 +183,24 @@ func _CustomerReferenceService_ResolveCustomerByMobile_Handler(srv interface{}, 
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(CustomerReferenceServiceServer).ResolveCustomerByMobile(ctx, req.(*ResolveCustomerByMobileRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _CustomerReferenceService_ResolveCustomerBySubject_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ResolveCustomerBySubjectRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(CustomerReferenceServiceServer).ResolveCustomerBySubject(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: CustomerReferenceService_ResolveCustomerBySubject_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(CustomerReferenceServiceServer).ResolveCustomerBySubject(ctx, req.(*ResolveCustomerBySubjectRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -153,8 +231,16 @@ var CustomerReferenceService_ServiceDesc = grpc.ServiceDesc{
 	HandlerType: (*CustomerReferenceServiceServer)(nil),
 	Methods: []grpc.MethodDesc{
 		{
+			MethodName: "GetNotificationContact",
+			Handler:    _CustomerReferenceService_GetNotificationContact_Handler,
+		},
+		{
 			MethodName: "ResolveCustomerByMobile",
 			Handler:    _CustomerReferenceService_ResolveCustomerByMobile_Handler,
+		},
+		{
+			MethodName: "ResolveCustomerBySubject",
+			Handler:    _CustomerReferenceService_ResolveCustomerBySubject_Handler,
 		},
 		{
 			MethodName: "GetCustomer",

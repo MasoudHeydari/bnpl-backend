@@ -1,0 +1,32 @@
+# Financial browser pages and provider callbacks. Financial owns the
+# session/callback token and verification. Do not retry callbacks here.
+- name: financial_payment_session
+  match:
+    safe_regex:
+      regex: '^/api/v1/payment-sessions/[^/]+(?:/(?:success|failed|cancelled))?$'
+    headers:
+      - name: ":method"
+        string_match:
+          safe_regex:
+            regex: "^(GET|OPTIONS)$"
+  route:
+    cluster: financial_service
+    timeout: 30s
+- name: financial_payment_callback
+  match:
+    safe_regex:
+      regex: '^/api/v1/payment-callbacks/[^/]+$'
+    headers:
+      - name: ":method"
+        string_match:
+          safe_regex:
+            regex: "^(GET|POST)$"
+  route:
+    cluster: financial_service
+    timeout: 30s
+- name: financial_payout_destinations
+  match:
+    path_separated_prefix: "/api/v1/payout-destinations"
+  route:
+    cluster: financial_service
+    timeout: 30s

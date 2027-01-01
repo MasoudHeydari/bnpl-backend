@@ -434,6 +434,12 @@ WHERE id = ANY($4)
 }
 
 // CountUnpaidCustomerDebitChargesByContractID counts unpaid customer debit charges on contract installments.
+const unpaidCustomerDebitChargesByContract = `
+  AND ic.payer_type = $2
+  AND ic.charge_type NOT IN ($3, $4)
+  AND ic.charge_status IN ($5, $6)
+`
+
 func CountUnpaidCustomerDebitChargesByContractID[Q postgres.Queryer](
 	ctx context.Context,
 	q Q,
@@ -443,11 +449,7 @@ func CountUnpaidCustomerDebitChargesByContractID[Q postgres.Queryer](
 SELECT COUNT(*) AS count
 FROM installment_charges ic
 INNER JOIN installments i ON i.id = ic.installment_id
-WHERE i.contract_id = $1
-  AND ic.payer_type = $2
-  AND ic.charge_type NOT IN ($3, $4)
-  AND ic.charge_status IN ($5, $6)
-`
+WHERE i.contract_id = $1` + unpaidCustomerDebitChargesByContract
 
 	type result struct {
 		Count int64 `db:"count"`
@@ -502,4 +504,12 @@ FOR UPDATE
 
 func LockByInstallmentIDs[Q postgres.Queryer](ctx context.Context, q Q, ids []model.InstallmentID) ([]model.InstallmentCharge, error) {
 	return postgres.QueryAll[model.InstallmentCharge](ctx, q, "lock installment charges", `SELECT`+installmentChargeColumns+` FROM installment_charges WHERE installment_id=ANY($1::uuid[]) ORDER BY id FOR UPDATE`, ids)
+}
+
+// CancelUnpaidByContractID retires only the unsettled charge components of the locked schedule.
+func CancelUnpaidByContractID[Q postgres.Queryer](ctx context.Context, q Q, id model.ContractID, at time.Time) (int64, error) {
+	if err := postgres.RequiredTime("updated_at", at); err != nil {
+		return 0, err
+	}
+	return q.Exec(ctx, `UPDATE installment_charges c SET charge_status='canceled', updated_at=$2 FROM installments i WHERE c.installment_id=i.id AND i.contract_id=$1 AND i.status IN ('scheduled','due','overdue') AND c.charge_status IN ('offered','applied')`, id, at.UTC())
 }

@@ -31,6 +31,9 @@ for environment in development production; do
 		docker run --rm --entrypoint /bin/sh "$image" -c \
 			"test -x ./$binary && test ! -e ./$other && test -f configs/$kind.yaml && test ! -e .env && test ! -e .pgpass && test \"\$(id -u)\" -ne 0"
 		docker run --rm --entrypoint "./$binary" "$image" --help >/dev/null
+		if [ "$environment" = production ]; then
+			docker run --rm --entrypoint /bin/sh "$image" -c 'test ! -e configs/fakes'
+		fi
 		if [ "$kind" = runtime ]; then
 			docker run --rm --entrypoint /bin/sh "$image" -c 'test ! -e configs/dbadmin.yaml && test ! -e assets/db'
 			if docker run --rm --entrypoint ./bnpl "$image" db >/dev/null 2>&1; then

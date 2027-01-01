@@ -36,6 +36,10 @@ func (uc *UseCase) Rotate(ctx context.Context, input RotateInput) (RotateOutput,
 		return RotateOutput{}, merchantIDRequiredError()
 	}
 
+	if input.ExternalOutletID.IsZero() {
+		return RotateOutput{}, outletIDRequiredError()
+	}
+
 	err := validateIdempotencyKey(input.IdempotencyKey)
 	if err != nil {
 		return RotateOutput{}, err
@@ -56,9 +60,25 @@ func (uc *UseCase) Rotate(ctx context.Context, input RotateInput) (RotateOutput,
 			return conn.Tx(
 				ctx,
 				func(ctx context.Context, tx repo.Tx) error {
+					outletQ := uc.merchantOutlet.Tx(tx)
 					terminalQ := uc.merchantTerminal.Tx(tx)
 
-					terminal, err := terminalQ.LockByMerchantID(ctx, input.ExternalMerchantID)
+					outlet, err := outletQ.LockByOutletID(ctx, input.ExternalOutletID)
+					if err != nil {
+						if cerr.IsCode(err, cerr.CodeResourceNotFound) {
+							return outletNotFoundError(err)
+						}
+
+						return fmt.Errorf("%s: lock outlet: %w", op, err)
+					}
+
+					if outlet.ExternalMerchantID != input.ExternalMerchantID {
+						return outletOwnershipError(
+							fmt.Errorf("%s: outlet does not belong to merchant", op),
+						)
+					}
+
+					terminal, err := terminalQ.LockByOutletID(ctx, outlet.ID)
 					if err != nil {
 						if cerr.IsCode(err, cerr.CodeResourceNotFound) {
 							return terminalNotFoundError(err)
@@ -340,4 +360,52 @@ func (uc *UseCase) rotateCredentials(
 		ExpiresAt:          expiresAt,
 		Replayed:           false,
 	}, nil
+}
+
+// RotateInput describes a credential rotation for the authenticated outlet's
+// terminal.
+type RotateInput struct {
+	// ExternalMerchantID is the merchant taken from the gateway auth subject.
+	ExternalMerchantID model.ExternalMerchantID
+
+	// ExternalOutletID is the outlet that owns the terminal.
+	ExternalOutletID model.ExternalOutletID
+
+	// GracePeriod is how long the previous credential stays accepted. Nil
+	// selects Config.DefaultGrace; zero retires the previous credential at once.
+	GracePeriod *time.Duration
+
+	// IdempotencyKey makes retries return the same new API key.
+	IdempotencyKey string
+}
+
+// RotateOutput carries the new credential and its plaintext API key.
+type RotateOutput struct {
+	// ExternalMerchantID is the owning merchant.
+	ExternalMerchantID model.ExternalMerchantID
+
+	// TerminalID is the public terminal identifier.
+	TerminalID model.TerminalID
+
+	// CredentialID identifies the new credential.
+	CredentialID model.MerchantTerminalCredentialID
+
+	// CredentialVersion is the version of the new credential.
+	CredentialVersion int64
+
+	// APIKey is the plaintext API key, shown once at rotation (and idempotent
+	// replay inside the delivery TTL). Callers must store it; Get never returns it.
+	APIKey string
+
+	// ActivatedAt is when the new credential became active.
+	ActivatedAt time.Time
+
+	// Retiring describes the superseded credential, when one is still retiring.
+	Retiring *RetiringCredential
+
+	// ExpiresAt is when the key can no longer be replayed to an idempotent retry.
+	ExpiresAt time.Time
+
+	// Replayed reports that the key came from an earlier identical request.
+	Replayed bool
 }

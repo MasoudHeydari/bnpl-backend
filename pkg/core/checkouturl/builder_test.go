@@ -8,7 +8,7 @@ import (
 
 	"github.com/parstis/bnpl-backend/pkg/core/checkouturl"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
-	checkoutorigin "github.com/parstis/bnpl-backend/pkg/core/policy/checkoutorigin"
+	checkoutorigin "github.com/parstis/bnpl-backend/pkg/core/policy/staticpolicy/checkoutorigin"
 )
 
 func TestBuilder_Checkout(t *testing.T) {

@@ -147,12 +147,12 @@ func TestListUnpaidInstallments_OrdersByDueAtAndBuildsDueAtCursor(t *testing.T) 
 		ListDueUnpaidByCustomerID(testifymock.Anything, profileID, testifymock.Anything).
 		Return([]model.Installment{row1}, nil)
 	installmentQ.EXPECT().
-		ListNextPayablePerContractByCustomerID(testifymock.Anything, profileID).
-		Return([]model.Installment{row1}, nil)
+		ListCollectionsObligationsByCustomerID(testifymock.Anything, profileID).
+		Return([]repo.CollectionsObligation{{Installment: row1}, {Installment: row2}}, nil)
 
 	paymentAttempt.EXPECT().Tx(testifymock.Anything).Return(paymentAttemptQ)
 	paymentAttemptQ.EXPECT().
-		ListInstallmentIDsWithNonTerminalAttempts(testifymock.Anything, profileID, testifymock.Anything).
+		ListInstallmentIDsWithUnresolvedRepayment(testifymock.Anything, profileID, testifymock.Anything).
 		Return(nil, nil)
 
 	installmentCharge.EXPECT().Tx(testifymock.Anything).Return(installmentChargeQ)

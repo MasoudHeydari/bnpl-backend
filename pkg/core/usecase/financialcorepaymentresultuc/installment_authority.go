@@ -63,7 +63,6 @@ func (uc *UseCase) resolveAuthoritativeInstallmentResult(
 				strings.TrimSpace(*loaded.FinancialPaymentIntentID) != paymentIntentID {
 				return cerr.Conflict(
 					fmt.Errorf("%s: payment attempt already has a different financial payment intent", op),
-					map[string]any{"payment_attempt_id": loaded.ID, "payment_intent_id": paymentIntentID},
 				)
 			}
 
@@ -78,7 +77,6 @@ func (uc *UseCase) resolveAuthoritativeInstallmentResult(
 	if attempt.Purpose != model.InstallmentRepaymentFinancialCorePaymentPurpose {
 		return ProcessInput{}, cerr.Conflict(
 			fmt.Errorf("%s: payment intent is not an installment-repayment attempt", op),
-			map[string]any{"payment_intent_id": paymentIntentID},
 		)
 	}
 
@@ -96,7 +94,6 @@ func (uc *UseCase) resolveAuthoritativeInstallmentResult(
 	if strings.TrimSpace(status.PaymentIntentID) != paymentIntentID {
 		return ProcessInput{}, cerr.Conflict(
 			fmt.Errorf("%s: Financial Core returned a different payment intent id", op),
-			map[string]any{"payment_intent_id": paymentIntentID},
 		)
 	}
 
@@ -108,7 +105,7 @@ func (uc *UseCase) resolveAuthoritativeInstallmentResult(
 
 	switch status.Status {
 	case extcheckoutpayment.RequiresActionPaymentStatus, extcheckoutpayment.ProcessingPaymentStatus:
-		return ProcessInput{}, fmt.Errorf("%s: Financial Core installment payment is still %s", op, status.Status)
+		return ProcessInput{}, fmt.Errorf("%s: %w (%s)", op, ErrPaymentStillInFlight, status.Status)
 
 	case extcheckoutpayment.SucceededPaymentStatus:
 		if status.AmountMinor <= 0 || status.CompletedAt.IsZero() {

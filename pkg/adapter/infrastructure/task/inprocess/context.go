@@ -2,31 +2,26 @@ package inprocess
 
 import "context"
 
-// mergeContexts returns a context canceled when either parent is canceled.
-// context.AfterFunc registrations are stopped by the returned cancel function,
-// so short-lived task executions do not leave watcher goroutines behind.
-func mergeContexts(parents ...context.Context) (context.Context, context.CancelFunc) {
-	merged, cancel := context.WithCancel(context.Background())
-	stops := make([]func() bool, 0, len(parents))
+// mergeContexts preserves the dispatched caller's values and deadline while
+// tying the execution to the process lifetime. Canceling either parent stops
+// the job; an earlier runtime deadline bounds execution as well.
+func mergeContexts(runtimeCtx, callerCtx context.Context) (context.Context, context.CancelFunc) {
+	deadline, hasDeadline := runtimeCtx.Deadline()
+	var merged context.Context
+	var cancel context.CancelFunc
+	if hasDeadline {
+		merged, cancel = context.WithDeadline(callerCtx, deadline)
+	} else {
+		merged, cancel = context.WithCancel(callerCtx)
+	}
 
-	for _, parent := range parents {
-		if parent == nil {
-			continue
-		}
-
-		if parent.Err() != nil {
-			cancel()
-			break
-		}
-
-		stops = append(stops, context.AfterFunc(parent, cancel))
+	stop := context.AfterFunc(runtimeCtx, cancel)
+	if runtimeCtx.Err() != nil {
+		cancel()
 	}
 
 	return merged, func() {
-		for _, stop := range stops {
-			stop()
-		}
-
+		stop()
 		cancel()
 	}
 }

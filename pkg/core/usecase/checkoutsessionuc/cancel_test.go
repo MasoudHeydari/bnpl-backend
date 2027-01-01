@@ -24,12 +24,10 @@ func TestCancelByToken_ProcessingWithUnresolvedPaymentBlocks(t *testing.T) {
 
 	h.sessionCQ.EXPECT().GetByPublicToken(h.ctx, h.publicToken).Return(session, nil).Once()
 	h.sessionTx.EXPECT().LockByID(h.ctx, h.sessionID).Return(session, nil).Once()
-	// terminateCheckoutSafelyTx locks again inside the same transaction.
-	h.sessionTx.EXPECT().LockByID(h.ctx, h.sessionID).Return(session, nil).Once()
 	h.contractTx.EXPECT().LockByID(h.ctx, h.contractID).Return(model.Contract{
 		ID:     h.contractID,
 		Status: model.PaymentPendingContractStatus,
-	}, nil).Once()
+	}, nil).Twice()
 
 	attempt := model.PaymentAttempt{
 		ID:    h.attemptID,
@@ -63,7 +61,6 @@ func TestCancelByToken_ConfirmingWithPreparedContractBlocks(t *testing.T) {
 
 	session := h.confirmingSession()
 	h.sessionCQ.EXPECT().GetByPublicToken(h.ctx, h.publicToken).Return(session, nil).Once()
-	h.sessionTx.EXPECT().LockByID(h.ctx, h.sessionID).Return(session, nil).Once()
 	h.sessionTx.EXPECT().LockByID(h.ctx, h.sessionID).Return(session, nil).Once()
 	h.contractTx.EXPECT().
 		GetByDecisionID(h.ctx, h.decisionID).
@@ -123,7 +120,7 @@ func TestCancelByToken_OpenSessionIsCanceledWithCanceledEvent(t *testing.T) {
 	output, err := h.uc.CancelByToken(h.ctx, CancelByTokenInput{Token: h.publicToken})
 	require.NoError(t, err)
 	require.Equal(t, model.CanceledCheckoutSessionStatus, output.Session.Status)
-	require.Contains(t, output.ReturnURL, "checkout_session_id="+h.publicToken.String())
+	require.Contains(t, output.ReturnURL, "checkout_session_token="+h.publicToken.String())
 }
 
 func TestCancelByToken_OpenWithSafeContractTerminates(t *testing.T) {
@@ -140,14 +137,13 @@ func TestCancelByToken_OpenWithSafeContractTerminates(t *testing.T) {
 
 	h.sessionCQ.EXPECT().GetByPublicToken(h.ctx, h.publicToken).Return(session, nil).Once()
 	h.sessionTx.EXPECT().LockByID(h.ctx, h.sessionID).Return(session, nil).Once()
-	h.sessionTx.EXPECT().LockByID(h.ctx, h.sessionID).Return(session, nil).Once()
 
 	contractRow := model.Contract{
 		ID:         h.contractID,
 		Status:     model.PaymentPendingContractStatus,
 		DecisionID: h.decisionID,
 	}
-	h.contractTx.EXPECT().LockByID(h.ctx, h.contractID).Return(contractRow, nil).Once()
+	h.contractTx.EXPECT().LockByID(h.ctx, h.contractID).Return(contractRow, nil).Twice()
 	h.attemptTx.EXPECT().
 		GetByContractIDAndPurposeWithItems(
 			h.ctx,

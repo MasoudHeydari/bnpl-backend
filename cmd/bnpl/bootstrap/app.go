@@ -8,13 +8,14 @@ import (
 
 	"github.com/parstis/bnpl-backend/pkg/adapter/config"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/invariants"
-	adapterbotmessage "github.com/parstis/bnpl-backend/pkg/adapter/external/botmessage"
+	adapterbotmessage "github.com/parstis/bnpl-backend/pkg/adapter/external/thirdparty/botmessage"
 	"github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/messaging/consumers"
 	"github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/task/jobs"
 	corebotmessage "github.com/parstis/bnpl-backend/pkg/core/external/botmessage"
 	"github.com/parstis/bnpl-backend/pkg/core/log"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 	coretask "github.com/parstis/bnpl-backend/pkg/core/task"
+	"github.com/parstis/bnpl-backend/pkg/core/trace"
 )
 
 // App is the composition root for one BNPL process: configuration, shared
@@ -176,8 +177,15 @@ func (a *App) RegisterTasks() error {
 		a.UseCases.MerchantTerminal,
 		a.UseCases.RepaymentReminder,
 		a.UseCases.Collections,
-	).WithRepaymentBatch(a.UseCases.RepaymentBatch)
+	).
+		WithRepaymentBatch(a.UseCases.RepaymentBatch).
+		WithCreditRequests(a.UseCases.CustomerCredit, a.Infrastructure.Trace).
+		WithMerchantReference(a.UseCases.MerchantReference).
+		WithMerchantSettlement(a.UseCases.MerchantSettlement, a.UseCases.SettlementLifecycle, a.Infrastructure.Trace).
+		WithMerchantPaymentLink(a.UseCases.MerchantPaymentLink).
+		WithMerchantOnboardingContinuation(a.ProcessMerchantOnboardingContinuations)
 
+	traceProvider := a.Infrastructure.Trace
 	for _, entry := range taskDefinitions {
 		newTask := coretask.Task{
 			Name:          entry.Name,
@@ -197,8 +205,17 @@ func (a *App) RegisterTasks() error {
 				return fmt.Errorf("%s: resolve job for task %q: %w", op, entry.Name, err)
 			}
 
+			if traceProvider == nil {
+				return fmt.Errorf("%s: trace provider is required for task %q", op, entry.Name)
+			}
+
 			newTask.Trigger = trigger
-			newTask.Job = job
+			// Register the same execution boundary for in-process dispatch,
+			// scheduled runs and Temporal activities. Generate identifiers at
+			// execution time rather than reusing a bootstrap-time context.
+			newTask.Job = func(ctx context.Context) error {
+				return job(trace.EnsureWorkerIdentifiers(ctx, traceProvider))
+			}
 		}
 
 		// Disabled definitions are intentionally newTask as metadata too.

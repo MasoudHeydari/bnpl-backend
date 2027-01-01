@@ -63,15 +63,19 @@ func (id *MerchantReturnDestinationID) Scan(src any) error {
 // Value implements driver.Valuer.
 func (id MerchantReturnDestinationID) Value() (driver.Value, error) { return uuid.UUID(id).Value() }
 
-// MerchantReturnDestination is a return URL registered for a merchant during
+// MerchantReturnDestination is a return URL registered for an outlet during
 // onboarding or configuration.
 //
 // Checkout requests select a destination by symbolic name only. BNPL never
 // accepts an arbitrary return URL from a checkout request, which is what keeps
-// the hosted handoff free of open-redirect exposure.
+// the hosted handoff free of open-redirect exposure. Destinations are
+// outlet-scoped; Partner mutations apply only to the authenticated outlet.
 type MerchantReturnDestination struct {
 	// ID uniquely identifies this return destination.
 	ID MerchantReturnDestinationID `db:"id" json:"id"`
+
+	// MerchantOutletID is the owning outlet (merchant_outlets.id).
+	MerchantOutletID MerchantOutletID `db:"merchant_outlet_id" json:"merchant_outlet_id"`
 
 	// ExternalMerchantID is the owning external merchant identity
 	// (merchant_profiles.external_merchant_id).

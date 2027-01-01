@@ -64,6 +64,42 @@ func New(
 ) (*UseCase, error) {
 	const op = "financialcorepaymentresultuc.New"
 
+	if pool == nil {
+		return nil, fmt.Errorf("%s: pool is required", op)
+	}
+
+	if inbox == nil {
+		return nil, fmt.Errorf("%s: inbox repository is required", op)
+	}
+
+	if outbox == nil {
+		return nil, fmt.Errorf("%s: outbox repository is required", op)
+	}
+
+	if paymentAttempt == nil {
+		return nil, fmt.Errorf("%s: payment attempt repository is required", op)
+	}
+
+	if contractRepo == nil {
+		return nil, fmt.Errorf("%s: contract repository is required", op)
+	}
+
+	if installment == nil {
+		return nil, fmt.Errorf("%s: installment repository is required", op)
+	}
+
+	if installmentCharge == nil {
+		return nil, fmt.Errorf("%s: installment charge repository is required", op)
+	}
+
+	if creditAccount == nil {
+		return nil, fmt.Errorf("%s: credit account repository is required", op)
+	}
+
+	if clk == nil {
+		return nil, fmt.Errorf("%s: clock is required", op)
+	}
+
 	if contractUC == nil {
 		return nil, fmt.Errorf("%s: contract use case is required", op)
 	}
@@ -131,4 +167,21 @@ func New(
 		businessMetrics:                      businessMetrics,
 		observer:                             observer,
 	}, nil
+}
+
+// ValidateCollectionsCoordination checks startup wiring before the inbound
+// consumers start. Narrow isolated tests may construct the standalone use
+// case without exercising Collections coordination.
+func (uc *UseCase) ValidateCollectionsCoordination() error {
+	const op = "financialcorepaymentresultuc.ValidateCollectionsCoordination"
+
+	if uc == nil || uc.customerProfile == nil {
+		return fmt.Errorf("%s: customer profile repository is required", op)
+	}
+
+	if uc.reassessCustomer == nil {
+		return fmt.Errorf("%s: collections reassessment is required", op)
+	}
+
+	return nil
 }

@@ -1,25 +1,32 @@
-# Gateway image (Envoy). Build context is ./envoy.
-#
-#   make image
-#   make push-to-hamravesh
-#   make image TAG=v0.1.1
+ROOT := ../..
+RENDER := cd $(ROOT) && go run ./deploy/gateway/tools/render
+HAMRAVESH_OUTPUT := deploy/gateway/hamravesh/envoy/envoy.yaml
+LOCAL_OUTPUT := deploy/gateway/local/envoy/envoy.yaml
 
-.PHONY: help image tag push push-to-hamravesh print-image
+.PHONY: render render-hamravesh render-local check check-local test test-subject-jwt validate validate-local
+render: render-hamravesh render-local
 
-help:
-	@$(MAKE) -C envoy help
+render-hamravesh:
+	$(RENDER) -env hamravesh -out $(HAMRAVESH_OUTPUT)
 
-image:
-	$(MAKE) -C envoy image
+render-local:
+	$(RENDER) -env local -out $(LOCAL_OUTPUT)
 
-tag:
-	$(MAKE) -C envoy tag
+check:
+	$(RENDER) -check -env hamravesh -out $(HAMRAVESH_OUTPUT)
+	$(RENDER) -check -env local -out $(LOCAL_OUTPUT)
 
-push:
-	$(MAKE) -C envoy push
+check-local:
+	$(RENDER) -check -env local -out $(LOCAL_OUTPUT)
 
-push-to-hamravesh:
-	$(MAKE) -C envoy push-to-hamravesh
+test:
+	cd $(ROOT) && go test ./deploy/gateway/tools/render
 
-print-image:
-	$(MAKE) -C envoy print-image
+test-subject-jwt: check
+	bash $(ROOT)/scripts/test/gateway-subject/run_payment_link_jwt.sh
+
+validate: check
+	bash tools/validate.sh "$(if $(CONFIG),$(CONFIG),hamravesh/envoy/envoy.yaml)"
+
+validate-local: check-local
+	bash tools/validate.sh "$(if $(CONFIG),$(CONFIG),local/envoy/envoy.yaml)"

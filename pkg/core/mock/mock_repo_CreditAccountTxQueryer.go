@@ -10,6 +10,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
+	"github.com/parstis/bnpl-backend/pkg/core/repo"
 	mock "github.com/stretchr/testify/mock"
 )
 
@@ -228,6 +229,75 @@ func (_c *CreditAccountTxQueryer_AppendTransaction_Call) Return(creditTransactio
 }
 
 func (_c *CreditAccountTxQueryer_AppendTransaction_Call) RunAndReturn(run func(ctx context.Context, creditAccountID model.CreditAccountID, type_ model.CreditTransactionType, amountMinor uint64, currency model.Currency, reason model.CreditTransactionReason, referenceType model.CreditTransactionReferenceType, referenceID uuid.UUID, occurredAt time.Time, createdAt time.Time) (model.CreditTransaction, error)) *CreditAccountTxQueryer_AppendTransaction_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// ApplyCollectionPrincipal provides a mock function for the type CreditAccountTxQueryer
+func (_mock *CreditAccountTxQueryer) ApplyCollectionPrincipal(ctx context.Context, postings []repo.CollectionInstallmentPosting, paidAt time.Time, updatedAt time.Time) error {
+	ret := _mock.Called(ctx, postings, paidAt, updatedAt)
+
+	if len(ret) == 0 {
+		panic("no return value specified for ApplyCollectionPrincipal")
+	}
+
+	var r0 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, []repo.CollectionInstallmentPosting, time.Time, time.Time) error); ok {
+		r0 = returnFunc(ctx, postings, paidAt, updatedAt)
+	} else {
+		r0 = ret.Error(0)
+	}
+	return r0
+}
+
+// CreditAccountTxQueryer_ApplyCollectionPrincipal_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ApplyCollectionPrincipal'
+type CreditAccountTxQueryer_ApplyCollectionPrincipal_Call struct {
+	*mock.Call
+}
+
+// ApplyCollectionPrincipal is a helper method to define mock.On call
+//   - ctx context.Context
+//   - postings []repo.CollectionInstallmentPosting
+//   - paidAt time.Time
+//   - updatedAt time.Time
+func (_e *CreditAccountTxQueryer_Expecter) ApplyCollectionPrincipal(ctx any, postings any, paidAt any, updatedAt any) *CreditAccountTxQueryer_ApplyCollectionPrincipal_Call {
+	return &CreditAccountTxQueryer_ApplyCollectionPrincipal_Call{Call: _e.mock.On("ApplyCollectionPrincipal", ctx, postings, paidAt, updatedAt)}
+}
+
+func (_c *CreditAccountTxQueryer_ApplyCollectionPrincipal_Call) Run(run func(ctx context.Context, postings []repo.CollectionInstallmentPosting, paidAt time.Time, updatedAt time.Time)) *CreditAccountTxQueryer_ApplyCollectionPrincipal_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 []repo.CollectionInstallmentPosting
+		if args[1] != nil {
+			arg1 = args[1].([]repo.CollectionInstallmentPosting)
+		}
+		var arg2 time.Time
+		if args[2] != nil {
+			arg2 = args[2].(time.Time)
+		}
+		var arg3 time.Time
+		if args[3] != nil {
+			arg3 = args[3].(time.Time)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+			arg3,
+		)
+	})
+	return _c
+}
+
+func (_c *CreditAccountTxQueryer_ApplyCollectionPrincipal_Call) Return(err error) *CreditAccountTxQueryer_ApplyCollectionPrincipal_Call {
+	_c.Call.Return(err)
+	return _c
+}
+
+func (_c *CreditAccountTxQueryer_ApplyCollectionPrincipal_Call) RunAndReturn(run func(ctx context.Context, postings []repo.CollectionInstallmentPosting, paidAt time.Time, updatedAt time.Time) error) *CreditAccountTxQueryer_ApplyCollectionPrincipal_Call {
 	_c.Call.Return(run)
 	return _c
 }
@@ -619,6 +689,74 @@ func (_c *CreditAccountTxQueryer_GetByID_Call) RunAndReturn(run func(ctx context
 	return _c
 }
 
+// GetByIDs provides a mock function for the type CreditAccountTxQueryer
+func (_mock *CreditAccountTxQueryer) GetByIDs(ctx context.Context, ids []model.CreditAccountID) ([]model.CreditAccount, error) {
+	ret := _mock.Called(ctx, ids)
+
+	if len(ret) == 0 {
+		panic("no return value specified for GetByIDs")
+	}
+
+	var r0 []model.CreditAccount
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, []model.CreditAccountID) ([]model.CreditAccount, error)); ok {
+		return returnFunc(ctx, ids)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, []model.CreditAccountID) []model.CreditAccount); ok {
+		r0 = returnFunc(ctx, ids)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).([]model.CreditAccount)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, []model.CreditAccountID) error); ok {
+		r1 = returnFunc(ctx, ids)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// CreditAccountTxQueryer_GetByIDs_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'GetByIDs'
+type CreditAccountTxQueryer_GetByIDs_Call struct {
+	*mock.Call
+}
+
+// GetByIDs is a helper method to define mock.On call
+//   - ctx context.Context
+//   - ids []model.CreditAccountID
+func (_e *CreditAccountTxQueryer_Expecter) GetByIDs(ctx any, ids any) *CreditAccountTxQueryer_GetByIDs_Call {
+	return &CreditAccountTxQueryer_GetByIDs_Call{Call: _e.mock.On("GetByIDs", ctx, ids)}
+}
+
+func (_c *CreditAccountTxQueryer_GetByIDs_Call) Run(run func(ctx context.Context, ids []model.CreditAccountID)) *CreditAccountTxQueryer_GetByIDs_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 []model.CreditAccountID
+		if args[1] != nil {
+			arg1 = args[1].([]model.CreditAccountID)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *CreditAccountTxQueryer_GetByIDs_Call) Return(creditAccounts []model.CreditAccount, err error) *CreditAccountTxQueryer_GetByIDs_Call {
+	_c.Call.Return(creditAccounts, err)
+	return _c
+}
+
+func (_c *CreditAccountTxQueryer_GetByIDs_Call) RunAndReturn(run func(ctx context.Context, ids []model.CreditAccountID) ([]model.CreditAccount, error)) *CreditAccountTxQueryer_GetByIDs_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // GetByLastLimitDecisionID provides a mock function for the type CreditAccountTxQueryer
 func (_mock *CreditAccountTxQueryer) GetByLastLimitDecisionID(ctx context.Context, decisionID model.DecisionID) (model.CreditAccount, error) {
 	ret := _mock.Called(ctx, decisionID)
@@ -819,6 +957,74 @@ func (_c *CreditAccountTxQueryer_LockByID_Call) Return(creditAccount model.Credi
 }
 
 func (_c *CreditAccountTxQueryer_LockByID_Call) RunAndReturn(run func(ctx context.Context, id model.CreditAccountID) (model.CreditAccount, error)) *CreditAccountTxQueryer_LockByID_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// LockByIDs provides a mock function for the type CreditAccountTxQueryer
+func (_mock *CreditAccountTxQueryer) LockByIDs(ctx context.Context, ids []model.CreditAccountID) ([]model.CreditAccount, error) {
+	ret := _mock.Called(ctx, ids)
+
+	if len(ret) == 0 {
+		panic("no return value specified for LockByIDs")
+	}
+
+	var r0 []model.CreditAccount
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, []model.CreditAccountID) ([]model.CreditAccount, error)); ok {
+		return returnFunc(ctx, ids)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, []model.CreditAccountID) []model.CreditAccount); ok {
+		r0 = returnFunc(ctx, ids)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).([]model.CreditAccount)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, []model.CreditAccountID) error); ok {
+		r1 = returnFunc(ctx, ids)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// CreditAccountTxQueryer_LockByIDs_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'LockByIDs'
+type CreditAccountTxQueryer_LockByIDs_Call struct {
+	*mock.Call
+}
+
+// LockByIDs is a helper method to define mock.On call
+//   - ctx context.Context
+//   - ids []model.CreditAccountID
+func (_e *CreditAccountTxQueryer_Expecter) LockByIDs(ctx any, ids any) *CreditAccountTxQueryer_LockByIDs_Call {
+	return &CreditAccountTxQueryer_LockByIDs_Call{Call: _e.mock.On("LockByIDs", ctx, ids)}
+}
+
+func (_c *CreditAccountTxQueryer_LockByIDs_Call) Run(run func(ctx context.Context, ids []model.CreditAccountID)) *CreditAccountTxQueryer_LockByIDs_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 []model.CreditAccountID
+		if args[1] != nil {
+			arg1 = args[1].([]model.CreditAccountID)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *CreditAccountTxQueryer_LockByIDs_Call) Return(creditAccounts []model.CreditAccount, err error) *CreditAccountTxQueryer_LockByIDs_Call {
+	_c.Call.Return(creditAccounts, err)
+	return _c
+}
+
+func (_c *CreditAccountTxQueryer_LockByIDs_Call) RunAndReturn(run func(ctx context.Context, ids []model.CreditAccountID) ([]model.CreditAccount, error)) *CreditAccountTxQueryer_LockByIDs_Call {
 	_c.Call.Return(run)
 	return _c
 }

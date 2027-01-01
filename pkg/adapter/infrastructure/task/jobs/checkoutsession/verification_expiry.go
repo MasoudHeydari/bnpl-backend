@@ -29,6 +29,6 @@ func VerificationExpiry(
 			corelog.Msg("expired due merchant verification windows"),
 		)
 
-		return nil
+		return uc.ProcessPendingFinancingCancellations(ctx)
 	}
 }

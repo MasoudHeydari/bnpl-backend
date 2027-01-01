@@ -1,20 +1,10 @@
 package customerrs
 
 import (
-	"fmt"
 	"net/http"
-	"time"
 
 	"github.com/gin-gonic/gin"
-	"github.com/google/uuid"
-
-	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/pagination"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
-	"github.com/parstis/bnpl-backend/pkg/core/cerr"
-	"github.com/parstis/bnpl-backend/pkg/core/model"
-	corepagination "github.com/parstis/bnpl-backend/pkg/core/pagination"
-	"github.com/parstis/bnpl-backend/pkg/core/permission"
-	"github.com/parstis/bnpl-backend/pkg/core/usecase/customeraccountuc"
 )
 
 // List handles GET /api/v1/contracts.
@@ -79,64 +69,4 @@ func (rs *resource) ListActiveContracts(c *gin.Context) {
 		serdser.SuccessMessageActiveContractsListed,
 		toActiveContractsKeysetPage(output),
 	)
-}
-
-func toListActiveContractsInput(c *gin.Context) (customeraccountuc.ListActiveContractsInput, bool) {
-	const op = "customerrs.toListActiveContractsInput"
-
-	authCtx, ok := permission.FromContext(c.Request.Context())
-	if !ok {
-		serdser.SerErr(c, cerr.Unauthorized(
-			fmt.Errorf("%s: authentication context is missing", op),
-		))
-		return customeraccountuc.ListActiveContractsInput{}, false
-	}
-
-	page, ok := pagination.ParseKeyset(c)
-	if !ok {
-		return customeraccountuc.ListActiveContractsInput{}, false
-	}
-
-	page.Order = corepagination.OrderDesc
-
-	return customeraccountuc.ListActiveContractsInput{
-		ExternalSubjectID: authCtx.SubjectID.AsExternalSubjectID(),
-		Page:              page,
-	}, true
-}
-
-type contractResponse struct {
-	ID                      uuid.UUID                      `json:"id" example:"3fa85f64-5717-4562-b3fc-2c963f66afa6" format:"uuid"`
-	MerchantProfileID       model.MerchantProfileID        `json:"merchant_profile_id" example:"8e1a2b3c-4d5e-4f6a-8b7c-9d0e1f2a3b4c" format:"uuid"`
-	MerchantBranchProfileID *model.MerchantBranchProfileID `json:"merchant_branch_profile_id,omitempty" format:"uuid"`
-	RequestedAmountMinor    uint64                         `json:"requested_amount_minor" example:"150000000"`
-	Currency                model.Currency                 `json:"currency" example:"IRR"`
-	CreditKind              model.CreditKind               `json:"credit_kind" enums:"pay_in_installments,pay_next_month"`
-	RepaymentPlan           model.RepaymentPlanKind        `json:"repayment_plan,omitempty" enums:"pay_in_3,pay_in_4"`
-	InstallmentCount        int                            `json:"installment_count" example:"4"`
-	Status                  model.ContractStatus           `json:"status" example:"active" enums:"active,canceling"`
-	CreatedAt               time.Time                      `json:"created_at" example:"2026-08-09T12:00:00Z"`
-}
-
-func toActiveContractsKeysetPage(output customeraccountuc.ListActiveContractsOutput) corepagination.KeysetPage[contractResponse] {
-	items := make([]contractResponse, 0, len(output.Contracts))
-	for _, item := range output.Contracts {
-		items = append(items, contractResponse{
-			ID:                      item.ID.UUID(),
-			MerchantProfileID:       item.MerchantProfileID,
-			MerchantBranchProfileID: item.MerchantBranchProfileID,
-			RequestedAmountMinor:    item.RequestedAmountMinor,
-			Currency:                item.Currency,
-			CreditKind:              item.CreditKind,
-			RepaymentPlan:           item.RepaymentPlan,
-			InstallmentCount:        item.InstallmentCount,
-			Status:                  item.Status,
-			CreatedAt:               item.CreatedAt,
-		})
-	}
-
-	return corepagination.KeysetPage[contractResponse]{
-		Data: items,
-		Meta: output.Page,
-	}
 }

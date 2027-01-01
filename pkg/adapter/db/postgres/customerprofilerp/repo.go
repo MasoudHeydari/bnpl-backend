@@ -48,6 +48,11 @@ func (q connQueryer) ExistsByExternalCustomerID(ctx context.Context, externalCus
 	return ExistsByExternalCustomerID(ctx, q.Conn, externalCustomerID)
 }
 
+// MatchesNationalCode checks the immutable legal-person binding.
+func (q connQueryer) MatchesNationalCode(ctx context.Context, customerID model.CustomerID, nationalCode string) (bool, error) {
+	return matchesNationalCode(ctx, q.Conn, customerID, nationalCode)
+}
+
 // GetByExternalSubjectID returns the BNPL profile for an Identity Service subject.
 func (q connQueryer) GetByExternalSubjectID(ctx context.Context, externalSubjectID model.ExternalSubjectID) (model.CustomerProfile, error) {
 	return GetByExternalSubjectID(ctx, q.Conn, externalSubjectID)
@@ -62,6 +67,10 @@ type txQueryer struct {
 	*postgres.Tx
 }
 
+func (q txQueryer) MatchesNationalCode(ctx context.Context, customerID model.CustomerID, nationalCode string) (bool, error) {
+	return matchesNationalCode(ctx, q.Tx, customerID, nationalCode)
+}
+
 // Verify txQueryer implements the core customer profile transaction queryer contract.
 var _ repo.CustomerProfileTxQueryer = (*txQueryer)(nil)
 
@@ -74,6 +83,7 @@ func (q txQueryer) Create(
 	status model.CustomerStatus,
 	createdAt time.Time,
 	updatedAt time.Time,
+	nationalCode string,
 ) (model.CustomerProfile, error) {
 	return Create(
 		ctx,
@@ -84,6 +94,7 @@ func (q txQueryer) Create(
 		status,
 		createdAt,
 		updatedAt,
+		nationalCode,
 	)
 }
 
@@ -96,6 +107,7 @@ func (q txQueryer) EnsureExists(
 	status model.CustomerStatus,
 	createdAt time.Time,
 	updatedAt time.Time,
+	nationalCode string,
 ) (model.CustomerProfile, bool, error) {
 	return EnsureExists(
 		ctx,
@@ -106,6 +118,7 @@ func (q txQueryer) EnsureExists(
 		status,
 		createdAt,
 		updatedAt,
+		nationalCode,
 	)
 }
 

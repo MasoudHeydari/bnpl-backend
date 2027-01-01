@@ -20,6 +20,10 @@ type stubPaymentStatusRecoverer struct {
 	fn func(context.Context, financialcorepaymentresultuc.RecoverByGetPaymentStatusInput) (financialcorepaymentresultuc.RecoverByGetPaymentStatusOutput, error)
 }
 
+func (s stubPaymentStatusRecoverer) RecoverCheckoutSepCommands(context.Context, int) error {
+	return nil
+}
+
 func (s stubPaymentStatusRecoverer) RecoverByGetPaymentStatus(
 	ctx context.Context,
 	input financialcorepaymentresultuc.RecoverByGetPaymentStatusInput,

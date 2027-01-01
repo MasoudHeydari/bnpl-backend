@@ -34,6 +34,19 @@ func NewInitDB(
 	return &InitDBUseCase{ss: ss, env: env, logger: logger}
 }
 
+// Validate checks the required schema settings before database initialization.
+// A logger is required only when optional query logging is enabled; the
+// connection adapter validates that capability when opening its pool.
+func (iduc *InitDBUseCase) Validate() error {
+	const op = "migrationsuc.InitDBUseCase.Validate"
+
+	if iduc == nil || iduc.ss == nil {
+		return fmt.Errorf("%s: schema settings are required", op)
+	}
+
+	return nil
+}
+
 func (iduc *InitDBUseCase) initDB(
 	ctx context.Context,
 	bootstrapAdmin func(ctx context.Context) error,

@@ -11,6 +11,9 @@ import (
 
 // CreditAccountQueryer defines read-only credit account operations.
 type CreditAccountQueryer interface {
+	// GetByIDs loads the exact requested identifiers in one read.
+	GetByIDs(ctx context.Context, ids []model.CreditAccountID) ([]model.CreditAccount, error)
+
 	GetByID(ctx context.Context, id model.CreditAccountID) (model.CreditAccount, error)
 	GetByCustomerIDAndCurrency(
 		ctx context.Context,
@@ -28,13 +31,21 @@ type CreditAccountQueryer interface {
 	) (int64, error)
 }
 
-// CreditAccountConnQueryer exposes credit account operations on a connection.
+// CreditAccountConnQueryer exposes credit account operations on a connection,
+// including product-scoped reads used by multi-kind credit flows.
 type CreditAccountConnQueryer interface {
 	CreditAccountQueryer
+	CreditAccountProductQueryer
 }
 
 // CreditAccountTxQueryer exposes transaction-scoped credit account operations.
 type CreditAccountTxQueryer interface {
+	// ApplyCollectionPrincipal reduces locked account exposure and appends one journal fact per paid installment.
+	ApplyCollectionPrincipal(ctx context.Context, postings []CollectionInstallmentPosting, paidAt, updatedAt time.Time) error
+
+	// LockByIDs locks the exact requested rows in ascending identifier order.
+	LockByIDs(ctx context.Context, ids []model.CreditAccountID) ([]model.CreditAccount, error)
+
 	CreditAccountQueryer
 
 	LockByID(ctx context.Context, id model.CreditAccountID) (model.CreditAccount, error)
@@ -109,7 +120,9 @@ type CreditAccountTxQueryer interface {
 }
 
 // CreditAccount persists current credit-account state and its immutable journal.
+// Tx returns the product-aware queryer so callers never type-assert for
+// CreditKind-scoped lock/create/expire operations.
 type CreditAccount interface {
 	Conn(Conn) CreditAccountConnQueryer
-	Tx(Tx) CreditAccountTxQueryer
+	Tx(Tx) CreditAccountProductTxQueryer
 }

@@ -17,7 +17,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
-- External partner terminal authentication: `X-Terminal-Id` / `X-API-Key` (`PartnerTerminalAuth`) on `/api/v1/partner` checkout routes; merchant-panel terminal lifecycle (`GET`/`POST /api/v1/merchant/terminal`, credential rotate/retire) requires `bnpl:merchant-terminals:manage:merchant`, configured through `usecases.merchant_terminal`.
+- External partner terminal authentication: `X-Terminal-Id` / `X-API-Key` (`PartnerTerminalAuth`) on `/api/v1/partner` checkout routes; merchant-panel terminal lifecycle (`GET`/`POST /api/v1/merchant/terminal`, credential rotate/retire) requires `bnpl:merchantterminals:manage:merchant`, configured through `usecases.merchant_terminal`.
 - Merchant `CheckoutSession` integration boundary with separate external/internal create contracts, trusted customer identity binding, pre-registered return destinations, merchant-safe status polling, and user/partner cancellation semantics.
 - Temporal-backed task runtime with persistent Temporal Schedules and a generic Workflow/Activity bridge for existing `task.Job` handlers.
 - Fixed `composite` task runtime that routes each enabled task to either `inprocess` or `temporal` via explicit execution metadata.

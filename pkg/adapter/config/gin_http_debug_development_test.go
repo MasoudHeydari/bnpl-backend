@@ -14,7 +14,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	lognoop "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/log/noop"
-	adaptertrace "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/trace"
+	adaptertrace "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/trace/ulid"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/header"
 )
 
@@ -22,7 +22,7 @@ func TestGin_newEngine_HTTPDebugLoggerDisabledByDefault(t *testing.T) {
 	t.Parallel()
 
 	engine, err := (Gin{Mode: "test"}).newEngine(
-		adaptertrace.NewULIDProvider(),
+		adaptertrace.New(),
 		lognoop.New(),
 		nil,
 	)
@@ -33,7 +33,7 @@ func TestGin_newEngine_HTTPDebugLoggerDisabledByDefault(t *testing.T) {
 func TestGin_newEngine_HTTPDebugLoggerMiddlewareCountWhenEnabled(t *testing.T) {
 	t.Parallel()
 
-	provider := adaptertrace.NewULIDProvider()
+	provider := adaptertrace.New()
 	logger := lognoop.New()
 
 	engine, err := (Gin{
@@ -58,7 +58,7 @@ func TestGin_newEngine_HTTPDebugLoggerMiddlewareCountWhenEnabled(t *testing.T) {
 }
 
 func TestGin_newEngine_HTTPDebugLoggerEmitsOnlyWhenEnabled(t *testing.T) {
-	provider := adaptertrace.NewULIDProvider()
+	provider := adaptertrace.New()
 
 	t.Run("disabled", func(t *testing.T) {
 		logger := newConfigRecordingLogger()

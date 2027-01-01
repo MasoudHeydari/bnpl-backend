@@ -1,0 +1,11 @@
+Merchant & Outlet Reference v1 | Contract review package | Not frozen
+Repository: https://github.com/pinto-team/parstis_super_app
+Branch: feat/merchant-outlet-reference-contract
+Commit: dd273a567b5735abc965449395cb92479fbd43f3
+Tree: merchant-service/contracts/external/reference/v1
+Package: parstis.merchant.reference.v1
+Contents: owner Proto sources, code-generation imports, Persian semantics, and synthetic fixtures
+Protobuf includes: com.google.protobuf:protobuf-java:4.35.1 (any.proto, timestamp.proto)
+Google RPC includes: com.google.api.grpc:proto-google-common-protos:2.64.1 (status.proto, error_details.proto)
+Verification tools: protoc 36.0, protoc-gen-go 1.36.11, protoc-gen-go-grpc 1.5.1
+Scope: no service implementation, deployment, schema migration, or two-party freeze

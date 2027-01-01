@@ -13,7 +13,7 @@ import (
 // checkout session.
 //
 // The projection carries the session state for hosted-page polling plus the
-// pre-registered merchant return URL. The URL contains only checkout_session_id
+// pre-registered merchant return URL. The URL contains only checkout_session_token
 // and the opaque merchant state; it never encodes payment truth. A session owned
 // by a different customer is reported as missing.
 func (uc *UseCase) GetReturn(ctx context.Context, input GetReturnInput) (GetReturnOutput, error) {
@@ -72,4 +72,26 @@ func (uc *UseCase) GetReturn(ctx context.Context, input GetReturnInput) (GetRetu
 	}
 
 	return GetReturnOutput{Session: session, ReturnURL: returnURL}, nil
+}
+
+// GetReturnInput carries a customer's request for the browser-return projection.
+type GetReturnInput struct {
+	// CheckoutSessionID identifies the checkout the customer is returning from.
+	CheckoutSessionID model.CheckoutSessionID
+
+	// ExternalCustomerID is the authenticated customer identity.
+	ExternalCustomerID model.ExternalCustomerID
+}
+
+// GetReturnOutput is the customer-facing browser-return projection.
+//
+// ReturnURL carries only checkout_session_token and the opaque merchant state.
+// It never encodes payment truth; merchants must confirm outcomes through the
+// status endpoint.
+type GetReturnOutput struct {
+	// Session is the checkout session the customer is bound to.
+	Session model.CheckoutSession
+
+	// ReturnURL is the pre-registered merchant URL with checkout_session_token and state.
+	ReturnURL string
 }

@@ -24,14 +24,42 @@ require_external_environment() {
 	done
 }
 
-if [[ "$#" -eq 0 ]]; then
-	die "test command is required"
+script="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/run-integration-tests.sh"
+root="$(cd -- "$(dirname -- "$script")/../../.." && pwd)"
+if [[ "${1:-}" == -- && "${2:-}" == --suite-env-loaded ]]; then
+	shift 2
+else
+	if [[ "${1:-}" == -h || "${1:-}" == --help ]]; then
+		printf '%s\n' 'Usage: run-integration-tests.sh [--env-file PATH] [--] TEST_COMMAND [ARGS...]'
+		exit 0
+	fi
+
+	env_args=()
+	case "${1:-}" in
+	--env-file)
+		[[ "$#" -ge 2 && -n "$2" && "$2" != --* ]] || die "--env-file requires a path"
+		env_args=("$1" "$2")
+		shift 2
+		;;
+	--env-file=*)
+		env_args=("$1")
+		shift
+		;;
+	esac
+	[[ "${1:-}" != --env-file && "${1:-}" != --env-file=* ]] || die "--env-file may appear only once"
+	[[ "${1:-}" != -- ]] || shift
+	exec python3 -B "$root/scripts/test/lib/env_config.py" "$script" bash "$script" "${env_args[@]}" -- --suite-env-loaded "$@"
 fi
+
+[[ "$#" -gt 0 ]] || die "test command is required"
+cd "$root"
 
 mode="${INTEGRATION_POSTGRES_MODE:-auto}"
 case "$mode" in
 external)
 	require_external_environment
+	[[ "${INTEGRATION_CONFIRM_DISPOSABLE:-}" == 1 ]] || die "set INTEGRATION_CONFIRM_DISPOSABLE=1 only for a disposable database"
+	python3 -B "$(dirname -- "$script")/check_external_db.py" || exit 1
 	printf '%s\n' 'Using the explicitly configured disposable PostgreSQL test cluster.'
 	exec "$@"
 	;;
@@ -46,7 +74,7 @@ docker | podman) ;;
 esac
 command -v "$engine" >/dev/null 2>&1 || die "${engine} is not installed"
 
-image="${INTEGRATION_POSTGRES_IMAGE:-postgres:18-alpine}"
+image="${INTEGRATION_POSTGRES_IMAGE:-docker.arvancloud.ir/postgres:18.7-alpine}"
 container="bnpl-integration-${UID:-0}-$$"
 database="bnpl_integration"
 admin_user="admin"
@@ -54,18 +82,52 @@ admin_password="bnpl-integration-admin"
 runtime_user="bnpl"
 runtime_password="security-test-runtime"
 started=false
+owned_volumes=()
 schema_in_container="/tmp/bnpl-integration-000_schema.sql"
 
 cleanup() {
-	if [[ "$started" == true ]]; then
-		"$engine" rm --force "$container" >/dev/null 2>&1 || true
+	[[ "$started" == true ]] || return 0
+	local failed=0 volume
+	# This runner creates no shared or named mounts: all volume mounts on
+	# its disposable container were allocated for this run by the image.
+	if "$engine" container inspect "$container" >/dev/null 2>&1; then
+		"$engine" rm --force --volumes "$container" >/dev/null 2>&1 || true
 	fi
+	for volume in "${owned_volumes[@]}"; do
+		# Auto-removal may race explicit removal. Remove only volumes whose
+		# names were captured from this exact container, never prune.
+		if "$engine" volume inspect "$volume" >/dev/null 2>&1; then
+			"$engine" volume rm "$volume" >/dev/null || failed=1
+		fi
+		if "$engine" volume inspect "$volume" >/dev/null 2>&1; then
+			printf 'integration cleanup: volume %s remains
+' "$volume" >&2
+			failed=1
+		fi
+	done
+	if "$engine" container inspect "$container" >/dev/null 2>&1; then
+		printf 'integration cleanup: container %s remains
+' "$container" >&2
+		failed=1
+	fi
+	if ! "$engine" info >/dev/null 2>&1; then
+		printf 'integration cleanup: cannot verify resource removal
+' >&2
+		failed=1
+	fi
+	if [[ "$failed" == 0 ]]; then
+		printf 'Cleaned isolated PostgreSQL container %s and %d recorded volumes.
+' "$container" "${#owned_volumes[@]}"
+	fi
+	return "$failed"
 }
 
 on_exit() {
 	local status=$?
 	trap - EXIT INT TERM
-	cleanup
+	if ! cleanup; then
+		[[ "$status" != 0 ]] || status=1
+	fi
 	exit "$status"
 }
 
@@ -95,6 +157,12 @@ printf 'Creating container...\n'
 	--env "POSTGRES_PASSWORD=${admin_password}" \
 	"$image" >/dev/null
 started=true
+# Record anonymous volume names while the exact disposable container exists.
+# Inspection failure is a setup failure; the EXIT trap still removes it.
+volume_names="$("$engine" container inspect --format '{{range .Mounts}}{{if eq .Type "volume"}}{{println .Name}}{{end}}{{end}}' "$container")" || die "cannot identify disposable container volumes"
+while IFS= read -r volume; do
+	[[ -z "$volume" ]] || owned_volumes+=("$volume")
+done <<<"$volume_names"
 
 port=""
 printf 'Waiting for published port...\n'

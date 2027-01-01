@@ -1,0 +1,10 @@
+name: oidc_issuer
+domains:
+  - dvers.ir
+  - dvers.ir:443
+# Authorization codes may appear in the URL, and tokens and OTPs in bodies.
+# Disable the development capture filter for this entire authority.
+typed_per_filter_config:
+  bnpl.filters.http.development_body_log:
+    "@type": type.googleapis.com/envoy.extensions.filters.http.lua.v3.LuaPerRoute
+    disabled: true

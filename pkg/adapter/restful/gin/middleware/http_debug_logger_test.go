@@ -375,7 +375,96 @@ func newHTTPDebugEngine(
 	e := gin.New()
 	e.Use(TraceID(provider), HTTPDebugLogger(logger, opts))
 	e.Any("/", handler)
-	e.GET("/api/v1/checkout-sessions/:token", handler)
+	e.GET("/api/v1/checkout-sessions/:checkout_session_token", handler)
 
 	return e
+}
+
+func TestHTTPDebugLogger_DoesNotCapturePaymentLinkExchanges(t *testing.T) {
+	for _, path := range []string{
+		"/api/v1/payment-links/mpl_synthetic",
+		"/api/v1/payment/links/mpl_synthetic",
+		"/api/v1/merchant/payment/links/mpl_synthetic",
+		"/api/v1/payment-links/mpl_synthetic/checkout-sessions",
+		"/api/v1/merchant/payment-links",
+		"/api/v1/merchant/payment-links/example/rotate",
+	} {
+		t.Run(path, func(t *testing.T) {
+			logger := newRecordingLogger()
+
+			engine := gin.New()
+			engine.Use(HTTPDebugLogger(logger, HTTPDebugLoggerOptions{}))
+			engine.Any(path, func(c *gin.Context) {
+				c.JSON(http.StatusOK, gin.H{"payment_link_token": "mpl_example"})
+			})
+
+			req := httptest.NewRequest(http.MethodPost, path, nil)
+			req.Header.Set("x-internal-payment-link-proxy-proof", "test-only-gateway-proof")
+			rec := httptest.NewRecorder()
+			engine.ServeHTTP(rec, req)
+
+			require.Equal(t, http.StatusOK, rec.Code)
+			require.Contains(t, rec.Body.String(), "mpl_example")
+			require.Empty(t, logger.snapshot())
+		})
+	}
+}
+
+func TestHTTPDebugLogger_DoesNotCaptureMerchantTerminalKeys(t *testing.T) {
+	const key = "bnpl_synthetic-only"
+	for _, tc := range []struct {
+		method string
+		route  string
+		path   string
+		apiKey string
+	}{
+		{
+			method: http.MethodPost,
+			route:  "/api/v1/merchant/outlets/:external_outlet_id/terminal",
+			path:   "/api/v1/merchant/outlets/test-outlet/terminal",
+		},
+		{
+			method: http.MethodPost,
+			route:  "/api/v1/merchant/outlets/:external_outlet_id/terminal/credentials/rotate",
+			path:   "/api/v1/merchant/outlets/test-outlet/terminal/credentials/rotate",
+		},
+		{
+			method: http.MethodGet,
+			route:  "/api/v1/partner/checkout-sessions/:checkout_session_token",
+			path:   "/api/v1/partner/checkout-sessions/test-session",
+			apiKey: key,
+		},
+	} {
+		t.Run(tc.route, func(t *testing.T) {
+			logger := newRecordingLogger()
+			engine := gin.New()
+			engine.Use(HTTPDebugLogger(logger, HTTPDebugLoggerOptions{}))
+			engine.Handle(tc.method, tc.route, func(c *gin.Context) {
+				if tc.apiKey != "" {
+					require.Equal(t, tc.apiKey, c.GetHeader("X-API-Key"))
+					c.JSON(http.StatusNotFound, gin.H{"code": "RESOURCE_NOT_FOUND"})
+
+					return
+				}
+
+				c.JSON(http.StatusOK, gin.H{"data": gin.H{"api_key": key}})
+			})
+
+			req := httptest.NewRequest(tc.method, tc.path, nil)
+			if tc.apiKey != "" {
+				req.Header.Set("X-API-Key", tc.apiKey)
+			}
+
+			rec := httptest.NewRecorder()
+			engine.ServeHTTP(rec, req)
+			if tc.apiKey == "" {
+				require.Equal(t, http.StatusOK, rec.Code)
+				require.Contains(t, rec.Body.String(), key)
+			} else {
+				require.Equal(t, http.StatusNotFound, rec.Code)
+			}
+
+			require.Empty(t, logger.snapshot())
+		})
+	}
 }

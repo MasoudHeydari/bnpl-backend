@@ -72,7 +72,7 @@ func (uc *UseCase) applyPaymentPendingContractTerminal(
 	case model.CanceledCheckoutSessionStatus, model.ExpiredCheckoutSessionStatus:
 		return nil
 
-	case model.VerifiedByMerchantCheckoutSessionStatus,
+	case model.CompletedCheckoutSessionStatus,
 		model.UnavailableCheckoutSessionStatus,
 		model.VerifyPendingCheckoutSessionStatus,
 		model.CancellationPendingCheckoutSessionStatus:
@@ -87,14 +87,16 @@ func (uc *UseCase) applyPaymentPendingContractTerminal(
 		return nil
 	}
 
-	_, err = uc.terminateCheckoutSafelyTx(
+	_, err = uc.terminateLockedCheckoutSafelyTx(
 		ctx,
 		tx,
 		TerminateCheckoutSafelyInput{
-			SessionID:      locked.ID,
-			Reason:         reason,
-			TerminalStatus: terminal,
+			SessionID:               locked.ID,
+			Reason:                  reason,
+			TerminalStatus:          terminal,
+			contractAlreadyTerminal: true,
 		},
+		locked,
 		now,
 	)
 	if err != nil {

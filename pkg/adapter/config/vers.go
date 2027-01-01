@@ -9,7 +9,7 @@ import (
 // Config file schema version supported by this binary.
 const (
 	Major = 0
-	Minor = 3
+	Minor = 4
 	Patch = 0
 )
 

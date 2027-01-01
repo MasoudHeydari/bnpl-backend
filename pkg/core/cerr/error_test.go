@@ -1,6 +1,7 @@
 package cerr
 
 import (
+	"encoding/json"
 	"errors"
 	"testing"
 
@@ -105,6 +106,7 @@ func TestConstructorsSetCodeAndSafeDefaultMessageKey(t *testing.T) {
 		{"PaymentProviderError", PaymentProviderError(cause), CodePaymentProviderError},
 		{"Conflict", Conflict(cause), CodeConflict},
 		{"ServiceUnavailable", ServiceUnavailable(cause), CodeServiceUnavailable},
+		{"PDFRendererUnavailable", PDFRendererUnavailable(cause), CodePDFRendererUnavailable},
 		{"ExternalServiceUnavailable", ExternalServiceUnavailable(cause), CodeExternalServiceUnavailable},
 		{"InternalError", InternalError(cause), CodeInternalError},
 	}
@@ -115,6 +117,32 @@ func TestConstructorsSetCodeAndSafeDefaultMessageKey(t *testing.T) {
 			require.Equal(t, tt.code, tt.got.Code)
 			require.Equal(t, DefaultMessageKey(tt.code), tt.got.MessageKey)
 			require.Same(t, cause, tt.got.Unwrap())
+		})
+	}
+}
+
+// Legacy arbitrary maps have never been part of Error's serialized public
+// details or diagnostic message. The two constructors used by the cleanup must
+// remain equivalent with and without those previously ignored arguments.
+func TestLegacyConflictMetadataHasNoObservableEffect(t *testing.T) {
+	t.Parallel()
+	cause := errors.New("original diagnostic")
+	for _, tc := range []struct {
+		name      string
+		makeError func(error, ...any) *Error
+	}{{"conflict", Conflict}, {"idempotency", IdempotencyConflict}} {
+		t.Run(tc.name, func(t *testing.T) {
+			with := tc.makeError(cause, map[string]any{"payment_attempt_id": "internal-only", "state": "example"})
+			without := tc.makeError(cause)
+			require.Equal(t, without, with)
+			require.Equal(t, without.Error(), with.Error())
+			require.ErrorIs(t, with, cause)
+			require.Same(t, cause, with.Unwrap())
+			before, e := json.Marshal(with)
+			require.NoError(t, e)
+			after, e := json.Marshal(without)
+			require.NoError(t, e)
+			require.Equal(t, before, after)
 		})
 	}
 }
