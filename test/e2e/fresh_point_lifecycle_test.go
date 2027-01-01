@@ -12,10 +12,13 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/parstis/bnpl-backend/pkg/adapter/config"
 	"github.com/stretchr/testify/require"
 
 	"github.com/parstis/bnpl-backend/cmd/bnpl/bootstrap"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/header"
+	extmerchant "github.com/parstis/bnpl-backend/pkg/core/external/merchant"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/permission"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/merchantparticipationuc"
@@ -23,7 +26,7 @@ import (
 
 // verifyFreshPointLifecycle exercises the real HTTP entry points and core
 // lifecycle transitions against the clean Merchant that published a link.
-func verifyFreshPointLifecycle(t *testing.T, ctx context.Context, app *bootstrap.App, client onboardingHTTP, headers map[string]string, actor permission.AuthContext, firstDraft, secondDraft model.MerchantOnboardingDraftID, point model.MerchantAcceptancePointID, plan model.FinancingPlanID, version model.FinancingPlanVersionID) {
+func verifyFreshPointLifecycle(t *testing.T, ctx context.Context, app *bootstrap.App, db *pgxpool.Pool, client onboardingHTTP, headers map[string]string, actor permission.AuthContext, firstDraft, secondDraft model.MerchantOnboardingDraftID, point model.MerchantAcceptancePointID, plan model.FinancingPlanID, version model.FinancingPlanVersionID) {
 	t.Helper()
 
 	merchant, err := model.ParseExternalMerchantID(headers[header.AuthMerchantID])
@@ -194,6 +197,53 @@ func verifyFreshPointLifecycle(t *testing.T, ctx context.Context, app *bootstrap
 	require.ElementsMatch(t, []uuid.UUID{firstReview.Data.ID, secondReview.Data.ID}, []uuid.UUID{firstPageID, reviewPage.Data[0].Review.ID})
 	require.False(t, reviewPage.Meta.Pagination.HasNext)
 
+	// Approval clears the exact restriction, not the independent readiness
+	// gates. These probes mutate only external fixture responses, not local
+	// agreement/consent/lifecycle rows. No failed probe may activate the Point.
+	assertPending := func() {
+		var out struct {
+			Data struct {
+				Status   model.MerchantAcceptancePointStatus `json:"status"`
+				Revision int64                               `json:"lifecycle_revision"`
+			} `json:"data"`
+		}
+		client.decode(callFakePartnerCheckout(t, client.router, fakePartnerRequest{method: http.MethodGet, path: "/api/v1" + merchantPath, headers: headers, status: http.StatusOK}), &out)
+		require.Equal(t, model.PendingReadinessAcceptancePointStatus, out.Data.Status)
+		require.EqualValues(t, 6, out.Data.Revision)
+	}
+	tryActivation := func() error {
+		_, err := app.AutoActivateMerchantPoint(ctx, merchantparticipationuc.AutoActivatePointInput{
+			CommandID: uuid.New(), PointID: point, ExpectedRevision: 6, Auth: actor,
+			SelectedPlans: []model.PointActivationPlanSelection{{PlanID: plan, PlanVersionID: version}},
+		})
+		return err
+	}
+	assertPending()
+	t.Run("approved resumption still requires valid sales channel", func(t *testing.T) {
+		original := app.External.MerchantSalesChannels
+		app.External.MerchantSalesChannels = inactiveResumptionChannel{SalesChannelReferenceClient: original}
+		defer func() { app.External.MerchantSalesChannels = original }()
+		require.ErrorContains(t, tryActivation(), "inspect provider readiness")
+		assertPending()
+	})
+	t.Run("approved resumption still requires verified destination", func(t *testing.T) {
+		original := app.External.CheckoutPaymentClient
+		fault := &pointConfirmationRPCObserver{Client: original}
+		fault.destination.Store(&model.SettlementDestinationReference{})
+		app.External.CheckoutPaymentClient = fault
+		defer func() { app.External.CheckoutPaymentClient = original }()
+		require.ErrorContains(t, tryActivation(), "inspect provider readiness")
+		require.Zero(t, fault.writes.Load())
+		assertPending()
+	})
+	t.Run("approved resumption cannot reuse consent for changed contracting party", func(t *testing.T) {
+		original := app.External.MerchantReferenceClient
+		app.External.MerchantReferenceClient = changedResumptionParty{ReferenceClient: original}
+		defer func() { app.External.MerchantReferenceClient = original }()
+		require.ErrorContains(t, tryActivation(), "contracting party changed between checks")
+		assertPending()
+	})
+
 	// Approved review schedules the existing exact continuation, not an
 	// invented activation or a new application.
 	require.NoError(t, app.ProcessMerchantOnboardingContinuations(ctx))
@@ -265,8 +315,13 @@ func verifyFreshPointLifecycle(t *testing.T, ctx context.Context, app *bootstrap
 		wg.Wait()
 		return result
 	}
+	// An operator suspension imposed on a voluntarily paused Point must
+	// create the independent channel hold without inventing another state
+	// transition. Two concurrent administrators still have one winner.
+	selfPaused := transition(merchantPath, withNewCommand(headers), 7, model.SuspendedAcceptancePointStatus, false, http.StatusOK)
+	require.EqualValues(t, 8, selfPaused.Revision)
 	secondAdmin := localFakeProviderActor(permission.MerchantParticipationsManageAny)
-	responses := concurrent(adminPath, map[string]any{"expected_revision": 7, "status": "suspended", "reason": "new hold generation", "external_merchant_id": merchant}, onboardingCommand(admin), onboardingCommand(secondAdmin))
+	responses := concurrent(adminPath, map[string]any{"expected_revision": 8, "status": "suspended", "reason": "new hold generation", "external_merchant_id": merchant}, onboardingCommand(admin), onboardingCommand(secondAdmin))
 	require.ElementsMatch(t, []int{http.StatusOK, http.StatusConflict}, []int{responses[0].Code, responses[1].Code})
 	var secondHold struct {
 		Data lifecycleData `json:"data"`
@@ -311,4 +366,64 @@ func verifyFreshPointLifecycle(t *testing.T, ctx context.Context, app *bootstrap
 	final, _, _ := advance(firstDraft)
 	require.False(t, final.PurchaseAvailable)
 	transition(merchantPath, withNewCommand(headers), 9, model.PendingReadinessAcceptancePointStatus, false, http.StatusConflict)
+
+	// Verify persisted audit rather than relying solely on HTTP responses.
+	// Nine transitions, two separate rejections/approvals outside a transition
+	// and the independent administrative escalation account for the Decisions.
+	var events, holds, reviews, decisions, referenced int
+	require.NoError(t, db.QueryRow(ctx, `SELECT
+		(SELECT count(*) FROM bnpl.merchant_acceptance_point_lifecycle WHERE acceptance_point_id=$1),
+		(SELECT count(*) FROM bnpl.merchant_point_channel_suspensions WHERE acceptance_point_id=$1),
+		(SELECT count(*) FROM bnpl.merchant_point_suspension_reviews r JOIN bnpl.merchant_point_channel_suspensions s ON s.decision_id=r.suspension_decision_id WHERE s.acceptance_point_id=$1),
+		(SELECT count(*) FROM bnpl.decisions WHERE target_type='merchant_acceptance_point' AND target_id=$1),
+		(SELECT count(*) FROM (
+			SELECT decision_id FROM bnpl.merchant_acceptance_point_lifecycle WHERE acceptance_point_id=$1
+			UNION SELECT decision_id FROM bnpl.merchant_point_channel_suspensions WHERE acceptance_point_id=$1
+			UNION SELECT r.resolution_decision_id FROM bnpl.merchant_point_suspension_reviews r JOIN bnpl.merchant_point_channel_suspensions s ON s.decision_id=r.suspension_decision_id WHERE s.acceptance_point_id=$1 AND r.resolution_decision_id IS NOT NULL
+		) d)`, point).Scan(&events, &holds, &reviews, &decisions, &referenced))
+	require.Equal(t, 9, events)
+	require.Equal(t, 2, holds)
+	require.Equal(t, 3, reviews)
+	require.Equal(t, 12, decisions)
+	require.Equal(t, decisions, referenced, "replay must not create duplicate or orphan Decisions")
+	auditPath := "/api/v1" + adminPath + "?external_merchant_id=" + merchant.String()
+	beforeRestart := callFakePartnerCheckout(t, client.router, fakePartnerRequest{method: http.MethodGet, path: auditPath, headers: onboardingHeaders(adminReadActor), status: http.StatusOK})
+	var beforeData struct {
+		Data json.RawMessage `json:"data"`
+	}
+	client.decode(beforeRestart, &beforeData)
+	storageRoot := app.Config.Infrastructure.ObjectStorage.Filesystem.RootDir
+	require.NoError(t, app.Close())
+	restarted := newFakeProviderApp(t, true, func(cfg *config.Config) { cfg.Infrastructure.ObjectStorage.Filesystem.RootDir = storageRoot })
+	restartedRouter := newFakeProviderEngine(t, restarted)
+	afterRestart := callFakePartnerCheckout(t, restartedRouter, fakePartnerRequest{method: http.MethodGet, path: auditPath, headers: onboardingHeaders(adminReadActor), status: http.StatusOK})
+	var afterData struct {
+		Data json.RawMessage `json:"data"`
+	}
+	client.decode(afterRestart, &afterData)
+	require.JSONEq(t, string(beforeData.Data), string(afterData.Data))
+}
+
+// External source faults keep all BNPL repositories and contract gates real.
+type inactiveResumptionChannel struct {
+	extmerchant.SalesChannelReferenceClient
+}
+
+func (c inactiveResumptionChannel) GetSalesChannel(ctx context.Context, owner model.ExternalMerchantID, channel model.ExternalSalesChannelID) (extmerchant.SalesChannelReference, error) {
+	ref, err := c.SalesChannelReferenceClient.GetSalesChannel(ctx, owner, channel)
+	if err == nil {
+		ref.Status = model.InactiveSalesChannel
+	}
+	return ref, err
+}
+
+type changedResumptionParty struct{ extmerchant.ReferenceClient }
+
+func (c changedResumptionParty) GetMerchant(ctx context.Context, owner model.ExternalMerchantID) (extmerchant.MerchantRef, error) {
+	ref, err := c.ReferenceClient.GetMerchant(ctx, owner)
+	if err == nil {
+		ref.ContractingSubjectID = model.ExternalSubjectID(uuid.New())
+		ref.AggregateVersion++
+	}
+	return ref, err
 }

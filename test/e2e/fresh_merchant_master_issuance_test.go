@@ -547,6 +547,6 @@ func TestE2E_FreshMerchantMasterIssuanceUsesSealedApplication(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, 1, linkCount)
 	require.Zero(t, contractCount)
-	verifyFreshPointLifecycle(t, merchantCtx, app, client, headers, applicant, first.DraftID, second.DraftID, firstPoint.ID, plan, planVersion)
+	verifyFreshPointLifecycle(t, merchantCtx, app, db, client, headers, applicant, first.DraftID, second.DraftID, firstPoint.ID, plan, planVersion)
 
 }

@@ -570,6 +570,32 @@ func TestPointPaymentLinkPublicationRequiresExactCurrentActivation(t *testing.T)
 		require.NoError(t, err, "failed hold must roll back lifecycle too")
 		decision, err := hold(false)
 		require.NoError(t, err)
+		// UPDATE permission exists for decision row locks, not mutation of
+		// governed evidence; even privileged fixtures cannot delete this fact.
+		_, err = f.runtime.Pool.Exec(f.ctx, "UPDATE decisions SET reason_codes=ARRAY['TAMPERED'] WHERE id=$1", decision)
+		requireConstraint(t, err, "23514", "guard_point_governance_decision")
+		_, err = f.runtime.Pool.Exec(f.ctx, "DELETE FROM decisions WHERE id=$1", decision)
+		requireConstraint(t, err, "42501", "")
+		_, err = f.admin.Exec(f.ctx, "DELETE FROM bnpl.decisions WHERE id=$1", decision)
+		requireConstraint(t, err, "23514", "guard_point_governance_decision")
+		requireConstraint(t, withTx(func(ctx context.Context, tx repo.Tx) error {
+			q := points.Tx(tx)
+			current, err := q.GetByID(ctx, owner.ID, pointID)
+			if err != nil {
+				return err
+			}
+			event, err := current.NewTransition(model.TerminatedAcceptancePointStatus, signer, uuid.New(), time.Now().UTC().Truncate(time.Microsecond))
+			if err != nil {
+				return err
+			}
+			event.DecisionID = model.DecisionID(uuid.New())
+			event.ActorType = model.AdminDecisionActorType
+			event.ActorTenant = model.TenantID(uuid.New())
+			event.ActorContext = model.ContextID(uuid.New())
+			event.ReasonCode = "POINT_TERMINATED"
+			event.PublicReason = "forged decision reference"
+			return q.RecordTransition(ctx, event)
+		}), "23514", "guard_merchant_acceptance_point_lifecycle")
 		require.NoError(t, f.runtime.Conn(f.ctx, func(ctx context.Context, conn repo.Conn) error {
 			q := points.Conn(conn)
 			sibling, err := q.GetByID(ctx, owner.ID, replacement.ID)
