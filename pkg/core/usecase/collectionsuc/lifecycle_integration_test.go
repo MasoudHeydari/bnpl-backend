@@ -854,8 +854,10 @@ func TestPostgreSQLCollections_AuthoritativeCancellationSaga(t *testing.T) {
 			f.exec(t, `UPDATE credit_accounts SET exposure_amount_minor=200 WHERE customer_id=$1`, customer)
 			if test.claim {
 				batch := uuid.New()
-				f.exec(t, `INSERT INTO repayment_batches(id,customer_id,external_customer_id,idempotency_key,snapshot,currency,total_amount_minor,status,created_at,updated_at)
-SELECT $1,id,external_customer_id,'repayment-wins','{}','IRR',100,'created',$2,$2 FROM customer_profiles WHERE id=$3`, batch, f.now, customer)
+				// Model an immutable local Collection claim before any FC dispatch.
+				// The cancellation fence reads the claim, not its financial payload.
+				f.exec(t, `INSERT INTO repayment_batches(id,customer_id,external_customer_id,idempotency_key,snapshot,currency,total_amount_minor,status,created_at,updated_at,create_request,create_fingerprint)
+SELECT $1,id,external_customer_id,'repayment-wins','{}','IRR',100,'created',$2,$2,'{}','sha256:'||repeat('a',64) FROM customer_profiles WHERE id=$3`, batch, f.now, customer)
 				f.exec(t, `INSERT INTO repayment_batch_installment_claims(installment_id,batch_id,created_at) VALUES($1,$2,$3)`, installment, batch, f.now)
 			}
 			f.exec(t, `UPDATE contracts SET requested_amount_minor=200,approved_financed_amount_minor=200,remaining_principal_amount_minor=200,status='canceling',cancellation_idempotency_key='test',cancellation_reason='customer_requested',cancellation_request_fingerprint=$2,cancellation_requested_at=$3,cancellation_financial_core_idempotency_key='test',cancellation_tenant_id=$4,cancellation_context_id=$5 WHERE customer_id=$1`, customer, "sha256:"+fmt.Sprintf("%064x", 1), f.now, uuid.New(), uuid.New())
