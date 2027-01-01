@@ -390,7 +390,7 @@ return is never activation — FC is authoritative.
 
 - `GET /api/v1/contracts` returns **active/canceling** contracts. Each item includes `credit_kind` and optional frozen `financing_plan`, plus `id`, merchant profile/branch IDs, `requested_amount_minor`, `currency`, `installment_count`, `status`, `created_at`.
 - `GET /api/v1/contracts/{contract_id}/installments` returns a **single object** including `credit_kind`, optional frozen `financing_plan`, `installment_count`, `installments[]`, and nullable `next_payable_installment`. Monthly contracts have one installment.
-- `GET /api/v1/installments` returns **an object**: `data.installments[]` and `data.repayment` (customer-wide). Repayment summary includes `due_installments[]`, `due_count`, `unpaid_count`, nullable `next_payable`, and `has_pending_payment`. Items expose server amounts such as `customer_payable_amount_minor` (nullable when unknown), `principal_amount_minor`, `late_fee_amount_minor`, `grace_period_days`, `payment_block_reason`, and `has_pending_payment`.
+- `GET /api/v1/installments` returns **an object**: `data.installments[]` and `data.repayment` (customer-wide). Repayment summary includes `due_installments[]`, `due_count`, `unpaid_count`, nullable `next_payable` (display representative), `next_payable_installments[]` (all earliest business-day outstanding candidates and their observed blockers), and `has_pending_payment`. Items expose server amounts such as `customer_payable_amount_minor` (nullable when unknown), `principal_amount_minor`, `late_fee_amount_minor`, `grace_period_days`, `payment_block_reason`, and `has_pending_payment`.
 - `GET /api/v1/payments` returns finalized legacy attempts and committed Collection installment allocations, sorted together by `created_at` and `id`. The `record_type` distinguishes `payment_attempt` from `collection_settlement`. Collection rows expose the local BNPL `collection_id` and `receipt_id` (the local settlement record), amount, currency, and completion timestamp; they appear only after authoritative FC accounting has been applied. No FC technical identifiers are exposed. Pending claims set `has_pending_payment` on installments and in the repayment summary.
 
 A `200` with empty list is normal. Respect `has_pending_payment` and `payment_block_reason`. Never recompute overdue penalties or next-payable selection in the client.
@@ -408,17 +408,17 @@ Content-Type: application/json
 {"payment_channel":"gateway"}
 ~~~
 
-`payment_channel` must be one of `gateway`, `bank_transfer` or `wallet`; availability is subject to backend policy. The backend enforces the globally prioritized installment and the earliest-payable order within its contract.
+`payment_channel` must be one of `gateway`, `bank_transfer` or `wallet`; availability is subject to backend policy. The backend enforces the earliest outstanding business day across the customer’s entire debt. Any independently payable installment on that day can be selected.
 
 `202` for both new and exact replay, with `data.collection_id`, `installment_id`, `amount_minor`, `currency`, BNPL `status`, `payment_channel` and optional `redirect_url`. The old payment-attempt projection is removed. Poll `GET /api/v1/repayment-batches/{collection_id}`; only `posted` means settled.
 
 ### Repayment batches (one or more installments)
 
-**Availability:** BNPL has the approved FC V10 recognized-principal resolver for both repayment entrypoints. Unsupported charges fail closed. The candidate FC runtime still rejects new Start calls until readiness/accounting authority is available; no legacy fallback. Batch accepts one or several eligible installments, subject to the existing batch selection rules. Selection is validated server-side:
+**Availability:** BNPL has the approved FC V10 recognized-principal resolver for both repayment entrypoints. Unsupported charges fail closed. The candidate FC runtime still rejects new Start calls until readiness/accounting authority is available; no legacy fallback. Batch accepts one or several eligible installments, subject to the same chronological rule. Selection is validated server-side:
 
-1. **All overdue** installments across **both credit products and all merchants** must be included.
-2. Within a multi-installment contract, earlier unpaid installments cannot be skipped.
-3. Scheduled-but-not-overdue installments are optional until they become overdue.
+1. All outstanding installments strictly earlier than the latest selected business day must be paid or selected across all products, merchants, contracts and accounts.
+2. Any subset on the latest selected business day is allowed; timestamp and UUID do not create priority.
+3. Future installments can be included. Unresolved earlier debt still blocks later dates.
 
 #### Create
 
@@ -431,7 +431,7 @@ Content-Type: application/json
 {"installment_ids":["0a1b2c3d-4e5f-6789-abcd-ef0123456789"]}
 ~~~
 
-- `installment_ids`: required, 1..50 UUIDs.
+- `installment_ids`: required, 1..100 UUIDs.
 - `Idempotency-Key`: required, max 256.
 - Success **`202`** with `data`: `{ "id", "status", "total_amount_minor", "currency" }`.
 - Create does **not** mean installments are settled. Provider/FC identifiers are never exposed.
@@ -779,7 +779,7 @@ See [Frontend coordination](../coordination/frontend/README.md#frontend-001) for
 - [ ] Credit statuses `not_assigned` / `expired` / `active` and `credit_usage` are distinct UI states.
 - [ ] Full-financing-only launch behavior: no invented partial-upfront checkout path.
 - [ ] Contract activation/repayment/cancellation is never inferred from redirects.
-- [ ] Repayment CTA uses server-selected `next_payable` / `payment_block_reason`; batches require overdue-complete selection.
+- [ ] Repayment CTA uses `next_payable_installments[]` and each `payment_block_reason`. Same business-day obligations can be selected independently; selecting a later date requires every earlier outstanding installment. The server revalidates the complete selection.
 - [ ] Repayment-batch Create/Start require `Idempotency-Key`; settlement only when status is `posted`.
 - [ ] History pagination uses `meta.pagination` and the exact cursor pair.
 - [ ] Hosted selection builds the Offer; `/otp-challenges` is separate and bound to `evaluation_generation`.

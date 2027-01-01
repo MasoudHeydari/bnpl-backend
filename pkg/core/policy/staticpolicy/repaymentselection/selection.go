@@ -6,79 +6,85 @@ import (
 
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
-	repaymentpriorityv1 "github.com/parstis/bnpl-backend/pkg/core/policy/staticpolicy/repaymentpriority/v1"
 )
 
-// RequireAllOverdueInstallments enforces the customer's single-payment
-// obligation across BOTH credit products and ALL merchants. A scheduled due
-// installment is optional until it becomes contractually overdue.
-func RequireAllOverdueInstallments(
-	selected map[model.InstallmentID]struct{},
-	due []model.Installment,
-	at time.Time, businessLocation *time.Location,
-) error {
-	for _, installment := range due {
-		if installment.Status == model.OverdueInstallmentStatus ||
-			installment.IsOverdueEligible(at, businessLocation) {
-			if _, chosen := selected[installment.ID]; !chosen {
-				return cerr.Conflict(fmt.Errorf(
-					"repayment must include every overdue installment across all credit products",
-				))
-			}
-		}
-	}
-
-	return nil
+// BusinessDueDate is the contractual due day, independent of UTC timestamp
+// order and product/contract identity.
+func BusinessDueDate(dueAt time.Time, businessLocation *time.Location) time.Time {
+	year, month, day := dueAt.In(businessLocation).Date()
+	return time.Date(year, month, day, 0, 0, 0, 0, businessLocation)
 }
 
-// RequireConsecutiveInstallments prevents skipping an earlier unpaid
-// installment in a four-installment contract. Paid installments do not need
-// to be selected again. A monthly contract has one installment and passes.
-func RequireConsecutiveInstallments(
-	selected map[model.InstallmentID]struct{},
-	contractInstallments []model.Installment,
-) error {
-	// Repository ListByContractID guarantees installment_order ascending.
-	unselectedEarlier := false
-	for _, installment := range contractInstallments {
+// EarliestOutstandingDueDate returns the first unpaid business day. A
+// missing due date is invalid debt evidence rather than a reason to skip it.
+func EarliestOutstandingDueDate(outstanding []model.Installment, businessLocation *time.Location) (time.Time, error) {
+	if businessLocation == nil {
+		return time.Time{}, cerr.InternalError(fmt.Errorf("repayment business location is required"))
+	}
+	var earliest time.Time
+	for _, installment := range outstanding {
 		if !installment.Status.IsActive() {
 			continue
 		}
-
-		_, chosen := selected[installment.ID]
-		if chosen && unselectedEarlier {
-			return cerr.Conflict(fmt.Errorf(
-				"repayment cannot skip an earlier unpaid installment",
-			))
+		if installment.DueAt.IsZero() {
+			return time.Time{}, cerr.Conflict(fmt.Errorf("outstanding installment has no valid due date"))
 		}
-
-		if !chosen {
-			unselectedEarlier = true
+		due := BusinessDueDate(installment.DueAt, businessLocation)
+		if earliest.IsZero() || due.Before(earliest) {
+			earliest = due
 		}
 	}
-
-	return nil
+	return earliest, nil
 }
 
-// RequireSinglePriorityInstallment applies the existing single-payment policy
-// to the next payable installment of each active contract. A more junior
-// obligation cannot be paid ahead of the selected priority, even in Collection.
-func RequireSinglePriorityInstallment(selected map[model.InstallmentID]struct{}, nextPerContract []model.Installment, at time.Time) error {
-	if len(selected) != 1 {
-		return cerr.InvalidArgument(fmt.Errorf("single repayment requires exactly one installment"))
+// RequireChronologicalInstallments enforces the same customer-wide rule for
+// every selection size. All unpaid debt strictly earlier than the latest
+// selected business day must be included. Unselected same-day debt is allowed.
+// Callers must provide the entire outstanding customer debt, including debt
+// with unresolved payment, cancellation, or adjustment evidence.
+func RequireChronologicalInstallments(
+	selected map[model.InstallmentID]struct{},
+	outstanding []model.Installment,
+	businessLocation *time.Location,
+) error {
+	if len(selected) == 0 {
+		return cerr.InvalidArgument(fmt.Errorf("empty repayment selection"))
+	}
+	if businessLocation == nil {
+		return cerr.InternalError(fmt.Errorf("repayment business location is required"))
 	}
 
-	candidates := make([]repaymentpriorityv1.Candidate, 0, len(nextPerContract))
-	for _, installment := range nextPerContract {
-		candidates = append(candidates, repaymentpriorityv1.Candidate{Installment: installment})
-	}
-
-	priority := repaymentpriorityv1.New().Select(candidates, at)
-	for id := range selected {
-		if !priority.IsSelected(id) {
-			return cerr.Conflict(fmt.Errorf("installment is not the current priority repayment"))
+	var latest time.Time
+	found := make(map[model.InstallmentID]struct{}, len(selected))
+	for _, installment := range outstanding {
+		if !installment.Status.IsActive() {
+			continue
+		}
+		if installment.DueAt.IsZero() {
+			return cerr.Conflict(fmt.Errorf("outstanding installment has no valid due date"))
+		}
+		if _, chosen := selected[installment.ID]; chosen {
+			due := BusinessDueDate(installment.DueAt, businessLocation)
+			if latest.IsZero() || due.After(latest) {
+				latest = due
+			}
+			found[installment.ID] = struct{}{}
 		}
 	}
+	if len(found) != len(selected) {
+		return cerr.Conflict(fmt.Errorf("selection includes a non-outstanding installment"))
+	}
 
+	for _, installment := range outstanding {
+		if !installment.Status.IsActive() {
+			continue
+		}
+		if _, chosen := selected[installment.ID]; chosen {
+			continue
+		}
+		if BusinessDueDate(installment.DueAt, businessLocation).Before(latest) {
+			return cerr.Conflict(fmt.Errorf("repayment must include all earlier unpaid installment dates"))
+		}
+	}
 	return nil
 }

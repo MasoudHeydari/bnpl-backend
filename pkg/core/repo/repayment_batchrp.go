@@ -84,7 +84,7 @@ type RepaymentBatchTxQueryer interface {
 	// LatestReversalRevision fences a later clean posting against same/older
 	// contradictory evidence, even across a committed observation and restart.
 	LatestReversalRevision(ctx context.Context, id uuid.UUID) (int64, error)
-	Create(ctx context.Context, row RepaymentBatchRow, installmentIDs []model.InstallmentID) (RepaymentBatchRow, error)
+	Create(ctx context.Context, row RepaymentBatchRow, installmentIDs []model.InstallmentID, businessLocation *time.Location) (RepaymentBatchRow, error)
 	Advance(
 		ctx context.Context, id uuid.UUID, expectedVersion int64, status model.RepaymentBatchStatus,
 		financialID *string, revision int64, nextPoll *time.Time, reason *string, at time.Time, resetReconciliation bool) (RepaymentBatchRow, error)

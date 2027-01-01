@@ -183,12 +183,10 @@ func TestDeferredFinancialInstructionsPreserveReplayAndRejectNewPreparation(t *t
 			}
 
 			batchesQ.EXPECT().GetByCustomerAndIdempotencyKey(ctx, profile.ID, key).Return(repo.RepaymentBatchRow{}, cerr.ResourceNotFound(nil)).Once()
-			d.clock.(*mock.Clock).EXPECT().Now().Return(now).Once()
 			d.clock.(*mock.Clock).EXPECT().BusinessLocation().Return(time.UTC).Once()
-			installmentsQ.EXPECT().ListDueUnpaidByCustomerID(ctx, profile.ID, now).Return([]model.Installment{installment}, nil).Once()
+			installmentsQ.EXPECT().ListCollectionsObligationsByCustomerID(ctx, profile.ID).Return([]repo.CollectionsObligation{{Installment: installment}}, nil).Once()
 			installmentsQ.EXPECT().GetByID(ctx, installment.ID).Return(installment, nil).Once()
 			contractsQ.EXPECT().GetByID(ctx, contractID).Return(model.Contract{ID: contractID, CustomerID: profile.ID, Currency: model.IRRCurrency, Status: model.ActiveContractStatus, CreditAccountID: accountID, MerchantProfileID: merchantID, FinancialMerchantEntitlementID: &entitlement}, nil).Once()
-			installmentsQ.EXPECT().ListByContractID(ctx, contractID).Return([]model.Installment{installment}, nil).Once()
 			accountsQ.EXPECT().GetByID(ctx, accountID).Return(model.CreditAccount{ID: accountID, CreditOwnerID: owner, Currency: model.IRRCurrency}, nil).Once()
 			merchantsQ.EXPECT().GetByID(ctx, merchantID).Return(model.MerchantProfile{ID: merchantID}, nil).Once()
 			chargesQ.EXPECT().ListByInstallmentIDs(ctx, []model.InstallmentID{installment.ID}).Return(nil, nil).Once()

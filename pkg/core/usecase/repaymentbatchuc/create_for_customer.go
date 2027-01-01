@@ -127,6 +127,11 @@ func (uc *UseCase) createForCustomer(
 		unique[id] = struct{}{}
 	}
 
+	selected = slices.Clone(selected)
+	slices.SortFunc(selected, func(a, b model.InstallmentID) int {
+		return slices.Compare(a[:], b[:])
+	})
+
 	var (
 		profile     model.CustomerProfile
 		existing    repo.RepaymentBatchRow
@@ -175,26 +180,18 @@ func (uc *UseCase) createForCustomer(
 			return err
 		}
 
-		// Selection is customer-wide, not product-scoped: overdue debt from
-		// either credit product must be part of the same atomic payment.
-		now := uc.clock.Now()
-		if single != nil {
-			next, err := installmentsQ.ListNextPayablePerContractByCustomerID(ctx, profile.ID)
-			if err != nil {
-				return err
-			}
-			if err := repaymentselection.RequireSinglePriorityInstallment(unique, next, now); err != nil {
-				return err
-			}
-		} else {
-			due, err := installmentsQ.ListDueUnpaidByCustomerID(ctx, profile.ID, now)
-			if err != nil {
-				return err
-			}
-
-			if err := requireAllOverdueInstallments(unique, due, now, uc.clock.BusinessLocation()); err != nil {
-				return err
-			}
+		// Include all outstanding debt, including unresolved cancellation and
+		// payment, regardless of product, merchant, or the customer's current page.
+		outstanding, err := installmentsQ.ListCollectionsObligationsByCustomerID(ctx, profile.ID)
+		if err != nil {
+			return err
+		}
+		debt := make([]model.Installment, 0, len(outstanding))
+		for _, obligation := range outstanding {
+			debt = append(debt, obligation.Installment)
+		}
+		if err := repaymentselection.RequireChronologicalInstallments(unique, debt, uc.clock.BusinessLocation()); err != nil {
+			return err
 		}
 
 		obligations = make([]Obligation, 0, len(selected))
@@ -226,17 +223,7 @@ func (uc *UseCase) createForCustomer(
 				contract.Currency != installment.Currency {
 				return cerr.Conflict(fmt.Errorf("%s: contract is not a payable customer obligation", op))
 			}
-			if !loaded {
-				// Check the immutable selection independently for each contract.
-				schedule, err := installmentsQ.ListByContractID(ctx, contract.ID)
-				if err != nil {
-					return err
-				}
-				if err := requireConsecutiveInstallments(unique, schedule); err != nil {
-					return err
-				}
-				contractsByID[contract.ID] = contract
-			}
+			contractsByID[contract.ID] = contract
 
 			account, loaded := accountsByID[contract.CreditAccountID]
 			if !loaded {

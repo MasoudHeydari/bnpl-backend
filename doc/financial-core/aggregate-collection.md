@@ -26,7 +26,7 @@ authority; the principal resolver fails closed rather than ignoring them.
 
 New payment admission uses the fixed typed policy `paymentlimits/v1`: cash payment ceiling 2,000,000,000 IRR (200 million tomans); Collection accepts 1–100 items, up to 8 components per item and 200 in total; up to 8 allocations per component and 400 total. The unified contract request ceiling is 256 KiB; FC estimated response ceiling is 512 KiB, not an invented local estimate. The policy applies to new payment commands, not historic recovery.
 
-Single installment, selected consecutive installments, and Pay Next Month
+Single installment, chronological customer-wide installment selections (same-day subsets allowed), and Pay Next Month
 use the same durable batch and claim pipeline. The single entry retains server
 priority and channel; group selection retains the all-overdue rule. The browser
 supplies installment IDs, not economic components. The claim transaction

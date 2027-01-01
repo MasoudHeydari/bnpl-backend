@@ -81,7 +81,7 @@ func (uc *UseCase) PrepareDurably(ctx context.Context, plan collectionpayment.Pl
 			}
 
 			var createErr error
-			row, createErr = q.Create(ctx, row, ids)
+			row, createErr = q.Create(ctx, row, ids, uc.clock.BusinessLocation())
 			return createErr
 		})
 	})

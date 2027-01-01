@@ -2725,6 +2725,10 @@ definitions:
         type: boolean
       next_payable:
         $ref: '#/definitions/customerrs.repaymentNextPayableResponse'
+      next_payable_installments:
+        items:
+          $ref: '#/definitions/customerrs.repaymentNextPayableResponse'
+        type: array
       unpaid_count:
         type: integer
     type: object
@@ -6211,16 +6215,16 @@ definitions:
     - IRJurisdiction
   model.MerchantAcceptancePointStatus:
     enum:
+    - pending_readiness
     - active
     - suspended
     - terminated
-    - pending_readiness
     type: string
     x-enum-varnames:
+    - PendingReadinessAcceptancePointStatus
     - ActiveAcceptancePointStatus
     - SuspendedAcceptancePointStatus
     - TerminatedAcceptancePointStatus
-    - PendingReadinessAcceptancePointStatus
   model.MerchantCommercialStatus:
     enum:
     - ""

@@ -15,8 +15,8 @@ import (
 // Contracts that do not exist or belong to another customer both return
 // not-found (missing customer is mapped to ContractNotFound).
 //
-// NextPayable identifies the earliest unpaid schedule installment by
-// installment_order. Later installments are not payable until earlier ones are paid.
+// NextPayable is a representative unblocked installment on the earliest
+// outstanding customer-wide business day, not a contract-local priority.
 func (uc *UseCase) GetContractInstallments(
 	ctx context.Context,
 	input GetContractInstallmentsInput,
@@ -36,77 +36,94 @@ func (uc *UseCase) GetContractInstallments(
 	err := uc.pool.Conn(
 		ctx,
 		func(ctx context.Context, conn repo.Conn) error {
-			profileQ := uc.customerProfile.Conn(conn)
-			contractQ := uc.contract.Conn(conn)
-			installmentQ := uc.installment.Conn(conn)
-			installmentChargeQ := uc.installmentCharge.Conn(conn)
+			return conn.ReadSnapshot(ctx, func(ctx context.Context, tx repo.Tx) error {
+				profileQ := uc.customerProfile.Tx(tx)
+				contractQ := uc.contract.Tx(tx)
+				installmentQ := uc.installment.Tx(tx)
+				installmentChargeQ := uc.installmentCharge.Tx(tx)
 
-			profile, err := profileQ.GetByExternalSubjectID(ctx, input.ExternalSubjectID)
-			if err != nil {
-				if cerr.IsCode(err, cerr.CodeResourceNotFound) {
-					return contractNotFoundError(err)
+				profile, err := profileQ.GetByExternalSubjectID(ctx, input.ExternalSubjectID)
+				if err != nil {
+					if cerr.IsCode(err, cerr.CodeResourceNotFound) {
+						return contractNotFoundError(err)
+					}
+
+					return err
 				}
 
-				return err
-			}
-
-			contract, err := contractQ.GetByIDAndCustomerID(
-				ctx,
-				input.ContractID,
-				profile.ID,
-			)
-			if err != nil {
-				return err
-			}
-
-			installments, err := installmentQ.ListByContractID(ctx, contract.ID)
-			if err != nil {
-				return err
-			}
-
-			if contract.InstallmentCount > 0 && len(installments) == 0 {
-				return cerr.InternalError(fmt.Errorf(
-					"%s: contract %s expects %d installments but none were found", op, contract.ID,
-					contract.InstallmentCount,
-				))
-			}
-
-			views := make([]InstallmentView, 0, len(installments))
-			for _, installment := range installments {
-				views = append(views, InstallmentView{
-					ID:               installment.ID,
-					InstallmentOrder: installment.InstallmentOrder,
-					TotalAmountMinor: installment.TotalAmountMinor,
-					Currency:         installment.Currency,
-					DueAt:            installment.DueAt,
-					Status:           installment.Status,
-					PaidAt:           installment.PaidAt,
-				})
-			}
-
-			var nextPayable *NextPayableInstallmentView
-			if contract.Status.IsActive() {
-				var nextErr error
-				nextPayable, nextErr = buildNextPayable(ctx, installmentChargeQ, installments)
-				if nextErr != nil {
-					return nextErr
+				contract, err := contractQ.GetByIDAndCustomerID(
+					ctx,
+					input.ContractID,
+					profile.ID,
+				)
+				if err != nil {
+					return err
 				}
-			}
 
-			output = GetContractInstallmentsOutput{
-				ContractID:           contract.ID,
-				RequestedAmountMinor: contract.RequestedAmountMinor,
-				Currency:             contract.Currency,
-				CreditKind:           model.EffectiveCreditKind(contract.CreditKind),
-				FinancingPlan:        contractFinancingPlan(contract),
-				InstallmentCount:     contract.InstallmentCount,
-				Status:               contract.Status,
-				CreatedAt:            contract.CreatedAt,
-				NextPayable:          nextPayable,
-				Installments:         views,
-			}
+				installments, err := installmentQ.ListByContractID(ctx, contract.ID)
+				if err != nil {
+					return err
+				}
 
-			return nil
+				if contract.InstallmentCount > 0 && len(installments) == 0 {
+					return cerr.InternalError(fmt.Errorf(
+						"%s: contract %s expects %d installments but none were found", op, contract.ID,
+						contract.InstallmentCount,
+					))
+				}
+
+				views := make([]InstallmentView, 0, len(installments))
+				for _, installment := range installments {
+					views = append(views, InstallmentView{
+						ID:               installment.ID,
+						InstallmentOrder: installment.InstallmentOrder,
+						TotalAmountMinor: installment.TotalAmountMinor,
+						Currency:         installment.Currency,
+						DueAt:            installment.DueAt,
+						Status:           installment.Status,
+						PaidAt:           installment.PaidAt,
+					})
+				}
+
+				var nextPayable *NextPayableInstallmentView
+				if contract.Status.IsActive() {
+					summary, _, err := buildRepaymentSummary(
+						ctx, installmentQ, uc.paymentAttempt.Tx(tx), installmentChargeQ,
+						profile.ID, uc.clock.Now().UTC(), uc.clock.BusinessLocation(), nil,
+					)
+					if err != nil {
+						return err
+					}
+					for _, candidate := range summary.NextPayableInstallments {
+						if candidate.ContractID == contract.ID && candidate.PaymentBlockReason == "" {
+							nextPayable = &NextPayableInstallmentView{
+								ID:                 candidate.InstallmentID,
+								InstallmentOrder:   candidate.InstallmentOrder,
+								PayableAmountMinor: candidate.PayableAmountMinor,
+								Currency:           candidate.Currency,
+								DueAt:              candidate.DueAt,
+								Status:             candidate.Status,
+							}
+							break
+						}
+					}
+				}
+
+				output = GetContractInstallmentsOutput{
+					ContractID:           contract.ID,
+					RequestedAmountMinor: contract.RequestedAmountMinor,
+					Currency:             contract.Currency,
+					CreditKind:           model.EffectiveCreditKind(contract.CreditKind),
+					FinancingPlan:        contractFinancingPlan(contract),
+					InstallmentCount:     contract.InstallmentCount,
+					Status:               contract.Status,
+					CreatedAt:            contract.CreatedAt,
+					NextPayable:          nextPayable,
+					Installments:         views,
+				}
+
+				return nil
+			})
 		},
 	)
 	if err != nil {
@@ -114,40 +131,6 @@ func (uc *UseCase) GetContractInstallments(
 	}
 
 	return output, nil
-}
-
-func buildNextPayable(
-	ctx context.Context,
-	installmentChargeQ repo.InstallmentChargeConnQueryer,
-	installments []model.Installment,
-) (*NextPayableInstallmentView, error) {
-	next, ok := model.NextPayableInSequence(installments)
-	if !ok {
-		return nil, nil
-	}
-
-	charges, err := installmentChargeQ.ListByInstallmentIDs(ctx, []model.InstallmentID{next.ID})
-	if err != nil {
-		return nil, err
-	}
-
-	payableAmount, payableOK, payableErr := model.CustomerPayableAmount(next, charges)
-	if payableErr != nil {
-		return nil, payableErr
-	}
-
-	if !payableOK {
-		payableAmount = 0
-	}
-
-	return &NextPayableInstallmentView{
-		ID:                 next.ID,
-		InstallmentOrder:   next.InstallmentOrder,
-		PayableAmountMinor: payableAmount,
-		Currency:           next.Currency,
-		DueAt:              next.DueAt,
-		Status:             next.Status,
-	}, nil
 }
 
 // GetContractInstallmentsInput identifies the authenticated external customer and target contract.

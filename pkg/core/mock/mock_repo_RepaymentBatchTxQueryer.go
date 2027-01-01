@@ -440,8 +440,8 @@ func (_c *RepaymentBatchTxQueryer_ClaimReconciliationDue_Call) RunAndReturn(run 
 }
 
 // Create provides a mock function for the type RepaymentBatchTxQueryer
-func (_mock *RepaymentBatchTxQueryer) Create(ctx context.Context, row repo.RepaymentBatchRow, installmentIDs []model.InstallmentID) (repo.RepaymentBatchRow, error) {
-	ret := _mock.Called(ctx, row, installmentIDs)
+func (_mock *RepaymentBatchTxQueryer) Create(ctx context.Context, row repo.RepaymentBatchRow, installmentIDs []model.InstallmentID, businessLocation *time.Location) (repo.RepaymentBatchRow, error) {
+	ret := _mock.Called(ctx, row, installmentIDs, businessLocation)
 
 	if len(ret) == 0 {
 		panic("no return value specified for Create")
@@ -449,16 +449,16 @@ func (_mock *RepaymentBatchTxQueryer) Create(ctx context.Context, row repo.Repay
 
 	var r0 repo.RepaymentBatchRow
 	var r1 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, repo.RepaymentBatchRow, []model.InstallmentID) (repo.RepaymentBatchRow, error)); ok {
-		return returnFunc(ctx, row, installmentIDs)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, repo.RepaymentBatchRow, []model.InstallmentID, *time.Location) (repo.RepaymentBatchRow, error)); ok {
+		return returnFunc(ctx, row, installmentIDs, businessLocation)
 	}
-	if returnFunc, ok := ret.Get(0).(func(context.Context, repo.RepaymentBatchRow, []model.InstallmentID) repo.RepaymentBatchRow); ok {
-		r0 = returnFunc(ctx, row, installmentIDs)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, repo.RepaymentBatchRow, []model.InstallmentID, *time.Location) repo.RepaymentBatchRow); ok {
+		r0 = returnFunc(ctx, row, installmentIDs, businessLocation)
 	} else {
 		r0 = ret.Get(0).(repo.RepaymentBatchRow)
 	}
-	if returnFunc, ok := ret.Get(1).(func(context.Context, repo.RepaymentBatchRow, []model.InstallmentID) error); ok {
-		r1 = returnFunc(ctx, row, installmentIDs)
+	if returnFunc, ok := ret.Get(1).(func(context.Context, repo.RepaymentBatchRow, []model.InstallmentID, *time.Location) error); ok {
+		r1 = returnFunc(ctx, row, installmentIDs, businessLocation)
 	} else {
 		r1 = ret.Error(1)
 	}
@@ -474,11 +474,12 @@ type RepaymentBatchTxQueryer_Create_Call struct {
 //   - ctx context.Context
 //   - row repo.RepaymentBatchRow
 //   - installmentIDs []model.InstallmentID
-func (_e *RepaymentBatchTxQueryer_Expecter) Create(ctx any, row any, installmentIDs any) *RepaymentBatchTxQueryer_Create_Call {
-	return &RepaymentBatchTxQueryer_Create_Call{Call: _e.mock.On("Create", ctx, row, installmentIDs)}
+//   - businessLocation *time.Location
+func (_e *RepaymentBatchTxQueryer_Expecter) Create(ctx any, row any, installmentIDs any, businessLocation any) *RepaymentBatchTxQueryer_Create_Call {
+	return &RepaymentBatchTxQueryer_Create_Call{Call: _e.mock.On("Create", ctx, row, installmentIDs, businessLocation)}
 }
 
-func (_c *RepaymentBatchTxQueryer_Create_Call) Run(run func(ctx context.Context, row repo.RepaymentBatchRow, installmentIDs []model.InstallmentID)) *RepaymentBatchTxQueryer_Create_Call {
+func (_c *RepaymentBatchTxQueryer_Create_Call) Run(run func(ctx context.Context, row repo.RepaymentBatchRow, installmentIDs []model.InstallmentID, businessLocation *time.Location)) *RepaymentBatchTxQueryer_Create_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
@@ -492,10 +493,15 @@ func (_c *RepaymentBatchTxQueryer_Create_Call) Run(run func(ctx context.Context,
 		if args[2] != nil {
 			arg2 = args[2].([]model.InstallmentID)
 		}
+		var arg3 *time.Location
+		if args[3] != nil {
+			arg3 = args[3].(*time.Location)
+		}
 		run(
 			arg0,
 			arg1,
 			arg2,
+			arg3,
 		)
 	})
 	return _c
@@ -506,7 +512,7 @@ func (_c *RepaymentBatchTxQueryer_Create_Call) Return(repaymentBatchRow repo.Rep
 	return _c
 }
 
-func (_c *RepaymentBatchTxQueryer_Create_Call) RunAndReturn(run func(ctx context.Context, row repo.RepaymentBatchRow, installmentIDs []model.InstallmentID) (repo.RepaymentBatchRow, error)) *RepaymentBatchTxQueryer_Create_Call {
+func (_c *RepaymentBatchTxQueryer_Create_Call) RunAndReturn(run func(ctx context.Context, row repo.RepaymentBatchRow, installmentIDs []model.InstallmentID, businessLocation *time.Location) (repo.RepaymentBatchRow, error)) *RepaymentBatchTxQueryer_Create_Call {
 	_c.Call.Return(run)
 	return _c
 }

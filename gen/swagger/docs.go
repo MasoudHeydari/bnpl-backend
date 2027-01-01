@@ -48253,6 +48253,12 @@ const docTemplate = `{
                 "next_payable": {
                     "$ref": "#/definitions/customerrs.repaymentNextPayableResponse"
                 },
+                "next_payable_installments": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/customerrs.repaymentNextPayableResponse"
+                    }
+                },
                 "unpaid_count": {
                     "type": "integer"
                 }
@@ -53269,16 +53275,16 @@ const docTemplate = `{
         "model.MerchantAcceptancePointStatus": {
             "type": "string",
             "enum": [
+                "pending_readiness",
                 "active",
                 "suspended",
-                "terminated",
-                "pending_readiness"
+                "terminated"
             ],
             "x-enum-varnames": [
+                "PendingReadinessAcceptancePointStatus",
                 "ActiveAcceptancePointStatus",
                 "SuspendedAcceptancePointStatus",
-                "TerminatedAcceptancePointStatus",
-                "PendingReadinessAcceptancePointStatus"
+                "TerminatedAcceptancePointStatus"
             ]
         },
         "model.MerchantCommercialStatus": {

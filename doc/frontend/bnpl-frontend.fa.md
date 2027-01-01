@@ -259,7 +259,7 @@ online هر دو از **Partner Checkout Session** + **Hosted Checkout** است�
 
 - `GET /api/v1/contracts`: قراردادهای `active`/`canceling` با `credit_kind` و `financing_plan` ثابت و اختیاری.
 - `GET /api/v1/contracts/{id}/installments`: شامل `credit_kind`، `financing_plan?`، `installments[]`، `next_payable_installment?`. ماهانه یک قسط دارد.
-- `GET /api/v1/installments`: شیء با `installments[]` و `repayment` سراسری؛ فیلدهایی مانند `customer_payable_amount_minor` (nullable)، `principal_amount_minor`، `late_fee_amount_minor`، `grace_period_days`، `next_payable`، `payment_block_reason`، `has_pending_payment`.
+- `GET /api/v1/installments`: شیء با `installments[]` و `repayment` سراسری؛ فیلدهایی مانند `customer_payable_amount_minor` (nullable)، `principal_amount_minor`، `late_fee_amount_minor`، `grace_period_days`، `next_payable` (صرفاً نماینده برای نمایش)، `next_payable_installments[]` (همه اقساط پرداخت‌نشده در اولین روز تجاری و موانع مشاهده‌شده)، `payment_block_reason`، `has_pending_payment`.
 - `GET /api/v1/payments`: پرداخت‌های نهایی قدیمی و تخصیص‌های ثبت‌شده Collection را یکجا برمی‌گرداند. `record_type` نوع رکورد (`payment_attempt` یا `collection_settlement`) را مشخص می‌کند. برای Collection فقط شناسه‌های داخلی BNPL یعنی `collection_id` و `receipt_id` (رکورد تسویه محلی)، مبلغ، ارز و زمان تکمیل نمایش داده می‌شود. این رکورد فقط پس از ثبت قطعی اثر مالی FC نمایش داده می‌شود؛ Claim فعال نیز در `has_pending_payment` لحاظ می‌شود.
 
 لیست خالی با `200` عادی است. جریمه و next-payable را سمت کلاینت حساب نکنید.
@@ -274,11 +274,11 @@ online هر دو از **Partner Checkout Session** + **Hosted Checkout** است�
 
 قوانین انتخاب سرور:
 
-1. همهٔ اقساط **overdue** در **هر دو محصول و همهٔ merchantها** باید داخل batch باشند.
-2. داخل یک قرارداد چندقسطی، قسط unpaid زودتر را نمی‌توان رد کرد.
-3. قسط due ولی هنوز overdue‌نشده اختیاری است.
+۱. تمام بدهی‌های پرداخت‌نشده با روز تجاری سررسید زودتر از آخرین روز انتخاب‌شده، در همه محصولات، پذیرندگان، قراردادها و حساب‌های مشتری باید پرداخت یا در همان درخواست انتخاب شده باشند.
+۲. انتخاب هر زیرمجموعه از اقساط هم‌روز مجاز است؛ ساعت و UUID اولویت ایجاد نمی‌کنند.
+۳. انتخاب اقساط آینده مجاز است، اما بدهی تعیین‌تکلیف‌نشدهٔ روزهای زودتر همچنان مانع انتخاب روز بعد است.
 
-`POST /api/v1/repayment-batches` — body `{"installment_ids":[...]}` (۱..۵۰)، header `Idempotency-Key` اجباری، موفقیت **`202`** با `{id,status,total_amount_minor,currency}`.
+`POST /api/v1/repayment-batches` — body `{"installment_ids":[...]}` (۱..۱۰۰)، header `Idempotency-Key` اجباری، موفقیت **`202`** با `{id,status,total_amount_minor,currency}`.
 
 `POST /api/v1/repayment-batches/{batch_id}/start` — `Idempotency-Key` اجباری، **`202`** با `{id,status,redirect_url?}`. provider/return URL فقط سمت سرور است. **توجه:** `status` در Start واژگان **FC collection** است (مثلاً `requires_customer_action`، `succeeded`)، نه لزوماً همان enum BNPL در Create/Get.
 
@@ -539,7 +539,7 @@ Idempotency-Key: 550e8400-e29b-41d4-a716-446655440000
 - [ ] `not_assigned` و `expired` با Credit صفر اشتباه نمی‌شوند.
 - [ ] تحت قاعدهٔ لانچ full-financing-only، مسیر پیش‌پرداخت جزئی ساخته نمی‌شود؛ Schedule فقط از Backend نمایش داده می‌شود.
 - [ ] Redirect درگاه تأیید پرداخت/فعال‌سازی Contract محسوب نمی‌شود.
-- [ ] دکمهٔ Repayment به `next_payable` و `payment_block_reason` وابسته است.
+- [ ] برای Repayment از `next_payable_installments[]` و `payment_block_reason` هر قسط استفاده شود. انتخاب مستقل اقساط هم‌روز مجاز است؛ انتخاب روز بعد به پرداخت یا انتخاب تمام بدهی روزهای زودتر نیاز دارد.
 - [ ] Pagination از `meta.pagination` و Cursor واقعی استفاده می‌کند.
 - [ ] Selection Offer می‌سازد؛ OTP از Endpoint مستقل گرفته می‌شود.
 - [ ] Generation جدید، موافقت و OTP جدید می‌خواهد.

@@ -51,8 +51,8 @@ type InstallmentView struct {
 	PaidAt *time.Time
 }
 
-// NextPayableInstallmentView identifies the next installment that may be paid
-// under sequential repayment rules, including the current customer-payable amount.
+// NextPayableInstallmentView identifies a representative unblocked installment
+// on the customer-wide earliest outstanding business day.
 type NextPayableInstallmentView struct {
 	// ID uniquely identifies the record.
 	ID model.InstallmentID
@@ -126,7 +126,7 @@ type RepaymentDueInstallment struct {
 	HasPendingPayment bool
 }
 
-// RepaymentNextPayable identifies the server-selected next payment target.
+// RepaymentNextPayable describes one earliest-day payment candidate and its observed blockers.
 type RepaymentNextPayable struct {
 	OutstandingAmountMinor uint64
 	PaymentBlockReason     string
@@ -159,9 +159,11 @@ type RepaymentSummary struct {
 	DueCount int
 	// UnpaidCount is the total unpaid installment count across active contracts.
 	UnpaidCount int
-	// NextPayable is the globally highest-priority payable installment when one exists.
+	// NextPayable is a display representative, not an exclusive priority.
 	NextPayable *RepaymentNextPayable
-	// HasPendingPayment is true when the next payable target has an unresolved repayment.
+	// NextPayableInstallments includes all outstanding candidates on the earliest business day.
+	NextPayableInstallments []RepaymentNextPayable
+	// HasPendingPayment is true when any earliest-day candidate has an unresolved repayment.
 	HasPendingPayment bool
 }
 

@@ -129,7 +129,7 @@ AND status IN ('created','prepared','starting','requires_action','reconciling','
 // that stores the snapshot. An overlapping payment attempt cannot reserve the
 // same installment in another batch while these claims remain present.
 func Create[Q postgres.Queryer](
-	ctx context.Context, q Q, row repo.RepaymentBatchRow, installments []model.InstallmentID,
+	ctx context.Context, q Q, row repo.RepaymentBatchRow, installments []model.InstallmentID, businessLocation *time.Location,
 ) (repo.RepaymentBatchRow, error) {
 	if row.ID == uuid.Nil || row.CustomerID.IsZero() || row.ExternalCustomerID.IsZero() ||
 		row.IdempotencyKey == "" || len(row.Snapshot) == 0 || row.TotalAmountMinor == 0 ||
@@ -139,7 +139,7 @@ func Create[Q postgres.Queryer](
 	}
 	// Lock the customer before taking installment locks. This serializes
 	// snapshot claim validation against other customer-scoped BNPL commands,
-	// and ensures the final overdue sweep is checked under the same lock.
+	// and ensures chronological admission is checked under the same lock.
 	type customerLock struct {
 		ID                 model.CustomerID         `db:"id"`
 		ExternalCustomerID model.ExternalCustomerID `db:"external_customer_id"`
@@ -188,57 +188,22 @@ func Create[Q postgres.Queryer](
 		return repo.RepaymentBatchRow{}, cerr.InvalidArgument(fmt.Errorf("batch snapshot identity or total mismatch"))
 	}
 
-	// Recheck customer-wide overdue inclusion INSIDE the claim transaction.
-	// Preflight customer selection can race with activation or due transitions;
-	// it is never final authority for a persisted repayment batch.
+	// Recheck the complete outstanding customer debt under the same customer
+	// lock. Previously accepted commands do not re-evaluate this admission rule.
 	seen := make(map[model.InstallmentID]struct{}, len(installments))
 	for _, id := range installments {
 		seen[id] = struct{}{}
 	}
-	location, err := time.LoadLocation("Asia/Tehran")
+	outstanding, err := installmentrp.ListCollectionsObligationsByCustomerID(ctx, q, row.CustomerID)
 	if err != nil {
-		return repo.RepaymentBatchRow{}, fmt.Errorf("load repayment business location: %w", err)
+		return repo.RepaymentBatchRow{}, err
 	}
-
-	if plan.SinglePaymentChannel != nil {
-		next, err := installmentrp.ListNextPayablePerContractByCustomerID(ctx, q, row.CustomerID)
-		if err != nil {
-			return repo.RepaymentBatchRow{}, err
-		}
-
-		if err := repaymentselection.RequireSinglePriorityInstallment(seen, next, row.CreatedAt); err != nil {
-			return repo.RepaymentBatchRow{}, err
-		}
-	} else {
-		due, err := installmentrp.ListDueUnpaidByCustomerID(ctx, q, row.CustomerID, row.CreatedAt)
-		if err != nil {
-			return repo.RepaymentBatchRow{}, err
-		}
-
-		if err := repaymentselection.RequireAllOverdueInstallments(seen, due, row.CreatedAt, location); err != nil {
-			return repo.RepaymentBatchRow{}, err
-		}
+	debt := make([]model.Installment, 0, len(outstanding))
+	for _, obligation := range outstanding {
+		debt = append(debt, obligation.Installment)
 	}
-
-	// Validate every selected contract's entire installment sequence, not
-	// only the selected rows, after the customer lock and before claiming.
-	schedules := make(map[model.ContractID]struct{})
-	for _, item := range plan.Items {
-		if _, checked := schedules[item.ContractID]; checked {
-			continue
-		}
-
-		schedule, err := installmentrp.LockByContractID(ctx, q, item.ContractID)
-		if err != nil {
-			return repo.RepaymentBatchRow{}, err
-		}
-
-		if err := repaymentselection.RequireConsecutiveInstallments(
-			seen, schedule,
-		); err != nil {
-			return repo.RepaymentBatchRow{}, err
-		}
-		schedules[item.ContractID] = struct{}{}
+	if err := repaymentselection.RequireChronologicalInstallments(seen, debt, businessLocation); err != nil {
+		return repo.RepaymentBatchRow{}, err
 	}
 
 	seen = make(map[model.InstallmentID]struct{}, len(installments))

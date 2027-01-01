@@ -53,8 +53,8 @@ func (q txQueryer) ScheduleReconciliationClaim(ctx context.Context, claim repo.C
 	return ScheduleReconciliationClaim(ctx, q.Tx, claim, retryAt, reason)
 }
 
-func (q txQueryer) Create(ctx context.Context, row repo.RepaymentBatchRow, ids []model.InstallmentID) (repo.RepaymentBatchRow, error) {
-	return Create(ctx, q.Tx, row, ids)
+func (q txQueryer) Create(ctx context.Context, row repo.RepaymentBatchRow, ids []model.InstallmentID, businessLocation *time.Location) (repo.RepaymentBatchRow, error) {
+	return Create(ctx, q.Tx, row, ids, businessLocation)
 }
 func (q txQueryer) Advance(ctx context.Context, id uuid.UUID, version int64, status model.RepaymentBatchStatus,
 	financialID *string, revision int64, nextPoll *time.Time, reason *string, now time.Time, resetReconciliation bool) (repo.RepaymentBatchRow, error) {

@@ -4,6 +4,7 @@ package invariants
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"slices"
 	"strings"
@@ -297,4 +298,68 @@ SELECT $1,$2,$3,$4,merchant_profile_id,installment_order,currency,principal_amou
 			}
 		})
 	}
+}
+
+// Exercise independent same-day claims and the complete outstanding-debt
+// invariant through the actual PostgreSQL repository and FC fake.
+func TestCollectionChronologicalSameDayClaims(t *testing.T) {
+	seed := seedMonthlyCollectionFixtures(t, 3)
+	f, clk := seed.f, seed.clk
+	ctx := f.ctx
+	// The fixture creates all installments on the same day; move the third
+	// schedule before any payment or claim is created.
+	f.exec(t, "UPDATE installments SET due_at=due_at+interval '1 day' WHERE id=$1", seed.selected[2])
+	port := &collectionPerfPort{Client: seed.fc}
+	batches, ids := repaymentbatchrp.New(), uuidgen.New()
+	applier, err := repaymentbatchuc.NewDefaultPostedApplier(customerprofilerp.New(), contractrp.New(), installmentrp.New(), installmentchargerp.New(), creditaccountrp.New(), paymentattemptrp.New(), batches, ids, clk)
+	require.NoError(t, err)
+	uc, err := repaymentbatchuc.New(f.pool, batches, port, financialcommandexecutionrp.New(), customerprofilerp.New(), installmentrp.New(), contractrp.New(), creditaccountrp.New(), merchantprofilerp.New(), installmentchargerp.New(), ids, applier, clk, func(context.Context, model.CustomerID) error { return nil })
+	require.NoError(t, err)
+	uc.WithFinancialInstructionsResolver(repaymentbatchuc.NewPrincipalFinancialInstructionsResolver())
+	subject := model.ExternalSubjectID(seed.subject)
+	_, err = uc.CreateForCustomer(ctx, subject, []model.InstallmentID{seed.selected[2]}, uuid.NewString())
+	require.True(t, cerr.IsCode(err, cerr.CodeConflict), "%v", err)
+	require.Zero(t, port.calls.Load())
+	// Neither a same-day UUID nor a pending neighbor forces an artificial
+	// order. Reverse the order in which these independently keyed claims enter.
+	second, err := uc.CreateForCustomer(ctx, subject, []model.InstallmentID{seed.selected[1]}, uuid.NewString())
+	require.NoError(t, err)
+	require.Equal(t, model.PreparedRepaymentBatchStatus, second.Status)
+	first, err := uc.CreateForCustomer(ctx, subject, []model.InstallmentID{seed.selected[0]}, uuid.NewString())
+	require.NoError(t, err)
+	require.Equal(t, model.PreparedRepaymentBatchStatus, first.Status)
+	require.NotEqual(t, first.ID, second.ID)
+	_, err = uc.CreateForCustomer(ctx, subject, []model.InstallmentID{seed.selected[2]}, uuid.NewString())
+	require.True(t, cerr.IsCode(err, cerr.CodeConflict), "%v", err)
+	require.EqualValues(t, 2, port.calls.Load())
+	var count int
+	require.NoError(t, f.pool.Pool.QueryRow(ctx, "SELECT count(*) FROM repayment_batch_installment_claims WHERE installment_id=$1 AND released_at IS NULL", seed.selected[2]).Scan(&count))
+	require.Zero(t, count)
+
+	// Bypass only the preflight with an otherwise valid durable plan. The
+	// repository must independently reject the later debt under its lock.
+	var plan collectionpayment.Plan
+	require.NoError(t, json.Unmarshal(first.Snapshot, &plan))
+	plan.ID = uuid.New()
+	item := &plan.Items[0]
+	item.InstallmentID = seed.selected[2]
+	item.ID = collectionpayment.ItemIDForInstallment(item.InstallmentID)
+	var activatedAt time.Time
+	require.NoError(t, f.pool.Pool.QueryRow(ctx, `SELECT c.id,c.financial_merchant_entitlement_id,c.activated_at FROM installments i JOIN contracts c ON c.id=i.contract_id WHERE i.id=$1`, item.InstallmentID).Scan(&item.ContractID, &item.MerchantEntitlementID, &activatedAt))
+	component := &item.Components[0]
+	component.ID = collectionpayment.PrincipalComponentID(item.InstallmentID)
+	component.FinancialClaimID = item.MerchantEntitlementID.String()
+	component.Assessment.SourceID = item.InstallmentID.String()
+	component.Assessment.AssessedAt = activatedAt.UTC()
+	allocation := &component.Allocations[0]
+	allocation.ID = collectionpayment.PrincipalAllocationID(item.InstallmentID)
+	allocation.EntitlementReference = item.MerchantEntitlementID.String()
+	allocation.RecognitionReference = item.MerchantEntitlementID.String()
+	require.NoError(t, plan.Validate())
+	_, err = uc.PrepareDurably(ctx, plan, uuid.NewString())
+	require.True(t, cerr.IsCode(err, cerr.CodeConflict), "%v", err)
+	require.ErrorContains(t, err, "repayment must include all earlier unpaid installment dates")
+	require.EqualValues(t, 2, port.calls.Load())
+	require.NoError(t, f.pool.Pool.QueryRow(ctx, "SELECT count(*) FROM repayment_batches WHERE id=$1", plan.ID).Scan(&count))
+	require.Zero(t, count)
 }

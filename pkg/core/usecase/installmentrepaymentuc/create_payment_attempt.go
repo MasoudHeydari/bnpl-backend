@@ -9,6 +9,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	paymentlimitsv1 "github.com/parstis/bnpl-backend/pkg/core/policy/staticpolicy/paymentlimits/v1"
 	repaymentpriorityv1 "github.com/parstis/bnpl-backend/pkg/core/policy/staticpolicy/repaymentpriority/v1"
+	"github.com/parstis/bnpl-backend/pkg/core/policy/staticpolicy/repaymentselection"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 )
 
@@ -180,36 +181,55 @@ func (uc *UseCase) CreatePaymentAttempt(
 						return installmentStatusDoesNotAllowPaymentError()
 					}
 
-					siblings, siblingsErr := installmentQ.ListByContractID(ctx, input.ContractID)
-					if siblingsErr != nil {
-						return siblingsErr
-					}
+					if party.isBusinessPartner() {
+						// Preserve partner-specific authorization and historical
+						// recovery. New partner dispatch is addressed by the
+						// dedicated FC payer/obligor contract phase.
+						siblings, siblingsErr := installmentQ.ListByContractID(ctx, input.ContractID)
+						if siblingsErr != nil {
+							return siblingsErr
+						}
 
-					if !model.IsNextPayableInSequence(installmentRow, siblings) {
-						return installmentNotNextPayableError()
-					}
+						if !model.IsNextPayableInSequence(installmentRow, siblings) {
+							return installmentNotNextPayableError()
+						}
 
-					nextPerContract, nextErr := installmentQ.ListNextPayablePerContractByCustomerID(
-						ctx,
-						customerID,
-					)
-					if nextErr != nil {
-						return nextErr
-					}
+						nextPerContract, nextErr := installmentQ.ListNextPayablePerContractByCustomerID(
+							ctx,
+							customerID,
+						)
+						if nextErr != nil {
+							return nextErr
+						}
 
-					priorityCandidates, candidatesErr := uc.repaymentPriorityCandidates(
-						ctx,
-						tx,
-						party,
-						nextPerContract,
-					)
-					if candidatesErr != nil {
-						return candidatesErr
-					}
+						priorityCandidates, candidatesErr := uc.repaymentPriorityCandidates(
+							ctx,
+							tx,
+							party,
+							nextPerContract,
+						)
+						if candidatesErr != nil {
+							return candidatesErr
+						}
 
-					selection := repaymentpriorityv1.New().Select(priorityCandidates, now)
-					if !selection.IsSelected(input.InstallmentID) {
-						return installmentIsNotCurrentPriorityRepaymentError()
+						selection := repaymentpriorityv1.New().Select(priorityCandidates, now)
+						if !selection.IsSelected(input.InstallmentID) {
+							return installmentIsNotCurrentPriorityRepaymentError()
+						}
+
+					} else {
+						outstanding, err := installmentQ.ListCollectionsObligationsByCustomerID(ctx, customerID)
+						if err != nil {
+							return err
+						}
+						debt := make([]model.Installment, 0, len(outstanding))
+						for _, obligation := range outstanding {
+							debt = append(debt, obligation.Installment)
+						}
+						selected := map[model.InstallmentID]struct{}{input.InstallmentID: {}}
+						if err := repaymentselection.RequireChronologicalInstallments(selected, debt, uc.clock.BusinessLocation()); err != nil {
+							return err
+						}
 					}
 
 					charges, chargesErr := installmentChargeQ.ListByInstallmentIDs(

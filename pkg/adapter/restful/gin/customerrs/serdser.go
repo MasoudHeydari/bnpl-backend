@@ -266,11 +266,12 @@ type repaymentNextPayableResponse struct {
 }
 
 type repaymentSummaryResponse struct {
-	DueInstallments   []repaymentDueInstallmentResponse `json:"due_installments"`
-	DueCount          int                               `json:"due_count"`
-	UnpaidCount       int                               `json:"unpaid_count"`
-	NextPayable       *repaymentNextPayableResponse     `json:"next_payable"`
-	HasPendingPayment bool                              `json:"has_pending_payment"`
+	DueInstallments         []repaymentDueInstallmentResponse `json:"due_installments"`
+	DueCount                int                               `json:"due_count"`
+	UnpaidCount             int                               `json:"unpaid_count"`
+	NextPayable             *repaymentNextPayableResponse     `json:"next_payable"`
+	NextPayableInstallments []repaymentNextPayableResponse    `json:"next_payable_installments"`
+	HasPendingPayment       bool                              `json:"has_pending_payment"`
 }
 
 type unpaidInstallmentsListData struct {
@@ -319,31 +320,40 @@ func toUnpaidInstallmentsListData(
 
 	var nextPayable *repaymentNextPayableResponse
 	if output.Repayment.NextPayable != nil {
-		np := output.Repayment.NextPayable
-		nextPayable = &repaymentNextPayableResponse{
-			InstallmentID:          np.InstallmentID.UUID(),
-			ContractID:             np.ContractID.UUID(),
-			InstallmentOrder:       np.InstallmentOrder,
-			PayableAmountMinor:     np.PayableAmountMinor,
-			Currency:               np.Currency,
-			DueAt:                  np.DueAt.UTC(),
-			Status:                 np.Status,
-			HasPendingPayment:      np.HasPendingPayment,
-			PayableAmountKnown:     np.PayableAmountKnown,
-			OutstandingAmountMinor: np.OutstandingAmountMinor,
-			PaymentBlockReason:     np.PaymentBlockReason,
-		}
+		next := toRepaymentNextPayable(*output.Repayment.NextPayable)
+		nextPayable = &next
+	}
+	nextPayableInstallments := make([]repaymentNextPayableResponse, 0, len(output.Repayment.NextPayableInstallments))
+	for _, candidate := range output.Repayment.NextPayableInstallments {
+		nextPayableInstallments = append(nextPayableInstallments, toRepaymentNextPayable(candidate))
 	}
 
 	return unpaidInstallmentsListData{
 		Installments: items,
 		Repayment: repaymentSummaryResponse{
-			DueInstallments:   dueItems,
-			DueCount:          output.Repayment.DueCount,
-			UnpaidCount:       output.Repayment.UnpaidCount,
-			NextPayable:       nextPayable,
-			HasPendingPayment: output.Repayment.HasPendingPayment,
+			DueInstallments:         dueItems,
+			DueCount:                output.Repayment.DueCount,
+			UnpaidCount:             output.Repayment.UnpaidCount,
+			NextPayable:             nextPayable,
+			NextPayableInstallments: nextPayableInstallments,
+			HasPendingPayment:       output.Repayment.HasPendingPayment,
 		},
+	}
+}
+
+func toRepaymentNextPayable(np customeraccountuc.RepaymentNextPayable) repaymentNextPayableResponse {
+	return repaymentNextPayableResponse{
+		InstallmentID:          np.InstallmentID.UUID(),
+		ContractID:             np.ContractID.UUID(),
+		InstallmentOrder:       np.InstallmentOrder,
+		PayableAmountMinor:     np.PayableAmountMinor,
+		Currency:               np.Currency,
+		DueAt:                  np.DueAt.UTC(),
+		Status:                 np.Status,
+		HasPendingPayment:      np.HasPendingPayment,
+		PayableAmountKnown:     np.PayableAmountKnown,
+		OutstandingAmountMinor: np.OutstandingAmountMinor,
+		PaymentBlockReason:     np.PaymentBlockReason,
 	}
 }
 

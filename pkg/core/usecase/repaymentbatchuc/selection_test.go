@@ -21,88 +21,51 @@ func monthlyTestInstallment(order int, status model.InstallmentStatus, due time.
 	}
 }
 
-func TestRepaymentSelectionRequiresAllOverdueProducts(t *testing.T) {
-	loc, err := time.LoadLocation("Asia/Tehran")
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	due := time.Date(2026, time.November, 5, 23, 59, 59, 0, loc)
-	monthly := monthlyTestInstallment(1, model.DueInstallmentStatus, due)
-	monthly.GracePeriodDays = 0
-	four := monthlyTestInstallment(2, model.OverdueInstallmentStatus, due)
-	selection := map[model.InstallmentID]struct{}{monthly.ID: {}}
-	now := time.Date(2026, time.November, 6, 0, 0, 0, 0, loc)
-	if err := requireAllOverdueInstallments(selection, []model.Installment{monthly, four}, now, loc); err == nil {
-		t.Fatal("repayment skipped another overdue installment")
-	}
-
-	selection[four.ID] = struct{}{}
-	if err := requireAllOverdueInstallments(selection, []model.Installment{monthly, four}, now, loc); err != nil {
-		t.Fatal(err)
-	}
-
-	before := time.Date(2026, time.November, 5, 20, 0, 0, 0, loc)
-	delete(selection, monthly.ID)
-	if err := requireAllOverdueInstallments(selection, []model.Installment{monthly, four}, before, loc); err != nil {
-		t.Fatal("not-yet-overdue monthly installment was forced into payment: ", err)
-	}
-}
-
-func TestRepaymentSelectionRequiresConsecutiveUnpaidInstallments(t *testing.T) {
-	now := time.Date(2026, time.November, 5, 23, 59, 59, 0, time.UTC)
-	first := monthlyTestInstallment(1, model.PaidInstallmentStatus, now)
-	second := monthlyTestInstallment(2, model.DueInstallmentStatus, now)
-	third := monthlyTestInstallment(3, model.ScheduledInstallmentStatus, now)
-	fourth := monthlyTestInstallment(4, model.ScheduledInstallmentStatus, now)
-	all := []model.Installment{first, second, third, fourth}
-	skip := map[model.InstallmentID]struct{}{third.ID: {}}
-	if err := requireConsecutiveInstallments(skip, all); err == nil {
-		t.Fatal("later installment skipped unpaid second installment")
-	}
-
-	valid := map[model.InstallmentID]struct{}{second.ID: {}, third.ID: {}}
-	if err := requireConsecutiveInstallments(valid, all); err != nil {
-		t.Fatal(err)
-	}
-}
-
-// A one-item batch is valid only when it covers the customer's required
-// overdue debt and does not skip an earlier unpaid installment.
-func TestRepaymentSelectionAllowsOneEligibleInstallment(t *testing.T) {
-	now := time.Date(2026, time.November, 6, 12, 0, 0, 0, time.UTC)
-	paid := monthlyTestInstallment(1, model.PaidInstallmentStatus, now.Add(-48*time.Hour))
-	overdue := monthlyTestInstallment(2, model.OverdueInstallmentStatus, now.Add(-24*time.Hour))
-	future := monthlyTestInstallment(3, model.ScheduledInstallmentStatus, now.Add(24*time.Hour))
-	selected := map[model.InstallmentID]struct{}{overdue.ID: {}}
-
-	if err := requireAllOverdueInstallments(selected, []model.Installment{overdue}, now, time.UTC); err != nil {
-		t.Fatal(err)
-	}
-
-	if err := requireConsecutiveInstallments(selected, []model.Installment{paid, overdue, future}); err != nil {
-		t.Fatal(err)
-	}
-}
-
-func TestSingleCollectionPreservesPriorityInsteadOfBatchOverdueSweep(t *testing.T) {
+// Test the approved example across contracts and products, including arbitrary
+// same-day subsets and early repayment.
+func TestRepaymentSelectionChronologicalBusinessDays(t *testing.T) {
 	t.Parallel()
-
-	now := time.Date(2026, 12, 30, 10, 0, 0, 0, time.UTC)
-	firstContract, secondContract := model.ContractID(uuid.New()), model.ContractID(uuid.New())
-	first := monthlyTestInstallment(1, model.OverdueInstallmentStatus, now.Add(-48*time.Hour))
-	first.ContractID = &firstContract
-	second := monthlyTestInstallment(1, model.OverdueInstallmentStatus, now.Add(-24*time.Hour))
-	second.ContractID = &secondContract
-	candidates := []model.Installment{second, first}
-	chosen := map[model.InstallmentID]struct{}{first.ID: {}}
-
-	require.NoError(t, repaymentselection.RequireSinglePriorityInstallment(chosen, candidates, now))
-	require.Error(t, requireAllOverdueInstallments(chosen, candidates, now, time.UTC))
-	require.Error(t, repaymentselection.RequireSinglePriorityInstallment(map[model.InstallmentID]struct{}{second.ID: {}}, candidates, now))
-	chosen[second.ID] = struct{}{}
-	require.NoError(t, requireAllOverdueInstallments(chosen, candidates, now, time.UTC))
-	require.Error(t, repaymentselection.RequireSinglePriorityInstallment(chosen, candidates, now))
+	loc, err := time.LoadLocation("Asia/Tehran")
+	require.NoError(t, err)
+	first := time.Date(2026, 12, 22, 0, 1, 0, 0, loc)
+	a := monthlyTestInstallment(1, model.OverdueInstallmentStatus, first.UTC())
+	b := monthlyTestInstallment(1, model.DueInstallmentStatus, first.Add(23*time.Hour))
+	c := monthlyTestInstallment(1, model.ScheduledInstallmentStatus, first.AddDate(0, 1, 0))
+	d := monthlyTestInstallment(2, model.ScheduledInstallmentStatus, first.AddDate(0, 2, 0))
+	paid := monthlyTestInstallment(1, model.PaidInstallmentStatus, first.AddDate(0, 0, -1))
+	debt := []model.Installment{d, b, paid, a, c}
+	cases := []struct {
+		name    string
+		ids     []model.InstallmentID
+		allowed bool
+	}{
+		{"A", []model.InstallmentID{a.ID}, true},
+		{"B", []model.InstallmentID{b.ID}, true},
+		{"A+B", []model.InstallmentID{a.ID, b.ID}, true},
+		{"C", []model.InstallmentID{c.ID}, false},
+		{"A+C", []model.InstallmentID{a.ID, c.ID}, false},
+		{"B+C", []model.InstallmentID{b.ID, c.ID}, false},
+		{"A+B+C", []model.InstallmentID{c.ID, b.ID, a.ID}, true},
+		{"A+B+D", []model.InstallmentID{a.ID, b.ID, d.ID}, false},
+		{"A+B+C+D", []model.InstallmentID{d.ID, a.ID, b.ID, c.ID}, true},
+		{"paid", []model.InstallmentID{paid.ID}, false},
+		{"unknown", []model.InstallmentID{model.InstallmentID(uuid.New())}, false},
+		{"empty", nil, false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			selected := make(map[model.InstallmentID]struct{}, len(tc.ids))
+			for _, id := range tc.ids {
+				selected[id] = struct{}{}
+			}
+			err := repaymentselection.RequireChronologicalInstallments(selected, debt, loc)
+			if tc.allowed {
+				require.NoError(t, err)
+			} else {
+				require.Error(t, err)
+			}
+		})
+	}
 }
 
 func TestSingleCollectionReplayBindsContractChannelAndMode(t *testing.T) {
