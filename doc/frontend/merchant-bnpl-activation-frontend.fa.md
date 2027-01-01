@@ -851,9 +851,9 @@ async function getReviewedPdf(base: string, token: string, doc: WizardAgreement)
 
 | وضعیت مبدأ | مقصد مجاز |
 | --- | --- |
-| pending_readiness | suspended / terminated |
+| pending_readiness | terminated (تعلیق تنها پس از حداقل یک فعال‌سازی معتبر) |
 | active | suspended / terminated |
-| suspended | pending_readiness / terminated |
+| suspended | pending_readiness / terminated؛ در Hold ادمین فقط Review مصوب رفع محدودیت می‌کند |
 | terminated | هیچ (پایانی) |
 
 پاسخ 200:
@@ -870,11 +870,39 @@ type PointLifecycleResult = {
   context_id: string;
   actor_type: "merchant" | "admin";
   reason: string;
+  decision_id: string;
   occurred_at: string;
 };
 ```
 
 پس از پاسخ یا conflict، status همان draft و فهرست لینک را تازه کنید. بازگشت از تعلیق فقط به pending_readiness است و به معنی فعال‌شدن نیست؛ advance یا فرمان activate باید قراردادها، grantها، policy و FC را دوباره اعتبارسنجی کند. ادمین ممکن است hold مستقل داشته باشد؛ فرانت حق دورزدن آن را ندارد. لینک‌های revision قبلی پس از reactivation دوباره قابل استفاده نمی‌شوند؛ لینک جدید با revision فعال و طرح مجاز منتشر کنید. پایان یا تعلیق Point، خریدهای قبلی/تعهدات مالی شناخته‌شده را لغو نمی‌کند و Point دیگر را تغییر نمی‌دهد. تأیید واضح کاربر خصوصاً برای termination ضروری است.
+
+### تعلیق اداری و درخواست بررسی مجدد
+
+تعلیق اداری بر زوج ثابت پذیرنده و Sales Channel اعمال می‌شود و با تغییر نسخهٔ مقصد، Draft تازه یا ساخت Point جدید دور زده نمی‌شود. کانال‌های مستقل دیگر تحت همان Merchant بدون دلیل مسدود نمی‌شوند. پذیرنده‌ای که هنوز هرگز Point فعال نداشته، از مسیر بررسی درخواست اولیه استفاده می‌کند، نه تعلیق فعالیت.
+
+- `GET /api/v1/merchant/acceptance-points/{acceptance_point_id}/lifecycle` با P-READ و workspace کامل: وضعیت جاری، `ever_activated`، `administratively_suspended`، `can_request_suspension_review`، `suspension` (آخرین/منتخب)، `suspensions` (نسل‌های تعلیق)، `history` و `suspension_reviews`. پارامترهای اختیاری `suspension_decision_id`، `before_generation`، `before_revision`، زوج `before_requested_at` / `before_id` و `limit`. cursorهای خروجی همین نام‌ها با پیشوند next هستند. اطلاعات داخلی Admin در پاسخ پذیرنده وجود ندارد. اگر Hold از Point دیگری در همان کانال منشأ گرفته، کاربر به `suspension.acceptance_point_id` برای درخواست بررسی همان محدودیت هدایت شود.
+- `POST /api/v1/merchant/acceptance-points/{acceptance_point_id}/suspension-reviews` با P-SUBMIT و Idempotency-Key UUID. بدنه:
+  ```json
+  {"suspension_decision_id":"<Decision UUID>","explanation":"علت درخواست بررسی مجدد"}
+  ```
+  یک درخواست باز برای هر نسل؛ پاسخ وضعیت pending، approved یا rejected/نتیجهٔ ثبت اصلی در replay. کلید یکسان تنها همان عمل را بازپخش می‌کند؛ تغییر payload یا درخواست تازه در زمان وجود درخواست باز Conflict است.
+- در Wizard، `administratively_suspended` و `channel_activation_stale` به‌ترتیب Hold جاری و نیاز به بررسی فعال‌سازی پس از تغییر نسل کانال را نشان می‌دهند. کدهای blocker: `POINT_CHANNEL_ADMINISTRATIVELY_SUSPENDED` و `POINT_CHANNEL_REACTIVATION_REQUIRED`. Stepper مراحل انجام‌شده را حفظ کند، ولی درخواست خرید و صدور/چرخش جدید در حالت مسدود فعال نباشد.
+
+پنل Admin: `GET /api/v1/admin/merchant/acceptance-point-suspension-reviews` با P-READ-ANY، فیلترهای اختیاری `external_merchant_id`، `acceptance_point_id`، `sales_channel_id`، `review_id` و `status=pending|approved|rejected`؛ pagination استاندارد `limit`، `after_id`، `after_created_at` (زمان ثبت درخواست) و `order`؛ زوج cursor بعدی از `meta.pagination.keyset` خوانده شود. با review_id جزئیات دقیق همان درخواست را بخوانید. `GET /api/v1/admin/merchant/acceptance-points/{acceptance_point_id}/lifecycle?external_merchant_id=...` مرجع تاریخچه و یادداشت داخلی است.
+
+فرمان `POST /api/v1/admin/merchant/acceptance-points/{acceptance_point_id}/suspension-reviews/{review_id}/decision` با P-MANAGE-ANY و Idempotency-Key UUID؛ ورودی:
+```json
+{
+  "external_merchant_id": "<Merchant UUID>",
+  "suspension_decision_id": "<Decision UUID>",
+  "expected_revision": 5,
+  "resolution": "approved",
+  "public_reason": "رفع علت محدودیت تأیید شد",
+  "internal_note": "یادداشت غیرعمومی اختیاری"
+}
+```
+رد با `resolution=rejected` Hold را حفظ می‌کند؛ تأیید فقط همان نسل را آزاد می‌کند. تصمیم Admin مجوز فعال‌سازی مستقیم نیست؛ Worker یا Advance همان Point را با شرایط فعلی بررسی می‌کند. پس از فعال‌سازی واقعی باید لینک مناسب revision جدید منتشر شود. وضعیت نهایی و دلیل مسدود بودن را از Wizard/GET مجدد بگیرید. هیچ لینک قدیمی به‌صورت خودکار احیا نمی‌شود. عملیات مالی که قبلاً وارد Journal/مرز dispatch معتبر شده‌اند تعیین تکلیف می‌شوند و تعلیق، آنها را خودکار لغو نمی‌کند.
 
 ### پیوست فنی: Checkout خریدار با لینک منتشرشده
 
@@ -933,6 +961,9 @@ type PointLifecycleResult = {
 | GET | `/admin/merchant/onboarding/applications/{application_id}/reviews` | P-READ-ANY | خیر | 200 |
 | POST | `/admin/merchant/onboarding/applications/{application_id}/review` | P-MANAGE-ANY | بله | 200 |
 | POST | `/admin/merchant/acceptance-points/{acceptance_point_id}/lifecycle` | P-MANAGE-ANY | بله | 200 |
+| GET | `/admin/merchant/acceptance-points/{acceptance_point_id}/lifecycle` | P-READ-ANY | خیر | 200 |
+| GET | `/admin/merchant/acceptance-point-suspension-reviews` | P-READ-ANY | خیر | 200 |
+| POST | `/admin/merchant/acceptance-points/{acceptance_point_id}/suspension-reviews/{review_id}/decision` | P-MANAGE-ANY | بله | 200 |
 
 فهرست: query اختیاری `external_merchant_id` (UUID)، `stage`، `status` (draft/submitted/complete/blocked/review_required/retryable/rejected/retry_approved)، `limit` (۱–۱۰۰)، `after_id` (UUID)، `after_created_at` (RFC3339Nano)، `order` (asc/desc). cursor بعدی از meta.pagination؛ زوج cursor را مطابق پاسخ حفظ کنید. داده آرایهٔ external_merchant_id، application_id، created_at، status، details است.
 

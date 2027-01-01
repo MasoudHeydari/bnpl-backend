@@ -490,19 +490,34 @@ The new routes are absent from Production.
 
 ## Point participation history
 
-The original channel observation and the local participation history are
-separate. A local command may suspend a pending point, return a suspended
-point to readiness, or terminate either state. Termination is terminal.
-No permitted event can mark the point active. An ACTIVE source channel does
-not clear local suspension, and one point's history does not affect any sibling.
+The original Merchant source observation and BNPL governed participation history
+remain separate. An initial application that has never reached active belongs
+to application review, not operational suspension. A merchant voluntary pause
+can return to pending readiness only; an administrative restriction requires
+an approved review for its exact generation. Termination is terminal.
 
-The history records the authorized scope, actor, command ID, previous and
-next states and revision. The owner FK, exact preceding state FK and unique
-revision prevent a skipped revision, stale competing transition or another
-Merchant's mutation. UPDATE and DELETE are not granted for history. No new
-public commands or emitted integration events are wired in this increment;
-entry-point authorization, command receipt/replay handling and active readiness
-verification will need to be composed with the existing flows before exposure.
+The current lifecycle derives from the latest immutable event with a required
+Decision reference. Decision records who/why, the specialized event records
+the transition and revision, the channel hold records effective administrative
+scope, and its review records the request and one immutable resolution. Admin
+approval and system reactivation are separate Decisions. These writes share a
+transaction and merchant fence. An open administrative hold is unique for the
+owner and channel, regardless of Point destination revision. New holds carry
+monotonic generation; a release of an earlier hold cannot release a new one.
+An active historical sibling on that channel cannot reuse its old activation
+generation to authorize a new purchase. Different channel identities are
+unaffected. Link publication needs current activation evidence.
+
+Merchant and Admin read exact history and review outcomes; only Admin can see
+internal reasons and identities. Admin can filter the review queue by exact
+owner, channel, point, review and status with keyset pagination. The same
+registration and Gateway behavior apply to Development and Production.
+
+Financial dispatch uses the existing journal/attempt fence and exact published
+Point claim. A new dispatch after a committed restriction is denied. Exact
+historical dispatch recovery and late results remain valid; the remote call and
+the PostgreSQL transaction are not asserted to be atomic. Suspension does not
+automatically cancel a recognized purchase.
 
 ## Point commercial qualification
 
