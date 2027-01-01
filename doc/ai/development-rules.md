@@ -65,6 +65,60 @@ For concrete Core UseCase layout, operation and error placement, DI and automate
   Change sources/interfaces/configuration and use existing generate targets
   (`make mock`, `make swagger`, Proto generation).
 
+## Repository SQL formatting and set-based access
+
+- In every multiline embedded SQL raw string, start SQL at column one, with
+  no indentation inherited from the Go statement. Main clauses start at column
+  one; indent SQL-internal continuations using exactly four spaces, never tabs.
+  Put the closing backtick on its own line at column one. This applies equally
+  to shared projection constants and SQL fragments. The Go code around the
+  string remains formatted by gofmt. Preserve whitespace needed between
+  concatenated fragments, SQL string literals, comments and quoted identifiers.
+
+Incorrect (Go indentation leaks into the embedded SQL):
+
+```go
+const query = `
+    SELECT id
+    FROM records
+    WHERE owner_id = $1
+    `
+```
+
+Correct (SQL layout is independent of the Go nesting):
+
+```go
+const recordColumns = `
+    id,
+    owner_id
+`
+const query = `
+SELECT` + recordColumns + `
+FROM records
+WHERE owner_id = $1
+    AND active = TRUE
+ORDER BY id
+`
+```
+
+- Avoid avoidable SQL-per-item access. Follow the actual runtime call chain,
+  including helpers, callbacks, interface implementations and database
+  triggers; a loop is a lead, not proof of a defect. Batch exact keys using
+  typed arrays or a keyed relation, guard cardinality and duplicates, and
+  preserve each item's evidence, error handling, lock order and transaction
+  boundaries. Do not replace distinct authoritative checks with preflight
+  data, combine independent worker transactions blindly, or introduce global
+  mutable caches to conceal repeated reads.
+- Demonstrate the query growth on the unchanged implementation before fixing
+  it. Compare like-for-like valid workloads in a disposable PostgreSQL
+  environment, exclude seed and assertions from tracing, and distinguish
+  traced SQL commands, transaction boundaries, lock statements, affected rows,
+  measured round trips and elapsed time. Capture important execution plans
+  with EXPLAIN ANALYZE/BUFFERS in rollback-only scope where appropriate.
+  Preserve a meaningful regression test for cardinality, authorization,
+  atomicity and the designed bound on query growth. Row triggers may still
+  perform work for each item even when the network-facing statement is grouped.
+
 ## Transactions, stable command identity and external recovery
 
 - Use the existing `repo.Pool.Conn` callback. When a path needs a transaction,
