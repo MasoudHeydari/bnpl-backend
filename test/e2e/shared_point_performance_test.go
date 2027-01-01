@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/require"
@@ -33,11 +34,12 @@ import (
 // unchanged. This tracer observes the pgx protocol boundary, not SQL text
 // counts inferred from source. Arguments stay private in memory for EXPLAIN.
 type sharedPointPerfSQL struct {
-	SQL     string
-	Args    []any
-	Elapsed time.Duration
-	Rows    int64
-	Select  bool
+	Connection *pgx.Conn
+	SQL        string
+	Args       []any
+	Elapsed    time.Duration
+	Rows       int64
+	Select     bool
 }
 type sharedPointPerfKey struct{}
 type sharedPointPerfTrace struct {
@@ -57,7 +59,7 @@ func (tr *sharedPointPerfTrace) TraceQueryStart(ctx context.Context, _ *pgx.Conn
 		Started time.Time
 	}{data.SQL, append([]any(nil), data.Args...), time.Now()})
 }
-func (tr *sharedPointPerfTrace) TraceQueryEnd(ctx context.Context, _ *pgx.Conn, data pgx.TraceQueryEndData) {
+func (tr *sharedPointPerfTrace) TraceQueryEnd(ctx context.Context, conn *pgx.Conn, data pgx.TraceQueryEndData) {
 	rec, ok := ctx.Value(sharedPointPerfKey{}).(struct {
 		SQL     string
 		Args    []any
@@ -69,7 +71,7 @@ func (tr *sharedPointPerfTrace) TraceQueryEnd(ctx context.Context, _ *pgx.Conn, 
 
 	tr.mu.Lock()
 	defer tr.mu.Unlock()
-	tr.statements = append(tr.statements, sharedPointPerfSQL{SQL: rec.SQL, Args: rec.Args, Elapsed: time.Since(rec.Started), Rows: data.CommandTag.RowsAffected(), Select: data.CommandTag.Select()})
+	tr.statements = append(tr.statements, sharedPointPerfSQL{Connection: conn, SQL: rec.SQL, Args: rec.Args, Elapsed: time.Since(rec.Started), Rows: data.CommandTag.RowsAffected(), Select: data.CommandTag.Select()})
 }
 func (tr *sharedPointPerfTrace) begin() {
 	tr.mu.Lock()
@@ -86,6 +88,85 @@ func (tr *sharedPointPerfTrace) snapshot() []sharedPointPerfSQL {
 func (tr *sharedPointPerfTrace) end() []sharedPointPerfSQL {
 	tr.active.Store(false)
 	return tr.snapshot()
+}
+
+// pointPrepareJournalCost isolates the two newly required committed financial
+// journal transactions by their exact Prepare command identity. The old
+// checkout transaction budget still applies to every other transaction.
+func pointPrepareJournalCost(t *testing.T, statements []sharedPointPerfSQL) (int, int) {
+	t.Helper()
+
+	const operation = "point.checkout.prepare_collection_obligation.v1"
+	var commandID uuid.UUID
+	for _, statement := range statements {
+		if strings.HasPrefix(strings.ToLower(strings.TrimSpace(statement.SQL)), "insert into financial_command_executions") &&
+			len(statement.Args) > 1 && statement.Args[1] == operation {
+			require.Equal(t, uuid.Nil, commandID, "one Prepare command per confirmation")
+			id, ok := statement.Args[0].(uuid.UUID)
+			require.True(t, ok)
+			commandID = id
+		}
+	}
+	require.NotEqual(t, uuid.Nil, commandID, "Prepare must durably record its identity")
+
+	type transaction struct {
+		journal, dispatch, result bool
+		sql, locks                int
+	}
+	open := make(map[*pgx.Conn]*transaction)
+	journalTx, journalSQL, journalLocks := 0, 0, 0
+	for _, statement := range statements {
+		query := strings.ToLower(strings.TrimSpace(statement.SQL))
+		switch {
+		case query == "begin" || strings.HasPrefix(query, "begin ") || strings.HasPrefix(query, "start transaction"):
+			require.Nil(t, open[statement.Connection])
+			open[statement.Connection] = &transaction{}
+		case query == "commit" || query == "rollback":
+			current := open[statement.Connection]
+			if current == nil {
+				continue
+			}
+			delete(open, statement.Connection)
+			if !current.journal {
+				continue
+			}
+			require.Equal(t, "commit", query, "successful Prepare journal must commit")
+			journalTx++
+			if journalTx == 1 {
+				require.True(t, current.dispatch && !current.result, "authorization commit precedes result commit")
+			} else {
+				require.True(t, current.result && !current.dispatch, "authoritative result commits separately")
+			}
+			journalSQL += current.sql
+			journalLocks += current.locks
+		default:
+			current := open[statement.Connection]
+			if current == nil {
+				continue
+			}
+			current.sql++
+			if strings.Contains(query, "for update") || strings.Contains(query, "for no key update") || strings.Contains(query, "for share") {
+				current.locks++
+			}
+			if len(statement.Args) == 0 || !strings.Contains(query, "financial_command_executions") {
+				continue
+			}
+			id, ok := statement.Args[0].(uuid.UUID)
+			if !ok || id != commandID {
+				continue
+			}
+			current.journal = true
+			current.dispatch = current.dispatch || strings.Contains(query, "dispatch_tokens = dispatch_tokens ||")
+			current.result = current.result || strings.Contains(query, "set status = $2, result = $3")
+		}
+	}
+	require.Empty(t, open, "all measured transactions must close")
+	require.Equal(t, 2, journalTx, "exactly one authorization and one authoritative result transaction")
+	require.LessOrEqual(t, journalSQL, 14, "bounded Prepare journal SQL")
+	require.LessOrEqual(t, journalLocks, 7, "bounded Prepare journal locks")
+	t.Logf("POINT_PREPARE_JOURNAL tx=%d sql=%d locks=%d", journalTx, journalSQL, journalLocks)
+
+	return journalTx, journalLocks
 }
 
 type sharedPointPerfCustomer struct {
@@ -305,8 +386,12 @@ func TestE2E_SharedPointReadPerformanceMatrix(t *testing.T) {
 		limit, exists := limits[label]
 		require.True(t, exists, "missing performance budget for %s", label)
 		require.LessOrEqual(t, sqlCount, limit.sql, "%s SQL budget", label)
-		require.LessOrEqual(t, begin, limit.transactions, "%s transaction budget", label)
-		require.LessOrEqual(t, locks, limit.locks, "%s lock statement budget", label)
+		journalTx, journalLocks := 0, 0
+		if label == "confirm" {
+			journalTx, journalLocks = pointPrepareJournalCost(t, statements)
+		}
+		require.LessOrEqual(t, begin-journalTx, limit.transactions, "%s non-journal transaction budget", label)
+		require.LessOrEqual(t, locks-journalLocks, limit.locks, "%s non-journal lock statement budget", label)
 		require.LessOrEqual(t, totalRPC, limit.rpc, "%s provider RPC budget", label)
 		// Report repeated statement templates without parameter values. The
 		// measured pgx command rows are not PostgreSQL planner rows scanned.
