@@ -263,6 +263,19 @@ func (s *entitlementExecStore) status(id uuid.UUID) string {
 	return s.rows[id].Status
 }
 
+type pointEntitlementFenceQueries struct {
+	repo.CheckoutSessionTxQueryer
+	*mock.CheckoutSessionPointTxQueryer
+	lockErr error
+}
+
+func (q *pointEntitlementFenceQueries) LockPointRetrySource(_ context.Context, _ model.PointCheckoutFinancialConfirmation, allowProcessing bool) error {
+	if !allowProcessing {
+		return fmt.Errorf("expected confirmation processing fence")
+	}
+	return q.lockErr
+}
+
 func pointEntitlementFixture(t *testing.T, upfront bool) (
 	*UseCase,
 	*entitlementExecStore,
@@ -278,7 +291,11 @@ func pointEntitlementFixture(t *testing.T, upfront bool) (
 		ID:                     model.ContractID(uuid.New()),
 		PointCheckoutSessionID: &sessionID,
 		CreatedAt:              now.Add(-time.Hour),
-		Status:                 model.ActiveContractStatus,
+		Status:                 model.PaymentPendingContractStatus,
+		ExpiresAt:              now.Add(time.Hour),
+		DecisionID:             model.DecisionID(uuid.New()),
+		CustomerID:             model.CustomerID(uuid.New()),
+		MerchantProfileID:      model.MerchantProfileID(uuid.New()),
 	}
 	destination := model.SettlementDestinationReference{
 		ID: model.ExternalSettlementDestinationID(uuid.New()), Version: 2, ObservedAt: now,
@@ -304,7 +321,25 @@ func pointEntitlementFixture(t *testing.T, upfront bool) (
 
 	store := newEntitlementExecStore()
 	client := mock.NewCheckoutPaymentClient(t)
+	contractRepository := mock.NewContract(t)
+	contractQuery := mock.NewContractTxQueryer(t)
+	contractRepository.EXPECT().Tx(testifymock.Anything).Return(contractQuery).Maybe()
+	contractQuery.EXPECT().LockByID(testifymock.Anything, contractRow.ID).Return(contractRow, nil).Maybe()
+	sessionRepository := mock.NewCheckoutSession(t)
+	sessionQuery := mock.NewCheckoutSessionPointTxQueryer(t)
+	claim := model.PointCheckoutFinancialConfirmation{
+		Source:             model.PointCheckoutSource{SessionID: sessionID, CustomerID: contractRow.CustomerID, MerchantProfileID: contractRow.MerchantProfileID},
+		ContractID:         contractRow.ID,
+		DecisionID:         contractRow.DecisionID,
+		ActivationRevision: 1,
+		ClaimedAt:          now,
+		Destination:        destination,
+	}
+	sessionQuery.EXPECT().ReadPointFinancialConfirmationByContract(testifymock.Anything, contractRow.ID).Return(claim, nil).Maybe()
+	sessionRepository.EXPECT().Tx(testifymock.Anything).Return(&pointEntitlementFenceQueries{CheckoutSessionPointTxQueryer: sessionQuery}).Maybe()
 	uc := &UseCase{
+		contract:              contractRepository,
+		checkoutSession:       sessionRepository,
 		pool:                  entitlementExecPool{},
 		checkoutPaymentClient: client,
 		clock:                 adapterclock.NewFixed(now, time.UTC),
@@ -648,4 +683,42 @@ func (m *entitlementExecStore) ListCollectionSepExecutions(context.Context, repo
 
 func (m *entitlementExecStore) ListRecoverableCollectionSepExecutions(context.Context, repo.Tx, time.Time, int, int) ([]repo.FinancialCommandExecution, error) {
 	return nil, nil
+}
+
+func TestPointEntitlementFirstDispatchSuspensionFence(t *testing.T) {
+	t.Parallel()
+
+	t.Run("new dispatch denied without FC call", func(t *testing.T) {
+		uc, store, contractRow, input, _ := pointEntitlementFixture(t, false)
+		queries := uc.checkoutSession.Tx(entitlementExecTx{}).(*pointEntitlementFenceQueries)
+		queries.lockErr = cerr.Conflict(model.ErrAdministrativePointSuspension)
+
+		_, err := uc.recordMerchantEntitlementWithFinancialCore(t.Context(), contractRow, input)
+		require.True(t, cerr.IsCode(err, cerr.CodeConflict))
+		row := store.rows[commandIDForContract(contractRow.ID)]
+		require.Empty(t, row.DispatchTokens)
+		require.Empty(t, row.Result)
+	})
+
+	t.Run("previously dispatched exact command recovers after suspension", func(t *testing.T) {
+		uc, store, contractRow, input, client := pointEntitlementFixture(t, false)
+		id := model.ExternalMerchantEntitlementID(uuid.New())
+		at := contractRow.CreatedAt.Add(time.Minute)
+		client.EXPECT().RecordMerchantEntitlement(testifymock.Anything, input).Return(
+			extcheckoutpayment.RecordMerchantEntitlementResult{}, context.DeadlineExceeded,
+		).Once()
+		_, err := uc.recordMerchantEntitlementWithFinancialCore(t.Context(), contractRow, input)
+		require.Error(t, err)
+		require.NotEmpty(t, store.rows[commandIDForContract(contractRow.ID)].DispatchTokens)
+
+		queries := uc.checkoutSession.Tx(entitlementExecTx{}).(*pointEntitlementFenceQueries)
+		queries.lockErr = cerr.Conflict(model.ErrAdministrativePointSuspension)
+		client.EXPECT().RecordMerchantEntitlement(testifymock.Anything, input).Return(
+			extcheckoutpayment.RecordMerchantEntitlementResult{MerchantEntitlementID: id, RecognizedAt: at}, nil,
+		).Once()
+		result, err := uc.recordMerchantEntitlementWithFinancialCore(t.Context(), contractRow, input)
+		require.NoError(t, err)
+		require.Equal(t, id, result.MerchantEntitlementID)
+		require.Equal(t, repo.FinancialCommandSucceeded, store.rows[commandIDForContract(contractRow.ID)].Status)
+	})
 }

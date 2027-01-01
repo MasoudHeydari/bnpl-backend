@@ -22,6 +22,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/financialcommandexecutionrp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/financingplanrp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/managedpolicyrp"
+	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantacceptancepointrp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantcommissionrp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantprofilerp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantsettlementadjustmentrp"
@@ -37,10 +38,12 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy"
 	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/merchantcommission"
 	settlementpolicy "github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/merchantsettlement"
+	"github.com/parstis/bnpl-backend/pkg/core/repo"
 	"github.com/parstis/bnpl-backend/pkg/core/trace"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/financialcorepaymentresultuc"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/merchantsettlementuc"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/policymanagementuc"
+	"github.com/parstis/bnpl-backend/test/support/pointfixture"
 )
 
 // A real outlet-free published Point, genuine confirmation claim and confirmed
@@ -77,6 +80,98 @@ func TestPostgreSQLPointNoUpfrontPurchaseUsesSharedPayoutWorker(t *testing.T) {
 	require.Equal(t, 3, scheduled)
 	require.Equal(t, int64(1), fx.entitlement.calls.Load())
 	requireSharedPointPayout(t, fx, purchase)
+}
+
+// TestPostgreSQLPointAdministrativeHoldFencesFinancialDispatch exercises the
+// real UseCase, command journal and PostgreSQL transactions. The FC client is
+// an isolated test provider whose response waits after the dispatch commits.
+func TestPostgreSQLPointAdministrativeHoldFencesFinancialDispatch(t *testing.T) {
+	fx := newPointTerminalRecoveryFixtureWithPlan(t, 25, false, true)
+	first := fx.seedNewCustomerPurchase(t, "point-first-dispatch-before-hold", false, true)
+	second := fx.seedNewCustomerPurchase(t, "point-first-dispatch-after-hold", false, true)
+	arrived := make(chan struct{}, 2)
+	release := make(chan struct{})
+	fx.entitlement.arrived, fx.entitlement.release = arrived, release
+	released := false
+	defer func() {
+		if !released {
+			close(release)
+		}
+	}()
+	ctx, cancel := context.WithTimeout(trace.WithCorrelationID(trace.WithTraceID(fx.f.ctx, "trace-dispatch-hold"), "corr-dispatch-hold"), 30*time.Second)
+	defer cancel()
+	before := make(chan error, 1)
+	go func() { _, err := fx.contractUC.SubmitPointCheckoutConfirmation(ctx, first.claim); before <- err }()
+	select {
+	case <-arrived:
+	case err := <-before:
+		t.Fatalf("first dispatch terminated early: %v", err)
+	case <-ctx.Done():
+		t.Fatal(ctx.Err())
+	}
+	commandID := uuid.NewSHA1(uuid.NameSpaceOID, []byte("bnpl.merchant-entitlement.v1:"+first.claim.ContractID.String()))
+	var status string
+	var hasToken bool
+	require.NoError(t, fx.f.runtime.Pool.QueryRow(ctx, "SELECT status,dispatch_tokens <> '{}'::jsonb FROM financial_command_executions WHERE command_id=$1", commandID).Scan(&status, &hasToken))
+	require.Equal(t, "dispatching", status)
+	require.True(t, hasToken)
+	require.NoError(t, fx.withTx(func(ctx context.Context, tx repo.Tx) error {
+		q := merchantacceptancepointrp.New().Tx(tx)
+		point, err := q.GetByID(ctx, fx.scope.MerchantProfileID, fx.scope.AcceptancePointID)
+		if err != nil {
+			return err
+		}
+		event, err := point.NewTransition(model.SuspendedAcceptancePointStatus, model.SubjectID(uuid.New()), uuid.New(), time.Now().UTC().Truncate(time.Microsecond))
+		if err != nil {
+			return err
+		}
+		event, err = pointfixture.WithDecision(ctx, tx, event)
+		if err != nil {
+			return err
+		}
+		if err = q.RecordTransition(ctx, event); err != nil {
+			return err
+		}
+		return q.RecordChannelSuspension(ctx, model.PointChannelSuspension{
+			DecisionID: event.DecisionID, PointID: point.ID, ProfileID: point.MerchantProfileID, MerchantID: point.SalesChannel.ExternalMerchantID, ChannelID: point.SalesChannel.ID,
+			PointRevision: event.Revision, Actor: event.Actor, Tenant: event.ActorTenant, Context: event.ActorContext, PublicReason: event.PublicReason, CreatedAt: event.OccurredAt,
+		})
+	}))
+	after := make(chan error, 1)
+	go func() { _, err := fx.contractUC.SubmitPointCheckoutConfirmation(ctx, second.claim); after <- err }()
+	select {
+	case err := <-after:
+		require.Error(t, err)
+	case <-arrived:
+		t.Fatal("a fresh instruction reached FC after the hold committed")
+	case <-ctx.Done():
+		t.Fatal(ctx.Err())
+	}
+	require.Equal(t, int64(1), fx.entitlement.calls.Load())
+	close(release)
+	released = true
+	select {
+	case err := <-before:
+		require.NoError(t, err)
+	case <-ctx.Done():
+		t.Fatal(ctx.Err())
+	}
+	for _, check := range []struct {
+		id     model.ContractID
+		state  string
+		funded bool
+	}{{first.claim.ContractID, "active", true}, {second.claim.ContractID, "payment_pending", false}} {
+		var state string
+		var recognized bool
+		var exposure int64
+		require.NoError(t, fx.f.runtime.Pool.QueryRow(ctx, `SELECT c.status,c.financial_merchant_entitlement_id IS NOT NULL,a.exposure_amount_minor FROM contracts c JOIN credit_accounts a ON a.id=c.credit_account_id WHERE c.id=$1`, check.id).Scan(&state, &recognized, &exposure))
+		require.Equal(t, check.state, state)
+		require.Equal(t, check.funded, recognized)
+		if check.funded {
+			require.EqualValues(t, 5_000_000, exposure)
+		}
+	}
+	require.Equal(t, int64(1), fx.entitlement.calls.Load())
 }
 
 func requireSharedPointPayout(t *testing.T, fx *pointTerminalRecoveryFixture, purchase pointTerminalPurchase) {

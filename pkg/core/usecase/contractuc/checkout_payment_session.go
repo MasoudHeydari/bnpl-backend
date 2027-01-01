@@ -305,21 +305,19 @@ func (uc *UseCase) ensureCheckoutCollectionObligation(
 	// Always Prepare before CreateCheckoutPayment so payment_recipient_* is taken
 	// from Financial Core. Prepare is idempotent for the same source; when the
 	// attempt already stores an obligation id, it must match the Prepare result.
-	result, err := uc.checkoutPaymentClient.PrepareCollectionObligation(
-		ctx,
-		extcheckoutpayment.PrepareCollectionObligationInput{
-			SourceType:         financialSourceType,
-			SourceID:           contractRow.ID.String(),
-			SourceVersion:      financialSourceVersion(),
-			ExternalMerchantID: merchant.ExternalMerchantID.String(),
-			ExternalCustomerID: customer.ExternalCustomerID.String(),
-			Currency:           string(contractRow.Currency),
-			AmountMinor:        amountMinor,
-			Application:        extcheckoutpayment.PreRecognitionCashCollectionApplication,
-			Description:        fmt.Sprintf("BNPL checkout contract %s activation collection", contractRow.ID),
-			DueAt:              contractRow.ExpiresAt.UTC(),
-		},
-	)
+	prepareInput := extcheckoutpayment.PrepareCollectionObligationInput{
+		SourceType:         financialSourceType,
+		SourceID:           contractRow.ID.String(),
+		SourceVersion:      financialSourceVersion(),
+		ExternalMerchantID: merchant.ExternalMerchantID.String(),
+		ExternalCustomerID: customer.ExternalCustomerID.String(),
+		Currency:           string(contractRow.Currency),
+		AmountMinor:        amountMinor,
+		Application:        extcheckoutpayment.PreRecognitionCashCollectionApplication,
+		Description:        fmt.Sprintf("BNPL checkout contract %s activation collection", contractRow.ID),
+		DueAt:              contractRow.ExpiresAt.UTC(),
+	}
+	result, err := uc.prepareCheckoutCollectionObligation(ctx, contractRow, attempt, prepareInput)
 	if err != nil {
 		return model.PaymentAttempt{}, extcheckoutpayment.PrepareCollectionObligationResult{}, err
 	}
@@ -739,6 +737,12 @@ func (uc *UseCase) ensureCheckoutPaymentSession(
 
 			if err := validateCheckoutSessionCreateCommand(request, contractRow, locked); err != nil {
 				return err
+			}
+
+			if contractRow.PointCheckoutSessionID != nil && locked.FinancialSessionCreateAttemptCount == 0 {
+				if err := uc.requireNewPointFinancialDispatch(ctx, tx, lockedPointContract); err != nil {
+					return err
+				}
 			}
 
 			payload, marshalErr := json.Marshal(request)

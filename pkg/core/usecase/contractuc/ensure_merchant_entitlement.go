@@ -361,16 +361,23 @@ func (uc *UseCase) recordMerchantEntitlementWithFinancialCore(
 	input extcheckoutpayment.RecordMerchantEntitlementInput,
 ) (extcheckoutpayment.RecordMerchantEntitlementResult, error) {
 	commandID := merchantEntitlementCommandID(contractRow.ID)
+	var bindDispatch func(context.Context, repo.Tx) error
+	if contractRow.PointCheckoutSessionID != nil && input.CollectedCashAmountMinor == 0 {
+		// Upfront-paid recognition belongs to the earlier authorized payment;
+		// merchant-funded recognition is itself the first money instruction.
+		bindDispatch = uc.pointJournalFirstDispatchFence(commandID, contractRow)
+	}
 	stable, err := commandreceipt.RunExclusiveWithEvidence(
 		ctx,
 		uc.pool,
 		uc.financialExecutions,
 		commandreceipt.ExecutionRequest{
-			CommandID: commandID,
-			Operation: merchantEntitlementOperation,
-			Intent:    input,
-			Policy:    commandreceipt.ReplayExactIdempotent,
-			Clock:     uc.clock,
+			CommandID:    commandID,
+			Operation:    merchantEntitlementOperation,
+			Intent:       input,
+			Policy:       commandreceipt.ReplayExactIdempotent,
+			Clock:        uc.clock,
+			BindDispatch: bindDispatch,
 		},
 		func(ctx context.Context) (commandreceipt.MerchantEntitlementEvidence, error) {
 			result, sendErr := uc.checkoutPaymentClient.RecordMerchantEntitlement(ctx, input)
