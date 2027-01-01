@@ -184,7 +184,7 @@ func TestE2E_DualCreditCheckoutForOneNewMerchantThroughHTTP(t *testing.T) {
 	// Both checkout policies remain active. Revoke only deferred installment
 	// eligibility, then prove a fresh monthly selection still succeeds.
 	monthlyApproval := dualCreditPlanDecision(t, merchant, dualCreditMonthly)
-	c.post("/admin/merchant/financing-eligibilities/"+onboarded.profile.String()+"/financing-plans/"+dualCreditDeferred.plan.String()+"/revoke",
+	c.post("/admin/merchants/"+onboarded.profile.String()+"/financing-plans/"+dualCreditDeferred.plan.String()+"/eligibility/revoke",
 		checker, map[string]any{"command_id": uuid.New(), "financing_plan_version_id": dualCreditDeferred.version}, http.StatusOK)
 	revoked := matrix.denied("deferred-revoked", dualCreditDeferred.kind, dualCreditPurchaseMinor)
 	require.False(t, revoked.hasDecision, "a revoked plan must not bind a financed decision")
@@ -373,7 +373,7 @@ func (c onboardingHTTP) allowDualCreditPlan(
 	c.post("/merchant/financing-eligibilities", merchant, map[string]any{
 		"command_id": uuid.New(), "financing_plan_code": plan.code, "financing_plan_version_id": plan.version,
 	}, http.StatusConflict)
-	c.post("/admin/merchant/financing-eligibilities/"+profile.String()+"/financing-plans/"+plan.plan.String()+"/approve",
+	c.post("/admin/merchants/"+profile.String()+"/financing-plans/"+plan.plan.String()+"/eligibility/approve",
 		checker, map[string]any{"command_id": uuid.New(), "financing_plan_version_id": plan.version}, http.StatusOK)
 }
 

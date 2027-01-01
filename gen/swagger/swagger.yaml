@@ -3756,7 +3756,7 @@ definitions:
         items:
           $ref: '#/definitions/merchantparticipationrs.StatusBlockerResponseSchema'
         type: array
-      financing_eligibility:
+      financing_plan_eligibilities:
         items:
           $ref: '#/definitions/merchantparticipationrs.FinancingSummaryResponseSchema'
         type: array
@@ -3768,7 +3768,7 @@ definitions:
         type: array
       participation:
         $ref: '#/definitions/merchantparticipationrs.ParticipationSummaryResponseSchema'
-      purchase_channel_eligibility:
+      purchase_channel_eligibilities:
         items:
           $ref: '#/definitions/merchantparticipationrs.ChannelSummaryResponseSchema'
         type: array
@@ -6211,16 +6211,16 @@ definitions:
     - IRJurisdiction
   model.MerchantAcceptancePointStatus:
     enum:
-    - pending_readiness
     - active
     - suspended
     - terminated
+    - pending_readiness
     type: string
     x-enum-varnames:
-    - PendingReadinessAcceptancePointStatus
     - ActiveAcceptancePointStatus
     - SuspendedAcceptancePointStatus
     - TerminatedAcceptancePointStatus
+    - PendingReadinessAcceptancePointStatus
   model.MerchantCommercialStatus:
     enum:
     - ""
@@ -18426,735 +18426,6 @@ paths:
       summary: Resolve an acceptance point suspension review
       tags:
       - Merchant Onboarding
-  /api/v1/admin/merchant/financing-eligibilities/{merchant_profile_id}/financing-plans/{financing_plan_id}/approve:
-    post:
-      consumes:
-      - application/json
-      description: |-
-        Records exact-version approval for a requested or suspended eligibility. Staff can explicitly provision an active visible plan with merchant self-service disabled.
-        Each action stores immutable version evidence; exact command replay preserves the original response.
-        Requires bnpl:merchant:financingeligibilities:manage:any.
-      parameters:
-      - description: BNPL merchant profile UUID
-        format: uuid
-        in: path
-        name: merchant_profile_id
-        required: true
-        type: string
-      - description: Financing plan UUID
-        format: uuid
-        in: path
-        name: financing_plan_id
-        required: true
-        type: string
-      - description: Request body
-        in: body
-        name: request
-        required: true
-        schema:
-          $ref: '#/definitions/merchanteligibilityrs.decideFinancingRequest'
-      - description: Authenticated subject UUID issued by Identity Service
-        format: uuid
-        in: header
-        name: x-auth-subject-id
-        required: true
-        type: string
-      - description: Authenticated tenant UUID
-        format: uuid
-        in: header
-        name: x-auth-tenant-id
-        required: true
-        type: string
-      - description: Authenticated business-context UUID
-        format: uuid
-        in: header
-        name: x-auth-context-id
-        required: true
-        type: string
-      - description: Comma-separated gateway permissions
-        example: bnpl:merchant:financingeligibilities:manage:any
-        in: header
-        name: x-auth-permissions
-        required: true
-        type: string
-      - description: Optional; reused when present otherwise generated. Always returned.
-        in: header
-        name: X-Trace-Id
-        type: string
-      - description: Optional; reused when present otherwise generated. Always returned.
-        in: header
-        name: X-Request-Id
-        type: string
-      - description: Optional; reused when present otherwise generated. Always returned.
-        in: header
-        name: X-Correlation-Id
-        type: string
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: Decision recorded
-          headers:
-            X-Correlation-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Request-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Trace-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-          schema:
-            $ref: '#/definitions/merchanteligibilityrs.FinancingDecisionSuccessSchema'
-        "400":
-          description: Bad Request
-          headers:
-            X-Correlation-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Request-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Trace-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-          schema:
-            $ref: '#/definitions/serdser.ErrorResponse'
-        "401":
-          description: Unauthorized
-          headers:
-            X-Correlation-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Request-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Trace-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-          schema:
-            $ref: '#/definitions/serdser.ErrorResponse'
-        "403":
-          description: Forbidden
-          headers:
-            X-Correlation-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Request-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Trace-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-          schema:
-            $ref: '#/definitions/serdser.ErrorResponse'
-        "404":
-          description: Not Found
-          headers:
-            X-Correlation-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Request-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Trace-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-          schema:
-            $ref: '#/definitions/serdser.ErrorResponse'
-        "409":
-          description: Conflict
-          headers:
-            X-Correlation-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Request-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Trace-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-          schema:
-            $ref: '#/definitions/serdser.ErrorResponse'
-        "422":
-          description: Unprocessable Entity
-          headers:
-            X-Correlation-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Request-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Trace-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-          schema:
-            $ref: '#/definitions/serdser.ErrorResponse'
-        "500":
-          description: Internal Server Error
-          headers:
-            X-Correlation-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Request-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Trace-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-          schema:
-            $ref: '#/definitions/serdser.ErrorResponse'
-      security:
-      - PermissionAuth: []
-      summary: Approve a financing eligibility
-      tags:
-      - Merchant Eligibilities Admin
-  /api/v1/admin/merchant/financing-eligibilities/{merchant_profile_id}/financing-plans/{financing_plan_id}/reject:
-    post:
-      consumes:
-      - application/json
-      description: |-
-        Rejects a requested eligibility. Records an immutable Decision. The command_id makes the decision idempotent.
-        Requires bnpl:merchant:financingeligibilities:manage:any.
-      parameters:
-      - description: BNPL merchant profile UUID
-        format: uuid
-        in: path
-        name: merchant_profile_id
-        required: true
-        type: string
-      - description: Financing plan UUID
-        format: uuid
-        in: path
-        name: financing_plan_id
-        required: true
-        type: string
-      - description: Request body
-        in: body
-        name: request
-        required: true
-        schema:
-          $ref: '#/definitions/merchanteligibilityrs.decideFinancingRequest'
-      - description: Authenticated subject UUID issued by Identity Service
-        format: uuid
-        in: header
-        name: x-auth-subject-id
-        required: true
-        type: string
-      - description: Authenticated tenant UUID
-        format: uuid
-        in: header
-        name: x-auth-tenant-id
-        required: true
-        type: string
-      - description: Authenticated business-context UUID
-        format: uuid
-        in: header
-        name: x-auth-context-id
-        required: true
-        type: string
-      - description: Comma-separated gateway permissions
-        example: bnpl:merchant:financingeligibilities:manage:any
-        in: header
-        name: x-auth-permissions
-        required: true
-        type: string
-      - description: Optional; reused when present otherwise generated. Always returned.
-        in: header
-        name: X-Trace-Id
-        type: string
-      - description: Optional; reused when present otherwise generated. Always returned.
-        in: header
-        name: X-Request-Id
-        type: string
-      - description: Optional; reused when present otherwise generated. Always returned.
-        in: header
-        name: X-Correlation-Id
-        type: string
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: Decision recorded
-          headers:
-            X-Correlation-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Request-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Trace-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-          schema:
-            $ref: '#/definitions/merchanteligibilityrs.FinancingDecisionSuccessSchema'
-        "400":
-          description: Bad Request
-          headers:
-            X-Correlation-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Request-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Trace-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-          schema:
-            $ref: '#/definitions/serdser.ErrorResponse'
-        "401":
-          description: Unauthorized
-          headers:
-            X-Correlation-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Request-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Trace-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-          schema:
-            $ref: '#/definitions/serdser.ErrorResponse'
-        "403":
-          description: Forbidden
-          headers:
-            X-Correlation-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Request-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Trace-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-          schema:
-            $ref: '#/definitions/serdser.ErrorResponse'
-        "404":
-          description: Not Found
-          headers:
-            X-Correlation-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Request-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Trace-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-          schema:
-            $ref: '#/definitions/serdser.ErrorResponse'
-        "409":
-          description: Conflict
-          headers:
-            X-Correlation-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Request-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Trace-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-          schema:
-            $ref: '#/definitions/serdser.ErrorResponse'
-        "422":
-          description: Unprocessable Entity
-          headers:
-            X-Correlation-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Request-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Trace-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-          schema:
-            $ref: '#/definitions/serdser.ErrorResponse'
-        "500":
-          description: Internal Server Error
-          headers:
-            X-Correlation-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Request-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Trace-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-          schema:
-            $ref: '#/definitions/serdser.ErrorResponse'
-      security:
-      - PermissionAuth: []
-      summary: Reject a financing eligibility
-      tags:
-      - Merchant Eligibilities Admin
-  /api/v1/admin/merchant/financing-eligibilities/{merchant_profile_id}/financing-plans/{financing_plan_id}/revoke:
-    post:
-      consumes:
-      - application/json
-      description: |-
-        Revokes an approved or suspended eligibility. Records an immutable Decision. The command_id makes the decision idempotent.
-        Requires bnpl:merchant:financingeligibilities:manage:any.
-      parameters:
-      - description: BNPL merchant profile UUID
-        format: uuid
-        in: path
-        name: merchant_profile_id
-        required: true
-        type: string
-      - description: Financing plan UUID
-        format: uuid
-        in: path
-        name: financing_plan_id
-        required: true
-        type: string
-      - description: Request body
-        in: body
-        name: request
-        required: true
-        schema:
-          $ref: '#/definitions/merchanteligibilityrs.decideFinancingRequest'
-      - description: Authenticated subject UUID issued by Identity Service
-        format: uuid
-        in: header
-        name: x-auth-subject-id
-        required: true
-        type: string
-      - description: Authenticated tenant UUID
-        format: uuid
-        in: header
-        name: x-auth-tenant-id
-        required: true
-        type: string
-      - description: Authenticated business-context UUID
-        format: uuid
-        in: header
-        name: x-auth-context-id
-        required: true
-        type: string
-      - description: Comma-separated gateway permissions
-        example: bnpl:merchant:financingeligibilities:manage:any
-        in: header
-        name: x-auth-permissions
-        required: true
-        type: string
-      - description: Optional; reused when present otherwise generated. Always returned.
-        in: header
-        name: X-Trace-Id
-        type: string
-      - description: Optional; reused when present otherwise generated. Always returned.
-        in: header
-        name: X-Request-Id
-        type: string
-      - description: Optional; reused when present otherwise generated. Always returned.
-        in: header
-        name: X-Correlation-Id
-        type: string
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: Decision recorded
-          headers:
-            X-Correlation-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Request-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Trace-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-          schema:
-            $ref: '#/definitions/merchanteligibilityrs.FinancingDecisionSuccessSchema'
-        "400":
-          description: Bad Request
-          headers:
-            X-Correlation-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Request-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Trace-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-          schema:
-            $ref: '#/definitions/serdser.ErrorResponse'
-        "401":
-          description: Unauthorized
-          headers:
-            X-Correlation-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Request-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Trace-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-          schema:
-            $ref: '#/definitions/serdser.ErrorResponse'
-        "403":
-          description: Forbidden
-          headers:
-            X-Correlation-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Request-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Trace-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-          schema:
-            $ref: '#/definitions/serdser.ErrorResponse'
-        "404":
-          description: Not Found
-          headers:
-            X-Correlation-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Request-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Trace-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-          schema:
-            $ref: '#/definitions/serdser.ErrorResponse'
-        "409":
-          description: Conflict
-          headers:
-            X-Correlation-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Request-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Trace-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-          schema:
-            $ref: '#/definitions/serdser.ErrorResponse'
-        "422":
-          description: Unprocessable Entity
-          headers:
-            X-Correlation-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Request-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Trace-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-          schema:
-            $ref: '#/definitions/serdser.ErrorResponse'
-        "500":
-          description: Internal Server Error
-          headers:
-            X-Correlation-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Request-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Trace-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-          schema:
-            $ref: '#/definitions/serdser.ErrorResponse'
-      security:
-      - PermissionAuth: []
-      summary: Revoke a financing eligibility
-      tags:
-      - Merchant Eligibilities Admin
-  /api/v1/admin/merchant/financing-eligibilities/{merchant_profile_id}/financing-plans/{financing_plan_id}/suspend:
-    post:
-      consumes:
-      - application/json
-      description: |-
-        Suspends an approved eligibility. Records an immutable Decision. The command_id makes the decision idempotent.
-        Requires bnpl:merchant:financingeligibilities:manage:any.
-      parameters:
-      - description: BNPL merchant profile UUID
-        format: uuid
-        in: path
-        name: merchant_profile_id
-        required: true
-        type: string
-      - description: Financing plan UUID
-        format: uuid
-        in: path
-        name: financing_plan_id
-        required: true
-        type: string
-      - description: Request body
-        in: body
-        name: request
-        required: true
-        schema:
-          $ref: '#/definitions/merchanteligibilityrs.decideFinancingRequest'
-      - description: Authenticated subject UUID issued by Identity Service
-        format: uuid
-        in: header
-        name: x-auth-subject-id
-        required: true
-        type: string
-      - description: Authenticated tenant UUID
-        format: uuid
-        in: header
-        name: x-auth-tenant-id
-        required: true
-        type: string
-      - description: Authenticated business-context UUID
-        format: uuid
-        in: header
-        name: x-auth-context-id
-        required: true
-        type: string
-      - description: Comma-separated gateway permissions
-        example: bnpl:merchant:financingeligibilities:manage:any
-        in: header
-        name: x-auth-permissions
-        required: true
-        type: string
-      - description: Optional; reused when present otherwise generated. Always returned.
-        in: header
-        name: X-Trace-Id
-        type: string
-      - description: Optional; reused when present otherwise generated. Always returned.
-        in: header
-        name: X-Request-Id
-        type: string
-      - description: Optional; reused when present otherwise generated. Always returned.
-        in: header
-        name: X-Correlation-Id
-        type: string
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: Decision recorded
-          headers:
-            X-Correlation-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Request-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Trace-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-          schema:
-            $ref: '#/definitions/merchanteligibilityrs.FinancingDecisionSuccessSchema'
-        "400":
-          description: Bad Request
-          headers:
-            X-Correlation-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Request-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Trace-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-          schema:
-            $ref: '#/definitions/serdser.ErrorResponse'
-        "401":
-          description: Unauthorized
-          headers:
-            X-Correlation-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Request-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Trace-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-          schema:
-            $ref: '#/definitions/serdser.ErrorResponse'
-        "403":
-          description: Forbidden
-          headers:
-            X-Correlation-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Request-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Trace-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-          schema:
-            $ref: '#/definitions/serdser.ErrorResponse'
-        "404":
-          description: Not Found
-          headers:
-            X-Correlation-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Request-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Trace-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-          schema:
-            $ref: '#/definitions/serdser.ErrorResponse'
-        "409":
-          description: Conflict
-          headers:
-            X-Correlation-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Request-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Trace-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-          schema:
-            $ref: '#/definitions/serdser.ErrorResponse'
-        "422":
-          description: Unprocessable Entity
-          headers:
-            X-Correlation-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Request-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Trace-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-          schema:
-            $ref: '#/definitions/serdser.ErrorResponse'
-        "500":
-          description: Internal Server Error
-          headers:
-            X-Correlation-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Request-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Trace-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-          schema:
-            $ref: '#/definitions/serdser.ErrorResponse'
-      security:
-      - PermissionAuth: []
-      summary: Suspend a financing eligibility
-      tags:
-      - Merchant Eligibilities Admin
   /api/v1/admin/merchant/onboarding/acceptance-points/bind:
     post:
       consumes:
@@ -21507,747 +20778,6 @@ paths:
       summary: Suspend a merchant's BNPL participation
       tags:
       - Merchant Participations
-  /api/v1/admin/merchant/purchase-channel-eligibilities/{merchant_profile_id}/channels/{purchase_channel}/approve:
-    post:
-      consumes:
-      - application/json
-      description: |-
-        Records exact-version approval for a requested or suspended eligibility. Staff can explicitly provision an active visible plan with merchant self-service disabled.
-        Each action stores immutable version evidence; exact command replay preserves the original response.
-        Requires bnpl:merchant:purchasechanneleligibilities:manage:any.
-      parameters:
-      - description: BNPL merchant profile UUID
-        format: uuid
-        in: path
-        name: merchant_profile_id
-        required: true
-        type: string
-      - description: Purchase channel
-        enum:
-        - pos
-        - online
-        - payment_link
-        in: path
-        name: purchase_channel
-        required: true
-        type: string
-      - description: Request body
-        in: body
-        name: request
-        required: true
-        schema:
-          $ref: '#/definitions/merchanteligibilityrs.decideRequest'
-      - description: Authenticated subject UUID issued by Identity Service
-        format: uuid
-        in: header
-        name: x-auth-subject-id
-        required: true
-        type: string
-      - description: Authenticated tenant UUID
-        format: uuid
-        in: header
-        name: x-auth-tenant-id
-        required: true
-        type: string
-      - description: Authenticated business-context UUID
-        format: uuid
-        in: header
-        name: x-auth-context-id
-        required: true
-        type: string
-      - description: Comma-separated gateway permissions
-        example: bnpl:merchant:purchasechanneleligibilities:manage:any
-        in: header
-        name: x-auth-permissions
-        required: true
-        type: string
-      - description: Optional; reused when present otherwise generated. Always returned.
-        in: header
-        name: X-Trace-Id
-        type: string
-      - description: Optional; reused when present otherwise generated. Always returned.
-        in: header
-        name: X-Request-Id
-        type: string
-      - description: Optional; reused when present otherwise generated. Always returned.
-        in: header
-        name: X-Correlation-Id
-        type: string
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: Decision recorded
-          headers:
-            X-Correlation-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Request-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Trace-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-          schema:
-            $ref: '#/definitions/merchanteligibilityrs.ChannelDecisionSuccessSchema'
-        "400":
-          description: Bad Request
-          headers:
-            X-Correlation-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Request-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Trace-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-          schema:
-            $ref: '#/definitions/serdser.ErrorResponse'
-        "401":
-          description: Unauthorized
-          headers:
-            X-Correlation-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Request-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Trace-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-          schema:
-            $ref: '#/definitions/serdser.ErrorResponse'
-        "403":
-          description: Forbidden
-          headers:
-            X-Correlation-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Request-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Trace-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-          schema:
-            $ref: '#/definitions/serdser.ErrorResponse'
-        "404":
-          description: Not Found
-          headers:
-            X-Correlation-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Request-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Trace-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-          schema:
-            $ref: '#/definitions/serdser.ErrorResponse'
-        "409":
-          description: Conflict
-          headers:
-            X-Correlation-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Request-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Trace-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-          schema:
-            $ref: '#/definitions/serdser.ErrorResponse'
-        "422":
-          description: Unprocessable Entity
-          headers:
-            X-Correlation-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Request-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Trace-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-          schema:
-            $ref: '#/definitions/serdser.ErrorResponse'
-        "500":
-          description: Internal Server Error
-          headers:
-            X-Correlation-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Request-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Trace-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-          schema:
-            $ref: '#/definitions/serdser.ErrorResponse'
-      security:
-      - PermissionAuth: []
-      summary: Approve a purchase channel eligibility
-      tags:
-      - Merchant Eligibilities Admin
-  /api/v1/admin/merchant/purchase-channel-eligibilities/{merchant_profile_id}/channels/{purchase_channel}/reject:
-    post:
-      consumes:
-      - application/json
-      description: |-
-        Rejects a requested eligibility. Records an immutable Decision. The command_id makes the decision idempotent.
-        Requires bnpl:merchant:purchasechanneleligibilities:manage:any.
-      parameters:
-      - description: BNPL merchant profile UUID
-        format: uuid
-        in: path
-        name: merchant_profile_id
-        required: true
-        type: string
-      - description: Purchase channel
-        enum:
-        - pos
-        - online
-        - payment_link
-        in: path
-        name: purchase_channel
-        required: true
-        type: string
-      - description: Request body
-        in: body
-        name: request
-        required: true
-        schema:
-          $ref: '#/definitions/merchanteligibilityrs.decideRequest'
-      - description: Authenticated subject UUID issued by Identity Service
-        format: uuid
-        in: header
-        name: x-auth-subject-id
-        required: true
-        type: string
-      - description: Authenticated tenant UUID
-        format: uuid
-        in: header
-        name: x-auth-tenant-id
-        required: true
-        type: string
-      - description: Authenticated business-context UUID
-        format: uuid
-        in: header
-        name: x-auth-context-id
-        required: true
-        type: string
-      - description: Comma-separated gateway permissions
-        example: bnpl:merchant:purchasechanneleligibilities:manage:any
-        in: header
-        name: x-auth-permissions
-        required: true
-        type: string
-      - description: Optional; reused when present otherwise generated. Always returned.
-        in: header
-        name: X-Trace-Id
-        type: string
-      - description: Optional; reused when present otherwise generated. Always returned.
-        in: header
-        name: X-Request-Id
-        type: string
-      - description: Optional; reused when present otherwise generated. Always returned.
-        in: header
-        name: X-Correlation-Id
-        type: string
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: Decision recorded
-          headers:
-            X-Correlation-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Request-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Trace-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-          schema:
-            $ref: '#/definitions/merchanteligibilityrs.ChannelDecisionSuccessSchema'
-        "400":
-          description: Bad Request
-          headers:
-            X-Correlation-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Request-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Trace-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-          schema:
-            $ref: '#/definitions/serdser.ErrorResponse'
-        "401":
-          description: Unauthorized
-          headers:
-            X-Correlation-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Request-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Trace-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-          schema:
-            $ref: '#/definitions/serdser.ErrorResponse'
-        "403":
-          description: Forbidden
-          headers:
-            X-Correlation-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Request-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Trace-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-          schema:
-            $ref: '#/definitions/serdser.ErrorResponse'
-        "404":
-          description: Not Found
-          headers:
-            X-Correlation-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Request-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Trace-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-          schema:
-            $ref: '#/definitions/serdser.ErrorResponse'
-        "409":
-          description: Conflict
-          headers:
-            X-Correlation-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Request-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Trace-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-          schema:
-            $ref: '#/definitions/serdser.ErrorResponse'
-        "422":
-          description: Unprocessable Entity
-          headers:
-            X-Correlation-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Request-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Trace-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-          schema:
-            $ref: '#/definitions/serdser.ErrorResponse'
-        "500":
-          description: Internal Server Error
-          headers:
-            X-Correlation-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Request-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Trace-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-          schema:
-            $ref: '#/definitions/serdser.ErrorResponse'
-      security:
-      - PermissionAuth: []
-      summary: Reject a purchase channel eligibility
-      tags:
-      - Merchant Eligibilities Admin
-  /api/v1/admin/merchant/purchase-channel-eligibilities/{merchant_profile_id}/channels/{purchase_channel}/revoke:
-    post:
-      consumes:
-      - application/json
-      description: |-
-        Revokes an approved or suspended eligibility. Records an immutable Decision. The command_id makes the decision idempotent.
-        Requires bnpl:merchant:purchasechanneleligibilities:manage:any.
-      parameters:
-      - description: BNPL merchant profile UUID
-        format: uuid
-        in: path
-        name: merchant_profile_id
-        required: true
-        type: string
-      - description: Purchase channel
-        enum:
-        - pos
-        - online
-        - payment_link
-        in: path
-        name: purchase_channel
-        required: true
-        type: string
-      - description: Request body
-        in: body
-        name: request
-        required: true
-        schema:
-          $ref: '#/definitions/merchanteligibilityrs.decideRequest'
-      - description: Authenticated subject UUID issued by Identity Service
-        format: uuid
-        in: header
-        name: x-auth-subject-id
-        required: true
-        type: string
-      - description: Authenticated tenant UUID
-        format: uuid
-        in: header
-        name: x-auth-tenant-id
-        required: true
-        type: string
-      - description: Authenticated business-context UUID
-        format: uuid
-        in: header
-        name: x-auth-context-id
-        required: true
-        type: string
-      - description: Comma-separated gateway permissions
-        example: bnpl:merchant:purchasechanneleligibilities:manage:any
-        in: header
-        name: x-auth-permissions
-        required: true
-        type: string
-      - description: Optional; reused when present otherwise generated. Always returned.
-        in: header
-        name: X-Trace-Id
-        type: string
-      - description: Optional; reused when present otherwise generated. Always returned.
-        in: header
-        name: X-Request-Id
-        type: string
-      - description: Optional; reused when present otherwise generated. Always returned.
-        in: header
-        name: X-Correlation-Id
-        type: string
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: Decision recorded
-          headers:
-            X-Correlation-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Request-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Trace-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-          schema:
-            $ref: '#/definitions/merchanteligibilityrs.ChannelDecisionSuccessSchema'
-        "400":
-          description: Bad Request
-          headers:
-            X-Correlation-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Request-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Trace-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-          schema:
-            $ref: '#/definitions/serdser.ErrorResponse'
-        "401":
-          description: Unauthorized
-          headers:
-            X-Correlation-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Request-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Trace-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-          schema:
-            $ref: '#/definitions/serdser.ErrorResponse'
-        "403":
-          description: Forbidden
-          headers:
-            X-Correlation-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Request-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Trace-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-          schema:
-            $ref: '#/definitions/serdser.ErrorResponse'
-        "404":
-          description: Not Found
-          headers:
-            X-Correlation-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Request-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Trace-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-          schema:
-            $ref: '#/definitions/serdser.ErrorResponse'
-        "409":
-          description: Conflict
-          headers:
-            X-Correlation-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Request-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Trace-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-          schema:
-            $ref: '#/definitions/serdser.ErrorResponse'
-        "422":
-          description: Unprocessable Entity
-          headers:
-            X-Correlation-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Request-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Trace-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-          schema:
-            $ref: '#/definitions/serdser.ErrorResponse'
-        "500":
-          description: Internal Server Error
-          headers:
-            X-Correlation-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Request-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Trace-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-          schema:
-            $ref: '#/definitions/serdser.ErrorResponse'
-      security:
-      - PermissionAuth: []
-      summary: Revoke a purchase channel eligibility
-      tags:
-      - Merchant Eligibilities Admin
-  /api/v1/admin/merchant/purchase-channel-eligibilities/{merchant_profile_id}/channels/{purchase_channel}/suspend:
-    post:
-      consumes:
-      - application/json
-      description: |-
-        Suspends an approved eligibility. Records an immutable Decision. The command_id makes the decision idempotent.
-        Requires bnpl:merchant:purchasechanneleligibilities:manage:any.
-      parameters:
-      - description: BNPL merchant profile UUID
-        format: uuid
-        in: path
-        name: merchant_profile_id
-        required: true
-        type: string
-      - description: Purchase channel
-        enum:
-        - pos
-        - online
-        - payment_link
-        in: path
-        name: purchase_channel
-        required: true
-        type: string
-      - description: Request body
-        in: body
-        name: request
-        required: true
-        schema:
-          $ref: '#/definitions/merchanteligibilityrs.decideRequest'
-      - description: Authenticated subject UUID issued by Identity Service
-        format: uuid
-        in: header
-        name: x-auth-subject-id
-        required: true
-        type: string
-      - description: Authenticated tenant UUID
-        format: uuid
-        in: header
-        name: x-auth-tenant-id
-        required: true
-        type: string
-      - description: Authenticated business-context UUID
-        format: uuid
-        in: header
-        name: x-auth-context-id
-        required: true
-        type: string
-      - description: Comma-separated gateway permissions
-        example: bnpl:merchant:purchasechanneleligibilities:manage:any
-        in: header
-        name: x-auth-permissions
-        required: true
-        type: string
-      - description: Optional; reused when present otherwise generated. Always returned.
-        in: header
-        name: X-Trace-Id
-        type: string
-      - description: Optional; reused when present otherwise generated. Always returned.
-        in: header
-        name: X-Request-Id
-        type: string
-      - description: Optional; reused when present otherwise generated. Always returned.
-        in: header
-        name: X-Correlation-Id
-        type: string
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: Decision recorded
-          headers:
-            X-Correlation-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Request-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Trace-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-          schema:
-            $ref: '#/definitions/merchanteligibilityrs.ChannelDecisionSuccessSchema'
-        "400":
-          description: Bad Request
-          headers:
-            X-Correlation-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Request-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Trace-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-          schema:
-            $ref: '#/definitions/serdser.ErrorResponse'
-        "401":
-          description: Unauthorized
-          headers:
-            X-Correlation-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Request-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Trace-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-          schema:
-            $ref: '#/definitions/serdser.ErrorResponse'
-        "403":
-          description: Forbidden
-          headers:
-            X-Correlation-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Request-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Trace-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-          schema:
-            $ref: '#/definitions/serdser.ErrorResponse'
-        "404":
-          description: Not Found
-          headers:
-            X-Correlation-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Request-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Trace-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-          schema:
-            $ref: '#/definitions/serdser.ErrorResponse'
-        "409":
-          description: Conflict
-          headers:
-            X-Correlation-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Request-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Trace-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-          schema:
-            $ref: '#/definitions/serdser.ErrorResponse'
-        "422":
-          description: Unprocessable Entity
-          headers:
-            X-Correlation-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Request-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Trace-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-          schema:
-            $ref: '#/definitions/serdser.ErrorResponse'
-        "500":
-          description: Internal Server Error
-          headers:
-            X-Correlation-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Request-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Trace-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-          schema:
-            $ref: '#/definitions/serdser.ErrorResponse'
-      security:
-      - PermissionAuth: []
-      summary: Suspend a purchase channel eligibility
-      tags:
-      - Merchant Eligibilities Admin
   /api/v1/admin/merchants/{merchant_profile_id}/commercial-terms/proposals:
     post:
       consumes:
@@ -22646,6 +21176,1476 @@ paths:
       summary: Review merchant commercial terms
       tags:
       - Merchant Commercial Terms
+  /api/v1/admin/merchants/{merchant_profile_id}/financing-plans/{financing_plan_id}/eligibility/approve:
+    post:
+      consumes:
+      - application/json
+      description: |-
+        Records exact-version approval for a requested or suspended eligibility. Staff can explicitly provision an active visible plan with merchant self-service disabled.
+        Each action stores immutable version evidence; exact command replay preserves the original response.
+        Requires bnpl:merchant:financingeligibilities:manage:any.
+      parameters:
+      - description: BNPL merchant profile UUID
+        format: uuid
+        in: path
+        name: merchant_profile_id
+        required: true
+        type: string
+      - description: Financing plan UUID
+        format: uuid
+        in: path
+        name: financing_plan_id
+        required: true
+        type: string
+      - description: Request body
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/merchanteligibilityrs.decideFinancingRequest'
+      - description: Authenticated subject UUID issued by Identity Service
+        format: uuid
+        in: header
+        name: x-auth-subject-id
+        required: true
+        type: string
+      - description: Authenticated tenant UUID
+        format: uuid
+        in: header
+        name: x-auth-tenant-id
+        required: true
+        type: string
+      - description: Authenticated business-context UUID
+        format: uuid
+        in: header
+        name: x-auth-context-id
+        required: true
+        type: string
+      - description: Comma-separated gateway permissions
+        example: bnpl:merchant:financingeligibilities:manage:any
+        in: header
+        name: x-auth-permissions
+        required: true
+        type: string
+      - description: Optional; reused when present otherwise generated. Always returned.
+        in: header
+        name: X-Trace-Id
+        type: string
+      - description: Optional; reused when present otherwise generated. Always returned.
+        in: header
+        name: X-Request-Id
+        type: string
+      - description: Optional; reused when present otherwise generated. Always returned.
+        in: header
+        name: X-Correlation-Id
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: Decision recorded
+          headers:
+            X-Correlation-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Request-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Trace-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+          schema:
+            $ref: '#/definitions/merchanteligibilityrs.FinancingDecisionSuccessSchema'
+        "400":
+          description: Bad Request
+          headers:
+            X-Correlation-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Request-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Trace-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "401":
+          description: Unauthorized
+          headers:
+            X-Correlation-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Request-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Trace-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "403":
+          description: Forbidden
+          headers:
+            X-Correlation-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Request-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Trace-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "404":
+          description: Not Found
+          headers:
+            X-Correlation-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Request-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Trace-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "409":
+          description: Conflict
+          headers:
+            X-Correlation-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Request-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Trace-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "422":
+          description: Unprocessable Entity
+          headers:
+            X-Correlation-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Request-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Trace-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          headers:
+            X-Correlation-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Request-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Trace-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+      security:
+      - PermissionAuth: []
+      summary: Approve a financing eligibility
+      tags:
+      - Merchant Eligibilities Admin
+  /api/v1/admin/merchants/{merchant_profile_id}/financing-plans/{financing_plan_id}/eligibility/reject:
+    post:
+      consumes:
+      - application/json
+      description: |-
+        Rejects a requested eligibility. Records an immutable Decision. The command_id makes the decision idempotent.
+        Requires bnpl:merchant:financingeligibilities:manage:any.
+      parameters:
+      - description: BNPL merchant profile UUID
+        format: uuid
+        in: path
+        name: merchant_profile_id
+        required: true
+        type: string
+      - description: Financing plan UUID
+        format: uuid
+        in: path
+        name: financing_plan_id
+        required: true
+        type: string
+      - description: Request body
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/merchanteligibilityrs.decideFinancingRequest'
+      - description: Authenticated subject UUID issued by Identity Service
+        format: uuid
+        in: header
+        name: x-auth-subject-id
+        required: true
+        type: string
+      - description: Authenticated tenant UUID
+        format: uuid
+        in: header
+        name: x-auth-tenant-id
+        required: true
+        type: string
+      - description: Authenticated business-context UUID
+        format: uuid
+        in: header
+        name: x-auth-context-id
+        required: true
+        type: string
+      - description: Comma-separated gateway permissions
+        example: bnpl:merchant:financingeligibilities:manage:any
+        in: header
+        name: x-auth-permissions
+        required: true
+        type: string
+      - description: Optional; reused when present otherwise generated. Always returned.
+        in: header
+        name: X-Trace-Id
+        type: string
+      - description: Optional; reused when present otherwise generated. Always returned.
+        in: header
+        name: X-Request-Id
+        type: string
+      - description: Optional; reused when present otherwise generated. Always returned.
+        in: header
+        name: X-Correlation-Id
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: Decision recorded
+          headers:
+            X-Correlation-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Request-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Trace-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+          schema:
+            $ref: '#/definitions/merchanteligibilityrs.FinancingDecisionSuccessSchema'
+        "400":
+          description: Bad Request
+          headers:
+            X-Correlation-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Request-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Trace-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "401":
+          description: Unauthorized
+          headers:
+            X-Correlation-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Request-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Trace-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "403":
+          description: Forbidden
+          headers:
+            X-Correlation-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Request-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Trace-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "404":
+          description: Not Found
+          headers:
+            X-Correlation-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Request-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Trace-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "409":
+          description: Conflict
+          headers:
+            X-Correlation-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Request-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Trace-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "422":
+          description: Unprocessable Entity
+          headers:
+            X-Correlation-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Request-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Trace-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          headers:
+            X-Correlation-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Request-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Trace-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+      security:
+      - PermissionAuth: []
+      summary: Reject a financing eligibility
+      tags:
+      - Merchant Eligibilities Admin
+  /api/v1/admin/merchants/{merchant_profile_id}/financing-plans/{financing_plan_id}/eligibility/revoke:
+    post:
+      consumes:
+      - application/json
+      description: |-
+        Revokes an approved or suspended eligibility. Records an immutable Decision. The command_id makes the decision idempotent.
+        Requires bnpl:merchant:financingeligibilities:manage:any.
+      parameters:
+      - description: BNPL merchant profile UUID
+        format: uuid
+        in: path
+        name: merchant_profile_id
+        required: true
+        type: string
+      - description: Financing plan UUID
+        format: uuid
+        in: path
+        name: financing_plan_id
+        required: true
+        type: string
+      - description: Request body
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/merchanteligibilityrs.decideFinancingRequest'
+      - description: Authenticated subject UUID issued by Identity Service
+        format: uuid
+        in: header
+        name: x-auth-subject-id
+        required: true
+        type: string
+      - description: Authenticated tenant UUID
+        format: uuid
+        in: header
+        name: x-auth-tenant-id
+        required: true
+        type: string
+      - description: Authenticated business-context UUID
+        format: uuid
+        in: header
+        name: x-auth-context-id
+        required: true
+        type: string
+      - description: Comma-separated gateway permissions
+        example: bnpl:merchant:financingeligibilities:manage:any
+        in: header
+        name: x-auth-permissions
+        required: true
+        type: string
+      - description: Optional; reused when present otherwise generated. Always returned.
+        in: header
+        name: X-Trace-Id
+        type: string
+      - description: Optional; reused when present otherwise generated. Always returned.
+        in: header
+        name: X-Request-Id
+        type: string
+      - description: Optional; reused when present otherwise generated. Always returned.
+        in: header
+        name: X-Correlation-Id
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: Decision recorded
+          headers:
+            X-Correlation-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Request-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Trace-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+          schema:
+            $ref: '#/definitions/merchanteligibilityrs.FinancingDecisionSuccessSchema'
+        "400":
+          description: Bad Request
+          headers:
+            X-Correlation-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Request-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Trace-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "401":
+          description: Unauthorized
+          headers:
+            X-Correlation-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Request-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Trace-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "403":
+          description: Forbidden
+          headers:
+            X-Correlation-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Request-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Trace-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "404":
+          description: Not Found
+          headers:
+            X-Correlation-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Request-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Trace-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "409":
+          description: Conflict
+          headers:
+            X-Correlation-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Request-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Trace-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "422":
+          description: Unprocessable Entity
+          headers:
+            X-Correlation-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Request-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Trace-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          headers:
+            X-Correlation-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Request-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Trace-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+      security:
+      - PermissionAuth: []
+      summary: Revoke a financing eligibility
+      tags:
+      - Merchant Eligibilities Admin
+  /api/v1/admin/merchants/{merchant_profile_id}/financing-plans/{financing_plan_id}/eligibility/suspend:
+    post:
+      consumes:
+      - application/json
+      description: |-
+        Suspends an approved eligibility. Records an immutable Decision. The command_id makes the decision idempotent.
+        Requires bnpl:merchant:financingeligibilities:manage:any.
+      parameters:
+      - description: BNPL merchant profile UUID
+        format: uuid
+        in: path
+        name: merchant_profile_id
+        required: true
+        type: string
+      - description: Financing plan UUID
+        format: uuid
+        in: path
+        name: financing_plan_id
+        required: true
+        type: string
+      - description: Request body
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/merchanteligibilityrs.decideFinancingRequest'
+      - description: Authenticated subject UUID issued by Identity Service
+        format: uuid
+        in: header
+        name: x-auth-subject-id
+        required: true
+        type: string
+      - description: Authenticated tenant UUID
+        format: uuid
+        in: header
+        name: x-auth-tenant-id
+        required: true
+        type: string
+      - description: Authenticated business-context UUID
+        format: uuid
+        in: header
+        name: x-auth-context-id
+        required: true
+        type: string
+      - description: Comma-separated gateway permissions
+        example: bnpl:merchant:financingeligibilities:manage:any
+        in: header
+        name: x-auth-permissions
+        required: true
+        type: string
+      - description: Optional; reused when present otherwise generated. Always returned.
+        in: header
+        name: X-Trace-Id
+        type: string
+      - description: Optional; reused when present otherwise generated. Always returned.
+        in: header
+        name: X-Request-Id
+        type: string
+      - description: Optional; reused when present otherwise generated. Always returned.
+        in: header
+        name: X-Correlation-Id
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: Decision recorded
+          headers:
+            X-Correlation-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Request-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Trace-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+          schema:
+            $ref: '#/definitions/merchanteligibilityrs.FinancingDecisionSuccessSchema'
+        "400":
+          description: Bad Request
+          headers:
+            X-Correlation-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Request-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Trace-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "401":
+          description: Unauthorized
+          headers:
+            X-Correlation-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Request-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Trace-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "403":
+          description: Forbidden
+          headers:
+            X-Correlation-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Request-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Trace-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "404":
+          description: Not Found
+          headers:
+            X-Correlation-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Request-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Trace-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "409":
+          description: Conflict
+          headers:
+            X-Correlation-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Request-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Trace-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "422":
+          description: Unprocessable Entity
+          headers:
+            X-Correlation-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Request-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Trace-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          headers:
+            X-Correlation-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Request-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Trace-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+      security:
+      - PermissionAuth: []
+      summary: Suspend a financing eligibility
+      tags:
+      - Merchant Eligibilities Admin
+  /api/v1/admin/merchants/{merchant_profile_id}/purchase-channels/{purchase_channel}/eligibility/approve:
+    post:
+      consumes:
+      - application/json
+      description: |-
+        Records exact-version approval for a requested or suspended eligibility. Staff can explicitly provision an active visible plan with merchant self-service disabled.
+        Each action stores immutable version evidence; exact command replay preserves the original response.
+        Requires bnpl:merchant:purchasechanneleligibilities:manage:any.
+      parameters:
+      - description: BNPL merchant profile UUID
+        format: uuid
+        in: path
+        name: merchant_profile_id
+        required: true
+        type: string
+      - description: Purchase channel
+        enum:
+        - pos
+        - online
+        - payment_link
+        in: path
+        name: purchase_channel
+        required: true
+        type: string
+      - description: Request body
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/merchanteligibilityrs.decideRequest'
+      - description: Authenticated subject UUID issued by Identity Service
+        format: uuid
+        in: header
+        name: x-auth-subject-id
+        required: true
+        type: string
+      - description: Authenticated tenant UUID
+        format: uuid
+        in: header
+        name: x-auth-tenant-id
+        required: true
+        type: string
+      - description: Authenticated business-context UUID
+        format: uuid
+        in: header
+        name: x-auth-context-id
+        required: true
+        type: string
+      - description: Comma-separated gateway permissions
+        example: bnpl:merchant:purchasechanneleligibilities:manage:any
+        in: header
+        name: x-auth-permissions
+        required: true
+        type: string
+      - description: Optional; reused when present otherwise generated. Always returned.
+        in: header
+        name: X-Trace-Id
+        type: string
+      - description: Optional; reused when present otherwise generated. Always returned.
+        in: header
+        name: X-Request-Id
+        type: string
+      - description: Optional; reused when present otherwise generated. Always returned.
+        in: header
+        name: X-Correlation-Id
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: Decision recorded
+          headers:
+            X-Correlation-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Request-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Trace-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+          schema:
+            $ref: '#/definitions/merchanteligibilityrs.ChannelDecisionSuccessSchema'
+        "400":
+          description: Bad Request
+          headers:
+            X-Correlation-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Request-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Trace-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "401":
+          description: Unauthorized
+          headers:
+            X-Correlation-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Request-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Trace-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "403":
+          description: Forbidden
+          headers:
+            X-Correlation-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Request-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Trace-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "404":
+          description: Not Found
+          headers:
+            X-Correlation-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Request-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Trace-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "409":
+          description: Conflict
+          headers:
+            X-Correlation-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Request-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Trace-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "422":
+          description: Unprocessable Entity
+          headers:
+            X-Correlation-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Request-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Trace-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          headers:
+            X-Correlation-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Request-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Trace-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+      security:
+      - PermissionAuth: []
+      summary: Approve a purchase channel eligibility
+      tags:
+      - Merchant Eligibilities Admin
+  /api/v1/admin/merchants/{merchant_profile_id}/purchase-channels/{purchase_channel}/eligibility/reject:
+    post:
+      consumes:
+      - application/json
+      description: |-
+        Rejects a requested eligibility. Records an immutable Decision. The command_id makes the decision idempotent.
+        Requires bnpl:merchant:purchasechanneleligibilities:manage:any.
+      parameters:
+      - description: BNPL merchant profile UUID
+        format: uuid
+        in: path
+        name: merchant_profile_id
+        required: true
+        type: string
+      - description: Purchase channel
+        enum:
+        - pos
+        - online
+        - payment_link
+        in: path
+        name: purchase_channel
+        required: true
+        type: string
+      - description: Request body
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/merchanteligibilityrs.decideRequest'
+      - description: Authenticated subject UUID issued by Identity Service
+        format: uuid
+        in: header
+        name: x-auth-subject-id
+        required: true
+        type: string
+      - description: Authenticated tenant UUID
+        format: uuid
+        in: header
+        name: x-auth-tenant-id
+        required: true
+        type: string
+      - description: Authenticated business-context UUID
+        format: uuid
+        in: header
+        name: x-auth-context-id
+        required: true
+        type: string
+      - description: Comma-separated gateway permissions
+        example: bnpl:merchant:purchasechanneleligibilities:manage:any
+        in: header
+        name: x-auth-permissions
+        required: true
+        type: string
+      - description: Optional; reused when present otherwise generated. Always returned.
+        in: header
+        name: X-Trace-Id
+        type: string
+      - description: Optional; reused when present otherwise generated. Always returned.
+        in: header
+        name: X-Request-Id
+        type: string
+      - description: Optional; reused when present otherwise generated. Always returned.
+        in: header
+        name: X-Correlation-Id
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: Decision recorded
+          headers:
+            X-Correlation-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Request-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Trace-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+          schema:
+            $ref: '#/definitions/merchanteligibilityrs.ChannelDecisionSuccessSchema'
+        "400":
+          description: Bad Request
+          headers:
+            X-Correlation-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Request-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Trace-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "401":
+          description: Unauthorized
+          headers:
+            X-Correlation-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Request-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Trace-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "403":
+          description: Forbidden
+          headers:
+            X-Correlation-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Request-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Trace-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "404":
+          description: Not Found
+          headers:
+            X-Correlation-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Request-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Trace-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "409":
+          description: Conflict
+          headers:
+            X-Correlation-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Request-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Trace-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "422":
+          description: Unprocessable Entity
+          headers:
+            X-Correlation-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Request-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Trace-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          headers:
+            X-Correlation-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Request-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Trace-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+      security:
+      - PermissionAuth: []
+      summary: Reject a purchase channel eligibility
+      tags:
+      - Merchant Eligibilities Admin
+  /api/v1/admin/merchants/{merchant_profile_id}/purchase-channels/{purchase_channel}/eligibility/revoke:
+    post:
+      consumes:
+      - application/json
+      description: |-
+        Revokes an approved or suspended eligibility. Records an immutable Decision. The command_id makes the decision idempotent.
+        Requires bnpl:merchant:purchasechanneleligibilities:manage:any.
+      parameters:
+      - description: BNPL merchant profile UUID
+        format: uuid
+        in: path
+        name: merchant_profile_id
+        required: true
+        type: string
+      - description: Purchase channel
+        enum:
+        - pos
+        - online
+        - payment_link
+        in: path
+        name: purchase_channel
+        required: true
+        type: string
+      - description: Request body
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/merchanteligibilityrs.decideRequest'
+      - description: Authenticated subject UUID issued by Identity Service
+        format: uuid
+        in: header
+        name: x-auth-subject-id
+        required: true
+        type: string
+      - description: Authenticated tenant UUID
+        format: uuid
+        in: header
+        name: x-auth-tenant-id
+        required: true
+        type: string
+      - description: Authenticated business-context UUID
+        format: uuid
+        in: header
+        name: x-auth-context-id
+        required: true
+        type: string
+      - description: Comma-separated gateway permissions
+        example: bnpl:merchant:purchasechanneleligibilities:manage:any
+        in: header
+        name: x-auth-permissions
+        required: true
+        type: string
+      - description: Optional; reused when present otherwise generated. Always returned.
+        in: header
+        name: X-Trace-Id
+        type: string
+      - description: Optional; reused when present otherwise generated. Always returned.
+        in: header
+        name: X-Request-Id
+        type: string
+      - description: Optional; reused when present otherwise generated. Always returned.
+        in: header
+        name: X-Correlation-Id
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: Decision recorded
+          headers:
+            X-Correlation-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Request-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Trace-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+          schema:
+            $ref: '#/definitions/merchanteligibilityrs.ChannelDecisionSuccessSchema'
+        "400":
+          description: Bad Request
+          headers:
+            X-Correlation-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Request-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Trace-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "401":
+          description: Unauthorized
+          headers:
+            X-Correlation-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Request-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Trace-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "403":
+          description: Forbidden
+          headers:
+            X-Correlation-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Request-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Trace-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "404":
+          description: Not Found
+          headers:
+            X-Correlation-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Request-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Trace-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "409":
+          description: Conflict
+          headers:
+            X-Correlation-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Request-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Trace-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "422":
+          description: Unprocessable Entity
+          headers:
+            X-Correlation-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Request-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Trace-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          headers:
+            X-Correlation-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Request-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Trace-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+      security:
+      - PermissionAuth: []
+      summary: Revoke a purchase channel eligibility
+      tags:
+      - Merchant Eligibilities Admin
+  /api/v1/admin/merchants/{merchant_profile_id}/purchase-channels/{purchase_channel}/eligibility/suspend:
+    post:
+      consumes:
+      - application/json
+      description: |-
+        Suspends an approved eligibility. Records an immutable Decision. The command_id makes the decision idempotent.
+        Requires bnpl:merchant:purchasechanneleligibilities:manage:any.
+      parameters:
+      - description: BNPL merchant profile UUID
+        format: uuid
+        in: path
+        name: merchant_profile_id
+        required: true
+        type: string
+      - description: Purchase channel
+        enum:
+        - pos
+        - online
+        - payment_link
+        in: path
+        name: purchase_channel
+        required: true
+        type: string
+      - description: Request body
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/merchanteligibilityrs.decideRequest'
+      - description: Authenticated subject UUID issued by Identity Service
+        format: uuid
+        in: header
+        name: x-auth-subject-id
+        required: true
+        type: string
+      - description: Authenticated tenant UUID
+        format: uuid
+        in: header
+        name: x-auth-tenant-id
+        required: true
+        type: string
+      - description: Authenticated business-context UUID
+        format: uuid
+        in: header
+        name: x-auth-context-id
+        required: true
+        type: string
+      - description: Comma-separated gateway permissions
+        example: bnpl:merchant:purchasechanneleligibilities:manage:any
+        in: header
+        name: x-auth-permissions
+        required: true
+        type: string
+      - description: Optional; reused when present otherwise generated. Always returned.
+        in: header
+        name: X-Trace-Id
+        type: string
+      - description: Optional; reused when present otherwise generated. Always returned.
+        in: header
+        name: X-Request-Id
+        type: string
+      - description: Optional; reused when present otherwise generated. Always returned.
+        in: header
+        name: X-Correlation-Id
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: Decision recorded
+          headers:
+            X-Correlation-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Request-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Trace-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+          schema:
+            $ref: '#/definitions/merchanteligibilityrs.ChannelDecisionSuccessSchema'
+        "400":
+          description: Bad Request
+          headers:
+            X-Correlation-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Request-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Trace-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "401":
+          description: Unauthorized
+          headers:
+            X-Correlation-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Request-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Trace-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "403":
+          description: Forbidden
+          headers:
+            X-Correlation-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Request-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Trace-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "404":
+          description: Not Found
+          headers:
+            X-Correlation-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Request-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Trace-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "409":
+          description: Conflict
+          headers:
+            X-Correlation-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Request-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Trace-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "422":
+          description: Unprocessable Entity
+          headers:
+            X-Correlation-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Request-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Trace-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          headers:
+            X-Correlation-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Request-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Trace-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+      security:
+      - PermissionAuth: []
+      summary: Suspend a purchase channel eligibility
+      tags:
+      - Merchant Eligibilities Admin
   /api/v1/admin/policies:
     get:
       description: Requires bnpl:policies:read:any.

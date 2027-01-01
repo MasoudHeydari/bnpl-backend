@@ -119,6 +119,15 @@ func TestHTTPNamingContract(t *testing.T) {
 		require.NotContains(t, queryNames, "draft_id", path)
 	}
 
+	for _, action := range []string{"approve", "reject", "suspend", "revoke"} {
+		for _, path := range []string{
+			"/api/v1/admin/merchants/{merchant_profile_id}/financing-plans/{financing_plan_id}/eligibility/" + action,
+			"/api/v1/admin/merchants/{merchant_profile_id}/purchase-channels/{purchase_channel}/eligibility/" + action,
+		} {
+			require.Contains(t, spec.Paths[path], "post", path)
+		}
+	}
+
 	for schema, definition := range spec.Definitions {
 		for field := range definition.Properties {
 			require.Regexp(t, snake, field, schema)

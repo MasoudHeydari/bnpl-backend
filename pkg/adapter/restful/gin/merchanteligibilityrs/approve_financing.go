@@ -5,7 +5,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/merchanteligibilityuc"
 )
 
-// approveFinancing handles POST /api/v1/admin/merchant/financing-eligibilities/{merchant_profile_id}/financing-plans/{financing_plan_id}/approve.
+// approveFinancing handles POST /api/v1/admin/merchants/{merchant_profile_id}/financing-plans/{financing_plan_id}/eligibility/approve.
 //
 //	@Summary		Approve a financing eligibility
 //	@Description	Records exact-version approval for a requested or suspended eligibility. Staff can explicitly provision an active visible plan with merchant self-service disabled.
@@ -57,7 +57,7 @@ import (
 //	@Header		500	{string}	X-Request-Id	"Always set: reuse inbound value or generate"
 //	@Header		500	{string}	X-Correlation-Id	"Always set: reuse inbound value or generate"
 //	@Security		PermissionAuth
-//	@Router			/api/v1/admin/merchant/financing-eligibilities/{merchant_profile_id}/financing-plans/{financing_plan_id}/approve [post]
+//	@Router			/api/v1/admin/merchants/{merchant_profile_id}/financing-plans/{financing_plan_id}/eligibility/approve [post]
 func (rs *resource) approveFinancing(c *gin.Context) {
 	rs.decideFinancing(c, merchanteligibilityuc.ApproveAction)
 }

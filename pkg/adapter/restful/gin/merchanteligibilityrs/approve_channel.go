@@ -5,7 +5,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/merchanteligibilityuc"
 )
 
-// approveChannel handles POST /api/v1/admin/merchant/purchase-channel-eligibilities/{merchant_profile_id}/channels/{purchase_channel}/approve.
+// approveChannel handles POST /api/v1/admin/merchants/{merchant_profile_id}/purchase-channels/{purchase_channel}/eligibility/approve.
 //
 //	@Summary		Approve a purchase channel eligibility
 //	@Description	Records exact-version approval for a requested or suspended eligibility. Staff can explicitly provision an active visible plan with merchant self-service disabled.
@@ -57,7 +57,7 @@ import (
 //	@Header		500	{string}	X-Request-Id	"Always set: reuse inbound value or generate"
 //	@Header		500	{string}	X-Correlation-Id	"Always set: reuse inbound value or generate"
 //	@Security		PermissionAuth
-//	@Router			/api/v1/admin/merchant/purchase-channel-eligibilities/{merchant_profile_id}/channels/{purchase_channel}/approve [post]
+//	@Router			/api/v1/admin/merchants/{merchant_profile_id}/purchase-channels/{purchase_channel}/eligibility/approve [post]
 func (rs *resource) approveChannel(c *gin.Context) {
 	rs.decideChannel(c, merchanteligibilityuc.ApproveAction)
 }

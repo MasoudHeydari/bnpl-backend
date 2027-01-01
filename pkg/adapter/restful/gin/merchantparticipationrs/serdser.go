@@ -493,8 +493,8 @@ type statusOutputResponse struct {
 	Participation              participationSummaryResponse `json:"participation"`
 	MerchantProfile            profileSummaryResponse       `json:"merchant_profile"`
 	Agreement                  agreementSummaryResponse     `json:"agreement"`
-	FinancingEligibility       []financingSummaryResponse   `json:"financing_eligibility"`
-	PurchaseChannelEligibility []channelSummaryResponse     `json:"purchase_channel_eligibility"`
+	FinancingEligibility       []financingSummaryResponse   `json:"financing_plan_eligibilities"`
+	PurchaseChannelEligibility []channelSummaryResponse     `json:"purchase_channel_eligibilities"`
 	Readiness                  readinessSummaryResponse     `json:"readiness"`
 	Blockers                   []statusBlockerResponse      `json:"blockers"`
 	NextActions                []string                     `json:"next_actions"`

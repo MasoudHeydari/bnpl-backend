@@ -55,6 +55,12 @@ func TestRegisterRoutes_HealthEnabled(t *testing.T) {
 	requireRouteRegistered(t, routes, "GET", "/api/v1/repayment-batches/:batch_id")
 	requireRouteRegistered(t, routes, "POST", "/api/v1/credit-requests")
 	requireRouteRegistered(t, routes, "GET", "/api/v1/payments")
+	for _, action := range []string{"approve", "reject", "suspend", "revoke"} {
+		requireRouteRegistered(t, routes, "POST", "/api/v1/admin/merchants/:merchant_profile_id/financing-plans/:financing_plan_id/eligibility/"+action)
+		requireRouteRegistered(t, routes, "POST", "/api/v1/admin/merchants/:merchant_profile_id/purchase-channels/:purchase_channel/eligibility/"+action)
+		requireRouteNotRegistered(t, routes, "POST", "/api/v1/admin/merchant/financing-eligibilities/:merchant_profile_id/financing-plans/:financing_plan_id/"+action)
+		requireRouteNotRegistered(t, routes, "POST", "/api/v1/admin/merchant/purchase-channel-eligibilities/:merchant_profile_id/channels/:purchase_channel/"+action)
+	}
 	requireRouteNotRegistered(t, routes, "GET", "/swagger/*any")
 }
 

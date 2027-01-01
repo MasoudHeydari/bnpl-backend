@@ -5,7 +5,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/merchanteligibilityuc"
 )
 
-// suspendFinancing handles POST /api/v1/admin/merchant/financing-eligibilities/{merchant_profile_id}/financing-plans/{financing_plan_id}/suspend.
+// suspendFinancing handles POST /api/v1/admin/merchants/{merchant_profile_id}/financing-plans/{financing_plan_id}/eligibility/suspend.
 //
 //	@Summary		Suspend a financing eligibility
 //	@Description	Suspends an approved eligibility. Records an immutable Decision. The command_id makes the decision idempotent.
@@ -56,7 +56,7 @@ import (
 //	@Header		500	{string}	X-Request-Id	"Always set: reuse inbound value or generate"
 //	@Header		500	{string}	X-Correlation-Id	"Always set: reuse inbound value or generate"
 //	@Security		PermissionAuth
-//	@Router			/api/v1/admin/merchant/financing-eligibilities/{merchant_profile_id}/financing-plans/{financing_plan_id}/suspend [post]
+//	@Router			/api/v1/admin/merchants/{merchant_profile_id}/financing-plans/{financing_plan_id}/eligibility/suspend [post]
 func (rs *resource) suspendFinancing(c *gin.Context) {
 	rs.decideFinancing(c, merchanteligibilityuc.SuspendAction)
 }

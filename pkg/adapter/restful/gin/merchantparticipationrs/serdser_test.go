@@ -27,6 +27,8 @@ func renamedWizardJSON(raw []byte) string {
 		`"plan_code":`, `"financing_plan_code":`,
 		`"eligibility":`, `"financing_plan_eligibilities":`,
 		`"publication_commercial":`, `"commercial_publication_status":`,
+		`"financing_eligibility":`, `"financing_plan_eligibilities":`,
+		`"purchase_channel_eligibility":`, `"purchase_channel_eligibilities":`,
 		`"channel":`, `"purchase_channel":`,
 	).Replace(string(raw))
 }

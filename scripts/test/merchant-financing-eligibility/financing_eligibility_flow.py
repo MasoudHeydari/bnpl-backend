@@ -12,7 +12,7 @@ from lib.env_config import EnvConfigError, load_suite_env
 from lib.merchant_flow import FlowError, FlowSession, Operation, add_common_options, run_cli
 
 _MERCHANT = "/api/v1/merchant/financing-eligibilities"
-_PLAN = "/api/v1/admin/merchant/financing-eligibilities/{merchant_profile_id}/financing-plans/{financing_plan_id}"
+_PLAN = "/api/v1/admin/merchants/{merchant_profile_id}/financing-plans/{financing_plan_id}/eligibility"
 _VERSION = "financing_plan_version_id"
 _SAVE = {"financing_plan_id": "data.eligibility.financing_plan_id",
          _VERSION: "data.eligibility.financing_plan_version_id"}

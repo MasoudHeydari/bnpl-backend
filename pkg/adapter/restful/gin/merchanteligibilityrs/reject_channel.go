@@ -5,7 +5,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/merchanteligibilityuc"
 )
 
-// rejectChannel handles POST /api/v1/admin/merchant/purchase-channel-eligibilities/{merchant_profile_id}/channels/{purchase_channel}/reject.
+// rejectChannel handles POST /api/v1/admin/merchants/{merchant_profile_id}/purchase-channels/{purchase_channel}/eligibility/reject.
 //
 //	@Summary		Reject a purchase channel eligibility
 //	@Description	Rejects a requested eligibility. Records an immutable Decision. The command_id makes the decision idempotent.
@@ -56,7 +56,7 @@ import (
 //	@Header		500	{string}	X-Request-Id	"Always set: reuse inbound value or generate"
 //	@Header		500	{string}	X-Correlation-Id	"Always set: reuse inbound value or generate"
 //	@Security		PermissionAuth
-//	@Router			/api/v1/admin/merchant/purchase-channel-eligibilities/{merchant_profile_id}/channels/{purchase_channel}/reject [post]
+//	@Router			/api/v1/admin/merchants/{merchant_profile_id}/purchase-channels/{purchase_channel}/eligibility/reject [post]
 func (rs *resource) rejectChannel(c *gin.Context) {
 	rs.decideChannel(c, merchanteligibilityuc.RejectAction)
 }

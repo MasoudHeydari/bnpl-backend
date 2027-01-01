@@ -420,7 +420,7 @@ func (c onboardingHTTP) eligibilities(
 	c.post("/merchant/financing-eligibilities", merchant, map[string]any{
 		"command_id": uuid.New(), "financing_plan_code": initialPaymentPlanCode, "financing_plan_version_id": version,
 	}, http.StatusCreated)
-	c.post("/admin/merchant/financing-eligibilities/"+profile.String()+"/financing-plans/"+plan.String()+"/approve", checker, map[string]any{
+	c.post("/admin/merchants/"+profile.String()+"/financing-plans/"+plan.String()+"/eligibility/approve", checker, map[string]any{
 		"command_id": uuid.New(), "financing_plan_version_id": version,
 	}, http.StatusOK)
 	channel := model.OnlinePurchaseChannel
@@ -430,7 +430,7 @@ func (c onboardingHTTP) eligibilities(
 	}
 
 	c.post("/merchant/purchase-channel-eligibilities", withNewCommand(merchant), map[string]any{"purchase_channel": channel}, http.StatusCreated)
-	c.post("/admin/merchant/purchase-channel-eligibilities/"+profile.String()+"/channels/"+string(channel)+"/approve", checker, onboardingCommandBody(), http.StatusOK)
+	c.post("/admin/merchants/"+profile.String()+"/purchase-channels/"+string(channel)+"/eligibility/approve", checker, onboardingCommandBody(), http.StatusOK)
 }
 
 func (c onboardingHTTP) rejectTerms(profile model.MerchantProfileID, agreement model.AgreementID, merchantHeaders map[string]string) {

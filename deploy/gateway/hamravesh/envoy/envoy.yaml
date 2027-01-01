@@ -452,12 +452,24 @@ static_resources:
                             cluster: "bnpl_backend"
                             timeout: 30s
                         - match:
-                            path_separated_prefix: "/api/v1/admin/merchant/financing-eligibilities"
+                            safe_regex:
+                              regex: "^/api/v1/admin/merchants/[^/]+/financing-plans/[^/]+/eligibility/(approve|reject|suspend|revoke)$"
+                            headers:
+                              - name: ":method"
+                                string_match:
+                                  safe_regex:
+                                    regex: "^(POST|OPTIONS)$"
                           route:
                             cluster: "bnpl_backend"
                             timeout: 30s
                         - match:
-                            path_separated_prefix: "/api/v1/admin/merchant/purchase-channel-eligibilities"
+                            safe_regex:
+                              regex: "^/api/v1/admin/merchants/[^/]+/purchase-channels/[^/]+/eligibility/(approve|reject|suspend|revoke)$"
+                            headers:
+                              - name: ":method"
+                                string_match:
+                                  safe_regex:
+                                    regex: "^(POST|OPTIONS)$"
                           route:
                             cluster: "bnpl_backend"
                             timeout: 30s
