@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/google/uuid"
+
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres"
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
@@ -254,23 +256,15 @@ func insertTriggers[Q postgres.Queryer](
 ) error {
 	const op = "defaultepisoderp.insertTriggers"
 
-	const insertTrigger = `
-INSERT INTO default_episode_triggers (
-	episode_id,
-	installment_id,
-	due_at,
-	grace_period_days,
-	overdue_eligible_at,
-	default_eligible_at,
-	collections_policy_id,
-	collections_policy_version,
-	default_after_days,
-	detected_at
-) VALUES (
-	$1, $2, $3, $4, $5, $6, $7, $8, $9, $10
-)
-ON CONFLICT (installment_id) DO NOTHING
-`
+	installmentIDs := make([]uuid.UUID, 0, len(triggers))
+	dueDates := make([]time.Time, 0, len(triggers))
+	graceDays := make([]int, 0, len(triggers))
+	overdueDates := make([]time.Time, 0, len(triggers))
+	defaultDates := make([]time.Time, 0, len(triggers))
+	policyIDs := make([]string, 0, len(triggers))
+	policyVersions := make([]string, 0, len(triggers))
+	defaultDays := make([]int, 0, len(triggers))
+	detectedDates := make([]time.Time, 0, len(triggers))
 
 	for _, trigger := range triggers {
 		if trigger.InstallmentID.IsZero() {
@@ -290,27 +284,89 @@ ON CONFLICT (installment_id) DO NOTHING
 			return err
 		}
 
-		_, execErr := q.Exec(
-			ctx,
-			insertTrigger,
-			episodeID,
-			trigger.InstallmentID,
-			trigger.DueAt.UTC(),
-			int(trigger.GracePeriodDays),
-			trigger.OverdueEligibleAt.UTC(),
-			trigger.DefaultEligibleAt.UTC(),
-			trigger.CollectionsPolicyID,
-			trigger.CollectionsPolicyVersion,
-			int(trigger.DefaultAfterDays),
-			trigger.DetectedAt.UTC(),
-		)
-		if execErr != nil {
-			return cerr.InternalError(fmt.Errorf(
-				"%s: insert trigger: %w",
-				op,
-				postgres.MapError(execErr),
-			))
-		}
+		installmentIDs = append(installmentIDs, trigger.InstallmentID.UUID())
+		dueDates = append(dueDates, trigger.DueAt.UTC())
+		graceDays = append(graceDays, int(trigger.GracePeriodDays))
+		overdueDates = append(overdueDates, trigger.OverdueEligibleAt.UTC())
+		defaultDates = append(defaultDates, trigger.DefaultEligibleAt.UTC())
+		policyIDs = append(policyIDs, trigger.CollectionsPolicyID)
+		policyVersions = append(policyVersions, trigger.CollectionsPolicyVersion)
+		defaultDays = append(defaultDays, int(trigger.DefaultAfterDays))
+		detectedDates = append(detectedDates, trigger.DetectedAt.UTC())
+	}
+
+	// Preserve input order and the first observation for each installment.
+	// Row-level ownership guards and all foreign keys still apply; existing
+	// immutable evidence is intentionally skipped for idempotent retries.
+	const insertTrigger = `
+INSERT INTO default_episode_triggers (
+    episode_id,
+    installment_id,
+    due_at,
+    grace_period_days,
+    overdue_eligible_at,
+    default_eligible_at,
+    collections_policy_id,
+    collections_policy_version,
+    default_after_days,
+    detected_at
+)
+SELECT
+    $1,
+    trigger.installment_id,
+    trigger.due_at,
+    trigger.grace_period_days,
+    trigger.overdue_eligible_at,
+    trigger.default_eligible_at,
+    trigger.collections_policy_id,
+    trigger.collections_policy_version,
+    trigger.default_after_days,
+    trigger.detected_at
+FROM unnest(
+    $2::uuid[],
+    $3::timestamptz[],
+    $4::integer[],
+    $5::timestamptz[],
+    $6::timestamptz[],
+    $7::text[],
+    $8::text[],
+    $9::integer[],
+    $10::timestamptz[]
+) WITH ORDINALITY AS trigger(
+    installment_id,
+    due_at,
+    grace_period_days,
+    overdue_eligible_at,
+    default_eligible_at,
+    collections_policy_id,
+    collections_policy_version,
+    default_after_days,
+    detected_at,
+    ordinal
+)
+ORDER BY trigger.ordinal
+ON CONFLICT (installment_id) DO NOTHING
+`
+	_, execErr := q.Exec(
+		ctx,
+		insertTrigger,
+		episodeID,
+		installmentIDs,
+		dueDates,
+		graceDays,
+		overdueDates,
+		defaultDates,
+		policyIDs,
+		policyVersions,
+		defaultDays,
+		detectedDates,
+	)
+	if execErr != nil {
+		return cerr.InternalError(fmt.Errorf(
+			"%s: insert trigger: %w",
+			op,
+			postgres.MapError(execErr),
+		))
 	}
 
 	return nil
