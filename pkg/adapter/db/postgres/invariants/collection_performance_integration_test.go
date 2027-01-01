@@ -548,8 +548,20 @@ func TestCollectionReleaseRegroupKeepsEconomicIdentity(t *testing.T) {
 // Real PostgreSQL and FC simulator prove the inclusive boundary and no
 // durable command/claim/remote call for rejected admission.
 func TestCollectionInclusiveAmountCap(t *testing.T) {
-	for _, amount := range []uint64{paymentlimitsv1.MaxPaymentAmountMinorIRR - 1, paymentlimitsv1.MaxPaymentAmountMinorIRR, paymentlimitsv1.MaxPaymentAmountMinorIRR + 1} {
-		t.Run(fmt.Sprintf("amount-%d", amount), func(t *testing.T) {
+	for _, tc := range []struct {
+		amount uint64
+		count  int
+	}{
+		{1, 1},
+		{paymentlimitsv1.MaxPaymentAmountMinorIRR - 1, 1},
+		{paymentlimitsv1.MaxPaymentAmountMinorIRR, 1},
+		{paymentlimitsv1.MaxPaymentAmountMinorIRR + 1, 1},
+		{paymentlimitsv1.MaxPaymentAmountMinorIRR / 2, 2},
+		{paymentlimitsv1.MaxPaymentAmountMinorIRR/2 + 1, 2},
+	} {
+		amount, count := tc.amount, tc.count
+		t.Run(fmt.Sprintf("amount-%d-count-%d", amount, count), func(t *testing.T) {
+			total := amount * uint64(count)
 			seed := seedMonthlyCollectionFixturesByAmount(t, 2, "", false, amount)
 			f, clk := seed.f, seed.clk
 			ctx := f.ctx
@@ -560,11 +572,11 @@ func TestCollectionInclusiveAmountCap(t *testing.T) {
 			uc, err := repaymentbatchuc.New(f.pool, batches, port, financialcommandexecutionrp.New(), customerprofilerp.New(), installmentrp.New(), contractrp.New(), creditaccountrp.New(), merchantprofilerp.New(), installmentchargerp.New(), ids, applier, clk, func(context.Context, model.CustomerID) error { return nil })
 			require.NoError(t, err)
 			uc.WithFinancialInstructionsResolver(repaymentbatchuc.NewPrincipalFinancialInstructionsResolver())
-			row, err := uc.CreateForCustomer(ctx, model.ExternalSubjectID(seed.subject), seed.selected[:1], uuid.NewString(), "sep", fixtureCollectionURLs())
+			row, err := uc.CreateForCustomer(ctx, model.ExternalSubjectID(seed.subject), seed.selected[:count], uuid.NewString(), "sep", fixtureCollectionURLs())
 			var roots, claims int
 			require.NoError(t, f.pool.Pool.QueryRow(ctx, "SELECT count(*) FROM repayment_batches").Scan(&roots))
 			require.NoError(t, f.pool.Pool.QueryRow(ctx, "SELECT count(*) FROM repayment_batch_installment_claims WHERE released_at IS NULL").Scan(&claims))
-			if amount > paymentlimitsv1.MaxPaymentAmountMinorIRR {
+			if total > paymentlimitsv1.MaxPaymentAmountMinorIRR {
 				require.True(t, cerr.IsCode(err, cerr.CodeInvalidArgument), "%v", err)
 				require.Zero(t, roots)
 				require.Zero(t, claims)
@@ -572,20 +584,20 @@ func TestCollectionInclusiveAmountCap(t *testing.T) {
 				return
 			}
 			require.NoError(t, err)
-			require.Equal(t, amount, row.TotalAmountMinor)
+			require.Equal(t, total, row.TotalAmountMinor)
 			require.Equal(t, 1, roots)
-			require.Equal(t, 1, claims)
+			require.Equal(t, count, claims)
 			require.EqualValues(t, 1, port.calls.Load())
 			remote, err := seed.fc.GetByID(ctx, *row.FinancialCollectionPaymentID)
 			require.NoError(t, err)
-			require.Equal(t, amount, remote.AcceptedSnapshot.AmountMinor)
+			require.Equal(t, total, remote.AcceptedSnapshot.AmountMinor)
 			require.NoError(t, seed.fc.RecordCollectionSEPAccounting(remote.CollectionPaymentID, remote.PaymentIntentID, remote.PaymentAttemptID))
 			result, err := uc.Reconcile(ctx, row.ID)
 			require.NoError(t, err)
 			require.True(t, result.IsAuthoritativelySettled())
 			var exposure uint64
 			require.NoError(t, f.pool.Pool.QueryRow(ctx, "SELECT exposure_amount_minor FROM credit_accounts WHERE id=(SELECT credit_account_id FROM contracts WHERE id=$1)", f.contract).Scan(&exposure))
-			require.Equal(t, amount, exposure, "unselected same-day debt remains even though overall exposure exceeded cap")
+			require.Equal(t, amount*uint64(2-count), exposure, "only selected principal is released; cap concerns actual amount")
 		})
 	}
 }
