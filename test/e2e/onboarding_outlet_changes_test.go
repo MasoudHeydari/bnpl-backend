@@ -22,7 +22,6 @@ import (
 	configuredcheckout "github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/checkout/configured"
 	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/merchantcommission"
 	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/merchantsettlement"
-	"github.com/parstis/bnpl-backend/pkg/core/usecase/merchantparticipationuc"
 )
 
 // changingOutletReference overlays a deterministic sequence of Merchant-owned
@@ -301,7 +300,7 @@ func verifyOnboardingOutletVariations(t *testing.T, corporate bool) {
 		require.Equal(t, model.LegalEntityMerchantType, *ref.MerchantType)
 		require.Equal(t, "master_acceptance", advance.Data.Wizard.CurrentStage)
 		require.False(t, advance.Data.Wizard.OnboardingComplete)
-		require.Contains(t, advance.Data.Wizard.Blockers, merchantparticipationuc.StatusBlocker{Code: "MERCHANT_SIGNING_AUTHORITY_REQUIRED"})
+		require.Contains(t, advance.Data.Wizard.Blockers, wireStatusBlocker{Code: "MERCHANT_SIGNING_AUTHORITY_REQUIRED"})
 		accept("/merchant/master-agreements/", master, http.StatusConflict)
 		require.NoError(t, app.ProcessMerchantOnboardingContinuations(ctx))
 		var consents, points, links int

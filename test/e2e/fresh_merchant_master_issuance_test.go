@@ -367,13 +367,13 @@ func TestE2E_FreshMerchantMasterIssuanceUsesSealedApplication(t *testing.T) {
 	err = db.QueryRow(t.Context(), `SELECT count(*) FROM bnpl.merchant_acceptance_point_lifecycle WHERE acceptance_point_id=$1 AND to_status='active'`, firstPoint.ID).Scan(&premature)
 	require.NoError(t, err)
 	require.Zero(t, premature)
-	readReview := func(id model.MerchantOnboardingDraftID) merchantparticipationuc.OnboardingReviewSummary {
+	readReview := func(id model.MerchantOnboardingDraftID) wireOnboardingReviewSummary {
 		t.Helper()
 		response := callFakePartnerCheckout(t, router, fakePartnerRequest{method: http.MethodGet, path: "/api/v1/merchant/onboarding/status?draft_id=" + id.String(), headers: headers, status: http.StatusOK})
 		require.NotContains(t, response.Body.String(), "admin_review")
 		var state struct {
 			Data struct {
-				Review *merchantparticipationuc.OnboardingReviewSummary `json:"application_review"`
+				Review *wireOnboardingReviewSummary `json:"application_review"`
 			}
 		}
 		require.NoError(t, json.Unmarshal(response.Body.Bytes(), &state))

@@ -33,7 +33,6 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/merchantcommission"
 	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/merchantsettlement"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
-	"github.com/parstis/bnpl-backend/pkg/core/usecase/merchantparticipationuc"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/policymanagementuc"
 )
 
@@ -961,7 +960,7 @@ WHERE c.id=$1 AND policy->>'family'='merchant_provisioning' AND jsonb_array_leng
 		require.False(t, state.PurchaseAvailable)
 		require.False(t, state.NewCommitmentAllowed)
 		require.NotContains(t, state.NextActions, "issue_payment_link")
-		require.NotContains(t, state.Blockers, merchantparticipationuc.StatusBlocker{Code: "POINT_PAYMENT_LINK_REQUIRED"})
+		require.NotContains(t, state.Blockers, wireStatusBlocker{Code: "POINT_PAYMENT_LINK_REQUIRED"})
 		callPaymentLinkAcceptance(t, router, paymentLinkAcceptanceRequest{method: http.MethodGet, path: base + link.Data.PublicToken, status: http.StatusConflict})
 	}
 	assertValidButUnavailable()
