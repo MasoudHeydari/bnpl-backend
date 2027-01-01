@@ -2,6 +2,7 @@ package agreementuc
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 
@@ -22,6 +23,12 @@ func (fakeMerchantLifecycleProfiles) Conn(repo.Conn) repo.MerchantProfileConnQue
 }
 
 type fakeMerchantLifecycleProfilesQ struct{ repo.MerchantProfileTxQueryer }
+
+// Agreement lifecycle fixtures use singular profile reads; unexpected batch
+// reads must fail rather than silently return invented merchants.
+func (fakeMerchantLifecycleProfilesQ) GetByIDs(context.Context, []model.MerchantProfileID) ([]model.MerchantProfile, error) {
+	return nil, errors.New("unexpected batch merchant profile read")
+}
 
 func (fakeMerchantLifecycleProfilesQ) LockByID(ctx context.Context, id model.MerchantProfileID) (model.MerchantProfile, error) {
 	return fakeMerchantLifecycleProfilesQ{}.GetByID(ctx, id)
