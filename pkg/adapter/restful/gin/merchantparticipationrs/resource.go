@@ -164,16 +164,9 @@ type onboardingWizardStatusResource struct {
 }
 
 type pointLifecycleResource struct {
-	drafts       *merchantparticipationuc.OnboardingDrafts
-	repositories DevelopmentPointRepositories
-}
-
-func (rs pointLifecycleResource) suspensionSources() merchantparticipationuc.PointSuspensionSources {
-	return merchantparticipationuc.PointSuspensionSources{
-		Profiles:       rs.repositories.Profiles,
-		Points:         rs.repositories.Points,
-		ScheduleResume: rs.repositories.SchedulePointResume,
-	}
+	drafts            *merchantparticipationuc.OnboardingDrafts
+	repositories      DevelopmentPointRepositories
+	suspensionSources merchantparticipationuc.PointSuspensionSources
 }
 
 type applicationCommandResource struct {
@@ -202,7 +195,12 @@ func RegisterPointLifecycle(router *gin.RouterGroup, drafts *merchantparticipati
 		return
 	}
 
-	rs := pointLifecycleResource{drafts: drafts, repositories: repositories}
+	rs := pointLifecycleResource{
+		drafts: drafts, repositories: repositories,
+		suspensionSources: merchantparticipationuc.PointSuspensionSources{
+			Profiles: repositories.Profiles, Points: repositories.Points, ScheduleResume: repositories.SchedulePointResume,
+		},
+	}
 	auth := middleware.AuthContext()
 	router.GET(
 		"/admin/merchant/acceptance-point-suspension-reviews",

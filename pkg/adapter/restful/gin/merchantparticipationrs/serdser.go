@@ -1686,7 +1686,7 @@ type pointChannelSuspensionResponse struct {
 type pointSuspensionReviewResponse struct {
 	ID                   uuid.UUID         `json:"id"`
 	SuspensionDecisionID model.DecisionID  `json:"suspension_decision_id" swaggertype:"string" format:"uuid"`
-	Explanation          string            `json:"explanation"`
+	Explanation          string            `json:"explanation" i18n:"verbatim"`
 	RequestedAt          time.Time         `json:"requested_at"`
 	Status               string            `json:"status" enums:"pending,approved,rejected"`
 	ResolutionDecisionID *model.DecisionID `json:"resolution_decision_id,omitempty" swaggertype:"string" format:"uuid"`

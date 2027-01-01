@@ -176,7 +176,8 @@ func (u *OnboardingDrafts) AdminListPointSuspensionReviews(ctx context.Context, 
 	var rows []repo.PointSuspensionReviewRow
 	err := u.pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
 		var readErr error
-		rows, readErr = points.Conn(conn).ListAdminSuspensionReviews(ctx, filter, page)
+		pointsQ := points.Conn(conn)
+		rows, readErr = pointsQ.ListAdminSuspensionReviews(ctx, filter, page)
 		return readErr
 	})
 	if err != nil {

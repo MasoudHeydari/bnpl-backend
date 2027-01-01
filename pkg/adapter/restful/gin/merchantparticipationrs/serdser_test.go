@@ -207,3 +207,10 @@ func TestWizardTransportPreservesCommercialTermsTriState(t *testing.T) {
 		}
 	}
 }
+
+func TestPointSuspensionReviewExplanationPreservesMerchantEvidence(t *testing.T) {
+	const submitted = "درخواست بررسی; original evidence."
+	review := model.PointSuspensionReview{Explanation: submitted}
+	require.Equal(t, submitted, toPointSuspensionReviewResponse(review, false).Explanation)
+	require.Equal(t, submitted, toPointSuspensionReviewResponse(review, true).Explanation)
+}

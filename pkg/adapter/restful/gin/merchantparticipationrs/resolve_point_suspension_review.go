@@ -32,7 +32,7 @@ func (rs pointLifecycleResource) resolvePointSuspensionReview(c *gin.Context) {
 	if !ok {
 		return
 	}
-	out, err := rs.drafts.ResolvePointSuspensionReview(c.Request.Context(), rs.suspensionSources(), input)
+	out, err := rs.drafts.ResolvePointSuspensionReview(c.Request.Context(), rs.suspensionSources, input)
 	if err != nil {
 		serdser.SerErr(c, err)
 		return

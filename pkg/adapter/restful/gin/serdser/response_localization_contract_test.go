@@ -79,7 +79,11 @@ func TestRESTResponseLocalizationContract(t *testing.T) {
 					((file.Name.Name == "paymentlinkrs" && (typeSpec.Name.Name == "createCheckoutSessionResponse" ||
 						typeSpec.Name.Name == "getCheckoutSessionResponse" || typeSpec.Name.Name == "pointPurchaseReceiptResponse")) ||
 						(file.Name.Name == "merchantrs" && typeSpec.Name.Name == "pointSaleResponse"))
-				if isHumanFacingProseField(jsonName) && i18nMode != "localized" && !verbatimTitle && !pointPurchaseDescription {
+				// The merchant's submitted explanation is immutable review
+				// evidence, not BNPL-generated prose. Preserve the source language.
+				verbatimReviewExplanation := file.Name.Name == "merchantparticipationrs" &&
+					typeSpec.Name.Name == "pointSuspensionReviewResponse" && jsonName == "explanation" && i18nMode == "verbatim"
+				if isHumanFacingProseField(jsonName) && i18nMode != "localized" && !verbatimTitle && !pointPurchaseDescription && !verbatimReviewExplanation {
 					violations = append(violations,
 						position.String()+": human-facing response field "+jsonName+" must declare i18n:\"localized\"",
 					)

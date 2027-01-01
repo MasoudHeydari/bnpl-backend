@@ -42,7 +42,7 @@ func (rs pointLifecycleResource) merchantPointLifecycle(c *gin.Context) {
 		return
 	}
 
-	out, err := rs.drafts.TransitionPoint(c.Request.Context(), rs.suspensionSources(), input)
+	out, err := rs.drafts.TransitionPoint(c.Request.Context(), rs.suspensionSources, input)
 	if err != nil {
 		serdser.SerErr(c, err)
 		return
