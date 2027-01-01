@@ -173,7 +173,7 @@ func startFakePartnerCheckout(
 	})
 	var created checkoutsessionrs.PartnerCreateSuccessSchema
 	require.NoError(t, json.Unmarshal(createdResponse.Body.Bytes(), &created))
-	require.NotEmpty(t, created.Data.CheckoutSessionID)
+	require.NotEmpty(t, created.Data.CheckoutSessionToken)
 	require.NotEmpty(t, created.Data.CheckoutURL)
 	require.Equal(t, model.OnlinePurchaseChannel, created.Data.PurchaseChannel)
 
@@ -183,7 +183,7 @@ func startFakePartnerCheckout(
 	})
 	var replay checkoutsessionrs.PartnerCreateSuccessSchema
 	require.NoError(t, json.Unmarshal(replayResponse.Body.Bytes(), &replay))
-	require.Equal(t, created.Data.CheckoutSessionID, replay.Data.CheckoutSessionID)
+	require.Equal(t, created.Data.CheckoutSessionToken, replay.Data.CheckoutSessionToken)
 	require.Equal(t, created.Data.CheckoutURL, replay.Data.CheckoutURL)
 
 	var sessionCount int
@@ -205,7 +205,7 @@ func startFakePartnerCheckout(
 	require.Equal(t, 1, sessionCount)
 
 	return fakePartnerHostedFixture{
-		token: created.Data.CheckoutSessionID, path: "/api/v1/checkout-sessions/" + created.Data.CheckoutSessionID,
+		token: created.Data.CheckoutSessionToken, path: "/api/v1/checkout-sessions/" + created.Data.CheckoutSessionToken,
 		orderID: orderID, generation: created.Data.EvaluationGeneration, headers: partnerHeaders,
 	}
 }

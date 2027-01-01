@@ -437,8 +437,8 @@ func startDevelopmentControlPayment(
 	var created checkoutsessionrs.PartnerCreateSuccessSchema
 	require.NoError(t, json.Unmarshal(response, &created))
 	hosted := fakePartnerHostedFixture{
-		token:      created.Data.CheckoutSessionID,
-		path:       "/api/v1/checkout-sessions/" + created.Data.CheckoutSessionID,
+		token:      created.Data.CheckoutSessionToken,
+		path:       "/api/v1/checkout-sessions/" + created.Data.CheckoutSessionToken,
 		generation: created.Data.EvaluationGeneration,
 		orderID:    order, headers: headers,
 	}

@@ -502,10 +502,10 @@ func (m dualCreditHTTP) start(order string, amount uint64) fakePartnerHostedFixt
 	replay := callDevelopmentControlBusiness(t, m.business, call)
 	var again checkoutsessionrs.PartnerCreateSuccessSchema
 	require.NoError(t, json.Unmarshal(replay, &again))
-	require.Equal(t, created.Data.CheckoutSessionID, again.Data.CheckoutSessionID)
+	require.Equal(t, created.Data.CheckoutSessionToken, again.Data.CheckoutSessionToken)
 	require.Equal(t, model.OnlinePurchaseChannel, created.Data.PurchaseChannel)
 	return fakePartnerHostedFixture{
-		token: created.Data.CheckoutSessionID, path: "/api/v1/checkout-sessions/" + created.Data.CheckoutSessionID,
+		token: created.Data.CheckoutSessionToken, path: "/api/v1/checkout-sessions/" + created.Data.CheckoutSessionToken,
 		generation: created.Data.EvaluationGeneration, orderID: order, headers: m.headers,
 	}
 }
