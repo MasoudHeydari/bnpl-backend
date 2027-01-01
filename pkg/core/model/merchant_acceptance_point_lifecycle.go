@@ -48,6 +48,13 @@ type MerchantAcceptancePointTransition struct {
 	From              MerchantAcceptancePointStatus
 	To                MerchantAcceptancePointStatus
 	Actor             SubjectID
+	ActorType         DecisionActorType
+	ActorTenant       TenantID
+	ActorContext      ContextID
+	DecisionID        DecisionID
+	ReasonCode        string
+	PublicReason      string
+	InternalNote      string
 	CommandID         uuid.UUID
 	OccurredAt        time.Time
 	Activation        *PointActivationEvidence
@@ -145,4 +152,25 @@ func validPointActivationBundle(evidence PointActivationEvidence) bool {
 	}
 
 	return true
+}
+
+// PointLifecycleDecisionClassification uses the existing Decision taxonomy;
+// the Point lifecycle itself remains the specialized outcome.
+func (event MerchantAcceptancePointTransition) DecisionClassification() (DecisionType, DecisionOutcome, string) {
+	switch event.To {
+	case ActiveAcceptancePointStatus:
+		return EligibilityDecisionType, ApprovedDecisionOutcome, "POINT_ACTIVATED"
+
+	case SuspendedAcceptancePointStatus:
+		return RestrictionDecisionType, RestrictedDecisionOutcome, "POINT_SUSPENDED"
+
+	case PendingReadinessAcceptancePointStatus:
+		return RestrictionDecisionType, UnrestrictedDecisionOutcome, "POINT_RESUMED"
+
+	case TerminatedAcceptancePointStatus:
+		return MembershipDecisionType, ApprovedDecisionOutcome, "POINT_TERMINATED"
+
+	default:
+		return "", "", ""
+	}
 }

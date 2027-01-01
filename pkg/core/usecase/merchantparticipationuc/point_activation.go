@@ -258,6 +258,20 @@ func (u *OnboardingDrafts) activatePoint(
 				return AutoActivatePointOutput{}, cerr.Conflict(err)
 			}
 
+			err = u.recordPointDecision(
+				ctx,
+				tx,
+				&event,
+				model.SystemDecisionActorType,
+				actor,
+				"",
+				"",
+				nil,
+			)
+			if err != nil {
+				return AutoActivatePointOutput{}, err
+			}
+
 			pointsQ := sources.Points.Tx(tx)
 			if err := pointsQ.RecordTransition(ctx, event); err != nil {
 				return AutoActivatePointOutput{}, err

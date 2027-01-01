@@ -15,6 +15,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
+	"github.com/parstis/bnpl-backend/test/support/pointfixture"
 )
 
 func TestPreparePointLinkWithExactOwner(t *testing.T) {
@@ -128,7 +129,15 @@ func TestPreparePointLinkWithExactOwner(t *testing.T) {
 				return err
 			}
 
-			return pointsQ.RecordTransition(ctx, event)
+			governed, decisionErr := pointfixture.WithDecision(ctx, tx, event)
+
+			if decisionErr != nil {
+
+				return decisionErr
+
+			}
+
+			return pointsQ.RecordTransition(ctx, governed)
 		})
 	}))
 	_, err = f.uc.PreparePointLink(f.ctx, points, scope, "prepare-point")

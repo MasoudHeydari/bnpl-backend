@@ -46,8 +46,9 @@ func (q txQueryer) RecordTransition(ctx context.Context, event model.MerchantAcc
 	const op = "merchantacceptancepointrp.RecordTransition"
 	const query = `INSERT INTO merchant_acceptance_point_lifecycle (
 		acceptance_point_id, merchant_profile_id, revision, from_status, to_status,
-		actor_subject_id, command_id, occurred_at, activation_evidence
-	) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING revision`
+		actor_subject_id, command_id, occurred_at, activation_evidence,
+		actor_type, actor_tenant_id, actor_context_id, decision_id, reason_code, public_reason, internal_note
+	) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16) RETURNING revision`
 	type result struct {
 		Revision int64 `db:"revision"`
 	}
@@ -96,6 +97,13 @@ func (q txQueryer) RecordTransition(ctx context.Context, event model.MerchantAcc
 		event.CommandID,
 		event.OccurredAt,
 		activation,
+		event.ActorType,
+		event.ActorTenant,
+		event.ActorContext,
+		event.DecisionID,
+		event.ReasonCode,
+		event.PublicReason,
+		event.InternalNote,
 	)
 	return err
 }

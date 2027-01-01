@@ -62,6 +62,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/financialcorepaymentresultuc"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/merchantsettlementuc"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/policymanagementuc"
+	"github.com/parstis/bnpl-backend/test/support/pointfixture"
 )
 
 var pointTerminalNationalSeq atomic.Uint64
@@ -290,7 +291,11 @@ func newPointTerminalRecoveryFixtureWithPlan(t *testing.T, batchSize int, upfron
 		}
 
 		revision = ev.Revision
-		return q.RecordTransition(ctx, ev)
+		governed, decisionErr := pointfixture.WithDecision(ctx, tx, ev)
+		if decisionErr != nil {
+			return decisionErr
+		}
+		return q.RecordTransition(ctx, governed)
 	}))
 
 	linkID := model.MerchantPaymentLinkID(uuid.New())

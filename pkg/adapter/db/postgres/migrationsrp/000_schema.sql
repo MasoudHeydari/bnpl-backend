@@ -388,6 +388,8 @@ CREATE TABLE IF NOT EXISTS decisions (
             'business_partner_membership',
             'credit_owner',
             'merchant_participation_request',
+            'merchant_acceptance_point',
+            'merchant_onboarding_draft',
             'merchant_financing_eligibility',
             'merchant_purchase_channel_eligibility',
             'agreement',
@@ -397,7 +399,11 @@ CREATE TABLE IF NOT EXISTS decisions (
     CONSTRAINT chk_decisions_outcome CHECK (
         outcome IN ('approved', 'denied', 'conditional', 'limit_set', 'restricted', 'unrestricted')
     ),
-    CONSTRAINT chk_decisions_actor_type CHECK (actor_type IN ('system', 'admin')),
+    CONSTRAINT chk_decisions_actor_type CHECK (
+        actor_type IN ('system', 'admin')
+        OR (actor_type = 'merchant' AND target_type = 'merchant_acceptance_point'
+            AND type IN ('restriction', 'membership') AND actor_id IS NOT NULL)
+    ),
     CONSTRAINT chk_decisions_jurisdiction CHECK (jurisdiction IN ('IR')),
     CONSTRAINT chk_decisions_text_lengths CHECK (
         char_length(policy_id) BETWEEN 1 AND 128
@@ -415,6 +421,26 @@ CREATE INDEX IF NOT EXISTS idx_decisions_target ON decisions (target_type, targe
 CREATE INDEX IF NOT EXISTS idx_decisions_prior_decision_id ON decisions (prior_decision_id)
 WHERE
 prior_decision_id IS NOT NULL;
+
+-- Decision UPDATE privilege enables existing row locks, not alteration of
+-- immutable participation decisions. Other Decision families are unchanged.
+CREATE OR REPLACE FUNCTION bnpl.guard_point_governance_decision() RETURNS trigger
+LANGUAGE plpgsql SET search_path = pg_catalog, bnpl AS $body$
+BEGIN
+    IF OLD.target_type IN ('merchant_acceptance_point', 'merchant_onboarding_draft')
+       OR (TG_OP = 'UPDATE' AND NEW.target_type IN ('merchant_acceptance_point', 'merchant_onboarding_draft')) THEN
+        RAISE EXCEPTION 'merchant governance Decision is immutable'
+            USING ERRCODE = '23514', CONSTRAINT = 'guard_point_governance_decision';
+    END IF;
+    IF TG_OP = 'DELETE' THEN
+        RETURN OLD;
+    END IF;
+    RETURN NEW;
+END;
+$body$;
+CREATE TRIGGER guard_point_governance_decision BEFORE UPDATE OR DELETE ON decisions
+FOR EACH ROW EXECUTE FUNCTION bnpl.guard_point_governance_decision();
+
 
 -- -----------------------------------------------------------------------------
 -- Credit owners (one immutable Iranian national code per legal person)
@@ -1640,6 +1666,19 @@ CREATE TABLE merchant_acceptance_point_lifecycle (
     from_status text NOT NULL,
     to_status text NOT NULL,
     actor_subject_id uuid NOT NULL CHECK (actor_subject_id <> '00000000-0000-0000-0000-000000000000'::uuid),
+    actor_type text NOT NULL CHECK (actor_type IN ('system', 'admin', 'merchant')),
+    actor_tenant_id uuid NOT NULL CHECK (actor_tenant_id <> '00000000-0000-0000-0000-000000000000'::uuid),
+    actor_context_id uuid NOT NULL CHECK (actor_context_id <> '00000000-0000-0000-0000-000000000000'::uuid),
+    decision_id uuid NOT NULL UNIQUE REFERENCES decisions (id),
+    reason_code text NOT NULL CHECK (reason_code IN ('POINT_ACTIVATED', 'POINT_SUSPENDED', 'POINT_RESUMED', 'POINT_TERMINATED')),
+    public_reason text NOT NULL CHECK (char_length(public_reason) <= 500),
+    internal_note text NOT NULL CHECK (char_length(internal_note) <= 500 AND (actor_type = 'admin' OR internal_note = '')),
+    CONSTRAINT chk_point_lifecycle_actor_reason CHECK (
+        (to_status = 'active' AND actor_type = 'system' AND reason_code = 'POINT_ACTIVATED')
+        OR (to_status = 'suspended' AND actor_type IN ('admin', 'merchant') AND reason_code = 'POINT_SUSPENDED' AND btrim(public_reason) <> '')
+        OR (to_status = 'pending_readiness' AND actor_type IN ('admin', 'merchant') AND reason_code = 'POINT_RESUMED' AND btrim(public_reason) <> '')
+        OR (to_status = 'terminated' AND actor_type IN ('admin', 'merchant') AND reason_code = 'POINT_TERMINATED' AND btrim(public_reason) <> '')
+    ),
     command_id uuid NOT NULL CHECK (command_id <> '00000000-0000-0000-0000-000000000000'::uuid),
     occurred_at timestamptz NOT NULL CHECK (
         isfinite(occurred_at) AND occurred_at > TIMESTAMPTZ '0001-01-01 00:00:00+00'
@@ -2964,6 +3003,21 @@ BEGIN
             USING ERRCODE = '23514', CONSTRAINT = 'guard_merchant_acceptance_point_lifecycle';
     END IF;
     PERFORM 1 FROM bnpl.merchant_profiles WHERE id = NEW.merchant_profile_id FOR NO KEY UPDATE;
+    IF NOT EXISTS (
+        SELECT 1 FROM bnpl.decisions d
+        WHERE d.id = NEW.decision_id AND d.target_type = 'merchant_acceptance_point'
+          AND d.target_id = NEW.acceptance_point_id AND d.actor_type = NEW.actor_type
+          AND d.actor_id IS NOT DISTINCT FROM (CASE WHEN NEW.actor_type = 'system' THEN NULL ELSE NEW.actor_subject_id END)
+          AND d.decided_at = NEW.occurred_at AND d.reason_codes = ARRAY[NEW.reason_code]
+          AND d.policy_id = 'merchant-acceptance-point-lifecycle' AND d.policy_version = '1'
+          AND ((NEW.to_status = 'active' AND d.type = 'eligibility' AND d.outcome = 'approved')
+            OR (NEW.to_status = 'suspended' AND d.type = 'restriction' AND d.outcome = 'restricted')
+            OR (NEW.to_status = 'pending_readiness' AND d.type = 'restriction' AND d.outcome = 'unrestricted')
+            OR (NEW.to_status = 'terminated' AND d.type = 'membership' AND d.outcome = 'approved'))
+    ) THEN
+        RAISE EXCEPTION 'point lifecycle requires the exact governing Decision'
+            USING ERRCODE = '23514', CONSTRAINT = 'guard_merchant_acceptance_point_lifecycle';
+    END IF;
     IF NEW.to_status <> 'active' OR NEW.activation_evidence IS NULL THEN
         RETURN NEW;
     END IF;
@@ -8597,6 +8651,7 @@ GRANT SELECT, INSERT ON bnpl.saga_forward_step_completions TO bnpl;
 GRANT UPDATE (compensation_resolved_at, compensation_state) ON bnpl.saga_forward_step_completions TO bnpl;
 
 GRANT SELECT, INSERT, UPDATE ON bnpl.decisions TO bnpl;
+GRANT EXECUTE ON FUNCTION bnpl.guard_point_governance_decision() TO bnpl;
 
 GRANT SELECT, INSERT ON bnpl.credit_owners TO bnpl;
 

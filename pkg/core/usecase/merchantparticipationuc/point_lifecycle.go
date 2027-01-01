@@ -29,6 +29,7 @@ type PointLifecycleInput struct {
 	ExpectedRevision int64
 	To               model.MerchantAcceptancePointStatus
 	Reason           string
+	InternalNote     string
 	Auth             permission.AuthContext
 	// AdminMerchant is set only by the admin transport. Its presence requires
 	// management permission, never merchant-scoped permission alone.
@@ -47,6 +48,7 @@ type PointLifecycleOutput struct {
 	Tenant     model.TenantID                      `json:"tenant_id"`
 	Context    model.ContextID                     `json:"context_id"`
 	Reason     string                              `json:"reason"`
+	DecisionID model.DecisionID                    `json:"decision_id"`
 	OccurredAt time.Time                           `json:"occurred_at"`
 }
 
@@ -67,6 +69,11 @@ func (u *OnboardingDrafts) TransitionPoint(
 	}
 
 	in.Reason = strings.TrimSpace(in.Reason)
+	in.InternalNote = strings.TrimSpace(in.InternalNote)
+	if utf8.RuneCountInString(in.InternalNote) > 500 || (operation != adminPointLifecycleOperation && in.InternalNote != "") {
+		return PointLifecycleOutput{}, cerr.InvalidArgument(model.ErrInvalidAcceptancePointTransition)
+	}
+
 	if in.CommandID == uuid.Nil || in.PointID.IsZero() || in.ExpectedRevision < 0 ||
 		in.Reason == "" || utf8.RuneCountInString(in.Reason) > 500 ||
 		(in.To != model.SuspendedAcceptancePointStatus && in.To != model.PendingReadinessAcceptancePointStatus && in.To != model.TerminatedAcceptancePointStatus) {
@@ -78,15 +85,16 @@ func (u *OnboardingDrafts) TransitionPoint(
 	}
 
 	intent := struct {
-		Owner    model.ExternalMerchantID
-		Point    model.MerchantAcceptancePointID
-		Revision int64
-		To       model.MerchantAcceptancePointStatus
-		Reason   string
-		Actor    model.SubjectID
-		Tenant   model.TenantID
-		Context  model.ContextID
-	}{owner, in.PointID, in.ExpectedRevision, in.To, in.Reason, in.Auth.SubjectID, in.Auth.TenantID, in.Auth.ContextID}
+		Owner        model.ExternalMerchantID
+		Point        model.MerchantAcceptancePointID
+		Revision     int64
+		To           model.MerchantAcceptancePointStatus
+		Reason       string
+		InternalNote string
+		Actor        model.SubjectID
+		Tenant       model.TenantID
+		Context      model.ContextID
+	}{owner, in.PointID, in.ExpectedRevision, in.To, in.Reason, in.InternalNote, in.Auth.SubjectID, in.Auth.TenantID, in.Auth.ContextID}
 	out, _, err := commandreceipt.RunInPool(
 		ctx,
 		u.pool,
@@ -123,6 +131,25 @@ func (u *OnboardingDrafts) TransitionPoint(
 				return PointLifecycleOutput{}, cerr.Conflict(err)
 			}
 
+			actorType := model.MerchantDecisionActorType
+			if operation == adminPointLifecycleOperation {
+				actorType = model.AdminDecisionActorType
+			}
+
+			err = u.recordPointDecision(
+				ctx,
+				tx,
+				&event,
+				actorType,
+				onboardingCommandActor{SubjectID: in.Auth.SubjectID, Tenant: in.Auth.TenantID, Context: in.Auth.ContextID},
+				in.Reason,
+				in.InternalNote,
+				nil,
+			)
+			if err != nil {
+				return PointLifecycleOutput{}, err
+			}
+
 			err = pointsQ.RecordTransition(ctx, event)
 			if err != nil {
 				return PointLifecycleOutput{}, err
@@ -131,7 +158,7 @@ func (u *OnboardingDrafts) TransitionPoint(
 			return PointLifecycleOutput{
 				PointID: event.PointID, MerchantID: owner, Revision: event.Revision, From: event.From, To: event.To,
 				Actor: event.Actor, Tenant: in.Auth.TenantID, Context: in.Auth.ContextID,
-				Reason: in.Reason, OccurredAt: event.OccurredAt,
+				Reason: in.Reason, DecisionID: event.DecisionID, OccurredAt: event.OccurredAt,
 			}, nil
 		},
 	)

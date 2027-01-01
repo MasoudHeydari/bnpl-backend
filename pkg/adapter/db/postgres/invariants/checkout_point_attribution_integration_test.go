@@ -17,6 +17,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
+	"github.com/parstis/bnpl-backend/test/support/pointfixture"
 )
 
 func TestCheckoutPointAttribution(t *testing.T) {
@@ -136,7 +137,15 @@ func TestCheckoutPointAttribution(t *testing.T) {
 					return err
 				}
 
-				return pointsQ.RecordTransition(ctx, event)
+				governed, decisionErr := pointfixture.WithDecision(ctx, tx, event)
+
+				if decisionErr != nil {
+
+					return decisionErr
+
+				}
+
+				return pointsQ.RecordTransition(ctx, governed)
 			})
 		}))
 		requireClosedPointOfferSource(t, f, source)

@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/commandreceiptrp"
+	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/decisionrp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantacceptancepointrp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantonboardingdraftrp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantprofilerp"
@@ -43,6 +44,7 @@ func TestBindOnboardingPointRequiresExactSealAndStaysPending(t *testing.T) {
 		merchantonboardingdraftrp.New(),
 		merchantprofilerp.New(),
 		commandreceiptrp.New(),
+		decisionrp.New(),
 		adapterclock.NewFixed(now, time.UTC),
 		ref,
 	)

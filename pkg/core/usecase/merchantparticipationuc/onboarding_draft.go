@@ -33,6 +33,7 @@ type OnboardingDrafts struct {
 	drafts    repo.MerchantOnboardingDraft
 	profiles  repo.MerchantOnboardingProfileWriter
 	receipts  repo.CommandReceipts
+	decisions repo.Decision
 	clock     clock.Clock
 	reference OnboardingReference
 }
@@ -43,16 +44,17 @@ func NewOnboardingDrafts(
 	drafts repo.MerchantOnboardingDraft,
 	profiles repo.MerchantOnboardingProfileWriter,
 	receipts repo.CommandReceipts,
+	decisions repo.Decision,
 	clk clock.Clock,
 	reference OnboardingReference,
 ) (*OnboardingDrafts, error) {
 	const op = "merchantparticipationuc.NewOnboardingDrafts"
 
-	if pool == nil || drafts == nil || profiles == nil || receipts == nil || clk == nil || reference == nil {
-		return nil, fmt.Errorf("%s: pool, draft and profile repositories, receipts, clock and Merchant reference are required", op)
+	if pool == nil || drafts == nil || profiles == nil || receipts == nil || decisions == nil || clk == nil || reference == nil {
+		return nil, fmt.Errorf("%s: pool, draft and profile repositories, receipts, decisions, clock and Merchant reference are required", op)
 	}
 
-	return &OnboardingDrafts{pool: pool, drafts: drafts, profiles: profiles, receipts: receipts, clock: clk, reference: reference}, nil
+	return &OnboardingDrafts{pool: pool, drafts: drafts, profiles: profiles, receipts: receipts, decisions: decisions, clock: clk, reference: reference}, nil
 }
 
 // Open creates or resumes private progress. The original command replays its

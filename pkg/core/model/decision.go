@@ -245,6 +245,10 @@ const (
 	// (MerchantParticipationRequestID).
 	MerchantParticipationRequestDecisionTargetType DecisionTargetType = "merchant_participation_request"
 
+	// Point and application decisions use the existing governed Decision ledger.
+	MerchantAcceptancePointDecisionTargetType DecisionTargetType = "merchant_acceptance_point"
+	MerchantOnboardingDraftDecisionTargetType DecisionTargetType = "merchant_onboarding_draft"
+
 	// MerchantFinancingEligibilityDecisionTargetType indicates the decision
 	// applies to a merchant financing plan eligibility
 	// (MerchantFinancingEligibilityID).
@@ -273,6 +277,7 @@ func (t DecisionTargetType) IsValid() bool {
 		BusinessPartnerMembershipDecisionTargetType,
 		CreditOwnerDecisionTargetType,
 		MerchantParticipationRequestDecisionTargetType,
+		MerchantAcceptancePointDecisionTargetType, MerchantOnboardingDraftDecisionTargetType,
 		MerchantFinancingEligibilityDecisionTargetType,
 		MerchantPurchaseChannelEligibilityDecisionTargetType,
 		AgreementDecisionTargetType, SigningAuthorityDecisionTargetType:
@@ -335,13 +340,17 @@ const (
 	// AdminDecisionActorType indicates the decision was produced by an
 	// authorized administrative operator.
 	AdminDecisionActorType DecisionActorType = "admin"
+
+	// MerchantDecisionActorType is the verified merchant actor of a Point
+	// voluntary lifecycle decision, never an underwriting authority.
+	MerchantDecisionActorType DecisionActorType = "merchant"
 )
 
 // IsValid reports whether the decision actor type is known by the domain.
 func (a DecisionActorType) IsValid() bool {
 	switch a {
 	case SystemDecisionActorType,
-		AdminDecisionActorType:
+		AdminDecisionActorType, MerchantDecisionActorType:
 		return true
 
 	default:
@@ -461,7 +470,13 @@ func (d *Decision) Validate() error {
 		return ErrInvalidDecisionActorType
 	}
 
-	if d.ActorType == AdminDecisionActorType && d.ActorID == nil {
+	if d.ActorType == MerchantDecisionActorType &&
+		(d.TargetType != MerchantAcceptancePointDecisionTargetType ||
+			(d.Type != RestrictionDecisionType && d.Type != MembershipDecisionType)) {
+		return ErrInvalidDecisionActorType
+	}
+
+	if (d.ActorType == AdminDecisionActorType || d.ActorType == MerchantDecisionActorType) && d.ActorID == nil {
 		return ErrDecisionActorIDRequired
 	}
 

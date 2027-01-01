@@ -12,6 +12,7 @@ import (
 	"golang.org/x/sync/errgroup"
 
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/commandreceiptrp"
+	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/decisionrp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantonboardingdraftrp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantprofilerp"
 	adapterclock "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/clock"
@@ -46,6 +47,7 @@ func TestMerchantOnboardingDraftResumeScopeAndRevision(t *testing.T) {
 		merchantonboardingdraftrp.New(),
 		merchantprofilerp.New(),
 		commandreceiptrp.New(),
+		decisionrp.New(),
 		adapterclock.NewFixed(now, time.UTC),
 		reference,
 	)
@@ -334,7 +336,7 @@ func TestMerchantOnboardingSealIndependentOfTypeAndOutlet(t *testing.T) {
 				},
 			}
 			uc, err := merchantparticipationuc.NewOnboardingDrafts(
-				f.runtime, merchantonboardingdraftrp.New(), merchantprofilerp.New(), commandreceiptrp.New(),
+				f.runtime, merchantonboardingdraftrp.New(), merchantprofilerp.New(), commandreceiptrp.New(), decisionrp.New(),
 				adapterclock.NewFixed(now, time.UTC), ref,
 			)
 			require.NoError(t, err)

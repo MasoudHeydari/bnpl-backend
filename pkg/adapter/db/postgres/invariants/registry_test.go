@@ -45,7 +45,7 @@ func TestRegistryMatchesInitialSchema(t *testing.T) {
 		require.True(t, triggers[v.Trigger])
 	}
 
-	require.Len(t, seen, 65)
+	require.Len(t, seen, 66)
 	require.Contains(t, seen, "payment_attempt_sep_retry_lineage")
 	require.Contains(t, seen, "guard_repayment_batch_snapshot")
 	require.Contains(t, seen, "guard_merchant_point_plan_control")

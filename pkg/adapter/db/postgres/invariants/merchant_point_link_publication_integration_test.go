@@ -26,6 +26,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/checkoutsessionuc"
+	"github.com/parstis/bnpl-backend/test/support/pointfixture"
 )
 
 func TestPointPaymentLinkPublicationRequiresExactCurrentActivation(t *testing.T) {
@@ -158,7 +159,11 @@ func TestPointPaymentLinkPublicationRequiresExactCurrentActivation(t *testing.T)
 			}
 
 			revision = ev.Revision
-			return q.RecordTransition(ctx, ev)
+			governed, decisionErr := pointfixture.WithDecision(ctx, tx, ev)
+			if decisionErr != nil {
+				return decisionErr
+			}
+			return q.RecordTransition(ctx, governed)
 		}))
 		return revision
 	}
@@ -395,7 +400,15 @@ func TestPointPaymentLinkPublicationRequiresExactCurrentActivation(t *testing.T)
 				return err
 			}
 
-			return q.RecordTransition(ctx, ev)
+			governed, decisionErr := pointfixture.WithDecision(ctx, tx, ev)
+
+			if decisionErr != nil {
+
+				return decisionErr
+
+			}
+
+			return q.RecordTransition(ctx, governed)
 		}))
 	}
 

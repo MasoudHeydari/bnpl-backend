@@ -15,6 +15,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
+	"github.com/parstis/bnpl-backend/test/support/pointfixture"
 )
 
 func TestAcceptancePointLifecycleHistory(t *testing.T) {
@@ -43,7 +44,11 @@ func TestAcceptancePointLifecycleHistory(t *testing.T) {
 		return f.runtime.Conn(f.ctx, func(ctx context.Context, conn repo.Conn) error {
 			return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
 				pointsQ := store.Tx(tx)
-				return pointsQ.RecordTransition(ctx, event)
+				governed, decisionErr := pointfixture.WithDecision(ctx, tx, event)
+				if decisionErr != nil {
+					return decisionErr
+				}
+				return pointsQ.RecordTransition(ctx, governed)
 			})
 		})
 	}

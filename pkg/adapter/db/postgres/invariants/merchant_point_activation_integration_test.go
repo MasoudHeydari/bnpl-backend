@@ -19,6 +19,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
+	"github.com/parstis/bnpl-backend/test/support/pointfixture"
 )
 
 func TestPointActivationPersistsExactApprovedEvidence(t *testing.T) {
@@ -134,7 +135,15 @@ func TestPointActivationPersistsExactApprovedEvidence(t *testing.T) {
 				return err
 			}
 
-			return pointsQ.RecordTransition(ctx, event)
+			governed, decisionErr := pointfixture.WithDecision(ctx, tx, event)
+
+			if decisionErr != nil {
+
+				return decisionErr
+
+			}
+
+			return pointsQ.RecordTransition(ctx, governed)
 		})
 	}
 
@@ -322,7 +331,11 @@ func TestPointActivationPersistsExactApprovedEvidence(t *testing.T) {
 	require.NoError(t, err)
 	err = withTx(func(ctx context.Context, tx repo.Tx) error {
 		pointsQ := store.Tx(tx)
-		return pointsQ.RecordTransition(ctx, suspend)
+		governed, decisionErr := pointfixture.WithDecision(ctx, tx, suspend)
+		if decisionErr != nil {
+			return decisionErr
+		}
+		return pointsQ.RecordTransition(ctx, governed)
 	})
 	require.NoError(t, err)
 

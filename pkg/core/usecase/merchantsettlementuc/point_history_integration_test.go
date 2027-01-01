@@ -42,10 +42,16 @@ func TestPostgreSQLSettlement_PointTerminationDoesNotInterruptPOSReconciliation(
 	require.Equal(t, contract.FinancialMerchantEntitlementID.String(), *sent.DispatchEntitlementID)
 	require.NotNil(t, sent.NextReconcileAt)
 
-	f.exec(t, `INSERT INTO merchant_acceptance_point_lifecycle (
+	f.exec(t, `WITH decision AS (
+        INSERT INTO decisions(type,target_type,target_id,outcome,reason_codes,policy_id,policy_version,jurisdiction,actor_type,actor_id,decided_at,created_at)
+        VALUES ('membership','merchant_acceptance_point',$1,'approved',ARRAY['POINT_TERMINATED'],'merchant-acceptance-point-lifecycle','1','IR','admin',$3,$5,$5)
+        RETURNING id
+    ) INSERT INTO merchant_acceptance_point_lifecycle (
 		acceptance_point_id, merchant_profile_id, revision, from_status, to_status,
-		actor_subject_id, command_id, occurred_at
-	) VALUES ($1,$2,1,'pending_readiness','terminated',$3,$4,$5)`,
+		actor_subject_id, command_id, occurred_at, actor_type, actor_tenant_id, actor_context_id,
+        decision_id, reason_code, public_reason, internal_note
+	) SELECT $1,$2,1,'pending_readiness','terminated',$3,$4,$5,'admin',gen_random_uuid(),gen_random_uuid(),
+        decision.id,'POINT_TERMINATED','isolated historical settlement exercise','' FROM decision`,
 		pointID, f.merchant, uuid.New(), uuid.New(), f.clock.Now())
 
 	f.clock.Set(sent.NextReconcileAt.Add(time.Second))

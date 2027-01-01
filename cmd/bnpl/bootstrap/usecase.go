@@ -1235,6 +1235,7 @@ func (a *App) NewUseCases() (UseCases, error) {
 		merchantonboardingdraftrp.New(),
 		merchantprofilerp.New(),
 		commandreceiptrp.New(),
+		a.Repos.Decision,
 		a.Infrastructure.Clock,
 		reference,
 	)

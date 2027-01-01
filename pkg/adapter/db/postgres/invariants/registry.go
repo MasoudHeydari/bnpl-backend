@@ -7,7 +7,7 @@ const Migration = "000_schema.sql"
 const policyRevisionTrigger = "bump_managed_policy_assignment_revision"
 
 // MigrationSHA256 fingerprints the reviewed baseline schema SQL.
-const MigrationSHA256 = "sha256:87820e33a3621b261b765134ff7843612032cb923d25801011e597df8c8774ce"
+const MigrationSHA256 = "sha256:2bac5aee1458411899dfc3d825021683020e3cea0e8d50dff7de570e9701cca9"
 
 var managed = []Invariant{
 	{
@@ -45,11 +45,18 @@ var managed = []Invariant{
 		Guidance:       "Restore the reviewed live publication, exact attribution and immutable confirmation guard.",
 	},
 	{
+		Name: "point_governance_decision", Description: "Preserve immutable Point and application Decisions.",
+		Owner: "MerchantParticipation", Schema: "bnpl", Table: "decisions",
+		Trigger: "guard_point_governance_decision", Function: "guard_point_governance_decision", Migration: Migration,
+		Code: "pkg/adapter/db/postgres/decisionrp", EnabledState: "O", TriggerType: 27,
+		FunctionSHA256: "3dd9763feb12605618d1bbe6fcba375c8388a75ce29b20c386d15d3ea102080f", Guidance: "Restore the immutable merchant governance Decision guard.",
+	},
+	{
 		Name: "merchant_acceptance_point_lifecycle", Description: "Point activation binds the exact consent, eligibility, policies and provider observations; lifecycle history is immutable.",
 		Owner: "MerchantParticipation", Schema: "bnpl", Table: "merchant_acceptance_point_lifecycle",
 		Trigger: "guard_merchant_acceptance_point_lifecycle", Function: "guard_merchant_acceptance_point_lifecycle", Migration: Migration,
 		Code: "pkg/adapter/db/postgres/merchantacceptancepointrp", EnabledState: "O", TriggerType: 31,
-		FunctionSHA256: "09200be6ab919aa8b082be762192494f37fd995ca87fdeb21b5b4b1bd8ccfd22",
+		FunctionSHA256: "32300c089ff9aaf2d5314334761f054aae4763b60c579aad17a002c9f5e1f271",
 		Guidance:       "Restore the reviewed acceptance point activation and append-only lifecycle guard.",
 	},
 	{
