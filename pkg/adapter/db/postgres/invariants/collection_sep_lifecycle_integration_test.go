@@ -402,8 +402,7 @@ VALUES($1,$2,'late_fee','applied',20,'IRR','customer','platform','collection-pol
 		return
 	}
 	if loss == "prepare-denied" {
-		resolver, err := repaymentbatchuc.NewPrincipalFinancialInstructionsResolver(ids)
-		require.NoError(t, err)
+		resolver := repaymentbatchuc.NewPrincipalFinancialInstructionsResolver()
 		uc.WithFinancialInstructionsResolver(resolver)
 		client.prepareError = extcheckout.NewFailure(extcheckout.FailureClassPermanentInvalidInput, cerr.InvalidArgument(assert.AnError))
 		_, createErr := uc.CreateForCustomer(ctx, model.ExternalSubjectID(subject), []model.InstallmentID{model.InstallmentID(f.installment)}, "denied-prepare")

@@ -22,7 +22,7 @@ func TestWirePlanSeparatesRootItemAndEconomicDebt(t *testing.T) {
 	entitlement := model.ExternalMerchantEntitlementID(uuid.New())
 	share := uuid.New()
 	item := collectionpayment.Item{
-		ID:                    uuid.New(),
+		ID:                    collectionpayment.ItemIDForInstallment(installment),
 		InstallmentID:         installment,
 		ContractID:            model.ContractID(uuid.New()),
 		CreditAccountID:       model.CreditAccountID(uuid.New()),
@@ -96,15 +96,15 @@ func TestWirePlanSeparatesRootItemAndEconomicDebt(t *testing.T) {
 		require.NotEqual(t, expected, proof.Fingerprint)
 	}
 
-	// A new snapshot root and a new technical item handle must not mint a
-	// different economic debt identifier for the same installment.
+	// A new snapshot root must preserve all unchanged economic identities.
+	// A different installment owns independent component and allocation IDs.
 	next := first
 	next.ID = uuid.New()
 	nextItem := item
-	nextItem.ID = uuid.New()
+	nextItem.ID = collectionpayment.ItemIDForInstallment(nextItem.InstallmentID)
 	second := item
-	second.ID = uuid.New()
 	second.InstallmentID = model.InstallmentID(uuid.New())
+	second.ID = collectionpayment.ItemIDForInstallment(second.InstallmentID)
 	second.FundingShares = append([]collectionpayment.FundingShare(nil), item.FundingShares...)
 	secondShare := uuid.New()
 	second.FundingShares[0].ID = secondShare
@@ -122,7 +122,7 @@ func TestWirePlanSeparatesRootItemAndEconomicDebt(t *testing.T) {
 	require.Equal(t, "bnpl_repayment_batch", oldWire.Source.Type)
 	require.Equal(t, first.ID.String(), oldWire.Source.Id)
 	require.Equal(t, next.ID.String(), nextWire.Source.Id)
-	require.NotEqual(t, oldWire.Items[0].ItemId, nextWire.Items[0].ItemId)
+	require.Equal(t, oldWire.Items[0].ItemId, nextWire.Items[0].ItemId)
 	require.Equal(t, "bnpl_installment", oldWire.Items[0].Source.Type)
 	require.Equal(t, installment.String(), oldWire.Items[0].Source.Id)
 	require.True(t, proto.Equal(oldWire.Items[0].Source, nextWire.Items[0].Source))

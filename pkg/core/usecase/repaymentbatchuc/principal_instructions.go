@@ -5,11 +5,8 @@ import (
 	"fmt"
 	"math"
 
-	"github.com/google/uuid"
-
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/collectionpayment"
-	"github.com/parstis/bnpl-backend/pkg/core/identifier"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 )
 
@@ -21,22 +18,14 @@ const (
 // PrincipalFinancialInstructionsResolver implements the agreed FC V10
 // recognized-principal rule. It cannot invent provisioning for a charge or
 // funding share, and does not make a financial RPC.
-type PrincipalFinancialInstructionsResolver struct {
-	ids identifier.Generator
-}
+type PrincipalFinancialInstructionsResolver struct{}
 
 var _ FinancialInstructionsResolver = (*PrincipalFinancialInstructionsResolver)(nil)
 
-// NewPrincipalFinancialInstructionsResolver constructs the production rule
-// using the same UUID generator as the remaining collection lifecycle.
-func NewPrincipalFinancialInstructionsResolver(ids identifier.Generator) (*PrincipalFinancialInstructionsResolver, error) {
-	const op = "repaymentbatchuc.NewPrincipalFinancialInstructionsResolver"
-
-	if ids == nil {
-		return nil, fmt.Errorf("%s: id generator is required", op)
-	}
-
-	return &PrincipalFinancialInstructionsResolver{ids: ids}, nil
+// NewPrincipalFinancialInstructionsResolver constructs the deterministic
+// principal-only rule. The installment's economic identity survives regrouping.
+func NewPrincipalFinancialInstructionsResolver() *PrincipalFinancialInstructionsResolver {
+	return &PrincipalFinancialInstructionsResolver{}
 }
 
 // Resolve builds one immutable, fully allocated principal component for each
@@ -85,14 +74,8 @@ func (r *PrincipalFinancialInstructionsResolver) Resolve(ctx context.Context, ob
 			return nil, cerr.ServiceUnavailable(fmt.Errorf("%s: obligation cannot use the principal-only allocation rule", op))
 		}
 
-		componentID, err := r.newID()
-		if err != nil {
-			return nil, err
-		}
-		allocationID, err := r.newID()
-		if err != nil {
-			return nil, err
-		}
+		componentID := collectionpayment.PrincipalComponentID(inst.ID)
+		allocationID := collectionpayment.PrincipalAllocationID(inst.ID)
 
 		entitlement := contract.FinancialMerchantEntitlementID.String()
 		instructions = append(instructions, FinancialInstructions{
@@ -116,15 +99,4 @@ func (r *PrincipalFinancialInstructionsResolver) Resolve(ctx context.Context, ob
 	}
 
 	return instructions, nil
-}
-
-func (r *PrincipalFinancialInstructionsResolver) newID() (uuid.UUID, error) {
-	const op = "repaymentbatchuc.PrincipalFinancialInstructionsResolver.newID"
-
-	id, err := uuid.Parse(r.ids.Generate())
-	if err != nil || id == uuid.Nil {
-		return uuid.Nil, cerr.InternalError(fmt.Errorf("%s: id generator returned invalid UUID", op))
-	}
-
-	return id, nil
 }

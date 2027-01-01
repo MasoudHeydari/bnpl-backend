@@ -345,14 +345,9 @@ func (uc *UseCase) createForCustomer(
 			return repo.RepaymentBatchRow{}, cerr.Conflict(fmt.Errorf("%s: mixed currencies cannot share a collection", op))
 		}
 
-		itemID, idErr := uc.newID()
-		if idErr != nil {
-			return repo.RepaymentBatchRow{}, idErr
-		}
-
 		resolved := instructions[i]
 		item := collectionpayment.Item{
-			ID: itemID, InstallmentID: inst.ID,
+			ID: collectionpayment.ItemIDForInstallment(inst.ID), InstallmentID: inst.ID,
 			ContractID:            obligation.Contract.ID,
 			CreditAccountID:       obligation.CreditAccount.ID,
 			CreditKind:            model.EffectiveCreditKind(obligation.CreditAccount.CreditKind),

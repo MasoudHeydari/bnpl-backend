@@ -40,8 +40,7 @@ func TestCollectionReconciliationQueueProgress(t *testing.T) {
 			require.NoError(t, err)
 			uc, err := repaymentbatchuc.New(f.pool, batches, client, financialcommandexecutionrp.New(), customerprofilerp.New(), installmentrp.New(), contractrp.New(), creditaccountrp.New(), merchantprofilerp.New(), installmentchargerp.New(), ids, applier, clk, func(context.Context, model.CustomerID) error { return nil })
 			require.NoError(t, err)
-			resolver, err := repaymentbatchuc.NewPrincipalFinancialInstructionsResolver(ids)
-			require.NoError(t, err)
+			resolver := repaymentbatchuc.NewPrincipalFinancialInstructionsResolver()
 			uc.WithFinancialInstructionsResolver(resolver)
 			now := clk.Now()
 			// Healthy durable claims and actual FC preparations with lost ACK.

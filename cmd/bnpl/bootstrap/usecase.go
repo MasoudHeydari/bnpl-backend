@@ -1017,10 +1017,7 @@ func (a *App) NewUseCases() (UseCases, error) {
 	// FC V10 explicitly authorizes the persisted merchant entitlement for
 	// the principal-only allocation rule. Other economic components still
 	// require their own authoritative allocation contract.
-	principalInstructions, err := repaymentbatchuc.NewPrincipalFinancialInstructionsResolver(a.Infrastructure.DomainUUIDGenerator)
-	if err != nil {
-		return UseCases{}, fmt.Errorf("%s: initialize principal collection instructions: %w", op, err)
-	}
+	principalInstructions := repaymentbatchuc.NewPrincipalFinancialInstructionsResolver()
 	repaymentBatchUseCase.WithFinancialInstructionsResolver(principalInstructions)
 
 	financingPlanUseCase, err := financingplanuc.New(a.Pool, a.Repos.FinancingPlan, a.Infrastructure.Clock, commandreceiptrp.New())

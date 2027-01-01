@@ -9,6 +9,13 @@ outcome, accounting, allocation and receipt. The official
 stable `bnpl_repayment_batch` source and explicit Item, Component and Allocation
 identities. Purchase upfront remains a separate CheckoutPayment operation.
 
+Unchanged principal debt uses deterministic, versioned UUIDv5 identities derived
+from the installment UUID for the item, component and allocation
+(`pkg/core/collectionpayment/economic_identity.go`). Regrouping after
+authoritative release or a local rollback changes the collection root/key, not
+these economic identities or the established source type/version. A changed
+claim or amount does not authorize generating a replacement debt identity.
+
 The normal principal-only rule is resolved by
 `repaymentbatchuc.PrincipalFinancialInstructionsResolver` in actual bootstrap:
 `bnpl.principal.receivable_recovery`, version `1`, using the recognized contract

@@ -8,7 +8,6 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/parstis/bnpl-backend/pkg/core/collectionpayment"
-	"github.com/parstis/bnpl-backend/pkg/core/mock"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 )
 
@@ -39,11 +38,7 @@ func recognizedPrincipalObligation() Obligation {
 func TestPrincipalFinancialInstructionsResolverRecognizedCollection(t *testing.T) {
 	t.Parallel()
 
-	ids := mock.NewIdentifierGenerator(t)
-	ids.EXPECT().Generate().Return(uuid.NewString()).Once()
-	ids.EXPECT().Generate().Return(uuid.NewString()).Once()
-	r, err := NewPrincipalFinancialInstructionsResolver(ids)
-	require.NoError(t, err)
+	r := NewPrincipalFinancialInstructionsResolver()
 	o := recognizedPrincipalObligation()
 	result, err := r.Resolve(t.Context(), []Obligation{o})
 	require.NoError(t, err)
@@ -74,8 +69,7 @@ func TestPrincipalFinancialInstructionsResolverRecognizedCollection(t *testing.T
 func TestPrincipalFinancialInstructionsResolverRefusesUnsupportedEconomics(t *testing.T) {
 	t.Parallel()
 
-	r, err := NewPrincipalFinancialInstructionsResolver(mock.NewIdentifierGenerator(t))
-	require.NoError(t, err)
+	r := NewPrincipalFinancialInstructionsResolver()
 	for name, mutate := range map[string]func(*Obligation){
 		"unrecognized":           func(o *Obligation) { o.Contract.FinancialMerchantEntitlementID = nil },
 		"no activation evidence": func(o *Obligation) { o.Contract.ActivatedAt = nil },
@@ -98,4 +92,25 @@ func TestPrincipalFinancialInstructionsResolverRefusesUnsupportedEconomics(t *te
 			require.Empty(t, result)
 		})
 	}
+}
+
+// Released collections may be recomposed with a new operation ID, never new
+// economic component/allocation identities for an unchanged obligation.
+func TestPrincipalFinancialInstructionsResolverStableEconomicIdentity(t *testing.T) {
+	t.Parallel()
+
+	first := recognizedPrincipalObligation()
+	second := recognizedPrincipalObligation()
+	a, err := NewPrincipalFinancialInstructionsResolver().Resolve(t.Context(), []Obligation{first})
+	require.NoError(t, err)
+
+	b, err := NewPrincipalFinancialInstructionsResolver().Resolve(t.Context(), []Obligation{second, first})
+	require.NoError(t, err)
+
+	require.Equal(t, a[0], b[1])
+	require.NotEqual(t, a[0].Components[0].ID, b[0].Components[0].ID)
+	require.NotEqual(t, a[0].Components[0].Allocations[0].ID, b[0].Components[0].Allocations[0].ID)
+	require.NotEqual(t, collectionpayment.ItemIDForInstallment(first.Installment.ID), collectionpayment.ItemIDForInstallment(second.Installment.ID))
+	require.NotEqual(t, collectionpayment.ItemIDForInstallment(first.Installment.ID), a[0].Components[0].ID)
+	require.NotEqual(t, a[0].Components[0].ID, a[0].Components[0].Allocations[0].ID)
 }

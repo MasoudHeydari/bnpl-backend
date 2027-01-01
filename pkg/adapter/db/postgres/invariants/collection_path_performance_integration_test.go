@@ -95,8 +95,7 @@ func TestCollectionPathPerformance(t *testing.T) {
 				func(context.Context, model.CustomerID) error { return nil },
 			)
 			require.NoError(t, err)
-			resolver, err := repaymentbatchuc.NewPrincipalFinancialInstructionsResolver(ids)
-			require.NoError(t, err)
+			resolver := repaymentbatchuc.NewPrincipalFinancialInstructionsResolver()
 			uc.WithFinancialInstructionsResolver(resolver)
 
 			owner := model.ExternalSubjectID(seed.subject)
