@@ -84,34 +84,7 @@ func (uc *UseCase) CreateForCustomer(
 	selected []model.InstallmentID,
 	key, provider string, urls extcollection.ReturnURLs,
 ) (repo.RepaymentBatchRow, error) {
-	return uc.createForCustomer(ctx, subject, selected, key, provider, urls, nil)
-}
-
-type singlePaymentSelection struct {
-	contractID model.ContractID
-	channel    model.PaymentChannel
-}
-
-func sameCollectionRequest(plan collectionpayment.Plan, selected []model.InstallmentID, single *singlePaymentSelection) bool {
-	if !sameInstallmentSelection(plan, selected) {
-		return false
-	}
-	if single == nil {
-		return plan.SinglePaymentChannel == nil
-	}
-
-	return plan.SinglePaymentChannel != nil && *plan.SinglePaymentChannel == single.channel &&
-		len(plan.Items) == 1 && plan.Items[0].ContractID == single.contractID
-}
-
-func (uc *UseCase) createForCustomer(
-	ctx context.Context,
-	subject model.ExternalSubjectID,
-	selected []model.InstallmentID,
-	key, provider string, urls extcollection.ReturnURLs,
-	single *singlePaymentSelection,
-) (repo.RepaymentBatchRow, error) {
-	const op = "repaymentbatchuc.UseCase.createForCustomer"
+	const op = "repaymentbatchuc.UseCase.CreateForCustomer"
 	if subject.IsZero() || key == "" || len(key) > 256 || len(selected) == 0 {
 		return repo.RepaymentBatchRow{}, cerr.InvalidArgument(fmt.Errorf("%s: invalid selection or idempotency key", op))
 	}
@@ -165,7 +138,7 @@ func (uc *UseCase) createForCustomer(
 				return decodeErr
 			}
 
-			if !sameCollectionRequest(plan, selected, single) {
+			if !sameInstallmentSelection(plan, selected) {
 				return cerr.Conflict(fmt.Errorf("%s: idempotency key already used for another installment selection", op))
 			}
 
@@ -207,9 +180,6 @@ func (uc *UseCase) createForCustomer(
 			installment, exists := installmentsByID[id]
 			if !exists || !installment.Status.IsActive() || installment.ContractID == nil || installment.CustomerID != profile.ID {
 				return cerr.Conflict(fmt.Errorf("%s: selected installment is not payable by customer", op))
-			}
-			if single != nil && *installment.ContractID != single.contractID {
-				return cerr.Conflict(fmt.Errorf("%s: installment does not belong to the requested contract", op))
 			}
 			if _, ok := seenContracts[*installment.ContractID]; !ok {
 				seenContracts[*installment.ContractID] = struct{}{}
@@ -342,10 +312,6 @@ func (uc *UseCase) createForCustomer(
 		Currency:           obligations[0].Installment.Currency,
 		Description:        "BNPL installment repayment",
 	}
-	if single != nil {
-		channel := single.channel
-		plan.SinglePaymentChannel = &channel
-	}
 
 	for i, obligation := range obligations {
 		inst := obligation.Installment
@@ -435,7 +401,7 @@ func (uc *UseCase) createForCustomer(
 				return repo.RepaymentBatchRow{}, err
 			}
 
-			if !sameCollectionRequest(winnerPlan, selected, single) {
+			if !sameInstallmentSelection(winnerPlan, selected) {
 				return repo.RepaymentBatchRow{}, cerr.Conflict(fmt.Errorf("%s: idempotency key reused for another installment selection", op))
 			}
 

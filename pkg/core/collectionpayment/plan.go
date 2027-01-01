@@ -166,10 +166,8 @@ type Plan struct {
 	// Payer optionally identifies who funds the collection. Nil means the
 	// debtor customer (CustomerID) pays for themselves.
 	Payer *model.PayerRef
-	// SinglePaymentChannel selects the existing single-installment priority
-	// policy and preserves the original request channel. Nil selects the
-	// batch overdue-sweep policy. It is local admission evidence, not a new
-	// economic debt source or a Financial Core payment attempt identity.
+	// SinglePaymentChannel preserves immutable historical snapshot bytes.
+	// New collection admissions reject this former single-payment mode.
 	SinglePaymentChannel *model.PaymentChannel `json:"SinglePaymentChannel,omitempty"`
 	Currency             model.Currency
 	Items                []Item

@@ -68,18 +68,13 @@ func TestRepaymentSelectionChronologicalBusinessDays(t *testing.T) {
 	}
 }
 
-func TestSingleCollectionReplayBindsContractChannelAndMode(t *testing.T) {
+func TestSingleCollectionReplayUsesTheUnifiedSelection(t *testing.T) {
 	t.Parallel()
-
-	contract, installment := model.ContractID(uuid.New()), model.InstallmentID(uuid.New())
-	selection := []model.InstallmentID{installment}
-	channel := model.GatewayPaymentChannel
-	plan := collectionpayment.Plan{SinglePaymentChannel: &channel, Items: []collectionpayment.Item{{ContractID: contract, InstallmentID: installment}}}
-	require.True(t, sameCollectionRequest(plan, selection, &singlePaymentSelection{contractID: contract, channel: channel}))
-	require.False(t, sameCollectionRequest(plan, selection, nil))
-	require.False(t, sameCollectionRequest(plan, selection, &singlePaymentSelection{contractID: model.ContractID(uuid.New()), channel: channel}))
-	require.False(t, sameCollectionRequest(plan, selection, &singlePaymentSelection{contractID: contract, channel: model.WalletPaymentChannel}))
+	installment := model.InstallmentID(uuid.New())
+	historicalChannel := model.GatewayPaymentChannel
+	plan := collectionpayment.Plan{SinglePaymentChannel: &historicalChannel, Items: []collectionpayment.Item{{ContractID: model.ContractID(uuid.New()), InstallmentID: installment}}}
+	require.True(t, sameInstallmentSelection(plan, []model.InstallmentID{installment}))
+	require.False(t, sameInstallmentSelection(plan, []model.InstallmentID{model.InstallmentID(uuid.New())}))
 	plan.SinglePaymentChannel = nil
-	require.True(t, sameCollectionRequest(plan, selection, nil))
-	require.False(t, sameCollectionRequest(plan, selection, &singlePaymentSelection{contractID: contract, channel: channel}))
+	require.True(t, sameInstallmentSelection(plan, []model.InstallmentID{installment}))
 }

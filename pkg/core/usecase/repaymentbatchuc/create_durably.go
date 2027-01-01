@@ -73,6 +73,11 @@ func (uc *UseCase) CreateDurably(ctx context.Context, input extcollection.Create
 				return getErr
 			}
 
+			// Historical single-payment snapshots retain their exact bytes for
+			// observation and recovery; new admission has only one public mode.
+			if plan.SinglePaymentChannel != nil {
+				return cerr.InvalidArgument(fmt.Errorf("legacy single repayment mode cannot admit a new collection"))
+			}
 			if err := plan.ValidateNewPaymentLimits(); err != nil {
 				return err
 			}
