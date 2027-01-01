@@ -4062,7 +4062,13 @@ CREATE TABLE IF NOT EXISTS contracts (
     -- Stable public logical checkout payment identity, distinct from every attempt.
     -- Computed from the contract; zero-down contracts never expose a payment.
     checkout_payment_id uuid GENERATED ALWAYS AS (
-        overlay(overlay(substr(encode(sha256(('bnpl:checkout:payment:v1:' || id::text)::bytea), 'hex'), 1, 32) placing '8' from 13 for 1) placing '8' from 17 for 1)::uuid
+        overlay(
+            overlay(
+                substr(
+                    encode(sha256(('bnpl:checkout:payment:v1:' || id::text)::bytea), 'hex'), 1, 32
+                ) placing '8' FROM 13 FOR 1
+            ) placing '8' FROM 17 FOR 1
+        )::uuid
     ) STORED UNIQUE,
     decision_id uuid NOT NULL REFERENCES decisions (id),
     checkout_key text NOT NULL,
