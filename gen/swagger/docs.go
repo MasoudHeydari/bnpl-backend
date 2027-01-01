@@ -36392,7 +36392,7 @@ const docTemplate = `{
                         "PermissionAuth": []
                     }
                 ],
-                "description": "Creates a payment link for either an authorized Outlet, or an exact active Acceptance Point when outlet-free checkout is available.\nMerchant and ownership come from the trusted workspace, not the actor subject or request body. For a Point supply point_id and expected_activation_revision only; omit external_outlet_id and plan identifiers. Point requires ALL_OUTLETS scope and at least one valid current governed plan. For an Outlet supply external_outlet_id only and omit both Point fields. A published Point link is not a preview; financial confirmation separately checks current eligibility and readiness.\nRequires bnpl:merchantpaymentlinks:manage:merchant. No terminal/API key; public_token is show-once.\nIdempotent per merchant and Idempotency-Key within the replay window; authorization and readiness are rechecked. Published Point links use the same List, Get, Rotate, Revoke and History routes with ALL_OUTLETS scope. Rotation inherits the exact published Point activation revision and revalidates readiness; it never binds a plan.",
+                "description": "Creates a payment link for either an authorized Outlet, or an exact active Acceptance Point when outlet-free checkout is available.\nMerchant and ownership come from the trusted workspace, not the actor subject or request body. For a Point supply acceptance_point_id and expected_activation_revision only; omit external_outlet_id and plan identifiers. Point requires ALL_OUTLETS scope and at least one valid current governed plan. For an Outlet supply external_outlet_id only and omit both Point fields. A published Point link is not a preview; financial confirmation separately checks current eligibility and readiness.\nRequires bnpl:merchantpaymentlinks:manage:merchant. No terminal/API key; public_token is show-once.\nIdempotent per merchant and Idempotency-Key within the replay window; authorization and readiness are rechecked. Published Point links use the same List, Get, Rotate, Revoke and History routes with ALL_OUTLETS scope. Rotation inherits the exact published Point activation revision and revalidates readiness; it never binds a plan.",
                 "consumes": [
                     "application/json"
                 ],
@@ -36462,7 +36462,7 @@ const docTemplate = `{
                         "in": "header"
                     },
                     {
-                        "description": "Exactly one binding: external_outlet_id, or point_id and expected_activation_revision",
+                        "description": "Exactly one binding: external_outlet_id, or acceptance_point_id and expected_activation_revision",
                         "name": "body",
                         "in": "body",
                         "required": true,
