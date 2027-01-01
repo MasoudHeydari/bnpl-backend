@@ -398,6 +398,67 @@ func TestRuntimeTerminalPermissionHistoryAndConcurrency(t *testing.T) {
 	require.NoError(t, b.Rollback(f.ctx))
 	require.Equal(t, []string{"bnpl:test:read:rrwinner"}, list())
 
+	// Measure the repository boundary as the restricted runtime role. These
+	// synthetic wire codes exercise repository cardinality, not a wider
+	// production terminal permission catalog.
+	trace := &collectionPerfTrace{}
+	cfg := f.runtime.Config()
+	cfg.ConnConfig.Tracer = trace
+	pool, err := postgres.NewPool(f.ctx, cfg)
+	require.NoError(t, err)
+	defer pool.Close()
+
+	for _, n := range []int{1, 10, 50, 99, 100} {
+		t.Run(fmt.Sprintf("replace-%d", n), func(t *testing.T) {
+			permissions := make([]string, 0, n)
+			for i := range n {
+				permissions = append(permissions, fmt.Sprintf("bnpl:test:read:p%03d", i))
+			}
+
+			// Start with no active grants. Revocation history is not erased.
+			require.NoError(t, replace(nil))
+			trace.take()
+			started := time.Now()
+			err := pool.Conn(f.ctx, func(ctx context.Context, c repo.Conn) error {
+				return c.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
+					return merchantterminalrp.New().Tx(tx).ReplacePermissions(ctx, model.MerchantTerminalID(terminal), permissions, time.Now())
+				})
+			})
+			elapsed := time.Since(started)
+			queries := trace.take()
+			require.NoError(t, err)
+			require.Equal(t, permissions, list())
+
+			var grants, domainSQL, locks, txStatements int
+			for _, statement := range queries {
+				sql := strings.ToUpper(strings.TrimSpace(statement.SQL))
+				switch sql {
+				case "BEGIN", "COMMIT", "ROLLBACK":
+					txStatements++
+
+				default:
+					domainSQL++
+				}
+				if strings.HasPrefix(sql, "INSERT INTO MERCHANT_TERMINAL_PERMISSIONS") {
+					grants++
+				}
+				if strings.Contains(sql, "FOR UPDATE") {
+					locks++
+				}
+			}
+
+			t.Logf("TERMINAL_PERMISSION_PERF grants=%d domain_sql=%d grant_sql=%d lock_sql=%d transaction_statements=%d elapsed=%s", n, domainSQL, grants, locks, txStatements, elapsed)
+			require.Equal(t, 1, grants)
+			require.Equal(t, 4, domainSQL)
+			require.Equal(t, 1, locks)
+			require.Equal(t, 2, txStatements)
+		})
+	}
+
+	previous := list()
+	require.Error(t, replace([]string{"bnpl:test:read:valid", "invalid"}))
+	require.Equal(t, previous, list(), "late invalid grant must roll back revocation and preceding grants")
+
 }
 
 func TestDefaultDenyAndMigratorEffectiveRole(t *testing.T) {

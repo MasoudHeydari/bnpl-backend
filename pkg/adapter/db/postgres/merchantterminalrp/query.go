@@ -666,11 +666,29 @@ func ReplacePermissions[Q postgres.Queryer](
 	if err != nil {
 		return fmt.Errorf("%s: revoke permissions: %w", op, postgres.MapError(err))
 	}
-	for _, permission := range unique {
-		_, err = q.Exec(ctx, `INSERT INTO merchant_terminal_permissions(merchant_terminal_id,permission,created_at) VALUES($1,$2,$3) ON CONFLICT(merchant_terminal_id,permission) WHERE revoked_at IS NULL DO NOTHING`, merchantTerminalID, permission, createdAt)
-		if err != nil {
-			return fmt.Errorf("%s: grant permission: %w", op, postgres.MapError(err))
-		}
+	if len(unique) == 0 {
+		return nil
+	}
+
+	// Preserve the serialized replacement and each grant's history. Only the
+	// INSERT is grouped; existing active grants retain their original timestamp.
+	const insertPermissions = `
+INSERT INTO merchant_terminal_permissions (
+    merchant_terminal_id,
+    permission,
+    created_at
+)
+SELECT
+    $1,
+    grant_row.permission,
+    $3
+FROM unnest($2::text[]) WITH ORDINALITY AS grant_row(permission, ordinal)
+ORDER BY grant_row.ordinal
+ON CONFLICT (merchant_terminal_id, permission) WHERE revoked_at IS NULL DO NOTHING
+`
+	_, err = q.Exec(ctx, insertPermissions, merchantTerminalID, unique, createdAt)
+	if err != nil {
+		return fmt.Errorf("%s: grant permission: %w", op, postgres.MapError(err))
 	}
 
 	return nil
