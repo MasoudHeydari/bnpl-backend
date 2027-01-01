@@ -8,7 +8,7 @@ from return_destination_flow import FlowError, upsert_destination
 class ReturnDestinationFlowTests(unittest.TestCase):
     def test_optional_enabled_preserves_server_value(self):
         session = Mock()
-        session.request.return_value = (200, {"data": {"destination_name": "checkout-return"}})
+        session.request.return_value = (200, {"data": {"return_destination_name": "checkout-return"}})
         for value in (None, False, True):
             with self.subTest(value=value):
                 session.reset_mock()

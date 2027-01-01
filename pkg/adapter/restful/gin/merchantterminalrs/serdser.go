@@ -60,7 +60,7 @@ type rotateResponse struct {
 	CredentialVersion  int64                              `json:"credential_version" example:"2"`
 	APIKey             string                             `json:"api_key" example:"bnpl_live_example"`
 	ActivatedAt        time.Time                          `json:"activated_at" example:"2026-08-09T12:00:00Z"`
-	Retiring           *retiringCredentialResponse        `json:"retiring,omitempty"`
+	Retiring           *retiringCredentialResponse        `json:"retiring_credential,omitempty"`
 	ExpiresAt          time.Time                          `json:"api_key_replayable_until" example:"2026-08-10T12:00:00Z"`
 	Replayed           bool                               `json:"replayed" example:"false"`
 }
@@ -84,7 +84,7 @@ type getResponse struct {
 	CreatedAt          time.Time                    `json:"created_at" example:"2026-08-09T12:00:00Z"`
 	UpdatedAt          time.Time                    `json:"updated_at" example:"2026-08-09T12:00:00Z"`
 	ActiveCredential   *activeCredentialResponse    `json:"active_credential,omitempty"`
-	Retiring           *retiringCredentialResponse  `json:"retiring,omitempty"`
+	Retiring           *retiringCredentialResponse  `json:"retiring_credential,omitempty"`
 }
 
 // idempotencyKey reads the required Idempotency-Key header. Length limits are

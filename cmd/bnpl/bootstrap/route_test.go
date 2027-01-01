@@ -34,7 +34,7 @@ func TestRegisterRoutes_HealthEnabled(t *testing.T) {
 	requireRouteRegistered(t, routes, "PUT", "/api/v1/partner/checkout-sessions/:checkout_session_token/credit-kind")
 	requireRouteRegistered(t, routes, "POST", "/api/v1/partner/checkout-sessions/:checkout_session_token/cancel")
 	requireRouteRegistered(t, routes, "POST", "/api/v1/partner/checkout-sessions/:checkout_session_token/verify")
-	requireRouteRegistered(t, routes, "PUT", "/api/v1/partner/return-destinations/:destination_name")
+	requireRouteRegistered(t, routes, "PUT", "/api/v1/partner/return-destinations/:return_destination_name")
 	requireRouteNotRegistered(t, routes, "PUT", "/api/v1/partner/webhook-destination")
 	requireRouteRegistered(t, routes, "GET", "/api/v1/checkout-sessions/:checkout_session_token")
 	requireRouteRegistered(t, routes, "PUT", "/api/v1/checkout-sessions/:checkout_session_token/selection")

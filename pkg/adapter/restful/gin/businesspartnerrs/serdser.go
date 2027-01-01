@@ -118,7 +118,7 @@ func obligationCursor(item obligationResponse) (string, time.Time) {
 }
 
 type payObligationRequest struct {
-	Channel string `json:"channel" binding:"required" example:"gateway" enums:"gateway,bank_transfer,wallet"`
+	Channel string `json:"payment_channel" binding:"required" example:"gateway" enums:"gateway,bank_transfer,wallet"`
 }
 
 // payObligationResponse is the BNPL-owned payment attempt projection.
@@ -135,7 +135,7 @@ type obligationPaymentAttemptResponse struct {
 	AmountMinor   uint64                    `json:"amount_minor" example:"30500000"`
 	Currency      model.Currency            `json:"currency" swaggertype:"string" example:"IRR"`
 	State         model.PaymentAttemptState `json:"state" swaggertype:"string" example:"created"`
-	Channel       model.PaymentChannel      `json:"channel" swaggertype:"string" example:"gateway"`
+	Channel       model.PaymentChannel      `json:"payment_channel" swaggertype:"string" example:"gateway"`
 	RedirectURL   *string                   `json:"redirect_url,omitempty" example:"https://pay.example/session/abc"`
 	ExpiresAt     *string                   `json:"expires_at,omitempty" example:"2026-08-09T12:30:00Z"`
 }
@@ -208,7 +208,7 @@ func toPayObligationInput(c *gin.Context) (businesspartnerobligationuc.PayInput,
 
 	channel := model.PaymentChannel(req.Channel)
 	if !channel.IsValid() {
-		serdser.SerValidationErr(c, "channel", "validation.channel_invalid")
+		serdser.SerValidationErr(c, "payment_channel", "validation.channel_invalid")
 
 		return businesspartnerobligationuc.PayInput{}, false
 	}

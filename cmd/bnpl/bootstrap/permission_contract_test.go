@@ -82,7 +82,7 @@ func protectedRoutePermissions() []protectedRoutePermission {
 		{
 			Method:      http.MethodPut,
 			GinPath:     "/api/v1/partner/return-destinations/default",
-			SwaggerPath: "/api/v1/partner/return-destinations/{destination_name}",
+			SwaggerPath: "/api/v1/partner/return-destinations/{return_destination_name}",
 			Permission:  permission.CheckoutReturnDestinationsManageMerchant,
 		},
 		{

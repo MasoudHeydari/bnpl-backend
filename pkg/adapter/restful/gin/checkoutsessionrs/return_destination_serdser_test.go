@@ -51,7 +51,7 @@ func TestToUpsertReturnDestinationInput_PreservesRawReturnURLWhitespace(t *testi
 				MerchantOutletID:   model.MerchantOutletID(uuid.New()),
 				Channel:            model.OnlinePurchaseChannel,
 			}))
-			c.Params = gin.Params{{Key: "destination_name", Value: "damz-web"}}
+			c.Params = gin.Params{{Key: "return_destination_name", Value: "damz-web"}}
 
 			input, ok := toUpsertReturnDestinationInput(c)
 			require.True(t, ok)
@@ -79,7 +79,7 @@ func TestDestinationNameParam_RejectsWithoutNormalization(t *testing.T) {
 			w := httptest.NewRecorder()
 			c, _ := gin.CreateTestContext(w)
 			c.Request = httptest.NewRequest(http.MethodPut, "/api/v1/partner/return-destinations/x", nil)
-			c.Params = gin.Params{{Key: "destination_name", Value: name}}
+			c.Params = gin.Params{{Key: "return_destination_name", Value: name}}
 
 			got, ok := destinationNameParam(c)
 			require.False(t, ok)

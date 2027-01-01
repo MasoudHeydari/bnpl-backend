@@ -126,15 +126,15 @@ type adminSettlementInstallmentResponse struct {
 	AmountMinor                      uint64                                    `json:"amount_minor" example:"48750000"`
 	DueAt                            time.Time                                 `json:"due_at" example:"2026-08-12T20:30:00Z"`
 	Status                           model.MerchantSettlementInstallmentStatus `json:"status" example:"pending"`
-	ClaimOwner                       *string                                   `json:"claim_owner,omitempty"`
-	ClaimUntil                       *time.Time                                `json:"claim_until,omitempty"`
+	ClaimOwner                       *string                                   `json:"claim_owner_id,omitempty"`
+	ClaimUntil                       *time.Time                                `json:"claim_expires_at,omitempty"`
 	IdempotencyKey                   string                                    `json:"idempotency_key"`
 	FinancialSettlementInstructionID *string                                   `json:"financial_settlement_instruction_id,omitempty"`
 	FinancialSettlementAttemptID     *string                                   `json:"financial_settlement_attempt_id,omitempty"`
 	FinancialSettlementAllocationID  *string                                   `json:"financial_settlement_allocation_id,omitempty"`
 	PayoutStatus                     string                                    `json:"payout_status" example:"processing"`
 	PayoutStatusChangedAt            *time.Time                                `json:"payout_status_changed_at,omitempty"`
-	PayoutNeedsReview                bool                                      `json:"payout_needs_review"`
+	PayoutNeedsReview                bool                                      `json:"payout_review_required"`
 	PayoutStatusHistory              json.RawMessage                           `json:"payout_status_history,omitempty" swaggertype:"array,object"`
 
 	LastErrorCode *string         `json:"last_error_code,omitempty"`
@@ -242,7 +242,7 @@ type merchantSettlementInstallmentResponse struct {
 	SucceededAt           *time.Time                                `json:"succeeded_at,omitempty"`
 	PayoutStatus          string                                    `json:"payout_status" example:"processing"`
 	PayoutStatusChangedAt *time.Time                                `json:"payout_status_changed_at,omitempty"`
-	PayoutNeedsReview     bool                                      `json:"payout_needs_review"`
+	PayoutNeedsReview     bool                                      `json:"payout_review_required"`
 }
 
 // merchantSettlementPlanResponse is the merchant-facing settlement plan view.

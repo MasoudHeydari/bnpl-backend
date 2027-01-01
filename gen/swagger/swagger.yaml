@@ -588,7 +588,7 @@ definitions:
         $ref: '#/definitions/model.SigningAuthorityStatus'
       submitted_by:
         type: string
-      supersedes_authority_id:
+      supersedes_signing_authority_id:
         type: string
       title:
         type: string
@@ -625,7 +625,7 @@ definitions:
       signer_subject_id:
         format: uuid
         type: string
-      supersedes_authority_id:
+      supersedes_signing_authority_id:
         format: uuid
         type: string
       title:
@@ -784,7 +784,7 @@ definitions:
     type: object
   businesspartnerrs.PayObligationRequestSchema:
     properties:
-      channel:
+      payment_channel:
         enum:
         - gateway
         - bank_transfer
@@ -792,7 +792,7 @@ definitions:
         example: gateway
         type: string
     required:
-    - channel
+    - payment_channel
     type: object
   businesspartnerrs.PayObligationSuccessSchema:
     properties:
@@ -963,9 +963,6 @@ definitions:
       amount_minor:
         example: 30500000
         type: integer
-      channel:
-        example: gateway
-        type: string
       contract_id:
         format: uuid
         type: string
@@ -980,6 +977,9 @@ definitions:
         type: string
       installment_id:
         format: uuid
+        type: string
+      payment_channel:
+        example: gateway
         type: string
       redirect_url:
         example: https://pay.example/session/abc
@@ -1694,10 +1694,10 @@ definitions:
     type: object
   checkoutsessionrs.ReturnDestinationResponseSchema:
     properties:
-      destination_name:
-        type: string
       enabled:
         type: boolean
+      return_destination_name:
+        type: string
       return_url:
         type: string
     type: object
@@ -2993,7 +2993,7 @@ definitions:
     type: object
   installmentpaymentrs.CreatePaymentAttemptRequestSchema:
     properties:
-      channel:
+      payment_channel:
         enum:
         - gateway
         - bank_transfer
@@ -3001,7 +3001,7 @@ definitions:
         example: gateway
         type: string
     required:
-    - channel
+    - payment_channel
     type: object
   installmentpaymentrs.SingleCollectionSuccessSchema:
     properties:
@@ -3014,8 +3014,6 @@ definitions:
     properties:
       amount_minor:
         type: integer
-      channel:
-        $ref: '#/definitions/model.PaymentChannel'
       collection_id:
         format: uuid
         type: string
@@ -3024,6 +3022,8 @@ definitions:
       installment_id:
         format: uuid
         type: string
+      payment_channel:
+        $ref: '#/definitions/model.PaymentChannel'
       redirect_url:
         type: string
       status:
@@ -5089,7 +5089,7 @@ definitions:
       replayed:
         example: false
         type: boolean
-      retiring:
+      retiring_payment_link:
         $ref: '#/definitions/merchantpaymentlinkrs.retiringLinkResponse'
       root_payment_link_id:
         example: 7f3d9a10-2b4c-4e5f-9a6b-1c2d3e4f5a6b
@@ -5627,9 +5627,9 @@ definitions:
       amount_minor:
         example: 48750000
         type: integer
-      claim_owner:
+      claim_expires_at:
         type: string
-      claim_until:
+      claim_owner_id:
         type: string
       created_at:
         example: "2026-08-09T12:00:00Z"
@@ -5653,7 +5653,7 @@ definitions:
         type: string
       metadata:
         type: object
-      payout_needs_review:
+      payout_review_required:
         type: boolean
       payout_status:
         example: processing
@@ -5696,7 +5696,7 @@ definitions:
         example: 9b2e28ba-2fa1-11d2-883f-0016d3cca427
         format: uuid
         type: string
-      payout_needs_review:
+      payout_review_required:
         type: boolean
       payout_status:
         example: processing
@@ -5784,7 +5784,7 @@ definitions:
         example: 8e1a2b3c-4d5e-4f6a-8b7c-9d0e1f2a3b4c
         format: uuid
         type: string
-      retiring:
+      retiring_credential:
         $ref: '#/definitions/merchantterminalrs.retiringCredentialResponse'
       status:
         allOf:
@@ -5910,7 +5910,7 @@ definitions:
       replayed:
         example: false
         type: boolean
-      retiring:
+      retiring_credential:
         $ref: '#/definitions/merchantterminalrs.retiringCredentialResponse'
       terminal_id:
         example: "4829174650293817"
@@ -7410,7 +7410,7 @@ definitions:
         type: boolean
       keyset:
         $ref: '#/definitions/serdser.KeysetInfo'
-      returned:
+      returned_count:
         example: 2
         type: integer
       type:
@@ -7455,7 +7455,7 @@ definitions:
         $ref: '#/definitions/serdser.OffsetInfo'
       page:
         $ref: '#/definitions/serdser.PageInfo'
-      returned:
+      returned_count:
         example: 20
         type: integer
       type:
@@ -36056,13 +36056,13 @@ paths:
       summary: Verify partner checkout session
       tags:
       - Checkout Sessions
-  /api/v1/partner/return-destinations/{destination_name}:
+  /api/v1/partner/return-destinations/{return_destination_name}:
     put:
       consumes:
       - application/json
       description: |-
         Registers or updates a symbolic browser-return destination for the authenticated merchant.
-        destination_name must match ^[a-z0-9]+(-[a-z0-9]+)*$ and be 1..64 characters (lowercase kebab-case).
+        return_destination_name must match ^[a-z0-9]+(-[a-z0-9]+)*$ and be 1..64 characters (lowercase kebab-case).
         Checkout create selects destinations by name only; arbitrary return URLs are never accepted on checkout requests.
         Production requires https return_url; development/test may use http only for localhost/loopback.
         Leading or trailing whitespace in return_url is rejected (not trimmed).
@@ -36095,7 +36095,7 @@ paths:
         in: path
         maxLength: 64
         minLength: 1
-        name: destination_name
+        name: return_destination_name
         required: true
         type: string
       - description: Return destination configuration

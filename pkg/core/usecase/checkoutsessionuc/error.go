@@ -93,7 +93,7 @@ func destinationNameTooLongError() error {
 }
 
 func destinationNameInvalidError() error {
-	return validationError("INVALID", "destination_name", "error.destination_name_invalid")
+	return validationError("INVALID", "return_destination_name", "error.destination_name_invalid")
 }
 
 func returnURLRequiredError() error {

@@ -69,7 +69,7 @@ func RegisterPartner(
 
 	returnDestinations := router.Group("/return-destinations")
 	returnDestinations.PUT(
-		"/:destination_name",
+		"/:return_destination_name",
 		middleware.RequirePartnerTerminalAny(permission.CheckoutReturnDestinationsManageMerchant),
 		rs.UpsertReturnDestination,
 	)

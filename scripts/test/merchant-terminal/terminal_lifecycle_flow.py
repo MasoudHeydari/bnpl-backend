@@ -260,7 +260,7 @@ def run_lifecycle(
 
         terminal_id = require_str(rotate_data, "terminal_id")
         api_key = require_str(rotate_data, "api_key")
-        if rotate_data.get("retiring") is not None:
+        if rotate_data.get("retiring_credential") is not None:
             raise SystemExit("grace=0 rotate must not return retiring")
 
     print(cli_style.ok(f"issued terminal_id={terminal_id} (HTTP {issue_status})"))
@@ -316,7 +316,7 @@ def run_lifecycle(
         raise SystemExit("grace rotate response data must be an object")
 
     api_key = require_str(grace_data, "api_key")
-    retiring = grace_data.get("retiring")
+    retiring = grace_data.get("retiring_credential")
     if not isinstance(retiring, dict):
         raise SystemExit("grace rotate must return retiring object")
 
@@ -339,10 +339,10 @@ def run_lifecycle(
     if not isinstance(after, dict):
         raise SystemExit("GET item must be an object")
 
-    if after.get("retiring") is None:
+    if after.get("retiring_credential") is None:
         raise SystemExit("GET after grace rotate missing retiring")
 
-    if require_str(after["retiring"], "credential_id") != retiring_credential_id:
+    if require_str(after["retiring_credential"], "credential_id") != retiring_credential_id:
         raise SystemExit("GET retiring.credential_id mismatch")
 
     pause()
@@ -407,7 +407,7 @@ def run_lifecycle(
     if not isinstance(final, dict):
         raise SystemExit("GET final item must be an object")
 
-    if final.get("retiring") is not None:
+    if final.get("retiring_credential") is not None:
         raise SystemExit("GET after retire still has retiring")
 
     if final.get("active_credential") is None:

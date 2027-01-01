@@ -40,7 +40,7 @@ func verifyConcurrentCollectionEntry(t *testing.T, bothSingle bool) {
 	singlePath := fmt.Sprintf("/api/v1/contracts/%s/installments/%s/pay", fx.contractID.String(), installment.String())
 	// Extra client amount must not influence the server-owned obligation.
 	calls := []fakePartnerRequest{
-		{method: http.MethodPost, path: singlePath, headers: single, body: `{"channel":"gateway","amount_minor":1}`},
+		{method: http.MethodPost, path: singlePath, headers: single, body: `{"payment_channel":"gateway","amount_minor":1}`},
 		{method: http.MethodPost, path: "/api/v1/repayment-batches", headers: batch, body: fmt.Sprintf(`{"installment_ids":[%q],"amount_minor":1}`, installment.String())},
 	}
 	if bothSingle {
@@ -121,7 +121,7 @@ func verifyConcurrentCollectionEntry(t *testing.T, bothSingle bool) {
 	require.Equal(t, 1, settlements)
 	// Paying again after authoritative posting cannot create any new root.
 	auth[header.IdempotencyKey] = uuid.NewString()
-	callFakePartnerCheckout(t, fx.engine, fakePartnerRequest{method: http.MethodPost, path: singlePath, headers: auth, body: `{"channel":"gateway"}`, status: http.StatusConflict})
+	callFakePartnerCheckout(t, fx.engine, fakePartnerRequest{method: http.MethodPost, path: singlePath, headers: auth, body: `{"payment_channel":"gateway"}`, status: http.StatusConflict})
 	auth[header.IdempotencyKey] = uuid.NewString()
 	callFakePartnerCheckout(t, fx.engine, fakePartnerRequest{method: http.MethodPost, path: "/api/v1/repayment-batches", headers: auth, body: fmt.Sprintf(`{"installment_ids":[%q]}`, installment.String()), status: http.StatusConflict})
 	require.NoError(t, fx.db.QueryRow(fx.ctx, "SELECT count(*) FROM bnpl.repayment_batches WHERE customer_id=$1", fx.customerID).Scan(&roots))

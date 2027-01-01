@@ -334,7 +334,7 @@ type merchantPaymentLinkRotateData struct {
 		LinkID     model.MerchantPaymentLinkID `json:"id"`
 		Version    int64                       `json:"version"`
 		ValidUntil time.Time                   `json:"valid_until"`
-	} `json:"retiring"`
+	} `json:"retiring_payment_link"`
 }
 
 func merchantPaymentLinkHTTPAuth(merchant model.ExternalMerchantID) map[string]string {

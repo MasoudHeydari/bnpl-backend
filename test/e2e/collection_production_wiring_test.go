@@ -134,7 +134,7 @@ func TestE2E_SingleInstallmentUsesCollection(t *testing.T) {
 	auth := withHeader(fx.auth, header.AuthPermissions, strings.Join([]string{permission.PaymentsStartSelf.Code, permission.PaymentsReadSelf.Code, permission.InstallmentsReadSelf.Code}, ","))
 	auth[header.IdempotencyKey] = uuid.NewString()
 	path := fmt.Sprintf("/api/v1/contracts/%s/installments/%s/pay", fx.contractID.String(), installment.String())
-	body := `{"channel":"gateway"}`
+	body := `{"payment_channel":"gateway"}`
 	response := callFakePartnerCheckout(t, fx.engine, fakePartnerRequest{method: http.MethodPost, path: path, headers: auth, body: body, status: http.StatusAccepted})
 	var decoded struct {
 		Data struct {
@@ -187,7 +187,7 @@ func TestE2E_SingleInstallmentUsesCollection(t *testing.T) {
 	replayed := callFakePartnerCheckout(t, fx.engine, fakePartnerRequest{method: http.MethodPost, path: path, headers: auth, body: body, status: http.StatusAccepted})
 	require.Contains(t, replayed.Body.String(), decoded.Data.CollectionID.String())
 	// The same key does not authorize a different payment channel or contract.
-	callFakePartnerCheckout(t, fx.engine, fakePartnerRequest{method: http.MethodPost, path: path, headers: auth, body: `{"channel":"wallet"}`, status: http.StatusConflict})
+	callFakePartnerCheckout(t, fx.engine, fakePartnerRequest{method: http.MethodPost, path: path, headers: auth, body: `{"payment_channel":"wallet"}`, status: http.StatusConflict})
 	other := fmt.Sprintf("/api/v1/contracts/%s/installments/%s/pay", uuid.NewString(), installment.String())
 	callFakePartnerCheckout(t, fx.engine, fakePartnerRequest{method: http.MethodPost, path: other, headers: auth, body: body, status: http.StatusConflict})
 	// The shared database claim prevents the batch entrypoint from collecting

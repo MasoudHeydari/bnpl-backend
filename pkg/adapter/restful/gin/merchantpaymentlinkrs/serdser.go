@@ -85,7 +85,7 @@ type rotateResponse struct {
 	Status             model.MerchantPaymentLinkStatus `json:"status" example:"active"`
 	PublicToken        string                          `json:"payment_link_token" example:"mpl_example"`
 	ValidFrom          time.Time                       `json:"valid_from" example:"2026-08-09T12:00:00Z"`
-	Retiring           *retiringLinkResponse           `json:"retiring,omitempty"`
+	Retiring           *retiringLinkResponse           `json:"retiring_payment_link,omitempty"`
 	ExpiresAt          time.Time                       `json:"token_replayable_until" example:"2026-08-10T12:00:00Z"`
 	Replayed           bool                            `json:"replayed" example:"false"`
 }

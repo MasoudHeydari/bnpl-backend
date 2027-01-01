@@ -31,7 +31,7 @@ type SuccessMetaKeyset struct {
 // KeysetPaginationMeta is the swagger-facing pagination block for keyset lists.
 type KeysetPaginationMeta struct {
 	Type        string      `json:"type" example:"keyset" enums:"keyset"`
-	Returned    int         `json:"returned" example:"2"`
+	Returned    int         `json:"returned_count" example:"2"`
 	HasNext     bool        `json:"has_next" example:"false"`
 	HasPrevious bool        `json:"has_previous" example:"false"`
 	Keyset      *KeysetInfo `json:"keyset,omitempty"`

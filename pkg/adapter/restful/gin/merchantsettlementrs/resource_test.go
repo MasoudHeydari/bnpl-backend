@@ -517,8 +517,8 @@ func TestMerchantGetSettlementPlan_HidesWorkerAndFinancialCoreFields(t *testing.
 
 	for _, hidden := range []string{
 		"idempotency_key",
-		"claim_owner",
-		"claim_until",
+		"claim_owner_id",
+		"claim_expires_at",
 		"financial_settlement_instruction_id",
 		"financial_settlement_attempt_id",
 		"last_error_code",

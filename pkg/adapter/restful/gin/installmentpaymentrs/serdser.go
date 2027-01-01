@@ -15,7 +15,7 @@ import (
 )
 
 type createPaymentAttemptRequest struct {
-	Channel string `json:"channel" binding:"required" example:"gateway" enums:"gateway,bank_transfer,wallet"`
+	Channel string `json:"payment_channel" binding:"required" example:"gateway" enums:"gateway,bank_transfer,wallet"`
 }
 
 type singlePaymentInput struct {
@@ -62,7 +62,7 @@ func toCreatePaymentAttemptInput(c *gin.Context) (singlePaymentInput, bool) {
 
 	channel := model.PaymentChannel(req.Channel)
 	if !channel.IsValid() {
-		serdser.SerValidationErr(c, "channel", "validation.channel_invalid")
+		serdser.SerValidationErr(c, "payment_channel", "validation.channel_invalid")
 		return singlePaymentInput{}, false
 	}
 
@@ -82,7 +82,7 @@ type collectionResponse struct {
 	AmountMinor   uint64                     `json:"amount_minor"`
 	Currency      model.Currency             `json:"currency"`
 	Status        model.RepaymentBatchStatus `json:"status"`
-	Channel       model.PaymentChannel       `json:"channel"`
+	Channel       model.PaymentChannel       `json:"payment_channel"`
 	RedirectURL   string                     `json:"redirect_url,omitempty"`
 }
 

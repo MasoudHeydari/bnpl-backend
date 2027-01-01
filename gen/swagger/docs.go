@@ -40450,7 +40450,7 @@ const docTemplate = `{
                 }
             }
         },
-        "/api/v1/partner/return-destinations/{destination_name}": {
+        "/api/v1/partner/return-destinations/{return_destination_name}": {
             "put": {
                 "security": [
                     {
@@ -40458,7 +40458,7 @@ const docTemplate = `{
                         "TerminalID": []
                     }
                 ],
-                "description": "Registers or updates a symbolic browser-return destination for the authenticated merchant.\ndestination_name must match ^[a-z0-9]+(-[a-z0-9]+)*$ and be 1..64 characters (lowercase kebab-case).\nCheckout create selects destinations by name only; arbitrary return URLs are never accepted on checkout requests.\nProduction requires https return_url; development/test may use http only for localhost/loopback.\nLeading or trailing whitespace in return_url is rejected (not trimmed).\nenabled is optional: omit it to preserve the stored value (true on first registration).\nRequires the dedicated bnpl:checkoutreturndestinations:manage:merchant permission.",
+                "description": "Registers or updates a symbolic browser-return destination for the authenticated merchant.\nreturn_destination_name must match ^[a-z0-9]+(-[a-z0-9]+)*$ and be 1..64 characters (lowercase kebab-case).\nCheckout create selects destinations by name only; arbitrary return URLs are never accepted on checkout requests.\nProduction requires https return_url; development/test may use http only for localhost/loopback.\nLeading or trailing whitespace in return_url is rejected (not trimmed).\nenabled is optional: omit it to preserve the stored value (true on first registration).\nRequires the dedicated bnpl:checkoutreturndestinations:manage:merchant permission.",
                 "consumes": [
                     "application/json"
                 ],
@@ -40507,7 +40507,7 @@ const docTemplate = `{
                         "minLength": 1,
                         "type": "string",
                         "description": "Lowercase kebab-case destination name matching ^[a-z0-9]+(-[a-z0-9]+)*$",
-                        "name": "destination_name",
+                        "name": "return_destination_name",
                         "in": "path",
                         "required": true
                     },
@@ -45134,7 +45134,7 @@ const docTemplate = `{
                 "submitted_by": {
                     "type": "string"
                 },
-                "supersedes_authority_id": {
+                "supersedes_signing_authority_id": {
                     "type": "string"
                 },
                 "title": {
@@ -45193,7 +45193,7 @@ const docTemplate = `{
                     "type": "string",
                     "format": "uuid"
                 },
-                "supersedes_authority_id": {
+                "supersedes_signing_authority_id": {
                     "type": "string",
                     "format": "uuid"
                 },
@@ -45416,10 +45416,10 @@ const docTemplate = `{
         "businesspartnerrs.PayObligationRequestSchema": {
             "type": "object",
             "required": [
-                "channel"
+                "payment_channel"
             ],
             "properties": {
-                "channel": {
+                "payment_channel": {
                     "type": "string",
                     "enum": [
                         "gateway",
@@ -45654,10 +45654,6 @@ const docTemplate = `{
                     "type": "integer",
                     "example": 30500000
                 },
-                "channel": {
-                    "type": "string",
-                    "example": "gateway"
-                },
                 "contract_id": {
                     "type": "string",
                     "format": "uuid"
@@ -45677,6 +45673,10 @@ const docTemplate = `{
                 "installment_id": {
                     "type": "string",
                     "format": "uuid"
+                },
+                "payment_channel": {
+                    "type": "string",
+                    "example": "gateway"
                 },
                 "redirect_url": {
                     "type": "string",
@@ -46669,11 +46669,11 @@ const docTemplate = `{
         "checkoutsessionrs.ReturnDestinationResponseSchema": {
             "type": "object",
             "properties": {
-                "destination_name": {
-                    "type": "string"
-                },
                 "enabled": {
                     "type": "boolean"
+                },
+                "return_destination_name": {
+                    "type": "string"
                 },
                 "return_url": {
                     "type": "string"
@@ -48633,10 +48633,10 @@ const docTemplate = `{
         "installmentpaymentrs.CreatePaymentAttemptRequestSchema": {
             "type": "object",
             "required": [
-                "channel"
+                "payment_channel"
             ],
             "properties": {
-                "channel": {
+                "payment_channel": {
                     "type": "string",
                     "enum": [
                         "gateway",
@@ -48664,9 +48664,6 @@ const docTemplate = `{
                 "amount_minor": {
                     "type": "integer"
                 },
-                "channel": {
-                    "$ref": "#/definitions/model.PaymentChannel"
-                },
                 "collection_id": {
                     "type": "string",
                     "format": "uuid"
@@ -48677,6 +48674,9 @@ const docTemplate = `{
                 "installment_id": {
                     "type": "string",
                     "format": "uuid"
+                },
+                "payment_channel": {
+                    "$ref": "#/definitions/model.PaymentChannel"
                 },
                 "redirect_url": {
                     "type": "string"
@@ -51665,7 +51665,7 @@ const docTemplate = `{
                     "type": "boolean",
                     "example": false
                 },
-                "retiring": {
+                "retiring_payment_link": {
                     "$ref": "#/definitions/merchantpaymentlinkrs.retiringLinkResponse"
                 },
                 "root_payment_link_id": {
@@ -52469,10 +52469,10 @@ const docTemplate = `{
                     "type": "integer",
                     "example": 48750000
                 },
-                "claim_owner": {
+                "claim_expires_at": {
                     "type": "string"
                 },
-                "claim_until": {
+                "claim_owner_id": {
                     "type": "string"
                 },
                 "created_at": {
@@ -52506,7 +52506,7 @@ const docTemplate = `{
                 "metadata": {
                     "type": "object"
                 },
-                "payout_needs_review": {
+                "payout_review_required": {
                     "type": "boolean"
                 },
                 "payout_status": {
@@ -52568,7 +52568,7 @@ const docTemplate = `{
                     "format": "uuid",
                     "example": "9b2e28ba-2fa1-11d2-883f-0016d3cca427"
                 },
-                "payout_needs_review": {
+                "payout_review_required": {
                     "type": "boolean"
                 },
                 "payout_status": {
@@ -52699,7 +52699,7 @@ const docTemplate = `{
                     "format": "uuid",
                     "example": "8e1a2b3c-4d5e-4f6a-8b7c-9d0e1f2a3b4c"
                 },
-                "retiring": {
+                "retiring_credential": {
                     "$ref": "#/definitions/merchantterminalrs.retiringCredentialResponse"
                 },
                 "status": {
@@ -52874,7 +52874,7 @@ const docTemplate = `{
                     "type": "boolean",
                     "example": false
                 },
-                "retiring": {
+                "retiring_credential": {
                     "$ref": "#/definitions/merchantterminalrs.retiringCredentialResponse"
                 },
                 "terminal_id": {
@@ -54994,7 +54994,7 @@ const docTemplate = `{
                 "keyset": {
                     "$ref": "#/definitions/serdser.KeysetInfo"
                 },
-                "returned": {
+                "returned_count": {
                     "type": "integer",
                     "example": 2
                 },
@@ -55061,7 +55061,7 @@ const docTemplate = `{
                 "page": {
                     "$ref": "#/definitions/serdser.PageInfo"
                 },
-                "returned": {
+                "returned_count": {
                     "type": "integer",
                     "example": 20
                 },

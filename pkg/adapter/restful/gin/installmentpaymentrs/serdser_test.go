@@ -34,6 +34,8 @@ func TestToCollectionResponse_HidesFinancialCoreIDs(t *testing.T) {
 	require.Equal(t, collectionID.String(), decoded["collection_id"])
 	require.Equal(t, installmentID.String(), decoded["installment_id"])
 	require.Equal(t, redirect, decoded["redirect_url"])
+	require.Equal(t, "gateway", decoded["payment_channel"])
+	require.NotContains(t, decoded, "channel")
 	require.NotContains(t, string(raw), remote)
 	for _, term := range []string{"provider_code", "financial_payment_", "payment_intent_id", "payment_session_id", "invoice_id", "payment_attempt", "financial_collection_payment_id"} {
 		require.Falsef(t, strings.Contains(string(raw), term), "public JSON must not contain %q", term)
@@ -45,5 +47,5 @@ func TestCreatePaymentAttemptRequest_HasNoProviderCode(t *testing.T) {
 
 	raw, err := json.Marshal(createPaymentAttemptRequest{Channel: "gateway"})
 	require.NoError(t, err)
-	require.JSONEq(t, `{"channel":"gateway"}`, string(raw))
+	require.JSONEq(t, `{"payment_channel":"gateway"}`, string(raw))
 }

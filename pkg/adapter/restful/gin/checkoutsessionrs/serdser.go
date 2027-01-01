@@ -374,7 +374,7 @@ type upsertReturnDestinationRequest struct {
 }
 
 type returnDestinationResponse struct {
-	DestinationName string `json:"destination_name"`
+	DestinationName string `json:"return_destination_name"`
 	ReturnURL       string `json:"return_url"`
 	Enabled         bool   `json:"enabled"`
 }
@@ -678,9 +678,9 @@ func toReturnDestinationResponse(
 func destinationNameParam(c *gin.Context) (string, bool) {
 	// Path identity is validated as-is (no trim/lowercase rewriting) using the
 	// shared Core grammar so Gin and UseCase reject the same invalid names.
-	name := c.Param("destination_name")
+	name := c.Param("return_destination_name")
 	if err := returndestination.ValidateDestinationName(name); err != nil {
-		serdser.SerValidationErr(c, "destination_name", "validation.destination_name_invalid")
+		serdser.SerValidationErr(c, "return_destination_name", "validation.destination_name_invalid")
 		return "", false
 	}
 

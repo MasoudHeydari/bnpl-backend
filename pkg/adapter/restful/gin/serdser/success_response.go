@@ -424,7 +424,7 @@ type SuccessMeta struct {
 // variant matching Type.
 type PaginationMeta struct {
 	Type        string      `json:"type" example:"keyset" enums:"page,offset,cursor,keyset"`
-	Returned    int         `json:"returned" example:"20"`
+	Returned    int         `json:"returned_count" example:"20"`
 	HasNext     bool        `json:"has_next" example:"true"`
 	HasPrevious bool        `json:"has_previous" example:"false"`
 	Page        *PageInfo   `json:"page,omitempty"`

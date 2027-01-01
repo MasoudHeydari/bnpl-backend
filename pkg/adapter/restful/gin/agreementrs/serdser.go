@@ -719,7 +719,7 @@ type submitAuthorityRequest struct {
 	EvidenceSource    string                    `json:"evidence_source"`
 	EvidenceReference string                    `json:"evidence_reference"`
 	EvidencePDF       []byte                    `json:"evidence_pdf_base64"`
-	SupersedesID      *model.SigningAuthorityID `json:"supersedes_authority_id" swaggertype:"string" format:"uuid"`
+	SupersedesID      *model.SigningAuthorityID `json:"supersedes_signing_authority_id" swaggertype:"string" format:"uuid"`
 }
 
 type reviewAuthorityRequest struct {
@@ -1063,7 +1063,7 @@ type signingAuthorityResponse struct {
 	SubmittedBy       *model.SubjectID             `json:"submitted_by,omitempty"`
 	ValidatedBy       *model.SubjectID             `json:"validated_by,omitempty"`
 	ValidatedAt       *time.Time                   `json:"validated_at,omitempty"`
-	SupersedesID      *model.SigningAuthorityID    `json:"supersedes_authority_id,omitempty"`
+	SupersedesID      *model.SigningAuthorityID    `json:"supersedes_signing_authority_id,omitempty"`
 	ValidFrom         time.Time                    `json:"valid_from"`
 	ValidTo           *time.Time                   `json:"valid_until,omitempty"`
 	EvidenceReference string                       `json:"evidence_reference"`

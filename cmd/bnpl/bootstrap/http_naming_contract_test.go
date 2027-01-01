@@ -135,13 +135,25 @@ func TestHTTPNamingContract(t *testing.T) {
 	}
 
 	for schema, fields := range map[string][]string{
-		"checkoutsessionrs.CreatePartnerRequestSchema":         {"external_outlet_id", "customer_phone_number", "return_destination_name"},
-		"checkoutsessionrs.HostedExternalConfirmRequestSchema": {"expected_evaluation_generation", "otp_code"},
-		"checkoutprojection.SepRetryRequest":                   {"retry_confirmed"},
-		"policymanagementrs.DefinitionRequestSchema":           {"policy_id", "family_code"},
-		"policymanagementrs.AssignmentRequestSchema":           {"assignment_id", "policy_version_id"},
-		"policymanagementrs.termsResponse":                     {"limits", "funding_models", "settlement_models", "risk_tier", "credit_kinds"},
-		"serdser.SuccessMeta":                                  {"http_status_code"},
+		"checkoutsessionrs.CreatePartnerRequestSchema":               {"external_outlet_id", "customer_phone_number", "return_destination_name"},
+		"checkoutsessionrs.HostedExternalConfirmRequestSchema":       {"expected_evaluation_generation", "otp_code"},
+		"checkoutprojection.SepRetryRequest":                         {"retry_confirmed"},
+		"policymanagementrs.DefinitionRequestSchema":                 {"policy_id", "family_code"},
+		"policymanagementrs.AssignmentRequestSchema":                 {"assignment_id", "policy_version_id"},
+		"policymanagementrs.termsResponse":                           {"limits", "funding_models", "settlement_models", "risk_tier", "credit_kinds"},
+		"businesspartnerrs.PayObligationRequestSchema":               {"payment_channel"},
+		"businesspartnerrs.obligationPaymentAttemptResponse":         {"payment_channel"},
+		"installmentpaymentrs.CreatePaymentAttemptRequestSchema":     {"payment_channel"},
+		"installmentpaymentrs.collectionResponse":                    {"payment_channel"},
+		"merchantsettlementrs.adminSettlementInstallmentResponse":    {"claim_owner_id", "claim_expires_at", "payout_review_required"},
+		"merchantsettlementrs.merchantSettlementInstallmentResponse": {"payout_review_required"},
+		"merchantterminalrs.GetResponseSchema":                       {"retiring_credential"},
+		"merchantterminalrs.RotateResponseSchema":                    {"retiring_credential"},
+		"merchantpaymentlinkrs.RotateResponseSchema":                 {"retiring_payment_link"},
+		"serdser.KeysetPaginationMeta":                               {"returned_count"},
+		"serdser.PaginationMeta":                                     {"returned_count"},
+		"checkoutsessionrs.ReturnDestinationResponseSchema":          {"return_destination_name"},
+		"serdser.SuccessMeta":                                        {"http_status_code"},
 	} {
 		definition, ok := spec.Definitions[schema]
 		require.True(t, ok, schema)
