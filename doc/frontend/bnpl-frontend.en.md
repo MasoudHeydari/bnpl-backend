@@ -15,7 +15,7 @@ This guide specifies **what the current Go backend actually exposes**. It distin
 | --- | --- | --- | --- |
 | **Customer dashboard** | Signed-in customer | Identity-provider login → trusted Envoy gateway; gateway validates identity and injects authorization context | Credit, contract, installment, payment read/write endpoints (no direct checkout-decision create) |
 | **Merchant management UI** | Signed-in merchant staff | The **same trusted-gateway authentication boundary**, with merchant subject and merchant permissions | Merchant profile, branches, sales, terminal provisioning/rotation/retirement |
-| **BNPL Hosted Checkout UI** | Customer redirected from a merchant checkout (online or POS Partner Session) | Unguessable public `cs_…` token; SMS OTP for confirmation; **no gateway JWT auth context** | Only `/api/v1/checkout-sessions/{token}` and its hosted child routes |
+| **BNPL Hosted Checkout UI** | Customer redirected from a merchant checkout (online or POS Partner Session) | Unguessable public `cs_…` token; SMS OTP for confirmation; **no gateway JWT auth context** | Only `/api/v1/checkout-sessions/{checkout_session_token}` and its hosted child routes |
 | **Merchant server integration (not browser UI)** | Partner backend (Damz, Digikala, etc.) | `X-Terminal-Id` + `X-API-Key`, kept on merchant backend | `/api/v1/partner/**`; covered by the separate Partner guide |
 
 **Never mix the surfaces.** In particular, do not put merchant terminal API keys in a browser, do not manufacture `X-Auth-*` headers in a client, and do not require an authenticated dashboard session to open a public Hosted Checkout URL.
@@ -406,10 +406,10 @@ Content-Type: application/json
 ~~~
 
 ~~~json
-{"channel":"gateway"}
+{"payment_channel":"gateway"}
 ~~~
 
-`channel` must be one of `gateway`, `bank_transfer` or `wallet`; availability is subject to backend policy. The backend enforces the globally prioritized installment and the earliest-payable order within its contract.
+`payment_channel` must be one of `gateway`, `bank_transfer` or `wallet`; availability is subject to backend policy. The backend enforces the globally prioritized installment and the earliest-payable order within its contract.
 
 `202` for both new and exact replay, with `data.collection_id`, `installment_id`, `amount_minor`, `currency`, BNPL `status`, `channel` and optional `redirect_url`. The old payment-attempt projection is removed. Poll `GET /api/v1/repayment-batches/{collection_id}`; only `posted` means settled.
 
@@ -589,13 +589,13 @@ only:
 
 | Method | Endpoint | Role |
 | --- | --- | --- |
-| `GET` | `/api/v1/checkout-sessions/{token}` | Safe first render + `credit_options`; no OTP sent |
-| `PUT` | `.../{token}/selection` | Customer selects credit kind → Decision/Offer |
-| `POST` | `.../{token}/otp-challenges` | Request SMS OTP for specific evaluation generation |
-| `POST` | `.../{token}/confirm` | Verify OTP, confirm purchase, potentially create payment redirect |
-| `GET` | `.../{token}/confirmation-status` | Read-only progress when Confirm outcome is ambiguous |
-| `GET` | `.../{token}/return` | `302` to the merchant's pre-registered return URL; never payment authority |
-| `POST` | `.../{token}/cancel` | Customer token cancellation if state permits |
+| `GET` | `/api/v1/checkout-sessions/{checkout_session_token}` | Safe first render + `credit_options`; no OTP sent |
+| `PUT` | `.../{checkout_session_token}/selection` | Customer selects credit kind → Decision/Offer |
+| `POST` | `.../{checkout_session_token}/otp-challenges` | Request SMS OTP for specific evaluation generation |
+| `POST` | `.../{checkout_session_token}/confirm` | Verify OTP, confirm purchase, potentially create payment redirect |
+| `GET` | `.../{checkout_session_token}/confirmation-status` | Read-only progress when Confirm outcome is ambiguous |
+| `GET` | `.../{checkout_session_token}/return` | `302` to the merchant's pre-registered return URL; never payment authority |
+| `POST` | `.../{checkout_session_token}/cancel` | Customer token cancellation if state permits |
 
 `POST .../start` is **removed**. Offer preparation happens on selection.
 
@@ -603,7 +603,7 @@ Online and POS both use phone + SMS OTP on this surface. Payment Link uses ordin
 
 ### Step A: GET (initial render)
 
-`GET /api/v1/checkout-sessions/{token}` returns `checkout_session_id`, `status`,
+`GET /api/v1/checkout-sessions/{checkout_session_token}` returns `checkout_session_token`, `status`,
 `merchant.display_name`, `amount_minor`, `currency`, `evaluation_generation`,
 optional `preferred_credit_kind`, optional `default_credit_kind` (preference if
 still available), optional `selected_credit_kind`, `credit_options[]` (per-kind
@@ -624,7 +624,7 @@ selection. Partner preference is only a default highlight when
 ### Step B: selection (build Offer)
 
 ~~~http
-PUT /api/v1/checkout-sessions/{token}/selection
+PUT /api/v1/checkout-sessions/{checkout_session_token}/selection
 Content-Type: application/json
 
 {"credit_kind":"pay_in_installments","expected_evaluation_generation":1}
@@ -639,13 +639,13 @@ If Offer is denied/unavailable, show that state; do not progress to OTP/Confirm.
 ### Step C: request OTP
 
 ~~~http
-POST /api/v1/checkout-sessions/{token}/otp-challenges
+POST /api/v1/checkout-sessions/{checkout_session_token}/otp-challenges
 Content-Type: application/json
 
 {"expected_evaluation_generation":1}
 ~~~
 
-Response `data`: `checkout_session_id`, `status`, `evaluation_generation`,
+Response `data`: `checkout_session_token`, `status`, `evaluation_generation`,
 `otp_sent`, optional `otp_expires_at`, `otp_next_issue_at` and
 `otp_availability`. The server may reuse an existing challenge without sending
 another SMS. Respect cooldown, rate limits and lockouts. The masked phone is
@@ -654,14 +654,14 @@ informational only; UI cannot choose a new phone via this API.
 ### Step D: confirm
 
 ~~~http
-POST /api/v1/checkout-sessions/{token}/confirm
+POST /api/v1/checkout-sessions/{checkout_session_token}/confirm
 Content-Type: application/json
 
 {"expected_evaluation_generation":1,"otp_code":"123456"}
 ~~~
 
 This verifies a six-digit OTP and runs durable purchase confirmation. Response
-`data` contains `checkout_session_id`, `status`, `reconfirm_required`,
+`data` contains `checkout_session_token`, `status`, `reconfirm_required`,
 `evaluation_generation`, optional `offer`, optional `contract` (`id`/`status`),
 `payment_required`, optional `redirect_url` and `expires_at`.
 
@@ -673,7 +673,7 @@ This verifies a six-digit OTP and runs durable purchase confirmation. Response
 
 ### Step E: safely recover Confirm uncertainty
 
-`GET /api/v1/checkout-sessions/{token}/confirmation-status` returns `status`, `confirmation_status`, `next_action`, optional `retry_after_seconds`, `otp_next_issue_at` and `otp_availability`. Possible `confirmation_status` values:
+`GET /api/v1/checkout-sessions/{checkout_session_token}/confirmation-status` returns `status`, `confirmation_status`, `next_action`, optional `retry_after_seconds`, `otp_next_issue_at` and `otp_availability`. Possible `confirmation_status` values:
 
 `not_started`, `processing`, `payment_action_required`, `payment_processing`, `reconfirm_required`, `retry_available`, `awaiting_merchant_verification`, `cancellation_pending`, `completed`, `needs_attention`, `canceled`, `expired`, `unavailable`.
 
@@ -683,7 +683,7 @@ When `confirmation_status=awaiting_merchant_verification` and `next_action=compl
 
 ### Step F: browser return
 
-`GET /api/v1/checkout-sessions/{token}/return` is a **navigation** endpoint, returning `302` to the merchant's registered destination. It does not accept arbitrary return destinations from query parameters. It appends `checkout_session_id` and optional `state` (opaque merchant state).
+`GET /api/v1/checkout-sessions/{checkout_session_token}/return` is a **navigation** endpoint, returning `302` to the merchant's registered destination. It does not accept arbitrary return destinations from query parameters. It appends `checkout_session_token` and optional `state` (opaque merchant state).
 
 The receiving merchant webpage must treat the return as UX only and ask its own backend to poll Partner Inquiry until `verify_pending`, then call idempotent Partner `POST .../verify` until `verified_by_merchant`. It must **not** fulfill orders from browser query strings. The Hosted UI should likewise avoid claiming FC payment success or merchant acceptance on redirect alone.
 
@@ -697,11 +697,11 @@ Use the customer's normal Bearer JWT; no mobile claim, mobile header, or checkou
 
 | Step | Method and path | UI behavior |
 | --- | --- | --- |
-| Landing | `GET /api/v1/payment-links/{token}` | Public display includes merchant and `outlet_display_name`; this is not payment evidence. An unusable link cannot start a new purchase. |
-| Create | `POST /api/v1/payment-links/{token}/checkout-sessions` | After customer login, submit `requested_amount_minor` and `currency` with `Idempotency-Key`. Keep the session token in the hosted page URL. |
-| Read or resume | `GET /api/v1/payment-links/checkout-sessions/{session_token}` | Authenticated owner reads status, `credit_options`, current generation and the available Offer. |
-| Select | `PUT /api/v1/payment-links/checkout-sessions/{session_token}/selection` | Send `credit_kind` and `expected_evaluation_generation`. Render the resulting Offer without recalculating it. |
-| Confirm | `POST /api/v1/payment-links/checkout-sessions/{session_token}/confirm` | Submit `expected_evaluation_generation` from the current response that the customer explicitly accepted. No checkout OTP or terminal credential. |
+| Landing | `GET /api/v1/payment-links/{payment_link_token}` | Public display includes merchant and `outlet_display_name`; this is not payment evidence. An unusable link cannot start a new purchase. |
+| Create | `POST /api/v1/payment-links/{payment_link_token}/checkout-sessions` | After customer login, submit `requested_amount_minor` and `currency` with `Idempotency-Key`. Keep the session token in the hosted page URL. |
+| Read or resume | `GET /api/v1/payment-links/checkout-sessions/{checkout_session_token}` | Authenticated owner reads status, `credit_options`, current generation and the available Offer. |
+| Select | `PUT /api/v1/payment-links/checkout-sessions/{checkout_session_token}/selection` | Send `credit_kind` and `expected_evaluation_generation`. Render the resulting Offer without recalculating it. |
+| Confirm | `POST /api/v1/payment-links/checkout-sessions/{checkout_session_token}/confirm` | Submit `expected_evaluation_generation` from the current response that the customer explicitly accepted. No checkout OTP or terminal credential. |
 
 One reusable link can admit multiple independent purchases. A create key represents one purchase for this customer and logical link. Retry with the original key and unchanged request; after rotation do not rebind the purchase to the replacement link or create it again. Use a fresh key for each independently intended purchase.
 
@@ -728,7 +728,7 @@ Example selection response data (minor units; excerpt of the schedule only):
 }
 ```
 
-If a payment is required and Confirm returns `redirect_url`, navigate to it. Financial Core returns the browser to hosted `/checkout/{session_token}`. Re-establish normal customer login where needed and read the authenticated continuation API, also after page refresh. It needs neither a still-valid public link token nor tab memory. Existing nested routes still bind the exact original link version. Do not switch channels or log either token. A return or timeout is not financial success; read status while processing. Authoritative financial success leads to automatic `completed`, with no merchant Verify screen. A revoked or expired source bars new financial commitments but not owning-customer history, recovery of previously authorized operations, or repayments. A historical Offer is not permission to proceed; preserve it as history if the server blocks the next step.
+If a payment is required and Confirm returns `redirect_url`, navigate to it. Financial Core returns the browser to hosted `/checkout/{checkout_session_token}`. Re-establish normal customer login where needed and read the authenticated continuation API, also after page refresh. It needs neither a still-valid public link token nor tab memory. Existing nested routes still bind the exact original link version. Do not switch channels or log either token. A return or timeout is not financial success; read status while processing. Authoritative financial success leads to automatic `completed`, with no merchant Verify screen. A revoked or expired source bars new financial commitments but not owning-customer history, recovery of previously authorized operations, or repayments. A historical Offer is not permission to proceed; preserve it as history if the server blocks the next step.
 
 See [Frontend coordination](../coordination/frontend/README.md#frontend-001) for pending browser, gateway, and Financial Core acceptance.
 

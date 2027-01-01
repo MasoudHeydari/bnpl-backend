@@ -37,7 +37,7 @@ Merchant Backend -- X-Terminal-Id / X-API-Key --> BNPL /api/v1/partner/
           |
 فروشگاه Merchant -- نمایش credit_kinds[] --> مشتری محصول را انتخاب می‌کند
           |
-          +-- PUT /partner/checkout-sessions/{checkout_session_id}/credit-kind
+          +-- PUT /partner/checkout-sessions/{checkout_session_token}/credit-kind
           |    body: {credit_kind}
           |    <-- preferred فقط؛ بدون Offer و بدون bump Generation
           |
@@ -54,9 +54,9 @@ Merchant Backend -- POST .../verify --> BNPL  (merchant_order_id؛ سپس Fulfil
 | --- | --- | --- | --- |
 | Merchant Partner | `/api/v1/partner/**` | `X-Terminal-Id` + `X-API-Key` و Permission ذخیره‌شدهٔ ترمینال | فقط Merchant Backend |
 | Merchant Panel | `/api/v1/merchant/outlets/{external_outlet_id}/terminal/**` | هویت و Permission معتبر از Gateway | پنل/عملیات Merchant |
-| Hosted Customer | `/api/v1/checkout-sessions/{token}/**` | توکن عمومی Checkout و OTP در مراحل لازم؛ بدون JWT Gateway | فقط BNPL Hosted UI |
+| Hosted Customer | `/api/v1/checkout-sessions/{checkout_session_token}/**` | توکن عمومی Checkout و OTP در مراحل لازم؛ بدون JWT Gateway | فقط BNPL Hosted UI |
 
-`{token}` در سطح Merchant و Hosted همان `cs_` به‌علاوهٔ ۶۴ رقم hex است؛ **UUID داخلی CheckoutSession نیست**.
+`{checkout_session_token}` در سطح Merchant و Hosted همان `cs_` به‌علاوهٔ ۶۴ رقم hex است؛ **UUID داخلی CheckoutSession نیست**.
 
 ## ۳. راه‌اندازی یک‌بارهٔ Merchant
 
@@ -101,7 +101,7 @@ X-API-Key: bnpl_<secret>
 ### ۳.۳. ثبت Return Destination
 
 ~~~http
-PUT /api/v1/partner/return-destinations/{destination_name}
+PUT /api/v1/partner/return-destinations/{return_destination_name}
 Content-Type: application/json
 X-Terminal-Id: ...
 X-API-Key: ...
@@ -114,9 +114,9 @@ X-API-Key: ...
 }
 ~~~
 
-`destination_name` نام نمادین با الگوی `^[a-z0-9]+(-[a-z0-9]+)*$` و طول ۱ تا ۶۴ است؛ مثل `default` یا `damz-web`. در Create فقط **نام** این Destination ارسال می‌شود؛ URL دلخواه در Checkout Create مجاز نیست.
+`return_destination_name` نام نمادین با الگوی `^[a-z0-9]+(-[a-z0-9]+)*$` و طول ۱ تا ۶۴ است؛ مثل `default` یا `damz-web`. در Create فقط **نام** این Destination ارسال می‌شود؛ URL دلخواه در Checkout Create مجاز نیست.
 
-`enabled` اختیاری است و با حذف آن، مقدار ذخیره‌شده حفظ می‌شود (بار اول `true`). URL باید معتبر و مطلق باشد، بدون Userinfo/Query/Fragment و whitespace غیرمجاز؛ در Production از HTTPS استفاده کنید. پاسخ `200` در `data` شامل `destination_name`، `return_url` و `enabled` است.
+`enabled` اختیاری است و با حذف آن، مقدار ذخیره‌شده حفظ می‌شود (بار اول `true`). URL باید معتبر و مطلق باشد، بدون Userinfo/Query/Fragment و whitespace غیرمجاز؛ در Production از HTTPS استفاده کنید. پاسخ `200` در `data` شامل `return_destination_name`، `return_url` و `enabled` است.
 
 ### ۳.۴. Online Store و تنظیم شعبه
 
@@ -131,11 +131,11 @@ X-API-Key: ...
 | Method | Path | Permission |
 | --- | --- | --- |
 | `POST` | `/api/v1/partner/checkout-sessions` | `bnpl:checkoutsessions:create:merchant` |
-| `PUT` | `/api/v1/partner/checkout-sessions/{checkout_session_id}/credit-kind` | `bnpl:checkoutsessions:create:merchant` |
-| `GET` | `/api/v1/partner/checkout-sessions/{checkout_session_id}` | `bnpl:checkoutsessions:read:merchant` |
-| `POST` | `/api/v1/partner/checkout-sessions/{checkout_session_id}/verify` | `bnpl:checkoutsessions:create:merchant` |
-| `POST` | `/api/v1/partner/checkout-sessions/{checkout_session_id}/cancel` | `bnpl:checkoutsessions:create:merchant` |
-| `PUT` | `/api/v1/partner/return-destinations/{destination_name}` | `bnpl:checkoutreturndestinations:manage:merchant` |
+| `PUT` | `/api/v1/partner/checkout-sessions/{checkout_session_token}/credit-kind` | `bnpl:checkoutsessions:create:merchant` |
+| `GET` | `/api/v1/partner/checkout-sessions/{checkout_session_token}` | `bnpl:checkoutsessions:read:merchant` |
+| `POST` | `/api/v1/partner/checkout-sessions/{checkout_session_token}/verify` | `bnpl:checkoutsessions:create:merchant` |
+| `POST` | `/api/v1/partner/checkout-sessions/{checkout_session_token}/cancel` | `bnpl:checkoutsessions:create:merchant` |
+| `PUT` | `/api/v1/partner/return-destinations/{return_destination_name}` | `bnpl:checkoutreturndestinations:manage:merchant` |
 
 API پیکربندی Webhook Destination برای Partner وجود ندارد.
 
@@ -143,13 +143,13 @@ API پیکربندی Webhook Destination برای Partner وجود ندارد.
 
 | Method | Path | رفتار |
 | --- | --- | --- |
-| `GET` | `/api/v1/checkout-sessions/{token}` | خواندن وضعیت/Offer امن و masked destination، بدون SMS و Side Effect |
-| `PUT` | `/api/v1/checkout-sessions/{token}/selection` | انتخاب CreditKind مشتری ⇒ Decision/Offer |
-| `POST` | `/api/v1/checkout-sessions/{token}/otp-challenges` | درخواست/بازپخش SMS OTP برای `evaluation_generation` مشخص |
-| `POST` | `/api/v1/checkout-sessions/{token}/confirm` | اعتبارسنجی OTP و Confirm & Pay |
-| `GET` | `/api/v1/checkout-sessions/{token}/confirmation-status` | Poll خواندنی برای Confirm مبهم؛ **بدون ایجاد عملیات مالی** |
-| `GET` | `/api/v1/checkout-sessions/{token}/return` | Redirect `302` به Return URL ثبت‌شده؛ صرفاً UX |
-| `POST` | `/api/v1/checkout-sessions/{token}/cancel` | لغو مشتری در صورت مجاز بودن وضعیت |
+| `GET` | `/api/v1/checkout-sessions/{checkout_session_token}` | خواندن وضعیت/Offer امن و masked destination، بدون SMS و Side Effect |
+| `PUT` | `/api/v1/checkout-sessions/{checkout_session_token}/selection` | انتخاب CreditKind مشتری ⇒ Decision/Offer |
+| `POST` | `/api/v1/checkout-sessions/{checkout_session_token}/otp-challenges` | درخواست/بازپخش SMS OTP برای `evaluation_generation` مشخص |
+| `POST` | `/api/v1/checkout-sessions/{checkout_session_token}/confirm` | اعتبارسنجی OTP و Confirm & Pay |
+| `GET` | `/api/v1/checkout-sessions/{checkout_session_token}/confirmation-status` | Poll خواندنی برای Confirm مبهم؛ **بدون ایجاد عملیات مالی** |
+| `GET` | `/api/v1/checkout-sessions/{checkout_session_token}/return` | Redirect `302` به Return URL ثبت‌شده؛ صرفاً UX |
+| `POST` | `/api/v1/checkout-sessions/{checkout_session_token}/cancel` | لغو مشتری در صورت مجاز بودن وضعیت |
 
 ## ۵. ساخت Checkout توسط Merchant
 
@@ -169,7 +169,7 @@ HTTP: `201` جدید؛ `200` replay.
 ~~~json
 {
   "data": {
-    "checkout_session_id": "cs_0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+    "checkout_session_token": "cs_0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
     "status": "open",
     "checkout_url": "https://checkout.example/checkout/cs_…",
     "evaluation_generation": 1,
@@ -212,7 +212,7 @@ HTTP: `201` جدید؛ `200` replay.
 ## ۵.۵ انتخاب credit kind (الزامی قبل از Hosted START)
 
 ~~~http
-PUT /api/v1/partner/checkout-sessions/{checkout_session_id}/credit-kind
+PUT /api/v1/partner/checkout-sessions/{checkout_session_token}/credit-kind
 Content-Type: application/json
 X-Terminal-Id: ...
 X-API-Key: ...
@@ -262,7 +262,7 @@ X-API-Key: ...
 
 این بخش برای تیم Frontend میزبانی‌شدهٔ BNPL و برای آگاهی QA/Backend Merchant است؛ Merchant Backend این Endpointها را صدا نمی‌زند.
 
-1. **GET** `/checkout-sessions/{token}`: وضعیت، `merchant.display_name`، مبلغ، `evaluation_generation`، `credit_kind` اختیاری (انتخاب Partner)، `supported_credit_kinds[]` (فعال‌بودن merchant ≠ واجدشرایطی مشتری)، `offer` حریم‌خصوصی‌محور در صورت آماده‌بودن، OTP مقصد ماسک‌شده. GET فقط‌خواندنی است؛ Decision/OTP/FC نمی‌سازد و credit kind را عوض نمی‌کند. `available_credit_amount_minor` و هویت کامل مشتری در Hosted نیست.
+1. **GET** `/checkout-sessions/{checkout_session_token}`: وضعیت، `merchant.display_name`، مبلغ، `evaluation_generation`، `credit_kind` اختیاری (انتخاب Partner)، `supported_credit_kinds[]` (فعال‌بودن merchant ≠ واجدشرایطی مشتری)، `offer` حریم‌خصوصی‌محور در صورت آماده‌بودن، OTP مقصد ماسک‌شده. GET فقط‌خواندنی است؛ Decision/OTP/FC نمی‌سازد و credit kind را عوض نمی‌کند. `available_credit_amount_minor` و هویت کامل مشتری در Hosted نیست.
 2. **SELECTION**: `PUT .../selection` با `{"credit_kind":"pay_in_installments","expected_evaluation_generation":N}`؛ مشتری نوع اعتبار مجاز را انتخاب می‌کند. انتخاب Partner صرفاً Preference است. Offer آماده می‌شود و **SMS نمی‌فرستد**.
 3. **OTP**: `POST .../otp-challenges` با `{"expected_evaluation_generation":N}`؛ پاسخ شامل `otp_sent` و محدودیت‌های صدور مجدد است.
 4. **CONFIRM**: `POST .../confirm` با `{"expected_evaluation_generation":N,"otp_code":"123456"}`. `reconfirm_required=true` یعنی Offer تازه + OTP نسل جدید.
@@ -273,12 +273,12 @@ X-API-Key: ...
 
 ### Browser Return
 
-`GET /api/v1/checkout-sessions/{token}/return` پاسخ **HTTP 302** به Return URL ثبت‌شده و ذخیره‌شده در Checkout است. این دست‌به‌دست‌شدن **فقط UX** است. پارامترهای خروجی صرفاً `checkout_session_id` و در صورت وجود `state=merchant_state` هستند. ورودی مثل `?url=...` مقصد را عوض نمی‌کند. صفحهٔ Merchant بعد از بازگشت باید Pending نشان دهد و از Backend بخواهد Inquiry کند و در صورت `verify_pending`، Verify بزند؛ از Query String موفقیت، Verify یا Fulfill را استنتاج نکند.
+`GET /api/v1/checkout-sessions/{checkout_session_token}/return` پاسخ **HTTP 302** به Return URL ثبت‌شده و ذخیره‌شده در Checkout است. این دست‌به‌دست‌شدن **فقط UX** است. پارامترهای خروجی صرفاً `checkout_session_token` و در صورت وجود `state=merchant_state` هستند. ورودی مثل `?url=...` مقصد را عوض نمی‌کند. صفحهٔ Merchant بعد از بازگشت باید Pending نشان دهد و از Backend بخواهد Inquiry کند و در صورت `verify_pending`، Verify بزند؛ از Query String موفقیت، Verify یا Fulfill را استنتاج نکند.
 
 ## ۸. Inquiry و نهایی‌کردن سفارش
 
 ~~~http
-GET /api/v1/partner/checkout-sessions/{checkout_session_id}
+GET /api/v1/partner/checkout-sessions/{checkout_session_token}
 X-Terminal-Id: ...
 X-API-Key: ...
 ~~~
@@ -287,7 +287,7 @@ X-API-Key: ...
 
 ~~~json
 {
-  "checkout_session_id": "cs_0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+  "checkout_session_token": "cs_0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
   "merchant_order_id": "ORDER-1001",
   "status": "verify_pending",
   "amount_minor": 120000000,
@@ -298,7 +298,7 @@ X-API-Key: ...
 
 وقتی `status=completed` باشد، Inquiry به‌جای `verification_deadline_at` فیلد `verified_at` را برمی‌گرداند. Inquiry وضعیت را **نمی‌نویسد**؛ ممکن است Session بازِ گذشته از Deadline را در پاسخ `expired` نشان دهد، بدون اینکه الزاماً همان لحظه State در DB تغییر کند. دسترسی به Session Merchant دیگر `404` است تا امکان Enumeration ایجاد نشود.
 
-پیش از Fulfill، دقیقاً این پنج مورد را با سفارش ذخیره‌شدهٔ Merchant تطبیق دهید: `checkout_session_id`، `merchant_order_id`، `amount_minor`، `currency` و `status == completed`. وقتی Inquiry هنوز `verify_pending` است، ابتدا Verify را صدا بزنید. عملیات Fulfill باید در DB خود Merchant Idempotent و اتمیک باشد.
+پیش از Fulfill، دقیقاً این پنج مورد را با سفارش ذخیره‌شدهٔ Merchant تطبیق دهید: `checkout_session_token`، `merchant_order_id`، `amount_minor`، `currency` و `status == completed`. وقتی Inquiry هنوز `verify_pending` است، ابتدا Verify را صدا بزنید. عملیات Fulfill باید در DB خود Merchant Idempotent و اتمیک باشد.
 
 ### وضعیت‌های Checkout برای Merchant
 
@@ -319,19 +319,19 @@ X-API-Key: ...
 ## ۹. لغو Checkout توسط Merchant
 
 ~~~http
-POST /api/v1/partner/checkout-sessions/{checkout_session_id}/cancel
+POST /api/v1/partner/checkout-sessions/{checkout_session_token}/cancel
 X-Terminal-Id: ...
 X-API-Key: ...
 ~~~
 
-در صورت مجاز بودن، `200` و `data` شامل `checkout_session_id`، `status=canceled` و `return_url` است. لغو Session از پیش `canceled` Idempotent است. فقط Checkout باز و قابل لغو را می‌توان لغو کرد؛ اگر Confirm/Payment شروع شده، نتیجه مبهم است یا Session در `verify_pending` است، درخواست می‌تواند `409 CONFLICT` بدهد. `completed`، `cancellation_pending`، `expired` و `unavailable` از این مسیر Partner قابل لغو نیستند. در Conflict، Inquiry کنید و پرداخت نامعلوم را «ناموفق» فرض نکنید.
+در صورت مجاز بودن، `200` و `data` شامل `checkout_session_token`، `status=canceled` و `return_url` است. لغو Session از پیش `canceled` Idempotent است. فقط Checkout باز و قابل لغو را می‌توان لغو کرد؛ اگر Confirm/Payment شروع شده، نتیجه مبهم است یا Session در `verify_pending` است، درخواست می‌تواند `409 CONFLICT` بدهد. `completed`، `cancellation_pending`، `expired` و `unavailable` از این مسیر Partner قابل لغو نیستند. در Conflict، Inquiry کنید و پرداخت نامعلوم را «ناموفق» فرض نکنید.
 
 ## ۱۰. Verify توسط Merchant — پذیرش صریح پس از موفقیت FC
 
 پس از ثبت موفقیت پایدار Financial Core، Session به `verify_pending` می‌رود و `verification_deadline_at` ذخیره می‌شود. Merchant Backend باید در همان پنجره Verify را صدا بزند. Browser Return فقط UX است و جایگزین این فراخوانی نیست.
 
 ~~~http
-POST /api/v1/partner/checkout-sessions/{checkout_session_id}/verify
+POST /api/v1/partner/checkout-sessions/{checkout_session_token}/verify
 Content-Type: application/json
 X-Terminal-Id: ...
 X-API-Key: ...
@@ -350,7 +350,7 @@ Permission: `bnpl:checkoutsessions:create:merchant` (`CheckoutSessionsCreateMerc
 ~~~json
 {
   "data": {
-    "checkout_session_id": "cs_0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+    "checkout_session_token": "cs_0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
     "merchant_order_id": "ORDER-1001",
     "status": "completed",
     "verified_at": "2026-11-04T13:05:12Z"
@@ -463,23 +463,23 @@ CREATE=$(curl -sS -X POST "$BNPL_API_BASE/api/v1/partner/checkout-sessions" \
     "currency":"IRR"
   }')
 
-CHECKOUT_SESSION_ID=$(jq -r '.data.checkout_session_id' <<<"$CREATE")
+CHECKOUT_SESSION_TOKEN=$(jq -r '.data.checkout_session_token' <<<"$CREATE")
 EVAL_GEN=$(jq -r '.data.evaluation_generation' <<<"$CREATE")
 CHECKOUT_URL=$(jq -r '.data.checkout_url' <<<"$CREATE")
 
 # فروشگاه گزینه‌های data.credit_kinds[] را نشان می‌دهد؛ سپس:
-curl -sS -X PUT "$BNPL_API_BASE/api/v1/partner/checkout-sessions/$CHECKOUT_SESSION_ID/credit-kind" \
+curl -sS -X PUT "$BNPL_API_BASE/api/v1/partner/checkout-sessions/$CHECKOUT_SESSION_TOKEN/credit-kind" \
   -H "X-Terminal-Id: $TERMINAL_ID" -H "X-API-Key: $API_KEY" \
   -H "Content-Type: application/json" \
   -d "{\"credit_kind\":\"pay_in_installments\",\"expected_evaluation_generation\":$EVAL_GEN}"
 
 # پس از پرداخت Hosted و Inquiry با status=verify_pending:
-curl -sS -X POST "$BNPL_API_BASE/api/v1/partner/checkout-sessions/$CHECKOUT_SESSION_ID/verify" \
+curl -sS -X POST "$BNPL_API_BASE/api/v1/partner/checkout-sessions/$CHECKOUT_SESSION_TOKEN/verify" \
   -H "X-Terminal-Id: $TERMINAL_ID" -H "X-API-Key: $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{"merchant_order_id":"ORDER-1001"}'
 
-curl -sS "$BNPL_API_BASE/api/v1/partner/checkout-sessions/$CHECKOUT_SESSION_ID" \
+curl -sS "$BNPL_API_BASE/api/v1/partner/checkout-sessions/$CHECKOUT_SESSION_TOKEN" \
   -H "X-Terminal-Id: $TERMINAL_ID" -H "X-API-Key: $API_KEY"
 ~~~
 

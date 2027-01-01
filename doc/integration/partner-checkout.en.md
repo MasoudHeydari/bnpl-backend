@@ -14,7 +14,7 @@ This is the **single partner integration contract**. Merchant origin ("internal"
 1. **Merchant backend** makes `/api/v1/partner/**` calls with `X-Terminal-Id` and `X-API-Key`. It never exposes either secret in JavaScript/browser code.
 2. **Merchant backend** may optionally record a **preferred** credit kind with Partner `PUT .../credit-kind` (Hosted UI default only). It does not restrict Hosted options and does not create an Offer.
 3. **Merchant frontend** navigates the user to the exact opaque `checkout_url` returned by BNPL; it must not construct an alternative URL.
-4. **BNPL Hosted Checkout frontend** calls public-token routes `/api/v1/checkout-sessions/{token}/**`, lets the customer `PUT .../selection`, uses SMS OTP for confirmation, and interacts with the payment provider only through redirect.
+4. **BNPL Hosted Checkout frontend** calls public-token routes `/api/v1/checkout-sessions/{checkout_session_token}/**`, lets the customer `PUT .../selection`, uses SMS OTP for confirmation, and interacts with the payment provider only through redirect.
 5. **Merchant backend** records acceptance with Partner `POST .../verify` while Inquiry shows `verify_pending`, then treats Inquiry `status=completed` as the fulfillable outcome. Neither browser return nor PSP redirects prove payment or authorize fulfillment.
 6. Applying an order fulfillment transition on the merchant side must be **idempotent**.
 
@@ -29,13 +29,13 @@ Merchant Backend -- X-Terminal-Id / X-API-Key --> BNPL /api/v1/partner/
           |    <-- cs_ token, checkout_url, evaluation_generation, purchase_channel
           |        (Create does NOT select a product and does NOT prepare offers)
           |
-          +-- PUT /partner/checkout-sessions/{checkout_session_id}/credit-kind   (optional preference only)
+          +-- PUT /partner/checkout-sessions/{checkout_session_token}/credit-kind   (optional preference only)
           |    body: {credit_kind}
           |    <-- preferred_credit_kind; never bumps generation; never returns offer
           |
 Merchant Frontend -- navigate to checkout_url --> BNPL Hosted Checkout
                                                    |
-                                                   | GET  /checkout-sessions/{token}   (credit_options)
+                                                   | GET  /checkout-sessions/{checkout_session_token}   (credit_options)
                                                    | PUT  .../selection                (Decision/Offer)
                                                    | POST .../otp
                                                    | POST .../confirm
@@ -52,9 +52,9 @@ There are three distinct auth surfaces:
 | --- | --- | --- |
 | `/api/v1/partner/**` | Partner terminal ID / API key and persisted terminal permissions | Merchant backend |
 | `/api/v1/merchant/outlets/{external_outlet_id}/terminal/**` | Trusted Gateway identity and merchant permissions | Authenticated Merchant management UI |
-| `/api/v1/checkout-sessions/{token}/**` | Public checkout token and OTP where required; no Gateway identity JWT | BNPL Hosted Checkout UI |
+| `/api/v1/checkout-sessions/{checkout_session_token}/**` | Public checkout token and OTP where required; no Gateway identity JWT | BNPL Hosted Checkout UI |
 
-The public `checkout_session_id` is a `cs_` prefix plus 64 hexadecimal characters, **not** the checkout session's internal UUID.
+The public `checkout_session_token` is a `cs_` prefix plus 64 hexadecimal characters, **not** the checkout session's internal UUID.
 
 ## 3. Merchant onboarding and one-time configuration
 
@@ -97,7 +97,7 @@ These routes **do not** use `X-Auth-Subject-Id`, `X-Auth-Tenant-Id`, `X-Auth-Con
 ### 3.3 Register a Return Destination
 
 ~~~http
-PUT /api/v1/partner/return-destinations/{destination_name}
+PUT /api/v1/partner/return-destinations/{return_destination_name}
 Content-Type: application/json
 X-Terminal-Id: ...
 X-API-Key: ...
@@ -110,7 +110,7 @@ X-API-Key: ...
 }
 ~~~
 
-The symbolic `destination_name` must match `^[a-z0-9]+(-[a-z0-9]+)*$`, length 1–64 (e.g., `default` or `digikala-web`). Checkout Create sends **this name**, not a free-form return URL. The URL must be absolute and valid without embedded user credentials, query strings or fragments; use HTTPS in production. The optional `enabled` field preserves its previous value when omitted (defaults to `true` on the first insert). A successful upsert returns `200` with `data.destination_name`, `return_url` and `enabled`.
+The symbolic `return_destination_name` must match `^[a-z0-9]+(-[a-z0-9]+)*$`, length 1–64 (e.g., `default` or `digikala-web`). Checkout Create sends **this name**, not a free-form return URL. The URL must be absolute and valid without embedded user credentials, query strings or fragments; use HTTPS in production. The optional `enabled` field preserves its previous value when omitted (defaults to `true` on the first insert). A successful upsert returns `200` with `data.return_destination_name`, `return_url` and `enabled`.
 
 ### 3.4 Online Store and branch configuration
 
@@ -123,11 +123,11 @@ Every Partner Create refers to a registered `external_outlet_id` belonging to th
 | Method | Path | Terminal permission |
 | --- | --- | --- |
 | `POST` | `/api/v1/partner/checkout-sessions` | `bnpl:checkoutsessions:create:merchant` |
-| `PUT` | `/api/v1/partner/checkout-sessions/{checkout_session_id}/credit-kind` | `bnpl:checkoutsessions:create:merchant` |
-| `GET` | `/api/v1/partner/checkout-sessions/{checkout_session_id}` | `bnpl:checkoutsessions:read:merchant` |
-| `POST` | `/api/v1/partner/checkout-sessions/{checkout_session_id}/verify` | `bnpl:checkoutsessions:create:merchant` |
-| `POST` | `/api/v1/partner/checkout-sessions/{checkout_session_id}/cancel` | `bnpl:checkoutsessions:create:merchant` |
-| `PUT` | `/api/v1/partner/return-destinations/{destination_name}` | `bnpl:checkoutreturndestinations:manage:merchant` |
+| `PUT` | `/api/v1/partner/checkout-sessions/{checkout_session_token}/credit-kind` | `bnpl:checkoutsessions:create:merchant` |
+| `GET` | `/api/v1/partner/checkout-sessions/{checkout_session_token}` | `bnpl:checkoutsessions:read:merchant` |
+| `POST` | `/api/v1/partner/checkout-sessions/{checkout_session_token}/verify` | `bnpl:checkoutsessions:create:merchant` |
+| `POST` | `/api/v1/partner/checkout-sessions/{checkout_session_token}/cancel` | `bnpl:checkoutsessions:create:merchant` |
+| `PUT` | `/api/v1/partner/return-destinations/{return_destination_name}` | `bnpl:checkoutreturndestinations:manage:merchant` |
 
 These are the **only** public Partner checkout integration endpoints in this route family. Browser-only token endpoints are listed in section 8. Admin merchant credit-kind configuration uses authenticated admin routes (section 5.7), **not** terminal credentials. There is **no** Partner webhook-destination API.
 
@@ -175,7 +175,7 @@ Do not send `external_merchant_id`, `external_outlet_id`, `identity_subject_id`,
 ~~~json
 {
   "data": {
-    "checkout_session_id": "cs_0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+    "checkout_session_token": "cs_0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
     "status": "open",
     "checkout_url": "https://checkout.example/checkout/cs_0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
     "evaluation_generation": 1,
@@ -224,12 +224,12 @@ Common reason codes (exact runtime values): `MERCHANT_CREDIT_KIND_DISABLED`, `CU
 
 `evaluation_generation` starts at **1**. Echo it on the first SelectCreditKind PUT. Create itself **never prepares financing offers** — `data.offer` is absent on Create.
 
-`checkout_url` is opaque. `checkout_session_id` is the public `cs_` token (not an internal UUID).
+`checkout_url` is opaque. `checkout_session_token` is the public `cs_` token (not an internal UUID).
 
 ## 5.5 Select credit kind (required before Hosted START)
 
 ~~~http
-PUT /api/v1/partner/checkout-sessions/{checkout_session_id}/credit-kind
+PUT /api/v1/partner/checkout-sessions/{checkout_session_token}/credit-kind
 Content-Type: application/json
 X-Terminal-Id: ...
 X-API-Key: ...
@@ -254,7 +254,7 @@ Success `200`:
 ~~~json
 {
   "data": {
-    "checkout_session_id": "cs_0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+    "checkout_session_token": "cs_0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
     "status": "open",
     "credit_kind": "pay_next_month",
     "evaluation_generation": 1,
@@ -322,13 +322,13 @@ Merchant **backend** must **not** call these methods (except Partner Create / Se
 
 | Method | Path | Behavior |
 | --- | --- | --- |
-| `GET` | `/api/v1/checkout-sessions/{token}` | Read session, masked verification destination, optional safe Offer; no side effects |
-| `PUT` | `/api/v1/checkout-sessions/{token}/selection` | Customer selection prepares the Offer; **does not send SMS** |
-| `POST` | `/api/v1/checkout-sessions/{token}/otp-challenges` | Request SMS OTP for the Offer's `evaluation_generation` |
-| `POST` | `/api/v1/checkout-sessions/{token}/confirm` | Verify OTP and confirm purchase |
-| `GET` | `/api/v1/checkout-sessions/{token}/confirmation-status` | Read-only pending/uncertain Confirm status |
-| `GET` | `/api/v1/checkout-sessions/{token}/return` | Browser `302` to registered merchant destination; UX only |
-| `POST` | `/api/v1/checkout-sessions/{token}/cancel` | Customer token cancellation if state permits |
+| `GET` | `/api/v1/checkout-sessions/{checkout_session_token}` | Read session, masked verification destination, optional safe Offer; no side effects |
+| `PUT` | `/api/v1/checkout-sessions/{checkout_session_token}/selection` | Customer selection prepares the Offer; **does not send SMS** |
+| `POST` | `/api/v1/checkout-sessions/{checkout_session_token}/otp-challenges` | Request SMS OTP for the Offer's `evaluation_generation` |
+| `POST` | `/api/v1/checkout-sessions/{checkout_session_token}/confirm` | Verify OTP and confirm purchase |
+| `GET` | `/api/v1/checkout-sessions/{checkout_session_token}/confirmation-status` | Read-only pending/uncertain Confirm status |
+| `GET` | `/api/v1/checkout-sessions/{checkout_session_token}/return` | Browser `302` to registered merchant destination; UX only |
+| `POST` | `/api/v1/checkout-sessions/{checkout_session_token}/cancel` | Customer token cancellation if state permits |
 
 1. GET returns `status`, `merchant.display_name`, `amount_minor`, `currency`, `evaluation_generation`, optional Partner-selected `credit_kind`, `supported_credit_kinds[]` (merchant-enabled kinds ≠ customer eligibility), optional privacy-safe `offer`, masked OTP destination and `expires_at`. GET never issues OTP, creates Decisions, or calls FC. Hosted GET cannot change credit kind.
 2. Selection requires `PUT .../selection` with `{"credit_kind":"pay_in_installments","expected_evaluation_generation":N}`. The customer chooses an available kind; Partner credit-kind is only a preference. **It does not send OTP.**
@@ -339,12 +339,12 @@ Merchant **backend** must **not** call these methods (except Partner Create / Se
 
 The `confirmation_status` values currently include `not_started`, `processing`, `payment_action_required`, `payment_processing`, `reconfirm_required`, `retry_available`, `completed`, `needs_attention`, `canceled`, `expired` and `unavailable`. Hosted `completed` still does **not** authorize merchant fulfillment; Partner Verify does.
 
-**Browser Return:** `GET /api/v1/checkout-sessions/{token}/return` redirects to the pre-registered merchant URL with `checkout_session_id` and optional opaque `state`. This handoff is **UX only**. Query strings must not be interpreted as payment result, verification, or fulfillment authority, and must not select a new destination. The merchant page should show pending and ask its backend to Inquire and, when `verify_pending`, call Verify.
+**Browser Return:** `GET /api/v1/checkout-sessions/{checkout_session_token}/return` redirects to the pre-registered merchant URL with `checkout_session_token` and optional opaque `state`. This handoff is **UX only**. Query strings must not be interpreted as payment result, verification, or fulfillment authority, and must not select a new destination. The merchant page should show pending and ask its backend to Inquire and, when `verify_pending`, call Verify.
 
 ## 8. Partner Inquiry: the authoritative Merchant API
 
 ~~~http
-GET /api/v1/partner/checkout-sessions/{checkout_session_id}
+GET /api/v1/partner/checkout-sessions/{checkout_session_token}
 X-Terminal-Id: ...
 X-API-Key: ...
 ~~~
@@ -353,7 +353,7 @@ X-API-Key: ...
 
 ~~~json
 {
-  "checkout_session_id": "cs_0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+  "checkout_session_token": "cs_0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
   "merchant_order_id": "ORDER-1001",
   "status": "verify_pending",
   "amount_minor": 120000000,
@@ -364,7 +364,7 @@ X-API-Key: ...
 
 When `status=completed`, Inquiry returns `verified_at` instead of `verification_deadline_at`. Inquiry is **read-only**: it may project a past-deadline `open` session as `expired` without mutating the stored record. Another merchant's session is reported as `404`, protecting ownership from enumeration.
 
-Before order fulfillment, compare **all of**: `checkout_session_id`, `merchant_order_id`, `amount_minor`, `currency` and `status=completed` to the order persisted by your backend. Fulfillment must be idempotent. Prefer calling Partner Verify first when Inquiry shows `verify_pending`.
+Before order fulfillment, compare **all of**: `checkout_session_token`, `merchant_order_id`, `amount_minor`, `currency` and `status=completed` to the order persisted by your backend. Fulfillment must be idempotent. Prefer calling Partner Verify first when Inquiry shows `verify_pending`.
 
 | Session `status` | Meaning | Fulfill? |
 | --- | --- | --- |
@@ -383,19 +383,19 @@ There is no merchant-facing `failed` or `completed` CheckoutSession status for P
 ## 9. Cancel by Merchant
 
 ~~~http
-POST /api/v1/partner/checkout-sessions/{checkout_session_id}/cancel
+POST /api/v1/partner/checkout-sessions/{checkout_session_token}/cancel
 X-Terminal-Id: ...
 X-API-Key: ...
 ~~~
 
-On permitted cancellation, `200` and `data` includes `checkout_session_id`, `status=canceled` and `return_url`. Already-canceled replay is idempotent. Cancellation of `confirming`, `processing`, or `verify_pending` may return `409` because the financial outcome is still uncertain or already settled pending merchant Verify; `completed`, `cancellation_pending`, `expired` and `unavailable` are not cancellable via this Partner path. On conflict, inquire rather than assuming the payment was canceled.
+On permitted cancellation, `200` and `data` includes `checkout_session_token`, `status=canceled` and `return_url`. Already-canceled replay is idempotent. Cancellation of `confirming`, `processing`, or `verify_pending` may return `409` because the financial outcome is still uncertain or already settled pending merchant Verify; `completed`, `cancellation_pending`, `expired` and `unavailable` are not cancellable via this Partner path. On conflict, inquire rather than assuming the payment was canceled.
 
 ## 10. Merchant Verify — explicit acceptance after FC success
 
 After BNPL records durable Financial Core success, the session enters `verify_pending` and stores `verification_deadline_at`. The merchant backend must call Verify within that window. Browser return remains UX only and never replaces this call.
 
 ~~~http
-POST /api/v1/partner/checkout-sessions/{checkout_session_id}/verify
+POST /api/v1/partner/checkout-sessions/{checkout_session_token}/verify
 Content-Type: application/json
 X-Terminal-Id: ...
 X-API-Key: ...
@@ -414,7 +414,7 @@ Success `200`:
 ~~~json
 {
   "data": {
-    "checkout_session_id": "cs_0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+    "checkout_session_token": "cs_0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
     "merchant_order_id": "ORDER-1001",
     "status": "completed",
     "verified_at": "2026-11-04T13:05:12Z"
@@ -524,13 +524,13 @@ curl -sS -X POST "$BNPL_API_BASE/api/v1/partner/checkout-sessions" \
   }'
 
 # After Hosted payment and Inquiry status=verify_pending:
-curl -sS -X POST "$BNPL_API_BASE/api/v1/partner/checkout-sessions/$CHECKOUT_SESSION_ID/verify" \
+curl -sS -X POST "$BNPL_API_BASE/api/v1/partner/checkout-sessions/$CHECKOUT_SESSION_TOKEN/verify" \
   -H "X-Terminal-Id: $TERMINAL_ID" \
   -H "X-API-Key: $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{"merchant_order_id":"ORDER-1001"}'
 
-curl -sS "$BNPL_API_BASE/api/v1/partner/checkout-sessions/$CHECKOUT_SESSION_ID" \
+curl -sS "$BNPL_API_BASE/api/v1/partner/checkout-sessions/$CHECKOUT_SESSION_TOKEN" \
   -H "X-Terminal-Id: $TERMINAL_ID" \
   -H "X-API-Key: $API_KEY"
 ~~~

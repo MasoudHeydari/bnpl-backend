@@ -464,7 +464,7 @@ verifying the receipt and live legal attribution. The Annex remains draft-only.
 ### Development HTTP flow
 
 1. An authorized administrator calls `POST /api/v1/admin/master-agreements/issue`
-   with `merchant_id`, `draft_id`, `draft_revision`, `template_code` and an
+   with `external_merchant_id`, `application_id`, `expected_draft_revision`, `template_code` and an
    `Idempotency-Key`. The draft must be sealed. The service renders and stores
    the actual Gotenberg PDF; this is not the preview route.
 2. With the verified Merchant-wide workspace and agreement read permission,
@@ -722,8 +722,8 @@ Development uses the verified merchant-wide workspace and
 | --- | --- | --- |
 | POST | `/api/v1/merchant/onboarding/draft` | Opens or resumes the draft; `Idempotency-Key` UUID. |
 | GET | `/api/v1/merchant/onboarding/draft` | Reads the current workspace draft. |
-| PUT | `/api/v1/merchant/onboarding/draft/sales-channel` | `draft_id`, `expected_revision`, `sales_channel_id`; `Idempotency-Key` UUID. |
-| POST | `/api/v1/merchant/onboarding/draft/seal` | `draft_id`, `expected_revision`; `Idempotency-Key` UUID. |
+| PUT | `/api/v1/merchant/onboarding/draft/sales-channel` | `application_id`, `expected_revision`, `sales_channel_id`; `Idempotency-Key` UUID. |
+| POST | `/api/v1/merchant/onboarding/draft/seal` | `application_id`, `expected_revision`; `Idempotency-Key` UUID. |
 
 The client sends only intent. BNPL reads the exact channel and registration
 facts from the Merchant Reference provider outside the write transaction.
@@ -734,7 +734,7 @@ an approval.
 
 In Development an operator with `bnpl:merchant:participations:manage:any`
 can call `POST /api/v1/admin/merchant/onboarding/acceptance-points/bind` with
-`merchant_id`, `draft_id`, `draft_revision` and a command UUID in
+`external_merchant_id`, `application_id`, `expected_draft_revision` and a command UUID in
 `Idempotency-Key`. BNPL refreshes the selected channel, checks the exact
 sealed destination and binds it under the existing Merchant profile lock.
 The result is `pending_readiness`, never active. A replay returns the

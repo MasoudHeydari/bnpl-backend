@@ -98,11 +98,11 @@ application, whereas `open` resumes the current one.
 P=scripts/test/merchant-onboarding/run_point_onboarding_flow.sh
 S=scripts/test/.local/point-onboarding-state.json
 $P open --state-file "$S" --confirm-write
-$P select --draft-id "$DRAFT_ID" --revision 1 --channel-id "$SALES_CHANNEL_ID" \
+$P select --application-id "$DRAFT_ID" --revision 1 --channel-id "$SALES_CHANNEL_ID" \
   --state-file "$S" --confirm-write
-$P seal --draft-id "$DRAFT_ID" --revision "$DRAFT_REVISION" --state-file "$S" --confirm-write
-$P status --draft-id "$DRAFT_ID" --state-file "$S"
-$P advance --draft-id "$DRAFT_ID" --state-file "$S" --confirm-write
+$P seal --application-id "$DRAFT_ID" --revision "$DRAFT_REVISION" --state-file "$S" --confirm-write
+$P status --application-id "$DRAFT_ID" --state-file "$S"
+$P advance --application-id "$DRAFT_ID" --state-file "$S" --confirm-write
 $P document --agreement-id "$AGREEMENT_ID" --output scripts/test/.local/point-agreement.pdf
 ```
 
@@ -117,11 +117,11 @@ $P accept-master --agreement-id "$AGREEMENT_ID" --template-id "$TEMPLATE_ID" \
   --template-version "$TEMPLATE_VERSION" --document-sha256 "$PDF_SHA256" \
   --reviewed-pdf scripts/test/.local/point-agreement.pdf --state-file "$S" --confirm-write
 # After Master acceptance, resume and choose one or more exact offered versions.
-$P advance --draft-id "$DRAFT_ID" --state-file "$S" --confirm-write
-$P plans --draft-id "$DRAFT_ID" --plan-version-id "$PLAN_VERSION_ID" \
+$P advance --application-id "$DRAFT_ID" --state-file "$S" --confirm-write
+$P plans --application-id "$DRAFT_ID" --plan-version-id "$PLAN_VERSION_ID" \
   --state-file "$S" --confirm-write
 # Repeat --plan-version-id for additional eligible plans; never use guessed IDs.
-$P advance --draft-id "$DRAFT_ID" --state-file "$S" --confirm-write
+$P advance --application-id "$DRAFT_ID" --state-file "$S" --confirm-write
 # Use accept-annex for every separately reviewed Annex, with its own exact PDF/metadata.
 $P activate-point --point-id "$POINT_ID" --revision "$POINT_REVISION" \
   --state-file "$S" --confirm-write
@@ -143,9 +143,9 @@ with participation read/manage permissions:
 
 ```bash
 $P admin-list --status review_required
-$P admin-detail --draft-id "$DRAFT_ID" --merchant-id "$MERCHANT_ID"
-$P admin-history --draft-id "$DRAFT_ID" --merchant-id "$MERCHANT_ID"
-$P admin-review --draft-id "$DRAFT_ID" --merchant-id "$MERCHANT_ID" \
+$P admin-detail --application-id "$DRAFT_ID" --merchant-id "$MERCHANT_ID"
+$P admin-history --application-id "$DRAFT_ID" --merchant-id "$MERCHANT_ID"
+$P admin-review --application-id "$DRAFT_ID" --merchant-id "$MERCHANT_ID" \
   --revision "$REVIEW_REVISION" --decision retry --reason "Reviewed exception" \
   --state-file "$S" --confirm-write
 ```

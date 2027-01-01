@@ -23,9 +23,9 @@ Identity و FC باید این دو Permission را در کاتالوگ خود �
 | POST | `/admin/financing-plans` |
 | GET | `/admin/financing-plans/{financing_plan_id}` |
 | POST | `/admin/financing-plans/{financing_plan_id}/versions` |
-| GET | `/admin/financing-plans/{financing_plan_id}/versions/{version_id}` |
-| POST | `/admin/financing-plans/{financing_plan_id}/versions/{version_id}/publish` |
-| POST | `/admin/financing-plans/{financing_plan_id}/versions/{version_id}/activate` |
+| GET | `/admin/financing-plans/{financing_plan_id}/versions/{financing_plan_version_id}` |
+| POST | `/admin/financing-plans/{financing_plan_id}/versions/{financing_plan_version_id}/publish` |
+| POST | `/admin/financing-plans/{financing_plan_id}/versions/{financing_plan_version_id}/activate` |
 | POST | `/admin/financing-plans/{financing_plan_id}/retire` |
 
 برای هر درخواست `POST` در جدول، هدر `Idempotency-Key` با یک UUID

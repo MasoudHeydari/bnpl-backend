@@ -15,7 +15,7 @@
 | --- | --- | --- |
 | **پنل مشتری** | Login از Identity و Token معتبر در Gateway؛ Gateway هویت و Permission را به BNPL تزریق می‌کند | اعتبار، Contract، اقساط، Repayment و Payment History (بدون Create مستقیم checkout-decision) |
 | **پنل Merchant** | همان Gateway، ولی با هویت Merchant و Permissionهای Merchant | Merchant Profile، Branch، Sales، مدیریت Terminal و API Key |
-| **Hosted Checkout خود BNPL** | توکن عمومی Checkout با پیشوند `cs_` و OTP برای Confirm؛ بدون JWT Gateway | فقط `/api/v1/checkout-sessions/{token}` و زیرمسیرهای آن |
+| **Hosted Checkout خود BNPL** | توکن عمومی Checkout با پیشوند `cs_` و OTP برای Confirm؛ بدون JWT Gateway | فقط `/api/v1/checkout-sessions/{checkout_session_token}` و زیرمسیرهای آن |
 | **Backend پارتنر** | `X-Terminal-Id` + `X-API-Key` | فقط `/api/v1/partner/**`؛ این سطح مربوط به Browser نیست |
 
 **هیچ‌وقت این مرزها را مخلوط نکنید.** Frontend نباید هدرهای `X-Auth-*` را خودش بسازد، Terminal API Key را در Browser قرار دهد، یا روی Hosted Checkout از مشتری JWT پنل را بخواهد. BNPL هویت را از Gateway می‌گیرد؛ Gateway باید توکن را تأیید، هدرهای جعلی را حذف و مقادیر معتبر را تزریق کند.
@@ -266,7 +266,7 @@ online هر دو از **Partner Checkout Session** + **Hosted Checkout** است�
 
 ### پرداخت تک‌قسط
 
-`POST /api/v1/contracts/{contract_id}/installments/{installment_id}/pay` با `Idempotency-Key` و `{"channel":"gateway"|"bank_transfer"|"wallet"}`. ترتیب اقساط را سرور enforce می‌کند. پاسخ `202` شامل `data.collection_id`، `installment_id`، `amount_minor`، `currency`، `status` BNPL، `channel` و `redirect_url?` است؛ DTO قدیمی PaymentAttempt حذف شده است. وضعیت را از `GET /api/v1/repayment-batches/{collection_id}` بخوانید؛ فقط posted یعنی تسویه.
+`POST /api/v1/contracts/{contract_id}/installments/{installment_id}/pay` با `Idempotency-Key` و `{"payment_channel":"gateway"|"bank_transfer"|"wallet"}`. ترتیب اقساط را سرور enforce می‌کند. پاسخ `202` شامل `data.collection_id`، `installment_id`، `amount_minor`، `currency`، `status` BNPL، `payment_channel` و `redirect_url?` است؛ DTO قدیمی PaymentAttempt حذف شده است. وضعیت را از `GET /api/v1/repayment-batches/{collection_id}` بخوانید؛ فقط posted یعنی تسویه.
 
 ### Repayment Batch (یک یا چند قسط)
 
@@ -403,13 +403,13 @@ Partner Backend قبلاً Checkout Session را ساخته و `checkout_url` ر
 
 | Method | Path | کاربرد |
 | --- | --- | --- |
-| `GET` | `/api/v1/checkout-sessions/{token}` | رندر اولیه + `credit_options`؛ بدون OTP |
-| `PUT` | `.../{token}/selection` | انتخاب CreditKind مشتری ⇒ Decision/Offer |
-| `POST` | `.../{token}/otp-challenges` | صدور OTP برای Generation مشخص |
-| `POST` | `.../{token}/confirm` | اعتبارسنجی OTP و تأیید خرید |
-| `GET` | `.../{token}/confirmation-status` | Poll فقط‌خواندنی نتیجهٔ مبهم Confirm |
-| `GET` | `.../{token}/return` | هدایت `302` به Return ثبت‌شدهٔ Merchant |
-| `POST` | `.../{token}/cancel` | لغو در وضعیت مجاز |
+| `GET` | `/api/v1/checkout-sessions/{checkout_session_token}` | رندر اولیه + `credit_options`؛ بدون OTP |
+| `PUT` | `.../{checkout_session_token}/selection` | انتخاب CreditKind مشتری ⇒ Decision/Offer |
+| `POST` | `.../{checkout_session_token}/otp-challenges` | صدور OTP برای Generation مشخص |
+| `POST` | `.../{checkout_session_token}/confirm` | اعتبارسنجی OTP و تأیید خرید |
+| `GET` | `.../{checkout_session_token}/confirmation-status` | Poll فقط‌خواندنی نتیجهٔ مبهم Confirm |
+| `GET` | `.../{checkout_session_token}/return` | هدایت `302` به Return ثبت‌شدهٔ Merchant |
+| `POST` | `.../{checkout_session_token}/cancel` | لغو در وضعیت مجاز |
 
 `POST .../start` **حذف** شده است. online/POS هر دو با شماره + OTP کار می‌کنند؛
 مسیر جداگانهٔ لینک پرداخت با ورود عادی مشتری در انتهای همین بخش آمده است.
@@ -425,7 +425,7 @@ Partner Backend قبلاً Checkout Session را ساخته و `checkout_url` ر
 ### مرحلهٔ دوم: Selection
 
 ~~~http
-PUT /api/v1/checkout-sessions/{token}/selection
+PUT /api/v1/checkout-sessions/{checkout_session_token}/selection
 Content-Type: application/json
 
 {"credit_kind":"pay_in_installments","expected_evaluation_generation":1}
@@ -437,7 +437,7 @@ Content-Type: application/json
 ### مرحلهٔ سوم: OTP
 
 ~~~http
-POST /api/v1/checkout-sessions/{token}/otp-challenges
+POST /api/v1/checkout-sessions/{checkout_session_token}/otp-challenges
 Content-Type: application/json
 
 {"expected_evaluation_generation":1}
@@ -449,7 +449,7 @@ Content-Type: application/json
 ### مرحلهٔ چهارم: CONFIRM
 
 ~~~http
-POST /api/v1/checkout-sessions/{token}/confirm
+POST /api/v1/checkout-sessions/{checkout_session_token}/confirm
 Content-Type: application/json
 Idempotency-Key: 550e8400-e29b-41d4-a716-446655440000
 
@@ -484,17 +484,17 @@ Idempotency-Key: 550e8400-e29b-41d4-a716-446655440000
 
 | گام | مسیر | رفتار رابط |
 | --- | --- | --- |
-| صفحهٔ عمومی | `GET /api/v1/payment-links/{token}` | مشخصات پذیرنده و نام شعبه در `outlet_display_name`؛ پاسخ معتبر نشانهٔ موفقیت پرداخت نیست. |
-| ایجاد | `POST /api/v1/payment-links/{token}/checkout-sessions` | پس از ورود، مبلغ `requested_amount_minor` و `currency` را با `Idempotency-Key` بفرستید. توکن Session در مسیر صفحهٔ میزبانی‌شده قابل بازیابی باشد. JWT به claim موبایل نیاز ندارد. |
-| خواندن و ادامه | `GET /api/v1/payment-links/checkout-sessions/{session_token}` | مالک واردشده وضعیت، گزینه‌ها، نسل ارزیابی و Offer موجود را می‌خواند. |
-| انتخاب | `PUT /api/v1/payment-links/checkout-sessions/{session_token}/selection` | `credit_kind` و `expected_evaluation_generation`؛ Offer را از سرور نمایش دهید. |
-| تأیید | `POST /api/v1/payment-links/checkout-sessions/{session_token}/confirm` | `Idempotency-Key` اجباری و `expected_evaluation_generation` از پیشنهاد پذیرفته‌شده؛ برای Retry صریح فقط پس از `payment_retry_available=true`، کلید تازه تولیدشده توسط Client را بفرستید. بدون OTP خرید و بدون ترمینال. |
+| صفحهٔ عمومی | `GET /api/v1/payment-links/{payment_link_token}` | مشخصات پذیرنده و نام شعبه در `outlet_display_name`؛ پاسخ معتبر نشانهٔ موفقیت پرداخت نیست. |
+| ایجاد | `POST /api/v1/payment-links/{payment_link_token}/checkout-sessions` | پس از ورود، مبلغ `requested_amount_minor` و `currency` را با `Idempotency-Key` بفرستید. توکن Session در مسیر صفحهٔ میزبانی‌شده قابل بازیابی باشد. JWT به claim موبایل نیاز ندارد. |
+| خواندن و ادامه | `GET /api/v1/payment-links/checkout-sessions/{checkout_session_token}` | مالک واردشده وضعیت، گزینه‌ها، نسل ارزیابی و Offer موجود را می‌خواند. |
+| انتخاب | `PUT /api/v1/payment-links/checkout-sessions/{checkout_session_token}/selection` | `credit_kind` و `expected_evaluation_generation`؛ Offer را از سرور نمایش دهید. |
+| تأیید | `POST /api/v1/payment-links/checkout-sessions/{checkout_session_token}/confirm` | `Idempotency-Key` اجباری و `expected_evaluation_generation` از پیشنهاد پذیرفته‌شده؛ برای Retry صریح فقط پس از `payment_retry_available=true`، کلید تازه تولیدشده توسط Client را بفرستید. بدون OTP خرید و بدون ترمینال. |
 
 یک لینک قابل‌استفادهٔ مجدد چند خرید مستقل می‌پذیرد. هر کلید در دامنهٔ مشتری و ریشهٔ لینک برای یک خرید است؛ در retry همان کلید و همان درخواست را بفرستید. پس از rotate خرید قبلی را با لینک تازه تکرار یا منتقل نکنید. خرید مستقل به کلید تازه نیاز دارد.
 
 کد و نسخهٔ واقعی طرح، تعداد و سررسید اقساط، نیاز به پرداخت اولیه، اصل و هزینهٔ هر قسط، مبلغ امروز، مبلغ کل و انقضا را از پاسخ سرور بگیرید. مقدار غایب تخمین زده نشود. رد یک محصول الزاماً رد دیگری نیست. در `reconfirm_required=true` نسخهٔ تازهٔ Offer را نشان دهید و برای نسل تازه تأیید صریح بگیرید. نمونهٔ درخواست انتخاب: `{"credit_kind":"pay_in_installments","expected_evaluation_generation":2}`. [نمونهٔ پاسخ در نسخهٔ انگلیسی](bnpl-frontend.en.md#payment-link-authenticated-customer-checkout-and-browser-return) است.
 
-اگر `payment_required` برقرار بود و Confirm نشانی `redirect_url` داد، مشتری را به آن هدایت کنید. مرورگر از Financial Core به `/checkout/{session_token}` برمی‌گردد. در صورت نیاز ورود عادی دوباره برقرار شود و پس از refresh وضعیت از مسیر احرازشده خوانده شود؛ توکن عمومی لینک یا حافظهٔ موقت تب لازم نیست. مسیرهای nested به همان نسخهٔ منبع اولیه وابسته‌اند. توکن‌ها به log یا analytics نروند. در `processing` نتیجهٔ GET ملاک است؛ بازگشت مرورگر نتیجهٔ مالی نیست. تکمیل Payment Link بعد از نتیجهٔ مرجع خودکار است و صفحهٔ Verify پذیرنده ندارد. ابطال یا انقضای لینک تعهد تازه را می‌بندد، نه مشاهدهٔ خرید، تطبیق دریافت وجه قبلاً مجاز یا بازپرداخت را. Offer تاریخی مجوز تأیید تازه نیست. پیش از ثبت نخستین قرارداد، نبود شواهد معتبر فعلی برای Subject جلو تعهد تازه را می‌گیرد؛ رابط نباید آن را شکست پرداختی تفسیر کند که قبلاً آغاز شده است. پذیرش مرورگر و اتصال مشترک طبق [FRONTEND-001](../coordination/frontend/README.md#frontend-001) باز است.
+اگر `payment_required` برقرار بود و Confirm نشانی `redirect_url` داد، مشتری را به آن هدایت کنید. مرورگر از Financial Core به `/checkout/{checkout_session_token}` برمی‌گردد. در صورت نیاز ورود عادی دوباره برقرار شود و پس از refresh وضعیت از مسیر احرازشده خوانده شود؛ توکن عمومی لینک یا حافظهٔ موقت تب لازم نیست. مسیرهای nested به همان نسخهٔ منبع اولیه وابسته‌اند. توکن‌ها به log یا analytics نروند. در `processing` نتیجهٔ GET ملاک است؛ بازگشت مرورگر نتیجهٔ مالی نیست. تکمیل Payment Link بعد از نتیجهٔ مرجع خودکار است و صفحهٔ Verify پذیرنده ندارد. ابطال یا انقضای لینک تعهد تازه را می‌بندد، نه مشاهدهٔ خرید، تطبیق دریافت وجه قبلاً مجاز یا بازپرداخت را. Offer تاریخی مجوز تأیید تازه نیست. پیش از ثبت نخستین قرارداد، نبود شواهد معتبر فعلی برای Subject جلو تعهد تازه را می‌گیرد؛ رابط نباید آن را شکست پرداختی تفسیر کند که قبلاً آغاز شده است. پذیرش مرورگر و اتصال مشترک طبق [FRONTEND-001](../coordination/frontend/README.md#frontend-001) باز است.
 
 ## ۱۱. جدول مدیریت خطا و State در Frontend
 

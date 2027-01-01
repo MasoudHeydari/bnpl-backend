@@ -162,7 +162,7 @@ Response (`200`):
     "http_status_code": 200,
     "pagination": {
       "type": "keyset",
-      "returned": 1,
+      "returned_count": 1,
       "has_next": false,
       "has_previous": false,
       "keyset": { "limit": 20 }
@@ -188,7 +188,7 @@ Content-Type: application/json
 Idempotency-Key: <stable-unique-key-for-this-intention>
 Accept-Language: fa-IR
 
-{ "channel": "gateway" }
+{ "payment_channel": "gateway" }
 ~~~
 
 Permission: `bnpl:payments:start:self`. `Idempotency-Key` is **required** (max 256 chars); reuse the same key when retrying the same user intention.
@@ -203,7 +203,7 @@ Response: `202 Accepted` returns the durable BNPL Collection (including exact re
     "amount_minor": 25000000,
     "currency": "IRR",
     "status": "reconciling",
-    "channel": "gateway",
+    "payment_channel": "gateway",
     "redirect_url": "https://pay.example/session/abc"
   },
   "meta": { "status": "success", "code": "REPAYMENT_COLLECTION_ACCEPTED", "http_status_code": 202 }
@@ -214,7 +214,7 @@ Rules:
 
 - `redirect_url` is optional and represents only a current authorized customer action. If absent, do **not** navigate. Poll `GET /api/v1/repayment-batches/{collection_id}`. Only `posted` means settled.
 - Only the server's **globally selected priority installment** may be paid: that is exactly `data.repayment.next_payable`. Per-contract sequence is enforced too. Any other installment is rejected with `409`; ownership, sequence, and active Collection claim conflicts are rejected. Re-read instead of retrying through another path.
-- `channel` must be one of `gateway`, `bank_transfer`, `wallet`.
+- `payment_channel` must be one of `gateway`, `bank_transfer`, `wallet`.
 - Do not retry financial `POST`s blindly; reuse the `Idempotency-Key`, and after an ambiguous result re-read the installments endpoint.
 
 ### 4.3 Settle several installments at once (repayment batch)

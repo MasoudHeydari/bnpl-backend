@@ -12,7 +12,7 @@ Use `create`, `create-version`, `publish`, then `assign` for each family
 `id,family,code,name`; draft version takes stable `id,command_id,version` and
 the family-specific `configuration` JSON plus optional `conditions`. Use
 the version's returned `revision` as publish `expected_revision`.
-Assignments require `id,version_id,scope,subject_id,priority,valid_from,reason`.
+Assignments require `assignment_id,policy_version_id,scope,subject_id,priority,valid_from,reason`.
 Use `merchant_profile` scope and the approved **internal** BNPL profile ID.
 Use deliberately reviewed local test terms, not speculative defaults.
 A release configuration is not produced by this wrapper.

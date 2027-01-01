@@ -51,9 +51,9 @@ scripts/test/checkout-flow/run_hosted_confirm_flow.sh \
 ```
 
 1. `POST /api/v1/partner/checkout-sessions`. Optional advisory terminal
-   preference: `PUT .../{token}/credit-kind`, independent from actual customer
-   selection. `GET .../{token}` reads authoritative Merchant status.
-2. Hosted `GET /api/v1/checkout-sessions/{token}`, `PUT .../selection` with
+   preference: `PUT .../{checkout_session_token}/credit-kind`, independent from actual customer
+   selection. `GET .../{checkout_session_token}` reads authoritative Merchant status.
+2. Hosted `GET /api/v1/checkout-sessions/{checkout_session_token}`, `PUT .../selection` with
    the current generation and chosen kind (`pay_in_installments` or
    `pay_next_month`). The policy and explicit financing eligibility determine
    `pay_in_4_upfront`, `pay_in_3`, or `pay_next_month`; the CLI never supplies
@@ -69,7 +69,7 @@ scripts/test/checkout-flow/run_hosted_confirm_flow.sh \
    providers the script never opens or follows that URL. After an authorized
    local payment, continue via bounded `GET .../confirmation-status` and
    authoritative Partner status. Deferred credit does not create a fake
-   Payment Attempt. Verify via `POST .../{token}/verify` only at
+   Payment Attempt. Verify via `POST .../{checkout_session_token}/verify` only at
    `verify_pending`; a browser return or HTTP 202 is not financial success.
 5. If authorized Fake Providers are enabled, use an explicit
    `--fake-control-base` (loopback), `BNPL_DEV_CONTROL_TOKEN` and the exact local
@@ -102,7 +102,7 @@ The shared test session applies the customer actor only to authenticated
 Payment Link calls. The Customer Reference provider must supply current
 verified evidence for that Subject. This route does not use a mobile claim;
 do not supply `BNPL_CUSTOMER_PHONE` or custom identity/permission headers.
-Authenticated continuation uses `GET /api/v1/payment-links/checkout-sessions/{token}`,
+Authenticated continuation uses `GET /api/v1/payment-links/checkout-sessions/{checkout_session_token}`,
 `PUT .../selection` and `POST .../confirm`. Unlike Hosted, it does not use a
 terminal, issue OTP, or require Merchant Verify: BNPL must report automatic
 completion. `--resume` reads the buyer-bound token from `BNPL_CHECKOUT_TOKEN`.

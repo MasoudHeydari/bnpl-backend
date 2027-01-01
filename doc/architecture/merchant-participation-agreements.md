@@ -76,8 +76,8 @@ Use case: `merchanteligibilityuc`. HTTP: `merchanteligibilityrs`.
 
 | Kind | Merchant | Admin |
 | --- | --- | --- |
-| Financing plan | `GET/POST /api/v1/merchant/financing-eligibilities` | `.../admin/merchant/financing-eligibilities/{merchant_profile_id}/financing-plans/{financing_plan_id}/{approve\|reject\|suspend\|revoke}` |
-| Purchase channel | `GET/POST /api/v1/merchant/purchase-channel-eligibilities` | `.../admin/merchant/purchase-channel-eligibilities/{merchant_profile_id}/channels/{purchase_channel}/...` |
+| Financing plan | `GET/POST /api/v1/merchant/financing-eligibilities` | `.../admin/merchants/{merchant_profile_id}/financing-plans/{financing_plan_id}/eligibility/{approve\|reject\|suspend\|revoke}` |
+| Purchase channel | `GET/POST /api/v1/merchant/purchase-channel-eligibilities` | `.../admin/merchants/{merchant_profile_id}/purchase-channels/{purchase_channel}/eligibility/...` |
 
 Catalog defaults (until admin-owned flags exist): pay-in-4 is requestable but
 not auto-active; pay-next-month ("monthly") is visible only. Approved

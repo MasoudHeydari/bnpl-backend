@@ -104,9 +104,9 @@ draft | active --retire--> retired (terminal)
 | POST | `/admin/financing-plans` | `bnpl:financingplans:manage:any` |
 | GET | `/admin/financing-plans/{financing_plan_id}` | read |
 | POST | `/admin/financing-plans/{financing_plan_id}/versions` | manage |
-| GET | `/admin/financing-plans/{financing_plan_id}/versions/{version_id}` | read |
-| POST | `/admin/financing-plans/{financing_plan_id}/versions/{version_id}/publish` | manage |
-| POST | `/admin/financing-plans/{financing_plan_id}/versions/{version_id}/activate` | manage |
+| GET | `/admin/financing-plans/{financing_plan_id}/versions/{financing_plan_version_id}` | read |
+| POST | `/admin/financing-plans/{financing_plan_id}/versions/{financing_plan_version_id}/publish` | manage |
+| POST | `/admin/financing-plans/{financing_plan_id}/versions/{financing_plan_version_id}/activate` | manage |
 | POST | `/admin/financing-plans/{financing_plan_id}/retire` | manage |
 
 Actors come from the authenticated context (`x-auth-subject-id`), never from

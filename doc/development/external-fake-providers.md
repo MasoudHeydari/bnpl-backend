@@ -241,16 +241,16 @@ destination through the normal Partner endpoint before creating the session.
    with the same body. Do not give the terminal key to the browser.
 2. Open the returned opaque `checkout_url` from the Merchant frontend.
    For manual API testing, read the issued public token and use the Hosted
-   `GET /api/v1/checkout-sessions/{token}`, then
-   `PUT /api/v1/checkout-sessions/{token}/selection` for the real credit
+   `GET /api/v1/checkout-sessions/{checkout_session_token}`, then
+   `PUT /api/v1/checkout-sessions/{checkout_session_token}/selection` for the real credit
    selection. Use the evaluation generation returned by BNPL. Request an OTP
-   with `POST /api/v1/checkout-sessions/{token}/otp-challenges` with
-   `{"evaluation_generation":N}`.
+   with `POST /api/v1/checkout-sessions/{checkout_session_token}/otp-challenges` with
+   `{"expected_evaluation_generation":N}`.
 3. Obtain the actual one-time code from the control process using the
    fixture's canonical recipient and the configured
    `CHECKOUT_SESSION_OTP_TEMPLATE_ID`. Submit it normally with
-   `POST /api/v1/checkout-sessions/{token}/confirm`, with
-   `{"evaluation_generation":N,"otp":"<received code>"}`. The control
+   `POST /api/v1/checkout-sessions/{checkout_session_token}/confirm`, with
+   `{"expected_evaluation_generation":N,"otp_code":"<received code>"}`. The control
    endpoint never verifies an OTP for you or returns the entire notification.
 4. Open the exact payment redirect URL returned by Confirm. In the simulator
    page enter the development bearer secret and choose success, failure,
@@ -260,7 +260,7 @@ destination through the normal Partner endpoint before creating the session.
 5. Poll the usual Partner Inquiry endpoint. A browser redirect and the
    simulator's HTTP 202 are not proof that BNPL applied payment. After
    confirmed `verify_pending`, the Merchant backend calls
-   `POST /api/v1/partner/checkout-sessions/{checkout_session_id}/verify` with the original
+   `POST /api/v1/partner/checkout-sessions/{checkout_session_token}/verify` with the original
    `merchant_order_id`. Fulfill only once Inquiry shows `completed`.
 
 ### Loopback control requests with curl or Postman
@@ -285,7 +285,7 @@ otp=$(
 )
 
 # Submit only to the ordinary Hosted Checkout verifier. The OTP is not a curl argument.
-printf '{"evaluation_generation":%d,"otp":"%s"}' "$GENERATION" "$otp" |
+printf '{"expected_evaluation_generation":%d,"otp_code":"%s"}' "$GENERATION" "$otp" |
   curl -fsS --noproxy '*' -H 'Content-Type: application/json' --data-binary @- \
     "$BNPL_API_BASE/api/v1/checkout-sessions/$HOSTED_TOKEN/confirm"
 unset otp

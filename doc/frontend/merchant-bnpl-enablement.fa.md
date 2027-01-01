@@ -408,8 +408,8 @@ Query:
     "effective": false,
     "acceptance_required": false
   },
-  "financing_eligibility": [],
-  "purchase_channel_eligibility": [],
+  "financing_plan_eligibilities": [],
+  "purchase_channel_eligibilities": [],
   "readiness": {
     "local_ready": false,
     "commercial_terms_ready": false,
@@ -438,8 +438,8 @@ Query:
 | `agreement.effective` | توافق‌نامهٔ همکاری در زمان فعلی مؤثر و با پذیرش‌های لازم است |
 | `agreement.acceptance_required` | سند در انتظار پذیرش وجود دارد و برای امضا پیشنهاد می‌شود |
 | `agreement.pending_agreement_id` | شناسهٔ سندی که باید خوانده و پذیرفته شود |
-| `financing_eligibility[]` | طرح، نسخه، وضعیت صلاحیت، و `current` برای نسخهٔ جاری منتشرشده |
-| `purchase_channel_eligibility[]` | کانال و وضعیت صلاحیت |
+| `financing_plan_eligibilities[]` | طرح، نسخه، وضعیت صلاحیت، و `current` برای نسخهٔ جاری منتشرشده |
+| `purchase_channel_eligibilities[]` | کانال و وضعیت صلاحیت |
 | `readiness.local_ready` | همهٔ گیت‌های محلی برقرارند؛ مجوز فروش نیست |
 | `readiness.commercial_terms_ready` | شرایط تجاری معتبر روی پروفایل ثبت شده |
 | `readiness.has_local_selling_outlet` | حداقل یک Outlet فروش فعال محلی وجود دارد |
@@ -735,7 +735,7 @@ PDF را در حافظه/نمایش امن نشان دهید و در LocalStorag
 | بررسی، تأیید، رد، فعال‌سازی، تعلیق درخواست | `POST /api/v1/admin/merchant/participation-requests/{request_id}/review\|approve\|reject\|activate\|suspend` |
 | صدور و فعال‌سازی توافق‌نامه | `POST /api/v1/admin/agreements/generate` و `.../activate` |
 | مدیریت اختیار امضا | `/api/v1/admin/signing-authorities` |
-| تصمیم صلاحیت طرح و کانال | `/api/v1/admin/merchant/financing-eligibilities/...` و `.../purchase-channel-eligibilities/...` |
+| تصمیم صلاحیت طرح و کانال | `/api/v1/admin/merchants/{merchant_profile_id}/financing-plans/{financing_plan_id}/eligibility/...` و `/api/v1/admin/merchants/{merchant_profile_id}/purchase-channels/{purchase_channel}/eligibility/...` |
 | پیشنهاد و بررسی شرایط تجاری | مسیرهای admin شرایط تجاری |
 
 تأیید درخواست:

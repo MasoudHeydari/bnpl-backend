@@ -32,7 +32,7 @@
 | قابلیت | واقعیت در کد |
 | --- | --- |
 | بازکردن Draft، انتخاب کانال، Seal و بازیابی Status | REST مشترک Dev/Prod |
-| چند درخواست مستقل | هر Draft دقیقاً یک کانال؛ چند Draft بسته‌شده و حداکثر یک Draft باز در هر Merchant؛ `start_new=true` و `draft_id` قابل استفاده |
+| چند درخواست مستقل | هر Draft دقیقاً یک کانال؛ چند Draft بسته‌شده و حداکثر یک Draft باز در هر Merchant؛ `start_new=true` و `application_id` قابل استفاده |
 | پیشبرد خودکار | فرمان REST `advance`؛ تولید/مؤثرکردن قراردادها، binding Point، اعطای صلاحیت و فعال‌سازی با کنترل پیش‌شرط‌ها |
 | طرح‌ها | یک طرح واجد شرایط به‌صورت خودکار؛ چند طرح با انتخاب صریح یک یا چند نسخهٔ دقیق از پاسخ `advance` |
 | تولید PDF Master و Annex | Gotenberg و ذخیرهٔ خصوصی؛ صدور خودکار با `advance`؛ رضایت هر سند مستقل و صریح |
@@ -95,15 +95,15 @@
 
 **ورود و ادامه بعد از خروج:**
 
-1. بعد از احراز هویت و انتخاب Workspace معتبر، `GET /api/v1/merchant/onboarding/status` (§۵) را اجرا کنید. اگر `draft_id` از URL همان درخواست دارید، در query بفرستید؛ در غیر این صورت پیش‌نویس باز یا آخرین Draft را از پاسخ بگیرید.
+1. بعد از احراز هویت و انتخاب Workspace معتبر، `GET /api/v1/merchant/onboarding/status` (§۵) را اجرا کنید. اگر `application_id` از URL همان درخواست دارید، در query بفرستید؛ در غیر این صورت پیش‌نویس باز یا آخرین Draft را از پاسخ بگیرید.
 2. Stepper و CTA را بر اساس جدول بالا رندر کنید. اگر Draft وجود ندارد و action `open_draft` و P-SUBMIT برقرار است، «شروع فعال‌سازی»؛ اگر وجود دارد و تکمیل تاریخی نشده، «ادامه فعال‌سازی» در صورت مجاز بودن؛ اگر تکمیل شده، «مدیریت فروش اقساطی». فقط به‌دنبال کلیک شروع و نیاز به Draft، `POST /api/v1/merchant/onboarding/draft` با Key اجرا شود. اگر draft موجود/sealed است تکرار open لازم نیست. `draft.id` را برای resume نگه دارید؛ نه شناسهٔ Point یا Merchant.
-3. پس از هر فرمان، پاسخ واقعی و `GET status?draft_id=...` را بخوانید. اگر draft sealed است و در مرحلهٔ خودکار یا offer طرح‌هاست، `advance` همان درخواست را یک‌بار اجرا کنید. `advance.onboarding_status` و `waiting_for` را برای نمایش نقطه توقف انسانی حفظ کنید؛ GET به تنهایی کاتالوگ offer را نمی‌دهد. اگر پاسخ GET و advance متفاوت شدند، مرحله و شواهد جدید را دوباره ارزیابی کنید، تصمیم قدیمی را ارسال نکنید.
+3. پس از هر فرمان، پاسخ واقعی و `GET status?application_id=...` را بخوانید. اگر draft sealed است و در مرحلهٔ خودکار یا offer طرح‌هاست، `advance` همان درخواست را یک‌بار اجرا کنید. `advance.onboarding_status` و `waiting_for` را برای نمایش نقطه توقف انسانی حفظ کنید؛ GET به تنهایی کاتالوگ offer را نمی‌دهد. اگر پاسخ GET و advance متفاوت شدند، مرحله و شواهد جدید را دوباره ارزیابی کنید، تصمیم قدیمی را ارسال نکنید.
 
 **قدم ۱ | انتخاب کانال فروش**
 
 - عنوان: «از کجا به مشتریانتان می‌فروشید؟»؛ توضیح: «یکی از کانال‌های فروش ثبت‌شده را انتخاب کنید.» کارت‌ها نام کانال، نوع/نماد شبکه، handle یا آدرس وب‌سایت و وضعیت را نمایش دهند؛ `display_name` اگر null بود از handle/آدرس معتبر استفاده کنید، نه نام ساختگی. ID را به‌عنوان عنوان کاربر نشان ندهید. برای انتخاب فقط `status=active`؛ کارت‌های غیرفعال/retired در صورت نمایش disabled باشند.
 - `GET /api/v1/merchant/onboarding/sales-channels?page_size=50` (§۶.۲)، بدون body/Key. `data.next_page_token` را در صورت وجود با همان `page_size` دنبال کنید تا همه گزینه‌ها قابل مشاهده باشند؛ می‌توانید «نمایش بیشتر» داشته باشید. Search محلی فقط روی گزینه‌های بارگیری‌شده، نه ادعای جست‌وجوی کامل سمت سرور. انتخاب را با `sales_channel_id` پایدار نگه دارید. صفحهٔ خالی واقعی (`200`، `items=[]` و بدون cursor بعدی) / نبود گزینهٔ فعال: راهنمای ثبت یا فعال‌کردن کانال در Merchant Panel و «بررسی مجدد». `503` را لیست خالی معنا نکنید؛ دکمهٔ retry با حفظ Draft. اگر تنها یک کانال است نیز انتخاب/تأیید صریح کاربر لازم است.
-- CTA «تأیید کانال و ادامه» پس از انتخاب، action مجاز و P-SUBMIT؛ خلاصهٔ کانال و توضیح اینکه بعد از ارسال قابل تغییر نیست را در همان قدم نمایش دهید. `PUT /api/v1/merchant/onboarding/draft/sales-channel` با `{draft_id, expected_revision, sales_channel_id}` و Key؛ پس از موفقیت، با revision پاسخ و Key مستقل فرمان `POST /api/v1/merchant/onboarding/draft/seal` با `{draft_id, expected_revision}` را اجرا کنید، صرفاً وقتی کاربر ارسال نهایی کانال را تأیید کرده و وضعیت اجازهٔ Seal می‌دهد (اگر confirmation در همان CTA کامل است، صفحهٔ اضافی نسازید). اگر کانال قبلاً ثبت شده و هنوز sealed نیست، انتخاب قبلی را نشان دهید و PUT تکراری لازم نیست. پس از Seal موفق مرحله ۱ تیک بخورد و `advance` با همان شناسه ادامه دهد. قبل از Seal کاربر می‌تواند انتخاب را تغییر دهد؛ بعد از آن نه. در 409 انتخاب/revision را refresh کنید.
+- CTA «تأیید کانال و ادامه» پس از انتخاب، action مجاز و P-SUBMIT؛ خلاصهٔ کانال و توضیح اینکه بعد از ارسال قابل تغییر نیست را در همان قدم نمایش دهید. `PUT /api/v1/merchant/onboarding/draft/sales-channel` با `{application_id, expected_revision, sales_channel_id}` و Key؛ پس از موفقیت، با revision پاسخ و Key مستقل فرمان `POST /api/v1/merchant/onboarding/draft/seal` با `{application_id, expected_revision}` را اجرا کنید، صرفاً وقتی کاربر ارسال نهایی کانال را تأیید کرده و وضعیت اجازهٔ Seal می‌دهد (اگر confirmation در همان CTA کامل است، صفحهٔ اضافی نسازید). اگر کانال قبلاً ثبت شده و هنوز sealed نیست، انتخاب قبلی را نشان دهید و PUT تکراری لازم نیست. پس از Seal موفق مرحله ۱ تیک بخورد و `advance` با همان شناسه ادامه دهد. قبل از Seal کاربر می‌تواند انتخاب را تغییر دهد؛ بعد از آن نه. در 409 انتخاب/revision را refresh کنید.
 
 **قدم ۲ | قرارداد اصلی**
 
@@ -139,10 +139,10 @@
 flowchart TD
     A["GET status"] --> B{"draft موجود؟"}
     B -->|نه| C["POST onboarding/draft"]
-    B -->|بله| D["resume exact draft_id"]
+    B -->|بله| D["resume exact application_id"]
     C --> D
     D --> E["PUT channel; POST seal در صورت نیاز"]
-    E --> F["POST applications/draft_id/advance"]
+    E --> F["POST applications/application_id/advance"]
     F --> G{"waiting_for"}
     G -->|master_consent| H["GET PDF; پذیرش Master"]
     H --> W["Worker پایدار؛ GET status برای مشاهده"]
@@ -254,9 +254,9 @@ Base URL از تنظیمات محیط و Gateway تأمین شود؛ همهٔ م
 
 | Method | Path | Permission | Key | موفقیت |
 | --- | --- | --- | --- | --- |
-| GET | `/merchant/onboarding/status?draft_id={draft_id}` | P-READ | خیر | 200 |
+| GET | `/merchant/onboarding/status?application_id={application_id}` | P-READ | خیر | 200 |
 | POST | `/merchant/onboarding/draft?start_new=true` | P-SUBMIT | بله | 200 |
-| GET | `/merchant/onboarding/draft?draft_id={draft_id}` | P-SUBMIT | خیر | 200 |
+| GET | `/merchant/onboarding/draft?application_id={application_id}` | P-SUBMIT | خیر | 200 |
 | GET | `/merchant/onboarding/sales-channels` | P-READ | خیر | 200 |
 | PUT | `/merchant/onboarding/draft/sales-channel` | P-SUBMIT | بله | 200 |
 | POST | `/merchant/onboarding/draft/seal` | P-SUBMIT | بله | 200 |
@@ -277,13 +277,13 @@ Base URL از تنظیمات محیط و Gateway تأمین شود؛ همهٔ م
 | POST | `/merchant/payment-links/{payment_link_id}/revoke` | L-MANAGE | خیر | 200 |
 | GET | `/merchant/payment-links/{payment_link_id}/history` | L-READ | خیر | 200 |
 
-در queryهای GET مقدار `draft_id` و `acceptance_point_id`، و در POST open مقدار `start_new` اختیاری‌اند. برای شروع اول query نداده و برای کانال بعدی به صورت صریح `start_new=true` بدهید.
+در queryهای GET مقدار `application_id` و `acceptance_point_id`، و در POST open مقدار `start_new` اختیاری‌اند. برای شروع اول query نداده و برای کانال بعدی به صورت صریح `start_new=true` بدهید.
 
 ## ۵. Status و بازیابی Wizard
 
 ### GET /api/v1/merchant/onboarding/status
 
-- بدون body و Key؛ `draft_id` اختیاری و UUID.
+- بدون body و Key؛ `application_id` اختیاری و UUID.
 - وقتی شناسه داده نشده باشد: پیش‌نویس باز در اولویت، در غیر این صورت آخرین draft. با شناسه: همان درخواست متعلق به همین Merchant، وگرنه 404. به محض انتخاب Draft شناسه را برای refresh و resume در مسیر صفحه نگه دارید.
 - GET به خودی خود تولید PDF، اعطای eligibility، فعال‌سازی یا صدور لینک انجام نمی‌دهد. می‌تواند شواهد تجاری/حقوقی و مقصد تسویهٔ Point منتخب را مشاهده/تازه کند. این مشاهده هیچ تضمین رزرو یا مجوز مالی نیست.
 - کد موفق: `MERCHANT_ONBOARDING_STATUS_RETURNED`. پاسخ با `Cache-Control: private, no-store`.
@@ -468,12 +468,12 @@ type WizardStatus = {
 - بدون `start_new=true` همان Draft قابل بازیابی برمی‌گردد (حتی sealed).
 - با `start_new=true` بعد از sealed قبلی، Draft جدید باز می‌شود؛ اگر Draft قابل ویرایش از قبل وجود داشته باشد همان برمی‌گردد. برای اضافه‌کردن کانال دوم از این query استفاده کنید، نه تغییر Draft sealed قبلی.
 - هر request یک کانال؛ برای انتخاب چند کانال در UX، یک درخواست مستقل برای هر کانال بعد از Seal قبلی ایجاد کنید. ساخت چند Draft باز موازی مجاز نیست.
-- با GET `/api/v1/merchant/onboarding/draft?draft_id={id}` همان DTO خوانده می‌شود؛ explicit شناسهٔ بیگانه/ناموجود 404.
+- با GET `/api/v1/merchant/onboarding/draft?application_id={id}` همان DTO خوانده می‌شود؛ explicit شناسهٔ بیگانه/ناموجود 404.
 
 ### ۶.۲. ثبت کانال — PUT /api/v1/merchant/onboarding/draft/sales-channel
 
 ```json
-{"draft_id":"11111111-1111-4111-8111-111111111111","expected_revision":1,"sales_channel_id":"social-channel-123"}
+{"application_id":"11111111-1111-4111-8111-111111111111","expected_revision":1,"sales_channel_id":"social-channel-123"}
 ```
 
 پاسخ 200:
@@ -509,7 +509,7 @@ type WizardStatus = {
 ### ۶.۳. Seal — POST /api/v1/merchant/onboarding/draft/seal
 
 ```json
-{"draft_id":"11111111-1111-4111-8111-111111111111","expected_revision":2}
+{"application_id":"11111111-1111-4111-8111-111111111111","expected_revision":2}
 ```
 
 پاسخ 200:
@@ -523,7 +523,7 @@ type WizardStatus = {
 
 ### ۶.۴. پیشبرد درخواست — POST /api/v1/merchant/onboarding/applications/{application_id}/advance
 
-بدون body و بدون Idempotency-Key؛ به P-READ و P-SUBMIT و Workspace سراسری نیاز دارد. `draft_id` همان UUID درخواست است، نه Point یا Merchant. سرور فرمان‌های داخلی را بر اساس وضعیت durable و هویت/نسخهٔ جاری تولید می‌کند. پاسخ 200، `data`:
+بدون body و بدون Idempotency-Key؛ به P-READ و P-SUBMIT و Workspace سراسری نیاز دارد. `application_id` همان UUID درخواست است، نه Point یا Merchant. سرور فرمان‌های داخلی را بر اساس وضعیت durable و هویت/نسخهٔ جاری تولید می‌کند. پاسخ 200، `data`:
 
 ```ts
 type OnboardingPlanOption = {
@@ -699,7 +699,7 @@ async function getReviewedPdf(base: string, token: string, doc: WizardAgreement)
 }
 ```
 
-این رسیدِ acknowledgment است؛ توافق‌نامه الزاماً هنوز active/effective نیست. همان فرمان idempotent است. پس از موفقیت GET status را با draft_id تکرار کنید و advance را برای مؤثرشدن سند و ادامهٔ مراحل صدا بزنید. اگر چند Annex منتظر پذیرش‌اند، تک‌تک را با رضایت مستقل تکمیل کنید. در صورت رد یا انصراف، POST نزنید؛ مسیر decline جداگانه در این API تعریف نشده است. هنگام تغییر سند، تأیید قبلی UI را پاک و PDF جدید را ارائه کنید.
+این رسیدِ acknowledgment است؛ توافق‌نامه الزاماً هنوز active/effective نیست. همان فرمان idempotent است. پس از موفقیت GET status را با application_id تکرار کنید و advance را برای مؤثرشدن سند و ادامهٔ مراحل صدا بزنید. اگر چند Annex منتظر پذیرش‌اند، تک‌تک را با رضایت مستقل تکمیل کنید. در صورت رد یا انصراف، POST نزنید؛ مسیر decline جداگانه در این API تعریف نشده است. هنگام تغییر سند، تأیید قبلی UI را پاک و PDF جدید را ارائه کنید.
 
 ## ۸. فعال‌سازی Point و صدور لینک
 
@@ -742,7 +742,7 @@ async function getReviewedPdf(base: string, token: string, doc: WizardAgreement)
   "purchase_channel":"payment_link",
   "version":1,
   "status":"active",
-  "public_token":"mpl_example",
+  "payment_link_token":"mpl_example",
   "valid_from":"2026-12-29T08:40:00Z",
   "token_replayable_until":"2026-12-30T08:40:00Z",
   "replayed":false
@@ -908,17 +908,17 @@ type PointLifecycleResult = {
 
 این قسمت مرز خروج از Wizard و شروع خرید است، نه فرایند پنل Merchant. Resolve اولیه عمومی است؛ ساخت و ادامهٔ Checkout خریدار به JWT و مجوزهای مربوطه نیاز دارد.
 
-1. `GET /api/v1/payment-links/{token}` لینک منتشرشده را Resolve می‌کند. پاسخ Point دارای `preview_only: false` است و `external_outlet_id` ندارد. توکن فعال و توکن در مهلت چرخش، تا پیش از `valid_until`، هر دو Resolve می‌شوند.
-2. `POST /api/v1/payment-links/{token}/checkout-sessions` با مبلغ، ارز و `Idempotency-Key` نشست می‌سازد. ساخت نشست جدید فقط با توکنی انجام می‌شود که در همان لحظه قابل استفاده باشد.
-3. `GET /api/v1/payment-links/{token}/checkout-sessions/{session_token}` وضعیت، گزینه‌های اعتبار و پیشنهاد را می‌خواند.
-4. `PUT /api/v1/payment-links/{token}/checkout-sessions/{session_token}/selection` پیشنهاد/نوع اعتبار مجاز را طبق پاسخ checkout انتخاب می‌کند؛ در Point طرح و نسخه از لینک ثابت شده‌اند و خریدار نمی‌تواند طرح دیگری جایگزین کند.
-5. `POST /api/v1/payment-links/{token}/checkout-sessions/{session_token}/confirm` تأیید است.
+1. `GET /api/v1/payment-links/{payment_link_token}` لینک منتشرشده را Resolve می‌کند. پاسخ Point دارای `preview_only: false` است و `external_outlet_id` ندارد. توکن فعال و توکن در مهلت چرخش، تا پیش از `valid_until`، هر دو Resolve می‌شوند.
+2. `POST /api/v1/payment-links/{payment_link_token}/checkout-sessions` با مبلغ، ارز و `Idempotency-Key` نشست می‌سازد. ساخت نشست جدید فقط با توکنی انجام می‌شود که در همان لحظه قابل استفاده باشد.
+3. `GET /api/v1/payment-links/{payment_link_token}/checkout-sessions/{checkout_session_token}` وضعیت، گزینه‌های اعتبار و پیشنهاد را می‌خواند.
+4. `PUT /api/v1/payment-links/{payment_link_token}/checkout-sessions/{checkout_session_token}/selection` پیشنهاد/نوع اعتبار مجاز را طبق پاسخ checkout انتخاب می‌کند؛ در Point طرح و نسخه از لینک ثابت شده‌اند و خریدار نمی‌تواند طرح دیگری جایگزین کند.
+5. `POST /api/v1/payment-links/{payment_link_token}/checkout-sessions/{checkout_session_token}/confirm` تأیید است.
 
 پس از ساخت نشست، ادامه با توکن نشست هم ممکن است:
 
-- `GET /api/v1/payment-links/checkout-sessions/{session_token}`
-- `PUT /api/v1/payment-links/checkout-sessions/{session_token}/selection`
-- `POST /api/v1/payment-links/checkout-sessions/{session_token}/confirm`
+- `GET /api/v1/payment-links/checkout-sessions/{checkout_session_token}`
+- `PUT /api/v1/payment-links/checkout-sessions/{checkout_session_token}/selection`
+- `POST /api/v1/payment-links/checkout-sessions/{checkout_session_token}/confirm`
 
 در مسیر Point، currency و حدود خرید از Annex پذیرفته‌شدهٔ همان طرح و سیاست جاری بررسی می‌شوند؛ خالی بودن Currencies پروفایل تازه به‌خودی‌خود مانع نیست. در GET مقدار `new_commitment_allowed` و صلاحیت پیشنهاد خریدار را برای نمایش دکمهٔ تأیید اولیه بخوانید؛ این مقادیر تضمین ثبت تعهد نیستند. تأیید دوباره همهٔ شواهد جاری و مقصد پین‌شده را بررسی می‌کند. اگر provider مشترک مالی پیکربندی نشده باشد، شروع تعهد جدید رد می‌شود. هیچ وضعیت یا نتیجهٔ مالی را از `preview_only` استنباط نکنید. `preview_only=false` صرفاً نوع انتشار است.
 
@@ -929,7 +929,7 @@ type PointLifecycleResult = {
 - در مهلت معتبر قرارداد، Checkout به `open` برمی‌گردد و همان قرارداد `payment_pending` حفظ می‌شود. Claim مالی صاحب اعتبار باقی می‌ماند.
 - اگر `payment_retry_available=true` و `next_action=retry_payment` است، با همان نشست، شناسهٔ نسل پیشنهاد و **کلید Idempotency جدید برای تلاش جدید**، Confirm کنید. مثال: `{"expected_evaluation_generation":2}`. بازپخش همان Key و نسل تلاش جدید دیگری نمی‌سازد. Backend تلاش قبلی را از وضعیت جاری خودش تعیین می‌کند. پس از refresh همان فرمان را نگه دارید. URL فقط وقتی `payment_required=true` است قابل استفاده است.
 - لینک باطل/تعلیق‌شده، مهلت گذشته یا شواهد مالی مبهم اجازهٔ Retry جدید نمی‌دهند؛ بازیابی فرمان قبلی محفوظ است.
-- در صورت صرف‌نظر، `POST /api/v1/payment-links/checkout-sessions/{session_token}/cancel` یا مسیر nested متناظر را با JWT معتبر فراخوانی کنید. Backend مالکیت و همهٔ شواهد مالی را بررسی می‌کند؛ صرف timeout یا انقضای نشست مجوز لغو نیست.
+- در صورت صرف‌نظر، `POST /api/v1/payment-links/checkout-sessions/{checkout_session_token}/cancel` یا مسیر nested متناظر را با JWT معتبر فراخوانی کنید. Backend مالکیت و همهٔ شواهد مالی را بررسی می‌کند؛ صرف timeout یا انقضای نشست مجوز لغو نیست.
 - وضعیت `canceled` یا `expired` پایان مسیر است؛ `processing` یا ابهام مالی نیازمند بازخوانی/بازیابی همان عملیات است. وضعیت موفق تنها از سرور خوانده شود.
 
 ### مرز فروش شعبه‌دار
@@ -943,7 +943,7 @@ type PointLifecycleResult = {
 
 | موضوع | کار Frontend / Backend |
 | --- | --- |
-| فهرست درخواست‌های Merchant | GET با draft_id درخواست دقیق را بازیابی می‌کند؛ API فهرست همهٔ Draftهای Merchant منتشر نشده. شناسهٔ انتخاب‌شده را در ناوبری scoped نگه دارید؛ فهرست محلی مرجع حقیقت نیست. |
+| فهرست درخواست‌های Merchant | GET با application_id درخواست دقیق را بازیابی می‌کند؛ API فهرست همهٔ Draftهای Merchant منتشر نشده. شناسهٔ انتخاب‌شده را در ناوبری scoped نگه دارید؛ فهرست محلی مرجع حقیقت نیست. |
 | Sales Channel | فهرست خواندنی از BNPL: `GET /api/v1/merchant/onboarding/sales-channels`؛ داده‌ها از RPC رسمی Merchant و Workspace معتبر خوانده می‌شوند. |
 | Gateway Workspace | Envoy محلی و Hamravesh مسیرها و JWT و strip هدرهای Workspace دارند؛ Workspace Resolver مورد اعتماد وابستگی خارجی است. زیرساخت محیط باید resolution مجاز را فراهم کند؛ فرانت هدر trusted را spoof نکند. |
 | PDF و CORS | Gotenberg، Template و Private storage آماده باشند؛ digest DTO و بایت PDF را تطبیق دهید، expose header در صورت نیاز با زیرساخت هماهنگ شود. |
@@ -1005,7 +1005,7 @@ lifecycle ادمین همان body/response بخش ۹ به‌علاوهٔ `exter
 | رابط انتظار/خطا | Skeleton بدون پیشرفت ساختگی؛ CTA بعد از timeout فقط با بازخوانی وضعیت، عدم ارسال چندباره، نمایش پیام مناسب در 401/403/409/503 و review |
 | پایان تاریخی ولی فروش مسدود | هر پنج قدم تکمیل تاریخی و در کنار آن badge هشدار آمادگی جاری؛ خرید آماده نشان داده نشود |
 | انتخاب و Seal کانال اجتماعی یا وب‌سایت | فقط ID معتبر؛ revision جدید از سرور؛ بدون ثبت تکراری کانال |
-| خروج و بازگشت | بازیابی draft_id دقیق، همان سند و stage؛ بازکردن Draft جدید بدون قصد کاربر ممنوع |
+| خروج و بازگشت | بازیابی application_id دقیق، همان سند و stage؛ بازکردن Draft جدید بدون قصد کاربر ممنوع |
 | دو تب هم‌زمان | stale revision / conflict → refresh؛ به‌صورت خام retry نکنید |
 | پاسخ گم‌شده | همان command UUID و payload؛ پیام موفقیت مضاعف/فرمان دوباره ایجاد نشود |
 | advance بعد از Seal و رضایت | بدون body/Key؛ انتظار صحیح و بازخوانی پس از خطا؛ عدم فراخوانی API ادمین |

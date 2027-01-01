@@ -162,7 +162,7 @@ GET /api/v1/installments?limit=20&after_id=<uuid>&after_due_at=<RFC3339Nano>
     "http_status_code": 200,
     "pagination": {
       "type": "keyset",
-      "returned": 1,
+      "returned_count": 1,
       "has_next": false,
       "has_previous": false,
       "keyset": { "limit": 20 }
@@ -188,7 +188,7 @@ Content-Type: application/json
 Idempotency-Key: <stable-unique-key-for-this-intention>
 Accept-Language: fa-IR
 
-{ "channel": "gateway" }
+{ "payment_channel": "gateway" }
 ~~~
 
 مجوز: `bnpl:payments:start:self`. هدر `Idempotency-Key` **الزامی** است (حداکثر ۲۵۶ کاراکتر)؛ برای retry همان قصد کاربر، همان key را دوباره بفرستید.
@@ -203,7 +203,7 @@ Accept-Language: fa-IR
     "amount_minor": 25000000,
     "currency": "IRR",
     "status": "reconciling",
-    "channel": "gateway",
+    "payment_channel": "gateway",
     "redirect_url": "https://pay.example/session/abc"
   },
   "meta": { "status": "success", "code": "REPAYMENT_COLLECTION_ACCEPTED", "http_status_code": 202 }
@@ -214,7 +214,7 @@ Accept-Language: fa-IR
 
 - `redirect_url` اختیاری و صرفاً برای اقدام فعلی مجاز است. اگر وجود نداشت ناوبری **نکنید**؛ وضعیت را از `GET /api/v1/repayment-batches/{collection_id}` بخوانید. فقط `posted` به معنای تسویه است.
 - فقط **قسطِ دارای اولویت سراسریِ انتخاب‌شده توسط سرور** قابل پرداخت است: همان `data.repayment.next_payable`. ترتیب داخل قرارداد هم اعمال می‌شود. پرداخت هر قسط دیگر با `409` رد می‌شود؛ مالکیت، ترتیب و تداخل claim فعال نیز بررسی می‌شوند. وضعیت را دوباره بخوانید، از مسیر دیگری retry نکنید.
-- `channel` یکی از `gateway`، `bank_transfer` یا `wallet` است.
+- `payment_channel` یکی از `gateway`، `bank_transfer` یا `wallet` است.
 - `POST`های مالی را کورکورانه retry نکنید؛ همان `Idempotency-Key` را دوباره بفرستید و بعد از نتیجهٔ مبهم، read endpoint را دوباره بخوانید.
 
 ### ۴.۳ تسویهٔ چند قسط با هم (repayment batch)

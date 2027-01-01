@@ -6,7 +6,7 @@ token and usually OTP / FC — that is not reproducible from this harness alone.
 
 What this script can do against a live BNPL:
 
-1. `GET /api/v1/checkout-sessions/{token}` (Hosted GET / “evaluate surface”)
+1. `GET /api/v1/checkout-sessions/{checkout_session_token}` (Hosted GET / “evaluate surface”)
 2. Optional `GET .../confirmation-status` when `BNPL_CHECKOUT_CONFIRM_STATUS=1`
 
 Confirm POST is **opt-in** (`BNPL_CHECKOUT_CONFIRM=1`) and still requires a

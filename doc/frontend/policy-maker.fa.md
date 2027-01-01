@@ -29,8 +29,8 @@
 | GET/POST | `/admin/policies` |
 | GET | `/admin/policies/{policy_id}` |
 | GET/POST | `/admin/policies/{policy_id}/versions` |
-| GET/PUT | `/admin/policies/{policy_id}/versions/{version_id}` |
-| POST | `/admin/policies/{policy_id}/versions/{version_id}/publish` |
+| GET/PUT | `/admin/policies/{policy_id}/versions/{policy_version_id}` |
+| POST | `/admin/policies/{policy_id}/versions/{policy_version_id}/publish` |
 | GET/POST | `/admin/policies/assignments` |
 | PUT | `/admin/policies/assignments/{assignment_id}/expiration` |
 | POST | `/admin/policies/assignments/reorder` |

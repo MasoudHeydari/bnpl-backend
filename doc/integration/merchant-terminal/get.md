@@ -46,7 +46,7 @@ flowchart TD
       "version": 2,
       "activated_at": "2026-08-10T12:00:00Z"
     },
-    "retiring": {
+    "retiring_credential": {
       "credential_id": "…",
       "version": 1,
       "retire_at": "2026-08-11T12:00:00Z"
@@ -55,7 +55,7 @@ flowchart TD
 ]
 ```
 
-`retiring` اختیاری است؛ فقط وقتی کلید قبلی هنوز در Grace باشد دیده می‌شود.
+`retiring_credential` اختیاری است؛ فقط وقتی کلید قبلی هنوز در Grace باشد دیده می‌شود.
 
 ## کاربرد پنل
 

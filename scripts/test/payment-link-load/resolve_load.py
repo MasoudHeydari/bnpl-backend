@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""HTTP load against public payment-link resolve (GET /api/v1/payment-links/{token}).
+"""HTTP load against public payment-link resolve (GET /api/v1/payment-links/{payment_link_token}).
 
 Modes:
   fixed  — fire BNPL_LOAD_REQUESTS with concurrency (default)
@@ -87,7 +87,7 @@ def main(argv: list[str] | None = None) -> int:
     payload = {
         "harness": "payment-link-resolve",
         "mode": mode,
-        "url_path": "/api/v1/payment-links/{token}",
+        "url_path": "/api/v1/payment-links/{payment_link_token}",
         "result": summary.as_dict(),
     }
     print(cli_style.ok("load complete"))

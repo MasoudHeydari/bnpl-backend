@@ -44,7 +44,7 @@ See [Payment Link architecture](payment-link.md).
    POS also carries `external_pos_gps_id` → PHYSICAL outlet mapping.
 2. Optional Partner `PUT .../credit-kind` stores **preferred** credit kind only
    (UI default). No Decision, no Offer, no generation bump.
-3. Customer opens Hosted Checkout (`/api/v1/checkout-sessions/{token}`), binds
+3. Customer opens Hosted Checkout (`/api/v1/checkout-sessions/{checkout_session_token}`), binds
    identity (phone + OTP for online/POS).
 4. Hosted GET lists **credit options** (registry-backed) with remaining/spendable
    amounts; preference is pre-selected only if still available
@@ -148,13 +148,13 @@ Hosted surface uses the public `cs_…` token only — no gateway JWT, no termin
 
 | Step | Method | Path |
 | --- | --- | --- |
-| Render options | `GET` | `/api/v1/checkout-sessions/{token}` |
-| Select kind / build Offer | `PUT` | `.../{token}/selection` |
-| Request OTP | `POST` | `.../{token}/otp-challenges` |
-| Confirm | `POST` | `.../{token}/confirm` |
-| Recover ambiguity | `GET` | `.../{token}/confirmation-status` |
-| Navigate back | `GET` | `.../{token}/return` (`302`) |
-| Cancel | `POST` | `.../{token}/cancel` |
+| Render options | `GET` | `/api/v1/checkout-sessions/{checkout_session_token}` |
+| Select kind / build Offer | `PUT` | `.../{checkout_session_token}/selection` |
+| Request OTP | `POST` | `.../{checkout_session_token}/otp-challenges` |
+| Confirm | `POST` | `.../{checkout_session_token}/confirm` |
+| Recover ambiguity | `GET` | `.../{checkout_session_token}/confirmation-status` |
+| Navigate back | `GET` | `.../{checkout_session_token}/return` (`302`) |
+| Cancel | `POST` | `.../{checkout_session_token}/cancel` |
 
 `POST .../start` is removed (Offer preparation moved to selection).
 
@@ -174,7 +174,7 @@ Frontend guide: [`../frontend/bnpl-frontend.en.md`](../frontend/bnpl-frontend.en
 ### GET (options)
 
 ```http
-GET /api/v1/checkout-sessions/{token}
+GET /api/v1/checkout-sessions/{checkout_session_token}
 ```
 
 Returns `credit_options[]` (amounts, `purchase_allowed`, optional `financing_plan`
@@ -185,7 +185,7 @@ preview), optional `preferred_credit_kind` / `default_credit_kind` /
 ### Selection
 
 ```http
-PUT /api/v1/checkout-sessions/{token}/selection
+PUT /api/v1/checkout-sessions/{checkout_session_token}/selection
 Content-Type: application/json
 
 {"credit_kind":"pay_in_installments","expected_evaluation_generation":1}
@@ -197,11 +197,11 @@ Creates Decision/Offer when the kind is available. Response includes
 ### OTP + Confirm
 
 ```http
-POST /api/v1/checkout-sessions/{token}/otp-challenges
-{"evaluation_generation":1}
+POST /api/v1/checkout-sessions/{checkout_session_token}/otp-challenges
+{"expected_evaluation_generation":1}
 
-POST /api/v1/checkout-sessions/{token}/confirm
-{"evaluation_generation":1,"otp":"123456"}
+POST /api/v1/checkout-sessions/{checkout_session_token}/confirm
+{"expected_evaluation_generation":1,"otp_code":"123456"}
 ```
 
 If `reconfirm_required=true`, show refreshed terms and obtain a new OTP for the
@@ -218,7 +218,7 @@ new generation. `payment_required` + `redirect_url` are not proof of payment.
 ## Obsolete / deleted in Phase 5
 
 - `OfferPreparationMode` and pre-selection Offer building.
-- `POST /api/v1/checkout-sessions/{token}/start`.
+- `POST /api/v1/checkout-sessions/{checkout_session_token}/start`.
 - Direct `POST /api/v1/checkout-decisions` and
   `POST /api/v1/checkout-decisions/{id}/contracts`.
 - Admin `GET|PUT /api/v1/admin/merchants/{id}/credit-kinds…`.
@@ -504,11 +504,11 @@ cancellation, a buyer may start another purchase subject to normal admission.
 
 Example request to the existing hosted confirm endpoint:
 ```http
-POST /api/v1/checkout-sessions/{token}/confirm
+POST /api/v1/checkout-sessions/{checkout_session_token}/confirm
 Idempotency-Key: 550e8400-e29b-41d4-a716-446655440001
 Content-Type: application/json
 
-{"evaluation_generation":1,"otp":"123456"}
+{"expected_evaluation_generation":1,"otp_code":"123456"}
 ```
 
 Authenticated Payment Link confirm uses the same header and generation without

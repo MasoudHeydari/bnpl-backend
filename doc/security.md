@@ -12,7 +12,7 @@ This codebase implements three distinct authentication surfaces:
    `X-Auth-Permissions`; it does **not** independently parse or validate JWTs.
 2. **Partner checkout**: `/api/v1/partner` authenticates
    `X-Terminal-Id`/`X-API-Key`, independently of Gateway identity headers.
-3. **Hosted checkout**: `/api/v1/checkout-sessions/:token` uses its
+3. **Hosted checkout**: `/api/v1/checkout-sessions/:checkout_session_token` uses its
    public session token and OTP as appropriate. This surface is intentionally
    outside the Gateway-authenticated route group.
 

@@ -122,7 +122,7 @@ Outlet-specific route and permission changes belong to the Outlet/Terminal refac
   and `bnpl:merchants:creditkinds:update:any`. Online and POS origination use Partner
   Checkout Session (`bnpl:checkoutsessions:create:*`); do not call
   `POST /api/v1/checkout-decisions`.
-- Hosted customer selection is `PUT /api/v1/checkout-sessions/{token}/selection`
+- Hosted customer selection is `PUT /api/v1/checkout-sessions/{checkout_session_token}/selection`
   (token route; no merchant permission). Gateway already allowlists
   `/api/v1/checkout-sessions` via `path_separated_prefix`.
 

@@ -304,11 +304,11 @@ Payment Link و ادامهٔ خرید با احراز هویت مشترک است
   نمایش اقدام فعلی است و از حالت Activation تثبیت‌شده جدا است.
 
 ```http
-POST /api/v1/checkout-sessions/{token}/confirm
+POST /api/v1/checkout-sessions/{checkout_session_token}/confirm
 Idempotency-Key: 550e8400-e29b-41d4-a716-446655440001
 Content-Type: application/json
 
-{"evaluation_generation":1,"otp":"123456"}
+{"expected_evaluation_generation":1,"otp_code":"123456"}
 ```
 
 ### هویت فرمان، predecessor و هم‌زمانی
